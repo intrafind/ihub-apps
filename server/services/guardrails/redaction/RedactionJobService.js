@@ -58,9 +58,11 @@ import {
   boxesToBytes,
   buildRedactedPdf,
   inkOfRange,
+  isScannedPage,
   joinLayout,
   pageIndexAt
 } from './pdfDocument.js';
+import { findWithModel, modelNameOf, resolveSearchModel } from './modelSearch.js';
 import {
   allJobs,
   createJob,
@@ -104,6 +106,9 @@ const RUNNING_STATES = new Set(['analysing', 'applying']);
 /** How long one call on a Word file may take in the pool. */
 const DOCX_TIMEOUT_MS = 2 * 60 * 1000;
 
+/** How long text recognition of one scanned page may take in the pool. */
+const OCR_PAGE_TIMEOUT_MS = 90 * 1000;
+
 /** How long reading the layout of a whole PDF may take in the pool. */
 const PDF_LAYOUT_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -133,6 +138,24 @@ async function inTurn(work) {
   } finally {
     running -= 1;
     waiting.shift()?.();
+  }
+}
+
+/**
+ * Give the slot of a job in turn back while `work` waits on something
+ * outside this process, such as the AI search waiting for a model for
+ * minutes, and take a slot again afterwards. Other jobs go on meanwhile.
+ */
+async function outOfTurn(work) {
+  running -= 1;
+  waiting.shift()?.();
+  try {
+    return await work();
+  } finally {
+    if (running >= MAX_RUNNING_PER_PROCESS) {
+      await new Promise(resolve => waiting.push(resolve));
+    }
+    running += 1;
   }
 }
 
@@ -444,7 +467,9 @@ export async function createRedactionJob({ user, app, file }, deps = {}) {
     size: file.buffer.length,
     lines,
     pageCount,
-    ...(format === 'pdf' ? { pdfDpi: config.pdfDpi ?? 150, maxPages } : {}),
+    ...(format === 'pdf'
+      ? { pdfDpi: config.pdfDpi ?? 150, maxPages, ocr: config.ocr !== false }
+      : {}),
     state: 'analysing',
     createdAt: new Date(now).toISOString(),
     stateSince: new Date(now).toISOString(),
@@ -468,7 +493,7 @@ export async function createRedactionJob({ user, app, file }, deps = {}) {
   if (deps.analyse !== false) {
     // In the background: the upload answers 202 at once and the page polls.
     setImmediate(() => {
-      analyseJob(id, app).catch(error =>
+      analyseJob(id, app, { user: userOfJob(user) }).catch(error =>
         logger.warn('Redaction analysis failed', {
           component: COMPONENT,
           jobId: id,
@@ -499,12 +524,14 @@ export async function analyseJob(jobId, app, deps = {}) {
     });
     let outcome = 'review';
     try {
-      const { text, layoutRefs, pages, warnings, pictures } =
+      const read =
         job.format === 'pdf'
-          ? await readPdfOnce(job)
+          ? await readPdfOnce(job, deps)
           : job.format === 'docx'
             ? await readDocxOnce(job)
             : await readOriginalText(job);
+      if (read.stopped) return;
+      const { text, layoutRefs, pages, warnings, pictures } = read;
       const raw = [];
       const engines = [];
       for (const { engine } of job.engines) {
@@ -533,9 +560,11 @@ export async function analyseJob(jobId, app, deps = {}) {
               error: errorTypeOf(error)
             });
           }
-        } else {
-          // The LLM engine is a later slice.
-          engines.push({ engine, state: 'unavailable' });
+        } else if (engine === 'llm') {
+          const entry = await outOfTurn(() => searchWithModel(job, app, text, deps));
+          if (entry.stopped) return;
+          raw.push(...entry.found);
+          engines.push(entry.engine);
         }
       }
       const merged = mergeFindings(text, raw);
@@ -555,6 +584,7 @@ export async function analyseJob(jobId, app, deps = {}) {
           ? {
               ...current,
               state: 'review',
+              progress: null,
               engines,
               ...(pages ? { pages } : {}),
               ...(warnings ? { warnings } : {}),
@@ -592,12 +622,73 @@ export async function analyseJob(jobId, app, deps = {}) {
   });
 }
 
+/** What the AI search needs of the person: who they are, for usage and guardrails. */
+function userOfJob(user) {
+  return {
+    id: user.id,
+    username: user.username,
+    name: user.name,
+    email: user.email,
+    groups: user.groups,
+    authMode: user.authMode,
+    permissions: user.permissions
+  };
+}
+
+/**
+ * The AI search of a job (`llm` engine). Each piece it reads moves the job's
+ * progress on, which also keeps the job from counting as left behind. A job
+ * the person stopped and deleted in the meantime ends the search.
+ *
+ * @returns {Promise<{found: Object[], engine: Object, stopped?: boolean}>}
+ */
+async function searchWithModel(job, app, text, deps) {
+  const config = app.redactionConfig || {};
+  const model =
+    deps.searchModel === undefined ? resolveSearchModel(config.llmModel) : deps.searchModel;
+  if (!model) return { found: [], engine: { engine: 'llm', state: 'unavailable' } };
+  // As the model is named, in every language it has: the page shows the person's.
+  const name =
+    typeof model.name === 'object' && model.name ? { ...model.name } : modelNameOf(model);
+  const controller = new AbortController();
+  const onProgress = async (done, total) => {
+    const stored = await updateJob(job.id, current =>
+      current.state === 'analysing'
+        ? {
+            ...current,
+            stateSince: new Date().toISOString(),
+            progress: { engine: 'llm', model: name, done, total }
+          }
+        : null
+    ).catch(() => null);
+    if (stored?.state !== 'analysing') controller.abort();
+  };
+  try {
+    const find = deps.findWithModel ?? findWithModel;
+    const found = await find(
+      text,
+      model,
+      { user: deps.user, appId: app.id, llmInstruction: config.llmInstruction, onProgress },
+      { signal: controller.signal }
+    );
+    return { found, engine: { engine: 'llm', state: 'used', model: name } };
+  } catch (error) {
+    if (controller.signal.aborted) return { found: [], engine: null, stopped: true };
+    logger.warn('Redaction AI search failed', {
+      component: COMPONENT,
+      jobId: job.id,
+      error: error?.code || errorTypeOf(error)
+    });
+    return { found: [], engine: { engine: 'llm', state: 'failed', model: name } };
+  }
+}
+
 /**
  * Read the pages of a PDF job in the pool and store their text and boxes.
  *
  * @returns {Promise<{text: string, layoutRefs: Object, pages: Object[], warnings: Object[]}>}
  */
-async function readPdfOnce(job) {
+async function readPdfOnce(job, deps = {}) {
   const original = await getJobFile(job, 'original');
   if (!original) throw notReady('without its original');
   let layout;
@@ -611,6 +702,9 @@ async function readPdfOnce(job) {
   } catch (error) {
     throw pdfError(error);
   }
+  const read =
+    job.ocr === false ? { stopped: false } : await recognisePages(job, original, layout, deps);
+  if (read.stopped) return { stopped: true };
   const joined = joinLayout(layout);
   const layoutRefs = {
     layout: await putJobFile(
@@ -623,7 +717,11 @@ async function readPdfOnce(job) {
   const scanned = joined.pages
     .map((page, index) => (page.scanned ? index + 1 : null))
     .filter(Boolean);
+  const recognised = joined.pages
+    .map((page, index) => (page.ocr && !page.scanned ? index + 1 : null))
+    .filter(Boolean);
   const warnings = [
+    ...(recognised.length ? [{ code: 'ocrPages', pages: recognised.slice(0, 50) }] : []),
     ...(scanned.length ? [{ code: 'scannedPages', pages: scanned.slice(0, 50) }] : []),
     ...(layout.signatures > 0 ? [{ code: 'signatureRemoved' }] : [])
   ];
@@ -633,10 +731,54 @@ async function readPdfOnce(job) {
     pages: joined.pages.map(page => ({
       width: Math.round(page.width * 100) / 100,
       height: Math.round(page.height * 100) / 100,
-      scanned: page.scanned
+      scanned: page.scanned,
+      ...(page.ocr ? { ocr: true } : {})
     })),
     warnings
   };
+}
+
+/**
+ * Read each page without text with text recognition (slice 5, tesseract.js),
+ * one page per call in the pool. A page it reads gets the recognised text
+ * and boxes in the layout; a page it cannot read stays a scan. Each page
+ * moves the job's progress on; a job the person deleted in the meantime
+ * stops it.
+ *
+ * @returns {Promise<{stopped: boolean}>}
+ */
+async function recognisePages(job, original, layout, deps) {
+  const scans = layout.pages
+    .map((page, index) => (isScannedPage(page) ? index : null))
+    .filter(index => index !== null);
+  const recognise =
+    deps.recognisePage ??
+    ((bytes, request) =>
+      runRedactionPdf('ocr', bytes, request, { timeoutMs: OCR_PAGE_TIMEOUT_MS }));
+  for (const [done, index] of scans.entries()) {
+    const stored = await updateJob(job.id, current =>
+      current.state === 'analysing'
+        ? {
+            ...current,
+            stateSince: new Date().toISOString(),
+            progress: { engine: 'ocr', done, total: scans.length }
+          }
+        : null
+    ).catch(() => null);
+    if (stored?.state !== 'analysing') return { stopped: true };
+    try {
+      const page = layout.pages[index];
+      const read = await recognise(original, { page: index, pageWidth: page.width });
+      if (read.text.trim()) Object.assign(page, { text: read.text, boxes: read.boxes, ocr: true });
+    } catch (error) {
+      logger.warn('Redaction text recognition failed on a page', {
+        component: COMPONENT,
+        jobId: job.id,
+        error: error?.code || errorTypeOf(error)
+      });
+    }
+  }
+  return { stopped: false };
 }
 
 /**

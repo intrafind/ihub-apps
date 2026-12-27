@@ -92,7 +92,7 @@ import { BUILT_IN_ACTIONS } from './steps/ActionStep.js';
 import { resolveReference } from './references.js';
 import { chatRootOf } from './chatContext.js';
 import { evaluateCondition } from './conditions.js';
-import { answerOf, raiseQuestion, waitingQuestionsOf } from './questions.js';
+import { answerOf, outputOfAnswer, raiseQuestion, waitingQuestionsOf } from './questions.js';
 import {
   ITEM_PARKED,
   LOOP_GATE,
@@ -492,7 +492,7 @@ export function answeredEntry(waiting, answer, interactionId, completedAt) {
   }
   return {
     status: STEP_STATUS.COMPLETED,
-    output: { answer },
+    output: outputOfAnswer(answer),
     startedAt: waiting?.startedAt,
     completedAt
   };

@@ -11,6 +11,7 @@ import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
 import AdminLoadError from '../components/AdminLoadError';
 import PauseAgentDialog from '../components/PauseAgentDialog';
+import AgentActivityRows from '../components/agents/AgentActivityRows';
 import AgentChangesPanel from '../components/agents/AgentChangesPanel';
 import { isOwnerless, kindLabel, ownerLabel } from '../components/agents/agentOverviewFormat';
 import { causeText, problemTone, solverText } from '../components/agents/agentProblemFormat';
@@ -232,6 +233,16 @@ function AgentPage({ agentId }) {
             </li>
           ))}
         </ul>
+      )}
+
+      {agent.kind !== 'private' && (
+        <div className="mb-6">
+          <Card title={t('admin.agents.activity.last30')} testId="agent-activity">
+            <dl className={ROWS}>
+              <AgentActivityRows agentId={agent.id} Row={Row} />
+            </dl>
+          </Card>
+        </div>
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-2">

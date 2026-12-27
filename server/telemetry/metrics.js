@@ -143,6 +143,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.workflow.trigger_kind',
   'ihub.workflow.trigger_outcome',
   'ihub.workflow.webhook_rejection',
+  // what a look into a mailbox for new mail came to: closed set, see WORKFLOW_MAIL_CHECK_OUTCOMES
+  'ihub.workflow.mail_check_outcome',
   // what came of a call of a scheduled task's webhook: closed set, see TASK_WEBHOOK_OUTCOMES
   'ihub.task_webhook.outcome',
   // what a pass of an agent's learning job came to, and what started it: closed sets,
@@ -158,6 +160,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what is wrong with an agent, and whether a run waits longer than allowed: closed sets, see
   // AGENT_PROBLEM_KINDS / AGENT_WAITS
   'ihub.agent_problem.kind',
+  'ihub.model_wait.outcome',
+  'ihub.outage_restart.outcome',
   'ihub.agent_wait.state',
   // how a daily cleanup of that record ended: closed set, `ok` or `failed`
   'ihub.agent_change.cleanup_outcome',
@@ -398,6 +402,7 @@ let projectItemsLinkedCounter = null;
 let projectItemsUnreadableCounter = null;
 let workflowInputSourcesCounter = null;
 let workflowTriggerFiresCounter = null;
+let workflowMailCheckHistogram = null;
 let workflowWebhookRejectionsCounter = null;
 let taskWebhookCallsCounter = null;
 let agentLearningPassesCounter = null;
@@ -405,6 +410,8 @@ let agentLearningDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
 let agentChangesCounter = null;
 let agentProblemsCounter = null;
+let modelWaitsCounter = null;
+let outageRestartsCounter = null;
 let agentWaitingRunsGauge = null;
 /** The runs of agents that wait for a person; null while another process counts them. */
 let agentWaitingRuns = null;
@@ -2112,6 +2119,11 @@ function initializeOperationsInstruments(meter) {
       'Workflow triggers that came due or were called, by kind and outcome (per process: sum across workers)',
     unit: '{fire}'
   });
+  workflowMailCheckHistogram = meter.createHistogram('ihub.workflow.mail_check.duration', {
+    description:
+      'Looks into a mailbox for new mail that starts a workflow, by outcome (per process: sum across workers)',
+    unit: 's'
+  });
   workflowWebhookRejectionsCounter = meter.createCounter('ihub.workflow.webhook.rejections', {
     description:
       'Calls of a workflow webhook that started nothing, by reason (per process: sum across workers)',
@@ -2141,6 +2153,16 @@ function initializeOperationsInstruments(meter) {
     description:
       'Problems of agents that began, by kind (per process: sum across workers). One count per agent and kind until it is solved',
     unit: '{problem}'
+  });
+  modelWaitsCounter = meter.createCounter('ihub.scheduled_task.model_waits', {
+    description:
+      'Scheduled runs that wait because their model does not answer, by what came of the wait (per process: sum across workers)',
+    unit: '{run}'
+  });
+  outageRestartsCounter = meter.createCounter('ihub.scheduled_task.outage_restarts', {
+    description:
+      'Runs an administrator started again after a model outage, and the runs left out, by outcome (per process: sum across workers)',
+    unit: '{run}'
   });
   agentWaitingRunsGauge = meter.createObservableGauge('ihub.agent.runs.waiting', {
     description:
@@ -3191,7 +3213,7 @@ function attachUiThemeObserver() {
 }
 
 /** What started a run without a person (`ihub.workflow.trigger_kind`); else `other`. */
-export const WORKFLOW_TRIGGER_KINDS = Object.freeze(['schedule', 'webhook', 'other']);
+export const WORKFLOW_TRIGGER_KINDS = Object.freeze(['schedule', 'webhook', 'mail', 'other']);
 const WORKFLOW_TRIGGER_KIND_SET = new Set(WORKFLOW_TRIGGER_KINDS);
 
 /**
@@ -3209,6 +3231,38 @@ export const WORKFLOW_TRIGGER_OUTCOMES = Object.freeze([
   'failed'
 ]);
 const WORKFLOW_TRIGGER_OUTCOME_SET = new Set(WORKFLOW_TRIGGER_OUTCOMES);
+
+/**
+ * What a look into a mailbox came to (`ihub.workflow.mail_check_outcome`); else `unavailable`.
+ * `skipped`: the trigger or unattended runs are paused, or the trigger is gone.
+ */
+export const WORKFLOW_MAIL_CHECK_OUTCOMES = Object.freeze([
+  'ok',
+  'skipped',
+  'not_connected',
+  'no_access',
+  'unavailable'
+]);
+const WORKFLOW_MAIL_CHECK_OUTCOME_SET = new Set(WORKFLOW_MAIL_CHECK_OUTCOMES);
+
+/**
+ * One look into a mailbox for new mail (`ihub.workflow.mail_check.duration`).
+ * The outcome only: no mailbox, workflow, trigger or owner.
+ *
+ * @param {{outcome: string, seconds: number}} check
+ */
+export function recordWorkflowMailCheck({ outcome, seconds } = {}) {
+  if (!workflowMailCheckHistogram) return;
+  safely('workflow mail check', () =>
+    workflowMailCheckHistogram.record(seconds, {
+      'ihub.workflow.mail_check_outcome': inSet(
+        outcome,
+        WORKFLOW_MAIL_CHECK_OUTCOME_SET,
+        'unavailable'
+      )
+    })
+  );
+}
 
 /** Why a webhook call started nothing (`ihub.workflow.webhook_rejection`); else `other`. */
 export const WEBHOOK_REJECTION_REASONS = Object.freeze([
@@ -3390,6 +3444,54 @@ export const AGENT_PROBLEM_KINDS = Object.freeze([
   'silent'
 ]);
 const AGENT_PROBLEM_KIND_SET = new Set(AGENT_PROBLEM_KINDS);
+
+/**
+ * What came of a scheduled run whose model does not answer
+ * (`ihub.model_wait.outcome`; `scheduler/tasks/modelWait.js`): it began to wait
+ * (`waiting`), its model answered and it started (`started`), the time ran out
+ * (`expired`), or a newer run of the task took its place (`superseded`).
+ */
+export const MODEL_WAIT_OUTCOMES = Object.freeze(['waiting', 'started', 'expired', 'superseded']);
+const MODEL_WAIT_OUTCOME_SET = new Set(MODEL_WAIT_OUTCOMES);
+
+/**
+ * What a restart after a model outage did with a run
+ * (`ihub.outage_restart.outcome`; `scheduler/tasks/modelOutages.js`): started it,
+ * or why it was left out.
+ */
+export const OUTAGE_RESTART_OUTCOMES = Object.freeze([
+  'started',
+  'may_have_changed',
+  'newer_run',
+  'later_success',
+  'already_restarted',
+  'not_active',
+  'busy'
+]);
+const OUTAGE_RESTART_OUTCOME_SET = new Set(OUTAGE_RESTART_OUTCOMES);
+
+/**
+ * Count a step of a run that waits for its model.
+ *
+ * @param {string} outcome - One of {@link MODEL_WAIT_OUTCOMES}.
+ */
+export function recordModelWait(outcome) {
+  if (!modelWaitsCounter || !MODEL_WAIT_OUTCOME_SET.has(outcome)) return;
+  safely('model wait', () => modelWaitsCounter.add(1, { 'ihub.model_wait.outcome': outcome }));
+}
+
+/**
+ * Count what a restart after an outage did with runs.
+ *
+ * @param {string} outcome - One of {@link OUTAGE_RESTART_OUTCOMES}.
+ * @param {number} count
+ */
+export function recordOutageRestart(outcome, count) {
+  if (!outageRestartsCounter || !OUTAGE_RESTART_OUTCOME_SET.has(outcome) || !(count > 0)) return;
+  safely('outage restart', () =>
+    outageRestartsCounter.add(count, { 'ihub.outage_restart.outcome': outcome })
+  );
+}
 
 /** How long a run waits for a person (`ihub.agent_wait.state`): as allowed, or longer. */
 export const AGENT_WAITS = Object.freeze(['within', 'overdue']);

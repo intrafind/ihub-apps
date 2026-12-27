@@ -179,10 +179,10 @@ test('scheduled runs: the gate is the shared seam; "always allow for this task" 
     raiseApproval: async () => ({ id: 'int-2', kind: 'approval' })
   });
   assert.equal(approvalGate.name, 'approval');
-  assert.ok(
-    seams.every(s => typeof s.preTool !== 'function'),
-    'no other seam takes a call over'
-  );
+  for (const seam of seams) {
+    const taken = await seam.preTool?.(ctx(), info());
+    assert.equal(taken ?? null, null, 'no other seam takes a call over');
+  }
   assert.equal(await approvalGate.preTool(ctx(), info({ ...GATED, id: 'allowed' })), null);
   const paused = await approvalGate.preTool(ctx(), info());
   assert.equal(paused.terminate.pendingInteraction.id, 'int-2');

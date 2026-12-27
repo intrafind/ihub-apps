@@ -20,10 +20,14 @@
  * recorded, so the run fails with an actionable reason instead of reading as
  * a success whose answer apologises.
  *
+ * **Changes.** The first call that may change something is reported before it
+ * runs, so a run that may have changed data never starts again by itself.
+ *
  * @module services/scheduler/tasks/runSeams
  */
 import { SSE_V2_EVENTS } from '../../../../shared/runEvents.js';
 import { approvalSeam } from '../../loop/seams/approvalSeam.js';
+import { mayChangeSomething } from './modelWait.js';
 import { resolveToolApproval, toolNeedsApproval } from '../../../utils/toolApproval.js';
 
 /** Tool error codes that mean "sign in to the integration again". */
@@ -127,6 +131,8 @@ export function scheduledApprovalSeam({ allowedTools, approvedTools = new Set(),
  * @param {(info: Object, ctx: Object) => Promise<Object>} options.raiseApproval - Raise the
  *   approval interaction; returns it.
  * @param {(issue: Object) => void} [options.onIntegrationIssue]
+ * @param {() => Promise<void>} [options.onMayChange] - Awaited once, before the first call that
+ *   may change something
  * @returns {{approvalGate: Object, seams: Object[]}} the approval gate (handed to
  *   `ChatService.runTurn` as `approvalGate`, so it runs first) and the other seams
  */
@@ -134,11 +140,21 @@ export function scheduledRunSeams({
   allowedTools,
   approvedTools,
   raiseApproval,
-  onIntegrationIssue
+  onIntegrationIssue,
+  onMayChange
 }) {
+  let changing = null;
   return {
     approvalGate: scheduledApprovalSeam({ allowedTools, approvedTools, raiseApproval }),
     seams: [
+      {
+        name: 'scheduled-run-changes',
+        async preTool(_ctx, info) {
+          if (!onMayChange) return;
+          if (!changing && (await mayChangeSomething(info.toolDef))) changing = onMayChange();
+          await changing;
+        }
+      },
       {
         name: 'scheduled-run-integrations',
         async postTool(ctx, info, outcome) {

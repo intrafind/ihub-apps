@@ -2317,7 +2317,8 @@
         "google": "Google Gemini",
         "bedrock": "AWS Bedrock",
         "onnx": "Modelldateien in iHub (ONNX)",
-        "ner-service": "NER-Dienst"
+        "ner-service": "NER-Dienst",
+        "presidio": "Presidio-Analyzer"
       },
       "linkedModels": {
         "title": "Verknüpfte Modelle",
@@ -2721,7 +2722,8 @@
         "apiKeyLookupOrder": "Optional. Ist das Feld leer, verwendet der Server den ersten Schlüssel, den er findet, in dieser Reihenfolge: den Schlüssel dieses Modells, den Schlüssel seines Anbieters, die Umgebungsvariable {{modelEnv}}, die Umgebungsvariable {{providerEnv}}. Ein lokaler Server (vLLM, LM Studio, Jan.ai, Ollama) braucht keinen Schlüssel. Schlüssel werden verschlüsselt gespeichert.",
         "nerServiceModel": "Das Modell, nach dem der NER-Dienst gefragt wird, so wie er es bereitstellt (zum Beispiel Davlan/xlm-roberta-base-ner-hrl).",
         "nerServiceUrl": "Adresse des NER-Dienstes (der /pooling-Endpunkt des vLLM-NER-Plugins; /pooling wird ergänzt, wenn es fehlt). Texte werden dorthin zum Lesen geschickt.",
-        "nerServiceApiKey": "Optional. Wird als Bearer-Token an den NER-Dienst gesendet. Ist das Feld leer, wird die Umgebungsvariable {{modelEnv}} verwendet, wenn sie gesetzt ist. Schlüssel werden verschlüsselt gespeichert."
+        "nerServiceApiKey": "Optional. Wird als Bearer-Token an den NER-Dienst gesendet. Ist das Feld leer, wird die Umgebungsvariable {{modelEnv}} verwendet, wenn sie gesetzt ist. Schlüssel werden verschlüsselt gespeichert.",
+        "presidioUrl": "Adresse des Presidio-Analyzers, den Sie betreiben (sein Endpunkt /analyze; /analyze wird ergänzt, wenn es fehlt). Er wird in den ersten drei unten genannten Sprachen gefragt, auf Englisch, wenn keine genannt ist. Texte werden dorthin zum Lesen gesendet."
       },
       "placeholders": {
         "maxOutputTokens": "Standard: {{value}}",
@@ -5394,18 +5396,26 @@
           "engines": "Personenbezogene Daten suchen mit",
           "engine": {
             "patterns": "Mustern",
-            "entities": "Namenssuche"
+            "entities": "Namenssuche",
+            "llm": "KI-Suche"
           },
           "engineHelp": {
             "patterns": "E-Mail-Adressen, Telefonnummern, IBANs und andere feste Formate sowie die Wortlisten und Muster Ihrer Guardrails.",
-            "entities": "Namen, Orte und Organisationen, mit einem Entitätenmodell aus Admin → Modelle. Wird übersprungen, wenn keines installiert ist."
+            "entities": "Namen, Orte und Organisationen, mit einem Entitätenmodell aus Admin → Modelle. Wird übersprungen, wenn keines installiert ist.",
+            "llm": "Ein Sprachmodell liest das Dokument und nennt die personenbezogenen Daten, die es erkennt, auch solche ohne festes Format. Langsamer, und es verbraucht Tokens."
           },
           "outputs": "Benutzer dürfen ersetzen durch",
           "maxFileSizeMB": "Größte Datei (MB)",
           "retentionHours": "Dateien aufbewahren (Stunden)",
           "retentionHelp": "Dateien werden spätestens nach dieser Zeit gelöscht, auch wenn der Benutzer sie nicht löscht. Eine höhere Auflösung ergibt schärfere PDF-Seiten und größere Dateien. Eine Textdatei zählt 50 Zeilen als Seite.",
           "maxPages": "Höchstens Seiten je Dokument",
-          "pdfDpi": "Auflösung geschwärzter PDF-Seiten (dpi)"
+          "pdfDpi": "Auflösung geschwärzter PDF-Seiten (dpi)",
+          "llmModel": "Modell der KI-Suche",
+          "pickModel": "Modell wählen",
+          "llmModelHelp": "Benutzer sehen den Namen dieses Modells, bevor sie eine Datei hochladen. Die Guardrails dieses Modells beobachten nur: Sie maskieren und blockieren nie, denn die Suche ist für personenbezogene Daten da.",
+          "cloudWarning": "{{model}} läuft möglicherweise außerhalb Ihrer Organisation. Der ganze Text jedes Dokuments, das Benutzer schwärzen, wird daran gesendet. Wählen Sie ein Modell auf Ihren eigenen Servern, oder setzen Sie unter Admin → Modelle sein Hosting auf intern (`dataHandling.hosting`), wenn es dort läuft.",
+          "ocr": "Gescannte Seiten mit Texterkennung lesen",
+          "ocrHelp": "Seiten ohne Text werden auf diesem Server gelesen, auf Englisch und Deutsch. Das dauert einige Sekunden pro Seite, und der Benutzer sollte diese Seiten genau prüfen."
         }
       },
       "reorder": "Reihenfolge",
@@ -8036,7 +8046,8 @@
           "app": "App",
           "model": "Modell",
           "provider": "Anbieter",
-          "surface": "Bereich"
+          "surface": "Bereich",
+          "agent": "Agent"
         },
         "col": {
           "requests": "Anfragen",
@@ -8142,7 +8153,8 @@
           "api": "API",
           "magic": "Magic Prompt",
           "system": "System",
-          "guardrail": "Guardrails"
+          "guardrail": "Guardrails",
+          "redaction": "Schwärzen"
         },
         "outcome": {
           "ok": "Erfolgreich",
@@ -8159,7 +8171,8 @@
         "trigger": {
           "schedule": "Zeitplan",
           "manual": "Manuell",
-          "catch-up": "Nachgeholt"
+          "catch-up": "Nachgeholt",
+          "restart": "Nach einem Modellausfall"
         },
         "calls": {
           "time": "Zeit",
@@ -8191,7 +8204,8 @@
           "guardrails": "Guardrails",
           "guardrailSummary": "{{checked}} geprüft, {{hits}} mit Fund ({{action}})",
           "showGuardrailEvents": "Guardrail-Ereignisse anzeigen",
-          "guardrailHit": "Eine Guardrail hat etwas gefunden"
+          "guardrailHit": "Eine Guardrail hat etwas gefunden",
+          "agentId": "Agenten-ID"
         }
       },
       "title": "Nutzungsberichte",
@@ -8671,7 +8685,8 @@
         "memoryEnabled": "Notizen zwischen Läufen erlauben",
         "memoryMaxChars": "Längste Notizen (Zeichen)",
         "maxHistoryReadChars": "Längste frühere Antwort, die ein Lauf lesen darf (Zeichen)",
-        "maxRunsPerTask": "Höchstens so viele Läufe pro Aufgabe behalten"
+        "maxRunsPerTask": "Höchstens so viele Läufe pro Aufgabe behalten",
+        "modelWaitHours": "Auf ein ausgefallenes Modell warten (Stunden, 0 = nicht warten)"
       },
       "memory": {
         "summary": "{{chars}} Zeichen · v{{version}} · {{updatedAt}}",
@@ -8875,7 +8890,9 @@
         "limit": "Ein Limit oder ein Zeitlimit wurde erreicht",
         "server": "Der Server hat den Lauf beendet oder verloren",
         "needs_attention": "Ein Schritt hat vielleicht gewirkt, bevor der Server anhielt",
-        "step": "Ein Schritt ist fehlgeschlagen"
+        "step": "Ein Schritt ist fehlgeschlagen",
+        "model_unavailable": "Das KI-Modell war überlastet oder nicht erreichbar",
+        "no_access": "Ein Recht oder eine Anmeldung fehlte"
       },
       "agent": {
         "deleted": "Gelöschter Agent",
@@ -11575,7 +11592,7 @@
     },
     "workflowTriggers": {
       "title": "Läuft von selbst",
-      "subtitle": "Zeitpläne und Webhooks aller Workflows, auch der persönlichen. Jeder Lauf handelt als die angezeigte Person. Ein angehaltener Auslöser startet nichts, bis Sie ihn fortsetzen.",
+      "subtitle": "Zeitpläne, Webhooks und Postfächer aller Workflows, auch der persönlichen. Jeder Lauf handelt als die angezeigte Person. Ein angehaltener Auslöser startet nichts, bis Sie ihn fortsetzen.",
       "loadError": "Die Auslöser konnten nicht geladen werden",
       "pausedAnnounce": "Auslöser angehalten",
       "resumedAnnounce": "Auslöser fortgesetzt",
@@ -11600,7 +11617,7 @@
       "pause": "Anhalten",
       "resume": "Fortsetzen",
       "empty": "Noch kein Workflow läuft von selbst",
-      "emptyDescription": "Fügen Sie im Workflow-Editor unter „Wann er läuft“ einen Zeitplan oder Webhook hinzu.",
+      "emptyDescription": "Fügen Sie im Workflow-Editor unter „Wann er läuft“ einen Zeitplan, einen Webhook oder ein Postfach hinzu.",
       "paused": {
         "admin": "Von der Administration angehalten",
         "owner_inactive": "Angehalten: Die Person, als die er läuft, ist inaktiv",
@@ -11615,6 +11632,13 @@
         "paused": "Nicht gestartet: angehalten",
         "skipped": "Nichts zu starten",
         "failed": "Konnte nicht starten"
+      },
+      "mail": "Wenn eine neue Mail eintrifft",
+      "ownMailbox": "Eigenes Postfach",
+      "mailProblem": {
+        "not_connected": "Outlook Mail muss neu verbunden werden",
+        "no_access": "Kein Zugriff auf das Postfach",
+        "unavailable": "Das Postfach war zuletzt nicht erreichbar"
       }
     },
     "limits": {
@@ -11979,7 +12003,8 @@
         "word": "Gelistete Wörter",
         "custom": "Eigene Muster",
         "secret": "Schlüssel und Passwörter dieser Installation",
-        "flagged": "Vom Prüfdienst gemeldet"
+        "flagged": "Vom Prüfdienst gemeldet",
+        "unreadable": "Nicht lesbare Bilder"
       },
       "scope": {
         "systemPrompt": "Systemprompt der App",
@@ -12186,7 +12211,12 @@
         "browserModelLoadError": "Welches Modell die Browser nutzen, konnte nicht geprüft werden.",
         "browserModelMissing": "Hat noch keine Wirkung: Kein installiertes Entitätenmodell wird Browsern angeboten.",
         "browserModelUses": "Browser verwenden {{name}}.",
-        "browserModelOnly": "Namen werden dann nur in Browsern geprüft, wo Personen die Prüfung umgehen können. Fügen Sie unter „Wie erkannt wird“ ein Entitätenmodell hinzu, um sie auch auf dem Server zu prüfen."
+        "browserModelOnly": "Namen werden dann nur in Browsern geprüft, wo Personen die Prüfung umgehen können. Fügen Sie unter „Wie erkannt wird“ ein Entitätenmodell hinzu, um sie auch auf dem Server zu prüfen.",
+        "nonTextAnswers": "Bilder in Antworten",
+        "nonTextAnswersHint": "Eine Guardrail liest den Text einer Antwort. Bilder, die ein Modell erzeugt, kann sie nicht lesen.",
+        "nonTextAnswers_pass": "Durchlassen",
+        "nonTextAnswers_record": "Durchlassen und im Sicherheitsbericht festhalten",
+        "nonTextAnswers_block": "Antwort ablehnen"
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -12567,7 +12597,8 @@
       "tabs": {
         "label": "Agenten",
         "overview": "Übersicht",
-        "provided": "Bereitgestellte Agenten"
+        "provided": "Bereitgestellte Agenten",
+        "activity": "Aktivität"
       },
       "overview": {
         "subtitle": "Alle Agenten dieser Installation, wer für sie verantwortlich ist und worauf sie zugreifen.",
@@ -12737,7 +12768,9 @@
           "sign_in_needed": "Eine geplante Aufgabe braucht eine neue Anmeldung bei einem verbundenen System.",
           "owner_away": "Eine geplante Aufgabe ist pausiert: Ihr Besitzer hat sich lange nicht angemeldet.",
           "no_permission": "Der Besitzer darf keine geplanten Aufgaben mehr ausführen.",
-          "task_on_hold": "Eine geplante Aufgabe ist angehalten."
+          "task_on_hold": "Eine geplante Aufgabe ist angehalten.",
+          "model_unavailable": "Das Modell war überlastet oder nicht erreichbar.",
+          "no_access": "Ein Recht oder eine Anmeldung fehlte."
         },
         "solvers": {
           "operations": "Die Betreiber des Servers",
@@ -12745,6 +12778,115 @@
           "owner": "Der Besitzer",
           "ownerNamed": "Besitzer: {{name}}",
           "asked": "Die gefragte Person"
+        }
+      },
+      "outages": {
+        "title": "Modellausfälle",
+        "intro": "Ein Modell hat nicht geantwortet, und geplante Läufe wurden beendet. Die letzten 7 Tage.",
+        "loadError": "Die Modellausfälle konnten nicht geladen werden",
+        "period": "{{from}} bis {{to}}",
+        "columns": {
+          "runs": "Läufe",
+          "restart": "Erneut starten"
+        },
+        "failed_one": "{{count}} Lauf fehlgeschlagen",
+        "failed_other": "{{count}} Läufe fehlgeschlagen",
+        "waiting_one": "{{count}} Lauf wartet und startet von selbst",
+        "waiting_other": "{{count}} Läufe warten und starten von selbst",
+        "restart_one": "{{count}} Lauf erneut starten",
+        "restart_other": "{{count}} Läufe erneut starten",
+        "nothing": "Nichts zu starten",
+        "leftOut": {
+          "may_have_changed_one": "{{count}} hat vielleicht etwas geändert. Der Besitzer entscheidet.",
+          "may_have_changed_other": "{{count}} haben vielleicht etwas geändert. Die Besitzer entscheiden.",
+          "newer_run_one": "{{count}} ist älter als ein anderer fehlgeschlagener Lauf der Aufgabe.",
+          "newer_run_other": "{{count}} sind älter als ein anderer fehlgeschlagener Lauf ihrer Aufgabe.",
+          "later_success_one": "Auf {{count}} folgte ein erfolgreicher Lauf.",
+          "later_success_other": "Auf {{count}} folgte ein erfolgreicher Lauf.",
+          "already_restarted_one": "{{count}} wurde bereits erneut gestartet.",
+          "already_restarted_other": "{{count}} wurden bereits erneut gestartet.",
+          "not_active_one": "{{count}} gehört zu einer pausierten Aufgabe oder einem pausierten Agenten.",
+          "not_active_other": "{{count}} gehören zu pausierten Aufgaben oder Agenten.",
+          "busy_one": "{{count}} gehört zu einer Aufgabe, die bereits läuft oder wartet.",
+          "busy_other": "{{count}} gehören zu Aufgaben, die bereits laufen oder warten."
+        },
+        "confirm": {
+          "title_one": "{{count}} Lauf mit {{model}} erneut starten?",
+          "title_other": "{{count}} Läufe mit {{model}} erneut starten?",
+          "text": "Jeder Lauf beginnt von vorn, sobald das Modell antwortet, immer nur wenige gleichzeitig. Es gelten die heutigen Rechte und Limits des Besitzers.",
+          "button": "Erneut starten",
+          "leavesOut": "Diese Läufe werden nicht gestartet:"
+        },
+        "done_one": "{{count}} Lauf startet, sobald das Modell antwortet.",
+        "done_other": "{{count}} Läufe starten, sobald das Modell antwortet."
+      },
+      "activity": {
+        "subtitle": "Was die Agenten in einem Zeitraum getan haben, warum Läufe fehlschlugen und welche Agenten und Modelle die meisten Tokens verbrauchen.",
+        "loadError": "Die Aktivität konnte nicht geladen werden",
+        "last30": "Letzte 30 Tage",
+        "runs": "Läufe",
+        "perDay": "Läufe pro Tag",
+        "perHour": "Läufe pro Stunde",
+        "tiles": {
+          "done": "Als erledigt gemeldet",
+          "person": "Mensch gebraucht",
+          "failed": "Fehlgeschlagen"
+        },
+        "share": "{{percent}} der Läufe",
+        "doneHint": "{{percent}} der Läufe, mit denen, die nichts zu tun hatten",
+        "reportedNote": "„Als erledigt gemeldet“ sagt der Agent über seine eigene Arbeit. Niemand hat es geprüft.",
+        "ends": {
+          "done": "Als erledigt gemeldet oder nichts zu tun",
+          "person": "Mensch gebraucht",
+          "aside": "Angehalten oder in neuem Lauf fortgesetzt",
+          "failed": "Fehlgeschlagen"
+        },
+        "counted": {
+          "done": "als erledigt gemeldet oder nichts zu tun",
+          "person": "brauchten einen Menschen",
+          "aside": "angehalten oder in neuem Lauf fortgesetzt",
+          "failed": "fehlgeschlagen"
+        },
+        "signals": {
+          "label": "Was Menschen getan haben:",
+          "rejected_one": "{{count}} Freigabe abgelehnt",
+          "rejected_other": "{{count}} Freigaben abgelehnt",
+          "stopped_one": "{{count}} Lauf angehalten",
+          "stopped_other": "{{count}} Läufe angehalten",
+          "bad_one": "{{count}} von {{total}} Bewertungen schlecht",
+          "bad_other": "{{count}} von {{total}} Bewertungen schlecht"
+        },
+        "causes": "Warum Läufe fehlschlugen",
+        "noFailures": "Kein Lauf ist fehlgeschlagen.",
+        "runCount_one": "{{count}} Lauf",
+        "runCount_other": "{{count}} Läufe",
+        "noRuns": "Kein Lauf beendet",
+        "byModel": "Tokens nach Modell",
+        "byAgent": "Tokens nach Agent",
+        "byAgentNote": "Private und gelöschte Agenten stehen in einer Zeile. So sieht niemand, was eine Person mit ihrem eigenen Agenten macht. Antwortzeiten und Fehler nach Anbieter stehen in den",
+        "reports": "Nutzungsberichten",
+        "unnamed": "Private und gelöschte Agenten, zusammen",
+        "columns": {
+          "tokens": "Tokens",
+          "perRun": "Pro Lauf",
+          "change": "Änderung zum Zeitraum davor",
+          "limit": "Limit der eigenen Identität"
+        },
+        "noChange": "unverändert",
+        "changeBefore": "{{change}} zu den 30 Tagen davor",
+        "perRunValue": "{{tokens}} pro Lauf",
+        "modelsUsed": "Verwendete Modelle",
+        "backup": "Ersatzmodell",
+        "backupShare": "Beantwortete {{percent}} der Aufrufe",
+        "limit": {
+          "day": "{{percent}} von {{limit}} pro Tag verbraucht",
+          "week": "{{percent}} von {{limit}} pro Woche verbraucht",
+          "month": "{{percent}} von {{limit}} pro Monat verbraucht"
+        },
+        "trackingOff": "Die Nutzungserfassung ist ausgeschaltet. Neue Läufe und Tokens werden nicht gezählt. Administratoren schalten sie unter Admin → Funktionen ein.",
+        "empty": {
+          "title": "In diesem Zeitraum lief kein Agent",
+          "text": "Läufe werden ab der iHub-Version gezählt, die diese Seite gebracht hat. Wählen Sie einen längeren Zeitraum oder kommen Sie wieder, wenn Agenten gelaufen sind."
         }
       }
     },
@@ -13637,7 +13779,11 @@
       "undone": "Nicht gesendet. Wählen Sie erneut.",
       "arrived": "Ihre Antwort wird gebraucht: {{question}}",
       "skipHint": "Der Lauf geht ohne Antwort weiter.",
-      "approvers": "Beantwortet von Mitgliedern von: {{groups}}"
+      "approvers": "Beantwortet von Mitgliedern von: {{groups}}",
+      "draft": "Text zur Freigabe",
+      "draftHint": "Sie können den Text ändern. Der Workflow läuft mit dem weiter, was Sie freigeben.",
+      "approve": "Freigeben",
+      "reject": "Ablehnen"
     },
     "startModal": {
       "aboutTitle": "Über diesen Workflow",
@@ -14194,7 +14340,8 @@
         "answerChoice": "Eine Auswahl",
         "answerConfirm": "Ja oder nein",
         "answerText": "Freier Text",
-        "onErrorEmpty": "Ohne Ergebnis weitermachen"
+        "onErrorEmpty": "Ohne Ergebnis weitermachen",
+        "answerReview": "Ein Text zur Freigabe"
       },
       "ref": {
         "input": "Eingabe „{{name}}“",
@@ -14374,6 +14521,7 @@
         "inputMaxFiles": "Höchstens so viele Dateien",
         "inputMaxSize": "Größte Datei in MB",
         "whenMode": "Die Bedingung ist erfüllt, wenn",
+        "draft": "Text zur Freigabe",
         "collect": "Von jedem Eintrag sammeln",
         "repeat": "Die Schritte darin für jeden Eintrag wiederholen",
         "maxRounds": "Höchstens so viele Runden",
@@ -14425,6 +14573,7 @@
         "target": "Prüfgegenstand",
         "criteria": "Kriterien",
         "question": "Frage",
+        "draft": "Text zur Freigabe",
         "when": "Bedingung",
         "ifTrue": "auszuführende Schritte",
         "action": "Aktion",
@@ -14539,6 +14688,7 @@
           "group": "Gruppe von Feldern"
         }
       },
+      "draftHint": "Die Person kann ihn ändern, bevor sie ihn freigibt. Spätere Schritte nutzen den freigegebenen Text.",
       "collectLast": "Alles, was der letzte Schritt darin zurückgibt",
       "askedProject": "Beim Start gefragt: „{{name}}“",
       "defaultProfile": "Standard-Suchprofil",
@@ -14764,12 +14914,13 @@
     },
     "triggers": {
       "heading": "Wann er läuft",
-      "intro": "Alle, die ihn ausführen dürfen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan oder wenn ein anderes System ihn aufruft. Dann läuft er als die Administratorin oder der Administrator, die den Auslöser gesetzt haben.",
-      "introPersonal": "Sie und die Personen, mit denen Sie ihn teilen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan oder wenn ein anderes System ihn aufruft. Dann läuft er als Sie.",
+      "intro": "Alle, die ihn ausführen dürfen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan, wenn ein anderes System ihn aufruft oder wenn eine neue Mail eintrifft. Dann läuft er als die Administratorin oder der Administrator, die den Auslöser gesetzt haben.",
+      "introPersonal": "Sie und die Personen, mit denen Sie ihn teilen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan, wenn ein anderes System ihn aufruft oder wenn eine neue Mail eintrifft. Dann läuft er als Sie.",
       "byHand": "Von Hand, über Workflows",
       "kinds": {
         "webhook": "Wenn ein anderes System ihn aufruft",
-        "schedule": "Nach Zeitplan"
+        "schedule": "Nach Zeitplan",
+        "mail": "Wenn eine neue Mail eintrifft"
       },
       "removeNamed": "{{kind}} entfernen",
       "remove": "Entfernen",
@@ -14829,6 +14980,18 @@
         "paused": "Zuletzt {{when}}: nicht gestartet, weil der Auslöser angehalten ist.",
         "skipped": "Zuletzt {{when}}: nichts zu starten.",
         "failed": "Zuletzt {{when}}: Der Lauf konnte nicht starten."
+      },
+      "addMail": "Bei neuer Mail starten",
+      "mailbox": "Postfach",
+      "ownMailbox": "Ihr eigenes Postfach",
+      "ownMailboxOf": "Eigenes Postfach von {{name}}",
+      "mailHint": "iHub sucht alle paar Minuten nach neuen Mails und startet einen Lauf pro Mail. Mails, die schon im Posteingang liegen, starten nichts. Der Start-Schritt enthält Betreff, Absender und Text der Mail, damit die Schritte sie nutzen können.",
+      "mailConnect": "Sie haben Outlook Mail noch nicht verbunden. Bis dahin startet nichts.",
+      "mailConnectLink": "Outlook Mail verbinden",
+      "mailProblem": {
+        "not_connected": "iHub kann nicht in das Postfach sehen: Die Person, als die er läuft, muss Outlook Mail neu verbinden.",
+        "no_access": "iHub kann nicht in das Postfach sehen: Die Person, als die er läuft, hat keinen Zugriff darauf.",
+        "unavailable": "Das Postfach war zuletzt nicht erreichbar. iHub versucht es erneut."
       }
     }
   },
@@ -16328,7 +16491,8 @@
       "catchUp": "Nachgeholt",
       "manual": "Manuell",
       "schedule": "Geplant",
-      "webhook": "Webhook"
+      "webhook": "Webhook",
+      "restart": "Nach einem Modellausfall"
     },
     "unseen": "{{count}} neu",
     "variables": {
@@ -16380,7 +16544,10 @@
       "TOO_MANY_APPROVALS": "Der Lauf hat zu oft um Freigabe gebeten",
       "TOO_MANY_FAILURES": "Nach zu vielen fehlgeschlagenen Läufen in Folge pausiert",
       "TOO_MANY_WAITING": "Sie hatten so viele Läufe, die auf eine Freigabe warten, wie erlaubt sind, daher wurde dieser Lauf beendet, als er um Freigabe bat",
-      "TOOL_NOT_AVAILABLE": "Die App bietet ein Tool dieser Aufgabe nicht mehr an"
+      "TOOL_NOT_AVAILABLE": "Die App bietet ein Tool dieser Aufgabe nicht mehr an",
+      "WAITING_FOR_MODEL": "Das Modell antwortet nicht. Der Lauf startet von selbst, sobald es antwortet",
+      "MODEL_WAIT_EXPIRED": "Das Modell hat nicht innerhalb der Zeit geantwortet, die der Lauf warten darf",
+      "NEWER_RUN_WAITS": "Das Modell hat nicht geantwortet, und ein neuerer Lauf hat diesen ersetzt"
     },
     "memory": {
       "title": "Notizen",
@@ -17627,7 +17794,8 @@
       "name": "einen Personennamen",
       "address": "eine Adresse",
       "organisation": "den Namen einer Organisation",
-      "dateOfBirth": "ein Geburtsdatum"
+      "dateOfBirth": "ein Geburtsdatum",
+      "unreadable": "ein Bild, das sie nicht lesen konnte"
     },
     "dialog": {
       "warningTitle": "Prüfen Sie Ihre Nachricht vor dem Senden",
@@ -17702,7 +17870,9 @@
       "organisation_one": "{{count}} Organisation",
       "organisation_other": "{{count}} Organisationen",
       "dateOfBirth_one": "{{count}} Geburtsdatum",
-      "dateOfBirth_other": "{{count}} Geburtsdaten"
+      "dateOfBirth_other": "{{count}} Geburtsdaten",
+      "unreadable_one": "{{count}} Bild, das sie nicht lesen konnte",
+      "unreadable_other": "{{count}} Bilder, die sie nicht lesen konnte"
     },
     "composer": {
       "found": "Sieht aus wie: {{found}}"
@@ -17733,7 +17903,8 @@
       "name": "Personennamen",
       "address": "Adressen",
       "organisation": "Namen von Organisationen",
-      "dateOfBirth": "Geburtsdaten"
+      "dateOfBirth": "Geburtsdaten",
+      "unreadable": "Nicht lesbare Bilder"
     }
   },
   "apiErrors": {
@@ -18371,7 +18542,8 @@
     "stalled": "Kein Fortschritt",
     "stalledSince": "Kein Fortschritt seit {{time}}",
     "paused": "Angehalten",
-    "skipped": "Übersprungen"
+    "skipped": "Übersprungen",
+    "waitingForModel": "Wartet auf das Modell"
   },
   "toast": {
     "region": "Benachrichtigungen",
@@ -20067,7 +20239,9 @@
       "scannedPages_other": "Die Seiten {{pages}} bestehen vor allem aus Bildern, daher konnte ihr Text nicht durchsucht werden. Vermutlich sind sie gescannt: Zeichnen Sie Bereiche über alles, was verborgen werden muss.",
       "signatureRemoved": "Das Dokument ist digital signiert. Die geschwärzte Kopie hat keine Signatur, weil jede Änderung sie ungültig macht.",
       "trackedChangesAccepted": "Das Dokument hatte nachverfolgte Änderungen. Sie wurden angenommen, gelöschter Text ist also nicht in der geschwärzten Kopie.",
-      "embeddedRemoved": "Das Dokument enthielt eingebettete Objekte, etwa eine Tabelle. Sie wurden entfernt, weil sie nicht geprüft werden können."
+      "embeddedRemoved": "Das Dokument enthielt eingebettete Objekte, etwa eine Tabelle. Sie wurden entfernt, weil sie nicht geprüft werden können.",
+      "ocrPages_one": "Seite {{pages}} ist gescannt. Ihr Text wurde mit Texterkennung gelesen, die Buchstaben falsch lesen kann: Prüfen Sie diese Seite genau und zeichnen Sie Bereiche über alles, was übersehen wurde.",
+      "ocrPages_other": "Die Seiten {{pages}} sind gescannt. Ihr Text wurde mit Texterkennung gelesen, die Buchstaben falsch lesen kann: Prüfen Sie diese Seiten genau und zeichnen Sie Bereiche über alles, was übersehen wurde."
     },
     "outputHintsPdf": {
       "blackOut": "Jede Stelle wird ein schwarzer Balken. Jede Seite wird ein Bild, sodass kein verborgener Text zurückbleibt.",
@@ -20079,6 +20253,10 @@
     "outputHintsDocx": {
       "blackOut": "Jede Stelle wird zu {{mark}}, jedes angehakte Bild zu einem grauen Kasten. Namen von Autoren und Dokumenteigenschaften werden entfernt.",
       "labels": "Jeder Wert wird zu einem Platzhalter wie NAME_1, jedes angehakte Bild zu einem grauen Kasten. Sie erhalten einmalig eine Tabelle, die die Platzhalter zuordnet."
-    }
+    },
+    "modelNote": "Die KI-Suche liest Ihre Datei mit dem Modell {{model}}.",
+    "modelProgress": "Die KI-Suche ({{model}}) hat {{done}} von {{total}} Teilen gelesen.",
+    "engineUsed": "{{engine}} hat das Modell {{model}} verwendet.",
+    "ocrProgress": "Gescannte Seite {{done}} von {{total}} wird gelesen …"
   }
 }

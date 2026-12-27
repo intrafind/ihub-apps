@@ -417,7 +417,7 @@ A failed call carries `error.type` on the duration and the token histograms. A c
 stopped records no duration; once the answer had started, its tokens are still counted.
 
 The GenAI metrics carry `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`,
-`app.id`, `ihub.surface` (`chat`, `agent`, `workflow`, `task`, `api`, `magic`, `system`) and
+`app.id`, `ihub.surface` (`chat`, `agent`, `workflow`, `task`, `api`, `magic`, `guardrail`, `redaction`, `system`) and
 `server.address` (the host of the model endpoint, from the model config: one of two vLLM nodes
 degrading shows up). They are recorded whether or not spans are on or sampled. On these metrics
 `ihub.surface` is what [Usage reporting](usage-reporting.md) calls the surface of a model call: an
@@ -452,10 +452,13 @@ Workflows:
   project document, an iFinder document, a connected storage), by `ihub.workflow.input_source`
   (`project`, `project-item`, `ifinder-document`, `nextcloud`, `office365`, `google-drive`,
   `other`) and `ihub.workflow.input_outcome` (`read`, `forbidden`, `gone`, `invalid`, `failed`)
-- `ihub.workflow.trigger.fires` - schedules and webhooks that tried to start a run, by
-  `ihub.workflow.trigger_kind` (`schedule`, `webhook`, `other`) and `ihub.workflow.trigger_outcome`
+- `ihub.workflow.trigger.fires` - schedules, webhooks and new mails that tried to start a run, by
+  `ihub.workflow.trigger_kind` (`schedule`, `webhook`, `mail`, `other`) and `ihub.workflow.trigger_outcome`
   (`started`, `held` = unattended runs are paused, `paused` = the trigger is paused, `skipped`,
   `failed`). No workflow, trigger or owner is a label.
+- `ihub.workflow.mail_check.duration` - looks into a mailbox for new mail that starts a workflow, by
+  `ihub.workflow.mail_check_outcome` (`ok`, `skipped` = paused, `not_connected` = the owner has to
+  connect Outlook mail again, `no_access`, `unavailable`). No mailbox, workflow or owner is a label.
 - `ihub.workflow.webhook.rejections` - webhook calls that started nothing, by
   `ihub.workflow.webhook_rejection` (`not_found`, `no_secret`, `bad_signature`, `bad_body`,
   `rate_limited`, `paused`, `other`)
@@ -479,6 +482,15 @@ Workflows:
   (`within`, `overdue` = longer than `agents.attention.waitingHours`). Reported every 10 minutes by
   the one process that holds the scheduler lock: use the maximum across workers. The check that
   counts them has the root span `agent_health.check`.
+- `ihub.scheduled_task.model_waits` - scheduled runs whose model does not answer, by
+  `ihub.model_wait.outcome` (`waiting` = began to wait, `started` = the model answered,
+  `expired` = it did not in time, `superseded` = a newer run took its place). Alert on `expired`:
+  add a backup model, or wait longer. The short questions to a model that is down are LLM calls of
+  their own, at most one per model and minute. No model, task or agent is a label.
+- `ihub.scheduled_task.outage_restarts` - runs an administrator started again after an outage, by
+  `ihub.outage_restart.outcome` (`started`, or why a run was left out: `may_have_changed`,
+  `newer_run`, `later_success`, `already_restarted`, `not_active`, `busy`). The restart is in the
+  audit log too.
 - `ihub.agent.changes.cleanup.duration` - how long one daily cleanup of that record took (seconds),
   by `ihub.agent_change.cleanup_outcome` (`ok`, `failed`, `other`). Alert on `failed`: entries stay
   longer than `agents.changeRetentionDays` then. Each cleanup has the root span
@@ -710,6 +722,10 @@ iHub product counters & gauges:
   CLIENT span `guardrail_webhook` with `ihub.guardrail.stage`, and an
   `ihub.outbound.request.duration` entry with `ihub.dependency.kind` `guardrail`. The text, the
   address and the guardrail id are on none of them
+- Each call of an NER service or analyzer that an entity model uses is a CLIENT span
+  `guardrail_entity_service` with `ihub.guardrail.entity_protocol` (`pooling` or `presidio`) and,
+  when it fails, `error.type`, and an `ihub.outbound.request.duration` entry with
+  `ihub.dependency.kind` `other`. The text and the address are on neither
 - `ihub.guardrail.model_check.calls` - counter of the model checks of a guardrail (a detector of
   type `modelCheck`, #4435), by `guardrail.stage` (`input`, `output`, `toolResult`) and
   `guardrail.model_check_outcome`: `allow`, `flag`, `timeout`, `unparseable` (the model gave no
