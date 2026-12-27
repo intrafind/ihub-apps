@@ -26,6 +26,50 @@ import HumanCheckpoint from '../../../client/src/features/workflows/components/H
 
 const submit = () => screen.getByRole('button', { name: /Submit Response/ });
 
+describe('HumanCheckpoint — a text to approve', () => {
+  const show = onRespond =>
+    render(
+      <HumanCheckpoint
+        checkpoint={{
+          id: 'ckpt-r',
+          type: 'input',
+          message: 'Save this answer?',
+          inputType: 'review',
+          draft: 'Dear Bob'
+        }}
+        onRespond={onRespond}
+      />
+    );
+
+  test('sends the text as the person changed it', async () => {
+    const onRespond = jest.fn().mockResolvedValue();
+    show(onRespond);
+    const field = screen.getByLabelText('Text to approve');
+    expect(field).toHaveValue('Dear Bob');
+    expect(screen.queryByRole('button', { name: /Submit Response/ })).toBeNull();
+    await userEvent.type(field, ', hello');
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(onRespond).toHaveBeenCalledWith({
+      checkpointId: 'ckpt-r',
+      response: 'approve',
+      data: { text: 'Dear Bob, hello' }
+    });
+  });
+
+  test('rejects without a text, and approves no empty one', async () => {
+    const onRespond = jest.fn().mockResolvedValue();
+    show(onRespond);
+    await userEvent.clear(screen.getByLabelText('Text to approve'));
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    expect(onRespond).toHaveBeenCalledWith({
+      checkpointId: 'ckpt-r',
+      response: 'reject',
+      data: undefined
+    });
+  });
+});
+
 describe('HumanCheckpoint — question widgets', () => {
   test('multi_select submits every selected option as an array', async () => {
     const onRespond = jest.fn().mockResolvedValue();

@@ -83,6 +83,7 @@ async function translate(record, { repository, llmClient, principal, signal }) {
     progress: { done: known.size, total }
   });
   const { translations, findings } = await translateSegments(segments, {
+    format: record.format,
     targetLanguage,
     sourceLanguage,
     styleNote,
@@ -101,7 +102,13 @@ async function translate(record, { repository, llmClient, principal, signal }) {
   signal.throwIfAborted();
   await save({ step: 'writing' });
   const original = await repository.readFile(id, TRANSLATION_FILES.original);
-  const built = await buildDocument(record.format, original, [...translations], targetLanguage);
+  const built = await buildDocument(
+    record.format,
+    original,
+    [...translations],
+    targetLanguage,
+    record.fonts
+  );
   signal.throwIfAborted();
   const texts = {
     translations: Object.fromEntries(translations),

@@ -452,10 +452,13 @@ Workflows:
   project document, an iFinder document, a connected storage), by `ihub.workflow.input_source`
   (`project`, `project-item`, `ifinder-document`, `nextcloud`, `office365`, `google-drive`,
   `other`) and `ihub.workflow.input_outcome` (`read`, `forbidden`, `gone`, `invalid`, `failed`)
-- `ihub.workflow.trigger.fires` - schedules and webhooks that tried to start a run, by
-  `ihub.workflow.trigger_kind` (`schedule`, `webhook`, `other`) and `ihub.workflow.trigger_outcome`
+- `ihub.workflow.trigger.fires` - schedules, webhooks and new mails that tried to start a run, by
+  `ihub.workflow.trigger_kind` (`schedule`, `webhook`, `mail`, `other`) and `ihub.workflow.trigger_outcome`
   (`started`, `held` = unattended runs are paused, `paused` = the trigger is paused, `skipped`,
   `failed`). No workflow, trigger or owner is a label.
+- `ihub.workflow.mail_check.duration` - looks into a mailbox for new mail that starts a workflow, by
+  `ihub.workflow.mail_check_outcome` (`ok`, `skipped` = paused, `not_connected` = the owner has to
+  connect Outlook mail again, `no_access`, `unavailable`). No mailbox, workflow or owner is a label.
 - `ihub.workflow.webhook.rejections` - webhook calls that started nothing, by
   `ihub.workflow.webhook_rejection` (`not_found`, `no_secret`, `bad_signature`, `bad_body`,
   `rate_limited`, `paused`, `other`)
@@ -469,6 +472,11 @@ Workflows:
   `ihub.agent_learning.trigger` (`schedule`, `owner`, `other`); `ihub.agent.learning.duration`
   (seconds) with the same labels. Each pass has the span `agent_learning.pass`, a root span for
   the daily job. No agent, person or lesson text is a label or attribute.
+- `ihub.agent.learning.checks` - checks of a proposed lesson against earlier runs, by
+  `ihub.agent_learning.check_outcome` (`better`, `same`, `worse`, `not_possible`, `failed`,
+  `other`) and `ihub.agent_learning.check_trigger` (`proposal`, `owner`, `other`);
+  `ihub.agent.learning.check_duration` (seconds) with the same labels. Each check has the span
+  `agent_learning.check`. The answers and the grader's reasons are never on a span or metric.
 - `ihub.agent.changes` - entries of the record of what agents changed, by
   `ihub.agent_change.outcome` (`recorded`, `failed` = the entry could not be written; the run goes
   on). Alert on `failed`: the record has a gap then. No agent, person, tool or system is a label.
@@ -726,6 +734,10 @@ iHub product counters & gauges:
   CLIENT span `guardrail_webhook` with `ihub.guardrail.stage`, and an
   `ihub.outbound.request.duration` entry with `ihub.dependency.kind` `guardrail`. The text, the
   address and the guardrail id are on none of them
+- Each call of an NER service or analyzer that an entity model uses is a CLIENT span
+  `guardrail_entity_service` with `ihub.guardrail.entity_protocol` (`pooling` or `presidio`) and,
+  when it fails, `error.type`, and an `ihub.outbound.request.duration` entry with
+  `ihub.dependency.kind` `other`. The text and the address are on neither
 - `ihub.guardrail.model_check.calls` - counter of the model checks of a guardrail (a detector of
   type `modelCheck`, #4435), by `guardrail.stage` (`input`, `output`, `toolResult`) and
   `guardrail.model_check_outcome`: `allow`, `flag`, `timeout`, `unparseable` (the model gave no

@@ -280,6 +280,14 @@ function RedactionApp({ app }) {
               })}
             </p>
           )}
+          {job.state === 'analysing' && job.progress?.engine === 'ocr' && (
+            <p className="mt-2 text-center text-sm text-fg-muted" data-testid="redaction-progress">
+              {t('redaction.ocrProgress', {
+                done: Math.min(job.progress.done + 1, job.progress.total),
+                total: job.progress.total
+              })}
+            </p>
+          )}
           <div className="mt-4 text-center">
             <button
               type="button"

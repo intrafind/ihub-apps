@@ -641,6 +641,11 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * that is in the `translation-files` blobs.
    */
   translations: 'translations',
+  /**
+   * Fonts an admin uploaded, one document each: what the file says about
+   * itself (family, style, weight, size). The file is a `font-files` blob.
+   */
+  fonts: 'fonts',
   /** One-time import markers, shared by every runtime store that has one. */
   runtimeImports: 'runtime-imports'
 });
@@ -692,7 +697,9 @@ export const BLOB_NAMESPACES = Object.freeze({
    * What belongs to a translation (`translations`): the uploaded file, its
    * texts, their translations and the result. Keyed `<id>__<name>`.
    */
-  translationFiles: 'translation-files'
+  translationFiles: 'translation-files',
+  /** The files of the uploaded fonts (`fonts`), under the same key. */
+  fontFiles: 'font-files'
 });
 
 /**

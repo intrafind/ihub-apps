@@ -143,12 +143,18 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.workflow.trigger_kind',
   'ihub.workflow.trigger_outcome',
   'ihub.workflow.webhook_rejection',
+  // what a look into a mailbox for new mail came to: closed set, see WORKFLOW_MAIL_CHECK_OUTCOMES
+  'ihub.workflow.mail_check_outcome',
   // what came of a call of a scheduled task's webhook: closed set, see TASK_WEBHOOK_OUTCOMES
   'ihub.task_webhook.outcome',
   // what a pass of an agent's learning job came to, and what started it: closed sets,
   // see AGENT_LEARNING_OUTCOMES / AGENT_LEARNING_TRIGGERS
   'ihub.agent_learning.outcome',
   'ihub.agent_learning.trigger',
+  // what the check of a proposed lesson came to, and what started it: closed sets, see
+  // AGENT_LESSON_CHECK_OUTCOMES / AGENT_LESSON_CHECK_TRIGGERS
+  'ihub.agent_learning.check_outcome',
+  'ihub.agent_learning.check_trigger',
   // what a completion of an agent's per-person chat index came to: closed set, see
   // AGENT_CHAT_INDEX_OUTCOMES
   'ihub.agent_chat_index.outcome',
@@ -401,10 +407,13 @@ let projectItemsLinkedCounter = null;
 let projectItemsUnreadableCounter = null;
 let workflowInputSourcesCounter = null;
 let workflowTriggerFiresCounter = null;
+let workflowMailCheckHistogram = null;
 let workflowWebhookRejectionsCounter = null;
 let taskWebhookCallsCounter = null;
 let agentLearningPassesCounter = null;
 let agentLearningDurationHistogram = null;
+let agentLessonChecksCounter = null;
+let agentLessonCheckDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
 let agentChangesCounter = null;
 let agentProblemsCounter = null;
@@ -2118,6 +2127,11 @@ function initializeOperationsInstruments(meter) {
       'Workflow triggers that came due or were called, by kind and outcome (per process: sum across workers)',
     unit: '{fire}'
   });
+  workflowMailCheckHistogram = meter.createHistogram('ihub.workflow.mail_check.duration', {
+    description:
+      'Looks into a mailbox for new mail that starts a workflow, by outcome (per process: sum across workers)',
+    unit: 's'
+  });
   workflowWebhookRejectionsCounter = meter.createCounter('ihub.workflow.webhook.rejections', {
     description:
       'Calls of a workflow webhook that started nothing, by reason (per process: sum across workers)',
@@ -2135,6 +2149,16 @@ function initializeOperationsInstruments(meter) {
   });
   agentLearningDurationHistogram = meter.createHistogram('ihub.agent.learning.duration', {
     description: 'How long one pass of the learning job of an agent took, by outcome and trigger',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
+  agentLessonChecksCounter = meter.createCounter('ihub.agent.learning.checks', {
+    description:
+      'Checks of a proposed lesson of an agent against its earlier runs, by outcome and trigger (per process: sum across workers)',
+    unit: '{check}'
+  });
+  agentLessonCheckDurationHistogram = meter.createHistogram('ihub.agent.learning.check_duration', {
+    description: 'How long the check of a proposed lesson of an agent took, by outcome and trigger',
     unit: 's',
     advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });
@@ -3213,7 +3237,7 @@ function attachUiThemeObserver() {
 }
 
 /** What started a run without a person (`ihub.workflow.trigger_kind`); else `other`. */
-export const WORKFLOW_TRIGGER_KINDS = Object.freeze(['schedule', 'webhook', 'other']);
+export const WORKFLOW_TRIGGER_KINDS = Object.freeze(['schedule', 'webhook', 'mail', 'other']);
 const WORKFLOW_TRIGGER_KIND_SET = new Set(WORKFLOW_TRIGGER_KINDS);
 
 /**
@@ -3231,6 +3255,38 @@ export const WORKFLOW_TRIGGER_OUTCOMES = Object.freeze([
   'failed'
 ]);
 const WORKFLOW_TRIGGER_OUTCOME_SET = new Set(WORKFLOW_TRIGGER_OUTCOMES);
+
+/**
+ * What a look into a mailbox came to (`ihub.workflow.mail_check_outcome`); else `unavailable`.
+ * `skipped`: the trigger or unattended runs are paused, or the trigger is gone.
+ */
+export const WORKFLOW_MAIL_CHECK_OUTCOMES = Object.freeze([
+  'ok',
+  'skipped',
+  'not_connected',
+  'no_access',
+  'unavailable'
+]);
+const WORKFLOW_MAIL_CHECK_OUTCOME_SET = new Set(WORKFLOW_MAIL_CHECK_OUTCOMES);
+
+/**
+ * One look into a mailbox for new mail (`ihub.workflow.mail_check.duration`).
+ * The outcome only: no mailbox, workflow, trigger or owner.
+ *
+ * @param {{outcome: string, seconds: number}} check
+ */
+export function recordWorkflowMailCheck({ outcome, seconds } = {}) {
+  if (!workflowMailCheckHistogram) return;
+  safely('workflow mail check', () =>
+    workflowMailCheckHistogram.record(seconds, {
+      'ihub.workflow.mail_check_outcome': inSet(
+        outcome,
+        WORKFLOW_MAIL_CHECK_OUTCOME_SET,
+        'unavailable'
+      )
+    })
+  );
+}
 
 /** Why a webhook call started nothing (`ihub.workflow.webhook_rejection`); else `other`. */
 export const WEBHOOK_REJECTION_REASONS = Object.freeze([
@@ -3347,6 +3403,52 @@ export function recordAgentLearningPass(outcome, trigger, seconds) {
   }
   if (agentLearningDurationHistogram && Number.isFinite(seconds) && seconds >= 0) {
     safely('agent learning duration', () => agentLearningDurationHistogram.record(seconds, labels));
+  }
+}
+
+/**
+ * What the check of a proposed lesson came to (`ihub.agent_learning.check_outcome`):
+ * `better`, `same` or `worse` with the lesson, `not_possible` (no run of the
+ * owner to answer again), `failed`. Else `other`.
+ */
+export const AGENT_LESSON_CHECK_OUTCOMES = Object.freeze([
+  'better',
+  'same',
+  'worse',
+  'not_possible',
+  'failed',
+  'other'
+]);
+const AGENT_LESSON_CHECK_OUTCOME_SET = new Set(AGENT_LESSON_CHECK_OUTCOMES);
+
+/**
+ * What started the check of a lesson (`ihub.agent_learning.check_trigger`): the
+ * learning job when it proposed the lesson, or the owner.
+ */
+export const AGENT_LESSON_CHECK_TRIGGERS = Object.freeze(['proposal', 'owner', 'other']);
+const AGENT_LESSON_CHECK_TRIGGER_SET = new Set(AGENT_LESSON_CHECK_TRIGGERS);
+
+/**
+ * One check of a proposed lesson (`ihub.agent.learning.checks`,
+ * `ihub.agent.learning.check_duration`). Outcome and trigger only: no agent,
+ * person, lesson text, request or answer.
+ *
+ * @param {string} outcome - One of {@link AGENT_LESSON_CHECK_OUTCOMES}.
+ * @param {string} trigger - One of {@link AGENT_LESSON_CHECK_TRIGGERS}.
+ * @param {number} seconds
+ */
+export function recordAgentLessonCheck(outcome, trigger, seconds) {
+  const labels = {
+    'ihub.agent_learning.check_outcome': inSet(outcome, AGENT_LESSON_CHECK_OUTCOME_SET),
+    'ihub.agent_learning.check_trigger': inSet(trigger, AGENT_LESSON_CHECK_TRIGGER_SET)
+  };
+  if (agentLessonChecksCounter) {
+    safely('agent lesson check', () => agentLessonChecksCounter.add(1, labels));
+  }
+  if (agentLessonCheckDurationHistogram && Number.isFinite(seconds) && seconds >= 0) {
+    safely('agent lesson check duration', () =>
+      agentLessonCheckDurationHistogram.record(seconds, labels)
+    );
   }
 }
 

@@ -1734,6 +1734,12 @@
       "nextCursor": "null"
     }
   },
+  "GET /api/admin/fonts": {
+    "status": 200,
+    "shape": {
+      "items": []
+    }
+  },
   "GET /api/admin/groups": {
     "status": 200,
     "shape": {
@@ -3709,6 +3715,7 @@
           "goal-continuations": "array",
           "scheduled-tasks": "object",
           "sub-agent-reports": "array",
+          "workflow-mail-triggers": [],
           "workflow-triggers": []
         }
       },
@@ -7702,6 +7709,9 @@
   "GET /api/services/documents/translations/:id/segments": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/services/documents/translations/:id/sheets/:part": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/setup/status": {
     "status": 200,
     "shape": {
@@ -8115,6 +8125,12 @@
       "status": "number",
       "title": "string",
       "type": "string"
+    }
+  },
+  "GET /api/workflow-mail-sources": {
+    "status": 200,
+    "shape": {
+      "items": []
     }
   },
   "GET /api/workflows": {
