@@ -328,7 +328,8 @@ starts from:
 Use a shared memory for what everyone should know, never for one person's data.
 
 An agent also reads what its earlier chats ended with and what they left open, so it can pick up
-where it stopped.
+where it stopped. A chat that read content from outside, such as a web page or an email,
+is listed only with its date and how it ended: its result and open items stay in that chat.
 
 Memory belongs to an agent. A scheduled task keeps **Notes** instead; the two are separate.
 
