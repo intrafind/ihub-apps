@@ -112,7 +112,7 @@ export function maskForChat(text, findings, scope, chatTexts = []) {
   const taken = new Set();
   for (const chatText of chatTexts) {
     if (typeof chatText !== 'string') continue;
-    // Every form the answer restores (`[Email 1]` too), so none collides.
+    // Every form the answer restores (`<pii type="Email" id="1">` too), so none collides.
     for (const token of placeholderTokens(chatText)) {
       if (!numbering.byToken.has(token)) taken.add(token);
     }
@@ -214,8 +214,8 @@ const URL_LIKE = /[<>=/]|\]\(/;
 
 /**
  * The text around a placeholder up to the spaces on either side, without it.
- * In JSON a string ends a word too: `{"company":"[TERM_1]","path":"/docs"}`
- * reads `[TERM_1]` alone, and `/docs` keeps its own value.
+ * In JSON a string ends a word too: `{"company":"<pii type='term' id='1'/>","path":"/docs"}`
+ * reads the placeholder alone, and `/docs` keeps its own value.
  */
 function wordAround(text, { offset, length }, json = false) {
   const ends = i => /\s/.test(text[i]) || (json && text[i] === '"' && text[i - 1] !== '\\');

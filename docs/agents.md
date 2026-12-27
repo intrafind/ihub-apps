@@ -410,6 +410,8 @@ the lesson.
   "The check did not finish". Give the agent a model cleared for those chats, then select
   **Check again**.
 - If the agent changes the text of the proposal later, the check says it was for an earlier text.
+- When you delete a chat, its run and its reason leave every check, and the result counts only the
+  runs that are left. This happens at once. If it fails, a daily cleanup tries again until it works.
 
 Something critical, such as a refused action, lost data or a permission error, is proposed after
 one run. A lesson that was not proposed yet goes away when the agent does not see it again within

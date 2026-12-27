@@ -11,8 +11,9 @@
  *
  * @module shared/guardrails/mask
  */
+import { formatPlaceholder } from './placeholders.js';
 
-/** The word of a placeholder per kind: `[IBAN_1]`. */
+/** The type of a placeholder per kind: `IBAN` for `<pii type='iban' id='1'/>`. */
 const PLACEHOLDER = Object.freeze({
   email: 'EMAIL',
   phone: 'PHONE',
@@ -73,7 +74,7 @@ function coveringRanges(findings) {
 
 /**
  * The text with every finding replaced by a numbered placeholder per kind
- * (`[IBAN_1]`, `[EMAIL_2]`). The same value gets the same placeholder. The
+ * (`<pii type='iban' id='1'/>`). The same value gets the same placeholder. The
  * model sees the placeholders; the values never leave the browser.
  *
  * @param {string} text
@@ -86,9 +87,10 @@ function coveringRanges(findings) {
  * @param {Map<string, number>} [numbering.next] - `IBAN` → the next number to give out
  * @param {Set<string>} [numbering.taken] - Placeholders the chat holds already
  *   (the server's own): never given out
+ * @param {(token: string) => string} [format] - Writes the placeholder of a token
  * @returns {string}
  */
-export function maskText(text, findings, numbering = null) {
+export function maskText(text, findings, numbering = null, format = formatPlaceholder) {
   const byValue = numbering?.byValue || new Map();
   const byToken = numbering?.byToken || new Map();
   const next = numbering?.next || new Map();
@@ -110,7 +112,7 @@ export function maskText(text, findings, numbering = null) {
       byValue.set(key, token);
       byToken.set(token, value);
     }
-    out += `${text.slice(at, finding.start)}[${token}]`;
+    out += text.slice(at, finding.start) + format(token);
     at = finding.end;
   }
   return out + text.slice(at);

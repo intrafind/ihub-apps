@@ -11175,7 +11175,7 @@
         "observe": "Only record what it finds. People notice nothing. Start here and look at the hits first.",
         "warn": "Show the message and let people decide what to do.",
         "block": "Do not send the message to the model, or withdraw the answer.",
-        "mask": "Send the message with placeholders such as [EMAIL_1] instead of the values. People see the real values in the answer."
+        "mask": "Send the message with placeholders such as <pii type='email' id='1'/> instead of the values. People see the real values in the answer."
       },
       "stage": {
         "input": "Message",
@@ -11268,8 +11268,8 @@
         "consequence": {
           "block": "From the next message on, people see the guardrail message instead of an answer when it finds something.",
           "warn": "From the next message on, people see the guardrail message with the answer when it finds something in an answer. A warning on a message is handled as set under \"Where nobody can answer a warning\" until the chat asks people before sending.",
-          "mask": "From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. People see the real values in the answer.",
-          "maskKeep": "From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. The answer shows the placeholders; tools still get the real values."
+          "mask": "From the next message on, the model gets placeholders such as <pii type='email' id='1'/> instead of the values it finds. People see the real values in the answer.",
+          "maskKeep": "From the next message on, the model gets placeholders such as <pii type='email' id='1'/> instead of the values it finds. The answer shows the placeholders; tools still get the real values."
         },
         "confirm": "Save and apply"
       },
@@ -11379,7 +11379,7 @@
         "browserExposed": "The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them.",
         "maskOptions": "Masking",
         "restore": "Show people the real values in the answer",
-        "restoreHint": "The model writes placeholders such as [EMAIL_1]; iHub puts the values back before people read the answer. Turn off to leave the placeholders.",
+        "restoreHint": "The model writes placeholders such as <pii type='email' id='1'/>; iHub puts the values back before people read the answer. Turn off to leave the placeholders.",
         "nonTextBlock": "Refuse messages with images, audio or files that cannot be masked",
         "nonTextHint": "Text from uploaded documents is masked. Images and audio cannot be: without this, they are sent as they are.",
         "stageMaskHint": "A guardrail that masks checks what is sent, not answers.",
@@ -11722,7 +11722,7 @@
       },
       "modelCheck": {
         "title": "Model check",
-        "help": "A second model reads each message, answer or tool result against a rule you write and says whether it breaks it. Messages are checked while the answer is written, so people barely wait.",
+        "help": "A second model reads each message, answer or tool result against a rule you write and says whether it breaks it. Messages are checked while the answer is written, so people barely wait; a check that warns asks before the message is sent.",
         "remove": "Remove the model check",
         "model": "Checking model",
         "pickModel": "Pick a model",
@@ -17892,7 +17892,7 @@
       "editOnly": "Change the message and send it again. Your text is still in the message field.",
       "sendAnyway": "Send anyway",
       "edit": "Edit message",
-      "maskedHint": "“Send masked” replaces what was found with placeholders such as [IBAN_1]. The model and the chat get the placeholders.",
+      "maskedHint": "“Send masked” replaces what was found with placeholders such as <pii type='iban' id='1'/>. The model and the chat get the placeholders.",
       "sendMasked": "Send masked"
     },
     "override": {
@@ -20252,7 +20252,7 @@
       "title": "This model is not approved for this chat",
       "intro": "{{model}} is not approved for {{level}} content. Nothing was sent.",
       "useModel": "Answer with an approved model",
-      "maskHint": "“Mask and edit” puts your message back with placeholders such as [IBAN_1] instead of {{kinds}}. Check it and send it again.",
+      "maskHint": "“Mask and edit” puts your message back with placeholders such as <pii type='iban' id='1'/> instead of {{kinds}}. Check it and send it again.",
       "expertHint": "You may send it to this model anyway. This is recorded with the message and your administrator can see it.",
       "dismissHint": "If the classification is wrong, say why and send it anyway. This is recorded with the message and your administrator can see it.",
       "confirmHint": "You may send it to this model anyway. This is recorded with the message.",

@@ -3,6 +3,7 @@
 
 import { countKinds, detectPatterns } from '../../../../../shared/guardrails/detect.js';
 import { maskText } from '../../../../../shared/guardrails/mask.js';
+import { OWN_PLACEHOLDER } from '../../../../../shared/guardrails/placeholders.js';
 
 export { maskText };
 
@@ -56,7 +57,7 @@ export function checkComposerText(text, guardrails, { compiled } = {}) {
 }
 
 /** A placeholder of a masked value, as the server looks for it (`runChain.js`). */
-const PLACEHOLDER = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
+const PLACEHOLDER = new RegExp(OWN_PLACEHOLDER.source, 'g');
 
 /** Whether a guardrail also looks with the entity model in the browser (#4437). */
 export function usesEntityModel(guardrail) {
@@ -105,7 +106,7 @@ function joinOverlaps(findings) {
  * Add what the entity model of the browser found (#4437) to the results of
  * the patterns: per guardrail its kinds, at its confidence. A find inside one
  * of a pattern is dropped, and so is one inside a placeholder such as
- * `[NAME_1]`. Overlapping finds of one kind are one find.
+ * `<pii type='name' id='1'/>`. Overlapping finds of one kind are one find.
  *
  * @param {ReturnType<typeof checkComposerText>} results
  * @param {string} text

@@ -461,7 +461,7 @@ You can now stop content from reaching a model or an answer, or only watch for i
 - Every model call passes the guardrails: chats, workflows, agents, scheduled tasks and the API.
 - Manage them under **Admin → Platform → Guardrails**: start from a template, try a sample, see the hits of the last 7 days before you switch to warn or block.
 - In a chat, a guardrail that warns or blocks shows a dialog: it names the guardrail and what it found, and keeps your text so you can edit it. Where you allow it, people can **Send anyway**, with a reason if you ask for one. The chat marks such a message.
-- A guardrail can also **mask** what it finds: the model gets placeholders such as `[IBAN_1]`, and the answer shows the real values again. A **Protected** chip above the answer says what was masked.
+- A guardrail can also **mask** what it finds: the model gets placeholders such as `<pii type='iban' id='1'/>`, and the answer shows the real values again. A **Protected** chip above the answer says what was masked.
 - A guardrail can also check tool calls: what a tool receives and what it returns, for all tools or the ones you name. It stops a call, keeps a result from the model, or gives tools outside iHub placeholders instead of the real values. Tools inside iHub keep the real values.
 - A guardrail can also ask your own check service, such as a DLP system, about messages and tool calls. iHub sends it the text over https and stops, warns or records what it flags.
 - A guardrail can also check a message while it is typed. People then see what it found and can send the message with placeholders instead; the answer shows them the real values again. Start it in test mode, which only counts.
@@ -479,7 +479,7 @@ A guardrail can now ask a second model whether a message, an answer or a tool re
 
 - Start from the **Prompt injection** template, or from templates for confidential subjects, off-topic requests and harmful content. Pick any chat model that can answer in JSON; a small one in your network is enough.
 - The check can observe, warn or block. A blocking check stops the answer and takes back what was shown, or holds the answer until it is checked.
-- Messages are checked while the model answers. Tool results are checked before the model reads them.
+- Messages are checked while the model answers; a check that warns asks before the message is sent. Tool results are checked before the model reads them.
 - **Usage Reports → Safety** has a **Model checks** panel with flags, failures and check times. The text is never stored.
 - A verdict written into the checked text never counts.
 - Each check is its own model call, listed under **Guardrails** in the usage report and never charged to a person's usage limit.

@@ -55,6 +55,10 @@ export const PRINCIPAL_ERROR_CODES = Object.freeze({
  * The principal without admin rights: a copy, the original is left as it is
  * (a request's `req.user` is shared with the rest of the request).
  *
+ * The copy says so itself (`adminRightsRemoved`): what it starts, and whoever
+ * rebuilds it later from a record (`workflow/executionActor.js`), can tell that
+ * the rights were taken and must not come back with a new look at its groups.
+ *
  * @param {Object} principal
  * @returns {Object}
  */
@@ -67,6 +71,7 @@ export function withoutAdminRights(principal) {
     isAdmin: false,
     isContentAdmin: false,
     isGovernance: false,
+    adminRightsRemoved: true,
     permissions
   };
 }

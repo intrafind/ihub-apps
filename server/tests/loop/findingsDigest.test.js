@@ -525,7 +525,10 @@ test('a placeholder of a masked result is no figure the result must hold', () =>
   const content =
     'Contacts: ' + Array.from({ length: 10 }, (_, i) => `p${i}@example.com`).join(', ');
   const { facts, dropped } = verifyDigest(
-    { facts: [{ ref: 'r1', text: 'The last contact is [EMAIL_10].' }], notFound: [] },
+    {
+      facts: [{ ref: 'r1', text: "The last contact is <pii type='email' id='10'/>." }],
+      notFound: []
+    },
     new Map([['r1', { ref: 'r1', content }]])
   );
   assert.equal(dropped, 0);
@@ -536,7 +539,10 @@ test('a placeholder as a model writes it back is not a figure to check', () => {
   const content =
     'Contacts: ' + Array.from({ length: 10 }, (_, i) => `p${i}@example.com`).join(', ');
   const results = new Map([['r1', { ref: 'r1', content }]]);
-  for (const text of ['The last contact is [Email 10].', 'Last: %5BEMAIL_10%5D']) {
+  for (const text of [
+    'The last contact is <pii type="Email" id="10" />.',
+    'Last: %3Cpii%20type%3D%27email%27%20id%3D%2710%27%2F%3E'
+  ]) {
     const { facts } = verifyDigest({ facts: [{ ref: 'r1', text }], notFound: [] }, results);
     assert.equal(facts.length, 1, text);
   }

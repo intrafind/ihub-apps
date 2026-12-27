@@ -170,8 +170,8 @@ describe('masking a refused message', () => {
       }
     };
     const masked = maskedSendArgs(args, ['iban']);
-    expect(masked.apiMessage.content).toBe('Pay [IBAN_1] today');
-    expect(masked.displayMessage.meta.rawContent).toBe('Pay [IBAN_1] today');
+    expect(masked.apiMessage.content).toBe("Pay <pii type='iban' id='1'/> today");
+    expect(masked.displayMessage.meta.rawContent).toBe("Pay <pii type='iban' id='1'/> today");
     expect(maskedSendArgs(args, [])).toBe(args);
   });
 });

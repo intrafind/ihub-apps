@@ -5,7 +5,9 @@
  * Masking for a case file: every text that leaves in it goes through here.
  *
  * Each value found becomes a numbered placeholder (`[EMAIL_1]`), the same value
- * the same one in the whole file, so a reader can still follow who is who.
+ * the same one in the whole file, so a reader can still follow who is who. The form is not
+ * the tag a model gets (`<pii type='email' id='1'/>`): a text can hold such tags already,
+ * with numbers of their own.
  *
  * What it finds: the built-in patterns of the guardrails, this installation's
  * keys and passwords, web addresses and server names, and the name and account
@@ -28,6 +30,9 @@ const CUT_MARGIN = 10_000;
 
 /** The detectors stop at a limit; what they left is found when they run again. */
 const MAX_PASSES = 20;
+
+/** `EMAIL_1` → `[EMAIL_1]`. */
+const bracketed = token => `[${token}]`;
 
 const PATTERNS = [{ type: 'builtin', patterns: [...BUILTIN_KINDS] }];
 
@@ -174,7 +179,7 @@ export function createCaseMasker({ person, secrets = [] } = {}) {
     let text = source;
     for (let pass = 0; pass <= MAX_PASSES; pass += 1) {
       const { findings, truncated } = find(text);
-      text = maskText(text, findings, numbering);
+      text = maskText(text, findings, numbering, bracketed);
       if (truncated === 0) return text;
     }
     return null;
@@ -190,7 +195,7 @@ export function createCaseMasker({ person, secrets = [] } = {}) {
     // A key of this installation can hold such a code itself, so keys are looked for first.
     const readable = isJson
       ? read
-      : withoutCodes(maskText(read, findSecrets(read, secrets), numbering));
+      : withoutCodes(maskText(read, findSecrets(read, secrets), numbering, bracketed));
     let text = readable === null ? null : replaceAll(readable);
     if (text !== null && !isJson) {
       // As written first (a path has backslashes, too), then without escapes.

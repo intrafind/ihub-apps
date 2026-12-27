@@ -230,6 +230,7 @@ describe('admin rights are for a person who is there', () => {
       isAdmin: false,
       isContentAdmin: false,
       isGovernance: false,
+      adminRightsRemoved: true,
       permissions: undefined
     });
   });

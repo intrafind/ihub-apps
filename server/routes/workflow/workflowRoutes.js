@@ -1234,8 +1234,12 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         // server mints it, so a caller cannot take over the id of another run.
         // Nor whether the run writes its own plan (`planned`, `plan`): only a
         // planned agent's run does, and the server starts those. Nor whether it
-        // is a test (`test`): only the editor's own route starts one.
+        // is a test (`test`): only the editor's own route starts one. Nor what
+        // started it (`triggeredBy`): only a trigger says that. Nor what the
+        // run reads of a chat (`chatContext`): only the chat's own start does.
         const {
+          triggeredBy: _triggeredBy,
+          chatContext: _chatContext,
           chat: _chat,
           executionId: _executionId,
           language: _language,
