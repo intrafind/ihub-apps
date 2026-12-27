@@ -406,21 +406,11 @@ async function check(agent, lessonId, { user, proposedAt }, deps) {
       }
     }
     // A run whose chat was deleted meanwhile leaves no reason behind.
-    const kept = [];
-    for (const one of graded) {
-      try {
-        const chat = await chats.getChat(one.chatId);
-        if (chat && !chatIsTainted(chat)) kept.push(one);
-      } catch {
-        // Not known to exist: not kept.
-      }
-    }
-    graded.length = 0;
-    graded.push(...kept);
+    const kept = await casesStillThere(graded, chats);
     result =
-      graded.length === 0
+      kept.length === 0
         ? { status: 'failed' }
-        : { status: 'done', ...summaryOf(graded), cases: graded };
+        : { status: 'done', ...summaryOf(kept), cases: kept };
   }
   const stored = {
     ...result,
@@ -441,7 +431,66 @@ async function check(agent, lessonId, { user, proposedAt }, deps) {
     ) {
       return current || lesson;
     }
-    const next = { ...current, check: stored };
+    // Read again under the lock: a chat deleted since is forgotten by
+    // `forgetChatInChecks` under this lock too, so its reason never lands after it.
+    let check = stored;
+    if (Array.isArray(stored.cases)) {
+      const kept = await casesStillThere(stored.cases, chats);
+      if (kept.length !== stored.cases.length) check = withCases(stored, kept);
+    }
+    const next = { ...current, check };
     return (await store.putIfUnchanged(next, etag)) ? next : current;
+  });
+}
+
+/** The graded cases whose chat still exists and is not tainted. */
+async function casesStillThere(cases, chats) {
+  const kept = [];
+  for (const one of cases) {
+    try {
+      const chat = await chats.getChat(one.chatId);
+      if (chat && !chatIsTainted(chat)) kept.push(one);
+    } catch {
+      // Not known to exist: not kept.
+    }
+  }
+  return kept;
+}
+
+/** A stored check with only these cases: summed up again, or none left to show. */
+function withCases(check, cases) {
+  const { verdict: _verdict, better: _b, same: _s, worse: _w, cases: _c, ...rest } = check;
+  if (cases.length === 0) return { ...rest, status: 'not_possible' };
+  return { ...rest, status: 'done', ...summaryOf(cases), cases };
+}
+
+/**
+ * Forget a deleted chat in the checks of an agent's lessons: its case, and
+ * with it the grader's reason, goes, and the result is summed up again from
+ * the runs left. Called when the chat is deleted (`ChatRepository.deleteChat`).
+ *
+ * @param {string} agentId
+ * @param {string} chatId
+ * @param {Object} [deps]
+ * @param {Object} [deps.store] - The lesson store
+ * @returns {Promise<number>} Lessons changed
+ * @throws {ServiceError} `LEARNING_BUSY` when the lessons stayed locked
+ */
+export async function forgetChatInChecks(agentId, chatId, deps = {}) {
+  const store = deps.store || getAgentLessonStore();
+  if (!chatId || !store.isAvailable()) return 0;
+  const hasChat = lesson =>
+    Array.isArray(lesson?.check?.cases) && lesson.check.cases.some(one => one?.chatId === chatId);
+  // Most agents have no check naming the chat: no lock for them.
+  if (!(await store.list(agentId)).some(hasChat)) return 0;
+  return withAgentLearningLock('lessons', agentId, async () => {
+    let changed = 0;
+    for (const lesson of await store.list(agentId)) {
+      if (!hasChat(lesson)) continue;
+      const cases = lesson.check.cases.filter(one => one?.chatId !== chatId);
+      await store.put({ ...lesson, check: withCases(lesson.check, cases) });
+      changed += 1;
+    }
+    return changed;
   });
 }
