@@ -929,7 +929,10 @@ workflow API returns `hasSecret` instead.
 ### Whom a run acts as
 
 A run that a trigger starts acts as the trigger's owner, with that person's rights, and shows in
-their **My runs**:
+their **My runs**. It never has admin rights, also when its owner is an admin: nobody is present
+when a schedule or a webhook starts a run. The run uses what the owner's groups allow, such as
+apps, models, tools and sources. It keeps this when the owner later answers a question of the run
+or starts it again.
 
 - In a workflow file, the owner is the admin who last saved the trigger. An unchanged trigger keeps
   its owner when another full admin saves the workflow. When a content admin saves it, they become

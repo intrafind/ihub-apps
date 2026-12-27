@@ -60,6 +60,7 @@ import { planApprovalStopOf } from '../../agents/planMode.js';
 import runLog from '../../loop/RunLog.js';
 import { isAnonymousUser } from '../../loop/runIdentity.js';
 import { principalTypeOf } from '../../run/principalTypes.js';
+import { withoutAdminRights } from '../../run/principalResolver.js';
 import { releasesRun } from '../../run/jobs/abortCodes.js';
 import { personPrincipalRefOf } from '../../run/jobs/JobStore.js';
 import { WORKFLOW_JOB_KIND, WORKFLOW_SOURCE } from '../../run/jobs/recipes.js';
@@ -183,14 +184,39 @@ function codedError(code, message) {
   return error;
 }
 
+/** What starts a run with nobody present: a trigger's schedule or webhook. */
+const UNATTENDED_STARTS = new Set(['schedule', 'webhook']);
+
+/**
+ * What started an execution with nobody present (`schedule` or `webhook`), or
+ * null for a run a person started. Read from the start options, or from the
+ * stored state of a run that goes on.
+ *
+ * @param {Object|null} [options] - Start options.
+ * @param {Object|null} [state] - The stored execution state.
+ * @returns {'schedule'|'webhook'|null}
+ */
+export function unattendedStartOf(options, state = null) {
+  const kind = options?.triggeredBy ?? state?.data?._workflow?.triggeredBy;
+  return UNATTENDED_STARTS.has(kind) ? kind : null;
+}
+
+/**
+ * Whom a run acts as. A run nobody is present for never has admin rights,
+ * whoever owns its trigger: the origin rule of scheduled work
+ * (`run/principalResolver.js`).
+ */
+function principalOfRun(user, unattended) {
+  return unattended && user && typeof user === 'object' ? withoutAdminRights(user) : user;
+}
+
 /**
  * The trigger of the execution's run on the ledger, as the legacy engine
  * records it.
  */
 function triggerOf(initialData, options) {
-  if (options.triggeredBy === 'schedule' || options.triggeredBy === 'webhook') {
-    return { type: options.triggeredBy };
-  }
+  const unattended = unattendedStartOf(options);
+  if (unattended) return { type: unattended };
   if (initialData?._chatHistory !== undefined || options.chat?.chatId) {
     return { type: 'tool', source: 'chat' };
   }
@@ -630,7 +656,9 @@ export class WorkflowEngineV2 {
     if (!user || typeof user.id !== 'string' || !user.id) return;
     const startedBy = state?.data?._workflow?.startedBy;
     if (state && startedBy !== user.id) return;
-    this.principals.set(executionId, user);
+    // A run its trigger started stays without admin rights when its owner
+    // restarts it or decides about a step.
+    this.principals.set(executionId, principalOfRun(user, Boolean(unattendedStartOf(null, state))));
   }
 
   /**
@@ -648,7 +676,8 @@ export class WorkflowEngineV2 {
    * @param {Object} [options.user] - Who starts the execution.
    * @param {string} [options.executionId] - An id chosen by the server (a chat run id).
    * @param {{chatId?: string, appId?: string|null}} [options.chat] - The chat it belongs to.
-   * @param {string} [options.triggeredBy] - `schedule` or `webhook` for a trigger.
+   * @param {string} [options.triggeredBy] - `schedule` or `webhook` for a trigger: the run
+   *   then acts without admin rights. The server sets it, never a caller's data.
    * @param {boolean} [options.planned] - A run that writes its own plan: its
    *   definition is not locked. The server sets it, never a caller's data.
    * @param {Object} [options.plan] - The plan context of a planned agent run
@@ -657,7 +686,13 @@ export class WorkflowEngineV2 {
    *   ({@link isTestRun}). The server sets it, never a caller's data.
    * @returns {Promise<Object>} The started state.
    */
-  async start(workflow, initialData = {}, options = {}) {
+  async start(workflow, initialData = {}, givenOptions = {}) {
+    // A run its trigger started acts as the trigger's owner without admin
+    // rights, from its first read on.
+    const unattendedStart = unattendedStartOf(givenOptions);
+    const options = unattendedStart
+      ? { ...givenOptions, user: principalOfRun(givenOptions.user, true) }
+      : givenOptions;
     if (!isV2Workflow(workflow)) {
       throw codedError(
         'WORKFLOW_ENGINE_MISMATCH',
@@ -728,7 +763,7 @@ export class WorkflowEngineV2 {
       ...(options.planned === true && options.plan ? { plan: options.plan } : {})
     });
     const steps = initialStepsOf(record.definition);
-    const asJob = !options.triggeredBy && runsAsJob(options.user) && Boolean(await this.jobs());
+    const asJob = !unattendedStart && runsAsJob(options.user) && Boolean(await this.jobs());
 
     await this.stateManager.create({
       executionId,
@@ -741,6 +776,8 @@ export class WorkflowEngineV2 {
           startedBy,
           startedAt,
           actor: actorSnapshot(options.user),
+          // Kept for a run that goes on after a pause or a restart.
+          ...(unattendedStart ? { triggeredBy: unattendedStart } : {}),
           ...(options.test === true ? { test: true } : {})
         }
       },

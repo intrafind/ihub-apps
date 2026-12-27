@@ -570,7 +570,14 @@ export class TriggerManager {
       const state = await startWorkflow(
         workflow,
         initialData,
-        { user, chatId: `trigger-${Date.now()}` },
+        {
+          user,
+          chatId: `trigger-${Date.now()}`,
+          // A schedule or a webhook started it, and nobody is present: the run
+          // is recorded as its trigger's and acts without admin rights. A
+          // person who starts a workflow by hand is present.
+          ...(!options.user && UNATTENDED_TRIGGER_TYPES.has(kind) ? { triggeredBy: kind } : {})
+        },
         { legacy: this.engine }
       );
       if (state?.executionId) {

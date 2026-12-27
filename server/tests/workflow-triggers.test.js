@@ -390,6 +390,27 @@ describe('the triggers of a personal workflow', () => {
     assert.equal(state.lastRunId, fired.executionId);
   });
 
+  it('tells the engine that a schedule started the run, and not when a person starts it by hand', async () => {
+    const { getWorkflowEngineV2 } = await import('../services/workflow/v2/engine.js');
+    const states = getWorkflowEngineV2().stateManager;
+    const mine = await create(ADA);
+    await setTriggers(ADA, mine.id, [DAILY]);
+    const fired = await manager().fireTrigger(mine.id, { id: 'daily', type: 'schedule' });
+    assert.equal(fired.fired, true, JSON.stringify(fired));
+    const byTrigger = await states.get(fired.executionId);
+    assert.equal(byTrigger.data._workflow.triggeredBy, 'schedule');
+    assert.equal(byTrigger.job, false, 'a triggered run is not an interactive job');
+
+    const byHand = await manager().fireTrigger(
+      mine.id,
+      { id: 'daily', type: 'schedule' },
+      { user: ADA }
+    );
+    assert.equal(byHand.fired, true, JSON.stringify(byHand));
+    const started = await states.get(byHand.executionId);
+    assert.equal(started.data._workflow.triggeredBy, undefined);
+  });
+
   it('pauses when its owner may no longer let it run, says why, and resumes by itself', async () => {
     const mine = await create(ADA);
     await setTriggers(ADA, mine.id, [DAILY]);

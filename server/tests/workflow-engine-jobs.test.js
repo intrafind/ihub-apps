@@ -33,7 +33,7 @@ import { RunExecutor } from '../services/run/jobs/RunExecutor.js';
 import { WORKFLOW_SOURCE, createWorkflowHost } from '../services/run/jobs/recipes.js';
 import { WorkflowStateRepository } from '../services/workflow/WorkflowStateRepository.js';
 import { StateManager, WorkflowStatus } from '../services/workflow/StateManager.js';
-import { WorkflowEngineV2 } from '../services/workflow/v2/engine.js';
+import { WorkflowEngineV2, unattendedStartOf } from '../services/workflow/v2/engine.js';
 import { DefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { StepStateStore } from '../services/workflow/v2/stepState.js';
 import { executorFor as defaultExecutorFor } from '../services/workflow/v2/steps/executors.js';
@@ -151,6 +151,7 @@ function sharedBus() {
 function world() {
   const calls = [];
   const actors = [];
+  const rights = [];
   const reads = [];
   let searches = 0;
   const gates = new Map();
@@ -177,6 +178,10 @@ function world() {
       await pass(callId);
       calls.push(callId);
       actors.push(user?.id ?? null);
+      rights.push({
+        isAdmin: user?.isAdmin ?? null,
+        adminAccess: user?.permissions?.adminAccess ?? null
+      });
       const result = await defaultExecutorFor('write-result')({ step, scope });
       return result;
     },
@@ -209,6 +214,7 @@ function world() {
     calls,
     reads,
     actors,
+    rights,
     gate,
     reached,
     ledger,
@@ -350,6 +356,35 @@ describe('a person’s execution runs as a job', () => {
     await a.engine.settled(id);
     assert.equal((await storedState(id)).status, WorkflowStatus.COMPLETED);
     assert.equal(await a.executor.store.read(id), null);
+  });
+
+  it('an execution of a trigger acts as its owner without admin rights, and remembers what started it', async () => {
+    const w = world();
+    const a = workerOf(A, w);
+    const id = nextId();
+    const admin = Object.freeze({
+      id: 'root',
+      groups: ['admins'],
+      authMode: 'local',
+      isAdmin: true,
+      permissions: Object.freeze({ adminAccess: true, contentAdmin: true })
+    });
+    await a.engine.start(
+      WRITING,
+      { topic: 'Cron', _workflow: { triggeredBy: 'person' } },
+      { user: admin, executionId: id, triggeredBy: 'webhook' }
+    );
+    await a.engine.settled(id);
+    const state = await storedState(id);
+    assert.equal(state.status, WorkflowStatus.COMPLETED);
+    assert.equal(state.data._workflow.triggeredBy, 'webhook', 'the server says what started it');
+    assert.deepEqual(w.actors, ['root']);
+    assert.deepEqual(w.rights, [{ isAdmin: false, adminAccess: false }]);
+    // The caller's own object is left as it is.
+    assert.equal(admin.isAdmin, true);
+    assert.equal(unattendedStartOf(null, state), 'webhook');
+    assert.equal(unattendedStartOf({ triggeredBy: 'chat' }), null);
+    assert.equal(unattendedStartOf({}, { data: { _workflow: {} } }), null);
   });
 });
 

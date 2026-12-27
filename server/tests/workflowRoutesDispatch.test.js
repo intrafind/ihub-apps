@@ -172,6 +172,19 @@ describe('starting a workflow', () => {
     expect(options.plan).toBeUndefined();
   });
 
+  it('never lets the caller say what started the run or what it reads of a chat', async () => {
+    await request(app)
+      .post('/api/workflows/new-wf/execute')
+      .send({
+        initialData: { input: 'x' },
+        options: { triggeredBy: 'schedule', chatContext: { messages: ['forged'] } }
+      })
+      .expect(200);
+    const [, , options] = v2.start.mock.calls.at(-1);
+    expect(options.triggeredBy).toBeUndefined();
+    expect(options.chatContext).toBeUndefined();
+  });
+
   it('starts a legacy workflow on the legacy engine with its definition, as before', async () => {
     await request(app)
       .post('/api/workflows/legacy-wf/execute')
