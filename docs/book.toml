@@ -32,10 +32,6 @@ command = "node ../scripts/mdbook-release-notes.js"
 before = ["frontmatter"]
 before-part = "Developer docs"
 
-[preprocessor.template]
-command = "mdbook-template"
-optional = true
-
 [preprocessor.mermaid]
 command = "mdbook-mermaid"
 

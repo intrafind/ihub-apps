@@ -727,7 +727,7 @@ and refuses archives that are not signed by one of them. Settings in
 #### Rollback
 
 The most recent backup is restored with **Admin → Updates → Rollback to
-<version>** or `--update=rollback`. Optionally (*Also restore the
+\<version>** or `--update=rollback`. Optionally (*Also restore the
 configuration…* in the UI, `--update=rollback --restore-config` on the CLI) the
 configuration snapshot taken before the update is put back: configuration
 migrations only run forward, so an older version may not understand

@@ -302,9 +302,9 @@ browser's by default).
 ## Runs
 
 Each run starts a **new kept chat** (listed in the owner's chat history) in the task's app, titled
-"<task name> · <date>", with `origin: { createdVia: 'scheduled-task', taskId,
-runId, taskName }`. The chat shows a banner — "Scheduled run of <task> ·
-<time>" with a link back to the task — and can be continued like any chat.
+"\<task name> · \<date>", with `origin: { createdVia: 'scheduled-task', taskId,
+runId, taskName }`. The chat shows a banner — "Scheduled run of \<task> ·
+\<time>" with a link back to the task — and can be continued like any chat.
 
 ![The chat of a scheduled run with its banner](assets/screenshots/scheduled-task-run-chat.png)
 

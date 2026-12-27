@@ -16,10 +16,50 @@ inputs:
 runs:
   using: composite
   steps:
+    # Downloaded here instead of through a third-party action, and checked against the
+    # checksum of the pinned version. To raise the version, download the four archives
+    # of the new release and replace the checksums (sha256sum).
     - name: Install mdBook
-      uses: peaceiris/actions-mdbook@ee69d230fe19748b7abf22df32acaa93833fad08 # v2.0.0
-      with:
-        mdbook-version: '0.5.4'
+      shell: bash
+      env:
+        MDBOOK_VERSION: '0.5.4'
+      run: |
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64)
+            target=x86_64-unknown-linux-gnu.tar.gz
+            sha256=3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7 ;;
+          macOS-ARM64)
+            target=aarch64-apple-darwin.tar.gz
+            sha256=03e8a6d8b13a2971e0b3280affd03b388373c1485e26f73407c3a76b0b1838df ;;
+          macOS-X64)
+            target=x86_64-apple-darwin.tar.gz
+            sha256=a47d7bf0d5d670cff9ee6cce95537cbeb62dc10704d9e7131ffbd13e2b59a5de ;;
+          Windows-X64)
+            target=x86_64-pc-windows-msvc.zip
+            sha256=8a6b2421aa522de06d746871d2b8fff9c8d71773467e310a4516d2566e7f2de4 ;;
+          *)
+            echo "::error::No mdBook download for $RUNNER_OS-$RUNNER_ARCH"
+            exit 1 ;;
+        esac
+        # Relative paths from here on: the tools of Git Bash on Windows do not all accept D:\ paths.
+        mkdir -p "$RUNNER_TEMP/mdbook-bin"
+        cd "$RUNNER_TEMP/mdbook-bin"
+        archive="mdbook-v$MDBOOK_VERSION-$target"
+        curl -sSfL --retry 5 --retry-all-errors -o "$archive" \
+          "https://github.com/rust-lang/mdBook/releases/download/v$MDBOOK_VERSION/$archive"
+        if command -v sha256sum >/dev/null; then
+          echo "$sha256  $archive" | sha256sum -c -
+        else
+          echo "$sha256  $archive" | shasum -a 256 -c -
+        fi
+        case "$archive" in
+          *.zip) unzip -q -o "$archive" ;;
+          *) tar -xzf "$archive" ;;
+        esac
+        rm "$archive"
+        ./mdbook --version
+        # RUNNER_TEMP is a native path, which GITHUB_PATH needs on Windows.
+        echo "$RUNNER_TEMP/mdbook-bin" >> "$GITHUB_PATH"
 
     - name: Install Rust toolchain
       shell: bash
