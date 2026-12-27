@@ -65,6 +65,7 @@ import { installedIntegrationById } from '../../integrations/installedRefs.js';
 import { localized } from '../../integrations/definitions/installedValues.js';
 import { principalTypeOf } from '../../run/principalTypes.js';
 import { releasesRun } from '../../run/jobs/abortCodes.js';
+import { personPrincipalRefOf } from '../../run/jobs/JobStore.js';
 import { WORKFLOW_JOB_KIND, WORKFLOW_SOURCE } from '../../run/jobs/recipes.js';
 import { resetStream } from '../../loop/RunStream.js';
 import { notifyWorkflowEnded } from '../../notifications/producers.js';
@@ -117,6 +118,8 @@ import { executorFor as defaultExecutorFor } from './steps/executors.js';
 import { isReadOnlyKind } from './steps/index.js';
 import { MAX_FOR_EACH_PARALLEL } from '../../../validators/workflowStepSchemaV2.js';
 import { resolveInputSources } from './inputSources.js';
+import { keepInputOriginals, withStepFiles } from './runFiles.js';
+import { workflowUsesSkills } from '../../../../shared/workflowFiles.js';
 import { removeRunResults, storeRunResults } from './resultArtifacts.js';
 import { getArtifactRepository } from '../../artifacts/ArtifactRepository.js';
 
@@ -513,6 +516,11 @@ export function answerOfResults(results) {
   return results;
 }
 
+/** The results the workflow names itself, without the files added to them. */
+function namedResults(results, named) {
+  return Object.fromEntries(Object.keys(named).map(name => [name, results[name]]));
+}
+
 /** Raised inside a loop whose holder lost its job: the loop stops and writes nothing more. */
 class HoldLost extends Error {
   constructor(cause) {
@@ -713,8 +721,15 @@ export class WorkflowEngineV2 {
     // Files from a storage, a project or iFinder are read now, with the rights
     // of the person who starts the run, and kept: a resumed run reads them again
     // from its start data, never from their source.
-    const data = await resolveInputSources(workflow, given, options.user, {
+    const sourced = await resolveInputSources(workflow, given, options.user, {
       signal: options.signal
+    });
+    const data = await keepInputOriginals({
+      workflow,
+      data: sourced,
+      executionId,
+      chatId: options.chat?.chatId || null,
+      store: this._artifactStore()
     });
     // What the run reads of the chat it started from: read by the caller with
     // the rights of the person who starts it, and kept for a resumed run.
@@ -766,6 +781,7 @@ export class WorkflowEngineV2 {
       definitionRevision: record.revision,
       steps,
       results: null,
+      ...(workflowUsesSkills(workflow) ? { keepsFiles: true } : {}),
       // Restarts and takeovers go through the run executor (`jobHost.js`).
       job: asJob
     });
@@ -2897,7 +2913,11 @@ export class WorkflowEngineV2 {
     // The files the run produced are kept as its artifacts before its end is
     // written, so the end names them.
     const store = this._artifactStore();
-    const files = await storeRunResults({ executionId, results: resolved, store });
+    const files = await storeRunResults({
+      executionId,
+      results: withStepFiles(resolved, ctx.steps),
+      store
+    });
     const { results } = files;
     // Checked with no await before the write: a cancel that came meanwhile
     // keeps its end, and the files stored for this end go.
@@ -2932,7 +2952,8 @@ export class WorkflowEngineV2 {
       status: WorkflowStatus.COMPLETED,
       // In the shape callers read an answer from (`shared/workflowChatOutput.js`):
       // the chat, the API, MCP and A2A get the answer; `results` keeps each by name.
-      output: { output: answerOfResults(results), results }
+      // The files its steps made go along in `results`, they are not the answer.
+      output: { output: answerOfResults(namedResults(results, resolved)), results }
     });
     notifyRunEnded(state, executionId, false);
 
@@ -3382,18 +3403,6 @@ function notifyRunEnded(state, executionId, failed, completedAt = new Date().toI
 function ownerOf(state) {
   const startedBy = state?.data?._workflow?.startedBy;
   return startedBy && startedBy !== 'anonymous' ? String(startedBy) : null;
-}
-
-/** The principal reference a person's workflow job is claimed as (no name, no email). */
-function personPrincipalRefOf(user, now = Date.now()) {
-  return {
-    type: 'user',
-    id: String(user.id),
-    authMode: user.authMode || null,
-    provider: user.provider || null,
-    groups: Array.isArray(user.groups) ? user.groups.map(String) : [],
-    capturedAt: new Date(now).toISOString()
-  };
 }
 
 let instance = null;

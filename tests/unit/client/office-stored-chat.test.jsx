@@ -128,26 +128,37 @@ describe('useOfficeChatPersistence', () => {
   test('reads chats.persistence off the platform config once signed in', async () => {
     mockFetchPlatformConfig.mockResolvedValue({ chats: { persistence: true } });
     const { result } = renderHook(() => useOfficeChatPersistence(true));
-    expect(result.current).toEqual({ persistence: false, resolving: true });
+    expect(result.current).toEqual({ persistence: false, pdfPreview: false, resolving: true });
     await flush();
-    expect(result.current).toEqual({ persistence: true, resolving: false });
+    expect(result.current).toEqual({ persistence: true, pdfPreview: false, resolving: false });
   });
 
   test('an installation that stores nothing, or a failed read, means not stored', async () => {
     mockFetchPlatformConfig.mockResolvedValueOnce({ chats: { persistence: false } });
     const off = renderHook(() => useOfficeChatPersistence(true));
     await flush();
-    expect(off.result.current).toEqual({ persistence: false, resolving: false });
+    expect(off.result.current).toEqual({ persistence: false, pdfPreview: false, resolving: false });
 
     mockFetchPlatformConfig.mockRejectedValueOnce(new Error('offline'));
     const failed = renderHook(() => useOfficeChatPersistence(true));
     await flush();
-    expect(failed.result.current).toEqual({ persistence: false, resolving: false });
+    expect(failed.result.current).toEqual({
+      persistence: false,
+      pdfPreview: false,
+      resolving: false
+    });
+  });
+
+  test('says whether the server shows Office files as PDF', async () => {
+    mockFetchPlatformConfig.mockResolvedValueOnce({ pdfPreview: { enabled: true } });
+    const { result } = renderHook(() => useOfficeChatPersistence(true));
+    await flush();
+    expect(result.current).toEqual({ persistence: false, pdfPreview: true, resolving: false });
   });
 
   test('signed out, nothing is asked for', () => {
     const { result } = renderHook(() => useOfficeChatPersistence(false));
-    expect(result.current).toEqual({ persistence: false, resolving: false });
+    expect(result.current).toEqual({ persistence: false, pdfPreview: false, resolving: false });
     expect(mockFetchPlatformConfig).not.toHaveBeenCalled();
   });
 
@@ -158,15 +169,15 @@ describe('useOfficeChatPersistence', () => {
     });
     rerender(true);
     // Before any effect has run: a chat must not mount as browser-backed here.
-    expect(result.current).toEqual({ persistence: false, resolving: true });
+    expect(result.current).toEqual({ persistence: false, pdfPreview: false, resolving: true });
     await flush();
-    expect(result.current).toEqual({ persistence: true, resolving: false });
+    expect(result.current).toEqual({ persistence: true, pdfPreview: false, resolving: false });
 
     rerender(false);
     rerender(true);
     expect(result.current.resolving).toBe(true);
     await flush();
-    expect(result.current).toEqual({ persistence: true, resolving: false });
+    expect(result.current).toEqual({ persistence: true, pdfPreview: false, resolving: false });
   });
 });
 

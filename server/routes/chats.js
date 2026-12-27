@@ -7,7 +7,7 @@
  *   GET    /api/chats            ?limit&cursor   the caller's chats, newest activity first
  *   GET    /api/chats/:chatId                    chat metadata + stored transcript (+ pending, maySteer)
  *   GET    /api/chats/:chatId/artifacts             what this chat's turns produced
- *   GET    /api/chats/:chatId/artifacts/:artifactId  the bytes of one of them
+ *   GET    /api/chats/:chatId/artifacts/:artifactId  the bytes of one of them (`?format=pdf`: an Office file as PDF)
  *   POST   /api/chats/:chatId/artifacts/zip          several (or all) of them as one ZIP
  *   GET    /api/chats/:chatId/usage                 the tokens this chat has used
  *   PATCH  /api/chats/:chatId    { title }       rename a chat
@@ -63,6 +63,7 @@ import { resolveChatOwner } from '../services/chat/chatOwner.js';
 import { getChatRepository, MAX_TITLE_LENGTH } from '../services/chat/ChatRepository.js';
 import { chatModelOf, scheduleChatTitle } from '../services/chat/chatTitles.js';
 import { getArtifactRepository } from '../services/artifacts/ArtifactRepository.js';
+import { sendAsPdf } from '../services/pdfConversion/pdfConversion.js';
 import { artifactPolicy, servedMediaType } from '../services/artifacts/artifactPolicy.js';
 import { saveViewFile } from '../services/mcp/mcpAppFiles.js';
 import { saveDiagramRevision } from '../services/artifacts/diagramRevisions.js';
@@ -1087,6 +1088,7 @@ export default function registerChatRoutes(app, deps = {}) {
         artifactId
       );
       if (!artifact) throw notFound('Artifact');
+      if (req.query.format === 'pdf') return await sendAsPdf(req, res, artifact);
       // Already the bytes: the store keeps payloads raw, so serving one is a
       // read and a write, with no decode in between.
       const body = artifact.data;
@@ -1369,6 +1371,8 @@ export default function registerChatRoutes(app, deps = {}) {
         }
       );
     }
+
+    if (req.query.format === 'pdf') return await sendAsPdf(req, res, original);
 
     const body = original.data;
     const download = req.query.download === '1' || req.query.download === 'true';
