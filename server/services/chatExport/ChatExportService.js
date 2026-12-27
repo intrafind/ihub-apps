@@ -34,7 +34,7 @@ const COMPONENT = 'ChatExport';
 const HOUR_MS = 60 * 60 * 1000;
 
 /** Letters and digits nobody confuses when they type them from a note. */
-const PASSWORD_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+const READABLE_CHARACTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 const PASSWORD_GROUPS = 6;
 const PASSWORD_GROUP_LENGTH = 4;
 
@@ -43,7 +43,7 @@ function newPassword() {
   const group = () =>
     Array.from(
       { length: PASSWORD_GROUP_LENGTH },
-      () => PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)]
+      () => READABLE_CHARACTERS[randomInt(READABLE_CHARACTERS.length)]
     ).join('');
   return Array.from({ length: PASSWORD_GROUPS }, group).join('-');
 }
