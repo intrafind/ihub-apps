@@ -194,3 +194,41 @@ test('a secret longer than the pattern cap is still held whole', () => {
   const text = `here: ${long.slice(0, 280)}`;
   assert.equal(holdBackLength(text, g, { secrets: () => [long] }), 280);
 });
+
+test('a number that needs the words before it is caught while the answer streams', () => {
+  for (const [kind, pieces, value] of [
+    [
+      'deTaxNumber',
+      ['Ihre Steuernummer lautet', ' 181', '/815/', '08155', ' und', ' mehr.'],
+      '181/815/08155'
+    ],
+    [
+      'deVatId',
+      ['Unsere USt-IdNr. ist DE', ' 811', ' 569', ' 869', ' – danke', ' sehr.'],
+      '811 569 869'
+    ]
+  ]) {
+    const f = filter([guardrail([{ type: 'builtin', patterns: [kind] }])]);
+    let shown = '';
+    let blocked = null;
+    for (const piece of pieces) {
+      const out = f.push(piece);
+      shown += out.release;
+      blocked = blocked || out.blocked;
+      if (blocked) break;
+    }
+    assert.ok(blocked, `${kind} is refused before the answer ends`);
+    assert.ok(!shown.includes(value.split(/[ /]/u)[0]), `${kind}: no digit of the value was shown`);
+  }
+});
+
+test('text released before a match is read only from a word start', () => {
+  const g = [guardrail([{ type: 'wordlist', label: 'w', words: ['mord'] }])];
+  const f = filter(g);
+  let blocked = null;
+  for (const piece of ['x'.repeat(60), ' Selbst', 'mord', ' ist', ' ein', ' Wort', ' hier.']) {
+    blocked = blocked || f.push(piece).blocked;
+  }
+  assert.equal(blocked, null);
+  assert.equal(f.flush().blocked, null);
+});

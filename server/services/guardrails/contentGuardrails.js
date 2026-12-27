@@ -315,7 +315,17 @@ function waitUnlessAborted(promise, signal) {
  * @param {() => *} [deps.configIdentity] - Changes when the guardrails change
  */
 export function createContentGuardrails(deps = {}) {
-  const resolve = deps.resolve || ((stage, call) => resolveApplicable({ stage, ...call }));
+  const resolveConfigured =
+    deps.resolve || ((stage, call) => resolveApplicable({ stage, ...call }));
+  // A call whose guardrails only observe (the redaction app's own model call,
+  // #4436 Q3): each guardrail records what it finds but neither masks, warns
+  // nor refuses.
+  const resolve = (stage, { observeOnly, ...call }) => {
+    const guardrails = resolveConfigured(stage, call);
+    return observeOnly
+      ? guardrails.map(guardrail => ({ ...guardrail, action: 'observe' }))
+      : guardrails;
+  };
   const secrets = deps.secrets || getInstallationSecrets;
   const record = deps.record || recordGuardrailResults;
   const configIdentity = deps.configIdentity || (() => getCompiledGuardrails());
@@ -494,6 +504,7 @@ export function createContentGuardrails(deps = {}) {
       if (call.guardrailCall || call.record === false) return null;
       const { messages, model, user = null, appId = null, runId = null } = call;
       const guardrails = resolve('input', {
+        observeOnly: call.observeOnly,
         user,
         appId,
         modelId: model?.id,
@@ -565,6 +576,7 @@ export function createContentGuardrails(deps = {}) {
       if (call.guardrailCall || call.record === false) return null;
       const { model, user = null, appId = null } = call;
       const guardrails = resolve('output', {
+        observeOnly: call.observeOnly,
         user,
         appId,
         modelId: model?.id,
@@ -627,7 +639,12 @@ export function createContentGuardrails(deps = {}) {
      */
     checkInput(call) {
       const { messages, model, user = null, appId = null, runId = null, summary } = call;
-      const guardrails = resolve('input', { user, appId, modelId: model?.id });
+      const guardrails = resolve('input', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id
+      });
       if (guardrails.length === 0) return { verdict: 'pass' };
       // Only the parts some guardrail reads: an agent step that adds a turn
       // to the history does not make the user message new.
@@ -884,9 +901,12 @@ export function createContentGuardrails(deps = {}) {
 
     async prepareMasking(call) {
       const { messages, model, user = null, appId = null } = call;
-      const guardrails = resolve('input', { user, appId, modelId: model?.id }).filter(
-        guardrail => guardrail.action === 'mask'
-      );
+      const guardrails = resolve('input', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id
+      }).filter(guardrail => guardrail.action === 'mask');
       // Tool results a `toolResult` guardrail marked when the tool ran, and
       // texts made from them (a condensed digest): masked by that guardrail
       // as long as it is still on. One switched to block or warn since then
@@ -1020,7 +1040,12 @@ export function createContentGuardrails(deps = {}) {
      */
     createOutputFilter(call) {
       const { model, user = null, appId = null, summary } = call;
-      const guardrails = resolve('output', { user, appId, modelId: model?.id });
+      const guardrails = resolve('output', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id
+      });
       if (guardrails.length === 0) return null;
       return new OutputFilter({
         guardrails,
@@ -1045,6 +1070,20 @@ export function createContentGuardrails(deps = {}) {
   };
 }
 
+/** How much released text the streaming check reads before the held text. */
+const RELEASED_CONTEXT = 48;
+
+/**
+ * The last {@link RELEASED_CONTEXT} characters of the released text, from a
+ * word start, so a whole-word match is never found in the end of a word.
+ */
+function releasedTail(text) {
+  if (text.length <= RELEASED_CONTEXT) return text;
+  const tail = text.slice(text.length - RELEASED_CONTEXT);
+  const space = tail.search(/\s/u);
+  return space < 0 ? '' : tail.slice(space);
+}
+
 /**
  * Holds back the end of an answer that could still be the start of a match,
  * releases the rest, and refuses the answer when an output guardrail blocks.
@@ -1065,6 +1104,10 @@ export class OutputFilter {
     // end of a longer word that was already released.
     this.wordBoundary = needsWordBoundary(guardrails);
     this.pending = '';
+    // The end of what was already released: the streaming check reads it
+    // before the held text, since a pattern can need words before its value
+    // ("Steuernummer: 181/815/08155", "DE 811 569 869").
+    this.released = '';
     this.answer = '';
     this.blocked = null;
     this.ms = 0;
@@ -1150,16 +1193,19 @@ export class OutputFilter {
     if (!text) return { release: '', blocked: null };
     this.pending += text;
     this.answer += text;
-    const verdict = this._check(this.pending, false);
+    const prefix = this.released;
+    const verdict = this._check(prefix + this.pending, false);
     if (verdict.block) return this._refuse(verdict.block);
     const hold = Math.max(
       holdBackLength(this.pending, this.guardrails, { secrets: this.secrets }),
-      this.pending.length - verdict.touchingAt
+      // A finding that began in the released part holds all that is pending.
+      prefix.length + this.pending.length - Math.max(verdict.touchingAt, prefix.length)
     );
     let cut = this.pending.length - hold;
     if (this.wordBoundary) cut = cutAtWordStart(this.pending, cut);
     const release = this.pending.slice(0, cut);
     this.pending = this.pending.slice(cut);
+    this.released = releasedTail(this.released + release);
     return { release, blocked: null };
   }
 

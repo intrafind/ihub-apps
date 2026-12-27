@@ -257,6 +257,17 @@ export async function settleAgentRun(
       error: error.message
     });
   }
+  // An end the agent named itself; one that only says the run failed or waits
+  // is known from the run (`agentHealth.js`).
+  if (named && end === named && !watched && end.continues !== true) {
+    const { noteAgentEnd } = await import('./agentHealth.js');
+    await noteAgentEnd({
+      agentId: agent.id,
+      runId,
+      end,
+      personId: personId || (chat.identityMode === 'pseudonymized' ? null : chat.ownerId)
+    });
+  }
   // A turn the user watched needs no notice: they saw how it ended. A goal
   // that goes on in a new run needs none yet: that run's end tells them.
   if (end && !watched && end.continues !== true && NOTIFYING_END_STATES.includes(end.endState)) {

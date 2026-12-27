@@ -239,8 +239,15 @@ export const TASK_STATUS_CLASSES = {
 };
 
 /** Whether a run is still going. */
+const ACTIVE_RUN_STATUSES = new Set([
+  'queued',
+  'running',
+  'awaiting_approval',
+  'waiting_for_model'
+]);
+
 export function isRunActive(status) {
-  return status === 'queued' || status === 'running' || status === 'awaiting_approval';
+  return ACTIVE_RUN_STATUSES.has(status);
 }
 
 /** Where a run's chat opens. */
@@ -264,6 +271,8 @@ const TRANSLATED_REASONS = new Set([
   'MISSED',
   'MODEL_NOT_ACCESSIBLE',
   'MODEL_NOT_AVAILABLE',
+  'MODEL_WAIT_EXPIRED',
+  'NEWER_RUN_WAITS',
   'NO_FUTURE_RUNS',
   'ONCE',
   'OWNER_DEACTIVATED',
@@ -286,7 +295,8 @@ const TRANSLATED_REASONS = new Set([
   'TOO_MANY_FAILURES',
   'TOO_MANY_WAITING',
   'TOOL_NOT_AVAILABLE',
-  'UNKNOWN_OUTCOME'
+  'UNKNOWN_OUTCOME',
+  'WAITING_FOR_MODEL'
 ]);
 
 /**

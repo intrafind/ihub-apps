@@ -67,6 +67,7 @@ import { chatJobs } from '../run/RunService.js';
 import { ROUTER_ID } from '../../../shared/routing/levels.js';
 import { principalTypeOf } from '../run/principalTypes.js';
 import { findUserRecord } from '../scheduler/tasks/ownerPrincipal.js';
+import { runAgentIdOf } from '../agents/runAgentRef.js';
 import { APP_TURN_SOURCE } from '../run/jobs/recipes.js';
 import { LEASE_LOST, currentHold } from '../run/jobs/fencing.js';
 
@@ -947,6 +948,7 @@ async function runStored(turn, ctx) {
         principalRef: personPrincipalRef(turn.user),
         principal: turn.user,
         chatId: turn.chatId,
+        agentId: runAgentIdOf({ appId: turn.appId }),
         pool: 'interactive',
         model: jobModelOf(snapshot),
         // Resumed after a restart only from what the run ledger recorded.

@@ -18,6 +18,7 @@ import {
 } from '../formStyles';
 import { BUILTIN_EXAMPLES, overrideModeOf } from './guardrailUi';
 import GuardrailTryIt from './GuardrailTryIt';
+import GuardrailBuiltinRule from './GuardrailBuiltinRule';
 import GuardrailToolFields from './GuardrailToolFields';
 import GuardrailWebhookFields from './GuardrailWebhookFields';
 import GuardrailEntityFields from './GuardrailEntityFields';
@@ -445,14 +446,20 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
           </legend>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {BUILTIN_KINDS.map(kind => (
-              <Check
-                key={kind}
-                checked={builtinPatterns.includes(kind)}
-                onChange={on => setBuiltin(kind, on)}
-                disabled={hasModelCheck}
-                label={t(`admin.guardrails.kind.${kind}`, kind)}
-                hint={BUILTIN_EXAMPLES[kind]}
-              />
+              <div key={kind}>
+                <Check
+                  checked={builtinPatterns.includes(kind)}
+                  onChange={on => setBuiltin(kind, on)}
+                  disabled={hasModelCheck}
+                  label={t(`admin.guardrails.kind.${kind}`, kind)}
+                  hint={BUILTIN_EXAMPLES[kind]}
+                />
+                <GuardrailBuiltinRule
+                  kind={kind}
+                  disabled={hasModelCheck}
+                  onCopy={copy => setDetectors([...detectors, copy])}
+                />
+              </div>
             ))}
           </div>
         </fieldset>

@@ -133,6 +133,32 @@ describe('incremental rollups', () => {
     expect((await readDailyRollup('2026-10-01')).totals.requests).toBe(2);
   });
 
+  it('rebuilds a day of an older version while its events are kept, and reads it after', async () => {
+    const old = date => ({ ...buildRollup([call(`${date}T10:00:00.000Z`)], { date }), v: 2 });
+    fs.mkdirSync(path.dirname(dailyRollupFile('2026-10-01')), { recursive: true });
+    for (const date of ['2026-10-01', '2026-10-02']) {
+      const { byAgent: _a, agentRuns: _r, ...stored } = old(date);
+      fs.writeFileSync(dailyRollupFile(date), JSON.stringify(stored));
+    }
+    writeDay('2026-10-02', [call('2026-10-02T10:00:00.000Z', { agt: 'agt_1' })]);
+    age(eventFileFor('2026-10-02'), NOW - 1000 * 60 * 60 * 24 * 30);
+
+    const first = await generateDailyRollups({ now: NOW });
+    expect(first.upgraded).toEqual(['2026-10-02']);
+    expect((await readDailyRollup('2026-10-02')).byAgent.agt_1.requests).toBe(1);
+    // The records of the first day are gone: it keeps its figures, without agents.
+    expect((await readDailyRollup('2026-10-01')).totals.requests).toBe(1);
+    expect((await generateDailyRollups({ now: NOW })).days).toEqual([]);
+
+    const { rollup } = await computeWindow({
+      from: Date.parse('2026-10-01T00:00:00.000Z'),
+      to: Date.parse('2026-10-02T23:59:59.999Z'),
+      granularity: 'day'
+    });
+    expect(rollup.totals.requests).toBe(2);
+    expect(rollup.byAgent.agt_1.requests).toBe(1);
+  });
+
   it('writes monthly rollups of the months it touched', async () => {
     writeDay('2026-11-03', [call('2026-11-03T10:00:00.000Z')]);
     writeDay('2026-11-04', [call('2026-11-04T10:00:00.000Z')]);

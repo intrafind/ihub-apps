@@ -921,6 +921,17 @@ export const platformConfigSchema = z
       .object({
         maxAgentsPerUser: z.number().int().min(0).optional(),
         maxVersions: z.number().int().min(0).optional(),
+        // Days the record of what agents changed is kept (0: forever).
+        changeRetentionDays: z.number().int().min(0).optional(),
+        // When an agent needs attention, and when administrators hear of it (0: never).
+        attention: z
+          .object({
+            waitingHours: z.number().int().min(0).optional(),
+            failedRuns: z.number().int().min(0).optional(),
+            sameCallTimes: z.number().int().min(0).optional(),
+            adminNoticeHours: z.number().int().min(0).optional()
+          })
+          .optional(),
         // Tokens an agent's own identity may use across all models, per window
         // (-1: unlimited), unless the admin sets its own on the agent.
         identityUsageLimits: z
@@ -1088,6 +1099,7 @@ export const platformConfigSchema = z
         catchUpWindowHours: z.number().prefault(24),
         maxConsecutiveFailures: z.number().prefault(3),
         approvalTimeoutHours: z.number().prefault(24),
+        modelWaitHours: z.number().prefault(24),
         runRetentionDays: z.number().prefault(90),
         maxRunsPerTask: z.number().prefault(0),
         maxRunChatsPerTask: z.number().prefault(20),

@@ -28,7 +28,8 @@ export const NOTIFICATION_KINDS = Object.freeze([
   'project.default_app_changed',
   'review.requested',
   'review.approved',
-  'review.rejected'
+  'review.rejected',
+  'agent.problem'
 ]);
 
 const KIND_SET = new Set(NOTIFICATION_KINDS);

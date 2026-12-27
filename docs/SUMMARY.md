@@ -20,6 +20,7 @@
 - [Usage Reporting](usage-reporting.md)
 - [Content Guardrails](guardrails.md)
   - [Evaluate a Guardrail](guardrails-evaluation.md)
+  - [Redact a Document](redaction.md)
 
 # Build apps and agents
 

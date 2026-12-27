@@ -334,3 +334,43 @@ describe('POST /api/admin/models refuses an ID with an uppercase letter', () => 
     expect(res.status).toBe(201);
   });
 });
+
+describe('PUT /api/admin/models/{id} keeps a saved key only for the same service', () => {
+  const MASK = '••••••••';
+  test('keeps the saved key when address and provider stay', async () => {
+    seed(chat('large', { apiKey: 'enc', default: true }));
+    const res = await request(app)
+      .put('/api/admin/models/large')
+      .send({ ...chat('large', { default: true }), apiKey: MASK });
+    expect(res.status).toBe(200);
+    expect(stored('large').apiKey).toBe('enc');
+  });
+
+  test('refuses the masked key when the address changed, and keeps the stored model', async () => {
+    seed(chat('large', { apiKey: 'enc', default: true }));
+    const res = await request(app)
+      .put('/api/admin/models/large')
+      .send({ ...chat('large', { default: true, url: 'https://other.example/v1' }), apiKey: MASK });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    expect(stored('large').url).toBe('https://api.mistral.ai/v1/chat/completions');
+  });
+
+  test('refuses the masked key when the provider changed', async () => {
+    seed(chat('large', { apiKey: 'enc', default: true }));
+    const res = await request(app)
+      .put('/api/admin/models/large')
+      .send({ ...chat('large', { default: true, provider: 'openai' }), apiKey: MASK });
+    expect(res.status).toBe(400);
+  });
+
+  test('saves a new address once the key is removed', async () => {
+    seed(chat('large', { apiKey: 'enc', default: true }));
+    const res = await request(app)
+      .put('/api/admin/models/large')
+      .send(chat('large', { default: true, url: 'https://other.example/v1' }));
+    expect(res.status).toBe(200);
+    expect(stored('large').apiKey).toBeUndefined();
+    expect(stored('large').url).toBe('https://other.example/v1');
+  });
+});

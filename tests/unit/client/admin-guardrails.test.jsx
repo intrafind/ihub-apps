@@ -296,6 +296,28 @@ describe('guardrail form helpers', () => {
     expect(saved.browser.enabled).toBe(false);
   });
 
+  test('a built-in pattern shows its rule and copies its regex into an own pattern', () => {
+    const onChange = jest.fn();
+    render(
+      <GuardrailForm
+        value={personal}
+        onChange={onChange}
+        isNew={false}
+        choices={{ apps: [], models: [], groups: {} }}
+      />
+    );
+    const rule = screen.getByTestId('guardrail-rule-deVatId');
+    expect(within(rule).getByText(/DE \?/)).toBeInTheDocument();
+    fireEvent.click(within(rule).getByRole('button', { name: 'Copy as own pattern' }));
+    const next = onChange.mock.calls.at(-1)[0];
+    const copy = next.detectors.at(-1);
+    expect(copy).toMatchObject({ type: 'regex', label: 'own_deVatId' });
+    expect(new RegExp(copy.pattern).test('USt-IdNr. DE136695976')).toBe(true);
+    // The provider key rule is longer than an own pattern may be.
+    const keys = screen.getByTestId('guardrail-rule-providerKey');
+    expect(within(keys).getByRole('button', { name: 'Copy as own pattern' })).toBeDisabled();
+  });
+
   test('the tool fields show for a tool stage and test a tool id', () => {
     const onChange = jest.fn();
     render(
