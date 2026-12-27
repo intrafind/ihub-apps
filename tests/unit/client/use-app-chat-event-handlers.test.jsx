@@ -372,3 +372,53 @@ test('workflow progress and result on the chat stream project steps and workflow
   expect(msg.outputFormat).toBe('html'); // workflow output format wins over the app default
   expect(msg.content).toBe('Report');
 });
+
+describe('a reply to a send that arrives after the next chat was opened', () => {
+  /** Send in chat A, open chat B while the POST of A is still open, and send there. */
+  async function sendInNextChatBeforeReply() {
+    let settle;
+    sendAppChatMessage.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          settle = { resolve, reject };
+        })
+    );
+    const { result, rerender } = renderHook(({ chatId }) => useAppChat({ appId: 'app1', chatId }), {
+      initialProps: { chatId: 'chat-a' }
+    });
+    startAssistantMessage(result);
+    const connectedA = envelope('stream/connected', { lastSeq: 0, protocol: 2 }, 'chat-a');
+    // Not awaited: this frame's handler waits for the reply of the POST.
+    act(() => {
+      void capturedOnEvent({ type: connectedA.type, envelope: connectedA });
+    });
+    expect(sendAppChatMessage).toHaveBeenCalledTimes(1);
+
+    rerender({ chatId: 'chat-b' });
+    startAssistantMessage(result);
+    return { result, settle };
+  }
+
+  test('does not drop the message of the next chat', async () => {
+    const { settle } = await sendInNextChatBeforeReply();
+    await act(async () => settle.resolve({}));
+
+    await deliver('stream/connected', { lastSeq: 0, protocol: 2 }, 'chat-b');
+
+    expect(sendAppChatMessage).toHaveBeenCalledTimes(2);
+    expect(sendAppChatMessage.mock.calls[1][1]).toBe('chat-b');
+  });
+
+  test('a refusal is not reported in the next chat', async () => {
+    const { result, settle } = await sendInNextChatBeforeReply();
+    await act(async () => settle.reject(Object.assign(new Error('refused'), { status: 500 })));
+
+    const answer = result.current.messages.findLast(m => m.role === 'assistant');
+    expect(answer.error).toBeFalsy();
+    expect(answer.loading).toBe(true);
+    expect(result.current.processing).toBe(true);
+
+    await deliver('stream/connected', { lastSeq: 0, protocol: 2 }, 'chat-b');
+    expect(sendAppChatMessage).toHaveBeenCalledTimes(2);
+  });
+});

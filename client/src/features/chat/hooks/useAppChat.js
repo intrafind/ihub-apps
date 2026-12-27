@@ -1035,7 +1035,9 @@ function useAppChat({
         toolApprovals ? { ...params, toolApprovalCapable: true } : params,
         { messagesRoute: messagesRouteRef.current }
       );
-      pendingMessageDataRef.current = null;
+      // The person may have opened another chat and sent there while this reply
+      // was on its way: that message is still waiting for its stream.
+      if (pendingMessageDataRef.current === pending) pendingMessageDataRef.current = null;
       // The server has the turn — the chat is in the store from here on.
       onMessageAcceptedRef.current?.(chatId);
     } catch (error) {
@@ -1056,6 +1058,9 @@ function useAppChat({
         // into the wrong answer and close a stream that is not this turn's.
         if (turn === 'left') return;
       }
+      // The chat on screen, or the send made since, is not this one's to report in.
+      const sentSince = pendingMessageDataRef.current && pendingMessageDataRef.current !== pending;
+      if (sentSince || currentChatIdRef.current !== chatId) return;
       handleSendError(error);
     }
   }, [toolApprovals, handleSendError, findLostTurn]);
