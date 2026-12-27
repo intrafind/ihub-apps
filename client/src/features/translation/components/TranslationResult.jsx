@@ -13,6 +13,7 @@ import AnnouncedError from '../../../shared/components/AnnouncedError';
 
 /** Kinds of content that stay as they are, in the order they are named. */
 const LEFT_OUT = [
+  'scannedPages',
   'pictures',
   'embedded',
   'charts',
@@ -21,8 +22,16 @@ const LEFT_OUT = [
   'documentComments',
   'boundTexts',
   'altTexts',
-  'masterTexts'
+  'masterTexts',
+  'pivotTables',
+  'keptTexts',
+  'unreadableTexts',
+  'formFields',
+  'signatures'
 ];
+
+/** Findings of texts that are in the file as they were. */
+const STAYED = ['untranslated', 'sameAsAnother', 'textDoesNotFit', 'textNotSet'];
 
 const LOOKS = {
   good: { name: 'check-circle', className: 'text-success' },
@@ -48,7 +57,7 @@ function ResultFacts({ record }) {
   const { t } = useTranslation();
   const { open = 0, findings = {} } = record.counts || {};
   const total = record.segments;
-  const missing = findings.untranslated || 0;
+  const missing = STAYED.reduce((sum, code) => sum + (findings[code] || 0), 0);
   const leftOut = LEFT_OUT.filter(name => record.leftOut?.[name] > 0).map(name =>
     t(`documentTranslation.leftOut.${name}`, { count: record.leftOut[name] })
   );
@@ -72,6 +81,11 @@ function ResultFacts({ record }) {
           look="fact"
           title={t('documentTranslation.result.smaller', { count: findings.textSmaller })}
         />
+      )}
+      {record.leftOut?.comparedTexts > 0 && (
+        <Fact look="check" title={t('documentTranslation.result.formulas')}>
+          {t('documentTranslation.result.formulasHint')}
+        </Fact>
       )}
       {record.leftOut?.contents > 0 && (
         <Fact look="fact" title={t('documentTranslation.result.contents')}>

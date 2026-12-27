@@ -472,12 +472,23 @@ Workflows:
   `ihub.agent_learning.trigger` (`schedule`, `owner`, `other`); `ihub.agent.learning.duration`
   (seconds) with the same labels. Each pass has the span `agent_learning.pass`, a root span for
   the daily job. No agent, person or lesson text is a label or attribute.
+- `ihub.agent.learning.checks` - checks of a proposed lesson against earlier runs, by
+  `ihub.agent_learning.check_outcome` (`better`, `same`, `worse`, `not_possible`, `failed`,
+  `other`) and `ihub.agent_learning.check_trigger` (`proposal`, `owner`, `other`);
+  `ihub.agent.learning.check_duration` (seconds) with the same labels. Each check has the span
+  `agent_learning.check`. The answers and the grader's reasons are never on a span or metric.
 - `ihub.agent.changes` - entries of the record of what agents changed, by
   `ihub.agent_change.outcome` (`recorded`, `failed` = the entry could not be written; the run goes
   on). Alert on `failed`: the record has a gap then. No agent, person, tool or system is a label.
 - `ihub.agent.problems` - problems of agents that began, by `ihub.agent_problem.kind`
   (`not_moving`, `blocked`, `failing`, `circling`, `waiting`, `silent`). One count per agent and
   kind until the problem is solved. **Admin → Agents** names the agents; no agent is a label.
+- `ihub.agent.owner_changes` - agents that lost or changed their owner, by
+  `ihub.agent_owner.change` (`left` = the owner's account was deleted, `transferred` = given to a new
+  owner by an administrator, `handed_over` = by the owner, `provided` = made a provided agent). The
+  daily job that deletes agents without an owner after 30 days has the root span
+  `agent_ownerless.sweep` with `ihub.agent_ownerless.count`, `.deleted` and `.failed`. It counts each
+  deleted agent in `ihub.retention.deleted` as the kind `agent`. No agent or person is a label.
 - `ihub.agent.runs.waiting` - runs of agents that wait for a person, by `ihub.agent_wait.state`
   (`within`, `overdue` = longer than `agents.attention.waitingHours`). Reported every 10 minutes by
   the one process that holds the scheduler lock: use the maximum across workers. The check that
@@ -617,7 +628,7 @@ Security:
   (an app or tool call the run service, the tool runner or the MCP/A2A gateway refused),
   `bulk_export`, `share_created`, `job_integrity` (a stored run record that does not verify),
   `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`,
-  `admin_content_read` (an admin read another person's chat or run through the API),
+  `admin_content_read` (a member of the Governance group read another person's chat or run through the API),
   `tool_parked` (a call of a tainted run nobody watches that the taint gate held: either waiting
   for a person's approval, or refused because nobody could be asked; both audited as a failed
   `execute` with the code `TOOL_PARKED`, the entry's `asked` saying which), `tool_denied` (a
@@ -660,13 +671,17 @@ iHub product counters & gauges:
   mode both are the **union** over the workers (a project used on three workers is
   one project), refreshed about every 10 seconds
 - `ihub.retention.deleted` - counter of what the retention sweeps deleted, by
-  `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`, `agent_change`:
-  a day of an agent's change record) and `ihub.retention.rule` (`age`, `count`, `temporary`). A chat counts once with everything it takes along; an original file counts
+  `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`, `agent`: an agent
+  without an owner, `agent_change`: a day of an agent's change record) and `ihub.retention.rule`
+  (`age`, `count`, `temporary`). A chat counts once with everything it takes along; an original file counts
   when its original is discarded and its text kept. Per process: sum across workers
 - `ihub.agents.end_questions` - counter of the questions how the task of an agent ended, asked when
   its answer did not say it or stood next to `finish_run`, by `ihub.agent.end_state` (`done`, `no_change`, `blocked`,
   `needs_attention`, `failed`: no usable reply; the end the agent named itself stays, and without one the task counts as done). Per process: sum across
   workers
+- `ihub.case_files` - counter of the [case files](case-files.md) made of a run, by
+  `ihub.case_file.content` (`none`, `masked`) and `ihub.case_file.reader` (`owner`, `admin`).
+  A file counts when iHub builds it, also for the preview. Per process: sum across workers
 - `ihub.agents.goal.checks` - counter of the goal checks of agent runs that work until done
   (**Admin → Features → Work Until Done**, `goalRuns`), by `ihub.goal.verdict` (`not_met`, `met`,
   `impossible`, `failed`: the check got no usable verdict). Per process: sum across workers

@@ -275,6 +275,58 @@ Tried on 19 Word files from Word, LibreOffice and generators: apart from the boo
 edit, the same elements stand in the file before and after. Not tried yet: a real model, and the
 result in real Word.
 
+### Slice 7 as built
+
+Excel files go through the same job, screens and chat tool. The engine is `engine/xlsxAdapter.js`.
+
+- **A text is an entry of a dictionary, not a cell.** Each text is translated once for the whole file,
+  and capitals make no difference, as in Excel. The same word stands in cells, lists, column names,
+  conditions and formulas.
+- **Formulas are read, not searched.** Each formula becomes a tree. A text that is only shown or
+  compared as a whole is translated with the dictionary, also when it stands only in formulas. A text
+  that is taken apart, sorted or compared letter by letter (`LEFT`, `SEARCH`, `<`, `EXACT`, wildcards,
+  approximate lookups, unknown functions) stays, with every cell it can come from.
+- **Two texts must not become one.** When formulas compare texts and two get the same translation, one
+  stays and is an open place.
+- **Results.** Saved results of formulas are changed or taken out, and Excel calculates again when it
+  opens the file.
+- **Number comparison.** It is a check of the development, not a step of each translation: that would
+  need a program that calculates Excel files. The user gets a warning instead when formulas compare
+  texts.
+- **The check** shows the sheet as two tables, drawn from the file itself. It needs no PDF service.
+
+Checked with LibreOffice, which calculated the files before and after: 510 made-up workbooks with 2,542
+results, no difference (when only the cells were translated: 10 differences in the first 120), and about
+310 files of public test collections, where only random numbers differed. Not tried yet: a real model, and
+the result in real Excel.
+
+### Slice 9 as built
+
+PDF files go through the same job, screens and chat tool, behind the feature `documentTranslationPdf`. The
+engine is `engine/pdfAdapter.js`.
+
+- **Only the text is touched.** pdfium reads letters, lines and colours. The instructions that draw a translated
+  paragraph are taken out of the page, everything else stays byte for byte. The translation is added at the
+  end of the page.
+- **Paragraphs are found by geometry.** A PDF knows letters and places, no paragraphs. On our own test
+  files, between 82 and 100 % of the paragraphs are found as a person would mark them.
+- **Longer text** takes free room first, then gets smaller in steps down to 70 %. Below 90 % it is named.
+- **Fonts** are Arimo, Tinos, Carlito, Caladea, Gelasio and Cousine, free and with the usual widths, and Open
+  Sans and Roboto. They are embedded.
+- **Fonts of the company** can be uploaded (`server/services/documents/fonts/`, `/api/admin/fonts`). The files
+  are blobs of the shared storage, so S3 and encryption apply. A font is found by its name in the PDF. A style
+  that is not uploaded stays with the free font, so bold text stays bold.
+- **The check** draws the two PDF files directly, and needs no service that converts files.
+- **Removed:** the tags for screen readers, which would describe the old text, and signatures.
+
+Tried on 416 files of public test collections: about 300 were translated and written, the others are
+scans, protected or damaged and are refused.
+
+Known limits: some fonts of web pages lose bold; a text that grows by a line can touch the heading below; a
+word divided at the end of a line with a real hyphen loses it; text over a text that is drawn twice counts
+twice. Languages written from right to left, Chinese, Japanese and Korean cannot be written. Not tried yet: a
+real model, and the result in Acrobat.
+
 ## Decisions for the owner
 
 Work goes on with the default until somebody objects.

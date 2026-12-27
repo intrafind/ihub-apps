@@ -23,18 +23,21 @@
  * renders the cards), so both accept exactly the same shape.
  */
 
+import { WEB_SLIDES_MEDIA_TYPE } from './webSlides.js';
+
 /** Most generated files one message keeps. */
 export const MAX_GENERATED_FILES = 20;
 
 /** Media type of a ZIP archive (`create_zip`). */
 export const ZIP_MEDIA_TYPE = 'application/zip';
 
-/** Office documents the document skills render. */
+/** Documents the document skills render, a web deck (`create_web_slides`) included. */
 const OFFICE_MEDIA_TYPES = Object.freeze([
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  WEB_SLIDES_MEDIA_TYPE
 ]);
 
 /**

@@ -26,7 +26,7 @@ import {
 import registerChatRoutes from '../routes/chats.js';
 import registerRunRoutes from '../routes/runs.js';
 import registerAdminEvidenceRoutes from '../routes/admin/evidence.js';
-import { adminAuth } from '../middleware/adminAuth.js';
+import { governanceAuth } from '../middleware/governanceAuth.js';
 import errorHandler from '../middleware/errorHandler.js';
 import { guestOwnerId, setGuestId } from '../services/chat/chatOwner.js';
 
@@ -360,17 +360,22 @@ describe('run evidence', () => {
 });
 
 describe('the admin evidence routes', () => {
-  it('are all behind adminAuth, which refuses a non-admin', () => {
+  it('are all behind governanceAuth, which refuses a user and an admin', () => {
     const admin = routes.filter(
       route => route.routePath.includes('/api/admin/') && route.routePath.includes('evidence')
     );
     assert.equal(admin.length, 4);
     for (const route of admin) {
-      assert.equal(route.handlers[0], adminAuth, `${route.routePath} is guarded`);
-      assert.throws(
-        () => route.handlers[0]({ user: GRACE }, {}, () => {}),
-        error => error.code === 'FORBIDDEN'
-      );
+      assert.equal(route.handlers[0], governanceAuth, `${route.routePath} is guarded`);
+      for (const user of [GRACE, ROOT]) {
+        assert.throws(
+          () => route.handlers[0]({ user }, {}, () => {}),
+          error => error.code === 'FORBIDDEN'
+        );
+      }
+      let passed = false;
+      route.handlers[0]({ user: { ...GRACE, isGovernance: true } }, {}, () => (passed = true));
+      assert.equal(passed, true);
     }
   });
 });

@@ -151,6 +151,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   // see AGENT_LEARNING_OUTCOMES / AGENT_LEARNING_TRIGGERS
   'ihub.agent_learning.outcome',
   'ihub.agent_learning.trigger',
+  // what the check of a proposed lesson came to, and what started it: closed sets, see
+  // AGENT_LESSON_CHECK_OUTCOMES / AGENT_LESSON_CHECK_TRIGGERS
+  'ihub.agent_learning.check_outcome',
+  'ihub.agent_learning.check_trigger',
   // what a completion of an agent's per-person chat index came to: closed set, see
   // AGENT_CHAT_INDEX_OUTCOMES
   'ihub.agent_chat_index.outcome',
@@ -160,6 +164,7 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what is wrong with an agent, and whether a run waits longer than allowed: closed sets, see
   // AGENT_PROBLEM_KINDS / AGENT_WAITS
   'ihub.agent_problem.kind',
+  'ihub.agent_owner.change',
   'ihub.model_wait.outcome',
   'ihub.outage_restart.outcome',
   'ihub.agent_wait.state',
@@ -181,6 +186,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.goal.outcome',
   // how agent tasks ended, when the model was asked: closed set, see AGENT_END_ANSWERS
   'ihub.agent.end_state',
+  // case files saved: closed sets, see CASE_FILE_LEVELS / CASE_FILE_READERS
+  'ihub.case_file.content',
+  'ihub.case_file.reader',
   // the plan changes of planned runs: closed set, see PLAN_AMEND_OUTCOMES
   'ihub.plan.outcome',
   // content guardrails (#4432): closed sets, see GUARDRAIL_STAGES / GUARDRAIL_DETECTORS /
@@ -407,9 +415,12 @@ let workflowWebhookRejectionsCounter = null;
 let taskWebhookCallsCounter = null;
 let agentLearningPassesCounter = null;
 let agentLearningDurationHistogram = null;
+let agentLessonChecksCounter = null;
+let agentLessonCheckDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
 let agentChangesCounter = null;
 let agentProblemsCounter = null;
+let agentOwnerChangesCounter = null;
 let modelWaitsCounter = null;
 let outageRestartsCounter = null;
 let agentWaitingRunsGauge = null;
@@ -422,6 +433,7 @@ let pdfConversionWaitHistogram = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
 let agentEndQuestionsCounter = null;
+let caseFilesCounter = null;
 let goalRunsCounter = null;
 let planAmendsCounter = null;
 
@@ -2094,6 +2106,10 @@ function initializeOperationsInstruments(meter) {
       'Questions how the task of an agent ended, by end state (per process: sum across workers)',
     unit: '{question}'
   });
+  caseFilesCounter = meter.createCounter('ihub.case_files', {
+    description: 'Case files made of a run, by level and reader (per process: sum across workers)',
+    unit: '{file}'
+  });
   goalRunsCounter = meter.createCounter('ihub.agents.goal.runs', {
     description:
       'Agent runs that worked until done, by how the goal ended (per process: sum across workers)',
@@ -2144,6 +2160,16 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });
+  agentLessonChecksCounter = meter.createCounter('ihub.agent.learning.checks', {
+    description:
+      'Checks of a proposed lesson of an agent against its earlier runs, by outcome and trigger (per process: sum across workers)',
+    unit: '{check}'
+  });
+  agentLessonCheckDurationHistogram = meter.createHistogram('ihub.agent.learning.check_duration', {
+    description: 'How long the check of a proposed lesson of an agent took, by outcome and trigger',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
   agentChangesCounter = meter.createCounter('ihub.agent.changes', {
     description:
       'Entries of the change record of agents, by whether they were written (per process: sum across workers)',
@@ -2153,6 +2179,11 @@ function initializeOperationsInstruments(meter) {
     description:
       'Problems of agents that began, by kind (per process: sum across workers). One count per agent and kind until it is solved',
     unit: '{problem}'
+  });
+  agentOwnerChangesCounter = meter.createCounter('ihub.agent.owner_changes', {
+    description:
+      'Agents that lost their owner or got a new one, by what happened (per process: sum across workers)',
+    unit: '{agent}'
   });
   modelWaitsCounter = meter.createCounter('ihub.scheduled_task.model_waits', {
     description:
@@ -3006,6 +3037,7 @@ export const RETENTION_KINDS = Object.freeze([
   'original_file',
   'notification',
   'announcement',
+  'agent',
   'agent_change'
 ]);
 
@@ -3062,6 +3094,36 @@ export function recordAgentEndQuestion(endState) {
   if (!agentEndQuestionsCounter) return;
   safely('agent end question', () =>
     agentEndQuestionsCounter.add(1, { 'ihub.agent.end_state': inSet(endState, AGENT_END_SET) })
+  );
+}
+
+// ---- case files ---------------------------------------------------------------
+
+/** What a case file holds of the texts (`ihub.case_file.content`). */
+export const CASE_FILE_LEVELS = Object.freeze(['none', 'masked']);
+
+/** Who made it (`ihub.case_file.reader`). */
+export const CASE_FILE_READERS = Object.freeze(['owner', 'admin']);
+
+const CASE_FILE_LEVEL_SET = new Set(CASE_FILE_LEVELS);
+const CASE_FILE_READER_SET = new Set(CASE_FILE_READERS);
+
+/**
+ * Count one case file (`ihub.case_files`).
+ *
+ * @param {string} content - One of {@link CASE_FILE_LEVELS}; else `other`
+ * @param {string} reader - One of {@link CASE_FILE_READERS}; else `other`
+ *
+ * @example
+ * recordCaseFile('none', 'admin');
+ */
+export function recordCaseFile(content, reader) {
+  if (!caseFilesCounter) return;
+  safely('case file', () =>
+    caseFilesCounter.add(1, {
+      'ihub.case_file.content': inSet(content, CASE_FILE_LEVEL_SET),
+      'ihub.case_file.reader': inSet(reader, CASE_FILE_READER_SET)
+    })
   );
 }
 
@@ -3383,6 +3445,52 @@ export function recordAgentLearningPass(outcome, trigger, seconds) {
 }
 
 /**
+ * What the check of a proposed lesson came to (`ihub.agent_learning.check_outcome`):
+ * `better`, `same` or `worse` with the lesson, `not_possible` (no run of the
+ * owner to answer again), `failed`. Else `other`.
+ */
+export const AGENT_LESSON_CHECK_OUTCOMES = Object.freeze([
+  'better',
+  'same',
+  'worse',
+  'not_possible',
+  'failed',
+  'other'
+]);
+const AGENT_LESSON_CHECK_OUTCOME_SET = new Set(AGENT_LESSON_CHECK_OUTCOMES);
+
+/**
+ * What started the check of a lesson (`ihub.agent_learning.check_trigger`): the
+ * learning job when it proposed the lesson, or the owner.
+ */
+export const AGENT_LESSON_CHECK_TRIGGERS = Object.freeze(['proposal', 'owner', 'other']);
+const AGENT_LESSON_CHECK_TRIGGER_SET = new Set(AGENT_LESSON_CHECK_TRIGGERS);
+
+/**
+ * One check of a proposed lesson (`ihub.agent.learning.checks`,
+ * `ihub.agent.learning.check_duration`). Outcome and trigger only: no agent,
+ * person, lesson text, request or answer.
+ *
+ * @param {string} outcome - One of {@link AGENT_LESSON_CHECK_OUTCOMES}.
+ * @param {string} trigger - One of {@link AGENT_LESSON_CHECK_TRIGGERS}.
+ * @param {number} seconds
+ */
+export function recordAgentLessonCheck(outcome, trigger, seconds) {
+  const labels = {
+    'ihub.agent_learning.check_outcome': inSet(outcome, AGENT_LESSON_CHECK_OUTCOME_SET),
+    'ihub.agent_learning.check_trigger': inSet(trigger, AGENT_LESSON_CHECK_TRIGGER_SET)
+  };
+  if (agentLessonChecksCounter) {
+    safely('agent lesson check', () => agentLessonChecksCounter.add(1, labels));
+  }
+  if (agentLessonCheckDurationHistogram && Number.isFinite(seconds) && seconds >= 0) {
+    safely('agent lesson check duration', () =>
+      agentLessonCheckDurationHistogram.record(seconds, labels)
+    );
+  }
+}
+
+/**
  * What a completion of an agent's per-person chat index came to
  * (`ihub.agent_chat_index.outcome`): `incomplete` when a document was
  * unreadable or a copy failed meanwhile, so the copy is not marked complete.
@@ -3444,6 +3552,32 @@ export const AGENT_PROBLEM_KINDS = Object.freeze([
   'silent'
 ]);
 const AGENT_PROBLEM_KIND_SET = new Set(AGENT_PROBLEM_KINDS);
+
+/**
+ * What happened to the owner of an agent (`ihub.agent_owner.change`;
+ * `agents/agentOwnership.js`): their account was deleted (`left`), an
+ * administrator found a new owner (`transferred`), the owner gave it away
+ * (`handed_over`), or it became a provided agent (`provided`).
+ */
+export const AGENT_OWNER_CHANGES = Object.freeze([
+  'left',
+  'transferred',
+  'handed_over',
+  'provided'
+]);
+const AGENT_OWNER_CHANGE_SET = new Set(AGENT_OWNER_CHANGES);
+
+/**
+ * Count a change of an agent's owner.
+ *
+ * @param {string} change - One of {@link AGENT_OWNER_CHANGES}.
+ */
+export function recordAgentOwnerChange(change) {
+  if (!agentOwnerChangesCounter || !AGENT_OWNER_CHANGE_SET.has(change)) return;
+  safely('agent owner change', () =>
+    agentOwnerChangesCounter.add(1, { 'ihub.agent_owner.change': change })
+  );
+}
 
 /**
  * What came of a scheduled run whose model does not answer

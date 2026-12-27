@@ -384,10 +384,16 @@ export function createJsonlAppender({
     if (typeof flushTimer.unref === 'function') flushTimer.unref();
   }
 
+  /** Entries the queue limit threw away before they were written. */
+  const dropped = new WeakSet();
+
+  /** Whether an entry was thrown away: `flushFile` cannot tell, it finds nothing to write. */
+  const wasDropped = entry => dropped.has(entry);
+
   function append(entry) {
     queue.push(entry);
     if (maxQueueSize && queue.length > maxQueueSize) {
-      queue.splice(0, queue.length - maxQueueSize);
+      for (const entry of queue.splice(0, queue.length - maxQueueSize)) dropped.add(entry);
       if (!overflowed) {
         overflowed = true;
         logger.error(`${component} buffer overflow — dropping oldest entries`, {
@@ -426,5 +432,14 @@ export function createJsonlAppender({
     return queue.length;
   }
 
-  return { append, flush, flushFile, drainToDisk, withWriteLock, stop, queueLength };
+  return {
+    append,
+    flush,
+    flushFile,
+    wasDropped,
+    drainToDisk,
+    withWriteLock,
+    stop,
+    queueLength
+  };
 }

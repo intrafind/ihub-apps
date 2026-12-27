@@ -149,18 +149,25 @@ describe('maskToolArguments', () => {
       deps
     );
     assert.deepEqual(args, {
-      to: '[EMAIL_1]',
-      cc: ['[EMAIL_1]'],
-      body: 'Pay to [IBAN_1]',
+      to: "<pii type='email' id='1'/>",
+      cc: ["<pii type='email' id='1'/>"],
+      body: "Pay to <pii type='iban' id='1'/>",
       count: 3,
-      nested: { iban: '[IBAN_1]' }
+      nested: { iban: "<pii type='iban' id='1'/>" }
     });
     assert.equal(map.valueCount, 2);
   });
 
   it('does not give out a number a placeholder in the arguments holds already', () => {
-    const { args } = maskToolArguments({ note: 'See [EMAIL_1]', to: EMAIL }, masking, deps);
-    assert.deepEqual(args, { note: 'See [EMAIL_1]', to: '[EMAIL_2]' });
+    const { args } = maskToolArguments(
+      { note: "See <pii type='email' id='1'/>", to: EMAIL },
+      masking,
+      deps
+    );
+    assert.deepEqual(args, {
+      note: "See <pii type='email' id='1'/>",
+      to: "<pii type='email' id='2'/>"
+    });
   });
 
   it('leaves the arguments as they are and says so when two keys would become one', () => {
@@ -273,7 +280,10 @@ describe('the tool guardrail seam: arguments', () => {
     const { ctx, notices } = context();
     const call = info(CRM_MAIL, { to: EMAIL, body: `IBAN ${IBAN}, again ${EMAIL}` });
     assert.equal(await seam.preTool(ctx, call), null);
-    assert.deepEqual(call.args, { to: '[EMAIL_1]', body: 'IBAN [IBAN_1], again [EMAIL_1]' });
+    assert.deepEqual(call.args, {
+      to: "<pii type='email' id='1'/>",
+      body: "IBAN <pii type='iban' id='1'/>, again <pii type='email' id='1'/>"
+    });
     assert.equal(call.argsMasked, true);
     assert.equal(notices[0].kind, 'masked');
     assert.equal(notices[0].stage, 'toolArguments');
@@ -315,7 +325,7 @@ describe('the tool guardrail seam: arguments', () => {
     const { dataFlow: _dataFlow, ...unstamped } = CRM_MAIL;
     const call = info(unstamped, { to: EMAIL });
     await seam.preTool(ctx, call);
-    assert.deepEqual(call.args, { to: '[EMAIL_1]' });
+    assert.deepEqual(call.args, { to: "<pii type='email' id='1'/>" });
   });
 
   it('stops a call whose arguments cannot be masked whole', async () => {
@@ -404,7 +414,7 @@ describe('a masked tool result on the wire', () => {
       ]
     });
     const [user, , tool] = masking.messages.filter(message => message.role !== 'system');
-    assert.equal(tool.content, 'Customer IBAN [IBAN_1]');
+    assert.equal(tool.content, "Customer IBAN <pii type='iban' id='1'/>");
     assert.equal(user.content, `My address is ${EMAIL}?`, 'the user message is not in its stages');
     assert.equal(masking.notice.guardrailIds[0], 'result-mask');
     assert.equal(masking.restore, true);
@@ -538,7 +548,7 @@ describe('a masked tool result on the wire', () => {
     });
     const sent = masking.messages.find(message => message.role === 'tool').content;
     assert.ok(!sent.includes('9x'), sent);
-    assert.ok(JSON.parse(sent).note.startsWith('id['), sent);
+    assert.ok(JSON.parse(sent).note.startsWith('id<pii '), sent);
   });
 
   it('refuses images only for a guardrail that reads their message', async () => {
@@ -563,7 +573,7 @@ describe('a masked tool result on the wire', () => {
     });
     assert.equal(
       masking.messages.find(message => message.role === 'tool').content,
-      'IBAN [IBAN_1]'
+      "IBAN <pii type='iban' id='1'/>"
     );
     // An image in the marked result is refused.
     await assert.rejects(
@@ -596,7 +606,7 @@ describe('a masked tool result on the wire', () => {
     const blocking = await withAction('block');
     assert.equal(
       blocking.messages.find(m => m.role === 'tool').content,
-      '[IBAN_1]',
+      "<pii type='iban' id='1'/>",
       'what it would withhold is not sent'
     );
     assert.equal(await withAction('observe'), null);
@@ -629,9 +639,9 @@ describe('a masked tool result after the live transcript (#4434 review)', () => 
       ]
     });
     const [marked, unmarked] = masking.messages.filter(message => message.role !== 'system');
-    assert.equal(marked.content, 'Notes: customer IBAN [IBAN_1]');
+    assert.equal(marked.content, "Notes: customer IBAN <pii type='iban' id='1'/>");
     // A value found in a marked text is masked wherever it appears.
-    assert.equal(unmarked.content, 'Unmarked [IBAN_1]');
+    assert.equal(unmarked.content, "Unmarked <pii type='iban' id='1'/>");
   });
 
   it('keeps the mark on the summary call, the digest and the archive', () => {

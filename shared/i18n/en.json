@@ -2957,13 +2957,7 @@
       "copiedToClipboard": "Copied to clipboard!",
       "copyError": "Failed to copy to clipboard",
       "backupTitle": "Configuration Backup & Import",
-      "backupDesc": "Export your complete configuration as a ZIP file for disaster recovery, or import a configuration backup to restore your system. This includes all apps, models, groups, custom pages, and frontend customizations (CSS, HTML, etc.).",
-      "backupInfoTitle": "What's included in backups",
-      "backupInfo1": "All configuration files (platform, apps, models, groups, UI)",
-      "backupInfo2": "Custom pages and React components",
-      "backupInfo3": "Prompt templates and localization files",
-      "backupInfo4": "Frontend customizations (CSS, HTML, images)",
-      "backupInfo5": "All data and source files",
+      "backupDesc": "Save the parts you choose as a ZIP file, for example for disaster recovery, or restore them from such a file.",
       "exportConfig": "Export Configuration",
       "exporting": "Creating Backup...",
       "exportError": "Failed to export configuration: {{error}}",
@@ -3252,7 +3246,7 @@
       "groupMembership": "Group Membership",
       "groupMembershipDescription": "Assign this user to groups to control their permissions and access levels",
       "statusToggle": "Account active: {{name}}",
-      "deleteConfirm": "Delete this user? Their access ends immediately, and their API keys, connections, stored credentials, scheduled tasks, chats, prompts, skills and short links are removed. This cannot be undone. To stop someone from signing in and keep what they made, disable the account instead.",
+      "deleteConfirm": "Delete this user? Their access ends immediately, and their API keys, connections, stored credentials, scheduled tasks, chats, prompts, skills, private agents and short links are removed. An agent they shared is paused and deleted after 30 days, unless you give it to a new owner. This cannot be undone. To stop someone from signing in and keep what they made, disable the account instead.",
       "aiAcknowledgement": {
         "menu": "AI acknowledgements",
         "export": "Export CSV",
@@ -3474,6 +3468,7 @@
       "workflows": "Workflows",
       "users": "Users",
       "groups": "Groups",
+      "governance": "Governance",
       "authentication": "Authentication",
       "oauth": "OAuth",
       "credentials": "Credentials",
@@ -6691,6 +6686,36 @@
       "noMatches": "No matching groups",
       "startTyping": "Start typing to search groups…"
     },
+    "governance": {
+      "title": "Governance",
+      "open": "Open Governance",
+      "subtitle": "Decide who may read other people's chats, and see who did.",
+      "userIsMember": "Also a member of Governance: this person may read other people's chats.",
+      "right": {
+        "title": "Members can read other people's chats",
+        "reads": "They read the chats, files and runs of other people through the API. They cannot change them.",
+        "backup": "Members who are administrators can include chats and files in a backup.",
+        "openBackup": "Open Backup & Restore",
+        "manage": "Members can open this page and add or remove people, also without administrator rights.",
+        "admins": "Administrators who are not members do not see other people's chats. An administrator can add themselves.",
+        "people": "The right goes to single people. A whole group cannot get it, not even the administrators."
+      },
+      "members": {
+        "description": "Adding or removing a person takes effect immediately and is written to the audit log.",
+        "empty": "Nobody can read other people's chats."
+      },
+      "record": {
+        "title": "On record",
+        "description": "Every added or removed member and every chat a member reads is written to the audit log. This page shows the last year.",
+        "changes": "Changes of the members",
+        "reads": "Who read what",
+        "loadError": "The record could not be loaded.",
+        "empty": "No member was added or removed yet.",
+        "emptyReads": "No member has read a chat or run of another person yet.",
+        "more": "Show more",
+        "openAuditLog": "Open in the audit log"
+      }
+    },
     "groups": {
       "externalMappings": "External Group Mappings",
       "externalMappingsDescription": "Map external groups from OIDC, LDAP, or other providers to this internal group",
@@ -6877,6 +6902,9 @@
         "chatsUnit": "chats",
         "capNote": "This installation allows at most {{value}}.",
         "fixErrors": "Enter a number for each retention value you set, or choose Default."
+      },
+      "governance": {
+        "badge": "Reads chats of others"
       }
     },
     "contentAccess": {
@@ -8878,6 +8906,26 @@
         "node-does-not-start": "The bundled Node.js binary does not start on this server ({{error}}); check antivirus quarantine or macOS Gatekeeper."
       }
     },
+    "fonts": {
+      "title": "Company fonts",
+      "subtitle": "A translated PDF file keeps its font when the font is uploaded here. Other fonts are replaced by a similar free one.",
+      "help": "Files of the type .ttf or .otf, one for each style.",
+      "upload": "Upload fonts",
+      "uploaded_one": "{{count}} font uploaded.",
+      "uploaded_other": "{{count}} fonts uploaded.",
+      "empty": "No fonts yet. Translated PDF files use similar free fonts.",
+      "missing": "Not uploaded: {{styles}}. A free font is used there.",
+      "styles": {
+        "regular": "regular",
+        "bold": "bold",
+        "italic": "italic",
+        "boldItalic": "bold italic"
+      },
+      "deleteNamed": "Delete {{name}}",
+      "deleteTitle": "Delete font",
+      "deleteConfirm": "Delete \"{{name}}\"? New translations use a similar free font instead. Finished files keep it.",
+      "deleted": "\"{{name}}\" deleted."
+    },
     "documentTemplates": {
       "edit": {
         "fixErrors": "Fix the marked fields first.",
@@ -9953,18 +10001,44 @@
     "backup": {
       "sensitivity": {
         "title": "Store the export like a key",
-        "body": "The export is not encrypted. It contains the encryption key for stored secrets, the JWT signing keys and the users' password hashes. Anyone who has the file can decrypt every stored secret and create valid sign-in tokens. Keep it where only administrators can read it, and delete copies you no longer need."
+        "body": "The export is not encrypted. It contains the encryption key for stored secrets, the JWT signing keys and the users' password hashes. Anyone who has the file can decrypt every stored secret and create valid sign-in tokens. Keep it where only administrators can read it, and delete copies you no longer need.",
+        "bodyWithoutKeys": "The file is not encrypted. Keep it where only administrators can read it, and delete copies you no longer need."
       },
       "importConfirm": {
-        "title": "Replace all contents with \"{{name}}\"?",
-        "message": "Importing replaces everything in contents/ on this server: configuration, users and groups, keys, chats and uploaded data.",
+        "title": "Replace the contents of this server with \"{{name}}\"?",
+        "message": "Importing replaces what the file contains, for example configuration, users or keys. A backup from an earlier version contains everything: chats and uploaded data are replaced as well.",
         "file": "File: {{name}} ({{size}})",
         "preImportCopy": "Current contents are kept as a pre-import copy in contents/.backups (the last 3 are kept).",
         "signIn": "Users, passwords and keys come from the file: you may have to sign in again.",
         "typeHost": "To confirm, type this server's address",
         "action": "Import and replace"
       },
-      "description": "Export and import your platform configuration"
+      "description": "Export and import your platform configuration",
+      "sections": {
+        "title": "What goes into the backup",
+        "restoreNote": "Restoring a backup replaces only what is in it. Everything you leave out here stays on the server as it is.",
+        "configuration": {
+          "label": "Configuration",
+          "hint": "Settings, groups, apps, models, prompts, workflows, skills, pages and the look of the platform."
+        },
+        "users": {
+          "label": "User accounts",
+          "hint": "Names, groups and password hashes."
+        },
+        "keys": {
+          "label": "Keys",
+          "hint": "The encryption key and the sign-in keys. Without them, another server cannot read the stored passwords and API keys of this configuration."
+        },
+        "logs": {
+          "label": "Usage and logs",
+          "hint": "Usage figures, the audit log and the history of settings changes."
+        },
+        "content": {
+          "label": "Chats, files and other content",
+          "hint": "Everything people wrote or made: chats, runs, files, projects, personal apps and agents, ratings.",
+          "locked": "Only members of the Governance group can include this."
+        }
+      }
     },
     "credentials": {
       "usageUnknown": "Couldn't check which integrations use \"{{id}}\".",
@@ -11101,7 +11175,7 @@
         "observe": "Only record what it finds. People notice nothing. Start here and look at the hits first.",
         "warn": "Show the message and let people decide what to do.",
         "block": "Do not send the message to the model, or withdraw the answer.",
-        "mask": "Send the message with placeholders such as [EMAIL_1] instead of the values. People see the real values in the answer."
+        "mask": "Send the message with placeholders such as <pii type='email' id='1'/> instead of the values. People see the real values in the answer."
       },
       "stage": {
         "input": "Message",
@@ -11194,8 +11268,8 @@
         "consequence": {
           "block": "From the next message on, people see the guardrail message instead of an answer when it finds something.",
           "warn": "From the next message on, people see the guardrail message with the answer when it finds something in an answer. A warning on a message is handled as set under \"Where nobody can answer a warning\" until the chat asks people before sending.",
-          "mask": "From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. People see the real values in the answer.",
-          "maskKeep": "From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. The answer shows the placeholders; tools still get the real values."
+          "mask": "From the next message on, the model gets placeholders such as <pii type='email' id='1'/> instead of the values it finds. People see the real values in the answer.",
+          "maskKeep": "From the next message on, the model gets placeholders such as <pii type='email' id='1'/> instead of the values it finds. The answer shows the placeholders; tools still get the real values."
         },
         "confirm": "Save and apply"
       },
@@ -11305,7 +11379,7 @@
         "browserExposed": "The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them.",
         "maskOptions": "Masking",
         "restore": "Show people the real values in the answer",
-        "restoreHint": "The model writes placeholders such as [EMAIL_1]; iHub puts the values back before people read the answer. Turn off to leave the placeholders.",
+        "restoreHint": "The model writes placeholders such as <pii type='email' id='1'/>; iHub puts the values back before people read the answer. Turn off to leave the placeholders.",
         "nonTextBlock": "Refuse messages with images, audio or files that cannot be masked",
         "nonTextHint": "Text from uploaded documents is masked. Images and audio cannot be: without this, they are sent as they are.",
         "stageMaskHint": "A guardrail that masks checks what is sent, not answers.",
@@ -11648,7 +11722,7 @@
       },
       "modelCheck": {
         "title": "Model check",
-        "help": "A second model reads each message, answer or tool result against a rule you write and says whether it breaks it. Messages are checked while the answer is written, so people barely wait.",
+        "help": "A second model reads each message, answer or tool result against a rule you write and says whether it breaks it. Messages are checked while the answer is written, so people barely wait; a check that warns asks before the message is sent.",
         "remove": "Remove the model check",
         "model": "Checking model",
         "pickModel": "Pick a model",
@@ -11822,7 +11896,9 @@
         "shown_other": "{{shown}} of {{count}} agents",
         "empty": "No agents yet",
         "emptyFiltered": "No agent matches these filters",
-        "privacy": "Agents without an owner come first, then those that can change other systems. Instructions, memory and chats are never shown."
+        "privacy": "Agents without an owner come first, then those that can change other systems. Instructions, memory and chats are never shown.",
+        "deletedIn_one": "Deleted in {{count}} day",
+        "deletedIn_other": "Deleted in {{count}} days"
       },
       "page": {
         "loadError": "The agent could not be loaded.",
@@ -12046,6 +12122,24 @@
           "title": "No agent ran in this period",
           "text": "Runs are counted from the version of iHub that brought this page. Choose a longer period, or come back when agents have run."
         }
+      },
+      "ownerless": {
+        "title": "This agent needs a new owner",
+        "left": "The account of its owner was deleted. The agent is paused and is deleted on {{when}} if nobody takes it over.",
+        "gone": "The account of its owner does not exist any more. Nobody is responsible for the agent.",
+        "deactivated": "The account of its owner is deactivated. Nobody can use the agent until it has a new owner.",
+        "give": "Give to a new owner",
+        "provide": {
+          "action": "Make it a provided agent",
+          "title": "Make “{{name}}” a provided agent?",
+          "text": "It then belongs to your organization instead of one person:",
+          "groups": "It reaches the groups it was shared with. People it was shared with by name lose it.",
+          "visible": "Everyone who may publish agents can read and change its goal and instructions.",
+          "gone": "Its projects, personal skills, lessons and older versions are removed.",
+          "asks": "When nobody is there, it asks before it sends or deletes something, until an administrator allows it.",
+          "confirm": "Make it a provided agent",
+          "done": "“{{name}}” is a provided agent now."
+        }
       }
     },
     "agentEditor": {
@@ -12090,7 +12184,9 @@
       "searchGroups": "Search groups",
       "memory": {
         "title": "Shared memory",
-        "hint": "Every chat with the agent starts from this text, for everyone who uses it."
+        "hint": "Every chat with the agent starts from this text, for everyone who uses it.",
+        "identityTitle": "Memory of the agent’s own identity",
+        "identityHint": "The agent’s scheduled runs as its own identity start from this text and keep their notes here."
       }
     },
     "modelRouting": {
@@ -12321,6 +12417,11 @@
       "notificationsIndex": "Notifications",
       "statesIndex": "Read and dismissed states",
       "indexNamesHelp": "Leave empty for iFinder's names. Change them only if your iFinder uses other ones."
+    },
+    "caseFile": {
+      "save": "Save case file",
+      "hint": "A file for support with the steps, times and errors, without any text of the chat",
+      "missing": "iHub kept no record of this run."
     },
     "agentChanges": {
       "open": "What it changed",
@@ -13052,7 +13153,8 @@
       "missing": "Choose the language to translate into.",
       "model": "The text is translated by the model {{model}}.",
       "anyModel": "The text is translated by an AI model of this installation.",
-      "start": "Translate"
+      "start": "Translate",
+      "pdf": "In a PDF, text cannot move to the next page. The translated PDF looks similar, not the same. If you have the Word or PowerPoint file, use it: the result is better."
     },
     "progress": {
       "title": "Translating",
@@ -13092,7 +13194,9 @@
       "byAi": "Translated by AI. Read it before you send it to others.",
       "again": "Translate into another language",
       "contents": "The page numbers of the table of contents are the old ones",
-      "contentsHint": "Word asks whether to update the fields when you open the file. Choose Yes to get the new page numbers."
+      "contentsHint": "Word asks whether to update the fields when you open the file. Choose Yes to get the new page numbers.",
+      "formulas": "Formulas in this file compare texts",
+      "formulasHint": "Their texts were translated together with the cells. Compare the results with the original before you use the numbers."
     },
     "leftOut": {
       "pictures_one": "text in {{count}} picture",
@@ -13112,7 +13216,19 @@
       "documentComments_one": "{{count}} comment",
       "documentComments_other": "{{count}} comments",
       "boundTexts_one": "{{count}} field that is filled automatically",
-      "boundTexts_other": "{{count}} fields that are filled automatically"
+      "boundTexts_other": "{{count}} fields that are filled automatically",
+      "pivotTables_one": "{{count}} pivot table",
+      "pivotTables_other": "{{count}} pivot tables",
+      "keptTexts_one": "{{count}} text that a formula or pivot table needs as it is",
+      "keptTexts_other": "{{count}} texts that formulas or pivot tables need as they are",
+      "scannedPages_one": "{{count}} scanned page",
+      "scannedPages_other": "{{count}} scanned pages",
+      "unreadableTexts_one": "{{count}} text the PDF does not let us change",
+      "unreadableTexts_other": "{{count}} texts the PDF does not let us change",
+      "formFields_one": "{{count}} form field",
+      "formFields_other": "{{count}} form fields",
+      "signatures_one": "{{count}} signature (removed, it is not valid for the translation)",
+      "signatures_other": "{{count}} signatures (removed, they are not valid for the translation)"
     },
     "delete": {
       "on": "Deleted automatically on {{date}}",
@@ -13149,8 +13265,18 @@
         "footnote": "Footnote",
         "altText": "Picture description",
         "chart": "Chart",
-        "diagram": "SmartArt"
-      }
+        "diagram": "SmartArt",
+        "columnTitle": "Column title",
+        "list": "Drop-down list",
+        "formula": "In a formula",
+        "shape": "Text box",
+        "hint": "Hint for a cell"
+      },
+      "allCells_one": "The change applies to {{count}} cell.",
+      "allCells_other": "The change applies to all {{count}} cells with this text.",
+      "cell": "Cell {{cell}}",
+      "cells_one": "{{cell}} and {{count}} more cell",
+      "cells_other": "{{cell}} and {{count}} more cells"
     },
     "pictures": {
       "arrangement": "Arrangement",
@@ -13178,7 +13304,12 @@
       "wordTooWide": "A word is wider than its box and is split.",
       "formattingLost": "Formatting such as bold was lost.",
       "unchanged": "The text is the same as in the original.",
-      "textSmaller": "Made smaller to fit: {{percent}} % of the original size."
+      "textSmaller": "Made smaller to fit: {{percent}} % of the original size.",
+      "sameAsAnother": "Another text has the same translation, and formulas compare texts. This text stays in the original. Choose a different translation.",
+      "textDoesNotFit": "The translation cannot stand in a list, a formula or a column title. This text stays in the original. Use a shorter one without commas, or a title no other column has.",
+      "columnTooNarrow_one": "The column is too narrow: the translation is cut off in {{cell}}.",
+      "columnTooNarrow_other": "The column is too narrow: {{count}} translations are cut off, for example in {{cell}}.",
+      "textNotSet": "This text could not be set in the PDF. It stays in the original."
     },
     "slide": {
       "count_one": "{{count}} slide",
@@ -13208,6 +13339,42 @@
       "noPictures": "Open the download in Word to see the pages.",
       "pictures": "Pictures of the page",
       "otherProgram": "The pictures are not made by Word. In Word, lines and pages can break differently."
+    },
+    "sheet": {
+      "count_one": "{{count}} sheet",
+      "count_other": "{{count}} sheets",
+      "list": "Sheets",
+      "name": "Sheet {{number}}",
+      "of": "{{name}} ({{number}} of {{total}})",
+      "previous": "Previous sheet",
+      "next": "Next sheet",
+      "done": "Nothing to check on this sheet.",
+      "empty": "This sheet has no text to translate.",
+      "noPictures": "Open the download in Excel to see the sheets.",
+      "pictures": "Cells of the sheet",
+      "otherProgram": "The cells as tables, without charts and layout. Sheet names stay as they are. Texts in italics are results of formulas; Excel calculates them when you open the file.",
+      "side": "Which table to show",
+      "rows": "Rows {{from}} to {{to}}",
+      "previousRows": "Previous rows",
+      "nextRows": "Next rows",
+      "cut": "Long and wide sheets are shown in part only; every text is translated and in the list.",
+      "noCells": "This sheet has no cells to show.",
+      "failed": "The sheet could not be loaded.",
+      "retry": "Load again"
+    },
+    "page": {
+      "count_one": "{{count}} page",
+      "count_other": "{{count}} pages",
+      "list": "Pages",
+      "name": "Page {{number}}",
+      "of": "{{name}} of {{total}}",
+      "previous": "Previous page",
+      "next": "Next page",
+      "done": "Nothing to check on this page.",
+      "empty": "This page has no text to translate.",
+      "noPictures": "Open the download to see the pages.",
+      "pictures": "Pictures of the page",
+      "otherProgram": "In a PDF, text cannot move to the next page. The translated PDF looks similar, not the same, and uses similar fonts."
     }
   },
   "disclaimer": {
@@ -17477,6 +17644,8 @@
     "fromAnswer": "Answer {{number}}",
     "download": "Download",
     "downloadNamed": "Download {{name}}",
+    "downloadPptx": "Download as PowerPoint",
+    "pptxPreparing": "Preparing the PowerPoint file…",
     "downloadFailed": "The download failed. Please try again.",
     "downloadSelected": "Download selected (.zip)",
     "downloadAll": "Download all (.zip)",
@@ -17725,7 +17894,7 @@
       "editOnly": "Change the message and send it again. Your text is still in the message field.",
       "sendAnyway": "Send anyway",
       "edit": "Edit message",
-      "maskedHint": "“Send masked” replaces what was found with placeholders such as [IBAN_1]. The model and the chat get the placeholders.",
+      "maskedHint": "“Send masked” replaces what was found with placeholders such as <pii type='iban' id='1'/>. The model and the chat get the placeholders.",
       "sendMasked": "Send masked"
     },
     "override": {
@@ -17829,11 +17998,11 @@
     "TRANSLATION_TOO_MANY_WORDS": "The file has {{words}} words. Up to {{maxWords}} are possible. Split the file and translate the parts.",
     "TRANSLATION_FILE_TOO_COMPLEX": "The file is too large or too complex. Split it and try again.",
     "TRANSLATION_NOTHING_TO_TRANSLATE": "No text to translate was found in this file. Text in pictures cannot be translated.",
-    "TRANSLATION_OLD_OR_PROTECTED": "The file is protected with a password or has the old format. Remove the password, or save it in the current format (.pptx or .docx).",
+    "TRANSLATION_OLD_OR_PROTECTED": "The file is protected with a password or has the old format. Remove the password, or save it in the current format (.pptx, .docx or .xlsx).",
     "TRANSLATION_MACROS": "Files with macros are not translated. Save the file without macros.",
-    "TRANSLATION_STRICT_FORMAT": "The file is saved as \"Strict Open XML\". Save it as a normal .pptx or .docx.",
+    "TRANSLATION_STRICT_FORMAT": "The file is saved as \"Strict Open XML\". Save it as a normal .pptx, .docx or .xlsx.",
     "TRANSLATION_TRACKED_CHANGES": "The document has tracked changes. Accept or reject them in Word, save the file and try again.",
-    "TRANSLATION_FILE_DAMAGED": "The file cannot be read. Open it in Office, save it again and try once more.",
+    "TRANSLATION_FILE_DAMAGED": "The file cannot be read. Open it in the program it was made with, save it again and try once more.",
     "TRANSLATION_BLOCKED": "A safety rule of this installation blocked a text of this file.",
     "TRANSLATION_LANGUAGE_UNSUPPORTED": "This language is not offered here.",
     "TRANSLATION_TEXT_UNUSABLE": "This text cannot be used: it is empty, much too long, or formatting is missing.",
@@ -18265,7 +18434,11 @@
     "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later.",
     "AGENT_SHARING_NOT_ALLOWED": "You cannot share this agent. Ask your administrator for the permission Share agents.",
     "AGENT_READ_ONLY": "Only the person who created this agent can change it. You can chat with it.",
-    "AGENT_SHARE_SUSPENDED": "You cannot use this agent right now: the person who created it can no longer share it.",
+    "AGENT_SHARE_SUSPENDED": "You cannot use this agent right now: its owner can no longer share it.",
+    "AGENT_HAS_NO_OWNER": "This agent has no owner any more. Give it to a new owner first.",
+    "AGENT_HAS_OWNER": "Only a shared agent whose owner is gone or deactivated can be given to somebody else.",
+    "AGENT_OWNER_AT_LIMIT": "This person already has as many agents as they may have ({{limit}}). They have to delete one first, or an administrator raises the limit.",
+    "AGENT_OWNER_NOT_ALLOWED": "This person cannot take the agent over. The account has to be active and allowed to use agents, and to share them if the agent is shared.",
     "LESSON_NOT_FOUND": "This lesson no longer exists.",
     "LESSON_DECIDED": "This lesson was approved or rejected already.",
     "LESSON_DOES_NOT_FIT": "The lesson does not fit: the instructions or the memory would get too long. Shorten them first.",
@@ -18304,6 +18477,8 @@
     "REVIEW_OWN_REQUEST": "Someone else must decide your own approval request.",
     "REVIEW_UNAVAILABLE": "You cannot ask for approval for this message.",
     "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released.",
+    "TRANSLATION_PDF_PROTECTED": "The PDF is protected. Save a copy without protection and try again.",
+    "TRANSLATION_PDF_SCANNED": "The PDF is a scan: pictures of pages without text. Recognize the text first (OCR) and try again.",
     "REDACTION_RESULT_TOO_LARGE": "The redacted PDF would be too large to keep. Upload fewer pages, or ask your administrator to lower the resolution of the result."
   },
   "workspace": {
@@ -19493,7 +19668,9 @@
       "circling": "{{agentName}} repeats the same steps",
       "waiting": "{{agentName}} has been waiting for an answer",
       "silent": "{{agentName}} did not run as planned"
-    }
+    },
+    "agentHandedOver": "{{agentName}} is your agent now",
+    "agentNoOwner": "{{agentName}} has no owner any more"
   },
   "agents": {
     "chat": {
@@ -19628,6 +19805,10 @@
       "searchModels": "Search models",
       "modelWithoutTools": "This model cannot call tools. While web search or a connected system is on, the agent answers with another model.",
       "modelsLoadFailed": "The models could not be loaded.",
+      "ownNotes": {
+        "label": "Agent keeps its own notes",
+        "hint": "The agent writes down facts and what it did last, for its next chats. A chat that read content from outside, or a colleague’s chat on a memory shared by everyone, only proposes them for you to approve."
+      },
       "memoryScope": {
         "label": "Memory",
         "personal": "One per person",
@@ -19681,6 +19862,26 @@
       "chatsEmpty": "No chats with this agent yet.",
       "scheduledEmpty": "This agent does not run on a schedule yet."
     },
+    "notes": {
+      "title": "Agent’s notes",
+      "hint": "What the agent keeps itself: facts and what it did last. It never changes your text above. Correct or clear its notes here.",
+      "empty": "No notes yet.",
+      "save": "Save notes",
+      "saved": "Notes saved.",
+      "saveFailed": "The notes could not be saved.",
+      "conflict": "The agent changed its notes in the meantime. The newer notes are shown.",
+      "proposals_one": "{{count}} proposal waiting",
+      "proposals_other": "{{count}} proposals waiting",
+      "proposalsHint": "Approving replaces the agent’s notes with the text below. Edit it first if you want.",
+      "reasonUntrusted": "Proposed in a chat that read content from outside.",
+      "reasonShared": "Proposed in a chat of {{name}}.",
+      "proposedText": "Proposed notes",
+      "approve": "Approve",
+      "reject": "Reject",
+      "approved": "Notes approved.",
+      "rejected": "Proposal rejected.",
+      "decideFailed": "The proposal could not be decided."
+    },
     "memory": {
       "label": "Memory",
       "hint": "Every chat with the agent starts from this text. You can change it here.",
@@ -19729,10 +19930,10 @@
       "sharedWithCount_other": "Shared with {{count}}",
       "sharedWithYou": "Shared with you",
       "sharedWithYouHint": "Agents colleagues shared with you. You chat with them as yourself, and your chats stay yours.",
-      "memberNote": "This agent was shared with you. You chat with it as yourself: your chats and your memory stay yours, and only the person who created it can change it.",
-      "suspended": "You cannot chat with this agent right now: the person who created it can no longer share it.",
+      "memberNote": "This agent was shared with you. You chat with it as yourself: your chats and your memory stay yours, and only its owner can change it.",
+      "suspended": "You cannot chat with this agent right now: its owner can no longer share it.",
       "suspendedShort": "Paused",
-      "memberNoteShared": "This agent was shared with you. You chat with it as yourself: your chats stay yours, you read its shared memory, and only the person who created it can change it."
+      "memberNoteShared": "This agent was shared with you. You chat with it as yourself: your chats stay yours, you read its shared memory, and only its owner can change it."
     },
     "scheduled": {
       "howTo": "To run a scheduled task as this agent, open the task and choose Run as an agent.",
@@ -19853,7 +20054,34 @@
         "approved": "approved",
         "rejected": "rejected"
       },
-      "proposalsNone": "Lessons to review"
+      "proposalsNone": "Lessons to review",
+      "check": {
+        "title": "Check against earlier runs",
+        "none": "Not checked yet.",
+        "hint": "A check answers up to three of these runs again, with and without the lesson, and a model compares the answers. It uses no tools, so it sends and changes nothing. It counts towards your model usage.",
+        "run": "Check now",
+        "again": "Check again",
+        "running": "Checking…",
+        "done": "Check finished",
+        "failedToStart": "The lesson could not be checked.",
+        "verdict": {
+          "better": "Better with this lesson in {{better}} of {{total}} runs.",
+          "same": "About the same with and without this lesson, in {{total}} runs.",
+          "worse": "Worse with this lesson in {{worse}} of {{total}} runs. Look at the runs before you approve it."
+        },
+        "case": {
+          "better": "better",
+          "same": "the same",
+          "worse": "worse"
+        },
+        "notPossible": "None of these runs could be answered again: they read content from outside, or their chats are gone.",
+        "notPossibleProvided": "None of these runs could be answered again: only runs of the agent's own identity are used, never what other people wrote.",
+        "failed": "The check did not finish. Try again.",
+        "checkedAt": "Checked {{when}}",
+        "outdated": "This check was for an earlier text of the lesson.",
+        "busy": "This lesson is being checked already. The result shows here when it is done.",
+        "draftChanged": "The check is of the proposed text, not of your edit."
+      }
     },
     "templates": {
       "title": "Start from a template",
@@ -19870,7 +20098,29 @@
     "paused": {
       "badge": "Paused",
       "title": "This agent is paused",
-      "text": "An administrator paused it on {{when}}. It starts nothing until it is resumed."
+      "text": "An administrator paused it on {{when}}. It starts nothing until it is resumed.",
+      "noOwner": "The account of its owner was deleted. An administrator can give it to a new owner. Without one, it is deleted on {{when}}. Your chats with it stay yours."
+    },
+    "handOver": {
+      "action": "Hand over",
+      "title": "Hand over “{{name}}”",
+      "titleAdmin": "Give “{{name}}” to a new owner",
+      "hint": "Choose who takes the agent over. You confirm in the next step.",
+      "search": "Search people",
+      "submit": "Hand over",
+      "submitTo": "Hand over to {{name}}",
+      "confirmTitle": "Hand “{{agent}}” over to {{name}}?",
+      "confirmIntro": "This is what it means:",
+      "newOwner": "{{name}} becomes the owner at once and gets a notification.",
+      "rights": "The agent then works with the rights and connections of {{name}}.",
+      "asks": "When nobody is there, it asks before it sends or deletes something, until {{name}} allows it.",
+      "gone": "Its projects, personal skills, lessons and older versions are removed.",
+      "keepsGoal": "Its goal and instructions stay, and so do the people it is shared with.",
+      "you": "You keep your chats and your memory. You can go on using it if the new owner may share agents.",
+      "undo": "Only the new owner can give it back.",
+      "sending": "Handing over…",
+      "failed": "The agent could not be handed over.",
+      "done": "“{{agent}}” belongs to {{name}} now."
     }
   },
   "plan": {
@@ -20004,7 +20254,7 @@
       "title": "This model is not approved for this chat",
       "intro": "{{model}} is not approved for {{level}} content. Nothing was sent.",
       "useModel": "Answer with an approved model",
-      "maskHint": "“Mask and edit” puts your message back with placeholders such as [IBAN_1] instead of {{kinds}}. Check it and send it again.",
+      "maskHint": "“Mask and edit” puts your message back with placeholders such as <pii type='iban' id='1'/> instead of {{kinds}}. Check it and send it again.",
       "expertHint": "You may send it to this model anyway. This is recorded with the message and your administrator can see it.",
       "dismissHint": "If the classification is wrong, say why and send it anyway. This is recorded with the message and your administrator can see it.",
       "confirmHint": "You may send it to this model anyway. This is recorded with the message.",
@@ -20053,6 +20303,23 @@
     "noMatches": "Nothing matches.",
     "empty": "There is nothing to choose.",
     "remove": "Remove {{name}}"
+  },
+  "caseFile": {
+    "action": "Save for support…",
+    "title": "Save for support",
+    "subtitle": "Saves this answer as a file on your device, so that somebody can find out what went wrong. Nothing is sent.",
+    "choice": "What the file holds",
+    "withoutTexts": "Without texts",
+    "withoutTextsHint": "The steps, tools, times and errors of this answer. No questions, answers or documents.",
+    "withTexts": "With texts",
+    "withTextsHint": "Also this chat up to the answer, the documents it used and the instructions of the app. E-mail addresses, phone, bank, card and tax numbers, links, keys and your own name are replaced.",
+    "warning": "Names of other people, addresses and business secrets are not found automatically. Read the file before you give it to anyone.",
+    "preview": "The whole file",
+    "loading": "Creating the file…",
+    "missing": "iHub kept no record of how this answer was made, so it cannot be saved.",
+    "failed": "The file could not be created. Please try again.",
+    "confirm": "I have read the file, and it holds nothing that must stay here.",
+    "save": "Save file"
   },
   "redaction": {
     "uploadTitle": "Upload a document",

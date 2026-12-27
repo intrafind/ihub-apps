@@ -67,6 +67,8 @@ const STORAGE_DOWN = () => false;
 
 const USER = { id: 'user-1', name: 'Ada' };
 const ADMIN = { id: 'user-9', isAdmin: true, isContentAdmin: true, groups: ['admins'] };
+/** An admin who is also in the governance group. */
+const GOVERNANCE = { ...ADMIN, isGovernance: true };
 const ANONYMOUS = { id: 'anonymous', anonymous: true };
 
 /**
@@ -485,36 +487,47 @@ describe('authorizeChat', () => {
     });
   });
 
-  it('lets an admin read any chat, and says the decision came from the bypass', async () => {
+  it('lets the governance group read any chat, and says the decision came from the bypass', async () => {
     await withRepository(async ({ repository }) => {
       const owner = await resolvePrincipal(USER, { mode: 'default' });
       await storeChat(repository, 'chat-1', owner.id, 'default');
 
-      const result = await authorizeChat('chat-1', ADMIN, { repository });
+      const result = await authorizeChat('chat-1', GOVERNANCE, { repository });
       assert.equal(result.ok, true);
       assert.equal(result.chat.ownerId, owner.id);
-      // The caller needs to know: an admin read must not clear the owner's
+      // The caller needs to know: such a read must not clear the owner's
       // unseen badge, because the owner has not seen anything.
-      assert.equal(result.viaAdmin, true);
+      assert.equal(result.viaGovernance, true);
     });
   });
 
-  it('treats an admin reading their own chat as its owner, not the bypass', async () => {
+  it('refuses an admin who is not in the governance group, like any other user', async () => {
     await withRepository(async ({ repository }) => {
-      const owner = await resolvePrincipal(ADMIN, { mode: 'default' });
+      const owner = await resolvePrincipal(USER, { mode: 'default' });
+      await storeChat(repository, 'chat-1', owner.id, 'default');
+      assert.deepEqual(await authorizeChat('chat-1', ADMIN, { repository }), {
+        ok: false,
+        status: 404
+      });
+    });
+  });
+
+  it('treats a member reading their own chat as its owner, not the bypass', async () => {
+    await withRepository(async ({ repository }) => {
+      const owner = await resolvePrincipal(GOVERNANCE, { mode: 'default' });
       await storeChat(repository, 'chat-1', owner.id, 'default');
 
       // Their own unseen badge must clear when they open it.
-      const result = await authorizeChat('chat-1', ADMIN, { repository });
+      const result = await authorizeChat('chat-1', GOVERNANCE, { repository });
       assert.equal(result.ok, true);
-      assert.equal(result.viaAdmin, undefined);
+      assert.equal(result.viaGovernance, undefined);
     });
   });
 
-  it('refuses an admin a write on a chat they do not own', async () => {
+  it('refuses the governance group a write on a chat they do not own', async () => {
     // The bypass is documented and tested as a *read* affordance, but the
     // decision used to be one verb-less boolean and every write path
-    // authorizes through the same call — so an admin holding a chat id from a
+    // authorizes through the same call — so a reader holding a chat id from a
     // support ticket could append a turn to someone else's conversation
     // (stored with no record of who sent it), rename it, or delete it and
     // cascade its ledger, with no audit entry anywhere.
@@ -522,7 +535,7 @@ describe('authorizeChat', () => {
       const owner = await resolvePrincipal(USER, { mode: 'default' });
       await storeChat(repository, 'chat-1', owner.id, 'default');
 
-      assert.deepEqual(await authorizeChat('chat-1', ADMIN, { repository, intent: 'write' }), {
+      assert.deepEqual(await authorizeChat('chat-1', GOVERNANCE, { repository, intent: 'write' }), {
         ok: false,
         status: 404
       });
@@ -548,7 +561,7 @@ describe('authorizeChat', () => {
     await withRepository(async ({ repository }) => {
       const owner = await resolvePrincipal(USER, { mode: 'default' });
       await storeChat(repository, 'chat-1', owner.id, 'default');
-      assert.equal((await authorizeChat('chat-1', ADMIN, { repository })).ok, true);
+      assert.equal((await authorizeChat('chat-1', GOVERNANCE, { repository })).ok, true);
     });
   });
 

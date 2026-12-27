@@ -26,6 +26,7 @@ import {
 import { chatArtifactCandidates, selectChatFiles } from '../services/documents/files/fileTools.js';
 import { extractText } from '../services/projects/extractText.js';
 import { TEXT_FILE_MEDIA_TYPES } from '../../shared/generatedFiles.js';
+import { WEB_SLIDES_MEDIA_TYPE, parseWebSlides } from '../../shared/webSlides.js';
 import { readSource, sourceViewOf } from '../services/documents/editableSource.js';
 import { dashboardSourceOf } from '../services/documents/webArtifacts/dashboardPreset.js';
 
@@ -152,10 +153,13 @@ function sourceNoteOf(view) {
 
 /**
  * The source of a file the chat made, as `edit_*` changes it: the Markdown,
- * slides or sheets of an Office file, the spec of a dashboard page. `null` for
+ * slides or sheets of an Office file or a web deck, the spec of a dashboard page. `null` for
  * every other file, which is read as it is.
  */
 async function sourceViewOfFile(candidate, data) {
+  if (candidate.mimeType === WEB_SLIDES_MEDIA_TYPE) {
+    return sourceViewOf(parseWebSlides(data.toString('utf8')));
+  }
   if (!isPlainText(candidate)) return sourceViewOf(await readSource(data));
   if (!/\.html?$/i.test(String(candidate.name || ''))) return null;
   const dashboard = dashboardSourceOf(data.toString('utf8'));

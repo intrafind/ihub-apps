@@ -778,10 +778,10 @@ describe('the record of a queued chat run', () => {
   };
   const readJob = async () => job;
 
-  test("is the chat owner's and an admin's", async () => {
+  test("is the chat owner's and the governance group's", async () => {
     for (const access of [
       { ok: true, chat: { id: 'chat-1' } },
-      { ok: true, chat: { id: 'chat-1' }, viaAdmin: true }
+      { ok: true, chat: { id: 'chat-1' }, viaGovernance: true }
     ]) {
       const record = await queuedChatRun('chat-run-1', ADA, {
         readJob,

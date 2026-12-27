@@ -3,6 +3,7 @@
 
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
+import { assertGovernanceGroupUnchanged } from '../../utils/governanceGuards.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { listSnapshots, getSnapshot } from '../../services/ChangeHistoryService.js';
 import { assertValidId } from '../../utils/pathSecurity.js';
@@ -156,6 +157,7 @@ export default function registerAdminChangesRoutes(app) {
               const previous = structuredClone(config);
               config.groups[id] = beforeState;
               assertGroupsResolvable(config, previous);
+              assertGovernanceGroupUnchanged(previous, config);
               await assertGroupChangeKeepsAdmin(previous, config, { groupId: id });
               return config;
             })

@@ -1,5 +1,13 @@
 # Fixes — Unreleased
 
+## Chat: the first message after "New Chat" is no longer lost
+
+**For:** users
+
+If you opened a new chat while an answer was still starting, your first message there could stay
+unanswered. iHub showed the message but never sent it. It is now always sent. A late error from the
+chat you left no longer appears in the new chat either, nor in a newer message of the same chat.
+
 ## Models: a saved API key stays with its service
 
 **For:** admins
@@ -366,10 +374,3 @@ now use the scheme you chose. If you chose none, they still follow your computer
 A click on a link or a source number could do nothing while iHub was still writing the answer. The
 question **Open link to …?** could also close by itself in the moment the answer was complete. Now
 every click counts, and the question stays open until you answer it.
-
-## Chat: a message sent right after "New Chat" no longer gets stuck
-
-**For:** users
-
-If you chose **New Chat** while your last message was still on its way and sent the next one at once,
-that message could stay unsent, with the waiting dots and no answer. It is now always sent.

@@ -114,6 +114,8 @@ before(async () => {
     // answers past its access check (its own cases: workflow-plan-route.test.js),
     // and Run again answers as for a run that needs nothing.
     runRouteDeps: {
+      // Past the access check: the probed runs hold no evidence record.
+      caseFileOfRun: async () => ({ format: 'ihub-case-file' }),
       workflowEngineV2: {
         getState: async () => ({ engine: 'v2', status: 'running', steps: {} }),
         // A running run has no step whose outcome is unknown, as the engine answers.
@@ -236,7 +238,7 @@ describe('route inventory: the table and the router list the same routes', () =>
 describe('route inventory: the probed rows are true', () => {
   /**
    * The run a caller addresses, and who the caller is. `owner`, `otherUser`
-   * and `admin` address a signed-in user's run; the two anonymous callers the
+   * `governance` and `admin` address a signed-in user's run; the two anonymous callers the
    * run of an anonymous visitor.
    */
   async function sceneFor(caller, probe) {
@@ -259,6 +261,7 @@ describe('route inventory: the probed rows are true', () => {
       owner: { user: USERS.owner },
       otherUser: { user: USERS.otherUser },
       admin: { user: USERS.admin },
+      governance: { user: USERS.governance },
       guestWithCookie: { cookie: run.cookie },
       idHolder: {}
     }[caller];

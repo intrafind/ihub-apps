@@ -206,6 +206,7 @@ const HOLDS_NO_PERSON = {
   'runtime-imports': 'import markers of the stores',
   'user-cleanups':
     'written by startUserCleanup, which this scan does not use (user-deletion-cleanup.test.js)',
+  fonts: 'what the font files an admin uploaded say about themselves',
   'run-pools': 'run ids and claim epochs of a pool, filed under nobody',
   announcements: 'what an admin wrote for everyone or some groups; no author, no reader',
   'guardrail-eval-runs': 'numbers and detector settings of evaluation runs on shipped sets',

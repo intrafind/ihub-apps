@@ -20,7 +20,7 @@ export function kindLabel(t, agent) {
   return t('admin.agents.overview.sharedWith', { who: parts.join(', ') });
 }
 
-/** Who is responsible: the owner's name, or the administrators. */
+/** Who is responsible: the owner's name (empty once the account is deleted), or the administrators. */
 export function ownerLabel(t, agent) {
   return agent.owner ? agent.owner.name : t('admin.agents.overview.admins');
 }
@@ -28,6 +28,11 @@ export function ownerLabel(t, agent) {
 /** Whether nobody is there to look after the agent. */
 export function isOwnerless(agent) {
   return ['gone', 'deactivated'].includes(agent.owner?.state);
+}
+
+/** Full days until a time, at least 0. */
+export function daysUntil(time, now = Date.now()) {
+  return Math.max(0, Math.ceil((Date.parse(time) - now) / (24 * 60 * 60 * 1000)));
 }
 
 /** What the agent can do, in one line: the strongest effect, and content from outside. */

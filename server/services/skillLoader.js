@@ -6,7 +6,7 @@ import path from 'node:path';
 import { getRootDir } from '../pathUtils.js';
 import logger from '../utils/logger.js';
 import { parseFrontMatter } from '../utils/frontMatter.js';
-import { resolveSkillText } from '../utils/skillText.js';
+import { includeSkillSections, resolveSkillText } from '../utils/skillText.js';
 import { getContentsPath } from '../utils/contentsPath.js';
 import { resolveAndValidatePath, resolveAndValidateRealPath } from '../utils/pathSecurity.js';
 
@@ -162,6 +162,13 @@ async function parseSkillFile(filePath) {
     logger.error('Failed to parse SKILL.md', { component: 'SkillLoader', filePath, error });
     return null;
   }
+}
+
+/** The instructions of a system skill, as written (for `include-sections`). */
+async function systemSkillBody(name) {
+  if (!validateSkillName(name).valid) return null;
+  const parsed = await parseSkillFile(path.join(getSystemSkillsDirectory(), name, SKILL_FILE));
+  return parsed?.body ?? null;
 }
 
 /**
@@ -401,8 +408,10 @@ export async function getSkillContent(skillName, customDir, { available } = {}) 
 
   const isSystem = skillsDir === getSystemSkillsDirectory();
   return {
-    // Only a system skill carries `if-skill` text; any other skill's text is its author's own.
-    body: isSystem ? resolveSkillText(parsed.body, available) : parsed.body,
+    // Only a system skill carries `if-skill` and `include-sections` text; any other skill's text is its author's own.
+    body: isSystem
+      ? resolveSkillText(await includeSkillSections(parsed.body, systemSkillBody), available)
+      : parsed.body,
     description:
       typeof parsed.frontmatter?.description === 'string' ? parsed.frontmatter.description : '',
     frontmatter: parsed.frontmatter,

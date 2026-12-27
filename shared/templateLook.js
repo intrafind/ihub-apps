@@ -12,6 +12,10 @@
  * holds is read: no text of the slides, no script. Pictures become `data:`
  * URLs of raster or SVG images and are shown with `<img>`, where an SVG cannot
  * run code.
+ *
+ * Shared: the browser reads it from a PowerPoint file it shows, the server from the
+ * file it lays a web deck out with (`create_web_slides`). XML is parsed by the parts'
+ * own `parseXml` (the server's), else by the browser's `DOMParser`.
  */
 
 const NS = {
@@ -43,8 +47,9 @@ const ROUND = { ellipse: '50%', roundRect: '12%', flowChartAlternateProcess: '12
 
 // --- XML helpers -----------------------------------------------------------
 
-function parse(xml) {
+function parse(zip, xml) {
   if (!xml) return null;
+  if (zip.parseXml) return zip.parseXml(xml);
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   return doc.getElementsByTagName('parsererror').length ? null : doc;
 }
@@ -103,7 +108,7 @@ function relsPath(part) {
 }
 
 async function readRels(zip, part) {
-  const doc = parse(await zip.text(relsPath(part)));
+  const doc = parse(zip, await zip.text(relsPath(part)));
   if (!doc) return [];
   return Array.from(doc.documentElement.childNodes)
     .filter(n => n.nodeType === 1 && n.localName === 'Relationship')
@@ -467,14 +472,14 @@ function styleColor(masterDoc, style, palette) {
 /**
  * Reads the look of the slides iHub wrote.
  *
- * @param {{text: (part: string) => Promise<string|null>, base64: (part: string) => Promise<string|null>}} zip
- *   Access to the file's parts.
+ * @param {{text: (part: string) => Promise<string|null>, base64: (part: string) => Promise<string|null>, parseXml?: (xml: string) => Document}} zip
+ *   Access to the file's parts, and the XML parser where there is no `DOMParser`.
  * @param {number} count - How many slides the slide plan has; iHub's slides are the last ones.
  * @param {Object<string,string>} colors - The theme colours.
  * @returns {Promise<{size: {cx: number, cy: number}, slides: Array<Object|null>}|null>}
  */
 export async function readTemplateLook(zip, count, colors) {
-  const presentation = parse(await zip.text(PRESENTATION));
+  const presentation = parse(zip, await zip.text(PRESENTATION));
   if (!presentation) return null;
   const sldSz = descendant(presentation, 'p', 'sldSz');
   const size = { cx: num(sldSz, 'cx'), cy: num(sldSz, 'cy') };
@@ -507,7 +512,7 @@ export async function readTemplateLook(zip, count, colors) {
   // A slide's own pictures are drawn from the slide plan: only layouts and masters need theirs.
   const readPart = (part, { images = true } = {}) =>
     once(part, async () => {
-      const doc = parse(await zip.text(part));
+      const doc = parse(zip, await zip.text(part));
       const rels = await readRels(zip, part);
       return { doc, rels, images: images ? await imagesOf(rels) : () => null };
     });

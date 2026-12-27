@@ -8,8 +8,8 @@
     "de": "Dokumente übersetzen"
   },
   "description": {
-    "en": "Translate a PowerPoint or Word file and keep its design",
-    "de": "Eine PowerPoint- oder Word-Datei übersetzen und ihre Gestaltung behalten"
+    "en": "Translate a PowerPoint, Word or Excel file and keep its design",
+    "de": "Eine PowerPoint-, Word- oder Excel-Datei übersetzen und ihre Gestaltung behalten"
   },
   "color": "#0369A1",
   "icon": "globe",

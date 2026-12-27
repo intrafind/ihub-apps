@@ -39,6 +39,7 @@ import { peekRunEnd } from './agentRunEnd.js';
 import { currentAgentSettings } from './agentSettings.js';
 import { getAgentRepository } from './AgentRepository.js';
 import { isAgentsEnabled } from './agentAccess.js';
+import { hasNoOwner } from './agentPause.js';
 import { agentKindOf, isIdentityOfAgent } from './runAgent.js';
 import { runAgentIdOf } from './runAgentRef.js';
 import { onCircling } from './circleWatch.js';
@@ -81,7 +82,7 @@ async function* healthDocuments(documents) {
 }
 
 /** The administrators known in users.json, by user id. */
-function administrators() {
+export function administrators() {
   const platform = configCache.getPlatform?.() || {};
   const users = loadUsers(localUsersFile(platform.localAuth))?.users || {};
   return Object.entries(users)
@@ -92,7 +93,7 @@ function administrators() {
 
 const ownerOf = agent => {
   const id = agent.ownerPrincipal?.userId || agent.ownerId;
-  return agentKindOf(agent) === 'provided' || !id ? null : String(id);
+  return agentKindOf(agent) === 'provided' || hasNoOwner(agent) || !id ? null : String(id);
 };
 
 /** The person each waiting run asked and where they answer; the owner when no person is known. */
@@ -319,6 +320,17 @@ export class AgentHealth {
         (a.since < b.since ? -1 : a.since > b.since ? 1 : 0)
     );
     return { problems, waitingRuns };
+  }
+
+  /** Forget what went wrong with an agent: it got a new owner, or lost its own. */
+  async forget(agentId) {
+    const { documents, locks } = facets();
+    if (!documents || !locks || !isAgentId(agentId)) return;
+    await locks.withLock(
+      `agent-health:${agentId}`,
+      () => documents.delete(AGENT_HEALTH_NAMESPACE, agentId),
+      LOCK
+    );
   }
 
   /** The problems of one agent, as {@link list} has them. */

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { generatedFileKind, TEXT_FILE_MEDIA_TYPES } from '../../../../../shared/generatedFiles.js';
+import { WEB_SLIDES_EXTENSION, WEB_SLIDES_MEDIA_TYPE } from '../../../../../shared/webSlides.js';
 import { officeMediaTypeOf } from '../../../../../shared/officeFiles.js';
 import { prepareHtmlPreview } from '../../../../../shared/artifactPreview.js';
 
@@ -39,6 +40,7 @@ const EXTENSIONS = {
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  [WEB_SLIDES_MEDIA_TYPE]: WEB_SLIDES_EXTENSION,
   'application/zip': 'zip',
   'text/markdown': 'md',
   'text/plain': 'txt'
@@ -58,6 +60,9 @@ export function artifactDisplayName(artifact) {
   return `${artifact?.kind || 'artifact'}-${String(artifact?.id || '').slice(0, 8)}.${extension}`;
 }
 
+/** Whether an artifact is a web deck (`create_web_slides`): slides without a PowerPoint file. */
+export const isWebDeck = artifact => artifact?.mimeType === WEB_SLIDES_MEDIA_TYPE;
+
 /**
  * The name a file is saved under: its last path segment (`src/index.js` →
  * `index.js`).
@@ -70,6 +75,18 @@ export function saveName(name) {
     .split('/')
     .pop();
   return base || 'file';
+}
+
+/**
+ * The name an artifact is saved under. A web deck is saved as a web page
+ * (`savedArtifactBlob`).
+ *
+ * @param {Object} artifact
+ * @returns {string}
+ */
+export function savedArtifactName(artifact) {
+  const name = saveName(artifactDisplayName(artifact));
+  return isWebDeck(artifact) ? `${name.replace(/\.slides$/i, '')}.html` : name;
 }
 
 const PPTX_MEDIA_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
@@ -97,6 +114,7 @@ export function previewTypeOf(artifact, { officePdf = false } = {}) {
   }
   if (mimeType === 'application/x-ipynb+json' || /\.ipynb$/i.test(name)) return 'ipynb';
   // A presentation iHub made is shown as iHub Slides, from the slide plan it carries.
+  if (isWebDeck(artifact)) return 'slides';
   if (mimeType === PPTX_MEDIA_TYPE || /\.pptx$/i.test(name)) return 'slides';
   if (officePdf && officeMediaTypeOf(artifact)) return 'office';
   if (/\.html?$/i.test(name)) return 'html';
@@ -122,7 +140,7 @@ const BADGES = {
 export function artifactBadge(artifact) {
   const type = previewTypeOf(artifact);
   if (BADGES[type]) return BADGES[type];
-  const match = /\.([a-z0-9]{1,5})$/i.exec(artifactDisplayName(artifact));
+  const match = /\.([a-z0-9]{1,6})$/i.exec(artifactDisplayName(artifact));
   return match ? match[1].toUpperCase() : null;
 }
 
@@ -221,6 +239,11 @@ const LOOKS = {
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': {
     icon: 'presentation-chart-bar',
     className: 'bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300'
+  },
+  [WEB_SLIDES_MEDIA_TYPE]: {
+    icon: 'presentation-chart-bar',
+    className:
+      'bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300' /* palette-ok: file type hue like the other type badges here; no token for file types */
   },
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {
     icon: 'table-cells',

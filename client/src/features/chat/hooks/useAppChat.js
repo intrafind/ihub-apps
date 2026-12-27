@@ -1035,8 +1035,8 @@ function useAppChat({
         toolApprovals ? { ...params, toolApprovalCapable: true } : params,
         { messagesRoute: messagesRouteRef.current }
       );
-      // The person may have opened another chat and sent there while this reply
-      // was on its way: that message is still waiting for its stream.
+      // The reply can come after another chat was opened and written in: that
+      // message still waits for its own stream and must not be dropped.
       if (pendingMessageDataRef.current === pending) pendingMessageDataRef.current = null;
       // The server has the turn — the chat is in the store from here on.
       onMessageAcceptedRef.current?.(chatId);

@@ -35,6 +35,7 @@ import {
   StarIcon,
   ChatBubbleLeftRightIcon,
   ServerStackIcon,
+  EyeIcon,
   CircleStackIcon,
   ShieldExclamationIcon
 } from '@heroicons/react/24/outline';
@@ -178,6 +179,13 @@ export function getAdminNavSections({ t, showAdminPage, featureFlags, badges = {
           href: '/admin/groups',
           icon: UserGroupIcon,
           visible: showAdminPage('groups')
+        },
+        {
+          key: 'governance',
+          label: t('admin.nav.governance', 'Governance'),
+          href: '/admin/governance',
+          icon: EyeIcon,
+          visible: showAdminPage('governance')
         },
         {
           key: 'auth',
@@ -515,4 +523,22 @@ export function withRoutingReviewsNav(sections, t) {
       items: [item]
     }
   ];
+}
+
+/**
+ * The sidebar of a member of Governance without full admin rights: the Governance page in its
+ * usual section, after what the person sees otherwise. Nothing when the page is switched off.
+ *
+ * @param {Array<object>} sections - The sections the person sees otherwise
+ * @param {Array<object>} all - The sections of {@link getAdminNavSections}
+ * @returns {Array<object>}
+ */
+export function withGovernanceNav(sections, all) {
+  const own = all
+    .map(section => ({
+      ...section,
+      items: section.items.filter(item => item.key === 'governance')
+    }))
+    .filter(section => section.items.length > 0);
+  return [...sections, ...own];
 }

@@ -4,7 +4,7 @@
 /**
  * The route inventory: every route that reaches a run, an interaction or a
  * chat, with the access check it makes, the intent it passes and the status
- * each of five callers gets.
+ * each of six callers gets.
  *
  * `routeInventory.test.js` reads the routes the server registers and fails
  * when one below {@link INVENTORY_PREFIXES} has no row here, and when a route
@@ -17,11 +17,12 @@
  * legacy file). They keep their own owner-or-admin checks; see
  * docs/run-ledger.md, "Routes with their own check".
  *
- * The five callers (the columns of `expect`):
+ * The six callers (the columns of `expect`):
  *
  * - `owner`: a signed-in user who owns the run or the chat.
  * - `otherUser`: a signed-in user who owns nothing of it.
- * - `admin`: an administrator who is not the owner.
+ * - `admin`: an administrator who is not the owner and not in the governance group.
+ * - `governance`: a member of the governance group who is not the owner and no administrator.
  * - `guestWithCookie`: an anonymous visitor in the browser session that owns
  *   the run's chat (the guest cookie), asking for that run or chat.
  * - `idHolder`: an anonymous caller who holds the id of that visitor's run or
@@ -40,7 +41,8 @@ export const CALLERS = Object.freeze([
   'otherUser',
   'admin',
   'guestWithCookie',
-  'idHolder'
+  'idHolder',
+  'governance'
 ]);
 
 /** Every registered route whose path starts with one of these needs a row. */
@@ -75,14 +77,16 @@ export const RUN_ACCESS_ROUTE_FILES = Object.freeze([
  * @param {number} admin
  * @param {number} guestWithCookie
  * @param {number} idHolder
+ * @param {number} [governance=otherUser] - The governance group only reads: everywhere else
+ *   its member is any other user
  * @returns {Readonly<Record<string, number>>}
  */
-function statuses(owner, otherUser, admin, guestWithCookie, idHolder) {
-  return Object.freeze({ owner, otherUser, admin, guestWithCookie, idHolder });
+function statuses(owner, otherUser, admin, guestWithCookie, idHolder, governance = otherUser) {
+  return Object.freeze({ owner, otherUser, admin, guestWithCookie, idHolder, governance });
 }
 
 // Run intents (`authorizeRun`): 403 for a run the caller knows and may not use.
-const RUN_READ = statuses(200, 403, 200, 200, 200);
+const RUN_READ = statuses(200, 403, 403, 200, 200, 200);
 // The owner's stop: an admin who is not the owner stops through the audited
 // admin route (`POST /api/admin/runs/{runId}/_cancel`), never here.
 const RUN_STOP = statuses(200, 403, 403, 200, 403);
@@ -92,7 +96,7 @@ const RUN_OWNER_ONLY = statuses(200, 403, 403, 200, 403);
 const ADMIN_ONLY = statuses(403, 403, 200, 403, 403);
 
 // Chat intents (`authorizeChat`): 404 for a chat that is not the caller's.
-const CHAT_READ = statuses(200, 404, 200, 200, 404);
+const CHAT_READ = statuses(200, 404, 404, 200, 404, 200);
 const CHAT_OWNER_READ = statuses(200, 404, 404, 404, 404);
 
 // A route of a run access module that reaches no run, no interaction and no
@@ -191,6 +195,10 @@ export const ROUTE_INVENTORY = Object.freeze([
           'the record is read by owner id, an admin and an anonymous caller get 404 like anyone else (server/tests/chat-evidence-routes.test.js)'
       }
     ]
+  },
+  {
+    route: 'GET /api/runs/:runId/case-file',
+    cases: [{ check: 'authorizeRun', intent: 'values', expect: RUN_OWNER_ONLY, probe: {} }]
   },
   {
     // The harness reads every probed run as a version 2 workflow run.

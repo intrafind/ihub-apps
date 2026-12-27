@@ -19,7 +19,7 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 
-const state = { rootDir: os.tmpdir(), refreshes: [] };
+const state = { rootDir: os.tmpdir(), refreshes: [], audit: [], queries: [] };
 
 jest.unstable_mockModule('../pathUtils.js', () => ({ getRootDir: () => state.rootDir }));
 jest.unstable_mockModule('../storage/bootstrap.js', () => ({ getStorage: () => null }));
@@ -34,9 +34,32 @@ jest.unstable_mockModule('../configCache.js', () => ({
     setCacheEntry: () => undefined
   }
 }));
-jest.unstable_mockModule('../services/AuditLogService.js', () => ({ logAudit: async () => {} }));
+jest.unstable_mockModule('../services/AuditLogService.js', () => ({
+  logAudit: async entry => {
+    state.audit.push(entry);
+  },
+  queryAuditLog: async query => {
+    state.queries.push(query);
+    return {
+      total: 3,
+      entries: [
+        {
+          ts: '2026-12-27T08:00:00Z',
+          actor: { id: 'g', username: 'gwen', displayName: 'Gwen' },
+          action: query.action || 'update',
+          resource: 'chat',
+          resourceId: 'chat-1',
+          summary: "Read another person's chat",
+          ip: '10.0.0.1',
+          requestId: 'r-1'
+        }
+      ]
+    };
+  }
+}));
 
 const { default: registerAdminGroupMemberRoutes } = await import('../routes/admin/groupMembers.js');
+const { default: registerAdminGovernanceRoutes } = await import('../routes/admin/governance.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 
 const ADMIN = { id: 'a', username: 'a', groups: ['admins'], authMode: 'local', isAdmin: true };
@@ -93,6 +116,7 @@ function appFor(user = ADMIN) {
     next();
   });
   registerAdminGroupMemberRoutes(app);
+  registerAdminGovernanceRoutes(app);
   app.use(errorHandler);
   return app;
 }
@@ -105,6 +129,8 @@ const remove = (id, userId) =>
 beforeEach(async () => {
   state.rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-group-members-'));
   state.refreshes = [];
+  state.audit = [];
+  state.queries = [];
   await fs.mkdir(path.join(state.rootDir, 'contents', 'config'), { recursive: true });
   await writeConfig('groups.json', GROUPS);
   await writeConfig('platform.json', { localAuth: { enabled: true } });
@@ -253,5 +279,130 @@ describe('DELETE /api/admin/groups/:groupId/members/:userId', () => {
 
     expect(res.status).toBe(204);
     expect((await readUsers()).users.b.internalGroups).toEqual([]);
+  });
+});
+
+describe('the members of the governance group', () => {
+  const ID = 'chat-governance';
+  const entries = () => state.audit.filter(entry => entry.resource === 'governance');
+
+  beforeEach(() =>
+    writeConfig('groups.json', {
+      ...GROUPS,
+      groups: { ...GROUPS.groups, [ID]: { id: ID, permissions: { governance: true } } }
+    })
+  );
+
+  const members = '/api/admin/governance/members';
+
+  test('an admin adds and removes people, themselves included, each on record', async () => {
+    const res = await request(appFor())
+      .post(members)
+      .send({ userIds: ['a', 'b'] });
+    expect(res.status).toBe(201);
+    expect(res.headers.location).toMatch(/\/api\/admin\/governance\/members$/);
+    expect((await readUsers()).users.a.internalGroups).toEqual(['admins', ID]);
+    expect(entries()).toHaveLength(1);
+    expect(entries()[0].summary).toMatch(/May now read other people's chats.*: a, bob$/);
+
+    const listed = await request(appFor()).get(members);
+    expect(listed.body.items.map(member => member.id)).toEqual(['a', 'b']);
+
+    expect((await request(appFor()).delete(`${members}/b`)).status).toBe(204);
+    expect(entries()).toHaveLength(2);
+    expect(entries()[1].summary).toMatch(/May no longer read other people's chats.*: bob$/);
+  });
+
+  test('the group routes show them and change nothing', async () => {
+    await request(appFor())
+      .post(members)
+      .send({ userIds: ['a'] });
+    expect((await list(ID)).body.items.map(member => member.id)).toEqual(['a']);
+    for (const res of [await add(ID, { userIds: ['b'] }), await remove(ID, 'a')]) {
+      expect(res.status).toBe(403);
+      expect(res.body.detail).toMatch(/Admin → Governance/);
+    }
+    expect((await list(ID)).body.items.map(member => member.id)).toEqual(['a']);
+  });
+
+  const GWEN = { id: 'g', username: 'gwen', groups: [ID], authMode: 'local', isGovernance: true };
+  const candidates = '/api/admin/governance/candidates';
+  const record = '/api/admin/governance/record';
+
+  test('a member without admin rights manages them too, and finds who can join', async () => {
+    const app = appFor(GWEN);
+    const before = await request(app).get(candidates);
+    expect(before.body.items.map(user => user.id)).toEqual(['a', 'b', 'c']);
+    expect(JSON.stringify(before.body)).not.toMatch(/hash|internalGroups/i);
+
+    const added = await request(app)
+      .post(members)
+      .send({ userIds: ['b'] });
+    expect(added.status).toBe(201);
+    expect((await request(app).get(candidates)).body.items.map(user => user.id)).toEqual([
+      'a',
+      'c'
+    ]);
+    expect((await request(app).delete(`${members}/b`)).status).toBe(204);
+    expect(entries()).toHaveLength(2);
+  });
+
+  test('the other group routes stay closed for a member without admin rights', async () => {
+    const app = appFor(GWEN);
+    expect((await request(app).get('/api/admin/groups/team/members')).status).toBe(403);
+    const added = await request(app)
+      .post('/api/admin/groups/admins/members')
+      .send({ userIds: ['b'] });
+    expect(added.status).toBe(403);
+  });
+
+  test.each([
+    ['a user', { id: 'b', groups: ['users'], authMode: 'local' }],
+    ['a content admin', { id: 'b', groups: ['c'], authMode: 'local', isContentAdmin: true }],
+    ['someone only listed in the group', { id: 'b', groups: [ID], authMode: 'local' }],
+    ['a visitor who is not signed in', null]
+  ])('%s reaches none of it', async (_who, user) => {
+    const app = appFor(user);
+    for (const path of [members, candidates, record]) {
+      expect((await request(app).get(path)).status).toBe(403);
+    }
+    const added = await request(app)
+      .post(members)
+      .send({ userIds: ['b'] });
+    expect(added.status).toBe(403);
+    expect((await request(app).delete(`${members}/a`)).status).toBe(403);
+    expect(state.queries).toEqual([]);
+  });
+
+  test('the record shows changes and reads, and no other part of the audit log', async () => {
+    const app = appFor(GWEN);
+    const first = await request(app).get(`${record}?kind=reads&limit=1&resource=user&action=*`);
+    expect(first.body.items).toEqual([
+      {
+        ts: '2026-12-27T08:00:00Z',
+        actor: { name: 'Gwen' },
+        resource: 'chat',
+        resourceId: 'chat-1',
+        summary: "Read another person's chat"
+      }
+    ]);
+    expect(state.queries[0]).toMatchObject({
+      action: 'read',
+      resource: ['chat', 'run', 'interaction', 'chatEvidence', 'runEvidence'],
+      limit: 1,
+      offset: 0
+    });
+
+    await request(app).get(`${record}?kind=reads&limit=1&cursor=${first.body.nextCursor}`);
+    expect(state.queries[1].offset).toBe(1);
+
+    await request(app).get(record);
+    expect(state.queries[2]).toMatchObject({ resource: 'governance' });
+    expect((await request(app).get(`${record}?kind=toString`)).status).toBe(400);
+  });
+
+  test('the other groups write no such entry', async () => {
+    await add('team', { userIds: ['c'] });
+    expect(entries()).toEqual([]);
   });
 });

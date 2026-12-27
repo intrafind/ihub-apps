@@ -19,6 +19,7 @@ import registerAdminUserAppPublishRoutes from './admin/userAppPublish.js';
 import registerAdminUserAppRoutes from './admin/userApps.js';
 import registerAdminGroupRoutes from './admin/groups.js';
 import registerAdminGroupMemberRoutes from './admin/groupMembers.js';
+import registerAdminGovernanceRoutes from './admin/governance.js';
 import registerAdminContentAccessRoutes from './admin/contentAccess.js';
 import registerAdminItemAccessRoutes from './admin/itemAccess.js';
 import registerAdminTranslateRoute from './admin/translate.js';
@@ -68,6 +69,7 @@ import registerAdminIntegrationBuilderRoutes from './admin/integrationBuilder.js
 import registerAdminIntegrationExampleAppsRoutes from './admin/integrationExampleApps.js';
 import registerAdminPeopleDirectoryEditorRoutes from './admin/peopleDirectoryEditor.js';
 import registerAdminDocumentTemplatesRoutes from './admin/documentTemplates.js';
+import registerAdminFontsRoutes from './admin/fonts.js';
 import registerAdminCredentialsRoutes from './admin/credentials.js';
 import registerAdminWatermarkDetectorRoutes from './admin/watermarkDetectors.js';
 import registerAdminEuAiActRoutes from './admin/euAiAct.js';
@@ -111,6 +113,7 @@ export default async function registerAdminRoutes(app) {
   registerAdminUserAppRoutes(app);
   registerAdminGroupRoutes(app);
   registerAdminGroupMemberRoutes(app);
+  registerAdminGovernanceRoutes(app);
   registerAdminContentAccessRoutes(app);
   registerAdminItemAccessRoutes(app);
   registerAdminTranslateRoute(app);
@@ -160,6 +163,7 @@ export default async function registerAdminRoutes(app) {
   registerAdminIntegrationExampleAppsRoutes(app);
   registerAdminPeopleDirectoryEditorRoutes(app);
   registerAdminDocumentTemplatesRoutes(app);
+  registerAdminFontsRoutes(app);
   registerAdminCredentialsRoutes(app);
   registerAdminWatermarkDetectorRoutes(app);
   registerAdminEuAiActRoutes(app);

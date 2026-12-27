@@ -78,12 +78,25 @@ const MATRIX = [
     run: 'user',
     as: () => ({ user: USERS.admin }),
     expect: {
-      read: OK,
+      read: FORBIDDEN,
       stop: FORBIDDEN,
       adminStop: OK,
       steer: STEER_FORBIDDEN,
       feedback: FORBIDDEN,
       delete: OK
+    }
+  },
+  {
+    caller: 'a member of the governance group',
+    run: 'user',
+    as: () => ({ user: USERS.governance }),
+    expect: {
+      read: OK,
+      stop: FORBIDDEN,
+      adminStop: FORBIDDEN,
+      steer: STEER_FORBIDDEN,
+      feedback: FORBIDDEN,
+      delete: FORBIDDEN
     }
   },
   {

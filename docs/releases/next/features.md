@@ -14,6 +14,35 @@ Workflows now have a **Test** button, as apps do. Open a workflow in **Admin →
 
 **Learn more:** [Test a workflow before you save it](../../workflows.md#test-a-workflow-before-you-save-it)
 
+## Chat: save an answer as a file for support
+
+**For:** users · admins · **Available:** off by default
+
+When an answer goes wrong, you can now save how it was made as one file and give it to support. The file shows the steps, tools, times, token counts and errors. iHub sends nothing by itself.
+
+- **Admins** can do this at once: they select **Save case file** in **Admin → Runs** or **Admin → Feedback**. Their file never holds a text of the chat, and the download is in the audit log.
+- **Users** can do this after an admin switches on **Admin → Features → Case Files**. They select **More actions → Save for support** below their own answer. They can include the texts. iHub then replaces e-mail addresses, phone and account numbers, links and keys, and shows the whole file first.
+
+iHub does not find names of other people. Read a file with texts before you give it to anyone.
+
+![The dialog with the choice between a file with and without texts, and the preview of the file](../../assets/screenshots/releases/case-file-dialog.png)
+
+**Learn more:** [Case Files](../../case-files.md)
+
+## Admin: choose what goes into a backup
+
+**For:** admins · **Available:** on by default
+
+You now decide which parts of iHub a backup holds. Select configuration, user accounts, keys, usage and logs, or chats and files in **Admin → Backup & Restore**. You can, for example, move only the configuration from a test system to production.
+
+- A restore replaces only the parts in the file. Your users and chats stay when you restore a configuration.
+- Chats and files are not selected at first. Only members of the Governance group can include them.
+- The audit log records which parts a backup held.
+
+![The parts of a backup with their descriptions; chats and files are locked](../../assets/screenshots/releases/backup-sections.png)
+
+**Learn more:** [Backup & Restore](../../admin-ui.md#backup--restore)
+
 ## Presentations: slides that look designed, not like a draft
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill
@@ -50,6 +79,23 @@ presentations are made as before.
 A presentation the assistant makes now opens in the file pane as slides, in the look of your template: its colours, fonts, background, logo and layouts. Select **Present** to show it on the whole screen and step through it with the arrow keys; **Speaker notes** shows the notes under each slide. Download the PowerPoint file as before to edit it or send it on.
 
 **Learn more:** [Artifacts → iHub Slides](../../artifacts.md#ihub-slides)
+
+## Web Slides: Presentations Without a PowerPoint File (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Agent Skills** switched on, in apps with the `web-slides` skill
+
+The assistant can now make a presentation that lives in the browser, in the look of your company template.
+
+- Present it on the whole screen. The parts of a slide can appear one after another.
+- Ask for a change, and the assistant changes that slide only.
+- Share it with a link, or download it as a web page that also works offline.
+- **Download as PowerPoint** still gives you a file to edit. Steps and transitions are left out there.
+
+The PowerPoint skills stay as they are. Administrators add the new skill to an app under **Admin → Apps → Skills**.
+
+![A web presentation in the file pane, with the Present button](../../assets/screenshots/releases/web-slides.png)
+
+**Learn more:** [Artifacts → Web slides](../../artifacts.md#web-slides)
 
 ## Chat: Word files and presentations open with their layout
 
@@ -105,22 +151,24 @@ the assistant also checks it for unfinished text, repeated titles and long runs 
 
 **Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
 
-## Translate whole PowerPoint and Word files and check them (Preview)
+## Translate whole PowerPoint, Word and Excel files and check them (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Document translation** and **Agent Skills** switched on
 
-Upload a PowerPoint or Word file and get it back in another language. The design stays: layout, pictures, charts, tables, links and notes.
+Upload a PowerPoint, Word or Excel file and get it back in another language. The design stays: layout, pictures, charts, tables, links and notes.
 
 ![Checking a translated slide: original, translation and the number that differs](../../assets/screenshots/releases/document-translation-check.png)
 
 - **In the new app Translate documents:** pick a language, download the file, and check and correct single texts. The app is not published until you publish it.
-- **With pictures:** connect a service that converts files to PDF, and the check shows each slide or page before and after.
+- **With pictures:** connect a service that converts files to PDF, and the check shows each slide or page before and after. Excel sheets are shown as tables, without a service.
 - **In a chat, an agent or a workflow:** write "Translate this into German" with the file.
 
 - The texts go only to the models you configured, not to a translation service.
 - iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides or sections that need a look.
+- In Excel, a word is the same in cells, lists and formulas, so sums keep working. Compare the results before you use the numbers.
 - Stop a translation and ask again later: it goes on where it stopped.
 - Agents and scheduled tasks can translate files too. Agents and personal apps now take PowerPoint and Excel files.
+- PDF files are possible too, for reading: switch on **Admin → Features → Document translation: PDF files**. The result looks similar, not the same. Upload the fonts of your company under **Admin → Document templates** to keep them.
 - In a workflow, tick the skill under **Options → Skills it works with** of an **Agent step**. The run hands the file back as a download.
 
 Add the skill `translate-document` to the apps that should offer it. A person has to read a translation before it is used.
@@ -430,7 +478,7 @@ You can now stop content from reaching a model or an answer, or only watch for i
 - Every model call passes the guardrails: chats, workflows, agents, scheduled tasks and the API.
 - Manage them under **Admin → Platform → Guardrails**: start from a template, try a sample, see the hits of the last 7 days before you switch to warn or block.
 - In a chat, a guardrail that warns or blocks shows a dialog: it names the guardrail and what it found, and keeps your text so you can edit it. Where you allow it, people can **Send anyway**, with a reason if you ask for one. The chat marks such a message.
-- A guardrail can also **mask** what it finds: the model gets placeholders such as `[IBAN_1]`, and the answer shows the real values again. A **Protected** chip above the answer says what was masked.
+- A guardrail can also **mask** what it finds: the model gets placeholders such as `<pii type='iban' id='1'/>`, and the answer shows the real values again. A **Protected** chip above the answer says what was masked.
 - A guardrail can also check tool calls: what a tool receives and what it returns, for all tools or the ones you name. It stops a call, keeps a result from the model, or gives tools outside iHub placeholders instead of the real values. Tools inside iHub keep the real values.
 - A guardrail can also ask your own check service, such as a DLP system, about messages and tool calls. iHub sends it the text over https and stops, warns or records what it flags.
 - A guardrail can also check a message while it is typed. People then see what it found and can send the message with placeholders instead; the answer shows them the real values again. Start it in test mode, which only counts.
@@ -448,7 +496,7 @@ A guardrail can now ask a second model whether a message, an answer or a tool re
 
 - Start from the **Prompt injection** template, or from templates for confidential subjects, off-topic requests and harmful content. Pick any chat model that can answer in JSON; a small one in your network is enough.
 - The check can observe, warn or block. A blocking check stops the answer and takes back what was shown, or holds the answer until it is checked.
-- Messages are checked while the model answers. Tool results are checked before the model reads them.
+- Messages are checked while the model answers; a check that warns asks before the message is sent. Tool results are checked before the model reads them.
 - **Usage Reports → Safety** has a **Model checks** panel with flags, failures and check times. The text is never stored.
 - A verdict written into the checked text never counts.
 - Each check is its own model call, listed under **Guardrails** in the usage report and never charged to a person's usage limit.
@@ -1344,9 +1392,10 @@ You can now see every agent of your installation, which agent a run belongs to, 
 - The details of a run say whether the agent is provided, shared or private.
 - An agent with its own identity is shown as itself, not as the administrator who set up its task.
 - A paused agent starts nothing until you resume it, and everyone who uses it sees your reason.
+- You can give a shared agent to a new owner when its owner left, or make it a provided agent. Owners can hand over their agents themselves.
 - **What it changed** lists every action of an agent that may have changed something, for 12 months: when, where, for whom, and who allowed it. The list stays when the chat or the agent is deleted, and you can export it as CSV.
 
-You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When an administrator reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
+You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When a member of the Governance group reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
 
 ![Admin → Agents with every agent](../../assets/screenshots/releases/admin-agents-overview.png)
 
@@ -1356,7 +1405,9 @@ You never see the instructions, memory or chats of an agent, and private agents 
 
 ![Admin → Runs with the agent of each run](../../assets/screenshots/releases/admin-runs-agent.png)
 
-**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [Find agents that need attention](../../agents.md#find-agents-that-need-attention) · [See what the agents did and what they used](../../agents.md#see-what-the-agents-did-and-what-they-used) · [The Runs page](../../background-runs.md#the-runs-page) · [Start runs again after a model outage](../../agents.md#start-runs-again-after-a-model-outage) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed)
+![An agent without an owner, with the two ways to keep it](../../assets/screenshots/releases/agents-no-owner.png)
+
+**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [Find agents that need attention](../../agents.md#find-agents-that-need-attention) · [See what the agents did and what they used](../../agents.md#see-what-the-agents-did-and-what-they-used) · [The Runs page](../../background-runs.md#the-runs-page) · [Start runs again after a model outage](../../agents.md#start-runs-again-after-a-model-outage) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed) · [When an owner leaves](../../agents.md#when-an-owner-leaves)
 
 ## Scheduled Tasks Get Through a Model Outage
 
@@ -1423,6 +1474,9 @@ instructions when it saw the same thing in at least 3 runs within 30 days. A les
 agent works better, never a fact: facts are loaded fresh in each run.
 
 - You approve, edit or reject every lesson. Nothing changes the agent without you.
+- Up to three new proposals of each look are checked at once, the others on request: up to three
+  of the runs a lesson came from are answered again with and without it, and the proposal says
+  whether it made the answers better, the same or worse.
 - An approved rule is a new version of the agent, so the version history undoes it.
 - Something critical is proposed after one run.
 - Chats that read web pages, documents or other outside content are never used.
@@ -1431,7 +1485,7 @@ agent works better, never a fact: facts are loaded fresh in each run.
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-learn-from-its-runs)
 
-## Choose Whether an Agent Has One Memory per Person or One for Everyone
+## Choose whether an agent has one memory per person or one for everyone
 
 **For:** users · admins · **Available:** on by default, for agents
 
@@ -1446,6 +1500,20 @@ the agent's form whose memory a chat starts from:
 Use a shared memory for what everyone should know, never for one person's data.
 
 **Learn more:** [Agents → Memory](../../agents.md#memory)
+
+## Let an agent keep its own notes
+
+**For:** users · admins · **Available:** off by default, per agent
+
+Switch on **Agent keeps its own notes** in an agent's form, and the agent writes down facts and
+what it did last, for its next chats. Its notes sit beside your memory on the **Memory** tab, where
+you correct or clear them. The agent never changes your own text.
+
+A chat that read content from outside, or a colleague's chat on a memory shared by everyone, only
+proposes notes. You edit, approve or reject them on the **Memory** tab. For a provided agent,
+publishers decide under **Admin → Agents**.
+
+**Learn more:** [Agents → Let the agent keep its own notes](../../agents.md#let-the-agent-keep-its-own-notes)
 
 ## Long Chats Keep What Earlier Turns Found
 

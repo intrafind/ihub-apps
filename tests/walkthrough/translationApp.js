@@ -89,15 +89,18 @@ async function removeTranslations(request) {
  * Switch the feature on, publish the app and connect the pictures.
  *
  * @param {Object} request - Of Playwright.
- * @param {{ name: string, part: string }} sample - `name` of the fixtures, and the part of the
- *   file that holds the text with the number.
+ * @param {{ name: string, part: string }} [sample] - `name` of the fixtures, and the part of the
+ *   file that holds the text with the number. Without one, no pictures are connected.
+ * @param {Object} [features] - More features to switch on.
  */
-export async function prepareTranslation(request, sample) {
-  const on = await request.put('/api/admin/features', { data: { documentTranslation: true } });
+export async function prepareTranslation(request, sample, features = {}) {
+  const on = await request.put('/api/admin/features', {
+    data: { documentTranslation: true, ...features }
+  });
   expect(on.ok(), 'switch on document translation').toBe(true);
   expect((await publish(request, true)).ok(), 'publish the app').toBe(true);
   await removeTranslations(request);
-  await connectPictures(request, sample);
+  if (sample) await connectPictures(request, sample);
 }
 
 /** Put everything back. */
@@ -107,5 +110,7 @@ export async function cleanUpTranslation({ request }) {
   await request.delete(`${INSTALLED}/pdf-conversion`);
   await setAllowedHosts(request, hosts => hosts.filter(host => host !== HOST));
   service?.close();
-  await request.put('/api/admin/features', { data: { documentTranslation: false } });
+  await request.put('/api/admin/features', {
+    data: { documentTranslation: false, documentTranslationPdf: false }
+  });
 }

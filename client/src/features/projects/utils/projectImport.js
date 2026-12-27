@@ -12,6 +12,7 @@
  * @module features/projects/utils/projectImport
  */
 
+import { WEB_SLIDES_MEDIA_TYPE } from '../../../../../shared/webSlides.js';
 import { isIFinderProject, memberCountOf } from './projectView';
 import { projectErrorDetails, projectErrorMessage } from './projectErrors';
 import { isRecognizableImage } from '../../upload/utils/textRecognition';
@@ -79,6 +80,8 @@ export function withZipAccept(accept) {
 export function canCopyArtifactToProject(artifact, { textRecognition = false, imageTypes } = {}) {
   if (!artifact?.id) return false;
   const type = String(artifact.mimeType || '').toLowerCase();
+  // A project reads its documents; a web deck has no text extraction.
+  if (type === WEB_SLIDES_MEDIA_TYPE) return false;
   if (artifact.kind !== 'image' && !type.startsWith('image/')) return true;
   return textRecognition === true && isRecognizableImage(type, artifact.name, imageTypes);
 }

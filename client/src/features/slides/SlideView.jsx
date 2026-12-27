@@ -60,8 +60,18 @@ function Runs({ text }) {
   );
 }
 
-/** Markdown text: paragraphs, bullets and numbered steps. */
-function Text({ text, size = SIZES.body, color, accent }) {
+/**
+ * Marks a part of a slide that appears on its own when the slide is presented step by step
+ * (`slideShow.js`); `withPart` marks what comes along with the part before or after it.
+ */
+const PART = { 'data-reveal': '' };
+const withPart = which => ({ 'data-reveal-with': which });
+
+/**
+ * Markdown text: paragraphs, bullets and numbered steps. With `parts`, each of them (its
+ * indented lines included) is a part of the slide of its own.
+ */
+function Text({ text, size = SIZES.body, color, accent, parts = false }) {
   const items = paragraphs(text);
   if (!items.length) return null;
   return (
@@ -69,6 +79,7 @@ function Text({ text, size = SIZES.body, color, accent }) {
       {items.map((item, i) => (
         <div
           key={i}
+          {...(parts ? (item.level && i ? withPart('previous') : PART) : {})}
           className={item.kind === 'p' ? undefined : 'flex gap-[0.5em]'}
           style={{
             marginLeft: `${item.level * 1.2}em`,
@@ -145,6 +156,7 @@ function Box({ item: value, colors, fonts, scale = 1, defaultTone = 'light', sta
   );
   return (
     <div
+      {...PART}
       className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${stacked ? 'items-center' : ''}`}
       style={{
         background: tone.fill,
@@ -191,6 +203,7 @@ function Box({ item: value, colors, fonts, scale = 1, defaultTone = 'light', sta
 function Chevron({ colors }) {
   return (
     <span
+      {...withPart('next')}
       aria-hidden="true"
       className="shrink-0 self-center"
       style={{
@@ -222,6 +235,7 @@ function Banners({ items, colors }) {
         return (
           <div
             key={i}
+            {...PART}
             style={{
               background: tone.fill,
               color: tone.text,
@@ -266,6 +280,7 @@ function Metrics({ items, share, colors, fonts }) {
         return (
           <div
             key={i}
+            {...PART}
             className="min-w-0 flex-1"
             style={{
               background: tone.fill,
@@ -443,7 +458,7 @@ function Timeline({ items, colors, fonts }) {
         const plain = name === 'light';
         const colour = plain ? inkOf(colors) : tone.rule || tone.fill;
         return (
-          <div key={i} className="relative flex min-w-0 flex-1 flex-col">
+          <div key={i} {...PART} className="relative flex min-w-0 flex-1 flex-col">
             <div
               style={{
                 height: pt(24),
@@ -483,6 +498,7 @@ function Funnel({ items, colors, fonts }) {
         return (
           <div
             key={i}
+            {...PART}
             className="flex items-center justify-between rounded-[0.3em]"
             style={{
               width: `${100 - (i * 50) / Math.max(1, items.length - 1)}%`,
@@ -512,7 +528,12 @@ function Agenda({ items, colors, fonts }) {
       {items.map((item, i) => {
         const current = item?.current || item?.highlight;
         return (
-          <li key={i} className="flex items-baseline" style={{ gap: pt(12), fontSize: pt(16) }}>
+          <li
+            key={i}
+            {...PART}
+            className="flex items-baseline"
+            style={{ gap: pt(12), fontSize: pt(16) }}
+          >
             <span
               className="inline-flex shrink-0 items-center justify-center rounded-full"
               style={{
@@ -956,6 +977,7 @@ function Block({ block, colors, fonts, compact = false, share = compact ? 0.48 :
                 size={bodySize}
                 color={inkOf(colors)}
                 accent={highlightOf(colors)}
+                parts
               />
             </div>
           )}
@@ -1228,7 +1250,7 @@ export default function SlideView({ slide, deck, number }) {
               {column && typeof column === 'object' ? (
                 <Block block={column} {...props} compact />
               ) : (
-                <Text text={textOf(column)} color={ink} accent={highlightOf(colors)} />
+                <Text text={textOf(column)} color={ink} accent={highlightOf(colors)} parts />
               )}
             </div>
           ))}

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useCursorPager } from '../../../../shared/hooks/useCursorPager';
+import CaseFileButton from '../CaseFileButton';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchAdminFeedbackEntries } from '../../../../api/adminApi';
@@ -228,6 +229,11 @@ function FeedbackEntriesCard() {
                     <div className="text-sm text-gray-900 dark:text-gray-100 whitespace-pre-wrap">
                       {entry.comment}
                     </div>
+                  </div>
+                )}
+                {entry.runId && (
+                  <div className="mt-3">
+                    <CaseFileButton key={entry.runId} runId={entry.runId} />
                   </div>
                 )}
               </div>

@@ -7,6 +7,7 @@ import Button from '../../../shared/components/Button';
 import Icon from '../../../shared/components/Icon';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { partKey } from '../utils/parts';
+import Choice from './Choice';
 import PageCanvas from './PageCanvas';
 
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.5, 2, 3];
@@ -25,8 +26,15 @@ const MARK = {
   open: { border: '2px solid #c2410c', boxShadow: '0 0 0 1.5px #fff, inset 0 0 0 1.5px #fff' },
   other: { border: '2px solid transparent' }
 };
+/** A page is white, and its lines are close together: a thin frame leaves the next line readable. */
+const PAGE_MARK = Object.fromEntries(
+  Object.entries(MARK).map(([look, { border }]) => [
+    look,
+    { border: border.replace('2px', '1.5px') }
+  ])
+);
 
-const MARK_GAP_PX = 3;
+const MARK_GAP_PX = { slide: 3, page: 2 };
 
 const percent = part => `${part * 100}%`;
 
@@ -54,7 +62,8 @@ function fittingWidth(size, ratio, arrangement) {
 }
 
 /** Frames around the texts of a page. For the mouse only: the list beside does the same. */
-function Marks({ places, side, onPlace }) {
+function Marks({ places, side, isOnPage, onPlace }) {
+  const gap = isOnPage ? MARK_GAP_PX.page : MARK_GAP_PX.slide;
   return places.map(({ key, box, text, isOpen, isSelected }) => {
     const look = isSelected ? 'selected' : isOpen && side === 'translation' ? 'open' : 'other';
     return (
@@ -67,12 +76,12 @@ function Marks({ places, side, onPlace }) {
         onClick={() => onPlace(text)}
         className="absolute cursor-pointer rounded-xs"
         style={{
-          ...MARK[look],
+          ...(isOnPage ? PAGE_MARK : MARK)[look],
           // Around the text, not over it: a line of a page is only a few pixels high.
-          left: `calc(${percent(box[0])} - ${MARK_GAP_PX}px)`,
-          top: `calc(${percent(box[1])} - ${MARK_GAP_PX}px)`,
-          width: `calc(${percent(box[2])} + ${2 * MARK_GAP_PX}px)`,
-          height: `calc(${percent(box[3])} + ${2 * MARK_GAP_PX}px)`
+          left: `calc(${percent(box[0])} - ${gap}px)`,
+          top: `calc(${percent(box[1])} - ${gap}px)`,
+          width: `calc(${percent(box[2])} + ${2 * gap}px)`,
+          height: `calc(${percent(box[3])} + ${2 * gap}px)`
         }}
       />
     );
@@ -96,7 +105,7 @@ function UpdateLine({ hasFailed, onRetry }) {
   );
 }
 
-function Picture({ side, pages, view, width, onPlace }) {
+function Picture({ side, pages, view, width, isOnPage, onPlace }) {
   const { t } = useTranslation();
   const name = t(`documentTranslation.review.${side}`);
   return (
@@ -116,7 +125,7 @@ function Picture({ side, pages, view, width, onPlace }) {
           label={`${view.name}, ${name}`}
         />
         {pages.document ? (
-          <Marks places={view.places} side={side} onPlace={onPlace} />
+          <Marks places={view.places} side={side} isOnPage={isOnPage} onPlace={onPlace} />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center">
             {pages.hasFailed ? (
@@ -131,32 +140,6 @@ function Picture({ side, pages, view, width, onPlace }) {
         {pages.isOld && <UpdateLine hasFailed={pages.hasFailed} onRetry={pages.retry} />}
       </div>
     </figure>
-  );
-}
-
-function Choice({ options, value, label, onChange }) {
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      className="flex shrink-0 divide-x divide-line-control overflow-hidden rounded-control border border-line-control"
-    >
-      {options.map(option => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={option.value === value}
-          onClick={() => onChange(option.value)}
-          className={`min-h-9 px-3 text-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
-            option.value === value
-              ? 'bg-subtle-strong font-semibold text-fg'
-              : 'text-fg-muted hover:bg-subtle'
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -205,7 +188,9 @@ function Pager({ page, total, onPage }) {
  */
 function PagePair({ format, pages, views, pager, onPlace, isNarrow }) {
   const { t } = useTranslation();
-  const [chosen, setChosen] = useState(pager ? 'sideBySide' : 'stacked');
+  // Pages of a document stand upright, slides lie.
+  const isTall = Boolean(pager) || format === 'pdf';
+  const [chosen, setChosen] = useState(isTall ? 'sideBySide' : 'stacked');
   const [single, setSingle] = useState('translation');
   const [zoom, setZoom] = useState(FIT);
   const [areaRef, size] = useInnerSize();
@@ -296,6 +281,7 @@ function PagePair({ format, pages, views, pager, onPlace, isNarrow }) {
           >
             {shown.map(side => (
               <Picture
+                isOnPage={isTall}
                 key={side}
                 side={side}
                 pages={pages[side]}

@@ -316,7 +316,7 @@ On the page of your own run, select a step under **Steps** to see its values:
 - A step inside a **For each** shows one item at a time. **Previous item** and **Next item** move through the items. A normal run keeps these values only until its **For each** ends; a test keeps them.
 - Long values are shortened. The run itself used the full value.
 
-Only the person the run belongs to sees the values. An administrator sees the steps and their status of other people's runs, but not what they read and returned.
+Only the person the run belongs to sees the values. A member of the [Governance group](governance.md) sees the steps and their status of other people's runs, but not what they read and returned.
 
 ### The result of a run
 
@@ -965,7 +965,14 @@ to connect again, or lost access to the mailbox, the editor and **Runs by themse
 ### Whom a run acts as
 
 A run that a trigger starts acts as the trigger's owner, with that person's rights, and shows in
-their **My runs**:
+their **My runs**. It never has admin rights, also when its owner is an admin: nobody is present
+when a schedule, a webhook or a new mail starts a run. The run uses what the owner's groups allow, such as
+apps, models, tools and sources. It keeps this when the owner later answers a question of the run
+or starts it again, and so does a workflow that a step of the run starts. After an answer or a
+restart of the server, iHub works out the owner's rights again. For a local account it reads the
+current groups. For an account that signs in through an identity provider, it uses the groups from
+the start of the run. If a local account was deleted or deactivated meanwhile, the run fails and
+says so.
 
 - In a workflow file, the owner is the admin who last saved the trigger. An unchanged trigger keeps
   its owner when another full admin saves the workflow. When a content admin saves it, they become
@@ -1015,7 +1022,7 @@ An **Ask a Person** (`human`) step pauses the run until someone picks one of its
 
 A step needs at least one option: without one nobody could answer it, so the panel flags it and saving is refused with the step's name. A new step from the palette starts with one **Continue** option. A step with no options list at all (in the JSON) offers a single **Continue** too.
 
-Who answers: the person who started the workflow, on the run's page. An admin can read the step in the list of pending interactions (`GET /api/interactions/pending`; no page shows that list across runs since the Agent Factory's **Pending Approvals & Questions** page was removed, so a step a trigger-started run waits on is found on its run's page under **Workflows → Executions**), and answers it only when the run belongs to no person (a workflow that a trigger started) or when the step names approver groups; then the members of those groups answer too. An admin who answers a step of a workflow another user started gets `403 FORBIDDEN`: the run continues with the rights of the person who started it, so nobody else gives the answer. See [Run Ledger → Who may do what with a run](run-ledger.md#who-may-do-what-with-a-run).
+Who answers: the person who started the workflow, on the run's page. A member of the [Governance group](governance.md) can read the step in the list of pending interactions (`GET /api/interactions/pending`; no page shows that list across runs since the Agent Factory's **Pending Approvals & Questions** page was removed, so a step a trigger-started run waits on is found on its run's page under **Workflows → Executions**), and an admin reads and answers it only when the run belongs to no person (a workflow that a trigger started) or when the step names approver groups; then the members of those groups answer too. An admin who answers a step of a workflow another user started gets `403 FORBIDDEN`: the run continues with the rights of the person who started it, so nobody else gives the answer. See [Run Ledger → Who may do what with a run](run-ledger.md#who-may-do-what-with-a-run).
 
 When the run is cancelled, its open questions and approvals are cancelled with it and leave the list of pending interactions.
 

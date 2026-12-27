@@ -26,6 +26,7 @@ const FORMAT_LABELS = {
   docx: 'Word document',
   pptx: 'presentation',
   pptxRestyle: 'presentation',
+  webSlides: 'web presentation',
   translationRead: 'document',
   translationBuild: 'document',
   translationPictures: 'document'
@@ -139,7 +140,7 @@ function runWorker(format, payload, timeoutMs) {
 /**
  * Render a document in a worker thread.
  *
- * @param {'pdf'|'docx'|'pptx'|'pptxRestyle'|'translationRead'|'translationBuild'|'translationPictures'} format
+ * @param {'pdf'|'docx'|'pptx'|'pptxRestyle'|'webSlides'|'translationRead'|'translationBuild'|'translationPictures'} format
  * @param {{ spec: Object, assets?: Object }} payload - Plain data; template
  *   files travel as buffers in `assets`.
  * @param {Object} [options]

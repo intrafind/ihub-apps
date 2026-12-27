@@ -1,0 +1,34 @@
+{
+  "id": "notes_write",
+  "name": {
+    "en": "Update your notes",
+    "de": "Eigene Notizen aktualisieren"
+  },
+  "description": {
+    "en": "Keep your own notes for your next chats: facts you learned that stay true, what you did last, and what is still open. Each call replaces the whole notes, so send everything you want to keep and leave out what is no longer true. Keep them short. Write no rules about how to work, and nothing the person asked you to forget. A run that read content from outside, or a chat on a memory others read too, only proposes the notes: a person decides before they change.",
+    "de": "Eigene Notizen für die nächsten Chats führen: Fakten, die gültig bleiben, was Sie zuletzt getan haben und was noch offen ist. Jeder Aufruf ersetzt die ganzen Notizen: alles senden, was bleiben soll, und weglassen, was nicht mehr stimmt. Kurz halten. Keine Regeln zur Arbeitsweise und nichts, was die Person vergessen haben möchte. Ein Lauf, der Inhalte von außen gelesen hat, oder ein Chat mit einem Gedächtnis, das auch andere lesen, schlägt die Notizen nur vor: Eine Person entscheidet, bevor sie sich ändern."
+  },
+  "sideEffect": "write",
+  "dataFlow": "internal",
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "notes": {
+        "type": "string",
+        "description": {
+          "en": "The whole notes, as short Markdown bullet points",
+          "de": "Die ganzen Notizen, als kurze Markdown-Stichpunkte"
+        }
+      },
+      "summary": {
+        "type": "string",
+        "description": {
+          "en": "What changed, in one sentence",
+          "de": "Was sich geändert hat, in einem Satz"
+        }
+      }
+    },
+    "required": ["notes"]
+  }
+}

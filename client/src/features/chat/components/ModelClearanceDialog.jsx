@@ -180,7 +180,7 @@ export default function ModelClearanceDialog({ details, models: givenModels, onA
             <p className="mt-4 text-fg-muted">
               {t(
                 'modelRouting.clearance.maskHint',
-                '“Mask and edit” puts your message back with placeholders such as [IBAN_1] instead of {{kinds}}. Check it and send it again.',
+                "“Mask and edit” puts your message back with placeholders such as <pii type='iban' id='1'/> instead of {{kinds}}. Check it and send it again.",
                 {
                   kinds: maskKinds.map(kind => t(`guardrails.kinds.${kind}`, kind)).join(', '),
                   interpolation: { escapeValue: false }

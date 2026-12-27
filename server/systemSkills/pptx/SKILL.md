@@ -13,6 +13,12 @@ You decide what goes on each slide; `create_pptx` puts it on the company's slide
 
 Other formats: `create_pdf` for print-ready reports, `create_docx` for editable prose, `create_xlsx` for workbooks.
 
+<!-- if-skill web-slides -->
+
+For **web slides**, an online presentation, or a deck to present or share from the browser without a PowerPoint file, use the `web-slides` skill.
+
+<!-- /if-skill -->
+
 ## Which tool
 
 - **New deck, or a rewrite**: `create_pptx`.

@@ -41,10 +41,10 @@ audiences an installation offers.
   are sent with `X-Robots-Tag: noindex, nofollow`.
 
 The owner may always open their own link in every mode, to check what they
-are about to send, and an administrator may read any link the way they may
-read any chat. Neither of those opens counts as a view. A delegated
+are about to send, and a member of the [Governance group](governance.md) may read
+any link the way they may read any chat. Neither of those opens counts as a view. A delegated
 principal — a personal API key, an Outlook add-in token — carries its owner's
-groups but not their admin rights, here as everywhere else.
+groups but neither their admin rights nor the Governance right, here as everywhere else.
 
 **Installations whose only sign-in is an upstream proxy** challenge every
 page request before the application sees it, so a public link cannot reach a

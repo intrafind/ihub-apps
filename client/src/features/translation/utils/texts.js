@@ -14,7 +14,10 @@ export const isOpen = text =>
 export function openByPart(texts) {
   const counts = new Map();
   for (const text of texts) {
-    if (isOpen(text)) counts.set(text.part, (counts.get(text.part) || 0) + 1);
+    if (!isOpen(text)) continue;
+    for (const part of [text.part, ...(text.alsoIn || [])]) {
+      counts.set(part, (counts.get(part) || 0) + 1);
+    }
   }
   return counts;
 }

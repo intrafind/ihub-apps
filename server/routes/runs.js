@@ -5,10 +5,11 @@
  * Run routes — the unified runtime's HTTP surface (concept §5.4–§5.6).
  *
  *   GET    /api/runs                                  the signed-in user's own running and waiting runs
- *   GET    /api/runs/:runId                           run metadata (owner, admin, or anonymous-run id possession)
+ *   GET    /api/runs/:runId                           run metadata (owner, governance, or anonymous-run id possession)
  *   GET    /api/runs/:runId/events?cursor=&lt;c&gt;       ledger events (`view=sse` → SSE v2 envelopes for re-sync)
  *   DELETE /api/runs/:runId                           erase a run with cascade (owner, or admin: audited)
  *   GET    /api/runs/:runId/plan                      the steps of a version 2 workflow run
+ *   GET    /api/runs/:runId/case-file                 the run as a file for support (owner)
  *   GET    /api/runs/:runId/interactions              pending interactions of a run
  *   POST   /api/runs/:runId/interactions/:id/answer   THE one answer endpoint (owner or approver group)
  *   POST   /api/runs/:runId/human-events              steer / feedback / stop (owner)
@@ -47,11 +48,12 @@ import {
   humanEventRequestSchema
 } from '../services/loop/contracts/interaction.js';
 import { resolvePrincipal, resolveActorId, isAnonymousUser } from '../services/loop/runIdentity.js';
-import { isAdmin } from '../utils/authorization.js';
+import { isAdmin, isGovernance } from '../utils/authorization.js';
 // Local names: the access check is the run's own ownership rule, and the API is rate-limited as a whole.
 import {
   authorizeRun as loadRunAccess,
-  authorizeInteraction as loadInteractionAccess
+  authorizeInteraction as loadInteractionAccess,
+  isInteractionOfNoPerson
 } from '../services/loop/runAccess.js';
 import { isChatToolApproval } from '../services/chat/chatToolApproval.js';
 import { isViewToolApproval } from '../services/mcp/mcpViewToolApproval.js';
@@ -69,6 +71,8 @@ import { clientEnvelope } from '../services/loop/clientProjection.js';
 import { userAbortCause } from '../services/chat/abortCause.js';
 import { stopRun } from '../services/run/stopRun.js';
 import logger from '../utils/logger.js';
+import { caseFileContentOf, caseFileOfRun } from '../services/caseFile/caseFile.js';
+import { recordCaseFile } from '../telemetry/metrics.js';
 import { getChatEvidenceRepository } from '../services/chat/ChatEvidenceRepository.js';
 import {
   readEvidenceContent,
@@ -248,7 +252,7 @@ function auditAdminRunAction(req, action, runId, meta, summary, details = {}, re
 /**
  * The record of a chat turn that is a stored job and has not started yet: it
  * waits for a place, so the ledger has no run of it. Read by the chat's owner
- * and an admin, as its run will be (`RUN_INTENT_RULES.read`); a project member
+ * and governance, as its run will be (`RUN_INTENT_RULES.read`); a project member
  * who may read the chat may not read its run, now or once it started. Null
  * for anything else.
  *
@@ -724,6 +728,43 @@ export default function registerRunRoutes(app, deps = {}) {
         res,
         await readEvidenceContent({ kind: 'run', id: runId, sha256, ownerId: req.user?.id ?? null })
       );
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/runs/{runId}/case-file:
+   *   get:
+   *     summary: One of the caller's own runs as a case file
+   *     description: >-
+   *       A file to hand to support or development: what the run did, step by step. By default
+   *       it holds no text, only sizes. With `content=masked` it holds the texts too, with
+   *       personal data and secrets replaced by placeholders. The run's owner only; feature
+   *       `caseFiles`. See docs/case-files.md.
+   *     tags: [Runs]
+   *     parameters:
+   *       - { in: path, name: runId, required: true, schema: { type: string } }
+   *       - { in: query, name: content, schema: { type: string, enum: [none, masked], default: none } }
+   *     responses:
+   *       200: { description: The case file }
+   *       400: { description: Another value of `content` (VALIDATION_FAILED) }
+   *       403: { description: Not the caller's run }
+   *       404: { description: No such run, or no record was kept for it (EVIDENCE_NOT_RECORDED) }
+   */
+  app.get(
+    buildServerPath('/api/runs/:runId/case-file'),
+    authRequired,
+    requireFeature('caseFiles'),
+    async (req, res) => {
+      const { runId } = req.params;
+      assertValidId(runId, 'run');
+      const content = caseFileContentOf(req.query.content);
+      await requireRunAccess(runId, req.user, 'values');
+      const read = deps.caseFileOfRun || caseFileOfRun;
+      const file = await read({ runId, content, person: req.user });
+      recordCaseFile(content, 'owner');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(file);
     }
   );
 
@@ -1399,8 +1440,9 @@ export default function registerRunRoutes(app, deps = {}) {
    *     summary: The interactions queue
    *     description: |
    *       The pending interactions the caller may see: users those of their own
-   *       runs, approvers those of their groups, admins all of them. An admin
-   *       sees more than an admin may answer: an interaction of another user's
+   *       runs, approvers those of their groups, admins every request to an approver group
+   *       and those of a run that belongs to no person, members of the governance group all of
+   *       them. Governance sees more than it may answer: an interaction of another user's
    *       run that names no approver group is answered by that user only.
    *       Filter with `kind` (question | approval | review | notify).
    *       With `role=approver`, only the interactions that name an approver
@@ -1433,6 +1475,10 @@ export default function registerRunRoutes(app, deps = {}) {
     if (isAnonymousUser(req.user)) {
       throw new ServiceError('FORBIDDEN', 'Insufficient permissions: list interactions required');
     }
+    // Governance sees everyone's queue. An admin sees, next to their own, what an
+    // admin may answer: requests to an approver group, and what belongs to a run of
+    // no person.
+    const governance = isGovernance(req.user);
     const admin = isAdmin(req.user);
     const all = await interactionService.listPending({
       kind: typeof req.query.kind === 'string' ? req.query.kind : undefined
@@ -1456,22 +1502,19 @@ export default function registerRunRoutes(app, deps = {}) {
     }
     const ownedByCaller = i =>
       !!i.source?.principalId && i.source.principalId === myIdByMode.get(modeOf(i));
-    const visible =
-      req.query.role === 'approver'
-        ? all.filter(namesMyGroup)
-        : admin
-          ? all
-          : all.filter(i => {
-              const approvers = i.policy?.approverGroups;
-              if (Array.isArray(approvers) && approvers.length > 0) {
-                return approvers.some(g => groups.includes(g));
-              }
-              return ownedByCaller(i);
-            });
+    const isVisible = async i => {
+      if (req.query.role === 'approver') return namesMyGroup(i);
+      if (governance) return true;
+      const approvers = i.policy?.approverGroups;
+      if (Array.isArray(approvers) && approvers.length > 0) return admin || namesMyGroup(i);
+      return ownedByCaller(i) || (admin && (await isInteractionOfNoPerson(i)));
+    };
+    const shown = await Promise.all(all.map(isVisible));
+    const visible = all.filter((_, index) => shown[index]);
     // A tool approval's arguments are the requester's: anyone else (an
     // admin, an approver group) sees secret-looking values redacted (#2945).
     const items = visible.map(i => (ownedByCaller(i) ? i : redactInteractionForViewer(i)));
-    if (admin && visible.some(i => !ownedByCaller(i) && !namesMyGroup(i))) {
+    if ((governance || admin) && visible.some(i => !ownedByCaller(i) && !namesMyGroup(i))) {
       await auditAdminRead({ user: req.user, resource: 'interaction', resourceId: 'pending' });
     }
     if (req.query.role !== 'approver') {

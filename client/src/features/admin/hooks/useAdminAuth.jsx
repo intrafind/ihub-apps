@@ -62,7 +62,14 @@ export function AdminAuthProvider({ children }) {
     if (!isAuthenticated) {
       checkAuthStatus();
     }
-  }, [user?.id, user?.isAdmin, userIsAuthenticated, isAuthenticated, checkAuthStatus]);
+  }, [
+    user?.id,
+    user?.isAdmin,
+    user?.isGovernance,
+    userIsAuthenticated,
+    isAuthenticated,
+    checkAuthStatus
+  ]);
 
   const value = {
     isAuthenticated,

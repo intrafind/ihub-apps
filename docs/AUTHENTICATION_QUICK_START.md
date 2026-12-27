@@ -481,7 +481,7 @@ the only administrator's identity provider is gone):
 
 **What the checks do not cover:**
 
-- **Backup import** (`/admin/backup`) replaces the whole configuration, including users, groups
+- **Backup import** (`/admin/backup`) replaces the parts the archive holds, which can be users, groups
   and sign-in methods, with the archive's. It is a deliberate restore: the archive may come from
   another installation where you have no account, or from a time before your account existed, so
   "you keep access" cannot be evaluated against it, and refusing would block disaster recovery.

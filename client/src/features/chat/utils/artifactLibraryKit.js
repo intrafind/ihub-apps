@@ -6,6 +6,7 @@ import {
   inlineArtifactLibraries,
   requestedArtifactLibraries
 } from '../../../../../shared/artifactLibraries.js';
+import { artifactDisplayName, isWebDeck } from './artifactFiles';
 
 /**
  * The browser side of the library kit for HTML artifacts (#3822): an HTML
@@ -114,4 +115,22 @@ export async function downloadableArtifactBlob(blob, name, kit) {
   const { html, missing } = await inlineWithReport(text, kit);
   if (missing.length) throw new ArtifactLibraryUnavailableError(missing);
   return html === text ? blob : new Blob([html], { type: blob.type || 'text/html' });
+}
+
+/**
+ * An artifact as the user saves or attaches it: a web deck becomes a web page of its own that any
+ * browser presents without iHub, everything else is as {@link downloadableArtifactBlob} gives it.
+ * Its name is `savedArtifactName`.
+ *
+ * @param {Blob} blob
+ * @param {Object} artifact
+ * @param {{ enabled?: boolean }} [kit]
+ * @returns {Promise<Blob>}
+ */
+export async function savedArtifactBlob(blob, artifact, kit) {
+  if (!isWebDeck(artifact)) {
+    return downloadableArtifactBlob(blob, artifactDisplayName(artifact), kit);
+  }
+  const { webPageOfDeck } = await import('../../slides/webPageOfDeck');
+  return webPageOfDeck(blob);
 }

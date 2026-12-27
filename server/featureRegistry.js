@@ -426,8 +426,22 @@ export const featureRegistry = [
       de: 'Dokumente übersetzen'
     },
     description: {
-      en: 'People can translate whole PowerPoint files with a model of this installation and get the file back with its design. Turns on apps of the type "Translate documents" and the skill "translate-document" for chats and agents. Files are kept for a limited time (Admin → Limits & retention)',
-      de: 'Ganze PowerPoint-Dateien mit einem Modell dieser Installation übersetzen und die Datei mit ihrer Gestaltung zurückbekommen. Schaltet Apps vom Typ „Dokumente übersetzen“ und den Skill „translate-document“ für Chats und Agenten ein. Die Dateien werden begrenzte Zeit aufbewahrt (Admin → Limits & Aufbewahrung)'
+      en: 'People can translate whole PowerPoint, Word and Excel files with a model of this installation and get the file back with its design. Turns on apps of the type "Translate documents" and the skill "translate-document" for chats and agents. Files are kept for a limited time (Admin → Limits & retention)',
+      de: 'Ganze PowerPoint-, Word- und Excel-Dateien mit einem Modell dieser Installation übersetzen und die Datei mit ihrer Gestaltung zurückbekommen. Schaltet Apps vom Typ „Dokumente übersetzen“ und den Skill „translate-document“ für Chats und Agenten ein. Die Dateien werden begrenzte Zeit aufbewahrt (Admin → Limits & Aufbewahrung)'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
+    id: 'documentTranslationPdf',
+    name: {
+      en: 'Document translation: PDF files',
+      de: 'Dokumente übersetzen: PDF-Dateien'
+    },
+    description: {
+      en: 'Also translate PDF files. Needs "Document translation". In a PDF, text cannot move to the next page: the translation looks similar, not the same, and is meant for reading. Scanned pages stay as they are',
+      de: 'Auch PDF-Dateien übersetzen. Braucht „Dokumente übersetzen“. In einem PDF kann Text nicht auf die nächste Seite rücken: Die Übersetzung sieht ähnlich aus, nicht gleich, und ist zum Lesen gedacht. Gescannte Seiten bleiben, wie sie sind'
     },
     category: 'preview',
     default: false,
@@ -446,6 +460,16 @@ export const featureRegistry = [
     category: 'preview',
     default: false,
     preview: true
+  },
+  {
+    id: 'caseFiles',
+    name: { en: 'Case Files', de: 'Falldateien' },
+    description: {
+      en: 'Signed-in people can save one of their own answers as a file for support (More actions → Save for support). The file shows what iHub did, step by step. The person chooses whether it holds the texts too, with personal data and keys replaced, and reads it before saving. Nothing is sent. Administrators can save files without texts in Admin → Runs and Admin → Feedback whether this is on or off',
+      de: 'Angemeldete Personen können eine ihrer eigenen Antworten als Datei für den Support speichern (Weitere Aktionen → Für den Support speichern). Die Datei zeigt Schritt für Schritt, was iHub getan hat. Die Person entscheidet, ob sie auch die Texte enthält, in denen personenbezogene Daten und Schlüssel ersetzt sind, und liest sie vor dem Speichern. Es wird nichts versendet. Administratoren können Dateien ohne Texte unter Admin → Läufe und Admin → Feedback speichern, auch wenn dies aus ist'
+    },
+    category: 'content',
+    default: false
   },
   {
     id: 'activity',

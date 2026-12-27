@@ -170,6 +170,9 @@ const AdminUserEditPage = lazyWithRetry(() => import('./features/admin/pages/Adm
 const AdminUserViewPage = lazyWithRetry(() => import('./features/admin/pages/AdminUserViewPage'));
 const AdminGroupsPage = lazyWithRetry(() => import('./features/admin/pages/AdminGroupsPage'));
 const AdminGroupEditPage = lazyWithRetry(() => import('./features/admin/pages/AdminGroupEditPage'));
+const AdminGovernancePage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGovernancePage')
+);
 const AdminUICustomization = lazyWithRetry(
   () => import('./features/admin/pages/AdminUICustomization')
 );
@@ -939,6 +942,12 @@ function App({ router = 'browser' } = {}) {
               <Route
                 path="groups/:groupId"
                 element={<LazyAdminRoute component={AdminGroupEditPage} />}
+              />
+            )}
+            {showAdminPage('governance') && (
+              <Route
+                path="governance"
+                element={<LazyAdminRoute component={AdminGovernancePage} />}
               />
             )}
             {showAdminPage('auth') && (

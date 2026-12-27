@@ -22,7 +22,7 @@
  *
  * Admin rights are for a person who is there. For every origin other than
  * `person`, and for a service account, the resolved principal loses them:
- * `isAdmin` and `isContentAdmin` are false and its permissions grant neither
+ * `isAdmin`, `isContentAdmin` and `isGovernance` are false and its permissions grant neither
  * `adminAccess` nor `contentAdmin`. Inbound `/v1`, MCP and A2A requests have the
  * origin `person` and keep the flags they have today (delegated tokens and
  * OAuth clients never had them, see `utils/authorization.js`).
@@ -55,6 +55,10 @@ export const PRINCIPAL_ERROR_CODES = Object.freeze({
  * The principal without admin rights: a copy, the original is left as it is
  * (a request's `req.user` is shared with the rest of the request).
  *
+ * The copy says so itself (`adminRightsRemoved`): what it starts, and whoever
+ * rebuilds it later from a record (`workflow/executionActor.js`), can tell that
+ * the rights were taken and must not come back with a new look at its groups.
+ *
  * @param {Object} principal
  * @returns {Object}
  */
@@ -62,7 +66,14 @@ export function withoutAdminRights(principal) {
   const permissions = principal.permissions
     ? { ...principal.permissions, adminAccess: false, contentAdmin: false }
     : principal.permissions;
-  return { ...principal, isAdmin: false, isContentAdmin: false, permissions };
+  return {
+    ...principal,
+    isAdmin: false,
+    isContentAdmin: false,
+    isGovernance: false,
+    adminRightsRemoved: true,
+    permissions
+  };
 }
 
 const refused = (code, message, extra = {}) => ({ ok: false, code, message, ...extra });

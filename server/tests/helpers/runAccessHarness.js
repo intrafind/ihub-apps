@@ -38,6 +38,13 @@ export const USERS = Object.freeze({
     isAdmin: true,
     isContentAdmin: true
   }),
+  /** A member of the governance group: reads other people's chats and runs, administers nothing. */
+  governance: Object.freeze({
+    id: 'gwen',
+    name: 'Gwen',
+    groups: ['users', 'chat-governance'],
+    isGovernance: true
+  }),
   /** A second owner, for the cases that must not share a rate limit count. */
   secondOwner: Object.freeze({ id: 'carol', name: 'Carol', groups: ['users'] })
 });
@@ -75,7 +82,7 @@ export async function startRunAccessHarness({ runRouteDeps = {} } = {}) {
   // Anonymous access is on, so the guest cases reach the routes at all.
   configCache.setCacheEntry('config/platform.json', { anonymousAuth: { enabled: true } });
   // The caller's own run list (`GET /api/runs`) is behind the feature `activity`.
-  configCache.setCacheEntry('config/features.json', { activity: true });
+  configCache.setCacheEntry('config/features.json', { activity: true, caseFiles: true });
 
   const byId = new Map(Object.values(USERS).map(user => [user.id, user]));
   const app = express();

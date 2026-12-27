@@ -526,6 +526,65 @@ export function notifyAgentProblem({ agent, problem, link, recipients }, deps) {
 }
 
 /**
+ * Somebody became the owner of an agent.
+ *
+ * @param {Object} params
+ * @param {{id: string, name: string}} params.agent
+ * @param {string} params.ownerId
+ * @param {number} params.version - Tells one change of the owner from the next.
+ * @param {Object} [deps]
+ */
+export function notifyAgentHandedOver({ agent, ownerId, version }, deps) {
+  const agentName = short(agent.name) || agent.id;
+  return notify(
+    {
+      ownerId,
+      kind: 'agent.handed_over',
+      textKey: 'notifications.agentHandedOver',
+      params: { agentName },
+      fallback: `${agentName} is your agent now`,
+      link: `/agents/${agent.id}`,
+      source: { type: 'agent', id: agent.id },
+      groupKey: `agent:${agent.id}`,
+      dedupeKey: `agent-handed-over:${agent.id}:${version}:${ownerId}`
+    },
+    deps
+  );
+}
+
+/**
+ * The account of an agent's owner was deleted, and others use the agent: to the
+ * administrators, who find it a new owner.
+ *
+ * @param {Object} params
+ * @param {{id: string, name: string}} params.agent
+ * @param {string} params.at - Since when.
+ * @param {string[]} params.recipients
+ * @param {Object} [deps]
+ */
+export function notifyAgentWithoutOwner({ agent, at, recipients }, deps) {
+  const agentName = short(agent.name) || agent.id;
+  return Promise.all(
+    recipients.map(ownerId =>
+      notify(
+        {
+          ownerId,
+          kind: 'agent.no_owner',
+          textKey: 'notifications.agentNoOwner',
+          params: { agentName },
+          fallback: `${agentName} has no owner any more`,
+          link: `/admin/agents/${agent.id}`,
+          source: { type: 'agent', id: agent.id },
+          groupKey: `agent:${agent.id}`,
+          dedupeKey: `agent-no-owner:${agent.id}:${at}:${ownerId}`
+        },
+        deps
+      )
+    )
+  );
+}
+
+/**
  * An admin decided the approval request a person sent for a chat whose model
  * was blocked by automatic model routing. It is about the chat, like the
  * chat's other notifications: opening the chat reads it.

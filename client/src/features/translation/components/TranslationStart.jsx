@@ -4,9 +4,10 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  DEFAULT_FORMATS,
   DEFAULT_MAX_FILE_SIZE_MB,
-  FORMAT_NAMES
+  FORMAT_NAMES,
+  PDF_TRANSLATION_FEATURE,
+  formatsOf
 } from '../../../../../shared/documentTranslation/translation.js';
 import {
   fetchDocumentTranslations,
@@ -14,6 +15,7 @@ import {
 } from '../../../api/endpoints/documentTranslations';
 import { buttonClassName } from '../../../shared/components/Button';
 import Icon from '../../../shared/components/Icon';
+import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import TranslationHeader from './TranslationHeader';
@@ -90,8 +92,11 @@ function TranslationStart({ app, onOpen }) {
   const [records, setRecords] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const { formats = DEFAULT_FORMATS, maxFileSizeMB = DEFAULT_MAX_FILE_SIZE_MB } =
-    app.translationConfig || {};
+  const { maxFileSizeMB = DEFAULT_MAX_FILE_SIZE_MB } = app.translationConfig || {};
+  const formats = formatsOf(
+    app.translationConfig,
+    useFeatureFlags().isEnabled(PDF_TRANSLATION_FEATURE, false)
+  );
 
   useEffect(() => {
     const abort = new AbortController();

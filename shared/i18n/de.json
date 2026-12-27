@@ -1487,7 +1487,8 @@
       "missing": "Wählen Sie die Sprache, in die übersetzt werden soll.",
       "model": "Der Text wird vom Modell {{model}} übersetzt.",
       "anyModel": "Der Text wird von einem KI-Modell dieser Installation übersetzt.",
-      "start": "Übersetzen"
+      "start": "Übersetzen",
+      "pdf": "In einem PDF kann Text nicht auf die nächste Seite rücken. Das übersetzte PDF sieht ähnlich aus, nicht gleich. Wenn Sie die Word- oder PowerPoint-Datei haben, nehmen Sie diese: Das Ergebnis ist besser."
     },
     "progress": {
       "title": "Wird übersetzt",
@@ -1527,7 +1528,9 @@
       "byAi": "Von KI übersetzt. Lesen Sie den Text, bevor Sie ihn weitergeben.",
       "again": "In eine andere Sprache übersetzen",
       "contents": "Im Inhaltsverzeichnis stehen noch die alten Seitenzahlen",
-      "contentsHint": "Word fragt beim Öffnen, ob die Felder aktualisiert werden sollen. Wählen Sie „Ja“, um die neuen Seitenzahlen zu erhalten."
+      "contentsHint": "Word fragt beim Öffnen, ob die Felder aktualisiert werden sollen. Wählen Sie „Ja“, um die neuen Seitenzahlen zu erhalten.",
+      "formulas": "Formeln in dieser Datei vergleichen Texte",
+      "formulasHint": "Ihre Texte wurden zusammen mit den Zellen übersetzt. Vergleichen Sie die Ergebnisse mit dem Original, bevor Sie die Zahlen verwenden."
     },
     "leftOut": {
       "pictures_one": "Text in {{count}} Bild",
@@ -1547,7 +1550,19 @@
       "documentComments_one": "{{count}} Kommentar",
       "documentComments_other": "{{count}} Kommentare",
       "boundTexts_one": "{{count}} Feld, das automatisch gefüllt wird",
-      "boundTexts_other": "{{count}} Felder, die automatisch gefüllt werden"
+      "boundTexts_other": "{{count}} Felder, die automatisch gefüllt werden",
+      "pivotTables_one": "{{count}} Pivot-Tabelle",
+      "pivotTables_other": "{{count}} Pivot-Tabellen",
+      "keptTexts_one": "{{count}} Text, den eine Formel oder Pivot-Tabelle unverändert braucht",
+      "keptTexts_other": "{{count}} Texte, die Formeln oder Pivot-Tabellen unverändert brauchen",
+      "scannedPages_one": "{{count}} gescannte Seite",
+      "scannedPages_other": "{{count}} gescannte Seiten",
+      "unreadableTexts_one": "{{count}} Text, den das PDF nicht ändern lässt",
+      "unreadableTexts_other": "{{count}} Texte, die das PDF nicht ändern lässt",
+      "formFields_one": "{{count}} Formularfeld",
+      "formFields_other": "{{count}} Formularfelder",
+      "signatures_one": "{{count}} Signatur (entfernt, sie gilt nicht für die Übersetzung)",
+      "signatures_other": "{{count}} Signaturen (entfernt, sie gelten nicht für die Übersetzung)"
     },
     "delete": {
       "on": "Wird am {{date}} automatisch gelöscht",
@@ -1584,8 +1599,18 @@
         "footnote": "Fußnote",
         "altText": "Bildbeschreibung",
         "chart": "Diagramm",
-        "diagram": "SmartArt"
-      }
+        "diagram": "SmartArt",
+        "columnTitle": "Spaltentitel",
+        "list": "Auswahlliste",
+        "formula": "In einer Formel",
+        "shape": "Textfeld",
+        "hint": "Hinweis zu einer Zelle"
+      },
+      "allCells_one": "Die Änderung gilt für {{count}} Zelle.",
+      "allCells_other": "Die Änderung gilt für alle {{count}} Zellen mit diesem Text.",
+      "cell": "Zelle {{cell}}",
+      "cells_one": "{{cell}} und {{count}} weitere Zelle",
+      "cells_other": "{{cell}} und {{count}} weitere Zellen"
     },
     "pictures": {
       "arrangement": "Anordnung",
@@ -1613,7 +1638,12 @@
       "wordTooWide": "Ein Wort ist breiter als das Textfeld und wird getrennt.",
       "formattingLost": "Formatierung wie Fettdruck ging verloren.",
       "unchanged": "Der Text ist derselbe wie im Original.",
-      "textSmaller": "Verkleinert, damit er passt: {{percent}} % der ursprünglichen Größe."
+      "textSmaller": "Verkleinert, damit er passt: {{percent}} % der ursprünglichen Größe.",
+      "sameAsAnother": "Ein anderer Text hat dieselbe Übersetzung, und Formeln vergleichen Texte. Dieser Text bleibt im Original. Wählen Sie eine andere Übersetzung.",
+      "textDoesNotFit": "Die Übersetzung kann nicht in einer Liste, einer Formel oder einem Spaltentitel stehen. Dieser Text bleibt im Original. Wählen Sie eine kürzere ohne Komma oder einen Titel, den keine andere Spalte hat.",
+      "columnTooNarrow_one": "Die Spalte ist zu schmal: Die Übersetzung ist in {{cell}} abgeschnitten.",
+      "columnTooNarrow_other": "Die Spalte ist zu schmal: {{count}} Übersetzungen sind abgeschnitten, zum Beispiel in {{cell}}.",
+      "textNotSet": "Dieser Text konnte nicht in das PDF gesetzt werden. Er bleibt im Original."
     },
     "slide": {
       "count_one": "{{count}} Folie",
@@ -1643,6 +1673,42 @@
       "noPictures": "Öffnen Sie den Download in Word, um die Seiten zu sehen.",
       "pictures": "Bilder der Seite",
       "otherProgram": "Die Bilder stammen nicht aus Word. In Word können Zeilen und Seiten anders umbrechen."
+    },
+    "sheet": {
+      "count_one": "{{count}} Tabellenblatt",
+      "count_other": "{{count}} Tabellenblätter",
+      "list": "Tabellenblätter",
+      "name": "Tabellenblatt {{number}}",
+      "of": "{{name}} ({{number}} von {{total}})",
+      "previous": "Vorheriges Tabellenblatt",
+      "next": "Nächstes Tabellenblatt",
+      "done": "Auf diesem Tabellenblatt ist nichts zu prüfen.",
+      "empty": "Dieses Tabellenblatt hat keinen Text zum Übersetzen.",
+      "noPictures": "Öffnen Sie den Download in Excel, um die Tabellenblätter zu sehen.",
+      "pictures": "Zellen des Tabellenblatts",
+      "otherProgram": "Die Zellen als Tabellen, ohne Diagramme und Layout. Namen der Tabellenblätter bleiben. Kursive Texte sind Ergebnisse von Formeln; Excel berechnet sie, wenn Sie die Datei öffnen.",
+      "side": "Welche Tabelle zu sehen ist",
+      "rows": "Zeilen {{from}} bis {{to}}",
+      "previousRows": "Vorherige Zeilen",
+      "nextRows": "Nächste Zeilen",
+      "cut": "Lange und breite Tabellenblätter sind nur zum Teil zu sehen; alle Texte sind übersetzt und stehen in der Liste.",
+      "noCells": "Dieses Tabellenblatt hat keine Zellen, die gezeigt werden können.",
+      "failed": "Das Tabellenblatt konnte nicht geladen werden.",
+      "retry": "Neu laden"
+    },
+    "page": {
+      "count_one": "{{count}} Seite",
+      "count_other": "{{count}} Seiten",
+      "list": "Seiten",
+      "name": "Seite {{number}}",
+      "of": "{{name}} von {{total}}",
+      "previous": "Vorherige Seite",
+      "next": "Nächste Seite",
+      "done": "Auf dieser Seite ist nichts zu prüfen.",
+      "empty": "Diese Seite hat keinen Text zum Übersetzen.",
+      "noPictures": "Öffnen Sie den Download, um die Seiten zu sehen.",
+      "pictures": "Bilder der Seite",
+      "otherProgram": "In einem PDF kann Text nicht auf die nächste Seite rücken. Das übersetzte PDF sieht ähnlich aus, nicht gleich, und nutzt ähnliche Schriften."
     }
   },
   "disclaimer": {
@@ -3713,13 +3779,7 @@
       "copiedToClipboard": "In die Zwischenablage kopiert!",
       "copyError": "Fehler beim Kopieren in die Zwischenablage",
       "backupTitle": "Konfigurations-Backup & Import",
-      "backupDesc": "Exportieren Sie Ihre vollständige Konfiguration als ZIP-Datei für die Notfallwiederherstellung oder importieren Sie ein Konfigurations-Backup, um Ihr System wiederherzustellen. Dies umfasst alle Apps, Modelle, Gruppen, benutzerdefinierte Seiten und Frontend-Anpassungen (CSS, HTML usw.).",
-      "backupInfoTitle": "Was ist in Backups enthalten",
-      "backupInfo1": "Alle Konfigurationsdateien (Plattform, Apps, Modelle, Gruppen, UI)",
-      "backupInfo2": "Benutzerdefinierte Seiten und React-Komponenten",
-      "backupInfo3": "Prompt-Vorlagen und Lokalisierungsdateien",
-      "backupInfo4": "Frontend-Anpassungen (CSS, HTML, Bilder)",
-      "backupInfo5": "Alle Daten und Quelldateien",
+      "backupDesc": "Sichern Sie die ausgewählten Teile als ZIP-Datei, zum Beispiel für den Notfall, oder stellen Sie sie aus einer solchen Datei wieder her.",
       "exportConfig": "Konfiguration exportieren",
       "exporting": "Backup wird erstellt...",
       "exportError": "Fehler beim Exportieren der Konfiguration: {{error}}",
@@ -4008,7 +4068,7 @@
       "groupMembership": "Gruppenzugehörigkeit",
       "groupMembershipDescription": "Weisen Sie diesen Benutzer Gruppen zu, um seine Berechtigungen und Zugriffsebenen zu steuern",
       "statusToggle": "Konto aktiv: {{name}}",
-      "deleteConfirm": "Diesen Benutzer löschen? Der Zugriff endet sofort, und seine API-Schlüssel, Verbindungen, gespeicherten Zugangsdaten, geplanten Aufgaben, Chats, Prompts, Skills und Kurzlinks werden entfernt. Das lässt sich nicht rückgängig machen. Um jemandem die Anmeldung zu sperren und das Erstellte zu behalten, deaktiviere stattdessen das Konto.",
+      "deleteConfirm": "Diesen Benutzer löschen? Der Zugriff endet sofort, und seine API-Schlüssel, Verbindungen, gespeicherten Zugangsdaten, geplanten Aufgaben, Chats, Prompts, Skills, privaten Agenten und Kurzlinks werden entfernt. Ein geteilter Agent wird pausiert und nach 30 Tagen gelöscht, wenn er keinen neuen Besitzer bekommt. Das lässt sich nicht rückgängig machen. Um jemandem die Anmeldung zu sperren und das Erstellte zu behalten, deaktiviere stattdessen das Konto.",
       "aiAcknowledgement": {
         "menu": "KI-Bestätigungen",
         "export": "CSV exportieren",
@@ -4230,6 +4290,7 @@
       "workflows": "Workflows",
       "users": "Benutzer",
       "groups": "Gruppen",
+      "governance": "Governance",
       "authentication": "Authentifizierung",
       "oauth": "OAuth",
       "credentials": "Zugangsdaten",
@@ -7447,6 +7508,36 @@
       "noMatches": "Keine passenden Gruppen",
       "startTyping": "Zum Suchen von Gruppen tippen…"
     },
+    "governance": {
+      "title": "Governance",
+      "open": "Governance öffnen",
+      "subtitle": "Legen Sie fest, wer Chats anderer Personen lesen darf, und sehen Sie, wer es getan hat.",
+      "userIsMember": "Auch Mitglied von Governance: Diese Person darf Chats anderer Personen lesen.",
+      "right": {
+        "title": "Mitglieder können Chats anderer Personen lesen",
+        "reads": "Sie lesen Chats, Dateien und Läufe anderer Personen über die API. Ändern können sie nichts.",
+        "backup": "Mitglieder, die Administrator sind, können Chats und Dateien in eine Sicherung aufnehmen.",
+        "openBackup": "Backup & Wiederherstellung öffnen",
+        "manage": "Mitglieder können diese Seite öffnen und Personen hinzufügen oder entfernen, auch ohne Administratorrechte.",
+        "admins": "Administratoren, die nicht Mitglied sind, sehen keine Chats anderer Personen. Ein Administrator kann sich selbst hinzufügen.",
+        "people": "Das Recht bekommen einzelne Personen. Eine ganze Gruppe kann es nicht bekommen, auch nicht die Administratoren."
+      },
+      "members": {
+        "description": "Hinzufügen und Entfernen wirken sofort und stehen im Audit-Protokoll.",
+        "empty": "Niemand kann Chats anderer Personen lesen."
+      },
+      "record": {
+        "title": "Im Protokoll",
+        "description": "Jedes hinzugefügte oder entfernte Mitglied und jeder Chat, den ein Mitglied liest, steht im Audit-Protokoll. Diese Seite zeigt das letzte Jahr.",
+        "changes": "Änderungen der Mitglieder",
+        "reads": "Wer was gelesen hat",
+        "loadError": "Das Protokoll konnte nicht geladen werden.",
+        "empty": "Es wurde noch kein Mitglied hinzugefügt oder entfernt.",
+        "emptyReads": "Noch kein Mitglied hat einen Chat oder Lauf einer anderen Person gelesen.",
+        "more": "Mehr anzeigen",
+        "openAuditLog": "Im Audit-Protokoll öffnen"
+      }
+    },
     "groups": {
       "externalMappings": "Externe Gruppenzuordnungen",
       "externalMappingsDescription": "Externe Gruppen von OIDC, LDAP oder anderen Anbietern dieser internen Gruppe zuordnen",
@@ -7633,6 +7724,9 @@
         "chatsUnit": "Chats",
         "capNote": "Diese Installation erlaubt höchstens {{value}}.",
         "fixErrors": "Geben Sie für jeden eingestellten Aufbewahrungswert eine Zahl ein oder wählen Sie Standard."
+      },
+      "governance": {
+        "badge": "Liest Chats anderer"
       }
     },
     "contentAccess": {
@@ -9634,6 +9728,26 @@
         "node-does-not-start": "Das mitgelieferte Node.js startet auf diesem Server nicht ({{error}}); prüfen Sie die Quarantäne des Virenscanners oder macOS Gatekeeper."
       }
     },
+    "fonts": {
+      "title": "Schriften des Unternehmens",
+      "subtitle": "Eine übersetzte PDF-Datei behält ihre Schrift, wenn die Schrift hier hochgeladen ist. Andere Schriften werden durch eine ähnliche freie ersetzt.",
+      "help": "Dateien vom Typ .ttf oder .otf, eine je Schnitt.",
+      "upload": "Schriften hochladen",
+      "uploaded_one": "{{count}} Schrift hochgeladen.",
+      "uploaded_other": "{{count}} Schriften hochgeladen.",
+      "empty": "Noch keine Schriften. Übersetzte PDF-Dateien verwenden ähnliche freie Schriften.",
+      "missing": "Nicht hochgeladen: {{styles}}. Dort wird eine freie Schrift verwendet.",
+      "styles": {
+        "regular": "normal",
+        "bold": "fett",
+        "italic": "kursiv",
+        "boldItalic": "fett kursiv"
+      },
+      "deleteNamed": "{{name}} löschen",
+      "deleteTitle": "Schrift löschen",
+      "deleteConfirm": "„{{name}}“ löschen? Neue Übersetzungen verwenden dann eine ähnliche freie Schrift. Fertige Dateien behalten sie.",
+      "deleted": "„{{name}}“ gelöscht."
+    },
     "documentTemplates": {
       "edit": {
         "fixErrors": "Bitte zuerst die markierten Felder korrigieren.",
@@ -10709,18 +10823,44 @@
     "backup": {
       "sensitivity": {
         "title": "Bewahren Sie den Export wie einen Schlüssel auf",
-        "body": "Der Export ist nicht verschlüsselt. Er enthält den Schlüssel für gespeicherte Geheimnisse, die JWT-Signaturschlüssel und die Passwort-Hashes der Benutzer. Wer die Datei hat, kann jedes gespeicherte Geheimnis entschlüsseln und gültige Anmelde-Token erzeugen. Bewahren Sie sie so auf, dass nur Administratoren sie lesen können, und löschen Sie Kopien, die Sie nicht mehr brauchen."
+        "body": "Der Export ist nicht verschlüsselt. Er enthält den Schlüssel für gespeicherte Geheimnisse, die JWT-Signaturschlüssel und die Passwort-Hashes der Benutzer. Wer die Datei hat, kann jedes gespeicherte Geheimnis entschlüsseln und gültige Anmelde-Token erzeugen. Bewahren Sie sie so auf, dass nur Administratoren sie lesen können, und löschen Sie Kopien, die Sie nicht mehr brauchen.",
+        "bodyWithoutKeys": "Die Datei ist nicht verschlüsselt. Bewahren Sie sie dort auf, wo nur Administratoren sie lesen können, und löschen Sie Kopien, die Sie nicht mehr brauchen."
       },
       "importConfirm": {
-        "title": "Gesamten Inhalt durch „{{name}}“ ersetzen?",
-        "message": "Der Import ersetzt alles in contents/ auf diesem Server: Konfiguration, Benutzer und Gruppen, Schlüssel, Chats und hochgeladene Daten.",
+        "title": "Inhalt dieses Servers durch „{{name}}“ ersetzen?",
+        "message": "Der Import ersetzt, was die Datei enthält, zum Beispiel Konfiguration, Benutzer oder Schlüssel. Eine Sicherung aus einer früheren Version enthält alles: Auch Chats und hochgeladene Daten werden dann ersetzt.",
         "file": "Datei: {{name}} ({{size}})",
         "preImportCopy": "Der aktuelle Inhalt bleibt als Kopie vor dem Import in contents/.backups erhalten (die letzten 3 werden aufbewahrt).",
         "signIn": "Benutzer, Passwörter und Schlüssel stammen aus der Datei: Möglicherweise müssen Sie sich neu anmelden.",
         "typeHost": "Geben Sie zur Bestätigung die Adresse dieses Servers ein:",
         "action": "Importieren und ersetzen"
       },
-      "description": "Plattformkonfiguration exportieren und importieren"
+      "description": "Plattformkonfiguration exportieren und importieren",
+      "sections": {
+        "title": "Inhalt der Sicherung",
+        "restoreNote": "Beim Wiederherstellen wird nur ersetzt, was in der Sicherung enthalten ist. Was Sie hier weglassen, bleibt auf dem Server unverändert.",
+        "configuration": {
+          "label": "Konfiguration",
+          "hint": "Einstellungen, Gruppen, Apps, Modelle, Prompts, Workflows, Skills, Seiten und das Aussehen der Plattform."
+        },
+        "users": {
+          "label": "Benutzerkonten",
+          "hint": "Namen, Gruppen und Passwort-Hashes."
+        },
+        "keys": {
+          "label": "Schlüssel",
+          "hint": "Der Verschlüsselungsschlüssel und die Schlüssel für die Anmeldung. Ohne sie kann ein anderer Server die gespeicherten Passwörter und API-Schlüssel dieser Konfiguration nicht lesen."
+        },
+        "logs": {
+          "label": "Nutzung und Protokolle",
+          "hint": "Nutzungszahlen, das Audit-Protokoll und der Verlauf der Einstellungsänderungen."
+        },
+        "content": {
+          "label": "Chats, Dateien und andere Inhalte",
+          "hint": "Alles, was Personen geschrieben oder erstellt haben: Chats, Läufe, Dateien, Projekte, persönliche Apps und Agenten, Bewertungen.",
+          "locked": "Nur Mitglieder der Gruppe „Governance“ können das einschließen."
+        }
+      }
     },
     "credentials": {
       "usageUnknown": "Es konnte nicht geprüft werden, welche Integrationen „{{id}}“ verwenden.",
@@ -11857,7 +11997,7 @@
         "observe": "Funde nur protokollieren. Nutzer merken nichts. Beginnen Sie hier und sehen Sie sich zuerst die Treffer an.",
         "warn": "Die Meldung zeigen und Nutzer entscheiden lassen.",
         "block": "Die Nachricht nicht an das Modell senden oder die Antwort zurückziehen.",
-        "mask": "Die Nachricht mit Platzhaltern wie [EMAIL_1] statt der Werte senden. In der Antwort sehen die Personen die echten Werte."
+        "mask": "Die Nachricht mit Platzhaltern wie <pii type='email' id='1'/> statt der Werte senden. In der Antwort sehen die Personen die echten Werte."
       },
       "stage": {
         "input": "Nachricht",
@@ -11950,8 +12090,8 @@
         "consequence": {
           "block": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail statt einer Antwort, wenn sie etwas findet.",
           "warn": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail mit der Antwort, wenn sie in einer Antwort etwas findet. Eine Warnung zu einer Nachricht wird wie unter „Wo niemand auf eine Warnung antworten kann“ behandelt, bis der Chat vor dem Senden nachfragt.",
-          "mask": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie [EMAIL_1] statt der gefundenen Werte. In der Antwort sehen die Personen die echten Werte.",
-          "maskKeep": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie [EMAIL_1] statt der gefundenen Werte. Die Antwort zeigt die Platzhalter; Werkzeuge erhalten weiterhin die echten Werte."
+          "mask": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie <pii type='email' id='1'/> statt der gefundenen Werte. In der Antwort sehen die Personen die echten Werte.",
+          "maskKeep": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie <pii type='email' id='1'/> statt der gefundenen Werte. Die Antwort zeigt die Platzhalter; Werkzeuge erhalten weiterhin die echten Werte."
         },
         "confirm": "Speichern und anwenden"
       },
@@ -12061,7 +12201,7 @@
         "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar.",
         "maskOptions": "Maskieren",
         "restore": "In der Antwort die echten Werte zeigen",
-        "restoreHint": "Das Modell schreibt Platzhalter wie [EMAIL_1]; iHub setzt die Werte wieder ein, bevor die Antwort angezeigt wird. Ausschalten, um die Platzhalter stehen zu lassen.",
+        "restoreHint": "Das Modell schreibt Platzhalter wie <pii type='email' id='1'/>; iHub setzt die Werte wieder ein, bevor die Antwort angezeigt wird. Ausschalten, um die Platzhalter stehen zu lassen.",
         "nonTextBlock": "Nachrichten mit Bildern, Audio oder Dateien ablehnen, die sich nicht maskieren lassen",
         "nonTextHint": "Text aus hochgeladenen Dokumenten wird maskiert. Bilder und Audio nicht: Ohne diese Einstellung werden sie unverändert gesendet.",
         "stageMaskHint": "Eine maskierende Regel prüft, was gesendet wird, nicht Antworten.",
@@ -12404,7 +12544,7 @@
       },
       "modelCheck": {
         "title": "Modellprüfung",
-        "help": "Ein zweites Modell prüft jede Nachricht, Antwort oder jedes Werkzeugergebnis gegen eine Regel, die Sie formulieren, und sagt, ob sie verletzt wird. Nachrichten werden geprüft, während die Antwort entsteht, sodass kaum jemand wartet.",
+        "help": "Ein zweites Modell prüft jede Nachricht, Antwort oder jedes Werkzeugergebnis gegen eine Regel, die Sie formulieren, und sagt, ob sie verletzt wird. Nachrichten werden geprüft, während die Antwort entsteht, sodass kaum jemand wartet; eine warnende Prüfung fragt, bevor die Nachricht gesendet wird.",
         "remove": "Modellprüfung entfernen",
         "model": "Prüfendes Modell",
         "pickModel": "Modell wählen",
@@ -12578,7 +12718,9 @@
         "shown_other": "{{shown}} von {{count}} Agenten",
         "empty": "Noch keine Agenten",
         "emptyFiltered": "Kein Agent passt zu diesen Filtern",
-        "privacy": "Agenten ohne Besitzer stehen oben, danach die, die andere Systeme ändern können. Anweisungen, Gedächtnis und Chats werden nie angezeigt."
+        "privacy": "Agenten ohne Besitzer stehen oben, danach die, die andere Systeme ändern können. Anweisungen, Gedächtnis und Chats werden nie angezeigt.",
+        "deletedIn_one": "Wird in {{count}} Tag gelöscht",
+        "deletedIn_other": "Wird in {{count}} Tagen gelöscht"
       },
       "page": {
         "loadError": "Der Agent konnte nicht geladen werden.",
@@ -12802,6 +12944,24 @@
           "title": "In diesem Zeitraum lief kein Agent",
           "text": "Läufe werden ab der iHub-Version gezählt, die diese Seite gebracht hat. Wählen Sie einen längeren Zeitraum oder kommen Sie wieder, wenn Agenten gelaufen sind."
         }
+      },
+      "ownerless": {
+        "title": "Dieser Agent braucht einen neuen Besitzer",
+        "left": "Das Konto des Besitzers wurde gelöscht. Der Agent ist pausiert und wird am {{when}} gelöscht, wenn ihn niemand übernimmt.",
+        "gone": "Das Konto des Besitzers gibt es nicht mehr. Niemand ist für den Agenten verantwortlich.",
+        "deactivated": "Das Konto des Besitzers ist deaktiviert. Niemand kann den Agenten nutzen, bis er einen neuen Besitzer hat.",
+        "give": "Einem neuen Besitzer geben",
+        "provide": {
+          "action": "Als Agent bereitstellen",
+          "title": "„{{name}}“ bereitstellen?",
+          "text": "Er gehört dann Ihrer Organisation statt einer Person:",
+          "groups": "Er erreicht die Gruppen, mit denen er geteilt war. Wer ihn persönlich geteilt bekam, verliert ihn.",
+          "visible": "Wer Agenten bereitstellen darf, kann sein Ziel und seine Anweisungen lesen und ändern.",
+          "gone": "Seine Projekte, persönlichen Skills, Lektionen und älteren Versionen werden entfernt.",
+          "asks": "Wenn niemand dabei ist, fragt er, bevor er etwas verschickt oder löscht, bis ein Administrator es erlaubt.",
+          "confirm": "Bereitstellen",
+          "done": "„{{name}}“ ist jetzt bereitgestellt."
+        }
       }
     },
     "agentEditor": {
@@ -12846,7 +13006,9 @@
       "searchGroups": "Gruppen suchen",
       "memory": {
         "title": "Gemeinsames Gedächtnis",
-        "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text, für alle, die ihn nutzen."
+        "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text, für alle, die ihn nutzen.",
+        "identityTitle": "Gedächtnis der eigenen Identität des Agenten",
+        "identityHint": "Die geplanten Läufe des Agenten unter seiner eigenen Identität beginnen mit diesem Text und führen hier ihre Notizen."
       }
     },
     "modelRouting": {
@@ -13077,6 +13239,11 @@
       "title": "OpenSearch",
       "url": "URL",
       "username": "Benutzer"
+    },
+    "caseFile": {
+      "save": "Falldatei speichern",
+      "hint": "Eine Datei für den Support mit den Schritten, Zeiten und Fehlern, ohne Texte des Chats",
+      "missing": "iHub hat diesen Lauf nicht aufgezeichnet."
     },
     "agentChanges": {
       "open": "Änderungen",
@@ -17476,6 +17643,8 @@
     "fromAnswer": "Antwort {{number}}",
     "download": "Herunterladen",
     "downloadNamed": "{{name}} herunterladen",
+    "downloadPptx": "Als PowerPoint herunterladen",
+    "pptxPreparing": "PowerPoint-Datei wird vorbereitet…",
     "downloadFailed": "Der Download ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
     "downloadSelected": "Auswahl herunterladen (.zip)",
     "downloadAll": "Alle herunterladen (.zip)",
@@ -17724,7 +17893,7 @@
       "editOnly": "Ändern Sie die Nachricht und senden Sie sie erneut. Ihr Text steht noch im Eingabefeld.",
       "sendAnyway": "Trotzdem senden",
       "edit": "Nachricht bearbeiten",
-      "maskedHint": "„Maskiert senden“ ersetzt das Gefundene durch Platzhalter wie [IBAN_1]. Das Modell und der Chat erhalten die Platzhalter.",
+      "maskedHint": "„Maskiert senden“ ersetzt das Gefundene durch Platzhalter wie <pii type='iban' id='1'/>. Das Modell und der Chat erhalten die Platzhalter.",
       "sendMasked": "Maskiert senden"
     },
     "override": {
@@ -17828,11 +17997,11 @@
     "TRANSLATION_TOO_MANY_WORDS": "Die Datei hat {{words}} Wörter. Möglich sind bis zu {{maxWords}}. Teilen Sie die Datei und übersetzen Sie die Teile.",
     "TRANSLATION_FILE_TOO_COMPLEX": "Die Datei ist zu groß oder zu komplex. Teilen Sie sie und versuchen Sie es erneut.",
     "TRANSLATION_NOTHING_TO_TRANSLATE": "In dieser Datei wurde kein Text zum Übersetzen gefunden. Text in Bildern kann nicht übersetzt werden.",
-    "TRANSLATION_OLD_OR_PROTECTED": "Die Datei ist mit einem Passwort geschützt oder hat das alte Format. Entfernen Sie das Passwort oder speichern Sie sie im aktuellen Format (.pptx oder .docx).",
+    "TRANSLATION_OLD_OR_PROTECTED": "Die Datei ist mit einem Passwort geschützt oder hat das alte Format. Entfernen Sie das Passwort oder speichern Sie sie im aktuellen Format (.pptx, .docx oder .xlsx).",
     "TRANSLATION_MACROS": "Dateien mit Makros werden nicht übersetzt. Speichern Sie die Datei ohne Makros.",
-    "TRANSLATION_STRICT_FORMAT": "Die Datei ist als „Strict Open XML“ gespeichert. Speichern Sie sie als normale .pptx oder .docx.",
+    "TRANSLATION_STRICT_FORMAT": "Die Datei ist als „Strict Open XML“ gespeichert. Speichern Sie sie als normale .pptx, .docx oder .xlsx.",
     "TRANSLATION_TRACKED_CHANGES": "Das Dokument enthält nachverfolgte Änderungen. Nehmen Sie sie in Word an oder lehnen Sie sie ab, speichern Sie die Datei und versuchen Sie es erneut.",
-    "TRANSLATION_FILE_DAMAGED": "Die Datei kann nicht gelesen werden. Öffnen Sie sie in Office, speichern Sie sie neu und versuchen Sie es noch einmal.",
+    "TRANSLATION_FILE_DAMAGED": "Die Datei kann nicht gelesen werden. Öffnen Sie sie im Programm, mit dem sie erstellt wurde, speichern Sie sie neu und versuchen Sie es noch einmal.",
     "TRANSLATION_BLOCKED": "Eine Sicherheitsregel dieser Installation hat einen Text dieser Datei blockiert.",
     "TRANSLATION_LANGUAGE_UNSUPPORTED": "Diese Sprache wird hier nicht angeboten.",
     "TRANSLATION_TEXT_UNUSABLE": "Dieser Text kann nicht verwendet werden: Er ist leer, viel zu lang oder es fehlt Formatierung.",
@@ -18264,7 +18433,11 @@
     "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut.",
     "AGENT_SHARING_NOT_ALLOWED": "Sie können diesen Agenten nicht teilen. Bitten Sie Ihre Administration um die Berechtigung Agenten teilen.",
     "AGENT_READ_ONLY": "Nur wer diesen Agenten angelegt hat, kann ihn ändern. Sie können mit ihm chatten.",
-    "AGENT_SHARE_SUSPENDED": "Sie können diesen Agenten gerade nicht nutzen: Wer ihn angelegt hat, kann ihn nicht mehr teilen.",
+    "AGENT_SHARE_SUSPENDED": "Sie können diesen Agenten gerade nicht nutzen: Sein Besitzer darf ihn nicht mehr teilen.",
+    "AGENT_HAS_NO_OWNER": "Dieser Agent hat keinen Besitzer mehr. Geben Sie ihn zuerst einem neuen Besitzer.",
+    "AGENT_HAS_OWNER": "Nur ein geteilter Agent, dessen Besitzer gelöscht oder deaktiviert ist, kann jemand anderem gegeben werden.",
+    "AGENT_OWNER_AT_LIMIT": "Diese Person hat schon so viele Agenten, wie sie haben darf ({{limit}}). Sie muss zuerst einen löschen, oder ein Administrator erhöht die Grenze.",
+    "AGENT_OWNER_NOT_ALLOWED": "Diese Person kann den Agenten nicht übernehmen. Das Konto muss aktiv sein und Agenten nutzen dürfen, und sie teilen dürfen, wenn der Agent geteilt ist.",
     "LESSON_NOT_FOUND": "Diese Lektion gibt es nicht mehr.",
     "LESSON_DECIDED": "Diese Lektion wurde bereits übernommen oder abgelehnt.",
     "LESSON_DOES_NOT_FIT": "Die Lektion passt nicht: Die Anweisungen oder das Gedächtnis würden zu lang. Kürzen Sie sie zuerst.",
@@ -18303,6 +18476,8 @@
     "REVIEW_OWN_REQUEST": "Über Ihre eigene Freigabeanfrage muss jemand anderes entscheiden.",
     "REVIEW_UNAVAILABLE": "Für diese Nachricht können Sie keine Freigabe anfragen.",
     "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben.",
+    "TRANSLATION_PDF_PROTECTED": "Das PDF ist geschützt. Speichern Sie eine Kopie ohne Schutz und versuchen Sie es erneut.",
+    "TRANSLATION_PDF_SCANNED": "Das PDF ist ein Scan: Bilder von Seiten ohne Text. Führen Sie zuerst eine Texterkennung (OCR) durch und versuchen Sie es erneut.",
     "REDACTION_RESULT_TOO_LARGE": "Das geschwärzte PDF wäre zu groß, um es zu behalten. Laden Sie weniger Seiten hoch, oder bitten Sie Ihren Administrator, die Auflösung des Ergebnisses zu senken."
   },
   "workspace": {
@@ -19492,7 +19667,9 @@
       "circling": "{{agentName}} wiederholt dieselben Schritte",
       "waiting": "{{agentName}} wartet schon länger auf eine Antwort",
       "silent": "{{agentName}} lief nicht wie geplant"
-    }
+    },
+    "agentHandedOver": "{{agentName}} ist jetzt Ihr Agent",
+    "agentNoOwner": "{{agentName}} hat keinen Besitzer mehr"
   },
   "agents": {
     "chat": {
@@ -19627,6 +19804,10 @@
       "searchModels": "Modelle suchen",
       "modelWithoutTools": "Dieses Modell kann keine Tools aufrufen. Solange die Websuche oder ein angebundenes System eingeschaltet ist, antwortet der Agent mit einem anderen Modell.",
       "modelsLoadFailed": "Die Modelle konnten nicht geladen werden.",
+      "ownNotes": {
+        "label": "Agent führt eigene Notizen",
+        "hint": "Der Agent notiert Fakten und was er zuletzt getan hat, für seine nächsten Chats. Ein Chat, der Inhalte von außen gelesen hat, oder der Chat einer Kollegin oder eines Kollegen mit einem Gedächtnis, das alle teilen, schlägt sie nur vor, und Sie geben sie frei."
+      },
       "memoryScope": {
         "label": "Gedächtnis",
         "personal": "Eines pro Person",
@@ -19680,6 +19861,26 @@
       "chatsEmpty": "Noch keine Chats mit diesem Agenten.",
       "scheduledEmpty": "Dieser Agent läuft noch nicht nach Zeitplan."
     },
+    "notes": {
+      "title": "Notizen des Agenten",
+      "hint": "Was der Agent selbst festhält: Fakten und was er zuletzt getan hat. Ihren Text oben ändert er nie. Hier korrigieren oder leeren Sie seine Notizen.",
+      "empty": "Noch keine Notizen.",
+      "save": "Notizen speichern",
+      "saved": "Notizen gespeichert.",
+      "saveFailed": "Die Notizen konnten nicht gespeichert werden.",
+      "conflict": "Der Agent hat seine Notizen inzwischen geändert. Die neueren Notizen werden angezeigt.",
+      "proposals_one": "{{count}} Vorschlag wartet",
+      "proposals_other": "{{count}} Vorschläge warten",
+      "proposalsHint": "Eine Freigabe ersetzt die Notizen des Agenten durch den Text unten. Bearbeiten Sie ihn vorher, wenn Sie möchten.",
+      "reasonUntrusted": "Vorgeschlagen in einem Chat, der Inhalte von außen gelesen hat.",
+      "reasonShared": "Vorgeschlagen in einem Chat von {{name}}.",
+      "proposedText": "Vorgeschlagene Notizen",
+      "approve": "Freigeben",
+      "reject": "Ablehnen",
+      "approved": "Notizen freigegeben.",
+      "rejected": "Vorschlag abgelehnt.",
+      "decideFailed": "Über den Vorschlag konnte nicht entschieden werden."
+    },
     "memory": {
       "label": "Gedächtnis",
       "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text. Sie können ihn hier ändern.",
@@ -19728,10 +19929,10 @@
       "sharedWithCount_other": "Mit {{count}} geteilt",
       "sharedWithYou": "Mit Ihnen geteilt",
       "sharedWithYouHint": "Agenten, die Kolleginnen und Kollegen mit Ihnen geteilt haben. Sie chatten mit ihnen als Sie selbst, und Ihre Chats bleiben Ihre.",
-      "memberNote": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats und Ihr Gedächtnis bleiben Ihre, und nur wer ihn angelegt hat, kann ihn ändern.",
-      "suspended": "Sie können gerade nicht mit diesem Agenten chatten: Wer ihn angelegt hat, kann ihn nicht mehr teilen.",
+      "memberNote": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats und Ihr Gedächtnis bleiben Ihre, und nur sein Besitzer kann ihn ändern.",
+      "suspended": "Sie können gerade nicht mit diesem Agenten chatten: Sein Besitzer darf ihn nicht mehr teilen.",
       "suspendedShort": "Pausiert",
-      "memberNoteShared": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats bleiben Ihre, Sie lesen sein gemeinsames Gedächtnis, und nur die Person, die ihn erstellt hat, kann ihn ändern."
+      "memberNoteShared": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats bleiben Ihre, Sie lesen sein gemeinsames Gedächtnis, und nur sein Besitzer kann ihn ändern."
     },
     "scheduled": {
       "howTo": "Um eine geplante Aufgabe als dieser Agent auszuführen, öffnen Sie die Aufgabe und wählen Sie Als Agent ausführen.",
@@ -19852,7 +20053,34 @@
         "approved": "übernommen",
         "rejected": "abgelehnt"
       },
-      "proposalsNone": "Lektionen zu prüfen"
+      "proposalsNone": "Lektionen zu prüfen",
+      "check": {
+        "title": "Mit früheren Läufen prüfen",
+        "none": "Noch nicht geprüft.",
+        "hint": "Eine Prüfung beantwortet bis zu drei dieser Läufe noch einmal, mit und ohne die Lektion, und ein Modell vergleicht die Antworten. Sie nutzt keine Werkzeuge, versendet und ändert also nichts. Sie zählt zu Ihrer Modellnutzung.",
+        "run": "Jetzt prüfen",
+        "again": "Erneut prüfen",
+        "running": "Wird geprüft…",
+        "done": "Prüfung abgeschlossen",
+        "failedToStart": "Die Lektion konnte nicht geprüft werden.",
+        "verdict": {
+          "better": "Mit dieser Lektion besser in {{better}} von {{total}} Läufen.",
+          "same": "Mit und ohne diese Lektion etwa gleich, in {{total}} Läufen.",
+          "worse": "Mit dieser Lektion schlechter in {{worse}} von {{total}} Läufen. Sehen Sie sich die Läufe an, bevor Sie sie übernehmen."
+        },
+        "case": {
+          "better": "besser",
+          "same": "gleich",
+          "worse": "schlechter"
+        },
+        "notPossible": "Keiner dieser Läufe konnte noch einmal beantwortet werden: Sie haben Inhalte von außen gelesen, oder ihre Chats gibt es nicht mehr.",
+        "notPossibleProvided": "Keiner dieser Läufe konnte noch einmal beantwortet werden: Es zählen nur Läufe der eigenen Identität des Agenten, nie was andere geschrieben haben.",
+        "failed": "Die Prüfung wurde nicht abgeschlossen. Versuchen Sie es erneut.",
+        "checkedAt": "Geprüft {{when}}",
+        "outdated": "Diese Prüfung galt einem früheren Text der Lektion.",
+        "busy": "Diese Lektion wird schon geprüft. Das Ergebnis erscheint hier, wenn es fertig ist.",
+        "draftChanged": "Die Prüfung gilt dem vorgeschlagenen Text, nicht Ihrer Änderung."
+      }
     },
     "templates": {
       "title": "Mit einer Vorlage beginnen",
@@ -19869,7 +20097,29 @@
     "paused": {
       "badge": "Pausiert",
       "title": "Dieser Agent ist pausiert",
-      "text": "Ein Administrator hat ihn am {{when}} pausiert. Bis er fortgesetzt wird, startet er nichts."
+      "text": "Ein Administrator hat ihn am {{when}} pausiert. Bis er fortgesetzt wird, startet er nichts.",
+      "noOwner": "Das Konto des Besitzers wurde gelöscht. Ein Administrator kann den Agenten einem neuen Besitzer geben. Sonst wird er am {{when}} gelöscht. Ihre Chats mit ihm bleiben Ihre."
+    },
+    "handOver": {
+      "action": "Übergeben",
+      "title": "„{{name}}“ übergeben",
+      "titleAdmin": "„{{name}}“ einem neuen Besitzer geben",
+      "hint": "Wählen Sie, wer den Agenten übernimmt. Im nächsten Schritt bestätigen Sie.",
+      "search": "Personen suchen",
+      "submit": "Übergeben",
+      "submitTo": "An {{name}} übergeben",
+      "confirmTitle": "„{{agent}}“ an {{name}} übergeben?",
+      "confirmIntro": "Das bedeutet es:",
+      "newOwner": "{{name}} ist sofort Besitzer und bekommt eine Benachrichtigung.",
+      "rights": "Der Agent arbeitet dann mit den Rechten und Verbindungen von {{name}}.",
+      "asks": "Wenn niemand dabei ist, fragt er, bevor er etwas verschickt oder löscht, bis {{name}} es erlaubt.",
+      "gone": "Seine Projekte, persönlichen Skills, Lektionen und älteren Versionen werden entfernt.",
+      "keepsGoal": "Ziel und Anweisungen bleiben, ebenso die Personen, mit denen er geteilt ist.",
+      "you": "Sie behalten Ihre Chats und Ihr Gedächtnis. Sie können ihn weiter nutzen, wenn der neue Besitzer Agenten teilen darf.",
+      "undo": "Nur der neue Besitzer kann ihn zurückgeben.",
+      "sending": "Wird übergeben…",
+      "failed": "Der Agent konnte nicht übergeben werden.",
+      "done": "„{{agent}}“ gehört jetzt {{name}}."
     }
   },
   "plan": {
@@ -20003,7 +20253,7 @@
       "title": "Dieses Modell ist für diesen Chat nicht freigegeben",
       "intro": "{{model}} ist nicht für Inhalte der Stufe {{level}} freigegeben. Es wurde nichts gesendet.",
       "useModel": "Mit einem freigegebenen Modell antworten",
-      "maskHint": "„Maskieren und bearbeiten“ setzt Ihre Nachricht wieder ein, mit Platzhaltern wie [IBAN_1] anstelle der gefundenen Werte ({{kinds}}). Prüfen Sie sie und senden Sie sie erneut.",
+      "maskHint": "„Maskieren und bearbeiten“ setzt Ihre Nachricht wieder ein, mit Platzhaltern wie <pii type='iban' id='1'/> anstelle der gefundenen Werte ({{kinds}}). Prüfen Sie sie und senden Sie sie erneut.",
       "expertHint": "Sie dürfen die Nachricht trotzdem an dieses Modell senden. Das wird mit der Nachricht gespeichert, und Ihr Administrator kann es sehen.",
       "dismissHint": "Wenn die Einstufung falsch ist, nennen Sie den Grund und senden Sie die Nachricht trotzdem. Das wird mit der Nachricht gespeichert, und Ihr Administrator kann es sehen.",
       "confirmHint": "Sie dürfen die Nachricht trotzdem an dieses Modell senden. Das wird mit der Nachricht gespeichert.",
@@ -20052,6 +20302,23 @@
     "noMatches": "Keine Treffer.",
     "empty": "Es gibt nichts zur Auswahl.",
     "remove": "{{name}} entfernen"
+  },
+  "caseFile": {
+    "action": "Für den Support speichern…",
+    "title": "Für den Support speichern",
+    "subtitle": "Speichert diese Antwort als Datei auf Ihrem Gerät, damit jemand herausfinden kann, was schiefgelaufen ist. Es wird nichts versendet.",
+    "choice": "Was die Datei enthält",
+    "withoutTexts": "Ohne Texte",
+    "withoutTextsHint": "Die Schritte, Werkzeuge, Zeiten und Fehler dieser Antwort. Keine Fragen, Antworten oder Dokumente.",
+    "withTexts": "Mit Texten",
+    "withTextsHint": "Zusätzlich dieser Chat bis zur Antwort, die verwendeten Dokumente und die Anweisungen der App. E-Mail-Adressen, Telefon-, Bank-, Karten- und Steuernummern, Links, Schlüssel und Ihr eigener Name werden ersetzt.",
+    "warning": "Namen anderer Personen, Anschriften und Geschäftsgeheimnisse werden nicht automatisch gefunden. Lesen Sie die Datei, bevor Sie sie weitergeben.",
+    "preview": "Die ganze Datei",
+    "loading": "Die Datei wird erstellt…",
+    "missing": "iHub hat nicht aufgezeichnet, wie diese Antwort entstanden ist. Sie kann daher nicht gespeichert werden.",
+    "failed": "Die Datei konnte nicht erstellt werden. Bitte versuchen Sie es erneut.",
+    "confirm": "Ich habe die Datei gelesen. Sie enthält nichts, was hier bleiben muss.",
+    "save": "Datei speichern"
   },
   "redaction": {
     "uploadTitle": "Dokument hochladen",
