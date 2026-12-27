@@ -177,26 +177,25 @@ Your choice there wins over the default.
 **If you do nothing:** users see **Activity** in the sidebar wherever workflows are on.
 **Learn more:** [User guide → Activity](../../user-guide.md#activity)
 
-## Workflows on the Old Node Types Are Legacy and Will Be Removed
+## Workflows on the Old Node Types No Longer Start
 
-**For:** admins · **Action:** required before a later release, only if you have legacy workflows
+**For:** admins · **Action:** required if you use workflows built with nodes and edges
 
 **Affects you if:** **Admin → Workflows** shows the notice "… workflows use the old node types".
 Every workflow built with nodes and edges, shipped or your own, is such a legacy workflow.
 
-Legacy workflows run as before in this release. A later release removes the old workflow engine,
-and from then on they no longer start. **Admin → Workflows** labels each one **Legacy**, and
-**Show what uses them** lists them with their origin, their node types and what starts them:
-schedules, webhooks, the chat tool and apps. Their runs are labelled too, and the server log names
-them at startup. The marketplace now refuses a workflow outside its `compatibility.ihub` range.
-Old node types can no longer be added: you can change and remove the nodes of a legacy workflow,
-but a save that adds a node or creates a legacy workflow is refused (`WORKFLOW_LEGACY_NODE_ADD`).
+iHub 6.0 removes the old workflow engine. Legacy workflows are no longer offered in **Workflows**,
+apps, `@` mentions, MCP and A2A. Their schedules start nothing, and their webhook URLs return `404`.
+A legacy run that is not finished at the update ends as failed and says why, also one that waits
+for a person. Old runs stay readable.
 
-**What to do:** rebuild each legacy workflow you need with steps. Then point its schedules and apps
-at the new workflow, and disable or delete the old one.
+**What to do:** before the update, finish or cancel waiting runs. After it, open
+**Admin → Workflows** and choose **Show what uses them**. For each workflow you need, choose
+**Convert to steps**, check the draft and switch it on. Then point its schedules, webhooks and apps
+at the new workflow. For the shipped workflows, use their rebuilt versions.
 
-**If you do nothing:** nothing changes in this release. After the removal, legacy workflows,
-their schedules and the apps that use them stop working.
+**If you do nothing:** legacy workflows, their schedules and webhooks do not start. No file is
+changed or deleted.
 **Learn more:** [Workflows → Legacy workflows](../../workflows.md#legacy-workflows)
 
 ## Workflow Triggers Run as the Admin Who Set Them; Webhook Secrets Are No Longer Returned

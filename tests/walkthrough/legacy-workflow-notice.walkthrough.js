@@ -5,8 +5,8 @@ import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
 
 /**
- * Admin → Workflows tells the admin which workflows still use the old node
- * types: a notice with their number, a "Legacy" label on each, and on request
+ * Admin → Workflows tells the admin which workflows use the old node types and
+ * therefore no longer start: a notice with their number, a "Legacy" label on each, and on request
  * the list with where each came from, its node types and what starts it or
  * points at it.
  *
@@ -17,7 +17,7 @@ import { defineWalkthrough } from './kit.js';
 
 defineWalkthrough({
   name: 'legacy-workflow-notice',
-  title: 'See which workflows use the old node types',
+  title: 'See which workflows no longer start',
   looks: ['de'],
   cleanup: async ({ request }) => {
     await request.put('/api/admin/features', { data: { workflows: false } });
@@ -43,7 +43,7 @@ defineWalkthrough({
       slug: '01-notice',
       title: 'Workflows on the old node types',
       description:
-        'The notice says how many workflows use the old node types: they run as before, and stop when the old engine is removed. Each one is labelled Legacy.'
+        'The notice says how many workflows use the old node types: they no longer start, the files are still there, and Convert to steps gives a draft of each. Each one is labelled Legacy.'
     });
 
     // 2 · The list of them, with what points at each.
@@ -61,6 +61,24 @@ defineWalkthrough({
         title: 'Where they come from and what uses them',
         description:
           'Each legacy workflow with its origin, the old node types it uses, and what starts it or points at it: schedules, webhooks, the chat tool and apps.'
+      },
+      { fullPage: true }
+    );
+
+    // 3 · The page people start workflows from offers none of them.
+    await page.goto('/workflows');
+    await expect(page.getByText(/^(Knowledge Q&A: answer|Wissens-Q&A: aus)/).first()).toBeVisible();
+    await expect(
+      page.getByText(/^(Research with Approval|Recherche mit Genehmigung)$/)
+    ).toHaveCount(0);
+    await d.step(3, 'What people can start');
+    await d.pause();
+    await d.shot(
+      {
+        slug: '03-workflows',
+        title: 'Only workflows built from steps can be started',
+        description:
+          'The Workflows page lists the workflows made of steps and none of the old ones.'
       },
       { fullPage: true }
     );

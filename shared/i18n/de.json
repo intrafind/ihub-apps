@@ -4778,7 +4778,7 @@
       },
       "workflowUses": {
         "title": "Was dieser Workflow nutzt",
-        "legacy": "Dieser Workflow nutzt die alten Knotentypen. Er läuft vorerst und läuft nicht mehr, sobald die alte Workflow-Engine entfernt wird.",
+        "legacy": "Dieser Workflow nutzt die alten Knotentypen und startet in dieser Version nicht. Nach der Installation gibt Ihnen „In Schritte umwandeln“ einen Entwurf, den Sie fertigstellen können.",
         "actions": "Aktionen und Werkzeuge",
         "sources": "Sucht in",
         "results": "Schreibt Ergebnisse",
@@ -9227,10 +9227,10 @@
       "uploadError": "Die Konfiguration konnte nicht hochgeladen werden: {{error}}",
       "legacy": {
         "chip": "Alt-Workflow",
-        "chipTitle": "Nutzt die alten Knotentypen und läuft nicht mehr, sobald die alte Workflow-Engine entfernt wird",
+        "chipTitle": "Nutzt die alten Knotentypen und startet nicht mehr",
         "title_one": "{{count}} Workflow nutzt die alten Knotentypen",
         "title_other": "{{count}} Workflows nutzen die alten Knotentypen",
-        "body": "Sie laufen vorerst wie bisher. Ein späteres Release entfernt die alte Workflow-Engine, danach laufen sie nicht mehr. Bauen Sie jeden davor mit Schritten neu auf.",
+        "body": "Sie starten nicht mehr, weil die alte Workflow-Engine entfernt wurde. Die Dateien sind noch da. Bauen Sie jeden, den Sie brauchen, mit Schritten neu auf: „In Schritte umwandeln“ im Menü des Workflows gibt Ihnen einen Entwurf.",
         "learnMore": "So stellen Sie einen Workflow um",
         "show": "Anzeigen, was sie nutzt",
         "hide": "Liste ausblenden",
@@ -14249,7 +14249,7 @@
       "deleteNodeTitle": "Knoten „{{name}}“ löschen?",
       "deleteNodeConsequence": "Der Knoten, die darin verschachtelten Schritte und ihre Verbindungen werden entfernt. Der Workflow behält seine gespeicherte Fassung, bis Sie speichern.",
       "legacyNoteTitle": "Älterer Workflow",
-      "legacyNoteText": "Sie können die Schritte dieses Workflows ändern und entfernen, aber keine neuen hinzufügen. Bauen Sie neue Workflows aus den neuen Schritten: Admin → Workflows → Neuer Workflow."
+      "legacyNoteText": "Dieser Workflow startet nicht mehr. Um ihn wieder zu nutzen, wählen Sie unter Admin → Workflows in seinem Menü „In Schritte umwandeln“, oder bauen Sie einen neuen."
     },
     "checkpointAwaiting": "Wartet auf Ihre Eingabe",
     "join": "Verfolgen",

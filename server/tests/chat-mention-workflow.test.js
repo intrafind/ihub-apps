@@ -23,14 +23,14 @@ import { tryHandleMentionWorkflow } from '../services/workflow/mentionWorkflow.j
 const APP_ID = 'chat';
 const WORKFLOW_ID = 'summarize-report';
 
-/** Runnable from chat as far as the config goes; it fails to start (no nodes), which is all a test needs. */
+/** Runnable from chat as far as the config goes; it fails to start (no steps), which is all a test needs. */
 const WORKFLOW = {
   id: WORKFLOW_ID,
   name: { en: 'Summarize report' },
   enabled: true,
   chatIntegration: { enabled: true },
-  nodes: [],
-  edges: []
+  schemaVersion: 2,
+  steps: []
 };
 
 const PERMITTED = { id: 'user-1', permissions: { workflows: new Set([WORKFLOW_ID]) } };

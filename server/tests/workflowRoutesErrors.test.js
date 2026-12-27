@@ -102,7 +102,7 @@ const engine = {
 
 const app = express();
 app.use(express.json());
-registerWorkflowRoutes(app, { workflowEngine: engine });
+registerWorkflowRoutes(app, { workflowEngine: engine, workflowEngineV2: engine });
 registerTriggerRoutes(app);
 app.use(errorHandler);
 
@@ -219,6 +219,7 @@ describe('workflow execution routes', () => {
     engine.getState.mockResolvedValue({
       executionId: 'run1',
       status: 'failed',
+      engine: 'v2',
       data: { _agent: { artifacts: [{ name: 'report.md' }] } }
     });
     engine.resumeFromTerminated.mockResolvedValue({
@@ -233,7 +234,12 @@ describe('workflow execution routes', () => {
 
   it('answers a restart of a run whose definition is gone with WORKFLOW_DEFINITION_MISSING', async () => {
     executions.set('run1', { executionId: 'run1', userId: 'ada', status: 'failed' });
-    engine.getState.mockResolvedValue({ executionId: 'run1', status: 'failed', data: {} });
+    engine.getState.mockResolvedValue({
+      executionId: 'run1',
+      status: 'failed',
+      engine: 'v2',
+      data: {}
+    });
     engine.resumeFromTerminated.mockRejectedValue(
       Object.assign(new Error('The definition of execution run1 is missing'), {
         code: 'WORKFLOW_DEFINITION_MISSING'

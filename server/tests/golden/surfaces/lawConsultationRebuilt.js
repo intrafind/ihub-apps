@@ -3,27 +3,20 @@
 
 /**
  * The law consultation rebuilt on the new steps (#3774, slice F PR 65), run
- * on the synthetic statements the legacy goldens read
- * (`tests/fixtures/stellungnahmen/`), with the answers those goldens script
- * (`statementAnswers.js`).
+ * on the synthetic statements in `tests/fixtures/stellungnahmen/`, with
+ * scripted answers (`statementAnswers.js`).
  *
  * - `law-consultation-upload`: the statements as uploaded files.
  * - `law-consultation-ifinder`: the synthetic iFinder result set, read with
  *   the rights of the person, and a scripted judge that asks for one more
- *   round, as the model of the legacy golden does.
+ *   round.
  *
  * The run goes through the new engine as the server builds it, over scratch
  * storage; only the model work (Extract data, the judge) and the iFinder
  * source are stand-ins. The model is scripted per document: an extra call
  * fails the run.
  *
- * As a side of `sideBySide.mjs` (`run`), the upload variant:
- *
- *   node server/tests/golden/sideBySide.mjs \
- *     --left case:legacy-workflow/law-consultation-upload \
- *     --right server/tests/golden/surfaces/lawConsultationRebuilt.js \
- *     --input tests/fixtures/stellungnahmen --out /tmp/law-consultation \
- *     --left-label legacy --right-label rebuilt
+ * It can be a side of `sideBySide.mjs` (`run`), the upload variant.
  *
  * @module tests/golden/surfaces/lawConsultationRebuilt
  */
@@ -53,10 +46,10 @@ const MAX_FULL_CHARS = 50000;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(here, '../../../..');
 
-/** The statements of the legacy goldens. */
+/** The synthetic statements. */
 export const STATEMENTS_DIR = path.join(REPO_ROOT, 'tests/fixtures/stellungnahmen');
 
-/** The focus the legacy goldens start with. */
+/** The focus the runs start with. */
 export const FOCUS = 'Bezugsdauer und Meldefrist, § 12 und § 14 MLNG';
 
 /** The person the runs act for. */

@@ -11,6 +11,7 @@
  * @module routes/workflow/workflowRoutes
  */
 
+import { WORKFLOW_FORMAT_REMOVED } from '../../services/workflow/legacyRuns.js';
 import {
   translateInternalEvent,
   buildEnvelope,
@@ -29,8 +30,8 @@ import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { getWorkflowEngine } from '../../services/workflow/WorkflowEngine.js';
 import {
+  assertRunnableFormat,
   engineForExecution,
-  engineKindOf,
   startWorkflow
 } from '../../services/workflow/startWorkflow.js';
 import { isV2State } from '../../services/workflow/v2/engine.js';
@@ -109,6 +110,8 @@ import { isPlanWorkflowId } from '../../services/agents/planMode.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import {
   buildLegacyInventory,
+  isLegacyWorkflow,
+  isRunnableWorkflow,
   withLegacyLabel,
   withLegacyRunLabel
 } from '../../services/workflow/legacyInventory.js';
@@ -320,6 +323,9 @@ async function loadWorkflows(includeDisabled = false) {
     // directory scan this replaced skipped those files too.
     if (!data || typeof data !== 'object') continue;
     if (!includeDisabled && data.enabled === false) continue;
+    // One built for the removed engine is listed for admins only, like a
+    // disabled one, and named once in the log at the start of the server.
+    if (!includeDisabled && isLegacyWorkflow(data)) continue;
     // A file in a format this server cannot run (an unknown step kind, a
     // mixed file) is left out like a disabled one: it is listed for admins,
     // who can fix it, and never started.
@@ -335,6 +341,17 @@ async function loadWorkflows(includeDisabled = false) {
   }
 
   return workflows;
+}
+
+/**
+ * Whether a start may go on to the permission check: the workflow is switched
+ * on, and it is one this server runs or one the removed engine ran.
+ *
+ * @param {Object} workflow
+ * @returns {boolean}
+ */
+function isEnabledForStart(workflow) {
+  return isRunnableWorkflow(workflow) || (workflow.enabled !== false && isLegacyWorkflow(workflow));
 }
 
 /**
@@ -1195,10 +1212,11 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         assertValidId(id, 'workflow');
 
         // Load and validate workflow access
-        const workflows = await loadWorkflows();
-        const workflow = findByIdCaseInsensitive(workflows, id);
+        const workflow = findByIdCaseInsensitive(await loadWorkflows(true), id);
 
-        if (!workflow) {
+        // One built for the removed engine is let through to the permission
+        // check, so a caller who used to run it learns why it no longer starts.
+        if (!workflow || !isEnabledForStart(workflow)) {
           throw new ServiceError('NOT_FOUND', 'Workflow not found');
         }
 
@@ -1215,18 +1233,15 @@ export default function registerWorkflowRoutes(app, deps = {}) {
           );
         }
 
+        assertRunnableFormat(workflow);
+
         // A project input must name a project the caller may use (#1036).
         await assertUsableProjectInputs(workflow, initialData, req.user);
 
-        // The legacy engine resumes from the definition stored in the start
-        // data; the new engine never reads it (it keeps its own copy).
-        // The new engine speaks in the run's language (its questions, an
+        // The engine speaks in the run's language (its questions, an
         // approval): the language the person started it in, unless the
         // workflow takes a `language` input of its own.
-        const enrichedInitialData =
-          engineKindOf(workflow) === 'legacy'
-            ? { ...initialData, _workflowDefinition: workflow }
-            : withRunLanguage(workflow, initialData, options?.language);
+        const enrichedInitialData = withRunLanguage(workflow, initialData, options?.language);
 
         // Start workflow execution. `chat` is the server's option for the
         // chat's workflow bridge (`WorkflowEngine.start`): an API caller does
@@ -1283,11 +1298,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         });
       } catch (error) {
         // Handle specific workflow errors
-        if (
-          error.code === 'WORKFLOW_CYCLE_DETECTED' ||
-          error.code === 'WORKFLOW_NO_START_NODE' ||
-          error.code === 'WORKFLOW_FORMAT_UNSUPPORTED'
-        ) {
+        if (error.code === 'WORKFLOW_CYCLE_DETECTED' || error.code === 'WORKFLOW_NO_START_NODE') {
           throw new ServiceError('BAD_REQUEST', error.message, { cause: error });
         }
         throw error;
@@ -1625,7 +1636,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
         // The Agent Factory was removed (#3773): none of its runs is started
         // again, also not one it cancelled at the upgrade or one that failed.
-        if (isAgentFactoryExecution(await workflowEngine.getState(executionId))) {
+        const stored = await workflowEngine.getState(executionId);
+        if (isAgentFactoryExecution(stored)) {
           throw new ServiceError(
             'CONFLICT',
             'This run belonged to the Agent Factory, which was removed; it cannot be restarted.',
@@ -1633,6 +1645,14 @@ export default function registerWorkflowRoutes(app, deps = {}) {
           );
         }
 
+        // Nor is a run of the old engine: nothing continues it.
+        if (stored && !isV2State(stored)) {
+          throw new ServiceError(
+            'CONFLICT',
+            'This run used the old workflow engine, which was removed; it cannot be restarted.',
+            { details: { reason: WORKFLOW_FORMAT_REMOVED } }
+          );
+        }
         const engine = await engineForExecution(executionId, engines);
         const state = await engine.resumeFromTerminated(executionId, {
           user: req.user

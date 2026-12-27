@@ -2,69 +2,90 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * A legacy workflow that waits for a person when its server is killed.
+ * An installation is updated while a run of the old workflow engine waits for
+ * a person.
  *
- * The golden `legacy-workflow/delivered-after-restart` plays this restart
- * inside one process (`server/tests/golden/surfaces/legacyWorkflow.js`). Here
- * the process is real: a server runs the shipped workflow `approval-workflow`
- * from a chat until it asks its question, is killed with SIGKILL, and another
- * server is started on the same contents directory. The person finds the chat
- * waiting, answers, and reads the result in the chat.
- *
- * The legacy engine is frozen (`workflow-legacy-frozen.test.js`); this test
- * pins what it does and places no kill point in it. The server is killed from
- * outside, once it has stored that the execution waits.
+ * No server starts such a run any more, so the test writes the stored run
+ * itself, as the version before left it, while the server is down. The next
+ * server ends it when it starts: the person finds a failed run that says why,
+ * and nothing offers to continue it.
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CASE_TIMEOUT_MS, MODELS, SETUP_TIMEOUT_MS, startStack, until } from './harness.mjs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CASE_TIMEOUT_MS, SETUP_TIMEOUT_MS, startStack, until } from './harness.mjs';
+import { RunSummaryRepository } from '../../services/runtime/RunSummaryRepository.js';
+import { ExecutionRegistry } from '../../services/workflow/ExecutionRegistry.js';
+import { FilesystemStorageProvider } from '../../storage/providers/filesystem/index.js';
+import {
+  WORKFLOW_STATE_NAMESPACE,
+  WorkflowStateRepository
+} from '../../services/workflow/WorkflowStateRepository.js';
 
-/**
- * A chat whose turn claimed it less than two minutes ago is presumed alive
- * (`INTERRUPTED_RUN_GRACE_MS`, `server/services/chat/chatRecovery.js`). The
- * person comes back later than that: the second server runs with its clock
- * three minutes ahead.
- */
-const LATER_MS = 3 * 60 * 1000;
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
+/** A shipped workflow of nodes and edges. */
 const WORKFLOW = 'approval-workflow';
-const DESK = {
-  id: 'desk',
-  order: 3,
-  name: { en: 'Desk', de: 'Schreibtisch' },
-  description: {
-    en: 'Starts a workflow from a chat, for the fault tests.',
-    de: 'Startet einen Workflow aus einem Chat, für die Fehlertests.'
-  },
-  color: '#0F766E',
-  icon: 'chat-bubbles',
-  system: { en: 'You are a helpful assistant.', de: 'Sie sind ein hilfreicher Assistent.' },
-  preferredModel: MODELS.default,
-  preferredOutputFormat: 'markdown',
-  sendChatHistory: true,
-  workflows: [WORKFLOW],
-  enabled: true
-};
+const RUN = 'wf-exec-fault-legacy-waiting';
 
-describe('a legacy workflow waits for a person when its server is killed', () => {
+/** Write the waiting run into the storage of the stopped server. */
+async function storeWaitingRun(contentsDir, ownerId) {
+  const provider = new FilesystemStorageProvider({
+    baseDir: path.join(REPO_ROOT, contentsDir, 'data'),
+    flushIntervalMs: 25
+  });
+  await provider.initialize();
+  try {
+    const now = new Date().toISOString();
+    await new WorkflowStateRepository({
+      documents: provider.documents,
+      locks: provider.locks
+    }).write(
+      RUN,
+      {
+        executionId: RUN,
+        workflowId: WORKFLOW,
+        status: 'paused',
+        currentNodes: ['human-review'],
+        completedNodes: ['start'],
+        failedNodes: [],
+        data: { _workflow: { startedBy: ownerId }, topic: 'Record keeping' },
+        history: [],
+        checkpoints: [],
+        errors: [],
+        createdAt: now,
+        updatedAt: now,
+        startedAt: now
+      },
+      { ownerId }
+    );
+    // Its entry in the list of runs.
+    const registry = new ExecutionRegistry({
+      summaries: new RunSummaryRepository({
+        documents: provider.documents,
+        locks: provider.locks
+      })
+    });
+    registry.register(RUN, {
+      userId: ownerId,
+      workflowId: WORKFLOW,
+      status: 'paused',
+      startedAt: now
+    });
+    await Promise.all(registry._writes.values());
+  } finally {
+    await provider.shutdown();
+  }
+}
+
+describe('a run of the old workflow engine waits when the server is updated', () => {
   /** @type {Awaited<ReturnType<typeof startStack>>} */
   let stack;
 
   before(
     async () => {
-      stack = await startStack({
-        seed: {
-          features: { workflows: true },
-          // The shipped workflow, offered to chats as an admin offers it, on the stub model.
-          workflows: {
-            [WORKFLOW]: {
-              chatIntegration: { enabled: true, outputFormat: 'markdown' },
-              config: { defaultModelId: MODELS.default }
-            }
-          },
-          apps: [DESK]
-        }
-      });
+      stack = await startStack({ seed: { features: { workflows: true } } });
     },
     { timeout: SETUP_TIMEOUT_MS }
   );
@@ -73,112 +94,41 @@ describe('a legacy workflow waits for a person when its server is killed', () =>
   });
 
   test(
-    'after the restart the chat says that it waits, the person answers, and the result is in the chat',
+    'the next server ends it with a reason, and neither it nor its workflow starts again',
     { timeout: CASE_TIMEOUT_MS },
     async () => {
       const api = await stack.api();
-      const chatId = 'fault-legacy-waiting';
-      const chatPath = `/api/apps/${DESK.id}/chat/${chatId}`;
-
-      // The browser holds the stream of the chat and posts the mention.
-      const stream = await api.stream('GET', chatPath);
-      await stream.until(frame => frame.type === 'stream/connected', 'stream/connected');
-      const posted = await api.post(chatPath, {
-        messages: [{ role: 'user', messageId: 'msg-1', content: `@${WORKFLOW} Record keeping` }],
-        modelId: MODELS.default,
-        language: 'en'
-      });
-      assert.equal(posted.status, 200);
-      const paused = await stream.until(frame => frame.type === 'run/paused', 'run/paused');
-      const runId = paused.runId;
-      const interactionId = paused.data.interactionId;
-      assert.equal(paused.data.reason, 'interaction');
-
-      // Kill only once the disk says what the stream said: the server writes its
-      // execution record and its events a moment after it sends the frame.
-      await until(() => stack.stored('runs', runId)?.status === 'paused', {
-        what: 'the stored execution to be paused',
-        timeoutMs: CASE_TIMEOUT_MS
-      });
-      const before = (await stack.readLedger(runId, api)).body.items;
-      assert.equal(before.at(-1).type, 'run/paused');
-      await until(() => stack.journal(runId).some(event => event.type === 'run/paused'), {
-        what: 'the events of the run to be on disk',
-        timeoutMs: CASE_TIMEOUT_MS
-      });
-      const lastSeqBeforeRestart = before.at(-1).seq;
-      const killedAt = Date.now();
+      const me = await api.get('/api/auth/status');
+      const ownerId = me.body.user.id;
 
       await stack.kill('SIGKILL');
-      assert.ok((await stream.done).error, 'the stream of the chat broke when the server died');
+      await storeWaitingRun(stack.contentsDir, ownerId);
+      await stack.restart();
 
-      await stack.restart({ clockAheadMs: LATER_MS });
-
-      // The question outlived the server.
-      const pending = await api.get('/api/interactions/pending');
-      assert.deepEqual(
-        pending.body.items.map(item => ({ id: item.id, status: item.status })),
-        [{ id: interactionId, status: 'pending' }]
-      );
-
-      // The first read closes the turn of the dead server: the chat waits for the person.
-      const firstRead = await stack.readChat(chatId, api);
-      assert.equal(firstRead.status, 200);
-      assert.equal(firstRead.body.chat.activeRunId, null);
-      assert.deepEqual(
-        firstRead.body.messages.map(message => [message.role, message.finishReason ?? null]),
-        [
-          ['user', null],
-          ['assistant', 'paused']
-        ]
-      );
-      const waiting = firstRead.body.messages[1];
-      assert.equal(waiting.activity.workflowResult.status, 'paused');
-      assert.equal(waiting.activity.workflowResult.executionId, runId);
-
-      // The person answers on the page of the execution.
-      const answered = await api.post(`/api/runs/${runId}/interactions/${interactionId}/answer`, {
-        value: 'approve',
-        data: { feedback: 'Keep it short.' }
-      });
-      assert.equal(answered.status, 200, answered.text);
-      assert.equal(answered.body.status, 'answered');
-      await until(() => stack.stored('runs', runId)?.status === 'completed', {
-        what: 'the execution to end',
-        timeoutMs: CASE_TIMEOUT_MS,
+      await until(() => stack.stored(WORKFLOW_STATE_NAMESPACE, RUN)?.status === 'failed', {
+        what: 'the old run to end',
+        timeoutMs: 20_000,
         detail: () => stack.logTail()
       });
+      const stored = stack.stored(WORKFLOW_STATE_NAMESPACE, RUN);
+      assert.equal(stored.errors.at(-1).type, 'WORKFLOW_FORMAT_REMOVED');
+      assert.equal(stored.data.topic, 'Record keeping', 'what it stored stays');
 
-      // The next read puts the result into the chat, in the place of the waiting answer.
-      const secondRead = await stack.readChat(chatId, api);
-      assert.equal(secondRead.body.messages.length, 2);
-      const result = secondRead.body.messages[1];
-      assert.equal(result.role, 'assistant');
-      assert.equal(result.finishReason, 'stop');
-      assert.equal(result.activity.workflowResult.status, 'completed');
-      assert.notEqual(result.id, waiting.id, 'the waiting answer was replaced');
-      assert.match(result.content, /Create a concise summary/);
-      assert.match(result.content, /User feedback: Keep it short\./);
-      // A third read finds nothing left to deliver.
-      const thirdRead = await stack.readChat(chatId, api);
-      assert.deepEqual(thirdRead.body.messages, secondRead.body.messages);
+      const read = await api.get(`/api/workflows/executions/${RUN}`);
+      assert.equal(read.status, 200, read.text);
+      assert.equal(read.body.status, 'failed');
 
-      // Each step asked the model once: the research before the kill, the summary
-      // after the answer. The restart repeated nothing.
-      const requests = await stack.stub.requests('Record keeping');
-      assert.equal(requests.length, 2);
+      const restarted = await api.post(`/api/workflows/executions/${RUN}/_restart`, {});
+      assert.equal(restarted.status, 409, restarted.text);
+      assert.equal(restarted.body.details.reason, 'WORKFLOW_FORMAT_REMOVED');
 
-      // KNOWN DEFECT, pinned and not fixed here (#3875): when an answer continues an
-      // execution that the answering server did not start, the legacy engine does not
-      // take up the sequence of the run ledger. The events after the restart count
-      // from 1 again, so the ledger of the run holds each of these numbers twice.
-      // With the fix the first number after the restart is `lastSeqBeforeRestart + 1`.
-      const ledger = (await stack.readLedger(runId, api)).body.items;
-      const afterRestart = ledger.filter(event => Date.parse(event.ts) > killedAt);
-      assert.ok(afterRestart.some(event => event.type === 'run/end'));
-      assert.equal(lastSeqBeforeRestart, 7);
-      assert.equal(Math.min(...afterRestart.map(event => event.seq)), 1);
-      assert.equal(ledger.filter(event => event.seq === 1).length, 2);
+      const started = await api.post(`/api/workflows/${WORKFLOW}/execute`, {
+        initialData: { topic: 'x' }
+      });
+      assert.equal(started.status, 400, started.text);
+      assert.equal(started.body.code, 'WORKFLOW_FORMAT_UNSUPPORTED');
+      const listed = await api.get('/api/workflows');
+      assert.ok(!JSON.stringify(listed.body).includes(`"id":"${WORKFLOW}"`), 'it is not offered');
     }
   );
 });

@@ -7,6 +7,7 @@
  * and web search add.
  */
 
+import { isRunnableWorkflow } from '../workflow/legacyInventory.js';
 import configCache from '../../configCache.js';
 import {
   describeSkillCatalog,
@@ -412,7 +413,7 @@ async function offeredTools(app, language, context, nodeTools) {
       try {
         if (typeof wfId !== 'string' || !wfId) continue;
         const wf = configCache.getWorkflowById(wfId);
-        if (!wf || wf.enabled === false || !wf.chatIntegration?.enabled) continue;
+        if (!isRunnableWorkflow(wf) || !wf.chatIntegration?.enabled) continue;
         // The model acts for the person who chats, so it is only offered what
         // that person may run: the same rule as an `@mention` of the workflow.
         // The runner holds the line again when the tool is called.

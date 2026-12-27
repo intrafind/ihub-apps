@@ -21,25 +21,23 @@ Default example workflows ship in `server/defaults/workflows/` and are copied in
 
 **Saving is all there is.** A saved workflow is the one that runs; there is no separate publish step.
 
-## Which engine runs a workflow
+## Which workflows run
 
-Two workflow engines run side by side while the new workflow steps are built. The file decides which one runs a workflow:
-
-| The workflow file | Engine | What runs |
-| --- | --- | --- |
-| has no `schemaVersion` (a [legacy workflow](#legacy-workflows)) | the current engine | nodes and edges, exactly as before |
-| has `"schemaVersion": 2` and `steps` | the new engine (preview) | the [ten workflow steps](workflow-steps.md); today every step runs except **Action**: a run that reaches it fails with `STEP_NOT_AVAILABLE` |
+A workflow runs when its file has `"schemaVersion": 2` and a list of [steps](workflow-steps.md). A file of nodes and edges, without `schemaVersion`, is a [legacy workflow](#legacy-workflows) and no longer starts.
 
 - A file cannot mix the two: a `schemaVersion: 2` file with `nodes` or `edges`, a step kind that is not one of the ten, and any other `schemaVersion` are refused when you save or install them (`WORKFLOW_FORMAT_UNSUPPORTED`). Such a file that is already stored is not offered or started; admins still see it and can fix it.
-- The choice comes only from the saved file. Nothing in a start request and nothing a model writes can move a run to the other engine.
-- Every later action on a run (cancel, restart, delete, recovery after a server restart) goes to the engine that started it. The execution record says which one in `engine` (`legacy` or `v2`).
-- Both engines keep their runs in the same place, so **My Executions**, the execution page and [retention](#execution-records-and-retention) treat them alike.
-- On the **Workflows** page, a version 2 workflow is started like any other: **Start workflow** asks for the inputs its **Start** step declares. An input with a default can be left empty. The run's page shows its progress under **Steps**.
-
+- On the **Workflows** page, **Start workflow** asks for the inputs the **Start** step declares. An input with a default can be left empty. The run's page shows its progress under **Steps**.
 
 ### Legacy workflows
 
-A workflow that has no `schemaVersion` is a **legacy workflow**. It runs as before, but a later release removes the engine it runs on. From then on it no longer starts. Rebuild each legacy workflow with [steps](workflow-steps.md) before that release.
+A workflow that has no `schemaVersion` is a **legacy workflow**: a graph of nodes and edges. iHub 6.0 removed the engine it ran on, so it no longer starts. Build each one you need again with [steps](workflow-steps.md), or [convert it](#converting-a-legacy-workflow-to-steps).
+
+- It is not on the **Workflows** page, not offered to apps, and not available to `@` mentions, MCP clients or A2A agents.
+- Its schedules do not start anything, and its webhook URLs return `404`.
+- `POST /api/workflows/{id}/execute` returns `400` with the code `WORKFLOW_FORMAT_UNSUPPORTED` to a caller who may run it.
+- A run that was not finished when the server was updated, also one that waited for a person, ends as failed. Its page says why, its question leaves **Activity**, and it cannot be restarted. What it stored stays readable until its [retention](#execution-records-and-retention) ends.
+
+For admins:
 
 - **Admin → Workflows** shows how many legacy workflows you have and labels each one **Legacy**. **Show what uses them** lists them with:
   - where each came from: shipped with iHub, from the marketplace, or built here;
@@ -50,7 +48,7 @@ A workflow that has no `schemaVersion` is a **legacy workflow**. It runs as befo
 - At startup, while workflows are turned on, the server log names the legacy workflows once (`… workflow(s) use the old node types …`).
 - The same list comes from `GET /api/admin/legacy-workflows`. It returns `{ items, nextCursor, totals }`; each item has `file`, `id`, `name`, `format` (`legacy` or `broken`), `origin` (`default`, `marketplace`, `custom`), `enabled`, `nodeTypes` and `references` (`schedules`, `webhooks`, `chatTool`, `apps` with `id` and `via`: `tool` and `mention`, or `listed` when chat integration is off). `GET /api/admin/workflows` and `GET /api/admin/workflows/executions` add `legacy: true|false` to each item.
 
-Nothing is changed or deleted for you: every legacy file keeps running until the removal. The shipped workflows that are rebuilt with steps ship as new files next to the ones they replace.
+No file is changed or deleted for you. The shipped workflows that are rebuilt with steps are new files next to the ones they replace.
 
 Old node types can no longer be added. A legacy workflow opens on its canvas, where you can change and remove its nodes, but the canvas has no list of nodes to add. A save that adds a node of an old type, or creates a new legacy workflow, returns `400` with the code `WORKFLOW_LEGACY_NODE_ADD`. Nodes are counted per type, so a node can change its ID but not turn into a type the workflow has fewer of.
 
@@ -67,7 +65,7 @@ Old node types can no longer be added. A legacy workflow opens on its canvas, wh
   - **Not needed**: the steps do without it.
   - **Rebuild by hand**: nothing was made. A decision with an expression, a loop with a condition, a transform that computes values and the nodes of planned mode are rebuilt by hand.
 - The nodes that need you come first. **Carried over** folds away the rest.
-- **Create** saves the draft as `<id>-steps`, switched off. Switch it on once you checked it, and switch the legacy one off.
+- **Create** saves the draft as `<id>-steps`, switched off. Switch it on once you checked it, point your schedules and apps at it, and delete the legacy one.
 - A prompt node that searched the web becomes an Agent step with `web-search` in its tools.
 - A tool node becomes an Action step when an installed integration offers that tool. Otherwise the note names the tool, and you pick its action.
 - The texts of the draft are in the language of your admin page. A step keeps one language.
@@ -149,9 +147,9 @@ The list always shows the steps in an order they can run. A workflow arranged as
 
 Users who build their own workflows use the list only.
 
-### Shipped workflows on the new engine
+### Shipped workflows
 
-These shipped workflows run on the new engine. Each ships next to the legacy workflows it rebuilds, which keep running as before:
+These shipped workflows are built from steps. The last column names the legacy workflows each one replaces:
 
 | Workflow | Reads | Rebuild of |
 | --- | --- | --- |
@@ -169,7 +167,7 @@ These shipped workflows run on the new engine. Each ships next to the legacy wor
 | **Planned research: split a task, research each part, review the report** (`planned-research`) | the web, one planned research task at a time, three at once; a reviewer checks the report | `claude-style-agent-phased` |
 
 - They start from **Workflows** like any other workflow. They need the **Workflows** preview feature.
-- An installation that has updated gets them at its next start; nothing replaces the old workflows.
+- An installation that has updated gets them at its next start.
 
 #### What happens to each legacy default workflow
 
@@ -188,7 +186,7 @@ These shipped workflows run on the new engine. Each ships next to the legacy wor
 | `claude-style-agent` | `checked-task` |
 | `claude-style-agent-phased` | `planned-research` |
 
-The legacy files stay and keep running. Switch one off under **Admin → Workflows** once its replacement works for you.
+The legacy files stay, but no longer start.
 
 #### The approval example, knowledge Q&A and document analysis
 
@@ -211,7 +209,7 @@ The two law consultation workflows review statements on a draft law (Stellungnah
 - The report says how many statements were found and read, how many had no readable text, and how many quotes are not found word for word in their statement.
 - A statement longer than 50,000 characters is read up to there, and the report says so.
 - The iFinder variant searches with your focus, then lets a model propose up to two more rounds of queries. A hit that cannot be loaded is counted, not a failure.
-- You can also start both from a chat, as you could start the legacy workflows. The upload variant reviews the files attached to your message.
+- You can also start both from a chat, as before. The upload variant reviews the files attached to your message.
 
 #### The checked task and the planned research
 

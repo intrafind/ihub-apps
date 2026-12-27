@@ -67,7 +67,7 @@ function LegacyCanvasNote() {
       <p>
         {t(
           'workflows.editor.legacyNoteText',
-          'You can change and remove the steps of this workflow, but not add new ones. Build new workflows from the new steps: Admin → Workflows → New workflow.'
+          'This workflow no longer starts. To use it again, choose Convert to steps in its menu under Admin → Workflows, or build a new one.'
         )}
       </p>
     </aside>

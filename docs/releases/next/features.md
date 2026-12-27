@@ -632,8 +632,8 @@ A workflow now takes its documents from where they are, as a chat does.
 
 **For:** admins · **Available:** with **Admin → Features → Workflows** switched on
 
-A workflow can now be a list of steps instead of a graph of nodes. The shipped workflows are
-rebuilt this way, next to the legacy ones: the law consultation (upload and iFinder), **Corpus
+A workflow is now a list of steps instead of a graph of nodes. The shipped workflows are
+rebuilt this way: the law consultation (upload and iFinder), **Corpus
 analysis** (replaces the four **Corpus Completeness Analysis** workflows), **Research with review**,
 the **Approval example**, **Knowledge Q&A**, **Document analysis**, **Autonomous research**,
 the **Research assistant**, the **Topic deep dive**, the **Checked task** and the **Planned research**.
@@ -646,7 +646,6 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - **Workflows** in the docs lists what replaces each legacy default workflow.
 - An Agent step searches the web when you tick **Web search** in its tools.
 - The law consultation and the corpus analysis say what was found and read, and how many quotes are not in their document.
-- The workflows they rebuild keep running unchanged next to them.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
 - Pick a step's model, tools and action from lists; an action then shows one field for each input it takes.
@@ -666,7 +665,7 @@ You can now move a legacy workflow to steps without building it again from nothi
 
 - **Admin → Workflows → Convert to steps** opens a draft of the workflow in the step editor.
 - A report above it lists each old node with what it became and what is left to do, such as a tool to name or a loop to rebuild.
-- **Create** saves the draft as a new workflow, switched off. The legacy workflow keeps running as it is.
+- **Create** saves the draft as a new workflow, switched off. The legacy file stays as it is; it no longer starts.
 
 ![The draft of a converted workflow with its report](../../assets/screenshots/releases/workflow-convert.png)
 
