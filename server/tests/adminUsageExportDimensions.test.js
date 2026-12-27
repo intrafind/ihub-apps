@@ -114,7 +114,16 @@ describe('the usage export carries where a call came from', () => {
       .expect(200);
     const { columns, rows } = parseCsv(res.text);
     expect(columns.slice(0, 3)).toEqual(['timestamp', 'type', 'surface']);
-    expect(columns.slice(-5)).toEqual(['rating', 'origin', 'agentId', 'taskId', 'trigger']);
+    expect(columns.slice(-8)).toEqual([
+      'rating',
+      'origin',
+      'agentId',
+      'taskId',
+      'trigger',
+      'backupModel',
+      'runEnd',
+      'failureCategory'
+    ]);
     expect(rows).toHaveLength(3);
     expect(rows[0]).toMatchObject({ origin: 'interactive', taskId: '', trigger: '' });
     expect(rows[1]).toMatchObject({

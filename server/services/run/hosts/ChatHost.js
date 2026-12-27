@@ -90,6 +90,7 @@ import { killPoint } from '../../../utils/killPoint.js';
 import { connectResumeMessages, loopResumeOf } from '../../chat/chatConnectResume.js';
 import { describeChatError } from '../../chat/chatErrors.js';
 import { LLM_ERROR_CODES } from '../../loop/contracts/errors.js';
+import { auditAgentToolCall } from '../runAudit.js';
 import { inspectModelApiKey } from '../../../utils.js';
 import { isAdmin } from '../../../utils/authorization.js';
 import { scheduleChatTitle } from '../../chat/chatTitles.js';
@@ -667,6 +668,18 @@ export function publicFailover(failover) {
 }
 
 /**
+ * Whether nobody asked for this turn right now (a schedule, a webhook, a
+ * follow-up). A program that calls iHub is not meant: it gets its answer.
+ *
+ * @param {Object} turn
+ * @returns {boolean}
+ */
+function startedByNobody(turn) {
+  const origin = turn.spec?.context?.origin;
+  return origin ? origin !== 'person' : Boolean(turn.user?.scheduledRun);
+}
+
+/**
  * The failover plan of a chat turn (`routing/failover.js`): null when failover
  * is off for the app or nothing could take over. A switch is recorded on the
  * turn, so the answer names the model that wrote it and why.
@@ -700,8 +713,10 @@ export function chatFailoverPlan(turn) {
     askOnly: turn.failover?.mode === 'ask' && !turn.routing,
     // Enforce mode: an approval or a way out never extends to a backup.
     level: turn.failoverLevel || null,
-    // "Every time in this chat": the person's choice on an earlier offer.
-    autoForChat: turn.failoverAuto === true,
+    // "Every time in this chat": the person's choice on an earlier offer. Where
+    // nobody is present there is nobody to ask, so `ask` switches on its own.
+    autoForChat: turn.failoverAuto === true || startedByNobody(turn),
+    requested: turn.failover?.requested || null,
     // Called once the model that took over answers, not when it is picked.
     onSwitch: ({ to, reason, mode }) => {
       turn.failover = {
@@ -2391,6 +2406,16 @@ export class ChatHost {
       code
     });
     const needs = Array.isArray(plan.needs) && plan.needs.length > 0 ? plan.needs : null;
+    if (plan.call) {
+      auditAgentToolCall({
+        run: isRunContext(turn.spec?.context) ? turn.spec.context : null,
+        refs: turn.refs,
+        runId: turn.runId,
+        toolDef: (turn.loopTools || []).find(tool => tool?.id === plan.call.toolId) || null,
+        toolId: plan.call.toolId,
+        result: 'unknown'
+      });
+    }
     if (ledger) {
       this.svc._endLedgerRun(turn.runId, {
         status: 'error',

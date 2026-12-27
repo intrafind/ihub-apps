@@ -1140,6 +1140,7 @@ export class LLMClient {
           chatId: telemetry.chatId || runMeta?.refs?.chatId || null,
           runId: currentRunScope()?.runId || telemetry.runId || null,
           helper: telemetry.kind === 'utility',
+          backup: Boolean(params.failover?.original) && params.failover.original !== model.id,
           usage,
           outcome: guardrailBlocked ? 'blocked' : outcomeOf(err, { aborted }),
           errorCode: guardrailBlocked ? LLM_ERROR_CODES.GUARDRAIL_BLOCKED : errorCodeOf(err),
@@ -1193,7 +1194,10 @@ export class LLMClient {
       surface: resolveSurface(telemetry, guardrailRunMeta()),
       language,
       summary: guardrailSummary,
-      requestId: llmRequestId
+      requestId: llmRequestId,
+      // `guardrailMode: 'observe'`: the guardrails record what they find on
+      // this call but neither mask, warn nor refuse (the redaction app, #4436).
+      observeOnly: params.guardrailMode === 'observe'
     };
     // The advertised whole-call deadline starts here, before the input
     // check: a check that waits for the check thread counts against it.
