@@ -43,7 +43,13 @@ export const USAGE_ORIGINS = Object.freeze([
 ]);
 
 /** What started a scheduled run, as the scheduled task records it. */
-export const USAGE_TRIGGERS = Object.freeze(['schedule', 'manual', 'catch-up', 'webhook']);
+export const USAGE_TRIGGERS = Object.freeze([
+  'schedule',
+  'manual',
+  'catch-up',
+  'webhook',
+  'restart'
+]);
 
 /** The usage origin of a run, by the origin of its context. */
 const ORIGIN_OF_RUN = Object.freeze({

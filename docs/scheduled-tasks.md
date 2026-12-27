@@ -108,6 +108,7 @@ the former `scheduledTasks.maxConcurrentRuns` and `maxConcurrentRunsPerUser` the
 | `catchUpWindowHours`       | `24`    | How old a missed slot may be and still get one catch-up run             |
 | `maxConsecutiveFailures`   | `3`     | Failed runs in a row after which a task pauses itself (`0` = never)      |
 | `approvalTimeoutHours`     | `24`    | How long a run waits for an approval before it fails                    |
+| `modelWaitHours`           | `24`    | How long a run waits for a model that does not answer, 0–168 hours (`0` = it fails at once). See [When the model does not answer](#when-the-model-does-not-answer) |
 | `runRetentionDays`         | `90`    | Run history older than this is deleted by the sweep (`0` = never); a task can set a shorter age of its own. Set under **Admin → Limits & retention → Retention** |
 | `maxRunsPerTask`           | `0`     | Finished runs kept per task, newest first (`0` = no limit); a task can set a lower count of its own |
 | `maxRunChatsPerTask`       | `20`    | Run chats kept per task; older ones are deleted after each run           |
@@ -328,9 +329,10 @@ chat.
 | `queued`            | Waiting for a free place among the runs that execute at once            |
 | `running`           | The turn is producing                                                  |
 | `awaiting_approval` | Paused on a tool that needs the owner's approval — see [Approvals](#approvals) |
+| `waiting_for_model` | The model does not answer. The run starts by itself when it does: see [When the model does not answer](#when-the-model-does-not-answer) |
 | `succeeded`         | The turn finished without an error. Open the chat to see whether it did what you wanted. |
 | `failed`            | The turn errored, an integration needs reconnecting, or an approval timed out |
-| `skipped`           | The slot did not run: the previous run was still going, the owner lost access, or the scheduler was down |
+| `skipped`           | The slot did not run: the previous run was still going, the owner lost access, the scheduler was down, or a newer run took its place while the model was down |
 | `cancelled`         | Stopped by the owner, an admin, or a rejected approval                  |
 
 #### Keeping and deleting runs
@@ -464,10 +466,35 @@ the trigger `{ type: 'schedule', source: 'scheduled-task' }`.
 - A `once` task becomes **completed** after its run; so does a task that
   reached its `maxRuns` or `endAt`, or whose schedule has no future slot.
 - A task pauses itself after `maxConsecutiveFailures` failed runs in a row
-  (`TOO_MANY_FAILURES`, with the last error).
+  (`TOO_MANY_FAILURES`, with the last error). A run that failed because its model was overloaded
+  or unreachable does not count.
 - A paused task keeps its history and does nothing until it is resumed. A
   resumed task continues with its next future slot; it does not replay what
   it missed while paused.
+
+### When the model does not answer
+
+A model can be overloaded or unreachable when a task is due. This applies to every scheduled run,
+with or without an agent:
+
+1. **A backup model takes over**, when the model has one. Nobody is there to choose, so the mode
+   `ask` works like `auto` here. The rules for backups stay the same: see
+   [When a model is busy or down](model-routing.md#when-a-model-is-busy-or-down).
+2. **Without a backup, the run waits** with the status `waiting_for_model`, for at most
+   `modelWaitHours`. It takes no place from other runs. iHub asks each model that is down with one
+   short question, after 1, 2, 5 and then every 10 minutes. When the model answers, the waiting
+   runs start from the beginning, a few at a time.
+3. **When the time is over**, the run fails (`MODEL_WAIT_EXPIRED`).
+
+- **A run that may have changed something does not wait.** It fails at once, because a second start
+  could do the same thing twice. A run that used a sub-agent or a plan counts as one of these.
+- **One run waits per task.** When the next one is due, it takes the place of the waiting run, which
+  ends as `skipped` (`NEWER_RUN_WAITS`).
+- **You can cancel** a waiting run like any other.
+- **Workflows** are not covered: a step whose model does not answer fails as before.
+
+An administrator can start the runs that failed again: see
+[Start runs again after a model outage](agents.md#start-runs-again-after-a-model-outage).
 
 ## Run a task as an agent
 

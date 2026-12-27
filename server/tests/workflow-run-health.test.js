@@ -11,14 +11,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FAILURE_CATEGORIES,
   WORKFLOW_STUCK_MS,
-  failureCategoryOf,
   isWorkflowV2Summary,
   workflowHealthOf,
   workflowRunItemOf,
   workflowRunStateOf
 } from '../services/workflow/v2/runHealth.js';
+import { FAILURE_CATEGORIES, failureCategoryOf } from '../services/run/failureCategory.js';
 import { listAdminRuns, listFiltersOf } from '../routes/admin/runs.js';
 import { failureCodeOf, normalizeRunSummary } from '../services/runtime/RunSummaryRepository.js';
 
@@ -54,7 +53,14 @@ const emptyDeps = (workflowRuns, extra = {}) => ({
 describe('failureCategoryOf', () => {
   it('sorts codes into a closed set of categories', () => {
     assert.equal(failureCategoryOf('SOURCE_GONE'), 'input');
-    assert.equal(failureCategoryOf('MODEL_UNAVAILABLE'), 'model');
+    assert.equal(failureCategoryOf('CONTENT_FILTER'), 'model');
+    for (const code of ['MODEL_UNAVAILABLE', 'RATE_LIMITED', 'SERVICE_UNAVAILABLE', 'NETWORK']) {
+      assert.equal(failureCategoryOf(code), 'model_unavailable', code);
+    }
+    for (const code of ['FORBIDDEN', 'AUTH_FAILED', 'PERMISSION_REVOKED']) {
+      assert.equal(failureCategoryOf(code), 'no_access', code);
+    }
+    assert.equal(failureCategoryOf('RUN_LIMIT_REACHED'), 'limit');
     assert.equal(failureCategoryOf('TOOL_FAILED'), 'tool');
     assert.equal(failureCategoryOf('BUDGET_EXHAUSTED'), 'limit');
     assert.equal(failureCategoryOf('LEASE_LOST'), 'server');

@@ -32,6 +32,39 @@
   "GET /api/admin/access/:type/:id/verdict": {
     "skipped": "its parent path is not a readable list"
   },
+  "GET /api/admin/agent-activity": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/admin/agent-health": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/admin/agent-outages": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/admin/agents": {
     "status": 403,
     "shape": {
@@ -46,10 +79,19 @@
   "GET /api/admin/agents/:agentId": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/admin/agents/:agentId/changes": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/agents/:agentId/changes/_export": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/admin/agents/:agentId/lessons": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/admin/agents/:agentId/memory": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/agents/:agentId/overview": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/admin/agents/:agentId/versions": {
@@ -1155,6 +1197,7 @@
         "memoryEnabled": "boolean",
         "memoryMaxChars": "number",
         "minIntervalMinutes": "number",
+        "modelWaitHours": "number",
         "runRetentionDays": "number",
         "staggerMinutes": "number"
       },
@@ -3661,6 +3704,7 @@
       "scheduler": {
         "owner": "boolean",
         "sources": {
+          "agent-health": [],
           "follow-ups": "array",
           "goal-continuations": "array",
           "scheduled-tasks": "object",
@@ -3682,6 +3726,7 @@
         "memoryEnabled": "boolean",
         "memoryMaxChars": "number",
         "minIntervalMinutes": "number",
+        "modelWaitHours": "number",
         "runRetentionDays": "number",
         "staggerMinutes": "number"
       },
@@ -4412,6 +4457,7 @@
       "range": "string",
       "rows": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4699,6 +4745,7 @@
       "byError": [],
       "byModel": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4725,6 +4772,7 @@
       },
       "byProvider": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4788,6 +4836,7 @@
       "previous": {
         "activeUsers": "number",
         "averageRating": "null",
+        "backupCalls": "number",
         "cacheHitRate": "number",
         "cacheReadTokens": "number",
         "cacheWriteTokens": "number",
@@ -4826,6 +4875,7 @@
       "to": "string",
       "topApps": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4850,6 +4900,7 @@
       ],
       "topModels": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4874,6 +4925,7 @@
       "totals": {
         "activeUsers": "number",
         "averageRating": "null",
+        "backupCalls": "number",
         "cacheHitRate": "number",
         "cacheReadTokens": "number",
         "cacheWriteTokens": "number",

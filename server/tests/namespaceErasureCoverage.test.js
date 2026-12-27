@@ -405,7 +405,9 @@ describe('the scan after a user deletion', () => {
         'agent-lessons',
         'agent-member-memory',
         'agent-shares',
-        'agent-user-settings'
+        'agent-user-settings',
+        'agent-directory',
+        'agent-health'
       ],
       async owner => {
         const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
@@ -466,6 +468,23 @@ describe('the scan after a user deletion', () => {
           provided: { userSettableFields: ['model'] }
         });
         await getAgentUserSettingsStore().put(provided.id, owner, { model: 'house-model' });
+        // A failed run of each person's agent.
+        const { AgentHealth } = await import('../services/agents/agentHealth.js');
+        const health = new AgentHealth({ notify: async () => {} });
+        for (const who of [owner, `${owner}-colleague`]) {
+          for (const agent of await agents.listOwned(who)) {
+            if (who === owner) parentKeys[owner].push(agent.id);
+            await health.note(agent.id, {
+              type: 'ended',
+              runId: 'run-failed',
+              status: 'error',
+              kind: 'chat',
+              parentRunId: null,
+              failureCode: 'TOOL_ERROR',
+              at: '2026-12-20T10:00:00.000Z'
+            });
+          }
+        }
       }
     );
     defineSeed('workflow-triggers', async owner => {
@@ -478,6 +497,19 @@ describe('the scan after a user deletion', () => {
         },
         { personal: false, ownerOf: () => person(owner) }
       );
+    });
+    defineSeed('agent-change-people', async owner => {
+      const { appendAgentChange } = await import('../services/agents/agentChanges.js');
+      for (const who of [owner, `${owner}-colleague`]) {
+        await appendAgentChange({
+          agentId: `agt_${'e'.repeat(32)}`,
+          actsAs: 'person',
+          personId: who,
+          tool: { id: 'jira__add_comment', name: 'Add comment' },
+          sideEffect: 'write',
+          result: 'succeeded'
+        });
+      }
     });
     defineSeed('ai-acknowledgements', async owner => {
       const { getAiAcknowledgementRepository } =
