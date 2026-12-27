@@ -11,7 +11,10 @@
  *
  * The group is removed when nobody uses it. It stays, with a warning, when
  *  - it has mappings from an identity provider,
- *  - another group inherits from it, or
+ *  - another group inherits from it,
+ *  - it gives admin access,
+ *  - `platform.json` names it, for example in the `defaultGroups` of a
+ *    sign-in method,
  *  - a user in the users file is a member, or
  *  - the users file (`localAuth.usersFile` in `platform.json`) lies outside
  *    the contents directory, where this migration cannot read it.
@@ -57,6 +60,11 @@ async function reasonToKeep(ctx, groups) {
       id !== GROUP_ID && Array.isArray(other?.inherits) && other.inherits.includes(GROUP_ID)
   );
   if (heir) return `the group "${heir[0]}" inherits from it`;
+  if (group.permissions?.adminAccess === true) return 'it gives admin access';
+  if (await ctx.fileExists('config/platform.json')) {
+    const platform = JSON.stringify(await ctx.readJson('config/platform.json'));
+    if (platform.includes(`"${GROUP_ID}"`)) return 'platform.json names it';
+  }
   const file = await usersFile(ctx);
   if (file === null) return 'the users file lies outside the contents directory';
   if (await ctx.fileExists(file)) {

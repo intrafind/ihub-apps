@@ -1026,9 +1026,9 @@ example when you shared something with it or made it the approvers of a workflow
 never controlled agents: who may use them is the permission **Use agents** under
 **Admin → Groups**.
 
-The upgrade removes the group when it has no members in iHub's own user list, no mapping from your
-identity provider, and no group that inherits from it. Otherwise it stays, and the server log says
-why.
+The upgrade removes the group when nothing uses it: no members in iHub's own user list, no mapping
+from your identity provider, no sign-in method that gives it by default, no group that inherits
+from it, and no admin access. Otherwise it stays, and the server log says why.
 
 **What to do:** before the upgrade, open **Admin → Groups → Agent Operators**. If people still need
 its rights, add a mapping to keep the group. Or move them to another group and name that group in

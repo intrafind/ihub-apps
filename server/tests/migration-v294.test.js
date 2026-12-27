@@ -175,6 +175,21 @@ describe('migration V294: remove the unused group "Agent Operators"', () => {
     }
   });
 
+  it('keeps the group when a sign-in method gives it by default or it gives admin access', async () => {
+    const platform = { ldapAuth: { providers: [{ name: 'ad', defaultGroups: [GROUP_ID] }] } };
+    const named = await seed(shipped(), undefined, { platform });
+    await up(named.ctx);
+    assert.ok((await read(named.dir)).groups[GROUP_ID]);
+    assert.match(named.ctx.warnings[0], /platform\.json names it/);
+
+    const config = shipped();
+    config.groups[GROUP_ID].permissions.adminAccess = true;
+    const admin = await seed(config);
+    await up(admin.ctx);
+    assert.ok((await read(admin.dir)).groups[GROUP_ID]);
+    assert.deepEqual(admin.ctx.writes, []);
+  });
+
   it('writes nothing on a second run or when the group is not there', async () => {
     const { ctx } = await seed(shipped());
     await up(ctx);
