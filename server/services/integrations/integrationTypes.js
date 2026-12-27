@@ -9,6 +9,8 @@
  * - `people-directory`: look up people (the LDAP directories, Entra ID).
  * - `web-search`: a search engine the model can call.
  * - `storage`: a file source for the file picker and for projects.
+ * - `ocr`: reads the text of images (`services/ocr/textRecognition.js`).
+ * - `pdf-conversion`: turns Office files into PDF (`services/pdfConversion/pdfConversion.js`).
  *
  * A definition declares its type in `type`; one without a type stands alone.
  * An app binds every installation of a type with the key `type:<type>` in
@@ -28,7 +30,8 @@ export const INTEGRATION_TYPES = Object.freeze([
   'people-directory',
   'web-search',
   'storage',
-  'ocr'
+  'ocr',
+  'pdf-conversion'
 ]);
 
 /** Prefix of an `app.integrations` key that binds every installation of a type. */
