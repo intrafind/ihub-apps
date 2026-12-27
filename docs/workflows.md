@@ -65,7 +65,8 @@ Old node types can no longer be added. A legacy workflow opens on its canvas, wh
   - **Not needed**: the steps do without it.
   - **Rebuild by hand**: nothing was made. A decision with an expression, a loop with a condition, a transform that computes values and the nodes of planned mode are rebuilt by hand.
 - The nodes that need you come first. **Carried over** folds away the rest.
-- **Create** saves the draft as `<id>-steps`, switched off. Switch it on once you checked it, point your schedules and apps at it, and delete the legacy one.
+- **Create** saves the draft as `<id>-steps`, switched off. Switch it on once you checked it.
+- The draft has no schedules, webhooks or mailboxes. Set them again under **When it runs**, and give senders the new webhook address and secret. Then choose the new workflow in your apps. Delete the legacy one last: its schedules and webhooks go with it.
 - A prompt node that searched the web becomes an Agent step with `web-search` in its tools.
 - A tool node becomes an Action step when an installed integration offers that tool. Otherwise the note names the tool, and you pick its action.
 - The texts of the draft are in the language of your admin page. A step keeps one language.

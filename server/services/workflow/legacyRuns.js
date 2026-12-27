@@ -101,6 +101,10 @@ export async function endLegacyExecutions({
       // A server of the version before may still run it during a rolling update.
       if (heldByAnotherWorker(executionId, state)) continue;
 
+      // First what depends on the run: once its state is final, no later start finds it.
+      await cancelInteractions(executionId, interactions);
+      await endOnLedger(executionId, ledger);
+
       const now = new Date().toISOString();
       const next = {
         ...state,
@@ -124,8 +128,6 @@ export async function endLegacyExecutions({
       await store.write(executionId, next, { ownerId: workflowStateOwnerId(next) });
       ended.push(executionId);
       registry.updateStatus(executionId, WorkflowStatus.FAILED, { currentNode: null });
-      await cancelInteractions(executionId, interactions);
-      await endOnLedger(executionId, ledger);
     } catch (error) {
       failed.push(executionId);
       logger.warn('A run of the old workflow engine could not be ended completely', {

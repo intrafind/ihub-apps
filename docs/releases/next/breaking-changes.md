@@ -185,17 +185,19 @@ Your choice there wins over the default.
 Every workflow built with nodes and edges, shipped or your own, is such a legacy workflow.
 
 iHub 6.0 removes the old workflow engine. Legacy workflows are no longer offered in **Workflows**,
-apps, `@` mentions, MCP and A2A. Their schedules start nothing, and their webhook URLs return `404`.
-A legacy run that is not finished at the update ends as failed and says why, also one that waits
+apps, `@` mentions, MCP and A2A. Their schedules and mailboxes start nothing, and their webhook URLs
+return `404`. A legacy run that is not finished at the update ends as failed and says why, also one that waits
 for a person. Old runs stay readable.
 
 **What to do:** before the update, finish or cancel waiting runs. After it, open
 **Admin → Workflows** and choose **Show what uses them**. For each workflow you need, choose
-**Convert to steps**, check the draft and switch it on. Then point its schedules, webhooks and apps
-at the new workflow. The workflows iHub shipped need nothing: see the next entry.
+**Convert to steps**, check the draft and switch it on. The draft has no schedules, webhooks or
+mailboxes: set them again under **When it runs**, give senders the new webhook address and secret,
+and choose the new workflow in your apps. Delete the old one last.
+The workflows iHub shipped need nothing: see the next entry.
 
-**If you do nothing:** your legacy workflows, their schedules and webhooks do not start. Their files
-stay as they are.
+**If you do nothing:** your legacy workflows, their schedules, webhooks and mailboxes do not
+start. Their files stay as they are.
 **Learn more:** [Workflows → Legacy workflows](../../workflows.md#legacy-workflows)
 
 ## Shipped Workflows Get New Content, and Ten of Them Are Merged into Four

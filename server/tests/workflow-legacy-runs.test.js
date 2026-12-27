@@ -116,6 +116,19 @@ describe('the unfinished runs of the old engine at the start of a server', () =>
     assert.equal(await runLog.hasEnded(runId), true);
   });
 
+  it('finds a run again whose question could not be withdrawn', async () => {
+    await put('wf-exec-retry', 'paused');
+    const broken = {
+      listPending: async () => {
+        throw new Error('storage is away');
+      }
+    };
+    assert.deepEqual((await sweep({ interactions: broken })).failed, ['wf-exec-retry']);
+    assert.equal((await repository.read('wf-exec-retry')).status, 'paused');
+    assert.deepEqual((await sweep()).ended, ['wf-exec-retry']);
+    assert.equal((await repository.read('wf-exec-retry')).status, 'failed');
+  });
+
   it('leaves a run another worker still holds, and does nothing on a worker that is not the owner', async () => {
     await put('wf-exec-held', 'running');
     assert.deepEqual((await sweep({ heldByAnotherWorker: () => true })).ended, []);
