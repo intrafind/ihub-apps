@@ -12711,7 +12711,7 @@
         },
         "filters": {
           "label": "Filter",
-          "search": "Name oder Besitzer",
+          "search": "Agent oder Besitzer-ID",
           "kind": "Art",
           "allKinds": "Alle Arten",
           "show": "Anzeigen",

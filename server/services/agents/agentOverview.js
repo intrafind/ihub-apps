@@ -80,10 +80,7 @@ export function adminAgentView(agent, { entry, ownerState, reach, language }) {
     id: agent.id,
     name: entry.name,
     kind: entry.kind,
-    owner:
-      entry.ownerId === null
-        ? null
-        : { id: entry.ownerId, name: entry.ownerName, state: ownerState },
+    owner: entry.ownerId === null ? null : { id: entry.ownerId, state: ownerState },
     paused: adminPauseView(agent),
     // Whether an administrator may give it to a new owner or make it a provided agent.
     canGetNewOwner: canGetNewOwner(agent, ownerState),
@@ -135,7 +132,7 @@ const passes = {
  *
  * @param {Object} [options]
  * @param {string} [options.scope] - One of {@link AGENT_SCOPES}.
- * @param {string} [options.q] - Part of the name of the agent or its owner.
+ * @param {string} [options.q] - Part of the name of the agent or of its owner's user id.
  * @param {string} [options.filter] - One of {@link AGENT_FILTERS}.
  * @param {number} [options.limit]
  * @param {{rank: number, name: string, id: string}|null} [options.after] - The last row seen.
@@ -178,7 +175,7 @@ export async function listAgentsForAdmin({
       row =>
         !needle ||
         row.name.toLocaleLowerCase().includes(needle) ||
-        String(row.entry.ownerName || '')
+        String(row.entry.ownerId || '')
           .toLocaleLowerCase()
           .includes(needle)
     )
@@ -262,7 +259,7 @@ export async function agentHealthForAdmin({
       owner:
         entry.ownerId === null
           ? null
-          : { id: entry.ownerId, name: entry.ownerName, state: ownerStateOf(entry, lookupUser) },
+          : { id: entry.ownerId, state: ownerStateOf(entry, lookupUser) },
       ...adminProblemView(problem, entry.kind)
     });
   }
@@ -322,7 +319,8 @@ export async function describeAgentForAdmin(
     startsOf(agentId),
     repository.listVersions(agentId)
   ]);
-  const personName = person => person?.name || null;
+  // An administrator sees who it was by user id, not by name.
+  const personId = person => person?.id || null;
   const consent = consentView(agent);
   return {
     ...adminAgentView(agent, {
@@ -337,13 +335,13 @@ export async function describeAgentForAdmin(
     starts,
     consent: consent && {
       givenAt: consent.givenAt,
-      givenBy: personName(consent.givenBy),
+      givenBy: personId(consent.givenBy),
       current: consent.current
     },
     versions: versions.slice(0, MAX_VERSIONS).map(version => ({
       version: version.version,
       savedAt: version.savedAt,
-      savedBy: personName(version.savedBy),
+      savedBy: personId(version.savedBy),
       restoredFrom: version.restoredFrom ?? null
     }))
   };

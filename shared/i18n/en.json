@@ -11889,7 +11889,7 @@
         },
         "filters": {
           "label": "Filters",
-          "search": "Name or owner",
+          "search": "Agent or owner ID",
           "kind": "Kind",
           "allKinds": "All kinds",
           "show": "Show",

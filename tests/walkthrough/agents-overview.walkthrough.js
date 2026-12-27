@@ -131,13 +131,14 @@ defineWalkthrough({
       updatedAt: '2026-12-20T08:00:00.000Z',
       ...(extra.paused ? { paused: extra.paused } : {})
     });
-    const person = (name, state = 'active') => ({ id: name, name, state });
+    // An administrator sees the owner's user id, not the name.
+    const person = (id, state = 'active') => ({ id, state });
     const rows = [
       row(
         'agt_00000000000000000000000000000001',
         text.numbers,
         'shared',
-        person('Alan Turing', 'gone'),
+        person('a.turing', 'gone'),
         [system('warehouse', text.warehouse, 'read')],
         {
           sharedWith: { people: 8, groups: 0 },
@@ -148,11 +149,11 @@ defineWalkthrough({
         'agt_00000000000000000000000000000002',
         text.contract,
         'shared',
-        person('Grace Hopper'),
+        person('g.hopper'),
         [system('contracts', text.contracts, 'write')],
         { sharedWith: { people: 3, groups: 1 } }
       ),
-      row(own, text.own, 'private', person('Ada Lovelace'), [calendar], {
+      row(own, text.own, 'private', person('a.lovelace'), [calendar], {
         reach: { withoutAsking: true }
       }),
       row(provided, text.provided, 'provided', null, [mail]),
@@ -279,7 +280,7 @@ defineWalkthrough({
       slug: '01-overview',
       title: 'What needs attention, and every agent',
       description:
-        'First the agents with a problem: what is wrong, since when, and who can solve it. Then provided, shared and private agents with their owner, state, reach and model. Agents without an owner come first. Instructions, memory and chats are never shown.'
+        'First the agents with a problem: what is wrong, since when, and who can solve it. Then provided, shared and private agents with their owner, state, reach and model. The owner is shown by user ID, not by name. Agents without an owner come first. Instructions, memory and chats are never shown.'
     });
 
     // A model outage: start again what stopped.

@@ -45,7 +45,7 @@ const agent = (extra = {}) => ({
   id: ID,
   name: 'Ticket helper',
   kind: 'shared',
-  owner: { id: 'ada', name: 'Ada Lovelace', state: 'active' },
+  owner: { id: 'ada', state: 'active' },
   paused: null,
   model: { id: 'm', name: 'Main model', available: true },
   reach: {
@@ -68,7 +68,7 @@ const agent = (extra = {}) => ({
 const page = (extra = {}) => ({
   ...agent(),
   starts: { activeTasks: 1, pausedTasks: 0, webhooks: 0, nextRunAt: null },
-  consent: { givenAt: '2026-12-02T08:00:00.000Z', givenBy: 'Ada Lovelace', current: true },
+  consent: { givenAt: '2026-12-02T08:00:00.000Z', givenBy: 'ada', current: true },
   problems: [],
   versions: [{ version: 3, savedAt: '2026-12-02T08:00:00.000Z', savedBy: 'Ada', restoredFrom: 1 }],
   ...extra
@@ -171,7 +171,7 @@ test('lists every agent with its owner, state and reach', async () => {
       agent({
         id: `${ID}a`,
         name: 'Left behind',
-        owner: { id: 'x', name: 'Greta', state: 'gone' }
+        owner: { id: 'x', state: 'gone' }
       }),
       agent()
     ],
@@ -210,7 +210,7 @@ test('withdraws the permission to act without asking after a confirmation', asyn
     .mockResolvedValue(page({ consent: null }));
   mockApi.withdrawAgentConsent.mockResolvedValue();
   await open(`/admin/agents/${ID}`);
-  expect(screen.getByText(/Acts without asking, allowed by Ada Lovelace/)).toBeTruthy();
+  expect(screen.getByText(/Acts without asking, allowed by ada/)).toBeTruthy();
   fireEvent.click(screen.getByTestId('withdraw-consent'));
   expect(screen.getByText('Only its owner can allow it again.')).toBeTruthy();
   expect(mockApi.withdrawAgentConsent).not.toHaveBeenCalled();
@@ -275,7 +275,7 @@ test('says which agents need attention, why, and who can solve it', async () => 
   const list = within(screen.getByTestId('agents-attention'));
   expect(list.getByText('Failing repeatedly')).toBeTruthy();
   expect(list.getByText('3 failed runs in a row. The model or its provider failed.')).toBeTruthy();
-  expect(list.getByText('Owner: Ada Lovelace')).toBeTruthy();
+  expect(list.getByText('Owner: ada')).toBeTruthy();
   expect(list.getByText('The person who was asked')).toBeTruthy();
   expect(
     list.getByText(
@@ -381,7 +381,7 @@ test('shows the last 30 days on the page of one agent', async () => {
 describe('an agent without an owner', () => {
   const deletesAt = new Date(Date.now() + 12 * 86_400_000 - 1000).toISOString();
   const left = extra => ({
-    owner: { id: '', name: '', state: 'gone' },
+    owner: { id: '', state: 'gone' },
     paused: {
       pausedAt: '2026-12-02T08:00:00.000Z',
       reason: '',
