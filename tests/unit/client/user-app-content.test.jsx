@@ -64,6 +64,7 @@ function appWithEverySchemaKey() {
     type: 'iframe',
     redirectConfig: { url: 'https://example.org' },
     iframeConfig: { url: 'https://example.org' },
+    translationConfig: { maxFileSizeMB: 10 },
     system: { en: 'You help.' },
     order: 3,
     preferredModel: 'model-a',
@@ -429,6 +430,7 @@ describe('USER_APP_FIELD_POLICY', () => {
     for (const key of [
       'redirectConfig',
       'iframeConfig',
+      'translationConfig',
       'outputSchema',
       'customResponseRenderer',
       'rendererConfig',
@@ -486,13 +488,24 @@ describe('the run object', () => {
     expect(base.inputMode).toEqual(defaults.inputMode);
   });
 
-  test('the upload objects equal the upload block of newAppDefaults(), switched on and off', () => {
+  test('the upload objects equal the upload block of newAppDefaults(), plus .xlsx and .pptx', () => {
+    const OFFICE = 'application/vnd.openxmlformats-officedocument.';
     const upload = newAppDefaults().upload;
     expect(PERSONAL_UPLOAD_ON).toEqual({
       ...upload,
       enabled: true,
       imageUpload: { ...upload.imageUpload, enabled: true },
-      fileUpload: { ...upload.fileUpload, enabled: true }
+      fileUpload: {
+        ...upload.fileUpload,
+        enabled: true,
+        // A person cannot edit the list of a personal app or an agent, and its
+        // skills work with these files. An admin adds them to an app's own list.
+        supportedFormats: upload.fileUpload.supportedFormats.flatMap(type =>
+          type.endsWith('.wordprocessingml.document')
+            ? [type, `${OFFICE}spreadsheetml.sheet`, `${OFFICE}presentationml.presentation`]
+            : [type]
+        )
+      }
     });
     expect(PERSONAL_UPLOAD_OFF).toEqual({ enabled: upload.enabled });
     expect(PERSONAL_UPLOAD_OFF).toEqual({ enabled: false });

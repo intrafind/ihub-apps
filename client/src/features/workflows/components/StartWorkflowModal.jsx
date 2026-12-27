@@ -31,6 +31,7 @@ import {
   startFieldsOf,
   startValuesOf
 } from '../utils/workflowStart';
+import { withOriginals } from '../utils/workflowOriginals';
 
 /** The files of a file field's value: one file or a list. */
 const filesOf = value => (Array.isArray(value) ? value : value ? [value] : []);
@@ -468,7 +469,7 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted, startRequest
 
     try {
       // Include model selection in initial data if selected
-      const values = startDataOf(workflow, initialData);
+      const values = await withOriginals(workflow, startDataOf(workflow, initialData));
       const dataToSend = selectedModel ? { ...values, _modelOverride: selectedModel } : values;
 
       const start = () =>

@@ -231,6 +231,7 @@ export const USER_APP_FIELD_POLICY = Object.freeze({
 
   redirectConfig: 'never',
   iframeConfig: 'never',
+  translationConfig: 'never',
   preferredStyle: 'never',
   outputSchema: 'never',
   customResponseRenderer: 'never',
@@ -329,8 +330,9 @@ function deepFreeze(value) {
 /**
  * The `upload` block of a personal app with "Users can attach files" on. The
  * sizes and the two format lists are the values `newAppDefaults()` of
- * `shared/appDefaults.js` uses; a test compares them, so a change there is
- * noticed and decided, not inherited.
+ * `shared/appDefaults.js` uses, plus .xlsx and .pptx: nobody can edit the list
+ * of a personal app or an agent, and its skills work with these files. A test
+ * compares them, so a change there is noticed and decided, not inherited.
  *
  * Deeply frozen. A caller that has to change it copies it first
  * (`structuredClone`).
@@ -360,6 +362,8 @@ export const PERSONAL_UPLOAD_ON = deepFreeze({
       'message/rfc822',
       'application/pdf',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
       'application/vnd.ms-outlook',
       'application/vnd.oasis.opendocument.text',
       'application/vnd.oasis.opendocument.spreadsheet',

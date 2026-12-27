@@ -27,6 +27,9 @@ The preview is off until you connect a service. iHub does not convert files itse
   (see [Chat and Task Files](chat-files.md)).
 - People who open a shared chat do not get the PDF preview.
 
+The same service makes the pictures when people check a
+[document translation](document-translation.md#show-pictures-of-the-slides).
+
 The same service lets the assistant look at the presentations it makes and correct them before it
 answers. This needs a model that reads images. See
 [PDF generation → `view_slides`](pdf-generation.md#view_slides-the-model-looks-at-its-own-slides).
