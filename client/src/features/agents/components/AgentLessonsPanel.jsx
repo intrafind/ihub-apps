@@ -483,19 +483,22 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
   // The version the settings on screen belong to: a save names it, so it
   // never replaces settings (check tasks too) saved meanwhile in another tab.
   const [version, setVersion] = useState(agent.version);
+  // The stored settings `version` belongs to: an edit is the difference to
+  // them, and they stay its baseline across reloads until it is saved.
+  const [base, setBase] = useState(agent.learning || DEFAULT_AGENT_LEARNING);
   // The agent as last taken in. When it changed outside the panel (an
   // approval, a reload), take its version, and its settings unless the
   // owner is editing them here.
   const [seen, setSeen] = useState(agent);
   if (seen.id !== agent.id || seen.version !== agent.version || seen.learning !== agent.learning) {
     const fresh = agent.learning || DEFAULT_AGENT_LEARNING;
-    const before = JSON.stringify(seen.learning || DEFAULT_AGENT_LEARNING);
-    const editing = seen.id === agent.id && JSON.stringify(settings) !== before;
+    const editing = seen.id === agent.id && JSON.stringify(settings) !== JSON.stringify(base);
     setSeen(agent);
     if (!editing) {
       setSettings(fresh);
+      setBase(fresh);
       setVersion(agent.version);
-    } else if (JSON.stringify(fresh) === before) {
+    } else if (JSON.stringify(fresh) === JSON.stringify(base)) {
       // Only something else changed (an approval): the edit still fits the new version.
       setVersion(agent.version);
     }
@@ -599,6 +602,7 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
     try {
       const saved = await api.update(agent.id, { learning: next }, version);
       setSettings(saved.learning || next);
+      setBase(saved.learning || next);
       setVersion(saved.version);
       onAgentChange?.(saved);
       announce(savedMessage);
@@ -610,6 +614,7 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
         try {
           const fresh = await api.fetchAgent(agent.id);
           setSettings(fresh.learning || DEFAULT_AGENT_LEARNING);
+          setBase(fresh.learning || DEFAULT_AGENT_LEARNING);
           setVersion(fresh.version);
           onAgentChange?.(fresh);
         } catch {

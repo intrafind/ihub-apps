@@ -719,7 +719,7 @@ describe('AgentLessonsPanel', () => {
     ]);
   });
 
-  it('keeps the version of an edit when the stored settings changed under it', async () => {
+  it('keeps the version of an edit when the stored settings changed under it, across reloads', async () => {
     fetchAgentLessons.mockResolvedValue(lessonsWith([]));
     const { rerender } = render(
       <MemoryRouter>
@@ -736,6 +736,15 @@ describe('AgentLessonsPanel', () => {
       <MemoryRouter>
         <AgentLessonsPanel
           agent={{ ...AGENT, version: 6, learning: { ...AGENT.learning, checkTasks: [stored] } }}
+          onAgentChange={jest.fn()}
+        />
+      </MemoryRouter>
+    );
+    // A second approval reloads it again: the edit still began before the task.
+    rerender(
+      <MemoryRouter>
+        <AgentLessonsPanel
+          agent={{ ...AGENT, version: 7, learning: { ...AGENT.learning, checkTasks: [stored] } }}
           onAgentChange={jest.fn()}
         />
       </MemoryRouter>
