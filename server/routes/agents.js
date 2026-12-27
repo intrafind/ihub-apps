@@ -433,7 +433,12 @@ const createChatSchema = z
  */
 async function frozenHandoff(req, sourceChatId, repository) {
   if (!isPersistableChatId(sourceChatId)) throw new ServiceError('NOT_FOUND', 'Chat not found');
-  const read = await authorizeChat(sourceChatId, req.user, { repository, intent: 'read' });
+  // Read only to tell "not found" from "not yours to hand over": nothing of it is returned.
+  const read = await authorizeChat(sourceChatId, req.user, {
+    repository,
+    intent: 'read',
+    audit: false
+  });
   if (!read.ok || !read.chat) throw new ServiceError('NOT_FOUND', 'Chat not found');
   const write = await authorizeChat(sourceChatId, req.user, { repository, intent: 'write' });
   if (!write.ok || read.chat.kind === DELEGATE_CHAT_KIND) {
