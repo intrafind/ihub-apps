@@ -1022,6 +1022,9 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
         ? continuation.approvedToolId
         : null;
     for (const id of run.approvedTools || []) allowedTools.add(id);
+    const approvedTools = new Set(
+      [...allowedTools].filter(id => !task.allowedTools?.some(entry => entry.toolId === id))
+    );
     const integrationIssues = [];
     // The owner's approval of a call: one the approval policy asks for, or one
     // the taint gate parked (`policy.parked`). Either way the run pauses, and
@@ -1071,6 +1074,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     };
     const { approvalGate, seams } = scheduledRunSeams({
       allowedTools,
+      approvedTools,
       onIntegrationIssue: issue => integrationIssues.push(issue),
       raiseApproval: raiseApprovalOf
     });
@@ -1234,9 +1238,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
           continuation: null,
           continuations: (run.continuations || 0) + 1,
           ...(taint || outcome.tainted === true ? { tainted: true } : {}),
-          approvedTools: [...allowedTools].filter(
-            id => id !== turnOnlyTool && !task.allowedTools?.some(a => a.toolId === id)
-          ),
+          approvedTools: [...approvedTools].filter(id => id !== turnOnlyTool),
           approval: {
             interactionId: interaction.id,
             ledgerRunId,

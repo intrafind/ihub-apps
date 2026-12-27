@@ -424,6 +424,37 @@ export const resumeAgent = async agentId => {
 };
 
 /**
+ * One page of what an agent changed in connected systems, newest first
+ * (`cursor` from the page before). Administrators only.
+ *
+ * @param {string} agentId
+ * @param {{from?: string, to?: string, integration?: string, result?: string, limit?: number, cursor?: string}} [params]
+ * @returns {Promise<{items: Array<Object>, nextCursor: string|null, agent: {id: string, name: string|null, deleted: boolean}}>}
+ */
+export const fetchAgentChanges = (agentId, params) =>
+  call(() => apiClient.get(`${providedPath(agentId)}/changes`, { params }));
+
+/**
+ * The same entries as a CSV file.
+ *
+ * @param {string} agentId
+ * @param {{from?: string, to?: string, integration?: string, result?: string}} [params]
+ * @returns {Promise<{blob: Blob, truncated: boolean}>} `truncated`: there are more than fit.
+ */
+export const exportAgentChanges = async (agentId, params) => {
+  let truncated = false;
+  const blob = await call(async () => {
+    const response = await apiClient.get(`${providedPath(agentId)}/changes/_export`, {
+      params,
+      responseType: 'blob'
+    });
+    truncated = response.headers?.['x-export-truncated'] === 'true';
+    return response;
+  });
+  return { blob, truncated };
+};
+
+/**
  * The groups a provided agent can be given to, each `{ id, name }`.
  *
  * @returns {Promise<Array<{id: string, name: string}>>}

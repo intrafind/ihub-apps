@@ -479,6 +479,19 @@ describe('the scan after a user deletion', () => {
         { personal: false, ownerOf: () => person(owner) }
       );
     });
+    defineSeed('agent-change-people', async owner => {
+      const { appendAgentChange } = await import('../services/agents/agentChanges.js');
+      for (const who of [owner, `${owner}-colleague`]) {
+        await appendAgentChange({
+          agentId: `agt_${'e'.repeat(32)}`,
+          actsAs: 'person',
+          personId: who,
+          tool: { id: 'jira__add_comment', name: 'Add comment' },
+          sideEffect: 'write',
+          result: 'succeeded'
+        });
+      }
+    });
     defineSeed('ai-acknowledgements', async owner => {
       const { getAiAcknowledgementRepository } =
         await import('../services/aiAcknowledgement/AiAcknowledgementRepository.js');

@@ -30,6 +30,7 @@ import registerAdminSchemasRoutes from './admin/schemas.js';
 import registerAdminVersionRoutes from './admin/version.js';
 import registerAdminSkillsRoutes from './admin/skills.js';
 import registerAdminAgentDefinitionRoutes from './admin/agentDefinitions.js';
+import registerAdminAgentChangeRoutes from './admin/agentChanges.js';
 import registerAdminMarketplaceRoutes from './admin/marketplace.js';
 import registerAdminLoggingRoutes from './admin/logging.js';
 import registerAdminSSLRoutes from './admin/ssl.js';
@@ -120,6 +121,7 @@ export default async function registerAdminRoutes(app) {
   registerAdminVersionRoutes(app);
   registerAdminSkillsRoutes(app);
   registerAdminAgentDefinitionRoutes(app);
+  registerAdminAgentChangeRoutes(app);
   registerAdminMarketplaceRoutes(app);
   registerAdminLoggingRoutes(app);
   registerAdminSSLRoutes(app);

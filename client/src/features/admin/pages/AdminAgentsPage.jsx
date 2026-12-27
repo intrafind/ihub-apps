@@ -20,7 +20,11 @@ import Badge from '../../../shared/components/Badge';
 import PauseAgentDialog from '../components/PauseAgentDialog';
 import { isFullAdmin } from '../utils/adminAccess';
 import { errorMessage, formatDateTime } from '../../tasks/utils/taskFormat';
-import { NEW_PROVIDED_AGENT_PATH, providedAgentEditPath } from '../../agents/utils/agentRoutes';
+import {
+  NEW_PROVIDED_AGENT_PATH,
+  agentChangesPath,
+  providedAgentEditPath
+} from '../../agents/utils/agentRoutes';
 
 const PRIMARY_BUTTON =
   'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-on-primary bg-primary hover:bg-primary-hover';
@@ -63,7 +67,7 @@ export default function AdminAgentsPage() {
     } catch {
       counts = null;
     }
-    const consequences = [t('admin.agents.delete.memory')];
+    const consequences = [t('admin.agents.delete.memory'), t('admin.agents.delete.changes')];
     if (counts?.people) consequences.push(t('admin.agents.delete.chats', { count: counts.people }));
     if (counts?.tasks) consequences.push(t('admin.agents.delete.tasks', { count: counts.tasks }));
     requestConfirm({
@@ -186,7 +190,16 @@ export default function AdminAgentsPage() {
                   </p>
                 )}
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {isFullAdmin(user) && (
+                  <Link
+                    to={agentChangesPath(agent.id)}
+                    aria-label={t('admin.agentChanges.openNamed', { name: agent.name })}
+                    className="inline-flex items-center rounded-lg border border-button-secondary-border bg-button-secondary px-3 py-1.5 text-sm font-medium text-button-secondary-fg hover:bg-button-secondary-hover"
+                  >
+                    {t('admin.agentChanges.open')}
+                  </Link>
+                )}
                 <Link
                   to={providedAgentEditPath(agent.id)}
                   aria-label={t('admin.agents.editNamed', { name: agent.name })}

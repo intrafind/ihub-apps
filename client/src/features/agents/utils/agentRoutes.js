@@ -57,3 +57,6 @@ export const NEW_PROVIDED_AGENT_PATH = '/admin/agents/new';
 
 /** The form that changes one provided agent. */
 export const providedAgentEditPath = agentId => `/admin/agents/${seg(agentId)}/edit`;
+
+/** What one agent changed in connected systems, for administrators. */
+export const agentChangesPath = agentId => `/admin/agents/${seg(agentId)}/changes`;

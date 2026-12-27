@@ -333,6 +333,15 @@ async function startBackgroundServices(ownsClusterSingletons) {
     } catch (error) {
       logger.warn('Failed to start audit log cleanup scheduler', { component: 'Server', error });
     }
+    try {
+      const { startAgentChangesCleanup } = await import('../services/agents/agentChanges.js');
+      startAgentChangesCleanup();
+    } catch (error) {
+      logger.warn('Failed to start the cleanup of the agent change record', {
+        component: 'Server',
+        error
+      });
+    }
   }
 }
 

@@ -227,6 +227,12 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   agentChatsByPerson: 'agent-chats-by-person',
   /**
+   * Whom the random references in the change record of agents stand for
+   * (`agents/agentChanges.js`), one document per person, filed under them:
+   * deleting the person deletes it, and the entries name nobody.
+   */
+  agentChangePeople: 'agent-change-people',
+  /**
    * The memory of an agent: what it keeps from one chat to the next, loaded
    * into every run. One document per agent, keyed and filed under its id.
    */
