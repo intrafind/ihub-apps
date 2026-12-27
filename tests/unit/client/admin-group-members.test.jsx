@@ -189,3 +189,24 @@ describe('GroupMembersSection', () => {
     expect(screen.getByText(/external provider through the mappings/)).toBeInTheDocument();
   });
 });
+
+describe('an admin who changes their own membership', () => {
+  const { AuthContext } = require('../../../client/src/shared/contexts/authContextValue');
+
+  test('gets their rights anew; somebody else’s change asks for nothing', async () => {
+    const refreshUser = jest.fn();
+    render(
+      <AuthContext.Provider value={{ user: { id: 'b' }, refreshUser }}>
+        <GroupMembersSection groupId="chat-governance" />
+      </AuthContext.Provider>
+    );
+    const rows = await screen.findByTestId('group-members-list');
+    fireEvent.click(within(rows).getByRole('button'));
+    await waitFor(() => expect(screen.getByTestId('group-members-empty')).toBeInTheDocument());
+    expect(refreshUser).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /Bob/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Add/ }));
+    await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1));
+  });
+});

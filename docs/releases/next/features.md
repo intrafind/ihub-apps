@@ -29,6 +29,20 @@ iHub does not find names of other people. Read a file with texts before you give
 
 **Learn more:** [Case Files](../../case-files.md)
 
+## Admin: choose what goes into a backup
+
+**For:** admins · **Available:** on by default
+
+You now decide which parts of iHub a backup holds. Select configuration, user accounts, keys, usage and logs, or chats and files in **Admin → Backup & Restore**. You can, for example, move only the configuration from a test system to production.
+
+- A restore replaces only the parts in the file. Your users and chats stay when you restore a configuration.
+- Chats and files are not selected at first. Only members of the Governance group can include them.
+- The audit log records which parts a backup held.
+
+![The parts of a backup with their descriptions; chats and files are locked](../../assets/screenshots/releases/backup-sections.png)
+
+**Learn more:** [Backup & Restore](../../admin-ui.md#backup--restore)
+
 ## Presentations: slides that look designed, not like a draft
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill
@@ -1381,7 +1395,7 @@ You can now see every agent of your installation, which agent a run belongs to, 
 - You can give a shared agent to a new owner when its owner left, or make it a provided agent. Owners can hand over their agents themselves.
 - **What it changed** lists every action of an agent that may have changed something, for 12 months: when, where, for whom, and who allowed it. The list stays when the chat or the agent is deleted, and you can export it as CSV.
 
-You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When an administrator reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
+You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When a member of the Governance group reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
 
 ![Admin → Agents with every agent](../../assets/screenshots/releases/admin-agents-overview.png)
 

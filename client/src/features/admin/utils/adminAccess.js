@@ -20,23 +20,43 @@ export function isContentAdminOnly(user) {
 }
 
 /**
- * A member of a reviewer group of model routing (#4515) with no other admin
- * rights: the admin area shows them Approval requests and nothing else.
+ * Pages of the admin area that a right of its own opens, without admin rights: approval
+ * requests for a reviewer group of model routing (#4515), Governance for a member of the
+ * governance group.
  */
-export function isRoutingReviewerOnly(user) {
-  return user?.isRoutingReviewer === true && !isFullAdmin(user) && !user?.permissions?.contentAdmin;
+const PAGES_OF_A_RIGHT = [
+  { path: '/admin/routing-reviews', opensFor: user => user?.isRoutingReviewer === true },
+  { path: '/admin/governance', opensFor: user => user?.isGovernance === true }
+];
+
+const pagesOf = user =>
+  PAGES_OF_A_RIGHT.filter(({ opensFor }) => opensFor(user)).map(({ path }) => path);
+
+/**
+ * Someone with no admin rights whom the admin area shows only the pages of their right
+ * (`PAGES_OF_A_RIGHT`): no overview, no search, no other page.
+ */
+export function isSinglePagesOnly(user) {
+  return pagesOf(user).length > 0 && !isFullAdmin(user) && !isContentAdminOnly(user);
 }
 
 /** Whether the person reaches the admin area at all. */
 export function canOpenAdminArea(user) {
-  return (
-    isFullAdmin(user) ||
-    Boolean(user?.permissions?.contentAdmin) ||
-    user?.isRoutingReviewer === true
-  );
+  return isFullAdmin(user) || Boolean(user?.permissions?.contentAdmin) || pagesOf(user).length > 0;
 }
 
-/** Where the admin link takes the person: a reviewer only goes straight to their requests. */
+/** Where the admin area starts for the person: someone with single pages only has no overview. */
 export function adminHomePath(user) {
-  return isRoutingReviewerOnly(user) ? '/admin/routing-reviews' : '/admin';
+  return isSinglePagesOnly(user) ? pagesOf(user)[0] : '/admin';
+}
+
+/**
+ * Whether the admin area leads the person away from an address: someone with single pages
+ * only opens those and what is below them.
+ */
+export function isClosedAdminPath(user, pathname) {
+  return (
+    isSinglePagesOnly(user) &&
+    !pagesOf(user).some(path => pathname === path || pathname.startsWith(`${path}/`))
+  );
 }

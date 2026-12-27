@@ -16,7 +16,9 @@ import { parseGroupRetentionInput } from '../../validators/groupRetentionSchema.
 import { forgetGroupInSnapshots } from '../../utils/userManager.js';
 import { localUsersFile } from '../../utils/contentsPath.js';
 import { resolveGroupInheritance } from '../../utils/authorization.js';
-import { PROTECTED_GROUP_IDS } from '../../utils/protectedGroups.js';
+import { UNDELETABLE_GROUP_IDS } from '../../utils/protectedGroups.js';
+import { GOVERNANCE_GROUP_ID } from '../../../shared/governance.js';
+import { assertNotGovernanceGroup } from '../../utils/governanceGuards.js';
 import {
   assertGroupChangeKeepsAdmin,
   assertGroupNotInherited,
@@ -102,6 +104,26 @@ function countAdminAccessGroups(groups, excludeGroupId = null) {
   return Object.entries(groups || {}).filter(
     ([groupId, group]) => groupId !== excludeGroupId && group?.permissions?.adminAccess === true
   ).length;
+}
+
+/**
+ * Keep the governance right with single people. The governance group itself is read-only
+ * here, and no other group carries its permission or inherits from it. The access check
+ * would ignore both anyway (`isGovernance`); refusing them tells the admin instead of saving
+ * a setting without effect.
+ *
+ * @param {string} groupId
+ * @param {{permissions?: Object, inherits?: unknown}} change - As sent
+ * @throws {ServiceError} `FORBIDDEN` or `BAD_REQUEST`
+ */
+function assertGovernanceStaysPersonal(groupId, { permissions, inherits }) {
+  assertNotGovernanceGroup(groupId);
+  if (permissions?.governance === true || inherits?.includes?.(GOVERNANCE_GROUP_ID)) {
+    throw new ServiceError(
+      'BAD_REQUEST',
+      "The right to read other people's chats is given to single people, not to a group. Add them on the page Admin → Governance."
+    );
+  }
 }
 
 /**
@@ -246,11 +268,10 @@ function applyGroupPermissionUpdate(groups, groupId, permissions) {
     }
   }
 
-  group.permissions = normalizeGroupPermissions(
-    permissions,
-    group.permissions || {},
-    newAdminAccess
-  );
+  group.permissions = {
+    ...normalizeGroupPermissions(permissions, group.permissions || {}, newAdminAccess),
+    ...(groupId === GOVERNANCE_GROUP_ID ? { governance: true } : {})
+  };
 }
 
 /**
@@ -320,6 +341,12 @@ function applyGroupPermissionUpdate(groups, groupId, permissions) {
  *           type: boolean
  *           description: Whether members may create agents and chat with them (feature `agents`)
  *           example: true
+ *         governance:
+ *           type: boolean
+ *           description: >
+ *             Members may read other people's chats and runs. Only the built-in group
+ *             `chat-governance` has it; refused on any other group.
+ *           example: false
  *         publishAgents:
  *           type: boolean
  *           description: Whether members may provide agents for other users; implied by adminAccess
@@ -728,6 +755,7 @@ export default function registerAdminGroupRoutes(app) {
 
     // Validate group ID for security
     assertValidId(id, 'group');
+    assertGovernanceStaysPersonal(id, { permissions, inherits });
 
     // Validate permissions structure
     if (!permissions || typeof permissions !== 'object') {
@@ -887,6 +915,7 @@ export default function registerAdminGroupRoutes(app) {
     assertValidId(groupId, 'group');
 
     const { name, description, permissions, mappings, inherits, usageLimits } = req.body;
+    assertGovernanceStaysPersonal(groupId, { permissions, inherits });
     const limits = usageLimits === undefined ? null : parseUsageLimitsInput(usageLimits);
     if (limits && !limits.ok) throw new ServiceError('BAD_REQUEST', limits.error);
     const runLimits = runLimitsOf(req.body);
@@ -1041,8 +1070,10 @@ export default function registerAdminGroupRoutes(app) {
     // Validate groupId for security (prevents prototype pollution)
     assertValidId(groupId, 'group');
 
+    assertNotGovernanceGroup(groupId);
+
     // Prevent deletion of core system groups
-    if (PROTECTED_GROUP_IDS.includes(groupId)) {
+    if (UNDELETABLE_GROUP_IDS.includes(groupId)) {
       throw new ServiceError('BAD_REQUEST', `Cannot delete protected system group: ${groupId}`);
     }
 

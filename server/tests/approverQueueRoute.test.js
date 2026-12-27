@@ -52,8 +52,11 @@ describe('the approvals queue', () => {
     assert.equal(admin.status, 200);
     assert.deepEqual(ids(admin), [forAdmins.id]);
 
-    // Without the role, an admin still gets every interaction.
-    const all = await h.send('get', '/api/interactions/pending', { user: USERS.admin });
+    // Without the role: an admin gets what they may answer, the governance group everything.
+    const admins = await h.send('get', '/api/interactions/pending', { user: USERS.admin });
+    assert.ok(ids(admins).includes(forAdmins.id));
+    assert.ok(!ids(admins).includes(ownersOwn.id));
+    const all = await h.send('get', '/api/interactions/pending', { user: USERS.governance });
     assert.ok(ids(all).includes(ownersOwn.id));
   });
 

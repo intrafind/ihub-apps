@@ -38,6 +38,13 @@ export const USERS = Object.freeze({
     isAdmin: true,
     isContentAdmin: true
   }),
+  /** A member of the governance group: reads other people's chats and runs, administers nothing. */
+  governance: Object.freeze({
+    id: 'gwen',
+    name: 'Gwen',
+    groups: ['users', 'chat-governance'],
+    isGovernance: true
+  }),
   /** A second owner, for the cases that must not share a rate limit count. */
   secondOwner: Object.freeze({ id: 'carol', name: 'Carol', groups: ['users'] })
 });

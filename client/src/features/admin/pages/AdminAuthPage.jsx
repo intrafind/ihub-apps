@@ -16,6 +16,7 @@ import { getSchemaByType } from '../../../utils/schemaService';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
+import { assignableGroups } from '../utils/assignableGroups';
 
 /** A value with its object keys sorted, so key order does not count as a change. */
 function canonical(value) {
@@ -70,7 +71,7 @@ function AdminAuthPage() {
         required: false,
         load: async () => {
           const response = await makeAdminApiCall('/admin/groups');
-          return Object.values(response.data?.groups || {});
+          return Object.values(assignableGroups(response.data?.groups));
         }
       },
       schema: { required: false, load: () => getSchemaByType('platform') }

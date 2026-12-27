@@ -1,8 +1,14 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { isFullAdmin, isRoutingReviewerOnly } from '../utils/adminAccess';
-import { Outlet, useLocation } from 'react-router-dom';
+import {
+  adminHomePath,
+  canOpenAdminArea,
+  isClosedAdminPath,
+  isFullAdmin,
+  isSinglePagesOnly
+} from '../utils/adminAccess';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAdminKeyboardShortcuts } from '../hooks/useAdminKeyboardShortcuts';
@@ -54,10 +60,11 @@ function AdminLayoutInner() {
   const location = useLocation();
   const { user } = useAuth();
   const mainRef = useRef(null);
-  // A reviewer only opens Approval requests: no page search, no g + letter jumps.
-  const reviewerOnly = isRoutingReviewerOnly(user);
+  // A reviewer or a member of Governance only opens the pages of that right: no page
+  // search, no g + letter jumps.
+  const singlePagesOnly = isSinglePagesOnly(user);
   const { showCheatsheet, setShowCheatsheet } = useAdminKeyboardShortcuts({
-    navigation: !reviewerOnly
+    navigation: !singlePagesOnly
   });
 
   const adminPages = platformConfig?.admin?.pages || {};
@@ -114,11 +121,15 @@ function AdminLayoutInner() {
             authLinkVisible={showAdminPage('auth')}
             usersLinkVisible={showAdminPage('users')}
           />
-          <Outlet />
+          {isClosedAdminPath(user, location.pathname) ? (
+            <Navigate to={adminHomePath(user)} replace />
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
 
-      {!reviewerOnly && <AdminCommandPalette entitySearch={fullAdmin} />}
+      {!singlePagesOnly && <AdminCommandPalette entitySearch={fullAdmin} />}
       <AdminSecretRevealHost />
       <AdminShortcutsModal isOpen={showCheatsheet} onClose={() => setShowCheatsheet(false)} />
       <AdminConfigConflictNotice />
@@ -135,7 +146,10 @@ export default function AdminLayout() {
   useDarkMode();
   useSurface('admin');
   const { isAuthenticated, authRequired, isLoading } = useAdminAuth();
-  const { isAuthenticated: userIsAuthenticated } = useAuth();
+  const { user, isAuthenticated: userIsAuthenticated } = useAuth();
+  // `useAdminAuth` does not ask again once someone is in: a member who takes themselves out
+  // of Governance is out of the admin area at once.
+  const lostAccess = Boolean(user) && isAuthenticated && !canOpenAdminArea(user);
 
   if (isLoading) {
     return (
@@ -150,7 +164,7 @@ export default function AdminLayout() {
     );
   }
 
-  if (authRequired && !isAuthenticated) {
+  if ((authRequired && !isAuthenticated) || lostAccess) {
     return (
       <div className="flex items-center justify-center flex-1 bg-gray-50 dark:bg-gray-900">
         <div className="max-w-md w-full space-y-8 px-4">
@@ -185,16 +199,16 @@ export default function AdminLayout() {
               )}
             </div>
           </div>
-          {!userIsAuthenticated && (
-            <div className="mt-6 text-center">
-              <a
-                href={buildAppHref('/')}
-                className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 font-medium"
-              >
-                {t('admin.returnToLogin', '← Return to login')}
-              </a>
-            </div>
-          )}
+          <div className="mt-6 text-center">
+            <a
+              href={buildAppHref('/')}
+              className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 font-medium"
+            >
+              {userIsAuthenticated
+                ? t('admin.sidebar.backToApp', 'Back to $t(product.nameShort)')
+                : t('admin.returnToLogin', '← Return to login')}
+            </a>
+          </div>
         </div>
       </div>
     );

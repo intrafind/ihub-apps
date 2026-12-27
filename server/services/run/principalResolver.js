@@ -22,7 +22,7 @@
  *
  * Admin rights are for a person who is there. For every origin other than
  * `person`, and for a service account, the resolved principal loses them:
- * `isAdmin` and `isContentAdmin` are false and its permissions grant neither
+ * `isAdmin`, `isContentAdmin` and `isGovernance` are false and its permissions grant neither
  * `adminAccess` nor `contentAdmin`. Inbound `/v1`, MCP and A2A requests have the
  * origin `person` and keep the flags they have today (delegated tokens and
  * OAuth clients never had them, see `utils/authorization.js`).
@@ -70,6 +70,7 @@ export function withoutAdminRights(principal) {
     ...principal,
     isAdmin: false,
     isContentAdmin: false,
+    isGovernance: false,
     adminRightsRemoved: true,
     permissions
   };
