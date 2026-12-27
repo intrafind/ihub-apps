@@ -86,6 +86,28 @@ This is a preview feature. It is off until you switch it on. It takes PDF files,
 | --- | --- | --- |
 | Patterns | E-mail addresses, phone numbers, IBANs, credit card numbers, German tax IDs, and the word lists and patterns of your enabled [guardrails](guardrails.md) | Nothing |
 | Name search | Names, places, organisations and dates of birth | An entity model under **Admin → Models**. Without one, the review says that the name search is not available, and the patterns still run |
+| AI search | Personal data of any kind, also without a fixed format, such as a pet's name or an ID in free text | A chat model you pick on the app's **Redaction** card. Slower than the other searches, and it uses tokens |
+
+## The AI search
+
+- You pick the model under **Admin → Apps → Redact a document → Redaction**: tick **AI search**
+  and choose **Model of the AI search** (`redactionConfig.engines` with `llm`,
+  `redactionConfig.llmModel`). Any chat model works that can answer in a fixed JSON form; the list offers only those.
+- **Cloud models:** the card warns when the model may run outside your organisation, because the
+  whole text of every document is sent to it. A model counts as your own when its address is on
+  this server or in a private network, or when you set its hosting to internal
+  (`dataHandling.hosting: "internal"` in the model's settings).
+- **Users always see the model.** The upload page names it before people choose a file, the
+  waiting page shows how far it has read, and the review says which model was used.
+- The model only names values. iHub then finds every place where each value is written, so the
+  model can never mark text the document does not contain.
+- **Guardrails only observe this call.** They record what they find, but they never mask or block
+  it, because personal data is what the search is for.
+- If the model fails or is switched off, the other searches still run and the review says so.
+- Calls show in the usage report under the surface **Redaction**, and count against the person's
+  usage limit.
+- `redactionConfig.llmInstruction` adds your own request in the model's instructions, such as
+  `{"en": "Also redact the names of pets."}`.
 
 ## Settings of the app
 

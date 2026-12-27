@@ -315,7 +315,17 @@ function waitUnlessAborted(promise, signal) {
  * @param {() => *} [deps.configIdentity] - Changes when the guardrails change
  */
 export function createContentGuardrails(deps = {}) {
-  const resolve = deps.resolve || ((stage, call) => resolveApplicable({ stage, ...call }));
+  const resolveConfigured =
+    deps.resolve || ((stage, call) => resolveApplicable({ stage, ...call }));
+  // A call whose guardrails only observe (the redaction app's own model call,
+  // #4436 Q3): each guardrail records what it finds but neither masks, warns
+  // nor refuses.
+  const resolve = (stage, { observeOnly, ...call }) => {
+    const guardrails = resolveConfigured(stage, call);
+    return observeOnly
+      ? guardrails.map(guardrail => ({ ...guardrail, action: 'observe' }))
+      : guardrails;
+  };
   const secrets = deps.secrets || getInstallationSecrets;
   const record = deps.record || recordGuardrailResults;
   const configIdentity = deps.configIdentity || (() => getCompiledGuardrails());
@@ -494,6 +504,7 @@ export function createContentGuardrails(deps = {}) {
       if (call.guardrailCall || call.record === false) return null;
       const { messages, model, user = null, appId = null, runId = null } = call;
       const guardrails = resolve('input', {
+        observeOnly: call.observeOnly,
         user,
         appId,
         modelId: model?.id,
@@ -565,6 +576,7 @@ export function createContentGuardrails(deps = {}) {
       if (call.guardrailCall || call.record === false) return null;
       const { model, user = null, appId = null } = call;
       const guardrails = resolve('output', {
+        observeOnly: call.observeOnly,
         user,
         appId,
         modelId: model?.id,
@@ -627,7 +639,12 @@ export function createContentGuardrails(deps = {}) {
      */
     checkInput(call) {
       const { messages, model, user = null, appId = null, runId = null, summary } = call;
-      const guardrails = resolve('input', { user, appId, modelId: model?.id });
+      const guardrails = resolve('input', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id
+      });
       if (guardrails.length === 0) return { verdict: 'pass' };
       // Only the parts some guardrail reads: an agent step that adds a turn
       // to the history does not make the user message new.
@@ -884,9 +901,12 @@ export function createContentGuardrails(deps = {}) {
 
     async prepareMasking(call) {
       const { messages, model, user = null, appId = null } = call;
-      const guardrails = resolve('input', { user, appId, modelId: model?.id }).filter(
-        guardrail => guardrail.action === 'mask'
-      );
+      const guardrails = resolve('input', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id
+      }).filter(guardrail => guardrail.action === 'mask');
       // Tool results a `toolResult` guardrail marked when the tool ran, and
       // texts made from them (a condensed digest): masked by that guardrail
       // as long as it is still on. One switched to block or warn since then
@@ -1020,7 +1040,12 @@ export function createContentGuardrails(deps = {}) {
      */
     createOutputFilter(call) {
       const { model, user = null, appId = null, summary } = call;
-      const guardrails = resolve('output', { user, appId, modelId: model?.id });
+      const guardrails = resolve('output', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id
+      });
       if (guardrails.length === 0) return null;
       return new OutputFilter({
         guardrails,
