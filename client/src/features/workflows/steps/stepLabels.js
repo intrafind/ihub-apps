@@ -164,6 +164,9 @@ export function stepOptionsOf(t, step, stepsById, language) {
     }
     case 'agent-step':
       if (step.tools?.length) lines.push(option(t, 'tools', 'Can use', step.tools.join(', ')));
+      if (step.skills?.length) {
+        lines.push(option(t, 'skills', 'Works with', step.skills.join(', ')));
+      }
       if (step.outputSchema) lines.push(option(t, 'outputSchema', 'Returns data', yes));
       if (step.freshContext) lines.push(option(t, 'freshContext', 'Runs on its own', yes));
       break;

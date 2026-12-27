@@ -29,6 +29,20 @@ Generated presentations now look more like decks people design by hand.
 
 **Learn more:** [Document templates → PowerPoint](../../document-templates.md#powerpoint)
 
+## The Assistant Checks How Its Slides Look
+
+**For:** users · admins · **Available:** with a PDF conversion service and a model that reads images
+
+The assistant can now look at a presentation it made and correct it before you get it. It finds text
+that is cut off, crowded slides and empty areas, changes these slides and looks again.
+
+A presentation takes a little longer this way, and uses more tokens of the model.
+
+**Admins:** install **PDF conversion** under **Admin → Integrations → Catalog**. Without it,
+presentations are made as before.
+
+**Learn more:** [PDF preview](../../pdf-preview.md)
+
 ## Look Through and Present Generated Presentations in the Browser
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill
@@ -90,6 +104,28 @@ the assistant also checks it for unfinished text, repeated titles and long runs 
 ![Generated slides with icons on cards, a matrix, a timeline and shapes with arrows](../../assets/screenshots/releases/pptx-diagrams-shapes-icons.png)
 
 **Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
+
+## Translate a whole presentation and check it (Preview)
+
+**For:** admins · users · **Available:** with **Admin → Features → Document translation** and **Agent Skills** switched on
+
+Upload a PowerPoint file and get it back in another language. The design stays: layouts, pictures, charts, tables and speaker notes.
+
+![Checking a translated slide: original, translation and the number that differs](../../assets/screenshots/releases/document-translation-check.png)
+
+- **In the new app Translate documents:** pick a language, download the file, and check and correct single texts. The app is not published until you publish it.
+- **With pictures:** connect a service that converts files to PDF, and the check shows each slide before and after.
+- **In a chat, an agent or a workflow:** write "Translate this into German" with the file.
+
+- The texts go only to the models you configured, not to a translation service.
+- iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides that need a look.
+- Stop a translation and ask again later: it goes on where it stopped.
+- Agents and scheduled tasks can translate files too. Agents and personal apps now take PowerPoint and Excel files.
+- In a workflow, tick the skill under **Options → Skills it works with** of an **Agent step**. The run hands the file back as a download.
+
+Add the skill `translate-document` to the apps that should offer it. A person has to read a translation before it is used.
+
+**Learn more:** [Document Translation](../../document-translation.md)
 
 ## Test Presentations Built From Scripts
 

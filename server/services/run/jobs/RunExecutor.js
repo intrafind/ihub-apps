@@ -99,6 +99,11 @@ import {
   pauseAgeFloor,
   readUnattendedPause
 } from '../unattendedPause.js';
+import {
+  TRANSLATION_JOB_KIND,
+  TRANSLATION_POOL,
+  translationSettings
+} from '../../translation/translationSettings.js';
 import { PICKUP_REASON, pickupVerdict } from './resume.js';
 import {
   BUS_ENDED_WORKERS,
@@ -178,14 +183,15 @@ export class RunAbort extends Error {
   }
 }
 
-/** The pool a job runs in: a person waits for it, or nobody does. */
+/** The pool a job runs in: a person waits for it, or nobody does; translations have their own. */
 export function poolOfHead(head) {
+  if (head?.kind === TRANSLATION_JOB_KIND) return TRANSLATION_POOL;
   return head?.origin === 'person' ? 'interactive' : 'unattended';
 }
 
 /** The limit origin of a pool (`services/run/limits.js`). */
 function limitOrigin(pool) {
-  return pool === 'interactive' ? 'interactive' : 'unattended';
+  return pool === 'unattended' ? 'unattended' : 'interactive';
 }
 
 /**
@@ -307,6 +313,16 @@ export class RunExecutor {
       model ? { id: model } : null,
       { platform: this.platform() }
     );
+    // A translation runs for a long time and keeps a model busy: few at once, one per person.
+    if (pool === TRANSLATION_POOL) {
+      return {
+        maxQueued: capOf(resolved.maxQueuedPerUser),
+        maxWaiting: capOf(resolved.maxWaitingPerUser),
+        perUser: 1,
+        poolMax: translationSettings(this.platform()).maxConcurrentJobs,
+        perModel: null
+      };
+    }
     return {
       maxQueued: capOf(resolved.maxQueuedPerUser),
       maxWaiting: capOf(resolved.maxWaitingPerUser),

@@ -350,3 +350,11 @@ happened when the texts of your language arrived after the page. The page now ke
 The sign-in page always followed the light or dark setting of your computer, also when you had
 chosen another one in iHub. It could then show dark fields on a light card. The page and its fields
 now use the scheme you chose. If you chose none, they still follow your computer.
+
+## Chat: links work while the answer is still being written
+
+**For:** users
+
+A click on a link or a source number could do nothing while iHub was still writing the answer. The
+question **Open link to …?** could also close by itself in the moment the answer was complete. Now
+every click counts, and the question stays open until you answer it.

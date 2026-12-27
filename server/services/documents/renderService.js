@@ -25,7 +25,10 @@ const FORMAT_LABELS = {
   pdf: 'PDF',
   docx: 'Word document',
   pptx: 'presentation',
-  pptxRestyle: 'presentation'
+  pptxRestyle: 'presentation',
+  translationRead: 'document',
+  translationBuild: 'document',
+  translationPictures: 'document'
 };
 
 export class DocumentGenerationError extends Error {
@@ -101,7 +104,11 @@ function runWorker(format, payload, timeoutMs) {
       } else {
         finish(
           reject,
-          new DocumentGenerationError(message?.error || `Rendering the ${label} failed`, 'invalid')
+          new DocumentGenerationError(
+            message?.error || `Rendering the ${label} failed`,
+            'invalid',
+            message?.code ? { code: message.code } : undefined
+          )
         );
       }
     });
@@ -132,7 +139,7 @@ function runWorker(format, payload, timeoutMs) {
 /**
  * Render a document in a worker thread.
  *
- * @param {'pdf'|'docx'|'pptx'|'pptxRestyle'} format
+ * @param {'pdf'|'docx'|'pptx'|'pptxRestyle'|'translationRead'|'translationBuild'|'translationPictures'} format
  * @param {{ spec: Object, assets?: Object }} payload - Plain data; template
  *   files travel as buffers in `assets`.
  * @param {Object} [options]

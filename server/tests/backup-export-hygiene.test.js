@@ -45,6 +45,14 @@ describe('backup export hygiene', () => {
     fs.mkdirSync(path.join(contentsDir, 'data', 'users'), { recursive: true });
     fs.writeFileSync(path.join(contentsDir, 'data', 'users', 'user-123.json'), '{}');
     fs.writeFileSync(path.join(contentsDir, '.encryption-key'), 'k');
+    // What a translation leaves in the storage: the record and its files.
+    for (const dir of [
+      ['data', 'translations'],
+      ['data', 'blobs', 'translation-files']
+    ]) {
+      fs.mkdirSync(path.join(contentsDir, ...dir), { recursive: true });
+      fs.writeFileSync(path.join(contentsDir, ...dir, 'tr_marker'), 'a translated letter');
+    }
     for (const level of ['info', 'debug']) {
       original[level] = logger[level];
       logger[level] = (message, meta) => {
@@ -73,5 +81,9 @@ describe('backup export hygiene', () => {
     assert.deepEqual(perFileInfo, [], 'no per-file line at info');
     const perFileDebug = calls.debug.filter(call => call.message === 'Adding to archive');
     assert.ok(perFileDebug.length >= 2, 'each file is still logged at debug');
+    assert.ok(
+      !JSON.stringify(perFileDebug).includes('tr_marker'),
+      'translated files expire within days: a backup must not keep them'
+    );
   });
 });
