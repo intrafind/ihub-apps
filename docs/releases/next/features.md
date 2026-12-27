@@ -1457,6 +1457,14 @@ Incognito chats keep no notes or results for later messages. Their messages are 
 
 **Learn more:** [Agent loop → Findings digest](../../agent-loop.md)
 
+## Choose What Happens to Images in Answers
+
+**For:** admins · **Available:** with a guardrail that checks answers
+
+Guardrails read the text of an answer, not the images a model creates. You can now choose per guardrail what happens to such images: let them through, let them through and record it in the Safety report, or refuse the answer. Open the guardrail under **Admin → Platform → Guardrails** and choose under **Images in answers**. Nothing changes until you do.
+
+**Learn more:** [Images in answers](../../guardrails.md#images-in-answers)
+
 ## Use a Presidio Analyzer as an Entity Model
 
 **For:** admins · **Available:** on by default
