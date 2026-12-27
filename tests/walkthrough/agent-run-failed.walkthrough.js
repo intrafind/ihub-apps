@@ -33,23 +33,23 @@ defineWalkthrough({
   title: 'A run of an agent failed',
   looks: ['de'],
   cleanup: async ({ request }) => {
-    try {
-      while (created.length > 0) {
-        const removed = await request.delete(`/api/agents/${created.pop()}`);
-        if (removed.status() === 401) return;
-        if (!removed.ok() && removed.status() !== 404) {
-          throw new Error(`Deleting the agent failed: HTTP ${removed.status()}`);
-        }
-      }
-    } finally {
-      // The feature goes back also when an agent could not be deleted.
-      if (!featureWasOn) {
-        const restored = await request.put('/api/admin/features', { data: { agents: false } });
-        if (!restored.ok() && restored.status() !== 401) {
-          throw new Error(`Restoring the feature failed: HTTP ${restored.status()}`);
-        }
+    // The feature goes back also when an agent could not be deleted; that
+    // failure is reported afterwards.
+    let failure = null;
+    while (created.length > 0 && !failure) {
+      const removed = await request.delete(`/api/agents/${created.pop()}`);
+      if (removed.status() === 401) return;
+      if (!removed.ok() && removed.status() !== 404) {
+        failure = new Error(`Deleting the agent failed: HTTP ${removed.status()}`);
       }
     }
+    if (!featureWasOn) {
+      const restored = await request.put('/api/admin/features', { data: { agents: false } });
+      if (!restored.ok() && restored.status() !== 401 && !failure) {
+        failure = new Error(`Restoring the feature failed: HTTP ${restored.status()}`);
+      }
+    }
+    if (failure) throw failure;
   },
   journey: async ({ page, d, look, t }) => {
     const text = TEXTS[look.language];
