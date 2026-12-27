@@ -21,7 +21,7 @@ const TEXTS = {
     name: 'Trip planner',
     goal: 'Plan business trips: flights, hotel and the schedule.',
     question: 'Which flights go to Lisbon in the second week of May?',
-    task: 'Book the cheapest direct flight and a hotel near the office.',
+    task: 'Compare the direct flights and suggest a hotel near the office.',
     file: 'travel-policy.txt',
     fileText: 'Economy class for flights under six hours. Hotels up to 150 EUR a night.'
   },
@@ -29,7 +29,7 @@ const TEXTS = {
     name: 'Reiseplaner',
     goal: 'Dienstreisen planen: Flüge, Hotel und Ablauf.',
     question: 'Welche Flüge gehen in der zweiten Maiwoche nach Lissabon?',
-    task: 'Buche den günstigsten Direktflug und ein Hotel nahe beim Büro.',
+    task: 'Vergleiche die Direktflüge und schlage ein Hotel nahe beim Büro vor.',
     file: 'reiserichtlinie.txt',
     fileText: 'Economy für Flüge unter sechs Stunden. Hotels bis 150 EUR pro Nacht.'
   }

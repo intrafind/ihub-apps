@@ -56,6 +56,11 @@ search needs a search engine that your administrator set up.
 
 The lists show only what you may use yourself.
 
+In a chat, the agent asks you before an action that changes or sends something, such as creating a
+ticket. You see the action and its values, and approve or reject it. Reading does not ask. People
+you share the agent with are asked before every action, also before one that only reads; only the
+search in projects does not ask.
+
 ![Two skills picked from the searchable list](assets/screenshots/agents-skills.png)
 
 The form says **Runs as you, with your connections.** The agent can do what you can do, and no
