@@ -12,16 +12,21 @@
  * waited on leaves the list of pending interactions. What the run stored so far
  * stays readable until its retention ends.
  *
+ * A question of such a run that is answered before that is refused, and stays
+ * open until its run is ended ({@link refuseLegacyAnswers}).
+ *
  * Runs of the removed Agent Factory are runs of the old engine too; they are
  * cancelled first, with their own reason (`agentFactoryRuns.js`).
  *
  * @module services/workflow/legacyRuns
  */
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
+import { ServiceError } from '../../utils/ServiceError.js';
 import logger from '../../utils/logger.js';
 import interactionService from '../loop/InteractionService.js';
 import runLog from '../loop/RunLog.js';
 import { getExecutionRegistry } from './ExecutionRegistry.js';
+import { isCheckpointInteraction } from './checkpointResume.js';
 import { WorkflowStatus } from './StateManager.js';
 import { getWorkflowStateRepository, workflowStateOwnerId } from './WorkflowStateRepository.js';
 import { isHeldByAnotherWorker } from './orphanSweeper.js';
@@ -56,6 +61,25 @@ async function endOnLedger(executionId, ledger) {
     },
     { kind: 'workflow' }
   );
+}
+
+/**
+ * Refuse every answer to a question or approval a run of the old engine waits
+ * on, before it is stored. A question of the new engine has no checkpoint and
+ * passes.
+ *
+ * @param {import('../loop/InteractionService.js').InteractionService} [service]
+ * @returns {() => void} unregister
+ */
+export function refuseLegacyAnswers(service = interactionService) {
+  return service.onAnswer(async interaction => {
+    if (!isCheckpointInteraction(interaction)) return;
+    throw new ServiceError(
+      'CONFLICT',
+      'This run used the old workflow engine, which was removed. It cannot continue with an answer.',
+      { details: { reason: WORKFLOW_FORMAT_REMOVED } }
+    );
+  });
 }
 
 /**

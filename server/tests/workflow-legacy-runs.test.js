@@ -14,7 +14,11 @@ import assert from 'node:assert/strict';
 import { startTestStorage, stateRepositoryFor } from './helpers/testStorage.js';
 import interactionService from '../services/loop/InteractionService.js';
 import runLog from '../services/loop/RunLog.js';
-import { endLegacyExecutions, WORKFLOW_FORMAT_REMOVED } from '../services/workflow/legacyRuns.js';
+import {
+  endLegacyExecutions,
+  refuseLegacyAnswers,
+  WORKFLOW_FORMAT_REMOVED
+} from '../services/workflow/legacyRuns.js';
 import { TriggerManager } from '../services/workflow/triggers/TriggerManager.js';
 import { isRunnableWorkflow } from '../services/workflow/legacyInventory.js';
 import configCache from '../configCache.js';
@@ -114,6 +118,32 @@ describe('the unfinished runs of the old engine at the start of a server', () =>
     await sweep();
     assert.ok(!(await interactionService.listPending()).some(item => item.id === question.id));
     assert.equal(await runLog.hasEnded(runId), true);
+  });
+
+  it('refuses an answer to its question, and lets one of the new engine pass', async () => {
+    const unregister = refuseLegacyAnswers();
+    try {
+      const raise = source =>
+        interactionService.raise({
+          runId: 'wf-exec-answer',
+          kind: 'question',
+          origin: 'node',
+          prompt: { message: 'Go on?' },
+          source: { executionId: 'wf-exec-answer', ...source }
+        });
+      const old = await raise({ checkpointId: 'cp-1' });
+      await assert.rejects(
+        interactionService.answer(old.id, { value: 'yes' }, { user: { id: OWNER } }),
+        error => error.code === 'CONFLICT' && error.details.reason === WORKFLOW_FORMAT_REMOVED
+      );
+      assert.ok((await interactionService.listPending()).some(item => item.id === old.id));
+
+      const current = await raise({ nodeId: 'ask' });
+      await interactionService.answer(current.id, { value: 'yes' }, { user: { id: OWNER } });
+      assert.ok(!(await interactionService.listPending()).some(item => item.id === current.id));
+    } finally {
+      unregister();
+    }
   });
 
   it('finds a run again whose question could not be withdrawn', async () => {
