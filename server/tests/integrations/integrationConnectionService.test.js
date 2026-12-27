@@ -20,6 +20,7 @@ import configCache from '../../configCache.js';
 import credentialService from '../../services/CredentialService.js';
 import GoogleDriveService from '../../services/integrations/GoogleDriveService.js';
 import NextcloudService from '../../services/integrations/NextcloudService.js';
+import OutlookMailService from '../../services/integrations/OutlookMailService.js';
 import {
   IntegrationConnectionService,
   connectionIdFor,
@@ -118,6 +119,7 @@ after(() => {
   credentialService.resolveSecret = saved.resolveSecret;
   delete GoogleDriveService.oauthStrategy;
   delete NextcloudService.oauthStrategy;
+  delete OutlookMailService.oauthStrategy;
   rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -125,6 +127,7 @@ beforeEach(async () => {
   await scratch.reset();
   rmSync(path.join(tmp, 'googledrive'), { recursive: true, force: true });
   rmSync(path.join(tmp, 'nextcloud'), { recursive: true, force: true });
+  rmSync(path.join(tmp, 'outlookmail'), { recursive: true, force: true });
   resetInstallations();
   service = newService();
 });
@@ -176,6 +179,46 @@ describe('resolve', () => {
     assert.equal(forAlice.connection.secretRef, 'credential:ckan-key');
     assert.deepEqual(forAlice.connection.principal, { type: 'shared', groups: [] });
     assert.equal(forAlice.connection.id, forBob.connection.id);
+  });
+
+  it('signs a person in to Outlook mail without permission to send, and ends it when the tenant changes', async () => {
+    const values = { tenantId: 'tenant-1', sharedMailboxes: ['support@example.com'] };
+    installed.push(installation('mail', 'com.intrafind/outlook-mail', values));
+    const endpoint = answer(OutlookMailService, [{ scope: 'User.Read Mail.ReadWrite.Shared' }]);
+    const { authorizationUrl } = await connect('mail', 'alice');
+    assert.equal(
+      authorizationUrl.origin + authorizationUrl.pathname,
+      'https://login.microsoftonline.com/tenant-1/oauth2/v2.0/authorize'
+    );
+    assert.equal(
+      authorizationUrl.searchParams.get('redirect_uri'),
+      'https://ihub.example/api/integrations/oauth/callback'
+    );
+    const asked = authorizationUrl.searchParams.get('scope').split(' ');
+    assert.ok(asked.includes('Mail.ReadWrite.Shared'));
+    assert.ok(!asked.some(scope => scope.startsWith('Mail.Send')));
+    assert.ok(endpoint.calls[0].url.includes('/tenant-1/'));
+    assert.equal((await service.resolve(user('alice'), 'mail')).ok, true);
+    assert.equal((await service.resolve(user('bob'), 'mail')).ok, false);
+
+    const alice = { id: 'alice', groups: ['users'], permissions: { integrations: ['*'] } };
+    const again = await service.reconnect({
+      installationId: 'mail',
+      user: alice,
+      req: fakeRequest({ user: alice }),
+      scopes: ['Mail.Send']
+    });
+    assert.deepEqual(
+      again.authorizationUrl.searchParams.get('scope').split(' ').sort(),
+      asked.sort(),
+      'a reconnect asks for no more than the settings need'
+    );
+
+    installed[installed.length - 1] = installation('mail', 'com.intrafind/outlook-mail', {
+      ...values,
+      tenantId: 'tenant-2'
+    });
+    assert.equal((await service.resolve(user('alice'), 'mail')).error.reason, 'expired');
   });
 
   it('invalidates a connection whose installation was repointed (another server URL)', async () => {
@@ -411,6 +454,34 @@ describe('review fixes (#3140)', () => {
     const tokens = await forceRefresh();
     assert.equal(tokens.accessToken, 'from-worker-2');
     assert.ok(existsSync(file), 'nothing deleted');
+  });
+
+  it('keeps what a reconnect or a disconnect stored while a refresh was under way', async () => {
+    const file = path.join(tmp, 'googledrive', 'alice__gdrive.json');
+    answer(GoogleDriveService, [
+      {},
+      async () => {
+        await tokenStorage.storeUserTokens(
+          'alice',
+          'googledrive',
+          { accessToken: 'account-b', refreshToken: 'refresh-b', providerId: 'gdrive' },
+          'gdrive'
+        );
+        return { access_token: 'account-a', refresh_token: 'refresh-a' };
+      },
+      async () => {
+        rmSync(file);
+        return { access_token: 'account-b2', refresh_token: 'refresh-b2' };
+      }
+    ]);
+    await connect('gdrive', 'alice');
+    assert.equal((await forceRefresh()).accessToken, 'account-b');
+    assert.equal(
+      (await tokenStorage.getUserTokens('alice', 'googledrive', 'gdrive')).accessToken,
+      'account-b'
+    );
+    assert.equal((await forceRefresh()).reason, 'not_connected');
+    assert.ok(!existsSync(file), 'a disconnected account does not come back');
   });
 
   it('does not send tokens to a server or client they were not issued to on disconnect', async () => {
