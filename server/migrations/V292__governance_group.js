@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V291 — the governance group, and today's admins in it
+ * Migration V292 — the governance group, and today's admins in it
  *
  * Reading other people's chats and runs takes membership in the group
  * `chat-governance` from this version on; admin rights alone no longer include it. So that

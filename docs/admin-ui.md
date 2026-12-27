@@ -872,6 +872,7 @@ Go to **Platform → Backup & Restore** to save the platform to a ZIP file and t
 - A restore by somebody outside the group is refused when it changes the password, email or account of a group member. Join the group first, or remove the person from it.
 - A complete backup for disaster recovery needs all five parts. Without the keys, encrypted files and secrets cannot be read on a new server.
 - A script calls `GET /api/admin/backup/export?include=configuration,users,keys,logs`. Without `include`, iHub exports everything, or returns `403` when the caller is not in the Governance group. It never leaves a part out silently.
+- No part holds the files of [document translations](document-translation.md) or the earlier backups in `.backups`.
 - The import page takes files up to 100 MB. For a large installation, back up the `contents` folder with the tools of your server.
 
 > **Store the export like a key.** The ZIP is not encrypted. With the part **Keys** and **User accounts**, it contains the encryption key for stored secrets (`.encryption-key`), the JWT signing keys (`.jwt-private-key.pem`, `.jwt-secret`) and the users' password hashes (`config/users.json`). Anyone who has the file can decrypt every stored secret and create valid sign-in tokens. Keep it where only administrators can read it and delete copies you no longer need. The page shows the same warning.

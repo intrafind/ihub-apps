@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V291: the governance group, with everyone in it who is an admin today.
+ * Migration V292: the governance group, with everyone in it who is an admin today.
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { GROUP_ID, up, precondition } from '../migrations/V291__governance_group.js';
+import { GROUP_ID, up, precondition } from '../migrations/V292__governance_group.js';
 import { getRootDir } from '../pathUtils.js';
 import { GOVERNANCE_GROUP_ID } from '../../shared/governance.js';
 
@@ -18,7 +18,7 @@ const DEFAULTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 
 let baseDir;
 before(async () => {
-  baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-v291-'));
+  baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-v292-'));
 });
 after(() => fs.rm(baseDir, { recursive: true, force: true }));
 
@@ -68,7 +68,7 @@ async function migrate({ groups = GROUPS, users, platform, usersFile = 'config/u
   return { ...(await run()), run, ctx };
 }
 
-describe('migration V291', () => {
+describe('migration V292', () => {
   it('adds the group as a fresh installation has it, and leaves the others alone', async () => {
     const { groups } = await migrate({});
     const defaults = JSON.parse(

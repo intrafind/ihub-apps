@@ -772,7 +772,7 @@ export async function forgetGroupInSnapshots(groupId, usersFilePath) {
 /**
  * Decide once whether an external user was an admin when the governance group arrived.
  *
- * Migration V291 put every admin it could name into that group. It could not name an
+ * Migration V292 put every admin it could name into that group. It could not name an
  * external user whose admin group comes from the identity provider and whose last sign-in
  * was not remembered, and marked the record instead (`governancePending`). The first
  * sign-in after the update answers it: an admin becomes a member, and the mark goes

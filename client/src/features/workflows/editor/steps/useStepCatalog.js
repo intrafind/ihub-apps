@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchIFinderProfiles } from '../../../../api/endpoints/ifinderBrowser';
 import { fetchModels } from '../../../../api/endpoints/models';
+import { fetchSkills } from '../../../../api/endpoints/skills';
 import { fetchUserWorkflowActions } from '../../../../api/endpoints/userWorkflows';
 import { fetchAdminToolCatalog } from '../../../../api/integrationsAdminApi';
 import { useUsableProjects } from '../../../projects/hooks/useProjects';
@@ -25,13 +26,13 @@ const TOOL_SOURCES = Object.freeze({
 const NOTHING = Object.freeze({ tools: null, webSearchEngines: null });
 
 /**
- * Loads what a workflow may use: the models, the tools or actions, the projects
+ * Loads what a workflow may use: the models, the skills, the tools or actions, the projects
  * and, once a step asks for them, the iFinder search profiles.
  *
  * @param {Object} [options]
  * @param {'admin'|'personal'|null} [options.tools=null] - `admin`: every tool; `personal`: the
  *   actions this person may use in a personal workflow.
- * @returns {{models: Object[]|null, tools: Object[]|null,
+ * @returns {{models: Object[]|null, skills: Object[]|null, tools: Object[]|null,
  *   webSearchEngines: Array<{id: string, name: string}>|null, projects: Object[]|null,
  *   profiles: Object[]|null, loadProfiles: () => void}} Each null while it loads or when
  *   loading failed. `webSearchEngines`: the engines a personal workflow may name; null for an
@@ -41,12 +42,17 @@ function useStepCatalog({ tools: toolSource = null } = {}) {
   const { i18n } = useTranslation();
   const language = i18n.language;
   const [models, setModels] = useState(null);
+  const [skills, setSkills] = useState(null);
   const [loaded, setLoaded] = useState(NOTHING);
   useEffect(() => {
     let active = true;
     Promise.resolve()
       .then(() => fetchModels())
       .then(items => active && setModels(Array.isArray(items) ? items : null))
+      .catch(() => {});
+    Promise.resolve()
+      .then(() => fetchSkills(language))
+      .then(items => active && setSkills(Array.isArray(items) ? items : null))
       .catch(() => {});
     const fetchTools = TOOL_SOURCES[toolSource];
     if (fetchTools) {
@@ -75,8 +81,8 @@ function useStepCatalog({ tools: toolSource = null } = {}) {
   }, [language]);
 
   return useMemo(
-    () => ({ models, ...loaded, projects, profiles, loadProfiles }),
-    [models, loaded, projects, profiles, loadProfiles]
+    () => ({ models, skills, ...loaded, projects, profiles, loadProfiles }),
+    [models, skills, loaded, projects, profiles, loadProfiles]
   );
 }
 
