@@ -188,17 +188,21 @@ function codedError(code, message) {
   return error;
 }
 
-/** What starts a run with nobody present: a trigger's schedule or webhook. */
-const UNATTENDED_STARTS = new Set(['schedule', 'webhook']);
+/**
+ * What starts a run with nobody present: a trigger's schedule, webhook or new
+ * mail. The trigger manager reads the same set, so a new kind of trigger
+ * cannot start runs the engine takes for a person's.
+ */
+export const UNATTENDED_STARTS = new Set(['schedule', 'webhook', 'mail']);
 
 /**
- * What started an execution with nobody present (`schedule` or `webhook`), or
+ * What started an execution with nobody present (`schedule`, `webhook` or `mail`), or
  * null for a run a person started. Read from the start options, or from the
  * stored state of a run that goes on.
  *
  * @param {Object|null} [options] - Start options.
  * @param {Object|null} [state] - The stored execution state.
- * @returns {'schedule'|'webhook'|null}
+ * @returns {'schedule'|'webhook'|'mail'|null}
  */
 export function unattendedStartOf(options, state = null) {
   const kind = options?.triggeredBy ?? state?.data?._workflow?.triggeredBy;
@@ -701,7 +705,7 @@ export class WorkflowEngineV2 {
    * @param {Object} [options.user] - Who starts the execution.
    * @param {string} [options.executionId] - An id chosen by the server (a chat run id).
    * @param {{chatId?: string, appId?: string|null}} [options.chat] - The chat it belongs to.
-   * @param {string} [options.triggeredBy] - `schedule` or `webhook` for a trigger: the run
+   * @param {string} [options.triggeredBy] - `schedule`, `webhook` or `mail` for a trigger: the run
    *   then acts without admin rights. The server sets it, never a caller's data.
    * @param {boolean} [options.planned] - A run that writes its own plan: its
    *   definition is not locked. The server sets it, never a caller's data.

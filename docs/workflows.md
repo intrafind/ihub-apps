@@ -966,7 +966,7 @@ to connect again, or lost access to the mailbox, the editor and **Runs by themse
 
 A run that a trigger starts acts as the trigger's owner, with that person's rights, and shows in
 their **My runs**. It never has admin rights, also when its owner is an admin: nobody is present
-when a schedule or a webhook starts a run. The run uses what the owner's groups allow, such as
+when a schedule, a webhook or a new mail starts a run. The run uses what the owner's groups allow, such as
 apps, models, tools and sources. It keeps this when the owner later answers a question of the run
 or starts it again.
 

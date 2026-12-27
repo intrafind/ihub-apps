@@ -383,6 +383,7 @@ describe('a person’s execution runs as a job', () => {
     // The caller's own object is left as it is.
     assert.equal(admin.isAdmin, true);
     assert.equal(unattendedStartOf(null, state), 'webhook');
+    assert.equal(unattendedStartOf({ triggeredBy: 'mail' }), 'mail');
     assert.equal(unattendedStartOf({ triggeredBy: 'chat' }), null);
     assert.equal(unattendedStartOf({}, { data: { _workflow: {} } }), null);
   });
