@@ -50,7 +50,6 @@ Three rules decide what a user may use:
 | **Users** (`users`) | Authenticated | All (\*) | All (\*) | All (\*) |
 | **Admins** (`admins`) | Users | All (\*) | All (\*) | All (\*) |
 | **Content Admins** (`content-admins`) | Authenticated | All (\*) | none of its own | All (\*) |
-| **Agent Operators** (`agent-operators`) | Authenticated | All (\*) | All (\*) | All (\*) |
 
 The group **Governance** (`chat-governance`) grants no content. Its members can read other people's
 chats. You manage it on **Admin → Governance** only: see
@@ -122,8 +121,7 @@ The app is visible to everyone because several groups hold **All (\*)** for apps
 wildcard in each of them with a list of the apps they should keep:
 
 1. Open the app and go to **Who can use this app**. Note the groups with a locked chip. On a new
-   installation these are **Authenticated**, **Users**, **Admins**, **Content Admins** and
-   **Agent Operators**.
+   installation these are **Authenticated**, **Users**, **Admins** and **Content Admins**.
 2. Open **Access & Identity → Groups** and the first of these groups, for example
    **Authenticated**.
 3. Under **Permissions → Apps**, untick **All (\*)**. The list is now empty.
@@ -159,7 +157,7 @@ access without editing it.
    expensive model.
 4. Click **Save Group**.
 5. Repeat steps 1 to 4 for the other groups with **All (\*)** for models: on a new installation
-   **Users**, **Agent Operators**, the **Agents** group and, if you like, **Admins**.
+   **Users**, the **Agents** group and, if you like, **Admins**.
 6. Open the group **Data Science**, add the expensive model under **Models** and click **Save Group**.
 
 In the model editor, **Who can use this model** lists the groups and why they have access, and

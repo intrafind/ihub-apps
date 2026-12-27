@@ -783,7 +783,7 @@ export const AGENT_ERROR_CODES = Object.freeze({
   /** No agent of this id that the caller may see. */
   AGENT_NOT_FOUND: 404,
   /** The caller has as many agents as `platform.agents.maxAgentsPerUser` allows (`details.limit`). */
-  AGENT_LIMIT_REACHED: 429,
+  AGENT_LIMIT_REACHED: 409,
   /** The store of agents cannot be reached. */
   AGENTS_UNAVAILABLE: 503,
   /**

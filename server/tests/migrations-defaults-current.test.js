@@ -40,6 +40,18 @@ const NOT_SEEDED_ON_PURPOSE = new Set([
   'sources/meeting-knowledge-base.md'
 ]);
 
+/**
+ * The save date of a file is not configuration. V042 adds the group
+ * "Agent Operators" that defaults no longer ship, V203 stamps the date when it
+ * gives that group its integrations, and V294 removes the group again: the
+ * groups are as shipped, only the date differs.
+ */
+function withoutSaveDate(rel, json) {
+  if (rel !== 'config/groups.json' || !json?.metadata) return json;
+  const { lastModified: _lastModified, ...metadata } = json.metadata;
+  return { ...json, metadata };
+}
+
 /** Environment variables migrations fold into the configuration. */
 const ENV_READ_BY_MIGRATIONS =
   /^(IHUB_PLATFORM__|AZURE_|MCP_SERVER_URL$|IFINDER_|[A-Z0-9_]+_API_KEY$)/;
@@ -118,7 +130,10 @@ describe('server/defaults is fully migrated', () => {
       const before = seeded.get(rel);
       if (rel.endsWith('.json')) {
         try {
-          assert.deepStrictEqual(JSON.parse(content), JSON.parse(before));
+          assert.deepStrictEqual(
+            withoutSaveDate(rel, JSON.parse(content)),
+            withoutSaveDate(rel, JSON.parse(before))
+          );
         } catch (error) {
           problems.push(`${rel}: changed by a migration\n${error.message}`);
         }

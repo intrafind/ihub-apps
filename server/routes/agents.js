@@ -51,7 +51,7 @@
  * told); a change by someone it is shared with `AGENT_READ_ONLY` (403); a
  * share by someone who may not `AGENT_SHARING_NOT_ALLOWED` (403); a chat
  * while the owner can no longer share it `AGENT_SHARE_SUSPENDED` (409); the cap of
- * `platform.agents.maxAgentsPerUser` `AGENT_LIMIT_REACHED` (429); a change
+ * `platform.agents.maxAgentsPerUser` `AGENT_LIMIT_REACHED` (409); a change
  * against an old version `VERSION_CONFLICT` (409).
  *
  * @module routes/agents
@@ -133,6 +133,7 @@ import {
   mayShareAgents
 } from '../services/agents/agentSharing.js';
 import { agentAccessFor, chatOwnerIdsOf, entriesOf } from '../services/agents/agentResolution.js';
+import { actionCodeOf, resultCodeOf } from '../services/agents/endTexts.js';
 import {
   hasOwnIdentity,
   identityIdOf,
@@ -568,9 +569,13 @@ function chatEntryView(entry) {
     agentVersion: entry.agentVersion ?? null,
     endState: entry.endState ?? null,
     ...(entry.result ? { result: entry.result } : {}),
+    // A text iHub wrote itself, not the agent: its code, so the client shows it
+    // in the person's language (`agents.endText.*`).
+    ...(resultCodeOf(entry.result) ? { resultCode: resultCodeOf(entry.result) } : {}),
     openItems: entry.openItems || [],
     ...(entry.reason ? { reason: entry.reason } : {}),
     ...(entry.action ? { action: entry.action } : {}),
+    ...(actionCodeOf(entry.action) ? { actionCode: actionCodeOf(entry.action) } : {}),
     // The goal goes on in a new run by itself: nothing for the person yet.
     ...(entry.continues ? { continues: true } : {}),
     // A chat of the agent's own identity, which the caller reads through its chat access.
@@ -674,7 +679,7 @@ export default function registerAgentRoutes(app) {
    *       (`off`, `normal`, `extensive`) have defaults. Mode `fixed` needs `procedure`
    *       (`{ workflowId, revision }`): a personal workflow the caller may run, at a kept
    *       revision; every run of the agent follows that revision. Answers 201 with the agent
-   *       and its `Location`. `AGENT_LIMIT_REACHED` (429) at `platform.agents.maxAgentsPerUser`.
+   *       and its `Location`. `AGENT_LIMIT_REACHED` (409) at `platform.agents.maxAgentsPerUser`.
    *     tags:
    *       - Agents
    */

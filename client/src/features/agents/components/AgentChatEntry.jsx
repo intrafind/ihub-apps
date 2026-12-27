@@ -40,6 +40,14 @@ export default function AgentChatEntry({ agentId, entry, showAction = false }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const title = entry.title || t('agents.page.untitledChat');
+  // A text iHub wrote itself comes with its code and is shown in the person's
+  // language; what the agent wrote is shown as it is.
+  const result = entry.resultCode
+    ? t(`agents.endText.result.${entry.resultCode}`, { defaultValue: entry.result })
+    : entry.result;
+  const action = entry.actionCode
+    ? t(`agents.endText.action.${entry.actionCode}`, { defaultValue: entry.action })
+    : entry.action;
   return (
     <li className="bg-surface/60 border border-line rounded-xl p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -69,11 +77,11 @@ export default function AgentChatEntry({ agentId, entry, showAction = false }) {
           {formatRelative(entry.activityAt, language)}
         </span>
       </div>
-      {entry.result && <p className="mt-1 text-sm text-fg-secondary break-words">{entry.result}</p>}
+      {result && <p className="mt-1 text-sm text-fg-secondary break-words">{result}</p>}
       {showAction && entry.reason && (
         <p className="mt-1 text-sm text-fg-secondary">
           <span className="font-medium">{t(`agents.reason.${entry.reason}`)}</span>
-          {entry.action ? ` ${entry.action}` : ''}
+          {action ? ` ${action}` : ''}
         </p>
       )}
       {entry.openItems?.length > 0 && (

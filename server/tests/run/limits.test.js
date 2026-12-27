@@ -204,7 +204,7 @@ describe('run limits: a run that works until its goal is met', () => {
     const limits = resolve('autonomous', null, null, { platform: {}, groups: {} });
     assert.equal(limits.maxWallClockMinutes, 240);
     assert.equal(limits.maxToolRounds, 1000);
-    assert.equal(limits.maxTokensPerRun, 2_000_000);
+    assert.equal(limits.maxTokensPerRun, 500_000);
     assert.equal(limits.maxWaitingPerUser, 50);
   });
 

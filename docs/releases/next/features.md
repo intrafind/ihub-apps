@@ -1391,8 +1391,10 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - An admin can add a **Webhook** to a scheduled task that runs as such an agent. Another system then starts a run with a signed call; what it sends is data for the agent, never an instruction. Each call starts at most one run.
 - **Hand over to an agent** in a chat's menu gives the chat to one of your agents. The agent gets a copy of the conversation and its files, reads them as information, and goes on with your task in a chat of its own. You can also type `@` and the agent's name in the message box.
 
-To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
-only that group **Use agents** under **Admin → Groups**.
+The upgrade gives **Use agents** and **Share agents** to the groups **Admins**, **Users** and
+**Authenticated**. Once you switch on **Admin → Features → Agents**, every signed-in person can
+create and share agents. To start with a pilot group, take both permissions away from **Users** and
+**Authenticated** under **Admin → Groups** first, and give them to the pilot group.
 
 **Learn more:** [Agents](../../agents.md)
 
@@ -1451,7 +1453,7 @@ goal is met. If not, the agent gets the reason and goes on.
 
 - The agent stops when the goal is met, when it cannot be reached (**Blocked**), or when it makes no progress (**Needs attention**).
 - The answer lists every check with its reason.
-- A goal has larger limits than a normal answer: 4 hours, 1000 tool rounds and 2 million tokens by default, set under **Admin → Platform → Limits & retention → Runs**. At a limit the agent goes on by itself in a new run, up to 3 times. Only then does the chat need attention, and it says which limit it reached.
+- A goal has larger limits than a normal answer: 4 hours, 1000 tool rounds and 500,000 tokens by default, set under **Admin → Platform → Limits & retention → Runs**. At a limit the agent goes on by itself in a new run, once by default. Only then does the chat need attention, and it says which limit it reached.
 - The agent can search an earlier, shortened tool result for a word instead of reading it again in full.
 
 Each check is one extra model call, charged to the person in the chat.

@@ -34,6 +34,7 @@ import logger from '../../utils/logger.js';
 import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { recordGoalCheck, recordGoalRun } from '../../telemetry/metrics.js';
 import { peekRunEnd, rememberRunEnd } from './agentRunEnd.js';
+import { END_ACTIONS, END_RESULTS } from './endTexts.js';
 import { causeOfSignal } from '../chat/abortCause.js';
 import { TODO_WRITE_TOOL_ID } from './agentToolIds.js';
 
@@ -104,15 +105,15 @@ export const GOAL_VERDICT_SCHEMA = Object.freeze({
 
 /** What the user is asked to do when the goal ended open, by reason. */
 const ACTIONS = Object.freeze({
-  goal_impossible: 'Change the goal, or give the agent what it is missing, and send it again.',
-  no_progress: 'Read the answer and tell the agent how to go on.',
-  goal_not_met: 'Read what is still open and tell the agent how to go on.',
-  goal_check_failed: 'Check the answer yourself, or send the goal again.',
-  budget_tokens: 'Read what is still open and send the goal again to go on.',
-  budget_time: 'Read what is still open and send the goal again to go on.',
-  budget_rounds: 'Read what is still open and send the goal again to go on.',
+  goal_impossible: END_ACTIONS.change_goal,
+  no_progress: END_ACTIONS.say_how_to_go_on,
+  goal_not_met: END_ACTIONS.read_open_and_say,
+  goal_check_failed: END_ACTIONS.check_yourself,
+  budget_tokens: END_ACTIONS.send_goal_again,
+  budget_time: END_ACTIONS.send_goal_again,
+  budget_rounds: END_ACTIONS.send_goal_again,
   // A run that goes on by itself: nothing for the person to do yet.
-  continues: 'Nothing yet: the agent goes on in a new run of this chat.'
+  continues: END_ACTIONS.goes_on_by_itself
 });
 
 /**
@@ -122,15 +123,15 @@ const ACTIONS = Object.freeze({
 const BUDGET_ENDS = Object.freeze({
   tokens: Object.freeze({
     reason: 'budget_tokens',
-    result: 'The run used up its token budget before the goal was met.'
+    result: END_RESULTS.budget_tokens
   }),
   rounds: Object.freeze({
     reason: 'budget_rounds',
-    result: 'The run used up its tool rounds before the goal was met.'
+    result: END_RESULTS.budget_rounds
   }),
   time: Object.freeze({
     reason: 'budget_time',
-    result: 'The run reached its time limit before the goal was met.'
+    result: END_RESULTS.budget_time
   })
 });
 
@@ -502,7 +503,7 @@ export function goalSeam({
       if (idleTurns >= maxIdleTurns) {
         conclude(ctx, { check: next, status: 'completed', outcome: 'no_progress' }, 'no_progress', {
           endState: 'needs_attention',
-          result: 'The agent stopped making progress toward the goal.',
+          result: END_RESULTS.no_progress,
           reason: 'no_progress'
         });
         return null;
@@ -546,7 +547,7 @@ export function goalSeam({
           'impossible',
           {
             endState: 'blocked',
-            result: reason || 'The goal cannot be reached.',
+            result: reason || END_RESULTS.goal_impossible,
             reason: 'goal_impossible'
           }
         );
@@ -559,7 +560,7 @@ export function goalSeam({
           'failed',
           {
             endState: 'needs_attention',
-            result: 'The goal could not be checked.',
+            result: END_RESULTS.goal_check_failed,
             reason: 'goal_check_failed'
           }
         );
@@ -583,7 +584,7 @@ export function goalSeam({
           'not_met',
           {
             endState: 'needs_attention',
-            result: 'The goal is not met yet, and the run used up its checks.',
+            result: END_RESULTS.goal_checks_used,
             open: reason ? [reason] : [],
             reason: 'goal_not_met'
           }

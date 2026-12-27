@@ -103,7 +103,7 @@ describe('whether a goal goes on in a new run', () => {
 
   it('does not go on with the setting at 0, in a temporary chat, without a goal or with the feature off', () => {
     const base = { features: FEATURES, platform: PLATFORM, groups: {}, schedule: async () => {} };
-    assert.equal(typeof continuationDecider(turnOf(), base), 'function', 'default 3');
+    assert.equal(typeof continuationDecider(turnOf(), base), 'function', 'default 1');
     assert.equal(
       continuationDecider(turnOf(), {
         ...base,

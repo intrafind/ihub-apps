@@ -1780,14 +1780,6 @@
           "name": "string",
           "permissions": "object"
         },
-        "agent-operators": {
-          "description": "string",
-          "id": "string",
-          "inherits": "array",
-          "mappings": [],
-          "name": "string",
-          "permissions": "object"
-        },
         "agents": {
           "description": "string",
           "id": "string",

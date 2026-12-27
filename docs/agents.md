@@ -260,7 +260,7 @@ The agent also stops and the chat ends as **Needs attention** when:
 - the check itself failed.
 
 These limits are larger than those of a normal answer. When the agent reaches one with the goal
-still open, it goes on by itself in a new run of the same chat, up to 3 times by default. The new
+still open, it goes on by itself in a new run of the same chat, once by default. The new
 answer is marked **Continued in a new run** and starts from a note of what is still open. It reads
 what the run before found in the chat. To stop it, select **Stop**.
 
@@ -302,7 +302,8 @@ The agent page shows:
 - At the top, the chats that wait for you, with what the agent needs and a link to the chat.
 - **Activity**: what each chat ended with, newest first, and the items it left open.
 - **Chats**: every chat with the agent.
-- **Scheduled**: empty for now. Agents do not run on a schedule yet.
+- **Scheduled**: your scheduled tasks that run as this agent, with how their last run ended. See
+  [Run an agent on a schedule](#run-an-agent-on-a-schedule).
 - **Memory**: see below.
 
 The list on the **Agents** page shows for each agent when it last worked, how many items are open
@@ -384,8 +385,8 @@ facts change, and the agent loads them fresh in each run. A lesson comes from ru
 blocked or needing your attention, and from what you corrected in a chat. Each proposal says why and
 links the runs it was seen in. Choose **Approve**, **Edit** and then **Approve**, or **Reject**:
 
-- An approved lesson is added to the agent's instructions as a new version. Restore an earlier
-  version to undo it.
+- An approved lesson is added to the agent's instructions as a new version. To undo it, select
+  **Edit** and take the lesson out of the **Instructions**.
 - A lesson from before this release can propose a note for the **Memory** instead. Approving it adds
   the text to your memory, which keeps no earlier versions: remove the text on the **Memory** tab
   and select **Save memory** to undo it. An agent that is provided, or whose memory is shared by
@@ -549,12 +550,19 @@ Your administrator can provide agents to your group. You find them on your **Age
 
 ## For administrators
 
-Agents are off until you switch them on:
+Agents are off until you switch on **Admin → Features → Agents**. From then on, every signed-in
+person can create agents and share them: the groups **Admins**, **Users** and **Authenticated** have
+the permissions **Use agents** and **Share agents**, on a new installation and after an upgrade.
 
-1. **Admin → Features → Agents**.
-2. Give the groups that may use them the permission **Use agents** under **Admin → Groups**.
-3. To let people share their agents with colleagues, give their groups **Share agents** under
-   **Admin → Groups**. An upgrade gives it to admins, users and signed-in users.
+To start with a pilot group, do this before you switch agents on:
+
+1. Under **Admin → Groups**, take **Use agents** and **Share agents** away from **Users** and
+   **Authenticated**.
+2. Give both permissions to the pilot group. A person has a permission when one of their groups
+   has it, so check the other groups of the people outside the pilot.
+3. Switch on **Admin → Features → Agents**.
+
+To let people use agents but not share them, take away only **Share agents**.
 
 The people an agent is shared with chat with it as themselves: with their own rights, connections,
 chats and memory. A model, tool or connected system works for them only when the owner may use it

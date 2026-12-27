@@ -149,21 +149,6 @@
       },
       "mappings": []
     },
-    "agent-operators": {
-      "id": "agent-operators",
-      "name": "Agent Operators",
-      "description": "Users who can trigger agent runs and approve HITL checkpoints",
-      "inherits": ["authenticated"],
-      "permissions": {
-        "apps": ["*"],
-        "prompts": ["*"],
-        "models": ["*"],
-        "skills": ["*"],
-        "adminAccess": false,
-        "integrations": ["*"]
-      },
-      "mappings": []
-    },
     "content-admins": {
       "id": "content-admins",
       "name": "Content Admins",

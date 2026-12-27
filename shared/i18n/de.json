@@ -19839,6 +19839,37 @@
       "budget_time": "Er hat sein Zeitlimit erreicht.",
       "budget_rounds": "Er hat seine Tool-Runden aufgebraucht."
     },
+    "endText": {
+      "result": {
+        "run_failed": "Der Lauf ist fehlgeschlagen, bevor er zu Ende war.",
+        "run_waits": "Der Lauf wartet auf eine Antwort.",
+        "run_ended": "Der Lauf ist beendet.",
+        "budget_tokens": "Der Lauf hat sein Token-Budget aufgebraucht, bevor das Ziel erreicht war.",
+        "budget_rounds": "Der Lauf hat seine Tool-Runden aufgebraucht, bevor das Ziel erreicht war.",
+        "budget_time": "Der Lauf hat sein Zeitlimit erreicht, bevor das Ziel erreicht war.",
+        "no_progress": "Der Agent ist dem Ziel nicht mehr näher gekommen.",
+        "goal_check_failed": "Das Ziel konnte nicht geprüft werden.",
+        "goal_checks_used": "Das Ziel ist noch nicht erreicht, und der Lauf hat seine Prüfungen aufgebraucht.",
+        "goal_impossible": "Das Ziel kann nicht erreicht werden.",
+        "plan_declined": "Der Plan wurde nicht freigegeben, deshalb wurde nichts davon ausgeführt.",
+        "plan_failed": "Der Plan wurde angehalten, bevor er fertig war.",
+        "plan_changes_requested": "Sie haben Änderungen am Plan gewünscht.",
+        "plan_not_approved": "Der Plan wurde nicht freigegeben.",
+        "plan_stopped": "Der Plan wurde angehalten."
+      },
+      "action": {
+        "send_task_again": "Öffnen Sie den Chat und senden Sie die Aufgabe erneut.",
+        "answer_in_chat": "Beantworten Sie die Frage im Chat.",
+        "change_goal": "Ändern Sie das Ziel oder geben Sie dem Agenten, was ihm fehlt, und senden Sie es erneut.",
+        "say_how_to_go_on": "Lesen Sie die Antwort und sagen Sie dem Agenten, wie es weitergehen soll.",
+        "read_open_and_say": "Lesen Sie, was noch offen ist, und sagen Sie dem Agenten, wie es weitergehen soll.",
+        "check_yourself": "Prüfen Sie die Antwort selbst oder senden Sie das Ziel erneut.",
+        "send_goal_again": "Lesen Sie, was noch offen ist, und senden Sie das Ziel erneut, um fortzufahren.",
+        "goes_on_by_itself": "Noch nichts: Der Agent arbeitet in einem neuen Lauf dieses Chats weiter.",
+        "see_plan_stop": "Öffnen Sie den Chat, um zu sehen, wo der Plan angehalten wurde.",
+        "say_plan_changes": "Sagen Sie dem Agenten im Chat, was er ändern soll."
+      }
+    },
     "page": {
       "goal": "Ziel",
       "untitledChat": "Chat ohne Titel",

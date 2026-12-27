@@ -67,6 +67,7 @@ import {
   renderPlan
 } from './planMode.js';
 import { rememberRunEnd } from './agentRunEnd.js';
+import { END_ACTIONS, END_RESULTS } from './endTexts.js';
 
 const COMPONENT = 'PlanTools';
 
@@ -285,25 +286,25 @@ export function endOfPlanRun({ status, code = null } = {}) {
   if (status === 'failed') {
     return {
       endState: 'needs_attention',
-      result: 'The plan stopped before it was done.',
+      result: END_RESULTS.plan_failed,
       open: [],
       reason: 'tool_failed',
-      action: 'Open the chat to see where the plan stopped.'
+      action: END_ACTIONS.see_plan_stop
     };
   }
   if (status !== 'cancelled') return null;
   if (code === 'PLAN_CHANGES_REQUESTED') {
     return {
       endState: 'needs_attention',
-      result: 'You asked for changes to the plan.',
+      result: END_RESULTS.plan_changes_requested,
       open: [],
       reason: 'needs_input',
-      action: 'Tell the agent in the chat what to change.'
+      action: END_ACTIONS.say_plan_changes
     };
   }
   return {
     endState: 'no_change',
-    result: code === 'PLAN_NOT_APPROVED' ? 'The plan was not approved.' : 'The plan was stopped.',
+    result: code === 'PLAN_NOT_APPROVED' ? END_RESULTS.plan_not_approved : END_RESULTS.plan_stopped,
     open: []
   };
 }
