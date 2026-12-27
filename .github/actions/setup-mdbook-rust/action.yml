@@ -53,7 +53,8 @@ runs:
           echo "$sha256  $archive" | shasum -a 256 -c -
         fi
         case "$archive" in
-          *.zip) unzip -q -o "$archive" ;;
+          # Git Bash has no unzip and its tar reads no ZIP; the tar of Windows does.
+          *.zip) "$SYSTEMROOT/System32/tar.exe" -xf "$archive" ;;
           *) tar -xzf "$archive" ;;
         esac
         rm "$archive"
