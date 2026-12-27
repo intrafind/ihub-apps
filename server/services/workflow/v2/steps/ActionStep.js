@@ -29,6 +29,7 @@
  */
 import { valuesOf } from './AgentStep.js';
 import { stepError, stepPrincipal } from './modelStep.js';
+import { isIntegrationAuthRequired } from '../../../integrations/auth/integrationAuthRequired.js';
 
 /** The built-in actions, which no integration provides. */
 export const BUILT_IN_ACTIONS = Object.freeze(['memory.read-section']);
@@ -180,6 +181,15 @@ export function createActionStep({ runService = null, memory = null } = {}) {
         stepError(
           answer?.error?.code || 'STEP_ACTION_FAILED',
           answer?.error?.message || 'The action could not run'
+        )
+      );
+    }
+    // The person has not signed in to the system (or has to again): nothing ran.
+    if (isIntegrationAuthRequired(answer.result)) {
+      return failed(
+        stepError(
+          'STEP_ACTION_NOT_CONNECTED',
+          `The action needs a sign-in under Settings → Integrations: ${String(answer.result.message || 'connect the account')}`
         )
       );
     }

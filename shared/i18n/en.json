@@ -5419,7 +5419,9 @@
         "directory": "Directory",
         "browseBase": "Browse base",
         "account": "Account",
-        "noSources": "none"
+        "noSources": "none",
+        "ownMailbox": "Own mailbox",
+        "sharedMailboxes": "Shared mailboxes"
       },
       "groups": {
         "clients": {
@@ -7969,7 +7971,9 @@
         "needsAttention": "Only runs that need attention",
         "clear": "Clear filters",
         "failedOrStuck": "Only runs that failed or are stuck",
-        "workflow": "Only runs of the workflow {{id}}"
+        "workflow": "Only runs of the workflow {{id}}",
+        "agent": "Agent",
+        "allAgents": "All agents"
       },
       "columns": {
         "user": "User",
@@ -7978,11 +7982,13 @@
         "state": "State",
         "started": "Started",
         "elapsed": "Elapsed",
-        "lastActivity": "Last activity"
+        "lastActivity": "Last activity",
+        "agent": "Agent"
       },
       "target": {
         "chatInApp": "Chat in {{app}}",
-        "chat": "Chat"
+        "chat": "Chat",
+        "chatWithAgent": "Chat with an agent"
       },
       "details": {
         "open": "Show details",
@@ -8031,7 +8037,8 @@
       "kinds": {
         "chat": "Chat answer",
         "scheduled": "Scheduled task",
-        "workflow": "Workflow"
+        "workflow": "Workflow",
+        "subagent": "Sub-agent"
       },
       "endReasons": {
         "DONE": "It finished",
@@ -8056,6 +8063,15 @@
         "server": "The server stopped or lost the run",
         "needs_attention": "A step may have taken effect before the server stopped",
         "step": "A step failed"
+      },
+      "agent": {
+        "deleted": "Deleted agent",
+        "provided": "Provided",
+        "shared": "Shared",
+        "private": "Private",
+        "itself": "{{agent}} (the agent itself)",
+        "setUpBy": "Set up by {{user}}",
+        "theAgent": "The agent itself"
       }
     },
     "runLimits": {
@@ -11108,6 +11124,17 @@
         "iban": "IBANs",
         "creditCard": "Credit card numbers",
         "deTaxId": "German tax IDs",
+        "deSocialSecurity": "German social security numbers",
+        "deHealthInsurance": "German health insurance numbers",
+        "deVatId": "German VAT IDs",
+        "deIdCard": "German ID card and passport numbers",
+        "deTaxNumber": "German tax numbers",
+        "deLicensePlate": "German number plates",
+        "deCommercialRegister": "Commercial register numbers",
+        "dePostalCode": "German postal codes",
+        "ipAddress": "IP addresses",
+        "macAddress": "MAC addresses",
+        "cryptoWallet": "Bitcoin addresses",
         "providerKey": "API keys of AI providers and code hosts",
         "privateKey": "Private keys",
         "name": "Names",
@@ -11637,6 +11664,18 @@
           "hold": "Nothing of a flagged answer is ever shown. People wait for the check, about as long as it takes."
         },
         "timingAlwaysHold": "Where shown text cannot be taken back (the API, voice mode, scheduled tasks), the answer always waits."
+      },
+      "rule": {
+        "show": "Show the rule",
+        "copy": "Copy as own pattern",
+        "tooLong": "Too long to copy: an own pattern has at most {{max}} characters.",
+        "check": {
+          "checksum": "Beyond this regex, a match counts only when its check digit is right. A copy does not check it.",
+          "context": "Beyond this regex, a match counts only right after a word that names it, such as \"PLZ\" or \"Steuernummer\". A copy does not check it.",
+          "length": "Beyond this regex, the number of digits must fit a phone number, and dates are left out. A copy does not check it.",
+          "range": "Beyond this regex, each part must be in range (0 to 255 for IPv4). A copy does not check it.",
+          "form": "The regex is the whole rule."
+        }
       }
     },
     "agents": {
@@ -11666,7 +11705,29 @@
         "confirm": "Delete agent"
       },
       "ownIdentity_one": "Runs as its own identity · 1 reader",
-      "ownIdentity_other": "Runs as its own identity · {{count}} readers"
+      "ownIdentity_other": "Runs as its own identity · {{count}} readers",
+      "paused": "Paused",
+      "pausedBy": "Paused by {{name}} on {{when}}: {{reason}}",
+      "pausedOn": "Paused on {{when}}: {{reason}}",
+      "pause": {
+        "action": "Pause",
+        "named": "Pause {{name}}",
+        "title": "Pause the agent \"{{name}}\"?",
+        "text": "A paused agent starts nothing: no chat message, scheduled task, webhook call or sub-agent. Its chats, memory and tasks stay.",
+        "reason": "Reason",
+        "reasonHelp": "Everyone who uses the agent reads this.",
+        "stopRuns": "Also stop what it is doing now",
+        "stopRunsHelp": "Without this, work that has started goes on to its end.",
+        "confirm": "Pause agent",
+        "failed": "The agent could not be paused."
+      },
+      "resume": {
+        "action": "Resume",
+        "named": "Resume {{name}}",
+        "title": "Resume the agent \"{{name}}\"?",
+        "text": "People can chat with it again, and its scheduled tasks run at their next time. What it missed meanwhile is not made up for.",
+        "confirm": "Resume agent"
+      }
     },
     "agentEditor": {
       "newTitle": "Provide an agent",
@@ -15918,6 +15979,7 @@
       "task_name": "the name of the task"
     },
     "reasons": {
+      "AGENT_PAUSED": "The agent of this task is paused",
       "ABORTED": "The run was stopped",
       "APP_NOT_ACCESSIBLE": "You no longer have access to the app of this task",
       "APP_NOT_AVAILABLE": "The app of this task no longer exists or is disabled",
@@ -17182,6 +17244,17 @@
       "iban": "an IBAN",
       "creditCard": "a credit card number",
       "deTaxId": "a German tax ID",
+      "deSocialSecurity": "a German social security number",
+      "deHealthInsurance": "a German health insurance number",
+      "deVatId": "a German VAT ID",
+      "deIdCard": "a German ID card or passport number",
+      "deTaxNumber": "a German tax number",
+      "deLicensePlate": "a German number plate",
+      "deCommercialRegister": "a commercial register number",
+      "dePostalCode": "a German postal code",
+      "ipAddress": "an IP address",
+      "macAddress": "a MAC address",
+      "cryptoWallet": "a Bitcoin address",
       "providerKey": "an API key",
       "privateKey": "a private key",
       "secret": "a key or password of this installation",
@@ -17225,6 +17298,28 @@
       "creditCard_other": "{{count}} credit card numbers",
       "deTaxId_one": "{{count}} German tax ID",
       "deTaxId_other": "{{count}} German tax IDs",
+      "deSocialSecurity_one": "{{count}} German social security number",
+      "deSocialSecurity_other": "{{count}} German social security numbers",
+      "deHealthInsurance_one": "{{count}} German health insurance number",
+      "deHealthInsurance_other": "{{count}} German health insurance numbers",
+      "deVatId_one": "{{count}} German VAT ID",
+      "deVatId_other": "{{count}} German VAT IDs",
+      "deIdCard_one": "{{count}} German ID card or passport number",
+      "deIdCard_other": "{{count}} German ID card or passport numbers",
+      "deTaxNumber_one": "{{count}} German tax number",
+      "deTaxNumber_other": "{{count}} German tax numbers",
+      "deLicensePlate_one": "{{count}} German number plate",
+      "deLicensePlate_other": "{{count}} German number plates",
+      "deCommercialRegister_one": "{{count}} commercial register number",
+      "deCommercialRegister_other": "{{count}} commercial register numbers",
+      "dePostalCode_one": "{{count}} German postal code",
+      "dePostalCode_other": "{{count}} German postal codes",
+      "ipAddress_one": "{{count}} IP address",
+      "ipAddress_other": "{{count}} IP addresses",
+      "macAddress_one": "{{count}} MAC address",
+      "macAddress_other": "{{count}} MAC addresses",
+      "cryptoWallet_one": "{{count}} Bitcoin address",
+      "cryptoWallet_other": "{{count}} Bitcoin addresses",
       "providerKey_one": "{{count}} API key",
       "providerKey_other": "{{count}} API keys",
       "privateKey_one": "{{count}} private key",
@@ -17255,6 +17350,17 @@
       "iban": "IBANs",
       "creditCard": "credit card numbers",
       "deTaxId": "German tax IDs",
+      "deSocialSecurity": "German social security numbers",
+      "deHealthInsurance": "German health insurance numbers",
+      "deVatId": "German VAT IDs",
+      "deIdCard": "German ID card and passport numbers",
+      "deTaxNumber": "German tax numbers",
+      "deLicensePlate": "German number plates",
+      "deCommercialRegister": "Commercial register numbers",
+      "dePostalCode": "German postal codes",
+      "ipAddress": "IP addresses",
+      "macAddress": "MAC addresses",
+      "cryptoWallet": "Bitcoin addresses",
       "providerKey": "API keys",
       "privateKey": "private keys",
       "secret": "keys or passwords of this installation",
@@ -17704,6 +17810,7 @@
     "AGENT_NOT_FOUND": "This agent does not exist, or you cannot open it.",
     "GOAL_NOT_AVAILABLE": "This chat cannot work until done: it must be a chat with an agent, have a message, and the feature must be on.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "An agent with a fixed procedure starts its workflow only from a new message.",
+    "AGENT_PAUSED": "This agent is paused by an administrator. It starts nothing until it is resumed.",
     "AGENT_LIMIT_REACHED": "You have as many agents as you may have ({{limit}}). Delete one to create another.",
     "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later.",
     "AGENT_SHARING_NOT_ALLOWED": "You cannot share this agent. Ask your administrator for the permission Share agents.",
@@ -19298,6 +19405,11 @@
         "goal": "Carry out the tasks I give you from start to finish and end with a usable result.",
         "instructions": "Work like this:\n\n1. Read the task and decide what a finished result looks like. If something you need is missing and you cannot find it yourself, ask once, briefly.\n2. For a task of more than one step, write a plan first: a few clear steps, each with what it delivers.\n3. Carry out the plan step by step. Use web search, uploaded files and your projects when they help, and say where a fact comes from.\n4. Check the result against the task before you finish. Fix what is missing.\n5. End with the result itself, not a description of what you did. When the task cannot be done, say why and what would make it possible.\n\nNever claim to have done something you could not do, such as booking, sending or buying."
       }
+    },
+    "paused": {
+      "badge": "Paused",
+      "title": "This agent is paused",
+      "text": "An administrator paused it on {{when}}. It starts nothing until it is resumed."
     }
   },
   "plan": {

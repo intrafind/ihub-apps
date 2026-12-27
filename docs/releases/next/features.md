@@ -1328,6 +1328,24 @@ only that group **Use agents** under **Admin → Groups**.
 
 **Learn more:** [Agents](../../agents.md)
 
+## Keep Track of Agents as an Administrator (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Agents** switched on
+
+You can now see which agent a run belongs to, and pause one agent when it does something wrong.
+
+- **Admin → Runs** has a column and a filter **Agent**. The filter also finds the sub-agents an agent started.
+- The details of a run say whether the agent is provided, shared or private.
+- An agent with its own identity is shown as itself, not as the administrator who set up its task.
+
+- **Admin → Agents** has **Pause**. A paused agent starts nothing until you resume it, and everyone who uses it sees your reason.
+
+You see the name of an agent, never its instructions, memory or chats.
+
+![Admin → Runs with the agent of each run](../../assets/screenshots/releases/admin-runs-agent.png)
+
+**Learn more:** [The Runs page](../../background-runs.md#the-runs-page) · [Pause one agent](../../agents.md#pause-one-agent)
+
 ## Agents Work Until Your Goal Is Reached (Preview)
 
 **For:** users · admins · **Available:** with **Admin → Features → Work Until Done** switched on, in chats with an agent
@@ -1413,3 +1431,33 @@ When a long answer fills the model's context, iHub condenses older search and to
 Incognito chats keep no notes or results for later messages. Their messages are stored only until the chat is deleted or its retention ends.
 
 **Learn more:** [Agent loop → Findings digest](../../agent-loop.md)
+
+## Guardrails Find More Personal Numbers and Addresses
+
+**For:** admins · **Available:** with a guardrail that uses built-in patterns
+
+Guardrails can now find more kinds of personal data: German social security numbers, health insurance numbers, VAT IDs, ID card and passport numbers, tax numbers, number plates, commercial register numbers and postal codes, and also IP addresses, MAC addresses and Bitcoin addresses. Numbers with a check digit count only when it is right. Numbers without one, such as postal codes, count only right after a word that names them.
+
+Each built-in pattern now shows its rule, and you can copy it as a pattern of your own to change it.
+
+New installations have most of them in the **Personal data** guardrail. In an existing guardrail, open it under **Admin → Platform → Guardrails** and tick the new patterns.
+
+**Learn more:** [Built-in patterns](../../guardrails.md#built-in-patterns)
+
+## Read, sort and draft mail in Outlook
+
+**For:** admins · **Available:** off by default; install it under **Admin → Integrations**
+
+Apps, agents and workflows can now work with Outlook mail in Microsoft 365. They read and search
+mail, set categories and save answers as drafts. iHub never sends mail: a person sends the draft
+from Outlook.
+
+- Each person signs in with their own Microsoft account.
+- You list the shared mailboxes iHub offers. A person needs access to them in Exchange.
+- One switch makes the integration read only.
+
+The inbox of a Microsoft 365 group is not supported. Use a shared mailbox instead.
+
+![Settings of the Outlook Mail integration with one shared mailbox](../../assets/screenshots/releases/integrations-outlook-mail.png)
+
+**Learn more:** [Outlook Mail Integration](../../outlook-mail-integration.md)

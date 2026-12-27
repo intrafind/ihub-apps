@@ -402,6 +402,28 @@ export const deleteProvidedAgent = async agentId => {
 };
 
 /**
+ * Pause an agent: it starts nothing until it is resumed. An admin pauses every
+ * agent, a publisher the provided ones; only an admin stops its runs.
+ *
+ * @param {string} agentId
+ * @param {{reason: string, stopRunningRuns?: boolean}} body
+ * @returns {Promise<void>}
+ */
+export const pauseAgent = async (agentId, body) => {
+  await call(() => apiClient.post(`${providedPath(agentId)}/_pause`, body));
+};
+
+/**
+ * Resume a paused agent.
+ *
+ * @param {string} agentId
+ * @returns {Promise<void>}
+ */
+export const resumeAgent = async agentId => {
+  await call(() => apiClient.post(`${providedPath(agentId)}/_resume`, {}));
+};
+
+/**
  * The groups a provided agent can be given to, each `{ id, name }`.
  *
  * @returns {Promise<Array<{id: string, name: string}>>}
