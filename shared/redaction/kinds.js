@@ -12,7 +12,8 @@
 /**
  * What a finding can be. Also the i18n key suffix `redaction.kinds.<kind>`.
  * `custom` carries the admin's label (a word list or an own pattern); `other`
- * is what has no kind of its own (an installation's key, a picture later).
+ * is what has no kind of its own (an installation's key). `picture` is a
+ * picture of a Word file (Q4): listed, and replaced by a grey box when ticked.
  */
 export const REDACTION_KINDS = Object.freeze([
   'name',
@@ -25,6 +26,7 @@ export const REDACTION_KINDS = Object.freeze([
   'organisation',
   'dateOfBirth',
   'custom',
+  'picture',
   'other'
 ]);
 
@@ -49,8 +51,8 @@ export const REDACTION_JOB_STATES = Object.freeze([
   'failed'
 ]);
 
-/** The formats a job can have. Word follows. */
-export const REDACTION_FORMATS = Object.freeze(['text', 'pdf']);
+/** The formats a job can have. */
+export const REDACTION_FORMATS = Object.freeze(['text', 'pdf', 'docx']);
 
 /** File name endings a text job takes. */
 export const TEXT_EXTENSIONS = Object.freeze(['.txt', '.md', '.csv']);
@@ -58,8 +60,15 @@ export const TEXT_EXTENSIONS = Object.freeze(['.txt', '.md', '.csv']);
 /** File name endings a PDF job takes. */
 export const PDF_EXTENSIONS = Object.freeze(['.pdf']);
 
+/** File name endings a Word job takes. */
+export const DOCX_EXTENSIONS = Object.freeze(['.docx']);
+
 /** Every file name ending the app takes, as the upload offers them. */
-export const ACCEPTED_EXTENSIONS = Object.freeze([...PDF_EXTENSIONS, ...TEXT_EXTENSIONS]);
+export const ACCEPTED_EXTENSIONS = Object.freeze([
+  ...PDF_EXTENSIONS,
+  ...DOCX_EXTENSIONS,
+  ...TEXT_EXTENSIONS
+]);
 
 /** What the guardrail pattern kinds become in a redaction. */
 const FROM_GUARDRAIL_KIND = Object.freeze({

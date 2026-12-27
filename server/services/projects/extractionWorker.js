@@ -129,6 +129,25 @@ const TASKS = {
     }
   },
 
+  // The redaction app (#4436): one Word call of `docxDocument.js` per job.
+  async redactionDocx({ bytes, call, request }) {
+    const docx = await import('../guardrails/redaction/docxDocument.js');
+    const started = performance.now();
+    try {
+      const run = docx.DOCX_CALLS[call];
+      if (!run) throw new Error(`Unknown Word call ${call}`);
+      const result = await run(bytes, request || {});
+      return { ok: true, result, format: 'docx', durationMs: performance.now() - started };
+    } catch (error) {
+      return {
+        ok: false,
+        error: describeError(error),
+        format: 'docx',
+        durationMs: performance.now() - started
+      };
+    }
+  },
+
   async renderPdfPages({ bytes, maxPages }) {
     const { renderScannedPdfPagesInProcess } = await import('../documents/pdf/scannedPages.js');
     const started = performance.now();

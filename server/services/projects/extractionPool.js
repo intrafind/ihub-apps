@@ -425,3 +425,31 @@ export async function runRedactionPdf(call, bytes, request = {}, { timeoutMs } =
   }
   return envelope.result;
 }
+
+/**
+ * Run one Word call of the redaction app (#4436, `docxDocument.js`) in a
+ * thread when the pool is on: unpacking and parsing a large Word file would
+ * otherwise hold the event loop.
+ *
+ * @param {'read'|'write'|'visible'} call
+ * @param {Buffer} bytes - Not moved: the job reads it again.
+ * @param {Object} [request] - The call's options
+ * @param {{timeoutMs?: number}} [options]
+ * @returns {Promise<Object>} The call's result
+ * @throws {Error} With a `code` (`encrypted`, `unreadable`)
+ */
+export async function runRedactionDocx(call, bytes, request = {}, { timeoutMs } = {}) {
+  assertAcceptingJobs();
+  if (!extractionThreadsEnabled()) {
+    const { DOCX_CALLS } = await import('../guardrails/redaction/docxDocument.js');
+    return DOCX_CALLS[call](bytes, request);
+  }
+  const { envelope } = await runInThread('redactionDocx', { call, request }, { bytes, timeoutMs });
+  if (!envelope.ok) {
+    const error = new Error(envelope.error?.message || 'The Word file could not be read');
+    error.name = envelope.error?.name || 'Error';
+    if (envelope.error?.code) error.code = envelope.error.code;
+    throw error;
+  }
+  return envelope.result;
+}

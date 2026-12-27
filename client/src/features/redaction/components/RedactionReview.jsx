@@ -14,7 +14,11 @@ import PdfPages from './PdfPages';
 const isActive = finding => finding.state !== 'removed';
 
 /** Kinds a person picks for text they mark themselves. */
-const PICKABLE_KINDS = REDACTION_KINDS.filter(kind => kind !== 'other');
+// A picture is found in a Word file, never picked for text.
+const PICKABLE_KINDS = REDACTION_KINDS.filter(kind => kind !== 'other' && kind !== 'picture');
+
+/** The hint keys under each output choice, by the job's format. */
+const OUTPUT_HINTS = { pdf: 'outputHintsPdf', docx: 'outputHintsDocx' };
 
 const WORD_CHAR = /[\p{L}\p{N}_]/u;
 
@@ -455,7 +459,9 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
                     <span
                       className={`block truncate ${isActive(finding) ? 'text-fg' : 'text-fg-muted line-through'}`}
                     >
-                      {finding.area ? t('redaction.area') : finding.text}
+                      {finding.area
+                        ? t('redaction.area')
+                        : finding.text || t(`redaction.kinds.${finding.kind}`)}
                     </span>
                     <span className="block text-xs text-fg-muted">
                       {t(`redaction.kinds.${finding.kind}`)}
@@ -464,7 +470,7 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
                       {finding.added ? ` · ${t('redaction.addedByYou')}` : ''}
                     </span>
                   </label>
-                  {isActive(finding) && !finding.area && (
+                  {isActive(finding) && !finding.area && !finding.picture && (
                     <button
                       type="button"
                       disabled={saving}
@@ -498,7 +504,7 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
                 <span>
                   <span className="block text-fg">{t(`redaction.outputs.${choice}`)}</span>
                   <span className="block text-xs text-fg-muted">
-                    {t(`redaction.${isPdf ? 'outputHintsPdf' : 'outputHints'}.${choice}`, {
+                    {t(`redaction.${OUTPUT_HINTS[job.format] || 'outputHints'}.${choice}`, {
                       mark: BLACK_OUT_TEXT
                     })}
                   </span>
