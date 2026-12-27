@@ -32,7 +32,29 @@
   "GET /api/admin/access/:type/:id/verdict": {
     "skipped": "its parent path is not a readable list"
   },
+  "GET /api/admin/agent-activity": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/admin/agent-health": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/admin/agent-outages": {
     "status": 403,
     "shape": {
       "code": "string",
@@ -160,7 +182,7 @@
           "preferredStyle?": "string",
           "projects?": "array",
           "prompt?": "object",
-          "redirectConfig?": "object",
+          "redactionConfig?": "object",
           "rendererConfig?": "object",
           "requiredFeatures?": "array",
           "sendChatHistory": "boolean",
@@ -347,6 +369,7 @@
           "preferredStyle?": "string",
           "projects?": "array",
           "prompt?": "object",
+          "redactionConfig?": "object",
           "redirectConfig?": "object",
           "rendererConfig?": "object",
           "requiredFeatures?": "array",
@@ -1174,6 +1197,7 @@
         "memoryEnabled": "boolean",
         "memoryMaxChars": "number",
         "minIntervalMinutes": "number",
+        "modelWaitHours": "number",
         "runRetentionDays": "number",
         "staggerMinutes": "number"
       },
@@ -3740,6 +3764,7 @@
         "memoryEnabled": "boolean",
         "memoryMaxChars": "number",
         "minIntervalMinutes": "number",
+        "modelWaitHours": "number",
         "runRetentionDays": "number",
         "staggerMinutes": "number"
       },
@@ -3874,6 +3899,7 @@
           "preferredStyle": "object",
           "projects": "object",
           "prompt": "object",
+          "redactionConfig": "object",
           "redirectConfig": "object",
           "rendererConfig": "object",
           "requiredFeatures": "object",
@@ -4469,6 +4495,7 @@
       "range": "string",
       "rows": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4756,6 +4783,7 @@
       "byError": [],
       "byModel": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4782,6 +4810,7 @@
       },
       "byProvider": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4845,6 +4874,7 @@
       "previous": {
         "activeUsers": "number",
         "averageRating": "null",
+        "backupCalls": "number",
         "cacheHitRate": "number",
         "cacheReadTokens": "number",
         "cacheWriteTokens": "number",
@@ -4883,6 +4913,7 @@
       "to": "string",
       "topApps": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4907,6 +4938,7 @@
       ],
       "topModels": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4931,6 +4963,7 @@
       "totals": {
         "activeUsers": "number",
         "averageRating": "null",
+        "backupCalls": "number",
         "cacheHitRate": "number",
         "cacheReadTokens": "number",
         "cacheWriteTokens": "number",
@@ -7425,6 +7458,35 @@
       },
       "status": "string"
     }
+  },
+  "GET /api/redaction-jobs": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/redaction-jobs/:id": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/findings": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/mapping": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/pages/:page/image": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/result": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/units": {
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/renderers": {
     "status": 200,

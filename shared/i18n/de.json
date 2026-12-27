@@ -5282,7 +5282,26 @@
         "delegationOff": "Aus",
         "delegationNormal": "Normal: bis zu 3 Sub-Agenten (Standard)",
         "delegationExtensive": "Umfangreich: bis zu den Grenzen für Sub-Agenten",
-        "delegationHelp": "Ein Chat dieser App kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit lesenden Tools und berichtet dem Chat. Normal erlaubt bis zu 3 pro Antwort mit je dem halben Token-Budget; Umfangreich erlaubt so viele, wie die Grenzen für Läufe von Sub-Agenten zulassen. Nie mehr als diese Grenzen."
+        "delegationHelp": "Ein Chat dieser App kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit lesenden Tools und berichtet dem Chat. Normal erlaubt bis zu 3 pro Antwort mit je dem halben Token-Budget; Umfangreich erlaubt so viele, wie die Grenzen für Läufe von Sub-Agenten zulassen. Nie mehr als diese Grenzen.",
+        "redaction": {
+          "title": "Schwärzen",
+          "description": "Wie diese App personenbezogene Daten findet und wodurch sie sie ersetzen darf.",
+          "engines": "Personenbezogene Daten suchen mit",
+          "engine": {
+            "patterns": "Mustern",
+            "entities": "Namenssuche"
+          },
+          "engineHelp": {
+            "patterns": "E-Mail-Adressen, Telefonnummern, IBANs und andere feste Formate sowie die Wortlisten und Muster Ihrer Guardrails.",
+            "entities": "Namen, Orte und Organisationen, mit einem Entitätenmodell aus Admin → Modelle. Wird übersprungen, wenn keines installiert ist."
+          },
+          "outputs": "Benutzer dürfen ersetzen durch",
+          "maxFileSizeMB": "Größte Datei (MB)",
+          "retentionHours": "Dateien aufbewahren (Stunden)",
+          "retentionHelp": "Dateien werden spätestens nach dieser Zeit gelöscht, auch wenn der Benutzer sie nicht löscht. Eine höhere Auflösung ergibt schärfere PDF-Seiten und größere Dateien. Eine Textdatei zählt 50 Zeilen als Seite.",
+          "maxPages": "Höchstens Seiten je Dokument",
+          "pdfDpi": "Auflösung geschwärzter PDF-Seiten (dpi)"
+        }
       },
       "reorder": "Reihenfolge",
       "reorderHelp": "Ziehen Sie eine Zeile oder nutzen Sie die Pfeile, um die Reihenfolge festzulegen, in der Apps für Benutzer erscheinen – in der App-Übersicht, auf der Startseite und in der Seitenleiste. Es werden immer alle Apps aufgelistet, Suche und Filter gelten hier nicht. Gespeichert wird erst, wenn Sie die neue Reihenfolge unten auf der Seite speichern.",
@@ -6109,7 +6128,9 @@
         "directory": "Verzeichnis",
         "browseBase": "Browse-Basis",
         "account": "Konto",
-        "noSources": "keine"
+        "noSources": "keine",
+        "ownMailbox": "Eigenes Postfach",
+        "sharedMailboxes": "Freigegebene Postfächer"
       },
       "groups": {
         "clients": {
@@ -7943,7 +7964,8 @@
           "app": "App",
           "model": "Modell",
           "provider": "Anbieter",
-          "surface": "Bereich"
+          "surface": "Bereich",
+          "agent": "Agent"
         },
         "col": {
           "requests": "Anfragen",
@@ -8066,7 +8088,8 @@
         "trigger": {
           "schedule": "Zeitplan",
           "manual": "Manuell",
-          "catch-up": "Nachgeholt"
+          "catch-up": "Nachgeholt",
+          "restart": "Nach einem Modellausfall"
         },
         "calls": {
           "time": "Zeit",
@@ -8098,7 +8121,8 @@
           "guardrails": "Guardrails",
           "guardrailSummary": "{{checked}} geprüft, {{hits}} mit Fund ({{action}})",
           "showGuardrailEvents": "Guardrail-Ereignisse anzeigen",
-          "guardrailHit": "Eine Guardrail hat etwas gefunden"
+          "guardrailHit": "Eine Guardrail hat etwas gefunden",
+          "agentId": "Agenten-ID"
         }
       },
       "title": "Nutzungsberichte",
@@ -8578,7 +8602,8 @@
         "memoryEnabled": "Notizen zwischen Läufen erlauben",
         "memoryMaxChars": "Längste Notizen (Zeichen)",
         "maxHistoryReadChars": "Längste frühere Antwort, die ein Lauf lesen darf (Zeichen)",
-        "maxRunsPerTask": "Höchstens so viele Läufe pro Aufgabe behalten"
+        "maxRunsPerTask": "Höchstens so viele Läufe pro Aufgabe behalten",
+        "modelWaitHours": "Auf ein ausgefallenes Modell warten (Stunden, 0 = nicht warten)"
       },
       "memory": {
         "summary": "{{chars}} Zeichen · v{{version}} · {{updatedAt}}",
@@ -8782,7 +8807,9 @@
         "limit": "Ein Limit oder ein Zeitlimit wurde erreicht",
         "server": "Der Server hat den Lauf beendet oder verloren",
         "needs_attention": "Ein Schritt hat vielleicht gewirkt, bevor der Server anhielt",
-        "step": "Ein Schritt ist fehlgeschlagen"
+        "step": "Ein Schritt ist fehlgeschlagen",
+        "model_unavailable": "Das KI-Modell war überlastet oder nicht erreichbar",
+        "no_access": "Ein Recht oder eine Anmeldung fehlte"
       },
       "agent": {
         "deleted": "Gelöschter Agent",
@@ -11872,6 +11899,17 @@
         "iban": "IBANs",
         "creditCard": "Kreditkartennummern",
         "deTaxId": "Steuer-IDs",
+        "deSocialSecurity": "Sozialversicherungsnummern",
+        "deHealthInsurance": "Krankenversichertennummern",
+        "deVatId": "USt-IdNr.",
+        "deIdCard": "Ausweis- und Passnummern",
+        "deTaxNumber": "Steuernummern",
+        "deLicensePlate": "Kfz-Kennzeichen",
+        "deCommercialRegister": "Handelsregisternummern",
+        "dePostalCode": "Postleitzahlen",
+        "ipAddress": "IP-Adressen",
+        "macAddress": "MAC-Adressen",
+        "cryptoWallet": "Bitcoin-Adressen",
         "providerKey": "API-Schlüssel von KI-Anbietern und Code-Hostern",
         "privateKey": "Private Schlüssel",
         "name": "Namen",
@@ -12401,6 +12439,18 @@
           "hold": "Von einer markierten Antwort wird nie etwas gezeigt. Personen warten auf die Prüfung, so lange sie dauert."
         },
         "timingAlwaysHold": "Wo gezeigter Text nicht zurückgenommen werden kann (API, Sprachmodus, geplante Aufgaben), wartet die Antwort immer."
+      },
+      "rule": {
+        "show": "Regel anzeigen",
+        "copy": "Als eigenes Muster kopieren",
+        "tooLong": "Zu lang zum Kopieren: Ein eigenes Muster hat höchstens {{max}} Zeichen.",
+        "check": {
+          "checksum": "Über diesen regulären Ausdruck hinaus zählt ein Treffer nur mit richtiger Prüfziffer. Eine Kopie prüft sie nicht.",
+          "context": "Über diesen regulären Ausdruck hinaus zählt ein Treffer nur direkt nach einem Wort, das ihn benennt, etwa „PLZ“ oder „Steuernummer“. Eine Kopie prüft das nicht.",
+          "length": "Über diesen regulären Ausdruck hinaus muss die Zahl der Ziffern zu einer Telefonnummer passen, und Datumsangaben zählen nicht. Eine Kopie prüft das nicht.",
+          "range": "Über diesen regulären Ausdruck hinaus muss jeder Teil im gültigen Bereich liegen (0 bis 255 bei IPv4). Eine Kopie prüft das nicht.",
+          "form": "Der reguläre Ausdruck ist die ganze Regel."
+        }
       }
     },
     "agents": {
@@ -12457,7 +12507,8 @@
       "tabs": {
         "label": "Agenten",
         "overview": "Übersicht",
-        "provided": "Bereitgestellte Agenten"
+        "provided": "Bereitgestellte Agenten",
+        "activity": "Aktivität"
       },
       "overview": {
         "subtitle": "Alle Agenten dieser Installation, wer für sie verantwortlich ist und worauf sie zugreifen.",
@@ -12627,7 +12678,9 @@
           "sign_in_needed": "Eine geplante Aufgabe braucht eine neue Anmeldung bei einem verbundenen System.",
           "owner_away": "Eine geplante Aufgabe ist pausiert: Ihr Besitzer hat sich lange nicht angemeldet.",
           "no_permission": "Der Besitzer darf keine geplanten Aufgaben mehr ausführen.",
-          "task_on_hold": "Eine geplante Aufgabe ist angehalten."
+          "task_on_hold": "Eine geplante Aufgabe ist angehalten.",
+          "model_unavailable": "Das Modell war überlastet oder nicht erreichbar.",
+          "no_access": "Ein Recht oder eine Anmeldung fehlte."
         },
         "solvers": {
           "operations": "Die Betreiber des Servers",
@@ -12635,6 +12688,115 @@
           "owner": "Der Besitzer",
           "ownerNamed": "Besitzer: {{name}}",
           "asked": "Die gefragte Person"
+        }
+      },
+      "outages": {
+        "title": "Modellausfälle",
+        "intro": "Ein Modell hat nicht geantwortet, und geplante Läufe wurden beendet. Die letzten 7 Tage.",
+        "loadError": "Die Modellausfälle konnten nicht geladen werden",
+        "period": "{{from}} bis {{to}}",
+        "columns": {
+          "runs": "Läufe",
+          "restart": "Erneut starten"
+        },
+        "failed_one": "{{count}} Lauf fehlgeschlagen",
+        "failed_other": "{{count}} Läufe fehlgeschlagen",
+        "waiting_one": "{{count}} Lauf wartet und startet von selbst",
+        "waiting_other": "{{count}} Läufe warten und starten von selbst",
+        "restart_one": "{{count}} Lauf erneut starten",
+        "restart_other": "{{count}} Läufe erneut starten",
+        "nothing": "Nichts zu starten",
+        "leftOut": {
+          "may_have_changed_one": "{{count}} hat vielleicht etwas geändert. Der Besitzer entscheidet.",
+          "may_have_changed_other": "{{count}} haben vielleicht etwas geändert. Die Besitzer entscheiden.",
+          "newer_run_one": "{{count}} ist älter als ein anderer fehlgeschlagener Lauf der Aufgabe.",
+          "newer_run_other": "{{count}} sind älter als ein anderer fehlgeschlagener Lauf ihrer Aufgabe.",
+          "later_success_one": "Auf {{count}} folgte ein erfolgreicher Lauf.",
+          "later_success_other": "Auf {{count}} folgte ein erfolgreicher Lauf.",
+          "already_restarted_one": "{{count}} wurde bereits erneut gestartet.",
+          "already_restarted_other": "{{count}} wurden bereits erneut gestartet.",
+          "not_active_one": "{{count}} gehört zu einer pausierten Aufgabe oder einem pausierten Agenten.",
+          "not_active_other": "{{count}} gehören zu pausierten Aufgaben oder Agenten.",
+          "busy_one": "{{count}} gehört zu einer Aufgabe, die bereits läuft oder wartet.",
+          "busy_other": "{{count}} gehören zu Aufgaben, die bereits laufen oder warten."
+        },
+        "confirm": {
+          "title_one": "{{count}} Lauf mit {{model}} erneut starten?",
+          "title_other": "{{count}} Läufe mit {{model}} erneut starten?",
+          "text": "Jeder Lauf beginnt von vorn, sobald das Modell antwortet, immer nur wenige gleichzeitig. Es gelten die heutigen Rechte und Limits des Besitzers.",
+          "button": "Erneut starten",
+          "leavesOut": "Diese Läufe werden nicht gestartet:"
+        },
+        "done_one": "{{count}} Lauf startet, sobald das Modell antwortet.",
+        "done_other": "{{count}} Läufe starten, sobald das Modell antwortet."
+      },
+      "activity": {
+        "subtitle": "Was die Agenten in einem Zeitraum getan haben, warum Läufe fehlschlugen und welche Agenten und Modelle die meisten Tokens verbrauchen.",
+        "loadError": "Die Aktivität konnte nicht geladen werden",
+        "last30": "Letzte 30 Tage",
+        "runs": "Läufe",
+        "perDay": "Läufe pro Tag",
+        "perHour": "Läufe pro Stunde",
+        "tiles": {
+          "done": "Als erledigt gemeldet",
+          "person": "Mensch gebraucht",
+          "failed": "Fehlgeschlagen"
+        },
+        "share": "{{percent}} der Läufe",
+        "doneHint": "{{percent}} der Läufe, mit denen, die nichts zu tun hatten",
+        "reportedNote": "„Als erledigt gemeldet“ sagt der Agent über seine eigene Arbeit. Niemand hat es geprüft.",
+        "ends": {
+          "done": "Als erledigt gemeldet oder nichts zu tun",
+          "person": "Mensch gebraucht",
+          "aside": "Angehalten oder in neuem Lauf fortgesetzt",
+          "failed": "Fehlgeschlagen"
+        },
+        "counted": {
+          "done": "als erledigt gemeldet oder nichts zu tun",
+          "person": "brauchten einen Menschen",
+          "aside": "angehalten oder in neuem Lauf fortgesetzt",
+          "failed": "fehlgeschlagen"
+        },
+        "signals": {
+          "label": "Was Menschen getan haben:",
+          "rejected_one": "{{count}} Freigabe abgelehnt",
+          "rejected_other": "{{count}} Freigaben abgelehnt",
+          "stopped_one": "{{count}} Lauf angehalten",
+          "stopped_other": "{{count}} Läufe angehalten",
+          "bad_one": "{{count}} von {{total}} Bewertungen schlecht",
+          "bad_other": "{{count}} von {{total}} Bewertungen schlecht"
+        },
+        "causes": "Warum Läufe fehlschlugen",
+        "noFailures": "Kein Lauf ist fehlgeschlagen.",
+        "runCount_one": "{{count}} Lauf",
+        "runCount_other": "{{count}} Läufe",
+        "noRuns": "Kein Lauf beendet",
+        "byModel": "Tokens nach Modell",
+        "byAgent": "Tokens nach Agent",
+        "byAgentNote": "Private und gelöschte Agenten stehen in einer Zeile. So sieht niemand, was eine Person mit ihrem eigenen Agenten macht. Antwortzeiten und Fehler nach Anbieter stehen in den",
+        "reports": "Nutzungsberichten",
+        "unnamed": "Private und gelöschte Agenten, zusammen",
+        "columns": {
+          "tokens": "Tokens",
+          "perRun": "Pro Lauf",
+          "change": "Änderung zum Zeitraum davor",
+          "limit": "Limit der eigenen Identität"
+        },
+        "noChange": "unverändert",
+        "changeBefore": "{{change}} zu den 30 Tagen davor",
+        "perRunValue": "{{tokens}} pro Lauf",
+        "modelsUsed": "Verwendete Modelle",
+        "backup": "Ersatzmodell",
+        "backupShare": "Beantwortete {{percent}} der Aufrufe",
+        "limit": {
+          "day": "{{percent}} von {{limit}} pro Tag verbraucht",
+          "week": "{{percent}} von {{limit}} pro Woche verbraucht",
+          "month": "{{percent}} von {{limit}} pro Monat verbraucht"
+        },
+        "trackingOff": "Die Nutzungserfassung ist ausgeschaltet. Neue Läufe und Tokens werden nicht gezählt. Administratoren schalten sie unter Admin → Funktionen ein.",
+        "empty": {
+          "title": "In diesem Zeitraum lief kein Agent",
+          "text": "Läufe werden ab der iHub-Version gezählt, die diese Seite gebracht hat. Wählen Sie einen längeren Zeitraum oder kommen Sie wieder, wenn Agenten gelaufen sind."
         }
       }
     },
@@ -12912,6 +13074,11 @@
       "url": "URL",
       "username": "Benutzer"
     },
+    "caseFile": {
+      "save": "Falldatei speichern",
+      "hint": "Eine Datei für den Support mit den Schritten, Zeiten und Fehlern, ohne Texte des Chats",
+      "missing": "iHub hat diesen Lauf nicht aufgezeichnet."
+    },
     "agentChanges": {
       "open": "Änderungen",
       "openNamed": "Änderungen: {{name}}",
@@ -12978,11 +13145,6 @@
       },
       "shown_one": "{{count}} Eintrag auf dieser Seite",
       "shown_other": "{{count}} Einträge auf dieser Seite"
-    },
-    "caseFile": {
-      "save": "Falldatei speichern",
-      "hint": "Eine Datei für den Support mit den Schritten, Zeiten und Fehlern, ohne Texte des Chats",
-      "missing": "iHub hat diesen Lauf nicht aufgezeichnet."
     }
   },
   "cloudStorage": {
@@ -16223,7 +16385,8 @@
       "catchUp": "Nachgeholt",
       "manual": "Manuell",
       "schedule": "Geplant",
-      "webhook": "Webhook"
+      "webhook": "Webhook",
+      "restart": "Nach einem Modellausfall"
     },
     "unseen": "{{count}} neu",
     "variables": {
@@ -16275,7 +16438,10 @@
       "TOO_MANY_APPROVALS": "Der Lauf hat zu oft um Freigabe gebeten",
       "TOO_MANY_FAILURES": "Nach zu vielen fehlgeschlagenen Läufen in Folge pausiert",
       "TOO_MANY_WAITING": "Sie hatten so viele Läufe, die auf eine Freigabe warten, wie erlaubt sind, daher wurde dieser Lauf beendet, als er um Freigabe bat",
-      "TOOL_NOT_AVAILABLE": "Die App bietet ein Tool dieser Aufgabe nicht mehr an"
+      "TOOL_NOT_AVAILABLE": "Die App bietet ein Tool dieser Aufgabe nicht mehr an",
+      "WAITING_FOR_MODEL": "Das Modell antwortet nicht. Der Lauf startet von selbst, sobald es antwortet",
+      "MODEL_WAIT_EXPIRED": "Das Modell hat nicht innerhalb der Zeit geantwortet, die der Lauf warten darf",
+      "NEWER_RUN_WAITS": "Das Modell hat nicht geantwortet, und ein neuerer Lauf hat diesen ersetzt"
     },
     "memory": {
       "title": "Notizen",
@@ -17502,6 +17668,17 @@
       "iban": "eine IBAN",
       "creditCard": "eine Kreditkartennummer",
       "deTaxId": "eine Steuer-ID",
+      "deSocialSecurity": "eine Sozialversicherungsnummer",
+      "deHealthInsurance": "eine Krankenversichertennummer",
+      "deVatId": "eine USt-IdNr.",
+      "deIdCard": "eine Ausweis- oder Passnummer",
+      "deTaxNumber": "eine Steuernummer",
+      "deLicensePlate": "ein Kfz-Kennzeichen",
+      "deCommercialRegister": "eine Handelsregisternummer",
+      "dePostalCode": "eine Postleitzahl",
+      "ipAddress": "eine IP-Adresse",
+      "macAddress": "eine MAC-Adresse",
+      "cryptoWallet": "eine Bitcoin-Adresse",
       "providerKey": "einen API-Schlüssel",
       "privateKey": "einen privaten Schlüssel",
       "secret": "einen Schlüssel oder ein Passwort dieser Installation",
@@ -17545,6 +17722,28 @@
       "creditCard_other": "{{count}} Kreditkartennummern",
       "deTaxId_one": "{{count}} Steuer-ID",
       "deTaxId_other": "{{count}} Steuer-IDs",
+      "deSocialSecurity_one": "{{count}} Sozialversicherungsnummer",
+      "deSocialSecurity_other": "{{count}} Sozialversicherungsnummern",
+      "deHealthInsurance_one": "{{count}} Krankenversichertennummer",
+      "deHealthInsurance_other": "{{count}} Krankenversichertennummern",
+      "deVatId_one": "{{count}} USt-IdNr.",
+      "deVatId_other": "{{count}} USt-IdNr.",
+      "deIdCard_one": "{{count}} Ausweis- oder Passnummer",
+      "deIdCard_other": "{{count}} Ausweis- oder Passnummern",
+      "deTaxNumber_one": "{{count}} Steuernummer",
+      "deTaxNumber_other": "{{count}} Steuernummern",
+      "deLicensePlate_one": "{{count}} Kfz-Kennzeichen",
+      "deLicensePlate_other": "{{count}} Kfz-Kennzeichen",
+      "deCommercialRegister_one": "{{count}} Handelsregisternummer",
+      "deCommercialRegister_other": "{{count}} Handelsregisternummern",
+      "dePostalCode_one": "{{count}} Postleitzahl",
+      "dePostalCode_other": "{{count}} Postleitzahlen",
+      "ipAddress_one": "{{count}} IP-Adresse",
+      "ipAddress_other": "{{count}} IP-Adressen",
+      "macAddress_one": "{{count}} MAC-Adresse",
+      "macAddress_other": "{{count}} MAC-Adressen",
+      "cryptoWallet_one": "{{count}} Bitcoin-Adresse",
+      "cryptoWallet_other": "{{count}} Bitcoin-Adressen",
       "providerKey_one": "{{count}} API-Schlüssel",
       "providerKey_other": "{{count}} API-Schlüssel",
       "privateKey_one": "{{count}} privater Schlüssel",
@@ -17575,6 +17774,17 @@
       "iban": "IBANs",
       "creditCard": "Kreditkartennummern",
       "deTaxId": "Steuer-IDs",
+      "deSocialSecurity": "Sozialversicherungsnummern",
+      "deHealthInsurance": "Krankenversichertennummern",
+      "deVatId": "USt-IdNr.",
+      "deIdCard": "Ausweis- und Passnummern",
+      "deTaxNumber": "Steuernummern",
+      "deLicensePlate": "Kfz-Kennzeichen",
+      "deCommercialRegister": "Handelsregisternummern",
+      "dePostalCode": "Postleitzahlen",
+      "ipAddress": "IP-Adressen",
+      "macAddress": "MAC-Adressen",
+      "cryptoWallet": "Bitcoin-Adressen",
       "providerKey": "API-Schlüssel",
       "privateKey": "private Schlüssel",
       "secret": "Schlüssel oder Passwörter dieser Installation",
@@ -18047,6 +18257,15 @@
     "GUARDRAIL_EVAL_SET_CHANGED": "Jemand hat diese Beispieltexte inzwischen geändert. Öffnen Sie sie erneut, um die Änderungen zu sehen.",
     "GUARDRAIL_EVAL_SET_IN_USE": "Eine Auswertung wartet auf diese Beispieltexte oder misst sie gerade. Warten Sie, bis sie endet, oder brechen Sie sie ab.",
     "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Geben Sie die Version der Beispieltexte an, die Sie geändert haben (If-Match).",
+    "REDACTION_UNSUPPORTED_FILE": "Dieser Dateityp kann hier nicht geschwärzt werden. Verwenden Sie eine PDF- oder Textdatei (.txt, .md oder .csv).",
+    "REDACTION_FILE_TOO_LARGE": "Die Datei ist zu groß, um sie hier zu schwärzen.",
+    "REDACTION_TOO_MANY_PAGES": "Das Dokument ist zu lang, um es hier zu schwärzen.",
+    "REDACTION_ENCRYPTED_FILE": "Die Datei ist mit einem Passwort geschützt. Entfernen Sie das Passwort und laden Sie sie erneut hoch.",
+    "REDACTION_JOB_NOT_FOUND": "Diese Schwärzung gibt es nicht mehr. Sie ist vielleicht abgelaufen.",
+    "REDACTION_JOB_NOT_READY": "Die Schwärzung ist für diesen Schritt noch nicht bereit. Warten Sie kurz und versuchen Sie es erneut.",
+    "REDACTION_ENGINE_UNAVAILABLE": "Eine Prüfung, die diese App nutzt, ist gerade nicht verfügbar. Wenden Sie sich an Ihren Administrator.",
+    "REDACTION_VERIFY_FAILED": "Die geschwärzte Datei enthielt noch einen Wert, der verborgen sein sollte, und wurde deshalb nicht behalten. Wenden Sie sich an Ihren Administrator.",
+    "REDACTION_LIMIT_REACHED": "Sie schwärzen bereits ein Dokument. Warten Sie, bis es fertig ist.",
     "ROUTING_UNAVAILABLE": "Die automatische Modellwahl ist hier nicht verfügbar. Wählen Sie ein Modell.",
     "ROUTING_NO_ELIGIBLE_MODEL": "Kein Modell, das Sie nutzen dürfen, ist dafür freigegeben, wie vertraulich dieser Chat ist. Wenden Sie sich an Ihren Administrator.",
     "ROUTING_MODEL_NOT_CLEARED": "Das gewählte Modell ist nicht dafür freigegeben, wie vertraulich dieser Chat ist. Wählen Sie ein freigegebenes Modell.",
@@ -18058,7 +18277,8 @@
     "REVIEW_CONFLICT": "Die Freigabeanfrage hat sich inzwischen geändert. Versuchen Sie es erneut.",
     "REVIEW_OWN_REQUEST": "Über Ihre eigene Freigabeanfrage muss jemand anderes entscheiden.",
     "REVIEW_UNAVAILABLE": "Für diese Nachricht können Sie keine Freigabe anfragen.",
-    "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben."
+    "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben.",
+    "REDACTION_RESULT_TOO_LARGE": "Das geschwärzte PDF wäre zu groß, um es zu behalten. Laden Sie weniger Seiten hoch, oder bitten Sie Ihren Administrator, die Auflösung des Ergebnisses zu senken."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -18209,7 +18429,8 @@
     "stalled": "Kein Fortschritt",
     "stalledSince": "Kein Fortschritt seit {{time}}",
     "paused": "Angehalten",
-    "skipped": "Übersprungen"
+    "skipped": "Übersprungen",
+    "waitingForModel": "Wartet auf das Modell"
   },
   "toast": {
     "region": "Benachrichtigungen",
@@ -19823,5 +20044,117 @@
     "failed": "Die Datei konnte nicht erstellt werden. Bitte versuchen Sie es erneut.",
     "confirm": "Ich habe die Datei gelesen. Sie enthält nichts, was hier bleiben muss.",
     "save": "Datei speichern"
+  },
+  "redaction": {
+    "uploadTitle": "Dokument hochladen",
+    "dropHere": "Datei hier ablegen oder auswählen",
+    "fileHint": "PDF-, Word- und Textdateien ({{types}}), bis {{size}} MB",
+    "uploading": "Wird hochgeladen…",
+    "privacyNote": "Ihre Datei wird verschlüsselt gespeichert und nur Sie können sie öffnen. Sie wird spätestens nach {{hours}} Stunden gelöscht oder früher, wenn Sie sie löschen.",
+    "analysing": "Personenbezogene Daten in {{name}} werden gesucht…",
+    "applying": "Wird geschwärzt und geprüft…",
+    "jobGone": "Dieses Dokument ist nicht mehr da. Es wurde gelöscht oder seine Zeit ist abgelaufen.",
+    "loadFailed": "Das Dokument konnte nicht geladen werden.",
+    "uploadFailed": "Die Datei konnte nicht hochgeladen werden.",
+    "applyFailed": "Das Dokument konnte nicht geschwärzt werden.",
+    "deleteFailed": "Das Dokument konnte nicht gelöscht werden.",
+    "downloadFailed": "Der Download ist fehlgeschlagen.",
+    "changeFailed": "Ihre Änderung konnte nicht gespeichert werden.",
+    "failedTitle": "Schwärzen fehlgeschlagen",
+    "failedText": "Das Dokument konnte nicht geschwärzt werden. Außer dieser Meldung wurde nichts davon behalten.",
+    "startOver": "Neu beginnen",
+    "documentTitle": "Dokument",
+    "reviewSummary_one": "{{count}} Stelle in {{name}} wird geschwärzt. Entfernen Sie den Haken bei allem, was bleiben soll, oder ergänzen Sie, was fehlt.",
+    "reviewSummary_other": "{{count}} Stellen in {{name}} werden geschwärzt. Entfernen Sie den Haken bei allem, was bleiben soll, oder ergänzen Sie, was fehlt.",
+    "truncated": "Das Dokument hatte zu viele Funde; {{count}} weitere wurden nicht aufgelistet.",
+    "engineState": {
+      "unavailable": "{{engine}} ist hier nicht verfügbar, daher kann die Liste Daten übersehen.",
+      "failed": "{{engine}} hat diesmal nicht funktioniert, daher kann die Liste Daten übersehen."
+    },
+    "engines": {
+      "patterns": "Die Mustersuche",
+      "entities": "Die Namenssuche",
+      "llm": "Die KI-Suche"
+    },
+    "selectionOneLine": "Markieren Sie Text innerhalb einer Zeile, um ihn zu schwärzen.",
+    "selectionAdd": "„{{text}}“ schwärzen als",
+    "redactSelection": "Schwärzen",
+    "kindLabel": "Art",
+    "typedLabel": "Ein Wort oder eine Wendung überall schwärzen",
+    "typedPlaceholder": "Zum Beispiel ein Projektname",
+    "typedNotFound": "„{{text}}“ kommt im Dokument nicht als ganzes Wort vor.",
+    "redactEverywhere": "Überall schwärzen",
+    "findingsTitle": "Was geschwärzt wird",
+    "nothingFound": "Es wurde nichts gefunden. Ergänzen Sie oben, was geschwärzt werden soll, oder laden Sie das Dokument unverändert herunter.",
+    "lineN": "Zeile {{n}}",
+    "addedByYou": "von Ihnen ergänzt",
+    "everyOccurrence": "Überall",
+    "everyOccurrenceOf": "„{{text}}“ überall im Dokument schwärzen",
+    "noMoreOccurrences": "„{{text}}“ kommt sonst nirgends vor.",
+    "outputTitle": "Ersetzen durch",
+    "outputs": {
+      "blackOut": "Schwarze Balken",
+      "labels": "Platzhalter"
+    },
+    "outputHints": {
+      "blackOut": "Jede Stelle wird zu {{mark}}.",
+      "labels": "Jeder Wert wird zu einem Platzhalter wie NAME_1. Sie erhalten einmalig eine Tabelle, die die Platzhalter zuordnet."
+    },
+    "deleteOriginal": "Mein Original löschen, wenn ich das Ergebnis herunterlade",
+    "apply_one": "{{count}} Stelle schwärzen",
+    "apply_other": "{{count}} Stellen schwärzen",
+    "discard": "Verwerfen",
+    "readyTitle": "Das geschwärzte Dokument ist fertig",
+    "readyText_one": "{{count}} Stelle wurde geschwärzt und das Ergebnis geprüft: Keiner der geschwärzten Werte ist darin noch enthalten.",
+    "readyText_other": "{{count}} Stellen wurden geschwärzt und das Ergebnis geprüft: Keiner der geschwärzten Werte ist darin noch enthalten.",
+    "readyRemoved_one": "Sie haben {{count}} Stelle abgewählt.",
+    "readyRemoved_other": "Sie haben {{count}} Stellen abgewählt.",
+    "readyAdded_one": "Sie haben {{count}} Stelle ergänzt.",
+    "readyAdded_other": "Sie haben {{count}} Stellen ergänzt.",
+    "download": "{{name}} herunterladen",
+    "downloadMapping": "Platzhalter-Tabelle herunterladen",
+    "mappingOnce": "Die Platzhalter-Tabelle enthält die Originalwerte. Sie können sie einmal herunterladen; danach wird sie gelöscht.",
+    "keptWithOriginal": "Original und Ergebnis werden bis {{when}} aufbewahrt.",
+    "keptResultOnly": "Das Original ist gelöscht. Das Ergebnis wird bis {{when}} aufbewahrt.",
+    "another": "Weiteres Dokument schwärzen",
+    "deleteNow": "Jetzt löschen",
+    "kinds": {
+      "name": "Name",
+      "email": "E-Mail-Adresse",
+      "phone": "Telefonnummer",
+      "iban": "IBAN",
+      "creditCard": "Kreditkartennummer",
+      "taxId": "Steuer-ID",
+      "address": "Adresse",
+      "organisation": "Organisation",
+      "dateOfBirth": "Geburtsdatum",
+      "custom": "Eigener Begriff",
+      "other": "Sonstiges",
+      "picture": "Bild"
+    },
+    "pageN": "Seite {{n}}",
+    "pageOf": "Seite {{n}} von {{count}}",
+    "area": "Von Ihnen gezeichneter Bereich",
+    "drawHint": "Ziehen Sie über eine Seite, um einen Bereich zu schwärzen, etwa eine Unterschrift oder einen Stempel. Klicken Sie auf eine markierte Stelle, um sie abzuwählen, und noch einmal, um sie wieder auszuwählen.",
+    "untickMark": "„{{text}}“ behalten",
+    "tickMark": "„{{text}}“ schwärzen",
+    "warnings": {
+      "scannedPages_one": "Seite {{pages}} besteht vor allem aus einem Bild, daher konnte ihr Text nicht durchsucht werden. Vermutlich ist sie gescannt: Zeichnen Sie Bereiche über alles, was verborgen werden muss.",
+      "scannedPages_other": "Die Seiten {{pages}} bestehen vor allem aus Bildern, daher konnte ihr Text nicht durchsucht werden. Vermutlich sind sie gescannt: Zeichnen Sie Bereiche über alles, was verborgen werden muss.",
+      "signatureRemoved": "Das Dokument ist digital signiert. Die geschwärzte Kopie hat keine Signatur, weil jede Änderung sie ungültig macht.",
+      "trackedChangesAccepted": "Das Dokument hatte nachverfolgte Änderungen. Sie wurden angenommen, gelöschter Text ist also nicht in der geschwärzten Kopie.",
+      "embeddedRemoved": "Das Dokument enthielt eingebettete Objekte, etwa eine Tabelle. Sie wurden entfernt, weil sie nicht geprüft werden können."
+    },
+    "outputHintsPdf": {
+      "blackOut": "Jede Stelle wird ein schwarzer Balken. Jede Seite wird ein Bild, sodass kein verborgener Text zurückbleibt.",
+      "labels": "Jede Stelle wird ein schwarzer Balken mit einer Bezeichnung wie NAME_1. Sie erhalten einmalig eine Tabelle, die die Bezeichnungen zurückführt."
+    },
+    "cancelAndDelete": "Abbrechen und löschen",
+    "touchDrawOff": "Bereiche mit dem Finger zeichnen",
+    "touchDrawOn": "Zeichnen beenden",
+    "outputHintsDocx": {
+      "blackOut": "Jede Stelle wird zu {{mark}}, jedes angehakte Bild zu einem grauen Kasten. Namen von Autoren und Dokumenteigenschaften werden entfernt.",
+      "labels": "Jeder Wert wird zu einem Platzhalter wie NAME_1, jedes angehakte Bild zu einem grauen Kasten. Sie erhalten einmalig eine Tabelle, die die Platzhalter zuordnet."
+    }
   }
 }

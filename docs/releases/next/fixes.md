@@ -8,6 +8,14 @@ If you opened a new chat while an answer was still starting, your first message 
 unanswered. iHub showed the message but never sent it. It is now always sent. A late error from the
 chat you left no longer appears in the new chat either.
 
+## Models: a saved API key stays with its service
+
+**For:** admins
+
+When you changed a model's address or provider and left its API key as it was, iHub kept the saved
+key and sent it to the new address. Now the save stops and asks you to enter the key again, or to
+remove it. A key you enter is saved as before.
+
 ## Chat: the "+" menu opens next to the "+"
 
 **For:** users
@@ -358,3 +366,11 @@ happened when the texts of your language arrived after the page. The page now ke
 The sign-in page always followed the light or dark setting of your computer, also when you had
 chosen another one in iHub. It could then show dark fields on a light card. The page and its fields
 now use the scheme you chose. If you chose none, they still follow your computer.
+
+## Chat: links work while the answer is still being written
+
+**For:** users
+
+A click on a link or a source number could do nothing while iHub was still writing the answer. The
+question **Open link to …?** could also close by itself in the moment the answer was complete. Now
+every click counts, and the question stays open until you answer it.

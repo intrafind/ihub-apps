@@ -35,6 +35,7 @@ without reverse-engineering the codebase.
 | OpenTelemetry signals | **No** | Disabled by default; OTLP/Prometheus when enabled | `telemetry.enabled: false` |
 | Prompts/completions in telemetry | **No** | Spans only when explicitly opted in | `telemetry.events.includePrompts/includeCompletions` |
 | Files uploaded to a chat or scheduled task | **Yes** (default `uploads.storageMode: "original_and_text"`) | `chat-files` storage: the extracted text stays with its chat; the original is kept **14 d** (`uploads.originalRetentionDays`; `0` = as long as the chat), a task's files as long as the task. Quotas: 1 GB per user, 50 GB per server (**Admin → Platform → Limits & retention**) | **Admin → Chat History → Uploaded files**: `uploads.enabled: false`; `uploads.storageMode: "server_text_only"` (original discarded after text extraction) or `"client_text_only"` (the original never leaves the browser), also per app (`app.uploads.storageMode`). See [Chat and Task Files](chat-files.md) |
+| Documents uploaded to the redaction app (original, findings, result, label table) | Only when a user redacts a document (preview feature `redaction`, off by default) | `redaction-jobs` and `redaction-files` storage, each file encrypted with its own key; **24 h** default, the label table deleted at its download, the original at the first download when the user asks | `redactionConfig.retentionHours` (1 to 168 h); **Delete now**; account deletion removes them |
 | OAuth refresh tokens | Yes (hashed) | `contents/data/oauth-refresh-tokens.json`; **30 d** | `oauth.refreshTokenExpirationDays` |
 | Integration tokens | Yes (encrypted) | `contents/integrations/`; AES-256-GCM | Per-user revoke; admin disable |
 
@@ -169,6 +170,12 @@ ratings are written as `type: "feedback"` records with the rating.
 | `identified` | Real user id | As is | Yes |
 
 Calls without a user (system work) have no `uid`.
+
+Two more records count what agents did: `agent_run` (a run ended, with how it ended and the kind of
+a failure) and `agent_rejection` (a person refused an approval). They hold the agent (`agt`) and
+nothing about a person, a chat or a run. `agt` is a fingerprint, `agt_<sha256(agentId + pepper)>`,
+except in `identified` mode. Reports name provided and shared agents only. The agents that people keep
+for themselves, and deleted ones, are one figure without a name.
 
 Daily and monthly rollups (`contents/data/usage-daily/YYYY-MM-DD.json`,
 `contents/data/usage-monthly/YYYY-MM.json`) are aggregated counters. Their

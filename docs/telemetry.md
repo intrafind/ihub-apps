@@ -479,6 +479,15 @@ Workflows:
   (`within`, `overdue` = longer than `agents.attention.waitingHours`). Reported every 10 minutes by
   the one process that holds the scheduler lock: use the maximum across workers. The check that
   counts them has the root span `agent_health.check`.
+- `ihub.scheduled_task.model_waits` - scheduled runs whose model does not answer, by
+  `ihub.model_wait.outcome` (`waiting` = began to wait, `started` = the model answered,
+  `expired` = it did not in time, `superseded` = a newer run took its place). Alert on `expired`:
+  add a backup model, or wait longer. The short questions to a model that is down are LLM calls of
+  their own, at most one per model and minute. No model, task or agent is a label.
+- `ihub.scheduled_task.outage_restarts` - runs an administrator started again after an outage, by
+  `ihub.outage_restart.outcome` (`started`, or why a run was left out: `may_have_changed`,
+  `newer_run`, `later_success`, `already_restarted`, `not_active`, `busy`). The restart is in the
+  audit log too.
 - `ihub.agent.changes.cleanup.duration` - how long one daily cleanup of that record took (seconds),
   by `ihub.agent_change.cleanup_outcome` (`ok`, `failed`, `other`). Alert on `failed`: entries stay
   longer than `agents.changeRetentionDays` then. Each cleanup has the root span
@@ -781,6 +790,15 @@ iHub product counters & gauges:
 - `ihub.guardrail_eval.detector.duration` - histogram (seconds) of the time one detector of an
   evaluation run took over the whole set, by `guardrail.detector` (`builtin`, `regex`, `wordlist`,
   `guardrail` for a whole guardrail, `entities`) and `error.type` when it failed on some texts
+- `ihub.redaction.jobs` - counter of the jobs of the redaction app ([Redact a Document](redaction.md)),
+  by `redaction.outcome` (`ready`, `failed`, `rejected`: refused at upload, `deleted`, `expired`) and
+  `redaction.format` (`text`, `pdf`, `docx`, `other`). The upload itself counts in
+  `ihub.upload.requests` with `upload.kind: redaction`
+- `ihub.redaction.duration` - histogram (seconds) of a job's stages, by `redaction.stage`
+  (`analyse`, `apply`), `redaction.format` and `error.type` (`verify_failed`: the check found a
+  redacted value in the result; `error`). The stages have the spans `redaction.analyse`,
+  `redaction.apply` and `redaction.verify`. No file name, value, user or job id is a label or an
+  attribute
 - `ihub.routing.decisions` + `ihub.routing.duration` - counter and histogram (seconds) of automatic
   model routing (`contents/config/modelRouting.json`, issue #2900). In observe mode each sent chat
   turn of an app in observe is counted once, after the turn moved on, by `routing.mode`

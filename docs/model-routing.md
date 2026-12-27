@@ -419,6 +419,9 @@ In `contents/config/modelRouting.json`, choose how it happens:
 - `auto`: iHub switches on its own. **About this answer** says which model answered and why.
 - `off`: nothing changes; the error shows as before.
 - `appModes`: a different mode for one app.
+- **Scheduled runs** and other runs that nobody watches: `ask` works like `auto`, because nobody is
+  there to click. `off` stays off. Without a backup, a scheduled run waits: see
+  [When the model does not answer](scheduled-tasks.md#when-the-model-does-not-answer).
 - `maxWaitSeconds`: when the provider asks iHub to wait longer than this, iHub moves on to the
   next model instead of waiting.
 - `circuit`: a model that failed 3 times within 60 seconds is skipped for 60 seconds. Answers in

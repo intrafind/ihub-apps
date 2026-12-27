@@ -522,6 +522,7 @@ describe('the cleanup', () => {
       'integrationRequests',
       'routingReviews',
       'usageLimitCounters',
+      'redactionJobs',
       'shortLinks'
     ]);
     expect(names.indexOf('scheduledTasks')).toBeLessThan(names.indexOf('chats'));
@@ -570,6 +571,7 @@ describe('the cleanup', () => {
       'integrationRequests',
       'routingReviews',
       'usageLimitCounters',
+      'redactionJobs',
       'shortLinks'
     ]) {
       expect(kindOf(name)).toBe('content');

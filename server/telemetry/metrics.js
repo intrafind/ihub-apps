@@ -158,6 +158,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what is wrong with an agent, and whether a run waits longer than allowed: closed sets, see
   // AGENT_PROBLEM_KINDS / AGENT_WAITS
   'ihub.agent_problem.kind',
+  'ihub.model_wait.outcome',
+  'ihub.outage_restart.outcome',
   'ihub.agent_wait.state',
   // how a daily cleanup of that record ended: closed set, `ok` or `failed`
   'ihub.agent_change.cleanup_outcome',
@@ -204,6 +206,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   'guardrail.entity_priority',
   // how a guardrail evaluation run ended (#4433): GUARDRAIL_EVAL_OUTCOMES
   'guardrail_eval.outcome',
+  // redaction jobs (#4436): REDACTION_JOB_OUTCOMES / REDACTION_FORMATS / REDACTION_STAGES
+  'redaction.outcome',
+  'redaction.format',
+  'redaction.stage',
   // automatic model routing (#2900): ROUTING_METRIC_MODES / ROUTING_METRIC_OUTCOMES / the
   // level's rank (0-7, never the admin's level id) / ROUTING_METRIC_STAGES
   'routing.mode',
@@ -383,6 +389,9 @@ let routingDetectorErrorsCounter = null;
 let guardrailEvalRunsCounter = null;
 let guardrailEvalDurationHistogram = null;
 let guardrailEvalDetectorDurationHistogram = null;
+// redaction app (#4436)
+let redactionJobsCounter = null;
+let redactionDurationHistogram = null;
 let pendingFilesystemProvider = null;
 
 // iFinder browser and project items (#4098, plan 4.8)
@@ -401,6 +410,8 @@ let agentLearningDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
 let agentChangesCounter = null;
 let agentProblemsCounter = null;
+let modelWaitsCounter = null;
+let outageRestartsCounter = null;
 let agentWaitingRunsGauge = null;
 /** The runs of agents that wait for a person; null while another process counts them. */
 let agentWaitingRuns = null;
@@ -2021,6 +2032,16 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
   });
+  redactionJobsCounter = meter.createCounter('ihub.redaction.jobs', {
+    description:
+      'Redaction jobs by how they ended (ready, failed, rejected at upload, deleted, expired) and format',
+    unit: '{job}'
+  });
+  redactionDurationHistogram = meter.createHistogram('ihub.redaction.duration', {
+    description: 'Time one stage of a redaction job took (analyse, apply), by format',
+    unit: 's',
+    advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
+  });
   guardrailEvalDetectorDurationHistogram = meter.createHistogram(
     'ihub.guardrail_eval.detector.duration',
     {
@@ -2132,6 +2153,16 @@ function initializeOperationsInstruments(meter) {
     description:
       'Problems of agents that began, by kind (per process: sum across workers). One count per agent and kind until it is solved',
     unit: '{problem}'
+  });
+  modelWaitsCounter = meter.createCounter('ihub.scheduled_task.model_waits', {
+    description:
+      'Scheduled runs that wait because their model does not answer, by what came of the wait (per process: sum across workers)',
+    unit: '{run}'
+  });
+  outageRestartsCounter = meter.createCounter('ihub.scheduled_task.outage_restarts', {
+    description:
+      'Runs an administrator started again after a model outage, and the runs left out, by outcome (per process: sum across workers)',
+    unit: '{run}'
   });
   agentWaitingRunsGauge = meter.createObservableGauge('ihub.agent.runs.waiting', {
     description:
@@ -3412,6 +3443,54 @@ export const AGENT_PROBLEM_KINDS = Object.freeze([
 ]);
 const AGENT_PROBLEM_KIND_SET = new Set(AGENT_PROBLEM_KINDS);
 
+/**
+ * What came of a scheduled run whose model does not answer
+ * (`ihub.model_wait.outcome`; `scheduler/tasks/modelWait.js`): it began to wait
+ * (`waiting`), its model answered and it started (`started`), the time ran out
+ * (`expired`), or a newer run of the task took its place (`superseded`).
+ */
+export const MODEL_WAIT_OUTCOMES = Object.freeze(['waiting', 'started', 'expired', 'superseded']);
+const MODEL_WAIT_OUTCOME_SET = new Set(MODEL_WAIT_OUTCOMES);
+
+/**
+ * What a restart after a model outage did with a run
+ * (`ihub.outage_restart.outcome`; `scheduler/tasks/modelOutages.js`): started it,
+ * or why it was left out.
+ */
+export const OUTAGE_RESTART_OUTCOMES = Object.freeze([
+  'started',
+  'may_have_changed',
+  'newer_run',
+  'later_success',
+  'already_restarted',
+  'not_active',
+  'busy'
+]);
+const OUTAGE_RESTART_OUTCOME_SET = new Set(OUTAGE_RESTART_OUTCOMES);
+
+/**
+ * Count a step of a run that waits for its model.
+ *
+ * @param {string} outcome - One of {@link MODEL_WAIT_OUTCOMES}.
+ */
+export function recordModelWait(outcome) {
+  if (!modelWaitsCounter || !MODEL_WAIT_OUTCOME_SET.has(outcome)) return;
+  safely('model wait', () => modelWaitsCounter.add(1, { 'ihub.model_wait.outcome': outcome }));
+}
+
+/**
+ * Count what a restart after an outage did with runs.
+ *
+ * @param {string} outcome - One of {@link OUTAGE_RESTART_OUTCOMES}.
+ * @param {number} count
+ */
+export function recordOutageRestart(outcome, count) {
+  if (!outageRestartsCounter || !OUTAGE_RESTART_OUTCOME_SET.has(outcome) || !(count > 0)) return;
+  safely('outage restart', () =>
+    outageRestartsCounter.add(count, { 'ihub.outage_restart.outcome': outcome })
+  );
+}
+
 /** How long a run waits for a person (`ihub.agent_wait.state`): as allowed, or longer. */
 export const AGENT_WAITS = Object.freeze(['within', 'overdue']);
 
@@ -3503,6 +3582,68 @@ export function recordGuardrailThreadJob(outcome, seconds) {
     guardrailThreadDurationHistogram.record(seconds, {
       'guardrail.thread_outcome': value,
       ...(value === 'ok' || value === 'cancelled' ? {} : { 'error.type': value })
+    });
+  });
+}
+
+/** How a redaction job ended, or what happened to it (#4436). */
+export const REDACTION_JOB_OUTCOMES = Object.freeze([
+  'ready',
+  'failed',
+  'rejected',
+  'deleted',
+  'expired'
+]);
+const REDACTION_JOB_OUTCOME_SET = new Set(REDACTION_JOB_OUTCOMES);
+
+/** The formats a redaction job has; `other` for an upload refused before it had one. */
+export const REDACTION_METRIC_FORMATS = Object.freeze(['text', 'pdf', 'docx', 'other']);
+const REDACTION_FORMAT_SET = new Set(REDACTION_METRIC_FORMATS);
+
+/** The stages of a redaction job that are timed. */
+export const REDACTION_STAGES = Object.freeze(['analyse', 'apply']);
+const REDACTION_STAGE_SET = new Set(REDACTION_STAGES);
+
+/**
+ * Count a redaction job by how it ended (`ihub.redaction.jobs`). Never the
+ * app, the person or the file.
+ *
+ * @param {string} outcome - One of {@link REDACTION_JOB_OUTCOMES}
+ * @param {string} format - One of {@link REDACTION_METRIC_FORMATS}
+ *
+ * @example
+ * recordRedactionJob('ready', 'text');
+ */
+export function recordRedactionJob(outcome, format) {
+  if (!redactionJobsCounter) return;
+  safely('redaction job', () => {
+    redactionJobsCounter.add(1, {
+      'redaction.outcome': inSet(outcome, REDACTION_JOB_OUTCOME_SET),
+      'redaction.format': inSet(format, REDACTION_FORMAT_SET)
+    });
+  });
+}
+
+/**
+ * Record the time one stage of a redaction job took (`ihub.redaction.duration`).
+ *
+ * @param {string} stage - One of {@link REDACTION_STAGES}
+ * @param {string} format - One of {@link REDACTION_METRIC_FORMATS}
+ * @param {number} seconds
+ * @param {string} [errorType] - `verify_failed` or `error` when the stage failed
+ *
+ * @example
+ * recordRedactionStage('apply', 'text', 0.02);
+ */
+export function recordRedactionStage(stage, format, seconds, errorType) {
+  if (!redactionDurationHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('redaction stage', () => {
+    redactionDurationHistogram.record(seconds, {
+      'redaction.stage': inSet(stage, REDACTION_STAGE_SET),
+      'redaction.format': inSet(format, REDACTION_FORMAT_SET),
+      ...(errorType
+        ? { 'error.type': errorType === 'verify_failed' ? 'verify_failed' : 'error' }
+        : {})
     });
   });
 }

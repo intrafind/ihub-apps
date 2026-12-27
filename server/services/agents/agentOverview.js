@@ -71,12 +71,19 @@ const userLookup = () => {
   };
 };
 
+const modelEntry = modelId =>
+  (configCache.getModels?.()?.data || []).find(entry => entry?.id === modelId);
+
+/** The name of a model as administrators see it; its id when it is not configured any more. */
+export const modelNameOf = (modelId, language) =>
+  getLocalizedString(modelEntry(modelId)?.name, language) || modelId;
+
 function modelOf(content, language) {
-  const model = (configCache.getModels?.()?.data || []).find(entry => entry?.id === content.model);
+  const model = modelEntry(content.model);
   if (!content.model) return null;
   return {
     id: content.model,
-    name: getLocalizedString(model?.name, language) || content.model,
+    name: modelNameOf(content.model, language),
     available: Boolean(model) && model.enabled !== false
   };
 }

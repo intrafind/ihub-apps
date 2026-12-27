@@ -71,6 +71,10 @@ function StreamingMarkdown({
   const lastParsedContentRef = useRef(null);
   const lastCitationsRef = useRef(null);
   const lastLinkPolicyRef = useRef(null);
+  // While a link or button of the answer is pressed, new markup waits here: a
+  // press and its release on two different nodes are no click on either.
+  const pressedRef = useRef(false);
+  const waitingHtmlRef = useRef(null);
   // The unverified link whose dialog is open: its own copy of the address, so a
   // re-render of the answer while the dialog is open changes nothing in it.
   const [pendingLink, setPendingLink] = useState(null);
@@ -100,8 +104,16 @@ function StreamingMarkdown({
   // Use useLayoutEffect instead of useEffect to apply DOM changes synchronously
   // before the browser has a chance to paint
   useLayoutEffect(() => {
+    // An unchanged string is no state change: re-assigning identical markup
+    // would tear down and recreate every child node, which throws away
+    // already-rendered Mermaid diagrams.
+    const show = html => {
+      if (pressedRef.current) waitingHtmlRef.current = html;
+      else setHtmlContent(html);
+    };
+
     if (!content) {
-      setHtmlContent('');
+      show('');
       lastParsedContentRef.current = null;
       return;
     }
@@ -122,16 +134,49 @@ function StreamingMarkdown({
         });
         lastCitationsRef.current = citations;
         lastLinkPolicyRef.current = linkPolicy;
-        // Only push new HTML when it actually differs. Re-assigning identical
-        // markup would tear down and recreate every child node, which throws
-        // away already-rendered Mermaid diagrams.
-        setHtmlContent(prev => (prev === parsedContent ? prev : parsedContent));
+        show(parsedContent);
         lastParsedContentRef.current = content;
       } catch (error) {
         console.error('Error parsing markdown:', error);
       }
     }
   }, [content, citations, linkPolicy, trusted]);
+
+  // The answer is rebuilt with every piece of text that arrives. Hold that back
+  // from the press to just after the click, so a click on a link, a citation or
+  // a button of an answer still being written is not lost.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+    let timer = null;
+    const onDown = event => {
+      if (event.button > 0 || !event.target?.closest?.('a, button, [role="button"]')) return;
+      clearTimeout(timer);
+      pressedRef.current = true;
+    };
+    const onRelease = event => {
+      if (!pressedRef.current) return;
+      // Leaving the window ends a press; an element that loses the focus does not.
+      if (event.type === 'blur' && event.target !== window) return;
+      clearTimeout(timer);
+      // The click comes right after the release, in the same task.
+      timer = setTimeout(() => {
+        pressedRef.current = false;
+        const waiting = waitingHtmlRef.current;
+        waitingHtmlRef.current = null;
+        if (waiting !== null) setHtmlContent(waiting);
+      }, 0);
+    };
+    const releases = ['pointerup', 'pointercancel', 'contextmenu', 'blur'];
+    container.addEventListener('pointerdown', onDown);
+    releases.forEach(type => window.addEventListener(type, onRelease, true));
+    return () => {
+      clearTimeout(timer);
+      pressedRef.current = false;
+      container.removeEventListener('pointerdown', onDown);
+      releases.forEach(type => window.removeEventListener(type, onRelease, true));
+    };
+  }, []);
 
   // Unverified links: a click, Enter or Space opens the dialog. Only elements
   // the link pass made count (they carry the per-page token); content cannot

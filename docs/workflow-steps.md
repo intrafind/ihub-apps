@@ -269,6 +269,7 @@ An Action calls one action of an installed integration, without a model. Name it
   ![A run asks whether to run an action, with Run it and Don't run it](assets/screenshots/workflow-steps/action-approval.png)
 
 - The output is `result`, what the action returned, and `text`, the result as text (JSON when it is not text), cut at 200,000 characters.
+- When the person has not connected their account to the system yet, the step stops with `STEP_ACTION_NOT_CONNECTED`. They connect it under **Settings → Integrations** and start the run again.
 - An action that fails stops the run. With `onError: "empty"` the run goes on, and the output is `{ "result": null, "text": "", "error": { "code", "message" } }`.
 - An Action changes something outside the run, so it never runs twice by itself: a server that stops during the call marks the run "needs attention".
 
