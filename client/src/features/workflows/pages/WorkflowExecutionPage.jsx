@@ -801,6 +801,7 @@ function WorkflowExecutionPage() {
               </p>
             )}
             {!isTest &&
+              state.mayRestart !== false &&
               ((state.currentNodes || []).length > 0 || (state.failedNodes || []).length > 0) && (
                 <Button
                   className="mt-3"
@@ -842,6 +843,7 @@ function WorkflowExecutionPage() {
             {/* Resume: the engine refuses a run its person cancelled */}
             {!isTest &&
               state.status === 'cancelled' &&
+              state.mayRestart !== false &&
               cancellationReason !== 'user_cancelled' &&
               cancellationReason !== 'user_requested' && (
                 <Button

@@ -1079,3 +1079,21 @@ every place that names **Agent Operators** today, such as the approvers of a wor
 **If you do nothing:** a place that still names the removed group gives no rights through it. Every
 other group stays as it is, also the group **Agents**.
 **Learn more:** [Access control](../../access-control.md)
+
+## Workflows: Only the Owner Starts a Failed Run Again
+
+**For:** admins · **Action:** check, only if admins restart other people's workflow runs
+
+A workflow run goes on with the rights of the person who started it. So only that person can start
+it again now. What an admin does to another person's workflow run is written to
+**Admin → Audit Log**: cancel, delete and archive.
+
+**Affects you if:** an admin, or a script with an admin account, starts failed workflow runs of
+other people again (**Resume from last step**, or `POST /api/workflows/executions/{id}/_restart`).
+
+**What to do:** ask the owner to open the run under **Workflows → My Executions** and select **Resume from
+last step**. Admins can still start a run again that belongs to no person, for example one
+that an old schedule without an owner started. This is written to the audit log too.
+
+**If you do nothing:** the call returns `403 FORBIDDEN`, and the run stays as it is.
+**Learn more:** [Who may do what with a run](../../run-ledger.md#who-may-do-what-with-a-run)

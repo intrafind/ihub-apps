@@ -59,11 +59,11 @@
  * **Where this holds.** In the routes that ask this module: `/api/runs/*`,
  * `/api/interactions/pending`, the chat routes that answer an approval or a
  * question, `POST /api/feedback` and the approval of an MCP app view's call.
- * One older surface keeps a check of its own and is NOT covered: the
- * workflow execution routes (`/api/workflows/executions/:executionId/_cancel`,
- * `/_restart` and `DELETE`, `loadOwnedExecution`). There an admin still
- * cancels, restarts and deletes somebody else's run, and nothing is written to
- * the audit log.
+ * The workflow execution routes (`/api/workflows/executions/*`) decide with a
+ * check of their own on the execution's record (`loadOwnedExecution` in
+ * `routes/workflow/workflowRoutes.js`). It takes the same intents: an admin
+ * stops, archives and deletes somebody else's run (audited), and starts only a
+ * run of no person again (audited).
  *
  * **A run of no person.** A run whose principal is an agent's own identity
  * (`agent:<profileId>`) or the system principal of a triggered workflow has no

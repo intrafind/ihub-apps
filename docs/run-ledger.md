@@ -398,8 +398,8 @@ window, not the history.
 
 Every route in the table above names what it is about to do, and the answer depends on it. The
 same check decides for the chat routes that answer an approval or a question, for
-`POST /api/feedback` and for the approval of an MCP app view's call. Two older groups of routes
-are not covered; see [Routes with their own check](#routes-with-their-own-check).
+`POST /api/feedback` and for the approval of an MCP app view's call. The workflow run routes have
+their own check with the same rules; see [Routes with their own check](#routes-with-their-own-check).
 
 | The caller wants to                              | Owner | Admin who is not the owner | Holds only the id of an anonymous run |
 | ------------------------------------------------ | ----- | -------------------------- | ------------------------------------- |
@@ -466,16 +466,20 @@ itself writes it, so a new route that uses the check is covered.
 
 #### Routes with their own check
 
-These rules hold where the routes ask the run access check. One group of routes was there
-before it, decides on its own and is **not** covered:
+The routes below `/api/workflows/executions/:executionId` have a check of their own. It follows
+the same rules:
 
-| Routes | What an admin can still do there | Audit log |
-| ------ | -------------------------------- | --------- |
-| `POST /api/workflows/executions/:executionId/_cancel`, `POST .../_restart`, `DELETE /api/workflows/executions/:executionId` | cancel, restart (run again) and delete another user's workflow run | no entry |
+| What an admin does to another user's workflow run | Allowed | Audit log |
+| ------------------------------------------------- | ------- | --------- |
+| Cancel (`POST .../_cancel`) | yes | `update`, `details.event`: `stop` |
+| Delete (`DELETE`) | yes | `delete`, `details.event`: `delete` |
+| Archive or take out of the archive (`PATCH`) | yes | `update`, `details.event`: `archive` or `unarchive` |
+| Start again (`POST .../_restart`) | only a run that belongs to no person, such as one a trigger without an owner started; otherwise `403 FORBIDDEN` | `update`, `details.event`: `rerun` |
 
-The admin pages for workflow runs use these routes. So a statement such as "an
-admin stop is written to the audit log" is true for `POST /api/admin/runs/:runId/_cancel` and
-`DELETE /api/runs/:runId`, and not for a cancel from those pages.
+The admin pages for workflow runs use these routes. The entry has the resource `run` and the id of
+the run. It names the admin, the workflow and whom the run runs as, and says whether the action
+succeeded. It holds no input, no result and no reason text. What the owner does to their own
+run, and a refused attempt, leave only the general entry of a request (its path and status).
 
 A run that is
 known only to the worker that started it (persistence off) is described by
