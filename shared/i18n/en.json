@@ -670,6 +670,7 @@
       "helpers": "Titles, summaries, checks",
       "total": "Total",
       "note": "Every message sends the conversation again, so the total grows faster than the context.",
+      "toolCalls": "Tool calls",
       "section": "Tokens",
       "inOut": "{{input}} in · {{output}} out"
     },
@@ -20165,6 +20166,12 @@
       "failed": "The agent could not be handed over.",
       "done": "“{{agent}}” belongs to {{name}} now."
     }
+  },
+  "runUsage": {
+    "tokens": "{{tokens}} tokens",
+    "toolCalls_one": "{{number}} tool call",
+    "toolCalls_other": "{{number}} tool calls",
+    "split": "Tokens: {{input}} input, {{output}} output"
   },
   "plan": {
     "title": "Plan",

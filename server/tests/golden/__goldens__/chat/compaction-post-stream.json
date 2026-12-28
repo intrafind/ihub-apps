@@ -2510,16 +2510,19 @@
       "tokenUsage": {
         "answers": {
           "inputTokens": 36900,
-          "outputTokens": 38
+          "outputTokens": 38,
+          "toolCalls": 3
         },
         "helpers": {
           "inputTokens": 8000,
-          "outputTokens": 20
+          "outputTokens": 20,
+          "toolCalls": 0
         },
         "subAgents": {
           "count": 0,
           "inputTokens": 0,
-          "outputTokens": 0
+          "outputTokens": 0,
+          "toolCalls": 0
         }
       }
     },

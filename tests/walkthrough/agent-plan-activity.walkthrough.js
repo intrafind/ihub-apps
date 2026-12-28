@@ -147,7 +147,52 @@ defineWalkthrough({
       slug: '04-finished',
       title: 'What a finished step did',
       description:
-        'After the plan has finished, each step keeps what it did. Technical details shows the tool, its values and how long it took.'
+        'After the plan has finished, each step keeps what it did, with the tokens and tool calls it used. Technical details shows the tool, its values and how long it took.'
+    });
+
+    // 5 · What the chat and the run used in all.
+    await d.step(5, 'See what the chat and the run used');
+    await expect(plan.getByTestId('plan-usage')).toBeVisible();
+    await page.getByTestId('context-usage-button').filter({ visible: true }).click();
+    await expect(page.getByTestId('chat-tool-calls')).toBeVisible();
+    await d.point(page.getByTestId('chat-tokens'));
+    await d.pause();
+    await d.shot({
+      slug: '05-chat-total',
+      title: 'The chat in all',
+      description: 'The panel of the ring counts the tokens and the tool calls of the whole chat.'
+    });
+    await page.goto(`/agents/${agent.id}?tab=chats`);
+    const usage = page.getByTestId('agent-chat-usage').first();
+    await expect(usage).toBeVisible();
+    await d.point(usage);
+    await d.pause();
+    await d.shot({
+      slug: '06-agent-chats',
+      title: 'Each chat of the agent',
+      description: 'The list of chats on the page of the agent says what each chat used.'
+    });
+    await page.goto('/workflows/runs');
+    const runUsage = page.getByTestId('my-run-usage').first();
+    await expect(runUsage).toBeVisible();
+    await d.point(runUsage);
+    await d.pause();
+    await d.shot({
+      slug: '07-my-runs',
+      title: 'Each run of a workflow',
+      description: 'My Executions says the same for every run that has ended.'
+    });
+    await page.goto(`/workflows/runs/${runId}`);
+    await expect(steps.getByTestId('run-plan-usage')).toBeVisible();
+    await d.click(steps.getByRole('button').first());
+    await expect(steps.getByTestId('step-usage-today')).toBeVisible();
+    await steps.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await d.point(steps.getByTestId('run-plan-usage'));
+    await d.pause();
+    await d.shot({
+      slug: '08-run-used',
+      title: 'What the run used',
+      description: 'The page of the run shows the tokens and tool calls in all, and for each step.'
     });
   }
 });

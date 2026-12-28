@@ -169,7 +169,8 @@ and why. The first entry is the plan the agent started with.
 
 Under each step the card shows what the step does: its searches, the documents and pages it opened,
 and the tools and connected systems it used. The running step is open and also says when it waits for
-the model. A finished step is one line, which you can open.
+the model. A finished step is one line, which you can open. The card also says how many tokens the
+plan has used and how many tools it called, in all and for each finished step.
 
 You can leave the chat while the plan runs. When you come back, the card shows the running plan and
 a question that waits for you.
@@ -306,7 +307,7 @@ The agent page shows:
 
 - At the top, the chats that wait for you, with what the agent needs and a link to the chat.
 - **Activity**: what each chat ended with, newest first, and the items it left open.
-- **Chats**: every chat with the agent.
+- **Chats**: every chat with the agent, with the tokens it used and how many tools it called.
 - **Scheduled**: your scheduled tasks that run as this agent, with how their last run ended. See
   [Run an agent on a schedule](#run-an-agent-on-a-schedule).
 - **Memory**: see below.

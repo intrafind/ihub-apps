@@ -10,6 +10,7 @@ import { useFeatureFlags } from '../../../../shared/hooks/useFeatureFlags';
 import { useUserWorkflowSettings } from '../../../workflows/hooks/useUserWorkflows';
 import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import Icon from '../../../../shared/components/Icon';
+import UsageText from '../../../../shared/components/UsageText';
 import StepActivity from './StepActivity';
 import { numberedSteps, revisionText } from './planRevisionText';
 
@@ -323,6 +324,7 @@ function PlanCard({ runId, loading = false, version = '' }) {
             total
           })}
         </span>
+        <UsageText usage={plan.usage} testId="plan-usage" className="text-sm text-fg-muted" />
         {changes > 0 && (
           <span className="text-sm text-fg-muted">
             {t('plan.changedTimes', 'Changed {{count}} times', { count: changes })}
@@ -335,7 +337,7 @@ function PlanCard({ runId, loading = false, version = '' }) {
             const look = STEP_LOOK[step.status] || STEP_LOOK.pending;
             return (
               <li key={step.id} className={`text-sm ${depth > 0 ? 'ml-8' : ''}`}>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 sm:flex-nowrap">
                   <span className="w-8 shrink-0 text-right tabular-nums text-fg-subtle">
                     {number}
                   </span>
@@ -345,6 +347,11 @@ function PlanCard({ runId, loading = false, version = '' }) {
                     aria-hidden="true"
                   />
                   <span className="min-w-0 flex-1 break-words text-fg">{step.title}</span>
+                  <UsageText
+                    usage={step.usage}
+                    testId={`step-usage-${step.id}`}
+                    className="w-full pl-16 text-xs text-fg-muted order-last sm:order-none sm:w-auto sm:shrink-0 sm:pl-0"
+                  />
                   <span className={`shrink-0 text-xs ${look.className}`}>
                     {t(`plan.status.${step.status}`, STATUS_FALLBACK[step.status] || step.status)}
                   </span>

@@ -247,6 +247,7 @@ The research with review plans the topics of your task and researches them on th
 A run of a version 2 workflow keeps a copy of the workflow as it was when the run started. The run reads only that copy: at every step, while it waits for an answer, and after a server restart. When you edit or delete the workflow, new runs use the new version; runs that already started finish on the version they started with.
 
 - The execution page shows the run's steps with their status under **Steps**, and the short form of the version the run started with (**Version** followed by twelve characters). The same list comes from `GET /api/runs/{runId}/plan`, with the full hash in `definitionHash`.
+- **Steps** also says how many tokens the run used and how many tools it called, in all and for each step. A **For each** includes its items, and a repeated try counts again. The numbers are saved when a step ends. **My Executions** shows the total once a run has ended. The plan route sends both as `usage` (`inputTokens`, `outputTokens`, `toolCalls`).
 - The [evidence record](chat-evidence.md) of the run names the same hash in `workflow.definition`.
 - The copy is deleted with the run: by [retention](#execution-records-and-retention), when the run is deleted, and when its user is deleted.
 - A failed run started again with **Restart** continues from the step that failed. Steps that finished keep their output.
@@ -327,7 +328,7 @@ A finished run opens on its result. The result card sits under the run's name, b
 - A Word, Excel or PowerPoint file a step made with a skill shows as a tile too. A click downloads it. You find it here even when the workflow names no result for it.
 - When items of a **For each** failed, the card says how many items the result leaves out, and so does what you copy or download.
 - The state of the run shows once, next to its name, in the words of the rest of the app: **Done**, **Waiting for an answer**, **Failed**, **Stopped**.
-- **Steps** folds to one line, such as **3 of 3 steps done · 2 items failed**. **What you gave** folds the same way. Counts, the model, tokens and **Download JSON** show with **Show technical details**.
+- **Steps** folds to one line, such as **3 of 3 steps done · 2 items failed**. **What you gave** folds the same way. The line also shows the tokens and tool calls of the run. Counts, the model, tokens and **Download JSON** show with **Show technical details**.
 
 A run that finished without a result says so, and its steps stay open.
 
