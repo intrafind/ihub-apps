@@ -591,6 +591,13 @@ describe('lesson check: a proposal', () => {
 });
 
 describe('lesson check: a deleted chat', () => {
+  /** One agent for these tests: a person may have only so many. */
+  let shared = null;
+  async function deletedChatAgent() {
+    if (!shared) shared = await newAgent();
+    return shared;
+  }
+
   /** A lesson whose check graded these runs. */
   async function checkedLesson(agent, chatIds, extra = {}) {
     const byId = Object.fromEntries(chatIds.map(id => [id, { request: `Report ${id}` }]));
@@ -608,7 +615,7 @@ describe('lesson check: a deleted chat', () => {
   }
 
   it('drops the run of a deleted chat from a check and sums up the rest again', async () => {
-    const agent = await newAgent();
+    const agent = await deletedChatAgent();
     const checked = await checkedLesson(agent, ['keep-1', 'gone-1']);
     assert.equal(checked.check.better, 2);
     const other = await checkedLesson(agent, ['keep-2']);
@@ -628,7 +635,7 @@ describe('lesson check: a deleted chat', () => {
   });
 
   it('leaves no result to show when the last run of a check is deleted', async () => {
-    const agent = await newAgent();
+    const agent = await deletedChatAgent();
     const checked = await checkedLesson(agent, ['only-1']);
     await forgetChatInChecks(agent.id, 'only-1');
     const after = await getAgentLessonStore().get(agent.id, checked.id);
@@ -639,7 +646,7 @@ describe('lesson check: a deleted chat', () => {
   });
 
   it('keeps no reason of a chat deleted after the cases were read again', async () => {
-    const agent = await newAgent();
+    const agent = await deletedChatAgent();
     const lesson = await proposedLesson(agent, [ev('late-1'), ev('late-2')]);
     const byId = { 'late-1': { request: 'Go' }, 'late-2': { request: 'Go' } };
     const real = getAgentLessonStore();
@@ -663,14 +670,14 @@ describe('lesson check: a deleted chat', () => {
   });
 
   it('never undoes a decision made while it forgets a chat', async () => {
-    const agent = await newAgent();
+    const agent = await deletedChatAgent();
     const checked = await checkedLesson(agent, ['dec-1', 'dec-2']);
     const real = getAgentLessonStore();
     const store = Object.create(real);
     let first = true;
-    store.getVersioned = async (...args) => {
-      const read = await real.getVersioned(...args);
-      if (first) {
+    store.getVersioned = async (agentId, lessonId) => {
+      const read = await real.getVersioned(agentId, lessonId);
+      if (first && lessonId === checked.id) {
         first = false;
         // Rejected by the owner between the read and the write.
         await real.put({ ...read.lesson, status: 'rejected' });
@@ -687,7 +694,7 @@ describe('lesson check: a deleted chat', () => {
   });
 
   it('does not bring back a lesson removed while it forgets a chat', async () => {
-    const agent = await newAgent();
+    const agent = await deletedChatAgent();
     const checked = await checkedLesson(agent, ['rem-1']);
     const real = getAgentLessonStore();
     const store = Object.create(real);
@@ -700,7 +707,7 @@ describe('lesson check: a deleted chat', () => {
   });
 
   it('removes at night the reasons of chats deleted since, and keeps those it cannot read', async () => {
-    const agent = await newAgent();
+    const agent = await deletedChatAgent();
     const checked = await checkedLesson(agent, ['night-kept', 'night-gone', 'night-unreadable']);
     const chats = {
       async getChat(chatId) {
@@ -717,7 +724,7 @@ describe('lesson check: a deleted chat', () => {
   });
 
   it('forgets the chat in the checks when the agent chat is deleted', async () => {
-    const agent = await newAgent();
+    const agent = await deletedChatAgent();
     const repository = getChatRepository();
     await repository.ensureChat({
       chatId: 'agent-chat-deleted',
@@ -732,6 +739,173 @@ describe('lesson check: a deleted chat', () => {
       after.check.cases.map(one => one.chatId),
       ['agent-chat-kept']
     );
+  });
+});
+
+describe('lesson check: check tasks of the owner', () => {
+  const TASKS = [
+    { request: 'Write the report for Q3.', expect: 'Asks nothing, writes the Q3 report.' },
+    { request: 'Write the report.' }
+  ];
+
+  /** One agent for these tests: a person may have only so many. */
+  let shared = null;
+  async function taskAgent(checkTasks = TASKS) {
+    if (!shared) shared = await newAgent();
+    const res = await drive(route.update, {
+      user: ADA,
+      params: { agentId: shared.id },
+      body: { learning: { enabled: true, checkTasks } }
+    });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    return getAgentRepository().get(shared.id);
+  }
+
+  it('stores up to three check tasks with the learning settings, and refuses more or a blank one', async () => {
+    const agent = await taskAgent([]);
+    const saved = await drive(route.update, {
+      user: ADA,
+      params: { agentId: agent.id },
+      body: { learning: { enabled: true, checkTasks: TASKS } }
+    });
+    assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
+    assert.deepEqual(saved.body.learning.checkTasks, [
+      { request: 'Write the report for Q3.', expect: 'Asks nothing, writes the Q3 report.' },
+      { request: 'Write the report.', expect: '' }
+    ]);
+    const four = Array.from({ length: 4 }, (_, i) => ({ request: `Task ${i}` }));
+    for (const checkTasks of [four, [{ request: '   ' }], [{ request: 'x', other: 1 }]]) {
+      const refused = await drive(route.update, {
+        user: ADA,
+        params: { agentId: agent.id },
+        body: { learning: { enabled: true, checkTasks } }
+      });
+      assert.equal(refused.statusCode, 400, JSON.stringify(checkTasks));
+    }
+  });
+
+  it('answers the check tasks with and without the lesson, also without runs of the owner', async () => {
+    const agent = await taskAgent(TASKS);
+    const lesson = await proposedLesson(agent, [ev('other-1', false)]);
+    const llm = checkLlm();
+    const stored = await checkLesson(
+      agent,
+      lesson.id,
+      { user: ADA },
+      { llm, chats: checkChats({}), index: null, model: MODEL }
+    );
+    assert.equal(stored.check.status, 'done');
+    assert.deepEqual(
+      stored.check.cases.map(({ task, taskText, verdict }) => ({ task, taskText, verdict })),
+      [
+        { task: 1, taskText: 'Write the report for Q3.', verdict: 'better' },
+        { task: 2, taskText: 'Write the report.', verdict: 'better' }
+      ]
+    );
+    assert.equal(stored.check.better, 2);
+    const grades = llm.calls.filter(call => call.options?.responseFormat === 'json');
+    assert.equal(grades.length, 2);
+    assert.match(
+      grades[0].messages[1].content,
+      /<expected>\n"Asks nothing, writes the Q3 report\."/
+    );
+    assert.doesNotMatch(grades[0].messages[1].content, /originalRun/);
+    assert.doesNotMatch(grades[1].messages[1].content, /<expected>|originalRun/);
+    assert.ok(
+      llm.calls.every(call => call.contentLevel === undefined),
+      'a check task reads no chat, so no chat level'
+    );
+  });
+
+  it('names the check tasks it could not answer', async () => {
+    const agent = await taskAgent(TASKS);
+    const lesson = await proposedLesson(agent, [ev('other-1', false)]);
+    const base = checkLlm();
+    const llm = {
+      calls: base.calls,
+      async complete(params) {
+        // The second task's answers fail; the first is graded.
+        if (params.messages.some(m => m.role === 'user' && m.content === 'Write the report.')) {
+          throw new Error('model down');
+        }
+        return base.complete(params);
+      }
+    };
+    const stored = await checkLesson(
+      agent,
+      lesson.id,
+      { user: ADA },
+      { llm, chats: checkChats({}), index: null, model: MODEL }
+    );
+    assert.equal(stored.check.status, 'done');
+    assert.equal(stored.check.cases.length, 1);
+    assert.equal(stored.check.tasksMissed, 1);
+    assert.equal(checkView(stored).tasksMissed, 1);
+    assert.equal(
+      checkView({ ...stored, check: { ...stored.check, tasksMissed: undefined } }).tasksMissed,
+      0
+    );
+  });
+
+  it('answers the runs first, then the check tasks', async () => {
+    const agent = await taskAgent([TASKS[0]]);
+    const lesson = await proposedLesson(agent, [ev('run-1')]);
+    const stored = await checkLesson(
+      agent,
+      lesson.id,
+      { user: ADA },
+      {
+        llm: checkLlm(),
+        chats: checkChats({ 'run-1': { request: 'Go' } }),
+        index: null,
+        model: MODEL
+      }
+    );
+    assert.deepEqual(
+      stored.check.cases.map(one => one.chatId || `task-${one.task}`),
+      ['run-1', 'task-1']
+    );
+  });
+
+  it('shows the reason of a check task to a publisher too, and keeps it when a chat is deleted', async () => {
+    const lesson = {
+      text: 'Ask first.',
+      check: {
+        status: 'done',
+        text: 'Ask first.',
+        verdict: 'better',
+        better: 2,
+        cases: [
+          { verdict: 'better', reason: 'About a run.', chatId: 'c-1' },
+          { verdict: 'better', reason: 'About the task.', task: 1, taskText: 'Write it.' }
+        ]
+      }
+    };
+    assert.deepEqual(checkView(lesson, { links: false }).cases, [
+      { verdict: 'better' },
+      { verdict: 'better', task: 1, taskText: 'Write it.', reason: 'About the task.' }
+    ]);
+
+    const agent = await taskAgent([TASKS[0]]);
+    const checked = await proposedLesson(agent, [ev('gone-run')]);
+    await checkLesson(
+      agent,
+      checked.id,
+      { user: ADA },
+      {
+        llm: checkLlm(),
+        chats: checkChats({ 'gone-run': { request: 'Go' } }),
+        index: null,
+        model: MODEL
+      }
+    );
+    await forgetChatInChecks(agent.id, 'gone-run');
+    const after = await getAgentLessonStore().get(agent.id, checked.id);
+    assert.deepEqual(
+      after.check.cases.map(one => one.task),
+      [1]
+    );
+    assert.equal(after.check.status, 'done');
   });
 });
 
@@ -899,6 +1073,75 @@ describe('lesson check: queued after a pass', () => {
     gone = true;
     await result[learning.PROPOSAL_CHECKS];
     assert.equal(checks.length, 0, 'no run is answered again for an agent that is gone');
+  });
+});
+
+describe('lesson check: queued nightly check after the learner changed', () => {
+  it('runs no nightly check on the person before, once someone else saved learning on', async () => {
+    const agent = await newAgent();
+    await turnLearningOn(agent);
+    const real = getAgentRepository();
+    const repoAgent = await real.get(agent.id);
+    for (const [i, chatId] of ['l-1', 'l-2', 'l-3'].entries()) {
+      await endedRun(agent.id, chatId, { at: NOW - (i + 1) * DAY, tainted: false });
+    }
+    let learnerId = ADA.id;
+    const repo = {
+      get: async id => {
+        const current = await real.get(id);
+        return (
+          current && {
+            ...current,
+            ownerPrincipal: { ...current.ownerPrincipal, userId: learnerId }
+          }
+        );
+      }
+    };
+    const checked = [];
+    const checkLesson = async (current, lessonId, params) => {
+      checked.push(params);
+      return null;
+    };
+    const llm = {
+      async complete(params) {
+        if (params.options?.responseSchema?.properties?.lessons) {
+          return {
+            content: JSON.stringify({
+              lessons: [
+                {
+                  kind: 'instruction',
+                  text: 'Say which data the report uses.',
+                  why: 'Every run was asked for it.',
+                  runs: ['r1', 'r2', 'r3'],
+                  critical: false
+                }
+              ]
+            })
+          };
+        }
+        throw new Error('no check model call expected');
+      }
+    };
+    const chats = {
+      async getChat(chatId) {
+        return { id: chatId };
+      },
+      async getMessages(chatId) {
+        return { messages: [{ role: 'user', content: `Report ${chatId}` }] };
+      }
+    };
+    const run = trigger =>
+      runLearningPass(
+        repoAgent,
+        { user: ADA, trigger, now: NOW },
+        { llm, chats, model: MODEL, ownerIds: [ADA.id], checkLesson, repo }
+      );
+    // Another publisher saved learning on after the pass: the snapshot is theirs.
+    learnerId = 'someone-else';
+    const nightly = await run('schedule');
+    assert.equal(nightly.proposed, 1);
+    await nightly[learning.PROPOSAL_CHECKS];
+    assert.equal(checked.length, 0, 'no check on the model and quota of the person before');
   });
 });
 

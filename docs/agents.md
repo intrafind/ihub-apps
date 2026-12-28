@@ -457,6 +457,20 @@ the lesson.
 - When you delete a chat, its run and its reason leave every check, and the result counts only the
   runs that are left. This happens at once. If it fails, a daily cleanup tries again until it works.
 
+### Check tasks
+
+Add **check tasks** under **Check tasks** on the **Lessons** tab: up to three requests the agent must
+handle well. Every check of a lesson answers them too, with and without the lesson, after the
+earlier runs. Check tasks also check lessons of an agent that has no runs to answer again.
+
+- **Request** is what a person would ask the agent.
+- **A good answer** says what you expect, for example "asks for the quarter first". The model that
+  compares the answers looks for it. It is optional.
+- Each check task adds three model calls to every check.
+- Changes to the check tasks are saved with the learning settings, as a new version of the agent.
+  A check made before shows the check tasks as they were then.
+- When a check task could not be answered, the result says so. Click **Check again** to try it.
+
 Something critical, such as a refused action, lost data or a permission error, is proposed after
 one run. A lesson that was not proposed yet goes away when the agent does not see it again within
 the time window. A proposed lesson waits for your decision.

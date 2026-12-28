@@ -561,7 +561,7 @@ function sharedDeps(deps) {
   return shared;
 }
 
-async function checkProposals(agent, proposals, user, deps) {
+async function checkProposals(agent, proposals, { user, trigger }, deps) {
   if (!proposals?.length || deps.checkProposals === false) return;
   const checkLesson = deps.checkLesson || (await import('./lessonCheck.js')).checkLesson;
   const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();
@@ -572,6 +572,11 @@ async function checkProposals(agent, proposals, user, deps) {
       // agent gets no more checks.
       const current = await repo.get(agent.id);
       if (!current) return;
+      // A nightly check runs as whom the nightly pass ran as ({@link learnerOf}).
+      // When another publisher saved learning on meanwhile, or the agent was
+      // handed over, its check tasks are theirs now: no check runs on the
+      // model and quota of the person before.
+      if (trigger === 'schedule' && !runsAsLearner(current, user)) return;
       await checkLesson(
         current,
         id,
@@ -587,6 +592,17 @@ async function checkProposals(agent, proposals, user, deps) {
       });
     }
   }
+}
+
+/**
+ * Whether a nightly check may still run as `user`: an agent without its own
+ * identity runs as the person in its owner snapshot (the owner, or the
+ * publisher who last saved learning on), and only while that is `user`.
+ */
+function runsAsLearner(agent, user) {
+  if (hasOwnIdentity(agent)) return true;
+  const learnerId = agent.ownerPrincipal?.userId;
+  return learnerId === undefined || String(learnerId) === String(user?.id);
 }
 
 /** Agents whose pass is running in this process. */
@@ -640,12 +656,14 @@ export async function runLearningPass(agent, { user, trigger = 'schedule', now }
   // The new proposals are checked after the pass, outside its lease and in the
   // background: a check is advice, so the owner's answer and the nightly job's
   // next agent do not wait for it. A check lost to a restart can be run again.
-  const checks = checkProposals(agent, result[PROPOSED_IDS], user, deps).catch(error => {
-    logger.warn('The checks of a pass failed', {
-      component: COMPONENT,
-      error: error?.code || error?.name || 'error'
-    });
-  });
+  const checks = checkProposals(agent, result[PROPOSED_IDS], { user, trigger }, deps).catch(
+    error => {
+      logger.warn('The checks of a pass failed', {
+        component: COMPONENT,
+        error: error?.code || error?.name || 'error'
+      });
+    }
+  );
   Object.defineProperty(result, PROPOSAL_CHECKS, { value: checks });
   return result;
 }

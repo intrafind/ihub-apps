@@ -262,11 +262,11 @@ export const approveAgentLesson = (agentId, lessonId, text) =>
   );
 
 /**
- * How long a check of a lesson may take: up to three runs one after the other,
- * each two answers side by side and then a grade, each call up to two minutes
- * (3 x 4 min = 12 min), plus some slack.
+ * How long a check of a lesson may take: up to three runs and three check
+ * tasks one after the other, each two answers side by side and then a grade,
+ * each call up to two minutes (6 x 4 min = 24 min), plus some slack.
  */
-const CHECK_LESSON_TIMEOUT_MS = 15 * 60 * 1000;
+const CHECK_LESSON_TIMEOUT_MS = 30 * 60 * 1000;
 
 /**
  * Check a proposed lesson against the owner's earlier runs: `{ lesson }`

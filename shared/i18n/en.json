@@ -19984,6 +19984,7 @@
       "saveSettings": "Save settings",
       "settingsSaved": "Learning settings saved",
       "saveFailed": "The learning settings could not be saved.",
+      "settingsConflict": "The learning settings were changed meanwhile, for example in another tab. They now show what is saved. Make your change again.",
       "collect": "Look for lessons now",
       "collecting": "Looking for lessons…",
       "providedHint": "This agent is used by many people. It learns only rules for its instructions, from how their runs ended and from the runs of its own identity. It never reads what people wrote.",
@@ -20032,29 +20033,48 @@
       "check": {
         "title": "Check against earlier runs",
         "none": "Not checked yet.",
-        "hint": "A check answers up to three of these runs again, with and without the lesson, and a model compares the answers. It uses no tools, so it sends and changes nothing. It counts towards your model usage.",
+        "hint": "A check answers up to three of these runs and your check tasks again, with and without the lesson, and a model compares the answers. It uses no tools, so it sends and changes nothing. It counts towards your model usage.",
         "run": "Check now",
         "again": "Check again",
         "running": "Checking…",
         "done": "Check finished",
         "failedToStart": "The lesson could not be checked.",
         "verdict": {
-          "better": "Better with this lesson in {{better}} of {{total}} runs.",
-          "same": "About the same with and without this lesson, in {{total}} runs.",
-          "worse": "Worse with this lesson in {{worse}} of {{total}} runs. Look at the runs before you approve it."
+          "better": "Better with this lesson in {{better}} of {{total}} answers.",
+          "same": "About the same with and without this lesson, in {{total}} answers.",
+          "worse": "Worse with this lesson in {{worse}} of {{total}} answers. Look at them before you approve it."
         },
         "case": {
           "better": "better",
           "same": "the same",
           "worse": "worse"
         },
-        "notPossible": "None of these runs could be answered again: they read content from outside, or their chats are gone.",
+        "notPossible": "None of these runs could be answered again: they read content from outside, or their chats are gone. Add a check task to check lessons without runs.",
         "notPossibleProvided": "None of these runs could be answered again: only runs of the agent's own identity are used, never what other people wrote.",
         "failed": "The check did not finish. Try again.",
         "checkedAt": "Checked {{when}}",
         "outdated": "This check was for an earlier text of the lesson.",
         "busy": "This lesson is being checked already. The result shows here when it is done.",
-        "draftChanged": "The check is of the proposed text, not of your edit."
+        "draftChanged": "The check is of the proposed text, not of your edit.",
+        "taskLink": "check task {{number}}",
+        "tasksMissed_one": "1 check task could not be answered, so this result does not cover it. Check again to try it.",
+        "tasksMissed_other": "{{count}} check tasks could not be answered, so this result does not cover them. Check again to try them."
+      },
+      "tasks": {
+        "title": "Check tasks",
+        "intro": "Write up to {{max}} requests the agent must handle well. Every check of a lesson answers them with and without the lesson, besides the agent's earlier runs. Say what a good answer does, so the check knows what to look for.",
+        "none": "No check tasks yet.",
+        "request": "Request",
+        "requestHint": "What a person would ask the agent.",
+        "expect": "A good answer (optional)",
+        "expectHint": "What a good answer does, for example \"asks for the quarter first\".",
+        "add": "Add check task",
+        "remove": "Remove",
+        "removeLabel": "Remove check task {{number}}",
+        "item": "Check task {{number}}",
+        "full": "You have {{max}} check tasks. Remove one to add another.",
+        "saved": "Check tasks saved",
+        "goodAnswer": "A good answer: {{expect}}"
       }
     },
     "templates": {
