@@ -103,7 +103,35 @@ defineWalkthrough({
       description: 'The agent page now says how many people and groups it is shared with.'
     });
 
-    // 3 · The colleague finds it under "Shared with you".
+    // 3 · Handing the agent over is part of the same dialog.
+    await d.click(page.getByRole('button', { name: t('agents.sharing.share') }));
+    await expect(dialog.getByTestId('hand-over-agent')).toBeEnabled();
+    await d.step(3, 'Hand the agent over to a new owner from the same dialog');
+    await d.point(dialog.getByTestId('hand-over-agent'));
+    await d.pause();
+    await d.shot({
+      slug: '03-owner',
+      title: 'Hand over in the share dialog',
+      description:
+        'Under Owner, the owner hands the agent over to somebody else. The button waits while the share list has unsaved changes.'
+    });
+    await d.click(dialog.getByTestId('hand-over-agent'));
+    await expect(
+      dialog.getByRole('searchbox', { name: t('agents.handOver.search') })
+    ).toBeVisible();
+    await d.pause();
+    await d.shot({
+      slug: '04-hand-over',
+      title: 'Choose the new owner',
+      description: 'The owner searches for a colleague and confirms in the next step.'
+    });
+    // Cancel goes back to the share dialog; closing it leaves the agent as it was.
+    await d.click(dialog.getByRole('button', { name: t('common.cancel') }));
+    await expect(dialog.getByTestId('hand-over-agent')).toBeVisible();
+    await d.click(dialog.getByRole('button', { name: t('common.cancel') }));
+    await expect(dialog).toBeHidden();
+
+    // 4 · The colleague finds it under "Shared with you".
     await signIn(page.request, USER);
     await page.goto('/agents');
     // The colleague's account has not confirmed the disclaimer yet.
@@ -114,23 +142,23 @@ defineWalkthrough({
       .catch(() => {});
     const shared = page.getByRole('region', { name: t('agents.sharing.sharedWithYou') });
     await expect(shared.getByRole('link', { name: text.name })).toBeVisible();
-    await d.step(3, 'The colleague finds it under Shared with you');
+    await d.step(4, 'The colleague finds it under Shared with you');
     await d.pause();
     await d.shot({
-      slug: '03-shared-with-you',
+      slug: '05-shared-with-you',
       title: 'Shared with you',
       description:
         'On the colleague’s Agents page the agent is listed apart, with who shared it and that it runs as them.'
     });
 
-    // 4 · Opened, it is read-only and says how it works for them.
+    // 5 · Opened, it is read-only and says how it works for them.
     await d.click(shared.getByRole('link', { name: text.name }));
     await expect(page.getByTestId('agent-member-note')).toBeVisible();
     await expect(page.getByRole('button', { name: t('agents.sharing.share') })).toHaveCount(0);
-    await d.step(4, 'The colleague chats with it as themselves');
+    await d.step(5, 'The colleague chats with it as themselves');
     await d.pause();
     await d.shot({
-      slug: '04-member-view',
+      slug: '06-member-view',
       title: 'A shared agent, as the colleague sees it',
       description:
         'No Edit, Share or Delete: only the owner changes the agent. The note says that the colleague’s chats and memory stay their own.'

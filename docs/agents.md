@@ -306,8 +306,8 @@ It costs a few tokens and never changes the answer.
 The agent page shows:
 
 - At the top, the chats that wait for you, with what the agent needs and a link to the chat.
-- **Activity**: what each chat ended with, newest first, and the items it left open.
-- **Chats**: every chat with the agent, with the tokens it used and how many tools it called.
+- **Chats**: every chat with the agent, newest first. Each one shows what it ended with, what the
+  agent needs from you, the items it left open, the tokens it used and how many tools it called.
 - **Scheduled**: your scheduled tasks of this agent, with how their last run ended. See
   [Run an agent on a schedule](#run-an-agent-on-a-schedule).
 - **Memory**: see below.
@@ -529,11 +529,12 @@ anything with it, including you. Your chats, its memory and its scheduled tasks 
 Change your role, or leave the company? Give an agent to a colleague, so that it goes on working.
 You need the permission to share agents.
 
-1. Open the agent and select **Hand over**.
-2. Search for the colleague and select them. Then select **Hand over to** with their name.
-3. Read what it means, and confirm.
+1. Open the agent and select **Share**.
+2. Under **Owner**, select **Hand over**.
+3. Search for the colleague and select them. Then select **Hand over to** with their name.
+4. Read what it means, and confirm.
 
-![The page of an agent with Hand over](assets/screenshots/agents-hand-over.png)
+![Choosing the new owner of an agent](assets/screenshots/agents-hand-over.png)
 
 The colleague is the owner at once and gets a notification. The agent then works with their rights
 and connections, never with yours. Its goal, instructions and the people it is shared with stay. Its

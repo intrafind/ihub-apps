@@ -14,6 +14,18 @@ import {
 } from '../../tasks/hooks/useScheduledTasks';
 import { canScheduleAgent, useViewerIsAdmin } from '../../tasks/hooks/useSchedulableAgents';
 
+/** How the last run of a task ended: as the agent said, else the state of the run. */
+function LastRun({ run }) {
+  const { t } = useTranslation();
+  if (!run) return <span>{t('agents.scheduled.notRunYet')}</span>;
+  const endState = run.agentEnd?.endState;
+  if (!endState && !run.status) return null;
+  const state = endState
+    ? t(`agents.endState.${endState}`)
+    : t(`scheduledTasks.runStatus.${run.status}`, run.status);
+  return <span>{t('agents.scheduled.lastRun', { state })}</span>;
+}
+
 /**
  * The agent page's "Scheduled" tab: schedule the agent, and the viewer's
  * schedules of it, each with when it runs and how its last run ended.
@@ -96,21 +108,7 @@ export default function AgentScheduledTasks({ agent }) {
               {task.status !== 'active' && (
                 <span>{t(`scheduledTasks.status.${task.status}`, task.status)}</span>
               )}
-              {task.lastRun?.agentEnd?.endState ? (
-                <span>
-                  {t('agents.scheduled.lastRun', {
-                    state: t(`agents.endState.${task.lastRun.agentEnd.endState}`)
-                  })}
-                </span>
-              ) : task.lastRun?.status ? (
-                <span>
-                  {t('agents.scheduled.lastRun', {
-                    state: t(`scheduledTasks.runStatus.${task.lastRun.status}`, task.lastRun.status)
-                  })}
-                </span>
-              ) : (
-                !task.lastRun && <span>{t('agents.scheduled.notRunYet')}</span>
-              )}
+              <LastRun run={task.lastRun} />
             </p>
           </li>
         ))}

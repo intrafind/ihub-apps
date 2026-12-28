@@ -76,11 +76,24 @@ export function sectionOf(body, section) {
   return out.join('\n').trim();
 }
 
+/** Longer inputs come after the short ones on the card. The longest mail address has 254 characters. */
+const SHORT_INPUT_CHARS = 400;
+
+/**
+ * The inputs as the card shows them. A long text is cut, so the short ones
+ * (a mailbox, a recipient) come first and are never cut away with it.
+ */
+function shownInputs(args) {
+  const entries = Object.entries(args || {});
+  if (entries.length === 0) return '';
+  const isLong = ([, value]) => (JSON.stringify(value) ?? '').length > SHORT_INPUT_CHARS;
+  const ordered = [...entries.filter(entry => !isLong(entry)), ...entries.filter(isLong)];
+  return `\n\n${JSON.stringify(Object.fromEntries(ordered), null, 2).slice(0, 4000)}`;
+}
+
 /** The question that asks the run's person to approve the call. */
 export function approvalPrompt(title, args, language = 'en') {
-  const shown = Object.keys(args || {}).length
-    ? `\n\n${JSON.stringify(args, null, 2).slice(0, 4000)}`
-    : '';
+  const shown = shownInputs(args);
   const de = language === 'de';
   return {
     message: de
@@ -130,7 +143,8 @@ export function createActionStep({ runService = null, memory = null } = {}) {
     signal
   }) {
     if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
-    const args = valuesOf(step.with, scope);
+    // The defaults the person saw on the card stay those of the approved call.
+    const args = { ...valuesOf(step.with, scope), ...approval?.filled };
     const failed = error => {
       if (step.onError !== 'empty') throw error;
       return {
@@ -174,7 +188,14 @@ export function createActionStep({ runService = null, memory = null } = {}) {
       );
     }
     if (answer?.status === 'approval') {
-      return { wait: { kind: 'approval', prompt: approvalPrompt(answer.title, args, language) } };
+      const { title, filled } = answer;
+      return {
+        wait: {
+          kind: 'approval',
+          prompt: approvalPrompt(title, { ...args, ...filled }, language),
+          ...(filled ? { filled } : {})
+        }
+      };
     }
     if (answer?.status !== 'ok') {
       return failed(

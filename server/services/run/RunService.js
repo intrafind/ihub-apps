@@ -97,6 +97,7 @@ import { startedDisplayOf, toolDisplayOf } from '../../utils/toolDisplay.js';
 import { extractToolOutcome, extractToolSources } from '../sources/index.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import { withSegment } from '../loop/segmentScope.js';
+import { applyParameterDefaults } from '../loop/toolArgs.js';
 import { recordStepCall } from './stepCall.js';
 import { StepHost } from './hosts/StepHost.js';
 import { stepChatIdOf } from '../workflow/v2/runFiles.js';
@@ -1182,7 +1183,9 @@ export class RunService {
    * policy of the action is the one a chat without an app would apply; when it
    * asks for a person and the step did not bring one (`approved`), nothing is
    * called and the answer is `{ status: 'approval' }`: the step asks its
-   * person and calls again.
+   * person and calls again. `filled` holds the defaults of the arguments the
+   * step left out: the person sees them, and the approved call brings them, so
+   * a default that changed meanwhile does not change what was approved.
    *
    * @param {string} controllerRunId - The execution id.
    * @param {Object} params
@@ -1198,7 +1201,7 @@ export class RunService {
    * @param {AbortSignal} [params.signal]
    * @returns {Promise<
    *   {status: 'ok', result: unknown, title: string} |
-   *   {status: 'approval', title: string, toolId: string} |
+   *   {status: 'approval', title: string, toolId: string, filled?: Object} |
    *   {status: 'error', error: {code: string, message: string}}
    * >}
    */
@@ -1237,7 +1240,17 @@ export class RunService {
       ? { ...tool, approval: stricterMode(tool.approval, 'writes') }
       : tool;
     if (!approved && needsApproval(policy)) {
-      return { status: 'approval', title, toolId: tool.id };
+      const filled = Object.fromEntries(
+        Object.entries(applyParameterDefaults({ ...args }, tool)).filter(
+          ([key]) => args[key] === undefined
+        )
+      );
+      return {
+        status: 'approval',
+        title,
+        toolId: tool.id,
+        ...(Object.keys(filled).length > 0 ? { filled } : {})
+      };
     }
     // The call may reach this one tool and nothing else.
     const run = withToolGrant(context, [tool.id]);

@@ -1413,7 +1413,7 @@ People can now create agents of their own under **Agents** in the sidebar. An ag
 goal and instructions. Every chat with it starts from those and from what it remembers.
 
 - An agent runs as the person who created it, with their rights and connections. Nobody else sees it unless they share it.
-- **Share** on the agent's page gives people or groups **Can use**. They find it under **Shared with you** and chat with it as themselves, with their own chats and memory. Only the owner changes it. Admins choose who may share under **Admin → Groups** (**Share agents**).
+- **Share** on the agent's page gives people or groups **Can use**. They find it under **Shared with you** and chat with it as themselves, with their own chats and memory. Only the owner changes it. Admins choose who may share under **Admin → Groups** (**Share agents**). The same dialog hands the agent over to a new owner.
 - In a chat with an agent, select the agent's name to open its page.
 - When an answer uses one of your earlier chats with the agent, it links that chat. Switch off **Earlier chats** under **What it can use** to keep the agent from searching them.
 - Its page shows what each chat ended with (**Done**, **Nothing to do**, **Blocked**, **Needs attention**), what is still open, and the chats that wait for you.
@@ -1450,7 +1450,7 @@ You can now see every agent of your installation, which agent a run belongs to, 
 - The details of a run say whether the agent is provided, shared or private.
 - An agent with its own identity is shown as itself, not as the administrator who set up its task.
 - A paused agent starts nothing until you resume it, and everyone who uses it sees your reason.
-- You can give a shared agent to a new owner when its owner left, or make it a provided agent. Owners can hand over their agents themselves.
+- You can give a shared agent to a new owner when its owner left, or make it a provided agent. Owners hand over their agents themselves under **Share**.
 - **What it changed** lists every action of an agent that may have changed something, for 12 months: when, where, for whom, and who allowed it. The list stays when the chat or the agent is deleted, and you can export it as CSV.
 
 You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When a member of the Governance group reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
