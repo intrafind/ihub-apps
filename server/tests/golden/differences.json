@@ -540,6 +540,24 @@
       "pr": "4564",
       "signedBy": null,
       "signedOn": null
+    },
+    {
+      "id": "legacy-workflow-engine-removed",
+      "title": "The recordings of the old workflow engine are gone with the engine",
+      "state": "proposed",
+      "decision": "Proposed: accept the removal (#3784). A workflow of nodes and edges no longer starts: the old engine was removed in 6.0, and a run that was not finished ends when the server starts. The six recordings pinned what that engine did (the law consultation with uploads and with iFinder, a pause for a person, two restarts, a webhook start), so nothing can record them any more. The rebuilt law consultation is compared with its expected result in workflow-law-consultation.test.js. The rows before this one that name the same recordings stay as they are.",
+      "goldens": [
+        "legacy-workflow/delivered-after-restart.json",
+        "legacy-workflow/law-consultation-ifinder.json",
+        "legacy-workflow/law-consultation-upload.json",
+        "legacy-workflow/paused-and-resumed.json",
+        "legacy-workflow/resumed-after-restart.json",
+        "legacy-workflow/trigger-started.json"
+      ],
+      "parts": ["(deleted)"],
+      "pr": "3784",
+      "signedBy": null,
+      "signedOn": null
     }
   ]
 }

@@ -227,10 +227,12 @@ function specOf({ principal = 'ada', resumable = true } = {}) {
 /**
  * Wait until `check` holds, letting pending storage callbacks run between two
  * looks. Not `idle()`: a run held at a gate keeps its executor busy on purpose.
- * The cap only ends a wait that would never end, so the case fails.
+ * The cap only ends a wait that would never end, so the case fails. It
+ * is a time, not a number of looks: a busy machine makes many looks before one write lands.
  */
 async function until(check, what) {
-  for (let round = 0; round < 200_000; round += 1) {
+  const deadline = performance.now() + 20_000;
+  while (performance.now() < deadline) {
     if (await check()) return;
     await new Promise(resolve => setImmediate(resolve));
   }

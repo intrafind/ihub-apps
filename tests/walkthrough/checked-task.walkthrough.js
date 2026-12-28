@@ -66,7 +66,7 @@ defineWalkthrough({
       slug: '01-workflow-card',
       title: 'The checked task',
       description:
-        'Workflows lists the checked task and the planned research, built from steps, next to the two legacy agent workflows they rebuild.'
+        'Workflows lists the checked task and the planned research, both built from steps.'
     });
 
     // 2 · The start dialog takes the research task.

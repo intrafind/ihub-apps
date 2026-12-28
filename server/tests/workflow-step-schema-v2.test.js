@@ -490,7 +490,7 @@ describe('a version 2 workflow', () => {
 describe('formats this server cannot run', () => {
   const legacy = JSON.parse(
     fs.readFileSync(
-      path.join(REPO_ROOT, 'server/defaults/workflows/approval-workflow.json'),
+      path.join(REPO_ROOT, 'server/tests/fixtures/legacy-workflows/approval-workflow.json'),
       'utf8'
     )
   );

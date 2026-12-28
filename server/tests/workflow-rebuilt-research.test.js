@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The research workflows that run without a person, rebuilt on the new steps
- * (#3774, slice F): `autonomous-research` (for `iterative-research-auto` and
- * its v2), `research-assistant-steps` and `topic-deep-dive-steps`, each shipped
- * next to the legacy workflow it rebuilds.
+ * The research workflows that run without a person, made of steps (#3774,
+ * slice F): `autonomous-research` (it replaces `iterative-research-auto` and
+ * its v2), `research-assistant` and `topic-deep-dive`.
  *
  * Each runs to its result on the new engine with a scripted model.
  */
@@ -16,11 +15,7 @@ import { STEP_KINDS } from '../services/workflow/v2/steps/index.js';
 import { createAgentStep } from '../services/workflow/v2/steps/AgentStep.js';
 import { runToEnd, shipped } from './helpers/shippedStepsRun.js';
 
-const REBUILT = {
-  'autonomous-research': ['iterative-research-auto', 'iterative-research-auto-v2'],
-  'research-assistant-steps': ['research-assistant'],
-  'topic-deep-dive-steps': ['topic-deep-dive']
-};
+const REBUILT = ['autonomous-research', 'research-assistant', 'topic-deep-dive'];
 
 /**
  * A run service that answers each call with `answer(spec)` and records it.
@@ -47,19 +42,14 @@ function scripted(answer) {
 const agentStep = service => ({ 'agent-step': createAgentStep({ runService: service }) });
 
 describe('the rebuilt research workflows as shipped', () => {
-  for (const [id, legacyIds] of Object.entries(REBUILT)) {
-    it(`${id} is a version 2 workflow of the step kinds only, next to ${legacyIds.join(', ')}`, () => {
+  for (const id of REBUILT) {
+    it(`${id} is a version 2 workflow of the step kinds only`, () => {
       const workflow = shipped(id);
       const parsed = workflowConfigSchema.safeParse(workflow);
       assert.equal(parsed.success, true, JSON.stringify(parsed.error?.issues));
       assert.equal(workflow.schemaVersion, 2);
       assert.equal(workflow.nodes, undefined);
       for (const step of workflow.steps) assert.ok(STEP_KINDS.includes(step.kind), step.kind);
-      for (const legacyId of legacyIds) {
-        const legacy = shipped(legacyId);
-        assert.equal(legacy.schemaVersion, undefined);
-        assert.ok(legacy.nodes.length > 0);
-      }
     });
   }
 });
@@ -122,7 +112,7 @@ describe('autonomous-research', () => {
   });
 });
 
-describe('research-assistant-steps', () => {
+describe('research-assistant', () => {
   it('plans the searches, runs them on the web and answers from the results', async () => {
     const service = scripted(spec => {
       if (spec.stepId === 'plan') {
@@ -136,7 +126,7 @@ describe('research-assistant-steps', () => {
       throw new Error(`No answer for ${spec.stepId}`);
     });
     const { state } = await runToEnd({
-      workflow: shipped('research-assistant-steps'),
+      workflow: shipped('research-assistant'),
       startData: { query: 'Are heat pumps worth it?' },
       executors: agentStep(service)
     });
@@ -151,7 +141,7 @@ describe('research-assistant-steps', () => {
   });
 });
 
-describe('topic-deep-dive-steps', () => {
+describe('topic-deep-dive', () => {
   it('analyses every section of the outline and composes the report in their order', async () => {
     const service = scripted(spec => {
       if (spec.stepId === 'outline') {
@@ -164,7 +154,7 @@ describe('topic-deep-dive-steps', () => {
       throw new Error(`No answer for ${spec.stepId}`);
     });
     const { state } = await runToEnd({
-      workflow: shipped('topic-deep-dive-steps'),
+      workflow: shipped('topic-deep-dive'),
       startData: { topic: 'Battery recycling' },
       executors: agentStep(service)
     });

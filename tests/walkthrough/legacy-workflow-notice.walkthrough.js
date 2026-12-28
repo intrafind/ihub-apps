@@ -5,19 +5,19 @@ import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
 
 /**
- * Admin → Workflows tells the admin which workflows still use the old node
- * types: a notice with their number, a "Legacy" label on each, and on request
+ * Admin → Workflows tells the admin which workflows use the old node types and
+ * therefore no longer start: a notice with their number, a "Legacy" label on each, and on request
  * the list with where each came from, its node types and what starts it or
  * points at it.
  *
- * The shipped workflows of a fresh installation are mostly legacy files, so
- * the journey needs no fixture. It switches the workflows feature on and back
+ * iHub ships no legacy workflow any more; the walkthrough stack seeds one
+ * (`tests/config/e2e-contents.mjs`). It switches the workflows feature on and back
  * off; it calls no model.
  */
 
 defineWalkthrough({
   name: 'legacy-workflow-notice',
-  title: 'See which workflows use the old node types',
+  title: 'See which workflows no longer start',
   looks: ['de'],
   cleanup: async ({ request }) => {
     await request.put('/api/admin/features', { data: { workflows: false } });
@@ -43,14 +43,14 @@ defineWalkthrough({
       slug: '01-notice',
       title: 'Workflows on the old node types',
       description:
-        'The notice says how many workflows use the old node types: they run as before, and stop when the old engine is removed. Each one is labelled Legacy.'
+        'The notice says how many workflows use the old node types: they no longer start, the files are still there, and Convert to steps gives a draft of each. Each one is labelled Legacy.'
     });
 
     // 2 · The list of them, with what points at each.
     await d.click(notice.getByRole('button', { name: t('admin.workflows.legacy.show') }));
     const list = page.locator('#legacy-workflows-list table');
     await expect(list).toBeVisible();
-    await expect(list.getByText(t('admin.workflows.legacy.originDefault')).first()).toBeVisible();
+    await expect(list.getByText(t('admin.workflows.legacy.originCustom')).first()).toBeVisible();
     await expect(list.getByText(t('admin.workflows.legacy.chatTool')).first()).toBeVisible();
     await d.step(2, 'What uses them');
     await d.point(list);
@@ -61,6 +61,24 @@ defineWalkthrough({
         title: 'Where they come from and what uses them',
         description:
           'Each legacy workflow with its origin, the old node types it uses, and what starts it or points at it: schedules, webhooks, the chat tool and apps.'
+      },
+      { fullPage: true }
+    );
+
+    // 3 · The page people start workflows from offers none of them.
+    await page.goto('/workflows');
+    await expect(page.getByText(/^(Knowledge Q&A: answer|Wissens-Q&A: aus)/).first()).toBeVisible();
+    await expect(
+      page.getByText(/^(Research with Approval|Recherche mit Genehmigung)$/)
+    ).toHaveCount(0);
+    await d.step(3, 'What people can start');
+    await d.pause();
+    await d.shot(
+      {
+        slug: '03-workflows',
+        title: 'Only workflows built from steps can be started',
+        description:
+          'The Workflows page lists the workflows made of steps and none of the old ones.'
       },
       { fullPage: true }
     );

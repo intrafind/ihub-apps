@@ -306,7 +306,7 @@ describe('Workflow JSON File Validation', () => {
 
   beforeAll(() => {
     for (const file of workflowFiles) {
-      const filePath = path.join(projectRoot, 'contents/workflows', file);
+      const filePath = path.join(projectRoot, 'server/tests/fixtures/legacy-workflows', file);
       if (fs.existsSync(filePath)) {
         workflows[file] = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
       }
@@ -320,7 +320,7 @@ describe('Workflow JSON File Validation', () => {
     }
   });
 
-  // All 12 shipped contents/workflows/*.json files omit both `model` and
+  // All 12 shipped server/tests/fixtures/legacy-workflows/*.json files omit both `model` and
   // `modelId` on every prompt node today (they fall back to a default model
   // at runtime), so this assertion no longer reflects the current
   // convention. Only the `model` half of the original invariant still holds.
@@ -366,7 +366,10 @@ describe('Workflow JSON File Validation', () => {
 
 describe('Node Execution Config', () => {
   test('research-assistant.json has execution config on nodes', () => {
-    const filePath = path.join(projectRoot, 'contents/workflows/research-assistant.json');
+    const filePath = path.join(
+      projectRoot,
+      'server/tests/fixtures/legacy-workflows/research-assistant.json'
+    );
     const workflow = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
 
     const planner = workflow.nodes.find(n => n.id === 'planner');

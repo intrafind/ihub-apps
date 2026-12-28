@@ -47,12 +47,11 @@ const INSTALLATION_CHECK = Object.freeze({
   version: '1.0.0',
   enabled: true,
   chatIntegration: { enabled: true },
-  config: { allowCycles: false, maxIterations: 5 },
-  nodes: [
-    { id: 'start', type: 'start', name: { en: 'Start' }, position: { x: 0, y: 0 }, config: {} },
-    { id: 'end', type: 'end', name: { en: 'End' }, position: { x: 0, y: 100 }, config: {} }
-  ],
-  edges: [{ id: 'e1', source: 'start', target: 'end' }]
+  schemaVersion: 2,
+  steps: [
+    { id: 'start', kind: 'start', name: { en: 'Start' }, inputs: {} },
+    { id: 'report', kind: 'write-result', name: 'report.md', template: 'Done', variables: {} }
+  ]
 });
 
 const taskConfig = () =>

@@ -28,10 +28,12 @@ const apps = [
 const workflows = [
   {
     id: 'wf1',
+    schemaVersion: 2,
+    steps: [],
     name: { en: 'Report' },
     chatIntegration: { enabled: true, toolDescription: 'Build a report' }
   },
-  { id: 'wf2', name: 'No chat', chatIntegration: { enabled: false } }
+  { id: 'wf2', schemaVersion: 2, steps: [], name: 'No chat', chatIntegration: { enabled: false } }
 ];
 
 let platform;

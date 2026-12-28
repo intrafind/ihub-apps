@@ -30,7 +30,9 @@ import {
 } from '../migrations/V166__workflow_end_step_output.js';
 import { workflowConfigSchema } from '../validators/workflowConfigSchema.js';
 
-const DEFAULT_WORKFLOWS_DIR = fileURLToPath(new URL('../defaults/workflows', import.meta.url));
+const DEFAULT_WORKFLOWS_DIR = fileURLToPath(
+  new URL('./fixtures/legacy-workflows', import.meta.url)
+);
 
 let baseDir = null;
 

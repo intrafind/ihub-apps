@@ -71,8 +71,7 @@ function ReferenceLines({ references, t }) {
 
 /**
  * The notice above the workflow list: how many workflows still use the old
- * node types, that they keep running for now and will stop when the old
- * engine is removed, and, on request, the list of them with what points at
+ * node types, that they no longer start, and, on request, the list of them with what points at
  * each. Shows nothing when every workflow uses steps.
  *
  * @param {Object} props
@@ -121,7 +120,7 @@ export default function LegacyWorkflowsNotice({ legacyCount }) {
           <p className="mt-1 text-sm text-admin-fg-body dark:text-admin-fg-body-dark">
             {t(
               'admin.workflows.legacy.body',
-              'They run as before for now. A later release removes the old workflow engine, and then they stop running. Rebuild each one with steps before that.'
+              'They no longer start, because the old workflow engine was removed. The files are still here. Build each one you need again with steps: Convert to steps in its menu gives you a draft.'
             )}{' '}
             <Link to={LEGACY_DOCS_PATH} className="font-medium underline">
               {t('admin.workflows.legacy.learnMore', 'How to move a workflow')}

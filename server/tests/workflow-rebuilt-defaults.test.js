@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The last default workflows rebuilt on the new steps (#3774, slice F PR 72):
- * `approval-example`, `knowledge-qa-steps` and `document-analysis-steps`,
- * each shipped next to the legacy workflow it rebuilds.
+ * The default workflows `approval-workflow`, `knowledge-qa` and
+ * `document-analysis` (#3774, slice F PR 72).
  *
  * Each is a version 2 workflow of the step kinds only and runs to its result
- * on the new engine with a scripted model; the legacy files keep their nodes.
+ * on the new engine with a scripted model. And no shipped workflow is made of
+ * nodes and edges any more (#3784).
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { workflowConfigSchema } from '../validators/workflowConfigSchema.js';
 import { STEP_KINDS } from '../services/workflow/v2/steps/index.js';
 import { createAgentStep } from '../services/workflow/v2/steps/AgentStep.js';
@@ -18,11 +19,8 @@ import { createExtractStep } from '../services/workflow/v2/steps/ExtractStep.js'
 import { createFindDocumentsStep } from '../services/workflow/v2/steps/FindDocumentsStep.js';
 import { runToEnd, shipped } from './helpers/shippedStepsRun.js';
 
-const REBUILT = {
-  'approval-example': 'approval-workflow',
-  'knowledge-qa-steps': 'knowledge-qa',
-  'document-analysis-steps': 'document-analysis'
-};
+const REBUILT = ['approval-workflow', 'knowledge-qa', 'document-analysis'];
+const DEFAULTS = new URL('../defaults/workflows/', import.meta.url);
 
 /** A run service that answers each call with `answer(spec)` and records it. */
 function scripted(answer) {
@@ -37,22 +35,27 @@ function scripted(answer) {
 }
 
 describe('the rebuilt defaults as shipped', () => {
-  for (const [id, legacyId] of Object.entries(REBUILT)) {
-    it(`${id} is a version 2 workflow of the step kinds only, next to ${legacyId}`, () => {
+  for (const id of REBUILT) {
+    it(`${id} is a version 2 workflow of the step kinds only`, () => {
       const workflow = shipped(id);
       const parsed = workflowConfigSchema.safeParse(workflow);
       assert.equal(parsed.success, true, JSON.stringify(parsed.error?.issues));
       assert.equal(workflow.schemaVersion, 2);
       assert.equal(workflow.nodes, undefined);
       for (const step of workflow.steps) assert.ok(STEP_KINDS.includes(step.kind), step.kind);
-      const legacy = shipped(legacyId);
-      assert.equal(legacy.schemaVersion, undefined);
-      assert.ok(legacy.nodes.length > 0);
     });
   }
+
+  it('every shipped workflow is made of steps and named like its file', () => {
+    for (const file of fs.readdirSync(DEFAULTS)) {
+      const workflow = shipped(file.replace(/\.json$/, ''));
+      assert.equal(workflow.schemaVersion, 2, file);
+      assert.equal(`${workflow.id}.json`, file);
+    }
+  });
 });
 
-describe('approval-example', () => {
+describe('approval-workflow', () => {
   const model = () =>
     scripted((spec, calls) => {
       if (spec.stepId === 'research') {
@@ -66,7 +69,7 @@ describe('approval-example', () => {
   it('revises with the feedback, then summarizes what was approved', async () => {
     const service = model();
     const { state, questions } = await runToEnd({
-      workflow: shipped('approval-example'),
+      workflow: shipped('approval-workflow'),
       startData: { topic: 'Lakes' },
       executors: { 'agent-step': createAgentStep({ runService: service }) },
       answers: ['revise', 'Add the depth.', 'approve']
@@ -91,7 +94,7 @@ describe('approval-example', () => {
   it('summarizes the research as it is when a revision is asked in the last round', async () => {
     const service = model();
     const { state, questions } = await runToEnd({
-      workflow: shipped('approval-example'),
+      workflow: shipped('approval-workflow'),
       startData: { topic: 'Lakes' },
       executors: { 'agent-step': createAgentStep({ runService: service }) },
       answers: ['revise', 'Add the depth.', 'revise', 'Add the fish.', 'revise']
@@ -110,7 +113,7 @@ describe('approval-example', () => {
   it('writes no summary when the research is rejected', async () => {
     const service = model();
     const { state } = await runToEnd({
-      workflow: shipped('approval-example'),
+      workflow: shipped('approval-workflow'),
       startData: { topic: 'Lakes' },
       executors: { 'agent-step': createAgentStep({ runService: service }) },
       answers: ['reject']
@@ -121,7 +124,7 @@ describe('approval-example', () => {
   });
 });
 
-describe('knowledge-qa-steps', () => {
+describe('knowledge-qa', () => {
   it('searches the documentation and the FAQ, and answers from both', async () => {
     const searched = [];
     const project = {
@@ -138,7 +141,7 @@ describe('knowledge-qa-steps', () => {
       return `Answer from ${spec.values.documentation[0].title} and ${spec.values.faq[0].title}.`;
     });
     const { state } = await runToEnd({
-      workflow: shipped('knowledge-qa-steps'),
+      workflow: shipped('knowledge-qa'),
       startData: { question: 'How do I add a model?' },
       executors: {
         'find-documents': createFindDocumentsStep({ sources: { project } }),
@@ -155,7 +158,7 @@ describe('knowledge-qa-steps', () => {
   });
 });
 
-describe('document-analysis-steps', () => {
+describe('document-analysis', () => {
   it('extracts the findings of the upload and writes the report', async () => {
     const text = 'The contract ends on 31 March 2027. Either party may terminate it in writing.';
     const service = scripted(spec => {
@@ -178,7 +181,7 @@ describe('document-analysis-steps', () => {
       throw new Error(`No answer for ${spec.stepId}`);
     });
     const { state } = await runToEnd({
-      workflow: shipped('document-analysis-steps'),
+      workflow: shipped('document-analysis'),
       startData: {
         document: [{ fileName: 'contract.txt', fileType: 'text/plain', content: text }],
         focus: 'legal'

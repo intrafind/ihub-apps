@@ -10,6 +10,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+const DEFAULTS = new URL('../../defaults/', import.meta.url);
+
 export function makeCtx(dir) {
   const warnings = [];
   return {
@@ -21,6 +23,8 @@ export function makeCtx(dir) {
         .catch(() => false),
     readJson: async rel => JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8')),
     writeJson: async (rel, data) => write(dir, rel, data),
+    deleteFile: async rel => fs.unlink(path.join(dir, rel)),
+    readDefaultJson: async rel => JSON.parse(await fs.readFile(new URL(rel, DEFAULTS), 'utf8')),
     moveFile: async (from, to) => fs.rename(path.join(dir, from), path.join(dir, to)),
     listFiles: async (rel, pattern) => {
       let entries;

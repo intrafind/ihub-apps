@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { isRunnableWorkflow } from '../workflow/legacyInventory.js';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import configCache from '../../configCache.js';
@@ -235,7 +236,7 @@ function workflowSkillsFor(user, platform, language) {
   const allowed = user?.permissions?.workflows;
   const skills = [];
   for (const wf of workflows) {
-    if (wf.enabled === false || !wf.chatIntegration?.enabled) continue;
+    if (!isRunnableWorkflow(wf) || !wf.chatIntegration?.enabled) continue;
     if (!permitted(allowed, wf.id)) continue;
     skills.push({
       id: `${WORKFLOW_SKILL_PREFIX}${wf.id}`,

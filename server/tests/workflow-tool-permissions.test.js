@@ -36,8 +36,8 @@ const WORKFLOW = {
   description: { en: 'Summarizes a report.' },
   enabled: true,
   chatIntegration: { enabled: true },
-  nodes: [],
-  edges: []
+  schemaVersion: 2,
+  steps: []
 };
 
 const APP = { id: 'chat', workflows: [WORKFLOW_ID] };
