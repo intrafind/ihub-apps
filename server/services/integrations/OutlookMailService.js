@@ -653,12 +653,12 @@ class OutlookMailService {
     const call = await this._openCalendar(where);
     if (window.start >= window.end) return { timeZone: zone, from, to, events: [], more: false };
     const query = new URLSearchParams({
-      startDateTime: window.start.toISOString(),
+      startDateTime: window.opens.toISOString(),
       endDateTime: window.end.toISOString(),
       $orderby: 'start/dateTime',
       $select: EVENT_FIELDS,
       // One more tells whether there are more; the rest makes up for the
-      // cancelled events and neighbouring days that are left out.
+      // events that are left out: cancelled, over, or on a neighbouring day.
       $top: String(max + EXTRA_EVENTS)
     });
     const answer = await call(`/calendarView?${query}`);

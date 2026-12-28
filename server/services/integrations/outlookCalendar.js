@@ -53,7 +53,8 @@ export function timeZoneOf(wanted, own) {
  * @param {boolean} [params.upcomingOnly] - Start now when that is later
  * @param {string} params.timeZone
  * @param {Date} [params.now]
- * @returns {{start: Date, end: Date, firstDay: string, lastDay: string}|null} null when `date` is no day
+ * @returns {{start: Date, end: Date, firstDay: string, lastDay: string, opens: Date}|null}
+ *   `opens` is the midnight before `start`; null when `date` is no day
  *
  * @example
  * eventWindow({ date: '2026-03-29', timeZone: 'Europe/Berlin' });
@@ -76,11 +77,13 @@ export function eventWindow({
   if (!midnight) return null;
   const end = parseInstant(dayAfter(firstDay, days), timeZone);
   const start = upcomingOnly && now > midnight ? now : midnight;
+  const from = upcomingOnly && today > firstDay ? today : firstDay;
   return {
     start,
     end,
-    firstDay: upcomingOnly && today > firstDay ? today : firstDay,
-    lastDay: dayAfter(firstDay, days - 1)
+    firstDay: from,
+    lastDay: dayAfter(firstDay, days - 1),
+    opens: parseInstant(from, timeZone)
   };
 }
 
@@ -126,14 +129,16 @@ export function eventOf(event, timeZone) {
 }
 
 /**
- * Whether an event belongs to the days asked for. Graph compares an all-day
- * event as if its days were UTC days, so next to them it returns the
- * neighbours too.
+ * Whether an event belongs to the time asked for. Graph compares an all-day
+ * event as if its days were UTC days. So it is asked from midnight on, which
+ * keeps today's all-day events, and what is over or on a neighbouring day is
+ * left out here.
  *
  * @param {Object} event - From {@link eventOf}
- * @param {{firstDay: string, lastDay: string}} window
+ * @param {{firstDay: string, lastDay: string, start: Date}} window
  * @returns {boolean}
  */
-export function isInWindow(event, { firstDay, lastDay }) {
-  return !event.allDay || (event.start <= lastDay && event.end >= firstDay);
+export function isInWindow(event, { firstDay, lastDay, start }) {
+  if (event.allDay) return event.start <= lastDay && event.end >= firstDay;
+  return Date.parse(event.end) > start.getTime() || Date.parse(event.start) >= start.getTime();
 }

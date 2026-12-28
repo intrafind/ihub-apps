@@ -404,6 +404,30 @@ describe('the calendar', () => {
     expect(events[0]).toMatchObject({ subject: 'Fair', start: '2026-12-28', end: '2026-12-29' });
   });
 
+  it('keeps the all-day events of today, and leaves out what is over', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-29T01:00:00Z'), doNotFake: ['nextTick'] });
+    try {
+      const timed = (subject, from, to) => ({ ...EVENT, subject, start: utc(from), end: utc(to) });
+      httpFetch.mockResolvedValue(
+        answer(200, {
+          value: [
+            allDay('Fair', '2026-12-28', '2026-12-29'),
+            timed('Over', '2026-12-28T17:00:00', '2026-12-28T18:00:00'),
+            timed('Now', '2026-12-29T00:30:00', '2026-12-29T01:30:00'),
+            timed('Later', '2026-12-29T03:00:00', '2026-12-29T04:00:00')
+          ]
+        })
+      );
+      // Five in the afternoon there, while the UTC day of the fair is over.
+      const result = await as('list_events', { upcomingOnly: true }, 'America/Los_Angeles');
+      expect(sent()[0].url).toContain('startDateTime=2026-12-28T08:00:00.000Z');
+      expect(result.from).toBe('2026-12-28T17:00:00-08:00');
+      expect(result.events.map(event => event.subject)).toEqual(['Fair', 'Now', 'Later']);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('returns no more than asked for, and says that there are more', async () => {
     httpFetch.mockResolvedValue(answer(200, { value: [EVENT, EVENT, EVENT] }));
     const result = await as('list_events', { date: '2026-12-28', limit: 2 });
