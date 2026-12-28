@@ -635,7 +635,7 @@ The list of all agents follows.
 | Column | What it says |
 | --- | --- |
 | **Agent** | The name, and whether the agent is provided, shared or private |
-| **Owner** | The person who made it. Provided agents belong to the administrators |
+| **Owner** | The user ID of the person who made it, not the name. Provided agents belong to the administrators |
 | **State** | **Active**, **Paused**, **No owner** (the account is deleted) or **Owner deactivated** |
 | **Reach** | The connected systems, whether the agent can change data there, and whether it reads content from outside |
 | **Model** | The model the agent uses |

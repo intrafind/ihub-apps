@@ -1403,7 +1403,7 @@ create and share agents. To start with a pilot group, take both permissions away
 
 You can now see every agent of your installation, which agent a run belongs to, and what an agent changed. **Needs attention** says which agents have a problem and who can solve it. You can pause one agent when it does something wrong.
 
-- **Admin → Agents → Overview** lists provided, shared and private agents: owner, state, what each can reach, and the model. Agents without an owner come first.
+- **Admin → Agents → Overview** lists provided, shared and private agents: the owner's user ID, state, what each can reach, and the model. Agents without an owner come first.
 - **Needs attention** finds agents that fail repeatedly, go in circles, wait too long for a person, are blocked, or did not run as planned. iHub tells the person who can solve it, once per cause.
 - **Activity** shows for a period how the runs ended, why runs failed, and how many tokens each model and each agent used. Runs are counted from this version on.
 - The page of an agent has **Pause agent**, and **Withdraw** for the permission to act without asking.

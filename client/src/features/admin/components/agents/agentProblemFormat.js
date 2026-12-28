@@ -22,6 +22,6 @@ export function causeText(t, problem) {
 /** Who can solve it; `owner` is not known on the agent's own page, which names them already. */
 export function solverText(t, problem) {
   return problem.solver === 'owner' && problem.owner
-    ? t('admin.agents.attention.solvers.ownerNamed', { name: problem.owner.name })
+    ? t('admin.agents.attention.solvers.ownerNamed', { name: problem.owner.id })
     : t(`admin.agents.attention.solvers.${problem.solver}`);
 }
