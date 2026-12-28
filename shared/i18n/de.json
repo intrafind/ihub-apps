@@ -6249,7 +6249,8 @@
         "account": "Konto",
         "noSources": "keine",
         "ownMailbox": "Eigenes Postfach",
-        "sharedMailboxes": "Freigegebene Postfächer"
+        "sharedMailboxes": "Freigegebene Postfächer",
+        "calendar": "Eigener Kalender"
       },
       "groups": {
         "clients": {

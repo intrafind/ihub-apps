@@ -5427,7 +5427,8 @@
         "account": "Account",
         "noSources": "none",
         "ownMailbox": "Own mailbox",
-        "sharedMailboxes": "Shared mailboxes"
+        "sharedMailboxes": "Shared mailboxes",
+        "calendar": "Own calendar"
       },
       "groups": {
         "clients": {

@@ -481,6 +481,10 @@ const FACTS_BY_DEFINITION = {
       label('sharedMailboxes', 'Shared mailboxes'),
       { context }
     ),
+    fieldFact(item, 'calendar', 'calendar', label('calendar', 'Own calendar'), {
+      fallback: false,
+      context
+    }),
     fieldFact(item, 'tenantId', 'tenantId', label('tenantId', 'Tenant ID'), {
       mono: true,
       context
