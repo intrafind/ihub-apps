@@ -23,7 +23,7 @@ import { recordChatExport } from '../../telemetry/metrics.js';
 import { withSpan } from '../../telemetry/spans.js';
 import { localUsersFile } from '../../utils/contentsPath.js';
 import logger from '../../utils/logger.js';
-import { appAllowsExport } from '../../utils/appExport.js';
+import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import { loadUsersFresh } from '../../utils/userManager.js';
 import { getAppVersion } from '../../utils/versionHelper.js';
 import { logAudit } from '../AuditLogService.js';
@@ -234,7 +234,11 @@ async function writeExport(record, { repository, chats, signal, limits }) {
     personLookup(users)
   ]);
   // An app that allows no exports keeps its chats out of what its users take with them.
-  const selected = isOwn ? found.filter(chat => appAllowsExport(chat.appId)) : found;
+  // An app that is no longer published keeps its rule; an app that is gone has none.
+  const apps = isOwn ? configCache.getApps(true)?.data || [] : [];
+  const selected = found.filter(
+    chat => findByIdCaseInsensitive(apps, chat.appId)?.features?.export !== false
+  );
   const self = users[record.userId]
     ? nameOfOwner(record.userId)
     : { id: record.userId, kind: 'person', name: record.personName };
