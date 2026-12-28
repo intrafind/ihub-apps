@@ -73,15 +73,20 @@ defineWalkthrough({
   title: 'Install an agent from the marketplace and start from it',
   looks: ['phone', 'de'],
   cleanup: async ({ request }) => {
-    await request.post(`${MARKETPLACE}/registries/${REGISTRY}/items/agent/${AGENT.id}/_uninstall`);
-    await remove(request, `${MARKETPLACE}/registries/${REGISTRY}`);
-    await remove(request, `${INSTALLED}/${MAIL}`);
-    await remove(request, `${CREDENTIALS}/${SECRET.id}`);
-    if (agentsWereOn === false) {
-      await request.put('/api/admin/features', { data: { agents: false } });
+    try {
+      await request.post(
+        `${MARKETPLACE}/registries/${REGISTRY}/items/agent/${AGENT.id}/_uninstall`
+      );
+      await remove(request, `${MARKETPLACE}/registries/${REGISTRY}`);
+      await remove(request, `${INSTALLED}/${MAIL}`);
+      await remove(request, `${CREDENTIALS}/${SECRET.id}`);
+      if (agentsWereOn === false) {
+        await request.put('/api/admin/features', { data: { agents: false } });
+      }
+    } finally {
+      await new Promise(resolve => (server ? server.close(resolve) : resolve()));
+      server = null;
     }
-    await new Promise(resolve => (server ? server.close(resolve) : resolve()));
-    server = null;
   },
   journey: async ({ page, d, t }) => {
     await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));

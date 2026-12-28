@@ -27,7 +27,7 @@ import {
   workflowFormatProblem
 } from './validators/workflowConfigSchema.js';
 import { agentProfileSchema, knownAgentProfileKeys } from './validators/agentProfileSchema.js';
-import { agentTemplateSchema, knownAgentTemplateKeys } from './validators/agentTemplateSchema.js';
+import { agentTemplateSchema } from './validators/agentTemplateSchema.js';
 import logger from './utils/logger.js';
 
 /**
@@ -128,7 +128,9 @@ export const RESOURCE_LOADERS = {
   agentTemplates: {
     resourceName: 'Agent Templates',
     directory: 'agent-templates',
-    validateItem: createSchemaValidator(agentTemplateSchema, knownAgentTemplateKeys)
+    // Skips a file that fails its schema: nothing can be started from it, and a
+    // name that is no text would break the sorting of all of them.
+    validateItem: item => agentTemplateSchema.parse(item)
   },
   // Admin projects, the successor of `config/sources.json` (#1036): configuration
   // an admin links to apps, workflows and agents. User projects are runtime data

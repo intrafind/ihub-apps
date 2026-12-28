@@ -8,6 +8,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { RESOURCE_LOADERS } from '../resourceLoaders.js';
 import { agentTemplateSchema } from '../validators/agentTemplateSchema.js';
 import { agentContentSchema } from '../validators/agentDefinitionSchema.js';
 import { validateCatalog } from '../validators/catalogSchema.js';
@@ -59,6 +60,17 @@ describe('agent template schema', () => {
         tools: { integrations: [{ id: 'outlook-mail', actions: ['list_messages'] }] }
       }
     ],
+    [
+      'the same integration twice, which an agent could not hold',
+      {
+        tools: {
+          integrations: [
+            { definition: MAIL, name: 'Mail', actions: ['list_messages'] },
+            { definition: MAIL, name: 'Calendar', actions: ['list_events'] }
+          ]
+        }
+      }
+    ],
     ['an unknown tool', { tools: { shell: true } }],
     ['an ID that leaves the folder', { id: '../config/platform' }]
   ]) {
@@ -66,6 +78,20 @@ describe('agent template schema', () => {
       assert.equal(agentTemplateSchema.safeParse(template(overrides)).success, false);
     });
   }
+
+  it('accepts every ID an integration definition may have', () => {
+    const integrations = [{ definition: 'org.example', name: 'Example', actions: ['read'] }];
+    assert.equal(
+      agentTemplateSchema.safeParse(template({ tools: { integrations } })).success,
+      true
+    );
+  });
+
+  it('makes the loader skip a broken file, not keep it', () => {
+    const { validateItem } = RESOURCE_LOADERS.agentTemplates;
+    assert.throws(() => validateItem(template({ name: 42 }), 'agent-templates/broken.json'));
+    assert.equal(validateItem(template(), 'agent-templates/fine.json').mode, 'free');
+  });
 
   it('is a catalog type of its own', () => {
     const result = validateCatalog({

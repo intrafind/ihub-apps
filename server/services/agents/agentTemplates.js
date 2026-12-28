@@ -50,7 +50,7 @@ export async function listAgentTemplates({ user, language = 'en' }, deps = {}) {
     features = configCache.getFeatures?.() || {},
     integrationsOf = listUserIntegrations
   } = deps;
-  // The loader keeps a file that fails its schema; such a template is not offered.
+  // The loader skips a file that fails its schema; checked again for what a caller passes in.
   const valid = (templates || [])
     .map(template => agentTemplateSchema.safeParse(template))
     .filter(result => result.success && result.data.enabled)

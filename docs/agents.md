@@ -112,6 +112,10 @@ This template works with your own Outlook mail and calendar. Ask it for example:
 - "Draft an answer to the last mail from Jane."
 - "Prepare me for my next meeting."
 
+To read your calendar, an administrator must first
+[switch it on](outlook-mail-integration.md#read-the-calendar). An agent you created before that does
+not get the calendar by itself: add the calendar actions under **What it can use**.
+
 It sends nothing. In a chat, it asks you before it saves a draft or sets a category. For a briefing
 every morning, create a [scheduled task](scheduled-tasks.md) with this agent.
 

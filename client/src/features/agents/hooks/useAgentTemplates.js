@@ -19,14 +19,14 @@ export default function useAgentTemplates(enabled = true) {
   const { i18n } = useTranslation();
   const language = i18n.language;
   const features = useFeatureFlags();
-  const [installed, setInstalled] = useState([]);
+  const [installed, setInstalled] = useState({ language: null, items: [] });
 
   useEffect(() => {
     if (!enabled) return undefined;
     let cancelled = false;
     fetchAgentTemplates(language)
-      .then(items => !cancelled && setInstalled(items.map(installedTemplate)))
-      .catch(() => !cancelled && setInstalled([]));
+      .then(items => !cancelled && setInstalled({ language, items: items.map(installedTemplate) }))
+      .catch(() => !cancelled && setInstalled({ language, items: [] }));
     return () => {
       cancelled = true;
     };
@@ -36,6 +36,8 @@ export default function useAgentTemplates(enabled = true) {
     if (!enabled) return [];
     const builtIn = offeredTemplates(id => features.isEnabled(id, false));
     const taken = new Set(builtIn.map(template => template.id));
-    return [...builtIn, ...installed.filter(template => !taken.has(template.id))];
-  }, [enabled, features, installed]);
+    // After a change of language, the texts of the old one are not offered.
+    const current = installed.language === language ? installed.items : [];
+    return [...builtIn, ...current.filter(template => !taken.has(template.id))];
+  }, [enabled, features, installed, language]);
 }

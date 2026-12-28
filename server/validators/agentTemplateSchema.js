@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { AGENT_LIMITS } from '../../shared/agentDefinition.js';
 import { USER_APP_ICON_PATTERN, USER_APP_LIMITS } from '../../shared/userAppContent.js';
 import { agentPlanApprovalSchema } from './agentDefinitionSchema.js';
+import { integrationIdSchema } from './integrationDefinitionSchema.js';
 import { stripHiddenCharacters } from './userAppSchema.js';
 import { SAFE_ID_PATTERN } from '../utils/pathSecurity.js';
 
@@ -43,10 +44,7 @@ const localizedText = max =>
 const templateIntegrationSchema = z
   .object({
     /** The definition ID, such as `com.intrafind/outlook-mail`. */
-    definition: z
-      .string()
-      .max(200)
-      .regex(/^[A-Za-z0-9.-]+\/[A-Za-z0-9._-]+$/, 'Invalid integration definition'),
+    definition: integrationIdSchema,
     /** What it is called for a person who does not have it. */
     name: z.string().trim().min(1).max(100),
     actions: z
@@ -76,11 +74,13 @@ export const agentTemplateSchema = z
         integrations: z
           .array(templateIntegrationSchema)
           .max(USER_APP_LIMITS.integrations)
+          // An agent binds an installation once, so it could not be saved.
+          .refine(list => new Set(list.map(entry => entry.definition)).size === list.length, {
+            message: 'Each integration can be named once'
+          })
           .prefault([])
       })
       .strict()
       .prefault({})
   })
   .strict();
-
-export const knownAgentTemplateKeys = Object.keys(agentTemplateSchema.shape);
