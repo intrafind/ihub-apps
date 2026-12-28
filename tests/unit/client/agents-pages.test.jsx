@@ -1089,6 +1089,7 @@ describe('Agent sharing', () => {
   it('is handed over by its owner after a confirmation', async () => {
     mockApi.fetchAgent.mockResolvedValue({ ...AGENT, access: 'owner', canShare: true, shares: [] });
     mockApi.fetchAgentShareTargets.mockResolvedValue({
+      allowed: { user: true, group: true, everyone: false },
       users: [{ id: 'grace', name: 'Grace Hopper' }],
       groups: []
     });
