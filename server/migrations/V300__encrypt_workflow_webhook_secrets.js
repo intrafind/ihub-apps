@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V298 — The secret of a workflow webhook is stored encrypted
+ * Migration V300 — The secret of a workflow webhook is stored encrypted
  *
  * `triggers[].secret` of the workflow files was clear text. It is encrypted
  * with the installation's key now, like the secrets in `platform.json`. The
  * secret itself stays the same, so the systems that call the webhook need no
  * new one. An encrypted secret is left alone.
  */
-export const version = '298';
+export const version = '300';
 export const description = 'encrypt_workflow_webhook_secrets';
 
 /**

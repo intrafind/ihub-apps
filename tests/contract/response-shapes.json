@@ -8213,12 +8213,20 @@
       "items": [
         {
           "chatIntegration?": "object",
+          "color?": "string",
           "config?": "object",
           "delegation?": "string",
           "description": "object",
           "enabled": "boolean",
+          "icon?": "string",
           "id": "string",
           "name": "object",
+          "requirements": [
+            {
+              "available": "boolean",
+              "kind": "string"
+            }
+          ],
           "results?": "object",
           "schemaVersion": "number",
           "status?": "string",

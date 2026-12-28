@@ -22,7 +22,7 @@ import { WebhookNonceStore, signWebhookCall } from '../services/scheduler/tasks/
 import { EtagMismatchError } from '../storage/errors.js';
 import { isWebhookCall } from '../middleware/setup.js';
 import tokenStorageService from '../services/TokenStorageService.js';
-import { up } from '../migrations/V298__encrypt_workflow_webhook_secrets.js';
+import { up } from '../migrations/V300__encrypt_workflow_webhook_secrets.js';
 
 const SECRET = 'a-secret-of-sixteen-or-more';
 const NOW = Date.UTC(2026, 11, 28, 20, 0, 0);
@@ -262,7 +262,7 @@ describe('a webhook secret at rest', () => {
     tokenStorageService.encryptionKey = 'ab'.repeat(32);
   });
 
-  it('is encrypted in the stored files by migration V298', async () => {
+  it('is encrypted in the stored files by migration V300', async () => {
     const sealed = sealWebhookSecret('already-sealed-secret');
     const files = {
       'workflows/a.json': {
