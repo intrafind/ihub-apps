@@ -14,6 +14,7 @@ import {
   newTriggerId,
   presetOf,
   triggersToSave,
+  webhookExample,
   withMailInputs
 } from '../../../client/src/features/workflows/editor/triggers/triggerModel';
 
@@ -120,5 +121,14 @@ describe('withMailInputs', () => {
 
   it('names the inputs as the server fills them', () => {
     expect(Object.keys(MAIL_INPUTS).sort()).toEqual(Object.keys(mailInput({})).sort());
+  });
+});
+
+describe('webhookExample', () => {
+  it('is a signed call of the address', () => {
+    const example = webhookExample('https://ihub.example.com/api/workflows/a/webhooks/b');
+    expect(example).toContain("curl -X POST 'https://ihub.example.com/api/workflows/a/webhooks/b'");
+    expect(example).toContain('printf \'%s.%s.%s\' "$ts" "$nonce" "$body"');
+    expect(example).toContain('X-iHub-Signature: sha256=$sig');
   });
 });

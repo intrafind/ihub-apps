@@ -82,7 +82,8 @@ const FIELD_TYPE = {
   files: 'file',
   lines: 'textarea',
   search: 'search',
-  project: 'project'
+  project: 'project',
+  data: 'textarea'
 };
 
 /**
@@ -136,6 +137,7 @@ export function startFieldsOf(workflow) {
     if (input.type === 'lines' && Array.isArray(input.default)) {
       field.placeholder = input.default.join('\n');
     }
+    if (input.type === 'data' && input.example) field.placeholder = input.example;
     return field;
   });
 }
@@ -171,6 +173,31 @@ export function missingFieldsOf(fields, data) {
 }
 
 /**
+ * The structured fields whose text is not JSON of an object or a list.
+ *
+ * @param {Array<Object>} fields - From `startFieldsOf`.
+ * @param {Object} data - From `startDataOf`.
+ * @returns {Array<Object>}
+ */
+export function invalidFieldsOf(fields, data) {
+  return fields.filter(
+    field =>
+      field.inputType === 'data' &&
+      !isEmpty(data[field.name]) &&
+      (data[field.name] === null || typeof data[field.name] !== 'object')
+  );
+}
+
+/** The value of a text of JSON; a text that is not JSON stays as it is. */
+function jsonOrText(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+/**
  * The start data the dialog sends, as the Start step reads it: a `lines`
  * input is a list of its non-empty lines, a number from a `select` stays a
  * number. Fields of a legacy workflow are sent as they are.
@@ -194,6 +221,8 @@ export function startDataOf(workflow, values) {
     } else if (input?.type === 'select' && typeof value === 'string') {
       const option = (input.options || []).find(choice => String(choice) === value);
       data[name] = option === undefined ? value : option;
+    } else if (input?.type === 'data' && typeof value === 'string' && value.trim()) {
+      data[name] = jsonOrText(value);
     } else {
       data[name] = value;
     }

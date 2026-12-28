@@ -243,19 +243,20 @@ export class WebhookNonceStore {
    * @param {Object} params
    * @param {string} params.webhookId
    * @param {string} params.nonceHash
-   * @param {string} params.taskId
+   * @param {string} [params.taskId] - The scheduled task; none for a workflow's webhook.
    * @param {string} params.runId
-   * @param {number} params.timestampMs
+   * @param {number} [params.timestampMs] - When the call was made: it is kept until it is too old.
+   * @param {number} [params.expiresAt] - Until when it is kept instead, in ms.
    * @returns {Promise<{created: boolean, nonce: Object|null}>} The stored nonce: this one when it
    *   was created, the one that existed otherwise.
    */
-  async claim({ webhookId, nonceHash, taskId, runId, timestampMs }) {
+  async claim({ webhookId, nonceHash, taskId, runId, timestampMs, expiresAt }) {
     const key = nonceKey(webhookId, nonceHash);
     const record = {
       webhookId,
-      taskId,
+      ...(taskId ? { taskId } : {}),
       runId,
-      expiresAt: new Date(timestampMs + WEBHOOK_MAX_AGE_MS).toISOString(),
+      expiresAt: new Date(expiresAt ?? timestampMs + WEBHOOK_MAX_AGE_MS).toISOString(),
       done: false
     };
     try {

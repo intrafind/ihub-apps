@@ -9,8 +9,8 @@
  * and, for the editors, the mailboxes a mail trigger can look into:
  * - GET /api/workflow-mail-sources
  *
- * The webhook endpoint is intentionally public (no authRequired) but uses
- * HMAC-SHA256 signature verification when a secret is configured on the trigger.
+ * The webhook endpoint is intentionally public (no authRequired): each call is
+ * signed with the trigger's secret (`services/workflow/triggers/webhookCalls.js`).
  *
  * @module routes/workflow/triggerRoutes
  */
@@ -19,13 +19,18 @@ import express from 'express';
 import { buildServerPath } from '../../utils/basePath.js';
 import { assertValidId } from '../../utils/pathSecurity.js';
 import { ServiceError } from '../../utils/ServiceError.js';
-import { getTriggerManager } from '../../services/workflow/triggers/TriggerManager.js';
+import { acceptWorkflowWebhookCall } from '../../services/workflow/triggers/webhookCalls.js';
+import {
+  WEBHOOK_MAX_BYTES,
+  WEBHOOK_RATE_LIMIT
+} from '../../services/scheduler/tasks/taskWebhooks.js';
+import { createWorkflowWebhookLimiter } from '../../middleware/rateLimiting.js';
+import { logAudit } from '../../services/AuditLogService.js';
+import { segment } from '../../utils/created.js';
 import { authRequired } from '../../middleware/authRequired.js';
 import { listMailSources } from '../../services/workflow/triggers/mailSources.js';
 import { requireFeature } from '../../featureRegistry.js';
-import logger from '../../utils/logger.js';
 import { recordWorkflowWebhookRejection } from '../../telemetry/metrics.js';
-import { currentUserWorkflowSettings } from '../../services/userWorkflows/userWorkflowSettings.js';
 
 /** Middleware that gates requests behind the 'workflows' feature flag */
 const checkWorkflowsFeature = requireFeature('workflows');
@@ -64,151 +69,97 @@ export function registerTriggerRoutes(app) {
   );
 
   /**
-   * POST /api/workflows/:workflowId/webhooks/:triggerId
+   * @swagger
+   * /api/workflows/{workflowId}/webhooks/{triggerId}:
+   *   post:
+   *     summary: Call the webhook of a workflow
+   *     description: |
+   *       No sign-in: the call is signed with the webhook's secret. Headers
+   *       `X-iHub-Timestamp` (Unix seconds), `X-iHub-Nonce` (32 characters of A-Z, a-z,
+   *       0-9, `_` and `-`, new for each call) and `X-iHub-Signature` (`sha256=` and the
+   *       hex HMAC-SHA256 of `<timestamp>.<nonce>.<raw body>`). A sender that can sign
+   *       only the body, such as GitHub, sends `X-Hub-Signature-256` instead; the same
+   *       body then starts one run in 30 days.
    *
-   * Public webhook endpoint. External systems (e.g. GitHub, CI pipelines)
-   * call this URL to trigger a workflow execution.
-   *
-   * Authentication is enforced via HMAC-SHA256 signature verification
-   * (headers: x-hub-signature-256 or x-signature). The trigger MUST have
-   * a `secret` configured -- requests to a trigger without a secret are
-   * rejected with 401, because otherwise anyone on the network could
-   * fire workflows.
-   *
-   * The raw request body is captured for HMAC verification (parsing
-   * + re-stringifying would change byte order and break valid
-   * signatures from third-party services like GitHub).
-   *
-   * The parsed body is passed as initialData to the workflow.
-   *
-   * While an admin has paused unattended runs the webhook starts nothing and
-   * answers 503 `UNATTENDED_RUNS_PAUSED`; the payload is not kept. A paused
-   * trigger answers 409 `WORKFLOW_TRIGGER_PAUSED`. A personal workflow's
-   * webhook starts at most `platform.userWorkflows.triggers.webhookRunsPerHour`
-   * runs an hour (429 `RATE_LIMITED`, `Retry-After`). The run acts as the
-   * trigger's owner.
+   *       The JSON body (at most 1 MB) becomes the input of the run, which acts as the
+   *       trigger's owner. Returns 202 with `executionId`, `workflowId`, `status` and
+   *       `startedAt`; `Location` names the run. The same call sent again starts no
+   *       second run: 409 `WEBHOOK_REPLAYED`, with the run in `details.executionId`.
+   *     tags:
+   *       - Workflows
+   *     responses:
+   *       202: { description: The run the call started }
+   *       400: { description: The body is not JSON }
+   *       401: { description: "`WEBHOOK_SIGNATURE_INVALID`; `AUTH_REQUIRED` while the webhook has no secret" }
+   *       404: { description: No such webhook }
+   *       409: { description: "`WEBHOOK_REPLAYED`, `RUN_IN_PROGRESS`, `WORKFLOW_TRIGGER_PAUSED`" }
+   *       413: { description: The body is larger than 1 MB }
+   *       429: { description: "More than 60 calls of this webhook in a minute, or the hourly limit of a personal workflow" }
+   *       503: { description: "`UNATTENDED_RUNS_PAUSED`: send it again later" }
    */
+  // The raw bytes are what was signed: this route bypasses the global parser.
+  const rawBody = express.raw({ type: () => true, limit: WEBHOOK_MAX_BYTES });
   app.post(
     buildServerPath('/api/workflows/:workflowId/webhooks/:triggerId'),
-    // Capture the raw body for HMAC verification BEFORE JSON parsing.
-    // This route bypasses the global body parser to keep byte fidelity.
-    express.raw({ type: '*/*', limit: '1mb' }),
     checkWorkflowsFeature,
+    // A call the limiter refuses never reaches the handler: counted here.
+    (req, res, next) => {
+      res.on('finish', () => {
+        if (res.statusCode === 429 && !res.locals.webhookOutcome) {
+          recordWorkflowWebhookRejection('rate_limited');
+        }
+      });
+      next();
+    },
+    createWorkflowWebhookLimiter(WEBHOOK_RATE_LIMIT),
+    (req, res, next) =>
+      rawBody(req, res, error => {
+        if (!error) return next();
+        const tooLarge = error.type === 'entity.too.large';
+        res.locals.webhookOutcome = tooLarge ? 'too_large' : 'bad_body';
+        recordWorkflowWebhookRejection(res.locals.webhookOutcome);
+        return next(
+          tooLarge
+            ? new ServiceError('PAYLOAD_TOO_LARGE', 'The body of a webhook call is at most 1 MB')
+            : new ServiceError('BAD_REQUEST', 'The body could not be read')
+        );
+      }),
     async (req, res) => {
       assertValidId(req.params.workflowId, 'workflow');
       assertValidId(req.params.triggerId, 'trigger');
-      const reject = (reason, code, message) => {
-        recordWorkflowWebhookRejection(reason);
-        return new ServiceError(code, message);
-      };
-
-      const triggerManager = getTriggerManager();
-      const webhookRef = await triggerManager.resolveWebhook(
-        req.params.workflowId,
-        req.params.triggerId
-      );
-
-      if (!webhookRef) {
-        throw reject('not_found', 'NOT_FOUND', 'Webhook trigger not found');
-      }
-
-      // Require a configured secret to prevent anonymous workflow execution
-      if (!webhookRef.trigger.config.secret) {
-        logger.warn({
-          component: 'triggerRoutes',
-          message: 'Webhook trigger has no secret configured; rejecting request',
+      res.setHeader('Cache-Control', 'no-store');
+      try {
+        const { run, outcome } = await acceptWorkflowWebhookCall({
           workflowId: req.params.workflowId,
-          triggerId: req.params.triggerId
+          triggerId: req.params.triggerId,
+          headers: req.headers,
+          rawBody: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
         });
-        throw reject(
-          'no_secret',
-          'AUTH_REQUIRED',
-          'Webhook trigger requires a secret. Create one in the workflow editor to enable it.'
-        );
-      }
-
-      // Verify HMAC over the raw body bytes (not re-stringified JSON)
-      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
-      const signature = req.headers['x-hub-signature-256'] || req.headers['x-signature'];
-      if (!webhookRef.trigger.verifyRawSignature(rawBody, signature)) {
-        throw reject('bad_signature', 'AUTH_REQUIRED', 'Invalid signature');
-      }
-
-      // Parse JSON now that the signature is verified
-      let initialData = {};
-      if (rawBody.length > 0) {
-        try {
-          initialData = JSON.parse(rawBody.toString('utf8'));
-        } catch {
-          throw reject('bad_body', 'BAD_REQUEST', 'Invalid JSON body');
+        res.locals.webhookOutcome = outcome;
+        if (outcome === 'accepted') {
+          logAudit({
+            req,
+            action: 'execute',
+            resource: 'workflowTrigger',
+            resourceId: `${run.workflowId}/${req.params.triggerId}`,
+            summary: `A webhook call started a run of workflow ${run.workflowId}`
+          });
         }
-      }
-      initialData = withoutReservedKeys(initialData);
-
-      // A personal workflow's webhook starts at most the runs per hour an admin
-      // allows. A call that starts no run gives its count back below, so a
-      // sender retrying through a pause does not use up the hour.
-      const store = webhookRef.personal ? triggerManager.triggerStore() : null;
-      let counted = null;
-      if (store) {
-        const limit = currentUserWorkflowSettings().triggers.webhookRunsPerHour;
-        counted = await store.countWebhookCall(webhookRef.workflowId, webhookRef.triggerId, limit);
-        if (!counted.allowed) {
-          res.setHeader('Retry-After', String(counted.retryAfterSeconds || 3600));
-          throw reject(
-            'rate_limited',
-            'RATE_LIMITED',
-            `This webhook may start at most ${limit} runs an hour`
-          );
-        }
-      }
-
-      // The registered ID, which can differ in case from the URL's.
-      const fired = await triggerManager.fireTrigger(webhookRef.workflowId, {
-        id: webhookRef.triggerId,
-        type: 'webhook',
-        initialData
-      });
-      if (store && counted && !fired?.fired) {
-        await store.releaseWebhookCall(webhookRef.workflowId, webhookRef.triggerId);
-      }
-      // An admin paused unattended runs: nothing starts, and nothing is kept.
-      // A sender that retries on 503 sends it again later; one that does not
-      // loses the event (holding webhooks instead is open with the product
-      // owner).
-      if (fired?.held) {
-        throw reject(
-          'paused',
-          'UNATTENDED_RUNS_PAUSED',
-          'Unattended runs are paused by an administrator; send the webhook again later'
+        res.setHeader(
+          'Location',
+          buildServerPath(`/api/workflows/executions/${segment(run.executionId)}`)
         );
+        res.status(202).json(run);
+      } catch (error) {
+        res.locals.webhookOutcome = error?.webhookOutcome || 'other';
+        recordWorkflowWebhookRejection(res.locals.webhookOutcome);
+        if (error?.retryAfterSeconds) {
+          res.setHeader('Retry-After', String(error.retryAfterSeconds));
+        }
+        throw error;
       }
-      // The trigger itself is paused: by an admin, or because its owner may
-      // no longer run the workflow. Nothing is kept.
-      if (fired?.paused) {
-        throw reject('paused', 'WORKFLOW_TRIGGER_PAUSED', 'This webhook is paused');
-      }
-      if (!fired?.fired) {
-        throw reject('other', 'INTERNAL_ERROR', 'The workflow could not be started');
-      }
-
-      res.status(204).end();
     }
   );
 }
 
 export default registerTriggerRoutes;
-
-/**
- * The webhook body without its top-level keys that start with `_`. The
- * engine keeps its own fields under such names (`_workflow`,
- * `_workflowDefinition`), so a sender cannot set them. A body that is not an
- * object is passed as it is.
- *
- * @param {unknown} body
- * @returns {unknown}
- */
-export function withoutReservedKeys(body) {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return body;
-  return Object.fromEntries(Object.entries(body).filter(([key]) => !key.startsWith('_')));
-}

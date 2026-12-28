@@ -506,13 +506,15 @@ below the steps in the workflow editor.
 - **On a schedule**: pick every hour, every day, every weekday or once a week, a time and a time
   zone. **Custom** takes a cron pattern (`minute hour day-of-month month day-of-week`).
 - **When another system calls it**: save the workflow, then select **Create secret**. The secret is
-  shown once. The other system sends a `POST` with a JSON body to the address shown and signs the
-  body with the secret: the header `X-Hub-Signature-256` holds `sha256=` and the HMAC-SHA256 of the
-  body. The body becomes the input of the run. **New secret** replaces the secret; the old one stops
-  working at once.
+  shown once. The other system sends a signed `POST` with a JSON body to the address shown. The body
+  becomes the input of the run, and iHub returns the run. The same call sent twice starts one run.
+  **New secret** replaces the secret; the old one stops working at once.
+  [Start a workflow from another system](workflow-webhooks.md) shows the call, how to follow the run
+  and how to read its result.
 
 A webhook without a secret refuses every call. No read of a workflow returns a secret: the
-workflow API returns `hasSecret` instead.
+workflow API returns `hasSecret` instead. In the workflow file it is encrypted with the installation's
+key. A file copied to another server needs a new secret there.
 
 ### Start on new mail
 
@@ -599,7 +601,7 @@ not caught up. A personal webhook starts at most `triggers.webhookRunsPerHour` r
 returns `429` with `Retry-After`, the seconds until the hour is over. A call that starts no run (for
 example `503` while unattended runs are paused) does not count.
 
-Every webhook call, personal or not, also counts against the general API limit per address
+One webhook, personal or not, takes at most 60 calls a minute. Every call also counts against the general API limit per address
 (**Admin → Security → Rate limits**, `rateLimit.publicApi`), because it comes without a sign-in.
 Top-level keys of the body that start with `_` are dropped before the run starts: the engine keeps
 its own fields under such names.

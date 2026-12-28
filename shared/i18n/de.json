@@ -14064,7 +14064,8 @@
       "advanced": "Erweitert: Roh-JSON",
       "advancedHelp": "JSON-Daten direkt bearbeiten. Änderungen hier überschreiben die Formularfelder.",
       "starting": "Wird gestartet...",
-      "start": "Workflow starten"
+      "start": "Workflow starten",
+      "invalidJson": "Geben Sie gültiges JSON ein: ein Objekt oder eine Liste."
     },
     "fileSources": {
       "add": "Dateien hinzufügen",
@@ -14602,7 +14603,8 @@
         "judge": "Worauf das Modell achtet",
         "timeoutSeconds": "Nach so vielen Sekunden abbrechen",
         "maxTokens": "Längste Antwort, in Tokens",
-        "progress": "Text, der währenddessen angezeigt wird"
+        "progress": "Text, der währenddessen angezeigt wird",
+        "inputExample": "Beispiel als JSON"
       },
       "hints": {
         "contentOnDemand": "Für viele oder lange Dokumente. Jeder Text wird erst geladen, wenn „Für jedes Element“ oder „Daten extrahieren“ beim Dokument ankommt, und nicht mit dem Lauf gespeichert. Andere Schritte sehen nur den Titel und den Link.",
@@ -14632,7 +14634,9 @@
         "refine": "Nach den Suchen liest das Modell die gefundenen Titel und ergänzt Suchen, bis es genug hat.",
         "timeoutSeconds": "Dauert der Schritt länger, schlägt er fehl. Leer: die Grenze der Installation.",
         "maxTokens": "1.000 Tokens sind etwa 750 englische Wörter. Leer: die Grenze des Modells.",
-        "progress": "Auf der Seite des Laufs, unter dem Schritt. Zum Beispiel: „Das kann einige Minuten dauern.“"
+        "progress": "Auf der Seite des Laufs, unter dem Schritt. Zum Beispiel: „Das kann einige Minuten dauern.“",
+        "inputExample": "Fügen Sie ein, was das andere System sendet. „Wert einfügen“ bietet dann die Felder daraus an.",
+        "exampleInvalid": "Das ist kein gültiges JSON."
       },
       "fieldNames": {
         "choices": "Auswahlmöglichkeiten",
@@ -14664,7 +14668,8 @@
         "select": "Auswahl",
         "files": "Dateien",
         "search": "iFinder-Suche",
-        "project": "Projekt"
+        "project": "Projekt",
+        "data": "Strukturierte Daten (JSON)"
       },
       "valueKinds": {
         "text": "Text",
@@ -15011,7 +15016,7 @@
       "newSecret": "Neues Geheimnis",
       "createSecret": "Geheimnis erstellen",
       "saveFirst": "Speichern Sie zuerst den Workflow.",
-      "webhookHint": "Das andere System sendet einen POST mit JSON-Inhalt an diese Adresse und signiert ihn: Der Header X-Hub-Signature-256 enthält sha256= und den HMAC-SHA256 des Inhalts mit dem Geheimnis. Der Inhalt wird zur Eingabe des Laufs.",
+      "webhookHint": "Das andere System sendet ein POST mit JSON-Inhalt an diese Adresse und signiert es mit dem Geheimnis. Es erhält den Lauf zurück. Derselbe Aufruf startet nur einen Lauf, auch wenn er zweimal kommt.",
       "notAllowed": "Sie dürfen Workflows nicht von selbst laufen lassen. Fragen Sie Ihre Administration, wenn Sie das brauchen.",
       "presets": {
         "hourly": "Jede Stunde",
@@ -15055,7 +15060,9 @@
         "not_connected": "iHub kann nicht in das Postfach sehen: Die Person, als die er läuft, muss Outlook Mail neu verbinden.",
         "no_access": "iHub kann nicht in das Postfach sehen: Die Person, als die er läuft, hat keinen Zugriff darauf.",
         "unavailable": "Das Postfach war zuletzt nicht erreichbar. iHub versucht es erneut."
-      }
+      },
+      "webhookExample": "Beispielaufruf anzeigen",
+      "webhookExampleHint": "Setzen Sie das Geheimnis in SECRET ein. Ein Absender, der nur den Inhalt signieren kann, zum Beispiel GitHub, sendet stattdessen den Header X-Hub-Signature-256."
     },
     "failure": {
       "modelBusy": "Das KI-Modell hat gerade zu viele Anfragen. Warten Sie einige Minuten und setzen Sie den Lauf dann fort.",

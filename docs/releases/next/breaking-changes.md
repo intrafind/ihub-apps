@@ -1100,3 +1100,29 @@ that an old schedule without an owner started. This is written to the audit log 
 
 **If you do nothing:** the call returns `403 FORBIDDEN`, and the run stays as it is.
 **Learn more:** [Who may do what with a run](../../run-ledger.md#who-may-do-what-with-a-run)
+
+## Workflow Webhooks: a Call Returns the Run, and the Same Call Starts One Run
+
+**For:** admins · API developers · **Action:** check the systems that call a workflow webhook
+
+A webhook call now returns `202` with the run it started. Before, it returned `204` without a body.
+The same call sent twice starts one run. The secret in the workflow file is encrypted.
+
+**Affects you if:** another system calls the webhook of a workflow, and it does one of these:
+
+- It accepts only the status `204`.
+- It sends the same body again to start another run. Within 30 days, iHub now returns
+  `409 WEBHOOK_REPLAYED`.
+- It reads the error code of a wrong signature: `WEBHOOK_SIGNATURE_INVALID`, before `AUTH_REQUIRED`.
+- It sends more than 60 calls a minute to one webhook.
+
+You are also affected if you copy workflow files between servers: a webhook secret works only on the
+server that encrypted it.
+
+**What to do:** accept every `2xx` status. If the body does not change, sign the calls with a time and a
+unique id, as described in the new guide. After you copy a workflow file, create a new secret.
+
+**If you do nothing:** the secrets and `X-Hub-Signature-256` keep working. A repeated body starts
+nothing.
+
+**Learn more:** [Start a workflow from another system](../../workflow-webhooks.md)

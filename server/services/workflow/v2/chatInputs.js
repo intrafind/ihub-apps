@@ -52,6 +52,8 @@ function parameterOf(name, input, language) {
       };
     case 'lines':
       return { type: 'array', items: { type: 'string' }, description };
+    case 'data':
+      return { type: 'string', description: `${description} (JSON)` };
     default:
       return { type: 'string', description };
   }

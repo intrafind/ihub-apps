@@ -14065,7 +14065,8 @@
       "advanced": "Advanced: Raw JSON",
       "advancedHelp": "Edit raw JSON data directly. Changes here override form fields.",
       "starting": "Starting...",
-      "start": "Start Workflow"
+      "start": "Start Workflow",
+      "invalidJson": "Enter valid JSON: an object or a list."
     },
     "fileSources": {
       "add": "Add files",
@@ -14603,7 +14604,8 @@
         "judge": "What the model looks for",
         "timeoutSeconds": "Stop after this many seconds",
         "maxTokens": "Longest answer, in tokens",
-        "progress": "Text shown while it runs"
+        "progress": "Text shown while it runs",
+        "inputExample": "Example, as JSON"
       },
       "hints": {
         "contentOnDemand": "For many or long documents. Each text is loaded when a For each or an Extract data step comes to the document, and is not kept with the run. Other steps see only the title and the link.",
@@ -14633,7 +14635,9 @@
         "refine": "After the searches, the model reads the titles found and adds searches until it has enough.",
         "timeoutSeconds": "The step fails when it takes longer. Empty: the limit of the installation.",
         "maxTokens": "1,000 tokens are about 750 English words. Empty: the limit of the model.",
-        "progress": "On the page of the run, below the step. For example: “This can take a few minutes.”"
+        "progress": "On the page of the run, below the step. For example: “This can take a few minutes.”",
+        "inputExample": "Paste what the other system sends. Insert a value then offers its fields.",
+        "exampleInvalid": "This is not valid JSON."
       },
       "fieldNames": {
         "choices": "choices",
@@ -14665,7 +14669,8 @@
         "select": "Choice",
         "files": "Files",
         "search": "iFinder search",
-        "project": "Project"
+        "project": "Project",
+        "data": "Structured data (JSON)"
       },
       "valueKinds": {
         "text": "Text",
@@ -15012,7 +15017,7 @@
       "newSecret": "New secret",
       "createSecret": "Create secret",
       "saveFirst": "Save the workflow first.",
-      "webhookHint": "The other system sends a POST with a JSON body to this address and signs it: the header X-Hub-Signature-256 holds sha256= and the HMAC-SHA256 of the body with the secret. The body becomes the input of the run.",
+      "webhookHint": "The other system sends a POST with a JSON body to this address and signs it with the secret. It gets the run back. The same call sent twice starts one run.",
       "notAllowed": "You cannot let workflows run by themselves. Ask your administrator if you need it.",
       "presets": {
         "hourly": "Every hour",
@@ -15056,7 +15061,9 @@
         "not_connected": "iHub cannot look into the mailbox: the person it runs as has to connect Outlook Mail again.",
         "no_access": "iHub cannot look into the mailbox: the person it runs as has no access to it.",
         "unavailable": "The mailbox could not be reached last time. iHub tries again."
-      }
+      },
+      "webhookExample": "Show an example call",
+      "webhookExampleHint": "Put the secret into SECRET. A sender that can sign only the body, such as GitHub, sends the header X-Hub-Signature-256 instead."
     },
     "failure": {
       "modelBusy": "The AI model has too many requests at the moment. Wait a few minutes, then resume the run.",

@@ -108,7 +108,7 @@ Conditions nest at most eight levels deep.
 
 | Step | `kind` | Returns | Settings |
 | --- | --- | --- | --- |
-| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`, `project`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
+| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`, `project`, `data` = JSON), `required`, `default`, `example` (for `data`), `options`, `accept`, `maxSizeMB`, `maxFiles` |
 | Agent step | `agent-step` | `text`; `data` with an `outputSchema`; `sources`, `artifacts` | `instructions`, `system`, `variables`, `outputSchema`, `tools`, `freshContext` |
 | Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `project`, `search`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `maxChars`, `refine` (`maxRounds` up to 5, `judge`) |
 | Extract data | `extract` | `records`, `skipped`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |

@@ -45,7 +45,7 @@ import { setRunExecutorForTests } from '../services/run/jobs/RunExecutor.js';
 import registerScheduledTaskRoutes from '../routes/scheduledTasks.js';
 import errorHandler from '../middleware/errorHandler.js';
 import tokenStorageService from '../services/TokenStorageService.js';
-import { isTaskWebhookCall } from '../middleware/setup.js';
+import { isWebhookCall } from '../middleware/setup.js';
 import { makeClient, sseResponse, openaiText, captureRunLog } from './loop/helpers/llmFixtures.js';
 import { harnessIntegrations, registerHarnessTools } from './helpers/scheduledTaskHarness.js';
 import { unregisterFixtureTools } from './helpers/integrationToolFixture.js';
@@ -880,7 +880,7 @@ describe('task webhooks: the route', () => {
   function app() {
     const server = express();
     const jsonParser = express.json();
-    server.use((req, res, next) => (isTaskWebhookCall(req) ? next() : jsonParser(req, res, next)));
+    server.use((req, res, next) => (isWebhookCall(req) ? next() : jsonParser(req, res, next)));
     registerScheduledTaskRoutes(server);
     server.use(errorHandler);
     return server;

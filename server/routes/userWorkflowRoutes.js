@@ -112,6 +112,7 @@ import {
   userWorkflowTransferSchema
 } from '../validators/userWorkflowSchema.js';
 import { resolveShares, shareRefusal } from './promptRoutes.js';
+import { sealWebhookSecret } from '../services/workflow/triggers/webhookSecrets.js';
 import {
   assertTriggersValid,
   forgetWorkflowTriggers,
@@ -1430,7 +1431,7 @@ export default function registerUserWorkflowRoutes(
         merge: stored =>
           stored.map(trigger =>
             trigger.id === target.id && trigger.type === 'webhook'
-              ? { ...trigger, secret }
+              ? { ...trigger, secret: sealWebhookSecret(secret) }
               : trigger
           )
       });

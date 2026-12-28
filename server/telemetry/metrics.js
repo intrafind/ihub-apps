@@ -3544,8 +3544,13 @@ export function recordWorkflowMailCheck({ outcome, seconds } = {}) {
 export const WEBHOOK_REJECTION_REASONS = Object.freeze([
   'not_found',
   'no_secret',
+  'malformed',
+  'stale',
   'bad_signature',
   'bad_body',
+  'too_large',
+  'replayed',
+  'busy',
   'rate_limited',
   'paused',
   'other'

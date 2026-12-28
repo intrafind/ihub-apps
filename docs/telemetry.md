@@ -467,8 +467,9 @@ Workflows:
   `ihub.workflow.mail_check_outcome` (`ok`, `skipped` = paused, `not_connected` = the owner has to
   connect Outlook mail again, `no_access`, `unavailable`). No mailbox, workflow or owner is a label.
 - `ihub.workflow.webhook.rejections` - webhook calls that started nothing, by
-  `ihub.workflow.webhook_rejection` (`not_found`, `no_secret`, `bad_signature`, `bad_body`,
-  `rate_limited`, `paused`, `other`)
+  `ihub.workflow.webhook_rejection` (`not_found`, `no_secret`, `malformed`, `stale` = too old,
+  `bad_signature`, `bad_body`, `too_large`, `replayed` = taken before, `busy`, `rate_limited`,
+  `paused`, `other`)
 - `ihub.task.webhook.calls` - calls of the webhook of a scheduled task that runs as an agent with
   its own identity, by `ihub.task_webhook.outcome`: `accepted` (a run was queued), `completed` (a
   delivery that stopped half-way was finished), or why nothing started (`malformed`,
