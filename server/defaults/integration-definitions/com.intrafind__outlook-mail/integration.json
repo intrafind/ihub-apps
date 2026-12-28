@@ -258,8 +258,8 @@
         "install.calendar": true
       },
       "guidance": {
-        "en": "For the next meeting, use upcomingOnly and take the first event that has other attendees. To prepare a person for a meeting: read the event, search mail for its subject and its attendees, read the few messages that matter, then say what the meeting is about, who attends, what was agreed or is open, and what to have ready. Say which mails you used and what you could not find.",
-        "de": "Für das nächste Meeting nutze upcomingOnly und nimm den ersten Termin mit weiteren Teilnehmenden. Um eine Person auf ein Meeting vorzubereiten: Lies den Termin, suche Mails zu Betreff und Teilnehmenden, lies die wenigen wichtigen und sage dann, worum es geht, wer teilnimmt, was vereinbart oder offen ist und was bereitliegen sollte. Nenne die genutzten Mails und was du nicht gefunden hast."
+        "en": "For the next meeting, use upcomingOnly with days 7 and take the first event that has other attendees. To prepare a person for a meeting: read the event, search mail for its subject and its attendees, read the few messages that matter, then say what the meeting is about, who attends, what was agreed or is open, and what to have ready. Say which mails you used and what you could not find.",
+        "de": "Für das nächste Meeting nutze upcomingOnly mit days 7 und nimm den ersten Termin mit weiteren Teilnehmenden. Um eine Person auf ein Meeting vorzubereiten: Lies den Termin, suche Mails zu Betreff und Teilnehmenden, lies die wenigen wichtigen und sage dann, worum es geht, wer teilnimmt, was vereinbart oder offen ist und was bereitliegen sollte. Nenne die genutzten Mails und was du nicht gefunden hast."
       },
       "examples": [
         {

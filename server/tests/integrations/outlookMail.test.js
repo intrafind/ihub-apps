@@ -41,6 +41,8 @@ const {
   replyBody
 } = await import('../../services/integrations/OutlookMailService.js');
 const { eventWindow } = await import('../../services/integrations/outlookCalendar.js');
+const { MAX_KEPT_CHARS, forgetTexts, keepText, keptText } =
+  await import('../../services/integrations/outlookAttachmentTexts.js');
 const { mailScopeOf, outlookMailConfigFromInstance, resolveOutlookMailRedirectUri } =
   await import('../../services/integrations/outlookMailConfig.js');
 const { default: connector } =
@@ -300,6 +302,8 @@ describe('reading', () => {
 });
 
 describe('reading an attachment', () => {
+  beforeEach(() => forgetTexts());
+
   const FILE_ID = 'AAMkAGUzY5QKjAAA=-attachment';
   const read = args =>
     run('read_attachment', { messageId: ID, attachmentId: FILE_ID, mailbox: SHARED, ...args });
@@ -327,11 +331,46 @@ describe('reading an attachment', () => {
     expect(sent()[1].url).toBe(`/users/${SHARED}/messages/${ID}/attachments/${FILE_ID}/$value`);
   });
 
-  it('returns a long text in parts', async () => {
+  it('returns a long text in parts, and loads the file once per person', async () => {
     file({ name: 'long.txt', contentType: 'text/plain' }, Buffer.from('a'.repeat(50_000) + 'end'));
     expect(await read()).toMatchObject({ part: 1, parts: 2 });
     expect(await read({ part: 2 })).toMatchObject({ part: 2, text: 'end' });
     expect(await read({ part: 3 })).toMatchObject({ code: 'INVALID_ARGUMENT' });
+    const loads = () => sent().filter(request => request.url.endsWith('/$value')).length;
+    expect(loads()).toBe(1);
+
+    const [instance] = installed;
+    const args = { messageId: ID, attachmentId: FILE_ID, mailbox: SHARED };
+    await connector.actions.read_attachment.run(args, {
+      instance,
+      values: instance.values,
+      user: { id: 'frank' }
+    });
+    expect(loads()).toBe(2);
+
+    // Outlook is still asked each time, so lost access counts at once.
+    httpFetch.mockResolvedValue(answer(404, {}));
+    expect(await read({ part: 2 })).toMatchObject({ error: true });
+  });
+
+  it('keeps a long text for five minutes, and no more than its limits', () => {
+    jest.useFakeTimers();
+    try {
+      keepText('a', { text: 'a' });
+      jest.advanceTimersByTime(5 * 60 * 1000);
+      expect(keptText('a')).toBeUndefined();
+      const half = 'b'.repeat(MAX_KEPT_CHARS / 2);
+      for (const key of ['b', 'c', 'd']) keepText(key, { text: half });
+      expect(['b', 'c', 'd'].filter(key => keptText(key))).toEqual(['c', 'd']);
+      keepText('e', { text: `${half}${half}!` });
+      expect(keptText('e')).toBeUndefined();
+      for (let i = 0; i < 21; i += 1) keepText(`k${i}`, { text: 'x' });
+      expect(keptText('k0')).toBeUndefined();
+      expect(keptText('k20')).toBeDefined();
+    } finally {
+      forgetTexts();
+      jest.useRealTimers();
+    }
   });
 
   it('reads a mail attached to the mail', async () => {
@@ -476,6 +515,30 @@ describe('the calendar', () => {
     const { events } = await as('list_events', { date: '2026-12-28' }, 'America/Los_Angeles');
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ subject: 'Fair', start: '2026-12-28', end: '2026-12-29' });
+  });
+
+  it('keeps the all-day events of today, and leaves out what is over', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-29T01:00:00Z'), doNotFake: ['nextTick'] });
+    try {
+      const timed = (subject, from, to) => ({ ...EVENT, subject, start: utc(from), end: utc(to) });
+      httpFetch.mockResolvedValue(
+        answer(200, {
+          value: [
+            allDay('Fair', '2026-12-28', '2026-12-29'),
+            timed('Over', '2026-12-28T17:00:00', '2026-12-28T18:00:00'),
+            timed('Now', '2026-12-29T00:30:00', '2026-12-29T01:30:00'),
+            timed('Later', '2026-12-29T03:00:00', '2026-12-29T04:00:00')
+          ]
+        })
+      );
+      // Five in the afternoon there, while the UTC day of the fair is over.
+      const result = await as('list_events', { upcomingOnly: true }, 'America/Los_Angeles');
+      expect(sent()[0].url).toContain('startDateTime=2026-12-28T08:00:00.000Z');
+      expect(result.from).toBe('2026-12-28T17:00:00-08:00');
+      expect(result.events.map(event => event.subject)).toEqual(['Fair', 'Now', 'Later']);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('returns no more than asked for, and says that there are more', async () => {
