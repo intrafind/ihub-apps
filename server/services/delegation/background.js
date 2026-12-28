@@ -27,7 +27,7 @@ const RUN_PRESENCE_KIND = 'run';
 /** Background sub-agents kept at most; the oldest is forgotten first. */
 const MAX_TRACKED = 5000;
 
-/** Asks the worker that runs a child to stop it for an admin (`{ runId }` → `{ stopped }`). */
+/** Asks the worker that runs a child to stop it by its run id (`{ runId, admin }` → `{ stopped }`). */
 export const BACKGROUND_STOP_RUN_CHANNEL = 'subagent:stop-run';
 
 /** Why a background sub-agent was stopped. */
@@ -136,27 +136,32 @@ export async function stopBackground(chatId, childRunId) {
 }
 
 /**
- * Stop a background sub-agent for an admin, whichever chat started it and on
- * whichever worker it runs. The caller has checked that an admin asks
- * (`POST /api/admin/runs/{runId}/_cancel`) and writes the audit entry.
+ * Stop a background sub-agent by its run id, whichever chat started it and on
+ * whichever worker it runs. The caller has checked who asks: the person it
+ * works for (`POST /api/runs/{runId}/human-events`), or an admin
+ * (`POST /api/admin/runs/{runId}/_cancel`, which writes the audit entry).
  *
  * @param {string} childRunId
+ * @param {Object} [options]
+ * @param {boolean} [options.admin=false] - An admin stops it: its record says so
  * @returns {Promise<boolean>} whether one was stopped
  */
-export async function stopBackgroundRun(childRunId) {
-  if (cancelBackgroundRun(childRunId)) return true;
+export async function stopBackgroundRun(childRunId, { admin = false } = {}) {
+  if (cancelBackgroundRun(childRunId, admin)) return true;
   const reply = await request(
     BACKGROUND_STOP_RUN_CHANNEL,
-    { runId: childRunId },
+    { runId: childRunId, admin },
     { route: { kind: RUN_PRESENCE_KIND, key: childRunId } }
   );
   return reply?.stopped === true;
 }
 
-/** Stop a background sub-agent of this process for an admin. */
-function cancelBackgroundRun(childRunId) {
+/** Stop a background sub-agent of this process by its run id. */
+function cancelBackgroundRun(childRunId, admin) {
   const entry = running.get(childRunId);
-  return entry ? cancelBackground(entry.chatId, childRunId, BACKGROUND_STOP_CODES.ADMIN) : false;
+  if (!entry) return false;
+  const code = admin ? BACKGROUND_STOP_CODES.ADMIN : BACKGROUND_STOP_CODES.CANCELLED;
+  return cancelBackground(entry.chatId, childRunId, code);
 }
 
 /**
@@ -178,7 +183,7 @@ respond(BACKGROUND_STOP_CHANNEL, payload => {
 
 respond(BACKGROUND_STOP_RUN_CHANNEL, payload => {
   if (typeof payload?.runId !== 'string') return undefined;
-  return cancelBackgroundRun(payload.runId) ? { stopped: true } : undefined;
+  return cancelBackgroundRun(payload.runId, payload.admin === true) ? { stopped: true } : undefined;
 });
 
 subscribe(BACKGROUND_STOP_CHAT_CHANNEL, payload => {
