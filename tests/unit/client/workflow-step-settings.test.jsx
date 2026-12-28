@@ -534,6 +534,9 @@ describe('the condition of a Branch', () => {
     choose(screen.getByLabelText('What to read of each document'), 'full');
     choose(length(), '400000');
     expect(latest).toMatchObject({ content: 'full', maxChars: 400000 });
+    choose(screen.getByLabelText('What to read of each document'), 'on-demand');
+    expect(latest).toMatchObject({ content: 'on-demand', maxChars: 400000 });
+    expect(screen.getByText(/Each text is loaded when/)).toBeInTheDocument();
     choose(screen.getByLabelText('What to read of each document'), 'none');
     expect(latest).not.toHaveProperty('maxChars');
   });

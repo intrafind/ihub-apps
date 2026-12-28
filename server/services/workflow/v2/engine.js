@@ -98,6 +98,7 @@ import {
 } from './forEach.js';
 import { STEP_STATUS, itemLabelOf, stepTitleOf } from './plan.js';
 import { BUILT_IN_ACTIONS } from './steps/ActionStep.js';
+import { isUnloaded, loadDocumentText } from './steps/FindDocumentsStep.js';
 import { resolveReference } from './references.js';
 import { chatRootOf } from './chatContext.js';
 import { evaluateCondition } from './conditions.js';
@@ -374,12 +375,17 @@ function nextItemCallId(callId) {
 function scopeOfItem(loop, index) {
   const entry = loop.entries[String(index)] || {};
   return itemScopeOf(loop.scope, {
-    item: loop.listing.items[index],
+    item: loop.loaded?.get(index) ?? loop.listing.items[index],
     index,
     total: loop.listing.total,
     steps: entry.steps || {},
     ...(loop.step.repeat ? { round: entry.round ?? 1, previous: entry.previous } : {})
   });
+}
+
+/** Whether a step reads the item itself or its text, not only its title or link. */
+function readsItemText(step) {
+  return /"item(?:\.(?:text|length))?"/.test(JSON.stringify(step));
 }
 
 /**
@@ -676,6 +682,8 @@ export class WorkflowEngineV2 {
     this._writing = new Map();
     this.controller = options.controller || defaultController;
     this.executorFor = options.executorFor || defaultExecutorFor;
+    /** Loads the text of a document found with `content: on-demand`. */
+    this.loadText = options.loadText || loadDocumentText;
     this.evidence = options.evidence || defaultEvidence;
     this.jobs = options.jobs || defaultJobs;
     this.summaries = options.summaries || defaultSummaries;
@@ -2344,7 +2352,9 @@ export class WorkflowEngineV2 {
       scope,
       title,
       language,
-      coverage
+      coverage,
+      // The texts loaded for the items in work: in memory only, never saved.
+      loaded: new Map()
     };
     const note = noteOf(step, scope);
     const entryNow = (status = STEP_STATUS.RUNNING) => ({
@@ -2406,7 +2416,9 @@ export class WorkflowEngineV2 {
           }
           const index = todo[next];
           next += 1;
-          const outcome = await this._runItem(ctx, record, loop, index);
+          const outcome = await this._runItem(ctx, record, loop, index).finally(() =>
+            loop.loaded.delete(index)
+          );
           // A held-back item is listed as such; the other items go on.
           if (outcome.stopped) stop = stop || { stopped: true };
           else if (outcome.error && (step.onItemError || 'fail') === 'fail') {
@@ -2808,7 +2820,13 @@ export class WorkflowEngineV2 {
     }
 
     let result;
+    const principal = ctx.principal ?? this.principals.get(executionId) ?? null;
     try {
+      const item = listing.items[index];
+      if (!loop.loaded.has(index) && isUnloaded(item) && readsItemText(bodyStep)) {
+        const { signal } = ctx;
+        loop.loaded.set(index, await this.loadText(item, { user: principal, executionId, signal }));
+      }
       result = await this._counted(executionId, bodyStep.id, () =>
         executor({
           step: bodyStep,
@@ -2819,7 +2837,7 @@ export class WorkflowEngineV2 {
           loop: { id: step.id, index, ...(round ? { round } : {}) },
           executionId,
           language,
-          user: ctx.principal ?? this.principals.get(executionId) ?? null,
+          user: principal,
           ...(isTestRun(state) ? { test: true } : {}),
           activity: () => {},
           ...(approval ? { approval } : {}),

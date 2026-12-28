@@ -14402,6 +14402,7 @@
         "onItemErrorSkip": "Vermerken und weitermachen",
         "onItemErrorFail": "Workflow anhalten",
         "contentFull": "Den ganzen Text",
+        "contentOnDemand": "Den ganzen Text, ein Dokument nach dem anderen",
         "contentSnippet": "Einen Ausschnitt",
         "answerChoice": "Eine Auswahl",
         "answerConfirm": "Ja oder nein",
@@ -14600,6 +14601,7 @@
         "progress": "Text, der währenddessen angezeigt wird"
       },
       "hints": {
+        "contentOnDemand": "Für viele oder lange Dokumente. Jeder Text wird erst geladen, wenn „Für jedes Element“ oder „Daten extrahieren“ beim Dokument ankommt, und nicht mit dem Lauf gespeichert. Andere Schritte sehen nur den Titel und den Link.",
         "skills": "Mit einem Skill bearbeitet der Schritt Dateien so, wie sie sind, zum Beispiel übersetzt er eine hochgeladene Präsentation. Die Dateien, die er erstellt, gehören zum Ergebnis.",
         "title": "Leer: der Name der Schrittart.",
         "schema": "Was jedes Dokument liefert, zum Beispiel eine Zusammenfassung und ein Datum.",

@@ -66,8 +66,8 @@ export function isStepApp(app) {
   return app?.[STEP_APP] === true && app.id === STEP_APP_ID;
 }
 
-/** The most characters of data one step hands its model. */
-export const MAX_STEP_DATA_CHARS = 400_000;
+/** The most characters of data one step hands its model: a document of the most a step loads, and its other values. */
+export const MAX_STEP_DATA_CHARS = 500_000;
 
 /** How the work of a step runs. */
 export const STEP_MODES = Object.freeze({

@@ -191,7 +191,12 @@ export function stepOptionsOf(t, step, stepsById, language) {
             'Reads',
             step.content === 'full'
               ? t('workflows.steps.values.contentFull', 'The whole text')
-              : t('workflows.steps.values.contentSnippet', 'A snippet')
+              : step.content === 'on-demand'
+                ? t(
+                    'workflows.steps.values.contentOnDemand',
+                    'The whole text, one document at a time'
+                  )
+                : t('workflows.steps.values.contentSnippet', 'A snippet')
           )
         );
       }

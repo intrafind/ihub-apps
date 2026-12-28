@@ -28,6 +28,8 @@ import { KnowledgeError } from './types.js';
  * @property {{type: 'chat'|'workflow'|'agent', id: string, nodeId?: string}|null} [run]
  * @property {'chat'|'workflow'|'agent'|'ui'} [purpose]
  * @property {string} [query] - The model's query, for items whose reference leaves it open.
+ * @property {number} [maxLength] - The most characters to fetch of a linked iFinder document
+ *   whose reference sets no limit of its own.
  */
 
 /**

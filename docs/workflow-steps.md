@@ -169,7 +169,8 @@ Find documents searches iFinder (`"source": "ifinder"`) or one project (`"source
 - **`queries`** run in their order. Each query takes up to `perQueryLimit` hits (default 100, `"none"` for all of them). The step pages through the hits.
 - **`limit`** caps the documents over all queries (default 500).
 - **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`). A text is cut at `maxChars`; the document then has `length`, the length of the whole text. In a project, a document a query found gives the parts of its text that answer the query when it is longer than that.
-- **`maxChars`** sets where each text is cut with `content: "full"`: 50,000 characters unless you set it, at most 400,000. Raise it for long documents. `limit` times `maxChars` may be at most 25,000,000, so 400,000 characters go with up to 62 documents. An Extract data step that reads the texts has its own `maxChars` (100,000 unless set): raise both. Longer texts make the run slower and cost more tokens, about 100,000 tokens for a document of 400,000 characters.
+- **`content: "on-demand"`** is the choice for many or long documents. The step returns no text. Each text is loaded when a For each or an Extract data step comes to the document, with the rights of the person the run acts for, and it is not kept with the run. Other steps see only the title and the link. A document that cannot be loaded fails its item: `onItemError` and `retries` of that step decide what happens. See [Several steps for every document](#several-steps-for-every-document).
+- **`maxChars`** sets where each text is cut, at most 400,000. Unless you set it, that is 50,000 characters with `content: "full"` and 400,000 with `content: "on-demand"`. With `full`, `limit` times `maxChars` may be at most 25,000,000, so 400,000 characters go with up to 62 documents. An Extract data step that reads the texts has its own `maxChars` (100,000 unless set): with `full`, raise both. An on-demand document is read as far as Find documents loads it. Longer texts make the run slower and cost more tokens, about 100,000 tokens for a document of 400,000 characters.
 - **`coverage`** says how far the search went: `documents`, `queries`, `rounds`, `limit`, `truncated` (true when `limit` cut the list), and per query its `hits`, `total` and how many documents it `added`.
 - **`refine`** lets a model judge what was found. The judge reads the queries and the titles, as data. In each round the model names up to ten more queries, or says the documents are enough. At most `maxRounds` rounds run. The run page shows each round as a note of the step, such as "Round 1: 2 more searches, 105 documents".
 
@@ -221,6 +222,23 @@ When a body step asks a person, that item waits for the answer and the other ite
 - The output adds `rounds`: how many rounds each item took, in item order. `items` holds what the last round of each item gave.
 
 A question asked in a round continues in that round after the answer.
+
+#### Several steps for every document
+
+A common workflow searches, does something with every document found, and writes one result at the end:
+
+1. **Find documents** with `content: "on-demand"`.
+2. **For each** over `steps.find.output.documents`. Its steps read the document as `item`: Extract data takes `documents: "item"`, an Agent step a variable `{ "ref": "item.text" }`. `collect` names what to keep of each document.
+3. **Agent step** or **Write result** over `steps.each.output.items`.
+
+```json
+{ "id": "find", "kind": "find-documents", "source": "ifinder", "search": { "ref": "input.search" }, "content": "on-demand" },
+{ "id": "each", "kind": "for-each", "items": "steps.find.output.documents", "parallel": 4, "onItemError": "skip", "collect": "steps.extract.output.records" },
+{ "id": "extract", "kind": "extract", "parent": "each", "documents": "item", "instructions": "…", "schema": { "type": "object" } },
+{ "id": "report", "kind": "write-result", "name": "report.md", "template": "{{#each records}}…{{/each}}", "variables": { "records": "steps.each.output.items" } }
+```
+
+Each step of each document starts with a fresh context, so one long document does not take room from the next. A document must still fit the context window of the model.
 
 ### Check
 

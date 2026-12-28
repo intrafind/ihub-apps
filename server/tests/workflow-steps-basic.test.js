@@ -22,8 +22,10 @@ import { runStartStep } from '../services/workflow/v2/steps/StartStep.js';
 import { runWriteResultStep } from '../services/workflow/v2/steps/WriteResultStep.js';
 import {
   createFindDocumentsStep,
-  modelJudge,
+  createTextLoader,
   DEFAULT_PER_QUERY_LIMIT,
+  isUnloaded,
+  modelJudge,
   PAGE_SIZE
 } from '../services/workflow/v2/steps/FindDocumentsStep.js';
 import { stepSchemaV2 } from '../validators/workflowStepSchemaV2.js';
@@ -406,6 +408,40 @@ describe('Find documents', () => {
     assert.equal(output.documents[0].length, 500_000);
   });
 
+  it('with content: on-demand says how to load each text, and the loader does it', async () => {
+    const asked = [];
+    const sources = {
+      ifinder: {
+        search: async () => ({ results: [{ id: 'd', title: 'D' }], totalFound: 1 }),
+        content: async ({ documentId, user, profile, maxChars }) => {
+          asked.push({ documentId, user: user.id, profile, maxChars });
+          return { text: 'words', length: 900 };
+        }
+      }
+    };
+    const run = createFindDocumentsStep({ recordCall: () => () => {}, sources });
+    const { output } = await run({
+      step: { ...FIND, content: 'on-demand', profile: 'cases' },
+      scope: { input: { topic: 'lakes' } },
+      user: ADA
+    });
+    const [document] = output.documents;
+    assert.deepEqual(asked, [], 'the step itself loads nothing');
+    assert.equal(document.text, undefined);
+    assert.deepEqual(document.load, { source: 'ifinder', profile: 'cases', maxChars: 400_000 });
+    assert.equal(isUnloaded(document), true);
+    const loaded = await createTextLoader(sources)(document, { user: BOB, executionId: 'wf-1' });
+    assert.deepEqual(asked, [
+      { documentId: 'd', user: BOB.id, profile: 'cases', maxChars: 400_000 }
+    ]);
+    assert.deepEqual(loaded, { id: 'd', title: 'D', query: 'lakes', text: 'words', length: 900 });
+    assert.equal(isUnloaded(loaded), false);
+    await assert.rejects(
+      createTextLoader(sources)({ ...document, load: { source: 'constructor' } }, { user: ADA }),
+      { code: 'STEP_SOURCE_NOT_AVAILABLE' }
+    );
+  });
+
   it('takes maxChars only with the whole text, and only as much text as a run may keep', () => {
     const problems = step =>
       (stepSchemaV2.safeParse({ ...FIND, ...step }).error?.issues || []).map(({ path }) =>
@@ -417,6 +453,8 @@ describe('Find documents', () => {
     assert.deepEqual(problems({ content: 'full', maxChars: 50_001 }), ['maxChars']);
     assert.deepEqual(problems({ content: 'full', maxChars: 400_001, limit: 1 }), ['maxChars']);
     assert.deepEqual(problems({ maxChars: 1000 }), ['maxChars']);
+    // On demand the texts are not kept: any number of documents.
+    assert.deepEqual(problems({ content: 'on-demand', maxChars: 400_000, limit: 10_000 }), []);
     // Without maxChars a file keeps working, whatever its limit.
     assert.deepEqual(problems({ content: 'full', limit: 10_000 }), []);
   });
