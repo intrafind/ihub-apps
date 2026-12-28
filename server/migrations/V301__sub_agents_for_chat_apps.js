@@ -9,7 +9,7 @@
  * admin chose stays. The level has an effect only while the feature
  * `subAgents` is on.
  */
-export const version = '299';
+export const version = '301';
 export const description = 'sub_agents_for_chat_apps';
 
 /** The shipped apps that keep the level Normal. */
