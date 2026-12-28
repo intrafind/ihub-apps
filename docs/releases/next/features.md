@@ -144,12 +144,14 @@ The assistant can now build a slide on any layout of your PowerPoint template, s
 
 A bell in the sidebar now tells you what finished, failed or was shared while you were elsewhere.
 
-- The bell counts what waits for you and shows a dot for unread notifications.
-- Its panel lists scheduled tasks and workflows that ended, chats that answered, shares and project changes. Each one opens what it is about.
+- The bell counts what waits for you, also questions a workflow asks your group. A dot means unread notifications.
+- Its panel also shows what is running now and opens **Activity**, which then has no sidebar entry of its own.
+- It lists scheduled tasks and workflows that ended, chats that answered, shares and project changes. Each one opens what it is about.
 - Mark notifications read or unread, remove them, or mute a task, chat or project.
-- **Admin → Announcements** sends news or maintenance notices to everyone or some groups. Maintenance shows as a banner. iFinder's announcements can show too.
 
-![The notifications panel next to the sidebar](../../assets/screenshots/releases/notification-center.png)
+**Admin → Announcements** sends news or maintenance notices to everyone or some groups. Maintenance shows as a banner. iFinder's announcements can show too.
+
+![The panel of the bell: a question for your group and a task that is running](../../assets/screenshots/releases/notification-bell-activity.png)
 
 **Learn more:** [Notifications](../../notifications.md)
 

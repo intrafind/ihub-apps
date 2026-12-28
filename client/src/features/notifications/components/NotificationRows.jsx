@@ -8,10 +8,13 @@ import Icon from '../../../shared/components/Icon';
 import ActionMenu from '../../../shared/components/ActionMenu';
 import {
   formatActivityTime,
+  kindText,
   rowTitle,
   serverText,
   targetPath
 } from '../../activity/activityFormat';
+import { askingWorkflow } from '../../activity/hooks/useGroupApprovals';
+import { getLocalizedContent } from '../../../utils/localizeContent';
 import {
   TONE_CLASSES,
   isExternal,
@@ -245,6 +248,104 @@ export function WaitingRow({ row, onOpen, now }) {
           </div>
         )}
       </div>
+    </li>
+  );
+}
+
+/**
+ * One question a workflow asks a group of the person: the question, the
+ * workflow, and the way to the Activity page, where it is answered (the person
+ * may not open the run).
+ *
+ * @param {Object} props
+ * @param {Object} props.interaction - One item of the approvals queue
+ * @param {() => void} [props.onOpen]
+ * @param {number} [props.now]
+ */
+export function GroupQuestionRow({ interaction, onOpen, now }) {
+  const { t, i18n } = useTranslation();
+  const titleId = useId();
+  const language = i18n?.language;
+  const message = getLocalizedContent(interaction.prompt?.message, language);
+  const title = getLocalizedContent(interaction.prompt?.title, language) || message;
+  const workflow = askingWorkflow(interaction, language);
+  const since = formatActivityTime(interaction.createdAt, language, now);
+  return (
+    <li
+      className={
+        'flex gap-3 px-4 py-2.5 bg-amber-50 dark:bg-amber-900/20 border-t border-amber-200 dark:border-amber-800 first:border-t-0' /* palette-ok: waiting-for-you rows amber like the needs-you badge */
+      }
+      data-testid="notification-group-question"
+    >
+      <KindIcon icon="user-group" tone="waiting" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <span id={titleId} className="min-w-0 flex-1 break-words text-sm font-semibold">
+            <Link to="/activity" onClick={onOpen} className={TITLE_LINK}>
+              {title}
+            </Link>
+          </span>
+          {since && (
+            <time dateTime={interaction.createdAt} className="flex-none text-xs text-fg-tertiary">
+              {since}
+            </time>
+          )}
+        </div>
+        {message && message !== title && (
+          <p className="mt-0.5 text-sm text-fg-secondary break-words line-clamp-3">{message}</p>
+        )}
+        {workflow && (
+          <p className="mt-0.5 text-xs text-fg-secondary break-words">
+            {t('activity.approvalWorkflow', 'Workflow: {{name}}', { name: workflow })}
+          </p>
+        )}
+        <div className="mt-2">
+          <Link
+            to="/activity"
+            onClick={onOpen}
+            className={ACTION_PRIMARY}
+            aria-describedby={titleId}
+          >
+            {t('notifications.answer', 'Answer')}
+          </Link>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+const RUNNING_ICONS = { chat: 'chat', scheduled: 'calendar', workflow: 'workflow' };
+
+/**
+ * One row of "Running": what runs now, on one line, with a link to it. It is
+ * stopped on the Activity page.
+ *
+ * @param {Object} props
+ * @param {Object} props.row - One `running` item of `GET /api/runs`
+ * @param {(row: Object) => void} [props.onOpen]
+ */
+export function RunningRow({ row, onOpen }) {
+  const { t, i18n } = useTranslation();
+  const path = targetPath(row.target);
+  const title = rowTitle(t, row, i18n?.language);
+  return (
+    <li
+      className="flex items-center gap-3 px-4 py-2 border-t border-line first:border-t-0"
+      data-testid="notification-running-row"
+    >
+      <KindIcon icon={RUNNING_ICONS[row.kind] || 'chat'} tone="neutral" />
+      <span className="min-w-0 flex-1 truncate text-sm">
+        {path ? (
+          <Link to={path} onClick={() => onOpen?.(row)} className={TITLE_LINK}>
+            {title}
+          </Link>
+        ) : (
+          title
+        )}
+      </span>
+      <span className="flex-none text-xs text-fg-tertiary">
+        {row.stopping ? t('activity.stopping', 'Stopping…') : kindText(t, row)}
+      </span>
     </li>
   );
 }

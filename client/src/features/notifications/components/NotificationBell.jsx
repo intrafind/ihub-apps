@@ -6,13 +6,15 @@ import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { useActivityAvailable, useMyActivity } from '../../activity/hooks/useMyActivity';
+import { useGroupApprovals } from '../../activity/hooks/useGroupApprovals';
 import { useNotifications } from '../hooks/useNotifications';
 
 const NotificationPanel = lazy(() => import('./NotificationPanel'));
 
 /**
- * The bell of the sidebar: the count of what waits for the person (amber, as
- * on Activity) and a dot for unread notifications. It opens the panel beside
+ * The bell of the sidebar: the count of what waits for the person or a group
+ * of theirs (amber, as on Activity) and a dot for unread notifications. It
+ * stands for the Activity pages too, so it looks active there. It opens the panel beside
  * the sidebar; a new page closes it.
  *
  * @param {Object} props
@@ -28,7 +30,10 @@ export default function NotificationBell({ variant = 'header', onNavigate }) {
   const { unread } = useNotifications({ language: i18n?.language });
   const activityEnabled = useActivityAvailable();
   const { counts } = useMyActivity({ enabled: activityEnabled });
-  const waiting = counts?.needsYou ?? 0;
+  const approvals = useGroupApprovals({ enabled: activityEnabled });
+  const waiting = (counts?.needsYou ?? 0) + approvals.length;
+  const running = counts?.running ?? 0;
+  const isOnActivity = location.pathname.startsWith('/activity');
   const unreadCount = unread ?? 0;
 
   // The focus goes back to the bell once the panel is gone: on a phone the
@@ -69,6 +74,9 @@ export default function NotificationBell({ variant = 'header', onNavigate }) {
   if (unreadCount > 0) {
     parts.push(t('notifications.bell.unread', '{{count}} unread', { count: unreadCount }));
   }
+  if (running > 0) {
+    parts.push(t('activity.badge.running', '{{count}} running', { count: running }));
+  }
   const name = parts.join(', ');
   const rail = variant === 'rail';
 
@@ -84,7 +92,7 @@ export default function NotificationBell({ variant = 'header', onNavigate }) {
         title={name}
         className={`relative flex flex-none items-center justify-center transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${
           rail ? 'h-10 w-10 rounded-xl' : 'h-8 w-8 rounded-lg'
-        } ${open ? 'bg-nav-active text-nav-active-primary-strong' : 'text-fg-secondary hover:bg-sunken-hover'}`}
+        } ${open || isOnActivity ? 'bg-nav-active text-nav-active-primary-strong' : 'text-fg-secondary hover:bg-sunken-hover'}`}
         data-testid={rail ? 'notification-bell-rail' : 'notification-bell'}
       >
         <Icon name="bell" size={rail ? 'md' : 'sm'} />

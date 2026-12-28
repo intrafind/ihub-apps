@@ -167,14 +167,15 @@ carries the text. Set the level back afterwards.
 (`features.activity`).
 
 **Activity** now follows **Workflows** until you set it yourself. Where workflows are on, users get
-the **Activity** entry in the sidebar, and its number counts a workflow run that waits for their
+the **Activity** entry in the sidebar (behind the bell where **Notifications** is on), and its number counts a workflow run that waits for their
 answer. Before, Activity stayed off until you switched it on, so nothing in the sidebar pointed to a
 waiting question.
 
 **What to do:** nothing. To keep Activity off, switch it off in **Admin → Features → Activity**.
 Your choice there wins over the default.
 
-**If you do nothing:** users see **Activity** in the sidebar wherever workflows are on.
+**If you do nothing:** users see **Activity** in the sidebar, or behind the bell, wherever workflows
+are on.
 **Learn more:** [User guide → Activity](../../user-guide.md#activity)
 
 ## Workflows on the Old Node Types No Longer Start

@@ -19637,6 +19637,8 @@
       "today": "Today",
       "waiting": "Waiting for you"
     },
+    "answer": "Answer",
+    "openActivity": "Open Activity",
     "showAll": "Show all notifications",
     "showMore": "Show more",
     "unread": "Unread",

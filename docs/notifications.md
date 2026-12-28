@@ -15,10 +15,14 @@ Notifications**.
 
 ## The bell
 
-- An amber number on the bell counts what **waits for you**, such as an approval or a question.
+- An amber number on the bell counts what **waits for you**, such as an approval, a question, or a
+  question a workflow asks a group you belong to.
 - A dot means you have **unread notifications**.
-- Select the bell to open the panel. It shows what waits for you, the announcements, and your
-  notifications of today and earlier.
+- Select the bell to open the panel. It shows what waits for you, what is running now, the
+  announcements, and your notifications of today and earlier.
+- **Open Activity** at the bottom opens the [Activity](user-guide.md#activity) page. It lists
+  everything that runs, waits or is scheduled. While you have the bell, **Activity** has no entry
+  of its own in the sidebar.
 - Select a notification to open what it is about. It is then read.
 
 On a phone, the bell is in the top bar.

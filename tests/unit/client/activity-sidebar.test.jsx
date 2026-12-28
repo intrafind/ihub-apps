@@ -77,6 +77,12 @@ jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
   __esModule: true,
   default: () => mockFlags
 }));
+jest.mock('../../../client/src/features/notifications/components/NotificationBell', () => ({
+  __esModule: true,
+  default: ({ variant }) => (
+    <span data-testid={variant === 'rail' ? 'notification-bell-rail' : 'notification-bell'} />
+  )
+}));
 jest.mock('../../../client/src/shared/hooks/useMediaQuery', () => ({
   __esModule: true,
   default: () => true
@@ -136,6 +142,7 @@ beforeEach(() => {
   resetMyActivityStore();
   mockViewer.user = { id: 'u1', name: 'Ada' };
   mockFlagValues.activity = true;
+  mockFlagValues.notifications = false;
   mockApi.fetchChats.mockReset();
   mockApi.fetchChats.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchMyActivity.mockReset();
@@ -189,6 +196,16 @@ describe('sidebar Activity entry', () => {
     await waitFor(() => expect(entry).toHaveAccessibleName('Activity'));
     const badge = [...entry.querySelectorAll('[aria-hidden="true"]')].map(el => el.textContent);
     expect(badge.join('')).toBe('');
+  });
+
+  test('leaves its place to the bell when notifications are on', async () => {
+    mockApi.fetchMyActivity.mockResolvedValue(answer(2, 3));
+    mockFlagValues.notifications = true;
+    renderSidebar();
+
+    expect(await screen.findAllByTestId(/^notification-bell(-rail)?$/)).not.toHaveLength(0);
+    expect(screen.queryByTestId('sidebar-activity')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sidebar-activity-rail')).not.toBeInTheDocument();
   });
 
   test('is not there, and asks nothing, with the feature off', async () => {

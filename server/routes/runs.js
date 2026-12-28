@@ -344,6 +344,9 @@ function changedTitlesOf(entry, previous, language) {
   };
 }
 
+/** The approvals queue answers from a scan of the interactions at most this old. */
+const APPROVER_QUEUE_MAX_AGE_MS = 15_000;
+
 export default function registerRunRoutes(app, deps = {}) {
   const steerLimiter = createRunSteerLimiter(deps.steerRateLimit);
 
@@ -1481,7 +1484,9 @@ export default function registerRunRoutes(app, deps = {}) {
     const governance = isGovernance(req.user);
     const admin = isAdmin(req.user);
     const all = await interactionService.listPending({
-      kind: typeof req.query.kind === 'string' ? req.query.kind : undefined
+      kind: typeof req.query.kind === 'string' ? req.query.kind : undefined,
+      // The bell of every signed-in person asks for this queue.
+      ...(req.query.role === 'approver' && { maxAgeMs: APPROVER_QUEUE_MAX_AGE_MS })
     });
     const groups = Array.isArray(req.user.groups) ? req.user.groups : [];
     if (req.query.role !== undefined && req.query.role !== 'approver') {

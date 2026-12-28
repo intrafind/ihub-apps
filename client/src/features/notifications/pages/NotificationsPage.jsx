@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import ActivityTabs from '../../activity/components/ActivityTabs';
 import { useActivityAvailable, useMyActivity } from '../../activity/hooks/useMyActivity';
+import { useGroupApprovals } from '../../activity/hooks/useGroupApprovals';
 import { rowsOf } from '../../activity/activityFormat';
 import { FAILURE_KINDS, groupByDay } from '../notificationFormat';
 import {
@@ -15,7 +16,12 @@ import {
   useNotifications
 } from '../hooks/useNotifications';
 import { SectionHeading, useReadShownAnnouncements } from '../components/NotificationPanel';
-import { AnnouncementRow, NotificationRow, WaitingRow } from '../components/NotificationRows';
+import {
+  AnnouncementRow,
+  GroupQuestionRow,
+  NotificationRow,
+  WaitingRow
+} from '../components/NotificationRows';
 
 const FILTERS = ['all', 'unread', 'failures', 'announcements'];
 
@@ -44,7 +50,10 @@ export default function NotificationsPage() {
     });
   const activityAvailable = useActivityAvailable();
   const { items: activity } = useMyActivity({ enabled: activityAvailable });
+  const groupApprovals = useGroupApprovals({ enabled: activityAvailable });
   const waiting = filter === 'all' ? rowsOf(activity, 'needs_you') : [];
+  const approvals = filter === 'all' ? groupApprovals : [];
+  const waitingCount = waiting.length + approvals.length;
   const shownAnnouncements =
     filter === 'all' || filter === 'announcements'
       ? announcements.filter(item => !item.hidden)
@@ -67,7 +76,7 @@ export default function NotificationsPage() {
   const empty =
     loaded &&
     !error &&
-    waiting.length === 0 &&
+    waitingCount === 0 &&
     shownAnnouncements.length === 0 &&
     visible.length === 0;
   const rowProps = { mutes };
@@ -141,17 +150,20 @@ export default function NotificationsPage() {
         </div>
 
         <div className="mt-4 overflow-hidden rounded-lg border border-line bg-bg">
-          {waiting.length > 0 && (
+          {waitingCount > 0 && (
             <section aria-labelledby={waitingId}>
               <SectionHeading
                 id={waitingId}
                 label={t('notifications.sections.waiting', 'Waiting for you')}
-                count={waiting.length}
+                count={waitingCount}
                 tone="waiting"
               />
               <ul>
                 {waiting.map(row => (
                   <WaitingRow key={row.runId} row={row} />
+                ))}
+                {approvals.map(interaction => (
+                  <GroupQuestionRow key={interaction.id} interaction={interaction} />
                 ))}
               </ul>
             </section>

@@ -44,6 +44,14 @@ jest.mock('../../../client/src/api', () => ({
   answerInteraction: (...args) => mockApi.answerInteraction(...args)
 }));
 
+jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
+  __esModule: true,
+  useOptionalAuth: () => ({ isAuthenticated: true, user: { id: 'ada' } })
+}));
+
+const {
+  resetGroupApprovalsStore
+} = require('../../../client/src/features/activity/hooks/useGroupApprovals');
 const ApprovalsSection =
   require('../../../client/src/features/activity/components/ApprovalsSection').default;
 
@@ -73,6 +81,7 @@ function renderSection() {
 }
 
 beforeEach(() => {
+  resetGroupApprovalsStore();
   mockApi.fetchPendingInteractions.mockReset();
   mockApi.answerInteraction.mockReset();
 });

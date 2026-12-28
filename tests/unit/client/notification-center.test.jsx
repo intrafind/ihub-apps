@@ -46,7 +46,8 @@ const mockApi = {
   setNotificationMute: jest.fn(),
   markAnnouncementRead: jest.fn(),
   hideAnnouncement: jest.fn(),
-  fetchMyActivity: jest.fn()
+  fetchMyActivity: jest.fn(),
+  fetchPendingInteractions: jest.fn()
 };
 jest.mock('../../../client/src/api', () => {
   const api = {};
@@ -61,7 +62,8 @@ jest.mock('../../../client/src/api', () => {
     'setNotificationMute',
     'markAnnouncementRead',
     'hideAnnouncement',
-    'fetchMyActivity'
+    'fetchMyActivity',
+    'fetchPendingInteractions'
   ]) {
     api[name] = (...args) => mockApi[name](...args);
   }
@@ -97,6 +99,10 @@ const store = require('../../../client/src/features/notifications/hooks/useNotif
 const {
   resetMyActivityStore
 } = require('../../../client/src/features/activity/hooks/useMyActivity');
+const {
+  resetGroupApprovalsStore,
+  settleGroupApproval
+} = require('../../../client/src/features/activity/hooks/useGroupApprovals');
 const NotificationBell =
   require('../../../client/src/features/notifications/components/NotificationBell').default;
 const NotificationPanel =
@@ -189,6 +195,24 @@ const waitingRow = {
   createdAt: minutesAgo(10)
 };
 
+const runningRow = n => ({
+  runId: `run-${n}`,
+  section: 'running',
+  kind: 'scheduled',
+  kindLabel: 'Scheduled task',
+  title: `Digest ${n}`,
+  target: { type: 'task', taskId: `t${n}` }
+});
+const groupQuestion = {
+  id: 'int-1',
+  runId: 'wf-exec-1',
+  kind: 'question',
+  createdAt: minutesAgo(3),
+  prompt: { title: 'Approve the offer', message: 'Send the offer to ACME?' },
+  policy: { approverGroups: ['legal'] },
+  workflow: { id: 'offers', name: { en: 'Offers' } }
+};
+
 function serve({ items = [failed, answered], announcements = [maintenance, fromIFinder] } = {}) {
   mockApi.fetchNotifications.mockResolvedValue({ items, nextCursor: null });
   mockApi.fetchNotificationSummary.mockResolvedValue({
@@ -201,6 +225,7 @@ function serve({ items = [failed, answered], announcements = [maintenance, fromI
     items: [waitingRow],
     counts: { needsYou: 1, running: 0 }
   });
+  mockApi.fetchPendingInteractions.mockResolvedValue({ items: [] });
   for (const name of [
     'markNotificationsRead',
     'markNotificationUnread',
@@ -217,6 +242,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   store.resetNotificationsStore();
   resetMyActivityStore();
+  resetGroupApprovalsStore();
+  mockFlags.activity = true;
   serve();
 });
 
@@ -264,6 +291,59 @@ describe('the bell', () => {
     // The unread dot shows beside the waiting count, not instead of it.
     expect(within(bell).getByTestId('notification-bell-dot')).toBeInTheDocument();
     expect(bell).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('Activity behind the bell', () => {
+  beforeEach(() => {
+    mockApi.fetchMyActivity.mockResolvedValue({
+      items: [waitingRow, ...[1, 2, 3, 4].map(runningRow)],
+      counts: { needsYou: 1, running: 4 }
+    });
+    mockApi.fetchPendingInteractions.mockResolvedValue({ items: [groupQuestion] });
+  });
+
+  it('counts the questions for a group too, until they are answered', async () => {
+    inRouter(<NotificationBell />);
+    await screen.findByRole('button', {
+      name: 'Notifications, 2 waiting for you, 2 unread, 4 running'
+    });
+    expect(mockApi.fetchPendingInteractions).toHaveBeenCalledWith({ role: 'approver' });
+
+    mockApi.fetchPendingInteractions.mockResolvedValue({ items: [] });
+    await act(async () => settleGroupApproval('int-1'));
+    expect(screen.getByTestId('notification-bell-count')).toHaveTextContent('1');
+  });
+
+  it('lists them with a way to answer, and what runs now', async () => {
+    const onNavigate = jest.fn();
+    inRouter(<NotificationPanel onClose={() => {}} onNavigate={onNavigate} left={0} />);
+    const row = await screen.findByTestId('notification-group-question');
+    expect(screen.getByRole('heading', { name: 'Waiting for you · 2' })).toBeInTheDocument();
+    expect(row).toHaveTextContent('Send the offer to ACME?');
+    expect(row).toHaveTextContent('Workflow: Offers');
+    const answer = within(row).getByRole('link', { name: 'Answer' });
+    expect(answer).toHaveAttribute('href', '/activity');
+    fireEvent.click(answer);
+    expect(onNavigate).toHaveBeenCalled();
+
+    // The count is of all; the rows are the first three.
+    expect(screen.getByRole('heading', { name: 'Running · 4' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('notification-running-row')).toHaveLength(3);
+    expect(screen.getByRole('link', { name: 'Digest 1' })).toHaveAttribute('href', '/scheduled/t1');
+    expect(screen.getByRole('link', { name: 'Open Activity' })).toHaveAttribute(
+      'href',
+      '/activity'
+    );
+  });
+
+  it('shows and asks nothing of it while Activity is off', async () => {
+    mockFlags.activity = false;
+    inRouter(<NotificationPanel onClose={() => {}} left={0} />);
+    await waitFor(() => expect(screen.getAllByTestId('notification-row')).toHaveLength(2));
+    expect(screen.queryByRole('link', { name: 'Open Activity' })).not.toBeInTheDocument();
+    expect(mockApi.fetchPendingInteractions).not.toHaveBeenCalled();
+    expect(mockApi.fetchMyActivity).not.toHaveBeenCalled();
   });
 });
 

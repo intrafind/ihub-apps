@@ -258,7 +258,10 @@ export default function AppSidebar({
   // only what needs the viewer; a glyph shows that something runs.
   const activityEnabled = useActivityAvailable();
   const notificationsEnabled = useNotificationsAvailable();
-  const { counts: activityCounts } = useMyActivity({ enabled: activityEnabled });
+  // With the bell on, it stands for Activity: it counts what waits and its panel
+  // links to the page, so the navigation has no entry of its own.
+  const activityEntry = activityEnabled && !notificationsEnabled;
+  const { counts: activityCounts } = useMyActivity({ enabled: activityEntry });
   // User projects (#1036): shown when the platform offers them to this viewer.
   const { userProjectsEnabled: projectsEnabled } = useProjectsAvailability();
   // iFinder's own search page: shown when the admin turned it on.
@@ -841,7 +844,7 @@ export default function AppSidebar({
         className="flex flex-1 min-h-0 w-full flex-col items-center gap-1.5 overflow-y-auto overflow-x-hidden py-1 [scrollbar-width:thin] *:flex-none"
         data-testid="sidebar-rail-nav"
       >
-        {activityEnabled && (
+        {activityEntry && (
           <Link
             to="/activity"
             title={activityName}
@@ -1173,7 +1176,7 @@ export default function AppSidebar({
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col">
         {/* Nav items */}
         <nav className="px-2 pt-2 pb-1" aria-label={navigationLabel}>
-          {activityEnabled && (
+          {activityEntry && (
             <NavItem
               icon="inbox"
               label={activityLabel}
