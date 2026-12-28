@@ -858,7 +858,7 @@ and tick documents, as in a project.
 - **Attach this search** attaches no documents. The chat keeps the search itself: its words, its
   filters and its search profile, under a **Name in the chat** you choose. From then on every
   iFinder search of the chat runs only inside it, and the AI ranks inside it with its own words.
-  The message box shows the search as **Search in: <name>** and fixes the search profile; **✕**
+  The message box shows the search as **Search in: \<name>** and fixes the search profile; **✕**
   on the chip removes it. A chat holds one search.
 - The entry is shown to signed-in users when the app binds iFinder, iFinder is granted to them and
   the selected model takes documents.
