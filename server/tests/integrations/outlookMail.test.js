@@ -273,7 +273,13 @@ describe('reading', () => {
       .mockResolvedValueOnce(
         answer(200, {
           value: [
-            { name: 'offer.pdf', contentType: 'application/pdf', size: 5, isInline: false },
+            {
+              id: 'file-1',
+              name: 'offer.pdf',
+              contentType: 'application/pdf',
+              size: 5,
+              isInline: false
+            },
             { name: 'logo.png', isInline: true }
           ]
         })
@@ -281,7 +287,7 @@ describe('reading', () => {
     const result = await run('read_message', { messageId: ID });
     expect(result.text).toBe('Hi');
     expect(result.attachments).toEqual([
-      { name: 'offer.pdf', contentType: 'application/pdf', size: 5 }
+      { id: 'file-1', name: 'offer.pdf', type: 'file', contentType: 'application/pdf', size: 5 }
     ]);
   });
 
@@ -289,6 +295,74 @@ describe('reading', () => {
     for (const messageId of ['../../../users/x', 'a?b', '', undefined, 'aaaaaaaaaaaa/send?x']) {
       expect(await run('read_message', { messageId })).toMatchObject({ code: 'INVALID_ARGUMENT' });
     }
+    expect(httpFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('reading an attachment', () => {
+  const FILE_ID = 'AAMkAGUzY5QKjAAA=-attachment';
+  const read = args =>
+    run('read_attachment', { messageId: ID, attachmentId: FILE_ID, mailbox: SHARED, ...args });
+  const file = (meta, content) => {
+    httpFetch.mockImplementation(async url =>
+      url.endsWith('/$value')
+        ? { ok: true, status: 200, arrayBuffer: async () => Uint8Array.from(content).buffer }
+        : answer(200, { '@odata.type': '#microsoft.graph.fileAttachment', size: 10, ...meta })
+    );
+  };
+
+  it('returns the text of a file, from the mailbox of the message', async () => {
+    file({ name: 'notes.txt', contentType: 'text/plain' }, Buffer.from('Offer until Friday'));
+    expect(await read()).toEqual({
+      mailbox: SHARED,
+      name: 'notes.txt',
+      type: 'file',
+      contentType: 'text/plain',
+      size: 10,
+      part: 1,
+      parts: 1,
+      text: 'Offer until Friday'
+    });
+    expect(sent().map(request => request.method)).toEqual(['GET', 'GET']);
+    expect(sent()[1].url).toBe(`/users/${SHARED}/messages/${ID}/attachments/${FILE_ID}/$value`);
+  });
+
+  it('returns a long text in parts', async () => {
+    file({ name: 'long.txt', contentType: 'text/plain' }, Buffer.from('a'.repeat(50_000) + 'end'));
+    expect(await read()).toMatchObject({ part: 1, parts: 2 });
+    expect(await read({ part: 2 })).toMatchObject({ part: 2, text: 'end' });
+    expect(await read({ part: 3 })).toMatchObject({ code: 'INVALID_ARGUMENT' });
+  });
+
+  it('reads a mail attached to the mail', async () => {
+    const mime =
+      'From: anna@example.org\r\nSubject: Offer\r\nContent-Type: text/plain\r\n\r\nThe price is 5.';
+    file(
+      { '@odata.type': '#microsoft.graph.itemAttachment', name: 'Offer', contentType: null },
+      Buffer.from(mime)
+    );
+    const result = await read();
+    expect(result).toMatchObject({ name: 'Offer', type: 'item' });
+    expect(result.text).toContain('The price is 5.');
+  });
+
+  it('says why it cannot read one, and does not load what is too large or a link', async () => {
+    file({ '@odata.type': '#microsoft.graph.referenceAttachment', name: 'Plan' }, []);
+    expect(await read()).toMatchObject({ code: 'ATTACHMENT_NOT_READABLE' });
+    file({ name: 'big.pdf', size: 26 * 1024 * 1024 }, []);
+    expect(await read()).toMatchObject({ code: 'ATTACHMENT_TOO_LARGE' });
+    expect(httpFetch).toHaveBeenCalledTimes(2);
+    file({ name: 'a.zip', contentType: 'application/zip' }, Buffer.from('PK\u0003\u0004zipped'));
+    expect(await read()).toMatchObject({
+      code: 'ATTACHMENT_NOT_READABLE',
+      message: 'iHub cannot read this type of file'
+    });
+  });
+
+  it('refuses an id that would change the path', async () => {
+    expect(await read({ attachmentId: '../../me/messages' })).toMatchObject({
+      code: 'INVALID_ARGUMENT'
+    });
     expect(httpFetch).not.toHaveBeenCalled();
   });
 });

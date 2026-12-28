@@ -206,16 +206,40 @@
         "de": "Mail lesen"
       },
       "description": {
-        "en": "Read one message: its full text, everyone on it and the names of its attachments.",
-        "de": "Eine Nachricht lesen: vollständiger Text, alle Beteiligten und die Namen der Anhänge."
+        "en": "Read one message: its full text, everyone on it and a list of its attachments.",
+        "de": "Eine Nachricht lesen: vollständiger Text, alle Beteiligten und eine Liste der Anhänge."
       },
       "sideEffect": "read",
       "dataFlow": "external",
       "connection": "user",
       "guidance": {
-        "en": "The content of attachments is not included; say so when it matters.",
-        "de": "Der Inhalt von Anhängen ist nicht enthalten; sage das, wenn es darauf ankommt."
+        "en": "The content of attachments is not included. Read an attachment only when the question needs it.",
+        "de": "Der Inhalt von Anhängen ist nicht enthalten. Lies einen Anhang nur, wenn die Frage ihn braucht."
       }
+    },
+    {
+      "name": "read_attachment",
+      "title": {
+        "en": "Read an attachment",
+        "de": "Anhang lesen"
+      },
+      "description": {
+        "en": "Read the text of one attachment of a message: PDF, Word, Excel, PowerPoint, text files and attached mails.",
+        "de": "Den Text eines Anhangs einer Nachricht lesen: PDF, Word, Excel, PowerPoint, Textdateien und angehängte Mails."
+      },
+      "sideEffect": "read",
+      "dataFlow": "external",
+      "connection": "user",
+      "guidance": {
+        "en": "Read the message first: it lists the attachments with their ids. Read the next part only when you need it.",
+        "de": "Lies zuerst die Nachricht: Sie nennt die Anhänge mit ihren IDs. Lies den nächsten Teil nur, wenn du ihn brauchst."
+      },
+      "examples": [
+        {
+          "en": "Summarize the PDF in the last mail from Anna",
+          "de": "Fasse das PDF aus der letzten Mail von Anna zusammen"
+        }
+      ]
     },
     {
       "name": "list_events",

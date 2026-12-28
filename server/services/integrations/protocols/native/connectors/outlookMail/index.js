@@ -199,6 +199,31 @@ const actions = {
     ['query']
   ),
   read_message: action('readMessage', { messageId: MESSAGE_ID }, ['messageId']),
+  read_attachment: action(
+    'readAttachment',
+    {
+      messageId: MESSAGE_ID,
+      attachmentId: {
+        type: 'string',
+        title: { en: 'Attachment id', de: 'Anhang-ID' },
+        description: {
+          en: 'The id of the attachment, as reading the message returned it',
+          de: 'Die ID des Anhangs, wie das Lesen der Nachricht sie geliefert hat'
+        }
+      },
+      part: {
+        type: 'integer',
+        title: { en: 'Part', de: 'Teil' },
+        minimum: 1,
+        default: 1,
+        description: {
+          en: 'Which part of a long text; the result says how many there are',
+          de: 'Welcher Teil eines langen Textes; das Ergebnis nennt die Anzahl'
+        }
+      }
+    },
+    ['messageId', 'attachmentId']
+  ),
   list_events: action(
     'listEvents',
     {

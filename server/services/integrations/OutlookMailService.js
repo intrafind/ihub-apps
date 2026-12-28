@@ -18,6 +18,7 @@
  */
 import { httpFetch } from '../../utils/httpConfig.js';
 import logger from '../../utils/logger.js';
+import { EML_MIME, ExtractionError, extractText } from '../projects/extractText.js';
 import { formatZonedIso } from '../scheduler/schedule.js';
 import credentialService from '../CredentialService.js';
 import { createFixedEndpointStrategy } from './auth/strategies/fixedEndpoint.js';
@@ -56,6 +57,8 @@ export const MAX_MESSAGES = 50;
 const DEFAULT_MESSAGES = 20;
 /** The longest body text handed to a model or a workflow step. */
 export const MAX_BODY_CHARS = 50_000;
+/** The largest attachment iHub reads. */
+const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const MAX_RECIPIENTS = 50;
 const MAX_CATEGORIES = 25;
 /** How often adding categories reads and writes again when the mail changed in between. */
@@ -77,6 +80,27 @@ const MAX_NEW_PAGES = 10;
 const NEW_PAGE_SIZE = 100;
 /** Events asked for beyond the limit. */
 const EXTRA_EVENTS = 25;
+
+/** The kinds of attachment Outlook has, by the last part of their Graph type. */
+const ATTACHMENT_TYPES = {
+  fileAttachment: 'file',
+  itemAttachment: 'item',
+  referenceAttachment: 'link'
+};
+
+const attachmentTypeOf = attachment =>
+  ATTACHMENT_TYPES[
+    String(attachment?.['@odata.type'] || '')
+      .split('.')
+      .pop()
+  ] || 'file';
+
+/** Why an attachment gave no text, per code of the text extraction. */
+const EXTRACTION_FAILURES = {
+  UNSUPPORTED_TYPE: 'iHub cannot read this type of file',
+  NO_TEXT: 'The file holds no text; it may be a scan or an image',
+  EXTRACTION_TIMEOUT: 'Reading the file took too long'
+};
 
 /** A failure the person or the model can act on; the message is safe to show. */
 export class OutlookMailError extends Error {
@@ -317,13 +341,13 @@ class OutlookMailService {
    * that is on its way is waited for: ended halfway, nobody would know whether
    * the mailbox has the draft.
    *
-   * @returns {Promise<Object|null>} the JSON answer, null without content
+   * @returns {Promise<Object|Buffer|null>} the JSON answer, the bytes with `bytes`, null without content
    */
   async _graph(
     installationId,
     userId,
     path,
-    { method = 'GET', body, ifMatch, shared, calendar, signal } = {}
+    { method = 'GET', body, ifMatch, shared, calendar, bytes = false, signal } = {}
   ) {
     const stopped = () => new OutlookMailError('CANCELLED', 'The call was stopped');
     const reads = method === 'GET';
@@ -338,7 +362,7 @@ class OutlookMailService {
           method,
           headers: {
             Authorization: `Bearer ${tokens.accessToken}`,
-            Accept: 'application/json',
+            Accept: bytes ? '*/*' : 'application/json',
             // Ids that survive a move to another folder.
             Prefer: reads
               ? 'IdType="ImmutableId", outlook.body-content-type="text"'
@@ -349,12 +373,15 @@ class OutlookMailService {
           ...(body ? { body: JSON.stringify(body) } : {}),
           signal: signal && reads ? AbortSignal.any([signal, timeout]) : timeout
         });
+        if (response.ok) {
+          if (response.status === 204) return null;
+          return bytes ? Buffer.from(await response.arrayBuffer()) : await response.json();
+        }
       } catch {
         if (signal?.aborted && reads) throw stopped();
         logger.warn('Outlook mail request got no answer', { component: COMPONENT, installationId });
         throw new OutlookMailError('MAIL_UNREACHABLE', 'Microsoft Graph could not be reached');
       }
-      if (response.ok) return response.status === 204 ? null : response.json();
       if (response.status === 401 && attempt === 0) {
         tokens = await connections.getUserTokens({
           installationId,
@@ -493,7 +520,7 @@ class OutlookMailService {
     return { mailbox, messages, more: Boolean(answer?.['@odata.nextLink']) };
   }
 
-  /** One message with its text and the names of its attachments. */
+  /** One message with its text and what is attached to it. */
   async readMessage({ messageId, ...where }) {
     const id = messageIdOf(messageId);
     const { mailbox, call } = await this._open(where);
@@ -506,7 +533,14 @@ class OutlookMailService {
       );
       attachments = (answer?.value || [])
         .filter(file => !file.isInline)
-        .map(({ name, contentType, size }) => ({ name, contentType, size }));
+
+        .map(file => ({
+          id: file.id,
+          name: file.name,
+          type: attachmentTypeOf(file),
+          contentType: file.contentType,
+          size: file.size
+        }));
     }
     const { preview: _preview, ...summary } = summaryOf(message);
     return {
@@ -517,6 +551,64 @@ class OutlookMailService {
       text: text.slice(0, MAX_BODY_CHARS),
       ...(text.length > MAX_BODY_CHARS ? { textCut: true } : {}),
       attachments
+    };
+  }
+
+  /**
+   * The text of one attachment: a file, or a mail attached to the mail. A long
+   * text comes in parts.
+   */
+  async readAttachment({ messageId, attachmentId, part, ...where }) {
+    const message = messageIdOf(messageId);
+    const id = itemIdOf(attachmentId, 'attachmentId is not the id of an attachment');
+    const wanted = countOf(part, 'part', { fallback: 1, max: Number.MAX_SAFE_INTEGER });
+    const { mailbox, call } = await this._open(where);
+    const path = `/messages/${message}/attachments/${id}`;
+    const attachment = await call(`${path}?$select=id,name,contentType,size,isInline`);
+    const type = attachmentTypeOf(attachment);
+    if (type === 'link') {
+      throw new OutlookMailError(
+        'ATTACHMENT_NOT_READABLE',
+        'This attachment is a link to a file in the cloud, not a file. Open it in Outlook'
+      );
+    }
+    const tooLarge = () =>
+      new OutlookMailError(
+        'ATTACHMENT_TOO_LARGE',
+        `The attachment is larger than ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB. Open it in Outlook`
+      );
+    if (attachment.size > MAX_ATTACHMENT_BYTES) throw tooLarge();
+    const bytes = await call(`${path}/$value`, { bytes: true });
+    if (bytes?.length > MAX_ATTACHMENT_BYTES) throw tooLarge();
+    // An attached mail comes as MIME, like an .eml file.
+    const file =
+      type === 'item'
+        ? { bytes, name: 'mail.eml', contentType: EML_MIME }
+        : { bytes, name: attachment.name, contentType: attachment.contentType };
+    let found;
+    try {
+      found = await extractText(file, { transferBytes: true });
+    } catch (error) {
+      if (!(error instanceof ExtractionError)) throw error;
+      throw new OutlookMailError(
+        'ATTACHMENT_NOT_READABLE',
+        EXTRACTION_FAILURES[error.code] || 'The file could not be read; it may be damaged or locked'
+      );
+    }
+    const parts = Math.max(1, Math.ceil(found.text.length / MAX_BODY_CHARS));
+    if (wanted > parts) throw invalid(`part is larger than ${parts}, the number of parts`);
+    return {
+      mailbox,
+      name: attachment.name,
+      type,
+      contentType: attachment.contentType,
+      size: attachment.size,
+      ...(found.pages ? { pages: found.pages } : {}),
+      part: wanted,
+      parts,
+      text: found.text.slice((wanted - 1) * MAX_BODY_CHARS, wanted * MAX_BODY_CHARS),
+      // The file is so long that iHub left out its end, whatever the part.
+      ...(found.truncated ? { textCut: true } : {})
     };
   }
 
