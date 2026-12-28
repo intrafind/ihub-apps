@@ -300,6 +300,25 @@ export const E2E_SCRIPTS = {
     ),
     say('E2E script delegate-two-hold: done')
   ],
+  // tests/e2e-agents/delegate.spec.js: one sub-agent whose model call fails
+  // (`e2e-fail` in its task) next to one that reports.
+  'delegate-fail': [
+    callTools(
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-fail Find the 2025 travel policy and report its hotel limits.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 meal allowances and report them per country.'
+        }
+      }
+    ),
+    say('E2E script delegate-fail: done')
+  ],
   // tests/e2e-agents/followup.spec.js: the answer schedules a follow-up a few
   // seconds ahead (the spec's overlay allows it), and the chat is woken by it.
   // The woken request has two assistant messages (the stored answer, and the
