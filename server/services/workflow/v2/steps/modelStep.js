@@ -82,7 +82,13 @@ export function budgetOf(step) {
  */
 export function modelError(result, message) {
   if (result?.aborted) return stepError('STEP_CANCELLED', 'The run was stopped');
-  return stepError(result?.error?.code || 'STEP_MODEL_FAILED', result?.error?.message || message);
+  const error = stepError(
+    result?.error?.code || 'STEP_MODEL_FAILED',
+    result?.error?.message || message
+  );
+  // What the provider called it: a busy provider is worth another try (`repeat.js`).
+  if (result?.error?.providerCode) error.providerCode = result.error.providerCode;
+  return error;
 }
 
 /**

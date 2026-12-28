@@ -396,7 +396,7 @@ describe('every path', () => {
       steps: [
         action('comment', 'jira:add_comment'),
         action('remember', 'memory.read-section'),
-        { id: 'report', kind: 'write-result' }
+        { id: 'report', kind: 'agent-step', tools: ['jira'] }
       ]
     };
     const running = Object.fromEntries(
@@ -426,7 +426,7 @@ describe('every path', () => {
           'Ada Lovelace'
         ],
         [
-          { id: 'workflow-step.write-result', name: 'workflow-step.write-result' },
+          { id: 'workflow-step.agent-step', name: 'workflow-step.agent-step' },
           null,
           'unknown',
           'Ada Lovelace'

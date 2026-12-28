@@ -93,7 +93,9 @@ keep their batching. A journal on disk that holds a `tool/call` without its `too
 means that the call started and that its outcome is not known.
 
 Each tool call gets `<runId>:<callId>` as its idempotency key, the same for every attempt of the
-call. A connector of an integration finds it as `ctx.idempotencyKey`; a system it calls can use it
+call. HTTP, OpenAPI, MCP and A2A integrations pass a key derived from it on with every call that is
+not a read ([Workflow steps, Action](workflow-steps.md#action)).
+A connector of an integration finds it as `ctx.idempotencyKey`; a system it calls can use it
 to recognise a repeat.
 
 If the journal cannot be written (a full or failing disk), the server logs `The run ledger could

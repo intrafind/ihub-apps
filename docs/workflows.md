@@ -366,10 +366,20 @@ When an admin who is not in the group opens a question, the audit log records it
 
 A run that a signed-in person started continues from the step it was at: on another server when one is running, otherwise when the server starts again. A run started by a schedule, a webhook or an anonymous visitor continues only when the server starts again.
 
-- A step that only reads (**Start**, **Find documents**, **Extract**, **Check**, **Branch**, **For each**, **Ask a person**) runs again.
-- A step that may change something (**Write result**, **Action**, **Agent step**) is never run twice by the server. If the server stopped while it ran, whether it took effect is not known. This holds for every run, however it was started. The run stops with **Needs attention**, and the step shows **Outcome unknown**. This also holds when the run cannot continue at all, for example because the server was down too long. If such a run already shows as failed, **Resume from last step** does not run the step again: the run switches to **Needs attention** instead.
+- A step that changes nothing outside the run runs again: **Start**, **Find documents**, **Extract**, **Check**, **Branch**, **For each**, **Ask a person** and **Write result**. So does an **Agent step** without tools or with web search only, and an **Action** that is known to only read.
+- A step that may change something is never run twice by the server: every other **Action**, an **Agent step** with integrations or skills, and the Agent steps of an agent that plans its own work. If the server stopped while it ran, whether it took effect is not known. This holds for every run, however it was started. The run stops with **Needs attention**, and the step shows **Outcome unknown**. This also holds when the run cannot continue at all, for example because the server was down too long. If such a run already shows as failed, **Resume from last step** does not run the step again: the run switches to **Needs attention** instead.
 
 The execution page then shows the card of [a run that stopped during a write](background-runs.md#a-run-that-stopped-during-a-write). **Run again…** runs that step once more in the same run, and the run continues from there. The card takes the place of the failure message and of **Resume from last step**. **Leave as is** keeps the run as it is, and the step is not run again.
+
+**Run again…** sends the other system the same [idempotency key](workflow-steps.md#action) as the first call. A system that knows such keys does not make the change twice. For any other system, check there first whether the change was made.
+
+A server that is stopped in an orderly way, for example for an update, never makes a run fail: the run goes on when a server takes it up again.
+
+### When the model or a service is busy
+
+When a model or a service has too many requests or cannot be reached for a moment, the step waits 15 seconds and tries again, then waits 60 seconds and tries once more. The page of the run says so while it waits. After that the step fails.
+
+This holds for the steps that change nothing outside the run (the list above), except an Action. In a **For each**, the first document waits like this. If it still fails, the other documents try once each, so a long list does not wait hours for a model that is down. They wait again as soon as one succeeds.
 
 Only the person who started a run can use **Resume from last step**, because the run goes on with their rights. An admin can cancel, delete and archive the runs of other people. Each of these is written to **Admin → Audit Log**. An admin starts a run again only if it belongs to no person.
 

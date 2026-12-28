@@ -10,6 +10,7 @@ import credentialService from '../../../CredentialService.js';
 import { serviceAccountHeaders } from '../../auth/ServiceAccountAuth.js';
 import logger from '../../../../utils/logger.js';
 import { effectiveValues, localized } from '../../definitions/installedValues.js';
+import { idempotencyKeyFor, withIdempotencyHeader } from '../../idempotency.js';
 import { toolIdFor, actionEnabled } from '../common.js';
 import { fillTemplate, valueAtPath } from '../../definitions/valuePaths.js';
 import {
@@ -362,6 +363,10 @@ export async function run({
   applyScope(callArgs, definition.scopes, action.name, context.scope, values);
 
   const settings = resolveRequestSettings(definition, instance, values, resolveSecret);
+  settings.headers = withIdempotencyHeader(
+    settings.headers,
+    idempotencyKeyFor(action, context.options)
+  );
   const tool = buildRunnerTool(definition, instance, document, action, settings, security);
   const raw = await runOpenApiTool(tool, callArgs, {});
 

@@ -536,6 +536,7 @@ export class A2aAgentConnection {
    *   along, as file parts (`bytes` base64 on the wire)
    * @param {string} [params.contextId] - Conversation to continue
    * @param {string} [params.taskId] - Task waiting for input (`input-required`) to continue
+   * @param {string} [params.messageId] - The message's id (default a new one)
    * @param {(progress: {state?: string, message?: string}) => void} [params.onProgress]
    * @param {AbortSignal} [params.signal] - Aborts the call (user stop)
    * @returns {Promise<{text: string, contextId: string|null, taskId: string|null, state: string,
@@ -548,6 +549,7 @@ export class A2aAgentConnection {
     files,
     contextId,
     taskId: continueTaskId,
+    messageId,
     onProgress,
     signal
   }) {
@@ -566,7 +568,15 @@ export class A2aAgentConnection {
     else signal?.addEventListener?.('abort', onCallerAbort, { once: true });
     const callSignal = controller.signal;
 
-    const params = buildSendParams({ skillId, text, data, files, contextId, continueTaskId });
+    const params = buildSendParams({
+      skillId,
+      text,
+      data,
+      files,
+      contextId,
+      continueTaskId,
+      messageId
+    });
 
     let taskId = null;
     const track = id => {
@@ -1029,7 +1039,15 @@ function refuseRedirect(resp, who) {
  * The `message/send` / `message/stream` params: text, optional data part and
  * file parts (`bytes` base64 on the wire).
  */
-function buildSendParams({ skillId, text, data, files, contextId, continueTaskId }) {
+function buildSendParams({
+  skillId,
+  text,
+  data,
+  files,
+  contextId,
+  continueTaskId,
+  messageId = randomUUID()
+}) {
   const parts = [{ kind: 'text', text }];
   if (data && typeof data === 'object' && !Array.isArray(data) && Object.keys(data).length > 0) {
     parts.push({ kind: 'data', data });
@@ -1049,7 +1067,7 @@ function buildSendParams({ skillId, text, data, files, contextId, continueTaskId
     message: {
       kind: 'message',
       role: 'user',
-      messageId: randomUUID(),
+      messageId,
       parts,
       ...(contextId ? { contextId } : {}),
       ...(continueTaskId ? { taskId: continueTaskId } : {}),

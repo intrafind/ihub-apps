@@ -14,6 +14,7 @@
 import a2aClientManager from '../../../a2a/A2aClientManager.js';
 import { actionEnabled, testResult } from '../common.js';
 import { effectiveValues, instanceLabel } from '../../definitions/installedValues.js';
+import { idempotencyKeyFor } from '../../idempotency.js';
 import { agentConfigFor } from './agentConfig.js';
 
 export const dynamicActions = true;
@@ -80,11 +81,12 @@ export async function discoverTools(resolved, language = 'en') {
 }
 
 /** Run a skill as the calling user; the chat turn's abort signal cancels the task. */
-export async function run({ context }) {
+export async function run({ action, context }) {
   const toolId = context?.tool?.id;
   if (!toolId) throw new Error('A2A action call without a tool id');
   return a2aClientManager.callTool(toolId, context.params || {}, {
-    signal: context.options?.signal
+    signal: context.options?.signal,
+    idempotencyKey: idempotencyKeyFor(action, context.options)
   });
 }
 

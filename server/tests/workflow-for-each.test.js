@@ -99,7 +99,7 @@ async function withStorage(fn) {
 /** One server process over the storage; a second call is the process after a restart. */
 function processOver(
   provider,
-  { executors = {}, attention = new Map(), docs = DOCS, loadText } = {}
+  { executors = {}, attention = new Map(), docs = DOCS, loadText, busyRetryDelaysMs } = {}
 ) {
   executors = {
     'find-documents': async () => ({
@@ -137,6 +137,7 @@ function processOver(
     executorFor: kind => (Object.hasOwn(executors, kind) ? executors[kind] : executorFor(kind)),
     evidence: async () => null,
     loadText,
+    busyRetryDelaysMs,
     summaries: async () => ({
       async changeAttention(runId, change) {
         const next = change(attention.get(runId) ?? null);
@@ -570,6 +571,8 @@ describe('For each after a restart', () => {
             kind: 'agent-step',
             parent: 'each',
             instructions: 'Write a note on «claim»',
+            // With an integration the step may change something.
+            tools: ['tracker'],
             variables: { claim: { ref: 'steps.extract.output.records' } }
           }
         ],
@@ -664,6 +667,8 @@ describe('For each when a failed run is restarted', () => {
             kind: 'agent-step',
             parent: 'each',
             instructions: 'Write a note on «claim»',
+            // With an integration the step may change something.
+            tools: ['tracker'],
             variables: { claim: { ref: 'steps.extract.output.records' } }
           }
         ],
@@ -703,6 +708,105 @@ describe('For each when a failed run is restarted', () => {
       );
       assert.equal(again.steps.each.status, 'unknown');
       assert.ok(!agentCalls.includes('each.2.note.2'), 'the second write is not repeated');
+    });
+  });
+});
+
+describe('a busy model', () => {
+  const busy = () => Object.assign(new Error('Too many requests'), { code: 'RATE_LIMITED' });
+  const notes = events => events.map(event => event.message).filter(Boolean);
+
+  it('makes a step wait and try again, and the run page says so', async () => {
+    await withStorage(async provider => {
+      let tries = 0;
+      const { engine, events, repository } = processOver(provider, {
+        busyRetryDelaysMs: [1, 2],
+        docs: [],
+        executors: {
+          'find-documents': async () => {
+            tries += 1;
+            if (tries < 3) throw busy();
+            return { output: { documents: [] } };
+          }
+        }
+      });
+      const started = await engine.start(looping(), { topic: 'x' }, { user: USER });
+      await engine.settled(started.executionId);
+      assert.equal(tries, 3);
+      const done = await repository.read(started.executionId);
+      assert.equal(done.status, WorkflowStatus.COMPLETED);
+      assert.equal(
+        notes(events).filter(note => note.startsWith('The model or service is busy')).length,
+        2
+      );
+    });
+  });
+
+  it('fails the step after the last wait; another error is not tried again', async () => {
+    await withStorage(async provider => {
+      for (const [error, expected] of [
+        [busy(), 3],
+        [Object.assign(new Error('No access'), { code: 'AUTH_FAILED' }), 1]
+      ]) {
+        let tries = 0;
+        const { engine, repository } = processOver(provider, {
+          busyRetryDelaysMs: [1, 1],
+          executors: {
+            'find-documents': async () => {
+              tries += 1;
+              throw error;
+            }
+          }
+        });
+        const started = await engine.start(looping(), { topic: 'x' }, { user: USER });
+        await engine.settled(started.executionId);
+        assert.equal(tries, expected);
+        const failed = await repository.read(started.executionId);
+        assert.equal(failed.status, WorkflowStatus.FAILED);
+        assert.equal(failed.steps.find.error.code, error.code);
+      }
+    });
+  });
+
+  it('is waited for by one item only while it stays busy; an integration call is not repeated', async () => {
+    await withStorage(async provider => {
+      const tried = [];
+      const { engine, repository } = processOver(provider, {
+        busyRetryDelaysMs: [1, 1],
+        docs: DOCS.slice(0, 3),
+        executors: {
+          extract: async ({ scope }) => {
+            tried.push(scope.item.id);
+            throw busy();
+          }
+        }
+      });
+      const skipping = looping({ loop: { onItemError: 'skip' } });
+      const started = await engine.start(skipping, { topic: 'x' }, { user: USER });
+      await engine.settled(started.executionId);
+      const done = await repository.read(started.executionId);
+      assert.equal(done.steps.each.output.failed.length, 3);
+      assert.deepEqual(tried, ['a', 'a', 'a', 'b', 'c']);
+
+      let calls = 0;
+      const writing = processOver(provider, {
+        busyRetryDelaysMs: [1, 1],
+        docs: DOCS.slice(0, 1),
+        executors: {
+          extract: async () => ({ output: { records: [] } }),
+          action: async () => {
+            calls += 1;
+            throw busy();
+          }
+        }
+      });
+      const workflow = looping({
+        extraBody: [{ id: 'send', kind: 'action', parent: 'each', action: 'mail:send', with: {} }]
+      });
+      workflow.steps.find(step => step.id === 'each').onItemError = 'skip';
+      const { executionId } = await writing.engine.start(workflow, { topic: 'x' }, { user: USER });
+      await writing.engine.settled(executionId);
+      assert.equal(calls, 1);
     });
   });
 });
@@ -796,7 +900,7 @@ describe('the parts of For each', () => {
 
   it('recovers only the items that ran, and Run again picks out the one item step', () => {
     const body = bodyOf(definition, 'each');
-    const readOnly = kind => kind === 'extract';
+    const readOnly = step => step?.kind === 'extract';
     const { entry, unknown } = recoverLoopEntry(
       {
         status: 'running',
@@ -825,7 +929,11 @@ describe('the parts of For each', () => {
     ]);
     const again = rerunLoopEntry(entry, 'each.3.write.1');
     assert.equal(again.status, 'pending');
-    assert.deepEqual(again.items['2'].steps.write, { status: 'pending', attempt: 1 });
+    assert.deepEqual(again.items['2'].steps.write, {
+      status: 'pending',
+      attempt: 1,
+      keyCallId: 'each.3.write.1'
+    });
     assert.equal(rerunLoopEntry(entry, 'each.9.write.1'), null);
   });
 

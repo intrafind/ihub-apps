@@ -22,7 +22,7 @@ import { CASE_TIMEOUT_MS, SETUP_TIMEOUT_MS, startStack, until } from './harness.
 const KILL_POINT = 'workflow-item-step-started';
 const WORKFLOW_ID = 'fault-for-each';
 
-/** Start with five lines; For each writes a result per line, collected in order. */
+/** Start with five lines; For each adds one to a counter per line, collected in order. */
 const WORKFLOW = {
   id: WORKFLOW_ID,
   name: { en: 'For each', de: 'Für jedes Element' },
@@ -36,15 +36,14 @@ const WORKFLOW = {
       id: 'each',
       kind: 'for-each',
       items: 'input.lines',
-      collect: 'steps.note.output.artifact.text'
+      collect: 'steps.note.output.result.key'
     },
     {
       id: 'note',
-      kind: 'write-result',
+      kind: 'action',
       parent: 'each',
-      name: 'note.md',
-      template: '{{number}}: {{line}}',
-      variables: { number: 'number', line: 'item' }
+      action: 'e2e-counter:e2e_counter_write',
+      with: { key: { ref: 'item' } }
     }
   ],
   results: { notes: 'steps.each.output.items' }
@@ -139,13 +138,10 @@ describe('a For each whose server dies in the middle of the list', () => {
         },
         { what: 'the execution to complete', detail: () => JSON.stringify(ended?.body) }
       );
-      assert.deepEqual(ended.body.results.notes, [
-        '1: one',
-        '2: two',
-        '3: three',
-        '4: four',
-        '5: five'
-      ]);
+      assert.deepEqual(ended.body.results.notes, ['one', 'two', 'three', 'four', 'five']);
+      for (const line of ended.body.results.notes) {
+        assert.equal(stack.counter.count(line), 1, `the action ran once for ${line}`);
+      }
       assert.deepEqual(itemCalls(stack, runId), [
         'each.1.note.1',
         'each.2.note.1',

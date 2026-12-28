@@ -349,6 +349,28 @@ describe('http protocol: calls through the SSRF guard', () => {
     assert.equal(requests[0].headers.authorization, 'Bearer token-1');
   });
 
+  it('sends the idempotency key of a call that changes something, and none with a read', async () => {
+    const definition = definitionFor(base, [getOrder]);
+    const send = async (sideEffect, idempotencyKey) => {
+      requests.length = 0;
+      await adapter.run({
+        definition,
+        instance,
+        action: { ...definition.actions[0], sideEffect },
+        args: { id: '7' },
+        context: { options: { idempotencyKey } },
+        security: { blockPrivateIps: true, allowedHosts: ['127.0.0.1'] }
+      });
+      return requests[0].headers['idempotency-key'];
+    };
+    const key = await send('write', 'wf-exec-1:send.1');
+    assert.match(key, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.equal(await send('write', 'wf-exec-1:send.1'), key, 'every attempt sends the same');
+    assert.notEqual(await send('write', 'wf-exec-1:send.2'), key);
+    assert.equal(await send('read', 'wf-exec-1:send.1'), undefined);
+    assert.equal(await send('write', undefined), undefined);
+  });
+
   it('sends a typed secret of every service-account kind like the other adapters', async () => {
     const cases = [
       [{ kind: 'credential', field: 'secret' }, 'authorization', 'Bearer token-1'],

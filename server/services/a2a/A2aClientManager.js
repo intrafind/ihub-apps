@@ -8,6 +8,7 @@ import {
   a2aAgentsFileSchema,
   a2aAgentConfigSchema
 } from '../../validators/a2aAgentConfigSchema.js';
+import { outboundKey } from '../integrations/idempotency.js';
 import { emitToolProgress } from '../loop/RunStream.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import logger from '../../utils/logger.js';
@@ -322,9 +323,11 @@ class A2aClientManager {
    * @param {Object} [options]
    * @param {AbortSignal} [options.signal] - The chat turn's abort signal; a
    *   user stop aborts the request and cancels a running task
+   * @param {string|null} [options.idempotencyKey] - The message id, the same for every
+   *   attempt of one call; a new id without it
    * @returns {Promise<string|{text: string, files?: Array<Object>, images?: Array<Object>}>}
    */
-  async callTool(toolId, params = {}, { signal } = {}) {
+  async callTool(toolId, params = {}, { signal, idempotencyKey = null } = {}) {
     const found = await this.findTool(toolId);
     if (!found) throw new Error(`A2A tool not found: ${toolId}`);
     const { conn, tool } = found;
@@ -360,6 +363,10 @@ class A2aClientManager {
         ...(files.length > 0 ? { files } : {}),
         contextId,
         taskId,
+        // A reply to a waiting task and the new task sent in its place are two messages.
+        ...(idempotencyKey
+          ? { messageId: taskId ? outboundKey(`${idempotencyKey}:${taskId}`) : idempotencyKey }
+          : {}),
         signal,
         onProgress: progress => {
           if (!chatId) return;
