@@ -29,10 +29,6 @@ jest.mock('../../../client/src/api/client', () => ({
   apiClient: { get: jest.fn(() => new Promise(() => {})), post: jest.fn(), put: jest.fn() }
 }));
 
-jest.mock('../../../client/src/features/workflows/editor/WorkflowEditor', () => ({
-  WorkflowEditor: () => <div data-testid="workflow-editor" />
-}));
-
 const surface = () => document.documentElement.getAttribute('data-surface');
 
 afterEach(() => {

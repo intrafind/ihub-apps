@@ -35,7 +35,7 @@ and iHub decrypts it when it reads the field.
 6. Paste the value into the secret field of your configuration (see
    [Where Encrypted Values Work](#where-encrypted-values-work)).
 
-If the request fails, a red message reads **Failed to encrypt value: <reason>**, for example
+If the request fails, a red message reads **Failed to encrypt value: \<reason>**, for example
 `Value is already encrypted`. If the browser refuses clipboard access, the page shows **Failed to
 copy to clipboard**; select the text in the box and copy it by hand.
 

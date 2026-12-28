@@ -9,8 +9,8 @@ import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
  * lost (CU-B4, AX-B6, OB-B16, PL-B14, IN-B12, UX-N1).
  *
  * Representative pages: Security (an AdminSettingsPage page whose sections save
- * through the page's save bar), the visual workflow editor (the e2e contents
- * hold the old workflow `legacy-approval`), translation overrides (Localization) and UI
+ * through the page's save bar), the workflow editor (with the shipped workflow
+ * `approval-workflow`), translation overrides (Localization) and UI
  * Customization (in-page tabs that only change the query string).
  *
  * Signs in as the default local admin (`admin`, password from tests/config/demo-credentials.mjs). The one test
@@ -198,7 +198,7 @@ test.describe('Admin unsaved-changes guard', () => {
     });
   });
 
-  test.describe('Visual workflow editor (AX-B6)', () => {
+  test.describe('Workflow editor (AX-B6)', () => {
     // Workflows are a preview feature, off on a fresh install: switch it on
     // for these tests and back off afterwards.
     async function setWorkflowsFeature(request, enabled) {
@@ -210,33 +210,36 @@ test.describe('Admin unsaved-changes guard', () => {
     test.beforeAll(async ({ request }) => setWorkflowsFeature(request, true));
     test.afterAll(async ({ request }) => setWorkflowsFeature(request, false));
 
-    const EDITOR = '/admin/workflows/legacy-approval/edit';
-    const WORKFLOW_PAGE = /\/admin\/workflows\/legacy-approval\/?$/;
+    const EDITOR = '/admin/workflows/approval-workflow/edit';
+    const WORKFLOW_PAGE = /\/admin\/workflows\/approval-workflow\/?$/;
 
-    /** Opens the canvas from the workflow page, so Back has an in-app entry to return to. */
+    /** Opens the editor from the workflow page, so Back has an in-app entry to return to. */
     async function openEditor(page) {
-      await page.goto('/admin/workflows/legacy-approval');
-      await page.getByRole('button', { name: 'Open visual editor' }).click();
+      await page.goto('/admin/workflows/approval-workflow');
+      await page.getByRole('button', { name: 'Edit the steps' }).click();
       await expect(page).toHaveURL(new RegExp(EDITOR));
-      // The workflow is an old one: its canvas has no step palette (#4347).
-      await expect(page.getByTestId('legacy-canvas-note')).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByTestId('step-list')).toBeVisible({ timeout: 20_000 });
     }
 
-    /** Removes a step from the canvas: an unsaved canvas edit. */
-    async function editCanvas(page) {
-      await page.getByRole('button', { name: 'Delete node' }).first().click();
+    /** Copies a step: an unsaved edit. */
+    async function editSteps(page) {
+      await page
+        .getByTestId('step-list')
+        .getByRole('button', { name: 'Duplicate' })
+        .first()
+        .click();
     }
 
-    test('an unchanged canvas leaves through its Back button at once', async ({ page }) => {
+    test('an unchanged workflow leaves through its Back button at once', async ({ page }) => {
       await openEditor(page);
       await page.getByRole('button', { name: /Back/ }).first().click();
       await expect(page).toHaveURL(WORKFLOW_PAGE);
       await expect(leaveDialog(page)).toHaveCount(0);
     });
 
-    test('Back and the Chat integration link ask after a canvas edit', async ({ page }) => {
+    test('Back and the Chat integration link ask after an edit', async ({ page }) => {
       await openEditor(page);
-      await editCanvas(page);
+      await editSteps(page);
 
       await page.getByRole('button', { name: /Back/ }).first().click();
       await expect(leaveDialog(page)).toBeVisible();
@@ -249,9 +252,9 @@ test.describe('Admin unsaved-changes guard', () => {
       await expect(page).toHaveURL(WORKFLOW_PAGE);
     });
 
-    test('browser Back asks after a canvas edit', async ({ page }) => {
+    test('browser Back asks after an edit', async ({ page }) => {
       await openEditor(page);
-      await editCanvas(page);
+      await editSteps(page);
       await page.mouse.move(5, 5);
       await page.goBack();
       await expect(leaveDialog(page)).toBeVisible();

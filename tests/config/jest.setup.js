@@ -23,10 +23,9 @@ if (typeof globalThis.clearImmediate === 'undefined') {
   globalThis.clearImmediate = id => clearTimeout(id);
 }
 
-// jsdom omits structuredClone, which dagre uses during layout. A JSON
-// round-trip is NOT a substitute — it drops undefined and Map/Set values and
-// leaves dagre with a degenerate graph that lays every node on top of the
-// next. v8's serializer gives real structured-clone semantics.
+// jsdom omits structuredClone. A JSON
+// round-trip is NOT a substitute: it drops undefined and Map/Set values.
+// v8's serializer gives real structured-clone semantics.
 if (typeof globalThis.structuredClone === 'undefined') {
   globalThis.structuredClone = value => v8.deserialize(v8.serialize(value));
 }

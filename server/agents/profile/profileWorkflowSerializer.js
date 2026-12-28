@@ -4,8 +4,12 @@
 /**
  * Profile Workflow Serializer
  *
+ * Nothing runs its output any more: the engine and the node executors named
+ * below were removed (#3784). It stays because the applied migrations V053 and
+ * V054 import it.
+ *
  * Given an AgentProfile, produces a complete embedded workflow definition the
- * workflow engine can execute. Profile authors may provide their own embedded
+ * workflow engine could execute. Profile authors may provide their own embedded
  * definition; otherwise this builds a sensible default based on the Profile's
  * planner / dynamicTasks / synthesizer / inbox settings.
  *

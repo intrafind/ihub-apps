@@ -25,7 +25,6 @@ npm run test:faults:smoke                            # the fault tests tagged sm
 node scripts/run-server-tests.js --check-quarantine  # fails when a quarantined test passes
 UPDATE_GOLDENS=1 node --test server/tests/golden/golden.test.js   # record the goldens again
 node server/tests/golden/record.mjs --out-dir /tmp/records chat/plain   # record one case into a directory of your own
-node --test server/tests/workflow-legacy-frozen.test.js   # the frozen files of the legacy workflow path
 ```
 
 Do not run the server tests at the same time as an end-to-end suite. Together they can exhaust the memory of the machine, and the failure looks like a failing test. The same holds for the fault tier: it starts its own servers, so run it alone.
@@ -240,21 +239,9 @@ The routes are mounted in an Express app with the error handler of the product. 
 
 One case is named after a known weakness and pins it: `scheduled-task/admin-owner` (the run of a task whose owner is an admin: its model is offered a workflow that no group of the owner grants, because an administrator may run every workflow). A row of the difference list names it.
 
-## The legacy workflow path
+## The fixtures of the law consultation
 
-The engine that ran the old node types starts nothing any more. Its code is still in the repository until it is deleted (#3784), and does not change until then.
-
-**The frozen files.** `server/tests/workflow-legacy-frozen.test.js` holds a sha256 of each of these files and fails when one changes, when a file is added to a frozen directory, and when one is removed:
-
-- `server/services/workflow/WorkflowEngine.js`, `DAGScheduler.js`, `StateManager.js`, `checkpointResume.js`
-- everything under `server/services/workflow/executors/`
-- `server/tools/agentTools.js`
-- everything under `server/agents/memory/`, `server/agents/inbox/` and `server/agents/runtime/`
-- `server/validators/agentProfileSchema.js` and `agentInboxSchema.js`
-
-Only a security fix changes a frozen file. It updates the hash in the same pull request and says that it is one. `node server/tests/workflow-legacy-frozen.test.js --print` prints the table for the files as they are.
-
-**The fixtures of the law consultation.** They were made for the recordings of the old engine, and the rebuilt workflow is tested on them now (`workflow-law-consultation.test.js`).
+They were made for the recordings of the removed workflow engine. The rebuilt workflow is tested on them (`workflow-law-consultation.test.js`).
 
 The statements are files under `tests/fixtures/stellungnahmen/`: a PDF, a DOCX, a scan without a text layer, a PDF of 40 pages, an empty text file, and a DOCX with umlauts and a table. Everything in them is invented. They are read by the same code that reads an upload. `server/tests/golden/surfaces/buildStatementFixtures.mjs` is how the files were made; run it only to change a fixture.
 
@@ -509,7 +496,7 @@ To add a kill point:
 1. Import it as above, `import { killPoint } from`, and call `killPoint('<name>')` at the place, with the name as a plain string: lower-case words joined by hyphens.
 2. Add a row to `server/tests/faults/KILLPOINTS.md`.
 
-`server/tests/killPoint-inventory.test.js` fails when the code and the list differ. It also fails when a name is not a plain string, when a file other than `server/utils/killPoint.js` names the variable, and when a kill point is placed in a file of the [frozen legacy workflow path](#the-legacy-workflow-path). The test finds a call by its name, so it also fails when a file gets at the module in a way it cannot follow (a default import, a namespace, a dynamic import, a re-export), and when a file imports the module and has no row in the list.
+`server/tests/killPoint-inventory.test.js` fails when the code and the list differ. It also fails when a name is not a plain string and when a file other than `server/utils/killPoint.js` names the variable. The test finds a call by its name, so it also fails when a file gets at the module in a way it cannot follow (a default import, a namespace, a dynamic import, a re-export), and when a file imports the module and has no row in the list.
 
 The first two kill points are in the test tool `e2e_counter_write`, before and after its write. They give a test a write that is in flight when the server dies, without a kill point in the code that runs tools. The kill points of a feature come with the feature: the agent loop has `mid-model-stream`, `after-tool-start` and `after-result-stored`, and a chat turn `approval-pause`, which came with [the flush rule](run-ledger.md#the-flush-rule). `durable-flush.smoke.fault.test.js` uses `after-tool-start` and `mid-model-stream`. The cases of [the resume after a restart](run-ledger.md#resume-after-a-restart) are in `resume.fault.test.js` (`npm run test:faults -- resume`). `chat-resume.fault.test.js` (`npm run test:faults -- chat-resume`) runs the same kill on the shipped settings: on a fresh installation, which sets neither switch, the answer continues with one resume marker; with `platform.runs.chatJobs: false`, and with only `chatOnRunService: false`, it ends as interrupted as in v5.7.2. The kill point "parent waiting on a child" comes with `delegate`: since the chat's app called as a tool was removed, no run of the server waits on an app child.
 

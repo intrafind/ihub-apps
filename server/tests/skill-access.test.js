@@ -44,12 +44,8 @@ const { loadSkillsMetadata } = await import('../services/skillLoader.js');
 const skillAccess = await import('../services/skillAccess.js');
 const { runTool } = await import('../services/tools/runTool.js');
 const { default: PromptService } = await import('../services/PromptService.js');
-const { PlannerNodeExecutor } =
-  await import('../services/workflow/executors/PlannerNodeExecutor.js');
 const { buildDefaultWorkflowForProfile } =
   await import('../agents/profile/profileWorkflowSerializer.js');
-const { resolveNodeSkillIds } =
-  await import('../services/workflow/executors/PromptNodeExecutor.js');
 
 const skills = [...(await loadSkillsMetadata()).values()];
 let features = { skills: true };
@@ -483,27 +479,6 @@ describe('/name in the prompt', () => {
 });
 
 describe('agent planner', () => {
-  test('pre-activates only skills on its own list', async () => {
-    const executor = new PlannerNodeExecutor();
-    const state = { data: {} };
-    await executor._activateSkillsIntoState(
-      ['alpha', 'beta'],
-      state,
-      { user: { id: 'agent:x', groups: ['everyone'] } },
-      { skills: ['alpha'] }
-    );
-    assert.deepEqual(Object.keys(state.data._activatedSkills), ['alpha']);
-    assert.equal(state.data._activatedSkills.alpha.description, 'Alpha skill <b>bold</b> & more');
-  });
-
-  test('an empty skills list on a node means no skills, a missing one the profile', () => {
-    const profile = { skills: ['alpha'] };
-    assert.deepEqual(resolveNodeSkillIds({ skills: [] }, profile), []);
-    assert.deepEqual(resolveNodeSkillIds({ skills: ['beta'] }, profile), ['beta']);
-    assert.deepEqual(resolveNodeSkillIds({}, profile), ['alpha']);
-    assert.equal(resolveNodeSkillIds({}, {}), null);
-  });
-
   test('gets the profile skills on the planner node', () => {
     const workflow = buildDefaultWorkflowForProfile({
       id: 'p',

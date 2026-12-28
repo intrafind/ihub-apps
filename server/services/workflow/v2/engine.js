@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The new workflow engine (#3788), built beside the frozen legacy engine
- * (`../WorkflowEngine.js`). A workflow with `schemaVersion: 2` runs here; any
- * other workflow runs on the legacy engine. `../startWorkflow.js` decides,
- * from the stored definition at start and from the `engine` field of the
- * execution state afterwards.
+ * The workflow engine (#3788). It runs a workflow with `schemaVersion: 2`;
+ * `../startWorkflow.js` refuses any other. Stored runs of the engine before it
+ * have no `engine: 'v2'` in their state: they can be read, cancelled and
+ * deleted, never continued (`../legacyRuns.js`).
  *
  * At start the engine stores the definition the execution runs on
  * (`DefinitionStore.js`) and from then on reads only that copy: at every
@@ -32,7 +31,7 @@
  * epoch, and a new holder starts from a copy of the one before. Every write a
  * holder makes is preceded by `assertHolder` (the chokepoint `step`). An
  * execution without a person (a trigger, an anonymous caller) runs in the
- * process that starts it, as the legacy engine's do.
+ * process that starts it.
  *
  * **Durable step start.** A step that may change something (not `readOnly`
  * in `steps/index.js`) is started in this order: its state `running` with a
@@ -48,9 +47,6 @@
  * (`_segment`): a `workflow.run` span with a `workflow.node` span per step. The
  * end of a run is counted once, where it is stored (`_storeEnd`), also when no
  * segment runs. See `runTelemetry.js` and `docs/telemetry.md`.
- *
- * It shares the storage layer with the legacy engine and calls the state
- * manager as a library; it changes nothing in the frozen files.
  *
  * @module services/workflow/v2/engine
  */
@@ -127,6 +123,7 @@ import {
   skippedSteps
 } from './scheduler.js';
 import { endOfStep, startedByOf } from './runTelemetry.js';
+import { sumWorkUsage, withWorkUsage } from '../../usage/workUsage.js';
 import { getStepStateStore } from './stepState.js';
 import { executorFor as defaultExecutorFor } from './steps/executors.js';
 import { isReadOnlyKind } from './steps/index.js';
@@ -137,7 +134,7 @@ import { workflowUsesSkills } from '../../../../shared/workflowFiles.js';
 import { removeRunResults, storeRunResults } from './resultArtifacts.js';
 import { getArtifactRepository } from '../../artifacts/ArtifactRepository.js';
 
-const COMPONENT = 'WorkflowEngineV2';
+const COMPONENT = 'WorkflowEngine';
 
 /** The value of `state.engine` for an execution of this engine. */
 export const ENGINE_V2 = 'v2';
@@ -627,8 +624,8 @@ function outcomeOfState(state) {
 export class WorkflowEngineV2 {
   /**
    * @param {Object} [options]
-   * @param {import('../StateManager.js').StateManager} [options.stateManager] - Shared with the
-   *   legacy engine, so executions of both engines live in one state storage.
+   * @param {import('../StateManager.js').StateManager} [options.stateManager] - Default: the
+   *   shared one.
    * @param {{emit: Function}} [options.events] - Where workflow events go (default `actionTracker`).
    * @param {Object} [options.ledger] - The run ledger (default `RunLog`).
    * @param {() => Object} [options.registry] - The execution registry (default the shared one).
@@ -655,6 +652,9 @@ export class WorkflowEngineV2 {
    */
   constructor(options = {}) {
     this.stateManager = options.stateManager || getStateManager();
+    // The state in memory may be behind what another process stored, also for
+    // an execution that ran here: a read takes the newer of the two.
+    this.stateManager.setLocalRunCheck?.(() => false);
     this.events = options.events || actionTracker;
     this.ledger = options.ledger || runLog;
     this.registry = options.registry || getExecutionRegistry;
@@ -693,6 +693,12 @@ export class WorkflowEngineV2 {
      * @type {Map<string, {end: string|null, code: string|null}>}
      */
     this.segments = new Map();
+    /**
+     * What the steps of each execution that runs in this process used so far,
+     * by step id: stored with the state (`usage`) and read by the plan route.
+     * @type {Map<string, Object<string, Object>>}
+     */
+    this.usage = new Map();
     /** Rebuilds whom a stored run acts for (`executionActor.js`). */
     this.resolveActor = options.resolveActor || resolveExecutionActor;
     this.readRetryDelaysMs = options.readRetryDelaysMs || READ_RETRY_DELAYS_MS;
@@ -701,6 +707,44 @@ export class WorkflowEngineV2 {
     this.endRetryDelaysMs = options.endRetryDelaysMs || END_RETRY_DELAYS_MS;
     /** Tries of an end that could not be stored, by execution id. @type {Map<string, number>} */
     this.endRetries = new Map();
+  }
+
+  /**
+   * Run one step's work and count what it uses.
+   * @private
+   */
+  _counted(executionId, stepId, work) {
+    const usage = this.usage.get(executionId);
+    if (!usage) return work();
+    usage[stepId] ??= sumWorkUsage();
+    return withWorkUsage(usage[stepId], work);
+  }
+
+  /** The part of a state write that keeps what the steps used so far. @private */
+  _usageUpdate(executionId) {
+    const usage = this.usage.get(executionId);
+    return usage ? { usage: structuredClone(usage) } : {};
+  }
+
+  /** What an execution used in all, for the run list, as its state says. @private */
+  _usageTotal(executionId) {
+    const usage = this.stateManager.activeStates?.get?.(executionId)?.usage;
+    return usage ? sumWorkUsage(...Object.values(usage)) : undefined;
+  }
+
+  /**
+   * What each step of an execution used so far, by step id: the tokens of its
+   * model calls and its tool calls, every try and every item included. As it
+   * counts, for an execution that runs in this process; else as last stored.
+   *
+   * @param {string} executionId
+   * @returns {Promise<Object<string, {inputTokens: number, outputTokens: number,
+   *   toolCalls: number}>|null>}
+   */
+  async usageOf(executionId) {
+    const live = this.usage.get(executionId);
+    if (live) return structuredClone(live);
+    return (await this.stateManager.get(executionId))?.usage ?? null;
   }
 
   /** Forget what this process keeps for an execution that ended here. @private */
@@ -1414,7 +1458,10 @@ export class WorkflowEngineV2 {
     );
     if (!stored) return this.stateManager.get(executionId);
     this._release(executionId);
-    this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, { currentNode: null });
+    this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, {
+      currentNode: null,
+      usage: this._usageTotal(executionId)
+    });
     this._emit('workflow.cancelled', { executionId, reason, ...(message ? { message } : {}) });
     await this._cancelOpenQuestions(executionId, 'run_cancelled');
     if (state.job === true) await this._cancelJob(executionId);
@@ -1559,6 +1606,15 @@ export class WorkflowEngineV2 {
       if (Date.now() >= deadline) return false;
       await new Promise(resolve => setTimeout(resolve, pollMs));
     }
+  }
+
+  /**
+   * The executions this process holds in memory, as short summaries.
+   *
+   * @returns {Promise<Object[]>}
+   */
+  async listActiveExecutions() {
+    return this.stateManager.getActiveSummaries();
   }
 
   /**
@@ -1708,6 +1764,8 @@ export class WorkflowEngineV2 {
     ctx.traceparent = workflowTraceparent(span);
     const segment = { end: null, code: null };
     this.segments.set(executionId, segment);
+    const usage = structuredClone(state.usage || {});
+    this.usage.set(executionId, usage);
     let paused = false;
     try {
       const outcome = await span.run(run);
@@ -1718,6 +1776,7 @@ export class WorkflowEngineV2 {
       throw error;
     } finally {
       if (this.segments.get(executionId) === segment) this.segments.delete(executionId);
+      if (this.usage.get(executionId) === usage) this.usage.delete(executionId);
       const end = segment.end ?? (paused ? WorkflowStatus.PAUSED : 'interrupted');
       if (end === WorkflowStatus.FAILED) span.fail({ code: segment.code || 'WORKFLOW_FAILED' });
       endWorkflowRunSpan(span, end, executionId);
@@ -1984,6 +2043,7 @@ export class WorkflowEngineV2 {
       await this.stateManager.update(ctx.executionId, {
         ...extra,
         ...(ctx.traceparent ? { traceparent: ctx.traceparent } : {}),
+        ...this._usageUpdate(ctx.executionId),
         steps
       });
     });
@@ -2090,30 +2150,32 @@ export class WorkflowEngineV2 {
 
     let result;
     try {
-      result = await executor({
-        step,
-        startData: startDataOf(state),
-        scope: scopeOf(record.definition, state, ctx.steps),
-        // The definition the run executes: an Agent step reads the earlier
-        // segments and the workflow's delegation level from it.
-        definition: record.definition,
-        // A planned agent's run: its Agent steps may change the plan, and read
-        // where each step stands.
-        ...(record.source?.locked === false && record.source?.plan
-          ? { planned: true, stepStates: ctx.steps || {} }
-          : {}),
-        executionId,
-        language,
-        // Who the step acts for: a step that reads or changes another system
-        // does so with this person's rights, never more. None for a run whose
-        // person this process does not know (one it picked up in process).
-        user: ctx.principal ?? this.principals.get(executionId) ?? null,
-        ...(isTestRun(state) ? { test: true } : {}),
-        activity: note => this._stepActivity(executionId, step, title, note),
-        ...(approval ? { approval } : {}),
-        ...(callId ? { callId } : {}),
-        ...(ctx.signal ? { signal: ctx.signal } : {})
-      });
+      result = await this._counted(executionId, step.id, () =>
+        executor({
+          step,
+          startData: startDataOf(state),
+          scope: scopeOf(record.definition, state, ctx.steps),
+          // The definition the run executes: an Agent step reads the earlier
+          // segments and the workflow's delegation level from it.
+          definition: record.definition,
+          // A planned agent's run: its Agent steps may change the plan, and read
+          // where each step stands.
+          ...(record.source?.locked === false && record.source?.plan
+            ? { planned: true, stepStates: ctx.steps || {} }
+            : {}),
+          executionId,
+          language,
+          // Who the step acts for: a step that reads or changes another system
+          // does so with this person's rights, never more. None for a run whose
+          // person this process does not know (one it picked up in process).
+          user: ctx.principal ?? this.principals.get(executionId) ?? null,
+          ...(isTestRun(state) ? { test: true } : {}),
+          activity: note => this._stepActivity(executionId, step, title, note),
+          ...(approval ? { approval } : {}),
+          ...(callId ? { callId } : {}),
+          ...(ctx.signal ? { signal: ctx.signal } : {})
+        })
+      );
     } catch (error) {
       const current = await this.stateManager.get(executionId);
       if (current?.status !== WorkflowStatus.RUNNING) return 'stopped';
@@ -2735,22 +2797,24 @@ export class WorkflowEngineV2 {
 
     let result;
     try {
-      result = await executor({
-        step: bodyStep,
-        startData: startDataOf(state),
-        scope: scopeOfItem(loop, index),
-        definition: record.definition,
-        // The item the step runs for: a model step names its segment after it.
-        loop: { id: step.id, index, ...(round ? { round } : {}) },
-        executionId,
-        language,
-        user: ctx.principal ?? this.principals.get(executionId) ?? null,
-        ...(isTestRun(state) ? { test: true } : {}),
-        activity: () => {},
-        ...(approval ? { approval } : {}),
-        ...(callId ? { callId } : {}),
-        ...(ctx.signal ? { signal: ctx.signal } : {})
-      });
+      result = await this._counted(executionId, bodyStep.id, () =>
+        executor({
+          step: bodyStep,
+          startData: startDataOf(state),
+          scope: scopeOfItem(loop, index),
+          definition: record.definition,
+          // The item the step runs for: a model step names its segment after it.
+          loop: { id: step.id, index, ...(round ? { round } : {}) },
+          executionId,
+          language,
+          user: ctx.principal ?? this.principals.get(executionId) ?? null,
+          ...(isTestRun(state) ? { test: true } : {}),
+          activity: () => {},
+          ...(approval ? { approval } : {}),
+          ...(callId ? { callId } : {}),
+          ...(ctx.signal ? { signal: ctx.signal } : {})
+        })
+      );
     } catch (error) {
       if (!this._openInMemory(executionId) || ctx.signal?.aborted) return { stopped: true };
       if (!readOnly) this._ledgerResult(executionId, bodyStep, callId, startedAt, error);
@@ -2970,7 +3034,10 @@ export class WorkflowEngineV2 {
     );
     if (!stored) return;
     this._release(executionId);
-    this.registry().updateStatus(executionId, WorkflowStatus.FAILED, { currentNode: null });
+    this.registry().updateStatus(executionId, WorkflowStatus.FAILED, {
+      currentNode: null,
+      usage: this._usageTotal(executionId)
+    });
     logger.warn('Workflow execution failed on the new engine', {
       component: COMPONENT,
       executionId,
@@ -3032,7 +3099,10 @@ export class WorkflowEngineV2 {
     }
     if (!stored) return;
     this._release(executionId);
-    this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, { currentNode: null });
+    this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, {
+      currentNode: null,
+      usage: this._usageTotal(executionId)
+    });
     this._emit('workflow.cancelled', {
       executionId,
       reason: code,
@@ -3099,7 +3169,10 @@ export class WorkflowEngineV2 {
     );
     if (!stored) return;
     this._release(executionId);
-    this.registry().updateStatus(executionId, WorkflowStatus.FAILED, { currentNode: null });
+    this.registry().updateStatus(executionId, WorkflowStatus.FAILED, {
+      currentNode: null,
+      usage: this._usageTotal(executionId)
+    });
     logger.warn('Workflow execution needs attention: a step may have taken effect', {
       component: COMPONENT,
       executionId,
@@ -3159,7 +3232,10 @@ export class WorkflowEngineV2 {
       return;
     }
     this._release(executionId);
-    this.registry().updateStatus(executionId, WorkflowStatus.COMPLETED, { currentNode: null });
+    this.registry().updateStatus(executionId, WorkflowStatus.COMPLETED, {
+      currentNode: null,
+      usage: this._usageTotal(executionId)
+    });
     logger.info('Workflow execution completed on the new engine', {
       component: COMPONENT,
       executionId
@@ -3448,7 +3524,10 @@ export class WorkflowEngineV2 {
       }
     };
     try {
-      await this.stateManager.update(executionId, updates);
+      await this.stateManager.update(executionId, {
+        ...updates,
+        ...this._usageUpdate(executionId)
+      });
       // The stored state went away (its owner was deleted) or another worker
       // stored a different end meanwhile: writing now would bring the state
       // back or overwrite that end.

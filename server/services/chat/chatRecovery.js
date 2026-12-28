@@ -49,7 +49,7 @@ import { hasRemote } from '../../clusterBus.js';
 import { hasActiveChatRequest, isChatDurable } from '../../sse.js';
 import { activeWorkflowExecutions } from '../../tools/workflowRunner.js';
 import { getExecutionRegistry } from '../workflow/ExecutionRegistry.js';
-import { getWorkflowEngine } from '../workflow/WorkflowEngine.js';
+import { getWorkflowEngineV2 } from '../workflow/v2/engine.js';
 import { executionHandoff } from '../workflow/executionChat.js';
 import { settleAssistantTurn } from './chatMaterializer.js';
 import { answerOfRun } from './ChatRepository.js';
@@ -236,7 +236,7 @@ async function executionOf(runId) {
 /** The execution's stored state, or null when it cannot be read. */
 async function executionState(runId) {
   try {
-    return (await getWorkflowEngine().getState(runId)) || null;
+    return (await getWorkflowEngineV2().getState(runId)) || null;
   } catch {
     return null;
   }

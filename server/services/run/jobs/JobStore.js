@@ -125,7 +125,8 @@ export const RECIPE_FIELDS = Object.freeze([
   'modelId',
   'integrationIds',
   'agentProfileId',
-  'translationId'
+  'translationId',
+  'exportId'
 ]);
 
 const MAX_LIST = 50;
@@ -241,7 +242,8 @@ export function recipeOf(recipe) {
     modelId: optional(recipe.modelId, id, 'recipe.modelId'),
     integrationIds: optional(recipe.integrationIds, idList, 'recipe.integrationIds'),
     agentProfileId: optional(recipe.agentProfileId, id, 'recipe.agentProfileId'),
-    translationId: optional(recipe.translationId, id, 'recipe.translationId')
+    translationId: optional(recipe.translationId, id, 'recipe.translationId'),
+    exportId: optional(recipe.exportId, id, 'recipe.exportId')
   });
 }
 

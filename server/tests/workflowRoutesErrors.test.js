@@ -102,7 +102,7 @@ const engine = {
 
 const app = express();
 app.use(express.json());
-registerWorkflowRoutes(app, { workflowEngine: engine, workflowEngineV2: engine });
+registerWorkflowRoutes(app, { workflowEngine: engine });
 registerTriggerRoutes(app);
 app.use(errorHandler);
 

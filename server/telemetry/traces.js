@@ -365,7 +365,7 @@ function rememberWorkflowCarrier(executionId, span) {
 export function endWorkflowRunSpan(span, status, executionId) {
   span.setAttributes({ 'ihub.workflow.status': String(status || 'unknown').slice(0, 32) });
   if (!span.workflow?.stored) {
-    // Failed and cancelled runs can be resumed (WorkflowEngine.resumeFromTerminated),
+    // Failed and cancelled runs can be resumed (`resumeFromTerminated`),
     // so their carrier stays for the link; MAX_WORKFLOW_CARRIERS bounds the map.
     if (status === 'completed') workflowCarriers.delete(executionId);
     if (status === 'paused') {

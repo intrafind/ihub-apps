@@ -15,7 +15,6 @@ import assert from 'node:assert/strict';
 import { workflowConfigSchema, workflowFormatProblem } from '../validators/workflowConfigSchema.js';
 import { stepSchemaV2, dependenciesOfStep } from '../validators/workflowStepSchemaV2.js';
 import { STEP_KINDS, getStepKind, isStepKind } from '../services/workflow/v2/steps/index.js';
-import { getExecutor } from '../services/workflow/executors/index.js';
 import {
   isReference,
   parseReference,
@@ -178,7 +177,6 @@ describe('the step registry', () => {
     }
     assert.equal(isStepKind('prompt'), false);
     assert.equal(isStepKind('transform'), false);
-    assert.ok(getExecutor('prompt'), 'the legacy registry is untouched');
   });
 
   it('the step schema accepts exactly the registry kinds', () => {

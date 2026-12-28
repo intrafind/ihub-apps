@@ -43,10 +43,6 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   default: () => <span aria-hidden="true" />
 }));
 
-jest.mock('../../../client/src/features/workflows/editor/WorkflowEditor', () => ({
-  WorkflowEditor: () => <div data-testid="canvas" />
-}));
-
 // The flow canvas needs a browser (ResizeObserver); its own tests cover it.
 jest.mock('../../../client/src/features/workflows/editor/flow/FlowEditor', () => ({
   __esModule: true,
@@ -117,10 +113,9 @@ describe('the admin editor of a version 2 workflow', () => {
     apiClient.get.mockResolvedValue({ data: STORED });
   });
 
-  it('opens the step list in run order, not the canvas, and nothing counts as changed', async () => {
+  it('opens the step list in run order, and nothing counts as changed', async () => {
     renderEditor();
     const list = await screen.findByTestId('step-list');
-    expect(screen.queryByTestId('canvas')).not.toBeInTheDocument();
     expect(
       within(list)
         .getAllByRole('button', { name: /^Step \d+:/ })
@@ -206,5 +201,44 @@ describe('the admin editor of a version 2 workflow', () => {
     expect(saved.steps.map(step => step.id)).toEqual(['start', 'summary', 'agent_step', 'report']);
     expect(saved.steps[1].variables).toEqual({ topic: { ref: 'input.topic' } });
     expect(saved.steps[3].variables).toEqual({ text: 'steps.summary.output.text' });
+  });
+});
+
+describe('the admin editor of a workflow of the removed engine', () => {
+  const OLD = {
+    id: 'old-review',
+    name: { en: 'Old review' },
+    version: '1.0.0',
+    nodes: [
+      { id: 'start', type: 'start', name: { en: 'Start' }, position: { x: 0, y: 0 }, config: {} }
+    ],
+    edges: []
+  };
+
+  it('says that it no longer starts, offers the conversion and nothing to edit or save', async () => {
+    apiClient.get.mockReset();
+    apiClient.get.mockResolvedValue({ data: OLD });
+    apiClient.post.mockReset();
+    apiClient.post.mockResolvedValue({
+      data: { workflow: { ...STORED, id: 'old-review-steps' }, report: [] }
+    });
+    render(
+      <MemoryRouter initialEntries={['/admin/workflows/old-review/edit']}>
+        <Routes>
+          <Route path="admin/workflows/:id/edit" element={<WorkflowEditorPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    const notice = await screen.findByTestId('old-workflow-notice');
+    expect(notice).toHaveTextContent('it no longer starts');
+    expect(screen.queryByTestId('step-list')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('workflow-test-button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
+
+    fireEvent.click(within(notice).getByRole('button', { name: 'Convert to steps' }));
+    expect(await screen.findByTestId('step-list')).toBeInTheDocument();
+    expect(apiClient.post).toHaveBeenCalledWith('/workflows/old-review/_convert', {
+      language: 'en'
+    });
   });
 });

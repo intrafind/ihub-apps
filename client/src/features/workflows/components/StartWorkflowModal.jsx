@@ -10,7 +10,7 @@ import { apiClient } from '../../../api/client';
 import { fetchModels } from '../../../api/endpoints/models';
 import UnifiedUploader from '../../upload/components/UnifiedUploader';
 import ProjectInputField from './ProjectInputField';
-import { PROJECT_INPUT_TYPE } from '../utils/projectNodeConfig';
+import { PROJECT_INPUT_TYPE } from '../utils/projectOptions';
 import { useTechnicalDetailsToggle } from '../hooks/useTechnicalDetailsToggle';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
 import Modal from '../../../shared/components/Modal';

@@ -50,7 +50,7 @@ The link is the `SkipLink` component (`client/src/shared/components/SkipLink.jsx
 
 The chat's workspace pane (files and sources next to the chat, see
 [Artifacts → The workspace pane](artifacts.md#the-workspace-pane)) is a labelled region
-("Workspace: <name>") inside `<main>`, not a dialog, while it is docked or full screen; below
+("Workspace: \<name>") inside `<main>`, not a dialog, while it is docked or full screen; below
 1024px and on embedded surfaces it is a modal sheet with a focus trap. While it is open a second
 skip link, **Skip to workspace**, leads to its heading. **F6 / Shift+F6** cycle sidebar → chat
 messages → composer → pane, **Ctrl/Cmd+.** opens and closes it, and **Esc** closes the innermost
@@ -104,12 +104,9 @@ The rating dialog that opens after you rate an answer is a modal dialog named "R
 
 ### Workflow Editor
 
-Connecting steps on the canvas is a drag movement. The same can be done with the keyboard: select a
-step, and the **Connections** section of its configuration panel lists its outgoing connections. Pick
-a step under **Connect to** (and, for a decision step, the **Branch**) and press **Add connection**;
-**Condition** edits a connection's condition and **Remove** deletes it. The rules are the same as
-for drawing an edge on the canvas. A step's delete button also appears when the step has keyboard
-focus.
+The list view of the step editor needs no dragging: every button is reachable with Tab, **Move up**
+and **Move down** change the order, and a screen reader hears what moved and where. In the flow view,
+select a step and tick or clear steps under **Runs after** instead of drawing an arrow.
 
 ## Screen Reader Considerations
 

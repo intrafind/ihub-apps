@@ -16,7 +16,7 @@ import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import configCache from '../../configCache.js';
 import '../../services/integrations/protocols/native/connectors/register.js';
-import { getToolsForApp, getToolsForNode } from '../../services/tools/appTools.js';
+import { getToolsForApp } from '../../services/tools/appTools.js';
 import { loadTools } from '../../services/tools/catalog.js';
 import { runTool } from '../../services/tools/runTool.js';
 import { buildMcpServer } from '../../services/mcp/McpServerService.js';
@@ -215,16 +215,6 @@ describe('people directory access', () => {
       ]);
       assert.deepEqual(directoryToolIds(await getToolsForApp(app, 'en', { user: outsider })), []);
       assert.deepEqual(directoryToolIds(await getToolsForApp(app, 'en', {})), []);
-    });
-
-    it('narrow a workflow node that binds a directory', async () => {
-      const node = { integrations: { x500bund: {}, hr: {} } };
-      assert.deepEqual(directoryToolIds(await getToolsForNode(node, 'en', { user: member })), [
-        'x500bund__get_person',
-        'x500bund__list_units',
-        'x500bund__search_people'
-      ]);
-      assert.deepEqual(directoryToolIds(await getToolsForNode(node, 'en', { user: outsider })), []);
     });
 
     it('offer an app that still lists a directory in `tools` nothing', async () => {

@@ -501,7 +501,7 @@ the write flag:
 | ------- | ------------------------------- | ------- | ------------------------------------------------------------------------------------------------------ |
 | `id`    | A project id                    | —       | The project to link. A bare string is a link without a mode of its own.                                |
 | `mode`  | `auto`, `context`, `relevant`, `tools`, `pinned` | the project's own default | How the project reaches the model, see [Knowledge modes](#knowledge-modes). A link without a mode uses the project's default (`auto` unless the project says otherwise); an explicit `auto` does not. |
-| `write` | `true`, `false`                 | `false` | Whether a workflow or agent run may store documents in this admin project (`project-write`).           |
+| `write` | `true`, `false`                 | `false` | Kept for project links of old workflows. Nothing reads it since the old workflow engine was removed.   |
 
 The app editor (**Admin → Apps**, card **Projects**), the workflow editor and the agent editor offer
 a project picker with the mode (or **Project default**) and the project's size against the budgets. `write` is not
@@ -1730,9 +1730,8 @@ A scanner configuration, for example with ClamAV:
 
 ## Workflows and agents
 
-Workflows link projects like apps do, offer a start input of type `project` and have three steps
-to list, read and write documents (`project-items`, `project-read`, `project-write`). Agent
-profiles carry the same `projects` list. See [Workflows → Projects in a workflow](workflows.md#projects-in-a-workflow).
+A workflow can ask for a project at the start and search it with **Find documents**. Agent
+profiles carry the same `projects` list as an app. See [Workflows → Projects in a workflow](workflows.md#projects-in-a-workflow).
 
 The MCP gateway lists admin projects as resources `ihub://project/<id>`.
 

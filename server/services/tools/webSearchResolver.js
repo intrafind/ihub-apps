@@ -160,22 +160,6 @@ export function resolveWebSearchEngineTool(provider, allTools, user) {
 }
 
 /**
- * The tool id of the engine a workflow node's generic `webSearch` falls back
- * to on a model without native search (see `PromptNodeExecutor`).
- *
- * @param {string} [provider='auto']
- * @param {{ user?: Object, language?: string }} [options]
- * @returns {Promise<string|null>} e.g. `braveSearch`; null when no engine is available
- */
-export async function resolveWebSearchEngineToolId(
-  provider = AUTO_ENGINE,
-  { user, language } = {}
-) {
-  const allTools = await loadTools(language);
-  return resolveWebSearchEngineTool(provider, allTools, user)?.id || null;
-}
-
-/**
  * Whether web search can work for an app, as the chat's model picker needs to
  * know it: which providers run it natively (when the app allows native
  * search), and whether the app's engine is available to the user and has

@@ -8,9 +8,7 @@ import { jsonSchemaToZod } from './jsonSchemaToZod.js';
 /**
  * Build a validated structured record from a per-document LLM extraction.
  *
- * Used by `StructuredRecordNodeExecutor` (workflow path) and the
- * `evidence_collect` agent tool (agent path) so both surfaces produce
- * structurally identical records.
+ * Used by the tool `evidence_collect`.
  *
  * Optional inline JSON Schema validates `rawExtraction`. Without a schema,
  * validation is skipped and the upstream prompt's `outputSchema` (sent to

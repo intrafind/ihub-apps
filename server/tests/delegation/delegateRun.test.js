@@ -456,10 +456,10 @@ describe('where a sub-agent stands, for the chat and the Activity page', () => {
     const { tokens, ...child } = frame.data.child;
     assert.ok(tokens.inputTokens > 0 && tokens.outputTokens > 0, 'what its model calls used');
     // The same calls, on its hidden chat and in the parent chat's total.
-    assert.deepEqual(hidden.tokenUsage.answers, tokens);
+    assert.deepEqual(hidden.tokenUsage.answers, { ...tokens, toolCalls: 0 });
     await getChatRepository().writeTokenUsage(parent.chatId);
     const { tokenUsage } = await getChatRepository().getChat(parent.chatId);
-    assert.deepEqual(tokenUsage.subAgents, { ...tokens, count: 1 });
+    assert.deepEqual(tokenUsage.subAgents, { ...tokens, toolCalls: 0, count: 1 });
     assert.deepEqual(child, {
       runId: childRunId,
       title: TASK,

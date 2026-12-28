@@ -54,6 +54,21 @@ beforeEach(() => {
 const rowOf = title => screen.getByText(title).closest('li');
 
 describe('the steps of a workflow run', () => {
+  it('says what the run and each step used, and nothing where nothing was used', async () => {
+    const usage = { inputTokens: 1200, outputTokens: 34, toolCalls: 1 };
+    const steps = [
+      { id: 'start', title: 'Start', status: 'completed' },
+      { id: 'write', title: 'Write', status: 'completed', usage: { ...usage, toolCalls: 0 } }
+    ];
+    apiClient.get.mockResolvedValue({ data: { ...PLAN, steps, usage } });
+    render(<RunPlan runId="wf-exec-1" />);
+    const total = await screen.findByTestId('run-plan-usage');
+    expect(total).toHaveTextContent('1,234 tokens · 1 tool call');
+    expect(total).toHaveAttribute('title', 'Tokens: 1,200 input, 34 output');
+    expect(screen.getByTestId('step-usage-write')).toHaveTextContent(/^1,234 tokens$/);
+    expect(screen.queryByTestId('step-usage-start')).not.toBeInTheDocument();
+  });
+
   it('shows the text of a running step below it', async () => {
     const steps = [{ id: 'find', title: 'Find', status: 'running', note: 'Takes a while.' }];
     apiClient.get.mockResolvedValue({ data: { ...PLAN, steps } });

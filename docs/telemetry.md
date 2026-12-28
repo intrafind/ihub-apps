@@ -540,6 +540,20 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
   stopped or not taken), `lost` (a decision that came after another one) and `integrity` (a
   stored record that does not verify; it is never applied). A steady `integrity` count means
   records were edited outside iHub or the installation key was replaced.
+- `ihub.subagents.started` - counter of the sub-agents a `delegate` call started, by
+  `ihub.subagent.mode`: `wait` (the answer waits for the report) or `background` (it goes on after
+  the answer).
+- `ihub.subagents.refused` - counter of the `delegate` calls that started no sub-agent, by
+  `ihub.subagent.refusal`: `per_answer` and `per_user` (a limit was reached), `level_off` (the app
+  may not delegate), `background_not_allowed`, `task_rejected`, `duplicate_task`,
+  `file_not_allowed`, `agent_paused`, `depth` (a sub-agent asked for one of its own) and
+  `unavailable`. A high share of `per_user` means the limit per user is too low for the load, or a
+  model starts too many.
+- `ihub.subagents.ended` - counter of the sub-agents that ended, by `ihub.subagent.state`
+  (`completed`, `time`, `rounds`, `tokens`, `stopped`, `failed`) and `ihub.subagent.mode`. A rising
+  share of `time` or `failed` needs a look at the model and the time limit.
+- `ihub.subagents.duration` - histogram in seconds of how long a sub-agent ran, with the same two
+  labels.
 - `ihub.notifications` - counter of the notifications of the notification center, by
   `ihub.notification.kind` (`run.finished`, `run.failed`, `workflow.finished`, `workflow.failed`,
   `subagent.reported`, `followup.woke`, `notice`, `chat.answered`, `share.received`,
@@ -690,6 +704,12 @@ iHub product counters & gauges:
 - `ihub.case_files` - counter of the [case files](case-files.md) made of a run, by
   `ihub.case_file.content` (`none`, `masked`) and `ihub.case_file.reader` (`owner`, `admin`).
   A file counts when iHub builds it, also for the preview. Per process: sum across workers
+- `ihub.chat_export.duration` - histogram (seconds) of the runs of an [export of chats](chat-export.md),
+  by `ihub.chat_export.scope` (`all`, `person`) and `ihub.chat_export.outcome` (`done`, `failed`,
+  `cancelled`: stopped by a member). An export that goes on after a restart is one run more. The span
+  is `export_chats`, with the scope and, on a failure, `error.type`. Per process: sum across workers
+- `ihub.chat_export.downloads` - counter of downloaded files of such exports, by
+  `ihub.chat_export.scope`. Per process: sum across workers
 - `ihub.agents.goal.checks` - counter of the goal checks of agent runs that work until done
   (**Admin → Features → Work Until Done**, `goalRuns`), by `ihub.goal.verdict` (`not_met`, `met`,
   `impossible`, `failed`: the check got no usable verdict). Per process: sum across workers

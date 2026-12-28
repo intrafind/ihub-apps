@@ -89,11 +89,9 @@ export const INTERACTIONS_NAMESPACE = RUNTIME_NAMESPACES.interactions;
  * `ttlMs` also bounds how long the section may run — a lease older than its
  * TTL is taken over whether or not its holder is alive — so it is worth saying
  * what the section actually does. It reads and writes the interaction record a
- * few times and calls the answer handlers; the workflow handler waits at most
- * `PAUSE_SETTLE_MS` (1.5 s) for the pause to land, resumes the checkpoint node
- * and asks the engine to continue. `WorkflowEngine.resume` does not await the
- * run — it starts `_runExecutionLoop` and returns — so the section does not
- * hold the lease for the workflow, and 30 s sits far above its worst case. If
+ * few times and calls the answer handlers. None of them
+ * waits for a run: a workflow continues from the `answered` event, after the
+ * section. So 30 s sits far above its worst case. If
  * a handler is ever added that awaits real work, this number has to be
  * revisited with it, or a resubmitted answer can resume the same run twice.
  */
