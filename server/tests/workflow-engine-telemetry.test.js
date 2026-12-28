@@ -28,7 +28,11 @@ import { WorkflowEngineV2 } from '../services/workflow/v2/engine.js';
 import { DefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { StepStateStore } from '../services/workflow/v2/stepState.js';
 import { executorFor } from '../services/workflow/v2/steps/executors.js';
-import { UNATTENDED_STARTS, startedByOf } from '../services/workflow/v2/runTelemetry.js';
+import {
+  UNATTENDED_STARTS,
+  startedByOf,
+  stepOriginOf
+} from '../services/workflow/v2/runTelemetry.js';
 import { WORKFLOW_STARTS, initializeMetrics, recordWorkflowSave } from '../telemetry/metrics.js';
 import { configureSpans, startSpan } from '../telemetry/spans.js';
 import { startTurnSpan } from '../telemetry/traces.js';
@@ -239,6 +243,24 @@ describe('the new workflow engine and telemetry', () => {
       assert.ok(WORKFLOW_STARTS.includes(kind), kind);
       assert.deepEqual(executions().at(-1), ended('completed', kind));
     }
+  });
+
+  it('tells every step what started the run, also after an answer; a mail counts as outside input', async () => {
+    const origins = [];
+    const engine = engineOf({
+      ...waits,
+      'write-result': async ({ origin }) => {
+        origins.push(origin);
+        return { output: { artifact: { text: '' } } };
+      }
+    });
+    for (const triggeredBy of [undefined, ...UNATTENDED_STARTS]) {
+      const id = await runToEnd(engine, ASKING, { triggeredBy });
+      await engine.resume(id, { stepId: 'ask', answer: 'yes' });
+      await engine.settled(id);
+    }
+    assert.deepEqual(origins, ['person', 'schedule', 'webhook', 'webhook']);
+    assert.equal(stepOriginOf('api'), 'person');
   });
 
   it('counts a run that is cancelled while it waits, without a duration', async () => {

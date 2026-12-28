@@ -556,7 +556,8 @@ to connect again, or lost access to the mailbox, the editor and **Runs by themse
 > [!IMPORTANT]
 > Anyone can write to a mailbox, so a mail can try to give your workflow instructions. Give an
 > **Agent** step in such a workflow only the tools it needs. Put an **Ask a person** step before an
-> action that changes something.
+> action that changes something. In such a run, the tools of an
+> **Agent** step cannot change an external system: see [Whom a run acts as](#whom-a-run-acts-as).
 
 ### Whom a run acts as
 
@@ -569,6 +570,14 @@ restart of the server, iHub works out the owner's rights again. For a local acco
 current groups. For an account that signs in through an identity provider, it uses the groups from
 the start of the run. If a local account was deleted or deactivated meanwhile, the run fails and
 says so.
+
+A webhook call or a mail brings text that somebody outside wrote. In a run it starts, an **Agent**
+step cannot call a tool with the data flow **External** that writes or whose effect iHub does not know,
+and no tool that deletes or overwrites ([all cases](tool-approval.md#runs-nobody-started)). The call is refused, the step goes on without it, and the refusal is in the
+audit log. To change something in such a run, use an **Action** step: there you decide what is
+called, not the model. For an action that only reads, an admin can set **Side effect override** to **read** on its page
+under **Admin → Integrations**.
+Runs of a schedule are not affected.
 
 - In a workflow file, the owner is the admin who last saved the trigger. An unchanged trigger keeps
   its owner when another full admin saves the workflow. When a content admin saves it, they become

@@ -130,6 +130,7 @@ export function createCheckStep({ runService = null } = {}) {
     scope,
     user,
     executionId,
+    origin = 'person',
     loop = null,
     language = 'en',
     signal
@@ -151,6 +152,7 @@ export function createCheckStep({ runService = null } = {}) {
       service.runSegment(executionId, {
         stepId: step.id,
         principal,
+        origin,
         mode: 'structured',
         modelId: step.model || null,
         language,

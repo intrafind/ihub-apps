@@ -956,6 +956,7 @@ export class RunService {
    * @param {Object} params
    * @param {string} params.stepId
    * @param {Object} params.principal
+   * @param {'person'|'schedule'|'webhook'} [params.origin='person'] - What started the workflow run
    * @param {string} [params.mode='segment'] - {@link STEP_MODES}
    * @param {string} params.instructions
    * @param {string} [params.system]
@@ -980,6 +981,7 @@ export class RunService {
     {
       stepId,
       principal,
+      origin = 'person',
       mode = STEP_MODES.SEGMENT,
       instructions,
       system,
@@ -1021,6 +1023,7 @@ export class RunService {
     try {
       context = createRunContext({
         principal,
+        origin,
         runId,
         ...(fresh ? { parentRunId: controllerRunId, depth: 1 } : {}),
         budget

@@ -49,6 +49,19 @@ export function startedByOf({ triggeredBy, test, user } = {}) {
 }
 
 /**
+ * The origin the model work of a run's steps gets (`run/RunContext.js`). A mail
+ * or a webhook call brings text from outside, so its steps start tainted: an
+ * Agent step's tools then make no change outside iHub (`seams/taintGate.js`).
+ *
+ * @param {string} startedBy - {@link startedByOf}
+ * @returns {'person'|'schedule'|'webhook'}
+ */
+export function stepOriginOf(startedBy) {
+  if (startedBy === 'mail') return 'webhook';
+  return UNATTENDED_STARTS.has(startedBy) ? startedBy : 'person';
+}
+
+/**
  * How a step ended, for its span and its duration. A step that waits for a
  * person did its part (`ok`): the waiting time has its own metric.
  *

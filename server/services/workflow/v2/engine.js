@@ -131,7 +131,7 @@ import {
   skippedAmong,
   skippedSteps
 } from './scheduler.js';
-import { UNATTENDED_STARTS, endOfStep, startedByOf } from './runTelemetry.js';
+import { UNATTENDED_STARTS, endOfStep, startedByOf, stepOriginOf } from './runTelemetry.js';
 import { sumWorkUsage, withWorkUsage } from '../../usage/workUsage.js';
 import { getStepStateStore } from './stepState.js';
 import { executorFor as defaultExecutorFor } from './steps/executors.js';
@@ -2390,6 +2390,7 @@ export class WorkflowEngineV2 {
         executor({
           step,
           startData: startDataOf(state),
+          origin: stepOriginOf(originOf(state)),
           scope: scopeOf(record.definition, state, ctx.steps),
           // The definition the run executes: an Agent step reads the earlier
           // segments and the workflow's delegation level from it.
@@ -3070,6 +3071,7 @@ export class WorkflowEngineV2 {
         executor({
           step: bodyStep,
           startData: startDataOf(state),
+          origin: stepOriginOf(originOf(state)),
           scope: scopeOfItem(loop, index),
           definition: record.definition,
           // The item the step runs for: a model step names its segment after it.

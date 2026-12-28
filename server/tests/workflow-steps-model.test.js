@@ -47,6 +47,7 @@ import {
   quoteCheck,
   valuesAt
 } from '../services/workflow/v2/steps/ExtractStep.js';
+import { installedIntegrationById } from '../services/integrations/installedRefs.js';
 import { structuredCheck } from '../services/workflow/v2/steps/modelStep.js';
 import { toolSearchEnabledFor } from '../services/tools/toolSearch.js';
 import { createFindDocumentsStep } from '../services/workflow/v2/steps/FindDocumentsStep.js';
@@ -620,6 +621,37 @@ describe('model steps on the run service', () => {
       messages.some(m => m.role === 'assistant' && m.content === 'Two claims are open.'),
       'the next step reads the earlier segment'
     );
+  });
+
+  it('an Agent step of a run a webhook or a mail started changes nothing in another system', async t => {
+    // The admin says that `lookup` writes to another system.
+    const installed = installedIntegrationById('lookup');
+    const { overrides } = installed.actions;
+    t.after(() => (installed.actions.overrides = overrides));
+    installed.actions.overrides = { lookup: { sideEffect: 'write', dataFlow: 'external' } };
+    for (const [origin, calls] of [
+      ['webhook', 0],
+      ['schedule', 1],
+      ['person', 1]
+    ]) {
+      env.reset();
+      const model = env.script(t, [
+        turn.toolCalls([{ name: 'lookup', args: { key: 'claims-2024' } }]),
+        turn.text('Done.')
+      ]);
+      const { output } = await createAgentStep({ runService: service })({
+        step: { id: 'look', kind: 'agent-step', instructions: 'Look it up.', tools: ['lookup'] },
+        scope: {},
+        user,
+        executionId: await controllingRun(),
+        origin,
+        definition: { delegation: 'off', steps: [] }
+      });
+      assert.equal(output.text, 'Done.', `${origin}: the step goes on`);
+      assert.equal(toolRuns.lookup.length, calls, origin);
+      const told = JSON.stringify(model.requests[1].body.messages.at(-1));
+      assert.equal(told.includes('TOOL_PARKED'), calls === 0, origin);
+    }
   });
 
   it('a workflow that delegates offers delegate to a segment, never to a fresh context', async t => {

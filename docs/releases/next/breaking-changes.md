@@ -1132,3 +1132,22 @@ unique id, as described in the new guide. After you copy a workflow file, create
 nothing.
 
 **Learn more:** [Start a workflow from another system](../../workflow-webhooks.md)
+
+## Workflows Started by a Webhook or a Mail: Agent Steps Change No External System
+
+**For:** admins · **Action:** check the workflows that a webhook or a new mail starts
+
+A webhook call or a mail can carry hidden instructions for the model. In a run it starts, the tools of
+an **Agent** step can no longer change an external system. The step goes on without the call.
+
+**Affects you if:** a workflow starts by a webhook or a mail, and an **Agent** step in it uses a tool
+with the data flow **External** that writes or whose effect iHub does not know, or any tool that
+deletes.
+
+**What to do:** make the change in an **Action** step after the **Agent** step. If a tool only reads,
+set **Side effect override** to **read** on the page of its action under **Admin → Integrations**.
+
+**If you do nothing:** the workflow runs, but the change is not made. The audit log lists each refused
+call.
+
+**Learn more:** [Whom a run acts as](../../workflows.md#whom-a-run-acts-as)
