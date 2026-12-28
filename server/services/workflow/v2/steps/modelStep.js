@@ -88,6 +88,7 @@ export function modelError(result, message) {
   );
   // What the provider called it: a busy provider is worth another try (`repeat.js`).
   if (result?.error?.providerCode) error.providerCode = result.error.providerCode;
+  if (result?.error?.status) error.status = result.error.status;
   return error;
 }
 

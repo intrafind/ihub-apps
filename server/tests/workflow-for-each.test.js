@@ -837,6 +837,82 @@ describe('a busy model', () => {
       assert.equal(calls, 1);
     });
   });
+
+  it('keeps the waits used up when another step of the item succeeds', async () => {
+    await withStorage(async provider => {
+      const tried = [];
+      const { engine, events } = processOver(provider, {
+        busyRetryDelaysMs: [1, 1],
+        docs: DOCS.slice(0, 3),
+        executors: {
+          extract: async ({ step, scope }) => {
+            if (step.id === 'before') return { output: { records: [] } };
+            tried.push(scope.item.id);
+            throw busy();
+          }
+        }
+      });
+      const workflow = looping({ loop: { onItemError: 'skip' } });
+      const at = workflow.steps.findIndex(step => step.kind === 'extract');
+      const claims = workflow.steps[at];
+      workflow.steps.splice(at, 0, { ...claims, id: 'before' });
+      workflow.steps[at + 1] = { ...claims, dependsOn: ['before'] };
+      const started = await engine.start(workflow, { topic: 'x' }, { user: USER });
+      await engine.settled(started.executionId);
+      assert.deepEqual(tried, ['a', 'a', 'a', 'b', 'c']);
+      assert.equal(notes(events).filter(note => note.includes('is busy')).length, 2);
+    });
+  });
+
+  it('is waited for once by items that run at the same time, and all go on after it', async () => {
+    await withStorage(async provider => {
+      for (const recovers of [false, true]) {
+        const tried = [];
+        const { engine, repository } = processOver(provider, {
+          busyRetryDelaysMs: [30, 30],
+          docs: DOCS.slice(0, 3),
+          executors: {
+            extract: async ({ scope }) => {
+              tried.push(scope.item.id);
+              await new Promise(resolve => setTimeout(resolve, 5));
+              if (!recovers || tried.length <= 3) throw busy();
+              return { output: { records: [] } };
+            }
+          }
+        });
+        const onItemError = recovers ? 'fail' : 'skip';
+        const started = await engine.start(
+          looping({ loop: { onItemError, parallel: 3 } }),
+          { topic: 'x' },
+          { user: USER }
+        );
+        await engine.settled(started.executionId);
+        const done = await repository.read(started.executionId);
+        assert.equal(done.status, WorkflowStatus.COMPLETED);
+        assert.equal(done.steps.each.output.failed?.length ?? 0, recovers ? 0 : 3);
+        assert.equal(tried.length, recovers ? 6 : 5, 'one item waits for all');
+      }
+    });
+  });
+
+  it('is no longer waited for once the run is cancelled', async () => {
+    await withStorage(async provider => {
+      const { engine, events, repository } = processOver(provider, {
+        busyRetryDelaysMs: [600_000],
+        executors: {
+          'find-documents': async () => {
+            throw busy();
+          }
+        }
+      });
+      const started = await engine.start(looping(), { topic: 'x' }, { user: USER });
+      await until(() => notes(events).some(note => note.includes('is busy')));
+      await engine.cancel(started.executionId);
+      await engine.settled(started.executionId);
+      const ended = await repository.read(started.executionId);
+      assert.equal(ended.status, WorkflowStatus.CANCELLED);
+    });
+  });
 });
 
 describe('model steps inside a For each', () => {

@@ -371,6 +371,33 @@ describe('http protocol: calls through the SSRF guard', () => {
     assert.equal(await send('write', undefined), undefined);
   });
 
+  it('sends the key when the admin corrected a read to a write', async () => {
+    const { default: installed } =
+      await import('../../services/integrations/InstalledIntegrationService.js');
+    const { runIntegrationTool } = await import('../../services/integrations/integrationTools.js');
+    const definition = definitionFor(base, [{ ...getOrder, sideEffect: 'read' }]);
+    const action = definition.actions[0].name;
+    const tool = { id: `erp__${action}`, _integration: { instanceId: 'erp', action } };
+    const user = { id: 'ada', groups: ['users'], permissions: { integrations: ['*'] } };
+    const resolve = installed.resolve;
+    const send = async overrides => {
+      requests.length = 0;
+      installed.resolve = async () => ({
+        definition,
+        instance: { ...instance, actions: { enabled: ['*'], disabled: [], overrides } },
+        security: { blockPrivateIps: true, allowedHosts: ['127.0.0.1'] }
+      });
+      await runIntegrationTool(tool, { id: '7', user }, { idempotencyKey: 'wf-exec-1:send.1' });
+      return requests[0].headers['idempotency-key'];
+    };
+    try {
+      assert.equal(await send({}), undefined);
+      assert.ok(await send({ [action]: { sideEffect: 'write' } }));
+    } finally {
+      installed.resolve = resolve;
+    }
+  });
+
   it('sends a typed secret of every service-account kind like the other adapters', async () => {
     const cases = [
       [{ kind: 'credential', field: 'secret' }, 'authorization', 'Bearer token-1'],

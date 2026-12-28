@@ -151,6 +151,16 @@ import { getArtifactRepository } from '../../artifacts/ArtifactRepository.js';
 
 const COMPONENT = 'WorkflowEngine';
 
+/** The waits for a busy system are used up: each item of a For each tries once. */
+const WAITS_USED_UP = Symbol('waits used up');
+
+/** A wait for a busy system that others can share: `over` resolves when `end` is called. */
+function openWait() {
+  const wait = {};
+  wait.over = new Promise(resolve => (wait.end = resolve));
+  return wait;
+}
+
 /** The value of `state.engine` for an execution of this engine. */
 export const ENGINE_V2 = 'v2';
 
@@ -756,6 +766,8 @@ export class WorkflowEngineV2 {
     this.readRetries = new Map();
     /** The waits before a step runs again whose model or source was busy. */
     this.busyRetryDelaysMs = options.busyRetryDelaysMs || BUSY_RETRY_DELAYS_MS;
+    /** What ends the waits of an execution for its next try, by execution id. */
+    this.pauses = new Map();
     /** The installed actions that only read (`() => Promise<Set<string>>`). */
     this.readActions = options.readActions || defaultReadActions;
     this.endRetryDelaysMs = options.endRetryDelaysMs || END_RETRY_DELAYS_MS;
@@ -1529,6 +1541,7 @@ export class WorkflowEngineV2 {
       'workflow_cancelled'
     );
     if (!stored) return this.stateManager.get(executionId);
+    for (const stop of this.pauses.get(executionId) ?? []) stop.abort();
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, {
       currentNode: null,
@@ -1973,8 +1986,10 @@ export class WorkflowEngineV2 {
 
   /**
    * Run a step's work; when its model or source was busy, wait and try again.
-   * Only for a step that changes nothing outside the run. Once an item of a
-   * For each used up its waits, the others try once until one succeeds.
+   * Only for a step that changes nothing outside the run. The items of a For
+   * each share the waits of a step: one item waits, the others that found the
+   * system busy too go on with its outcome. Once the waits are used up, each
+   * item tries once, until that step succeeds.
    * @private
    * @param {Object} ctx
    * @param {Object} step
@@ -1983,28 +1998,70 @@ export class WorkflowEngineV2 {
    */
   async _patiently(ctx, step, { planned, language, loop = null, note = null }, work) {
     const delays = isRepeatableStep(step, { planned }) ? this.busyRetryDelaysMs : [];
-    for (let tries = 0; ; tries += 1) {
-      try {
-        const result = await work();
-        if (loop) loop.busy = false;
-        return result;
-      } catch (error) {
-        if (!isBusyError(error) || loop?.busy) throw error;
-        if (tries >= delays.length) {
-          if (loop && delays.length > 0) loop.busy = true;
-          throw error;
+    const waits = loop?.busy ?? new Map();
+    const stopped = () => ctx.signal?.aborted || !this._openInMemory(ctx.executionId);
+    let own = null;
+    let usedUp = false;
+    try {
+      for (let tries = 0; ;) {
+        try {
+          const result = await work();
+          if (waits.get(step.id) === WAITS_USED_UP) waits.delete(step.id);
+          return result;
+        } catch (error) {
+          if (!isBusyError(error) || delays.length === 0 || stopped()) throw error;
+          const held = waits.get(step.id);
+          if (held === WAITS_USED_UP) throw error;
+          if (held && held !== own) {
+            await held.over;
+            if (waits.get(step.id) === WAITS_USED_UP || stopped()) throw error;
+            continue;
+          }
+          if (tries >= delays.length) {
+            usedUp = true;
+            throw error;
+          }
+          if (!own) {
+            own = openWait();
+            waits.set(step.id, own);
+          }
+          note?.(waitMessage(delays[tries], tries + 1, delays.length, language));
+          logger.info('A workflow step waits for a busy model or service', {
+            component: COMPONENT,
+            executionId: ctx.executionId,
+            stepKind: step.kind,
+            code: error.code,
+            delayMs: delays[tries]
+          });
+          await this._pause(ctx, delays[tries]);
+          tries += 1;
+          if (stopped()) throw error;
         }
-        note?.(waitMessage(delays[tries], tries + 1, delays.length, language));
-        logger.info('A workflow step waits for a busy model or service', {
-          component: COMPONENT,
-          executionId: ctx.executionId,
-          stepKind: step.kind,
-          code: error.code,
-          delayMs: delays[tries]
-        });
-        await pauseFor(delays[tries], ctx.signal);
-        if (ctx.signal?.aborted || !this._openInMemory(ctx.executionId)) throw error;
       }
+    } finally {
+      if (own) {
+        if (usedUp) waits.set(step.id, WAITS_USED_UP);
+        else waits.delete(step.id);
+        own.end();
+      }
+    }
+  }
+
+  /**
+   * Wait before another try. A stop of the run ends the wait, also in a run
+   * without a job, which has no signal of its own.
+   * @private
+   */
+  async _pause(ctx, ms) {
+    const { executionId } = ctx;
+    const stop = new AbortController();
+    const pauses = this.pauses.get(executionId) ?? new Set();
+    this.pauses.set(executionId, pauses.add(stop));
+    try {
+      await pauseFor(ms, ctx.signal ? AbortSignal.any([ctx.signal, stop.signal]) : stop.signal);
+    } finally {
+      pauses.delete(stop);
+      if (pauses.size === 0) this.pauses.delete(executionId);
     }
   }
 
@@ -2512,7 +2569,9 @@ export class WorkflowEngineV2 {
       language,
       coverage,
       // The texts loaded for the items in work: in memory only, never saved.
-      loaded: new Map()
+      loaded: new Map(),
+      // Per step of the body: who waits for a busy system, or that the waits are used up.
+      busy: new Map()
     };
     const note = noteOf(step, scope);
     const entryNow = (status = STEP_STATUS.RUNNING) => ({
@@ -2987,7 +3046,12 @@ export class WorkflowEngineV2 {
         const { signal } = ctx;
         loop.loaded.set(index, await this.loadText(item, { user: principal, executionId, signal }));
       }
-      const options = { planned: isModelWrittenRun(record), language, loop };
+      const options = {
+        planned: isModelWrittenRun(record),
+        language,
+        loop,
+        note: message => this._stepActivity(executionId, step, loop.title, { message })
+      };
       const work = () =>
         executor({
           step: bodyStep,

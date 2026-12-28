@@ -296,6 +296,30 @@ describe('discoverActions', () => {
 });
 
 describe('run', () => {
+  it('sends one idempotency key: that of the call, else the generated one', async () => {
+    const withHeader = structuredClone(document);
+    withHeader.paths['/package_search'].get.parameters.push({
+      name: 'idempotency-key',
+      in: 'header',
+      schema: { type: 'string' }
+    });
+    const send = async args => {
+      requests.length = 0;
+      await adapter.run({
+        definition,
+        instance: instanceWith(),
+        document: withHeader,
+        security,
+        action: { ...searchAction, sideEffect: 'write' },
+        args,
+        context: { options: { idempotencyKey: 'wf-1:send.1' } }
+      });
+      return requests[0].headers['idempotency-key'];
+    };
+    assert.equal(await send({ 'idempotency-key': 'own' }), 'own');
+    assert.match(await send({}), /^[0-9a-f]{8}-/);
+  });
+
   it('applies cap, append and fixed defaults, the scope, and serializes arrays as a JSON list', async () => {
     const result = await adapter.run({
       definition,

@@ -23,6 +23,8 @@ import {
   withIdempotencyHeader
 } from '../services/integrations/idempotency.js';
 
+const { StepHost } = await import('../services/run/hosts/StepHost.js');
+
 describe('steps that may run again by themselves', () => {
   it('are those that change nothing outside the run', () => {
     for (const step of [
@@ -65,6 +67,11 @@ describe('errors worth another try', () => {
       isBusyError(stepErrorFrom({ code: 'PROVIDER_ERROR', providerCode: 'SERVICE_UNAVAILABLE' })),
       true
     );
+    // A gateway error is known by its HTTP status only, which the step's host keeps.
+    const badGateway = { code: 'PROVIDER_ERROR', providerCode: 'SERVICE_ERROR', status: 502 };
+    const failed = new StepHost().failed({ runId: 'r', error: badGateway });
+    assert.equal(isBusyError(modelError(failed, 'x')), true);
+    assert.equal(isBusyError(stepErrorFrom({ ...badGateway, status: 500 })), false);
     assert.equal(isBusyError(stepErrorFrom({ code: 'NETWORK', providerCode: 'DNS' })), false);
     assert.equal(isBusyError({ code: 'TIMEOUT' }), false);
     assert.equal(isBusyError({ code: 'QUOTA_EXCEEDED' }), false);

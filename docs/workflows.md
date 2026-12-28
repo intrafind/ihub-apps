@@ -397,7 +397,7 @@ A server that is stopped in an orderly way, for example for an update, never mak
 
 When a model or a service has too many requests or cannot be reached for a moment, the step waits 15 seconds and tries again, then waits 60 seconds and tries once more. The page of the run says so while it waits. After that the step fails.
 
-This holds for the steps that change nothing outside the run (the list above), except an Action. In a **For each**, the first document waits like this. If it still fails, the other documents try once each, so a long list does not wait hours for a model that is down. They wait again as soon as one succeeds.
+This holds for the steps that change nothing outside the run (the list above), except an Action. In a **For each**, one document waits like this, and documents that run at the same time go on after its wait. If it still fails, the other documents try once each, so a long list does not wait hours for a model that is down. They wait again as soon as the same step succeeds for one of them.
 
 Only the person who started a run can use **Resume from this step**, because the run goes on with their rights. An admin can cancel, delete and archive the runs of other people. Each of these is written to **Admin → Audit Log**. An admin starts a run again only if it belongs to no person.
 
