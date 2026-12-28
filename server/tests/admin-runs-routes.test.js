@@ -682,8 +682,8 @@ describe('POST /api/admin/runs/{runId}/_cancel', () => {
   });
 
   it('answers 409 for a workflow or agent run whose execution ended, and leaves it as it is', async () => {
-    const { getWorkflowEngine } = await import('../services/workflow/WorkflowEngine.js');
-    const engine = getWorkflowEngine();
+    const { getWorkflowEngineV2 } = await import('../services/workflow/v2/engine.js');
+    const engine = getWorkflowEngineV2();
     const statuses = new Map();
     const cancelled = [];
     engine.getState = async id =>

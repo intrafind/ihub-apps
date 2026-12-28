@@ -32,7 +32,6 @@
 
 import logger from '../../utils/logger.js';
 import { publish, subscribe } from '../../clusterBus.js';
-import { getLocalizedString } from '../../utils/localize.js';
 import { buildEnvelope } from '../loop/RunStream.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { isChatVisibleStep, stepTitleOf } from './v2/plan.js';
@@ -112,45 +111,25 @@ subscribe(DRAIN_CHANNEL, ({ chatId }) => {
   pendingFinish.delete(chatId);
 });
 
-/** The node types of the old engine that only open and close a run. */
-const FRAME_NODE_TYPES = new Set(['start', 'end']);
-
 /**
  * How a chat shows one step of a workflow: its name in the reader's language,
  * its type and whether it shows at all (`chatVisible`). The server decides
- * that, and the chat renders what it is sent: a workflow of the new engine
- * hides its Start step; one of the old engine hides its start and end nodes
- * and every node its admin set to `chatVisible: false`. `null` for an id the
- * workflow does not have.
+ * that, and the chat renders what it is sent: the Start step is hidden. `null`
+ * for an id the workflow does not have, and for a workflow of nodes and edges.
  *
  * @param {Object} workflow - The workflow definition.
  * @param {string} id - A step or node id.
  * @param {string} [language]
- * @returns {{nodeName: string, nodeType: string, chatVisible: boolean, hiddenByAdmin?: true}|null}
+ * @returns {{nodeName: string, nodeType: string, chatVisible: boolean}|null}
  */
 export function chatStepOf(workflow, id, language = 'en') {
   if (!workflow || typeof id !== 'string') return null;
-  if (workflow.schemaVersion === 2) {
-    const step = (workflow.steps || []).find(entry => entry.id === id);
-    if (!step) return null;
-    return {
-      nodeName: stepTitleOf(step, language),
-      nodeType: step.kind,
-      chatVisible: isChatVisibleStep(step)
-    };
-  }
-  const node = (workflow.nodes || []).find(entry => entry.id === id);
-  if (!node) return null;
-  const name = node.name;
-  const nodeName =
-    (typeof name === 'string' ? name : name ? getLocalizedString(name, language) : '') || id;
-  const hiddenByAdmin = node.config?.chatVisible === false;
+  const step = (workflow.steps || []).find(entry => entry.id === id);
+  if (!step) return null;
   return {
-    nodeName,
-    nodeType: node.type || 'unknown',
-    chatVisible: !hiddenByAdmin && !FRAME_NODE_TYPES.has(node.type),
-    // A node its admin hid is not sent to the chat at all, as before.
-    ...(hiddenByAdmin ? { hiddenByAdmin: true } : {})
+    nodeName: stepTitleOf(step, language),
+    nodeType: step.kind,
+    chatVisible: isChatVisibleStep(step)
   };
 }
 
@@ -173,8 +152,7 @@ export function buildReplayStepsFromState(state, workflow, language = 'en') {
   const replay = (nodeId, status) => {
     const step = chatStepOf(workflow, nodeId, language);
     if (!step || !step.chatVisible) return;
-    const { hiddenByAdmin: _hidden, ...shown } = step;
-    events.push({ nodeId, ...shown, status, executionId: state.executionId });
+    events.push({ nodeId, ...step, status, executionId: state.executionId });
   };
   // Finished steps in the order they finished, then the running ones.
   for (const nodeId of state.completedNodes || []) replay(nodeId, 'completed');

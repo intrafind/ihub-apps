@@ -6,8 +6,7 @@
  *
  *  1. an installation save without `approval` keeps the admin's gate
  *  2. a resumed workflow acts as its own principal, never as the approver
- *  3. an approved call in a workflow node runs once (consumed before it runs;
- *     the grant checks the arguments and is used once)
+ *  3. the grant of an approved call checks the arguments and is used once
  *  4. a chat approval answered for a turn that is then refused can be sent again
  *  6. an approval the sweeper expired or cancelled continues as APPROVAL_EXPIRED
  *  7. the stored paused transcript is bounded (arguments, thought signatures, total)
@@ -17,18 +16,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { InstalledIntegrationService } from '../../services/integrations/InstalledIntegrationService.js';
-import {
-  answerLogEntry,
-  executionActingUser,
-  CheckpointResumeError,
-  EXECUTION_PRINCIPAL_UNKNOWN
-} from '../../services/workflow/checkpointResume.js';
 import { actorSnapshot } from '../../services/workflow/executionActor.js';
-import {
-  TOOL_APPROVAL_CHECKPOINT,
-  resumeApprovalPlan
-} from '../../services/workflow/questionPause.js';
-import { PromptNodeExecutor } from '../../services/workflow/executors/PromptNodeExecutor.js';
 import { oneShotGrant } from '../../services/loop/seams/approvalSeam.js';
 import { startTestStorage } from '../helpers/testStorage.js';
 import { RunLog } from '../../services/loop/RunLog.js';
@@ -83,54 +71,6 @@ test('#1 an installation save that does not name approval keeps the stored one; 
 
 // ── 2 ────────────────────────────────────────────────────────────────────────
 
-test('#2 a resumed execution acts as its recorded principal, never as whoever answered', () => {
-  const owner = { id: 'ada', name: 'Ada', groups: ['users', 'sales'], authMode: 'oidc' };
-  const pending = { id: 'ckpt-1', nodeId: 'n1', type: TOOL_APPROVAL_CHECKPOINT };
-  const state = {
-    data: {
-      _workflow: { actor: actorSnapshot(owner) },
-      _pausedLoops: { n1: { kind: 'approval', approval: { actor: actorSnapshot(owner) } } }
-    }
-  };
-  // Rebuilds the snapshot without the groups config: the test stays self-contained.
-  const resolveActor = snapshot => ({
-    ok: true,
-    user: { id: snapshot.userId, groups: snapshot.groups }
-  });
-  const acting = executionActingUser(state, pending, { resolveActor });
-  assert.equal(acting.id, 'ada');
-  assert.deepEqual(acting.groups, ['users', 'sales']);
-  // A human checkpoint and a question continue as the execution's principal too.
-  for (const type of ['approval', 'question']) {
-    assert.equal(executionActingUser(state, { ...pending, type }, { resolveActor }).id, 'ada');
-  }
-  // No recorded principal (started before this version): every kind of answer
-  // refuses to resume, instead of continuing as the person who answered.
-  for (const type of [TOOL_APPROVAL_CHECKPOINT, 'approval', 'question']) {
-    assert.throws(
-      () => executionActingUser({ data: {} }, { ...pending, type }, { resolveActor }),
-      error =>
-        error instanceof CheckpointResumeError &&
-        error.code === EXECUTION_PRINCIPAL_UNKNOWN &&
-        /start it again/.test(error.message)
-    );
-  }
-  // A principal that cannot act any more is refused with its reason.
-  assert.throws(
-    () =>
-      executionActingUser(state, pending, {
-        resolveActor: () => ({ ok: false, code: 'OWNER_DELETED', message: 'gone' })
-      }),
-    error => error.code === 'OWNER_DELETED'
-  );
-  // Agent runs keep their agent principal kind.
-  assert.deepEqual(actorSnapshot({ id: 'agent:p1', isAgent: true, profileId: 'p1' }), {
-    kind: 'agent',
-    profileId: 'p1',
-    triggeredBy: null
-  });
-});
-
 test('#2 the recorded principal is rebuilt from the snapshot with the configured groups (no contents needed)', async t => {
   const configCache = (await import('../../configCache.js')).default;
   const { resolveExecutionActor } = await import('../../services/workflow/executionActor.js');
@@ -154,7 +94,7 @@ test('#2 the recorded principal is rebuilt from the snapshot with the configured
   assert.ok(resolved.user.groups.includes('users'));
 });
 
-test('#2 who answered is documented: the answer carries the approver, the execution logs it', async t => {
+test('#2 who answered is documented: the answer carries the approver', async t => {
   const storage = await startTestStorage({ prefix: 'tool-approval-approver-' });
   const runLog = new RunLog({ forceEnabled: true, getPlatformConfig: () => ({}) });
   const svc = new InteractionService({ runLog });
@@ -182,14 +122,6 @@ test('#2 who answered is documented: the answer carries the approver, the execut
     via: 'approverGroups',
     groups: ['legal']
   });
-  const entry = answerLogEntry(
-    { id: 'ckpt-1', nodeId: 'n1', type: 'toolApproval' },
-    answered.answer
-  );
-  assert.equal(entry.approver.id, 'boss');
-  assert.equal(entry.decision, 'approve');
-  assert.equal(entry.checkpointId, 'ckpt-1');
-  assert.ok(entry.at);
 });
 
 test('#2 the approver display name is recorded in the full identity mode only', async t => {
@@ -230,33 +162,6 @@ test('#2 the approver display name is recorded in the full identity mode only', 
 
 // ── 3 ────────────────────────────────────────────────────────────────────────
 
-test('#3 the approved call is marked used on the state before it runs; a retried step does not run it again', async () => {
-  const executor = new PromptNodeExecutor({ agentLoop: {} });
-  const paused = {
-    kind: 'approval',
-    checkpointId: 'ckpt-1',
-    messages: [
-      { role: 'assistant', tool_calls: [{ id: 'call_1', function: { name: 'dangerous' } }] },
-      { role: 'tool', tool_call_id: 'call_1', content: '{"status":"awaiting_approval"}' }
-    ],
-    approval: { toolCallId: 'call_1', name: 'dangerous', args: { target: 'A' } }
-  };
-  const state = { data: { _pausedLoops: { n1: paused } } };
-  const updates = [];
-  const context = {
-    executionId: 'wf-1',
-    engine: { stateManager: { update: async (id, patch) => updates.push({ id, patch }) } }
-  };
-  await executor._consumeApproval({ id: 'n1' }, context, state);
-  assert.equal(updates.length, 1, 'persisted before the call runs');
-  assert.equal(updates[0].patch.data._pausedLoops.n1.approval.consumed, true);
-  assert.equal(state.data._pausedLoops.n1.approval.consumed, true);
-
-  const retry = resumeApprovalPlan(state.data._pausedLoops.n1, { decision: 'approve' });
-  assert.equal(retry.resume, null, 'a retried step never runs the approved call again');
-  assert.equal(JSON.parse(retry.messages[1].content).code, 'APPROVAL_ALREADY_USED');
-});
-
 test('#3 the grant of an approved call checks the arguments and is used once', () => {
   const grant = oneShotGrant({ callId: 'call_1', args: { target: 'A' } });
   const call = (id, args) => ({ call: { id }, args });
@@ -264,15 +169,6 @@ test('#3 the grant of an approved call checks the arguments and is used once', (
   assert.equal(grant(call('call_2', { target: 'A' })), false, 'another call');
   assert.equal(grant(call('call_1', { target: 'A' })), true);
   assert.equal(grant(call('call_1', { target: 'A' })), false, 'only once');
-  const workflowGrant = new PromptNodeExecutor({ agentLoop: {} })._approvalSeamOptions({
-    context: { executionId: 'wf-1' },
-    nodeId: 'n1',
-    config: {},
-    resume: { toolCall: { id: 'call_1' }, args: { target: 'A' } }
-  }).isGranted;
-  assert.equal(workflowGrant(call('call_1', { target: 'X' })), false);
-  assert.equal(workflowGrant(call('call_1', { target: 'A' })), true);
-  assert.equal(workflowGrant(call('call_1', { target: 'A' })), false);
 });
 
 // ── 4 and 6 ──────────────────────────────────────────────────────────────────

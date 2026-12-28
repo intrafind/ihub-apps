@@ -117,7 +117,7 @@ test('an answer given in the chat is left to the turn it feeds, which continues 
 test('workflow questions and runs that already ended are left alone', async () => {
   const { runLog, svc, unregister } = await setup();
 
-  // A question inside a workflow node: checkpointResume resumes the execution.
+  // A question of a workflow run: the engine continues the run.
   const { runId: wfRun } = await runLog.startRun({ kind: 'workflow', user: { id: 'u1' } });
   const question = await svc.raise({
     runId: wfRun,

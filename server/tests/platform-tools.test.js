@@ -33,8 +33,6 @@ import {
   isPlatformTool,
   platformToolDefinitions
 } from '../services/tools/platformTools.js';
-import { PromptNodeExecutor } from '../services/workflow/executors/PromptNodeExecutor.js';
-import { getAgentToolIds } from '../agents/runtime/agentToolRegistrar.js';
 import { addMemoryTools } from '../services/scheduler/tasks/runMemory.js';
 import { copyDefaultConfiguration } from '../utils/setupUtils.js';
 
@@ -54,7 +52,6 @@ const PAGE_READER = 'read_url';
 
 const everything = { tools: new Set(['*']), apps: new Set(['*']) };
 const member = { id: 'member', groups: ['users'], permissions: everything };
-const ids = tools => tools.map(tool => tool.id).sort();
 
 function setIntegrations(installed = []) {
   configCache.setCacheEntry('config/integrations.json', {
@@ -163,31 +160,6 @@ describe('the platform tools', () => {
 });
 
 describe('resolving the platform tools by id', () => {
-  const executor = new PromptNodeExecutor({ llmClient: { complete: async () => ({}) } });
-  const nodeTools = toolIds =>
-    executor.getAgentTools({ systemTools: toolIds }, 'en', {
-      user: member,
-      chatId: 'c1',
-      _skillIds: []
-    });
-
-  it('a workflow prompt node gets the tools it names, a base id included', async () => {
-    assert.deepEqual(
-      ids(await nodeTools(['write_artifact', 'read_memory', 'evidence'])),
-      [...EVIDENCE, 'read_memory', 'write_artifact'].sort()
-    );
-  });
-
-  it('an agent run gets the tools its registrar attaches', async () => {
-    const attached = getAgentToolIds(
-      { memory: { enabled: true }, dynamicTasks: { enabled: true } },
-      {}
-    );
-    const resolved = ids(await nodeTools(attached));
-    // `set_plan` and `update_task` are handled by the runtime and have no definition.
-    assert.deepEqual(resolved, ['create_task', 'list_tasks', 'read_memory', 'write_memory']);
-  });
-
   it('the inbound MCP gateway does not list them: it offers integrations only', async () => {
     const server = await buildMcpServer({
       user: {

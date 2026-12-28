@@ -4,7 +4,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUsableProjects } from '../../projects/hooks/useProjects';
-import { groupProjectOptions, projectNameFor } from '../utils/projectNodeConfig';
+import { groupProjectOptions, projectNameFor } from '../utils/projectOptions';
 
 /** Translation keys of the project list groups (the project list's filter names). */
 const GROUP_LABEL_KEYS = {

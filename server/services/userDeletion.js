@@ -148,31 +148,19 @@ const RELAYED_CANCEL_WAIT_MS = 30_000;
  */
 async function splitRunningElsewhere(ids) {
   if (ids.length === 0) return { due: [], deferred: [] };
-  const [{ getWorkflowEngine }, { relayedCancel }, { engineForExecution }] = await Promise.all([
-    import('./workflow/WorkflowEngine.js'),
-    import('./workflow/relayedCancel.js'),
-    import('./workflow/startWorkflow.js')
-  ]);
-  const engine = getWorkflowEngine();
+  // An execution is a job: another process may hold it.
+  const engine = await workflowEngine();
   const deferred = [];
   for (const id of ids) {
-    if (relayedCancel.isRunningElsewhere(engine, id) || (await v2RunsElsewhere(id))) {
-      deferred.push(id);
-    }
+    if (await engine.runningElsewhere(id)) deferred.push(id);
   }
   return { due: ids.filter(id => !deferred.includes(id)), deferred };
+}
 
-  // A new-engine execution is a job: another process may hold it.
-  async function v2RunsElsewhere(id) {
-    try {
-      const owner = await engineForExecution(id, { legacy: engine });
-      return owner !== engine && typeof owner.runningElsewhere === 'function'
-        ? await owner.runningElsewhere(id)
-        : false;
-    } catch {
-      return false;
-    }
-  }
+/** The workflow engine, loaded when a cleanup needs it. */
+async function workflowEngine() {
+  const { getWorkflowEngineV2 } = await import('./workflow/v2/engine.js');
+  return getWorkflowEngineV2();
 }
 
 /**
@@ -302,65 +290,40 @@ export const USER_CLEANUP_STEPS = [
     name: 'workflowExecutions',
     kind: 'access',
     run: async userId => {
-      const [
-        { WORKFLOW_STATE_NAMESPACE, isActiveStatus },
-        { getWorkflowEngine },
-        { engineForExecution },
-        { relayedCancel }
-      ] = await Promise.all([
+      const [{ WORKFLOW_STATE_NAMESPACE, isActiveStatus }, engine] = await Promise.all([
         import('./workflow/WorkflowStateRepository.js'),
-        import('./workflow/WorkflowEngine.js'),
-        import('./workflow/startWorkflow.js'),
-        import('./workflow/relayedCancel.js')
+        workflowEngine()
       ]);
       const unfinished = await keysFiledUnder(WORKFLOW_STATE_NAMESPACE, await ownerIdsOf(userId), {
         where: doc => isActiveStatus(doc.data?.status)
       });
-      const engine = getWorkflowEngine();
-      const relayed = [];
-      // New-engine executions another process holds: that process stops at
-      // the requested stop, after the writes its loop started.
+      // Executions another process holds: that process stops at the requested
+      // stop, after the writes its loop started.
       const heldElsewhere = [];
       const cancelled = await forEachSettled(
         unfinished,
         async executionId => {
           try {
-            // The engine that started it (startWorkflow.js) cancels it.
-            const owner = await engineForExecution(executionId, { legacy: engine });
-            const outcome = await owner.cancelAnywhere(executionId, USER_DELETED_REASON);
-            // The legacy engine relays through its presence; the new engine's
-            // relayed stop is waited for below, by its job.
-            if (outcome?.cancelRelayed && owner === engine) relayed.push(executionId);
-            if (owner !== engine && (await owner.runningElsewhere?.(executionId))) {
-              heldElsewhere.push({ owner, executionId });
-            }
+            await engine.cancelAnywhere(executionId, USER_DELETED_REASON);
+            if (await engine.runningElsewhere(executionId)) heldElsewhere.push(executionId);
           } catch (error) {
             if (error?.code !== 'EXECUTION_NOT_FOUND') throw error;
           }
         },
         'workflow cancellations'
       );
-      // Another worker runs it: it is told to stop, and its state and run
-      // summary are removed below only once it did, or that worker would
-      // write them back afterwards.
+      // Their state and run summary are removed below only once they stopped,
+      // or that process would write them back afterwards.
       const stopped = await Promise.all(
-        relayed.map(executionId =>
-          relayedCancel.waitUntilStoppedElsewhere(engine, executionId, {
-            reason: USER_DELETED_REASON,
-            timeoutMs: RELAYED_CANCEL_WAIT_MS
-          })
+        heldElsewhere.map(executionId =>
+          engine.waitUntilStoppedElsewhere(executionId, { timeoutMs: RELAYED_CANCEL_WAIT_MS })
         )
       );
-      const stoppedHeld = await Promise.all(
-        heldElsewhere.map(({ owner, executionId }) =>
-          owner.waitUntilStoppedElsewhere(executionId, { timeoutMs: RELAYED_CANCEL_WAIT_MS })
-        )
-      );
-      const stillRunning = [...stopped, ...stoppedHeld].filter(done => !done).length;
+      const stillRunning = stopped.filter(done => !done).length;
       if (stillRunning > 0) {
         throw new Error(`${stillRunning} workflow executions still run on another worker`);
       }
-      return { cancelled, relayed: relayed.length + heldElsewhere.length };
+      return { cancelled, relayed: heldElsewhere.length };
     }
   },
   {

@@ -12,7 +12,7 @@
  *   const llmClient = fakeLlmClient(async ({ messages, options }) => ({
  *     content: 'done', toolCalls: [], usage: { promptTokens: 5, completionTokens: 5 }
  *   }));
- *   new PromptNodeExecutor({ llmClient });
+ *   new AgentLoop({ llmClient });
  *
  * A thrown error propagates from `execute()` exactly like a provider failure.
  *

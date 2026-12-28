@@ -559,7 +559,7 @@ export class ExecutionRegistry {
    * The scan itself cannot be narrowed. What separates an execution from the
    * chat and inference runs sharing the namespace is the stored `kind` field,
    * not the key and not the owner: a key prefix would hide executions
-   * (`WorkflowEngine.start` accepts a caller-supplied `executionId`, and the
+   * (the engine's `start` accepts a caller-supplied `executionId`, and the
    * legacy registry holds arbitrary ids), and the owner index cannot help
    * because a summary's `ownerId` is `agent:<profileId>` while the question a
    * non-admin asks is "runs *I* triggered".

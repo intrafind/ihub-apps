@@ -11,7 +11,6 @@
   },
   "dependencies": {
     "@babel/standalone": "^8.1.4",
-    "@dagrejs/dagre": "^3.1.4",
     "@heroicons/react": "2.2.0",
     "@huggingface/tokenizers": "0.2.0",
     "@kenjiuno/decompressrtf": "^0.1.4",

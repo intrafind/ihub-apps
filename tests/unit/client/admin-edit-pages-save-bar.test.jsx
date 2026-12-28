@@ -52,10 +52,6 @@ jest.mock('../../../client/src/shared/components/IconPicker', () => ({
   __esModule: true,
   default: () => null
 }));
-jest.mock('../../../client/src/shared/components/CapabilityFields', () => ({
-  __esModule: true,
-  default: () => null
-}));
 jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
   __esModule: true,
   default: () => ({ isEnabled: (name, fallback) => fallback })

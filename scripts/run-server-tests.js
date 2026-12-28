@@ -80,7 +80,6 @@ export const QUARANTINED = {
   'openai-reasoning.test.js': 'budget fallback assertion fails',
   // Legacy workflow path, which the agents epic (#3771) does not move. The test
   // expects an 8192 fallback; the planner falls back to 16384 (#3861).
-  'planner-maxtokens.test.js': 'exits non-zero (#3861)',
   'nda-risk-analyzer.test.js': 'NDA app config not found in the test environment',
   'pageReader-ssrf.test.js': 'redirect SSRF assertions fail: redirects are not rejected',
   // The test is wrong, not `verifyRawSignature`: its fixture is byte-identical

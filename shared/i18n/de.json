@@ -4227,7 +4227,7 @@
       "components": {
         "WorkflowEngine": {
           "name": "Workflow-Engine",
-          "description": "Workflow-Ausführungen: Planung der Knoten, Zustand, Wiederholungen und Fehler"
+          "description": "Workflow-Ausführungen: Reihenfolge der Schritte, Zustand, Wiederholungen und Fehler"
         },
         "NtlmAuth": {
           "name": "NTLM-Authentifizierung",
@@ -9215,7 +9215,7 @@
       },
       "chatIntegration": {
         "title": "Chat-Anbindung",
-        "description": "Wie dieser Workflow im Chat der Apps genutzt werden kann, denen er zugewiesen ist. Der Chat zeigt die Ausgabe seines End-Schritts als Antwort.",
+        "description": "Wie dieser Workflow im Chat der Apps genutzt werden kann, denen er zugewiesen ist. Der Chat zeigt sein Ergebnis als Antwort.",
         "enabled": "Im Chat verfügbar",
         "enabledHelp": "Benutzer können ihn im Chat der zugewiesenen Apps mit @ starten, und das Modell der App kann ihn als Tool aufrufen. Er wird außerdem MCP- und A2A-Clients angeboten, deren Gruppen ihn ausführen dürfen.",
         "assignedApps": "Zugewiesen an: {{apps}}",
@@ -9232,7 +9232,7 @@
         "toolDescriptionHelp": "Sagt dem Modell der App, wann es diesen Workflow aufrufen soll. Leer lassen, um die Beschreibung des Workflows zu verwenden.",
         "warnings": {
           "assignedButDisabled": "Dieser Workflow ist den Apps {{apps}} zugewiesen, aber nicht im Chat verfügbar und erscheint dort deshalb nicht.",
-          "endWithoutOutput": "Der End-Schritt {{nodes}} hat keine Ausgabe. Der Workflow lässt sich nicht speichern, und ein Lauf, der diesen Schritt erreicht, schlägt fehl, bis Sie seine Ausgabe im visuellen Editor setzen."
+          "endWithoutOutput": "Der End-Schritt {{nodes}} hat keine Ausgabe, daher lässt sich der Workflow nicht speichern. Wandeln Sie ihn stattdessen in Schritte um."
         },
         "jsonInvalid": "Korrigieren Sie das JSON unten, um diese Einstellungen zu ändern."
       },
@@ -9252,7 +9252,6 @@
       "editWorkflow": "Workflow bearbeiten",
       "createDescription": "Legen Sie eine neue Definition für einen agentischen Workflow an",
       "editDescription": "Bearbeiten Sie Konfiguration und Berechtigungen des Workflows",
-      "openVisualEditor": "Visuellen Editor öffnen",
       "metadata": "Workflow-Metadaten",
       "field": {
         "id": "Workflow-ID",
@@ -9270,7 +9269,6 @@
       "jsonValidationError": "JSON-Validierungsfehler:",
       "cloneExists": "Ein Workflow mit der ID „{{id}}“ existiert bereits. Bitte benennen Sie ihn vor dem Klonen um.",
       "edit": "Bearbeiten",
-      "visualEditor": "Visueller Editor",
       "toggle": "Aktivierung umschalten",
       "clone": "Klonen",
       "download": "Konfiguration herunterladen",
@@ -9539,7 +9537,6 @@
         }
       },
       "picker": {
-        "label": "Projekte",
         "loadError": "Die Projekte konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
         "modes": {
           "projectDefault": "Projektstandard",
@@ -13870,6 +13867,7 @@
     "cancelledReason": "Grund",
     "partialOutput": "Teilausgabe (vor Abbruch)",
     "cancelReason": {
+      "AGENT_FACTORY_REMOVED": "Die Agent Factory wurde entfernt",
       "timeout": "Zeitüberschreitung",
       "user_requested": "Vom Benutzer abgebrochen",
       "user_cancelled": "Vom Benutzer abgebrochen",
@@ -14127,196 +14125,21 @@
     "live": "Live",
     "reconnecting": "Verbindung wird hergestellt…",
     "editor": {
-      "andMore": "…und {{count}} weitere",
-      "applyChanges": "Änderungen anwenden",
-      "autoLayout": "Auto-Layout",
       "back": "Zurück",
-      "boundaryEdgesRemoved": "Verbindungen über die Schleifengrenze wurden entfernt — bitte innerhalb oder außerhalb der Schleife neu verbinden.",
       "chatIntegrationLink": "Chat-Anbindung",
       "chatIntegrationLinkHint": "Verfügbarkeit im Chat, die Darstellung der Antwort und ihre Beschreibung werden auf der Workflow-Seite festgelegt.",
-      "chatVisible": "Fortschritt im Chat anzeigen",
-      "config": "Konfiguration",
-      "configJson": "Konfiguration (JSON)",
-      "copied": "kopiert",
-      "deleteEdge": "Verbindung löschen",
-      "deleteNode": "Knoten löschen",
-      "edgeCondition": "Verbindungsbedingung",
-      "edgeConditionHint": "Wann soll der Workflow dieser Verbindung folgen?",
-      "edgeExpression": "Ausdruck",
-      "edgeExpressionHelp": "Boolescher Ausdruck über den Workflow-Zustand, z. B. $.data.score > 0.8",
-      "edgeField": "Zu prüfender Wert",
-      "edgeFieldHelp": "result.branch für Entscheidungen oder data.<variable> für Workflow-Variablen.",
-      "edgeValue": "Vergleichen mit",
-      "edgeValueText": "Wird als Text verglichen.",
-      "edgeValueTyped": "Wird als {{kind}} verglichen.",
-      "edgeWhen": "Dieser Verbindung folgen",
-      "endOutput": "Ausgabe",
-      "endOutputHelp": "Die Antwort des Workflows, die der Chat unverändert anzeigt: eine Variable (finalReport), ein Pfad in eine Variable (report.markdown) oder ein Text mit Variablen ({{summary}}). JSON bleibt JSON. Alles darunter sind zusätzliche Informationen.",
-      "endOutputMissing": "Jeder End-Schritt braucht eine Ausgabe: Ohne sie lässt sich der Workflow nicht speichern, und ein Lauf, der diesen Schritt erreicht, schlägt fehl.",
-      "endOutputMissingShort": "Keine Ausgabe gesetzt",
-      "endOutputOneValue": "Ein Wert",
-      "endOutputSeveralFields": "Mehrere Felder",
-      "endOutputFieldName": "Feldname",
-      "endOutputFieldValue": "Variable oder Text",
-      "endOutputAddField": "Feld hinzufügen",
-      "endOutputRemoveField": "Feld entfernen",
-      "endOutputFieldsHelp": "Die Antwort ist ein JSON-Objekt mit diesen Feldern. Jeder Wert ist eine Variable (finalReport), ein Pfad in eine Variable (report.markdown) oder ein Text mit Variablen ({{summary}}). Ein Feld, dessen Variable nie gesetzt wurde, entfällt. Alles darunter sind zusätzliche Informationen.",
-      "filterVariables": "Variablen filtern…",
-      "formTab": "Formular",
-      "groups": {
-        "flow": "Ablauf",
-        "ai": "KI",
-        "knowledge": "Wissen",
-        "data": "Daten",
-        "integration": "Integration",
-        "people": "Personen",
-        "agentRuntime": "Agent-Laufzeit",
-        "projects": "Projekte"
-      },
-      "jsonTab": "JSON",
       "loadFailed": "Workflow konnte nicht geladen werden",
       "loadingWorkflow": "Workflow wird geladen...",
-      "name": "Name",
       "newWorkflowHeading": "Neuer Workflow",
-      "connections": {
-        "title": "Verbindungen",
-        "help": "Legen Sie fest, welcher Schritt als Nächstes läuft. Das ist die Tastatur-Alternative zum Ziehen einer Linie zwischen zwei Schritten auf der Zeichenfläche.",
-        "none": "Noch keine ausgehenden Verbindungen.",
-        "branch": "Zweig",
-        "branchYes": "Ja",
-        "branchNo": "Nein",
-        "branchPrefix": "{{branch}}:",
-        "target": "Verbinden mit",
-        "choose": "Schritt auswählen…",
-        "add": "Verbindung hinzufügen",
-        "edit": "Bedingung",
-        "editCondition": "Bedingung der Verbindung zu {{name}} bearbeiten",
-        "removeButton": "Entfernen",
-        "remove": "Verbindung zu {{name}} entfernen"
-      },
-      "noCrossBoundaryEdges": "Verbindungen dürfen die Schleifengrenze nicht überqueren — verbinden Sie stattdessen die Schleife selbst.",
-      "noFormAvailable": "Für diesen Knotentyp gibt es kein Formular. Verwenden Sie den JSON-Tab.",
-      "noVariableMatches": "Keine Variable passt zu diesem Filter.",
-      "noVariablesYet": "Noch keine Variablen — vorherige Schritte legen sie über ihre Ausgabevariable an.",
-      "nodeAdopted": "Schritt zur Schleife hinzugefügt — er läuft jetzt einmal pro Element.",
-      "nodeReleased": "Schritt aus der Schleife entfernt.",
-      "nodeTypes": "Schritt hinzufügen",
-      "progressNote": "Fortschrittshinweis",
-      "progressNoteHelp": "Optional. Wird im Chat unmittelbar vor diesem Schritt angezeigt — ein eigener Ankündigungsschritt entfällt damit.",
-      "progressNoteLegacy": "Dieser Schritt enthält einen einfachen Text als Fortschrittswert. Bearbeiten Sie ihn im JSON-Tab.",
-      "progressNoteWhen": "Nur anzeigen, wenn",
-      "progressNoteWhenHelp": "Optionale Bedingung. Leer lassen, um den Hinweis immer anzuzeigen.",
       "promptId": "Workflow-ID eingeben:",
       "promptIdHint": "Nur Kleinbuchstaben, Zahlen, Punkte, Unterstriche und Bindestriche.",
       "save": "Speichern",
       "saveFailed": "Speichern fehlgeschlagen: {{message}}",
       "saveSuccess": "Workflow gespeichert",
       "saving": "Wird gespeichert...",
-      "searchNodes": "Schritte durchsuchen...",
-      "selectNode": "Knoten zur Konfiguration auswählen",
       "title": "Workflow-Editor",
-      "type": "Typ",
-      "unknownVariables": "Diese Namen werden verwendet, aber nie gesetzt — sie bleiben zur Laufzeit leer:",
-      "variablesHint": "Klicken Sie einen Namen an, um ihn als Vorlagenreferenz zu kopieren.",
-      "variablesTab": "Variablen",
-      "nodeTypeMeta": {
-        "project-items": {
-          "label": "Projektdokumente",
-          "description": "Die Dokumente eines Projekts auflisten, um sie einzeln zu durchlaufen."
-        },
-        "project-read": {
-          "label": "Projektdokument lesen",
-          "description": "Den Text eines Dokuments aus einem Projekt lesen."
-        },
-        "project-write": {
-          "label": "Im Projekt speichern",
-          "description": "Einen vom Workflow erzeugten Text als Dokument in einem Projekt speichern."
-        }
-      },
-      "projectNodes": {
-        "inputTypeProject": "Projekt",
-        "inputTypeProjectHelp": "Die Person wählt beim Start eines ihrer Projekte. Projektschritte lesen es als {{reference}}.",
-        "inputNameReserved": "Eine Projekt-Eingabe kann nicht „{{name}}“ heißen: Ein Chat-Lauf übergibt seine Nachricht unter diesem Namen. Wählen Sie einen anderen Namen.",
-        "outputVariable": "Ausgabevariable",
-        "project": {
-          "label": "Projekt",
-          "modeLabel": "Wie das Projekt angegeben wird",
-          "modePick": "Auswählen",
-          "modeReference": "ID oder Variable",
-          "choose": "Projekt auswählen…",
-          "notListed": "{{id}} (nicht in der Liste)",
-          "disabledOption": "{{name}} (deaktiviert)",
-          "featureDisabled": "Projekte sind auf diesem Server ausgeschaltet. Geben Sie eine Projekt-ID oder eine $.data-Referenz ein.",
-          "loadError": "Die Projekte konnten nicht geladen werden. Geben Sie eine Projekt-ID oder eine $.data-Referenz ein.",
-          "pickHelp": "Admin-Projekte, die Sie sehen. Für ein Benutzerprojekt oder das Projekt, das die Person beim Start wählt, wechseln Sie zu „ID oder Variable“.",
-          "referenceHelp": "Eine Projekt-ID oder eine $.data-Referenz, etwa eine Workflow-Eingabe vom Typ Projekt (z. B. $.data.project)."
-        },
-        "origins": {
-          "uploaded": "Hochgeladen",
-          "written": "Von einem Lauf geschrieben",
-          "picked": "Aus einer Quelle gewählt",
-          "linked": "Verknüpft",
-          "migrated": "Migriert"
-        },
-        "items": {
-          "kinds": "Elementarten",
-          "kindsHelp": "Nur Dokumente dieser Arten. Keine angehakt: alle Arten.",
-          "status": "Status",
-          "statusHelp": "Standard: bereit und veraltet, also Dokumente, deren Text lesbar ist. Keiner angehakt: jeder Status.",
-          "pinnedLabel": "Angeheftet",
-          "pinned": {
-            "any": "Egal",
-            "pinned": "Nur angeheftete",
-            "unpinned": "Nicht angeheftete"
-          },
-          "origin": "Herkunft",
-          "originHelp": "Woher das Dokument stammt. Keine angehakt: jede Herkunft.",
-          "limit": "Max. Dokumente",
-          "limitHelp": "Höchstens so viele Dokumente. Standard und Maximum: {{max}}",
-          "outputHelp": "Zustandsvariable für die Dokumentliste. Standard: {{name}}. Durchlaufen Sie sie mit einem Wiederholen-Schritt (für jedes Element); jede Runde liest $.data._loopItem.id."
-        },
-        "read": {
-          "document": "Dokument",
-          "documentHelp": "Die Element-ID oder eine $.data-Referenz darauf. In einer Schleife über eine Dokumentliste: {{reference}}",
-          "loopItem": "Aktuelles Schleifenelement",
-          "section": "Abschnitt",
-          "sectionHelp": "Optional. Eine Überschrift oder Abschnitts-ID, die statt des ganzen Dokuments gelesen wird.",
-          "maxChars": "Max. Zeichen",
-          "maxCharsHelp": "Optionales Budget für den Text. Leer: Standard des Servers.",
-          "outputHelp": "Zustandsvariable für das Dokument. Standard: {{name}}. Der Text ist {{name}}.text, der Name {{name}}.name."
-        },
-        "write": {
-          "permissionHelp": "Die ausführende Person muss ein Benutzerprojekt besitzen oder bearbeiten dürfen. Ein Admin-Projekt braucht eine Projektverknüpfung des Workflows mit Schreibrecht („write“: true im JSON-Tab).",
-          "name": "Dokumentname",
-          "namePlaceholder": "Zusammenfassung von {{example}}",
-          "nameHelp": "Text mit {{template}}-Variablen oder eine $.data-Referenz. In einer Schleife ist {{example}} das aktuelle Element.",
-          "text": "Text",
-          "textHelp": "Meist eine $.data-Referenz auf die Ausgabe eines früheren Schritts; ein Text mit {{template}}-Variablen geht auch. Objekte werden als JSON gespeichert.",
-          "contentType": "Inhaltstyp",
-          "contentTypeHelp": "Standard: {{type}}",
-          "pinned": "Dokument anheften",
-          "wait": "Warten, bis das Dokument bereit ist",
-          "outputHelp": "Zustandsvariable für das gespeicherte Dokument. Standard: {{name}}. Lassen Sie „Warten“ an, wenn ein späterer Schritt das Dokument liest."
-        }
-      },
-      "localizedField": {
-        "addLanguages": "Sprachen hinzufügen",
-        "addLanguagesTitle": "Diesen Text je Sprache eingeben",
-        "addLanguage": "Sprache hinzufügen",
-        "removeLanguage": "{{lang}} entfernen"
-      },
-      "human": {
-        "optionLabel": "Beschriftung",
-        "optionValueN": "Wert von Option {{n}}",
-        "optionLabelN": "Beschriftung von Option {{n}}",
-        "optionStyleN": "Stil von Option {{n}}",
-        "removeOptionN": "Option {{n}} entfernen",
-        "noOptions": "Fügen Sie mindestens eine Option hinzu. Ohne Option kann niemand diesen Schritt beantworten, und der Lauf wartet, bis er abgebrochen wird."
-      },
-      "deleteNodeTitle": "Knoten „{{name}}“ löschen?",
-      "deleteNodeConsequence": "Der Knoten, die darin verschachtelten Schritte und ihre Verbindungen werden entfernt. Der Workflow behält seine gespeicherte Fassung, bis Sie speichern.",
-      "legacyNoteTitle": "Älterer Workflow",
-      "legacyNoteText": "Dieser Workflow startet nicht mehr. Um ihn wieder zu nutzen, wählen Sie unter Admin → Workflows in seinem Menü „In Schritte umwandeln“, oder bauen Sie einen neuen."
+      "oldFormatTitle": "Dieser Workflow lässt sich hier nicht mehr bearbeiten",
+      "oldFormatBody": "Er wurde für die alte Workflow-Engine gebaut, die entfernt wurde, und startet deshalb nicht mehr. Wandeln Sie ihn um, dann erhalten Sie einen Entwurf aus Schritten. Dieser Workflow bleibt unverändert, bis Sie ihn löschen."
     },
     "checkpointAwaiting": "Wartet auf Ihre Eingabe",
     "join": "Verfolgen",

@@ -6,7 +6,7 @@
  * MCP and A2A gateways, the handoff of an execution to a chat) and the client
  * (the execution pages).
  *
- * Every end step has an `output` (`EndNodeExecutor`), and that is the answer: a
+ * Every end step has an `output`, and that is the answer: a
  * chat shows it as it is, and so does an API, MCP or A2A caller. Whatever else
  * the end step passes on is additional information next to it.
  *
@@ -74,7 +74,7 @@ export function chatAnswerFormat(output, format = 'markdown') {
 /**
  * What a finished execution ended with: the output of the end step it finished at.
  *
- * @param {Object} state - Execution state (`WorkflowEngine.getState`)
+ * @param {Object} state - Execution state (the engine's `getState`)
  * @returns {*} The output; undefined when the run finished nowhere
  */
 export function executionOutputOf(state) {
@@ -86,7 +86,7 @@ export function executionOutputOf(state) {
 /**
  * The answer of a finished execution as text, from the end step it finished at.
  *
- * @param {Object} state - Execution state (`WorkflowEngine.getState`)
+ * @param {Object} state - Execution state (the engine's `getState`)
  * @returns {string|null}
  */
 export function executionAnswerOf(state) {

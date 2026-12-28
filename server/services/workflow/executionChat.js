@@ -20,7 +20,6 @@ import { randomUUID } from 'node:crypto';
 import { newRunId } from '../loop/RunLog.js';
 import { materializeAssistantTurn, materializeUserTurn } from '../chat/chatMaterializer.js';
 import { getLocalizedString } from '../../utils/localize.js';
-import { PROJECT_INPUT_TYPE } from './projectNodes.js';
 import {
   chatAnswerFormat,
   chatAnswerOf,
@@ -38,7 +37,7 @@ const MAX_INPUT_CHARS = 20_000;
  * text start inputs, project inputs left out) and what it answered (the
  * `output` of the end step it finished at).
  *
- * @param {Object} state - Workflow execution state (`WorkflowEngine.getState`).
+ * @param {Object} state - Workflow execution state (`StateManager.get`).
  * @returns {{ userInput: string, outputText: string, workflow: Object|null,
  *   outputFormat: string }}
  */
@@ -51,12 +50,13 @@ export function executionHandoff(state) {
   const output = executionOutputOf(state);
   const outputText = chatAnswerOf(output) || '';
 
+  // Only a run of the removed engine kept its definition here.
   const startNode = (workflow?.nodes || []).find(node => node.type === 'start');
   const inputVariables = startNode?.config?.inputVariables || [];
   const userInput = inputVariables
     // A project input is an id: it says nothing to the chat model (the
     // browser-seeded chat leaves it out the same way).
-    .filter(variable => variable?.type !== PROJECT_INPUT_TYPE)
+    .filter(variable => variable?.type !== 'project')
     .map(variable => data[variable.name])
     .filter(value => typeof value === 'string' && value.length > 0)
     .join('\n\n')

@@ -412,9 +412,10 @@ function AdminWorkflowsPage() {
     },
     {
       id: 'visual',
-      label: t('admin.workflows.visualEditor', 'Visual editor'),
+      label: t('admin.workflows.openStepEditor', 'Edit the steps'),
       icon: 'share',
       priority: 'primary',
+      hidden: w => w.legacy,
       onClick: w => navigate(`/admin/workflows/${w.id}/edit`)
     },
     {

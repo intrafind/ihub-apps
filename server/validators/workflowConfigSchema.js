@@ -140,16 +140,13 @@ const nodeTypeEnum = z.enum([
   'quote-validator',
   'template-render',
   'progress',
-  // Agent-runtime deterministic primitives. These have registered executors
-  // (see services/workflow/executors/index.js) but were previously only emitted
-  // in-memory by the inbox-worker serializer (never schema-validated). A
-  // hand-authored EXTERNAL agent workflow loaded from disk IS validated, so the
-  // enum must list them.
+  // Agent-runtime deterministic primitives. A hand-written
+  // agent workflow could name them.
   'inbox-load',
   'inbox-finalize',
   'memory-finalize',
   // Project steps (#1036, spec 2 §8): list a project's documents, read one,
-  // write a text back. See services/workflow/projectNodes.js.
+  // write a text back.
   'project-items',
   'project-read',
   'project-write'
@@ -212,9 +209,8 @@ export const nodeConfigSchema = z.object({
 
   /**
    * Container membership: the ID of a `loop` node this node belongs to.
-   * Nodes with a parentId form the loop's body — they are rendered inside
-   * the container on the canvas and executed once per iteration by the
-   * LoopNodeExecutor instead of being scheduled as top-level nodes.
+   * Nodes with a parentId form the loop's body — they are run once per
+   * iteration instead of as top-level nodes.
    * For container children, `position` is relative to the container's
    * top-left corner (React Flow parent/child convention).
    */
@@ -300,7 +296,6 @@ export const nodeConfigSchema = z.object({
        * Integration scopes the node's tool calls are bound to (#3057), for
        * prompt and tool nodes: `{ [integrationId]: scopeId }`, each value
        * fixed (`"contracts"`) or a state reference (`"$.data.searchProfile"`).
-       * See `services/workflow/nodeScopes.js`.
        */
       integrationScopes: z
         .record(z.string().regex(/^[\w.:-]{1,100}$/), z.string().min(1).max(256))
@@ -730,7 +725,7 @@ const legacyWorkflowConfigSchema = baseWorkflowConfigSchema
   .refine(
     data => {
       // Every end node has an output: the answer the workflow gives, which a
-      // chat shows as it is (see EndNodeExecutor). Without one a run that
+      // chat shows as it is. Without one a run that
       // reaches the end node fails, so it is refused when the workflow is saved.
       return data.nodes
         .filter(node => node.type === 'end')
