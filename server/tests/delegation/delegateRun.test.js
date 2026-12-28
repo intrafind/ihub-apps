@@ -154,6 +154,8 @@ describe('a blocking sub-agent', () => {
     assert.equal(artifacts.length, 1);
     assert.equal(artifacts[0].mimeType, 'text/markdown');
     assert.match(result, new RegExp(`report="${artifacts[0].id}"`));
+    // What the answer may name as its basis: the sub-agent, by kind only.
+    assert.ok(childOutcomeOf(childRunId).basis.knowledgeSources.includes('subagent'));
   });
 
   it('is refused as the result of the call while its agent is paused', async t => {

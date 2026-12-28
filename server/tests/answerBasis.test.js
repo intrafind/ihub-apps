@@ -21,6 +21,9 @@ import { knowledgeSourceSeam } from '../services/loop/seams/knowledgeSourceSeam.
 import { toolDisplayOf } from '../utils/toolDisplay.js';
 import { toolDefOf } from './helpers/builtInTools.js';
 import { integrationLabelOf } from '../utils/toolIntegrationLabel.js';
+import { reportedBasis } from '../services/delegation/childBasis.js';
+import { childRunIdOf } from '../services/delegation/childRunIds.js';
+import { _resetChildOutcomes, recordOutcome } from '../services/delegation/childOutcomes.js';
 
 test('a project alone is the kind Project, never "configured sources"', () => {
   assert.deepEqual(answerBasisOf({ knowledgeSources: ['project'] }), [{ kind: 'project' }]);
@@ -339,4 +342,68 @@ test('settleKnowledgeScope: projects read before an approval pause contribute to
     scope,
     'nothing changed: the same object'
   );
+});
+
+// ── sub-agents ────────────────────────────────────────────────────────────
+
+test('an answer written from the reports of sub-agents names them, and what they used', () => {
+  assert.deepEqual(answerBasisOf({ knowledgeSources: ['subagent'] }), [{ kind: 'subagents' }]);
+  assert.deepEqual(answerBasisOf({ knowledgeSources: ['websearch', 'subagent'] }), [
+    { kind: 'web' },
+    { kind: 'subagents' }
+  ]);
+  assert.deepEqual(
+    answerBasisOf({ knowledgeSources: ['subagent', 'integration'], integrations: ['Jira'] }),
+    [{ kind: 'integration', label: 'Jira' }, { kind: 'subagents' }]
+  );
+});
+
+test('a sub-agent that reported hands on the kinds it used, never the model alone', () => {
+  assert.deepEqual(
+    reportedBasis({ knowledgeSources: ['websearch', 'llm'], integrations: ['Jira'] }),
+    {
+      knowledgeSources: ['websearch', 'subagent'],
+      integrations: ['Jira']
+    }
+  );
+  assert.deepEqual(reportedBasis(undefined), { knowledgeSources: ['subagent'], integrations: [] });
+  // Only strings, and a bounded number of them.
+  const many = reportedBasis({
+    knowledgeSources: [{ query: 'secret' }, ...Array.from({ length: 60 }, (_, i) => `s${i}`)]
+  });
+  assert.ok(many.knowledgeSources.every(source => typeof source === 'string'));
+  assert.ok(many.knowledgeSources.length <= 25);
+});
+
+function runDelegateSeam({ runId = 'chat-run-1', callId = 'call_1', outcome = {} } = {}) {
+  const added = [];
+  const integrations = [];
+  knowledgeSourceSeam.postTool(
+    {
+      runId,
+      addKnowledgeSource: source => added.push(source),
+      addIntegration: label => integrations.push(label)
+    },
+    { toolId: 'delegate', toolDef: { id: 'delegate' }, call: { id: callId } },
+    outcome
+  );
+  return { added, integrations };
+}
+
+test('seam: a sub-agent that reported adds what it used and itself to the answer', t => {
+  t.after(_resetChildOutcomes);
+  recordOutcome(childRunIdOf('chat-run-1', 'call_1'), {
+    state: 'completed',
+    basis: reportedBasis({ knowledgeSources: ['websearch'], integrations: ['Jira'] })
+  });
+  assert.deepEqual(runDelegateSeam(), {
+    added: ['websearch', 'subagent'],
+    integrations: ['Jira']
+  });
+  // Another call of the run, a failed call, and a sub-agent that failed or was refused:
+  // nothing reached the answer.
+  assert.deepEqual(runDelegateSeam({ callId: 'call_2' }).added, []);
+  assert.deepEqual(runDelegateSeam({ outcome: { error: 'boom' } }).added, []);
+  recordOutcome(childRunIdOf('chat-run-1', 'call_3'), { state: 'failed', reason: 'error' });
+  assert.deepEqual(runDelegateSeam({ callId: 'call_3' }).added, []);
 });

@@ -253,6 +253,7 @@
                         "email",
                         "file",
                         "audio",
+                        "subagents",
                         "model"
                       ]
                     },
@@ -6313,6 +6314,7 @@
                         "email",
                         "file",
                         "audio",
+                        "subagents",
                         "model"
                       ]
                     },

@@ -44,7 +44,9 @@ export const KIND_OF_SOURCE = Object.freeze({
   integration: 'integration',
   email: 'email',
   file: 'file',
-  audio: 'audio'
+  audio: 'audio',
+  // A sub-agent reported to the answer (`delegation/childBasis.js`).
+  subagent: 'subagents'
 });
 
 /**

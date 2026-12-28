@@ -15,6 +15,9 @@ import { integrationLabelOf } from '../../../utils/toolIntegrationLabel.js';
 import { activityOriginOfSource } from '../../chat/answerBasis.js';
 import { categoryOf } from '../../tools/toolCategory.js';
 import { AGENT_CHAT_PROVIDER } from '../../agents/agentToolIds.js';
+import { DELEGATE_TOOL_ID } from '../../delegation/delegateToolIds.js';
+import { childRunIdOf } from '../../delegation/childRunIds.js';
+import { childOutcomeOf } from '../../delegation/childOutcomes.js';
 
 /**
  * The knowledge source an origin stands for (the inverse of the footer's
@@ -105,6 +108,19 @@ export const knowledgeSourceSeam = {
         )
       ].filter(Boolean);
       if (origins.length === 1) outcome.activityOrigin = origins[0];
+      return;
+    }
+    if (info.toolId === DELEGATE_TOOL_ID) {
+      // A sub-agent that reported informs the answer with what it used, and is
+      // named itself. One that failed, was refused or went on in the background
+      // handed nothing to this answer.
+      const callId = info.call?.id;
+      const basis =
+        !outcome.error && ctx.runId && callId
+          ? childOutcomeOf(childRunIdOf(ctx.runId, callId))?.basis
+          : null;
+      for (const source of basis?.knowledgeSources || []) ctx.addKnowledgeSource(source);
+      for (const label of basis?.integrations || []) ctx.addIntegration(label);
       return;
     }
     const source = classifyToolKnowledgeSource(info.toolDef);

@@ -12992,6 +12992,7 @@
         "email": "Email",
         "file": "File",
         "audio": "Recording",
+        "subagents": "Sub-agents",
         "model": "Model knowledge",
         "workflow": "Workflow"
       },
@@ -13006,6 +13007,7 @@
         "email": "the email",
         "file": "the uploaded file",
         "audio": "the recording",
+        "subagents": "reports of sub-agents",
         "model": "the model's knowledge",
         "workflow": "a workflow"
       },

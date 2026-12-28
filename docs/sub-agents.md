@@ -162,6 +162,12 @@ limit passes ends without findings.
 - Content a sub-agent read counts as untrusted for the rest of the answer, as if the chat had read it
   itself.
 
+## What the answer says it is based on
+
+The chip under an answer that used the reports of sub-agents names **Sub-agents**, and what the
+sub-agents searched or read, for example **Web**. A sub-agent that failed, was stopped or still works
+in the background adds nothing to the chip.
+
 ## What the model is told
 
 iHub tells the model of the chat how to work with sub-agents. The text is fixed and the same for
