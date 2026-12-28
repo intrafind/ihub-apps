@@ -48,7 +48,7 @@ export default function AgentScheduledTasks({ agentId }) {
         <p>{t('agents.page.scheduledEmpty')}</p>
         <p className="mt-1">
           {t('agents.scheduled.howTo')}{' '}
-          <Link to={SCHEDULED_PATH} className="text-primary-fg hover:underline">
+          <Link to={SCHEDULED_PATH} className="text-primary-fg underline">
             {t('agents.scheduled.openScheduled')}
           </Link>
         </p>
