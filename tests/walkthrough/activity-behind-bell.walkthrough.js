@@ -64,7 +64,10 @@ defineWalkthrough({
     for (const task of (await tasks.json()).items || []) {
       await request.delete(`/api/schedules/${task.id}?deleteChats=1`);
     }
-    await request.delete(`/api/workflows/${WORKFLOW_ID}`);
+    const removed = await request.delete(`/api/workflows/${WORKFLOW_ID}`);
+    if (![204, 404].includes(removed.status())) {
+      throw new Error(`Deleting the workflow failed: HTTP ${removed.status()}`);
+    }
     const notifications = await request.get('/api/notifications?limit=100');
     if (notifications.ok()) {
       for (const item of (await notifications.json()).items || []) {

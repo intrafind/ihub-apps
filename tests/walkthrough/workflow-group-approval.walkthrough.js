@@ -138,7 +138,12 @@ defineWalkthrough({
       .or(page.getByPlaceholder(/Search workflows|Workflows durchsuchen/))
       .first()
       .fill(name);
-    const row = page.getByRole('row').filter({ hasText: name });
+    // The table of schedules and webhooks names the workflow too.
+    const removeButton = page.getByRole('button', {
+      name: t('admin.workflows.delete'),
+      exact: true
+    });
+    const row = page.getByRole('row').filter({ hasText: name }).filter({ has: removeButton });
     await expect(row).toBeVisible({ timeout: 15_000 });
     await d.click(row.getByRole('button', { name: t('admin.workflows.delete'), exact: true }));
     const dialog = page.getByRole('alertdialog');
