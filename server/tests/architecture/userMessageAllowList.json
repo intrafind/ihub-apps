@@ -32,12 +32,6 @@
       "removal": null
     },
     {
-      "path": "agents/runtime/titleGenerator.js",
-      "rules": ["role user"],
-      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the run's request is quoted as the source of a title.",
-      "removal": null
-    },
-    {
       "path": "routes/admin/models.js",
       "rules": ["role user"],
       "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the admin's model test sends a fixed test message.",
@@ -245,48 +239,6 @@
       "path": "services/userApps/UserAppRepository.js",
       "rules": ["role user"],
       "reason": "Not a message: the role of a member of a shared app ('user' after an editor is demoted).",
-      "removal": null
-    },
-    {
-      "path": "services/workflow/ContextSummarizer.js",
-      "rules": ["role user"],
-      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the summary of earlier workflow node results.",
-      "removal": null
-    },
-    {
-      "path": "services/workflow/executors/PlannerNodeExecutor.js",
-      "rules": ["role user"],
-      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; a workflow node's prompt from the workflow's configuration and its variables.",
-      "removal": null
-    },
-    {
-      "path": "services/workflow/executors/PromptNodeExecutor.js",
-      "rules": ["role user"],
-      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; a workflow node's prompt from the workflow's configuration, its variables and its files.",
-      "removal": null
-    },
-    {
-      "path": "services/workflow/executors/QueryPlanNodeExecutor.js",
-      "rules": ["role user"],
-      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; a workflow node's query plan from the workflow's configuration and its input.",
-      "removal": null
-    },
-    {
-      "path": "services/workflow/executors/QuoteValidatorNodeExecutor.js",
-      "rules": ["role user"],
-      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; a workflow node's quote check from the workflow's configuration and its input.",
-      "removal": null
-    },
-    {
-      "path": "services/workflow/executors/VerifierNodeExecutor.js",
-      "rules": ["role user"],
-      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; a workflow node's verification of an output against the configured criteria.",
-      "removal": null
-    },
-    {
-      "path": "services/workflow/questionPause.js",
-      "rules": ["role user"],
-      "reason": "The answer a person gave to a workflow's question, behind fixed text and marked _steer (never _steerId).",
       "removal": null
     },
     {

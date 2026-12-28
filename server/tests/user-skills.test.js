@@ -66,8 +66,6 @@ const { getStorage, readFacet } = await import('../storage/bootstrap.js');
 const { default: configStore } = await import('../services/config/ConfigStore.js');
 const { userSkillsClientConfig } = await import('../services/skills/userSkillSettings.js');
 const { hasSyncedRegistry } = await import('../services/skills/marketplaceSkills.js');
-const { PromptNodeExecutor } = await import('../services/workflow/executors/PromptNodeExecutor.js');
-const { ToolNodeExecutor } = await import('../services/workflow/executors/ToolNodeExecutor.js');
 
 const ADA = { id: 'user-ada', name: 'Ada Lovelace', groups: ['authenticated'] };
 const GRACE = { id: 'user-grace', name: 'Grace Hopper', groups: ['authenticated'] };
@@ -706,28 +704,6 @@ describe('in chat', () => {
       runTool('activate_skill', { skill_name, appConfig: agentApp, user: ada });
     assert.match(await load(chosen.id), /WEEKLY BODY/);
     assert.doesNotMatch(await load(other.id), /WEEKLY BODY/);
-  });
-
-  it('offers and loads no user skills in workflow nodes, even with no skills of their own', async () => {
-    const skill = await create(ADA, { name: 'node-blocked' });
-    const ada = { ...ADA, permissions: { skills: new Set(['*']) } };
-    const tools = await new PromptNodeExecutor().getAgentTools([], 'en', { user: ada });
-    assert.ok(!tools.some(tool => tool.id === 'activate_skill'));
-    const emptyNode = await new PromptNodeExecutor().getAgentTools([], 'en', {
-      user: ada,
-      _skillIds: []
-    });
-    assert.ok(!emptyNode.some(tool => tool.id === 'activate_skill'));
-    const result = await new ToolNodeExecutor().execute(
-      {
-        id: 'activate',
-        type: 'tool',
-        config: { toolId: 'activate_skill', parameters: { skill_name: skill.id } }
-      },
-      { data: {} },
-      { user: ada, appConfig: app }
-    );
-    assert.doesNotMatch(JSON.stringify(result.output ?? result), /WEEKLY BODY/);
   });
 
   it('shows the picker global and personal skills with their scope', async () => {

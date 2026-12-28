@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The new workflow engine (#3788), built beside the frozen legacy engine
- * (`../WorkflowEngine.js`). A workflow with `schemaVersion: 2` runs here; any
- * other workflow runs on the legacy engine. `../startWorkflow.js` decides,
- * from the stored definition at start and from the `engine` field of the
- * execution state afterwards.
+ * The workflow engine (#3788). It runs a workflow with `schemaVersion: 2`;
+ * `../startWorkflow.js` refuses any other. Stored runs of the engine before it
+ * have no `engine: 'v2'` in their state: they can be read, cancelled and
+ * deleted, never continued (`../legacyRuns.js`).
  *
  * At start the engine stores the definition the execution runs on
  * (`DefinitionStore.js`) and from then on reads only that copy: at every
@@ -32,7 +31,7 @@
  * epoch, and a new holder starts from a copy of the one before. Every write a
  * holder makes is preceded by `assertHolder` (the chokepoint `step`). An
  * execution without a person (a trigger, an anonymous caller) runs in the
- * process that starts it, as the legacy engine's do.
+ * process that starts it.
  *
  * **Durable step start.** A step that may change something (not `readOnly`
  * in `steps/index.js`) is started in this order: its state `running` with a
@@ -48,9 +47,6 @@
  * (`_segment`): a `workflow.run` span with a `workflow.node` span per step. The
  * end of a run is counted once, where it is stored (`_storeEnd`), also when no
  * segment runs. See `runTelemetry.js` and `docs/telemetry.md`.
- *
- * It shares the storage layer with the legacy engine and calls the state
- * manager as a library; it changes nothing in the frozen files.
  *
  * @module services/workflow/v2/engine
  */
@@ -137,7 +133,7 @@ import { workflowUsesSkills } from '../../../../shared/workflowFiles.js';
 import { removeRunResults, storeRunResults } from './resultArtifacts.js';
 import { getArtifactRepository } from '../../artifacts/ArtifactRepository.js';
 
-const COMPONENT = 'WorkflowEngineV2';
+const COMPONENT = 'WorkflowEngine';
 
 /** The value of `state.engine` for an execution of this engine. */
 export const ENGINE_V2 = 'v2';
@@ -627,8 +623,8 @@ function outcomeOfState(state) {
 export class WorkflowEngineV2 {
   /**
    * @param {Object} [options]
-   * @param {import('../StateManager.js').StateManager} [options.stateManager] - Shared with the
-   *   legacy engine, so executions of both engines live in one state storage.
+   * @param {import('../StateManager.js').StateManager} [options.stateManager] - Default: the
+   *   shared one.
    * @param {{emit: Function}} [options.events] - Where workflow events go (default `actionTracker`).
    * @param {Object} [options.ledger] - The run ledger (default `RunLog`).
    * @param {() => Object} [options.registry] - The execution registry (default the shared one).
@@ -655,6 +651,9 @@ export class WorkflowEngineV2 {
    */
   constructor(options = {}) {
     this.stateManager = options.stateManager || getStateManager();
+    // The state in memory may be behind what another process stored, also for
+    // an execution that ran here: a read takes the newer of the two.
+    this.stateManager.setLocalRunCheck?.(() => false);
     this.events = options.events || actionTracker;
     this.ledger = options.ledger || runLog;
     this.registry = options.registry || getExecutionRegistry;
@@ -1559,6 +1558,15 @@ export class WorkflowEngineV2 {
       if (Date.now() >= deadline) return false;
       await new Promise(resolve => setTimeout(resolve, pollMs));
     }
+  }
+
+  /**
+   * The executions this process holds in memory, as short summaries.
+   *
+   * @returns {Promise<Object[]>}
+   */
+  async listActiveExecutions() {
+    return this.stateManager.getActiveSummaries();
   }
 
   /**

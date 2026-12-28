@@ -4,7 +4,7 @@
 /**
  * Internal event bus for workflow and agent runtime events.
  *
- * Producers (WorkflowEngine, node executors, agent tools) emit
+ * Producers (the workflow engine, its steps, agent tools) emit
  * `actionTracker.emit('fire-sse', { event, chatId, ...payload })` where
  * `event` is an internal name (`workflow.node.start`, `agent.task.created`, …)
  * and `chatId` is the execution id the event belongs to. Consumers are the

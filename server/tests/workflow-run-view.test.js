@@ -216,31 +216,6 @@ describe('the steps a chat shows, decided by the server', () => {
     assert.equal(chatStepOf(DEFINITION, 'missing'), null);
   });
 
-  it('an old workflow hides its start and end nodes and a node its admin hid', () => {
-    const legacy = {
-      id: 'old',
-      nodes: [
-        { id: 'start', type: 'start', name: { en: 'Start' } },
-        { id: 'ask', type: 'agent', name: { en: 'Ask', de: 'Fragen' } },
-        { id: 'quiet', type: 'agent', name: 'Quiet', config: { chatVisible: false } },
-        { id: 'end', type: 'end', name: 'Done' }
-      ]
-    };
-    assert.deepEqual(chatStepOf(legacy, 'ask', 'de'), {
-      nodeName: 'Fragen',
-      nodeType: 'agent',
-      chatVisible: true
-    });
-    assert.equal(chatStepOf(legacy, 'start').chatVisible, false);
-    assert.equal(chatStepOf(legacy, 'end').chatVisible, false);
-    assert.deepEqual(chatStepOf(legacy, 'quiet'), {
-      nodeName: 'Quiet',
-      nodeType: 'agent',
-      chatVisible: false,
-      hiddenByAdmin: true
-    });
-  });
-
   it('a chat that reconnects gets the visible steps only, for both engines', () => {
     const replay = buildReplayStepsFromState(
       {

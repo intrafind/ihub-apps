@@ -23,7 +23,7 @@ const WARNING_TEXTS = {
   ],
   endWithoutOutput: [
     'admin.workflows.chatIntegration.warnings.endWithoutOutput',
-    'The end step {{nodes}} has no output. The workflow cannot be saved, and a run that reaches that step fails, until you set its Output in the visual editor.'
+    'The end step {{nodes}} has no output, so the workflow cannot be saved. Convert it to steps instead.'
   ]
 };
 
@@ -153,7 +153,7 @@ function ToolDescriptionField({ value, onChange }) {
 /**
  * Edits a workflow's `chatIntegration` block: whether the workflow is offered
  * in chat, how the answer is shown and the description the app's model sees.
- * What the answer is needs no setting here: it is the Output of the end step.
+ * What the answer is needs no setting here: it is the result of the workflow.
  *
  * @param {object} props
  * @param {object} props.workflow - The workflow definition being edited
@@ -186,7 +186,7 @@ function WorkflowChatIntegrationSection({
       <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
         {t(
           'admin.workflows.chatIntegration.description',
-          'How this workflow can be used from the chat of the apps it is assigned to. The chat shows the Output of its end step as the answer.'
+          'How this workflow can be used from the chat of the apps it is assigned to. The chat shows its result as the answer.'
         )}
       </p>
       <WarningList warnings={warnings} />

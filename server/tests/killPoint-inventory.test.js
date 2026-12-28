@@ -317,28 +317,3 @@ test('no other server file behaves differently under NODE_ENV=test', () => {
   assert.ok(reading.test("['development', 'test'].includes(config.NODE_ENV)"));
   assert.ok(!reading.test("process.env.NODE_ENV === 'production'"));
 });
-
-/**
- * The frozen files, read from the table of `workflow-legacy-frozen.test.js` as text:
- * importing that file would run its tests a second time, in this file.
- */
-function frozenFiles() {
-  const source = fs.readFileSync(
-    path.join(serverDir, 'tests', 'workflow-legacy-frozen.test.js'),
-    'utf8'
-  );
-  return [...source.matchAll(/'(server\/[^']+)':\s*'[0-9a-f]{64}'/g)].map(match => match[1]);
-}
-
-test('no kill point is placed in the frozen legacy workflow path', () => {
-  const frozen = frozenFiles();
-  assert.ok(frozen.includes('server/services/workflow/WorkflowEngine.js'), 'the table was read');
-  assert.ok(frozen.length >= 40, `${frozen.length} frozen files read`);
-  const inFrozen = callSites(productionFiles).filter(site => frozen.includes(site.file));
-  assert.deepEqual(inFrozen, []);
-  // The imports too: a frozen file does not even load the module.
-  const importing = frozen.filter(file =>
-    /utils\/killPoint\.js/.test(fs.readFileSync(path.join(root, file), 'utf8'))
-  );
-  assert.deepEqual(importing, []);
-});

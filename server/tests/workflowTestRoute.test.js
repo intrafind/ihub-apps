@@ -71,7 +71,7 @@ app.use((req, res, next) => {
   req.user = user;
   next();
 });
-registerWorkflowRoutes(app, { workflowEngine: {}, workflowEngineV2: { start } });
+registerWorkflowRoutes(app, { workflowEngine: { start } });
 app.use(errorHandler);
 
 const ADMIN = { id: 'admin', groups: ['admins'], isAdmin: true, isContentAdmin: true };

@@ -1,5 +1,5 @@
 ---
-description: "Build multi-step automations as graphs of prompt, tool, decision and human nodes."
+description: "Build multi-step automations from steps: searches, agents, checks and questions to a person."
 audience: admin
 type: how-to
 adminPage: /admin/workflows
@@ -7,7 +7,7 @@ adminPage: /admin/workflows
 
 # Workflows
 
-Workflows are multi-step automations. A new workflow is a list of [steps](workflow-steps.md) that run from top to bottom, such as "Find documents, for each document Extract data, Write result". You build it in **Admin → Workflows → New workflow**, in the [step list](#building-a-workflow-from-steps). Older workflows are graphs of nodes connected by edges; they open on a canvas, where you can change and remove their nodes but not add new ones (see [Legacy workflows](#legacy-workflows)). Workflows are stored as JSON files in `contents/workflows/`.
+Workflows are multi-step automations. A new workflow is a list of [steps](workflow-steps.md) that run from top to bottom, such as "Find documents, for each document Extract data, Write result". You build it in **Admin → Workflows → New workflow**, in the [step list](#building-a-workflow-from-steps). Older workflows are graphs of nodes connected by edges. They no longer start, but you can [convert them to steps](#converting-a-legacy-workflow-to-steps). Workflows are stored as JSON files in `contents/workflows/`.
 
 Default example workflows ship in `server/defaults/workflows/` and are copied into `contents/workflows/` at server startup when missing. Definitions are validated against the schema in `server/validators/workflowConfigSchema.js`.
 
@@ -50,7 +50,9 @@ For admins:
 
 No file is changed or deleted for you. The shipped workflows that are rebuilt with steps are new files next to the ones they replace.
 
-Old node types can no longer be added. A legacy workflow opens on its canvas, where you can change and remove its nodes, but the canvas has no list of nodes to add. A save that adds a node of an old type, or creates a new legacy workflow, returns `400` with the code `WORKFLOW_LEGACY_NODE_ADD`. Nodes are counted per type, so a node can change its ID but not turn into a type the workflow has fewer of.
+The editor no longer opens a legacy workflow. Its page in **Admin → Workflows** offers **Convert to steps** where other workflows offer **Edit the steps**.
+
+The file can still be changed through the API, for example to take a schedule out. A save that adds a node of an old type, or creates a new legacy workflow, returns `400` with the code `WORKFLOW_LEGACY_NODE_ADD`. Nodes are counted per type, so a node can change its ID but not turn into a type the workflow has fewer of.
 
 #### Converting a legacy workflow to steps
 
@@ -114,7 +116,7 @@ Select **Build or change it in a conversation** beside **List** and **Flow** in 
 - Steps you connected by hand keep their connections. A new step gets the results of the steps above it.
 - An instruction longer than 4,000 characters is never rewritten. In a workflow with very long instructions in many steps, this can hold for shorter ones too. Change such an instruction in the step's form.
 - As with every edit in the list, the list order becomes the run order. A flow with parallel branches then runs one step after another.
-- The conversation is there for workflows built from steps, not for legacy workflows. It is part of the list view.
+- The conversation is there for workflows built from steps, not for legacy workflows, which have to be converted first. It is part of the list view.
 
 ### Test a workflow before you save it
 
@@ -130,7 +132,7 @@ Select **Test** at the top of the step editor. A panel opens beside the steps. F
 - **Test again** goes back to the inputs and keeps what you typed. A finished test cannot be resumed.
 - Closing the panel does not stop the test. **Cancel test** does. Tests are listed under **My Executions** with the label **Test**, and do not count for the health of the workflow.
 
-The same button is in the editor of a [personal workflow](personal-workflows.md#test-a-workflow). Legacy workflows on the canvas have no test panel.
+The same button is in the editor of a [personal workflow](personal-workflows.md#test-a-workflow). Legacy workflows have no test.
 
 ### Two views of a workflow
 
@@ -370,8 +372,7 @@ Personal workflows are a preview and are off by default. To switch them on:
    share them (`permissions.userWorkflowSharing`). A fresh installation grants both to signed-in
    users.
 
-A personal workflow cannot set what only admins set: projects, groups, chat integration
-or a canvas of nodes. Its owner can let it run by itself, if a group grants that: see
+A personal workflow cannot set what only admins set: projects, groups or chat integration. Its owner can let it run by itself, if a group grants that: see
 [When a workflow runs by itself](#when-a-workflow-runs-by-itself). It is stored as runtime data, never in `contents/workflows/`.
 
 `platform.json` sets what personal workflows may use, under `userWorkflows`:
@@ -391,364 +392,18 @@ or a canvas of nodes. Its owner can let it run by itself, if a group grants that
 A run uses the rights of the person who starts it. A step that needs a model, a web search or an
 action that the owner or the runner may not use stops the start and says which step it is.
 
-## Loop containers (iterate over results)
-
-> This section and the ones after it describe the nodes of legacy workflows. You can no longer add such nodes; a workflow on the new steps uses a [For each](workflow-steps.md#for-each) step.
-
-A `loop` node repeats a body of nodes. Since the introduction of visual loop containers, the loop body can be built directly on the canvas: the loop node is rendered as a resizable container, and any node dragged inside it becomes part of the loop body.
-
-### Building a loop in the visual editor
-
-1. Add a **Loop** node from the node palette and resize the container to taste (its `size: { width, height }` is persisted).
-2. Drag other nodes (e.g. a prompt node) **into the container**. They become loop-body children: they carry the loop node's ID as `parentId` and their `position` becomes relative to the container's top-left corner. Dragging a node back out releases it into the top-level graph again.
-3. Connect the **container** to the rest of the workflow (incoming edge into the loop node, outgoing edge from it). Body nodes are entered implicitly by the loop on each iteration — edges may **not** cross the container boundary. Body children therefore don't need an incoming edge; if the body has several nodes, connect them to each other to define their order.
-
-A container child in the JSON definition looks like this:
-
-```json
-{
-  "id": "analyze-section",
-  "type": "prompt",
-  "name": { "en": "Analyze Section" },
-  "parentId": "analyze-sections",
-  "position": { "x": 40, "y": 80 },
-  "config": {
-    "prompt": {
-      "en": "[Section {{_loopHuman}}/{{_loopTotal}}] Analyze \"{{_loopItem}}\" of the topic \"{{topic}}\"."
-    },
-    "outputVariable": "sectionAnalysis"
-  }
-}
-```
-
-### Loop configuration
-
-The loop node's `config` controls the iteration:
-
-| Option           | Description                                                                                                                                                     |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mode`           | `forEach` (iterate an array from state), `for` (fixed `count`), or `while` (JavaScript `condition` evaluated before each iteration).                             |
-| `array`          | `forEach` only: the state variable holding the array. Plain names (`sections`), nested paths (`outline.sections`), and `$.`-prefixed paths are all supported.    |
-| `outputVariable` | State variable that receives the **collected results** — one entry per iteration, each being the output of the last body node (for prompt nodes an object whose `content` field holds the text). |
-| `maxIterations`  | Safety cap on iterations (default 50, hard ceiling 500).                                                                                                          |
-| `concurrency`    | `forEach` only: number of iterations run in parallel (1–10, default 1 = sequential). See the parallel-mode caveat below.                                          |
-| `itemVariable`   | Optional name for the current item, so body steps can write `{{document}}` instead of `{{_loopItem}}`. Also restored to its previous value when a nested loop finishes.  |
-| `countInto`      | Optional state path the loop increases by one after every finished round (e.g. `coverage.processed`). The loop defines the path as `0` before the first round, so a `while` condition may read it straight away.  |
-| `onItemError`    | `stop` (default) ends the loop at the first failed round; `skip` moves on to the next item. A pass over documents wants `skip`: one file the corpus cannot read should not cost you the rest. |
-| `recordFailuresInto` | Optional state path collecting one entry per skipped round (`{ iteration, item, failedAtNodeId, error }`), so a report can say what was left out. |
-
-### Loop variables
-
-During each iteration the loop injects these variables into workflow state, usable in any `{{...}}` template inside the body (they are removed again after the loop):
-
-| Variable     | Meaning                                                             |
-| ------------ | ------------------------------------------------------------------- |
-| `_loopItem`  | The current array element (`forEach` mode only).                    |
-| `_loopIndex` | 0-based iteration index.                                            |
-| `_loopHuman` | 1-based counterpart of `_loopIndex`, for user-facing progress text. |
-| `_loopTotal` | Total number of iterations (`-1` in `while` mode).                  |
-
-Set `itemVariable` on the loop to give the current item a name of its own. `{{_loopItem}}` keeps working, but a named item reads far better in prompts and progress notes, and it is what makes a nested loop's body legible:
-
-```json
-{
-  "id": "analyse-documents",
-  "type": "loop",
-  "config": { "mode": "forEach", "array": "_corpus", "itemVariable": "_currentDoc" }
-}
-```
-
-Body steps then use `{{_currentDoc.displayName}}`. Like the four built-in loop variables, a named item is scoped to its own loop and restored when an inner loop finishes.
-
-### Conditional steps inside a loop body
-
-Body children may also be connected **to each other**, and those sibling edges carry conditions exactly like edges in the outer graph — clicking an edge in the editor opens the same condition editor. That turns a single iteration into a small graph of its own, so a step can be skipped or an iteration can end early.
-
-- When the body contains at least one edge between two of its own nodes, the iteration becomes a **walk**: it starts at the body's entry node (the child with no incoming sibling edge) and after each step follows the **first** outgoing edge whose condition holds. Edges are tried in definition order, so place the more specific branch first.
-- A step whose outgoing edges all evaluate to false simply **ends that iteration**. The loop then moves on to the next item (or re-evaluates the `while` condition). This is how an early exit inside the body is expressed — no `end` node is involved.
-- Because the walk starts at the entry node, a body node that no satisfied edge leads to is **skipped** for that iteration. Once a body has edges, connect every step into the chain; a step left dangling never runs.
-- If the body has **no** edges at all, every child runs once per iteration in container order — the original behaviour, and also how legacy inline `config.body` arrays work (they carry no edges and always run straight through).
-- A per-iteration step cap (ten steps per body node, plus ten) guards against body edges that form a cycle: the iteration is stopped and a warning is logged.
-
-Two sibling edges leaving the same step form a branch. The example below emits a progress notice only when the fetched document had to be truncated, and otherwise jumps straight to the extraction step:
-
-```json
-{
-  "edges": [
-    {
-      "id": "e-mark-truncation-announce-truncation",
-      "source": "mark-truncation",
-      "target": "announce-truncation",
-      "condition": { "type": "expression", "expression": "$.data._currentDoc.truncated === true" }
-    },
-    {
-      "id": "e-mark-truncation-extract-evidence",
-      "source": "mark-truncation",
-      "target": "extract-evidence",
-      "condition": { "type": "expression", "expression": "$.data._currentDoc.truncated !== true" }
-    },
-    {
-      "id": "e-announce-truncation-extract-evidence",
-      "source": "announce-truncation",
-      "target": "extract-evidence"
-    }
-  ]
-}
-```
-
-Both branches converge again on `extract-evidence`, so the rest of the iteration is written only once. The same workflow uses the other pattern too: its search-refinement loop leaves `refine-decision` through a single conditional edge, so when the model reports that the query plan is good enough, no edge matches and the round simply ends.
-
-All condition types available in the outer graph work on body edges (`always`, `never`, `expression`, `equals`, `contains`, `exists`); an edge without a `condition` is always followed.
-
-### Nested loop containers
-
-A loop container may itself be a body node of another container — the inner loop node just carries the outer loop's ID as its `parentId`, like any other body child. The inner loop then runs to completion once per outer iteration.
-
-```json
-{
-  "id": "analyse-documents",
-  "type": "loop",
-  "parentId": "per-subquestion",
-  "config": { "mode": "forEach", "array": "_corpus", "maxIterations": 500 }
-}
-```
-
-Loop variables are **scoped to their own loop**. When an inner loop finishes it restores `_loopItem`, `_loopIndex`, `_loopHuman` and `_loopTotal` to the enclosing loop's values, so body steps placed after the inner container still see the outer item. After a top-level loop finishes the variables are removed again, as before.
-
-> [!CAUTION]
-> While the inner loop is running, `_loopItem` (and its three companions) refer to the **inner** item. A step inside the inner body that also needs the outer item must read it under a name of its own — give each loop an `itemVariable`.
-
-In this example the outer container names its item `_subQuestion`, the inner one names its item `_currentDoc`.
-
-```json
-{
-  "id": "per-subquestion",
-  "type": "loop",
-  "config": { "mode": "forEach", "array": "_queryPlan.topics", "itemVariable": "_subQuestion" }
-}
-```
-
-Its inner extraction prompt therefore uses `{{_subQuestion}}` for the outer item, `{{_currentDoc}}` for the inner one, and `{{_loopHuman}}` / `{{_loopTotal}}` for its own per-document counter.
-
-Nesting works on the canvas like any other containment: drag a loop container into another container to nest it, or add a loop from the palette while the viewport centre sits inside a container. A container can never be dropped into itself or into its own body.
-
-### Knowing which variables exist
-
-Guessing a variable name is the easiest way to break a workflow quietly: a misspelled `{{topci}}` renders as an empty string and the run continues as if nothing happened. Two things in the editor remove the guesswork.
-
-**The Variables tab.** Selecting a step and opening its **Variables** tab lists every name that step can read, grouped by where it comes from — workflow inputs, the output of each earlier step, the enclosing loops' items and counters, and the run metadata the engine provides. Click a name to copy it as `{{name}}`.
-
-**The run's message: `{{input}}`.** Every step after the start can read `{{input}}`, the message the run was started with: the chat message of a run started from a chat, or the **Message** box of the run dialog for a workflow without input variables. The Variables tab lists it as built-in. When the start step declares input variables, the run dialog shows their fields instead of the **Message** box and sends no message, so `{{input}}` is set only for a run started from a chat; the Variables tab then marks it "chat runs only". Scheduled and webhook runs never set it. In such a workflow, read the input variables instead.
-
-**The unknown-name warning.** The canvas shows a warning listing any `{{name}}` or `$.data.name` reference that no step in the workflow defines; clicking one selects the step it appears in. It understands the names steps write beyond `outputVariable` — a corpus search's `corpusVar`/`coverageVar`, a loop's `itemVariable`/`countInto`, a transform's operation targets, a human step's `humanResponse_<id>`, a start step's `inputVariables`/`inputMapping`/`defaults` — and the scopes some steps render against, such as a report template's `records`/`coverage`/`synthesis` and a prompt's `{{sources}}` placeholder. References inside a Handlebars block (`{{#each …}}`) are left alone, since names there resolve against the block rather than workflow state.
-
-### Variables you do not have to define
-
-A step that owns a variable creates it, so seeding it first is unnecessary:
-
-| Variable                             | Created by                                                    |
-| ------------------------------------ | ------------------------------------------------------------- |
-| A loop's `countInto` path            | The loop, set to `0` before its first round.                  |
-| `_records` (or a `recordsVar`)       | The first record a **Collect record** step writes.            |
-| `_corpus` / `_coverage`              | The **Corpus search** step, which builds the coverage object. |
-| A step's `outputVariable`            | The step itself, when it produces its result.                 |
-
-What remains are genuine constants — a search-round budget, a threshold. Those belong in the Start step's **defaults**, not in a transform step at the top of the graph: they are settings for the run, not work the workflow performs.
-
-### When one item fails
-
-By default a loop stops at the first round that fails, which is right for a sequence where each round builds on the last. It is wrong for a pass over a corpus: a single file in an unsupported format — a zip among the PDFs — would end the run with every remaining document unread.
-
-Set `onItemError: "skip"` on such a loop, and name a `recordFailuresInto` path so the skipped items are visible rather than silently missing from the counts:
-
-```json
-{
-  "id": "analyse-documents",
-  "type": "loop",
-  "config": {
-    "mode": "forEach",
-    "array": "_corpus",
-    "itemVariable": "_currentDoc",
-    "countInto": "_coverage.processed",
-    "onItemError": "skip",
-    "recordFailuresInto": "_coverage.failed"
-  }
-}
-```
-
-`countInto` counts only rounds that completed, so processed and failed together account for every item. All four shipped per-document loops are configured this way. The editor exposes it as **If a round fails**.
-
-### Progress notes on any step
-
-Any step can announce itself in chat while it runs. Add a `progress` object to its config instead of putting a separate announcement step in front of it:
-
-```json
-{
-  "id": "fetch-doc",
-  "type": "tool",
-  "config": {
-    "toolId": "iFinder_getContent",
-    "progress": { "message": "📄 Loading {{_loopHuman}} / {{_loopTotal}} — \"{{_currentDoc.displayName}}\"" }
-  }
-}
-```
-
-| Field     | Description                                                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `message` | Required. The text to show, with `{{...}}` templates resolved against workflow state (including loop variables and the named item). |
-| `when`    | Optional condition (`$.data.…`). The note is skipped when it evaluates false, which is how a step announces itself only in some rounds. |
-| `status`  | Optional status label carried on the emitted event (default `running`).                                                        |
-
-`message` may be a plain string or a localized object — `{ "en": "…", "de": "…" }` — resolved against the language the run was started in, like every other author-written string in a workflow. A German-only note would otherwise be shown verbatim to an English reader. The editor's **Progress note** field offers the same **+ i18n** control as the other localized fields.
-
-The note is emitted just **before** the step runs, both for top-level steps and for steps inside a loop body. It is shown even when the step itself sets `chatVisible: false` — that combination is the point: hide the mechanical step, show the one line that means something to the reader. The editor exposes the note as **Progress note** at the bottom of every step's form.
-
-For example, a step that fetches a document can always announce it, while the step after it carries a `when`-guarded note that only appears when the full text had to be truncated.
-
-The standalone `progress` node type still exists and is unchanged — use it for an announcement that is not tied to a particular step, such as a phase heading between two blocks of work.
-
-### Parallel mode caveat
-
-With `concurrency` greater than 1, each iteration runs against a **snapshot of the pre-loop state**. State updates made inside the body (e.g. a body node's `outputVariable`) are **not propagated** across iterations or back into the workflow — only the results collected into the loop's `outputVariable` (and step logs) survive. This keeps parallel runs deterministic. Use sequential mode (`concurrency: 1` or omitted) when later iterations must see state written by earlier ones.
-
-### Consuming the collected results
-
-Downstream nodes reference the collected array like any other state variable. For prompt-node bodies, iterate the entries and use their `content` field:
-
-```text
-{{#each sectionAnalyses}}
----
-{{this.content}}
-{{/each}}
-```
-
-### Inline bodies
-
-The previous way of defining a loop body inline as `config.body` (an array of node definitions inside the loop node's config) remains fully supported. When `config.body` is non-empty it takes precedence; otherwise the body is resolved from the container children.
-
-All of them run **sequentially** — none sets `concurrency`. Each round accumulates shared state (collected evidence records, the coverage counter, the merged corpus), and as described under **Parallel mode caveat** above, body state updates are not propagated in parallel mode. Raising `concurrency` on these loops would silently discard that accumulated state.
-
 ## Projects in a workflow
 
-A workflow reads knowledge from **projects** (Admin → Projects, and the projects users keep) the
-way an app does (see [Projects](projects.md) for items, modes and settings). Three things bring a
-project into a run:
+A workflow reads [projects](projects.md) with the rights of the person who starts it.
 
-- **Links.** The workflow's `projects` list, with the same shape as on an app: a project id, or
-  `{ "id", "mode", "write" }`. `mode` is `context` (the text goes into the prompt), `tools` (the
-  model searches it with `knowledge_search`, `knowledge_read` and `knowledge_list`) or `auto`
-  (loaded in full while it fits the budget, searched otherwise). A prompt, planner or verifier
-  step may carry its own `config.projects`, which replaces the workflow's list for that step. The
-  rendered block replaces `{{projects}}` in the step's system prompt, or is appended when the
-  placeholder is absent.
-- **An input of type `project`.** A start-step input variable with `"type": "project"` lets the
-  person who starts the run pick a project they may use; the run dialog shows a picker. The id
-  lands in state like every other input (`$.data.<name>` / `{{<name>}}`), the project joins the
-  links of every step in mode `auto`, and the three project steps below accept the reference as
-  their `project` — including the tasks a planner step generates. The server refuses a run whose
-  project input names a project the caller may not use. A run started from a chat puts the
-  message into the first text input, never into a project input. A project input cannot be named
-  `input`: a chat run passes its message under that name, so the editor flags it and the server
-  refuses to save it.
-- **The project steps.** They name a project directly or through a reference, and reach it with
-  the running user's rights. An admin project chosen from the list in the editor also gets a
-  read-only link in the step's own `projects` (`{ "id": "faq", "mode": "auto", "write": false }`),
-  so whoever may run the workflow reaches it and the project lists the workflow as a dependency;
-  a link the step already has to that project is kept as it is. A typed id or a `$.data`
-  reference adds no link.
+- **Let the person choose.** Give the **Start** step an input of the type **Project**. The run dialog then shows the projects the person may use. See [Start](workflow-steps.md#start).
+- **Search a project.** A **Find documents** step with **A project** as its place searches the chosen project, or one you set. See [Find documents](workflow-steps.md#find-documents).
 
-### Project steps: list, read, write back
-
-| Step              | Config                                                                                                                                                         | Output                                                                                            |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `project-items`   | `project`, `filter` (`kinds`, `status` — default `ready` and `stale` —, `pinned`, `origin`), `limit` (default 500), `outputVariable` (default `_projectItems`) | The matching documents as a list in `outputVariable`; the step output adds `count` and `total`.  |
-| `project-read`    | `project`, `document` (an item id, usually `$.data._loopItem.id`), `section`, `maxChars`, `outputVariable` (default `_projectDocument`)                       | `{ project, document, name, text, chars, retrieval, doc }`.                                       |
-| `project-write`   | `project`, `name`, `text`, `contentType` (default `text/markdown`), `pinned`, `wait` (default true), `outputVariable` (default `_writtenDocument`)              | The stored document, with provenance `written` and the run (`executionId`, step id) that wrote it. |
-
-`name` and `text` of a write accept `$.data.<var>` references and `{{…}}` templates over the
-state; inside a loop `{{item.name}}` is the current item. Only the configured template is
-rendered: a value it inserts (such as a model's answer holding `{{…}}`) is stored as it is, never
-rendered again. A document that fits the read budget
-comes back whole whatever `section` says; a longer one is cut to the section, and the
-`retrieval` field says which happened. A longer document without a `section` fails the step
-with `SECTION_REQUIRED` (and with `SECTION_NOT_FOUND` when the section is not in it) rather
-than passing on its outline as its text: name a section or raise `maxChars`.
-
-Together with a loop container the three steps make the common shape "one memo per document":
-
-```json
-{ "id": "list", "type": "project-items",
-  "config": { "project": "$.data.case", "outputVariable": "docs" } },
-{ "id": "each", "type": "loop",
-  "config": { "mode": "forEach", "array": "$.data.docs", "itemVariable": "_doc", "onItemError": "skip" } },
-{ "id": "read", "type": "project-read", "parentId": "each",
-  "config": { "project": "$.data.case", "document": "$.data._doc.id", "outputVariable": "page" } },
-{ "id": "summarize", "type": "prompt", "parentId": "each",
-  "config": { "prompt": "Summarize:\n\n{{page.text}}", "outputVariable": "memo" } },
-{ "id": "store", "type": "project-write", "parentId": "each",
-  "config": { "project": "$.data.case", "name": "Memo {{item.name}}", "text": "$.data.memo" } }
-```
-
-**Who may write.** A `project-write` into a user project needs the running user to be its owner
-or an editor. An admin project takes writes only through a link that says so: `{ "id": "faq",
-"mode": "tools", "write": true }` on the workflow (or on the step's own `projects`); a read-only
-step link to the project does not take away the workflow link's grant. There is no
-chat tool that writes into a project: a write happens in a step the author placed, with the
-run recorded as the document's provenance. A failed step reports the reason as its error code
-(`PROJECT_NOT_FOUND`, `FORBIDDEN`, `ITEM_NOT_FOUND`, `INVALID_REF`, `SECTION_REQUIRED`,
-`SECTION_NOT_FOUND`, or the ingest error such as
-`SCAN_REJECTED` or a quota).
-
-Agent profiles carry the same `projects` list; it reaches every prompt step of the generated
-workflow, and an agent writes back through a `project-write` step of its workflow.
+A start with a project the person may not use is refused. A project input cannot be named `input`, because a chat run passes its message under that name.
 
 ## The output of a workflow
 
-Every workflow ends with an output. Each **end step** has an **Output**, the answer of the
-workflow: it is what a chat shows as it is, and what an API, MCP or A2A caller receives. There is
-nothing to select and nothing that is guessed. An end step can pass on more next to it, such as
-variables or metadata, but that is additional information; the answer is always its Output.
-
-```json
-{
-  "id": "end",
-  "type": "end",
-  "config": { "output": "finalReport", "outputVariables": ["topic", "finalReport"] }
-}
-```
-
-In the visual editor the Output is the first field of the end step, with the variables that reach
-the step as suggestions. The step's card says **No output set** while it has none.
-
-`output` is one of:
-
-| Form                      | Example                 | The output is                                    |
-| ------------------------- | ----------------------- | ------------------------------------------------ |
-| A variable                | `finalReport`           | the variable, as it is                           |
-| A path into a variable    | `report.markdown`       | the field                                        |
-| A state path              | `$.data.finalReport`    | the value at that path                           |
-| A single `{{variable}}`   | `{{findings}}`          | the variable, as it is (same as the first row)   |
-| A text with variables     | `Done: {{count}} items` | the text, built from the variables               |
-| An object of those        | `{ "topic": "topic", "report": "finalReport" }` | a JSON object with those fields |
-
-- **JSON stays JSON.** A variable, a path or a single `{{variable}}` keeps its type: an object stays
-  an object and a list stays a list. Only a text with more in it than one variable is text.
-- **An object gives a JSON object.** Each field is a variable, a path, a state path or a text with
-  variables, resolved like a text output, and may itself be an object. A field whose variable was
-  never set is left out, as a listed variable always was. In the visual editor choose **Several
-  fields** under the Output and give each field a name and a value.
-
-  ```json
-  { "id": "end", "type": "end", "config": { "output": { "topic": "topic", "report": "finalReport" } } }
-  ```
-
-- **It is required.** A workflow with an end step without an output is refused when it is saved,
-  and a run that reaches such a step fails with a message that names the step.
-- A variable that was never set (a branch that did not run) gives an empty output, not an error.
-- An end step's own `outputFormat` shapes what is passed on next to the answer, never where the
-  answer is: it is always the `output` of the result. `json` (the default) passes the answer and
-  the additional information, `raw` the answer alone as it is, and `text` the answer alone as text
-  (a JSON answer is written out).
+A workflow returns its **results**: what its **Write result** steps wrote, or the outputs its `results` name. This is what the run page and a chat show, and what an API, MCP or A2A caller receives. With one result, the caller gets that result. With several, the caller gets all of them by name. See [Write result](workflow-steps.md#write-result).
 
 ## Chat integration
 
@@ -771,14 +426,13 @@ on the workflow page under **Admin → Workflows → a workflow → Chat integra
 | `outputFormat` | `markdown` | How the chat renders the answer: `markdown`, `text` or `json`. An answer that is JSON is always shown as JSON, whatever this says. |
 | `toolDescription` | the workflow description | What the app's model is told about when to call the workflow. |
 
-The answer needs no setting here: it is the Output of the end step. The workflow page warns about
-a workflow that is assigned to apps but not available in chat, and about an end step without an
-output.
+The answer needs no setting here: it is the result of the workflow. The workflow page warns about
+a workflow that is assigned to apps but not available in chat.
 
 A workflow called from chat always shows its answer as it is: the app's model does not rewrite it.
 
-The visual editor keeps the block as it is when it saves, but has no fields for it: the **Chat
-integration** link in its header opens the workflow page. With unsaved changes on the canvas,
+The step editor keeps the block as it is when it saves, but has no fields for it: the **Chat
+integration** link in its header opens the workflow page. With unsaved changes,
 the editor asks first whether to leave without saving.
 
 ### How a JSON answer travels
@@ -796,95 +450,11 @@ else it stays JSON, and callers get the answer and nothing else, not the run aro
 A run that did not finish with an answer (failed, cancelled, timed out) is an error for MCP and
 fails the A2A task.
 
-### Upgrading
+## What a step can use
 
-Migration V166 gives every end step of an existing workflow an `output` and removes
-`chatIntegration.primaryOutput`, which no longer exists, and `chatIntegration.passthroughResult`,
-which no code ever read. For an end step without an `output` it takes, in this order:
+An **Agent step** uses the tools you tick under **Tools it may use**: installed integrations, single actions of them, and web search. An **Action** step runs one action of an integration. Both use them with the rights of the person the run acts for, as a chat does. See [Agent step](workflow-steps.md#agent-step) and [Action](workflow-steps.md#action).
 
-1. the `primaryOutput` of the workflow (translated through the `outputMapping` of an end step that
-   has one);
-2. the first of `finalReport`, `report`, `content`, `output`, `result`, `summary`, `text` and
-   `message` that the end step passes on. This is what the chat looked for before;
-3. for the workflows that ship with iHub, the answer the migration knows for the few that name it
-   differently (`answer`, `draft`);
-4. otherwise an object of what the end step passes on, one field per variable:
-   `{ "topic": "topic", "findings": "findings" }`. A workflow that passed on several variables and
-   named none of them as its answer used to give them all as one JSON object, and it still does.
-   The migration logs these end steps; name the single answer in the workflow editor if you want to.
-
-The variables of an end step that passes on everything are the ones the steps of the workflow
-define, as the visual editor lists them: the output variable of a step, what a transform sets, the
-counter of a loop, the values a start step defaults, and so on. A path that starts at the run
-state (`$.executionId`, `$.data.x`) keeps its meaning; one that starts at nothing (`$.finalReport`)
-never found anything and names the variable.
-
-Some end steps cannot be decided: one that passes on nothing that can be named, one that maps a key
-to a literal instead of to a `$.` path (also when that key is the `primaryOutput`), and one that
-passes on everything of a workflow with a planner, a memory or inbox finalizer or a quote
-validator, whose variables cannot all be listed. They are listed in the server log and left
-without an output. The workflow keeps loading, a run that reaches that step fails with a message
-that names it, and it cannot be saved until you set the step's Output in the visual editor.
-
-What callers receive changes in one way: for MCP and A2A, a JSON answer now arrives as JSON
-(`structuredContent`, a `data` part) next to the text, and the answer is the Output only, not the
-run around it.
-
-## What a step can use: integrations, platform tools, web search
-
-A step has no tool list (removed in #3275). A prompt (agent) or verifier step, an agent profile and a
-planner's `taskTemplate` say what the model may call with three fields:
-
-| Field | Meaning |
-| --- | --- |
-| `integrations` | Installed integrations the step binds, as an app does: `{ "ifinder": { "actions": ["search"] }, "type:web-search": {} }`. The group's grant of the installation applies, as in a chat. |
-| `webSearch` | `true` gives the step web search: native search where the model runs it, else the search tool of the first web search engine the user may use. |
-| `systemTools` | Platform tools of workflows and agents (`write_artifact`, `read_memory`, `write_memory`, `read_inbox`, `write_inbox`, `create_task`, `list_tasks`, `mark_task_done`, `evidence`, `read_url`): plain tools, not integrations. |
-
-A planner picks, per task, from what its template offers (the integration keys, the platform tools and
-`webSearch`). A `tool` step still names one action by its tool id (`toolId`). Migration V230 rewrote
-existing `tools` lists into these fields.
-
-## Integration scopes in a node
-
-A prompt (agent) step or a tool step can bind its integration tools to a scope:
-the iFinder search profile its `iFinder_*` calls search, or the scope of an
-installed integration's actions. Set `integrationScopes` in the step's
-`config`, `{ "<integration id>": "<scope id>" }`, with each value fixed or read
-from the workflow state, usually a workflow input:
-
-```json
-{ "id": "search", "type": "tool",
-  "config": {
-    "toolId": "iFinder_search",
-    "parameters": { "query": "$.data.question" },
-    "integrationScopes": { "ifinder": "contracts" } } }
-```
-
-```json
-{ "id": "research", "type": "agent",
-  "config": {
-    "integrations": { "ifinder": { "actions": ["search", "getContent"] } },
-    "integrationScopes": { "ifinder": "$.data.searchProfile" } } }
-```
-
-- The engine hands the scopes to every tool call of the step after the tool's
-  arguments, as a chat does: the model, or a tool step's `parameters`, cannot
-  pick another profile. An agent step is told the profile is fixed and is not
-  offered `iFinder_listProfiles`.
-- When the step runs, the scopes are checked as the user the run belongs to,
-  against what each integration offers them. A scope they may not use, or one
-  of an integration that is not installed and enabled, **fails the step** with
-  `INTEGRATION_SCOPE_NOT_ALLOWED` and a message naming the scope, even for an
-  `optional` tool step; nothing is searched elsewhere. A profile the iFinder
-  installation pins replaces the one named.
-- A `$.data.…` reference that resolves to nothing (an optional input left
-  empty) leaves that integration unscoped, as a step without the setting is:
-  its tools search the default profile, or the one the model names after the
-  usual checks.
-- A run started by a [schedule or webhook](#when-a-workflow-runs-by-itself) acts
-  as the trigger's owner, so its scopes are checked for that person (for a
-  trigger without an owner, the `system` principal).
+A **Find documents** step searches iFinder in the search profile you pick under **Options → Search profile**. See [Find documents](workflow-steps.md#find-documents).
 
 ## When a workflow runs by itself
 
@@ -997,25 +567,23 @@ Every webhook call, personal or not, also counts against the general API limit p
 Top-level keys of the body that start with `_` are dropped before the run starts: the engine keeps
 its own fields under such names.
 
-## Ask a Person steps
+## Ask a person steps
 
-An **Ask a Person** (`human`) step pauses the run until someone picks one of its options. In the step's panel, each option has a value (what later steps and branch conditions see) and a label per language; switch the language tab above the label to edit it in another language without touching the others.
+An **Ask a person** step pauses the run until somebody answers. See [Ask a person](workflow-steps.md#ask-a-person) for the kinds of answers.
 
-A step needs at least one option: without one nobody could answer it, so the panel flags it and saving is refused with the step's name. A new step from the palette starts with one **Continue** option. A step with no options list at all (in the JSON) offers a single **Continue** too.
+- The person who started the workflow answers, on the run's page, in the chat or on **Activity**.
+- When the step names groups under **Who answers**, the members of those groups answer instead.
+- When a schedule, webhook or mailbox started the run, the owner of the trigger answers. See [Whom a run acts as](#whom-a-run-acts-as).
+- An admin who answers a step of a workflow that another person started gets `403 FORBIDDEN`: the run continues with the rights of the person who started it. See [Run ledger → Who may do what with a run](run-ledger.md#who-may-do-what-with-a-run).
 
-Who answers: the person who started the workflow, on the run's page. A member of the [Governance group](governance.md) can read the step in the list of pending interactions (`GET /api/interactions/pending`; no page shows that list across runs since the Agent Factory's **Pending Approvals & Questions** page was removed, so a step a trigger-started run waits on is found on its run's page under **Workflows → Executions**), and an admin reads and answers it only when the run belongs to no person (a workflow that a trigger started) or when the step names approver groups; then the members of those groups answer too. An admin who answers a step of a workflow another user started gets `403 FORBIDDEN`: the run continues with the rights of the person who started it, so nobody else gives the answer. See [Run Ledger → Who may do what with a run](run-ledger.md#who-may-do-what-with-a-run).
-
-When the run is cancelled, its open questions and approvals are cancelled with it and leave the list of pending interactions.
+When a run is cancelled, its open questions and approvals are cancelled with it.
 
 ## Who a run acts as after an answer
 
-A workflow paused on a `human` node (or a question or a [tool approval](tool-approval.md)) continues
+A workflow that waits for a person continues
 as the principal it started with — the user who started it — never as the person who answered: an
 approver group can hold many people, and none of them becomes the run's identity (their groups and
-connected accounts are not used). Who answered is recorded on the interaction's answer
-(`answer.approver`) and in the execution's answer log. A run started before this was recorded fails
-with `EXECUTION_PRINCIPAL_UNKNOWN` when it is resumed and has to be started again. Details:
-[Tool Approval → Who a workflow acts as after an answer](tool-approval.md#who-a-workflow-acts-as-after-an-answer).
+connected accounts are not used). Who answered is recorded on the answer (`answer.approver`).
 
 ## Execution records and retention
 

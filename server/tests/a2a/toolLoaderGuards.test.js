@@ -106,7 +106,7 @@ jest.unstable_mockModule('../../services/a2a/A2aClientManager.js', () => ({
   default: { callTool: a2aCallTool, listAllTools: async () => a2aTools }
 }));
 
-const { getToolsForNode } = await import('../../services/tools/appTools.js');
+const { getToolsForApp } = await import('../../services/tools/appTools.js');
 const { loadTools } = await import('../../services/tools/catalog.js');
 const { runTool } = await import('../../services/tools/runTool.js');
 
@@ -123,14 +123,14 @@ describe('A2A agent ids that clash with a tool or installed integration id', () 
   });
 
   it('binds an installation by its id, and a tool reference selects no integration', async () => {
-    const ids = async (systemTools, integrations) =>
-      (await getToolsForNode({ systemTools, integrations }, 'en')).map(t => t.id);
+    const ids = async (tools, integrations) =>
+      (await getToolsForApp({ id: 'app', tools, integrations }, 'en')).map(t => t.id);
     // The binding is the only way in: the id is unambiguous even where an
     // agent shares a base id with another installation's tools.
     expect(await ids([], { atlassian: {} })).toEqual(['atlassian__search']);
     expect(await ids([], { langdock: {} })).toEqual(['a2a__langdock__ask']);
     expect(await ids([], { jira: {} })).toEqual(['a2a__jira__ask']);
-    // Tool references (`systemTools` takes platform tools only) offer none of them.
+    // A tool list on the app offers none of them.
     expect(await ids(['jira', 'atlassian', 'langdock', 'a2a__jira__ask'])).toEqual([]);
   });
 });

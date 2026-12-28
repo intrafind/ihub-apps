@@ -39,9 +39,7 @@
  * when its origin is `person` (one without an origin is refused as well), the
  * queue entry keeps that origin through a move to the next turn and a relay
  * to the owning worker, and {@link steerMessage} refuses to render anything
- * else. A
- * workflow answer (`services/workflow/questionPause.js`) carries `_steer` but
- * never `_steerId`, so it is never reported as a message the person sent.
+ * else.
  *
  * The queue is in memory, on the worker that runs the answer. A message of a
  * stored chat is also an event of the chat (`steerQueue.js`,

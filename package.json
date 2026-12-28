@@ -119,7 +119,6 @@
     "test:api": "jest --config tests/config/jest.config.js tests/integration/api",
     "test:models": "jest --config tests/config/jest.config.js tests/integration/models",
     "test:ui": "jest --config tests/config/jest.config.js tests/unit/client",
-    "test:workflows": "jest --config tests/config/jest.config.js tests/integration/workflows",
     "test:smoke": "npm run test:adapters && npm run test:boot",
     "test:boot": "node scripts/smoke-boot.js",
     "test:watch": "jest --config tests/config/jest.config.js --watch",

@@ -23,8 +23,7 @@ import { loadTools } from '../services/tools/catalog.js';
 import {
   describeWebSearchAvailability,
   isWebSearchAvailableTo,
-  resolveWebSearchEngine,
-  resolveWebSearchEngineToolId
+  resolveWebSearchEngine
 } from '../services/tools/webSearchResolver.js';
 import { BUILT_IN_ENGINES, sortWebSearchEngines } from '../services/search/webSearchEngines.js';
 import {
@@ -75,7 +74,6 @@ describe('auto', () => {
     useWebSearch({ installed: [engine('searxng', { values: { instanceUrl: 'http://s:8080' } })] });
     assert.equal(idOf('auto', { user: STAFF }), 'searxng');
     assert.equal(idOf('searxng', { user: STAFF }), 'searxng');
-    assert.equal(await resolveWebSearchEngineToolId('searxng', { user: STAFF }), 'searxngSearch');
   });
 
   it('does not offer SearXNG as available until its URL is set', async () => {
@@ -158,7 +156,6 @@ describe('auto', () => {
     const tools = await loadTools('en');
     assert.equal(idOf('auto', { user: STAFF }), 'brave');
     assert.equal(idOf('auto', { user: STAFF, tools }), 'staan');
-    assert.equal(await resolveWebSearchEngineToolId('auto', { user: STAFF }), 'staanSearch');
   });
 });
 
@@ -197,7 +194,6 @@ describe('a named engine', () => {
       installed: [engine('acme'), engine('staan')]
     });
     assert.equal(idOf('acme', { user: STAFF }), 'acme');
-    assert.equal(await resolveWebSearchEngineToolId('acme', { user: STAFF }), 'acme__search');
   });
 });
 

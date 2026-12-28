@@ -104,12 +104,9 @@ The rating dialog that opens after you rate an answer is a modal dialog named "R
 
 ### Workflow Editor
 
-Connecting steps on the canvas is a drag movement. The same can be done with the keyboard: select a
-step, and the **Connections** section of its configuration panel lists its outgoing connections. Pick
-a step under **Connect to** (and, for a decision step, the **Branch**) and press **Add connection**;
-**Condition** edits a connection's condition and **Remove** deletes it. The rules are the same as
-for drawing an edge on the canvas. A step's delete button also appears when the step has keyboard
-focus.
+The list view of the step editor needs no dragging: every button is reachable with Tab, **Move up**
+and **Move down** change the order, and a screen reader hears what moved and where. In the flow view,
+select a step and tick or clear steps under **Runs after** instead of drawing an arrow.
 
 ## Screen Reader Considerations
 

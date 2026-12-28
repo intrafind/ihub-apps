@@ -19,7 +19,7 @@ import {
   getAdminApiErrorMessage,
   updateAdminWorkflow
 } from '../../../api/adminApi';
-import { workflowSaveErrorMessage } from '../../workflows/editor/workflowEditorUtils';
+import { workflowSaveErrorMessage } from '../../workflows/editor/workflowSaveError';
 import { createStepWorkflowStarter } from '../../workflows/editor/steps/stepListModel';
 import { isStepWorkflow } from '../../workflows/utils/workflowStart';
 import { appsUsingWorkflow, withCleanToolDescription } from '../../workflows/utils/chatIntegration';
@@ -353,13 +353,19 @@ function AdminWorkflowEditPage() {
             )}
             {!isNewWorkflow && (
               <button
-                onClick={() => navigate(`/admin/workflows/${id}/edit`)}
+                onClick={() =>
+                  navigate(
+                    isStepWorkflow(workflowData)
+                      ? `/admin/workflows/${id}/edit`
+                      : `/admin/workflows/new/edit?convert=${encodeURIComponent(id)}`
+                  )
+                }
                 className="inline-flex items-center px-4 py-2 border border-indigo-300 dark:border-indigo-700 rounded-md shadow-xs text-sm font-medium text-indigo-700 dark:text-indigo-400 bg-white dark:bg-gray-800 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
               >
                 <Icon name="edit" className="h-4 w-4 mr-2" />
                 {isStepWorkflow(workflowData)
                   ? t('admin.workflows.openStepEditor', 'Edit the steps')
-                  : t('admin.workflows.openVisualEditor', 'Open visual editor')}
+                  : t('admin.workflows.convert', 'Convert to steps')}
               </button>
             )}
             <button

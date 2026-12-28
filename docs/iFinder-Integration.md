@@ -754,7 +754,7 @@ download, a stopped run) ends the call without a search.
 
 Runs outside a chat keep a profile too. A [scheduled task](scheduled-tasks.md#where-a-task-searches)
 stores the profile (and iAssistant) of the chat it was scheduled from, or the one picked on its form.
-A [workflow step](workflows.md#integration-scopes-in-a-node) sets one with `integrationScopes`. Both
+A **Find documents** step of a workflow sets one under [**Options → Search profile**](workflow-steps.md#find-documents). Both
 are checked as the user running them: a profile they no longer have fails the run with an error
 naming it.
 
