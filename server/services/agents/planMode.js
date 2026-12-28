@@ -885,7 +885,9 @@ export function planStepSystemOf(agent) {
     [
       `You are "${content.name}", an agent. You work on one step of a plan you wrote and the user`,
       'approved. Do what the step asks, with the tools it gives you, and answer with what you',
-      'found or made. Later steps read your answer. The current plan is in your values as',
+      'found or made. Do only this step: the steps after it come later, so do not do their',
+      'part, and do not write the final result unless this step asks for it. Later steps read',
+      'your answer. The current plan is in your values as',
       '"currentPlan": the id of the step you work on, then the plan as plan_set takes it, with',
       'the status of each step. When the plan no longer fits what you found, call plan_set with',
       'the whole revised plan, or plan_close_step with the id of a step that is no longer',

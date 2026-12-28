@@ -79,6 +79,32 @@ export function transcriptOf(definition, scope, step) {
   return transcript;
 }
 
+/**
+ * The values a step of a planned run reads, without the answers it already
+ * has in its transcript: a plan's `uses` names an earlier step that is part
+ * of the run's conversation too, and sent twice the answer costs its tokens
+ * twice and reads like two sources. A plan names each value after its step.
+ *
+ * @param {Object<string, *>} values
+ * @param {Object|null} definition
+ * @param {Object} scope
+ * @param {Object} step
+ * @returns {Object<string, *>}
+ */
+export function withoutTranscribed(values, definition, scope, step) {
+  const kept = { ...values };
+  for (const earlier of definition?.steps || []) {
+    if (earlier.id === step.id) break;
+    if (
+      isConversationStep(earlier) &&
+      typeof scope?.steps?.[earlier.id]?.output?.text === 'string'
+    ) {
+      delete kept[earlier.id];
+    }
+  }
+  return kept;
+}
+
 /** Whether a step is part of the run's conversation: a top-level, non-fresh Agent step. */
 function isConversationStep(step) {
   return step?.kind === 'agent-step' && !step.freshContext && !step.parent;
@@ -218,7 +244,9 @@ export function createAgentStep({ runService = null, artifacts = getArtifactRepo
       transcript: fresh ? [] : transcriptOf(definition, scope, step),
       // The step's own values first: a long block is cut at its far end.
       values: {
-        ...valuesOf(step.variables, scope),
+        ...(changesPlan
+          ? withoutTranscribed(valuesOf(step.variables, scope), definition, scope, step)
+          : valuesOf(step.variables, scope)),
         ...chatValuesOf(definition, scope, step),
         ...planValues
       },

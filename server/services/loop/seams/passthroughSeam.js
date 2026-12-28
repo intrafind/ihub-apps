@@ -158,7 +158,13 @@ export function passthroughSeam({
             execution: 'passthrough',
             message: { role: 'tool', tool_call_id: call.id, name: info.name || toolId, content },
             // The ledger records the refusal as the call's result, as the model read it.
-            refusal: { content, code: response.result?.code }
+            refusal: {
+              content,
+              code: response.result?.code,
+              // A refusal for the rest of the turn (a first plan that stayed
+              // invalid): the loop takes the tool away.
+              ...(response.result?.fallback === true ? { withdraw: true } : {})
+            }
           };
         }
         const text = await drainToolResponse(response, chunk => onChunk?.(chunk, info, ctx), {
