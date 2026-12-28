@@ -650,7 +650,7 @@ Security:
   (an app or tool call the run service, the tool runner or the MCP/A2A gateway refused),
   `bulk_export`, `share_created`, `job_integrity` (a stored run record that does not verify),
   `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`,
-  `admin_content_read` (a member of the Governance group read another person's chat or run through the API),
+  `admin_content_read` (a member of the Governance group read another person's chat or run),
   `tool_parked` (a call of a tainted run nobody watches that the taint gate held: either waiting
   for a person's approval, or refused because nobody could be asked; both audited as a failed
   `execute` with the code `TOOL_PARKED`, the entry's `asked` saying which), `tool_denied` (a
@@ -710,6 +710,9 @@ iHub product counters & gauges:
   is `export_chats`, with the scope and, on a failure, `error.type`. Per process: sum across workers
 - `ihub.chat_export.downloads` - counter of downloaded files of such exports, by
   `ihub.chat_export.scope`. Per process: sum across workers
+- `ihub.governance.accesses` - counter of the [accesses](governance.md#read-the-chats-of-a-person) of
+  members of Governance to a person's chats, by `ihub.governance.access.event` (`opened`, `ended`: by
+  a member, `expired`: by itself). Per process: sum across workers
 - `ihub.agents.goal.checks` - counter of the goal checks of agent runs that work until done
   (**Admin → Features → Work Until Done**, `goalRuns`), by `ihub.goal.verdict` (`not_met`, `met`,
   `impossible`, `failed`: the check got no usable verdict). Per process: sum across workers

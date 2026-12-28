@@ -48,6 +48,7 @@ The page lists only what you can find in the product today. A feature that is ad
 | memory | Gedächtnis | The text every chat of an agent starts from. The agent adds to it as it works; its owner can change it. A scheduled task keeps **Notes** instead, which are not called memory. | The **Memory** tab of an agent, `/agents/{id}` |
 | Done | Erledigt | How a chat with an agent ended: the agent did what was asked. | The **Activity** tab of an agent, `/agents/{id}` |
 | Nothing to do | Nichts zu tun | How a chat with an agent ended: the agent found nothing new to do. | The **Activity** tab of an agent, `/agents/{id}` |
+| access | Zugriff | What a member of Governance opens, with a reason, to read the chats of one person. It ends by itself. | **Read chats of a person** in **Admin → Governance**, `/admin/governance` |
 | Blocked | Blockiert | How a chat with an agent ended: the agent could not go on without something it lacks, such as access. A chat that waits for an answer or a decision shows **Needs attention** instead. | The **Activity** tab of an agent, `/agents/{id}` |
 
 Which of app, workflow and scheduled task fits a use case is the subject of [App, workflow or scheduled task: when to use which](concepts.md#app-workflow-or-scheduled-task-when-to-use-which). The pages behind the terms: [Apps](apps.md), [Workflows](workflows.md), [Scheduled Tasks](scheduled-tasks.md), [Chat Persistence](chat-persistence.md).

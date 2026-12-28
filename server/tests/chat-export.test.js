@@ -318,7 +318,7 @@ describe('an export of chats', () => {
   });
 
   it('takes the chats that were active in the period', async () => {
-    const { isInPeriod } = await import('../services/chatExport/chatSelection.js');
+    const { isInPeriod } = await import('../services/chat/chatPeriod.js');
     const chat = { createdAt: '2026-03-10T23:00:00Z', lastMessageAt: '2026-03-20T01:00:00Z' };
     for (const [from, to, expected] of [
       [null, null, true],

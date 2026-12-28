@@ -55,6 +55,7 @@ import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corp
 import { startOwnerlessAgentSweep } from '../services/agents/agentOwnership.js';
 import { startTranslationRetentionSweep } from '../services/translation/translationRetention.js';
 import { startChatExportSweep } from '../services/chatExport/ChatExportService.js';
+import { startGovernanceAccessSweep } from '../services/governance/GovernanceAccessService.js';
 import { startNotificationRetentionSweep } from '../services/notifications/notificationRetention.js';
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
 import { refuseLegacyAnswers } from '../services/workflow/legacyRuns.js';
@@ -199,6 +200,8 @@ const ROUTE_STEPS = [
       startTranslationRetentionSweep();
       // Exports of chats hold what everybody wrote: removed a day after they ended.
       startChatExportSweep();
+      // Accesses of members of Governance name a person and a reason: removed when they are over.
+      startGovernanceAccessSweep();
       // Once a day, agents whose owners turned learning on read their runs
       // and propose lessons (feature `agentLearning`).
       startAgentLearningSchedule();

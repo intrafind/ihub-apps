@@ -1317,7 +1317,8 @@ again, it is back in those lists: what each user added is remembered.
   **Leave project**.
 
 Full administrators may read and delete any user project, and transfer it, for compliance. They
-never edit one, and they do not see its chats: that takes the [Governance group](governance.md).
+never edit one, and they do not see its chats: that takes the
+[Governance group](governance.md) and a reason.
 
 ### Chats in a project
 

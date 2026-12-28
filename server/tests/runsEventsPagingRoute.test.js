@@ -28,6 +28,7 @@ jest.unstable_mockModule('../middleware/adminAuth.js', () => ({
 jest.unstable_mockModule('../services/loop/runAccess.js', () => ({
   authorizeRun: async () => ({ ok: true, meta: {} }),
   authorizeInteraction: async () => true,
+  governanceAccessToInteraction: async () => null,
   isInteractionOfNoPerson: async () => false
 }));
 const { default: runLog } = await import('../services/loop/RunLog.js');

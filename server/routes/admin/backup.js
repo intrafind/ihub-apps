@@ -147,14 +147,16 @@ async function getAllFiles(dirPath, arrayOfFiles = [], skipPaths = new Set()) {
 
 /**
  * Files people had translated (`services/translation/`) and exports of chats
- * (`services/chatExport/`). They are copies that expire within days, and a backup must not
- * keep them longer.
+ * (`services/chatExport/`), copies that expire within days, and the accesses of members of
+ * Governance (`services/governance/`). A backup must not keep them longer, or bring back an
+ * access that has ended.
  */
 const EXPIRING_DIRS = [
   path.join('data', 'translations'),
   path.join('data', 'blobs', 'translation-files'),
   path.join('data', 'chat-exports'),
-  path.join('data', 'blobs', 'chat-export-files')
+  path.join('data', 'blobs', 'chat-export-files'),
+  path.join('data', 'governance-accesses')
 ];
 
 /**

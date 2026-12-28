@@ -209,7 +209,8 @@ and page reads are explicitly **excluded** from the audit log
 masked by default (`audit.includeEmail: false`).
 
 There is one exception: a member of the [Governance group](governance.md) who reads another
-person's chat or run through the API leaves a `read` entry. It names the reader and the id of the chat or run, never its owner, title or text. See
+person's chat or run leaves a `read` entry. It names the reader and the id of the chat or run, never its owner, title or text.
+Before that, the member opens an access. Its entry (`chatAccess`) names the person and holds the reason the member wrote. See
 [A read of another person's chat is recorded](run-ledger.md#a-read-of-another-persons-chat-is-recorded).
 
 Sign-ins through an external identity provider (OIDC, LDAP, NTLM) add a

@@ -10,6 +10,7 @@ import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
 import GroupMembersSection from '../components/GroupMembersSection';
+import ChatAccessSection from '../components/ChatAccessSection';
 import ChatExportSection from '../components/ChatExportSection';
 import { isFullAdmin } from '../utils/adminAccess';
 
@@ -29,6 +30,7 @@ const PAGE_SIZE = 5;
 /** What the record can show, and the filter of the audit log an admin gets for the same. */
 const KINDS = {
   changes: { label: 'admin.governance.record.changes', filter: 'resource=governance' },
+  accesses: { label: 'admin.governance.record.accesses', filter: 'resource=chatAccess' },
   reads: { label: 'admin.governance.record.reads', filter: 'action=read' },
   exports: { label: 'admin.governance.record.exports', filter: 'resource=chatExport' }
 };
@@ -36,6 +38,7 @@ const KINDS = {
 /** What the record says while it holds no entry of a kind. */
 const EMPTY = {
   changes: 'admin.governance.record.empty',
+  accesses: 'admin.governance.record.emptyAccesses',
   reads: 'admin.governance.record.emptyReads',
   exports: 'admin.governance.record.emptyExports'
 };
@@ -140,6 +143,11 @@ function GovernanceRecord({ version, linkAuditLog }) {
                 <p className="text-sm text-admin-fg dark:text-admin-fg-dark break-words">
                   {entry.summary}
                 </p>
+                {entry.reason && (
+                  <p className={`${SECONDARY} break-words`}>
+                    {t('admin.governance.record.reason', { reason: entry.reason })}
+                  </p>
+                )}
                 <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark break-words">
                   {new Date(entry.ts).toLocaleString(i18n.language)}
                   {' · '}
@@ -174,7 +182,7 @@ function GovernanceRecord({ version, linkAuditLog }) {
 
 /**
  * Admin → Governance: who may read other people's chats, what that right includes, the
- * exports of chats, and the record of it all. The only page that changes the Governance group.
+ * accesses to the chats of a person, the exports of chats, and the record of it all. The only page that changes the Governance group.
  */
 function AdminGovernancePage() {
   const { t } = useTranslation();
@@ -231,7 +239,12 @@ function AdminGovernancePage() {
         onChanged={changed}
       />
 
-      {user?.isGovernance && <ChatExportSection onChanged={changed} />}
+      {user?.isGovernance && (
+        <>
+          <ChatAccessSection onChanged={changed} />
+          <ChatExportSection onChanged={changed} />
+        </>
+      )}
 
       <GovernanceRecord version={version} linkAuditLog={fullAdmin} />
     </div>

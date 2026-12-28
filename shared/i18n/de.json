@@ -7524,7 +7524,7 @@
       "userIsMember": "Auch Mitglied von Governance: Diese Person darf Chats anderer Personen lesen.",
       "right": {
         "title": "Mitglieder können Chats anderer Personen lesen",
-        "reads": "Sie lesen Chats, Dateien und Läufe anderer Personen über die API. Ändern können sie nichts.",
+        "reads": "Zum Lesen wählt ein Mitglied eine Person aus und gibt einen Grund an. Der Zugriff endet von selbst. Ändern können Mitglieder nichts.",
         "exports": "Mitglieder können auf dieser Seite die Chats aller Personen oder einer Person exportieren.",
         "backup": "Mitglieder, die Administrator sind, können Chats und Dateien in eine Sicherung aufnehmen.",
         "openBackup": "Backup & Wiederherstellung öffnen",
@@ -7538,7 +7538,7 @@
       },
       "record": {
         "title": "Im Protokoll",
-        "description": "Jedes hinzugefügte oder entfernte Mitglied, jeder Chat, den ein Mitglied liest, und jeder Export steht im Audit-Protokoll. Diese Seite zeigt das letzte Jahr.",
+        "description": "Im Audit-Protokoll stehen jede Änderung der Mitglieder, jeder Zugriff mit seinem Grund, jeder gelesene Chat und jeder Export. Diese Seite zeigt das letzte Jahr.",
         "changes": "Änderungen der Mitglieder",
         "reads": "Wer was gelesen hat",
         "loadError": "Das Protokoll konnte nicht geladen werden.",
@@ -7547,7 +7547,63 @@
         "more": "Mehr anzeigen",
         "openAuditLog": "Im Audit-Protokoll öffnen",
         "exports": "Exporte",
-        "emptyExports": "Es hat noch niemand Chats exportiert."
+        "emptyExports": "Es hat noch niemand Chats exportiert.",
+        "accesses": "Zugriffe",
+        "emptyAccesses": "Es hat noch niemand einen Zugriff geöffnet.",
+        "reason": "Grund: {{reason}}"
+      },
+      "access": {
+        "title": "Chats einer Person lesen",
+        "description": "Geben Sie einen Grund an, um die Chats einer Person zu öffnen. Die Chats sind schreibgeschützt.",
+        "reason": "Grund",
+        "reasonHint": "Zum Beispiel eine Ticketnummer oder wer darum gebeten hat. Alle, die diese Seite sehen, können ihn lesen.",
+        "reasonShort": "Geben Sie einen Grund mit mindestens 5 Zeichen an.",
+        "days": "Endet nach",
+        "dayOptions": {
+          "1": "1 Tag",
+          "7": "7 Tagen",
+          "30": "30 Tagen"
+        },
+        "notes": {
+          "content": "Sie sehen die Nachrichten und Dateien der Chats, auch von temporären Chats. Mit einem Zeitraum sehen Sie jeden Chat, der vor dessen Ende begonnen und nach dessen Beginn zuletzt genutzt wurde.",
+          "record": "Im Audit-Protokoll stehen die Person, Ihr Grund und jeder Chat, den Sie öffnen. Alle Mitglieder sehen Ihre offenen Zugriffe."
+        },
+        "open": "Zugriff öffnen",
+        "openError": "Der Zugriff konnte nicht geöffnet werden.",
+        "list": "Offene Zugriffe",
+        "loadError": "Die Zugriffe konnten nicht geladen werden.",
+        "ofPerson": "Chats von {{name}}",
+        "openedBy": "Geöffnet von {{name}}, {{time}}",
+        "expires": "Endet am {{time}}",
+        "notYours": "Nur {{name}} kann darüber lesen.",
+        "showChats": "Chats anzeigen",
+        "showChatsOf": "Chats von {{name}} anzeigen",
+        "end": "Zugriff beenden",
+        "endOf": "Zugriff auf die Chats von {{name}} beenden",
+        "confirmEnd": "Diesen Zugriff beenden?",
+        "confirmEndMessage": "Die Chats können darüber nicht mehr gelesen werden. Die Einträge im Audit-Protokoll bleiben.",
+        "back": "Zurück zu Governance",
+        "gone": "Dieser Zugriff ist beendet",
+        "goneHint": "Öffnen Sie auf der Seite „Governance“ einen neuen Zugriff, um die Chats zu lesen.",
+        "chats": "Chats",
+        "noChats": "In diesem Zugriff gibt es keine Chats.",
+        "chatsError": "Die Chats konnten nicht geladen werden.",
+        "untitled": "Chat ohne Titel",
+        "kinds": {
+          "temporary": "Temporär",
+          "subAgent": "Sub-Agent"
+        },
+        "messages_one": "{{count}} Nachricht",
+        "messages_other": "{{count}} Nachrichten",
+        "more": "Mehr Chats anzeigen",
+        "onRecord": "Jeder Chat, den Sie öffnen, steht im Audit-Protokoll.",
+        "reading": "Sie lesen einen Chat von {{name}}. Das steht im Audit-Protokoll.",
+        "backToChats": "Zurück zu den Chats",
+        "readOnly": "Schreibgeschützt",
+        "chatError": "Der Chat konnte nicht geladen werden.",
+        "chatGone": "Dieser Chat kann nicht geöffnet werden",
+        "chatGoneHint": "Er wurde gelöscht, oder der Zugriff umfasst ihn nicht mehr.",
+        "files": "Dateien"
       },
       "export": {
         "title": "Chats exportieren",
@@ -18383,7 +18439,10 @@
     "REDACTION_RESULT_TOO_LARGE": "Das geschwärzte PDF wäre zu groß, um es zu behalten. Laden Sie weniger Seiten hoch, oder bitten Sie Ihren Administrator, die Auflösung des Ergebnisses zu senken.",
     "CHAT_EXPORT_NOT_FOUND": "Diesen Export gibt es nicht mehr. Er wurde gelöscht, oder seine 24 Stunden sind vorbei.",
     "CHAT_EXPORT_RUNNING": "Ihr früherer Export ist noch nicht fertig.",
-    "CHAT_EXPORT_NOT_YOURS": "Nur die Person, die diesen Export gestartet hat, kann ihn herunterladen."
+    "CHAT_EXPORT_NOT_YOURS": "Nur die Person, die diesen Export gestartet hat, kann ihn herunterladen.",
+    "GOVERNANCE_ACCESS_REQUIRED": "Öffnen Sie zuerst auf der Seite „Governance“ einen Zugriff auf diese Person.",
+    "GOVERNANCE_ACCESS_NOT_FOUND": "Dieser Zugriff ist beendet oder existiert nicht.",
+    "GOVERNANCE_ACCESS_NOT_YOURS": "Nur die Person, die diesen Zugriff geöffnet hat, kann die Chats lesen."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",

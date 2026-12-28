@@ -35,18 +35,24 @@ export async function signedIn(credentials) {
 }
 
 /**
- * Do something as a member of the governance group, who reads other people's chats and
- * runs. The admin joins by hand and leaves afterwards, as on **Admin → Governance**.
+ * Do something as a member of the governance group with an open access to a person, who reads
+ * that person's chats and runs. The admin joins by hand and leaves afterwards, as on
+ * **Admin → Governance**; the access ends with the membership.
  *
  * @param {import('@playwright/test').APIRequestContext} admin - Signed in as an admin
  * @param {string} userId - That admin's id
+ * @param {string} personId - Whose chats and runs are read
  * @param {() => Promise<void>} work
  */
-export async function withGovernance(admin, userId, work) {
+export async function withGovernance(admin, userId, personId, work) {
   const members = '/api/admin/governance/members';
   const joined = await admin.post(members, { data: { userIds: [userId] } });
   expect(joined.status(), await joined.text()).toBe(201);
   try {
+    const access = await admin.post('/api/admin/governance/accesses', {
+      data: { userId: personId, reason: 'End-to-end test' }
+    });
+    expect(access.status(), await access.text()).toBe(201);
     await work();
   } finally {
     const left = await admin.delete(`${members}/${userId}`);

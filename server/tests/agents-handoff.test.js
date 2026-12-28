@@ -16,6 +16,7 @@ import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
+import { openGovernanceAccess } from './helpers/governanceAccess.js';
 import assert from 'node:assert/strict';
 
 const baseDir = fsSync.mkdtempSync(path.join(os.tmpdir(), 'ihub-agents-handoff-'));
@@ -400,7 +401,7 @@ describe('handing a chat over', () => {
     });
     assert.equal(unreadable.statusCode, 404);
 
-    // The governance group may read the chat, but only its owner hands it over.
+    // Someone of the governance group may read the chat, but only its owner hands it over.
     const adminAgent = await newAgent(ADMIN);
     const asAdmin = await drive(route.newChat, {
       user: ADMIN,
@@ -408,6 +409,7 @@ describe('handing a chat over', () => {
       body: { handoff: { chatId: adasChat } }
     });
     assert.equal(asAdmin.statusCode, 404);
+    await openGovernanceAccess(ADMIN, ADA);
     const notOwner = await drive(route.newChat, {
       user: {
         ...ADMIN,

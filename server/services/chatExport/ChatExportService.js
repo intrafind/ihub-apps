@@ -20,6 +20,7 @@ import { ServiceError } from '../../utils/ServiceError.js';
 import { loadUsersFresh } from '../../utils/userManager.js';
 import { logAudit } from '../AuditLogService.js';
 import tokenStorageService from '../TokenStorageService.js';
+import { periodFrom, periodText } from '../chat/chatPeriod.js';
 import { notifyChatExportStarted } from '../notifications/producers.js';
 import { personPrincipalRefOf } from '../run/jobs/JobStore.js';
 import { getChatExportRepository } from './ChatExportRepository.js';
@@ -49,17 +50,6 @@ function newPassword() {
 }
 
 const nameOf = (id, user) => user?.name || user?.username || id;
-
-/** A day as `YYYY-MM-DD`, or null when none was given. */
-function dayOf(value, name) {
-  if (value === undefined || value === null || value === '') return null;
-  const isDay =
-    typeof value === 'string' &&
-    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    new Date(`${value}T00:00:00Z`).toJSON()?.startsWith(value);
-  if (!isDay) throw new ServiceError('BAD_REQUEST', `${name} must be a day such as 2026-01-31`);
-  return value;
-}
 
 /** An export as the API shows it: never the password, never how its files are stored. */
 function viewOf(record, user) {
@@ -130,10 +120,7 @@ export class ChatExportService {
    */
   async start(req, { userId, from, to } = {}) {
     const { user } = req;
-    const period = { from: dayOf(from, 'from'), to: dayOf(to, 'to') };
-    if (period.from && period.to && period.from > period.to) {
-      throw new ServiceError('BAD_REQUEST', 'from must not be after to');
-    }
+    const period = periodFrom({ from, to });
     const { users = {} } = await loadUsersFresh(
       localUsersFile(configCache.getPlatform()?.localAuth)
     );
@@ -188,9 +175,7 @@ export class ChatExportService {
       throw error;
     }
 
-    const days = [period.from && `from ${period.from}`, period.to && `to ${period.to}`]
-      .filter(Boolean)
-      .join(' ');
+    const days = periodText(period);
     const whose = isForPerson ? `the chats of ${users[userId].username || userId}` : 'all chats';
     logAudit({
       req,

@@ -60,8 +60,9 @@ import { servedMediaType } from '../../services/artifacts/artifactPolicy.js';
 import { runArtifactScope } from '../../services/workflow/v2/resultArtifacts.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { filterByPermissions } from '../../services/workflow/workflowAccess.js';
-import { isAdmin, isGovernance } from '../../utils/authorization.js';
+import { isAdmin } from '../../utils/authorization.js';
 import { auditAdminRead } from '../../services/run/adminReadAudit.js';
+import { governanceAccessFor } from '../../services/governance/governanceAccess.js';
 import {
   assertMayManageContent,
   manageableContent,
@@ -193,8 +194,8 @@ function withoutContent(execution) {
  * @param {string} executionId
  * @param {Object} [options]
  * @param {boolean} [options.reads=false] - the route hands out what the run holds. Reading
- *   another person's run takes governance (an admin reads only runs of no person), and
- *   leaves an audit entry
+ *   another person's run takes an open access of a member of Governance (an admin reads only
+ *   runs of no person), and leaves an audit entry
  * @returns {Promise<object>}
  * @throws {ServiceError}
  */
@@ -207,17 +208,24 @@ async function loadOwnedExecution(req, executionId, { reads = false } = {}) {
   }
 
   const currentUserId = req.user?.id || req.user?.sub || req.user?.username || 'anonymous';
-  const allowed = reads
-    ? isGovernance(req.user) || (isAdmin(req.user) && isOfNoPerson(execution))
-    : isAdmin(req.user);
-  if (execution.userId !== currentUserId && !allowed) {
+  const isOwn = execution.userId === currentUserId;
+  const viaAdmin = isAdmin(req.user) && (!reads || isOfNoPerson(execution));
+  const access =
+    reads && !isOwn && !viaAdmin
+      ? await governanceAccessFor(req.user, {
+          ownerId: execution.userId,
+          at: execution.startedAt
+        })
+      : null;
+  if (!isOwn && !viaAdmin && !access) {
     throw new ServiceError('FORBIDDEN', 'Insufficient permissions: access execution required');
   }
-  if (reads && execution.userId !== currentUserId) {
+  if (reads && !isOwn) {
     await auditAdminRead({
       user: req.user,
       resource: 'run',
       resourceId: executionId,
+      accessId: access?.id,
       alsoAllowed: async () => execution.triggeredBy?.userId === currentUserId
     });
   }
