@@ -350,6 +350,16 @@ A version 2 workflow has no edges. A step runs once every step it reads from has
 
 A **Branch** step chooses an arm: the steps of the other arm, and every step that reads from them, are skipped. The execution page shows them as **Skipped**.
 
+### Runs that wait for an answer
+
+A run with an **Ask a person** step waits until somebody answers. Admins see all of these runs under **Admin → Runs → Waiting for an answer**: the workflow, the step, who can answer and since when the run waits. The list does not show the question.
+
+- **A group can answer:** select **Answer…** to read the question and answer for the group. The run continues with the rights of the person who started it.
+- **The run belongs to no person:** an old schedule without an owner started it, for example. Select **Answer…**.
+- **Only the person who started the run can answer:** tell them, or select **Stop run…**.
+
+When an admin who is not in the group opens a question, the audit log records it.
+
 ### When the server stops during a run
 
 A run that a signed-in person started continues from the step it was at: on another server when one is running, otherwise when the server starts again. A run started by a schedule, a webhook or an anonymous visitor continues only when the server starts again.

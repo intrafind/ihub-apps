@@ -393,6 +393,7 @@ window, not the history.
 | `POST /api/runs/:runId/_run-again` `{ callId }`           | owner                     | Run a call whose outcome is unknown again, in a new run of the same chat: `202` with `Location: /api/runs/{newRunId}` and `{ runId, chatId }`; `409 RUN_AGAIN_NOT_AVAILABLE` when no such choice waits ([Background Runs](background-runs.md)) |
 | `POST /api/runs/:runId/_leave-as-is`                      | owner                     | Leave such a call as it is: `204`; `409 RUN_AGAIN_NOT_AVAILABLE` when no choice waits |
 | `GET /api/interactions/pending`                           | authenticated             | Queue of interactions the caller may see: their own, those of their approver groups, and for an admin all of them. An admin sees more than an admin may answer |
+| `GET /api/admin/pending-interactions` | admin | Which workflow runs wait for an answer, since when and for whom. No question text |
 
 ### Who may do what with a run
 
@@ -441,9 +442,10 @@ is `404 NOT_FOUND` for every caller.
   longer continue: see [Agent Factory (Removed)](agent-factory-removed.md).)
   `GET /api/interactions/pending` lists for an admin their own pending interactions and those an
   admin may answer. A member of the Governance group gets every pending interaction, also those only
-  their owner answers; the answer to such a one is `403 FORBIDDEN`. No page shows this list across runs since
-  the Agent Factory's **Pending Approvals & Questions** page was removed; a pending step is
-  answered on its run's page or in its chat.
+  their owner answers; the answer to such a one is `403 FORBIDDEN`. **Admin → Runs → Waiting
+  for an answer** lists what holds up workflow runs, for every admin. The page reads
+  `GET /api/admin/pending-interactions`, which says which run waits and who can answer, never what
+  is asked.
 
 #### A read of another person's chat is recorded
 

@@ -18,6 +18,8 @@ import { useConfirmAction } from '../hooks/useConfirmAction';
 import { CHECKBOX_CLASS, SECONDARY_BUTTON_CLASS } from '../components/formStyles';
 import UnattendedPauseCard from '../components/runs/UnattendedPauseCard';
 import RunDetailDrawer from '../components/runs/RunDetailDrawer';
+import WaitingAnswers from '../components/runs/WaitingAnswers';
+import Tabs from '../../../shared/components/Tabs';
 import {
   RUN_LIST_KINDS,
   RUN_LIST_STATES,
@@ -38,6 +40,9 @@ import { getLocalizedContent } from '../../../utils/localizeContent';
 const PAGE_SIZE_OPTIONS = [25, 50, 100, 200];
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE = Math.max(...PAGE_SIZE_OPTIONS);
+
+/** The most waiting questions the second tab lists. */
+const WAITING_LIMIT = 200;
 
 /** Error codes of a stop that mean the list on screen is out of date. */
 const STALE_RUN_CODES = new Set(['RUN_NOT_ACTIVE', 'NOT_FOUND']);
@@ -84,7 +89,8 @@ export function runListQuery(get) {
  * Admin → Runs (`/admin/runs`): every run on the run service (scheduled runs, and chat answers
  * that continue on the server) and every workflow run, with an audited stop, and the pause of
  * unattended runs before an upgrade. Reads only `GET /api/admin/runs` and its actions (`_cancel`, `_pause-unattended`,
- * `_resume`); the details of a run open in a drawer. Workflow runs of the old engine are not on
+ * `_resume`) and, for the tab **Waiting for an answer** (`?view=waiting`),
+ * `GET /api/admin/pending-interactions`; the details of a run open in a drawer. Workflow runs of the old engine are not on
  * the run service and keep their own page, linked here as legacy.
  *
  * An admin can stop any run, but never write into one: the page has no message field.
@@ -115,6 +121,8 @@ function AdminRunsPage() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
+  const [waiting, setWaiting] = useState({ items: [], more: false, loading: true, error: null });
+  const waitingSeqRef = useRef(0);
   const [now, setNow] = useState(() => Date.now());
   const { requestConfirm, dialogProps } = useConfirmAction();
 
@@ -131,6 +139,33 @@ function AdminRunsPage() {
   const { cursor, page, hasPrevious, goNext, goPrevious } = useCursorPager(
     `${filterQuery}|${pageSize}`
   );
+
+  const view = get('view') === 'waiting' ? 'waiting' : 'runs';
+
+  // Read with the page: the tab shows how many wait before it is opened.
+  const loadWaiting = useCallback(async () => {
+    waitingSeqRef.current += 1;
+    const seq = waitingSeqRef.current;
+    const show = next => {
+      if (waitingSeqRef.current === seq) setWaiting(prev => ({ ...prev, loading: false, ...next }));
+    };
+    setWaiting(prev => ({ ...prev, loading: true }));
+    try {
+      const response = await makeAdminApiCall(`/admin/pending-interactions?limit=${WAITING_LIMIT}`);
+      show({
+        items: response.data.items || [],
+        more: Boolean(response.data.nextCursor),
+        error: null
+      });
+      setNow(Date.now());
+    } catch (err) {
+      show({ error: getAdminApiErrorMessage(err) });
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadWaiting();
+  }, [loadWaiting]);
 
   // Only the answer of the latest call is shown: with a filter typed letter by letter, a page
   // turned or a stop, an earlier call can come back last and would show another query's rows.
@@ -189,6 +224,7 @@ function AdminRunsPage() {
   useEffect(
     () => () => {
       loadSeqRef.current += 1;
+      waitingSeqRef.current += 1;
     },
     []
   );
@@ -247,7 +283,9 @@ function AdminRunsPage() {
           } catch (err) {
             // The run ended or is gone meanwhile: the list shows it as it is now, and the
             // dialog still shows the server's answer.
-            if (STALE_RUN_CODES.has(err?.response?.data?.code)) await load();
+            if (STALE_RUN_CODES.has(err?.response?.data?.code)) {
+              await Promise.all([load(), loadWaiting()]);
+            }
             throw err;
           }
           const children = response.data?.children?.length || 0;
@@ -260,11 +298,11 @@ function AdminRunsPage() {
                 })
               : t('admin.runs.stop.done', 'The run was stopped.')
           );
-          await load();
+          await Promise.all([load(), loadWaiting()]);
         }
       });
     },
-    [requestConfirm, t, language, load, showNotice]
+    [requestConfirm, t, language, load, loadWaiting, showNotice]
   );
 
   // From the drawer, focus stays inside it (it stays open, without its Stop button); if the
@@ -496,14 +534,32 @@ function AdminRunsPage() {
           <button
             type="button"
             className={SECONDARY_BUTTON_CLASS}
-            onClick={() => void load()}
-            disabled={loading}
+            onClick={() => {
+              void load();
+              void loadWaiting();
+            }}
+            disabled={loading || waiting.loading}
           >
             {t('admin.runs.refresh', 'Refresh')}
           </button>
         </div>
 
-        <UnattendedPauseCard pause={pause} onChanged={onPauseChanged} />
+        <Tabs
+          ariaLabel={t('admin.runs.tabs.label', 'Runs and open questions')}
+          activeId={view}
+          onChange={id => {
+            setNotice(null);
+            setMany({ view: id === 'waiting' ? id : null });
+          }}
+          tabs={[
+            { id: 'runs', label: t('admin.runs.tabs.runs', 'All runs') },
+            {
+              id: 'waiting',
+              label: t('admin.runs.tabs.waiting', 'Waiting for an answer'),
+              count: waiting.items.length
+            }
+          ]}
+        />
 
         {notice && (
           <p
@@ -516,136 +572,170 @@ function AdminRunsPage() {
           </p>
         )}
 
-        <div
-          role="group"
-          aria-label={t('admin.runs.filters.label', 'Filter runs')}
-          className={
-            'mb-4 flex flex-wrap items-center gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800' /* palette-ok: fixed admin card surface and border (white/gray-800, gray-200/700); no admin role for them */
-          }
-        >
-          <FilterSelect
-            label={t('admin.runs.filters.kind', 'Kind')}
-            value={get('kind')}
-            onChange={value => setMany({ kind: value })}
-            options={kindOptions}
+        {view === 'waiting' ? (
+          <WaitingAnswers
+            items={waiting.items}
+            hasMore={waiting.more}
+            loading={waiting.loading}
+            error={waiting.error}
+            now={now}
+            onReload={loadWaiting}
+            onStop={row =>
+              stopRun({
+                runId: row.runId,
+                kind: 'workflow',
+                createdAt: row.runStartedAt,
+                principal: row.principal
+              })
+            }
+            onAnswered={() => {
+              showNotice(t('admin.runs.waiting.answered', 'The answer was sent. The run goes on.'));
+              void load();
+              void loadWaiting();
+            }}
           />
-          <FilterSelect
-            label={t('admin.runs.filters.state', 'State')}
-            value={get('state')}
-            onChange={value => setMany({ state: value })}
-            options={stateOptions}
-          />
-          {(agentsOn || agentOptions.length > 1) && (
-            <FilterSelect
-              label={t('admin.runs.filters.agent', 'Agent')}
-              value={agentId}
-              onChange={value => setMany({ agentId: value })}
-              options={agentOptions}
-            />
-          )}
-          <SearchInput
-            value={get('user')}
-            onChange={value => setMany({ user: value })}
-            placeholder={t('admin.runs.filters.userPlaceholder', 'User ID')}
-            ariaLabel={t('admin.runs.filters.user', 'Only runs of the user with this ID')}
-          />
-          <label className="inline-flex items-center gap-2 text-sm text-admin-fg-body dark:text-admin-fg-body-dark">
-            <input
-              type="checkbox"
-              className={CHECKBOX_CLASS}
-              checked={get('needsAttention') === 'true'}
-              onChange={event => setMany({ needsAttention: event.target.checked ? 'true' : null })}
-            />
-            {t('admin.runs.filters.needsAttention', 'Only runs that need attention')}
-          </label>
-          <label className="inline-flex items-center gap-2 text-sm text-admin-fg-body dark:text-admin-fg-body-dark">
-            <input
-              type="checkbox"
-              className={CHECKBOX_CLASS}
-              checked={get('failedOrStuck') === 'true'}
-              onChange={event => setMany({ failedOrStuck: event.target.checked ? 'true' : null })}
-              data-testid="runs-filter-failed-or-stuck"
-            />
-            {t('admin.runs.filters.failedOrStuck', 'Only runs that failed or are stuck')}
-          </label>
-          {get('workflow') && (
-            <span
-              data-testid="runs-filter-workflow"
-              className="text-sm text-admin-fg-body dark:text-admin-fg-body-dark"
-            >
-              {t('admin.runs.filters.workflow', 'Only runs of the workflow {{id}}', {
-                id: get('workflow')
-              })}
-            </span>
-          )}
-          {anyFilter && (
-            <button
-              type="button"
-              onClick={() =>
-                setMany({
-                  kind: null,
-                  state: null,
-                  user: null,
-                  workflow: null,
-                  agentId: null,
-                  needsAttention: null,
-                  failedOrStuck: null
-                })
-              }
-              className={
-                'ml-auto text-sm font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
-              }
-            >
-              {t('admin.runs.filters.clear', 'Clear filters')}
-            </button>
-          )}
-        </div>
+        ) : (
+          <div role="tabpanel" id="tabpanel-runs" aria-labelledby="tab-runs">
+            <UnattendedPauseCard pause={pause} onChanged={onPauseChanged} />
 
-        <DataTable
-          columns={columns}
-          data={items}
-          getRowId={run => run.runId}
-          defaultSort={{ column: 'createdAt', direction: 'desc' }}
-          actions={actions}
-          loading={loading && items.length === 0}
-          error={error}
-          onRetry={load}
-          errorTitle={t('admin.runs.loadError', 'The runs could not be loaded')}
-          pagination={{
-            mode: 'server',
-            total: items.length,
-            page,
-            pageSize,
-            cursorPaging: {
-              hasPrevious,
-              hasNext: Boolean(nextCursor),
-              onPrevious: goPrevious,
-              onNext: () => goNext(nextCursor)
-            },
-            onPageSizeChange: size => setMany({ pageSize: String(size) }),
-            pageSizeOptions: PAGE_SIZE_OPTIONS
-          }}
-          labels={{
-            showing: () =>
-              t('admin.runs.paging.shown', '{{count}} runs on this page', { count: items.length }),
-            rowsPerPage: t('admin.runs.paging.rowsPerPage', 'Rows per page'),
-            previous: t('admin.runs.paging.previous', 'Previous page'),
-            next: t('admin.runs.paging.next', 'Next page'),
-            page: number => t('admin.runs.paging.page', 'Page {{page}}', { page: number })
-          }}
-          empty={{
-            icon: 'inbox',
-            title: anyFilter
-              ? t('admin.runs.emptyFiltered', 'No run on this page matches the filters.')
-              : t('admin.runs.empty', 'No runs right now.'),
-            description: nextCursor
-              ? t(
-                  'admin.runs.emptyMore',
-                  'More runs follow: the server looks at a limited number of runs per page. Use Next page.'
-                )
-              : undefined
-          }}
-        />
+            <div
+              role="group"
+              aria-label={t('admin.runs.filters.label', 'Filter runs')}
+              className={
+                'mb-4 flex flex-wrap items-center gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800' /* palette-ok: fixed admin card surface and border (white/gray-800, gray-200/700); no admin role for them */
+              }
+            >
+              <FilterSelect
+                label={t('admin.runs.filters.kind', 'Kind')}
+                value={get('kind')}
+                onChange={value => setMany({ kind: value })}
+                options={kindOptions}
+              />
+              <FilterSelect
+                label={t('admin.runs.filters.state', 'State')}
+                value={get('state')}
+                onChange={value => setMany({ state: value })}
+                options={stateOptions}
+              />
+              {(agentsOn || agentOptions.length > 1) && (
+                <FilterSelect
+                  label={t('admin.runs.filters.agent', 'Agent')}
+                  value={agentId}
+                  onChange={value => setMany({ agentId: value })}
+                  options={agentOptions}
+                />
+              )}
+              <SearchInput
+                value={get('user')}
+                onChange={value => setMany({ user: value })}
+                placeholder={t('admin.runs.filters.userPlaceholder', 'User ID')}
+                ariaLabel={t('admin.runs.filters.user', 'Only runs of the user with this ID')}
+              />
+              <label className="inline-flex items-center gap-2 text-sm text-admin-fg-body dark:text-admin-fg-body-dark">
+                <input
+                  type="checkbox"
+                  className={CHECKBOX_CLASS}
+                  checked={get('needsAttention') === 'true'}
+                  onChange={event =>
+                    setMany({ needsAttention: event.target.checked ? 'true' : null })
+                  }
+                />
+                {t('admin.runs.filters.needsAttention', 'Only runs that need attention')}
+              </label>
+              <label className="inline-flex items-center gap-2 text-sm text-admin-fg-body dark:text-admin-fg-body-dark">
+                <input
+                  type="checkbox"
+                  className={CHECKBOX_CLASS}
+                  checked={get('failedOrStuck') === 'true'}
+                  onChange={event =>
+                    setMany({ failedOrStuck: event.target.checked ? 'true' : null })
+                  }
+                  data-testid="runs-filter-failed-or-stuck"
+                />
+                {t('admin.runs.filters.failedOrStuck', 'Only runs that failed or are stuck')}
+              </label>
+              {get('workflow') && (
+                <span
+                  data-testid="runs-filter-workflow"
+                  className="text-sm text-admin-fg-body dark:text-admin-fg-body-dark"
+                >
+                  {t('admin.runs.filters.workflow', 'Only runs of the workflow {{id}}', {
+                    id: get('workflow')
+                  })}
+                </span>
+              )}
+              {anyFilter && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMany({
+                      kind: null,
+                      state: null,
+                      user: null,
+                      workflow: null,
+                      agentId: null,
+                      needsAttention: null,
+                      failedOrStuck: null
+                    })
+                  }
+                  className={
+                    'ml-auto text-sm font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+                  }
+                >
+                  {t('admin.runs.filters.clear', 'Clear filters')}
+                </button>
+              )}
+            </div>
+
+            <DataTable
+              columns={columns}
+              data={items}
+              getRowId={run => run.runId}
+              defaultSort={{ column: 'createdAt', direction: 'desc' }}
+              actions={actions}
+              loading={loading && items.length === 0}
+              error={error}
+              onRetry={load}
+              errorTitle={t('admin.runs.loadError', 'The runs could not be loaded')}
+              pagination={{
+                mode: 'server',
+                total: items.length,
+                page,
+                pageSize,
+                cursorPaging: {
+                  hasPrevious,
+                  hasNext: Boolean(nextCursor),
+                  onPrevious: goPrevious,
+                  onNext: () => goNext(nextCursor)
+                },
+                onPageSizeChange: size => setMany({ pageSize: String(size) }),
+                pageSizeOptions: PAGE_SIZE_OPTIONS
+              }}
+              labels={{
+                showing: () =>
+                  t('admin.runs.paging.shown', '{{count}} runs on this page', {
+                    count: items.length
+                  }),
+                rowsPerPage: t('admin.runs.paging.rowsPerPage', 'Rows per page'),
+                previous: t('admin.runs.paging.previous', 'Previous page'),
+                next: t('admin.runs.paging.next', 'Next page'),
+                page: number => t('admin.runs.paging.page', 'Page {{page}}', { page: number })
+              }}
+              empty={{
+                icon: 'inbox',
+                title: anyFilter
+                  ? t('admin.runs.emptyFiltered', 'No run on this page matches the filters.')
+                  : t('admin.runs.empty', 'No runs right now.'),
+                description: nextCursor
+                  ? t(
+                      'admin.runs.emptyMore',
+                      'More runs follow: the server looks at a limited number of runs per page. Use Next page.'
+                    )
+                  : undefined
+              }}
+            />
+          </div>
+        )}
 
         <RunDetailDrawer
           run={selected}

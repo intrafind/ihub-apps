@@ -8183,6 +8183,35 @@
         "itself": "{{agent}} (the agent itself)",
         "setUpBy": "Set up by {{user}}",
         "theAgent": "The agent itself"
+      },
+      "tabs": {
+        "label": "Runs and open questions",
+        "runs": "All runs",
+        "waiting": "Waiting for an answer"
+      },
+      "waiting": {
+        "intro": "Workflow runs that wait for a person. You can answer for a group and for a run that belongs to no person. Any other question only the person who started the run can answer: tell them, or stop the run.",
+        "columns": {
+          "workflow": "Workflow",
+          "waitsFor": "Who can answer",
+          "runsAs": "Runs as",
+          "since": "Waiting since"
+        },
+        "step": "Step: {{title}}",
+        "forGroups": "Members of {{groups}}",
+        "forAdmins": "An admin",
+        "forOwner": "The person who started the run",
+        "visitor": "Anonymous visitor",
+        "noPerson": "No person",
+        "answer": "Answer…",
+        "answerTitle": "Answer the question",
+        "answerHint": "You answer for the group. The run continues with the rights of {{user}}. If you are not a member of the group, the audit log records that you read the question.",
+        "answerHintNoPerson": "This run belongs to no person. It continues with your answer. The audit log records that you read the question.",
+        "gone": "This question was answered or its run ended.",
+        "answered": "The answer was sent. The run goes on.",
+        "loadError": "The list could not be loaded",
+        "empty": "No workflow run waits for an answer.",
+        "more": "Only the {{count}} oldest are listed."
       }
     },
     "runLimits": {

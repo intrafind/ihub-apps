@@ -64,6 +64,13 @@ jest.mock('../../../client/src/api/adminApi', () => ({
   getAdminApiErrorMessage: err => err?.response?.data?.detail || err?.message || 'error'
 }));
 
+const mockApi = { fetchPendingInteractions: jest.fn(), answerInteraction: jest.fn() };
+jest.mock('../../../client/src/api', () => ({
+  __esModule: true,
+  fetchPendingInteractions: (...args) => mockApi.fetchPendingInteractions(...args),
+  answerInteraction: (...args) => mockApi.answerInteraction(...args)
+}));
+
 // Times are set relative to the start of the run, so nothing needs a fake clock.
 const NOW = Date.now();
 const at = minutes => new Date(NOW + minutes * 60_000).toISOString();
@@ -142,6 +149,9 @@ function mockServer() {
     if (url.startsWith('/admin/runs?') && method === 'GET') {
       server.listCalls.push(new URLSearchParams(url.slice('/admin/runs?'.length)));
       return { data: { items: server.items, nextCursor: null, unattendedPause: server.pause } };
+    }
+    if (url.startsWith('/admin/pending-interactions?') && method === 'GET') {
+      return { data: { items: server.waiting, nextCursor: null } };
     }
     const cancel = /^\/admin\/runs\/([^/]+)\/_cancel$/.exec(url);
     if (cancel && method === 'POST') {
@@ -250,6 +260,7 @@ beforeEach(() => {
   server = {
     // Not in time order: the page sorts the rows by when they started.
     items: [doneTask, runningChat, queuedTask],
+    waiting: [],
     pause: NOT_PAUSED,
     listCalls: [],
     cancelled: [],
@@ -853,5 +864,128 @@ describe('Admin → Runs: words and helpers', () => {
       drainMinutesLeft({ paused: true, drainEndsAt: new Date(NOW + 61_000).toISOString() }, NOW)
     ).toBe(2);
     expect(drainMinutesLeft({ paused: false }, NOW)).toBe(0);
+  });
+});
+
+describe('Admin → Runs: waiting for an answer', () => {
+  const waitingRow = (id, extra) => ({
+    id,
+    runId: `wf-${id}`,
+    kind: 'question',
+    createdAt: at(-90),
+    expiresAt: null,
+    workflow: { id: 'travel', name: { en: `Travel ${id}` } },
+    stepTitle: 'Approve the trip',
+    runStartedAt: at(-95),
+    principal: { type: 'user', id: 'user_other' },
+    waitsFor: { type: 'owner' },
+    mayAnswer: false,
+    ...extra
+  });
+  const forGroup = waitingRow('group', {
+    waitsFor: { type: 'groups', groups: [{ id: 'legal', name: 'Legal team' }] },
+    mayAnswer: true
+  });
+
+  /** Open the page and its second tab. */
+  async function openWaiting(u) {
+    await renderPage();
+    await u.click(await screen.findByRole('tab', { name: /Waiting for an answer/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /Waiting for an answer/ })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      )
+    );
+  }
+
+  beforeEach(() => {
+    mockApi.fetchPendingInteractions.mockReset();
+    mockApi.answerInteraction.mockReset().mockResolvedValue({});
+    server.waiting = [
+      waitingRow('owner'),
+      forGroup,
+      waitingRow('nobody', {
+        principal: { type: 'system', id: 'system' },
+        waitsFor: { type: 'admins' },
+        mayAnswer: true
+      })
+    ];
+  });
+
+  test('says who can answer, and offers the answer only where an admin may give it', async () => {
+    const u = user();
+    await openWaiting(u);
+    expect(screen.getByRole('tab', { name: /Waiting for an answer/ })).toHaveTextContent('3');
+    expect(screen.getByTestId('location')).toHaveTextContent('/admin/runs?view=waiting');
+    const answer = row => within(row).queryByRole('button', { name: 'Answer…' });
+
+    const owner = rowOf('Travel owner');
+    expect(within(owner).getByText('The person who started the run')).toBeInTheDocument();
+    expect(within(owner).getByText('Step: Approve the trip')).toBeInTheDocument();
+    expect(answer(owner)).toBeNull();
+    expect(within(rowOf('Travel group')).getByText('Members of Legal team')).toBeInTheDocument();
+    expect(answer(rowOf('Travel group'))).toBeVisible();
+    const nobody = rowOf('Travel nobody');
+    expect(within(nobody).getByText('An admin')).toBeInTheDocument();
+    expect(within(nobody).getByText('No person')).toBeInTheDocument();
+    expect(answer(nobody)).toBeVisible();
+    // The question itself is read only when it is opened.
+    expect(mockApi.fetchPendingInteractions).not.toHaveBeenCalled();
+  });
+
+  test('answers for a group, and the row goes away', async () => {
+    const u = user();
+    mockApi.fetchPendingInteractions.mockResolvedValue({
+      items: [
+        {
+          id: 'group',
+          runId: 'wf-group',
+          kind: 'question',
+          prompt: { message: 'Book this trip?', inputType: 'text' },
+          policy: { approverGroups: ['legal'] },
+          source: {},
+          createdAt: at(-90)
+        }
+      ]
+    });
+    await openWaiting(u);
+    await u.click(within(rowOf('Travel group')).getByRole('button', { name: 'Answer…' }));
+    const drawer = await screen.findByTestId('waiting-answer-drawer');
+    expect(await within(drawer).findByText('Book this trip?')).toBeInTheDocument();
+    expect(drawer).toHaveTextContent('continues with the rights of user_other');
+    await u.type(within(drawer).getByRole('textbox'), 'yes');
+    server.waiting = server.waiting.filter(row => row.id !== 'group');
+    await u.click(within(drawer).getByRole('button', { name: /submit|answer|send/i }));
+    await waitFor(() =>
+      expect(mockApi.answerInteraction).toHaveBeenCalledWith(
+        'wf-group',
+        'group',
+        expect.objectContaining({ value: 'yes' }),
+        { channel: 'queue' }
+      )
+    );
+    await waitFor(() => expect(rowOf('Travel group')).toBeUndefined());
+    expect(screen.getByTestId('runs-notice')).toHaveTextContent('The answer was sent.');
+  });
+
+  test('says so when the question was answered meanwhile', async () => {
+    const u = user();
+    mockApi.fetchPendingInteractions.mockResolvedValue({ items: [] });
+    await openWaiting(u);
+    await u.click(within(rowOf('Travel group')).getByRole('button', { name: 'Answer…' }));
+    expect(await screen.findByTestId('waiting-answer-error')).toHaveTextContent(
+      'This question was answered'
+    );
+  });
+
+  test('stops the run of a question only its owner can answer', async () => {
+    const u = user();
+    await openWaiting(u);
+    await u.click(within(rowOf('Travel owner')).getByRole('button', { name: 'Stop run…' }));
+    server.waiting = [];
+    await u.click(await screen.findByRole('button', { name: 'Stop run' }));
+    await waitFor(() => expect(server.cancelled).toEqual(['wf-owner']));
+    expect(await screen.findByText('No workflow run waits for an answer.')).toBeInTheDocument();
   });
 });

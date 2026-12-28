@@ -9005,6 +9005,35 @@
         "itself": "{{agent}} (der Agent selbst)",
         "setUpBy": "Eingerichtet von {{user}}",
         "theAgent": "Der Agent selbst"
+      },
+      "tabs": {
+        "label": "Läufe und offene Fragen",
+        "runs": "Alle Läufe",
+        "waiting": "Wartet auf Antwort"
+      },
+      "waiting": {
+        "intro": "Workflow-Läufe, die auf eine Person warten. Sie können für eine Gruppe antworten und für einen Lauf, der keiner Person gehört. Jede andere Frage kann nur die Person beantworten, die den Lauf gestartet hat: Sagen Sie ihr Bescheid oder stoppen Sie den Lauf.",
+        "columns": {
+          "workflow": "Workflow",
+          "waitsFor": "Wer antworten kann",
+          "runsAs": "Läuft als",
+          "since": "Wartet seit"
+        },
+        "step": "Schritt: {{title}}",
+        "forGroups": "Mitglieder von {{groups}}",
+        "forAdmins": "Ein Admin",
+        "forOwner": "Die Person, die den Lauf gestartet hat",
+        "visitor": "Anonymer Besucher",
+        "noPerson": "Keine Person",
+        "answer": "Antworten…",
+        "answerTitle": "Frage beantworten",
+        "answerHint": "Sie antworten für die Gruppe. Der Lauf geht mit den Rechten von {{user}} weiter. Wenn Sie kein Mitglied der Gruppe sind, hält das Audit-Log fest, dass Sie die Frage gelesen haben.",
+        "answerHintNoPerson": "Dieser Lauf gehört keiner Person. Er geht mit Ihrer Antwort weiter. Das Audit-Log hält fest, dass Sie die Frage gelesen haben.",
+        "gone": "Diese Frage wurde beantwortet oder ihr Lauf ist beendet.",
+        "answered": "Die Antwort wurde gesendet. Der Lauf geht weiter.",
+        "loadError": "Die Liste konnte nicht geladen werden",
+        "empty": "Kein Workflow-Lauf wartet auf eine Antwort.",
+        "more": "Nur die {{count}} ältesten sind aufgeführt."
       }
     },
     "runLimits": {
