@@ -19528,7 +19528,9 @@
     },
     "unknownOutcome": {
       "expected": "Check in {{target}} whether it took effect. Run it again only if it did not.",
-      "expectedNoTarget": "Check whether it took effect. Run it again only if it did not."
+      "expectedNoTarget": "Check whether it took effect. Run it again only if it did not.",
+      "expectedContinue": "Check in {{target}} whether it took effect. Continue the run only if it did not.",
+      "expectedContinueNoTarget": "Check whether it took effect. Continue the run only if it did not."
     },
     "inFlight": {
       "action": "Action",
@@ -19538,7 +19540,8 @@
     },
     "actions": {
       "leaveAsIs": "Leave as is",
-      "runAgain": "Run again…"
+      "runAgain": "Run again…",
+      "continueRun": "Continue the run…"
     },
     "confirm": {
       "title": "Run \"{{action}}\" again?",
@@ -19557,7 +19560,15 @@
       "continuedNoTime": "A message was written instead. Nothing was repeated."
     },
     "started": "Running it again. The new answer follows in this chat.",
-    "notOwner": "Only the person this run belongs to can choose what happens next."
+    "notOwner": "Only the person this run belongs to can choose what happens next.",
+    "continueRun": {
+      "title": "Continue the run from \"{{action}}\"?",
+      "message": "The run goes on from \"{{action}}\": this step runs once more, and the steps before it stay as they are. It started at {{time}} and may have taken effect already, so it may happen twice.",
+      "confirm": "Continue the run",
+      "started": "The run continues from this step.",
+      "resolution": "Continued from this step at {{time}}.",
+      "resolutionNoTime": "Continued from this step."
+    }
   },
   "passwordChange": {
     "title": "Change password",

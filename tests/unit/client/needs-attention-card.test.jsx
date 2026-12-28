@@ -170,6 +170,37 @@ describe('NeedsAttentionCard', () => {
     expect(await screen.findByTestId('needs-attention-started')).toBeInTheDocument();
   });
 
+  test('on a workflow run, the button and the question say the run continues', async () => {
+    runCallAgain.mockResolvedValue({ runId: 'wf-exec-1' });
+    fetchRun.mockResolvedValue({
+      runId: 'wf-exec-1',
+      state: 'needs_attention',
+      attention: [
+        {
+          ...CARD,
+          continuesRun: true,
+          actions: [
+            CARD.actions[0],
+            { ...CARD.actions[1], labelKey: 'needsAttention.actions.continueRun' }
+          ]
+        }
+      ]
+    });
+    render(<NeedsAttentionCard runId="wf-exec-1" />);
+    const button = await screen.findByTestId('needs-attention-runAgain');
+    expect(button).toHaveTextContent('Continue the run…');
+    fireEvent.click(button);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Continue the run from "Send mail"?');
+    expect(dialog).toHaveTextContent('the steps before it stay as they are');
+    expect(dialog).not.toHaveTextContent('Run again');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Continue the run' }));
+    await waitFor(() => expect(runCallAgain).toHaveBeenCalledWith('wf-exec-1', 'call_mail'));
+    expect(await screen.findByTestId('needs-attention-started')).toHaveTextContent(
+      'The run continues from this step.'
+    );
+  });
+
   test('cancelling the confirmation sends nothing', async () => {
     render(<NeedsAttentionCard runId="chat-1" />);
     fireEvent.click(await screen.findByTestId('needs-attention-runAgain'));

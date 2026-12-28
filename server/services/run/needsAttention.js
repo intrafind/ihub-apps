@@ -108,7 +108,7 @@ function recordedCall(events, callId) {
 }
 
 /** The two actions of an unknown outcome, for a viewer who may choose. */
-function unknownOutcomeActions() {
+function unknownOutcomeActions(continuesRun) {
   return [
     {
       id: 'leaveAsIs',
@@ -118,8 +118,10 @@ function unknownOutcomeActions() {
     },
     {
       id: 'runAgain',
-      labelKey: 'needsAttention.actions.runAgain',
-      text: 'Run again…',
+      // A workflow run goes on from the step: the steps before it stay done.
+      ...(continuesRun
+        ? { labelKey: 'needsAttention.actions.continueRun', text: 'Continue the run…' }
+        : { labelKey: 'needsAttention.actions.runAgain', text: 'Run again…' }),
       style: 'primary',
       confirm: true
     }
@@ -144,9 +146,10 @@ function resolutionOf(attention) {
  * @param {Object} options
  * @param {boolean} options.owner - The viewer is the run's owner
  * @param {Object|null} options.resolution
+ * @param {boolean} options.continuesRun - Running it again continues the run (a workflow)
  * @returns {Object}
  */
-function unknownOutcomeCard(need, events, { owner, resolution }) {
+function unknownOutcomeCard(need, events, { owner, resolution, continuesRun }) {
   const callId = String(need.callId || need.id || '');
   const call = recordedCall(events, callId);
   const data = call?.data || {};
@@ -163,17 +166,29 @@ function unknownOutcomeCard(need, events, { owner, resolution }) {
         params: {},
         text: 'Only the person this run belongs to can choose what happens next.'
       }
-    : target
-      ? {
-          labelKey: 'needsAttention.unknownOutcome.expected',
-          params: { target },
-          text: `Check in ${target} whether it took effect. Run it again only if it did not.`
-        }
-      : {
-          labelKey: 'needsAttention.unknownOutcome.expectedNoTarget',
-          params: {},
-          text: 'Check whether it took effect. Run it again only if it did not.'
-        };
+    : continuesRun
+      ? target
+        ? {
+            labelKey: 'needsAttention.unknownOutcome.expectedContinue',
+            params: { target },
+            text: `Check in ${target} whether it took effect. Continue the run only if it did not.`
+          }
+        : {
+            labelKey: 'needsAttention.unknownOutcome.expectedContinueNoTarget',
+            params: {},
+            text: 'Check whether it took effect. Continue the run only if it did not.'
+          }
+      : target
+        ? {
+            labelKey: 'needsAttention.unknownOutcome.expected',
+            params: { target },
+            text: `Check in ${target} whether it took effect. Run it again only if it did not.`
+          }
+        : {
+            labelKey: 'needsAttention.unknownOutcome.expectedNoTarget',
+            params: {},
+            text: 'Check whether it took effect. Run it again only if it did not.'
+          };
   return {
     kind: UNKNOWN_OUTCOME_NEED,
     code: 'UNKNOWN_OUTCOME',
@@ -190,10 +205,23 @@ function unknownOutcomeCard(need, events, { owner, resolution }) {
       ...(args ? { args: owner ? args : redactArgsForViewer(args) } : {})
     },
     expectedAction: expected,
+    // The client words the confirmation and the outcome by it.
+    continuesRun,
     // Only the owner chooses, and only once.
-    actions: owner && !resolution ? unknownOutcomeActions() : [],
+    actions: owner && !resolution ? unknownOutcomeActions(continuesRun) : [],
     resolution
   };
+}
+
+/**
+ * Whether "Run again" continues the run where it stopped: a run of the
+ * version 2 workflow engine runs the step once more and goes on.
+ *
+ * @param {Object|null} summary - The run summary
+ * @returns {boolean}
+ */
+export function continuesRunOf(summary) {
+  return summary?.kind === 'workflow' && summary?.refs?.engine === 'v2';
 }
 
 /**
@@ -203,14 +231,22 @@ function unknownOutcomeCard(need, events, { owner, resolution }) {
  * @param {Object|null} params.attention - The run summary's `attention`
  * @param {Object[]} [params.events] - The run's journal
  * @param {boolean} params.owner - The viewer is the owner (the run access intent `rerun`)
+ * @param {boolean} [params.continuesRun=false] - Running it again continues the run where it
+ *   stopped, the steps before it staying done (a run of the version 2 workflow engine)
  * @returns {Object[]} One card per need; none for a run that needs nothing
  */
-export function attentionCardsOf({ attention, events = [], owner }) {
+export function attentionCardsOf({ attention, events = [], owner, continuesRun = false }) {
   if (!attention || !Array.isArray(attention.needs)) return [];
   const resolution = resolutionOf(attention);
   return attention.needs
     .filter(need => need?.kind === UNKNOWN_OUTCOME_NEED)
-    .map(need => unknownOutcomeCard(need, events, { owner: owner === true, resolution }));
+    .map(need =>
+      unknownOutcomeCard(need, events, {
+        owner: owner === true,
+        resolution,
+        continuesRun: continuesRun === true
+      })
+    );
 }
 
 /**

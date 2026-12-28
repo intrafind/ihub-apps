@@ -122,6 +122,12 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
     }
   }, [announce, onChanged, runId, t]);
 
+  // A workflow run goes on from the step; a chat answers again (`continuesRun`, from the server).
+  const continues = card.continuesRun === true;
+  const startedText = continues
+    ? t('needsAttention.continueRun.started', 'The run continues from this step.')
+    : t('needsAttention.started', 'Running it again. The new answer follows in this chat.');
+
   const runAgain = useCallback(async () => {
     setBusy(true);
     setError(null);
@@ -129,9 +135,7 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
       const result = await runCallAgain(runId, card.callId);
       setConfirming(false);
       setStarted(true);
-      announce(
-        t('needsAttention.started', 'Running it again. The new answer follows in this chat.')
-      );
+      announce(startedText);
       // The chat page follows the new run like one it finds running.
       announceRunStarted(result);
       onRunAgain?.(result);
@@ -142,7 +146,7 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
     } finally {
       setBusy(false);
     }
-  }, [announce, card.callId, onChanged, onRunAgain, runId, t]);
+  }, [announce, card.callId, onChanged, onRunAgain, runId, startedText, t]);
 
   const onAction = id => {
     if (id === 'leaveAsIs') {
@@ -162,6 +166,12 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
           time: resolvedAt
         })
       : t('needsAttention.resolution.leftNoTime', 'Left as is. Nothing was repeated.');
+  } else if (resolution?.kind === 'rerun' && continues) {
+    resolutionText = resolvedAt
+      ? t('needsAttention.continueRun.resolution', 'Continued from this step at {{time}}.', {
+          time: resolvedAt
+        })
+      : t('needsAttention.continueRun.resolutionNoTime', 'Continued from this step.');
   } else if (resolution?.kind === 'rerun') {
     resolutionText = resolvedAt
       ? t(
@@ -185,17 +195,23 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
         );
   }
 
-  const confirmMessage = inFlight.target
+  const confirmMessage = continues
     ? t(
-        'needsAttention.confirm.messageTarget',
-        'It started at {{time}} in {{target}} and may have taken effect already. Running it again can do it twice.',
-        { time: at, target: inFlight.target }
+        'needsAttention.continueRun.message',
+        'The run goes on from "{{action}}": this step runs once more, and the steps before it stay as they are. It started at {{time}} and may have taken effect already, so it may happen twice.',
+        { action, time: at }
       )
-    : t(
-        'needsAttention.confirm.message',
-        'It started at {{time}} and may have taken effect already. Running it again can do it twice.',
-        { time: at }
-      );
+    : inFlight.target
+      ? t(
+          'needsAttention.confirm.messageTarget',
+          'It started at {{time}} in {{target}} and may have taken effect already. Running it again can do it twice.',
+          { time: at, target: inFlight.target }
+        )
+      : t(
+          'needsAttention.confirm.message',
+          'It started at {{time}} and may have taken effect already. Running it again can do it twice.',
+          { time: at }
+        );
 
   return (
     <section
@@ -288,7 +304,7 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
       )}
       {started && (
         <p className="mt-3" data-testid="needs-attention-started">
-          {t('needsAttention.started', 'Running it again. The new answer follows in this chat.')}
+          {startedText}
         </p>
       )}
       {error && !confirming && (
@@ -320,7 +336,13 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
       )}
       <ConfirmDialog
         isOpen={confirming}
-        title={t('needsAttention.confirm.title', 'Run "{{action}}" again?', { action })}
+        title={
+          continues
+            ? t('needsAttention.continueRun.title', 'Continue the run from "{{action}}"?', {
+                action
+              })
+            : t('needsAttention.confirm.title', 'Run "{{action}}" again?', { action })
+        }
         message={confirmMessage}
         consequences={[
           t(
@@ -328,7 +350,11 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
             'If the action needs your approval, you are asked again.'
           )
         ]}
-        confirmLabel={t('needsAttention.confirm.confirm', 'Run again')}
+        confirmLabel={
+          continues
+            ? t('needsAttention.continueRun.confirm', 'Continue the run')
+            : t('needsAttention.confirm.confirm', 'Run again')
+        }
         denyLabel={t('needsAttention.confirm.deny', 'Cancel')}
         busy={busy}
         error={confirming ? error : null}

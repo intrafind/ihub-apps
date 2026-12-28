@@ -223,7 +223,7 @@ once more when it starts, and also needs the app to still offer the action's too
 not, the new answer ends with `RUN_AGAIN_NOT_AVAILABLE` before anything ran, and the choice is
 offered again.
 
-For a version 2 workflow run, **Run again** runs the step again in the same run: `Location` names
+For a version 2 workflow run, the card's button reads **Continue the run…**: it runs the step again in the same run. `Location` names
 the same run, and the workflow's execution page shows its progress.
 
 The run's summary records the choice as `attention.resolution`: `left`, `rerun` (with the new run
