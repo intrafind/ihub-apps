@@ -12,10 +12,10 @@
  * So a new route cannot go in without somebody deciding who may call it. Add
  * the row in the pull request that adds the route.
  *
- * Not in the inventory, and not decided through `services/loop/runAccess.js`:
- * the workflow execution routes (`/api/workflows/executions/...`, a frozen
- * legacy file). They keep their own owner-or-admin checks; see
- * docs/run-ledger.md, "Routes with their own check".
+ * The workflow execution routes (`/api/workflows/executions/...`) are not
+ * decided through `services/loop/runAccess.js`. Their own check
+ * (`loadOwnedExecution`) takes the same intents; see docs/run-ledger.md,
+ * "Routes with their own check".
  *
  * The six callers (the columns of `expect`):
  *
@@ -50,7 +50,8 @@ export const INVENTORY_PREFIXES = Object.freeze([
   '/api/runs',
   '/api/chats',
   '/api/interactions',
-  '/api/apps/:appId/chat'
+  '/api/apps/:appId/chat',
+  '/api/workflows/executions'
 ]);
 
 /**
@@ -94,6 +95,17 @@ const RUN_DELETE = statuses(200, 403, 200, 200, 403);
 const RUN_OWNER_ONLY = statuses(200, 403, 403, 200, 403);
 // Behind `adminAuth`: only an admin gets through, whoever's run it is.
 const ADMIN_ONLY = statuses(403, 403, 200, 403, 403);
+
+// Workflow executions (`loadOwnedExecution`), for the run of a person: 403 for
+// a run the caller may not use. The runs of all anonymous callers are recorded
+// under one id, so whoever holds the id of such a run counts as its owner.
+const EXECUTION_READ = statuses(200, 403, 403, 200, 200, 200);
+const EXECUTION_ADMIN = statuses(200, 403, 200, 200, 200);
+const EXECUTION_OWNER_ONLY = statuses(200, 403, 403, 200, 200);
+const EXECUTION_READ_SUITE =
+  'server/tests/admin-read-audit.test.js, tests/security/authz/resources.js';
+const EXECUTION_WRITE_SUITE =
+  'server/tests/workflowRoutesErrors.test.js, tests/security/authz/resources.js';
 
 // Chat intents (`authorizeChat`): 404 for a chat that is not the caller's.
 const CHAT_READ = statuses(200, 404, 404, 200, 404, 200);
@@ -771,6 +783,105 @@ export const ROUTE_INVENTORY = Object.freeze([
         expect: statuses(201, 404, 404, 201, 404),
         declared:
           'the owner saves an edited draw.io diagram; anyone else is not found (server/tests/diagramRevisions.test.js, tests/security/authz/resources.js)'
+      }
+    ]
+  },
+  {
+    route: 'GET /api/workflows/executions/:executionId',
+    cases: [
+      {
+        check: 'loadOwnedExecution',
+        intent: 'read',
+        expect: EXECUTION_READ,
+        declared: EXECUTION_READ_SUITE
+      }
+    ]
+  },
+  {
+    route: 'GET /api/workflows/executions/:executionId/artifacts/:artifactId',
+    cases: [
+      {
+        check: 'loadOwnedExecution',
+        intent: 'read',
+        expect: EXECUTION_READ,
+        declared: EXECUTION_READ_SUITE
+      }
+    ]
+  },
+  {
+    route: 'GET /api/workflows/executions/:executionId/export',
+    cases: [
+      {
+        check: 'loadOwnedExecution',
+        intent: 'read',
+        expect: EXECUTION_READ,
+        declared: EXECUTION_READ_SUITE
+      }
+    ]
+  },
+  {
+    route: 'GET /api/workflows/executions/:executionId/stream',
+    cases: [
+      {
+        check: 'loadOwnedExecution',
+        intent: 'read',
+        expect: EXECUTION_READ,
+        declared: EXECUTION_READ_SUITE
+      }
+    ]
+  },
+  {
+    route: 'POST /api/workflows/executions/:executionId/chat/:appId',
+    cases: [
+      {
+        check: 'authenticatedOnly, loadOwnedExecution',
+        intent: 'read',
+        expect: statuses(201, 403, 403, 401, 401, 201),
+        declared: EXECUTION_READ_SUITE
+      }
+    ]
+  },
+  {
+    route: 'POST /api/workflows/executions/:executionId/_restart',
+    cases: [
+      {
+        check: 'loadOwnedExecution',
+        intent: 'rerun',
+        expect: EXECUTION_OWNER_ONLY,
+        declared: EXECUTION_WRITE_SUITE
+      }
+    ]
+  },
+  {
+    route: 'POST /api/workflows/executions/:executionId/_cancel',
+    cases: [
+      {
+        check: 'loadOwnedExecution',
+        intent: 'stop',
+        expect: EXECUTION_ADMIN,
+        declared: EXECUTION_WRITE_SUITE
+      }
+    ]
+  },
+  {
+    route: 'PATCH /api/workflows/executions/:executionId',
+    cases: [
+      {
+        check: 'loadOwnedExecution',
+        intent: 'archive',
+        expect: EXECUTION_ADMIN,
+        declared: EXECUTION_WRITE_SUITE
+      }
+    ]
+  },
+  {
+    route: 'DELETE /api/workflows/executions/:executionId',
+    cases: [
+      {
+        check: 'loadOwnedExecution',
+        intent: 'delete',
+        expect: statuses(204, 403, 204, 204, 204),
+        declared: EXECUTION_WRITE_SUITE
       }
     ]
   }

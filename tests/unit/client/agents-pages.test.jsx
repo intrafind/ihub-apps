@@ -920,11 +920,39 @@ describe('AgentPage', () => {
       `/agents/${AGENT_ID}/chats/chat-1`
     );
     expect(region).toHaveTextContent('It is missing access. Connect Jira.');
-    expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
+    await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Memory' })));
+    expect(screen.getByTestId('where')).toHaveTextContent(`/agents/${AGENT_ID}?tab=memory`);
+  });
 
-    await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Chats' })));
-    expect(screen.getByTestId('where')).toHaveTextContent(`/agents/${AGENT_ID}?tab=chats`);
+  it('opens on the chats, each with its end and what it needs, also from an old activity link', async () => {
+    const activityAt = new Date().toISOString();
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+    mockApi.fetchAgentChats.mockResolvedValue({
+      items: [
+        {
+          chatId: 'chat-1',
+          title: 'Friday',
+          kind: 'conversation',
+          endState: 'blocked',
+          result: 'The report is written, not sent.',
+          reason: 'missing_access',
+          action: 'Connect Jira.',
+          openItems: ['Send the report'],
+          activityAt
+        },
+        { chatId: 'chat-2', title: 'Just opened', kind: 'conversation', openItems: [], activityAt }
+      ],
+      nextCursor: null
+    });
+    await renderAt(`/agents/${AGENT_ID}?tab=activity`);
+    expect(screen.queryByRole('tab', { name: 'Activity' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Chats' })).toHaveAttribute('aria-selected', 'true');
     expect(mockApi.fetchAgentChats).toHaveBeenCalledWith(AGENT_ID, { limit: 50 });
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveTextContent('The report is written, not sent.');
+    expect(panel).toHaveTextContent('It is missing access. Connect Jira.');
+    expect(panel).toHaveTextContent('Send the report');
+    expect(within(panel).getByRole('link', { name: 'Just opened' })).toBeInTheDocument();
   });
 
   it('opens on the tab the address names', async () => {
@@ -1115,7 +1143,9 @@ describe('Agent sharing', () => {
     mockApi.handOverAgent.mockResolvedValue(undefined);
     mockApi.fetchAgents.mockResolvedValue({ items: [], limits: { maxAgentsPerUser: 0 } });
     await renderAt(`/agents/${AGENT_ID}`);
-    fireEvent.click(screen.getByRole('button', { name: 'Hand over' }));
+    expect(screen.queryByRole('button', { name: 'Hand over' })).not.toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hand over' })));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search people' }), {
       target: { value: 'Gra' }
     });
@@ -1157,6 +1187,9 @@ describe('Agent sharing', () => {
     );
     expect(within(dialog).queryByRole('combobox')).toBeNull();
     expect(within(dialog).getByText('Can use')).toBeInTheDocument();
+    // Leaving for the hand-over would drop the unsaved share.
+    expect(within(dialog).getByRole('button', { name: 'Hand over' })).toBeDisabled();
+    expect(dialog).toHaveTextContent('Save or undo your changes above');
     await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Save' })));
     expect(mockApi.updateAgentShares).toHaveBeenCalledWith(AGENT_ID, [
       { type: 'group', id: 'research', permission: 'use' }
