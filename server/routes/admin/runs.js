@@ -62,6 +62,8 @@ import {
   workflowRunItemOf,
   workflowRunStateOf
 } from '../../services/workflow/v2/runHealth.js';
+import { describeSubAgents, subAgentsOfRuns } from '../../services/delegation/adminDelegates.js';
+import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import { describeRunAgents, isIdentityOfAgent } from '../../services/agents/runAgent.js';
 import { runAgentIdOf } from '../../services/agents/runAgentRef.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
@@ -146,6 +148,7 @@ export function listFiltersOf(query = {}) {
     state,
     needsAttention: booleanOf(query.needsAttention, 'needsAttention'),
     failedOrStuck: booleanOf(query.failedOrStuck, 'failedOrStuck'),
+    withSubAgents: booleanOf(query.withSubAgents, 'withSubAgents'),
     from: boundOf(query.from, 'from'),
     to: boundOf(query.to, 'to', { end: true })
   };
@@ -276,6 +279,7 @@ function agentIdOfHead(head) {
 function headMatches(job, filters) {
   const head = job.head;
   if (!head) return false;
+  if (filters.parents && !filters.parents.has(job.runId)) return false;
   if (filters.kind && head.kind !== filters.kind) return false;
   if (filters.agentId && agentIdOfHead(head) !== filters.agentId) return false;
   if (filters.user && head.principalRef?.id !== filters.user && job.ownerId !== filters.user) {
@@ -305,6 +309,7 @@ function itemMatches(item, filters) {
 
 /** Whether the summary of a workflow run or a sub-agent passes the filters it carries. */
 function summaryMatches(summary, filters) {
+  if (filters.parents && !filters.parents.has(summary.runId)) return false;
   if (filters.kind && summary.kind !== filters.kind) return false;
   if (filters.agentId && runAgentIdOf(summary.refs) !== filters.agentId) return false;
   if (filters.user && summary.ownerId !== filters.user) return false;
@@ -508,9 +513,90 @@ async function nameAgents(items, agents) {
  * @param {Object} [deps.agents] - The agent repository
  * @returns {Promise<{items: Object[], nextCursor: string|null}>}
  */
-export async function listAdminRuns(params, { agents, ...deps } = {}) {
-  const page = await collectRuns(params, deps);
-  return { ...page, items: await nameAgents(page.items, agents) };
+export async function listAdminRuns(params, { agents, chats, ...deps } = {}) {
+  const subAgentRuns = await subAgentSummaries(deps.workflowRuns);
+  const filters =
+    params.filters.withSubAgents === true
+      ? {
+          ...params.filters,
+          parents: new Set(subAgentRuns.map(summary => summary.parentRunId).filter(Boolean))
+        }
+      : params.filters;
+  const page = await collectRuns({ ...params, filters }, deps);
+  const items = await withSubAgents(page.items, subAgentRuns, chats);
+  return { ...page, items: await nameAgents(items, agents) };
+}
+
+/** The run summaries of every sub-agent; none when they cannot be read. */
+async function subAgentSummaries(workflowRuns = match => listWorkflowRunSummaries({ match })) {
+  try {
+    return await workflowRuns(isSubAgentSummary);
+  } catch (error) {
+    logger.warn('The sub-agents could not be read for the run list', {
+      component: COMPONENT,
+      error: error.message
+    });
+    return [];
+  }
+}
+
+/** What a row says of a sub-agent: no id of the run that started it twice. */
+function subAgentFieldsOf({
+  runId,
+  state,
+  reason,
+  startedAt,
+  endedAt,
+  tokens,
+  background,
+  actions
+}) {
+  return { runId, state, reason, startedAt, endedAt, tokens, background, actions };
+}
+
+/**
+ * The rows with the sub-agents each run started (`subAgents`, newest first, and
+ * `subAgentCount`), and for the row of a sub-agent where it stands itself
+ * (`subAgent`). Metadata only: never the task, the report or a step.
+ */
+async function withSubAgents(items, subAgentRuns, chats) {
+  if (subAgentRuns.length === 0) {
+    return items.map(item => ({ ...item, subAgents: [], subAgentCount: 0 }));
+  }
+  let repository = chats ?? null;
+  if (!repository) {
+    try {
+      repository = getChatRepository();
+    } catch {
+      repository = null;
+    }
+  }
+  const deps = { repository, runLog };
+  const own = new Set(
+    items.filter(item => item.kind === SUB_AGENT_RUN_KIND).map(item => item.runId)
+  );
+  const [below, themselves] = await Promise.all([
+    subAgentsOfRuns(
+      subAgentRuns,
+      items.map(item => item.runId),
+      deps
+    ),
+    describeSubAgents(
+      subAgentRuns.filter(summary => own.has(summary.runId)),
+      deps
+    )
+  ]);
+  const self = new Map(themselves.map(entry => [entry.runId, entry]));
+  return items.map(item => {
+    const started = below.get(item.runId);
+    const itself = self.get(item.runId);
+    return {
+      ...item,
+      subAgents: (started?.items ?? []).map(subAgentFieldsOf),
+      subAgentCount: started?.total ?? 0,
+      ...(itself ? { subAgent: subAgentFieldsOf(itself) } : {})
+    };
+  });
 }
 
 /**
@@ -722,6 +808,17 @@ export default function registerAdminRunRoutes(app) {
    *       except a chat with an agent. Sub-agents are listed with `kind=subagent` or with
    *       `agentId`, never in the unfiltered list.
    *
+   *       Every row names the sub-agents its run started: `subAgentCount`, and `subAgents`
+   *       (the newest 50) with `runId`, `state` (`running`, `completed`, `rounds`, `tokens`,
+   *       `time`, `stopped`, `failed`), `reason` (why it ended without finishing: `time`,
+   *       `rounds`, `tokens`, `stopped_by_user`, `stopped_by_admin`, `stopped_with_answer`,
+   *       `error`), `startedAt`, `endedAt`, `tokens` (input and output together; null when
+   *       none were counted), `background` and `actions` (`['cancel']` for one that works in
+   *       the background and runs: `POST /api/admin/runs/{runId}/_cancel` with its `runId`).
+   *       The row of a sub-agent carries the same for itself as `subAgent`. Never the task,
+   *       the report or a step of a sub-agent. `withSubAgents=true` keeps the runs that
+   *       started at least one.
+   *
    *       Not listed: chat answers while `platform.runs.chatJobs` is off, and legacy
    *       workflow and agent executions (`GET /api/admin/workflows/executions`).
    *
@@ -736,6 +833,7 @@ export default function registerAdminRunRoutes(app) {
    *       - { in: query, name: agentId, schema: { type: string }, description: Only the runs of the agent with this id }
    *       - { in: query, name: user, schema: { type: string }, description: The id of the user it runs as }
    *       - { in: query, name: workflow, schema: { type: string }, description: Only the runs of the workflow with this id }
+   *       - { in: query, name: withSubAgents, schema: { type: boolean }, description: Only runs that started a sub-agent }
    *       - { in: query, name: failedOrStuck, schema: { type: boolean }, description: Only runs that failed, need attention or show no progress }
    *       - { in: query, name: state, schema: { type: string, enum: [queued, running, waiting, done, failed, cancelled, needs_attention] } }
    *       - { in: query, name: needsAttention, schema: { type: boolean } }
@@ -966,6 +1064,10 @@ export default function registerAdminRunRoutes(app) {
    *       nothing running (a run, and a workflow or agent execution, that has ended is
    *       left as it is). The owner stops their own run with
    *       `POST /api/runs/{runId}/human-events` (`kind: 'stop'`).
+   *
+   *       A sub-agent that works in the background is stopped by its own run id; its
+   *       owner reads "An administrator stopped it." on its row. A sub-agent the answer
+   *       waits for has nothing of its own to stop (`409`): stop the run that started it.
    *     tags: [Admin - Runs]
    *     security:
    *       - bearerAuth: []
@@ -976,7 +1078,7 @@ export default function registerAdminRunRoutes(app) {
    *       200:
    *         description: >-
    *           Stopped. `effect` names what was aborted (`chat_aborted`, `execution_cancelled`,
-   *           `execution_cancel_relayed`), `jobState` the job's state after the stop
+   *           `execution_cancel_relayed`, `sub_agent_stopped`), `jobState` the job's state after the stop
    *           (`cancelled`, or `running` while its process stops it), `children` the runs it
    *           started that were stopped with it.
    *       403:

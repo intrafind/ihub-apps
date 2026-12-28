@@ -55,7 +55,8 @@ const FILTER_PARAMS = [
   'workflow',
   'agentId',
   'needsAttention',
-  'failedOrStuck'
+  'failedOrStuck',
+  'withSubAgents'
 ];
 
 /** A name the list can be filtered by: no spaces. */
@@ -82,6 +83,7 @@ export function runListQuery(get) {
   if (isAgentId(agentId)) params.set('agentId', agentId);
   if (get('needsAttention') === 'true') params.set('needsAttention', 'true');
   if (get('failedOrStuck') === 'true') params.set('failedOrStuck', 'true');
+  if (get('withSubAgents') === 'true') params.set('withSubAgents', 'true');
   return params;
 }
 
@@ -105,6 +107,7 @@ function AdminRunsPage() {
     platformConfig?.admin?.pages?.workflows !== false &&
     new FeatureFlags(platformConfig).isEnabled('workflows', false);
   const agentsOn = new FeatureFlags(platformConfig).isEnabled('agents', false);
+  const subAgentsOn = new FeatureFlags(platformConfig).isEnabled('subAgents', false);
   const headingRef = useRef(null);
   // The element inside the details drawer that gets focus after a stop started there.
   const drawerFocusRef = useRef(null);
@@ -429,7 +432,23 @@ function AdminRunsPage() {
     {
       key: 'state',
       header: t('admin.runs.columns.state', 'State'),
-      render: run => <RunStateBadge state={runBadgeState(run, pause)} />
+      render: run => (
+        <div>
+          <RunStateBadge state={runBadgeState(run, pause)} />
+          {run.subAgentCount > 0 && (
+            <span
+              data-testid="run-sub-agent-count"
+              className="mt-1 block whitespace-nowrap text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark"
+            >
+              {t('admin.runs.subAgents.count', {
+                count: run.subAgentCount,
+                defaultValue_one: '{{count}} sub-agent',
+                defaultValue_other: '{{count}} sub-agents'
+              })}
+            </span>
+          )}
+        </div>
+      )
     },
     {
       key: 'createdAt',
@@ -654,6 +673,20 @@ function AdminRunsPage() {
                 />
                 {t('admin.runs.filters.failedOrStuck', 'Only runs that failed or are stuck')}
               </label>
+              {(subAgentsOn || get('withSubAgents') === 'true') && (
+                <label className="inline-flex items-center gap-2 text-sm text-admin-fg-body dark:text-admin-fg-body-dark">
+                  <input
+                    type="checkbox"
+                    className={CHECKBOX_CLASS}
+                    checked={get('withSubAgents') === 'true'}
+                    onChange={event =>
+                      setMany({ withSubAgents: event.target.checked ? 'true' : null })
+                    }
+                    data-testid="runs-filter-with-sub-agents"
+                  />
+                  {t('admin.runs.filters.withSubAgents', 'Only runs that started sub-agents')}
+                </label>
+              )}
               {get('workflow') && (
                 <span
                   data-testid="runs-filter-workflow"
@@ -675,7 +708,8 @@ function AdminRunsPage() {
                       workflow: null,
                       agentId: null,
                       needsAttention: null,
-                      failedOrStuck: null
+                      failedOrStuck: null,
+                      withSubAgents: null
                     })
                   }
                   className={

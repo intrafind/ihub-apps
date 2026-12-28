@@ -990,7 +990,7 @@ async function finishChild({
     );
   }
   const { state, text } = buildReport({ task, outcome, language: params.language });
-  const reason = endReasonOf(outcome, BACKGROUND_STOP_CODES.CANCELLED);
+  const reason = endReasonOf(outcome, BACKGROUND_STOP_CODES.CANCELLED, BACKGROUND_STOP_CODES.ADMIN);
   if (background && outcome?.stopCode === BACKGROUND_STOP_CODES.CHAT_DELETED) {
     // The parent chat is gone, and its sub-agent chats go with it: a report
     // stored now would outlive the chat that was deleted.

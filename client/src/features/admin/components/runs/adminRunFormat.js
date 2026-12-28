@@ -53,16 +53,101 @@ export function runBadgeState(run, pause = null) {
 }
 
 /**
- * Whether a stop of the run can still change something. A sub-agent has nothing of its own to
- * stop: it runs inside the run that started it and stops with that one.
+ * Whether a stop of the run can still change something. A sub-agent the answer waits for has
+ * nothing of its own to stop: it runs inside the run that started it and stops with that one.
+ * One that works on after the answer is stopped by itself, when the server offers it
+ * (`subAgent.actions`).
  */
 export function isStoppable(run) {
-  return (
-    Boolean(run) &&
-    run.kind !== 'subagent' &&
-    STOPPABLE_STATES.has(run.state) &&
-    !run.cancelRequested
-  );
+  if (!run) return false;
+  if (run.kind === 'subagent') return canStopSubAgent(run.subAgent);
+  return STOPPABLE_STATES.has(run.state) && !run.cancelRequested;
+}
+
+/** Whether the server offers a stop of this sub-agent (`subAgents[]`, `subAgent`). */
+export function canStopSubAgent(subAgent) {
+  return Array.isArray(subAgent?.actions) && subAgent.actions.includes('cancel');
+}
+
+/**
+ * Where a sub-agent stands, in words, or the state as the server sent it for one this page
+ * does not know.
+ *
+ * @param {Function} t
+ * @param {string|null} state - `subAgents[].state`
+ * @returns {string}
+ */
+export function subAgentStateLabel(t, state) {
+  switch (state) {
+    case 'running':
+      return t('admin.runs.subAgents.states.running', 'Running');
+    case 'completed':
+      return t('admin.runs.subAgents.states.completed', 'Done');
+    case 'rounds':
+      return t('admin.runs.subAgents.states.rounds', 'Out of steps');
+    case 'tokens':
+      return t('admin.runs.subAgents.states.tokens', 'Out of tokens');
+    case 'time':
+      return t('admin.runs.subAgents.states.time', 'Out of time');
+    case 'stopped':
+      return t('admin.runs.subAgents.states.stopped', 'Stopped');
+    case 'failed':
+      return t('admin.runs.subAgents.states.failed', 'Failed');
+    default:
+      return state || '—';
+  }
+}
+
+/** The tone of the badge of a sub-agent's state (a tone of the shared `Badge`). */
+export function subAgentTone(state) {
+  switch (state) {
+    case 'running':
+      return 'info';
+    case 'completed':
+      return 'success';
+    case 'stopped':
+      return 'neutral';
+    case 'failed':
+      return 'danger';
+    default:
+      // It ended at a limit: out of steps, tokens or time.
+      return 'warning';
+  }
+}
+
+/**
+ * Why a sub-agent ended without finishing, in words, or null for one that finished or runs.
+ *
+ * @param {Function} t
+ * @param {string|null} reason - `subAgents[].reason`
+ * @returns {string|null}
+ */
+export function subAgentReasonLabel(t, reason) {
+  switch (reason) {
+    case null:
+    case undefined:
+    case '':
+      return null;
+    case 'time':
+      return t('admin.runs.subAgents.reasons.time', 'It ran out of time before it finished');
+    case 'rounds':
+      return t('admin.runs.subAgents.reasons.rounds', 'It used all its steps');
+    case 'tokens':
+      return t('admin.runs.subAgents.reasons.tokens', 'It used all its tokens');
+    case 'stopped_by_user':
+      return t('admin.runs.subAgents.reasons.stopped_by_user', 'Its owner stopped it');
+    case 'stopped_by_admin':
+      return t('admin.runs.subAgents.reasons.stopped_by_admin', 'An administrator stopped it');
+    case 'stopped_with_answer':
+      return t(
+        'admin.runs.subAgents.reasons.stopped_with_answer',
+        'It was stopped together with the answer'
+      );
+    case 'error':
+      return t('admin.runs.subAgents.reasons.error', 'It failed');
+    default:
+      return reason;
+  }
 }
 
 /** Whether the run has ended. */

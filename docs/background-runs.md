@@ -281,7 +281,16 @@ A workflow run or a sub-agent has no server process of its own, so its panel lea
 **Stop run…** (on a row or in the panel) asks first, with whom the run runs as, and then stops it as
 described under [Stop](#stop). A run that has ended offers no stop.
 
-A sub-agent has no **Stop run…**: it stops with the run that started it, which its details name.
+**Sub-agents of a run.** A run that started sub-agents says how many under its state. Its details
+list them, newest first: state, start, end, the reason it ended without finishing, tokens and run
+ID. The task, the report and the steps of a sub-agent are never shown. **Only runs that started
+sub-agents** keeps these runs; the filter is offered while the feature **Sub-agents** is on.
+
+A sub-agent the answer waits for has no stop of its own: it stops with the run that started it,
+which its details name. A sub-agent that works on after the answer has **Stop sub-agent…** in the
+details of its run, and **Stop run…** on its own row. The stop asks first and is written to the
+audit log. The person it works for then reads **An administrator stopped it.** on its row in the
+chat. A stopped sub-agent brings no report back.
 
 The **Unattended runs** card at the top shows whether unattended runs are paused, since when, and
 how much of the drain time is left. **Pause unattended runs…** takes the drain time in minutes

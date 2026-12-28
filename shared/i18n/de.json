@@ -544,6 +544,7 @@
         "rounds": "Alle Schritte sind verbraucht. Der Bericht enthält, was bis dahin gefunden wurde.",
         "tokens": "Alle Tokens sind verbraucht. Der Bericht enthält, was bis dahin gefunden wurde.",
         "stopped_by_user": "Von Ihnen gestoppt.",
+        "stopped_by_admin": "Von einem Administrator gestoppt.",
         "stopped_with_answer": "Zusammen mit der Antwort gestoppt.",
         "error": "Fehlgeschlagen. Fragen Sie erneut oder mit einer kleineren Aufgabe."
       },
@@ -8954,6 +8955,44 @@
         "confirm": "Unbeaufsichtigte Läufe fortsetzen",
         "action": "Unbeaufsichtigte Läufe fortsetzen…"
       },
+      "subAgents": {
+        "title": "Sub-Agenten",
+        "hint": "Die Sub-Agenten, die dieser Lauf gestartet hat, neueste zuerst. Angezeigt wird nur der Stand, nie Aufgabe, Bericht oder Schritte.",
+        "count_one": "{{count}} Sub-Agent",
+        "count_other": "{{count}} Sub-Agenten",
+        "more": "{{shown}} von {{count}} Sub-Agenten werden angezeigt.",
+        "itemLabel": "Sub-Agent {{number}}",
+        "background": "Arbeitet nach der Antwort weiter",
+        "started": "Gestartet",
+        "ended": "Beendet",
+        "notEnded": "Noch nicht beendet",
+        "reason": "Warum er endete",
+        "tokens": "Tokens",
+        "tokensUnknown": "Nicht gezählt",
+        "runId": "Lauf-ID",
+        "state": "Sub-Agent",
+        "stop": "Sub-Agent stoppen…",
+        "stopLabel": "Sub-Agent {{number}} stoppen…",
+        "stopHint": "Ein Sub-Agent, auf den die Antwort wartet, stoppt mit dem Lauf, der ihn gestartet hat.",
+        "states": {
+          "running": "Läuft",
+          "completed": "Fertig",
+          "rounds": "Schritte aufgebraucht",
+          "tokens": "Tokens aufgebraucht",
+          "time": "Zeit abgelaufen",
+          "stopped": "Gestoppt",
+          "failed": "Fehlgeschlagen"
+        },
+        "reasons": {
+          "time": "Die Zeit lief ab, bevor er fertig war",
+          "rounds": "Er hat alle Schritte aufgebraucht",
+          "tokens": "Er hat alle Tokens aufgebraucht",
+          "stopped_by_user": "Die Person, der er gehört, hat ihn gestoppt",
+          "stopped_by_admin": "Ein Administrator hat ihn gestoppt",
+          "stopped_with_answer": "Er wurde zusammen mit der Antwort gestoppt",
+          "error": "Er ist fehlgeschlagen"
+        }
+      },
       "filters": {
         "allKinds": "Alle Arten",
         "allStates": "Alle Zustände",
@@ -8965,6 +9004,7 @@
         "needsAttention": "Nur Läufe, die eine Aktion erfordern",
         "clear": "Filter zurücksetzen",
         "failedOrStuck": "Nur fehlgeschlagene oder hängende Läufe",
+        "withSubAgents": "Nur Läufe, die Sub-Agenten gestartet haben",
         "workflow": "Nur Läufe des Workflows {{id}}",
         "agent": "Agent",
         "allAgents": "Alle Agenten"

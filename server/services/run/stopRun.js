@@ -26,6 +26,7 @@ import { cancelChatWorkflow } from '../../tools/workflowRunner.js';
 import logger from '../../utils/logger.js';
 import { getRunExecutor } from './jobs/RunExecutor.js';
 import { isFinalState } from './jobs/lease.js';
+import { stopBackgroundRun } from '../delegation/background.js';
 
 const COMPONENT = 'StopRun';
 
@@ -61,7 +62,8 @@ const ENDED_EXECUTION = new Set([
  * @param {{getState: Function, cancelAnywhere: Function}} [options.engine] - Default: the
  *   workflow engine
  * @returns {Promise<string|null>} What was stopped: `chat_aborted`, `execution_cancelled`,
- *   `execution_cancel_relayed`, or null for nothing
+ *   `execution_cancel_relayed`, `sub_agent_stopped` (a sub-agent that works in the
+ *   background), or null for nothing
  */
 export async function stopRun(runId, meta, cause, { reason = 'user_stop', engine } = {}) {
   const refs = runLog.getRunMeta(runId)?.refs || meta?.refs || {};
@@ -72,6 +74,11 @@ export async function stopRun(runId, meta, cause, { reason = 'user_stop', engine
     abortChatRequest(refs.chatId, cause);
     await cancelChatWorkflow(refs.chatId);
     return 'chat_aborted';
+  }
+  if (meta?.kind === 'subagent') {
+    // A sub-agent that waits for nobody is stopped by itself (an admin's stop
+    // from Admin → Runs). One the answer waits for ends with that answer.
+    return (await stopBackgroundRun(runId)) ? 'sub_agent_stopped' : null;
   }
   // The registry read is async now that execution records live in the shared
   // `runs` namespace instead of a per-worker Map. Left inside the `||` chain

@@ -88,7 +88,7 @@ export function delegateItemOf(hidden) {
  * @param {number} [options.now]
  * @returns {Promise<boolean>}
  */
-async function stillRuns(item, runLog, { isRunning, maxRunMs, now = Date.now() } = {}) {
+export async function stillRuns(item, runLog, { isRunning, maxRunMs, now = Date.now() } = {}) {
   if (item.background) {
     if (isRunning?.(item.runId)) return true;
     const started = Date.parse(item.startedAt || '');

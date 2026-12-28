@@ -666,6 +666,113 @@ describe('Admin → Runs: stop', () => {
   });
 });
 
+describe('Admin → Runs: the sub-agents of a run (#4663)', () => {
+  const withSubAgents = {
+    ...runningChat,
+    subAgentCount: 2,
+    subAgents: [
+      {
+        runId: 'child-2222',
+        state: 'running',
+        reason: null,
+        startedAt: at(-2),
+        endedAt: null,
+        tokens: null,
+        background: true,
+        actions: ['cancel']
+      },
+      {
+        runId: 'child-1111',
+        state: 'time',
+        reason: 'time',
+        startedAt: at(-4),
+        endedAt: at(-3),
+        tokens: 15300,
+        background: false,
+        actions: []
+      }
+    ]
+  };
+
+  beforeEach(() => {
+    server.items = [doneTask, withSubAgents, queuedTask];
+  });
+
+  test('a row says how many sub-agents its run started, and the details list them', async () => {
+    const u = user();
+    await renderPage();
+    expect(within(rowOf('user_e2e_user')).getByTestId('run-sub-agent-count')).toHaveTextContent(
+      '2 sub-agents'
+    );
+    expect(screen.getAllByTestId('run-sub-agent-count')).toHaveLength(1);
+
+    await u.click(within(rowOf('user_e2e_user')).getByRole('button', { name: 'Show details' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Run details' });
+    const [newest, older] = within(drawer).getAllByTestId('run-sub-agent');
+    expect(within(newest).getByTestId('run-sub-agent-state')).toHaveTextContent('Running');
+    expect(newest).toHaveTextContent('Works on after the answer');
+    expect(newest).toHaveTextContent('Not ended yet');
+    expect(newest).toHaveTextContent('Not counted');
+    expect(within(older).getByTestId('run-sub-agent-state')).toHaveTextContent('Out of time');
+    expect(within(older).getByTestId('run-sub-agent-reason')).toHaveTextContent(
+      'It ran out of time before it finished'
+    );
+    expect(older).toHaveTextContent('15,300');
+    // Only the one that works on after the answer can be stopped by itself.
+    expect(within(drawer).getAllByTestId('run-sub-agent-stop')).toHaveLength(1);
+    expect(within(older).queryByTestId('run-sub-agent-stop')).not.toBeInTheDocument();
+  });
+
+  test('an admin stops a sub-agent that works on after the answer, after a question', async () => {
+    const u = user();
+    await renderPage();
+    await u.click(within(rowOf('user_e2e_user')).getByRole('button', { name: 'Show details' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Run details' });
+    await u.click(within(drawer).getByRole('button', { name: 'Stop sub-agent 2…' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Stop this run of user_e2e_user?');
+    expect(dialog).toHaveTextContent('Sub-agent, started');
+    expect(server.cancelled).toEqual([]);
+    await u.click(within(dialog).getByRole('button', { name: 'Stop run' }));
+    await settle();
+    expect(server.cancelled).toEqual(['child-2222']);
+  });
+
+  test('the filter goes to the API, and is offered while sub-agents are on', async () => {
+    const u = user();
+    await renderPage('/admin/runs', { featuresMap: { subAgents: true } });
+    await u.click(screen.getByLabelText('Only runs that started sub-agents'));
+    await waitFor(() => expect(server.listCalls.at(-1).get('withSubAgents')).toBe('true'));
+    expect(screen.getByTestId('location')).toHaveTextContent('withSubAgents=true');
+  });
+
+  test('the filter is not offered while sub-agents are off', async () => {
+    await renderPage();
+    expect(screen.queryByLabelText('Only runs that started sub-agents')).not.toBeInTheDocument();
+  });
+
+  test('the row of a sub-agent says where it stands, and offers its stop', async () => {
+    const u = user();
+    server.items = [
+      {
+        ...runningChat,
+        runId: 'child-2222',
+        kind: 'subagent',
+        worker: null,
+        parentRunId: 'chat-1111',
+        subAgentCount: 0,
+        subAgents: [],
+        subAgent: { ...withSubAgents.subAgents[0] }
+      }
+    ];
+    await renderPage('/admin/runs?kind=subagent');
+    await u.click(within(rowOf('user_e2e_user')).getByRole('button', { name: 'Show details' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Run details' });
+    expect(within(drawer).getByTestId('run-detail-sub-agent')).toHaveTextContent('Running');
+    expect(within(drawer).getByRole('button', { name: 'Stop run…' })).toBeVisible();
+  });
+});
+
 describe('Admin → Runs: pause of unattended runs', () => {
   test('pause asks first, sends the drain time, and the card shows the pause', async () => {
     const u = user();
@@ -848,8 +955,12 @@ describe('Admin → Runs: words and helpers', () => {
     expect(isStoppable({ state: 'waiting' })).toBe(true);
     expect(isStoppable({ state: 'running', cancelRequested: true })).toBe(false);
     expect(isStoppable({ state: 'needs_attention' })).toBe(false);
-    // A sub-agent stops with the run that started it.
+    // A sub-agent the answer waits for stops with the run that started it; one that works on
+    // after the answer is stopped by itself, when the server offers it.
     expect(isStoppable({ kind: 'subagent', state: 'running' })).toBe(false);
+    expect(
+      isStoppable({ kind: 'subagent', state: 'running', subAgent: { actions: ['cancel'] } })
+    ).toBe(true);
     expect(formatElapsed(45_000)).toBe('45 s');
     expect(formatElapsed(125 * 60_000)).toBe('2 h 5 min');
     expect(formatElapsed(26 * 3_600_000)).toBe('1 d 2 h');
