@@ -163,6 +163,21 @@ describe('which mailboxes', () => {
     ).not.toHaveProperty('mailbox');
   });
 
+  it('names the mailbox of every write, so an approval covers that one only', async () => {
+    const instance = install({ ownMailbox: false, sharedMailboxes: [SHARED] });
+    for (const name of ['set_categories', 'create_reply_draft', 'create_draft']) {
+      const { mailbox } = connector.actions[name].parameters({
+        instance,
+        values: instance.values
+      }).properties;
+      expect(mailbox).toMatchObject({ enum: [SHARED], default: SHARED });
+    }
+    install({ ownMailbox: false, sharedMailboxes: ['other@example.com'] });
+    const approved = { mailbox: SHARED, subject: 'S', text: 'T' };
+    expect(await run('create_draft', approved)).toMatchObject({ code: 'MAILBOX_NOT_ALLOWED' });
+    expect(httpFetch).not.toHaveBeenCalled();
+  });
+
   it('opens the own mailbox by default and a shared one by its address', async () => {
     httpFetch.mockImplementation(async () => answer(200, { value: [] }));
     await run('list_messages', {});
