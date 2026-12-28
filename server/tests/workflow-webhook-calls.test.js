@@ -42,10 +42,12 @@ function memoryDocuments() {
     docs,
     put: async (_namespace, id, data, { etag } = {}) => {
       if (etag === null && docs.has(id)) throw new EtagMismatchError('exists');
+      if (etag && etag !== JSON.stringify(docs.get(id))) throw new EtagMismatchError('changed');
       docs.set(id, structuredClone(data));
       return { data };
     },
-    get: async (_namespace, id) => (docs.has(id) ? { data: docs.get(id) } : null),
+    get: async (_namespace, id) =>
+      docs.has(id) ? { data: docs.get(id), etag: JSON.stringify(docs.get(id)) } : null,
     delete: async (_namespace, id) => docs.delete(id)
   };
 }
@@ -88,7 +90,7 @@ beforeEach(() => {
 const bytes = body => Buffer.from(typeof body === 'string' ? body : JSON.stringify(body), 'utf8');
 
 /** A call signed with iHub's headers. */
-function call(body = { topic: 'Offices' }, { at = NOW, nonce = 'n'.repeat(32) } = {}) {
+function call(body = { topic: 'Offices' }, { at = NOW, nonce = 'n'.repeat(32), now = NOW } = {}) {
   const rawBody = bytes(body);
   const timestamp = String(Math.floor(at / 1000));
   return {
@@ -100,7 +102,7 @@ function call(body = { topic: 'Offices' }, { at = NOW, nonce = 'n'.repeat(32) } 
       'x-ihub-signature': signWebhookCall(SECRET, timestamp, nonce, rawBody)
     },
     rawBody,
-    now: NOW
+    now
   };
 }
 
@@ -194,6 +196,45 @@ describe('a call of a workflow webhook', () => {
     await assert.rejects(acceptWorkflowWebhookCall(call(), deps), /the server stopped/);
     deps.nonces.markDone = markDone;
     const { run, outcome } = await acceptWorkflowWebhookCall(call(), deps);
+    assert.equal(outcome, 'completed');
+    assert.deepEqual([...started.keys()], [run.executionId]);
+  });
+
+  it('takes a call signed again with a new time as a new call, once the first is too old', async () => {
+    const { run } = await acceptWorkflowWebhookCall(call(), deps);
+    const later = NOW + 6 * 60 * 1000;
+    const again = await acceptWorkflowWebhookCall(call(undefined, { at: later, now: later }), deps);
+    assert.equal(again.outcome, 'accepted');
+    assert.notEqual(again.run.executionId, run.executionId);
+    assert.equal(started.size, 2);
+  });
+
+  it('takes the same body again after 30 days, although nothing swept the first call', async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    await acceptWorkflowWebhookCall(bodyCall('{"a": 1}'), deps);
+    await assert.rejects(
+      acceptWorkflowWebhookCall({ ...bodyCall('{"a": 1}'), now: NOW + 29 * DAY }, deps),
+      refusal('replayed', 'WEBHOOK_REPLAYED')
+    );
+    const { outcome } = await acceptWorkflowWebhookCall(
+      { ...bodyCall('{"a": 1}'), now: NOW + 31 * DAY },
+      deps
+    );
+    assert.equal(outcome, 'accepted');
+    assert.equal(started.size, 2);
+  });
+
+  it('finds the run of a body-only call that stopped half-way, a minute later', async () => {
+    const markDone = deps.nonces.markDone;
+    deps.nonces.markDone = async () => {
+      throw new Error('the server stopped');
+    };
+    await assert.rejects(acceptWorkflowWebhookCall(bodyCall('{"a": 1}'), deps));
+    deps.nonces.markDone = markDone;
+    const { run, outcome } = await acceptWorkflowWebhookCall(
+      { ...bodyCall('{"a": 1}'), now: NOW + 60_000 },
+      deps
+    );
     assert.equal(outcome, 'completed');
     assert.deepEqual([...started.keys()], [run.executionId]);
   });

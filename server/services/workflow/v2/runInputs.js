@@ -39,22 +39,30 @@ export function isRepeatableRun(state) {
  */
 export async function startInputsOf(state, store) {
   const scope = runArtifactScope(state.executionId);
+  const originals = state?.data?._originals || {};
   let kept = null;
-  const withOriginal = async entry => {
+  /** The kept file by its id; by its name for a run from before the ids were kept. */
+  const originalIdOf = async (entry, input, position) => {
+    if (state?.data?._originals) return originals[input]?.[position] || null;
     const name = entry?.fileName || entry?.name;
-    if (!name || !skillFileTypeOf(name) || !store?.isAvailable?.()) return entry;
+    if (!name || !skillFileTypeOf(name)) return null;
     kept ??= await store.list(scope);
     // Newest first: the input was stored before any file a step made.
-    const found = kept.filter(artifact => artifact.name === name).at(-1);
-    const artifact = found ? await store.get(scope, found.id) : null;
+    return kept.filter(artifact => artifact.name === name).at(-1)?.id || null;
+  };
+  const withOriginal = async (entry, input, position) => {
+    if (!entry || typeof entry !== 'object' || !store?.isAvailable?.()) return entry;
+    const id = await originalIdOf(entry, input, position);
+    const artifact = id ? await store.get(scope, id) : null;
     if (!artifact) return entry;
     return { ...entry, original: Buffer.from(artifact.data).toString('base64') };
   };
   const inputs = {};
   for (const [key, value] of Object.entries(state?.data || {})) {
     if (key.startsWith('_')) continue;
-    if (Array.isArray(value)) inputs[key] = await Promise.all(value.map(withOriginal));
-    else if (value && typeof value === 'object') inputs[key] = await withOriginal(value);
+    if (Array.isArray(value)) {
+      inputs[key] = await Promise.all(value.map((entry, at) => withOriginal(entry, key, at)));
+    } else if (value && typeof value === 'object') inputs[key] = await withOriginal(value, key, 0);
     else inputs[key] = value;
   }
   return inputs;

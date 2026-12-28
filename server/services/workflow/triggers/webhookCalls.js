@@ -16,10 +16,10 @@
  *   are not signed, so what names it is its body: the same body starts one run
  *   in {@link BODY_CALL_MEMORY_MS}.
  *
- * What was taken is a document in `trigger-nonces`. The id of the run is
- * derived from the call, so a delivery that finds a call half taken (its server
- * stopped) finds that run instead of starting a second one. A call that starts
- * nothing is given back, and the sender may deliver it again.
+ * What was taken is a document in `trigger-nonces`. It names the run before the
+ * run starts, so a delivery that finds a call half taken (its server stopped)
+ * finds that run instead of starting a second one. A call that starts nothing is
+ * given back, and the sender may deliver it again.
  *
  * @module services/workflow/triggers/webhookCalls
  */
@@ -57,9 +57,13 @@ export function webhookKeyOf(workflowId, triggerId) {
   return `wfh-${sha256(`${workflowId}\u0000${triggerId}`).slice(0, 32)}`;
 }
 
-/** The id of the run a call starts: the same for every delivery of the call. */
-export function webhookExecutionId(webhookKey, nonceHash) {
-  const hex = sha256(`${webhookKey}|${nonceHash}`);
+/**
+ * The id of the run a call starts. The time is part of it: what names a call
+ * (a delivery id, a body) may come again once the call is forgotten, and is a
+ * new call then.
+ */
+export function webhookExecutionId(webhookKey, nonceHash, calledAt) {
+  const hex = sha256(`${webhookKey}|${nonceHash}|${calledAt}`);
   return `wf-exec-${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
@@ -119,6 +123,7 @@ function verifiedCallOf(trigger, headers, rawBody, now) {
     }
     return {
       nonceHash: nonceHashOf(call.nonce),
+      calledAt: call.timestampMs,
       expiresAt: call.timestampMs + WEBHOOK_MAX_AGE_MS
     };
   }
@@ -128,12 +133,13 @@ function verifiedCallOf(trigger, headers, rawBody, now) {
   // The signed bytes, not the header: a signature can be written in several ways.
   return {
     nonceHash: nonceHashOf(`body:${crypto.createHash('sha256').update(rawBody).digest('hex')}`),
+    calledAt: now,
     expiresAt: now + BODY_CALL_MEMORY_MS
   };
 }
 
 /** The deliveries of one call run one after another, across the workers. */
-async function withCallLock(executionId, fn) {
+async function withCallLock(callId, fn) {
   let locks = null;
   try {
     locks = readFacet(getStorage(), 'locks');
@@ -142,7 +148,7 @@ async function withCallLock(executionId, fn) {
   }
   if (typeof locks?.withLock !== 'function') return fn();
   try {
-    return await locks.withLock(`webhook-run:${executionId}`, () => fn(), CALL_LOCK);
+    return await locks.withLock(`webhook-run:${callId}`, () => fn(), CALL_LOCK);
   } catch (error) {
     if (error?.code !== 'LOCK_TIMEOUT') throw error;
     throw refused('busy', 'RUN_IN_PROGRESS', 'Another delivery of this call is being taken');
@@ -239,20 +245,23 @@ export async function acceptWorkflowWebhookCall(
 
   const webhookId = webhookKeyOf(webhook.workflowId, webhook.triggerId);
   const { nonceHash } = call;
-  const executionId = webhookExecutionId(webhookId, nonceHash);
-  const runOf = state => ({
-    executionId,
-    workflowId: webhook.workflowId,
-    status: state?.status || 'running',
-    startedAt: state?.createdAt || state?.startedAt || null
-  });
 
-  return withCallLock(executionId, async () => {
+  return withCallLock(`${webhookId}:${nonceHash}`, async () => {
+    const claimedId = webhookExecutionId(webhookId, nonceHash, call.calledAt);
     const claim = await nonces.claim({
       webhookId,
       nonceHash,
-      runId: executionId,
-      expiresAt: call.expiresAt
+      runId: claimedId,
+      expiresAt: call.expiresAt,
+      now
+    });
+    // Another delivery of the call has named the run.
+    const executionId = claim.nonce?.runId || claimedId;
+    const runOf = state => ({
+      executionId,
+      workflowId: webhook.workflowId,
+      status: state?.status || 'running',
+      startedAt: state?.createdAt || state?.startedAt || null
     });
     if (!claim.created && claim.nonce?.done === true) {
       throw refused('replayed', 'WEBHOOK_REPLAYED', 'This call was already taken', {
@@ -276,8 +285,10 @@ export async function acceptWorkflowWebhookCall(
         executionId
       });
     } catch (error) {
-      // Nothing started: the sender may deliver the call again.
-      await nonces.release(webhookId, nonceHash).catch(() => {});
+      // Nothing started: the sender may deliver the call again. Where the run
+      // exists all the same, the call stays taken and the next delivery finds it.
+      const exists = await Promise.resolve(manager.engine?.getState(executionId)).catch(() => true);
+      if (!exists) await nonces.release(webhookId, nonceHash).catch(() => {});
       throw error;
     }
     await nonces.markDone(nonce, nonceHash);

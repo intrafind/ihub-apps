@@ -389,7 +389,7 @@ A run that a signed-in person started continues from the step it was at: on anot
 
 The run page then shows the card of [a run that stopped during a write](background-runs.md#a-run-that-stopped-during-a-write). **Continue the run…** runs that step once more in the same run, and the run continues from there. The steps before it stay as they are. The card takes the place of the failure message and of **Resume from this step**. **Leave as is** keeps the run as it is, and the step is not run again.
 
-**Continue the run…** sends the other system the same [idempotency key](workflow-steps.md#action) as the first call. A system that knows such keys does not make the change twice. For any other system, check there first whether the change was made.
+For an **Action**, **Continue the run…** sends the other system the same [idempotency key](workflow-steps.md#action) as the first call. A system that knows such keys does not make the change twice. For any other system, and for every **Agent step**, check there first whether the change was made: an Agent step decides again what to call, and each of its calls is a new one.
 
 A server that is stopped in an orderly way, for example for an update, never makes a run fail: the run goes on when a server takes it up again.
 

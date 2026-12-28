@@ -61,6 +61,7 @@ import { runLimitSettings } from '../../run/limits.js';
 import { RUN_QUEUE_FULL } from '../../run/jobs/admission.js';
 import { recordModelWait } from '../../../telemetry/metrics.js';
 import { ModelRecovery, WAITING_FOR_MODEL } from './modelWait.js';
+import { getWebhookNonceStore } from './taskWebhooks.js';
 
 const COMPONENT = 'ScheduledTaskSource';
 
@@ -128,7 +129,8 @@ export class ScheduledTaskSource {
     executor = () => getRunExecutor(),
     policy = currentPolicy,
     poke = () => {},
-    recovery = new ModelRecovery({ onReady: () => poke() })
+    recovery = new ModelRecovery({ onReady: () => poke() }),
+    sweepNonces = now => getWebhookNonceStore().sweep(now)
   } = {}) {
     this.id = SCHEDULED_TASK_SOURCE_ID;
     this.repository = repository;
@@ -136,6 +138,7 @@ export class ScheduledTaskSource {
     this.policy = policy;
     this.poke = poke;
     this.recovery = recovery;
+    this.sweepNonces = sweepNonces;
     /** @type {Map<string, {nextRunAt: number|null, queuedRunId: string|null, waiting: Object|null, ownerId: string}>} */
     this.index = new Map();
     /** Queued runs handed to the executor since the task last changed. */
@@ -363,6 +366,16 @@ export class ScheduledTaskSource {
   }
 
   async runDue({ now }) {
+    if (now - (this._lastNonceSweep || 0) >= NONCE_SWEEP_MS) {
+      this._lastNonceSweep = now;
+      // The nonces of webhook calls too old to be accepted again. Webhooks of workflows
+      // keep theirs in the same store, so this runs without scheduled tasks too.
+      Promise.resolve()
+        .then(() => this.sweepNonces(now))
+        .catch(error =>
+          logger.warn('Webhook nonce sweep failed', { component: COMPONENT, error: error.message })
+        );
+    }
     const { configured, settings } = this.policy();
     if (!configured) {
       if (this.active) this.clear();
@@ -396,15 +409,6 @@ export class ScheduledTaskSource {
           });
         }
       }
-    }
-    if (now - (this._lastNonceSweep || 0) >= NONCE_SWEEP_MS) {
-      this._lastNonceSweep = now;
-      // The nonces of webhook calls too old to be accepted again.
-      import('./taskService.js')
-        .then(({ sweepWebhookNonces }) => sweepWebhookNonces(now))
-        .catch(error =>
-          logger.warn('Webhook nonce sweep failed', { component: COMPONENT, error: error.message })
-        );
     }
     if (now - this._lastSweep >= RETENTION_SWEEP_MS) {
       this._lastSweep = now;

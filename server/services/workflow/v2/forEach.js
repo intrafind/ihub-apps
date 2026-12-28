@@ -323,15 +323,35 @@ export function unknownItemSteps(entry, loopId) {
 }
 
 /**
+ * How often each body step of an item was tried, over its rounds. Each try has
+ * its own number, so none sends another system the key of an earlier one.
+ * @param {Object} item
+ * @returns {Object<string, number>} By step id; empty for steps that change nothing.
+ */
+export function triesOf(item) {
+  const tried = { ...item?.tried };
+  for (const [id, entry] of Object.entries(item?.steps || {})) {
+    if (entry?.attempt) tried[id] = Math.max(tried[id] || 0, entry.attempt);
+  }
+  return tried;
+}
+
+/**
  * The For each entry kept when a failed or ended run is restarted: the items
- * that finished stay, so they never run again; the others start over.
+ * that finished stay, so they never run again; the others start over, with new
+ * attempts (`attemptsBefore`), as a restarted plain step does.
  * @param {Object} entry
- * @returns {Object} The entry, pending, with only its finished items.
+ * @returns {Object} The entry, pending, with its finished items and what was tried of the others.
  */
 export function restartLoopEntry(entry) {
   const items = {};
   for (const [key, item] of Object.entries(entry?.items || {})) {
-    if (item?.status === ITEM_STATUS.COMPLETED) items[key] = item;
+    if (item?.status === ITEM_STATUS.COMPLETED) {
+      items[key] = item;
+      continue;
+    }
+    const tried = triesOf(item);
+    if (Object.keys(tried).length > 0) items[key] = { tried, attemptsBefore: tried };
   }
   return {
     status: STEP_STATUS.PENDING,

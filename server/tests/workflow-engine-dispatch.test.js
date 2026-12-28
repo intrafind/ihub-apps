@@ -282,6 +282,25 @@ describe('the new engine without steps', () => {
     });
   });
 
+  it('takes over a start that stopped before the run had a state, and no other', async () => {
+    await withStore(async ({ stateManager, definitions, stepStates }) => {
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        stepStates,
+        ...recorders().deps,
+        defer: runNow
+      });
+      const executionId = 'wf-exec-half-started';
+      await definitions.create(executionId, V2_WORKFLOW, { ownerId: OWNER });
+      const options = { executionId, user: { id: OWNER } };
+      const state = await engine.start(V2_WORKFLOW, {}, options);
+      assert.equal(state.executionId, executionId);
+      await engine.settled(executionId);
+      await assert.rejects(engine.start(V2_WORKFLOW, {}, options), { code: 'CONFLICT' });
+    });
+  });
+
   it('keeps the chat refs the server gives', async () => {
     await withStore(async ({ stateManager, definitions, stepStates }) => {
       const { ledger, deps } = recorders();

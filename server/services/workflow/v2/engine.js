@@ -98,6 +98,7 @@ import {
   outputsOf,
   recoverLoopEntry,
   restartLoopEntry,
+  triesOf,
   unknownItemSteps,
   rerunLoopEntry
 } from './forEach.js';
@@ -967,11 +968,23 @@ export class WorkflowEngineV2 {
     // The definition first: an execution never exists without the one it runs on.
     // A planned run (`options.planned`) writes its own plan: its definition is
     // not locked and changes by revisions (`DefinitionStore.amend`) between steps.
-    const record = await this.definitions.create(executionId, workflow, {
-      ownerId,
-      locked: options.planned !== true,
-      ...(options.planned === true && options.plan ? { plan: options.plan } : {})
-    });
+    const define = () =>
+      this.definitions.create(executionId, workflow, {
+        ownerId,
+        locked: options.planned !== true,
+        ...(options.planned === true && options.plan ? { plan: options.plan } : {})
+      });
+    let record;
+    try {
+      record = await define();
+    } catch (error) {
+      // An id the server chose (a webhook call): an earlier start of this run
+      // stopped before it had a state. It never ran, so this start takes over.
+      if (error?.code !== 'CONFLICT' || !options.executionId) throw error;
+      if (await this.stateManager.get(executionId)) throw error;
+      await this.definitions.remove(executionId);
+      record = await define();
+    }
     const steps = initialStepsOf(record.definition);
     const asJob = !unattendedStart && runsAsJob(options.user) && Boolean(await this.jobs());
 
@@ -2956,6 +2969,7 @@ export class WorkflowEngineV2 {
       entries[key] = {
         ...entries[key],
         previous: outputsOf(entries[key].steps),
+        tried: triesOf(entries[key]),
         steps: {},
         round: round + 1,
         tries: 0
@@ -3010,7 +3024,7 @@ export class WorkflowEngineV2 {
     let callId = null;
     const keyCallId = before?.keyCallId ?? null;
     if (!readOnly) {
-      const attempt = (before?.attempt || 0) + 1;
+      const attempt = (before?.attempt || entries[key].attemptsBefore?.[bodyStep.id] || 0) + 1;
       callId = itemCallIdOf(step.id, index, bodyStep.id, attempt, round ?? 1);
       Object.assign(entry, { callId, attempt, ...(keyCallId ? { keyCallId } : {}) });
     }

@@ -679,6 +679,43 @@ describe('For each when a failed run is restarted', () => {
     });
   });
 
+  it('a step that may change something runs again under a call id of its own', async () => {
+    await withStorage(async provider => {
+      const callIds = [];
+      let failing = true;
+      const { engine, repository } = processOver(provider, {
+        docs: DOCS.slice(0, 1),
+        executors: {
+          extract: fakeExtract().run,
+          'agent-step': async ({ callId }) => {
+            callIds.push(callId);
+            if (failing) throw Object.assign(new Error('refused'), { code: 'STEP_INPUT_INVALID' });
+            return { output: { text: 'noted', sources: [] } };
+          }
+        }
+      });
+      const workflow = looping({
+        loop: { retries: 1 },
+        extraBody: [
+          {
+            id: 'note',
+            kind: 'agent-step',
+            parent: 'each',
+            instructions: 'Write a note',
+            tools: ['tracker']
+          }
+        ]
+      });
+      const { executionId } = await engine.start(workflow, { topic: 'claims' }, { user: USER });
+      await engine.settled(executionId);
+      failing = false;
+      await engine.resumeFromTerminated(executionId, { user: USER });
+      await engine.settled(executionId);
+      assert.equal((await repository.read(executionId)).status, WorkflowStatus.COMPLETED);
+      assert.deepEqual(callIds, ['each.1.note.1', 'each.1.note.2', 'each.1.note.3']);
+    });
+  });
+
   it('with two item steps of unknown outcome, Run again for one does not repeat the other', async () => {
     await withStorage(async provider => {
       const agentCalls = [];
@@ -1049,6 +1086,11 @@ describe('the parts of For each', () => {
       items: {
         0: { status: 'completed', steps: { read: { status: 'completed' } } },
         1: { status: 'failed', steps: { read: { status: 'failed' } } },
+        3: {
+          status: 'failed',
+          tried: { write: 3 },
+          steps: { write: { status: 'failed', callId: 'each.4.write.2', attempt: 2 } }
+        },
         2: {
           status: 'unknown',
           steps: { write: { status: 'unknown', callId: 'each.3.write.1', attempt: 1 } }
@@ -1059,7 +1101,12 @@ describe('the parts of For each', () => {
       status: 'pending',
       attempt: 1,
       startedAt: 't0',
-      items: { 0: entry.items[0] }
+      items: {
+        0: entry.items[0],
+        // Started over, with attempts no earlier round or run has used.
+        2: { tried: { write: 1 }, attemptsBefore: { write: 1 } },
+        3: { tried: { write: 3 }, attemptsBefore: { write: 3 } }
+      }
     });
     assert.deepEqual(unknownItemSteps(entry, 'each'), [
       { index: 2, stepId: 'write', callId: 'each.3.write.1' }
