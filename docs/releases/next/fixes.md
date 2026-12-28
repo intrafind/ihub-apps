@@ -88,6 +88,15 @@ does not make the change twice.
 A workflow run that finished within a second of opening it could stay on **Running** until you
 reloaded the page. The run page now shows the final status as soon as the run has ended.
 
+## Chat: an answer that used tools no longer ends empty
+
+**For:** users
+
+Some models, such as Qwen on a local server, searched or read pages and then stopped without
+writing the answer. The chat or workflow step then showed only the short notes written between the
+searches. iHub now asks the model once more for the answer. A workflow step also passes on only its
+answer, not those notes.
+
 ## Chat: A Finished Answer Is Stored Before the Chat Says It Is Done
 
 Right after an answer finished, the chat could briefly have no answer stored: opening the chat

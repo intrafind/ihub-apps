@@ -55,7 +55,16 @@ export class StepHost extends HeadlessHost {
    */
   completed(params) {
     const done = super.completed(params);
-    return { ...done, text: done.finalMessage?.content || '' };
+    // The step's answer is what the model answered last, without the notes it
+    // wrote between tool calls ("Now let me verify …"): a later step or the
+    // workflow's result reads it. The whole text when the last answer is empty.
+    // ponytail: an answer written before a final tool call and followed by a
+    // short closing line hands on that line; join the answer turns if that shows up.
+    const last = params.result?.answerText;
+    return {
+      ...done,
+      text: typeof last === 'string' && last.trim() ? last : done.finalMessage?.content || ''
+    };
   }
 }
 
