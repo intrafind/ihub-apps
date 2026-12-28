@@ -42,7 +42,12 @@ import {
 import { APP_ID_PATTERN } from '../../shared/validationPatterns.js';
 import { CHILD_REPORT_FRAME_HEAD } from '../services/run/assemble/dataFrame.js';
 import { createAgentStep, transcriptOf } from '../services/workflow/v2/steps/AgentStep.js';
-import { createExtractStep, valuesAt } from '../services/workflow/v2/steps/ExtractStep.js';
+import {
+  createExtractStep,
+  quoteCheck,
+  valuesAt
+} from '../services/workflow/v2/steps/ExtractStep.js';
+import { structuredCheck } from '../services/workflow/v2/steps/modelStep.js';
 import { toolSearchEnabledFor } from '../services/tools/toolSearch.js';
 import { createFindDocumentsStep } from '../services/workflow/v2/steps/FindDocumentsStep.js';
 import { executorFor } from '../services/workflow/v2/steps/executors.js';
@@ -301,6 +306,10 @@ describe('the Agent step and Extract data', () => {
     });
     assert.equal(output.coverage.failed, 1);
     assert.equal(output.records.length, 1);
+    assert.equal('unverifiedQuotes' in output.records[0], false);
+    assert.equal(output.skipped.length, 1);
+    assert.equal(output.skipped[0].document.title, 'Rivers');
+    assert.equal(output.skipped[0].reason, 'failed');
   });
 
   it('Extract keeps timeoutSeconds for the whole step: each call gets the time left', async t => {
@@ -353,7 +362,31 @@ describe('the Agent step and Extract data', () => {
     assert.equal(service.calls[0].documents[0].text, 'Lakes ar');
     assert.equal(output.coverage.cut, 1);
     assert.equal(output.coverage.quotesUnverified, 1);
+    assert.deepEqual(output.records[0].unverifiedQuotes, ['not there']);
     assert.deepEqual(valuesAt({ a: [{ b: 1 }, { b: 2 }] }, 'a[].b'), [1, 2]);
+  });
+
+  it('a quote may differ in line breaks, hyphenation and quote marks, and leave words out', () => {
+    const found = quoteCheck(
+      'Der „Zeuge“ gab eine Infor-\nmation per E-\nMail,\n  am Montag um 9 Uhr.'
+    );
+    assert.equal(found('der "Zeuge" gab eine Information'), true);
+    assert.equal(found('per E-Mail, am Montag'), true);
+    assert.equal(found('Der Zeuge […] um 9 Uhr'), false, 'the quote marks are missing');
+    assert.equal(found('gab eine Information […] um 9 Uhr'), true);
+    assert.equal(found('um 9 Uhr [...] gab eine Information'), false, 'the wrong order');
+    assert.equal(found('am Dienstag um 9 Uhr'), false);
+    assert.equal(found('[…]'), false);
+    assert.equal(found(''), false);
+    assert.equal(found(null), false);
+  });
+
+  it('a step whose token limit asks for a long answer gets the room for it', () => {
+    const long = JSON.stringify({ text: 'x'.repeat(150_000) });
+    const schema = { type: 'object', properties: { text: { type: 'string' } } };
+    assert.equal(structuredCheck(schema)(long).valid, false);
+    assert.equal(structuredCheck(schema, { maxTokens: 8000 })(long).valid, false);
+    assert.equal(structuredCheck(schema, { maxTokens: 60_000 })(long).valid, true);
   });
 
   it('runs as an app no configuration can name or copy', () => {
