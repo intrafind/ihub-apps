@@ -797,8 +797,19 @@ function StepForm({
                   ['snippet', t('workflows.steps.values.contentSnippet', 'A snippet')],
                   ['full', t('workflows.steps.values.contentFull', 'The whole text')]
                 ]}
-                onChange={v => set('content', v === 'snippet' ? undefined : v)}
+                onChange={v =>
+                  // Only the whole text has a length to cut at.
+                  onChange(
+                    setField(
+                      setField(step, 'content', v === 'snippet' ? undefined : v),
+                      'maxChars',
+                      v === 'full' ? step.maxChars : undefined
+                    )
+                  )
+                }
               />
+              {step.content === 'full' &&
+                number('maxChars', 'Read at most this many characters', 1, 400000)}
               <RefineFields value={step.refine} onChange={v => set('refine', v)} />
               {model}
               {runSettings}

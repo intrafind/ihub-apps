@@ -10,6 +10,8 @@
  * - Each query pages through its hits until it has `perQueryLimit` of them
  *   (default 100, `none` for all) or the source has no more.
  * - The step stops at `limit` documents (default 500) over all queries.
+ * - With `content: full`, each document's text is cut at `maxChars` (default
+ *   50,000, at most `MAX_FULL_CHARS`).
  * - With `refine`, a judge (a model) reads what was found and either names
  *   more queries or says it is enough; at most `refine.maxRounds` more rounds
  *   run. Each round is an activity of the step and an entry of its evidence.
@@ -36,6 +38,7 @@
 import { resolveValue } from '../references.js';
 import { finalizeSourceFrame } from '../../../sources/index.js';
 import { recordStepCall } from '../../../run/stepCall.js';
+import { DEFAULT_FULL_CHARS } from '../../../../validators/workflowStepSchemaV2.js';
 import { MAX_PLACE_NAME } from '../../../../../shared/run/places.js';
 
 /** The largest page the iFinder search returns. */
@@ -52,9 +55,6 @@ export const MAX_QUERIES_PER_ROUND = 10;
 
 /** The most characters of a snippet. */
 const MAX_SNIPPET_CHARS = 2000;
-
-/** The most characters of a document's text with `content: full`. */
-const MAX_FULL_CHARS = 50000;
 
 /** What a round of the step tells the run page, in the run's language. */
 const MESSAGES = Object.freeze({
@@ -193,7 +193,7 @@ function pickedSearchOf(value) {
  * @param {number} [maxLength]
  * @returns {{text: string, length: number}}
  */
-export function contentOfServiceResult(result, maxLength = MAX_FULL_CHARS) {
+export function contentOfServiceResult(result, maxLength = DEFAULT_FULL_CHARS) {
   let text = typeof result?.content === 'string' ? result.content : '';
   if (result?.truncated === true) text = text.slice(0, maxLength);
   const full = Number(result?.originalContentLength);
@@ -201,17 +201,24 @@ export function contentOfServiceResult(result, maxLength = MAX_FULL_CHARS) {
 }
 
 /** The text of a document from iFinder, with the rights of `user`. */
-async function ifinderContent({ documentId, user, chatId, profile, signal }) {
+async function ifinderContent({
+  documentId,
+  user,
+  chatId,
+  profile,
+  signal,
+  maxChars = DEFAULT_FULL_CHARS
+}) {
   const { default: iFinderService } = await import('../../../integrations/iFinderService.js');
   const result = await iFinderService.getContent({
     documentId,
     user,
     chatId,
-    maxLength: MAX_FULL_CHARS,
+    maxLength: maxChars,
     ...(profile ? { searchProfile: profile } : {}),
     signal
   });
-  return contentOfServiceResult(result);
+  return contentOfServiceResult(result, maxChars);
 }
 
 /** The shape of the judge's answer. */
@@ -371,11 +378,12 @@ const PROJECT_READERS = Object.freeze({
  * @param {Object} params.opened - The project, as `openProject` gave it.
  * @param {Object} params.user
  * @param {string} [params.chatId]
+ * @param {number} [params.maxChars] - The most characters of the text.
  * @param {Object} [readers]
  * @returns {Promise<{text: string, length?: number}>}
  */
 export async function projectContent(
-  { documentId, query, opened, user, chatId },
+  { documentId, query, opened, user, chatId, maxChars = DEFAULT_FULL_CHARS },
   readers = PROJECT_READERS
 ) {
   const ctx = projectContext(user, chatId);
@@ -384,14 +392,14 @@ export async function projectContent(
   if (!focus && item) {
     const { text } = await readers.itemText(opened, item, ctx);
     const whole = typeof text === 'string' ? text : '';
-    return { text: whole.slice(0, MAX_FULL_CHARS), length: whole.length };
+    return { text: whole.slice(0, maxChars), length: whole.length };
   }
   const provider = await readers.provider(opened);
   const read = await provider.read(
     opened,
     ctx,
     { itemId: documentId },
-    { budgetChars: MAX_FULL_CHARS, ...(focus ? { focus } : {}) }
+    { budgetChars: maxChars, ...(focus ? { focus } : {}) }
   );
   return { text: typeof read?.text === 'string' ? read.text : '' };
 }
@@ -642,7 +650,8 @@ export function createFindDocumentsStep({
             user,
             chatId: executionId,
             profile,
-            signal
+            signal,
+            maxChars: step.maxChars ?? DEFAULT_FULL_CHARS
           });
           // A source gives the text, or the text and the length of the whole
           // text when it cut it.

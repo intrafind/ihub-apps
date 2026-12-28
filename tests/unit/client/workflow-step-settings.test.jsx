@@ -527,6 +527,17 @@ describe('the condition of a Branch', () => {
     ]);
   });
 
+  it('asks how much of each document to read only for the whole text', () => {
+    render(<Form step={{ kind: 'find-documents', source: 'ifinder' }} above={[START]} />);
+    const length = () => screen.queryByLabelText('Read at most this many characters');
+    expect(length()).not.toBeInTheDocument();
+    choose(screen.getByLabelText('What to read of each document'), 'full');
+    choose(length(), '400000');
+    expect(latest).toMatchObject({ content: 'full', maxChars: 400000 });
+    choose(screen.getByLabelText('What to read of each document'), 'none');
+    expect(latest).not.toHaveProperty('maxChars');
+  });
+
   it('offers no order for a list or an object', () => {
     const find = { id: 'find', kind: 'find-documents' };
     render(
