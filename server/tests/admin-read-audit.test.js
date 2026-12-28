@@ -332,17 +332,14 @@ describe('auditAdminRead', () => {
     const fs = await import('node:fs/promises');
     const { getContentsPath } = await import('../utils/contentsPath.js');
     const lessonRead = { user: USERS.governance, resource: 'chatLessonCheck', durable: true };
+    const day = getContentsPath('data/audit-log', `${new Date().toISOString().slice(0, 10)}.jsonl`);
     await reads.auditAdminRead({ ...lessonRead, resourceId: 'chat-durable' });
-    const { entries } = await audit.queryAuditLog({ action: 'read', limit: 500 });
-    assert.equal(
-      entries.filter(entry => entry.resourceId === 'chat-durable').length,
-      1,
-      'on disk without a flush'
-    );
+    // Read the file itself: the audit query would flush the buffer first.
+    const onDisk = await fs.readFile(day, 'utf8');
+    assert.ok(onDisk.includes('"resourceId":"chat-durable"'), 'on disk before the read returned');
 
     // The day's file cannot be written: a folder stands in its place.
     await audit.flushAuditLog();
-    const day = getContentsPath('data/audit-log', `${new Date().toISOString().slice(0, 10)}.jsonl`);
     const moved = `${day}.moved`;
     await fs.rename(day, moved);
     await fs.mkdir(day);

@@ -99,14 +99,17 @@ describe('lesson checks read by Governance', () => {
   });
 
   it('shows a publisher who is no member verdicts only, and reads no chat for them', async () => {
+    let chatReads = 0;
     const d = deps({
       chats: {
         getChat: async () => {
-          throw new Error('no chat is read for a publisher');
+          chatReads += 1;
+          return null;
         }
       }
     });
     const readable = await governanceReasons(PUBLISHER, AGENT, [LESSON], d);
+    assert.equal(chatReads, 0, 'no chat is read for a publisher who is no member');
     assert.equal(readable.size, 0);
     assert.equal(d.audits.length, 0);
     assert.deepEqual(checkView(LESSON, { links: false, governance: readable }).cases, [
