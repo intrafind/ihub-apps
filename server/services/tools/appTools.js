@@ -247,7 +247,10 @@ export async function getToolsForApp(app, language = null, context = {}) {
         user: context.user,
         chatId: context.chatId,
         language,
-        woken: context.offersNotify === true
+        // A notice is read at the bell: without it, nobody would see one.
+        woken:
+          context.offersNotify === true &&
+          isFeatureEnabled('notifications', configCache.getFeatures())
       });
       appTools = appTools.concat(followUpTools.filter(t => !appTools.some(a => a.id === t.id)));
     } catch (error) {

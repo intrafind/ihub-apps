@@ -11,7 +11,6 @@ import { getLocalizedContent } from '../../utils/localizeContent';
 import { localizeUiText, resolveTranslationRefs } from '../../utils/translationRefs';
 import DisclaimerPopup from './DisclaimerPopup';
 import SmartSearch from './SmartSearch';
-import ScheduledTaskNotifier from '../../features/tasks/components/ScheduledTaskNotifier';
 import NotificationBell from '../../features/notifications/components/NotificationBell';
 import NotificationToasts from '../../features/notifications/components/NotificationToasts';
 import MaintenanceBanner from '../../features/notifications/components/MaintenanceBanner';
@@ -270,8 +269,8 @@ function LayoutShell() {
       {!isAdminRoute && <SmartSearch />}
 
       {/* Scheduled runs that finished while the user was away: the notification
-          center's toasts when it is on, the old ones of scheduled tasks when not. */}
-      {showSidebar && (notificationsEnabled ? <NotificationToasts /> : <ScheduledTaskNotifier />)}
+          center's toasts. */}
+      {showSidebar && notificationsEnabled && <NotificationToasts />}
 
       {/* Sidebar layout (non-admin, non-embedded pages) */}
       {showSidebar ? (

@@ -41,6 +41,7 @@ import {
 import { NOTIFICATIONS_FEATURE, muteKey } from '../services/notifications/notify.js';
 import { getAnnouncementStore, isTimestamp } from '../services/notifications/AnnouncementStore.js';
 import { releaseNotices } from '../services/notifications/noticeRelease.js';
+import { fileWaitingNotices } from '../services/followups/notifyUser.js';
 import { effectiveGroups } from '../services/prompts/userPromptAccess.js';
 import {
   IFINDER_ID_PREFIX,
@@ -135,6 +136,7 @@ export default function registerNotificationRoutes(app, deps = {}) {
   const ifinder = deps.ifinder || { list: ifinderAnnouncementsFor, mark: markIFinderAnnouncement };
   // iFinder's announcements, or none when iFinder is off or does not answer.
   const ifinderOf = req => ifinder.list(req.user, { language: languageOf(req) });
+  const fileWaiting = deps.fileWaitingNotices || fileWaitingNotices;
   const now = () => (deps.now ? deps.now() : Date.now());
   const guard = [authRequired, requireFeature(NOTIFICATIONS_FEATURE)];
   // Notices the caller read in the list are seen in the follow-up queue too.
@@ -202,6 +204,8 @@ export default function registerNotificationRoutes(app, deps = {}) {
    */
   app.get(buildServerPath('/api/notifications/_summary'), ...guard, async (req, res) => {
     const ownerId = callerOf(req);
+    // Before the count, so a notice from before the bell shows at the first look.
+    await fileWaiting(ownerId);
     const store = storeOf();
     const [items, state, announcements, fromIFinder] = await Promise.all([
       store.listAll(ownerId),

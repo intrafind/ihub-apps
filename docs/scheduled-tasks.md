@@ -310,9 +310,9 @@ runId, taskName }`. The chat shows a banner — "Scheduled run of \<task> ·
 ![The chat of a scheduled run with its banner](assets/screenshots/scheduled-task-run-chat.png)
 
 A run that finished while nobody was watching is **unread**: the chat carries
-the usual unseen dot in *Recents* and the chat list, the **Scheduled tasks**
-entry in the sidebar counts the unseen runs, and a toast announces it on the
-next page the owner opens. Opening the run's chat clears all of it. **Notify
+the usual unseen dot in *Recents* and the chat list, the **Scheduled** page marks
+the task as new, and the owner gets a [notification](notifications.md) at the
+bell. Opening the run's chat clears all of it. **Notify
 me** on the task chooses between *after every run*, *only when a run fails*,
 *only when something changed* and *never*. *Only when something changed* needs
 **Remember between runs**; see [Notify only when something changed](#notify-only-when-something-changed).
@@ -760,7 +760,7 @@ that read content from outside starts a run whose external writes wait for the u
 In the chat, a chip above the message field shows each follow-up that waits, with its time, its
 prompt and, for the chat's owner, **×** to cancel it (`GET /api/chats/{chatId}/events` offers
 `actions: ['cancel']` to the owner). The answer of a follow-up starts with a line that says when the
-user asked for it. **Activity → Scheduled** lists the waiting follow-ups and the next run of each
+user asked for it. **Notifications → Scheduled** lists the waiting follow-ups and the next run of each
 active task within 24 hours (`GET /api/upcoming-runs`, with the feature `activity`).
 
 A run sends at most one notice, and a user has at most 20 unseen notices. A notice shows once, as a
@@ -867,9 +867,8 @@ tasks — an id that is not theirs is a 404. Until this release the API was at
 `/api/scheduled-tasks` and `/api/admin/scheduled-tasks`; those paths now answer
 `404`.
 
-Every list answers `{ items, nextCursor }`. The task list, the files of a task and
-the notifications come in one page, so their `nextCursor` is always `null`; the
-run history is cursor-paged with `limit` and `cursor`. The task lists of both APIs
+Every list answers `{ items, nextCursor }`. The task list and the files of a task
+come in one page, so their `nextCursor` is always `null`; the run history is cursor-paged with `limit` and `cursor`. The task lists of both APIs
 take an `agentId` filter: only the tasks of that agent.
 
 The body of `POST /` names what runs: `appId` for an app, or `agentId` for an
@@ -890,8 +889,6 @@ workflow cannot be scheduled (`AGENT_PROCEDURE_NOT_AVAILABLE`).
 | `GET /`                                        | The caller's tasks and their limits (`?agentId=`)  |
 | `POST /`                                       | Create                                             |
 | `POST /_preview`                               | Validate a schedule, describe it, list next runs   |
-| `GET /_notifications`                          | Runs the caller has not seen (`kind: 'run'`) and notices of follow-ups (`kind: 'notice'`) |
-| `POST /_notifications/_mark-seen`              | `{ runIds }`: mark them seen, or all without `runIds` |
 | `GET /_apps/:appId/tools`                      | The tools of a task of this app, by integration, web search, and what a new task starts with |
 | `GET` · `PUT` · `PATCH` · `DELETE /:taskId`    | Read, edit, delete (`?deleteChats=1` removes the run chats too) |
 | `POST /:taskId/_run` · `/_pause` · `/_resume` · `/_duplicate` | Run now, pause, resume, copy (with the task's files) |
@@ -976,7 +973,7 @@ for an admin also their ids and `assignmentId`. A task without it has no `manage
 | `server/services/scheduler/tasks/memoryComposer.js`  | The notes update after a run                              |
 | `server/tools/scheduledTaskTools.js`                 | The five scheduling tools and the two history tools       |
 | `server/routes/scheduledTasks.js`, `server/routes/admin/scheduledTasks.js` | The HTTP surface                    |
-| `client/src/features/tasks/`                         | `/scheduled` pages (and the `/tasks` redirect), the form, the Notes card, proposal cards, banner, notifier |
+| `client/src/features/tasks/`                         | `/scheduled` pages (and the `/tasks` redirect), the form, the Notes card, proposal cards, banner |
 | `client/src/shared/components/MemoryEditor.jsx`      | The notes editor shared with the admin agent memory page  |
 
 ```bash

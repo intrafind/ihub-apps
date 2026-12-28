@@ -181,7 +181,7 @@ export const leaveRunAsIs = async runId => {
 };
 
 /**
- * The signed-in user's own running and waiting runs (the Activity page): one
+ * The signed-in user's own running and waiting runs (the Notifications page): one
  * row per run, 'Needs you' first, each with what the server says about it
  * (section, kind, state, reason, expected action, actions). There is no
  * parameter for another user.

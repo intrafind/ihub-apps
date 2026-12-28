@@ -99,10 +99,11 @@
     {
       "paths": [
         "client/src/features/activity/",
+        "client/src/features/notifications/pages/",
         "server/services/run/myActivity.js",
         "server/routes/runs.js"
       ],
-      "specs": ["activity.spec.js"]
+      "specs": ["notifications.spec.js"]
     },
     {
       "paths": [

@@ -16,9 +16,9 @@ import { createRunContext } from '../../services/run/RunContext.js';
 import {
   MAX_NOTICE_LENGTH,
   MAX_UNSEEN_NOTICES,
+  fileWaitingNotices,
   markNoticesSeen,
-  notifyUser,
-  unseenNoticesOf
+  notifyUser
 } from '../../services/followups/notifyUser.js';
 import { eventView } from '../../services/chat/chatEvents.js';
 
@@ -67,6 +67,12 @@ async function ownQueue(prefix) {
   return new EventQueue({ documents: own.documents, seal, now: () => clock });
 }
 
+/** The notices a user has not seen, newest first. */
+const unseenNoticesOf = async (ownerId, { queue: own }) =>
+  (await own.pendingOfOwner(ownerId, { type: 'notice' })).sort((a, b) =>
+    String(b.createdAt).localeCompare(String(a.createdAt))
+  );
+
 function chat(fields = {}) {
   chatCount += 1;
   const stored = { id: `chat-nu-${chatCount}`, ownerId: 'ada', appId: 'helper', ...fields };
@@ -78,6 +84,7 @@ function deps(overrides = {}) {
   return {
     queue: overrides.queue || queue,
     chats: { getChat: async id => chats.get(id) || null },
+    notificationDeps: overrides.notificationDeps || { features: { notifications: false } },
     configured: overrides.configured || (() => true)
   };
 }
@@ -166,10 +173,10 @@ describe('the notices a user has not seen', () => {
     const second = await notify({ message: 'second' }, { queue: own });
     const listed = await unseenNoticesOf('ada', { queue: own });
     assert.deepEqual(
-      listed.map(item => [item.kind, item.id, item.text, item.appId]),
+      listed.map(event => [event.id, event.payload.text, event.payload.appId]),
       [
-        ['notice', second.id, 'second', 'helper'],
-        ['notice', first.id, 'first', 'helper']
+        [second.id, 'second', 'helper'],
+        [first.id, 'first', 'helper']
       ]
     );
     assert.equal(await markNoticesSeen('ada', { ids: [first.id] }, { queue: own }), 1);
@@ -191,5 +198,64 @@ describe('the notices a user has not seen', () => {
     assert.equal(over.code, 'FOLLOWUP_LIMIT_REACHED');
     await markNoticesSeen('ada', {}, { queue: own });
     assert.equal((await notify({}, { queue: own })).notified, true);
+  });
+});
+
+describe('notices from before the bell', () => {
+  const ON = { notifications: true };
+  const center = () => {
+    const records = new Map();
+    let mutes = {};
+    return {
+      records,
+      mute: value => (mutes = value),
+      notificationDeps: {
+        features: ON,
+        store: {
+          getState: async () => ({ mutes }),
+          create: async fields => {
+            if (records.has(fields.dedupeKey)) return { created: false, reason: 'duplicate' };
+            records.set(fields.dedupeKey, fields);
+            return { created: true, id: fields.dedupeKey };
+          }
+        }
+      }
+    };
+  };
+
+  it('are filed once, on the first look', async () => {
+    const own = await ownQueue('ihub-notices-waiting-');
+    const run = wokenRun();
+    // Sent while the bell was off: only the queue has it.
+    const sent = await notify(
+      { run, message: 'The price dropped.' },
+      { queue: own, notificationDeps: { features: { notifications: false } } }
+    );
+    const { records, notificationDeps } = center();
+    const filedOwners = new Set();
+    await fileWaitingNotices('ada', { queue: own, notificationDeps, filedOwners });
+    const [record] = [...records.values()];
+    assert.equal(records.size, 1);
+    assert.equal(record.modelText, 'The price dropped.');
+    assert.equal(record.params.noticeId, sent.id);
+    assert.equal(record.dedupeKey, `notice:${run.runId}`);
+    // Another process looks too: still one notification.
+    await fileWaitingNotices('ada', { queue: own, notificationDeps, filedOwners: new Set() });
+    assert.equal(records.size, 1);
+    // It still counts as unseen until the person reads the notification.
+    assert.equal((await unseenNoticesOf('ada', { queue: own })).length, 1);
+  });
+
+  it('of a muted chat do not use up the allowance', async () => {
+    const own = await ownQueue('ihub-notices-muted-');
+    const { records, mute, notificationDeps } = center();
+    const stored = chat();
+    mute({ [`chat:${stored.id}`]: 'never' });
+    assert.equal(
+      (await notify({ chatId: stored.id }, { queue: own, notificationDeps })).notified,
+      true
+    );
+    assert.equal(records.size, 0);
+    assert.deepEqual(await unseenNoticesOf('ada', { queue: own }), []);
   });
 });

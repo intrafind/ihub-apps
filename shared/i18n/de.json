@@ -1,21 +1,12 @@
 {
   "activity": {
-    "title": "Aktivität",
-    "intro": "Was für Sie läuft und was auf Sie wartet, über Ihre Chats und geplanten Aufgaben hinweg. Eine Zeile öffnet den Chat oder die Aufgabe, zu der sie gehört.",
-    "loading": "Aktivität wird geladen…",
-    "error": "Die Aktivität konnte nicht geladen werden.",
+    "error": "Was läuft und wartet, konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
     "sections": {
       "needsYou": "Wartet auf Sie",
       "running": "Läuft",
       "scheduled": "Geplant",
-      "approvals": "Wartet auf Ihre Antwort"
-    },
-    "empty": {
-      "needsYou": "Nichts wartet auf Sie.",
-      "running": "Im Moment läuft nichts.",
-      "all": "Im Moment läuft nichts. Antworten, die ohne Sie weiterlaufen, und Ihre geplanten Aufgaben erscheinen hier, solange sie laufen.",
-      "scheduled": "Für die nächsten 24 Stunden ist nichts geplant."
+      "approvals": "Wartet auf Ihre Gruppe"
     },
     "kinds": {
       "chat": "Chat-Antwort",
@@ -74,18 +65,12 @@
       "needsYouMany": "{{count}} weitere Einträge warten auf Sie."
     },
     "badge": {
-      "needsYou_one": "{{count}} wartet auf Sie",
-      "needsYou_other": "{{count}} warten auf Sie",
       "running_one": "{{count}} läuft",
       "running_other": "{{count}} laufen"
     },
     "subAgents_one": "{{count}} Sub-Agent arbeitet",
     "subAgents_other": "{{count}} Sub-Agenten arbeiten",
     "allScheduled": "Alle geplanten Aufgaben",
-    "tabs": {
-      "now": "Jetzt"
-    },
-    "views": "Ansichten der Aktivität",
     "approvalsIntro": "Workflows fragen eine Gruppe, zu der Sie gehören. Eine Antwort eines beliebigen Mitglieds setzt den Lauf fort.",
     "approvalWorkflow": "Workflow: {{name}}"
   },
@@ -15357,7 +15342,6 @@
       "task": "Geplante Aufgabe",
       "workflow": "Workflow"
     },
-    "activity": "Aktivität",
     "ifinderSearch": "Dokumentensuche",
     "agents": "Agenten"
   },
@@ -16467,12 +16451,6 @@
     "subtitle": "Apps und Agenten, die von selbst laufen, als Sie. Jeder Lauf wird ein eigener Chat.",
     "succeededHint": "„Erledigt“ heißt, dass der Lauf ohne Fehler endete – öffnen Sie seinen Chat, um zu sehen, ob er das Gewünschte getan hat.",
     "title": "Geplant",
-    "toast": {
-      "awaitingApproval": "braucht Ihre Freigabe",
-      "failed": "ist fehlgeschlagen",
-      "finished": "ist fertig",
-      "title": "„{{name}}“ {{status}}"
-    },
     "trigger": {
       "catchUp": "Nachgeholt",
       "manual": "Manuell",
@@ -19478,7 +19456,7 @@
   },
   "notifications": {
     "title": "Benachrichtigungen",
-    "intro": "Was gerade läuft und was passiert ist, während Sie weg waren.",
+    "intro": "Was auf Sie wartet, was gerade läuft und was passiert ist, während Sie weg waren.",
     "banner": {
       "hide": "Diese Ankündigung ausblenden",
       "label": "Wartungsankündigung",
@@ -19539,8 +19517,10 @@
       "announcements": "Ankündigungen",
       "earlier": "Früher",
       "today": "Heute",
-      "waiting": "Wartet auf Sie"
+      "waiting": "Wartet auf Sie",
+      "history": "Was passiert ist"
     },
+    "answer": "Beantworten",
     "showAll": "Alle Benachrichtigungen zeigen",
     "showMore": "Mehr zeigen",
     "unread": "Ungelesen",

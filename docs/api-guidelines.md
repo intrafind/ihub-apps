@@ -43,10 +43,10 @@ POST /api/schedules/{taskId}/_duplicate
 POST /api/schedules/{taskId}/runs/{runId}/_cancel
 POST /api/schedules/_preview
 POST /api/api-keys/{keyId}/_rotate
-GET  /api/schedules/_notifications          (a virtual collection, same prefix)
+GET  /api/notifications/_summary            (a virtual collection, same prefix)
 ```
 
-- Actions are `POST` (state change) or `GET` (read-only virtual collection, such as `_notifications`).
+- Actions are `POST` (state change) or `GET` (read-only virtual collection, such as `_summary`).
 - Use the prefix only when no resource models the operation. Prefer `POST /schedules/{id}/runs` (create a
   run) to `/_run`; prefer `DELETE` with a filter to `POST /runs/delete`.
 - Name the action with a verb in the imperative: `_cancel`, `_rotate`, `_disconnect`, `_duplicate`.
@@ -55,7 +55,7 @@ GET  /api/schedules/_notifications          (a virtual collection, same prefix)
 - A **test** (`POST …/_test`: an LDAP bind, a registry fetch, an endpoint probe) answers `200` with its report when
   the test ran, because that it failed is its result; the body says so (`success`, `message`, steps). An action that
   could not run at all (nothing to do, a refused request) is an error, not a report: `409 CONFLICT`, `400`, `502`.
-- `scheduledTasks.js` already uses `_preview`, `_notifications` and `_apps/{appId}/tools`; that is the model.
+- `scheduledTasks.js` already uses `_preview` and `_apps/{appId}/tools`; that is the model.
   No endpoint uses a bare verb any more (`/run`, `/duplicate`, `/cancel`, `/rotate`, `/disconnect` became
   `/_run`, `/_duplicate`, `/_cancel`, `/_rotate`, `/_disconnect`); `scripts/check-api-guidelines.js` keeps it so.
 

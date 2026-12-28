@@ -160,23 +160,27 @@ carries the text. Set the level back afterwards.
 **If you do nothing:** the server log no longer holds the text of users' questions.
 **Learn more:** [Logging](../../logging.md#json-format-default)
 
-## Activity Is On Wherever Workflows Are On
+## Notifications: a bell is in everyone's sidebar
 
-**For:** admins · **Action:** none, unless you want Activity off
+**For:** admins · **Action:** none — behaviour changes
 
-**Affects you if:** **Admin → Features → Workflows** is on and you never set **Activity**
-(`features.activity`).
+**Affects you if:** people sign in to iHub.
 
-**Activity** now follows **Workflows** until you set it yourself. Where workflows are on, users get
-the **Activity** entry in the sidebar, and its number counts a workflow run that waits for their
-answer. Before, Activity stayed off until you switched it on, so nothing in the sidebar pointed to a
-waiting question.
+Every signed-in person now has a bell in the sidebar. It shows what waits for them, what runs, and
+what happened while they were away. It replaces two things: the pop-up about finished scheduled
+tasks, and the number of new runs on **Scheduled** in the sidebar.
 
-**What to do:** nothing. To keep Activity off, switch it off in **Admin → Features → Activity**.
-Your choice there wins over the default.
+**What to do:** nothing. To switch the bell off, open **Admin → Features → Notifications**
+(`features.notifications`). A choice you saved there before stays as it is.
 
-**If you do nothing:** users see **Activity** in the sidebar wherever workflows are on.
-**Learn more:** [User guide → Activity](../../user-guide.md#activity)
+**If you do nothing:** people see the bell after the upgrade. With the bell off, nobody is told that a
+scheduled task finished, failed or waits; **Scheduled** still marks tasks with new runs.
+
+**Also removed:** `GET /api/schedules/_notifications` and
+`POST /api/schedules/_notifications/_mark-seen`. Scripts read `GET /api/notifications` and call
+`POST /api/notifications/_mark-read` instead.
+
+**Learn more:** [Notifications](../../notifications.md)
 
 ## Workflows on the Old Node Types No Longer Start
 
@@ -518,11 +522,12 @@ your tasks keep their schedules, notes, files and run history.
 | `/api/scheduled-tasks/...` | `/api/schedules/...` |
 | `/api/admin/scheduled-tasks/...` | `/api/admin/schedules/...` |
 
-This covers every route, also `/api/scheduled-tasks/{_preview,_notifications,_apps}`,
-`/api/scheduled-tasks/_notifications/_mark-seen` and `/api/admin/scheduled-tasks/settings`.
+This covers every route, also `/api/scheduled-tasks/{_preview,_apps}` and
+`/api/admin/scheduled-tasks/settings`. Only `/api/scheduled-tasks/_notifications` and its
+`_mark-seen` are gone, see [Notifications](#notifications-a-bell-is-in-everyones-sidebar).
 
-Every list now returns `{ items, nextCursor }`. The task list, the files of a task and the
-notifications come in one page, so their `nextCursor` is `null`.
+Every list now returns `{ items, nextCursor }`. The task list and the files of a task come in one
+page, so their `nextCursor` is `null`.
 
 **What to do:** replace the path prefix in your scripts. Nothing else changes in their requests.
 

@@ -5,24 +5,21 @@ import { test, expect } from '@playwright/test';
 import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
- * Activity (`/activity`, #3782) on a deployment under a path prefix (`/ihub`), run by the subpath
+ * The Notifications page (`/notifications`) on a deployment under a path prefix (`/ihub`), run by the subpath
  * suite (`playwright.subpath.config.js`, the production build behind a proxy that answers only
  * under the prefix).
  *
  * A route the pre-paint script of client/index.html does not know is taken for the base path on a
- * cold load, and the page then asks `/activity/api/...` and shows "Unable to connect to the
+ * cold load, and the page then asks `/notifications/api/...` and shows "Unable to connect to the
  * server". So the page is loaded cold under the prefix; every request it makes must stay under
  * the prefix and be answered. The root deployment is loaded cold in
- * tests/e2e-agents/activity.spec.js.
- *
- * Activity is a preview feature that ships off: this spec switches it on for its run and puts it
- * back, so it runs only where the subpath config started the server.
+ * tests/e2e-agents/notifications.spec.js.
  */
 
 const BASE = (process.env.CRAWL_BASE_PATH || '').replace(/\/$/, '');
 const ADMIN = DEMO_ADMIN;
 
-test.skip(!BASE, 'Switches a feature of its server: runs only through npm run test:e2e:subpath');
+test.skip(!BASE, 'Runs only against a deployment under a prefix: npm run test:e2e:subpath');
 
 /**
  * Records what must not happen on a page under a prefix: a request of the app that leaves the
@@ -51,40 +48,29 @@ function watchRequests(page, origin) {
   return problems;
 }
 
-test.describe('Activity under the base path', () => {
-  let featureWasOn = false;
-
+test.describe('Notifications under the base path', () => {
   test.beforeEach(async ({ context }) => {
     await context.addInitScript(() => {
       window.localStorage.setItem('ihub-disclaimer-acknowledged', 'true');
     });
     const login = await context.request.post(`${BASE}/api/auth/local/login`, { data: ADMIN });
     expect(login.ok()).toBeTruthy();
-    const features = await (await context.request.get(`${BASE}/api/admin/features`)).json();
-    featureWasOn = features.features?.find(feature => feature.id === 'activity')?.enabled === true;
-    const switched = await context.request.put(`${BASE}/api/admin/features`, {
-      data: { activity: true }
-    });
-    expect(switched.ok(), await switched.text()).toBeTruthy();
   });
 
-  test.afterEach(async ({ context }) => {
-    if (!featureWasOn) {
-      await context.request.put(`${BASE}/api/admin/features`, { data: { activity: false } });
-    }
-  });
-
-  test('a cold load of /activity stays under the base path', async ({ page, baseURL }) => {
+  test('a cold load of /notifications stays under the base path', async ({ page, baseURL }) => {
     const problems = watchRequests(page, new URL(baseURL).origin);
 
-    await page.goto(`${BASE}/activity`);
-    await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible();
-    await expect(page.getByTestId('activity-needs-you')).toBeVisible();
+    await page.goto(`${BASE}/notifications`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    await expect(page.getByTestId('notifications-history')).toBeVisible();
     await expect(page.getByText('Unable to connect to the server')).toHaveCount(0);
-    expect(new URL(page.url()).pathname).toBe(`${BASE}/activity`);
-    // The sidebar entry links to the page under the prefix.
-    await expect(page.getByTestId('sidebar-activity')).toHaveAttribute('href', `${BASE}/activity`);
+    expect(new URL(page.url()).pathname).toBe(`${BASE}/notifications`);
+    // The panel of the bell links to the page under the prefix.
+    await page.getByTestId('notification-bell').filter({ visible: true }).first().click();
+    await expect(
+      page.getByTestId('notification-panel').getByRole('link', { name: 'Show all notifications' })
+    ).toHaveAttribute('href', `${BASE}/notifications`);
     await page.waitForLoadState('networkidle');
-    expect(problems, 'the cold load of the Activity page').toEqual([]);
+    expect(problems, 'the cold load of the Notifications page').toEqual([]);
   });
 });

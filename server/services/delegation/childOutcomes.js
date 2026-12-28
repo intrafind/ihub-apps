@@ -4,7 +4,7 @@
 /**
  * What this process knows of the sub-agents of `delegate` calls (#3196): how
  * each call ended, for its `tool/completed` frame, and which children work now
- * under a run, for the Activity page.
+ * under a run, for the Notifications page.
  *
  * Kept apart from `childRun.js` so the chat's tool seams and the activity
  * list can read it without loading the run service.
@@ -82,7 +82,7 @@ export function markRunning(parentRunId, child) {
 
 /**
  * The children of a run that work now in this process, oldest first: what the
- * Activity page lists under their parent.
+ * Notifications page lists under their parent.
  *
  * @param {string} parentRunId
  * @returns {Array<{runId: string, title: string, startedAt: string}>}

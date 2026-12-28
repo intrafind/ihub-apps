@@ -155,18 +155,21 @@ The assistant can now build a slide on any layout of your PowerPoint template, s
 
 **Learn more:** [Document templates → PowerPoint](../../document-templates.md#powerpoint)
 
-## See What Happened While You Were Away (Preview)
+## Notifications: one bell for what waits, runs and happened
 
-**For:** users · admins · **Available:** with **Admin → Features → Notifications** switched on
+**For:** users · admins · **Available:** on by default
 
-A bell in the sidebar now tells you what finished, failed or was shared while you were elsewhere.
+A bell in the sidebar tells you what waits for you, what runs for you, and what happened while you
+were elsewhere.
 
-- The bell counts what waits for you and shows a dot for unread notifications.
-- Its panel lists scheduled tasks and workflows that ended, chats that answered, shares and project changes. Each one opens what it is about.
-- Mark notifications read or unread, remove them, or mute a task, chat or project.
-- **Admin → Announcements** sends news or maintenance notices to everyone or some groups. Maintenance shows as a banner. iFinder's announcements can show too.
+- The number counts what waits: an approval, a question, a run that stopped, or a workflow that asks your group.
+- A dot means news: tasks and workflows that ended, chats that answered, shares and project changes.
+- The **Notifications** page has it all in one list. Stop a run there, or answer a question for your group.
+- Mark news as read, remove it, or mute a task, chat or project.
 
-![The notifications panel next to the sidebar](../../assets/screenshots/releases/notification-center.png)
+**Admin → Announcements** sends news or maintenance notices to everyone or some groups. iFinder's announcements can show too.
+
+![The Notifications page: a running task, two scheduled tasks and what happened](../../assets/screenshots/releases/notifications-page.png)
 
 **Learn more:** [Notifications](../../notifications.md)
 
@@ -462,7 +465,7 @@ instead of on local disk. Any S3-compatible service works, such as AWS S3, MinIO
 A workflow can now ask a group, not only the person who started it.
 
 - In an **Ask a person** step, tick the groups under **Who answers**, such as Legal.
-- Members of those groups see the question on their **Activity** page under **Waiting for your answer**, with the workflow's name, and answer it there.
+- Members of those groups see the question on their **Notifications** page under **Waiting for your group**, with the workflow's name, and answer it there.
 - One answer from any member continues the run. The run's page names the groups that answer.
 
 **Learn more:** [Workflow steps → Ask a person](../../workflow-steps.md#ask-a-person)
@@ -829,7 +832,7 @@ ticket was closed" gets an answer in the same chat at 9, without you.
 - iHub answers with the whole conversation. A line above the answer says which follow-up started it.
 - When you write in the chat first, a follow-up that waits for your reply is cancelled.
 - The later answer can send you a short notice, with a link to the chat.
-- **Activity** lists waiting follow-ups and the next runs of your scheduled tasks under **Scheduled**.
+- The **Notifications** page lists waiting follow-ups and the next runs of your scheduled tasks under **Scheduled**.
 - **Unattended work** now also covers follow-ups: only users whose groups allow it get them, and
   only in a saved chat.
 - Admins set the limits in `platform.json` under `followUps` and see the waiting follow-ups in
@@ -897,7 +900,7 @@ read tools and writes a report; the answer uses the reports.
 - A sub-agent knows the current date, searches the web when the chat has web search on, and can use
   the app's skills.
 - **Stop answer and 2 sub-agents** stops the answer and its sub-agents together.
-- The **Activity** page lists the sub-agents that work under their answer.
+- The **Notifications** page lists the sub-agents that work under their answer.
 - An admin sets per app how many sub-agents it may start (**Delegation to sub-agents**).
 - With `platform.runs.subAgents.background` on, a sub-agent can go on after the answer. Its report
   comes back to the same chat and the chat continues with it. A chip above the message box shows it
@@ -981,30 +984,6 @@ the API.
 
 See [Background Runs](../../background-runs.md#the-runs-page).
 
-## Activity: See What Is Running and What Needs You (Preview)
-
-People see on one page what runs for them and what waits for them, across their chats and
-scheduled tasks. Before, an answer that waited for an approval or stopped and needed a decision was
-only visible in its own chat.
-
-- **Activity** in the sidebar (`/activity`) has two sections, each with its count: **Needs you**
-  (an approval, a question, a run that needs attention) and **Running**. Every row in **Needs you**
-  says why it waits and what the person can do, and opens the chat or task where it is answered,
-  with the approval card or the **Needs attention** card shown there; the page itself answers
-  nothing.
-- A running row, a run of a scheduled task included, can be stopped from the page, by mouse or
-  keyboard. When the run started other
-  runs that the stop also ends, the page asks first. A run whose server process shows no progress
-  says so and offers **Check again** and **Stop**.
-- The number on the sidebar entry counts only what needs the person; a small sign shows that
-  something runs. The page asks for news every 10 seconds while it is open, the sidebar every
-  minute, and neither asks while the browser tab is hidden.
-- Each person sees only their own runs. The page is not offered to anonymous visitors or in
-  embedded views.
-- A preview feature, off by default: switch on **Activity** under **Admin → Features**.
-
-See [User Guide](../../user-guide.md#activity).
-
 ## Answers Continue After a Server Restart
 
 An answer that iHub is writing in a kept chat now continues when the server restarts or crashes in
@@ -1022,7 +1001,7 @@ written", and the person had to ask again.
   minutes). Temporary and guest chats, messages with pictures or sound, the OpenAI-compatible API,
   MCP and A2A callers and legacy workflows are not continued.
 - The answers that are being written are listed on **Admin → Runs** (kind **Chat answer**), and a
-  user's on **Activity** when that preview is on.
+  user's on **Notifications**.
 - A script that posts to the app chat route while an answer is still being written now waits for
   that answer to end and may get `409 CHAT_BUSY`; see "The App Chat POST Waits for a Running
   Answer" under Breaking Changes.
@@ -1691,8 +1670,8 @@ A workflow can now show a person a text to approve, such as a drafted mail. They
 The next steps use the text they approved.
 
 - Add an **Ask a person** step and choose **A text to approve** under **Answer**.
-- Under **Who answers**, an admin can name groups. Their members find the text under **Activity →
-  Waiting for your answer**.
+- Under **Who answers**, an admin can name groups. Their members find the text under
+  **Notifications → Waiting for your group**.
 - After **Reject**, the text is empty. Use a **Branch** step to decide what happens then.
 
 Everyone in these groups sees the question and the text.

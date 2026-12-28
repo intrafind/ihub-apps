@@ -6,7 +6,7 @@ import { defineWalkthrough } from './kit.js';
 
 /**
  * A person approves a drafted answer: the Ask a person step names the text,
- * a member of the group changes it under Activity and approves it, and the
+ * a member of the group changes it under Notifications and approves it, and the
  * run goes on with the changed text. The workflow calls no model and no mail
  * system; the mail and the draft are fixed texts.
  */
@@ -103,7 +103,7 @@ defineWalkthrough({
     expect(started.ok(), 'start the run').toBe(true);
     const { executionId } = await started.json();
     await d.step(2, 'Change the answer and approve it');
-    await page.goto('/activity');
+    await page.goto('/notifications');
     const card = page.getByTestId('activity-approval').first();
     await expect(card).toBeVisible({ timeout: 20_000 });
     const text = card.getByLabel(t('workflows.checkpoint.draft'));
@@ -116,7 +116,7 @@ defineWalkthrough({
       slug: '02-approve',
       title: 'Change and approve',
       description:
-        'Under Activity, a member of the group sees the mail and the drafted answer. They can change the answer, then approve or reject it.'
+        'Under Notifications, a member of the group sees the mail and the drafted answer. They can change the answer, then approve or reject it.'
     });
     await d.click(card.getByRole('button', { name: t('workflows.checkpoint.approve') }));
     await expect(page.getByTestId('activity-approval')).toHaveCount(0, { timeout: 20_000 });

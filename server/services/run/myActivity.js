@@ -3,7 +3,7 @@
 
 /**
  * The signed-in user's own running and waiting work (#3782): the list behind
- * `GET /api/runs` and the Activity page.
+ * `GET /api/runs` and the Notifications page.
  *
  * What is listed, and from where:
  *

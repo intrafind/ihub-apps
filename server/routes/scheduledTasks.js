@@ -7,8 +7,6 @@
  *   GET    /api/schedules                                  the caller's tasks (+ limits); `?agentId=` filter
  *   POST   /api/schedules                                  create
  *   POST   /api/schedules/_preview                         validate a schedule, describe it, next runs
- *   GET    /api/schedules/_notifications                   runs the caller has not seen
- *   POST   /api/schedules/_notifications/_mark-seen        mark them seen
  *   GET    /api/schedules/_apps/:appId/tools               tools a task of this app may use
  *                                                          (`?select=` resolves a chat's tool references)
  *   GET    /api/schedules/:taskId                          one task
@@ -346,18 +344,6 @@ export default function registerScheduledTaskRoutes(app) {
         count
       })
     );
-  });
-
-  app.get(`${base}/_notifications`, ...guard, async (req, res) => {
-    res.json({ items: await tasks.listNotifications(req.user), nextCursor: null });
-  });
-
-  app.post(`${base}/_notifications/_mark-seen`, ...guard, async (req, res) => {
-    const runIds = Array.isArray(req.body?.runIds)
-      ? req.body.runIds.filter(id => typeof id === 'string').slice(0, 200)
-      : undefined;
-    const cleared = await tasks.markNotificationsSeen(req.user, { runIds });
-    res.json({ cleared });
   });
 
   app.get(`${base}/_apps/:appId/tools`, ...guard, async (req, res) => {

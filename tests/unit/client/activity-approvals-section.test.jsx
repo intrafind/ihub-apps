@@ -44,6 +44,14 @@ jest.mock('../../../client/src/api', () => ({
   answerInteraction: (...args) => mockApi.answerInteraction(...args)
 }));
 
+jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
+  __esModule: true,
+  useOptionalAuth: () => ({ isAuthenticated: true, user: { id: 'ada' } })
+}));
+
+const {
+  resetGroupApprovalsStore
+} = require('../../../client/src/features/activity/hooks/useGroupApprovals');
 const ApprovalsSection =
   require('../../../client/src/features/activity/components/ApprovalsSection').default;
 
@@ -73,6 +81,7 @@ function renderSection() {
 }
 
 beforeEach(() => {
+  resetGroupApprovalsStore();
   mockApi.fetchPendingInteractions.mockReset();
   mockApi.answerInteraction.mockReset();
 });
@@ -94,7 +103,7 @@ test('lists a question with its workflow and answers it from the queue', async (
   renderSection();
 
   const section = await screen.findByTestId('activity-approvals');
-  expect(within(section).getByText('Waiting for your answer')).toBeInTheDocument();
+  expect(within(section).getByText('Waiting for your group')).toBeInTheDocument();
   expect(within(section).getByText('Workflow: Offers')).toBeInTheDocument();
   expect(within(section).getByText('Send the offer to ACME?')).toBeInTheDocument();
   expect(within(section).getByTestId('checkpoint-approvers')).toHaveTextContent('legal');

@@ -6,7 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { useMyExecutions, useWorkflowList } from '../hooks';
 import RunRow from '../components/RunRow';
 import ActivityRow from '../../activity/components/ActivityRow';
-import { useActivityAvailable, useMyActivity } from '../../activity/hooks/useMyActivity';
+import { useMyActivity } from '../../activity/hooks/useMyActivity';
+import { useNotificationsAvailable } from '../../notifications/hooks/useNotifications';
 import { groupRunsByDay } from '../utils/runRows';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
@@ -53,12 +54,12 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
     [workflows]
   );
 
-  // What needs the person, from Activity: shown on top with "Open the question".
+  // What needs the person, as the bell has it: shown on top with "Open the question".
   // Only runs the list below shows, so an archived run stays hidden while "Show
   // archived" is off. The run stays in its day too, where its menu archives or
   // deletes it.
-  const activityOn = useActivityAvailable();
-  const activity = useMyActivity({ enabled: activityOn });
+  const notificationsOn = useNotificationsAvailable();
+  const activity = useMyActivity({ enabled: notificationsOn });
   const needsYou = useMemo(() => {
     if (statusFilter !== 'all' && statusFilter !== 'paused') return [];
     const listed = new Set(executions.map(execution => execution.executionId));

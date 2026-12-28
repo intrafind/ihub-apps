@@ -218,14 +218,14 @@ describe('GET /api/runs: the caller’s own runs', () => {
     assert.equal(res.body.code, 'FORBIDDEN');
   });
 
-  it('is behind the feature activity', async () => {
-    configCache.setCacheEntry('config/features.json', { activity: false });
+  it('is behind the feature notifications', async () => {
+    configCache.setCacheEntry('config/features.json', { notifications: false });
     try {
       const res = await listAs(USERS.owner);
       assert.equal(res.status, 403, JSON.stringify(res.body));
       assert.equal(res.body.code, 'FEATURE_DISABLED');
     } finally {
-      configCache.setCacheEntry('config/features.json', { activity: true });
+      configCache.setCacheEntry('config/features.json', { notifications: true });
     }
   });
 });

@@ -47,8 +47,6 @@ After signing in you land on the start page.
 
 - **New chat** always brings you back to the start page. The magnifier next to it searches your
   chats and apps.
-- **Activity** (when your administrator switched it on) — what runs for you and what waits for
-  you. Its number counts what needs you. See [Activity](#activity).
 - **Scheduled** (your scheduled tasks, with the number of unread runs), **Prompts** and the pages
   your administrator added (FAQ, documentation, …). Several such pages are together under
   **More links**.
@@ -331,35 +329,12 @@ Three more voice features may be available:
 
 Details: [Prompts Library](prompts.md).
 
-## Activity
+## Notifications
 
-**Activity** in the sidebar shows what runs for you and what waits for you, across your chats,
-scheduled tasks and workflow runs. It is a preview feature: you see it once your administrator
-switched it on. Wherever workflows are on, Activity is on too, unless your administrator turned it
-off.
-
-- **Needs you** lists what waits for you: an action to approve, a question to answer, or a run
-  that stopped and needs your decision. Each row says why it waits and what you can do. The button
-  on the row (**Open the approval**, **Open the question**, **Open to choose**, …) takes you to the
-  chat or task where you answer it, with the approval or the choice shown there; the Activity page
-  itself never answers for you. When the chat of a waiting run is no longer available, the row
-  says so and offers **Stop** instead.
-- **Running** lists what runs right now, or says that nothing is running. **Stop** stops a run,
-  a run of a scheduled task included. When the run started other runs that stop with it, iHub asks
-  first. A run whose server process shows no progress says so; **Check again** asks once more,
-  **Stop** ends it.
-- The number on the **Activity** entry in the sidebar counts only what needs you. A small sign
-  shows that something runs.
-
-- **Scheduled** lists what has not started yet: the follow-ups that wait in your chats, and the
-  next run of each of your scheduled tasks in the next 24 hours. A row opens the chat or the task.
-- **Waiting for your answer** appears when a workflow asks a group you belong to, for example to
-  approve an offer. Each card names the workflow and shows the question. Answer it on the card:
-  one answer from any member of the group continues the run. These runs belong to other people, so
-  you cannot open them; the card is all you need.
-
-The page updates itself every few seconds while it is open. Apart from the questions for your
-groups, you only ever see your own runs.
+The bell at the top of the sidebar shows what waits for you, what runs for you, and what happened
+while you were away. Its number counts what waits; a dot means unread notifications. **Show all
+notifications** opens the page with everything, where you also stop a run or answer a question a
+workflow asks your group. See [Notifications](notifications.md).
 
 ## Scheduled
 
@@ -393,7 +368,7 @@ From there you can **Run now**, **Pause**, **Edit**, **Duplicate** or **Delete**
 
 ![A scheduled task with its run history](assets/screenshots/scheduled-task-detail.png)
 
-New runs are marked in the sidebar and announced with a short notification. The run's chat shows a
+The bell tells you about new runs, and the page marks their tasks as new. The run's chat shows a
 banner with the task and the time of the run:
 
 ![The chat of a scheduled run](assets/screenshots/scheduled-task-run-chat.png)
