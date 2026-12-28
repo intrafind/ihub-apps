@@ -281,6 +281,13 @@ export function limitFieldText(t, id) {
         'admin.limits.fields.subAgentsMaxOutputCharsHint',
         'The answer reads a summary of this length. The full report is kept with the chat.'
       )
+    ],
+    'runs.subAgents.background': [
+      t('admin.limits.fields.subAgentsBackground', 'Sub-agents may work on after the answer'),
+      t(
+        'admin.limits.fields.subAgentsBackgroundHint',
+        'The answer ends, the sub-agent works on, and its report continues the chat. Only in saved chats. Applies to the next answer.'
+      )
     ]
   };
   const [label, hint] = texts[id] || [id, ''];

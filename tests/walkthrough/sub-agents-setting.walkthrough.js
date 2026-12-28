@@ -15,11 +15,16 @@ import { defineWalkthrough } from './kit.js';
  * request. The journey shows where an admin switches the feature on and sets
  * the level.
  *
- * The cleanup switches the feature off and removes the setting from the
- * shipped Chat app, so every look starts from a fresh install's state.
+ * Steps 4 and 5 (#4664) show the switch for sub-agents that work on after the
+ * answer under Limits & retention, and the limits a group lowers for its
+ * members.
+ *
+ * The cleanup switches the feature off, removes the group's limit and removes
+ * the setting from the shipped Chat app, so every look starts from a fresh install's state.
  */
 
 const APP_ID = 'chat';
+const GROUP = 'users';
 
 /** Scroll an element to the middle of the viewport, so its label and help are on screen. */
 const centre = locator => locator.evaluate(el => el.scrollIntoView({ block: 'center' }));
@@ -27,12 +32,14 @@ const centre = locator => locator.evaluate(el => el.scrollIntoView({ block: 'cen
 defineWalkthrough({
   name: 'sub-agents-setting',
   title: 'Sub-agents: the preview feature and the delegation setting of an app',
-  looks: ['de'],
+  looks: ['phone', 'de'],
   cleanup: async ({ request }) => {
     const off = await request.put('/api/admin/features', { data: { subAgents: false } });
     // Not signed in: the play stopped before the sign-in, so it changed nothing.
     if (off.status() === 401) return;
     if (!off.ok()) throw new Error(`Switching the feature off failed: HTTP ${off.status()}`);
+    const group = await request.put(`/api/admin/groups/${GROUP}`, { data: { runLimits: null } });
+    if (!group.ok()) throw new Error(`Restoring the group failed: HTTP ${group.status()}`);
     const read = await request.get(`/api/admin/apps/${APP_ID}`);
     if (!read.ok()) throw new Error(`Reading the app failed: HTTP ${read.status()}`);
     const app = await read.json();
@@ -75,6 +82,7 @@ defineWalkthrough({
     if ((await groupButton.getAttribute('aria-expanded')) !== 'true') await d.click(groupButton);
     const select = page.getByLabel(t('admin.apps.edit.delegation'));
     await expect(select).toHaveValue('normal');
+    await expect(page.getByTestId('app-delegation-numbers')).toBeVisible();
     await centre(select);
     await d.point(select);
     await d.pause();
@@ -99,7 +107,52 @@ defineWalkthrough({
       slug: '03-extensive',
       title: 'Delegation to sub-agents: Extensive',
       description:
-        'Saved as "delegation": "extensive" in the app file: the app may start as many sub-agents as the sub-agent limits under Run limits allow.'
+        'Saved as "delegation": "extensive" in the app file. The line under the help text names what the level means with the limits in force: sub-agents per answer, tokens for each, and the most tokens all of them can use.'
     });
+
+    // 4 · The switch for sub-agents that work on after the answer.
+    await d.step(4, 'Limits & retention: sub-agents may work on after the answer');
+    await page.goto('/admin/limits');
+    await d.click(page.getByTestId('limits-edit-runs'));
+    const runs = page.getByTestId('limits-drawer');
+    await expect(runs).toBeVisible();
+    const background = runs.getByTestId('limit-runs-subAgents-background');
+    await expect(background).toBeVisible();
+    await background.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await d.point(background);
+    await d.pause();
+    await d.shot({
+      slug: '04-background-switch',
+      title: 'Sub-agents may work on after the answer',
+      description:
+        'The Runs editor under Admin → Platform → Limits & retention has the switch below the sub-agent limits. It applies to the next answer.'
+    });
+
+    // 5 · A group lowers the limits for its members.
+    await d.step(5, 'A group lowers the sub-agent limits for its members');
+    await page.goto(`/admin/groups/${GROUP}`);
+    const section = page.getByTestId('group-sub-agent-limits');
+    await expect(section).toBeVisible();
+    const perAnswer = section.getByTestId('group-sub-agents-maxPerRun').getByRole('spinbutton');
+    await section.scrollIntoViewIfNeeded();
+    await d.type(perAnswer, '1');
+    await section.scrollIntoViewIfNeeded();
+    await d.pause();
+    await d.shot({
+      slug: '05-group-limits',
+      title: 'Sub-agent limits of a group',
+      description:
+        'Admin → Groups → a group: the section Sub-agents. An empty field names the value of the installation; a number lowers the limit for the members.'
+    });
+
+    // Saving returns to the list of groups.
+    await d.click(saveBar.getByRole('button', { name: t('admin.ui.save'), exact: true }));
+    await expect(saveBar).toBeHidden();
+    const groups = await page.request.get('/api/admin/groups');
+    expect(groups.ok(), 'read the groups').toBe(true);
+    expect(
+      (await groups.json()).groups?.[GROUP]?.runLimits?.subAgents,
+      'the limit is stored'
+    ).toEqual({ maxPerRun: 1 });
   }
 });

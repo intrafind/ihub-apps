@@ -278,6 +278,21 @@ describe('PATCH /api/admin/limits', () => {
     assert.equal((await call('patch', { 'runs.subAgents.maxPerRun': 51 })).statusCode, 400);
   });
 
+  it('switches background sub-agents on and off', async () => {
+    const before = byId((await call('get')).body);
+    assert.equal(before['runs.subAgents.background'].unit, 'switch');
+    assert.deepEqual(before['runs.subAgents.background'].effective, { mode: 'set', value: false });
+
+    const on = await call('patch', { 'runs.subAgents.background': true });
+    assert.equal(on.statusCode, 200, JSON.stringify(on.body));
+    assert.equal(stored.runs.subAgents.background, true);
+    assert.deepEqual(byId(on.body)['runs.subAgents.background'].effective, {
+      mode: 'set',
+      value: true
+    });
+    assert.equal((await call('patch', { 'runs.subAgents.background': 1 })).statusCode, 400);
+  });
+
   it('removes the key for null, and "none" without a stored number when absent means none', async () => {
     const res = await call('patch', { 'retention.keptChats': null, 'usage.allModels.day': 'none' });
     assert.equal(res.statusCode, 200, JSON.stringify(res.body));

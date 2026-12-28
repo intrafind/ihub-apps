@@ -51,9 +51,19 @@ The model is offered sub-agents only in a chat.
 ## Limits
 
 Set the limits under **Admin → Platform → Limits & retention → Runs → Edit**, in the block **Sub-agents**
-(`platform.runs.subAgents`). A change applies to the next answer, without a restart. A group can lower
-them in its JSON (`runLimits.subAgents`). See [Usage Limits](usage-limits.md#all-run-limits) for the
-table.
+(`platform.runs.subAgents`). A change applies to the next answer, without a restart. See
+[Usage Limits](usage-limits.md#all-run-limits) for the table.
+
+A group can lower the limits for its members: **Admin → Groups → a group → Sub-agents**
+(`runLimits.subAgents`). A number above the installation's limit changes nothing. **Sub-agents per
+answer** has no installation limit at first: a group's number there is then the most any level allows,
+also above the level's own number. An empty field takes the value of a parent group, else the
+installation's. If a person is in several groups that set a limit, the highest one counts.
+
+The app editor names what a level means with the installation's limits. Under **Delegation to
+sub-agents** it says how many sub-agents an answer may start, the token budget of each, and about how
+many tokens the sub-agents of one answer use together at most. A sub-agent can go over its budget with
+its last step, and a group can set other limits for its members.
 
 **Sub-agents per answer** has no number at first. Then the level of the app or workflow decides: up to
 3 at **Normal**, up to 10 at **Extensive**. A number is the most any level allows, and 0 allows none.
@@ -102,8 +112,10 @@ chat, or null) and `openQuestions`. It is authorized like the chat itself.
 
 ## Sub-agents in the background
 
-> **Preview.** Off until an admin switches on **Sub-agents** and sets `platform.runs.subAgents.background`
-> to `true`. Chat turns must run as jobs (`platform.runs.chatJobs`).
+> **Preview.** Off until an admin switches on **Sub-agents** and then **Sub-agents may work on after the
+> answer** under **Admin → Platform → Limits & retention → Runs → Edit**
+> (`platform.runs.subAgents.background`). The switch applies to the next answer, without a restart. Chat
+> turns must run as jobs (`platform.runs.chatJobs`, on by default).
 
 With background sub-agents on, the model can let a sub-agent go on after its answer. You do not wait
 for the report: the answer ends, and the report comes back to the same chat when the sub-agent is done.

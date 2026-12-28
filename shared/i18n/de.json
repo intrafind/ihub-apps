@@ -5384,6 +5384,8 @@
         "delegationNormal": "Normal: bis zu 3 Sub-Agenten (Standard)",
         "delegationExtensive": "Umfangreich: bis zu den Grenzen für Sub-Agenten",
         "delegationHelp": "Ein Chat dieser App kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit lesenden Tools und berichtet dem Chat. Normal erlaubt bis zu 3 pro Antwort mit je dem halben Token-Budget; Umfangreich erlaubt so viele, wie die Grenzen für Läufe von Sub-Agenten zulassen. Nie mehr als diese Grenzen.",
+        "delegationNumbers": "Mit den Limits der Installation: bis zu {{agents}} Sub-Agenten pro Antwort, jeder mit einem Budget von {{tokens}} Tokens, also etwa {{total}} Tokens pro Antwort für Sub-Agenten. Ein Sub-Agent kann sein Budget mit dem letzten Schritt überschreiten. Eine Gruppe kann für ihre Mitglieder andere Limits setzen.",
+        "delegationLimitsLink": "Limits ändern",
         "redaction": {
           "title": "Schwärzen",
           "description": "Wie diese App personenbezogene Daten findet und wodurch sie sie ersetzen darf.",
@@ -7854,6 +7856,12 @@
         "chatsUnit": "Chats",
         "capNote": "Diese Installation erlaubt höchstens {{value}}.",
         "fixErrors": "Geben Sie für jeden eingestellten Aufbewahrungswert eine Zahl ein oder wählen Sie Standard."
+      },
+      "subAgents": {
+        "title": "Sub-Agenten",
+        "intro": "Limits der Sub-Agenten für die Mitglieder. Eine Zahl über dem Limit der Installation ändert nichts. Sub-Agenten pro Antwort hat zunächst kein Limit der Installation: Eine Zahl dort ist dann das Höchste, was eine Stufe erlaubt, auch über der Zahl der Stufe. Ein leeres Feld übernimmt den Wert einer übergeordneten Gruppe, sonst den der Installation. Ist eine Person in mehreren Gruppen, die ein Limit setzen, gilt das höchste.",
+        "range": "Geben Sie eine ganze Zahl von {{min}} bis {{max}} ein.",
+        "fixErrors": "Geben Sie für jedes Limit der Sub-Agenten eine Zahl im erlaubten Bereich ein oder lassen Sie das Feld leer."
       },
       "governance": {
         "badge": "Liest Chats anderer"
@@ -12008,6 +12016,8 @@
         "subAgentsMaxTokensHint": "Bei der Stufe Normal bekommt ein Sub-Agent die Hälfte davon.",
         "subAgentsMaxOutputChars": "Zeichen eines Berichts, die die Antwort liest",
         "subAgentsMaxOutputCharsHint": "Die Antwort liest eine Zusammenfassung dieser Länge. Der ganze Bericht bleibt beim Chat.",
+        "subAgentsBackground": "Sub-Agenten dürfen nach der Antwort weiterarbeiten",
+        "subAgentsBackgroundHint": "Die Antwort endet, der Sub-Agent arbeitet weiter, und sein Bericht setzt den Chat fort. Nur in gespeicherten Chats. Gilt ab der nächsten Antwort.",
         "groupMax": "Längste Aufbewahrung durch eine Gruppe",
         "groupMaxHint": "Eine Gruppe kann Chats und Originaldateien ihrer Mitglieder länger aufbewahren als oben eingestellt, höchstens so lange. Kein Limit: auch unbegrenzt.",
         "agentChanges": "Änderungen durch Agenten",

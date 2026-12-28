@@ -20,6 +20,11 @@ jest.mock('../../../client/src/api/adminApi', () => ({
   getAdminApiErrorMessage: err => err?.message || 'error'
 }));
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({ getBasePath: () => '' }));
+// The Sub-agents section shows with the preview feature only; this page is tested without it.
+jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
+  __esModule: true,
+  default: () => ({ isEnabled: () => false })
+}));
 jest.mock('../../../client/src/utils/schemaService', () => ({
   getSchemaByType: async () => null
 }));
