@@ -57,9 +57,10 @@ defineWalkthrough({
     const box = conversation.getByRole('textbox');
 
     // 1 · A new workflow opens with the question.
-    await page.goto('/workflows/mine');
+    await page.goto('/workflows');
     await d.step(1, 'Start a new workflow');
-    await d.click(page.getByRole('link', { name: t('workflows.personal.new') }));
+    await d.click(page.getByTestId('new-agent-or-workflow'));
+    await d.click(page.getByRole('menuitem', { name: t('workflows.personal.new'), exact: true }));
     await expect(page).toHaveURL(/\/workflows\/mine\/new$/);
     await expect(conversation).toBeVisible();
     await expect(

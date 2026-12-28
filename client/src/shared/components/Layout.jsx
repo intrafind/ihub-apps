@@ -11,7 +11,6 @@ import { getLocalizedContent } from '../../utils/localizeContent';
 import { localizeUiText, resolveTranslationRefs } from '../../utils/translationRefs';
 import DisclaimerPopup from './DisclaimerPopup';
 import SmartSearch from './SmartSearch';
-import ScheduledTaskNotifier from '../../features/tasks/components/ScheduledTaskNotifier';
 import NotificationBell from '../../features/notifications/components/NotificationBell';
 import NotificationToasts from '../../features/notifications/components/NotificationToasts';
 import MaintenanceBanner from '../../features/notifications/components/MaintenanceBanner';
@@ -114,13 +113,10 @@ function LayoutShell() {
   // fills the height like an app chat in every layout.
   const isHelpPage =
     pathnameEquals(location.pathname, '/help') || pathnameStartsWith(location.pathname, '/help/');
-  // iFinder's search page sizes itself to the window, as on iFinder's own
-  // page: with a footer below it, its bottom would be cut off.
-  const isSearchPage = pathnameEquals(location.pathname, '/search');
   // The editor of a personal workflow: its steps and its test panel scroll side by side.
   const isWorkflowEditor = /^\/workflows\/mine\/[^/]+\/?$/.test(location.pathname);
   // Pages that fill the shell's height and scroll inside themselves.
-  const fillsShell = isAppPage || isAgentChatPage || isHelpPage || isSearchPage || isWorkflowEditor;
+  const fillsShell = isAppPage || isAgentChatPage || isHelpPage || isWorkflowEditor;
   // Pages that bring their own full-height layout and padding; everything
   // else (prompts, CMS pages, workflows, settings) keeps the classic centered
   // container it had under the old header. All of them sit on the shell's
@@ -270,8 +266,8 @@ function LayoutShell() {
       {!isAdminRoute && <SmartSearch />}
 
       {/* Scheduled runs that finished while the user was away: the notification
-          center's toasts when it is on, the old ones of scheduled tasks when not. */}
-      {showSidebar && (notificationsEnabled ? <NotificationToasts /> : <ScheduledTaskNotifier />)}
+          center's toasts. */}
+      {showSidebar && notificationsEnabled && <NotificationToasts />}
 
       {/* Sidebar layout (non-admin, non-embedded pages) */}
       {showSidebar ? (

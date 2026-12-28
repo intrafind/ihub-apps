@@ -253,6 +253,7 @@
                         "email",
                         "file",
                         "audio",
+                        "subagents",
                         "model"
                       ]
                     },
@@ -1954,6 +1955,13 @@
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
+                          },
+                          "filled": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
                           }
                         },
                         "required": ["stepId"],
@@ -3952,6 +3960,13 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 9007199254740991
+              },
+              "filled": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
               }
             },
             "required": ["stepId"],
@@ -5336,6 +5351,13 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 9007199254740991
+                  },
+                  "filled": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 },
                 "required": ["stepId"],
@@ -6292,6 +6314,7 @@
                         "email",
                         "file",
                         "audio",
+                        "subagents",
                         "model"
                       ]
                     },
@@ -8503,6 +8526,13 @@
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
+                          },
+                          "filled": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
                           }
                         },
                         "required": ["stepId"],

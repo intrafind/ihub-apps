@@ -445,5 +445,3 @@ place for the secret. Full guide, including rotation and the detector: [Text Wat
 - [Tool Calling](tool-calling.md) — iHub tool/function calling
 - [Image Upload Feature](image-upload-feature.md) — iHub image upload settings
 - [Audio File Support](audio-file-support.md) — iHub audio upload settings
-</content>
-</invoke>

@@ -5,11 +5,14 @@
  * Built-in connector of `com.intrafind/outlook-mail`: Outlook mail as actions
  * for chats, agents and workflows, every call as the signed-in user with the
  * Microsoft account they connected (`POST /api/integrations/<id>/_connect`).
- * No action sends mail.
+ * No action sends mail. Two actions read the person's own calendar; the
+ * definition offers them only when the admin switched the calendar on.
  *
  * The `mailbox` argument lists exactly the mailboxes the installation offers,
  * so a form shows them as a choice and a model cannot name another one (the
- * service refuses it too). With one mailbox there is no argument.
+ * service refuses it too). With one mailbox, reading has no such argument. A
+ * write always has it: an approval then names the mailbox, and the approved call
+ * goes to that one, also when the admin changes the list meanwhile.
  */
 import credentialService from '../../../../../CredentialService.js';
 import { httpFetch } from '../../../../../../utils/httpConfig.js';
@@ -18,6 +21,7 @@ import outlookMail, {
   MAX_MESSAGES,
   OutlookMailError
 } from '../../../../OutlookMailService.js';
+import { DEFAULT_EVENTS, MAX_DAYS, MAX_EVENTS } from '../../../../outlookCalendar.js';
 import {
   OUTLOOK_MAIL_CALLBACK_PATH,
   invalidMailboxesOf,
@@ -67,15 +71,24 @@ const TEXT = {
   }
 };
 
+const TIME_ZONE = {
+  type: 'string',
+  title: { en: 'Time zone', de: 'Zeitzone' },
+  description: {
+    en: "IANA name such as Europe/Berlin. Leave it out in a chat: iHub then uses the person's time zone. Without one the times are in UTC",
+    de: 'IANA-Name wie Europe/Berlin. Im Chat weglassen: iHub nutzt dann die Zeitzone der Person. Ohne Angabe gilt UTC'
+  }
+};
+
 const ADDRESSES = {
   type: 'array',
   items: { type: 'string' }
 };
 
-/** The `mailbox` argument of an installation, or nothing when there is no choice. */
-function mailboxParameter({ instance, values }) {
+/** The `mailbox` argument of an installation; a read has none when there is no choice. */
+function mailboxParameter({ instance, values }, writes) {
   const offered = mailboxesOf(outlookMailConfigFromInstance(instance, values));
-  if (offered.length < 2) return {};
+  if (offered.length < (writes ? 1 : 2)) return {};
   return {
     mailbox: {
       type: 'string',
@@ -114,11 +127,11 @@ function failureResult(error, installationId) {
   throw error;
 }
 
-function action(method, properties, required = []) {
+function action(method, properties, required = [], { writes = false, calendar = false } = {}) {
   return {
     parameters: ctx => ({
       type: 'object',
-      properties: { ...mailboxParameter(ctx), ...properties },
+      properties: { ...(calendar ? {} : mailboxParameter(ctx, writes)), ...properties },
       required
     }),
     async run(args, ctx) {
@@ -127,7 +140,8 @@ function action(method, properties, required = []) {
           ...args,
           installationId: ctx.instance.id,
           user: ctx.user ?? ctx.params?.user,
-          signal: ctx.signal
+          signal: ctx.signal,
+          ...(calendar ? { clientTimezone: ctx.params?.clientTimezone } : {})
         });
       } catch (error) {
         return failureResult(error, ctx.instance.id);
@@ -185,6 +199,90 @@ const actions = {
     ['query']
   ),
   read_message: action('readMessage', { messageId: MESSAGE_ID }, ['messageId']),
+  read_attachment: action(
+    'readAttachment',
+    {
+      messageId: MESSAGE_ID,
+      attachmentId: {
+        type: 'string',
+        title: { en: 'Attachment id', de: 'Anhang-ID' },
+        description: {
+          en: 'The id of the attachment, as reading the message returned it',
+          de: 'Die ID des Anhangs, wie das Lesen der Nachricht sie geliefert hat'
+        }
+      },
+      part: {
+        type: 'integer',
+        title: { en: 'Part', de: 'Teil' },
+        minimum: 1,
+        default: 1,
+        description: {
+          en: 'Which part of a long text; the result says how many there are',
+          de: 'Welcher Teil eines langen Textes; das Ergebnis nennt die Anzahl'
+        }
+      }
+    },
+    ['messageId', 'attachmentId']
+  ),
+  list_events: action(
+    'listEvents',
+    {
+      date: {
+        type: 'string',
+        title: { en: 'Day', de: 'Tag' },
+        default: 'today',
+        description: {
+          en: '"today", "tomorrow" or a day as YYYY-MM-DD; with more than one day, the first of them',
+          de: '„today“ (heute), „tomorrow“ (morgen) oder ein Tag als JJJJ-MM-TT; bei mehreren Tagen der erste'
+        }
+      },
+      days: {
+        type: 'integer',
+        title: { en: 'Number of days', de: 'Anzahl Tage' },
+        minimum: 1,
+        maximum: MAX_DAYS,
+        default: 1,
+        description: { en: 'How many days to list', de: 'Wie viele Tage aufgelistet werden' }
+      },
+      upcomingOnly: {
+        type: 'boolean',
+        title: { en: 'Only running and upcoming', de: 'Nur laufende und kommende' },
+        default: false,
+        description: {
+          en: 'Leave out events that are over',
+          de: 'Termine weglassen, die schon vorbei sind'
+        }
+      },
+      timeZone: TIME_ZONE,
+      limit: {
+        ...LIMIT,
+        maximum: MAX_EVENTS,
+        default: DEFAULT_EVENTS,
+        description: {
+          en: 'The most events to return',
+          de: 'Wie viele Termine höchstens geliefert werden'
+        }
+      }
+    },
+    [],
+    { calendar: true }
+  ),
+  read_event: action(
+    'readEvent',
+    {
+      eventId: {
+        type: 'string',
+        title: { en: 'Event id', de: 'Termin-ID' },
+        description: {
+          en: 'The id of the event, as listing returned it',
+          de: 'Die ID des Termins, wie Auflisten sie geliefert hat'
+        }
+      },
+      timeZone: TIME_ZONE
+    },
+    ['eventId'],
+    { calendar: true }
+  ),
   set_categories: action(
     'setCategories',
     {
@@ -216,7 +314,8 @@ const actions = {
         }
       }
     },
-    ['messageId', 'categories']
+    ['messageId', 'categories'],
+    { writes: true }
   ),
   create_reply_draft: action(
     'createReplyDraft',
@@ -233,7 +332,8 @@ const actions = {
         }
       }
     },
-    ['messageId', 'text']
+    ['messageId', 'text'],
+    { writes: true }
   ),
   create_draft: action(
     'createDraft',
@@ -255,7 +355,8 @@ const actions = {
       },
       text: TEXT
     },
-    ['subject', 'text']
+    ['subject', 'text'],
+    { writes: true }
   )
 };
 

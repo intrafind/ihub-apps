@@ -18,8 +18,8 @@
  * run does not stay open in listings and stop handling forever.
  *
  * Only chat clarifications qualify: `origin: 'tool'` with a `source.chatId`
- * and no `source.checkpointId` (a question raised inside a workflow node
- * pauses an execution that `checkpointResume` resumes on the same run).
+ * and no `source.checkpointId` (a question of a run of the
+ * removed workflow engine, which no answer continues).
  *
  * @module services/chat/chatClarificationLifecycle
  */

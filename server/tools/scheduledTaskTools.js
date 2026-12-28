@@ -31,6 +31,7 @@
  * @module tools/scheduledTaskTools
  */
 import crypto from 'node:crypto';
+import { isAgentId } from '../../shared/agentDefinition.js';
 import configCache from '../configCache.js';
 import { findByIdCaseInsensitive } from '../utils/resourceLookup.js';
 import { getLocalizedString } from '../utils/localize.js';
@@ -89,10 +90,20 @@ function appName(appId, language) {
   return app ? getLocalizedString(app.name, language) || app.id : appId;
 }
 
+/** The name of the agent a task runs; its id when the user can no longer see it. */
+function agentName(task) {
+  return task.agent?.name || task.agentId;
+}
+
+/** What a task runs, as the model reads it: `{ agent }` or `{ app }`. */
+function targetOf(task, language) {
+  return task.agentId ? { agent: agentName(task) } : { app: appName(task.appId, language) };
+}
+
 /**
  * The part of a task (or draft) a card and the model show: what runs, when.
  */
-async function summarize(fields, { language, user, taskId, runCount = 0, before }) {
+async function summarize(fields, { language, user, taskId, runCount = 0, before, agent }) {
   const { settings } = tasks.currentPolicy();
   const stagger = taskId ? staggerOffsetMs(taskId, settings.staggerMinutes) : 0;
   const zone = fields.schedule?.timezone || 'UTC';
@@ -109,7 +120,8 @@ async function summarize(fields, { language, user, taskId, runCount = 0, before 
     description: fields.description || '',
     instructions: fields.instructions,
     appId: fields.appId,
-    appName: appName(fields.appId, language),
+    appName: agent ? agent.name : appName(fields.appId, language),
+    ...(agent ? { runsAgent: true } : {}),
     modelId: fields.modelId || null,
     schedule: fields.schedule,
     scheduleDescription: describeSchedule(fields.schedule, language),
@@ -182,6 +194,8 @@ export async function scheduleTask(params = {}) {
     // by iHub (`chatToolSelection` is reserved); the model's `tools` may only
     // leave some of them out, never add one.
     const app = appOf(appId);
+    // In a chat of an agent, the task runs that agent, with the agent's own tools.
+    const runsAgent = sameApp && isAgentId(appId);
     const selection = app
       ? await tasks.proposedTaskSelection({
           app,
@@ -196,11 +210,15 @@ export async function scheduleTask(params = {}) {
       name: params.name,
       description: params.description,
       instructions: params.instructions,
-      appId,
-      modelId: params.modelId || null,
-      enabledTools: selection ? selection.enabledTools : null,
-      ...(selection ? { websearchEnabled: selection.websearchEnabled } : {}),
-      ...chatScopes,
+      ...(runsAgent
+        ? { agentId: appId }
+        : {
+            appId,
+            modelId: params.modelId || null,
+            enabledTools: selection ? selection.enabledTools : null,
+            ...(selection ? { websearchEnabled: selection.websearchEnabled } : {}),
+            ...chatScopes
+          }),
       notify: params.notify || 'always',
       ...(typeof params.memory === 'boolean' ? { memory: params.memory } : {}),
       schedule: params.schedule || { type: 'manual' }
@@ -219,7 +237,11 @@ export async function scheduleTask(params = {}) {
         `The user already has ${existing.length} scheduled tasks, the most allowed. They have to delete one first.`
       );
     }
-    const summary = await summarize(fields, { language, user });
+    const summary = await summarize(fields, {
+      language,
+      user,
+      agent: runsAgent ? { name: getLocalizedString(appConfig.name, language) || appId } : null
+    });
     // Whether web search is what this chat has (a task of the chat's own app):
     // the card says "as in this chat" only then.
     if (summary.webSearch) summary.webSearch = { ...summary.webSearch, fromChat: sameApp };
@@ -268,7 +290,7 @@ export async function listScheduledTasks(params = {}) {
         name: task.name,
         status: task.status,
         ...(task.statusReason?.message ? { statusReason: task.statusReason.message } : {}),
-        app: appName(task.appId, language),
+        ...targetOf(task, language),
         schedule: task.scheduleDescription,
         nextRun: task.nextRunAt || null,
         lastRun: task.lastRun
@@ -469,6 +491,12 @@ export async function updateScheduledTask(params = {}) {
     // A change to what the task does, when, or with which tools: proposed.
     if (current.managed) return managedRefusal();
     tasks.assertPrincipal(user);
+    if (current.agentId && (changes.appId !== undefined || changes.enabledTools)) {
+      return refuse(
+        'NOT_FOR_AGENT',
+        'This task runs an agent, which brings its own tools. Change the tools on the agent, or create a new task to run an app.'
+      );
+    }
     const previous = await getScheduledTaskRepository().getTask(taskId);
     // Another app: the task's tools are of the old one, so it starts again like
     // a new task (`schedule_task`): what this chat has on when the task moves to
@@ -527,6 +555,7 @@ export async function updateScheduledTask(params = {}) {
       language,
       user,
       taskId,
+      agent: current.agentId ? { name: agentName(current) } : null,
       ...(toolsTouched ? { before } : {})
     });
     return {
@@ -584,7 +613,8 @@ export async function deleteScheduledTask(params = {}) {
     const summary = {
       name: task.name,
       appId: task.appId,
-      appName: appName(task.appId, language),
+      appName: task.agentId ? agentName(task) : appName(task.appId, language),
+      ...(task.agentId ? { runsAgent: true } : {}),
       scheduleDescription: task.scheduleDescription,
       instructions: task.instructions
     };

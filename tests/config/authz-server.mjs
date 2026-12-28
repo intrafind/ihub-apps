@@ -128,7 +128,8 @@ platform.mcpServer = {
 platform.chats = {
   ...platform.chats,
   enabled: true,
-  sharing: { ...platform.chats?.sharing, enabled: true, allowPublic: true }
+  sharing: { ...platform.chats?.sharing, enabled: true, allowPublic: true },
+  ownExport: { enabled: true }
 };
 // Personal apps: owners may publish, so the publish route is reachable for its
 // owner and the matrix tests who else it refuses.
@@ -286,7 +287,7 @@ ui.pages = {
 };
 writeJson(uiPath, ui);
 
-// --- A workflow that needs no model: it stops at a human checkpoint, so an
+// --- A workflow that needs no model: it waits for a person's answer, so an
 // execution stays open (and leaves a pending interaction) while the suite runs.
 // Started by alice.
 const humanWorkflow = {
@@ -295,40 +296,19 @@ const humanWorkflow = {
   description: { en: 'Waits for a human answer.' },
   version: '1.0.0',
   enabled: true,
-  config: { maxIterations: 3, allowCycles: false, defaultModelId: 'e2e-stub' },
-  allowedGroups: [],
-  nodes: [
-    {
-      id: 'start',
-      type: 'start',
-      name: { en: 'Start' },
-      position: { x: 0, y: 0 },
-      config: { inputVariables: [{ name: 'topic', type: 'string', required: false }] }
-    },
+  schemaVersion: 2,
+  steps: [
+    { id: 'start', kind: 'start', inputs: { topic: { type: 'text', required: false } } },
     {
       id: 'approval',
-      type: 'human',
-      name: { en: 'Approve' },
-      position: { x: 0, y: 100 },
-      config: {
-        message: { en: 'Approve?' },
-        options: [
-          { value: 'approve', label: { en: 'Approve' } },
-          { value: 'reject', label: { en: 'Reject' } }
-        ]
-      }
-    },
-    {
-      id: 'end',
-      type: 'end',
-      name: { en: 'End' },
-      position: { x: 0, y: 200 },
-      config: { output: 'done' }
+      kind: 'ask-person',
+      question: 'Approve?',
+      answer: 'choice',
+      options: [
+        { value: 'approve', label: { en: 'Approve' } },
+        { value: 'reject', label: { en: 'Reject' } }
+      ]
     }
-  ],
-  edges: [
-    { id: 'e1', source: 'start', target: 'approval' },
-    { id: 'e2', source: 'approval', target: 'end' }
   ]
 };
 writeJson(contents('workflows', `${WORKFLOW_ID}.json`), humanWorkflow);

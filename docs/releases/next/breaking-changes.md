@@ -6,16 +6,19 @@
 
 **Affects you if:** you have administrators, or a script that exports a backup or reads other people's
 chats or runs. Until now every administrator could read every chat through the API. Now this takes
-membership in the new group **Governance**, which holds single people only. Members open the
-**Governance** page of the admin area even without administrator rights, and no other page.
+membership in the new group **Governance**, which holds single people only, and a reason for each
+person whose chats a member reads. Members open the **Governance** page of the admin area even without
+administrator rights, and no other page.
 
 **What to do:** open **Admin → Governance** and remove everyone who does not need the right.
 The update adds all existing administrators, so nobody loses access at first. People who are signed
-in with single sign-on (SSO) sign out and in again to use the right. In a script that calls
+in with single sign-on (SSO) sign out and in again to use the right. A script that reads chats or runs
+first calls `POST /api/admin/governance/accesses` with the person and the reason. In a script that calls
 `GET /api/admin/backup/export` as another administrator, add
 `?include=configuration,users,keys,logs`.
 
-**If you do nothing:** your existing administrators can still read other people's chats.
+**If you do nothing:** your existing administrators can still read other people's chats, but only after
+they give a reason. Scripts get `404` for chats and `403` for runs.
 Administrators you add later cannot, and their backups hold no chats and files. A full export
 without the right returns `403`.
 
@@ -29,15 +32,16 @@ without the right returns `403`.
 storage
 
 **Affects you if:** you run more than one iHub server on the same storage and update them one after
-another. This release lets a scheduled task run as an agent. A server that is not updated yet does
-not know this. If it picks up such a task, it runs the task with its app, not as the agent.
+another. In this release, people can schedule an agent. A server that is not updated yet does not
+know such tasks. If it picks one up, it finds no app to run and pauses the task.
 
 **What to do:** stop all servers, update them, and then start them again. Do not let old and new
 servers run side by side.
 
-**If you do nothing:** while old and new servers run together, a scheduled task that runs as an
-agent can run once with its app instead. It works as the agent again when every server is updated.
-**Learn more:** [Run a task as an agent](../../scheduled-tasks.md#run-a-task-as-an-agent)
+**If you do nothing:** while old and new servers run together, scheduled tasks of agents can pause.
+Resume them when every server is updated.
+
+**Learn more:** [Schedule an agent](../../scheduled-tasks.md#schedule-an-agent)
 
 ## The Docker Tag `latest` Is the Newest Stable Release
 
@@ -159,45 +163,67 @@ carries the text. Set the level back afterwards.
 **If you do nothing:** the server log no longer holds the text of users' questions.
 **Learn more:** [Logging](../../logging.md#json-format-default)
 
-## Activity Is On Wherever Workflows Are On
+## Notifications: a bell is in everyone's sidebar
 
-**For:** admins · **Action:** none, unless you want Activity off
+**For:** admins · **Action:** none — behaviour changes
 
-**Affects you if:** **Admin → Features → Workflows** is on and you never set **Activity**
-(`features.activity`).
+**Affects you if:** people sign in to iHub.
 
-**Activity** now follows **Workflows** until you set it yourself. Where workflows are on, users get
-the **Activity** entry in the sidebar, and its number counts a workflow run that waits for their
-answer. Before, Activity stayed off until you switched it on, so nothing in the sidebar pointed to a
-waiting question.
+Every signed-in person now has a bell in the sidebar. It shows what waits for them, what runs, and
+what happened while they were away. It replaces two things: the pop-up about finished scheduled
+tasks, and the number of new runs on **Scheduled** in the sidebar.
 
-**What to do:** nothing. To keep Activity off, switch it off in **Admin → Features → Activity**.
-Your choice there wins over the default.
+**What to do:** nothing. To switch the bell off, open **Admin → Features → Notifications**
+(`features.notifications`). A choice you saved there before stays as it is.
 
-**If you do nothing:** users see **Activity** in the sidebar wherever workflows are on.
-**Learn more:** [User guide → Activity](../../user-guide.md#activity)
+**If you do nothing:** people see the bell after the upgrade. With the bell off, nobody is told that a
+scheduled task finished, failed or waits; **Scheduled** still marks tasks with new runs.
 
-## Workflows on the Old Node Types Are Legacy and Will Be Removed
+**Also removed:** `GET /api/schedules/_notifications` and
+`POST /api/schedules/_notifications/_mark-seen`. Scripts read `GET /api/notifications` and call
+`POST /api/notifications/_mark-read` instead.
 
-**For:** admins · **Action:** required before a later release, only if you have legacy workflows
+**Learn more:** [Notifications](../../notifications.md)
+
+## Workflows on the Old Node Types No Longer Start
+
+**For:** admins · **Action:** required if you use workflows built with nodes and edges
 
 **Affects you if:** **Admin → Workflows** shows the notice "… workflows use the old node types".
 Every workflow built with nodes and edges, shipped or your own, is such a legacy workflow.
 
-Legacy workflows run as before in this release. A later release removes the old workflow engine,
-and from then on they no longer start. **Admin → Workflows** labels each one **Legacy**, and
-**Show what uses them** lists them with their origin, their node types and what starts them:
-schedules, webhooks, the chat tool and apps. Their runs are labelled too, and the server log names
-them at startup. The marketplace now refuses a workflow outside its `compatibility.ihub` range.
-Old node types can no longer be added: you can change and remove the nodes of a legacy workflow,
-but a save that adds a node or creates a legacy workflow is refused (`WORKFLOW_LEGACY_NODE_ADD`).
+iHub 6.0 removes the old workflow engine and the canvas its workflows were edited on. Legacy workflows are no longer offered in **Workflows**,
+apps, `@` mentions, MCP and A2A. Their schedules and mailboxes start nothing, and their webhook URLs
+return `404`. A legacy run that is not finished at the update ends as failed and says why, also one that waits
+for a person. Old runs stay readable.
 
-**What to do:** rebuild each legacy workflow you need with steps. Then point its schedules and apps
-at the new workflow, and disable or delete the old one.
+**What to do:** before the update, finish or cancel waiting runs. After it, open
+**Admin → Workflows** and choose **Show what uses them**. For each workflow you need, choose
+**Convert to steps**, check the draft and switch it on. The draft has no schedules, webhooks or
+mailboxes: set them again under **When it runs**, give senders the new webhook address and secret,
+and choose the new workflow in your apps. Delete the old one last.
+The workflows iHub shipped need nothing: see the next entry.
 
-**If you do nothing:** nothing changes in this release. After the removal, legacy workflows,
-their schedules and the apps that use them stop working.
+**If you do nothing:** your legacy workflows, their schedules, webhooks and mailboxes do not
+start. Their files stay as they are.
 **Learn more:** [Workflows → Legacy workflows](../../workflows.md#legacy-workflows)
+
+## Shipped Workflows Get New Content, and Ten of Them Are Merged into Four
+
+**For:** admins · **Action:** required if a program outside iHub starts a shipped workflow
+
+**Affects you if:** you use the workflows iHub ships, such as **Knowledge Base Q&A**.
+
+The update replaces every shipped workflow you did not change with its new version made of steps.
+Eight keep their id. Ten are merged: the four corpus analyses into `corpus-analysis`, the two
+autonomous researches into `autonomous-research`, and the four "Stellungnahmen" reviews into
+`law-consultation-upload` and `law-consultation-ifinder`. Apps, permissions and schedules follow.
+
+**What to do:** in programs that start a workflow through the API, MCP or A2A, use the new ids and
+input names. If you changed a shipped workflow, it stays as it is and no longer starts: convert it.
+
+**If you do nothing:** calls with a merged id fail. Calls with an old input name can miss a value.
+**Learn more:** [Workflows → Shipped workflows](../../workflows.md#what-happens-to-each-old-default-workflow)
 
 ## Workflow Triggers Run as the Admin Who Set Them; Webhook Secrets Are No Longer Returned
 
@@ -499,11 +525,12 @@ your tasks keep their schedules, notes, files and run history.
 | `/api/scheduled-tasks/...` | `/api/schedules/...` |
 | `/api/admin/scheduled-tasks/...` | `/api/admin/schedules/...` |
 
-This covers every route, also `/api/scheduled-tasks/{_preview,_notifications,_apps}`,
-`/api/scheduled-tasks/_notifications/_mark-seen` and `/api/admin/scheduled-tasks/settings`.
+This covers every route, also `/api/scheduled-tasks/{_preview,_apps}` and
+`/api/admin/scheduled-tasks/settings`. Only `/api/scheduled-tasks/_notifications` and its
+`_mark-seen` are gone, see [Notifications](#notifications-a-bell-is-in-everyones-sidebar).
 
-Every list now returns `{ items, nextCursor }`. The task list, the files of a task and the
-notifications come in one page, so their `nextCursor` is `null`.
+Every list now returns `{ items, nextCursor }`. The task list and the files of a task come in one
+page, so their `nextCursor` is `null`.
 
 **What to do:** replace the path prefix in your scripts. Nothing else changes in their requests.
 
@@ -563,11 +590,8 @@ steps such as the shipped law consultation workflows.
 
 - **Admin pages:** everything under **Admin → Agents** (profiles, memory, inboxes, runs, and
   **Pending Approvals & Questions**) shows the not-found page. The sidebar entry is gone.
-- **No list of pending workflow approvals:** **Pending Approvals & Questions** also listed the
-  open steps of workflow runs: **Ask a Person** steps, tool approvals routed to approver groups,
-  and the steps of runs a trigger started. No page lists them across runs any more. They are
-  answered on the run's page (**Workflows → Executions**) or in its chat; an admin reads the
-  whole list through `GET /api/interactions/pending`.
+- **The list of open workflow questions moved:** **Pending Approvals & Questions** also listed the
+  open steps of workflow runs. They are now under **Admin → Runs → Waiting for an answer**.
 - **API:** `/api/agents/{runs,profiles}` (start, list, read, stream, artifacts, cancel and resume
   of agent runs) and `/api/admin/agents/{profiles,inboxes,memory/shaper-prompt}` (profiles, their
   memory, inboxes) answer `404` with an `application/problem+json` body and the code
@@ -590,10 +614,7 @@ steps such as the shipped law consultation workflows.
 
 **Before upgrading:** Let running Agent Factory runs finish, or accept that they are cancelled.
 Copy what you still need from the runs' artifacts and the memory files; afterwards no page shows
-them. A workflow that reads a profile's memory file (the iFinder corpus map of
-`stellungnahmen-review-ifinder`) keeps reading it; edit that file on disk from now on. The help
-text of that workflow's **agentProfileId** start field still names the removed endpoint
-`POST /api/admin/agents/profiles/<id>/memory/from-tool`; ignore it. See
+them. See
 [Agent Factory (Removed)](../../agent-factory-removed.md).
 
 Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
@@ -625,7 +646,7 @@ are unchanged.
 **If you do nothing:** such tasks pause with `TOOL_NOT_AVAILABLE` or no longer reach those
 projects.
 
-**Learn more:** [Run a task as an agent](../../scheduled-tasks.md#run-a-task-as-an-agent)
+**Learn more:** [Schedule an agent](../../scheduled-tasks.md#schedule-an-agent)
 
 Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
 pause unattended runs, let them drain, upgrade, resume.
@@ -1061,3 +1082,21 @@ every place that names **Agent Operators** today, such as the approvers of a wor
 **If you do nothing:** a place that still names the removed group gives no rights through it. Every
 other group stays as it is, also the group **Agents**.
 **Learn more:** [Access control](../../access-control.md)
+
+## Workflows: Only the Owner Starts a Failed Run Again
+
+**For:** admins · **Action:** check, only if admins restart other people's workflow runs
+
+A workflow run goes on with the rights of the person who started it. So only that person can start
+it again now. What an admin does to another person's workflow run is written to
+**Admin → Audit Log**: cancel, delete and archive.
+
+**Affects you if:** an admin, or a script with an admin account, starts failed workflow runs of
+other people again (**Resume from last step**, or `POST /api/workflows/executions/{id}/_restart`).
+
+**What to do:** ask the owner to open the run under **Agents & workflows → Workflow runs** and select **Resume from
+last step**. Admins can still start a run again that belongs to no person, for example one
+that an old schedule without an owner started. This is written to the audit log too.
+
+**If you do nothing:** the call returns `403 FORBIDDEN`, and the run stays as it is.
+**Learn more:** [Who may do what with a run](../../run-ledger.md#who-may-do-what-with-a-run)

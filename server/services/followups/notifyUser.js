@@ -5,10 +5,11 @@
  * `notify_user` (#3197): a run that a follow-up woke tells the chat's owner
  * something they should see without opening the chat ("the report is ready",
  * "the price dropped"). It is stored as an event of the chat (type `notice`,
- * `run/events/EventQueue.js`) and waits there until the person saw it: the
- * client lists it with the unseen runs of scheduled tasks
- * (`GET /api/schedules/_notifications`) and marks it seen, which claims
- * it with the outcome `drop`.
+ * `run/events/EventQueue.js`) and as a notification of the person
+ * (`notifications/producers.js`). Reading or removing the notification claims
+ * the event with the outcome `drop` (`notifications/noticeRelease.js`); until
+ * then it counts against the person's allowance. So notices need the feature
+ * `notifications` as well as follow-ups.
  *
  * Who may: only a run a follow-up woke (origin `followup`), in a saved chat of
  * the run's own user. A person's turn has the person in front of the answer
@@ -24,12 +25,14 @@
  * @module services/followups/notifyUser
  */
 import configCache from '../../configCache.js';
+import { isFeatureEnabled } from '../../featureRegistry.js';
 import logger from '../../utils/logger.js';
 import { getChatRepository } from '../chat/ChatRepository.js';
 import { getEventQueue } from '../run/events/EventQueue.js';
 import { isRunContext } from '../run/RunContext.js';
 import { areFollowUpsConfigured, canUseFollowUps } from './followUpSettings.js';
 import { FOLLOWUP_CODES } from './followUps.js';
+import { NOTIFICATIONS_FEATURE } from '../notifications/notify.js';
 import { notifyNotice } from '../notifications/producers.js';
 
 const COMPONENT = 'NotifyUser';
@@ -54,16 +57,22 @@ function refuse(code, message) {
 
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
+/** Whether a notice can reach anybody: follow-ups are offered and the bell is on. */
+function areNoticesConfigured() {
+  const features = configCache.getFeatures?.() || {};
+  return (
+    isFeatureEnabled(NOTIFICATIONS_FEATURE, features) &&
+    areFollowUpsConfigured(features, configCache.getPlatform?.())
+  );
+}
+
 /** The services a call uses; tests inject their own. */
 function servicesOf(deps = {}) {
   return {
     queue: deps.queue || getEventQueue(),
     chats: deps.chats || getChatRepository(),
-    configured:
-      typeof deps.configured === 'function'
-        ? deps.configured
-        : () =>
-            areFollowUpsConfigured(configCache.getFeatures?.() || {}, configCache.getPlatform?.())
+    notificationDeps: deps.notificationDeps,
+    configured: typeof deps.configured === 'function' ? deps.configured : areNoticesConfigured
   };
 }
 
@@ -140,15 +149,7 @@ export async function notifyUser(params = {}, deps = {}) {
     runId,
     payload: { text, ...(chat.appId ? { appId: String(chat.appId) } : {}) }
   });
-  // The notification center keeps it too, while the feature is on.
-  await notifyNotice({
-    ownerId: chat.ownerId,
-    chatId: chat.id,
-    appId: chat.appId ? String(chat.appId) : null,
-    runId,
-    text,
-    noticeId: event.id ? String(event.id) : null
-  });
+  await fileNotice(chat.ownerId, event, services);
   logger.info('Notice sent to the user', { component: COMPONENT, tainted: event.taint === true });
   return {
     id: event.id,
@@ -158,27 +159,58 @@ export async function notifyUser(params = {}, deps = {}) {
 }
 
 /**
- * The unseen notices of a user, newest first, as the notifications list shows
- * them: `{ kind: 'notice', id, chatId, appId?, text, finishedAt }`.
+ * File a notice as a notification of the person. One notification per run, so
+ * filing it again changes nothing. A notice of a chat the person muted is seen
+ * at once: nobody would read it, and it would use up their allowance.
+ */
+async function fileNotice(ownerId, event, { queue, notificationDeps }) {
+  const id = String(event.id);
+  const payload = event.payload || {};
+  const result = await notifyNotice(
+    {
+      ownerId,
+      chatId: event.chatId,
+      appId: typeof payload.appId === 'string' ? payload.appId : null,
+      agentId: typeof payload.agentId === 'string' ? payload.agentId : null,
+      runId: event.runId ? String(event.runId) : `end:${id}`,
+      text: typeof payload.text === 'string' ? payload.text : '',
+      noticeId: id
+    },
+    notificationDeps
+  );
+  if (result?.reason === 'muted') await markNoticesSeen(ownerId, { ids: [id] }, { queue });
+}
+
+/** People whose unseen notices this process has already filed. */
+const filedOwners = new Set();
+
+/**
+ * File the notices that waited for the person before the bell was there (an
+ * upgrade, or a time in which an admin had it switched off). Once per person
+ * and process, on their first look at the bell; never throws.
  *
  * @param {string} ownerId - the user's id
- * @param {Object} [deps]
- * @returns {Promise<Object[]>}
+ * @param {Object} [deps] - injected services (tests)
+ * @returns {Promise<void>}
  */
-export async function unseenNoticesOf(ownerId, deps = {}) {
+export async function fileWaitingNotices(ownerId, deps = {}) {
+  const filed = deps.filedOwners || filedOwners;
+  if (filed.has(ownerId)) return;
+  filed.add(ownerId);
   const queue = deps.queue || getEventQueue();
-  if (queue.available === false) return [];
-  const events = await queue.pendingOfOwner(ownerId, { type: NOTICE_EVENT_TYPE });
-  return events
-    .map(event => ({
-      kind: 'notice',
-      id: event.id,
-      chatId: event.chatId,
-      ...(typeof event.payload?.appId === 'string' ? { appId: event.payload.appId } : {}),
-      text: typeof event.payload?.text === 'string' ? event.payload.text : '',
-      finishedAt: event.createdAt
-    }))
-    .sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt)));
+  if (queue.available === false) return;
+  try {
+    const events = await queue.pendingOfOwner(ownerId, { type: NOTICE_EVENT_TYPE });
+    for (const event of events) {
+      await fileNotice(ownerId, event, { queue, notificationDeps: deps.notificationDeps });
+    }
+  } catch (error) {
+    filed.delete(ownerId);
+    logger.warn('Could not file the waiting notices of a user', {
+      component: COMPONENT,
+      error: error.code || error.name
+    });
+  }
 }
 
 /**

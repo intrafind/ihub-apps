@@ -292,7 +292,7 @@ carries them into the namespaces above once (see [Upgrading](#upgrading-an-insta
 
 **The `runs` namespace is the run index**, and it holds more than the daily
 index did: workflow executions and agent runs are recorded there too, so one
-namespace answers *My Executions* and the admin execution
+namespace answers *Workflow runs* and the admin execution
 list. Each document carries the run's principal as its owner, so "this user's
 runs" never scans. The ledger always writes a summary, because the storage
 provider is always up.
@@ -393,13 +393,14 @@ window, not the history.
 | `POST /api/runs/:runId/_run-again` `{ callId }`           | owner                     | Run a call whose outcome is unknown again, in a new run of the same chat: `202` with `Location: /api/runs/{newRunId}` and `{ runId, chatId }`; `409 RUN_AGAIN_NOT_AVAILABLE` when no such choice waits ([Background Runs](background-runs.md)) |
 | `POST /api/runs/:runId/_leave-as-is`                      | owner                     | Leave such a call as it is: `204`; `409 RUN_AGAIN_NOT_AVAILABLE` when no choice waits |
 | `GET /api/interactions/pending`                           | authenticated             | Queue of interactions the caller may see: their own, those of their approver groups, and for an admin all of them. An admin sees more than an admin may answer |
+| `GET /api/admin/pending-interactions` | admin | Which workflow runs wait for an answer, since when and for whom. No question text |
 
 ### Who may do what with a run
 
 Every route in the table above names what it is about to do, and the answer depends on it. The
 same check decides for the chat routes that answer an approval or a question, for
-`POST /api/feedback` and for the approval of an MCP app view's call. Two older groups of routes
-are not covered; see [Routes with their own check](#routes-with-their-own-check).
+`POST /api/feedback` and for the approval of an MCP app view's call. The workflow run routes have
+their own check with the same rules; see [Routes with their own check](#routes-with-their-own-check).
 
 | The caller wants to                              | Owner | Admin who is not the owner | Holds only the id of an anonymous run |
 | ------------------------------------------------ | ----- | -------------------------- | ------------------------------------- |
@@ -423,7 +424,8 @@ is `404 NOT_FOUND` for every caller.
   with. Whoever holds the run id can still read the run and see that it waits for an answer, and
   nothing more. A run of an anonymous caller that has no stored chat has no owner; only an admin
   stops or deletes it.
-- **A member of the [Governance group](governance.md)** reads every run, and nothing more.
+- **A member of the [Governance group](governance.md)** reads the runs of a person they have an
+  [open access](governance.md#read-the-chats-of-a-person) to, and nothing more.
 - **An admin** stops or deletes every run; both are written to the audit log
   (Admin → Audit Log, resource `run`) when the run is not the admin's own. Admin rights alone do
   not read a person's run, only a run that belongs to no person. An admin stops another
@@ -440,10 +442,11 @@ is `404 NOT_FOUND` for every caller.
   with a user's. (Runs of the removed Agent Factory, which ran under the agent's own identity, no
   longer continue: see [Agent Factory (Removed)](agent-factory-removed.md).)
   `GET /api/interactions/pending` lists for an admin their own pending interactions and those an
-  admin may answer. A member of the Governance group gets every pending interaction, also those only
-  their owner answers; the answer to such a one is `403 FORBIDDEN`. No page shows this list across runs since
-  the Agent Factory's **Pending Approvals & Questions** page was removed; a pending step is
-  answered on its run's page or in its chat.
+  admin may answer. A member of the Governance group also gets those of the people they have an open access to, even when
+  only the owner answers them; the answer to such a one is `403 FORBIDDEN`. **Admin → Runs → Waiting
+  for an answer** lists what holds up workflow runs, for every admin. The page reads
+  `GET /api/admin/pending-interactions`, which says which run waits and who can answer, never what
+  is asked.
 
 #### A read of another person's chat is recorded
 
@@ -451,27 +454,34 @@ When a member of the Governance group reads a run or a chat of another person, t
 itself writes it, so a new route that uses the check is covered.
 
 - The entry has the action `read`, the resource `run` or `chat`, and its id. It holds no title, no
-  text and no owner.
+  text and no owner. `details.accessId` names the access of the member, whose own entry (resource
+  `chatAccess`) holds the person and the reason.
 - One entry covers one clock hour per reader and run or chat, in each server process.
-- `GET /api/interactions/pending` without `role=approver` lists the open questions of everyone for a member. It
-  leaves an entry with the resource `interaction` when it shows other people's.
-- No entry is written when the reader does not need the role. Examples are the owner, a member
+- `GET /api/interactions/pending` without `role=approver` also lists the open questions of the people a
+  member has an open access to. It then leaves an entry with the resource `interaction`.
+- No entry is written when the reader does not need the access. Examples are the owner, a member
   of the chat's project, the person who started the run, and an anonymous run.
-- The read is never refused because of the entry. When iHub cannot tell whether the role was
-  needed, it writes the entry.
+- A read through an access waits for its entry. When iHub cannot write it, the read fails with
+  `503 SERVICE_UNAVAILABLE`. When an admin reads a run that belongs to no person, the read is not
+  refused.
+- When iHub cannot tell whether the access was needed, it writes the entry.
 
 #### Routes with their own check
 
-These rules hold where the routes ask the run access check. One group of routes was there
-before it, decides on its own and is **not** covered:
+The routes below `/api/workflows/executions/:executionId` have a check of their own. It follows
+the same rules:
 
-| Routes | What an admin can still do there | Audit log |
-| ------ | -------------------------------- | --------- |
-| `POST /api/workflows/executions/:executionId/_cancel`, `POST .../_restart`, `DELETE /api/workflows/executions/:executionId` | cancel, restart (run again) and delete another user's workflow run | no entry |
+| What an admin does to another user's workflow run | Allowed | Audit log |
+| ------------------------------------------------- | ------- | --------- |
+| Cancel (`POST .../_cancel`) | yes | `update`, `details.event`: `stop` |
+| Delete (`DELETE`) | yes | `delete`, `details.event`: `delete` |
+| Archive or take out of the archive (`PATCH`) | yes | `update`, `details.event`: `archive` or `unarchive` |
+| Start again (`POST .../_restart`) | only a run that belongs to no person, such as one a trigger without an owner started; otherwise `403 FORBIDDEN` | `update`, `details.event`: `rerun` |
 
-The admin pages for workflow runs use these routes. So a statement such as "an
-admin stop is written to the audit log" is true for `POST /api/admin/runs/:runId/_cancel` and
-`DELETE /api/runs/:runId`, and not for a cancel from those pages.
+The admin pages for workflow runs use these routes. The entry has the resource `run` and the id of
+the run. It names the admin, the workflow and whom the run runs as, and says whether the action
+succeeded. It holds no input, no result and no reason text. What the owner does to their own
+run, and a refused attempt, leave only the general entry of a request (its path and status).
 
 A run that is
 known only to the worker that started it (persistence off) is described by
@@ -510,8 +520,7 @@ recorded that way, `anonymous` for anonymous users), never a raw user id.
 | Touchpoint                              | Raised by                                  | Answered by                                                                                                  |
 | --------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | Chat clarification (`ask_user`)         | the chat turn's question seam (`origin: tool`, `source.chatId`) | the next chat message (`clarificationResponse.questionId`, channel `chat`) or the answer endpoint; unanswered ones expire after 24 h or are cancelled by the next message |
-| Workflow `human` node checkpoint        | `HumanNodeExecutor` (`origin: node`, `source.checkpointId`, id = checkpoint id); with `policy.approverGroups` when the step names approver groups | the answer endpoint (`channel` `run_page` / `chat`; the API also accepts `queue`, which no page sends since the Agent Factory's queue page was removed): `checkpointResume` validates the option, routes the branch and resumes the execution before the answer is persisted; the service enforces approver groups (admins may always answer them) |
-| Workflow question (`ask_user` inside a prompt node) | the node's question seam (`origin: tool`, `source.checkpointId` + `nodeId`): the execution pauses on a question checkpoint with the node's loop transcript persisted (`_pausedLoops`), without a timeout | the answer endpoint (run page or chat; free text, number or options, skippable when the model allowed it): the execution resumes the same node, which continues its loop with the answer as the `ask_user` result |
+| Ask a person step of a workflow | the workflow engine (`origin: node`, `source.executionId` + step); with `policy.approverGroups` when the step names groups under **Who answers** | the answer endpoint (run page, chat or Activity): the service checks the answer and enforces the groups; the engine then continues the execution with it (`services/workflow/v2/questions.js`) |
 
 The answer body is `{ value?, data?, decision?, reason?, skipped? }`. It is
 validated server-side against the prompt: the options, the prompt's

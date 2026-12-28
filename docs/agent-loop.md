@@ -145,18 +145,14 @@ Built-in seams live in `server/services/loop/seams/`:
   marks them with `markInteractiveTools`) raise a question interaction and
   pause the segment; a per-conversation cap turns further questions into an
   error the model has to work around. Chat answers the question with the next
-  message; a workflow or agent node pauses its execution on a question
-  checkpoint and resumes the same step from the answer
-  (`services/workflow/questionPause.js`).
+  message.
 - Steer — a `steer` human event of the run's owner (`POST /api/runs/:runId/human-events`) is
   queued for the run's loop under the id the route minted (`services/loop/steering.js`) and
   appended before the next model call as a `role: 'user'` message carrying the `[steer]` trust
   marker; the ledger records it as `message/user { synthetic: 'steer', steerId, text, by }` and
   the seams are told (`onSteerApplied`). The marker is rendered from the message's metadata
   (`_origin: 'person'`, `_steerId`); the literal `[steer]` in a tool result is rewritten to
-  `(steer)` before the model reads it, and so is a workflow's answer to a question
-  (`questionPause.answeredToolContent`). A workflow answer carries `_steer` but no `_steerId`, so it
-  is never reported as a message of the person. A message of a stored chat is also an event of
+  `(steer)` before the model reads it. A message of a stored chat is also an event of
   the chat (`services/loop/steerQueue.js` over `services/run/events/EventQueue.js`): stored before
   it is routed, claimed `apply` by the loop before the step reads it and marked `done` once it is
   on the ledger, so a restart or a takeover loses none and reads none twice (a later holder looks
@@ -388,32 +384,6 @@ same name. `LoopResult.sources` is the merged set.
 
 ## Callers
 
-### Workflow prompt / agent nodes
-
-`PromptNodeExecutor.executeLLMWithTools()` is a thin adapter: it maps node
-config and the run context onto a request, registers the workflow seam
-(grounding → citations, hallucinated tools → `_toolErrors` and the step log,
-withheld tools → `_circuitBrokenTools` and the run-detail SSE stream) and
-supplies `executeToolCall` as the tool executor. Node config knobs:
-
-| Node config                  | Maps to                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `maxIterations`              | `budgets.maxToolRounds` (else the agent profile's `budgets.maxToolRoundsPerNode`, else 10)                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `parallelToolCalls`          | `tools.parallel` (default **false** for workflow nodes — workflow tools mutate shared run state). The mode stays `targets`; the feature `parallelToolCalls` of chats does not apply to workflow nodes. In `targets`, "read-only" is the tool's stamped `readOnly`, which is a read by declaration (`isTrustedReadOnly`): a node that sets `true` batches two calls of iHub's own read tools (`read_memory` and `read_inbox`, for example) since they declare `read`, where it ran them one after the other before |
-| `maxRateLimitFailures`       | `tools.maxRateLimitFailures`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `maxConsecutiveToolFailures` | `tools.maxConsecutiveFailures`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `toolChoice`                 | `tools.choice` (`auto` or `required`; default `auto`)                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `compactThresholdTokens`     | `context.compactThresholdTokens`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `compactKeepRecent`          | `context.compactKeepRecent`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `outputSchema`               | `options.responseSchema`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `thinking`                   | thinking options                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-
-The agent profile's `budgets.maxTokensPerRun` is enforced across the whole run
-through `state.data._budget` on the workflow state. Before the loop existed
-the profile budgets were read from a context field no caller populated, so
-they were never enforced; profiles that set `maxTokensPerRun` or
-`maxToolRoundsPerNode` now see them applied.
-
 ### Chat
 
 `ChatService` (`server/services/chat/ChatService.js`) is the chat adapter:
@@ -473,8 +443,7 @@ POST answers with `{ messageId, model, content, finishReason, usage }`.
 
 `RunService.run(spec, host)` (`server/services/run/RunService.js`) runs one piece of model
 work. The caller describes the run (the spec) and hands the host that watches it and receives
-what it produces. The legacy workflow engine (`PromptNodeExecutor`, `ToolNodeExecutor`) is
-outside the run service and frozen until it is replaced (#3784).
+what it produces.
 
 **Request.** Three kinds of spec:
 
@@ -485,7 +454,7 @@ outside the run service and frozen until it is replaced (#3784).
 | `step` (`runSegment`)                                                  | the steps of the new workflow engine (`workflow/v2/steps/`)                                            | assembles the step's work (`assemble/fromStep.js`) as the step app `workflow:step`, and runs it for a `StepHost`: as a segment of the execution's controlling run, as a sub-agent of it, or as a structured answer without tools |
 
 **Workflow segments.** `RunService.runSegment(controllerRunId, { stepId, mode, instructions, … })`
-is the only way a step of the new workflow engine reaches a model or a tool
+is the only way a step of a workflow reaches a model or a tool
 (`server/tests/run/architecture.test.js` fails on a direct import of the LLM client, an
 adapter, the tool runner or `runTool` under `server/services/workflow/v2/`). Every execution
 has one controlling run (`controllerRun.js`, run id = execution id). An Agent step is a
@@ -499,7 +468,7 @@ answer in the shape of a schema. A step runs as the step app (`STEP_APP_ID`), bu
 with the step's model, its integrations as bindings and the workflow's delegation level; the
 service skips the app permission check for it, because the person was checked when the
 workflow started. Values and documents reach the model in a data frame (origin `handoff`).
-The step's `limits` are the run budget; the node timeouts of `checkpointResume.js` do not apply.
+The step's `limits` are the run budget.
 
 Each spec carries a frozen run context (`RunContext.js`):
 
@@ -636,8 +605,8 @@ takes no chat run claim and supersedes as in v5.7.2; `POST /api/chats/{chatId}/m
 claim and its `409 CHAT_BUSY`.
 
 **Architecture guards** (`server/tests/architecture/`): no `agentLoop.run(`,
-`new AgentLoop(` or `runTool(` outside `server/services/run/` except
-`runCallersAllowList.json` (the frozen legacy executors, #3784); no bare `fetch(`,
+`new AgentLoop(` or `runTool(` outside `server/services/run/` (`runCallersAllowList.json` is
+empty and stays empty); no bare `fetch(`,
 `http(s).request(` / `.get(` or `new WebSocket(` in `server/tools` and
 `server/services/run` (only through the helpers that apply `ssl.domainWhitelist`); no
 `node:vm`, `eval(` or `new Function(` on the server except `dynamicCodeAllowList.json`;
@@ -670,11 +639,8 @@ upload and whether the chat is stored. The display fields of a call (`title`,
 `integration`, `activityKind`, `activityOrigin`) come from `toolDisplayOf`
 alone; the runner logs every call with them.
 
-The frozen legacy workflow executors (`PromptNodeExecutor`, `ToolNodeExecutor`)
-still call `runTool` themselves and get none of these guarantees.
-`server/tests/architecture/runCallersAllowList.json` lists them with their reason and the
-issue that removes them (#3784); `server/tests/architecture/runCallers.test.js`
-fails for any other `runTool(` call outside `server/services/run/`.
+`server/tests/architecture/runCallers.test.js`
+fails for a `runTool(` call outside `server/services/run/`.
 The runner trusts the `approval` its caller states, so
 `server/tests/run/approvalDeciders.test.js` fails for a `toolRunner.execute(`
 call outside `server/services/run/` that states anything but
@@ -750,5 +716,4 @@ const llmClient = fakeLlmClient(async ({ messages, options }) => ({
 const agentLoop = new AgentLoop({ llmClient }).use({
   onCompaction: (ctx, info) => seen.push(info)
 });
-const executor = new PromptNodeExecutor({ llmClient, agentLoop });
 ```

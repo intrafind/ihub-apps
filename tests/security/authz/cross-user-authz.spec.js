@@ -221,6 +221,7 @@ test('alice reaches the choice routes of her own run (409: nothing to choose)', 
 const LISTS = [
   { url: '/api/chats' },
   { url: '/api/chats?limit=100' },
+  { url: '/api/chat-exports' },
   { url: '/api/shares/with-me', carol: false },
   { url: '/api/shortlinks' },
   { url: '/api/shortlinks?ownerId=user_authz_alice' },
@@ -241,7 +242,8 @@ const LISTS = [
   { url: '/api/projects/_catalog' },
   { url: '/api/projects/_collections' },
   { url: '/api/schedules' },
-  { url: '/api/schedules/_notifications' },
+  // Carol is told about the chat alice shared with her; what else she is told is checked below.
+  { url: '/api/notifications', carol: false },
   // Carol ran the personal workflow alice shared with her: her own run names its id.
   { url: '/api/workflows/my-executions', carol: 'secretOnly' },
   { url: '/api/interactions/pending' },
@@ -279,6 +281,7 @@ function aliceMarkers() {
     'keyId',
     'requestId',
     'jobId',
+    'chatExportId',
     'privateUserAppId',
     'userWorkflowId'
   ];
@@ -311,6 +314,16 @@ for (const viewer of ['bob', 'carol']) {
   });
 }
 
+test("carol's notifications name nothing of alice's but the chat shared with her", async () => {
+  const markers = aliceMarkers();
+  const { items } = await (await ctx.carol.get('/api/notifications')).json();
+  const naming = items.filter(item => markers.some(id => JSON.stringify(item).includes(id)));
+  expect(naming.map(item => item.link)).toEqual([`/share/${ids.shareId}`]);
+  // The title of the chat is part of what alice shared; no other id of hers is.
+  const others = markers.filter(marker => marker !== SECRET && marker !== ids.shareId);
+  expect(others.filter(id => JSON.stringify(naming).includes(id))).toEqual([]);
+});
+
 test('every list endpoint answers its owner or an admin (no list check passes on a 404)', async () => {
   // The list checks above fail only on a 5xx; a mistyped or removed list URL answers
   // 404 to everyone and would pass them without testing anything.
@@ -329,6 +342,7 @@ test('every list endpoint answers its owner or an admin (no list check passes on
 test('the owner sees her items in the same lists (the list checks are not vacuous)', async () => {
   const expectations = [
     ['/api/chats', ids.chatId],
+    ['/api/chat-exports', ids.chatExportId],
     ['/api/shortlinks', ids.code],
     ['/api/prompts?scope=mine', ids.promptId],
     ['/api/user-skills', ids.skillId],

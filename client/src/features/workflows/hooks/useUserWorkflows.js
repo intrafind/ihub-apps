@@ -29,8 +29,8 @@ export function usePersonalWorkflowsOn() {
  * The caller's personal workflow settings (`canCreate`, `canShare`, limits),
  * or null while loading, when the feature is off or when the caller may not
  * hold personal workflows (the server answers 403). Loading too while the
- * sign-in or the platform config is still loading: a direct load of
- * `/workflows/mine` must not decide before then.
+ * sign-in or the platform config is still loading: a direct load of the page
+ * must not decide before then.
  *
  * @returns {{settings: Object|null, loading: boolean}}
  */
@@ -59,9 +59,10 @@ export function useUserWorkflowSettings() {
  * The personal workflows the caller may see: their own and those shared with them.
  *
  * @param {Function} t - i18next `t`, for error messages.
+ * @param {boolean} [enabled=true] - Off for a caller who may hold none: nothing is fetched.
  * @returns {{workflows: Object[], loading: boolean, error: string|null, refetch: Function}}
  */
-export function useUserWorkflowList(t) {
+export function useUserWorkflowList(t, enabled = true) {
   const [workflows, setWorkflows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -81,8 +82,8 @@ export function useUserWorkflowList(t) {
   }, [t]);
 
   useEffect(() => {
-    void refetch();
-  }, [refetch]);
+    if (enabled) void refetch();
+  }, [enabled, refetch]);
 
-  return { workflows, loading, error, refetch };
+  return { workflows, loading: enabled && loading, error, refetch };
 }

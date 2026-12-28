@@ -13,6 +13,7 @@ import crypto from 'node:crypto';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import defaultRunLog from '../loop/RunLog.js';
 import logger from '../../utils/logger.js';
+import { countToolCall } from '../usage/workUsage.js';
 
 /** The longest preview of a result the record keeps. */
 const MAX_PREVIEW_CHARS = 2000;
@@ -60,6 +61,7 @@ export function recordStepCall(
     }
   };
   append(RUN_LOG_EVENTS.TOOL_CALL, { name, ...display, args });
+  countToolCall({ toolId, runId, chatId: runLog.getRunMeta?.(runId)?.refs?.chatId ?? null });
   let ended = false;
   return ({ result, error, resultCount, readOutcome, places, sources } = {}) => {
     if (ended) return;

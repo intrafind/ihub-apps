@@ -9,6 +9,7 @@ import { getLocalizedContent } from '../../utils/localizeContent';
 import { resolveTranslationRefs } from '../../utils/translationRefs';
 import { fetchAppDetails } from '../../api';
 import { useUserAppsConfig } from '../hooks/useUserApps';
+import { useAgentsAvailable } from '../../features/agents/hooks/useAgentsAvailable';
 import { getScreenTitle, subscribeScreenTitle } from '../utils/screenTitle';
 
 /**
@@ -26,6 +27,9 @@ function DocumentTitle() {
   const currentLanguage = i18n.language || 'en';
   const [currentApp, setCurrentApp] = useState(null);
   const screenTitle = useSyncExternalStore(subscribeScreenTitle, getScreenTitle);
+
+  // With agents on, `/workflows` lists them too.
+  const agentsAvailable = useAgentsAvailable();
 
   // Check if we're on an app page and extract appId manually
   const isAppPage = location.pathname.startsWith('/apps/');
@@ -78,6 +82,7 @@ function DocumentTitle() {
       '/admin': 'documentTitle.admin',
       '/settings': 'documentTitle.settings',
       '/workflows': 'documentTitle.workflows',
+      '/agents': 'documentTitle.agents',
       '/prompts': 'documentTitle.prompts',
       '/chats': 'documentTitle.chats',
       '/scheduled': 'documentTitle.tasks',
@@ -92,6 +97,8 @@ function DocumentTitle() {
     const matchedRoute = Object.keys(routeTitleMap).find(route => pathname.startsWith(route));
     if (pathname === '/apps') {
       pagePrefix = t('documentTitle.apps', 'Apps');
+    } else if (pathname === '/workflows' && agentsAvailable) {
+      pagePrefix = t('documentTitle.agentsAndWorkflows', 'Agents and workflows');
     } else if (matchedRoute) {
       const translationKey = routeTitleMap[matchedRoute];
       const defaultValue = translationKey.split('.')[1]; // Extract default from key
@@ -114,7 +121,8 @@ function DocumentTitle() {
     isLoading,
     location.pathname,
     t,
-    screenTitle
+    screenTitle,
+    agentsAvailable
   ]);
 
   // This component doesn't render anything visible

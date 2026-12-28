@@ -5,9 +5,8 @@ import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
 
 /**
- * Research with a person in the loop, rebuilt on the new steps, ships as a
- * workflow of its own next to "Iterative Research (Human Review)": the
- * Workflows page lists it, and its start dialog takes the research task.
+ * Research with a person in the loop, rebuilt on the new steps
+ * (`iterative-research-human`): the Workflows page lists it, and its start dialog takes the research task.
  *
  * The journey stops before the run: its steps need a model that answers in
  * the shape of a plan and of findings, which the stand-in model of the
@@ -44,7 +43,7 @@ defineWalkthrough({
     const de = look.language === 'de';
     const cardName = de ? NAME.de : NAME.en;
     const card = page
-      .getByTestId('workflows-group-all')
+      .getByTestId('workflows-group-provided')
       .getByTestId('workflow-card')
       .filter({ has: page.getByRole('button', { name: cardName, exact: true }) });
     await expect(card).toBeVisible();
@@ -56,8 +55,7 @@ defineWalkthrough({
     await d.shot({
       slug: '01-workflow-card',
       title: 'The rebuilt research with review',
-      description:
-        'Workflows lists the research with review built from steps, next to the legacy workflow it rebuilds.'
+      description: 'Workflows lists the research with review built from steps.'
     });
 
     // 2 · The start dialog takes the research task.

@@ -22,7 +22,7 @@ import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { getToolsForApp, getToolsForNode } from '../services/tools/appTools.js';
+import { getToolsForApp } from '../services/tools/appTools.js';
 import { loadTools } from '../services/tools/catalog.js';
 import {
   resolveNativeWebSearchFallbackTools,
@@ -88,14 +88,6 @@ describe('page reader alongside web search', () => {
       user: STAFF
     });
     assert.deepEqual(ids(offered), []);
-  });
-
-  it('is offered once when a node with web search also lists it in its tools', async () => {
-    const offered = await getToolsForNode({ ...webApp(), systemTools: [READ_URL_TOOL_ID] }, 'en', {
-      modelProvider: 'mistral',
-      user: STAFF
-    });
-    assert.deepEqual(ids(offered).sort(), ['staanSearch', READ_URL_TOOL_ID].sort());
   });
 
   it('is not offered with web search when no engine and no native search are available', async () => {

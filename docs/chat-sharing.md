@@ -42,7 +42,7 @@ audiences an installation offers.
 
 The owner may always open their own link in every mode, to check what they
 are about to send, and a member of the [Governance group](governance.md) may read
-any link the way they may read any chat. Neither of those opens counts as a view. A delegated
+a link of a person they have opened an access to, as they may read the chat. Neither of those opens counts as a view. A delegated
 principal — a personal API key, an Outlook add-in token — carries its owner's
 groups but neither their admin rights nor the Governance right, here as everywhere else.
 

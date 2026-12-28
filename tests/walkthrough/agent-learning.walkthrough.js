@@ -6,8 +6,9 @@ import { defineWalkthrough } from './kit.js';
 
 /**
  * An agent learns from its runs: on its Lessons tab the owner turns learning
- * on, lets the agent look through its finished runs, checks the lesson it
- * proposes against those runs, and approves it, after editing the text. The approved rule goes into the agent's
+ * on, lets the agent look through its finished runs, adds a check task of
+ * their own, checks the lesson it proposes against those runs and the task,
+ * and approves it, after editing the text. The approved rule goes into the agent's
  * instructions as a new version.
  *
  * The agent and three finished chats are created through the API; the runs and
@@ -21,7 +22,9 @@ const TEXTS = {
     agent: 'Monthly report',
     goal: 'Write the monthly sales report.',
     tasks: ['Write the sales report.', 'Make the report again.', 'I need the report.'],
-    edited: 'Ask which month the person means before you write the report.'
+    edited: 'Ask which month the person means before you write the report.',
+    checkTask: 'Write the report for last month.',
+    goodAnswer: 'Asks which month is meant first.'
   },
   de: {
     agent: 'Monatsbericht',
@@ -31,7 +34,9 @@ const TEXTS = {
       'Mach den Bericht noch einmal.',
       'Ich brauche den Bericht.'
     ],
-    edited: 'Frage, welchen Monat die Person meint, bevor du den Bericht schreibst.'
+    edited: 'Frage, welchen Monat die Person meint, bevor du den Bericht schreibst.',
+    checkTask: 'Schreibe den Bericht für den letzten Monat.',
+    goodAnswer: 'Fragt zuerst, welcher Monat gemeint ist.'
   }
 };
 
@@ -143,13 +148,33 @@ defineWalkthrough({
         'The agent proposes a rule for its instructions, says why, and links the runs it saw it in. Nothing changes until the owner approves.'
     });
 
-    // 3 · The new proposal is checked at once: its runs are answered again with
-    // and without it. The panel shows the result when the check is done; the
-    // owner can check again, for example after changing the agent.
-    await d.step(3, 'Check the lesson against earlier runs');
+    // The new proposal is checked at once against its three runs.
     const verdict = page.getByTestId('lesson-check-verdict');
-    const better = t('agents.lessons.check.verdict.better', { better: 3, total: 3 });
-    await expect(verdict).toHaveText(better, { timeout: 60_000 });
+    await expect(verdict).toHaveText(
+      t('agents.lessons.check.verdict.better', { better: 3, total: 3 }),
+      { timeout: 60_000 }
+    );
+
+    // 3 · A check task of the owner's own: every check answers it too.
+    await d.step(3, 'Add a check task of your own');
+    const tasks = page.getByTestId('check-tasks');
+    await tasks.evaluate(box => box.scrollIntoView({ block: 'center' }));
+    await d.type(tasks.getByLabel(t('agents.lessons.tasks.request')), text.checkTask);
+    await d.type(tasks.getByLabel(t('agents.lessons.tasks.expect')), text.goodAnswer);
+    await d.click(tasks.getByRole('button', { name: t('agents.lessons.tasks.add') }));
+    await expect(tasks.getByText(text.checkTask)).toBeVisible();
+    await expect(tasks.getByLabel(t('agents.lessons.tasks.request'))).toHaveValue('');
+    await tasks.evaluate(box => box.scrollIntoView({ block: 'center' }));
+    await d.pause();
+    await d.shot({
+      slug: '03-check-task',
+      title: 'A check task of your own',
+      description:
+        'The owner adds a request the agent must handle well, and what a good answer does. Every check of a lesson answers it too, with and without the lesson.'
+    });
+
+    // 4 · Check again: the three runs and the check task, with and without the lesson.
+    await d.step(4, 'Check the lesson against earlier runs and the check task');
     const again = page
       .getByTestId('lesson-check')
       .getByRole('button', { name: t('agents.lessons.check.again') });
@@ -161,18 +186,23 @@ defineWalkthrough({
     await d.click(again);
     expect((await checked).ok(), 'the second check succeeds').toBe(true);
     await expect(again).toBeEnabled({ timeout: 30_000 });
-    await expect(verdict).toHaveText(better);
+    await expect(verdict).toHaveText(
+      t('agents.lessons.check.verdict.better', { better: 4, total: 4 })
+    );
+    await expect(
+      page.getByTestId('lesson-check').getByText(t('agents.lessons.check.taskLink', { number: 1 }))
+    ).toBeVisible();
     await page.getByTestId('lesson-check').evaluate(box => box.scrollIntoView({ block: 'center' }));
     await d.pause();
     await d.shot({
-      slug: '03-checked',
+      slug: '04-checked',
       title: 'The lesson is checked',
       description:
-        'The new proposal was checked at once: the agent answered the three runs again, with and without the lesson, without tools. The lesson made every answer better, with a reason for each run.'
+        'The agent answered the three runs and the check task again, with and without the lesson, without tools. The lesson made every answer better, with a reason for each.'
     });
 
-    // 4 · Edit the text and approve: the rule goes into the instructions.
-    await d.step(4, 'Edit and approve the lesson');
+    // 5 · Edit the text and approve: the rule goes into the instructions.
+    await d.step(5, 'Edit and approve the lesson');
     await d.click(page.getByRole('button', { name: t('agents.lessons.edit') }));
     const box = page.getByLabel(t('agents.lessons.editLabel'));
     await box.fill('');
@@ -184,7 +214,7 @@ defineWalkthrough({
     await expect(page.getByText(text.edited)).toBeVisible();
     await d.pause();
     await d.shot({
-      slug: '04-approved',
+      slug: '05-approved',
       title: 'The lesson is approved',
       description:
         "The approved lesson is listed as decided. Its text was added to the agent's instructions as a new version, which the version history can undo."

@@ -254,6 +254,30 @@ describe('PATCH /api/admin/limits', () => {
     assert.deepEqual(items['retention.keptChats'].effective, { mode: 'set', value: 30 });
   });
 
+  it('takes the sub-agent limits, and reads sub-agents per answer without a number as the level', async () => {
+    const before = byId((await call('get')).body);
+    assert.equal(before['runs.subAgents.maxPerRun'].none, 'byLevel');
+    assert.deepEqual(before['runs.subAgents.maxPerRun'].effective, { mode: 'none', value: null });
+    assert.deepEqual(before['runs.subAgents.maxTokens'].effective, { mode: 'set', value: 200000 });
+    assert.equal(before['runs.subAgents.maxTokens'].unit, 'tokens');
+    assert.equal(before['runs.subAgents.maxWallClockMinutes'].unit, 'minutes');
+
+    const res = await call('patch', {
+      'runs.subAgents.maxPerRun': 5,
+      'runs.subAgents.maxWallClockMinutes': 20
+    });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.deepEqual(stored.runs.subAgents, { maxPerRun: 5, maxWallClockMinutes: 20 });
+    const after = byId(res.body);
+    assert.deepEqual(after['runs.subAgents.maxPerRun'].effective, { mode: 'set', value: 5 });
+
+    // Back to the level's own number, and out of range is refused.
+    const back = await call('patch', { 'runs.subAgents.maxPerRun': 'none' });
+    assert.equal(back.statusCode, 200, JSON.stringify(back.body));
+    assert.equal(Object.hasOwn(stored.runs.subAgents, 'maxPerRun'), false);
+    assert.equal((await call('patch', { 'runs.subAgents.maxPerRun': 51 })).statusCode, 400);
+  });
+
   it('removes the key for null, and "none" without a stored number when absent means none', async () => {
     const res = await call('patch', { 'retention.keptChats': null, 'usage.allModels.day': 'none' });
     assert.equal(res.statusCode, 200, JSON.stringify(res.body));

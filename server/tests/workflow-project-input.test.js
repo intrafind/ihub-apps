@@ -278,7 +278,12 @@ describe('the text of a project document', () => {
       { documentId: 'long', query: '*', opened, user: ADA, chatId: 'wf-1' },
       {
         itemText: async (project, item, ctx) => {
-          asked.push({ project: project.id, item: item.id, user: ctx.user.id });
+          asked.push({
+            project: project.id,
+            item: item.id,
+            user: ctx.user.id,
+            maxLength: ctx.maxLength
+          });
           return { text: long };
         },
         provider: async () => assert.fail('no outline read')
@@ -287,7 +292,12 @@ describe('the text of a project document', () => {
     assert.equal(read.text.length, 50000);
     assert.equal(read.length, long.length);
     assert.ok(read.text.startsWith('# Rivers'));
-    assert.deepEqual(asked, [{ project: 'p-1', item: 'long', user: ADA.id }]);
+    assert.deepEqual(asked, [{ project: 'p-1', item: 'long', user: ADA.id, maxLength: 50000 }]);
+    const more = await projectContent(
+      { documentId: 'long', query: '*', opened, user: ADA, maxChars: 60_000 },
+      { itemText: async () => ({ text: long }) }
+    );
+    assert.equal(more.text.length, 60_000);
   });
 
   it('reads the parts that answer the query of a document a search found', async () => {
@@ -306,5 +316,10 @@ describe('the text of a project document', () => {
     );
     assert.equal(read.text, 'Rivers carry sediment.');
     assert.deepEqual(options, [{ ref: { itemId: 'long' }, budgetChars: 50000, focus: 'sediment' }]);
+    const small = await projectContent(
+      { documentId: 'long', query: 'sediment', opened, user: ADA, maxChars: 10 },
+      { provider: async () => ({ read: async () => ({ text: 'Rivers carry sediment.' }) }) }
+    );
+    assert.equal(small.text, 'Rivers car');
   });
 });

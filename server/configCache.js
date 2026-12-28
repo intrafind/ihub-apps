@@ -26,7 +26,7 @@ import { createHash } from 'node:crypto';
 import ApiKeyVerifier from './utils/ApiKeyVerifier.js';
 import logger from './utils/logger.js';
 import { areAppFeaturesEnabled } from './featureRegistry.js';
-import { areAppIntegrationsEnabled } from './integrationRegistry.js';
+import { areAppIntegrationsEnabled, DOCUMENT_SEARCH_APP_TYPE } from './integrationRegistry.js';
 import { getDefinitionTypes } from './services/integrations/integrationTypes.js';
 import { findByIdCaseInsensitive } from './utils/resourceLookup.js';
 import { resolveEnvVarsInObject } from './utils/envVars.js';
@@ -45,6 +45,7 @@ import {
   modelRoutingConfigSchema,
   describeRoutingIssue
 } from './validators/modelRoutingConfigSchema.js';
+import { isRunnableWorkflow } from './services/workflow/legacyInventory.js';
 import { crossCheckExamples } from './services/routing/routePatterns.js';
 import { isGuardrailsUpdatePending } from './utils/setupUtils.js';
 
@@ -103,6 +104,7 @@ const AGGREGATE_KEY_BY_NAMESPACE = Object.freeze({
   prompts: 'config/prompts.json',
   workflows: 'config/workflows.json',
   agents: 'config/agents.json',
+  'agent-templates': 'config/agent-templates.json',
   projects: 'config/projects.json'
 });
 
@@ -175,6 +177,11 @@ const CONFIG_LOADERS = {
   'config/agents.json': {
     label: 'agent profiles',
     load: ({ verbose }) => loadResources('agents', { includeDisabled: true, verbose }),
+    emptyOnError: []
+  },
+  'config/agent-templates.json': {
+    label: 'agent templates',
+    load: ({ verbose }) => loadResources('agentTemplates', { includeDisabled: true, verbose }),
     emptyOnError: []
   },
   'config/projects.json': {
@@ -379,6 +386,7 @@ class ConfigCache {
       // path that applies an Art. 50 measure, so it is preloaded.
       'config/eu-ai-act-conformity.json',
       'config/agents.json',
+      'config/agent-templates.json',
       // Read on every model call by the guardrail chain (services/guardrails/).
       'config/guardrails.json',
       // Read on every chat turn while model routing observes or routes.
@@ -1093,6 +1101,11 @@ class ConfigCache {
     return this.get('config/styles.json');
   }
 
+  /** The agent templates installed from the marketplace. */
+  getAgentTemplates(includeDisabled = false) {
+    return this._enabledList('config/agent-templates.json', includeDisabled);
+  }
+
   /**
    * Get prompts configuration
    */
@@ -1102,11 +1115,13 @@ class ConfigCache {
 
   /**
    * Get all workflow definitions
-   * @param {boolean} includeDisabled - Include disabled workflows
+   * @param {boolean} includeDisabled - Include disabled workflows, and files in a
+   *   format this server does not run (nodes and edges)
    * @returns {{ data: Array, etag: string }} Workflows with ETag
    */
   getWorkflows(includeDisabled = false) {
-    return this._enabledList('config/workflows.json', includeDisabled, 'Workflows');
+    const { data, etag } = this._enabledList('config/workflows.json', includeDisabled, 'Workflows');
+    return { data: includeDisabled ? data : data.filter(isRunnableWorkflow), etag };
   }
 
   /**
@@ -1397,6 +1412,11 @@ class ConfigCache {
     await this.refresh('config/agents.json');
   }
 
+  /** Refresh the agent templates cache; call when a template is installed, updated or removed. */
+  async refreshAgentTemplatesCache() {
+    await this.refresh('config/agent-templates.json');
+  }
+
   /** Refresh the apps cache; call when an app is created, changed, deleted or toggled. */
   async refreshAppsCache() {
     await this.refresh('config/apps.json');
@@ -1608,6 +1628,15 @@ class ConfigCache {
       if (isAnonymousAccessAllowed(platformConfig)) {
         const allowedApps = new Set(['chat']); // Default anonymous apps
         apps = filterResourcesByPermissions(apps, allowedApps, 'apps');
+      }
+    }
+
+    // iFinder's search page signs the user in to iFinder: only people whose
+    // groups grant iFinder get the app.
+    if (apps.some(app => app.type === DOCUMENT_SEARCH_APP_TYPE)) {
+      const { isSearchUiOffered } = await import('./services/integrations/iFinderSearchUi.js');
+      if (!isSearchUiOffered(user)) {
+        apps = apps.filter(app => app.type !== DOCUMENT_SEARCH_APP_TYPE);
       }
     }
 

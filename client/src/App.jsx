@@ -29,24 +29,21 @@ const ChatHistoryPage = lazyWithRetry(() => import('./features/chat/pages/ChatHi
 const SharedChatPage = lazyWithRetry(() => import('./features/chat/pages/SharedChatPage'));
 const ArtifactPage = lazyWithRetry(() => import('./features/chat/pages/ArtifactPage'));
 const TasksPage = lazyWithRetry(() => import('./features/tasks/pages/TasksPage'));
-const ActivityPage = lazyWithRetry(() => import('./features/activity/pages/ActivityPage'));
 const NotificationsPage = lazyWithRetry(
   () => import('./features/notifications/pages/NotificationsPage')
 );
 const AgentChatPage = lazyWithRetry(() => import('./features/agents/pages/AgentChatPage'));
-const AgentsPage = lazyWithRetry(() => import('./features/agents/pages/AgentsPage'));
 const AgentPage = lazyWithRetry(() => import('./features/agents/pages/AgentPage'));
 const AgentEditorPage = lazyWithRetry(() => import('./features/agents/pages/AgentEditorPage'));
 const TaskDetailPage = lazyWithRetry(() => import('./features/tasks/pages/TaskDetailPage'));
 const TaskEditorPage = lazyWithRetry(() => import('./features/tasks/pages/TaskEditorPage'));
 const ProjectsPage = lazyWithRetry(() => import('./features/projects/pages/ProjectsPage'));
-const IFinderSearchPage = lazyWithRetry(
-  () => import('./features/ifinder-search/IFinderSearchPage')
-);
 const ProjectPage = lazyWithRetry(() => import('./features/projects/pages/ProjectPage'));
 const HelpPage = lazyWithRetry(() => import('./features/help/pages/HelpPage'));
 // Lazy load workflow components
-const WorkflowsPage = lazyWithRetry(() => import('./features/workflows/pages/WorkflowsPage'));
+const AgentsAndWorkflowsPage = lazyWithRetry(
+  () => import('./features/agents-and-workflows/pages/AgentsAndWorkflowsPage')
+);
 const SetupWizard = lazyWithRetry(() => import('./features/setup/SetupWizard'));
 const WorkflowExecutionPage = lazyWithRetry(
   () => import('./features/workflows/pages/WorkflowExecutionPage')
@@ -173,6 +170,12 @@ const AdminGroupEditPage = lazyWithRetry(() => import('./features/admin/pages/Ad
 const AdminGovernancePage = lazyWithRetry(
   () => import('./features/admin/pages/AdminGovernancePage')
 );
+const AdminGovernanceAccessPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGovernanceAccessPage')
+);
+const AdminGovernanceChatPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGovernanceChatPage')
+);
 const AdminUICustomization = lazyWithRetry(
   () => import('./features/admin/pages/AdminUICustomization')
 );
@@ -276,10 +279,8 @@ import useFeatureFlags from './shared/hooks/useFeatureFlags';
 import { useChatHistoryRouteState } from './shared/hooks/useChats';
 import { useScheduledTasksRouteState } from './features/tasks/hooks/useScheduledTasks';
 import { useProjectsRouteState } from './features/projects/hooks/useProjects';
-import { useActivityRouteState } from './features/activity/hooks/useMyActivity';
 import { useNotificationsRouteState } from './features/notifications/hooks/useNotifications';
 
-import { useIFinderSearchRouteState } from './features/ifinder-search/useIFinderSearch';
 // Lazy load Teams features (only needed in Microsoft Teams environment)
 const TeamsWrapper = lazyWithRetry(() => import('./features/teams/TeamsWrapper'));
 const TeamsAuthStart = lazyWithRetry(() => import('./features/teams/TeamsAuthStart'));
@@ -333,23 +334,10 @@ function ScheduledTasksRoute({ component: Component }) {
   );
 }
 
-// Activity (#3782): the viewer's own running and waiting work. Gated inside
-// the element for the same reason as ChatHistoryRoute: the feature flag and the
-// auth status only resolve inside the providers. Not for anonymous visitors and
-// not in an embed.
-function ActivityRoute() {
-  const state = useActivityRouteState();
-  if (state === 'loading') return <AdminLoading />;
-  if (state === 'unavailable') return <NotFound />;
-  return (
-    <Suspense fallback={<AdminLoading />}>
-      <ActivityPage />
-    </Suspense>
-  );
-}
-
-// Notifications: the Activity tab with every notification of the viewer. Gated
-// by the feature `notifications`, like ActivityRoute by `activity`.
+// Notifications: what waits for the viewer, what runs, and what happened. Gated
+// inside the element for the same reason as ChatHistoryRoute: the feature flag
+// and the auth status only resolve inside the providers. Not for anonymous
+// visitors and not in an embed.
 function NotificationsRoute() {
   const state = useNotificationsRouteState();
   if (state === 'loading') return <AdminLoading />;
@@ -386,24 +374,6 @@ function ProjectsRoute({ component: Component }) {
   return (
     <Suspense fallback={<AdminLoading />}>
       <Component />
-    </Suspense>
-  );
-}
-
-// iFinder's own search page. Gated inside the element for the same reason as
-// ChatHistoryRoute: the auth status (with its per-user `ifinderSearch` flag)
-// only resolves inside the providers.
-function IFinderSearchRoute() {
-  const { t } = useTranslation();
-  const state = useIFinderSearchRouteState();
-  const loading = (
-    <LoadingSpinner message={t('ifinderSearch.loading', 'Loading the iFinder search…')} />
-  );
-  if (state === 'loading') return loading;
-  if (state === 'unavailable') return <NotFound />;
-  return (
-    <Suspense fallback={loading}>
-      <IFinderSearchPage />
     </Suspense>
   );
 }
@@ -659,7 +629,7 @@ function App({ router = 'browser' } = {}) {
           {/* The pages lived under /tasks; old links and bookmarks redirect. */}
           <Route path="tasks/*" element={<LegacyTasksRedirect />} />
           {/* Agents (feature `agents`) — gated in the element (see AgentsRoute). */}
-          <Route path="agents" element={<AgentsRoute component={AgentsPage} />} />
+          <Route path="agents" element={<AgentsRoute component={AgentsAndWorkflowsPage} />} />
           <Route path="agents/new" element={<AgentsRoute component={AgentEditorPage} />} />
           <Route path="agents/:agentId" element={<AgentsRoute component={AgentPage} />} />
           <Route
@@ -674,13 +644,11 @@ function App({ router = 'browser' } = {}) {
             path="agents/:agentId/chats/:chatId"
             element={<AgentsRoute component={AgentChatPage} />}
           />
-          {/* Activity — gated in the element (see ActivityRoute). */}
-          <Route path="activity" element={<ActivityRoute />} />
-          <Route path="activity/notifications" element={<NotificationsRoute />} />
+          {/* Notifications — gated in the element (see NotificationsRoute). */}
+          <Route path="notifications" element={<NotificationsRoute />} />
           {/* User projects — gated in the element (see ProjectsRoute). */}
           <Route path="projects" element={<ProjectsRoute component={ProjectsPage} />} />
           <Route path="projects/:projectId" element={<ProjectsRoute component={ProjectPage} />} />
-          <Route path="search" element={<IFinderSearchRoute />} />
           {/* Help: the user pages of the documentation. The page itself shows the
               not-found page when Help is switched off (Admin → Features). */}
           <Route path="help/*" element={<LazyAdminRoute component={HelpPage} />} />
@@ -691,10 +659,16 @@ function App({ router = 'browser' } = {}) {
           {/* Workflow routes - conditionally rendered based on feature flag */}
           {featureFlags.isEnabled('workflows', true) && (
             <>
-              {/* The tabs are addresses: Back returns to the tab you came from */}
-              <Route path="workflows" element={<LazyAdminRoute component={WorkflowsPage} />} />
-              <Route path="workflows/mine" element={<LazyAdminRoute component={WorkflowsPage} />} />
-              <Route path="workflows/runs" element={<LazyAdminRoute component={WorkflowsPage} />} />
+              {/* The page also lists the agents. Its tabs are addresses: Back returns to
+                  the tab you came from. */}
+              <Route
+                path="workflows"
+                element={<LazyAdminRoute component={AgentsAndWorkflowsPage} />}
+              />
+              <Route
+                path="workflows/runs"
+                element={<LazyAdminRoute component={AgentsAndWorkflowsPage} />}
+              />
               <Route
                 path="workflows/runs/:executionId"
                 element={<LazyAdminRoute component={WorkflowExecutionPage} />}
@@ -945,10 +919,20 @@ function App({ router = 'browser' } = {}) {
               />
             )}
             {showAdminPage('governance') && (
-              <Route
-                path="governance"
-                element={<LazyAdminRoute component={AdminGovernancePage} />}
-              />
+              <>
+                <Route
+                  path="governance"
+                  element={<LazyAdminRoute component={AdminGovernancePage} />}
+                />
+                <Route
+                  path="governance/accesses/:accessId"
+                  element={<LazyAdminRoute component={AdminGovernanceAccessPage} />}
+                />
+                <Route
+                  path="governance/accesses/:accessId/chats/:chatId"
+                  element={<LazyAdminRoute component={AdminGovernanceChatPage} />}
+                />
+              </>
             )}
             {showAdminPage('auth') && (
               <Route path="auth" element={<LazyAdminRoute component={AdminAuthPage} />} />

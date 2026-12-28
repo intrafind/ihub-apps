@@ -47,16 +47,15 @@ After signing in you land on the start page.
 
 - **New chat** always brings you back to the start page. The magnifier next to it searches your
   chats and apps.
-- **Activity** (when your administrator switched it on) — what runs for you and what waits for
-  you. Its number counts what needs you. See [Activity](#activity).
-- **Browse all apps**, **Scheduled** (your scheduled tasks, with the number of unread runs), **Prompts** and the
-  pages your administrator added (FAQ, documentation, …).
-- **Agents** (when your administrator switched them on) — agents that work on a goal for you. See
-  [Agents](#agents).
+- **Scheduled** (your scheduled tasks, with the number of unread runs), **Prompts** and the pages
+  your administrator added (FAQ, documentation, …). Several such pages are together under
+  **More links**.
+- **Agents & workflows** (when your administrator switched them on) — one list of the agents that
+  work on a goal for you and the workflows you can run. See [Agents](#agents).
 - **Apps** — your shortcut list. Star an app to make it a favorite; favorites always come first,
-  here and on the start page.
+  here and on the start page. **All**, in the heading, opens the full list of apps.
 - **Recents** — your latest chats, with a dot on chats that have news you have not read yet (for
-  example a scheduled run). **All chats** opens the full chat history with search.
+  example a scheduled run). **All**, in the heading, opens the full chat history with search.
 - At the bottom: your account, the interface language and the theme (system, light or dark). The
   arrow at the top collapses the sidebar to icons. Your account menu also has **Help**, which
   opens this guide.
@@ -72,7 +71,7 @@ be installed as an app from the browser (PWA).
 
 ## Finding an app
 
-**Browse all apps** lists every app you may use, as cards in up to three columns. Each card shows
+**All** beside **Apps** in the sidebar lists every app you may use, as cards in up to three columns. Each card shows
 the app's icon, its name and up to two lines of description. Search by name or description, filter
 by category and sort by relevance (your most recently used apps first) or by name. Click a card to
 start a chat in the app; the star on the card makes the app a favorite.
@@ -140,7 +139,8 @@ in the form again. The values stay with the chat, so they are still there when y
   so they no longer appear. If the conversation takes most of the room, a new chat helps.
 - The same panel shows under **Used in this chat** how many tokens the whole chat has used: its
   answers, its sub-agents, and the titles, summaries and checks iHub writes. Every message sends the
-  conversation again, so this total grows faster than the context.
+  conversation again, so this total grows faster than the context. **Tool calls** counts the tools
+  the chat and its sub-agents called.
 - **AI-generated** under an answer shows the same total on one line.
 
 #### One menu for + and /
@@ -246,7 +246,7 @@ See [Compare Mode](compare-mode.md) for details.
 ## Chat history
 
 Every conversation is stored on the server. With chat history enabled, it is kept: reopen it from
-**Recents** or **All chats**, on any device, and continue where you left off. A reopened chat still
+**Recents** or the full chat history, on any device, and continue where you left off. A reopened chat still
 shows what each answer was based on — the searches it ran, the documents it read and the tools it
 used. Chats can be renamed and deleted from the sidebar.
 
@@ -329,35 +329,12 @@ Three more voice features may be available:
 
 Details: [Prompts Library](prompts.md).
 
-## Activity
+## Notifications
 
-**Activity** in the sidebar shows what runs for you and what waits for you, across your chats,
-scheduled tasks and workflow runs. It is a preview feature: you see it once your administrator
-switched it on. Wherever workflows are on, Activity is on too, unless your administrator turned it
-off.
-
-- **Needs you** lists what waits for you: an action to approve, a question to answer, or a run
-  that stopped and needs your decision. Each row says why it waits and what you can do. The button
-  on the row (**Open the approval**, **Open the question**, **Open to choose**, …) takes you to the
-  chat or task where you answer it, with the approval or the choice shown there; the Activity page
-  itself never answers for you. When the chat of a waiting run is no longer available, the row
-  says so and offers **Stop** instead.
-- **Running** lists what runs right now, or says that nothing is running. **Stop** stops a run,
-  a run of a scheduled task included. When the run started other runs that stop with it, iHub asks
-  first. A run whose server process shows no progress says so; **Check again** asks once more,
-  **Stop** ends it.
-- The number on the **Activity** entry in the sidebar counts only what needs you. A small sign
-  shows that something runs.
-
-- **Scheduled** lists what has not started yet: the follow-ups that wait in your chats, and the
-  next run of each of your scheduled tasks in the next 24 hours. A row opens the chat or the task.
-- **Waiting for your answer** appears when a workflow asks a group you belong to, for example to
-  approve an offer. Each card names the workflow and shows the question. Answer it on the card:
-  one answer from any member of the group continues the run. These runs belong to other people, so
-  you cannot open them; the card is all you need.
-
-The page updates itself every few seconds while it is open. Apart from the questions for your
-groups, you only ever see your own runs.
+The bell at the top of the sidebar shows what waits for you, what runs for you, and what happened
+while you were away. Its number counts what waits; a dot means unread notifications. **Show all
+notifications** opens the page with everything, where you also stop a run or answer a question a
+workflow asks your group. See [Notifications](notifications.md).
 
 ## Scheduled
 
@@ -391,7 +368,7 @@ From there you can **Run now**, **Pause**, **Edit**, **Duplicate** or **Delete**
 
 ![A scheduled task with its run history](assets/screenshots/scheduled-task-detail.png)
 
-New runs are marked in the sidebar and announced with a short notification. The run's chat shows a
+The bell tells you about new runs, and the page marks their tasks as new. The run's chat shows a
 banner with the task and the time of the run:
 
 ![The chat of a scheduled run](assets/screenshots/scheduled-task-run-chat.png)
@@ -419,10 +396,10 @@ once your administrator switched it on, and only if you may use scheduled tasks.
 
 An agent works on a goal you give it, such as a weekly report. Every chat with it starts from its
 goal, its instructions and its memory, so you do not explain the work again. It runs as you, with
-your rights and your connections. Agents are a preview; you see **Agents** in the sidebar once your
-administrator switched them on.
+your rights and your connections. Agents are a preview; you find them under **Agents & workflows**
+in the sidebar once your administrator switched them on.
 
-Create one with **New agent** on the **Agents** page: a **Name** and a **Goal** are required. On
+Create one there with **New → New agent**: a **Name** and a **Goal** are required. On
 the agent's page, type a task and select **Start** to open a chat with it. The page shows what
 each chat ended with (**Done**, **Nothing to do**, **Blocked** or **Needs attention**), what is
 still open, the chats that wait for you, and the agent's **Memory**, which you can read and change.
@@ -451,7 +428,7 @@ find a topic. The list on the left (**Contents** on small screens) shows all Hel
 not see **Help**, your administrator has turned it off.
 
 The **iHub Support Bot** app answers questions about iHub itself, including what changed in each
-release. The **Documentation** link in the sidebar opens the online documentation, if your
+release. The **Documentation** link in the sidebar (it can be under **More links**) opens the online documentation, if your
 administrator kept it. Administrators find the full documentation, including configuration, under
 **Admin → Documentation**.
 

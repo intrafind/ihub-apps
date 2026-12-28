@@ -20,6 +20,7 @@
  * | `GET /api/agents/{agentId}` | the agent, with the counts the delete dialog shows |
  * | `PATCH /api/agents/{agentId}` | the agent after the change (a new version) |
  * | `DELETE /api/agents/{agentId}` | 204 |
+ * | `GET /api/agents/templates` | `{ items, nextCursor }`: agents from the marketplace the caller can start from |
  * | `GET /api/agents/{agentId}/versions` | `{ items, nextCursor }`, newest first |
  * | `POST /api/agents/{agentId}/versions/{version}/_restore` | the agent after the restore |
  * | `GET /api/agents/{agentId}/chats` | `{ items, nextCursor }`: the agent's chats, last activity first |
@@ -69,7 +70,9 @@ import {
   isAdmin
 } from '../utils/authorization.js';
 import { sendCreated, segment } from '../utils/created.js';
+import { sanitizeLanguageCode } from '../utils/pathSecurity.js';
 import { logAudit } from '../services/AuditLogService.js';
+import { listAgentTemplates } from '../services/agents/agentTemplates.js';
 import { AGENTS_FEATURE, mayUseAgents } from '../services/agents/agentAccess.js';
 import { PLANNED_MODE_FEATURE } from '../services/agents/planToolIds.js';
 import { getAgentRepository, isProvidedAgent } from '../services/agents/AgentRepository.js';
@@ -99,6 +102,7 @@ import {
   isPersistableChatId,
   MAX_TITLE_LENGTH
 } from '../services/chat/ChatRepository.js';
+import { knownUsageOfChat } from '../services/chat/chatTokenUsage.js';
 import { getAgentChatIndex } from '../services/agents/agentChats.js';
 import { chatFilePolicy } from '../services/chatFiles/chatFilePolicy.js';
 import { withUserFileLimit } from '../services/quota/quotaService.js';
@@ -322,6 +326,14 @@ const sharesSchema = z
       .max(MAX_AGENT_SHARES)
   })
   .strict();
+
+/** The language of the texts of a response (`?lang=`, else the request, else the platform default). */
+function languageOf(req) {
+  return sanitizeLanguageCode(
+    req.query.lang || req.headers['accept-language']?.split(',')[0]?.split(';')[0],
+    configCache.getPlatform?.()?.defaultLanguage || 'en'
+  );
+}
 
 /**
  * Refuse content that names a model the caller may not use: an agent never
@@ -560,8 +572,23 @@ function pageOf(items, query) {
   };
 }
 
+/**
+ * What each of these chats used, by chat id: read from the chats, since the
+ * index does not hold it. A chat that cannot be read has no figure.
+ */
+async function usageOfEntries(entries) {
+  const repository = getChatRepository();
+  const known = await Promise.all(
+    entries.map(async ({ chatId }) => {
+      const chat = await repository.getChat(chatId).catch(() => null);
+      return [chatId, knownUsageOfChat(chat)];
+    })
+  );
+  return new Map(known);
+}
+
 /** One entry of the chat index as the routes answer it. */
-function chatEntryView(entry) {
+function chatEntryView(entry, usage = null) {
   return {
     chatId: entry.chatId,
     title: entry.title || '',
@@ -582,7 +609,8 @@ function chatEntryView(entry) {
     ...(entry.runsAs === 'agent' ? { runsAs: 'agent' } : {}),
     createdAt: entry.createdAt,
     activityAt: entry.activityAt,
-    ...(entry.endedAt ? { endedAt: entry.endedAt } : {})
+    ...(entry.endedAt ? { endedAt: entry.endedAt } : {}),
+    ...(usage ? { usage } : {})
   };
 }
 
@@ -911,7 +939,7 @@ export default function registerAgentRoutes(app) {
    *   get:
    *     summary: The chats of an agent, last activity first
    *     description: >-
-   *       Answers `{ items, nextCursor }` with `limit` (1–200, default 50) and `cursor`. Each item has `chatId`, `title`, `kind` (`conversation`, `scheduled`, `handoff`), `agentVersion`, `endState`, `result`, `openItems`, `createdAt` and `activityAt`; `continues: true` when the goal goes on in a new run by itself, so the chat does not wait for the person yet.
+   *       Answers `{ items, nextCursor }` with `limit` (1–200, default 50) and `cursor`. Each item has `chatId`, `title`, `kind` (`conversation`, `scheduled`, `handoff`), `agentVersion`, `endState`, `result`, `openItems`, `createdAt`, `activityAt` and `usage` (`{ inputTokens, outputTokens, toolCalls }`, what the chat used in all; left out when not known); `continues: true` when the goal goes on in a new run by itself, so the chat does not wait for the person yet.
    *     tags:
    *       - Agents
    *   post:
@@ -936,7 +964,11 @@ export default function registerAgentRoutes(app) {
     const entries = await ownEntries(req, agent);
     res.setHeader('Cache-Control', 'private, no-store');
     const page = pageOf(entries, req.query);
-    res.json({ items: page.items.map(chatEntryView), nextCursor: page.nextCursor });
+    const usage = await usageOfEntries(page.items);
+    res.json({
+      items: page.items.map(entry => chatEntryView(entry, usage.get(entry.chatId))),
+      nextCursor: page.nextCursor
+    });
   });
 
   app.post(buildServerPath(`${base}/:agentId/chats`), ...idGate, async (req, res) => {
@@ -1050,7 +1082,7 @@ export default function registerAgentRoutes(app) {
     const entries = (await ownEntries(req, agent)).filter(entry => entry.endState || entry.result);
     res.setHeader('Cache-Control', 'private, no-store');
     const page = pageOf(entries, req.query);
-    res.json({ items: page.items.map(chatEntryView), nextCursor: page.nextCursor });
+    res.json({ items: page.items.map(entry => chatEntryView(entry)), nextCursor: page.nextCursor });
   });
 
   /**
@@ -1316,6 +1348,28 @@ export default function registerAgentRoutes(app) {
       summary: `update own settings of provided agent ${agent.id}`
     });
     res.json(userSettingsView(agent, values));
+  });
+
+  /**
+   * @swagger
+   * /api/agents/templates:
+   *   get:
+   *     summary: Agents the caller can start an own agent from
+   *     description: >-
+   *       The agents an administrator installed from the marketplace, as `{ items, nextCursor }`. Each item has the texts in the language of the request (`name`, `description`, `goal`, `instructions`), `icon`, `mode`, `planApproval` and `tools` as `POST /api/agents` takes them, and `missingIntegrations`: the names of the connected systems the agent is made for and the caller cannot use.
+   *     tags:
+   *       - Agents
+   *     parameters:
+   *       - in: query
+   *         name: lang
+   *         schema: { type: string }
+   *         description: The language of the texts; the platform's default language when omitted
+   */
+  app.get(buildServerPath(`${base}/templates`), ...gate, async (req, res) => {
+    requireAgents(req);
+    const items = await listAgentTemplates({ user: req.user, language: languageOf(req) });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ items, nextCursor: null });
   });
 
   /**

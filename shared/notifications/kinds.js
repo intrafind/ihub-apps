@@ -31,13 +31,16 @@ export const NOTIFICATION_KINDS = Object.freeze([
   'review.rejected',
   'agent.problem',
   'agent.handed_over',
-  'agent.no_owner'
+  'agent.no_owner',
+  'export.started',
+  'export.finished',
+  'export.failed'
 ]);
 
 const KIND_SET = new Set(NOTIFICATION_KINDS);
 
 /** Kinds that report a failure: a source muted to "failures only" still sends them. */
-export const FAILURE_KINDS = Object.freeze(['run.failed', 'workflow.failed']);
+export const FAILURE_KINDS = Object.freeze(['run.failed', 'workflow.failed', 'export.failed']);
 
 const FAILURE_SET = new Set(FAILURE_KINDS);
 

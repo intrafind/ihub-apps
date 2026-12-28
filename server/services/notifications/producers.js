@@ -77,7 +77,10 @@ export async function notifyTaskRunEnded(task, run, deps) {
       // The run's chat, when it has one: opening it reads this run's notification only.
       params: { taskName, taskId: task.id, ...(run.chatId ? { chatId: String(run.chatId) } : {}) },
       fallback: failed ? `"${taskName}" failed` : `"${taskName}" finished`,
-      link: chatLink(task.appId, run.chatId) || `/scheduled/${encodeURIComponent(task.id)}`,
+      link:
+        (run.agentId && run.chatId
+          ? agentChatLink(run.agentId, run.chatId)
+          : chatLink(task.appId, run.chatId)) || `/scheduled/${encodeURIComponent(task.id)}`,
       source: { type: 'task', id: task.id },
       groupKey: `task:${task.id}`,
       dedupeKey: `task-run:${run.id}:${run.status}`
@@ -617,6 +620,63 @@ export function notifyRoutingReviewDecided(review, { modelName } = {}, deps) {
       source: { type: 'chat', id: String(review.chatId) },
       groupKey: `chat:${review.chatId}`,
       dedupeKey: `routing-review:${review.id}:${review.decidedAt || status}`
+    },
+    deps
+  );
+}
+
+/** Where the exports of chats are listed: those of Governance, and a person's own. */
+const CHAT_EXPORTS_LINK = '/admin/governance';
+const OWN_CHAT_EXPORT_LINK = '/chats?export=1';
+
+/**
+ * A member of Governance started an export of all chats: the other members hear of it.
+ *
+ * @param {Object} params
+ * @param {Object} params.record - The export
+ * @param {string[]} params.recipients
+ * @param {Object} [deps]
+ */
+export function notifyChatExportStarted({ record, recipients }, deps) {
+  const personName = short(record.ownerName);
+  return Promise.all(
+    recipients.map(ownerId =>
+      notify(
+        {
+          ownerId,
+          kind: 'export.started',
+          textKey: 'notifications.chatExport.started',
+          params: { personName },
+          fallback: `${personName} started an export of all chats`,
+          link: CHAT_EXPORTS_LINK,
+          source: { type: 'chat-export', id: record.id },
+          dedupeKey: `chat-export-started:${record.id}:${ownerId}`
+        },
+        deps
+      )
+    )
+  );
+}
+
+/**
+ * An export of chats ended: the person who started it hears of it.
+ *
+ * @param {Object} record - The export, `done` or `failed`
+ * @param {Object} [deps]
+ */
+export function notifyChatExportEnded(record, deps) {
+  const failed = record.status === 'failed';
+  return notify(
+    {
+      ownerId: record.ownerId,
+      kind: failed ? 'export.failed' : 'export.finished',
+      textKey: failed ? 'notifications.chatExport.failed' : 'notifications.chatExport.finished',
+      fallback: failed
+        ? 'Your export of chats failed'
+        : 'Your export of chats is ready. You can download it for 24 hours.',
+      link: record.scope === 'own' ? OWN_CHAT_EXPORT_LINK : CHAT_EXPORTS_LINK,
+      source: { type: 'chat-export', id: record.id },
+      dedupeKey: `chat-export-ended:${record.id}`
     },
     deps
   );

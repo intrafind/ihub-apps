@@ -30,7 +30,8 @@ export const LESSON_STATUSES = Object.freeze(['candidate', 'proposed', 'approved
 export const DEFAULT_AGENT_LEARNING = Object.freeze({
   enabled: false,
   minRuns: 3,
-  windowDays: 30
+  windowDays: 30,
+  checkTasks: Object.freeze([])
 });
 
 /** The bounds of the learning settings. */
@@ -40,22 +41,52 @@ export const AGENT_LEARNING_LIMITS = Object.freeze({
   windowDaysMin: 1,
   windowDaysMax: 365,
   /** Characters of the text of one lesson. */
-  lessonChars: 500
+  lessonChars: 500,
+  /** Check tasks an owner writes, which every check of a lesson answers too. */
+  checkTasksMax: 3,
+  /** Characters of the request of a check task. */
+  checkTaskChars: 2000,
+  /** Characters of what a good answer to a check task does. */
+  checkExpectChars: 500
 });
 
 /**
  * The learning settings of an agent with every default filled in.
  *
  * @param {Object|null|undefined} content - The agent's content.
- * @returns {{enabled: boolean, minRuns: number, windowDays: number}}
+ * @returns {{enabled: boolean, minRuns: number, windowDays: number,
+ *   checkTasks: Array<{request: string, expect: string}>}}
  */
 export function learningOf(content) {
   const learning = content?.learning || {};
   return {
+    checkTasks: checkTasksOf(learning.checkTasks),
     enabled: learning.enabled === true,
     minRuns: Number.isInteger(learning.minRuns) ? learning.minRuns : DEFAULT_AGENT_LEARNING.minRuns,
     windowDays: Number.isInteger(learning.windowDays)
       ? learning.windowDays
       : DEFAULT_AGENT_LEARNING.windowDays
   };
+}
+
+/**
+ * The check tasks of the learning settings: the owner's own requests, each
+ * with what a good answer does, which every check of a lesson answers with
+ * and without the lesson besides the agent's earlier runs.
+ *
+ * @param {unknown} tasks
+ * @returns {Array<{request: string, expect: string}>}
+ */
+export function checkTasksOf(tasks) {
+  if (!Array.isArray(tasks)) return [];
+  return tasks
+    .filter(task => typeof task?.request === 'string' && task.request.trim())
+    .slice(0, AGENT_LEARNING_LIMITS.checkTasksMax)
+    .map(task => ({
+      request: task.request.trim().slice(0, AGENT_LEARNING_LIMITS.checkTaskChars),
+      expect:
+        typeof task.expect === 'string'
+          ? task.expect.trim().slice(0, AGENT_LEARNING_LIMITS.checkExpectChars)
+          : ''
+    }));
 }

@@ -22,7 +22,11 @@ import path from 'path';
 const state = { rootDir: os.tmpdir(), refreshes: [], audit: [], queries: [] };
 
 jest.unstable_mockModule('../pathUtils.js', () => ({ getRootDir: () => state.rootDir }));
-jest.unstable_mockModule('../storage/bootstrap.js', () => ({ getStorage: () => null }));
+jest.unstable_mockModule('../storage/bootstrap.js', () => ({
+  getStorage: () => null,
+  readFacet: () => null,
+  isStorageReady: () => false
+}));
 jest.unstable_mockModule('../configCache.js', () => ({
   default: {
     getPlatform: () => ({}),
@@ -35,6 +39,7 @@ jest.unstable_mockModule('../configCache.js', () => ({
   }
 }));
 jest.unstable_mockModule('../services/AuditLogService.js', () => ({
+  logAuditDurably: async () => {},
   logAudit: async entry => {
     state.audit.push(entry);
   },

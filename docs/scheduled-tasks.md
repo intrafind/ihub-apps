@@ -124,8 +124,9 @@ There are three ways in, and all of them end on the same form:
 
 ![The task form: name, app, model, instructions, schedule with a preview of the next runs, notifications](assets/screenshots/scheduled-task-new.png)
 
-- **Scheduled → New task** (`/scheduled/new`). Name, app, model (the app's
-  default unless the app allows choosing), the app's variables, instructions,
+- **Scheduled → New task** (`/scheduled/new`). With agents switched on, first
+  choose whether **An app** or [**An agent**](#schedule-an-agent) runs. For an
+  app: name, app, model (the app's default unless the app allows choosing), the app's variables, instructions,
   schedule, tools and when to notify.
 - **Schedule this…** on a message you sent in a chat. The form opens
   prefilled with that message, the chat's app, the integrations and web search
@@ -302,16 +303,16 @@ browser's by default).
 ## Runs
 
 Each run starts a **new kept chat** (listed in the owner's chat history) in the task's app, titled
-"<task name> · <date>", with `origin: { createdVia: 'scheduled-task', taskId,
-runId, taskName }`. The chat shows a banner — "Scheduled run of <task> ·
-<time>" with a link back to the task — and can be continued like any chat.
+"\<task name> · \<date>", with `origin: { createdVia: 'scheduled-task', taskId,
+runId, taskName }`. The chat shows a banner — "Scheduled run of \<task> ·
+\<time>" with a link back to the task — and can be continued like any chat.
 
 ![The chat of a scheduled run with its banner](assets/screenshots/scheduled-task-run-chat.png)
 
 A run that finished while nobody was watching is **unread**: the chat carries
-the usual unseen dot in *Recents* and the chat list, the **Scheduled tasks**
-entry in the sidebar counts the unseen runs, and a toast announces it on the
-next page the owner opens. Opening the run's chat clears all of it. **Notify
+the usual unseen dot in *Recents* and the chat list, the **Scheduled** page marks
+the task as new, and the owner gets a [notification](notifications.md) at the
+bell. Opening the run's chat clears all of it. **Notify
 me** on the task chooses between *after every run*, *only when a run fails*,
 *only when something changed* and *never*. *Only when something changed* needs
 **Remember between runs**; see [Notify only when something changed](#notify-only-when-something-changed).
@@ -496,24 +497,29 @@ with or without an agent:
 An administrator can start the runs that failed again: see
 [Start runs again after a model outage](agents.md#start-runs-again-after-a-model-outage).
 
-## Run a task as an agent
+## Schedule an agent
 
-With agents switched on, a task can run as one of your agents, or one shared
-with you, instead of its app. Open the task and select **Run as an agent**
-next to **Agent**, then pick the agent.
+With agents switched on, you can schedule one of your agents, or one shared
+with you. Select **Schedule this agent** on the agent's **Scheduled** tab, or
+choose **An agent** under **Scheduled → New task**. Then enter what the agent
+should do and when.
+
+A task runs either an app or an agent. You choose this when you create the
+task and cannot change it later. You can pick another agent for the task under
+**Edit**.
 
 - Each run is a new chat of the agent, listed in its **Chats** tab and on its
-  **Scheduled** tab. The agent's instructions, model, tools and memory replace
-  the app's; the task's instruction is what the agent works on.
+  **Scheduled** tab. The agent brings its instructions, model, tools and memory;
+  the task's instruction is what the agent works on.
 - The run knows how the run before it ended and its result, so it can go on
   from there. The task's own notes still apply.
 - The newest 20 run chats are kept, as for any task.
-- **Detach** asks first; the next runs use the app again. The app stays saved
-  with the task the whole time.
+- An agent that follows a fixed workflow cannot be scheduled. Tasks that an
+  admin sets up for other people run an app.
 - With agents switched off, or an agent you may no longer use, the task pauses
-  with the reason (`AGENTS_OFF`, `AGENT_NOT_AVAILABLE`); it never runs with
-  its app instead. Deleting the agent detaches and pauses its tasks
-  (`AGENT_DELETED`); the delete dialog says how many.
+  with the reason (`AGENTS_OFF`, `AGENT_NOT_AVAILABLE`). Deleting the agent
+  pauses its tasks (`AGENT_DELETED`); the delete dialog says how many. Choose
+  another agent under **Edit**, and the task runs again.
 - While an administrator has paused the agent, a run that comes due is skipped
   with the reason `AGENT_PAUSED`. The task stays active and goes on at its next
   time once the agent is resumed. **Run now** says that the agent is paused.
@@ -521,12 +527,12 @@ next to **Agent**, then pick the agent.
   any step that sends something out or deletes something. Approving runs that
   step once, with exactly the values shown; **Always allow for this task** does
   not apply to it. The agent's owner can let it act without
-  asking. A task without an agent keeps its **Always allow** list as before.
+  asking. A task that runs an app keeps its **Always allow** list as before.
   See [Agents → When the agent reads content from outside](agents.md#when-the-agent-reads-content-from-outside).
 
 ### Start a run from another system
 
-An admin can let another system start a task that runs as a provided agent
+An admin can let another system start a scheduled task of a provided agent
 with its own identity, for example when a ticket comes in. Open the task and
 select **Add webhook** under **Schedule**. iHub shows the secret once; copy
 it to the other system. A task with a webhook usually has the schedule
@@ -544,7 +550,7 @@ it to the other system. A task with a webhook usually has the schedule
 - A call is refused while a run of the task is in progress (`RUN_IN_PROGRESS`),
   while the task is paused (`TASK_PAUSED`) or disabled. The other system may
   send the same call again later.
-- Changing the agent the task runs as, or detaching it, removes the webhook.
+- Choosing another agent for the task removes the webhook.
   **Replace secret** refuses calls signed with the old one from then on.
 - The run history shows **Webhook** as the trigger. A webhook run does not
   count towards the runs of the schedule.
@@ -754,7 +760,7 @@ that read content from outside starts a run whose external writes wait for the u
 In the chat, a chip above the message field shows each follow-up that waits, with its time, its
 prompt and, for the chat's owner, **×** to cancel it (`GET /api/chats/{chatId}/events` offers
 `actions: ['cancel']` to the owner). The answer of a follow-up starts with a line that says when the
-user asked for it. **Activity → Scheduled** lists the waiting follow-ups and the next run of each
+user asked for it. **Notifications → Scheduled** lists the waiting follow-ups and the next run of each
 active task within 24 hours (`GET /api/upcoming-runs`, with the feature `activity`).
 
 A run sends at most one notice, and a user has at most 20 unseen notices. A notice shows once, as a
@@ -844,7 +850,7 @@ copies also appear in **All tasks**, marked **Set up by** with the admin's name.
 A workflow's `triggers: [{ "id": "digest", "type": "schedule", "cron": "0 8 * *
 1-5", "timezone": "Europe/Berlin" }]` now runs on the same scheduler as tasks,
 instead of one in-memory cron per trigger created at boot (see
-[Workflows](workflows.md#schedule-triggers)):
+[Workflows](workflows.md#when-a-workflow-runs-by-itself)):
 
 - Adding, editing or deleting a workflow's schedule **applies without a
   restart**.
@@ -861,24 +867,28 @@ tasks — an id that is not theirs is a 404. Until this release the API was at
 `/api/scheduled-tasks` and `/api/admin/scheduled-tasks`; those paths now answer
 `404`.
 
-Every list answers `{ items, nextCursor }`. The task list, the files of a task and
-the notifications come in one page, so their `nextCursor` is always `null`; the
-run history is cursor-paged with `limit` and `cursor`. The task lists of both APIs
-take an `agentId` filter: only the tasks that run as that agent. `agentId` in
-the body of `POST /` and `PUT`/`PATCH /{id}` attaches an agent the caller owns
-or that is shared with them (`AGENT_NOT_FOUND`, `AGENT_SHARE_SUSPENDED`,
-`AGENTS_NOT_ALLOWED` in `errors` otherwise); `null` detaches it. A run as an
-agent carries `agentId`, and the task's `lastRun` also `agentEnd`
+Every list answers `{ items, nextCursor }`. The task list and the files of a task
+come in one page, so their `nextCursor` is always `null`; the run history is cursor-paged with `limit` and `cursor`. The task lists of both APIs
+take an `agentId` filter: only the tasks of that agent.
+
+The body of `POST /` names what runs: `appId` for an app, or `agentId` for an
+agent the caller owns or that is shared with them (`AGENT_NOT_FOUND`,
+`AGENT_SHARE_SUSPENDED`, `AGENTS_NOT_ALLOWED` in `errors` otherwise). The app's
+fields (`appId`, `modelId`, `variables`, `enabledTools`, `integrationScopes`,
+`websearchEnabled`) are refused together with `agentId` (`NOT_FOR_AGENT`).
+`PUT` and `PATCH /{id}` can name another app or another agent, but cannot turn
+one kind into the other (`TARGET_FIXED`). A task of an agent returns `agent`
+(`id`, `name`, `icon`, `color`), and `null` in the app's fields. Resuming a task
+whose agent is gone returns `409 TASK_AGENT_NOT_AVAILABLE`. A run of an agent
+carries `agentId`, and the task's `lastRun` also `agentEnd`
 (`endState`). The agent's answer stays in the run's chat. An agent that follows a fixed
-workflow cannot be attached (`AGENT_PROCEDURE_NOT_AVAILABLE`).
+workflow cannot be scheduled (`AGENT_PROCEDURE_NOT_AVAILABLE`).
 
 | Method & path                                  | Purpose                                            |
 | ---------------------------------------------- | -------------------------------------------------- |
 | `GET /`                                        | The caller's tasks and their limits (`?agentId=`)  |
 | `POST /`                                       | Create                                             |
 | `POST /_preview`                               | Validate a schedule, describe it, list next runs   |
-| `GET /_notifications`                          | Runs the caller has not seen (`kind: 'run'`) and notices of follow-ups (`kind: 'notice'`) |
-| `POST /_notifications/_mark-seen`              | `{ runIds }`: mark them seen, or all without `runIds` |
 | `GET /_apps/:appId/tools`                      | The tools of a task of this app, by integration, web search, and what a new task starts with |
 | `GET` · `PUT` · `PATCH` · `DELETE /:taskId`    | Read, edit, delete (`?deleteChats=1` removes the run chats too) |
 | `POST /:taskId/_run` · `/_pause` · `/_resume` · `/_duplicate` | Run now, pause, resume, copy (with the task's files) |
@@ -887,7 +897,7 @@ workflow cannot be attached (`AGENT_PROCEDURE_NOT_AVAILABLE`).
 | `POST /:taskId/runs/:runId/_cancel`            | Stop a queued, running or waiting run              |
 | `POST /:taskId/runs/:runId/approval`           | `{ decision: 'approve' \| 'reject', alwaysAllow }` |
 | `DELETE /:taskId/allowed-tools/:toolId`        | Revoke an *always allow*                           |
-| `POST /:taskId/webhooks`                       | Add the task's webhook (admins, a task that runs as an agent with its own identity): `201` with `{ webhook, secret }` |
+| `POST /:taskId/webhooks`                       | Add the task's webhook (admins, a task of an agent with its own identity): `201` with `{ webhook, secret }` |
 | `POST /:taskId/webhooks/:webhookId/_rotate-secret` | Replace its secret: `{ webhook, secret }`      |
 | `DELETE /:taskId/webhooks/:webhookId`          | Remove it (`204`)                                  |
 | `POST /:taskId/webhooks/:webhookId`            | A signed call, without signing in: `202` with the queued run, see [How to call it](#how-to-call-it) |
@@ -963,7 +973,7 @@ for an admin also their ids and `assignmentId`. A task without it has no `manage
 | `server/services/scheduler/tasks/memoryComposer.js`  | The notes update after a run                              |
 | `server/tools/scheduledTaskTools.js`                 | The five scheduling tools and the two history tools       |
 | `server/routes/scheduledTasks.js`, `server/routes/admin/scheduledTasks.js` | The HTTP surface                    |
-| `client/src/features/tasks/`                         | `/scheduled` pages (and the `/tasks` redirect), the form, the Notes card, proposal cards, banner, notifier |
+| `client/src/features/tasks/`                         | `/scheduled` pages (and the `/tasks` redirect), the form, the Notes card, proposal cards, banner |
 | `client/src/shared/components/MemoryEditor.jsx`      | The notes editor shared with the admin agent memory page  |
 
 ```bash

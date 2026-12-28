@@ -2686,7 +2686,7 @@ function useAppChat({
   /**
    * Put a tool approval that still waits back on screen (#3782). The stored
    * transcript holds no card for a tool approval, so a chat opened again, from
-   * the Activity page's link to the run, has nothing to answer it with. The
+   * the Notifications page's link to the run, has nothing to answer it with. The
    * run's pending interactions are read, and its tool approval of this chat is
    * drawn as the card it was; the card answers it as any other
    * (`submitToolApproval`). A turn that wrote text before the tool call stored

@@ -29,6 +29,7 @@ export const KIND_ICON = Object.freeze({
   email: 'mail',
   file: 'paper-clip',
   audio: 'microphone',
+  subagents: 'user-group',
   model: 'cpu-chip',
   workflow: 'cog'
 });
@@ -45,6 +46,7 @@ const KIND_LABEL = {
   email: 'Email',
   file: 'File',
   audio: 'Recording',
+  subagents: 'Sub-agents',
   model: 'Model knowledge',
   workflow: 'Workflow'
 };
@@ -61,6 +63,7 @@ const KIND_PHRASE = {
   email: 'the email',
   file: 'the uploaded file',
   audio: 'the recording',
+  subagents: 'reports of sub-agents',
   model: "the model's knowledge",
   workflow: 'a workflow'
 };

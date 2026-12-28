@@ -81,6 +81,9 @@ jest.unstable_mockModule('../middleware/adminAuth.js', () => ({
 jest.unstable_mockModule('../middleware/contentAdminAuth.js', () => ({
   contentAdminAuth: (req, res, next) => next()
 }));
+const realAudit = await import('../services/AuditLogService.js');
+const logAudit = jest.fn();
+jest.unstable_mockModule('../services/AuditLogService.js', () => ({ ...realAudit, logAudit }));
 jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
 }));
@@ -108,6 +111,7 @@ app.use(errorHandler);
 
 beforeEach(() => {
   executions.clear();
+  logAudit.mockReset();
   engine.cancelAnywhere.mockReset();
   engine.deleteExecution.mockReset();
   engine.getState.mockReset();
@@ -182,6 +186,102 @@ describe('workflow execution routes', () => {
     expect(res.body).toEqual({ executionId: 'run1', archived: true, updatedAt: '2026-12-26' });
   });
 
+  describe('what an admin does to the run of somebody else is written to the audit log', () => {
+    const url = '/api/workflows/executions/run1';
+    const asAdmin = call => call.set('x-test-admin', '1');
+    const seed = (userId, status = 'running') => {
+      executions.set('run1', { executionId: 'run1', workflowId: 'summary', userId, status });
+      engine.getState.mockResolvedValue({ executionId: 'run1', status, engine: 'v2' });
+      engine.cancelAnywhere.mockResolvedValue({ executionId: 'run1', status: 'cancelled' });
+      engine.resumeFromTerminated.mockResolvedValue({ executionId: 'run1', status: 'running' });
+      engine.deleteExecution.mockResolvedValue();
+    };
+    const entries = () => logAudit.mock.calls.map(([{ req: _req, ...entry }]) => entry);
+    const entryOf = (event, action, summary, principalId = 'grace') => ({
+      action,
+      resource: 'run',
+      resourceId: 'run1',
+      summary,
+      result: 'success',
+      details: { event, runKind: 'workflow', workflowId: 'summary', principalId }
+    });
+
+    it('a cancel, without the reason the admin sent', async () => {
+      seed('grace');
+      await asAdmin(request(app).post(`${url}/_cancel`))
+        .send({ reason: 'free text about Grace' })
+        .expect(200);
+      expect(entries()).toEqual([
+        entryOf('stop', 'update', 'Admin stopped a run that is not their own')
+      ]);
+      expect(logAudit.mock.calls[0][0].req.user.id).toBe('ada');
+    });
+
+    it('a cancel of a run that had ended says that nothing was running', async () => {
+      seed('grace', 'completed');
+      await asAdmin(request(app).post(`${url}/_cancel`)).expect(200);
+      expect(entries()[0].summary).toBe('Admin sent a stop to a run; nothing was running');
+    });
+
+    it('a cancel that fails', async () => {
+      seed('grace');
+      engine.cancelAnywhere.mockRejectedValue(new Error('/srv/secret/path exploded'));
+      await asAdmin(request(app).post(`${url}/_cancel`)).expect(500);
+      expect(entries()).toHaveLength(1);
+      expect(entries()[0].result).toBe('failure');
+      expect(JSON.stringify(entries())).not.toContain('secret');
+    });
+
+    it('a delete', async () => {
+      seed('grace', 'completed');
+      await asAdmin(request(app).delete(url)).expect(204);
+      expect(entries()).toEqual([
+        entryOf('delete', 'delete', 'Admin deleted a run that is not their own')
+      ]);
+    });
+
+    it('moving it into the archive and out of it', async () => {
+      seed('grace', 'completed');
+      await asAdmin(request(app).patch(url)).send({ archived: true }).expect(200);
+      await asAdmin(request(app).patch(url)).send({ archived: false }).expect(200);
+      expect(entries().map(entry => entry.details.event)).toEqual(['archive', 'unarchive']);
+    });
+
+    it('starting a run of no person again; the run of a person is refused', async () => {
+      seed('system', 'failed');
+      await asAdmin(request(app).post(`${url}/_restart`)).expect(200);
+      expect(entries()).toEqual([
+        entryOf('rerun', 'update', 'Admin started a run that is not their own again', 'system')
+      ]);
+
+      seed('grace', 'failed');
+      engine.resumeFromTerminated.mockClear();
+      const refused = await asAdmin(request(app).post(`${url}/_restart`)).expect(403);
+      expect(refused.body.code).toBe('FORBIDDEN');
+      expect(engine.resumeFromTerminated).not.toHaveBeenCalled();
+      expect(entries()).toHaveLength(1);
+    });
+
+    it('nothing is written for the owner, an admin or not', async () => {
+      seed('ada', 'failed');
+      await request(app).post(`${url}/_restart`).expect(200);
+      await asAdmin(request(app).post(`${url}/_restart`)).expect(200);
+      await asAdmin(request(app).post(`${url}/_cancel`)).expect(200);
+      await request(app).patch(url).send({ archived: true }).expect(200);
+      await asAdmin(request(app).delete(url)).expect(204);
+      expect(entries()).toEqual([]);
+    });
+
+    it('anyone else is refused, and nothing is written', async () => {
+      seed('grace', 'failed');
+      await request(app).post(`${url}/_restart`).expect(403);
+      await request(app).post(`${url}/_cancel`).expect(403);
+      await request(app).patch(url).send({ archived: true }).expect(403);
+      await request(app).delete(url).expect(403);
+      expect(entries()).toEqual([]);
+    });
+  });
+
   it('answers a cancel the engine cannot find with NOT_FOUND and hides other failures', async () => {
     executions.set('run1', { executionId: 'run1', userId: 'ada', status: 'running' });
     engine.cancelAnywhere.mockRejectedValueOnce(
@@ -219,6 +319,7 @@ describe('workflow execution routes', () => {
     engine.getState.mockResolvedValue({
       executionId: 'run1',
       status: 'failed',
+      engine: 'v2',
       data: { _agent: { artifacts: [{ name: 'report.md' }] } }
     });
     engine.resumeFromTerminated.mockResolvedValue({
@@ -233,7 +334,12 @@ describe('workflow execution routes', () => {
 
   it('answers a restart of a run whose definition is gone with WORKFLOW_DEFINITION_MISSING', async () => {
     executions.set('run1', { executionId: 'run1', userId: 'ada', status: 'failed' });
-    engine.getState.mockResolvedValue({ executionId: 'run1', status: 'failed', data: {} });
+    engine.getState.mockResolvedValue({
+      executionId: 'run1',
+      status: 'failed',
+      engine: 'v2',
+      data: {}
+    });
     engine.resumeFromTerminated.mockRejectedValue(
       Object.assign(new Error('The definition of execution run1 is missing'), {
         code: 'WORKFLOW_DEFINITION_MISSING'

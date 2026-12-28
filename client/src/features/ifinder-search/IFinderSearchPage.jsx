@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createIFinderSearchToken, fetchIFinderSearchUi } from '../../api';
 import { useViewerKey } from '../../shared/contexts/authContextValue';
+import { getLocalizedContent } from '../../utils/localizeContent';
 import { useScreenTitle } from '../admin/components/app-create/useScreenTitle';
 import { useAnnounce } from '../../shared/announce/AnnouncerProvider';
 import { createTokenProvider, setSearchbarStylesActive, startSearchbar } from './searchbarLoader';
@@ -18,15 +19,19 @@ import './ifinderSearchHost.css';
 const jwtTokenProvider = createTokenProvider(createIFinderSearchToken);
 
 /**
- * The iFinder search page (`/search`): iFinder's own web UI, the search bar,
+ * The page of an app of type `document-search`: iFinder's own web UI, the search bar,
  * the results and the iAssistant, inside iHub's shell, so the sidebar stays.
  *
  * The UI is loaded from iFinder at runtime and signed in with iHub's token;
  * see `searchbarLoader.js`. Its elements are added when the page opens and
- * removed when it closes; the bundle itself stays loaded.
+ * removed when it closes; the bundle itself stays loaded. It keeps its search
+ * in the query of the app's address.
+ *
+ * @param {object} props
+ * @param {object} props.app - The app, for the page's name
  */
-export default function IFinderSearchPage() {
-  const { t } = useTranslation();
+export default function IFinderSearchPage({ app }) {
+  const { t, i18n } = useTranslation();
   const viewerKey = useViewerKey();
   const announce = useAnnounce();
   const scrollRef = useRef(null);
@@ -83,7 +88,7 @@ export default function IFinderSearchPage() {
     };
   }, [status]);
 
-  const title = t('ifinderSearch.title', 'Document search');
+  const title = getLocalizedContent(app.name, i18n.language);
   useScreenTitle(title);
 
   return (

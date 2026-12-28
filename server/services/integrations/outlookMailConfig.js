@@ -4,7 +4,8 @@
 /**
  * The installations of `com.intrafind/outlook-mail`: the Entra app
  * registration, whether people's own mailboxes may be read, the shared
- * mailboxes the admin listed, and whether iHub may write (categories, drafts).
+ * mailboxes the admin listed, whether iHub may write (categories, drafts) and
+ * whether it may read people's own calendars.
  * Every user signs in with their own Microsoft account; the tokens live in the
  * token store under the service `outlookmail`, one file per installation.
  *
@@ -24,6 +25,9 @@ export const OUTLOOK_MAIL_CALLBACK_PATH = '/api/integrations/oauth/callback';
 
 /** The name of the signed-in person's own mailbox in the `mailbox` argument. */
 export const OWN_MAILBOX = 'me';
+
+/** The Graph permission to read the person's own calendar; iHub never writes to it. */
+export const CALENDAR_SCOPE = 'Calendars.Read';
 
 /** An SMTP address as a shared mailbox is named by; it becomes one URL path segment. */
 const MAILBOX_ADDRESS = /^[^\s@/?#\\]+@[^\s@/?#\\]+\.[^\s@/?#\\]+$/;
@@ -67,6 +71,7 @@ export function invalidMailboxesOf(value) {
  * @property {boolean} ownMailbox - People may use their own mailbox
  * @property {string[]} sharedMailboxes - Addresses iHub may open for people who have access
  * @property {boolean} write - Categories and drafts are offered
+ * @property {boolean} calendar - People may have their own calendar read
  */
 
 /**
@@ -85,7 +90,8 @@ export function outlookMailConfigFromInstance(instance, values = instance?.value
     redirectUri: text(values.redirectUri),
     ownMailbox: values.ownMailbox !== false,
     sharedMailboxes: sharedMailboxesOf(values.sharedMailboxes),
-    write: values.write !== false
+    write: values.write !== false,
+    calendar: values.calendar === true
   };
 }
 
@@ -131,7 +137,12 @@ export function mailScopeOf(cfg) {
 
 /** Everything a sign-in asks Microsoft for. */
 export function outlookMailScopes(cfg) {
-  return ['User.Read', 'offline_access', mailScopeOf(cfg)];
+  return [
+    'User.Read',
+    'offline_access',
+    mailScopeOf(cfg),
+    ...(cfg.calendar ? [CALENDAR_SCOPE] : [])
+  ];
 }
 
 /**

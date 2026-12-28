@@ -45,7 +45,7 @@ Utils | Utilities | General utility functions, helpers, and common operations
 TokenStorage | Token Storage | Token storage and retrieval for authentication sessions
 ResourceLoader | Resource Loader | Loading of application resources, assets, and configuration files
 ConfigLoader | Config Loader | Configuration file loading, parsing, and validation
-WorkflowEngine | Workflow Engine | Workflow runs: node scheduling, state, retries and failures | localized
+WorkflowEngine | Workflow Engine | Workflow runs: the order of the steps, state, retries and failures | localized
 NtlmAuth | NTLM Authentication | Windows (NTLM/Kerberos) sign-in and group lookup | localized
 OidcAuth | OIDC Authentication | OpenID Connect sign-in: redirects, token exchange, group mapping | localized
 LdapAuth | LDAP Authentication | LDAP and Active Directory sign-in and group lookup | localized

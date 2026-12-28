@@ -12,7 +12,9 @@ import { resolveLook } from '../../../shared/looks.js';
 import { resolveVoiceModeSettings } from '../../../shared/voiceMode.js';
 import {
   chatRetentionSettings,
-  isChatHistoryConfigured
+  isChatHistoryConfigured,
+  isChatStorageAvailable,
+  isOwnChatExportAllowed
 } from '../../services/chat/chatPersistence.js';
 import { chatSharingClientConfig } from '../../services/chat/chatSharing.js';
 import { scheduledTasksClientConfig } from '../../services/scheduler/tasks/taskPolicy.js';
@@ -857,6 +859,8 @@ export default function registerDataRoutes(app) {
         // which audiences an owner may pick and the caps the form has to
         // respect. The server enforces the same caps on create.
         sharing: chatSharingClientConfig(configCache.getFeatures(), platform),
+        // Whether people may export the chats of their own (`/api/chat-exports`).
+        ownExport: { enabled: isOwnChatExportAllowed(platform) && isChatStorageAvailable() },
         // The web client sends a message through `POST /api/chats/{chatId}/messages`
         // when this says so, and through the app chat POST otherwise (an older
         // server, or the kill switch `platform.runs.chatOnRunService: false`, which

@@ -507,6 +507,8 @@ describe('the cleanup', () => {
       'workflowState',
       'conversationState',
       'translations',
+      'chatExports',
+      'governanceAccesses',
       'websiteCorpus',
       'provenanceRecords',
       'runEvidence',
@@ -559,6 +561,8 @@ describe('the cleanup', () => {
       'workflowState',
       'conversationState',
       'translations',
+      'chatExports',
+      'governanceAccesses',
       'websiteCorpus',
       'provenanceRecords',
       'runEvidence',
@@ -1149,30 +1153,15 @@ describe('with the storage provider', () => {
   describe('workflows running on another worker', () => {
     const stepNamed = name => USER_CLEANUP_STEPS.find(entry => entry.name === name);
 
-    /**
-     * Swap methods of the engine singleton and of the relayed-cancel helpers
-     * for the length of a test.
-     */
+    /** Swap methods of the engine singleton for the length of a test. */
     async function withEngine(overrides, fn) {
-      const [{ getWorkflowEngine }, { relayedCancel }] = await Promise.all([
-        import('../services/workflow/WorkflowEngine.js'),
-        import('../services/workflow/relayedCancel.js')
-      ]);
-      const engine = getWorkflowEngine();
-      const swap = (target, keys) => {
-        const saved = Object.fromEntries(keys.map(key => [key, target[key]]));
-        Object.assign(target, Object.fromEntries(keys.map(key => [key, overrides[key]])));
-        return () => Object.assign(target, saved);
-      };
-      const helperKeys = Object.keys(overrides).filter(key => Object.hasOwn(relayedCancel, key));
-      const engineKeys = Object.keys(overrides).filter(key => !helperKeys.includes(key));
-      const restoreHelpers = swap(relayedCancel, helperKeys);
-      const restoreEngine = swap(engine, engineKeys);
+      const { getWorkflowEngineV2 } = await import('../services/workflow/v2/engine.js');
+      const engine = getWorkflowEngineV2();
+      Object.assign(engine, overrides);
       try {
         return await fn(engine);
       } finally {
-        restoreEngine();
-        restoreHelpers();
+        for (const key of Object.keys(overrides)) delete engine[key];
       }
     }
 
@@ -1190,15 +1179,24 @@ describe('with the storage provider', () => {
       await seedExecution('wf-olga-1', 'olga', 'running');
       const cancelAnywhere = jest.fn(async () => ({ cancelRelayed: true }));
       const settled = await withEngine(
-        { cancelAnywhere, waitUntilStoppedElsewhere: jest.fn(async () => true) },
+        {
+          cancelAnywhere,
+          runningElsewhere: async () => true,
+          waitUntilStoppedElsewhere: jest.fn(async () => true)
+        },
         () => stepNamed('workflowExecutions').run('olga', {})
       );
       expect(settled).toEqual({ cancelled: 1, relayed: 1 });
       expect(cancelAnywhere).toHaveBeenCalledWith('wf-olga-1', 'user_deleted');
 
       await expect(
-        withEngine({ cancelAnywhere, waitUntilStoppedElsewhere: jest.fn(async () => false) }, () =>
-          stepNamed('workflowExecutions').run('olga', {})
+        withEngine(
+          {
+            cancelAnywhere,
+            runningElsewhere: async () => true,
+            waitUntilStoppedElsewhere: jest.fn(async () => false)
+          },
+          () => stepNamed('workflowExecutions').run('olga', {})
         )
       ).rejects.toThrow('1 workflow executions still run on another worker');
     });
@@ -1208,16 +1206,16 @@ describe('with the storage provider', () => {
       await seedExecution('wf-pia-done', 'pia', 'completed');
       const { getWorkflowStateRepository } =
         await import('../services/workflow/WorkflowStateRepository.js');
-      const isRunningElsewhere = (_engine, id) => id === 'wf-pia-running';
+      const runningElsewhere = async id => id === 'wf-pia-running';
 
       await expect(
-        withEngine({ isRunningElsewhere }, () => stepNamed('workflowState').run('pia', {}))
+        withEngine({ runningElsewhere }, () => stepNamed('workflowState').run('pia', {}))
       ).rejects.toThrow('1 workflow states left: still running on another worker');
       expect(await getWorkflowStateRepository().read('wf-pia-done')).toBeNull();
       expect(await getWorkflowStateRepository().read('wf-pia-running')).not.toBeNull();
 
       // Once it stopped there, the next run removes it.
-      await withEngine({ isRunningElsewhere: () => false }, () =>
+      await withEngine({ runningElsewhere: async () => false }, () =>
         stepNamed('workflowState').run('pia', {})
       );
       expect(await getWorkflowStateRepository().read('wf-pia-running')).toBeNull();

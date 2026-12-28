@@ -18,8 +18,10 @@ jest.mock('../../../client/src/features/workflows/hooks', () => ({
   useWorkflowList: () => ({ workflows: [] })
 }));
 jest.mock('../../../client/src/features/activity/hooks/useMyActivity', () => ({
-  useActivityAvailable: () => true,
   useMyActivity: () => mockActivity()
+}));
+jest.mock('../../../client/src/features/notifications/hooks/useNotifications', () => ({
+  useNotificationsAvailable: () => true
 }));
 jest.mock('../../../client/src/features/activity/components/ActivityRow', () => ({
   __esModule: true,
@@ -81,6 +83,21 @@ it('puts a waiting run on top and keeps it in its day, with its menu', () => {
   const days = screen.getAllByTestId('my-runs-day');
   expect(within(days[0]).getAllByTestId('my-run-row')).toHaveLength(1);
   expect(within(days[0]).getByTestId('my-run-menu')).toBeInTheDocument();
+});
+
+it('says what a run used, once it is known', () => {
+  const usage = { inputTokens: 900, outputTokens: 100, toolCalls: 2 };
+  mockExecutions.mockReturnValue({
+    executions: [
+      { ...run('done', new Date().toISOString()), usage },
+      { ...run('new', new Date().toISOString(), 'running'), usage: null }
+    ],
+    loading: false,
+    error: null,
+    refetch: jest.fn()
+  });
+  renderTab();
+  expect(screen.getAllByTestId('my-run-usage')).toHaveLength(1);
 });
 
 it('names the year of a day in another year, and does not clip the menus', () => {

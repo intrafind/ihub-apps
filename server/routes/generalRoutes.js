@@ -27,6 +27,8 @@ import {
 import { pauseView } from '../services/agents/agentPause.js';
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import { getContentsPath } from '../utils/contentsPath.js';
+import { DOCUMENT_SEARCH_APP_TYPE } from '../integrationRegistry.js';
+import { isSearchUiOffered } from '../services/integrations/iFinderSearchUi.js';
 
 /**
  * @swagger
@@ -515,6 +517,11 @@ export default function registerGeneralRoutes(app, { getLocalizedError }) {
 
     // Fails closed: without a principal carrying permissions nothing is granted.
     if (!canUserAccessResource(req.user, 'apps', appData.id)) {
+      const errorMessage = await getLocalizedError('appNotFound', {}, language);
+      throw new ServiceError('NOT_FOUND', errorMessage);
+    }
+    // iFinder's search page also needs the grant of iFinder itself, as in the list.
+    if (appData.type === DOCUMENT_SEARCH_APP_TYPE && !isSearchUiOffered(req.user)) {
       const errorMessage = await getLocalizedError('appNotFound', {}, language);
       throw new ServiceError('NOT_FOUND', errorMessage);
     }

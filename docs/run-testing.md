@@ -1,5 +1,5 @@
 ---
-description: "The test tools for runs: runner tiers and quarantine, the scripted model, the fake clock, the golden harness with its recorded surfaces, the frozen legacy workflow path, the difference list, the fault tier with its kill points, and the agent evaluation on real models."
+description: "The test tools for runs: runner tiers and quarantine, the scripted model, the fake clock, the golden harness with its recorded surfaces, the frozen files of the old workflow engine, the difference list, the fault tier with its kill points, and the agent evaluation on real models."
 audience: developer
 type: reference
 ---
@@ -25,7 +25,6 @@ npm run test:faults:smoke                            # the fault tests tagged sm
 node scripts/run-server-tests.js --check-quarantine  # fails when a quarantined test passes
 UPDATE_GOLDENS=1 node --test server/tests/golden/golden.test.js   # record the goldens again
 node server/tests/golden/record.mjs --out-dir /tmp/records chat/plain   # record one case into a directory of your own
-node --test server/tests/workflow-legacy-frozen.test.js   # the frozen files of the legacy workflow path
 ```
 
 Do not run the server tests at the same time as an end-to-end suite. Together they can exhaust the memory of the machine, and the failure looks like a failing test. The same holds for the fault tier: it starts its own servers, so run it alone.
@@ -233,7 +232,6 @@ The goldens under `server/tests/golden/__goldens__/` were recorded before the fi
 | `inference-app` | an app turn through `/chat/completions` (non-stream, stream, tools refused) and through `/responses` (non-stream, stream, a plain model, unknown app) | the HTTP routes of the inference API with `model: "app:<id>"` |
 | `mcp` | `tools/call` of an app, with a file, with a provider error, with a tool that needs approval | an MCP client of the SDK on the server iHub builds for the caller |
 | `a2a` | `message/send`, `message/stream`, a provider error | `dispatchA2A`, the function behind `POST /a2a` |
-| `legacy-workflow` | see [The legacy workflow path](#the-legacy-workflow-path) | the workflow runner, the trigger manager, the resume sweep, and for one case the chat route and `GET /api/chats/{chatId}` |
 
 Every chat case is recorded twice, once for each position of the feature **Chat answers on one connection** (`chatPostStream`). The server does not read that flag; it tells the browser how to ask. With the flag off the browser holds a `GET` stream and the `POST` answers with JSON (`chat/<case>.json`). With the flag on the browser posts with `Accept: text/event-stream` and the frames arrive on that response (`chat/<case>-post-stream.json`). The two files of a case differ from each other, in the requests and in where the frames arrive. A change to the chat route has to leave both files unchanged.
 
@@ -241,46 +239,15 @@ The routes are mounted in an Express app with the error handler of the product. 
 
 One case is named after a known weakness and pins it: `scheduled-task/admin-owner` (the run of a task whose owner is an admin: its model is offered a workflow that no group of the owner grants, because an administrator may run every workflow). A row of the difference list names it.
 
-## The legacy workflow path
+## The fixtures of the law consultation
 
-The engine that runs the old node types stays as it is while a new engine is built beside it. Two things hold it in place.
+They were made for the recordings of the removed workflow engine. The rebuilt workflow is tested on them (`workflow-law-consultation.test.js`).
 
-**The frozen files.** `server/tests/workflow-legacy-frozen.test.js` holds a sha256 of each of these files and fails when one changes, when a file is added to a frozen directory, and when one is removed:
-
-- `server/services/workflow/WorkflowEngine.js`, `DAGScheduler.js`, `StateManager.js`, `checkpointResume.js`
-- everything under `server/services/workflow/executors/`
-- `server/tools/agentTools.js`
-- everything under `server/agents/memory/`, `server/agents/inbox/` and `server/agents/runtime/`
-- `server/validators/agentProfileSchema.js` and `agentInboxSchema.js`
-
-Only a security fix changes a frozen file. It updates the hash in the same pull request and says that it is one. `node server/tests/workflow-legacy-frozen.test.js --print` prints the table for the files as they are. Everything else belongs in the new engine.
-
-**The goldens.** `surfaces/legacyWorkflow.js` records six runs of the legacy path:
-
-| Case | What it pins |
-|---|---|
-| `law-consultation-upload` | the shipped workflow `stellungnahmen-review-v2` on six synthetic statements: one model call per readable document, the records and the report |
-| `law-consultation-ifinder` | the shipped workflow `stellungnahmen-review-ifinder-v2` on a synthetic iFinder result set: the search plan from the notes of the agent, two rounds of search, every request iHub sends to iFinder, one model call per document that could be loaded, the records and the report |
-| `paused-and-resumed` | the shipped workflow `approval-workflow` pauses on its question to a person and continues with the answer |
-| `resumed-after-restart` | an execution that was interrupted in a step is found by the sweep of a new engine and continued from its checkpoint, as the system user |
-| `delivered-after-restart` | a workflow started from a chat with `@approval-workflow` waits for a person when its server dies. The next read of the chat closes the turn with "waiting for your input", the person answers, and the read after that puts the result into the chat in the place of the waiting answer (`deliverResumedWorkflows`) |
-| `trigger-started` | a workflow started by its webhook trigger |
-
-The statements are files under `tests/fixtures/stellungnahmen/`: a PDF, a DOCX, a scan without a text layer, a PDF of 40 pages, an empty text file, and a DOCX with umlauts and a table. Everything in them is invented. They are read by the same code that reads an upload, so the golden also holds what happens to the scan (it reaches the model as a note that no text could be read) and to the empty file (it is refused before the workflow starts). `server/tests/golden/surfaces/buildStatementFixtures.mjs` is how the files were made; run it only to change a fixture, and record the goldens again afterwards.
+The statements are files under `tests/fixtures/stellungnahmen/`: a PDF, a DOCX, a scan without a text layer, a PDF of 40 pages, an empty text file, and a DOCX with umlauts and a table. Everything in them is invented. They are read by the same code that reads an upload. `server/tests/golden/surfaces/buildStatementFixtures.mjs` is how the files were made; run it only to change a fixture.
 
 **The iFinder result set.** `tests/fixtures/stellungnahmen/ifinder/result-set.json` holds what an iFinder answers for the law consultation: the search profiles of the user, six documents and the hits of each query. It has the shape of the iFinder retrieval API as iHub reads it. It is synthetic: no iFinder installation was asked for it, and everything in it is invented. Among the documents are one that is longer than the workflow reads, one without text and one that cannot be loaded (404), which the workflow skips.
 
-`surfaces/ifinderStandIn.js` serves the result set from a real HTTP server on the loopback interface. Nothing of iHub is replaced: the iFinder installation points at the stand-in, and `iFinderService` builds, signs and sends its requests as it does to a real installation. The stand-in writes down every request with the claims of its token and whether the token was signed with the key of the installation, and the golden holds that list under `result.ifinder.requests`. The key pair is made when the recording starts; no key is in the repository. Use the stand-in and the result set for any test that needs an iFinder.
-
-**What the restart cases are.** A restart is played inside the recording process. The engine is replaced by a new one, and for `delivered-after-restart` the state a dead process takes with it is dropped by hand: the bridge between the workflow and its chat, the run the ledger held open, and the engine with its executions (`processDied` in `surfaces/legacyWorkflow.js`). No process is killed there. The same story with a real server that is killed and started again is the fault test `server/tests/faults/legacy-workflow-restart.fault.test.js` (see [The fault tier](#the-fault-tier)). Three limits of the goldens follow:
-
-- The sweep of a starting server is called with the options `server/startup/worker.js` gives it for a plain workflow, written again in the test, because that file does not export them. A change to the options there does not show in these goldens.
-- A case that lets its server die calls `env.processRestarted()`. The check that `seq` increases within a run then runs on each side of the restart on its own.
-- The engine of the server that died in the middle of a step is still in the process, waiting on a model call that never answers. `engineDied` in `surfaces/legacyWorkflow.js` cuts it off before the new engine continues (it stores nothing and says nothing any more) and aborts its step when the recording is over (`env.afterRecording`), so that it does not fail the continued execution 30 seconds later, in the middle of another case. What the model client writes about the aborted call is in no golden: a dead process writes nothing.
-
-`delivered-after-restart` pins one behaviour that is a defect: when an answer continues an execution that the answering process did not start, the engine does not take up the sequence of the run ledger, and the run counts its events again from 1 (`result.ledgerSequence` in the golden: last before the restart 7, first after it 1). The ledger of such a run holds two events for each of these numbers. The file that decides this, `WorkflowEngine.js`, is frozen. Whoever fixes it changes the golden and adds a row.
-
-These goldens compare nothing with a rebuilt workflow. For that see [Side by side](#side-by-side).
+`surfaces/ifinderStandIn.js` serves the result set from a real HTTP server on the loopback interface. Nothing of iHub is replaced: the iFinder installation points at the stand-in, and `iFinderService` builds, signs and sends its requests as it does to a real installation. The stand-in writes down every request with the claims of its token and whether the token was signed with the key of the installation. The key pair is made when the recording starts; no key is in the repository. Use the stand-in and the result set for any test that needs an iFinder.
 
 ## The difference list
 
@@ -492,7 +459,7 @@ Three rules keep the tier from becoming flaky:
 
 - **Never read a log line to find out where the server is.** Use a kill point and `waitKilledAt`, or wait for something the server stored (`stack.stored`, `stack.journal`) or sent (a frame of a stream).
 - **Never sleep.** Every wait of the harness is for a condition, with a limit. The limit also holds when a server takes a connection and never answers. `server/tests/no-real-time-waits.test.js` searches the directory for sleeps and for timers of a second or more.
-- **Kill only once the disk says what you rely on.** A server writes its records a moment after it sends an event. `legacy-workflow-restart.fault.test.js` waits until the stored execution says `paused` before it kills. A test that kills earlier tests a different thing: what happens to a write that was still on its way.
+- **Kill only once the disk says what you rely on.** A server writes its records a moment after it sends an event. Wait until the stored record says what you rely on (`stack.stored(...)`) before you kill. A test that kills earlier tests a different thing: what happens to a write that was still on its way.
 
 Start the stack in a `before` hook with `{ timeout: SETUP_TIMEOUT_MS }`. That limit is longer than a start can take, so a start that fails has stopped its server before the hook gives up.
 
@@ -529,7 +496,7 @@ To add a kill point:
 1. Import it as above, `import { killPoint } from`, and call `killPoint('<name>')` at the place, with the name as a plain string: lower-case words joined by hyphens.
 2. Add a row to `server/tests/faults/KILLPOINTS.md`.
 
-`server/tests/killPoint-inventory.test.js` fails when the code and the list differ. It also fails when a name is not a plain string, when a file other than `server/utils/killPoint.js` names the variable, and when a kill point is placed in a file of the [frozen legacy workflow path](#the-legacy-workflow-path). The test finds a call by its name, so it also fails when a file gets at the module in a way it cannot follow (a default import, a namespace, a dynamic import, a re-export), and when a file imports the module and has no row in the list.
+`server/tests/killPoint-inventory.test.js` fails when the code and the list differ. It also fails when a name is not a plain string and when a file other than `server/utils/killPoint.js` names the variable. The test finds a call by its name, so it also fails when a file gets at the module in a way it cannot follow (a default import, a namespace, a dynamic import, a re-export), and when a file imports the module and has no row in the list.
 
 The first two kill points are in the test tool `e2e_counter_write`, before and after its write. They give a test a write that is in flight when the server dies, without a kill point in the code that runs tools. The kill points of a feature come with the feature: the agent loop has `mid-model-stream`, `after-tool-start` and `after-result-stored`, and a chat turn `approval-pause`, which came with [the flush rule](run-ledger.md#the-flush-rule). `durable-flush.smoke.fault.test.js` uses `after-tool-start` and `mid-model-stream`. The cases of [the resume after a restart](run-ledger.md#resume-after-a-restart) are in `resume.fault.test.js` (`npm run test:faults -- resume`). `chat-resume.fault.test.js` (`npm run test:faults -- chat-resume`) runs the same kill on the shipped settings: on a fresh installation, which sets neither switch, the answer continues with one resume marker; with `platform.runs.chatJobs: false`, and with only `chatOnRunService: false`, it ends as interrupted as in v5.7.2. The kill point "parent waiting on a child" comes with `delegate`: since the chat's app called as a tool was removed, no run of the server waits on an app child.
 
@@ -569,14 +536,11 @@ The switch is in the fixture, so the server of the product has no switch that tu
 
 These tests say nothing about what a run should do after a kill. A killed turn leaves its chat as it was; the cases that pin what comes after a kill are the feature tests below and `resume.fault.test.js`. `unknown-outcome.fault.test.js` kills the server inside the write tool after the counter was written (`e2e-counter-after-write`): after the restart the counter is still 1 and the run needs attention, an admin's "Run again" is refused, the owner's runs the write once more (the counter is 2), and the evidence record of the new answer links the new call to the one whose outcome is unknown; no stored run document holds the call's argument. A second case writes a message instead of choosing: the model's request holds the call with a tool result that says its outcome is unknown, the counter stays at 1, and the run no longer offers "Run again". `tests/e2e-agents/needs-attention.spec.js` shows the card in a browser; it restarts the server twice and is tagged `@slow`, so it runs in the full suite and not in the pull request gate.
 
-### A legacy workflow that waits for a person
+### A run of the old engine at an update
 
-`legacy-workflow-restart.fault.test.js` is the story of the golden `legacy-workflow/delivered-after-restart` with real processes. A server runs the shipped workflow `approval-workflow` from a chat until it asks its question and is killed. A second server is started on the same contents directory. The chat says that it waits, the person answers, and the next read of the chat holds the result in the place of the waiting answer. Each step asked the model once.
+`legacy-workflow-restart.fault.test.js` updates an installation while a run of the old workflow engine waits for a person. No server starts such a run any more, so the test writes the stored run itself while the server is down. The next server ends it as failed with a reason, refuses to restart it, and refuses to start its workflow.
 
-Two things in it are worth knowing for your own tests:
-
-- **The clock.** A chat whose turn claimed it less than two minutes ago is presumed alive, and is closed as interrupted only after that. The test does not sleep for two minutes: it starts the second server with its clock three minutes ahead, `stack.restart({ clockAheadMs })`. This is "the person came back later". Only `Date.now()` and `new Date()` are moved; timers keep their pace.
-- **The pinned defect.** When an answer continues an execution that the answering server did not start, the legacy engine counts the events of the run from 1 again (#3875). The test pins this: the ledger of the run holds two events with the number 1. Whoever fixes it changes the assertion in the same pull request.
+**The clock.** A chat whose turn claimed it less than two minutes ago is presumed alive, and is closed as interrupted only after that. A test does not sleep for two minutes: it starts the second server with its clock three minutes ahead, `stack.restart({ clockAheadMs })`. This is "the person came back later". Only `Date.now()` and `new Date()` are moved; timers keep their pace.
 
 ### Smoke cases on a pull request
 

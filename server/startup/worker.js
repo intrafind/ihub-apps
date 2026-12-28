@@ -475,6 +475,15 @@ async function createAndListen(app, { stickyRouting }) {
   return server;
 }
 
+/** Run one step of the recovery; a failure is logged and the next step still runs. */
+async function orWarn(message, step) {
+  try {
+    await step();
+  } catch (error) {
+    logger.warn({ component: 'Server', message: `${message}: ${error.message}` });
+  }
+}
+
 /**
  * Workflow recovery and trigger initialisation on boot, then the scheduler.
  * Order matters:
@@ -482,20 +491,22 @@ async function createAndListen(app, { stickyRouting }) {
  *      cross-process scheduler lock).
  *   2. Rescan the execution records: recover anything that exists only as a
  *      checkpoint and mark whatever the previous process left `running` as
- *      failed. Before the resume in step 3, exactly as it has always been —
+ *      failed. Before the resume in step 5, exactly as it has always been —
  *      a run that resumes is set back to `running` by the engine. This used
  *      to run un-gated in every worker, which is safe only while each
  *      worker has its own registry; now the records are shared, so it is
  *      owner-gated like the two steps below.
  *   3. Cancel the unfinished runs of the removed Agent Factory (reason
  *      `AGENT_FACTORY_REMOVED`), so none of them is resumed below (owner-gated).
- *   4. Resume runs interrupted by the previous process from their last
+ *   4. End the other unfinished runs of the removed workflow engine as failed
+ *      (reason `WORKFLOW_FORMAT_REMOVED`, owner-gated).
+ *   5. Resume runs interrupted by the previous process from their last
  *      checkpoint (only the scheduler-lock owner does this).
- *   5. Orphan-sweep whatever could NOT be resumed, marking it failed. Also
+ *   6. Orphan-sweep whatever could NOT be resumed, marking it failed. Also
  *      owner-gated: resume + sweep run in the SAME process so the sweeper's
  *      in-memory activeStates guard authoritatively skips just-resumed runs.
  *      A non-owner worker must not sweep — it would clobber the owner's runs.
- *   6. Register schedule/webhook triggers.
+ *   7. Register schedule/webhook triggers.
  *
  * The scheduler starts after the workflow block, so the engine is attached before
  * the first schedule trigger can fire.
@@ -505,43 +516,37 @@ async function recoverWorkflowsAndStartScheduler() {
     const { loadWorkflows, markInterruptedExecutionsFailed } =
       await import('../routes/workflow/workflowRoutes.js');
     const { getTriggerManager } = await import('../services/workflow/triggers/TriggerManager.js');
-    const { getWorkflowEngine } = await import('../services/workflow/WorkflowEngine.js');
+    const { getWorkflowEngineV2 } = await import('../services/workflow/v2/engine.js');
     const { createBootResume } = await import('../services/workflow/bootResume.js');
     const { resumeInterruptedRuns } = await import('../services/workflow/resumeManager.js');
     const { sweepOrphanedExecutions } = await import('../services/workflow/orphanSweeper.js');
-    const { cancelAgentFactoryExecutions, isAgentFactoryExecution } =
+    const { cancelAgentFactoryExecutions } =
       await import('../services/workflow/agentFactoryRuns.js');
+    const { endLegacyExecutions } = await import('../services/workflow/legacyRuns.js');
 
-    const engine = getWorkflowEngine();
+    const engine = getWorkflowEngineV2();
     const triggerManager = getTriggerManager();
     triggerManager.setEngine(engine); // starts the scheduler-lock heartbeat
     triggerManager.setWorkflowLoader(loadWorkflows);
 
     // Step 2: awaited, so the resume below observes the rescan's writes rather
     // than racing them back to `failed`.
-    try {
-      await markInterruptedExecutionsFailed({ requireSchedulerOwner: true });
-    } catch (error) {
-      logger.warn({ component: 'Server', message: `Execution rescan skipped: ${error.message}` });
-    }
+    await orWarn('Execution rescan skipped', () =>
+      markInterruptedExecutionsFailed({ requireSchedulerOwner: true })
+    );
 
     // Step 3: the Agent Factory was removed; its unfinished runs are cancelled
     // before the resume, so none of them is picked up below.
-    try {
-      await cancelAgentFactoryExecutions({ engine });
-    } catch (error) {
-      logger.warn({
-        component: 'Server',
-        message: `Cancelling Agent Factory runs skipped: ${error.message}`
-      });
-    }
+    await orWarn('Cancelling Agent Factory runs skipped', () =>
+      cancelAgentFactoryExecutions({ engine })
+    );
 
-    // The definition and the engine each interrupted run continues on.
-    const { resolveDefinition, resumingEngine } = createBootResume({
-      legacy: engine,
-      loadWorkflows,
-      isAgentFactoryExecution
-    });
+    // Step 4: the old workflow engine was removed: its other unfinished runs end as
+    // failed, with that reason.
+    await orWarn('Ending runs of the old workflow engine skipped', () => endLegacyExecutions());
+
+    // The definition each interrupted run continues on.
+    const { resolveDefinition, resumingEngine } = createBootResume();
 
     try {
       const resumeResult = await resumeInterruptedRuns({
@@ -571,8 +576,8 @@ async function recoverWorkflowsAndStartScheduler() {
       message: `Initialized ${triggerManager.getActiveTriggers().length} workflow triggers`
     });
 
-    // Name the workflows that still run on the old engine, so an operator
-    // sees what the announced removal affects. Once per cluster.
+    // Name the workflows that no longer start because the old engine was
+    // removed. Once per cluster.
     const ownsClusterSingletons = !cluster.isWorker || process.env.WORKER_INDEX === '0';
     const { isLegacyWorkflow } = await import('../services/workflow/legacyInventory.js');
     const legacyIds = (await loadWorkflows(true))
@@ -588,8 +593,8 @@ async function recoverWorkflowsAndStartScheduler() {
       logger.warn({
         component: 'Server',
         message:
-          `${legacyIds.length} workflow(s) use the old node types and will stop running when ` +
-          `the old workflow engine is removed: ${legacyIds.join(', ')}. ` +
+          `${legacyIds.length} workflow(s) use the old node types and no longer start, because ` +
+          `the old workflow engine was removed: ${legacyIds.join(', ')}. ` +
           'See Admin → Workflows for the list and what points at them.',
         legacyWorkflowCount: legacyIds.length
       });

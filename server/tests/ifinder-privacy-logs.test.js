@@ -29,6 +29,7 @@ const SENTINELS = [QUERY_SENTINEL, BODY_SENTINEL, EMAIL];
 /** Audit entries, without the request object. */
 const audits = [];
 jest.unstable_mockModule('../services/AuditLogService.js', () => ({
+  logAuditDurably: async () => {},
   logAudit: ({ req: _req, ...entry } = {}) => {
     audits.push(entry);
     return entry;

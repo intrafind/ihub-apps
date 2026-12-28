@@ -41,7 +41,6 @@ jest.unstable_mockModule('../../services/tools/webSearchResolver.js', () => ({
   READ_URL_TOOL_ID: 'read_url',
   resolveWebSearchEngine: jest.fn(() => null),
   resolveWebSearchEngineTool: jest.fn(() => null),
-  resolveWebSearchEngineToolId: jest.fn(async () => null),
   isWebSearchAvailableTo: jest.fn(() => false),
   describeWebSearchAvailability: jest.fn(async () => ({})),
   resolveNativeWebSearchFallbackTools: jest.fn(async () => [])
@@ -55,8 +54,8 @@ configCache.setCacheEntry('config/workflows.json', [
     description: { en: 'Reviews a statement.' },
     enabled: true,
     chatIntegration: { enabled: true },
-    nodes: [{ id: 'start', type: 'start', config: { inputVariables: [] } }],
-    edges: []
+    schemaVersion: 2,
+    steps: [{ id: 'start', kind: 'start', inputs: {} }]
   }
 ]);
 

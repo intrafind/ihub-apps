@@ -50,8 +50,13 @@ The model is offered sub-agents only in a chat.
 
 ## Limits
 
-The limits are in `platform.runs.subAgents` and can be lowered per group (`runLimits.subAgents`). See
-[Usage Limits](usage-limits.md#all-run-limits) for the table.
+Set the limits under **Admin → Platform → Limits & retention → Runs → Edit**, in the block **Sub-agents**
+(`platform.runs.subAgents`). A change applies to the next answer, without a restart. A group can lower
+them in its JSON (`runLimits.subAgents`). See [Usage Limits](usage-limits.md#all-run-limits) for the
+table.
+
+**Sub-agents per answer** has no number at first. Then the level of the app or workflow decides: up to
+3 at **Normal**, up to 10 at **Extensive**. A number is the most any level allows, and 0 allows none.
 
 | Key                     | Default  | What it limits                                                         |
 | ----------------------- | -------- | ---------------------------------------------------------------------- |
@@ -88,7 +93,7 @@ While sub-agents work, the Stop button says how many it stops with the answer: *
 sub-agents**. Sub-agents started in the same step work side by side when **Admin → Features → Read-only tool
 calls side by side** (`parallelToolCalls`) is on; otherwise one after the other.
 
-The **Activity** page lists the sub-agents that work now under the answer that started them.
+The **Notifications** page lists the sub-agents that work now under the answer that started them.
 
 For developers: `GET /api/chats/{chatId}/delegates` lists a chat's sub-agents, newest first, as
 `{ items, nextCursor }` (`limit`, `cursor`). Each item has `runId`, `parentRunId`, `chatId` (its hidden
@@ -162,6 +167,12 @@ limit passes ends without findings.
 - Content a sub-agent read counts as untrusted for the rest of the answer, as if the chat had read it
   itself.
 
+## What the answer says it is based on
+
+The chip under an answer that used the reports of sub-agents names **Sub-agents**, and what the
+sub-agents searched or read, for example **Web**. A sub-agent that failed, was stopped or still works
+in the background adds nothing to the chip.
+
 ## What the model is told
 
 iHub tells the model of the chat how to work with sub-agents. The text is fixed and the same for
@@ -204,6 +215,19 @@ a read tool whose approval mode is **Always**. Its card shows in the chat, under
 A sub-agent cannot ask anybody when the chat is not open, for example when the answer runs on after
 you left. Then it goes on without the call or the answer.
 
+## Sub-agents in a workflow
+
+An Agent step of a workflow can hand work to sub-agents too. **Sub-agents** at the top of the workflow
+editor (`delegation`) sets how much: **Off**, **Normal** or **Extensive**. A step with **Run on its
+own, with a fresh context**, and every Agent step inside a **For each**, is a sub-agent itself and
+starts none.
+
+A workflow run has no chat, so a sub-agent of a step differs from one in the chat:
+
+- It cannot ask a question or ask for an approval. It goes on without the call.
+- It cannot work in the background.
+- Its report is not kept as a document. The step reads the report's summary and goes on with it.
+
 ## Where its work is kept
 
 A sub-agent works in a hidden chat. The chat holds the task and the report, is not listed anywhere,
@@ -226,10 +250,20 @@ You see them in the chat too:
 For developers: `GET /api/chats/{chatId}/usage` returns these figures ([Chat Persistence →
 API](chat-persistence.md#api)).
 
+## For operators and auditors
+
+- **Metrics.** iHub counts the sub-agents that started, the calls that started none and why, and
+  how each sub-agent ended and how long it ran. See [Telemetry → Metrics](telemetry.md#metrics):
+  `ihub.subagents.started`, `ihub.subagents.refused`, `ihub.subagents.ended` and
+  `ihub.subagents.duration`.
+- **Audit log.** **Admin → Audit Log** has an entry when a sub-agent starts, when a call starts
+  none, and when someone stops a sub-agent in the background. The entry names the person, the app
+  and the runs. It never holds the task, the title or a file name.
+
 ## Not yet available
 
 - A sub-agent that is still working when the server restarts is not continued: the answer ends as
   any answer does at a restart. A background sub-agent is lost too: it brings no report back, and its
   row says **Stopped** once its time limit has passed.
-- The Activity page lists only the sub-agents that work in the server that answers the page.
+- The Notifications page lists only the sub-agents that work in the server that answers the page.
 - An app as a sub-agent comes in a later version.

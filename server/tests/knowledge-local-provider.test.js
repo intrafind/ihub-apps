@@ -1864,8 +1864,8 @@ describe('chat container persistence', () => {
       name: { en: 'Summarize report' },
       enabled: true,
       chatIntegration: { enabled: true },
-      nodes: [],
-      edges: []
+      schemaVersion: 2,
+      steps: [{ id: 'start', kind: 'start', inputs: {} }]
     };
     configCache.setCacheEntry('config/workflows.json', [workflow]);
     configCache.setCacheEntry('config/apps.json', [

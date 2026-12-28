@@ -15,9 +15,7 @@
  * @module services/workflow/workflowTestRun
  */
 import { z } from 'zod';
-import { ServiceError } from '../../utils/ServiceError.js';
 import { getExecutionRegistry } from './ExecutionRegistry.js';
-import { assertProjectInputs } from './projectNodes.js';
 import { startUnsavedWorkflow } from './startWorkflow.js';
 import { TEST_RUN_SOURCE } from './testRunSource.js';
 import { withRunLanguage } from './v2/runLanguage.js';
@@ -34,31 +32,6 @@ export const workflowTestSchema = z
     language: z.string().max(20).optional()
   })
   .strict();
-
-/**
- * Check that every project a run is given is one the person may use.
- *
- * @param {Object} workflow
- * @param {Object} initialData
- * @param {Object} user
- * @throws {ServiceError} `NOT_FOUND` or `BAD_REQUEST`
- */
-export async function assertUsableProjectInputs(workflow, initialData, user) {
-  try {
-    await assertProjectInputs(workflow, initialData, user);
-  } catch (error) {
-    if (error?.code === 'PROJECT_NOT_FOUND') {
-      throw new ServiceError('NOT_FOUND', 'Project not found', { cause: error });
-    }
-    if (error?.code === 'INVALID_REF') {
-      throw new ServiceError('BAD_REQUEST', error.message, {
-        details: error.details,
-        cause: error
-      });
-    }
-    throw error;
-  }
-}
 
 /** The models the steps of a workflow name, each once. */
 export function stepModelsOf(workflow) {
@@ -78,7 +51,6 @@ export function stepModelsOf(workflow) {
  * @returns {Promise<{executionId: string, status: string, workflowId: string, startedAt: string}>}
  */
 export async function startTestRun({ workflow, initialData = {}, language, user, engines = {} }) {
-  await assertUsableProjectInputs(workflow, initialData, user);
   const state = await startUnsavedWorkflow(
     workflow,
     withRunLanguage(workflow, initialData, language),

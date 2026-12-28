@@ -9,7 +9,7 @@ adminPage: /admin/workflows
 
 Version 2 workflows are built from ten steps. Each step reads named values and returns one output of a fixed shape. This page is the reference for the stored format.
 
-> **Preview.** You build a version 2 workflow in the [step list](workflows.md#building-a-workflow-from-steps) of **Admin → Workflows**, or save it through the admin API. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
+> **Preview.** You build a version 2 workflow in the [step list](workflows.md#building-a-workflow-from-steps) of **Admin → Workflows**, or save it through the admin API. Workflows without a `schemaVersion` no longer start: see [Legacy workflows](workflows.md#legacy-workflows).
 
 ## The file
 
@@ -110,8 +110,8 @@ Conditions nest at most eight levels deep.
 | --- | --- | --- | --- |
 | Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`, `project`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
 | Agent step | `agent-step` | `text`; `data` with an `outputSchema`; `sources`, `artifacts` | `instructions`, `system`, `variables`, `outputSchema`, `tools`, `freshContext` |
-| Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `project`, `search`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
-| Extract data | `extract` | `records`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
+| Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `project`, `search`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `maxChars`, `refine` (`maxRounds` up to 5, `judge`) |
+| Extract data | `extract` | `records`, `skipped`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
 | For each | `for-each` | `items` in input order, `failed`, `count`; in repeat mode `rounds` (per item) | `items`, `limit`, `parallel` (up to 8), `onItemError`, `retries`, `collect`, `repeat` (`maxRounds`, `until`) |
 | Check | `check` | `verdict`, `criteria`, `value`, `revised`, `rounds` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
 | Ask a person | `ask-person` | `answer`; `text` for a text to approve | `question`, `variables`, `answer` (`text`, `choice`, `confirm`, `review`), `options`, `draft`, `approvers` |
@@ -168,7 +168,9 @@ Find documents searches iFinder (`"source": "ifinder"`) or one project (`"source
 - **`project`** is the project a `project` source searches: usually a reference to a Start input of type `project`, such as `{ "ref": "input.project" }`. The project is opened again when the step runs. Without `queries`, the step goes through every readable document of the project, up to `limit`. A query ranks the project's documents by their passages, best first.
 - **`queries`** run in their order. Each query takes up to `perQueryLimit` hits (default 100, `"none"` for all of them). The step pages through the hits.
 - **`limit`** caps the documents over all queries (default 500).
-- **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`). A text is cut at 50,000 characters; the document then has `length`, the length of the whole text. In a project, a document a query found gives the parts of its text that answer the query when it is longer than that.
+- **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`). A text is cut at `maxChars`; the document then has `length`, the length of the whole text. In a project, a document a query found gives the parts of its text that answer the query when it is longer than that.
+- **`content: "on-demand"`** is the choice for many or long documents. The step returns no text. Each text is loaded when a For each or an Extract data step comes to the document, with the rights of the person the run acts for, and it is not kept with the run. Other steps see only the title and the link. A document that cannot be loaded fails its item: `onItemError` and `retries` of that step decide what happens. See [Several steps for every document](#several-steps-for-every-document).
+- **`maxChars`** sets where each text is cut, at most 400,000. Unless you set it, that is 50,000 characters with `content: "full"` and 400,000 with `content: "on-demand"`. With `full`, `limit` times `maxChars` may be at most 25,000,000, so 400,000 characters go with up to 62 documents. An Extract data step that reads the texts has its own `maxChars` (100,000 unless set): with `full`, raise both. An on-demand document is read as far as Find documents loads it. Longer texts make the run slower and cost more tokens, about 100,000 tokens for a document of 400,000 characters.
 - **`coverage`** says how far the search went: `documents`, `queries`, `rounds`, `limit`, `truncated` (true when `limit` cut the list), and per query its `hits`, `total` and how many documents it `added`.
 - **`refine`** lets a model judge what was found. The judge reads the queries and the titles, as data. In each round the model names up to ten more queries, or says the documents are enough. At most `maxRounds` rounds run. The run page shows each round as a note of the step, such as "Round 1: 2 more searches, 105 documents".
 
@@ -179,11 +181,12 @@ Extract data has a model read each document and answer in the shape of `schema`.
 - **`documents`** is a list of documents, such as the output of Find documents, or one document or text. The step reads each document's `text`, else its `snippet`. **`content`** names the text instead.
 - **`maxChars`** cuts each text (default 100,000 characters). **`limit`** reads at most that many documents.
 - **`retries`** asks again for an answer that does not match the schema (default 1). Then **`onInvalidOutput`** decides: `record` (the default) counts it and goes on, `fail` fails the step with `STEP_OUTPUT_INVALID`.
+- **`limits.maxTokens`** also sets how long an answer may be. Without it, an answer of more than 100 KB does not count. With it, the limit rises to 4 bytes per token.
 - **`limits.timeoutSeconds`** bounds the whole step, across all documents and retries. When the time is up, the step fails with `STEP_TIMED_OUT`.
 - **`onItemError`**: when the model fails on a document, `fail` (the default) fails the step and `skip` counts it and goes on.
-- **`quotes`** says where the quotes sit in an answer, such as `quotes[].text`. A quote that is not in the document word for word is counted as unverified.
+- **`quotes`** says where the quotes sit in an answer, such as `quotes[].text`. A quote that is not in the document word for word is counted as unverified, and its record lists it in `unverifiedQuotes`. A later step can then leave out what rests on it. Line breaks, upper and lower case, the kind of quote marks and a word split at the end of a line do not matter. A quote may leave out words with `[…]`: its parts must then be in the document in their order.
 
-The output is `records` (each with its `document` and the `data`), `coverage` (`documents`, `read`, `limit`, `truncated`, `cut`, `invalid`, `failed`, `quotesUnverified`) and `tainted: true`. A model wrote the records from documents, so treat them as untrusted.
+The output is `records` (each with its `document`, the `data` and, when a quote was not found, `unverifiedQuotes`), `skipped` (each document that gave no record, with the `reason` `empty`, `failed` or `invalid`), `coverage` (`documents`, `read`, `limit`, `truncated`, `cut`, `invalid`, `failed`, `quotesUnverified`) and `tainted: true`. A model wrote the records from documents, so treat them as untrusted.
 
 ### For each
 
@@ -203,7 +206,7 @@ The output is `items`, `failed`, `count` and `coverage`:
 - `count` is `{ total, processed, failed, skipped }`.
 - `coverage` adds up the numbers of the body outputs' `coverage`, such as the documents Extract read.
 
-The run page shows the For each as one row that counts the items: "12 of 40 done, 1 failed". When the server stops, the run goes on after the items that finished; it does not run them again. An item's step that may change something, such as an Agent step, and that was in flight makes the run need attention. **Run again** runs that step for that item only.
+The run page shows the For each as one row that counts the items: "12 of 40 done, 1 failed". When the server stops, the run goes on after the items that finished; it does not run them again. An item's step that may change something, such as an Agent step, and that was in flight makes the run need attention. **Continue the run** runs that step for that item only, in the round it was in.
 
 An Agent step inside a For each always starts with a fresh context for each item.
 
@@ -219,6 +222,23 @@ When a body step asks a person, that item waits for the answer and the other ite
 - The output adds `rounds`: how many rounds each item took, in item order. `items` holds what the last round of each item gave.
 
 A question asked in a round continues in that round after the answer.
+
+#### Several steps for every document
+
+A common workflow searches, does something with every document found, and writes one result at the end:
+
+1. **Find documents** with `content: "on-demand"`.
+2. **For each** over `steps.find.output.documents`. Its steps read the document as `item`: Extract data takes `documents: "item"`, an Agent step a variable `{ "ref": "item.text" }`. `collect` names what to keep of each document.
+3. **Agent step** or **Write result** over `steps.each.output.items`.
+
+```json
+{ "id": "find", "kind": "find-documents", "source": "ifinder", "search": { "ref": "input.search" }, "content": "on-demand" },
+{ "id": "each", "kind": "for-each", "items": "steps.find.output.documents", "parallel": 4, "onItemError": "skip", "collect": "steps.extract.output.records" },
+{ "id": "extract", "kind": "extract", "parent": "each", "documents": "item", "instructions": "…", "schema": { "type": "object" } },
+{ "id": "report", "kind": "write-result", "name": "report.md", "template": "{{#each records}}…{{/each}}", "variables": { "records": "steps.each.output.items" } }
+```
+
+Each step of each document starts with a fresh context, so one long document does not take room from the next. A document must still fit the context window of the model.
 
 ### Check
 
@@ -245,7 +265,7 @@ Ask a person stops the run and asks the person who started it, or the groups you
 - **`question`** is a template. It sees only its `variables`, such as `{ "title": { "ref": "item.title" } }`.
 - **`answer`**: `text` (default), `choice` with `options` (`value` and `label`), `confirm`, or `review`.
 - **`draft`**: the text to approve, for `review`. See [A text to approve](#a-text-to-approve).
-- **`approvers`** (**Who answers**): group IDs, such as `["legal"]`. Members of these groups answer instead of the person who started the run. The question waits for them on their **Activity** page under **Waiting for your answer**, and one answer from any member continues the run. The person who started the run answers only as a member of one of these groups. Only workflows in **Admin → Workflows** can name groups; a personal workflow cannot.
+- **`approvers`** (**Who answers**): group IDs, such as `["legal"]`. Members of these groups answer instead of the person who started the run. The question waits for them on their **Notifications** page under **Waiting for your group**, and one answer from any member continues the run. The person who started the run answers only as a member of one of these groups. Only workflows in **Admin → Workflows** can name groups; a personal workflow cannot.
 
 The question appears on the run's page, and in the chat when a chat started the run. The answer becomes the output `answer`: the text, the chosen option's `value`, or the confirmation. A question that was skipped gives `null`.
 

@@ -116,6 +116,10 @@ defineWalkthrough({
     });
     await page.keyboard.press('Escape');
     await d.step(4, 'The total under an answer');
+    // The answer rests on the reports of its sub-agents, and the chip says so.
+    await expect(visible(page.getByTestId('answer-basis-chip'))).toContainText(
+      t('chatMessage.answerBasis.kind.subagents')
+    );
     await d.click(visible(page.getByTestId('answer-basis-chip')));
     const about = visible(page.getByTestId('answer-basis-tokens'));
     await expect(about).toContainText(t('chat.tokens.title'));
@@ -123,9 +127,9 @@ defineWalkthrough({
     await d.pause();
     await d.shot({
       slug: '04-answer-tokens',
-      title: 'The total under an answer',
+      title: 'What the answer is based on, and the total',
       description:
-        '"About this answer" shows on one line how many tokens the whole chat has used, its sub-agents included.'
+        'The chip under the answer names Sub-agents: the answer was written from their reports. "About this answer" says so in a sentence and shows on one line how many tokens the whole chat has used, its sub-agents included.'
     });
     await page.keyboard.press('Escape');
 

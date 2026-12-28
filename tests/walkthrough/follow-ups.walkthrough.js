@@ -8,7 +8,7 @@ import { defineWalkthrough } from './kit.js';
  * Follow-ups in a chat (#3197): the person asks the chat to look again
  * tomorrow, the answer schedules a follow-up, and a chip above the composer
  * shows it. The chip opens the exact time and the prompt iHub wrote for
- * itself; the Activity page lists it under "Scheduled"; the owner cancels it.
+ * itself; the Notifications page lists it under "Scheduled"; the owner cancels it.
  *
  * The model is the stub of the end-to-end stack: the message
  * `e2e-script:followup-later` makes the answer call `schedule_followup` for
@@ -30,7 +30,7 @@ defineWalkthrough({
   looks: ['phone', 'dark', 'de'],
   cleanup: async ({ request }) => {
     const off = await request.put('/api/admin/features', {
-      data: { followUps: false, activity: false }
+      data: { followUps: false }
     });
     // Not signed in: the play stopped before the sign-in, so it changed nothing.
     if (off.status() === 401) return;
@@ -48,7 +48,7 @@ defineWalkthrough({
     // An admin of a fresh install would be sent to the setup wizard first.
     await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
     const on = await page.request.put('/api/admin/features', {
-      data: { followUps: true, activity: true }
+      data: { followUps: true }
     });
     expect(on.ok()).toBe(true);
 
@@ -91,10 +91,10 @@ defineWalkthrough({
         'The panel shows the exact time with the time zone, the instruction iHub wrote for itself, and that the follow-up is cancelled if you write in the chat first.'
     });
 
-    // 3 · The Activity page lists it under Scheduled.
-    await d.step(3, 'See it on the Activity page');
+    // 3 · The Notifications page lists it under Scheduled.
+    await d.step(3, 'See it on the Notifications page');
     const chatUrl = page.url();
-    await page.goto('/activity');
+    await page.goto('/notifications');
     const scheduled = page.getByTestId('activity-scheduled');
     await expect(scheduled.getByTestId('activity-scheduled-item')).toHaveCount(1, {
       timeout: 15_000
@@ -103,10 +103,10 @@ defineWalkthrough({
     await d.point(scheduled);
     await d.pause();
     await d.shot({
-      slug: '03-activity',
-      title: 'Scheduled work on the Activity page',
+      slug: '03-notifications',
+      title: 'Scheduled work on the Notifications page',
       description:
-        'The Activity page has a section Scheduled. It lists the follow-up with its chat and when it runs, and links to all scheduled tasks.'
+        'The Notifications page has a section Scheduled. It lists the follow-up with its chat and when it runs, and links to all scheduled tasks.'
     });
 
     // 4 · Back in the chat, the owner cancels it; the chip goes.

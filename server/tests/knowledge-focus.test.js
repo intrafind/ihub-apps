@@ -111,6 +111,16 @@ describe('selectContent with a focus', () => {
     );
   });
 
+  it('a larger budget returns more sections than a search result lists', () => {
+    let text = '# Manual\n\n';
+    for (let i = 1; i <= 100; i++) text += `## Chapter ${i}\n\nquasar ${filler(i)}\n\n`;
+    const read = budgetChars => selectContent(text, { focus: 'quasar', budgetChars });
+    assert.equal(read(50_000).retrieval.sections.length <= 8, true);
+    const large = read(200_000);
+    assert.ok(large.retrieval.sections.length > 20, `${large.retrieval.sections.length} sections`);
+    assert.ok(large.content.length > 100_000 && large.content.length <= 200_000);
+  });
+
   it('offsets never run backwards and point at the start of their part', () => {
     const index = getDocumentIndex(MANUAL);
     const offsets = partOffsets(index, MANUAL);

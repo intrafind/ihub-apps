@@ -10,6 +10,9 @@
  *   returns them). The text read is the document's `text`, else its
  *   `snippet`; `content` names the text instead (one text, or a list in the
  *   order of the documents). Each text is cut to `maxChars`.
+ * - A document whose text Find documents left to be loaded (`content:
+ *   on-demand`) is loaded at its turn, up to the length that step asked for
+ *   unless `maxChars` says less. One that cannot be loaded is a failed one.
  * - `limit` reads at most that many documents; the coverage says how many
  *   there were. A document without text is not read by a model; the coverage
  *   counts it as `empty`.
@@ -26,18 +29,22 @@
  *   gets the time that is left, and when none is left the step fails with
  *   `STEP_TIMED_OUT`.
  * - `quotes` names where the quotes sit in a record (`quotes[].text`): each
- *   quote not found in the document's text, word for word, is counted as
- *   unverified in the coverage.
+ *   quote not found in the document's text, word for word ({@link quoteCheck}),
+ *   is counted as unverified in the coverage, and its record names it in
+ *   `unverifiedQuotes`, so a later step can leave out what rests on it.
  *
- * Output: `{ records: [{ document: {id, title, url}, data, cut? }], coverage,
+ * Output: `{ records: [{ document: {id, title, url}, data, cut?,
+ * unverifiedQuotes? }], skipped: [{ document, reason }], coverage,
  * tainted: true }`; `cut` (`{ read, of }` characters) marks a record whose
- * text was cut to `maxChars`. The records come from documents a model read: later
+ * text was cut to `maxChars`. `skipped` names the documents that gave no
+ * record: `empty`, `failed` or `invalid`. The records come from documents a model read: later
  * steps treat them as untrusted (`tainted`).
  *
  * @module services/workflow/v2/steps/ExtractStep
  */
 import { resolveReference } from '../references.js';
 import { valuesOf } from './AgentStep.js';
+import { charsToLoad, isUnloaded, loadDocumentText } from './FindDocumentsStep.js';
 import {
   budgetOf,
   modelError,
@@ -101,15 +108,56 @@ export function valuesAt(value, path) {
   return current;
 }
 
-const squash = text => String(text).replace(/\s+/g, ' ').trim().toLowerCase();
+/** A mark for words left out of a quote: `[…]` or `[...]`. */
+const OMISSION = /\[\s*(?:…|\.{3})\s*\]/;
 
-/** How many quotes of a record are not in the text, word for word. */
+/** A text without what differs between a file and a quote of it: line breaks, case, quote marks. */
+const squash = text =>
+  String(text)
+    .normalize('NFC')
+    .replaceAll('\u00AD', '')
+    .replace(/[„“”«»]/g, '"')
+    .replace(/[‚‘’]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+/** Whether every part is in the text, one after the other. */
+function inOrder(parts, text) {
+  let from = 0;
+  for (const part of parts) {
+    const at = text.indexOf(part, from);
+    if (at < 0) return false;
+    from = at + part.length;
+  }
+  return true;
+}
+
+/**
+ * A check of whether a quote is in a text, word for word. Line breaks, case
+ * and the kind of quote marks do not count, and neither does a word the file
+ * hyphenates at the end of a line. Words a quote leaves out with `[…]` may be
+ * missing: its parts must be in the text in their order.
+ *
+ * @param {string} text
+ * @returns {(quote: unknown) => boolean}
+ */
+export function quoteCheck(text) {
+  const lineEnd = /(\p{L})[-\u2010][^\S\n]*\n\s*(\p{L})/gu;
+  // "infor-\nmation" is "information", "E-\nMail" is "E-Mail": both readings count.
+  const readings = [...new Set(['$1$2', '$1-$2'].map(as => squash(text.replace(lineEnd, as))))];
+  return quote => {
+    if (typeof quote !== 'string') return false;
+    const parts = quote.split(OMISSION).map(squash).filter(Boolean);
+    return parts.length > 0 && readings.some(reading => inOrder(parts, reading));
+  };
+}
+
+/** The quotes of a record that are not in the text, word for word. */
 function unverifiedQuotes(record, path, text) {
-  if (!path) return 0;
-  const haystack = squash(text);
-  return valuesAt(record, path).filter(
-    quote => typeof quote !== 'string' || !haystack.includes(squash(quote))
-  ).length;
+  if (!path) return [];
+  const found = quoteCheck(text);
+  return valuesAt(record, path).filter(quote => !found(quote));
 }
 
 /**
@@ -117,9 +165,10 @@ function unverifiedQuotes(record, path, text) {
  *
  * @param {Object} [deps]
  * @param {{runSegment: Function}} [deps.runService]
+ * @param {Function} [deps.loadText] - Loads an on-demand document (`createTextLoader`).
  * @returns {Function}
  */
-export function createExtractStep({ runService = null } = {}) {
+export function createExtractStep({ runService = null, loadText = loadDocumentText } = {}) {
   return async function runExtractStep({
     step,
     scope,
@@ -136,9 +185,8 @@ export function createExtractStep({ runService = null } = {}) {
     const documents = asList(resolveReference(step.documents, scope));
     const content = step.content ? resolveReference(step.content, scope) : undefined;
     const limit = step.limit ?? documents.length;
-    const maxChars = step.maxChars ?? DEFAULT_MAX_CHARS;
     const retries = step.retries ?? DEFAULT_RETRIES;
-    const check = structuredCheck(step.schema);
+    const check = structuredCheck(step.schema, step.limits);
     const values = valuesOf(step.variables, scope);
     const budget = budgetOf(step);
     // `timeoutSeconds` bounds the whole step: each call gets the time that is left
@@ -156,6 +204,7 @@ export function createExtractStep({ runService = null } = {}) {
     };
 
     const records = [];
+    const skipped = [];
     const coverage = {
       documents: documents.length,
       read: 0,
@@ -167,14 +216,30 @@ export function createExtractStep({ runService = null } = {}) {
       empty: 0,
       quotesUnverified: 0
     };
-    for (const [index, document] of documents.slice(0, limit).entries()) {
+    for (const [index, found] of documents.slice(0, limit).entries()) {
       if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
-      const ref = documentRef(document, index);
+      const ref = documentRef(found, index);
+      const unloaded = isUnloaded(found);
+      const maxChars = step.maxChars ?? (unloaded ? charsToLoad(found) : DEFAULT_MAX_CHARS);
+      let document = found;
+      if (unloaded) {
+        try {
+          document = await loadText(found, { user: principal, executionId, signal });
+        } catch (error) {
+          if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
+          if (step.onItemError !== 'skip') throw error;
+          coverage.read += 1;
+          coverage.failed += 1;
+          skipped.push({ document: ref, reason: 'failed' });
+          continue;
+        }
+      }
       let text = textOf(document, content, index);
       // A document without text (a scan, one that could not be read) has
       // nothing to extract: no model is asked, and it is counted
       if (!text.trim()) {
         coverage.empty += 1;
+        skipped.push({ document: ref, reason: 'empty' });
         continue;
       }
       // A record of a cut text says how much of it the model read
@@ -219,6 +284,7 @@ export function createExtractStep({ runService = null } = {}) {
       coverage.read += 1;
       if (verdict.failed) {
         coverage.failed += 1;
+        skipped.push({ document: ref, reason: 'failed' });
         continue;
       }
       if (!verdict.valid) {
@@ -229,12 +295,19 @@ export function createExtractStep({ runService = null } = {}) {
           );
         }
         coverage.invalid += 1;
+        skipped.push({ document: ref, reason: 'invalid' });
         continue;
       }
-      coverage.quotesUnverified += unverifiedQuotes(verdict.value, step.quotes, text);
-      records.push({ document: ref, data: verdict.value, ...(cut ? { cut } : {}) });
+      const unverified = unverifiedQuotes(verdict.value, step.quotes, text);
+      coverage.quotesUnverified += unverified.length;
+      records.push({
+        document: ref,
+        data: verdict.value,
+        ...(cut ? { cut } : {}),
+        ...(unverified.length ? { unverifiedQuotes: unverified } : {})
+      });
     }
-    return { output: { records, coverage, tainted: true } };
+    return { output: { records, skipped, coverage, tainted: true } };
   };
 }
 

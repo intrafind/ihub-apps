@@ -10,6 +10,9 @@ import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
 import GroupMembersSection from '../components/GroupMembersSection';
+import ChatAccessSection from '../components/ChatAccessSection';
+import ChatExportSection from '../components/ChatExportSection';
+import OwnChatExportSwitch from '../components/OwnChatExportSwitch';
 import { isFullAdmin } from '../utils/adminAccess';
 
 /**
@@ -28,7 +31,17 @@ const PAGE_SIZE = 5;
 /** What the record can show, and the filter of the audit log an admin gets for the same. */
 const KINDS = {
   changes: { label: 'admin.governance.record.changes', filter: 'resource=governance' },
-  reads: { label: 'admin.governance.record.reads', filter: 'action=read' }
+  accesses: { label: 'admin.governance.record.accesses', filter: 'resource=chatAccess' },
+  reads: { label: 'admin.governance.record.reads', filter: 'action=read' },
+  exports: { label: 'admin.governance.record.exports', filter: 'resource=chatExport' }
+};
+
+/** What the record says while it holds no entry of a kind. */
+const EMPTY = {
+  changes: 'admin.governance.record.empty',
+  accesses: 'admin.governance.record.emptyAccesses',
+  reads: 'admin.governance.record.emptyReads',
+  exports: 'admin.governance.record.emptyExports'
 };
 
 const CARD = 'bg-surface-raised shadow-xs rounded-lg border border-line';
@@ -123,15 +136,7 @@ function GovernanceRecord({ version, linkAuditLog }) {
             </button>
           </p>
         )}
-        {!error && entries?.length === 0 && (
-          <p className={SECONDARY}>
-            {t(
-              kind === 'reads'
-                ? 'admin.governance.record.emptyReads'
-                : 'admin.governance.record.empty'
-            )}
-          </p>
-        )}
+        {!error && entries?.length === 0 && <p className={SECONDARY}>{t(EMPTY[kind])}</p>}
         {entries?.length > 0 && (
           <ul className="divide-y divide-admin-divider dark:divide-admin-divider-dark">
             {entries.map((entry, index) => (
@@ -139,6 +144,11 @@ function GovernanceRecord({ version, linkAuditLog }) {
                 <p className="text-sm text-admin-fg dark:text-admin-fg-dark break-words">
                   {entry.summary}
                 </p>
+                {entry.reason && (
+                  <p className={`${SECONDARY} break-words`}>
+                    {t('admin.governance.record.reason', { reason: entry.reason })}
+                  </p>
+                )}
                 <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark break-words">
                   {new Date(entry.ts).toLocaleString(i18n.language)}
                   {' · '}
@@ -172,14 +182,17 @@ function GovernanceRecord({ version, linkAuditLog }) {
 }
 
 /**
- * Admin → Governance: who may read other people's chats, what that right includes, and the
- * record of it. The only page that changes the Governance group.
+ * Admin → Governance: who may read other people's chats, what that right includes, the
+ * accesses to the chats of a person, the exports of chats, whether people may export their own,
+ * and the record of it all. The only page that changes the Governance group.
  */
 function AdminGovernancePage() {
   const { t } = useTranslation();
   // A member without admin rights opens this page only, so nothing here leads to another.
-  const fullAdmin = isFullAdmin(useOptionalAuth()?.user);
+  const user = useOptionalAuth()?.user;
+  const fullAdmin = isFullAdmin(user);
   const [version, setVersion] = useState(0);
+  const changed = useCallback(() => setVersion(value => value + 1), []);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -204,6 +217,7 @@ function AdminGovernancePage() {
           </h2>
           <ul className="mt-1 list-disc pl-4 space-y-1">
             <li>{t('admin.governance.right.reads')}</li>
+            <li>{t('admin.governance.right.exports')}</li>
             <li>
               {t('admin.governance.right.backup')}{' '}
               {fullAdmin && (
@@ -224,8 +238,17 @@ function AdminGovernancePage() {
         candidatesPath="/admin/governance/candidates"
         description={t('admin.governance.members.description')}
         emptyText={t('admin.governance.members.empty')}
-        onChanged={() => setVersion(value => value + 1)}
+        onChanged={changed}
       />
+
+      {user?.isGovernance && (
+        <>
+          <ChatAccessSection onChanged={changed} />
+          <ChatExportSection onChanged={changed} />
+        </>
+      )}
+
+      <OwnChatExportSwitch onChanged={changed} />
 
       <GovernanceRecord version={version} linkAuditLog={fullAdmin} />
     </div>

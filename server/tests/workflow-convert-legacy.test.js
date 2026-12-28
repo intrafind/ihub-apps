@@ -42,7 +42,7 @@ import { createAgentStep } from '../services/workflow/v2/steps/AgentStep.js';
 import { registerStepAnswers } from '../services/workflow/v2/questions.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULTS = path.join(here, '..', 'defaults', 'workflows');
+const DEFAULTS = path.join(here, 'fixtures', 'legacy-workflows');
 const I18N = path.join(here, '..', '..', 'shared', 'i18n');
 
 const START = {

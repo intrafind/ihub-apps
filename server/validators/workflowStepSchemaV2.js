@@ -184,6 +184,19 @@ const agentStep = z
   })
   .strict();
 
+/** The most characters of a document's text Find documents loads, unless the step says. */
+export const DEFAULT_FULL_CHARS = 50_000;
+
+/** The most `maxChars` of Find documents: a step hands its model no more text at once. */
+export const MAX_FULL_CHARS = 400_000;
+
+/**
+ * The most text a step with `maxChars` may load: its `limit` times its
+ * `maxChars`. The texts are kept with the run, so they must not grow without
+ * end. It is what the defaults (500 documents, 50,000 characters) come to.
+ */
+export const MAX_FOUND_CHARS = 25_000_000;
+
 const findDocumentsStep = z
   .object({
     ...common,
@@ -204,7 +217,10 @@ const findDocumentsStep = z
     filters: valueSchema.optional(),
     limit: z.number().int().min(1).max(10000).optional(),
     perQueryLimit: z.union([z.number().int().min(1).max(10000), z.literal('none')]).optional(),
-    content: z.enum(['none', 'snippet', 'full']).optional(),
+    /** `on-demand`: the text is loaded when a step reads it, and not kept with the run. */
+    content: z.enum(['none', 'snippet', 'full', 'on-demand']).optional(),
+    /** With the whole text (`full`, `on-demand`): where each document's text is cut. */
+    maxChars: z.number().int().min(1).max(MAX_FULL_CHARS).optional(),
     refine: z
       .object({
         maxRounds: z.number().int().min(1).max(5),
@@ -214,7 +230,19 @@ const findDocumentsStep = z
       .strict()
       .optional()
   })
-  .strict();
+  .strict()
+  .refine(step => step.maxChars === undefined || ['full', 'on-demand'].includes(step.content), {
+    message: 'maxChars needs the whole text (content: full or on-demand)',
+    path: ['maxChars']
+  })
+  .refine(
+    step =>
+      step.content !== 'full' || (step.maxChars ?? 0) * (step.limit ?? 500) <= MAX_FOUND_CHARS,
+    {
+      message: `limit (500 unless set) times maxChars may be at most ${MAX_FOUND_CHARS} characters with content: full. Lower one of them, or use content: on-demand`,
+      path: ['maxChars']
+    }
+  );
 
 const extractStep = z
   .object({

@@ -157,7 +157,7 @@ describe('a governance member reads another person’s content', () => {
       assert.equal(entries.length, 1, 'one entry for two reads');
       assert.equal(entries[0].actor.id, USERS.governance.id);
       assert.equal(entries[0].resource, template.includes(':runId') ? 'run' : 'chat');
-      assert.equal(entries[0].details, undefined);
+      assert.match(entries[0].details.accessId, /^gac_/, 'which access it rests on');
       assert.ok(!JSON.stringify(entries[0]).includes(TITLE), 'no title of the chat');
       assert.ok(!JSON.stringify(entries[0]).includes(USERS.owner.id), 'no owner');
     });

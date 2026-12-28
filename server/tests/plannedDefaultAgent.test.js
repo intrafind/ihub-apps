@@ -24,8 +24,8 @@ const root = path.resolve(here, '..', '..');
 const readJson = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
 
 const LEGACY_WORKFLOWS = [
-  'server/defaults/workflows/claude-style-agent.json',
-  'server/defaults/workflows/claude-style-agent-phased.json'
+  'server/tests/fixtures/legacy-workflows/claude-style-agent.json',
+  'server/tests/fixtures/legacy-workflows/claude-style-agent-phased.json'
 ];
 
 /** A `t` over one language file of the shared translations. */

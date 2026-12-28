@@ -403,7 +403,7 @@ function Options({ children }) {
 
 /**
  * Who answers an Ask a person step: the groups whose members answer it from
- * their approvals queue (Activity page). None ticked: the person the run runs
+ * their approvals queue (Notifications page). None ticked: the person the run runs
  * for. Only in an admin workflow, which passes the groups it may pick from; a
  * personal workflow cannot ask a group.
  *
@@ -795,10 +795,36 @@ function StepForm({
                     t('workflows.stepEditor.contentValues.none', 'Only the title and the link')
                   ],
                   ['snippet', t('workflows.steps.values.contentSnippet', 'A snippet')],
-                  ['full', t('workflows.steps.values.contentFull', 'The whole text')]
+                  ['full', t('workflows.steps.values.contentFull', 'The whole text')],
+                  [
+                    'on-demand',
+                    t(
+                      'workflows.steps.values.contentOnDemand',
+                      'The whole text, one document at a time'
+                    )
+                  ]
                 ]}
-                onChange={v => set('content', v === 'snippet' ? undefined : v)}
+                onChange={v =>
+                  // Only the whole text has a length to cut at.
+                  onChange(
+                    setField(
+                      setField(step, 'content', v === 'snippet' ? undefined : v),
+                      'maxChars',
+                      ['full', 'on-demand'].includes(v) ? step.maxChars : undefined
+                    )
+                  )
+                }
               />
+              {step.content === 'on-demand' && (
+                <p className="text-xs text-fg-muted">
+                  {hint(
+                    'contentOnDemand',
+                    'For many or long documents. Each text is loaded when a For each or an Extract data step comes to the document, and is not kept with the run. Other steps see only the title and the link.'
+                  )}
+                </p>
+              )}
+              {['full', 'on-demand'].includes(step.content) &&
+                number('maxChars', 'Read at most this many characters', 1, 400000)}
               <RefineFields value={step.refine} onChange={v => set('refine', v)} />
               {model}
               {runSettings}

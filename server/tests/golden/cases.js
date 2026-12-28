@@ -16,7 +16,6 @@ import { chatCases } from './surfaces/chat.js';
 import { scheduledTaskCases } from './surfaces/scheduledTask.js';
 import { completionsCases, inferenceAppCases } from './surfaces/inference.js';
 import { a2aCases, mcpCases } from './surfaces/gateway.js';
-import { legacyWorkflowCases } from './surfaces/legacyWorkflow.js';
 
 /** @type {ReadonlyArray<ReturnType<typeof import('./harness.js').defineCase>>} */
 export const CASES = Object.freeze([
@@ -26,8 +25,7 @@ export const CASES = Object.freeze([
   ...completionsCases,
   ...inferenceAppCases,
   ...mcpCases,
-  ...a2aCases,
-  ...legacyWorkflowCases
+  ...a2aCases
 ]);
 
 {

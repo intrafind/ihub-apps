@@ -28,7 +28,7 @@ export const interactionOriginSchema = z.enum(INTERACTION_ORIGINS);
 export const interactionStatusSchema = z.enum(INTERACTION_STATUSES);
 export const humanEventKindSchema = z.enum(HUMAN_EVENT_KINDS);
 
-/** Selectable option, superset of HumanNodeExecutor options and ask_user options. */
+/** Selectable option, for an Ask a person step and for ask_user. */
 export const interactionOptionSchema = z.object({
   value: z.string(),
   label: z.string(),
@@ -154,7 +154,9 @@ export const interactionSourceSchema = z.object({
       stepId: z.string().max(64),
       loopId: z.string().max(64).optional(),
       index: z.number().int().min(0).optional(),
-      round: z.number().int().min(1).optional()
+      round: z.number().int().min(1).optional(),
+      /** The defaults an action's approval showed for inputs the step left out. */
+      filled: z.record(z.string(), z.unknown()).optional()
     })
     .optional(),
   /**

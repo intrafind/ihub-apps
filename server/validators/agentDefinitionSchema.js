@@ -96,7 +96,19 @@ export const agentLearningSchema = z
       .int()
       .min(AGENT_LEARNING_LIMITS.windowDaysMin)
       .max(AGENT_LEARNING_LIMITS.windowDaysMax)
-      .prefault(DEFAULT_AGENT_LEARNING.windowDays)
+      .prefault(DEFAULT_AGENT_LEARNING.windowDays),
+    // The owner's own requests, which every check of a lesson answers too (`lessonCheck.js`).
+    checkTasks: z
+      .array(
+        z
+          .object({
+            request: text(AGENT_LEARNING_LIMITS.checkTaskChars, { required: true }),
+            expect: text(AGENT_LEARNING_LIMITS.checkExpectChars).optional()
+          })
+          .strict()
+      )
+      .max(AGENT_LEARNING_LIMITS.checkTasksMax)
+      .optional()
   })
   .strict();
 

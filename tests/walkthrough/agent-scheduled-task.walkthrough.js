@@ -5,12 +5,13 @@ import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
 
 /**
- * A scheduled task runs as an agent: on the task, "Run as an agent" picks one
- * of your agents. Each run is then a new chat of the agent, and the agent's
- * Scheduled tab lists the task with how its last run ended.
+ * An agent works on a schedule: its Scheduled tab offers "Schedule this agent",
+ * which opens the task form with the agent chosen. Each run is a new chat of
+ * the agent, and the tab lists the task with how its last run ended. The form
+ * of a new task asks what should run, an app or an agent.
  *
- * The agent and the task are created through the API; the run answers with
- * the stub model of the end-to-end stack. The journey switches the feature
+ * The agent is created through the API; the run answers with the stub model of
+ * the end-to-end stack. The journey switches the feature
  * `agents` on; the cleanup deletes the task with its run chats and the agent,
  * and restores the feature.
  */
@@ -19,12 +20,14 @@ const TEXTS = {
   en: {
     agent: 'Team digest',
     goal: 'Keep the team up to date with a short digest.',
-    task: 'Morning digest'
+    task: 'Morning digest',
+    instructions: 'Write what the team finished yesterday in three bullet points.'
   },
   de: {
     agent: 'Team-Überblick',
     goal: 'Halte das Team mit einem kurzen Überblick auf dem Laufenden.',
-    task: 'Morgen-Überblick'
+    task: 'Morgen-Überblick',
+    instructions: 'Schreibe in drei Stichpunkten, was das Team gestern fertiggestellt hat.'
   }
 };
 
@@ -33,7 +36,7 @@ let featureWasOn = false;
 
 defineWalkthrough({
   name: 'agent-scheduled-task',
-  title: 'Run a scheduled task as an agent',
+  title: 'Schedule an agent',
   looks: ['phone', 'de'],
   cleanup: async ({ request }) => {
     const list = await request.get('/api/schedules');
@@ -74,75 +77,86 @@ defineWalkthrough({
     expect(made.status()).toBe(201);
     const agent = await made.json();
     agents.push(agent.id);
-    const created = await page.request.post('/api/schedules', {
-      data: {
-        name: text.task,
-        appId: 'chat',
-        instructions: 'Write what the team finished yesterday in three bullet points.',
-        schedule: { type: 'weekdays', time: '08:00' }
-      }
-    });
-    expect(created.status(), 'create the schedule').toBe(201);
-    const task = await created.json();
 
-    // 1 · On the task, "Run as an agent" picks the agent.
-    await page.goto(`/scheduled/${task.id}`);
+    // 1 · The agent's Scheduled tab offers to schedule it.
+    await page.goto(`/agents/${agent.id}?tab=scheduled`);
+    const schedule = page.getByTestId('schedule-agent');
+    await expect(schedule).toBeVisible();
+    await schedule.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await d.step(1, 'Open the Scheduled tab of the agent');
+    await d.pause();
+    await d.shot({
+      slug: '01-schedule-agent',
+      title: 'Schedule this agent',
+      description: 'The Scheduled tab of an agent without a schedule offers to schedule it.'
+    });
+
+    // 2 · The form has the agent chosen: no app, model or tools to set.
+    await d.step(2, 'Say what the agent should do, and when');
+    await d.click(schedule);
+    await expect(page.getByTestId('task-agent-picker')).toContainText(text.agent);
+    await d.type(page.getByLabel(t('scheduledTasks.fields.name'), { exact: true }), text.task);
+    await d.type(page.getByLabel(t('scheduledTasks.agent.instructions')), text.instructions);
+    await expect(page.locator('#task-app')).toHaveCount(0);
+    await page
+      .getByTestId('task-agent-picker')
+      .evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await d.pause();
+    await d.shot({
+      slug: '02-form',
+      title: 'The task of the agent',
+      description:
+        'The agent is chosen already. It brings its own model and tools, so the form asks only for its task, sources and schedule.'
+    });
+
+    // 3 · The saved task names its agent.
+    await d.step(3, 'Create the task');
+    await d.click(page.getByRole('button', { name: t('scheduledTasks.create') }));
     await expect(page.getByRole('heading', { name: text.task })).toBeVisible();
-    const field = page.getByTestId('task-agent');
-    await expect(field.getByText(t('scheduledTasks.agent.none'), { exact: true })).toBeVisible();
-    await d.step(1, 'Choose Run as an agent on the task');
-    await d.click(field.getByRole('button', { name: t('scheduledTasks.agent.attach') }));
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByLabel(t('scheduledTasks.agent.label'))).toBeVisible();
-    await dialog.getByLabel(t('scheduledTasks.agent.label')).selectOption(agent.id);
+    await expect(
+      page.getByTestId('task-agent').getByRole('link', { name: text.agent })
+    ).toBeVisible();
     await d.pause();
     await d.shot({
-      slug: '01-attach',
-      title: 'Run the task as an agent',
-      description:
-        'The dialog lists your agents and the ones shared with you. The agent’s instructions, model, tools and memory replace the app’s.'
+      slug: '03-task',
+      title: 'A scheduled task that runs an agent',
+      description: 'The task names its agent with a link, where a task of an app names the app.'
     });
 
-    // 2 · The task now runs as the agent.
-    await d.step(2, 'The task runs as the agent');
-    await d.click(dialog.getByRole('button', { name: t('scheduledTasks.agent.attachConfirm') }));
-    await expect(dialog).toBeHidden();
-    await expect(field.getByRole('link', { name: text.agent })).toBeVisible();
-    await field.evaluate(el => el.scrollIntoView({ block: 'center' }));
-    await d.pause();
-    await d.shot({
-      slug: '02-attached',
-      title: 'Runs as the agent',
-      description:
-        'The task names its agent with a link. Each run is a new chat of the agent that knows how the last run ended. Detach goes back to the app.'
-    });
-
-    // 3 · A run: its chat is the agent's.
-    await d.step(3, 'Run it now');
+    // 4 · A run: its chat is the agent's.
+    await d.step(4, 'Run it now');
     await d.click(page.getByRole('button', { name: t('scheduledTasks.runNow') }));
     const done = page.locator('[data-testid="run-state-badge"][data-state="done"]').first();
     await expect(done).toBeVisible({ timeout: 60_000 });
     const openChat = page.getByRole('link', { name: t('scheduledTasks.openChat') }).first();
     await expect(openChat).toHaveAttribute('href', new RegExp(`/agents/${agent.id}/chats/`));
-    await done.evaluate(el => el.scrollIntoView({ block: 'center' }));
-    await d.pause();
-    await d.shot({
-      slug: '03-run',
-      title: 'A run as the agent',
-      description: 'The run finished; Open chat opens it as a chat of the agent.'
-    });
 
-    // 4 · The agent's Scheduled tab lists the task.
-    await d.step(4, 'The agent lists the task on its Scheduled tab');
+    // 5 · The agent's Scheduled tab lists the task.
+    await d.step(5, 'The agent lists the task on its Scheduled tab');
     await page.goto(`/agents/${agent.id}?tab=scheduled`);
     const list = page.getByTestId('agent-scheduled-list');
     await expect(list.getByRole('link', { name: text.task })).toBeVisible();
+    await list.evaluate(el => el.scrollIntoView({ block: 'center' }));
     await d.pause();
     await d.shot({
       slug: '04-agent-scheduled',
       title: 'The agent’s Scheduled tab',
-      description:
-        'Your tasks that run as the agent, with their schedule and how the last run ended.'
+      description: 'Your schedules of the agent, with when they run and how the last run ended.'
+    });
+
+    // 6 · A new task from Scheduled asks what should run.
+    await d.step(6, 'A new task runs an app or an agent');
+    await page.goto('/scheduled/new');
+    const target = page.getByTestId('task-target');
+    await d.click(target.getByText(t('scheduledTasks.target.agent'), { exact: true }));
+    await d.click(page.locator('#task-agent'));
+    await expect(page.getByRole('option', { name: text.agent })).toBeVisible();
+    await target.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await d.pause();
+    await d.shot({
+      slug: '05-new-task',
+      title: 'What should run?',
+      description: 'A new task runs an app or an agent; the list holds your agents and shared ones.'
     });
   }
 });

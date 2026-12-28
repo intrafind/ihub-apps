@@ -23,7 +23,11 @@ import { TOOLS_APP, USER } from '../config/agents-scenario.mjs';
  *   the report opens in the workspace pane, and a row opened by keyboard loads
  *   its steps;
  * - while two sub-agents work (script `delegate-two-hold`), Stop names them,
- *   and stopping the answer stops both.
+ *   and stopping the answer stops both;
+ * - a sub-agent whose model fails (script `delegate-fail`) shows as failed and
+ *   says why, the other one reports, and the answer still ends;
+ * - a sub-agent in the background (script `delegate-background`) shows as a
+ *   chip while it works, and its report starts an answer by itself.
  *
  * Sub-agents are a preview feature that ships off, and calls run side by side
  * only with `parallelToolCalls` on: the spec starts the server once with both
@@ -60,6 +64,11 @@ test.describe('The sub-agents of an answer', () => {
       await expect(transcript(page).getByText('E2E script delegate-two: done')).toBeVisible({
         timeout: 30_000
       });
+
+      // The answer rests on the reports: the chip says so, never "Model knowledge".
+      const basis = transcript(page).getByTestId('answer-basis-chip').filter({ visible: true });
+      await expect(basis.last()).toContainText('Sub-agents');
+      await expect(basis.last()).not.toContainText('Model knowledge');
 
       // The activity list of a finished answer starts closed.
       const activity = transcript(page).getByRole('button', { name: /2 sub-agents/ });
@@ -123,4 +132,57 @@ test.describe('The sub-agents of an answer', () => {
       { timeout: 30_000 }
     );
   });
+
+  test('one fails and says why, the other reports', { tag: '@gate' }, async ({ page }) => {
+    await signInPage(page, USER);
+    await openApp(page, TOOLS_APP);
+    await sendMessage(page, 'e2e-script:delegate-fail');
+    await expect(transcript(page).getByText('E2E script delegate-fail: done')).toBeVisible({
+      timeout: 30_000
+    });
+
+    const activity = transcript(page).getByRole('button', { name: /2 sub-agents/ });
+    await expect(activity).toContainText('1 failed');
+    // Open while the answer streams, closed once it is over: a click before that closes it.
+    await expect(activity).toHaveAttribute('aria-expanded', 'false');
+    await activity.click();
+    const group = page.getByTestId('subagent-group').filter({ visible: true });
+    const failed = group.locator('[data-testid="subagent-row"][data-state="failed"]');
+    await expect(failed).toHaveCount(1);
+    await expect(failed.getByTestId('subagent-reason')).toHaveText(
+      'Failed. Ask again, or with a smaller task.'
+    );
+    // What the model's provider said stays out of the row.
+    await expect(failed).not.toContainText('refused this request');
+    const done = group.locator('[data-testid="subagent-row"][data-state="done"]');
+    await expect(done).toHaveCount(1);
+    await expect(done.getByRole('button', { name: /Open the report of/ })).toBeVisible();
+  });
+
+  test(
+    'one in the background reports back and starts an answer',
+    { tag: '@gate' },
+    async ({ page }) => {
+      test.setTimeout(180_000);
+      await signInPage(page, USER);
+      await openApp(page, TOOLS_APP);
+      await sendMessage(page, 'e2e-script:delegate-background');
+      await expect(
+        transcript(page).getByText('A sub-agent reads the supplier contracts in the background.')
+      ).toBeVisible({ timeout: 30_000 });
+      const chip = page.getByTestId('background-sub-agent-chip').filter({ visible: true });
+      await expect(chip.first()).toBeVisible({ timeout: 15_000 });
+
+      // The report wakes the chat: an answer starts without a message of the person.
+      const wakeLine = page.getByTestId('wake-line').filter({ visible: true }).first();
+      await expect(async () => {
+        await page.reload();
+        await expect(wakeLine).toBeVisible({ timeout: 5_000 });
+      }).toPass({ timeout: 90_000 });
+      await expect(
+        transcript(page).getByText('The sub-agent is done: three supplier contracts end this year.')
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId('background-sub-agent-chip')).toHaveCount(0);
+    }
+  );
 });

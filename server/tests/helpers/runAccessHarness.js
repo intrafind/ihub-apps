@@ -23,6 +23,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { openGovernanceAccess } from './governanceAccess.js';
 
 /** The signed-in callers of the access tests, by the role they play. */
 export const USERS = Object.freeze({
@@ -38,7 +39,7 @@ export const USERS = Object.freeze({
     isAdmin: true,
     isContentAdmin: true
   }),
-  /** A member of the governance group: reads other people's chats and runs, administers nothing. */
+  /** A member of the governance group with an access to `owner`; administers nothing. */
   governance: Object.freeze({
     id: 'gwen',
     name: 'Gwen',
@@ -79,10 +80,11 @@ export async function startRunAccessHarness({ runRouteDeps = {} } = {}) {
   const { startTestStorage } = await import('./testStorage.js');
 
   const storage = await startTestStorage({ prefix: 'ihub-run-access-storage-' });
+  await openGovernanceAccess(USERS.governance, USERS.owner);
   // Anonymous access is on, so the guest cases reach the routes at all.
   configCache.setCacheEntry('config/platform.json', { anonymousAuth: { enabled: true } });
-  // The caller's own run list (`GET /api/runs`) is behind the feature `activity`.
-  configCache.setCacheEntry('config/features.json', { activity: true, caseFiles: true });
+  // The caller's own run list (`GET /api/runs`) is behind the feature `notifications`.
+  configCache.setCacheEntry('config/features.json', { notifications: true, caseFiles: true });
 
   const byId = new Map(Object.values(USERS).map(user => [user.id, user]));
   const app = express();

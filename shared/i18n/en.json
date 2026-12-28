@@ -1,21 +1,12 @@
 {
   "activity": {
-    "title": "Activity",
-    "intro": "What runs for you and what waits for you, across your chats and scheduled tasks. A row opens the chat or task it belongs to.",
-    "loading": "Loading activity…",
-    "error": "Activity could not be loaded.",
+    "error": "What runs and waits could not be loaded.",
     "retry": "Try again",
     "sections": {
-      "needsYou": "Needs you",
+      "needsYou": "Waiting for you",
       "running": "Running",
       "scheduled": "Scheduled",
-      "approvals": "Waiting for your answer"
-    },
-    "empty": {
-      "needsYou": "Nothing needs you.",
-      "running": "Nothing is running.",
-      "all": "Nothing is running. Answers that go on without you and your scheduled tasks appear here while they run.",
-      "scheduled": "Nothing is scheduled for the next 24 hours."
+      "approvals": "Waiting for your group"
     },
     "kinds": {
       "chat": "Chat answer",
@@ -74,18 +65,12 @@
       "needsYouMany": "{{count}} more things need you."
     },
     "badge": {
-      "needsYou_one": "{{count}} needs you",
-      "needsYou_other": "{{count}} need you",
       "running_one": "{{count}} running",
       "running_other": "{{count}} running"
     },
     "subAgents_one": "{{count}} sub-agent working",
     "subAgents_other": "{{count}} sub-agents working",
     "allScheduled": "All scheduled tasks",
-    "tabs": {
-      "now": "Now"
-    },
-    "views": "Activity views",
     "approvalsIntro": "Workflows ask a group you belong to. One answer from any member continues the run.",
     "approvalWorkflow": "Workflow: {{name}}"
   },
@@ -670,6 +655,7 @@
       "helpers": "Titles, summaries, checks",
       "total": "Total",
       "note": "Every message sends the conversation again, so the total grows faster than the context.",
+      "toolCalls": "Tool calls",
       "section": "Tokens",
       "inOut": "{{input}} in · {{output}} out"
     },
@@ -731,7 +717,7 @@
       "label": "Incognito mode",
       "enable": "Turn on incognito — the chat is not saved to your history",
       "disable": "Turn off incognito — keep this chat in your history",
-      "activeNotice": "Temporary chat — not saved to your history and deleted {{hours}} hours after its last activity.",
+      "activeNotice": "Temporary chat — not saved to your history and deleted {{hours}} hours after its last activity. Until then, members of Governance can read and export it.",
       "keepFailed": "This chat could not be saved to your history: {{error}}"
     },
     "toolApproval": {
@@ -3404,7 +3390,7 @@
       "components": {
         "WorkflowEngine": {
           "name": "Workflow Engine",
-          "description": "Workflow runs: node scheduling, state, retries and failures"
+          "description": "Workflow runs: the order of the steps, state, retries and failures"
         },
         "NtlmAuth": {
           "name": "NTLM Authentication",
@@ -3757,7 +3743,7 @@
     "home": {
       "sections": {
         "loggingDesc": "Configure logging levels, components, metadata, and debug settings",
-        "marketplaceDesc": "Discover and install apps, models, prompts, skills, workflows and integrations from registries"
+        "marketplaceDesc": "Discover and install apps, models, prompts, skills, workflows, agents and integrations from registries"
       }
     },
     "marketplace": {
@@ -3802,6 +3788,8 @@
         "skills": "Skills",
         "workflow": "Workflow",
         "workflows": "Workflows",
+        "agent": "Agent",
+        "agents": "Agents",
         "integration": "Integration",
         "integrations": "Integrations"
       },
@@ -3810,7 +3798,7 @@
       "integrationInUse": "This integration definition is still installed as an instance. Remove the instance under Integrations → Installed first.",
       "registries": {
         "title": "Marketplace Registries",
-        "subtitle": "Manage content registries to discover and install apps, models, prompts, skills, workflows and integrations.",
+        "subtitle": "Manage content registries to discover and install apps, models, prompts, skills, workflows, agents and integrations.",
         "addRegistry": "Add Registry",
         "addFirst": "Add your first registry",
         "empty": "No registries configured yet.",
@@ -3956,7 +3944,7 @@
       },
       "workflowUses": {
         "title": "What this workflow uses",
-        "legacy": "This workflow uses the old node types. It runs for now and stops running when the old workflow engine is removed.",
+        "legacy": "This workflow uses the old node types and does not start in this version. After you install it, Convert to steps gives you a draft you can finish.",
         "actions": "Actions and tools",
         "sources": "Searches in",
         "results": "Writes results",
@@ -4393,7 +4381,7 @@
         "allowedModels": "Allowed Models",
         "allowedModelsHint": "Restrict which models users can select for this app. Leave empty to allow all models.",
         "appId": "App ID",
-        "appTypeHint": "Chat apps use AI models, Iframe apps embed external content, Redirect apps open external links, Document translation apps translate files",
+        "appTypeHint": "Chat apps use AI models, Iframe apps embed external content, Redirect apps open external links, Document translation apps translate files, iFinder document search apps open iFinder's search page",
         "autoSendPrompt": "Send immediately when clicked",
         "automaticMode": "Automatic (Voice Activation)",
         "azureService": "Azure Speech",
@@ -4460,6 +4448,7 @@
         "typeChat": "Chat",
         "typeIframe": "Iframe",
         "typeRedirect": "Redirect",
+        "typeDocumentSearch": "iFinder document search",
         "typeTranslation": "Document translation",
         "translation": {
           "title": "Translation",
@@ -4628,6 +4617,7 @@
         "jira": "Jira integration",
         "ifinder": "iFinder integration",
         "iassistant": "iAssistant integration",
+        "ifinderSearchPage": "iFinder search page (iFinder settings)",
         "peopleDirectories": "People directories (any installation)",
         "ldapDirectory": "People directory (LDAP) (any installation)",
         "ldapBrowser": "LDAP browser (any installation)"
@@ -5426,7 +5416,8 @@
         "account": "Account",
         "noSources": "none",
         "ownMailbox": "Own mailbox",
-        "sharedMailboxes": "Shared mailboxes"
+        "sharedMailboxes": "Shared mailboxes",
+        "calendar": "Own calendar"
       },
       "groups": {
         "clients": {
@@ -5546,7 +5537,7 @@
           "searchSection": "Search profiles",
           "searchSectionHelp": "Which iFinder search profile a chat searches, and which ones users may pick.",
           "searchPageSection": "iFinder inside $t(product.nameShort)",
-          "searchPageSectionHelp": "iFinder's own search page at /search, next to the $t(product.nameShort) sidebar. Users whose groups may use iFinder find it as Document search in the sidebar.",
+          "searchPageSectionHelp": "iFinder's own search page, next to the $t(product.nameShort) sidebar. Users whose groups may use iFinder get it as the app Document search. Groups without access to all apps also need this app (Admin → Groups).",
           "defaultSearchProfile": "Default search profile",
           "defaultSearchProfileHelp": "The search profile a chat starts in when the app sets none and the user has chosen no offered default of their own in iFinder.",
           "allowedSearchProfiles": "Search profiles users may pick",
@@ -6357,7 +6348,7 @@
         "sidebarAppsCount": "Apps in the sidebar",
         "appsCountHelp": "Between 0 and {{max}} each. Set 0 to hide a list.",
         "sidebarChatsCount": "Recent chats in the sidebar",
-        "sidebarChatsCountHelp": "Between 0 and {{max}}. With 0 the Recents section shows only the \"All chats\" link. Applies when chat history is switched on.",
+        "sidebarChatsCountHelp": "Between 0 and {{max}}. With 0 the Recents section shows only its heading with the \"All\" link. Applies when chat history is switched on.",
         "featuredApps": "Default apps",
         "featuredAppsEmpty": "No default apps yet — both lists follow the order above.",
         "featuredAppsHelp": "Shown in this order, right after each user’s favorites. Users who cannot access an app never see it. Drag a row or use the arrows to reorder.",
@@ -6697,11 +6688,12 @@
     "governance": {
       "title": "Governance",
       "open": "Open Governance",
-      "subtitle": "Decide who may read other people's chats, and see who did.",
+      "subtitle": "Decide who may read and export other people's chats, and see who did.",
       "userIsMember": "Also a member of Governance: this person may read other people's chats.",
       "right": {
         "title": "Members can read other people's chats",
-        "reads": "They read the chats, files and runs of other people through the API. They cannot change them.",
+        "reads": "To read, a member chooses a person and gives a reason. The access ends by itself. Members cannot change anything.",
+        "exports": "Members can export the chats of everybody or of one person on this page.",
         "backup": "Members who are administrators can include chats and files in a backup.",
         "openBackup": "Open Backup & Restore",
         "manage": "Members can open this page and add or remove people, also without administrator rights.",
@@ -6714,14 +6706,142 @@
       },
       "record": {
         "title": "On record",
-        "description": "Every added or removed member and every chat a member reads is written to the audit log. This page shows the last year.",
-        "changes": "Changes of the members",
+        "description": "The audit log records every change of the members and of the settings on this page, every access with its reason, every chat a member reads and every export. This page shows the last year.",
+        "changes": "Changes",
         "reads": "Who read what",
         "loadError": "The record could not be loaded.",
-        "empty": "No member was added or removed yet.",
+        "empty": "Nothing was changed yet.",
         "emptyReads": "No member has read a chat or run of another person yet.",
         "more": "Show more",
-        "openAuditLog": "Open in the audit log"
+        "openAuditLog": "Open in the audit log",
+        "exports": "Exports",
+        "emptyExports": "Nobody has exported chats yet.",
+        "accesses": "Accesses",
+        "emptyAccesses": "Nobody has opened an access yet.",
+        "reason": "Reason: {{reason}}"
+      },
+      "access": {
+        "title": "Read chats of a person",
+        "description": "Give a reason to open the chats of one person. The chats are read-only.",
+        "reason": "Reason",
+        "reasonHint": "For example a ticket number or who asked for it. Everybody who sees this page can read it.",
+        "reasonShort": "Give a reason with at least 5 characters.",
+        "days": "Ends after",
+        "dayOptions": {
+          "1": "1 day",
+          "7": "7 days",
+          "30": "30 days"
+        },
+        "notes": {
+          "content": "You see the messages and files of the chats, also of temporary chats. With a period, you see each chat that began before its end and was last used after its start.",
+          "record": "The audit log records the person, your reason and each chat you open. All members see your open accesses."
+        },
+        "open": "Open access",
+        "openError": "The access could not be opened.",
+        "list": "Open accesses",
+        "loadError": "The accesses could not be loaded.",
+        "ofPerson": "Chats of {{name}}",
+        "openedBy": "Opened by {{name}}, {{time}}",
+        "expires": "Ends on {{time}}",
+        "notYours": "Only {{name}} can read through it.",
+        "showChats": "Show chats",
+        "showChatsOf": "Show the chats of {{name}}",
+        "end": "End access",
+        "endOf": "End the access to the chats of {{name}}",
+        "confirmEnd": "End this access?",
+        "confirmEndMessage": "The chats can no longer be read through it. The audit log keeps the entries.",
+        "back": "Back to Governance",
+        "gone": "This access has ended",
+        "goneHint": "Open a new access on the Governance page to read the chats.",
+        "chats": "Chats",
+        "noChats": "There are no chats in this access.",
+        "chatsError": "The chats could not be loaded.",
+        "untitled": "Chat without a title",
+        "kinds": {
+          "temporary": "Temporary",
+          "subAgent": "Sub-agent"
+        },
+        "messages_one": "{{count}} message",
+        "messages_other": "{{count}} messages",
+        "more": "Show more chats",
+        "onRecord": "The audit log records each chat you open.",
+        "reading": "You are reading a chat of {{name}}. This is in the audit log.",
+        "backToChats": "Back to the chats",
+        "readOnly": "Read-only",
+        "chatError": "The chat could not be loaded.",
+        "chatGone": "This chat cannot be opened",
+        "chatGoneHint": "It was deleted, or the access does not cover it any more.",
+        "files": "Files"
+      },
+      "export": {
+        "title": "Export chats",
+        "description": "Save the chats of everybody or of one person as encrypted ZIP files. The export runs on the server, and you can leave the page.",
+        "whose": "Whose chats",
+        "scopes": {
+          "all": "Everybody",
+          "person": "One person"
+        },
+        "person": "Choose a person",
+        "choosePerson": "Choose a person first.",
+        "from": "From (optional)",
+        "to": "To (optional)",
+        "periodWrong": "The first day must not be after the last day.",
+        "notes": {
+          "content": "An export holds the messages, files and ratings of each chat, also of temporary chats. With a period, it holds each chat that began before its end and was last used after its start.",
+          "password": "You get the password once, when the export starts. iHub cannot show it again.",
+          "record": "The audit log records who exported whose chats. The other members get a notification when all chats are exported."
+        },
+        "start": "Start export",
+        "startError": "The export could not be started.",
+        "oneAtATime": "Your export is still running. You can start the next one when it is finished.",
+        "confirm": {
+          "title": "Export the chats of everybody?",
+          "message": "The other members of Governance get a notification. The export needs free disk space on the server and can take a long time."
+        },
+        "password": {
+          "title": "Password for the export",
+          "label": "Password",
+          "description": "{{whose}}: you need this password to open the ZIP files. Without it, nobody can open them. Use a program that supports AES encryption, such as 7-Zip."
+        },
+        "list": "Exports",
+        "loadError": "The exports could not be loaded.",
+        "all": "All chats",
+        "ofPerson": "Chats of {{name}}",
+        "period": {
+          "range": "{{from}} to {{to}}",
+          "since": "since {{from}}",
+          "until": "until {{to}}"
+        },
+        "startedBy": "Started by {{name}}, {{time}}",
+        "waiting": "Waiting to start…",
+        "progress": "{{done}} of {{total}} chats",
+        "progressOf": "Progress: {{whose}}",
+        "counts": "Chats: {{chats}}, messages: {{messages}}, files: {{files}}.",
+        "missingFiles": "No longer on the server: {{files}} files.",
+        "expires": "iHub deletes the export on {{time}}.",
+        "file": "File {{number}} of {{total}} ({{size}})",
+        "notYours": "Only {{name}} can download it.",
+        "stop": "Stop",
+        "delete": "Delete",
+        "stopOf": "Stop the export: {{whose}}",
+        "deleteOf": "Delete the export: {{whose}}",
+        "confirmStop": "Stop this export?",
+        "confirmDelete": "Delete this export?",
+        "confirmRemoveMessage": "Its files are deleted. The chats stay as they are.",
+        "announceDone": "An export of chats is finished.",
+        "announceFailed": "An export of chats failed.",
+        "failures": {
+          "EXPORT_NO_SPACE": "The export stopped: the server has too little free disk space. Free some space, or export a shorter period.",
+          "EXPORT_RIGHT_LOST": "The export stopped: the person who started it is no longer a member of Governance.",
+          "EXPORT_FAILED": "The export failed. Start it again. If it fails again, look at the server log."
+        }
+      },
+      "ownExport": {
+        "title": "Exports of people's own chats",
+        "label": "People can export their own chats",
+        "description": "Everybody who is signed in then finds “Export chats” on the page with their chats. An export holds only the person's own chats and files. Chats of apps that do not allow exports are left out. The audit log records each export.",
+        "loadError": "The setting could not be loaded.",
+        "saveError": "The setting could not be saved."
       }
     },
     "groups": {
@@ -8116,6 +8236,35 @@
         "itself": "{{agent}} (the agent itself)",
         "setUpBy": "Set up by {{user}}",
         "theAgent": "The agent itself"
+      },
+      "tabs": {
+        "label": "Runs and open questions",
+        "runs": "All runs",
+        "waiting": "Waiting for an answer"
+      },
+      "waiting": {
+        "intro": "Workflow runs that wait for a person. You can answer for a group and for a run that belongs to no person. Any other question only the person who started the run can answer: tell them, or stop the run.",
+        "columns": {
+          "workflow": "Workflow",
+          "waitsFor": "Who can answer",
+          "runsAs": "Runs as",
+          "since": "Waiting since"
+        },
+        "step": "Step: {{title}}",
+        "forGroups": "Members of {{groups}}",
+        "forAdmins": "An admin",
+        "forOwner": "The person who started the run",
+        "visitor": "Anonymous visitor",
+        "noPerson": "No person",
+        "answer": "Answer…",
+        "answerTitle": "Answer the question",
+        "answerHint": "You answer for the group. The run continues with the rights of {{user}}. If you are not a member of the group, the audit log records that you read the question.",
+        "answerHintNoPerson": "This run belongs to no person. It continues with your answer. The audit log records that you read the question.",
+        "gone": "This question was answered or its run ended.",
+        "answered": "The answer was sent. The run goes on.",
+        "loadError": "The list could not be loaded",
+        "empty": "No workflow run waits for an answer.",
+        "more": "Only the {{count}} oldest are listed."
       }
     },
     "runLimits": {
@@ -8326,7 +8475,7 @@
       },
       "chatIntegration": {
         "title": "Chat integration",
-        "description": "How this workflow can be used from the chat of the apps it is assigned to. The chat shows the Output of its end step as the answer.",
+        "description": "How this workflow can be used from the chat of the apps it is assigned to. The chat shows its result as the answer.",
         "enabled": "Available in chat",
         "enabledHelp": "Users can start it with @ in the chat of the apps it is assigned to, and the app’s model can call it as a tool. It is also offered to MCP and A2A clients whose groups may run it.",
         "assignedApps": "Assigned to: {{apps}}",
@@ -8343,7 +8492,7 @@
         "toolDescriptionHelp": "Tells the app’s model when to call this workflow. Leave empty to use the workflow description.",
         "warnings": {
           "assignedButDisabled": "This workflow is assigned to the apps {{apps}}, but it is not available in chat, so it does not appear there.",
-          "endWithoutOutput": "The end step {{nodes}} has no output. The workflow cannot be saved, and a run that reaches that step fails, until you set its Output in the visual editor."
+          "endWithoutOutput": "The end step {{nodes}} has no output, so the workflow cannot be saved. Convert it to steps instead."
         },
         "jsonInvalid": "Fix the JSON below to change these settings."
       },
@@ -8363,7 +8512,6 @@
       "editWorkflow": "Edit Workflow",
       "createDescription": "Create a new agentic workflow definition",
       "editDescription": "Edit workflow configuration and permissions",
-      "openVisualEditor": "Open visual editor",
       "metadata": "Workflow Metadata",
       "field": {
         "id": "Workflow ID",
@@ -8381,7 +8529,6 @@
       "jsonValidationError": "JSON Validation Error:",
       "cloneExists": "A workflow with ID \"{{id}}\" already exists. Please rename it before cloning.",
       "edit": "Edit",
-      "visualEditor": "Visual editor",
       "toggle": "Toggle enabled",
       "clone": "Clone",
       "download": "Download Config",
@@ -8405,10 +8552,10 @@
       "uploadError": "Failed to upload workflow config: {{error}}",
       "legacy": {
         "chip": "Legacy",
-        "chipTitle": "Uses the old node types and stops running when the old workflow engine is removed",
+        "chipTitle": "Uses the old node types and no longer starts",
         "title_one": "{{count}} workflow uses the old node types",
         "title_other": "{{count}} workflows use the old node types",
-        "body": "They run as before for now. A later release removes the old workflow engine, and then they stop running. Rebuild each one with steps before that.",
+        "body": "They no longer start, because the old workflow engine was removed. The files are still here. Build each one you need again with steps: Convert to steps in its menu gives you a draft.",
         "learnMore": "How to move a workflow",
         "show": "Show what uses them",
         "hide": "Hide the list",
@@ -8650,7 +8797,6 @@
         }
       },
       "picker": {
-        "label": "Projects",
         "loadError": "Failed to load the projects. Please try again.",
         "modes": {
           "projectDefault": "Project default",
@@ -10749,6 +10895,7 @@
           "featureOn": "Required features are on: {{features}}.",
           "featureOff": "The required feature “{{feature}}” is off (Features).",
           "integrationOff": "An integration it needs is off: {{integrations}}.",
+          "integrationNotGranted": "None of their groups grants the integration this needs: {{integrations}} (Groups).",
           "granted": "A group grants it:",
           "notGranted": "No group of theirs grants it, by name or through “all”.",
           "modelsAvailable": "Models they can use with it: {{models}}.",
@@ -10909,6 +11056,7 @@
       "value": {
         "forever": "Keep forever",
         "withChat": "As long as the chat",
+        "byLevel": "As the level says",
         "noLimit": "No limit",
         "off": "Off",
         "on": "On",
@@ -10965,6 +11113,7 @@
         "interactive": "Answers people wait for",
         "unattended": "Scheduled tasks",
         "autonomous": "Agents working until done",
+        "subAgents": "Sub-agents",
         "documentTranslation": "Document translation",
         "groups": "Groups"
       },
@@ -11024,6 +11173,17 @@
         "autonomousMaxTokensPerRun": "Tokens per goal",
         "autonomousMaxContinuations": "New runs per goal",
         "autonomousMaxContinuationsHint": "When a run reaches a limit with its goal open, the agent goes on in a new run, this many times. 0: it stops.",
+        "subAgentsMaxPerRun": "Sub-agents per answer",
+        "subAgentsMaxPerRunHint": "Without a number the level of the app or workflow decides: up to 3 at Normal, up to 10 at Extensive. A number is the most any level allows. 0: no sub-agents.",
+        "subAgentsMaxConcurrentPerUser": "Sub-agents working at the same time per person",
+        "subAgentsMaxConcurrentPerUserHint": "A sub-agent beyond this is not started, and the answer goes on without it.",
+        "subAgentsMaxToolRounds": "Tool rounds per sub-agent",
+        "subAgentsMaxWallClockMinutes": "Time limit of a sub-agent",
+        "subAgentsMaxWallClockMinutesHint": "Shortly before the limit the sub-agent is told to write its report with what it has.",
+        "subAgentsMaxTokens": "Tokens per sub-agent",
+        "subAgentsMaxTokensHint": "At the level Normal a sub-agent gets half of this.",
+        "subAgentsMaxOutputChars": "Characters of a report the answer reads",
+        "subAgentsMaxOutputCharsHint": "The answer reads a summary of this length. The full report is kept with the chat.",
         "groupMax": "Longest a group may keep",
         "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever.",
         "agentChanges": "What agents changed",
@@ -11805,8 +11965,8 @@
         "memory": "What people kept in its memory and their own settings of it are deleted.",
         "chats_one": "The chats of {{count}} person stay in their chat history.",
         "chats_other": "The chats of {{count}} people stay in their chat history.",
-        "tasks_one": "{{count}} scheduled task that runs as this agent is paused.",
-        "tasks_other": "{{count}} scheduled tasks that run as this agent are paused.",
+        "tasks_one": "{{count}} scheduled task of this agent is paused.",
+        "tasks_other": "{{count}} scheduled tasks of this agent are paused.",
         "confirm": "Delete agent",
         "changes": "The record of what it changed in connected systems stays."
       },
@@ -11889,7 +12049,7 @@
         },
         "filters": {
           "label": "Filters",
-          "search": "Name or owner",
+          "search": "Agent or owner ID",
           "kind": "Kind",
           "allKinds": "All kinds",
           "show": "Show",
@@ -12170,7 +12330,7 @@
         "asUser": "The person whose task it is",
         "asUserHint": "A scheduled task runs with the rights, connections and usage of its owner. This is how chats with the agent always run.",
         "asItself": "Its own identity",
-        "asItselfHint": "A scheduled task runs as the agent, with the groups below and its own usage limits, never with a person's rights or connections. Only administrators can let a task run as it. Scheduled tasks of other people that already run as this agent pause.",
+        "asItselfHint": "A scheduled task runs as the agent, with the groups below and its own usage limits, never with a person's rights or connections. Only administrators can schedule it. Scheduled tasks that other people already have for this agent pause.",
         "groups": "Groups of its identity",
         "groupsHint": "What the agent may use when it runs as itself. Groups that give admin rights are not offered.",
         "groupsRequired": "Choose at least one group.",
@@ -12884,6 +13044,7 @@
         "email": "Email",
         "file": "File",
         "audio": "Recording",
+        "subagents": "Sub-agents",
         "model": "Model knowledge",
         "workflow": "Workflow"
       },
@@ -12898,6 +13059,7 @@
         "email": "the email",
         "file": "the uploaded file",
         "audio": "the recording",
+        "subagents": "reports of sub-agents",
         "model": "the model's knowledge",
         "workflow": "a workflow"
       },
@@ -13804,6 +13966,7 @@
     "cancelledReason": "Reason",
     "partialOutput": "Partial Output (before cancellation)",
     "cancelReason": {
+      "AGENT_FACTORY_REMOVED": "The Agent Factory was removed",
       "timeout": "Timed out",
       "user_requested": "Cancelled by user",
       "user_cancelled": "Cancelled by user",
@@ -13812,11 +13975,6 @@
     },
     "resume": "Resume from last step",
     "resuming": "Resuming…",
-    "tabs": {
-      "available": "Available Workflows",
-      "myExecutions": "My Executions",
-      "mine": "My workflows"
-    },
     "elapsedShort": "{{minutes}}m {{seconds}}s",
     "elapsedSeconds": "{{seconds}}s",
     "stepCounter": "Step {{current}} of ~{{total}}",
@@ -13947,7 +14105,7 @@
       },
       "executions": {
         "title": "You haven't run a workflow yet",
-        "body": "Pick one from the Available tab to get started.",
+        "body": "Pick one from the overview to get started.",
         "cta": "Browse workflows",
         "filteredTitle": "No runs match this filter",
         "filteredBody": "Try a different filter."
@@ -14061,196 +14219,21 @@
     "live": "Live",
     "reconnecting": "Reconnecting…",
     "editor": {
-      "andMore": "…and {{count}} more",
-      "applyChanges": "Apply Changes",
-      "autoLayout": "Auto Layout",
       "back": "Back",
-      "boundaryEdgesRemoved": "Connections crossing the loop boundary were removed — reconnect inside or outside the loop.",
       "chatIntegrationLink": "Chat integration",
       "chatIntegrationLinkHint": "Availability in chat, how the answer is shown and its description are set on the workflow page.",
-      "chatVisible": "Show progress in chat",
-      "config": "Configuration",
-      "configJson": "Config (JSON)",
-      "copied": "copied",
-      "deleteEdge": "Delete connection",
-      "deleteNode": "Delete node",
-      "edgeCondition": "Connection condition",
-      "edgeConditionHint": "When should the workflow follow this connection?",
-      "edgeExpression": "Expression",
-      "edgeExpressionHelp": "Boolean expression over workflow state, e.g. $.data.score > 0.8",
-      "edgeField": "Value to check",
-      "edgeFieldHelp": "Use result.branch for decision outcomes, or data.<variable> for workflow variables.",
-      "edgeValue": "Compare with",
-      "edgeValueText": "Compared as text.",
-      "edgeValueTyped": "Compared as {{kind}}.",
-      "edgeWhen": "Follow this connection",
-      "endOutput": "Output",
-      "endOutputHelp": "The answer of the workflow, which the chat shows as it is: a variable (finalReport), a path into one (report.markdown) or a text with variables ({{summary}}). JSON stays JSON. Everything below is additional information.",
-      "endOutputMissing": "Every end step needs an output: the workflow cannot be saved, and a run that reaches this step fails, without one.",
-      "endOutputMissingShort": "No output set",
-      "endOutputOneValue": "One value",
-      "endOutputSeveralFields": "Several fields",
-      "endOutputFieldName": "Field name",
-      "endOutputFieldValue": "Variable or text",
-      "endOutputAddField": "Add field",
-      "endOutputRemoveField": "Remove field",
-      "endOutputFieldsHelp": "The answer is a JSON object with these fields. Each value is a variable (finalReport), a path into one (report.markdown) or a text with variables ({{summary}}). A field whose variable was never set is left out. Everything below is additional information.",
-      "filterVariables": "Filter variables…",
-      "formTab": "Form",
-      "groups": {
-        "flow": "Flow",
-        "ai": "AI",
-        "knowledge": "Knowledge",
-        "data": "Data",
-        "integration": "Integration",
-        "people": "People",
-        "agentRuntime": "Agent runtime",
-        "projects": "Projects"
-      },
-      "jsonTab": "JSON",
       "loadFailed": "Failed to load workflow",
       "loadingWorkflow": "Loading workflow...",
-      "name": "Name",
       "newWorkflowHeading": "New Workflow",
-      "connections": {
-        "title": "Connections",
-        "help": "Choose which step runs next. This is the keyboard alternative to dragging a line between two steps on the canvas.",
-        "none": "No outgoing connections yet.",
-        "branch": "Branch",
-        "branchYes": "Yes",
-        "branchNo": "No",
-        "branchPrefix": "{{branch}}:",
-        "target": "Connect to",
-        "choose": "Choose a step…",
-        "add": "Add connection",
-        "edit": "Condition",
-        "editCondition": "Edit condition of connection to {{name}}",
-        "removeButton": "Remove",
-        "remove": "Remove connection to {{name}}"
-      },
-      "noCrossBoundaryEdges": "Connections cannot cross a loop boundary — connect the loop itself instead.",
-      "noFormAvailable": "No form available for this node type. Use the JSON tab.",
-      "noVariableMatches": "No variable matches that filter.",
-      "noVariablesYet": "No variables yet — earlier steps define them through their output variable.",
-      "nodeAdopted": "Step added to the loop — it now runs once per item.",
-      "nodeReleased": "Step moved out of the loop.",
-      "nodeTypes": "Add a step",
-      "progressNote": "Progress note",
-      "progressNoteHelp": "Optional. Shown in chat just before this step runs, so you do not need a separate announcement step.",
-      "progressNoteLegacy": "This step has a plain-text progress value. Edit it via the JSON tab.",
-      "progressNoteWhen": "Only show when",
-      "progressNoteWhenHelp": "Optional condition. Leave empty to always show the note.",
       "promptId": "Enter workflow ID:",
       "promptIdHint": "Use only lowercase letters, numbers, dots, underscores, and hyphens.",
       "save": "Save",
       "saveFailed": "Save failed: {{message}}",
       "saveSuccess": "Workflow saved",
       "saving": "Saving...",
-      "searchNodes": "Search steps...",
-      "selectNode": "Select a node to configure",
       "title": "Workflow Editor",
-      "type": "Type",
-      "unknownVariables": "These names are used but never set — they will be empty at run time:",
-      "variablesHint": "Click a name to copy it as a template reference.",
-      "variablesTab": "Variables",
-      "nodeTypeMeta": {
-        "project-items": {
-          "label": "Project Documents",
-          "description": "List the documents of a project, to loop over them one by one."
-        },
-        "project-read": {
-          "label": "Read Project Document",
-          "description": "Read one document's text from a project."
-        },
-        "project-write": {
-          "label": "Save to Project",
-          "description": "Store a text the workflow produced as a document of a project."
-        }
-      },
-      "projectNodes": {
-        "inputTypeProject": "Project",
-        "inputTypeProjectHelp": "The user picks one of their projects when starting the run. Project steps read it as {{reference}}.",
-        "inputNameReserved": "A project input cannot be named \"{{name}}\": a chat run passes its message under that name. Choose another name.",
-        "outputVariable": "Output variable",
-        "project": {
-          "label": "Project",
-          "modeLabel": "How to name the project",
-          "modePick": "Choose",
-          "modeReference": "ID or variable",
-          "choose": "Select a project…",
-          "notListed": "{{id}} (not in the list)",
-          "disabledOption": "{{name}} (disabled)",
-          "featureDisabled": "Projects are switched off on this server. Enter a project id or a $.data reference.",
-          "loadError": "The projects could not be loaded. Enter a project id or a $.data reference.",
-          "pickHelp": "Admin projects you can see. For a user project, or the project the user picks when starting the run, switch to \"ID or variable\".",
-          "referenceHelp": "A project id, or a $.data reference such as a workflow input of type Project (e.g. $.data.project)."
-        },
-        "origins": {
-          "uploaded": "Uploaded",
-          "written": "Written by a run",
-          "picked": "Picked from a source",
-          "linked": "Linked",
-          "migrated": "Migrated"
-        },
-        "items": {
-          "kinds": "Item kinds",
-          "kindsHelp": "Only documents of these kinds. None ticked: every kind.",
-          "status": "Status",
-          "statusHelp": "Default: ready and outdated, the documents whose text can be read. None ticked: every status.",
-          "pinnedLabel": "Pinned",
-          "pinned": {
-            "any": "Any",
-            "pinned": "Pinned only",
-            "unpinned": "Not pinned"
-          },
-          "origin": "Origin",
-          "originHelp": "Where the document came from. None ticked: any origin.",
-          "limit": "Max documents",
-          "limitHelp": "At most this many documents. Default and maximum: {{max}}",
-          "outputHelp": "State variable for the list of documents. Default: {{name}}. Loop over it with a Repeat step (for each item); each round reads $.data._loopItem.id."
-        },
-        "read": {
-          "document": "Document",
-          "documentHelp": "The item id, or a $.data reference to one. Inside a loop over a document list: {{reference}}",
-          "loopItem": "Current loop item",
-          "section": "Section",
-          "sectionHelp": "Optional. A heading or section id to read instead of the whole document.",
-          "maxChars": "Max characters",
-          "maxCharsHelp": "Optional budget for the text. Empty: the server default.",
-          "outputHelp": "State variable for the document. Default: {{name}}. Its text is {{name}}.text, its name {{name}}.name."
-        },
-        "write": {
-          "permissionHelp": "The running user must own or edit a user project. An admin project needs a workflow project link with write access (\"write\": true in the JSON tab).",
-          "name": "Document name",
-          "namePlaceholder": "Summary of {{example}}",
-          "nameHelp": "Text with {{template}} variables, or a $.data reference. Inside a loop, {{example}} is the current item.",
-          "text": "Text",
-          "textHelp": "Usually a $.data reference to an earlier step’s output; a text with {{template}} variables works too. Objects are stored as JSON.",
-          "contentType": "Content type",
-          "contentTypeHelp": "Default: {{type}}",
-          "pinned": "Pin the document",
-          "wait": "Wait until the document is ready",
-          "outputHelp": "State variable for the stored document. Default: {{name}}. Keep \"wait\" on when a later step reads the document."
-        }
-      },
-      "localizedField": {
-        "addLanguages": "Add languages",
-        "addLanguagesTitle": "Enter this text per language",
-        "addLanguage": "Add a language",
-        "removeLanguage": "Remove {{lang}}"
-      },
-      "human": {
-        "optionLabel": "Label",
-        "optionValueN": "Value of option {{n}}",
-        "optionLabelN": "Label of option {{n}}",
-        "optionStyleN": "Style of option {{n}}",
-        "removeOptionN": "Remove option {{n}}",
-        "noOptions": "Add at least one option. Without one, nobody can answer this step and the run waits until it is cancelled."
-      },
-      "deleteNodeTitle": "Delete node \"{{name}}\"?",
-      "deleteNodeConsequence": "The node, the steps nested in it and their connections are removed. The workflow keeps its saved version until you save.",
-      "legacyNoteTitle": "Older workflow",
-      "legacyNoteText": "You can change and remove the steps of this workflow, but not add new ones. Build new workflows from the new steps: Admin → Workflows → New workflow."
+      "oldFormatTitle": "This workflow can no longer be edited here",
+      "oldFormatBody": "It was built for the old workflow engine, which was removed, so it no longer starts. Convert it to get a draft of steps. This workflow stays as it is until you delete it."
     },
     "checkpointAwaiting": "Awaiting your input",
     "join": "Follow",
@@ -14278,14 +14261,8 @@
       "needs": "Needs: {{inputs}}"
     },
     "list": {
-      "search": "Search workflows",
-      "searchPlaceholder": "Search workflows",
       "favorites": "Favorites",
-      "recent": "Recently used",
-      "all": "All workflows",
-      "matches_one": "{{count}} workflow found",
-      "matches": "{{count}} workflows found",
-      "noMatches": "No workflow matches your search."
+      "recent": "Recently used"
     },
     "start": "Start workflow",
     "filter": {
@@ -14427,6 +14404,7 @@
         "onItemErrorSkip": "Note it and go on",
         "onItemErrorFail": "Stop the workflow",
         "contentFull": "The whole text",
+        "contentOnDemand": "The whole text, one document at a time",
         "contentSnippet": "A snippet",
         "answerChoice": "A choice",
         "answerConfirm": "Yes or no",
@@ -14625,6 +14603,7 @@
         "progress": "Text shown while it runs"
       },
       "hints": {
+        "contentOnDemand": "For many or long documents. Each text is loaded when a For each or an Extract data step comes to the document, and is not kept with the run. Other steps see only the title and the link.",
         "skills": "With a skill the step works on files as they are, for example it translates an uploaded presentation. The files it makes are part of the result.",
         "title": "Empty: the name of the kind.",
         "schema": "What each document gives, such as a summary and a date.",
@@ -14822,16 +14801,11 @@
       "confirmDelete": "Delete workflow \"{{name}}\"?",
       "confirmDeleteBody": "The workflow and its saved versions are removed. People it is shared with lose it too. Past runs stay.",
       "scope": {
-        "label": "Show",
-        "all": "All",
-        "mine": "Mine",
-        "shared": "Shared with me"
+        "label": "Show"
       },
       "empty": {
         "title": "No workflows of your own yet",
-        "body": "Write down the steps of a task you repeat, such as \"find the documents, summarise each one, write a report\", and run it whenever you need it.",
-        "sharedTitle": "Nothing shared with you yet",
-        "sharedBody": "When someone shares a workflow with you, it shows up here."
+        "body": "Write down the steps of a task you repeat, such as \"find the documents, summarise each one, write a report\", and run it whenever you need it."
       },
       "card": {
         "steps_one": "{{count}} step",
@@ -14847,11 +14821,7 @@
         "share": "Share",
         "duplicate": "Make a copy",
         "delete": "Delete",
-        "run": "Run",
-        "runNamed": "Run {{name}}",
-        "edit": "Edit",
         "editNamed": "Edit {{name}}",
-        "view": "View steps",
         "viewNamed": "View steps of {{name}}"
       },
       "share": {
@@ -15094,7 +15064,9 @@
     "apps": "Apps",
     "chats": "Chats",
     "tasks": "Scheduled",
-    "projects": "Projects"
+    "projects": "Projects",
+    "agents": "Agents",
+    "agentsAndWorkflows": "Agents and workflows"
   },
   "darkMode": {
     "auto": "Auto (system)",
@@ -15431,6 +15403,10 @@
     "recents": "Recents",
     "allApps": "All apps",
     "allChats": "All chats",
+    "all": "All",
+    "allCount": "All {{count}}",
+    "allAppsCount": "All {{count}} apps",
+    "moreLinks": "More links",
     "search": "Search",
     "searchPlaceholder": "Search chats & apps",
     "searchChatsApps": "Search chats & apps",
@@ -15460,11 +15436,11 @@
       "skill": "Skill",
       "prompt": "Prompt",
       "task": "Scheduled task",
-      "workflow": "Workflow"
+      "workflow": "Workflow",
+      "agent": "Agent"
     },
-    "activity": "Activity",
-    "ifinderSearch": "Document search",
-    "agents": "Agents"
+    "agents": "Agents",
+    "agentsAndWorkflows": "Agents & workflows"
   },
   "chatHistory": {
     "title": "Your chats",
@@ -15522,7 +15498,27 @@
     "sharedFile": "File",
     "untitledFile": "Untitled file",
     "noResultsSoFar": "No chats match your search in the ones loaded so far",
-    "deletesOn": "Deleted on {{date}}"
+    "deletesOn": "Deleted on {{date}}",
+    "export": {
+      "open": "Export chats",
+      "title": "Export your chats",
+      "description": "Save all your chats with their files as ZIP files. The export runs on the server. You can close this window and get a notification when it is ready.",
+      "notes": {
+        "content": "The export also holds your temporary chats and the chats of sub-agents. It does not hold chats that were deleted.",
+        "period": "With a period, it holds each chat that began before its end and was last used after its start.",
+        "safe": "The files have no password. Keep them in a safe place.",
+        "replaces": "A new export replaces the last one."
+      },
+      "yourChats": "Your chats",
+      "started": "Started on {{time}}",
+      "leftOut": "Not included, because their apps do not allow exports: {{chats}} chats.",
+      "deleteError": "The export could not be deleted.",
+      "failures": {
+        "EXPORT_NO_SPACE": "The export stopped: the server has too little free disk space. Export a shorter period, or tell your administrator.",
+        "EXPORT_RIGHT_LOST": "The export stopped: exports of your own chats are switched off.",
+        "EXPORT_FAILED": "The export failed. Start it again. If it fails again, tell your administrator."
+      }
+    }
   },
   "transcription": {
     "record": "Record audio for the selected model",
@@ -16477,12 +16473,6 @@
       "webhook": "Webhook",
       "restart": "After a model outage"
     },
-    "toast": {
-      "failed": "failed",
-      "awaitingApproval": "needs your approval",
-      "finished": "finished",
-      "title": "\"{{name}}\" {{status}}"
-    },
     "openChat": "Open chat",
     "openTask": "Open task",
     "errors": {
@@ -16518,7 +16508,7 @@
     },
     "noTools": "None",
     "title": "Scheduled",
-    "subtitle": "Prompts that run by themselves, as you. Every run becomes its own chat.",
+    "subtitle": "Apps and agents that run by themselves, as you. Every run becomes its own chat.",
     "limitReached": "You have reached the limit of {{limit}} tasks",
     "newTask": "New task",
     "emptyTitle": "No scheduled tasks yet",
@@ -16638,7 +16628,10 @@
       "TOOL_NOT_AVAILABLE": "The app no longer offers a tool this task uses",
       "WAITING_FOR_MODEL": "The model does not answer. The run starts by itself when it does",
       "MODEL_WAIT_EXPIRED": "The model did not answer in the time the run may wait",
-      "NEWER_RUN_WAITS": "The model did not answer, and a newer run took the place of this one"
+      "NEWER_RUN_WAITS": "The model did not answer, and a newer run took the place of this one",
+      "AGENT_DELETED": "The agent of this task was deleted. Edit the task and choose another agent.",
+      "AGENT_NOT_AVAILABLE": "The agent of this task no longer exists, or you may no longer use it. Edit the task and choose another agent.",
+      "AGENTS_OFF": "Agents are switched off, so this task cannot run"
     },
     "memory": {
       "title": "Notes",
@@ -16821,24 +16814,22 @@
     },
     "agent": {
       "label": "Agent",
-      "none": "None",
-      "noneHint": "The task runs with the app {{app}}.",
-      "attachedHint": "Each run is a new chat of this agent, with its instructions, tools and memory. It knows how the last run ended.",
+      "named": "Agent {{name}}",
+      "choose": "Choose an agent",
+      "required": "Choose the agent this task runs.",
+      "instructions": "What the agent should do",
+      "pickerHint": "The agent works with its own instructions, model, tools and memory.",
+      "runsHint": "Each run is a new chat of this agent, with its own instructions, model, tools and memory. It knows how the last run ended.",
       "unknown": "An agent you can no longer see",
-      "attach": "Run as an agent",
-      "attachTitle": "Run this task as an agent",
-      "attachText": "Each run starts a new chat of the agent. The agent's instructions, model, tools and memory replace the app's. The task's instruction is what the agent works on.",
-      "attachConfirm": "Run as this agent",
-      "sharedOption": "{{name}} (shared by {{owner}})",
-      "noAgents": "You have no agent to run this task. Create one under Agents first.",
-      "detach": "Detach",
-      "detachTitle": "Stop running as the agent?",
-      "detachText": "The next runs use the app {{app}} again. Earlier run chats stay with the agent.",
-      "detachConfirm": "Detach",
-      "saveFailed": "The task could not be changed.",
-      "loadFailed": "Your agents could not be loaded. Close this and open it again to retry.",
-      "agentTools": "The agent's own tools, as set on the agent",
-      "ownIdentityOption": "{{name}} (runs as its own identity)"
+      "lostHint": "This agent was deleted, or you can no longer schedule it. Choose another one.",
+      "sharedBy": "Shared by {{owner}}",
+      "ownIdentity": "Runs as its own identity",
+      "noAgents": "You have no agent to schedule yet.",
+      "createAgent": "Create an agent",
+      "loadFailed": "Your agents could not be loaded.",
+      "editorIntro": "The agent gets this task on every run. Each run becomes a new chat of the agent.",
+      "copiedFromChat": "Copied from your chat with the agent: your message, as its task.",
+      "back": "Back to the agent"
     },
     "webhook": {
       "title": "Webhook",
@@ -16857,6 +16848,13 @@
       "secretTitle": "The secret of this webhook",
       "secretDescription": "Give it to the system that calls the webhook. It signs each call with it. The secret is not shown again.",
       "failed": "The webhook could not be changed."
+    },
+    "target": {
+      "legend": "What should run?",
+      "app": "An app",
+      "appHint": "You choose the model and the tools for this task.",
+      "agent": "An agent",
+      "agentHint": "It brings its own instructions, tools and memory."
     }
   },
   "memoryEditor": {
@@ -18097,6 +18095,7 @@
     "RUN_NOT_FOUND": "The run was not found.",
     "TASK_LIMIT_REACHED": "You have reached the maximum number of scheduled tasks.",
     "TASK_DISABLED": "This task is disabled and cannot run.",
+    "TASK_AGENT_NOT_AVAILABLE": "The agent of this task no longer exists, or you may no longer use it. Edit the task and choose another agent.",
     "RUN_IN_PROGRESS": "A run of this task is already in progress.",
     "TASK_PAUSED": "This task is paused. Resume it to let its webhook start runs.",
     "WEBHOOK_NOT_FOUND": "This webhook does not exist.",
@@ -18431,7 +18430,7 @@
     "WORKFLOW_TRIGGER_PAUSED": "This webhook is paused.",
     "AGENTS_NOT_ALLOWED": "You may not use agents. Ask your administrator for the permission Use agents.",
     "AGENT_UNATTENDED_NOT_ALLOWED": "This agent cannot run while you are away: you may not use unattended work.",
-    "AGENT_IDENTITY_ADMIN_ONLY": "Only an administrator can give an agent its own identity or let a task run as it.",
+    "AGENT_IDENTITY_ADMIN_ONLY": "Only an administrator can give an agent its own identity or schedule such an agent.",
     "AGENT_CONSENT_NOT_ALLOWED": "Only the owner of an agent, or an administrator for a provided agent, can let it run without approval.",
     "HANDOFF_NOT_ALLOWED": "This chat cannot be handed over to an agent. Only the person who owns a chat can hand it over.",
     "HANDOFF_EMPTY": "This chat has nothing to hand over yet. Write a message first.",
@@ -18488,7 +18487,14 @@
     "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released.",
     "TRANSLATION_PDF_PROTECTED": "The PDF is protected. Save a copy without protection and try again.",
     "TRANSLATION_PDF_SCANNED": "The PDF is a scan: pictures of pages without text. Recognize the text first (OCR) and try again.",
-    "REDACTION_RESULT_TOO_LARGE": "The redacted PDF would be too large to keep. Upload fewer pages, or ask your administrator to lower the resolution of the result."
+    "REDACTION_RESULT_TOO_LARGE": "The redacted PDF would be too large to keep. Upload fewer pages, or ask your administrator to lower the resolution of the result.",
+    "CHAT_EXPORT_NOT_FOUND": "This export no longer exists. It may have been deleted, or its 24 hours are over.",
+    "CHAT_EXPORT_RUNNING": "Your earlier export is not finished yet.",
+    "CHAT_EXPORT_NOT_YOURS": "Only the person who started this export can download it.",
+    "CHAT_EXPORT_NOT_ALLOWED": "Exports of your own chats are switched off.",
+    "GOVERNANCE_ACCESS_REQUIRED": "Open an access to this person on the Governance page first.",
+    "GOVERNANCE_ACCESS_NOT_FOUND": "This access has ended or does not exist.",
+    "GOVERNANCE_ACCESS_NOT_YOURS": "Only the person who opened this access can read the chats."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -19483,7 +19489,6 @@
     }
   },
   "ifinderSearch": {
-    "title": "Document search",
     "loading": "Loading the iFinder search…",
     "errorTitle": "The iFinder search could not be loaded",
     "errorHint": "iFinder may be unavailable right now. Try again in a moment. If it keeps failing, contact your administrator.",
@@ -19524,7 +19529,9 @@
     },
     "unknownOutcome": {
       "expected": "Check in {{target}} whether it took effect. Run it again only if it did not.",
-      "expectedNoTarget": "Check whether it took effect. Run it again only if it did not."
+      "expectedNoTarget": "Check whether it took effect. Run it again only if it did not.",
+      "expectedContinue": "Check in {{target}} whether it took effect. Continue the run only if it did not.",
+      "expectedContinueNoTarget": "Check whether it took effect. Continue the run only if it did not."
     },
     "inFlight": {
       "action": "Action",
@@ -19534,7 +19541,8 @@
     },
     "actions": {
       "leaveAsIs": "Leave as is",
-      "runAgain": "Run again…"
+      "runAgain": "Run again…",
+      "continueRun": "Continue the run…"
     },
     "confirm": {
       "title": "Run \"{{action}}\" again?",
@@ -19553,7 +19561,15 @@
       "continuedNoTime": "A message was written instead. Nothing was repeated."
     },
     "started": "Running it again. The new answer follows in this chat.",
-    "notOwner": "Only the person this run belongs to can choose what happens next."
+    "notOwner": "Only the person this run belongs to can choose what happens next.",
+    "continueRun": {
+      "title": "Continue the run from \"{{action}}\"?",
+      "message": "The run goes on from \"{{action}}\": this step runs once more, and the steps before it stay as they are. It started at {{time}} and may have taken effect already, so it may happen twice.",
+      "confirm": "Continue the run",
+      "started": "The run continues from this step.",
+      "resolution": "Continued from this step at {{time}}.",
+      "resolutionNoTime": "Continued from this step."
+    }
   },
   "passwordChange": {
     "title": "Change password",
@@ -19571,7 +19587,7 @@
   },
   "notifications": {
     "title": "Notifications",
-    "intro": "What runs now, and what happened while you were away.",
+    "intro": "What waits for you, what runs now, and what happened while you were away.",
     "banner": {
       "hide": "Hide this announcement",
       "label": "Maintenance announcement",
@@ -19632,8 +19648,10 @@
       "announcements": "Announcements",
       "earlier": "Earlier",
       "today": "Today",
-      "waiting": "Waiting for you"
+      "waiting": "Waiting for you",
+      "history": "What happened"
     },
+    "answer": "Answer",
     "showAll": "Show all notifications",
     "showMore": "Show more",
     "unread": "Unread",
@@ -19679,7 +19697,12 @@
       "silent": "{{agentName}} did not run as planned"
     },
     "agentHandedOver": "{{agentName}} is your agent now",
-    "agentNoOwner": "{{agentName}} has no owner any more"
+    "agentNoOwner": "{{agentName}} has no owner any more",
+    "chatExport": {
+      "started": "{{personName}} started an export of all chats",
+      "finished": "Your export of chats is ready. You can download it for 24 hours.",
+      "failed": "Your export of chats failed"
+    }
   },
   "agents": {
     "chat": {
@@ -19695,7 +19718,6 @@
     "runsAsYou": "Runs as you",
     "list": {
       "title": "Agents",
-      "yourAgents": "Your agents",
       "subtitle": "Agents work on a goal you give them. Each one runs as you, with your rights and your connections.",
       "new": "New agent",
       "loading": "Loading…",
@@ -19892,13 +19914,11 @@
       "newChat": "New chat",
       "tabsLabel": "Agent",
       "tabs": {
-        "activity": "Activity",
         "chats": "Chats",
         "scheduled": "Scheduled",
         "memory": "Memory",
         "lessons": "Lessons"
       },
-      "activityEmpty": "Nothing yet. When a chat with the agent ends, you see here what came out of it.",
       "chatsEmpty": "No chats with this agent yet.",
       "scheduledEmpty": "This agent does not run on a schedule yet."
     },
@@ -19947,8 +19967,8 @@
       "typeName": "Type the agent's name to confirm",
       "confirm": "Delete agent",
       "failed": "The agent could not be deleted.",
-      "tasks_one": "{{count}} scheduled task is paused and no longer runs as this agent",
-      "tasks_other": "{{count}} scheduled tasks are paused and no longer run as this agent"
+      "tasks_one": "{{count}} scheduled task is paused until you choose another agent for it",
+      "tasks_other": "{{count}} scheduled tasks are paused until you choose another agent for them"
     },
     "goal": {
       "toggle": "Work until done",
@@ -19969,23 +19989,22 @@
       "sharedWithCount_one": "Shared with {{count}}",
       "sharedWithCount_other": "Shared with {{count}}",
       "sharedWithYou": "Shared with you",
-      "sharedWithYouHint": "Agents colleagues shared with you. You chat with them as yourself, and your chats stay yours.",
       "memberNote": "This agent was shared with you. You chat with it as yourself: your chats and your memory stay yours, and only its owner can change it.",
       "suspended": "You cannot chat with this agent right now: its owner can no longer share it.",
       "suspendedShort": "Paused",
       "memberNoteShared": "This agent was shared with you. You chat with it as yourself: your chats stay yours, you read its shared memory, and only its owner can change it."
     },
     "scheduled": {
-      "howTo": "To run a scheduled task as this agent, open the task and choose Run as an agent.",
-      "openScheduled": "Open Scheduled",
+      "howTo": "Let it work by itself, for example every weekday morning.",
       "lastRun": "Last run: {{state}}",
       "notRunYet": "Not run yet",
-      "loadFailed": "The scheduled tasks could not be loaded."
+      "loadFailed": "The scheduled tasks could not be loaded.",
+      "schedule": "Schedule this agent",
+      "fixed": "An agent that follows a fixed workflow starts only from a message, not on a schedule."
     },
     "provided": {
       "label": "Provided",
       "heading": "Provided for you",
-      "hint": "Agents your organization provides. They run as you, with your rights.",
       "note": "Your organization provides this agent. It runs as you, with your rights, chats and memory. Only an admin can change it.",
       "settingsTitle": "Your settings",
       "settingsHint": "These apply only to your own chats with this agent.",
@@ -20050,6 +20069,7 @@
       "saveSettings": "Save settings",
       "settingsSaved": "Learning settings saved",
       "saveFailed": "The learning settings could not be saved.",
+      "settingsConflict": "The learning settings were changed meanwhile, for example in another tab. They now show what is saved. Make your change again.",
       "collect": "Look for lessons now",
       "collecting": "Looking for lessons…",
       "providedHint": "This agent is used by many people. It learns only rules for its instructions, from how their runs ended and from the runs of its own identity. It never reads what people wrote.",
@@ -20098,29 +20118,48 @@
       "check": {
         "title": "Check against earlier runs",
         "none": "Not checked yet.",
-        "hint": "A check answers up to three of these runs again, with and without the lesson, and a model compares the answers. It uses no tools, so it sends and changes nothing. It counts towards your model usage.",
+        "hint": "A check answers up to three of these runs and your check tasks again, with and without the lesson, and a model compares the answers. It uses no tools, so it sends and changes nothing. It counts towards your model usage.",
         "run": "Check now",
         "again": "Check again",
         "running": "Checking…",
         "done": "Check finished",
         "failedToStart": "The lesson could not be checked.",
         "verdict": {
-          "better": "Better with this lesson in {{better}} of {{total}} runs.",
-          "same": "About the same with and without this lesson, in {{total}} runs.",
-          "worse": "Worse with this lesson in {{worse}} of {{total}} runs. Look at the runs before you approve it."
+          "better": "Better with this lesson in {{better}} of {{total}} answers.",
+          "same": "About the same with and without this lesson, in {{total}} answers.",
+          "worse": "Worse with this lesson in {{worse}} of {{total}} answers. Look at them before you approve it."
         },
         "case": {
           "better": "better",
           "same": "the same",
           "worse": "worse"
         },
-        "notPossible": "None of these runs could be answered again: they read content from outside, or their chats are gone.",
+        "notPossible": "None of these runs could be answered again: they read content from outside, or their chats are gone. Add a check task to check lessons without runs.",
         "notPossibleProvided": "None of these runs could be answered again: only runs of the agent's own identity are used, never what other people wrote.",
         "failed": "The check did not finish. Try again.",
         "checkedAt": "Checked {{when}}",
         "outdated": "This check was for an earlier text of the lesson.",
         "busy": "This lesson is being checked already. The result shows here when it is done.",
-        "draftChanged": "The check is of the proposed text, not of your edit."
+        "draftChanged": "The check is of the proposed text, not of your edit.",
+        "taskLink": "check task {{number}}",
+        "tasksMissed_one": "1 check task could not be answered, so this result does not cover it. Check again to try it.",
+        "tasksMissed_other": "{{count}} check tasks could not be answered, so this result does not cover them. Check again to try them."
+      },
+      "tasks": {
+        "title": "Check tasks",
+        "intro": "Write up to {{max}} requests the agent must handle well. Every check of a lesson answers them with and without the lesson, besides the agent's earlier runs. Say what a good answer does, so the check knows what to look for.",
+        "none": "No check tasks yet.",
+        "request": "Request",
+        "requestHint": "What a person would ask the agent.",
+        "expect": "A good answer (optional)",
+        "expectHint": "What a good answer does, for example \"asks for the quarter first\".",
+        "add": "Add check task",
+        "remove": "Remove",
+        "removeLabel": "Remove check task {{number}}",
+        "item": "Check task {{number}}",
+        "full": "You have {{max}} check tasks. Remove one to add another.",
+        "saved": "Check tasks saved",
+        "goodAnswer": "A good answer: {{expect}}"
       }
     },
     "templates": {
@@ -20128,6 +20167,7 @@
       "use": "Use this template",
       "filled": "The form is filled from the template “{{name}}”. Change anything before you create the agent.",
       "startFrom": "Or start from the template “{{name}}”",
+      "missing": "This agent is made for {{systems}}, which you cannot use here yet. Ask your administrator to set it up for you.",
       "planning-assistant": {
         "name": "Planning assistant",
         "description": "Works through tasks of several steps: writes a plan first, carries it out step by step and checks the result.",
@@ -20143,6 +20183,9 @@
     },
     "handOver": {
       "action": "Hand over",
+      "owner": "Owner",
+      "ownerHint": "You own this agent. Hand it over to make somebody else the owner.",
+      "saveFirst": "Save or undo your changes above before you hand the agent over.",
       "title": "Hand over “{{name}}”",
       "titleAdmin": "Give “{{name}}” to a new owner",
       "hint": "Choose who takes the agent over. You confirm in the next step.",
@@ -20162,6 +20205,40 @@
       "failed": "The agent could not be handed over.",
       "done": "“{{agent}}” belongs to {{name}} now."
     }
+  },
+  "agentsAndWorkflows": {
+    "title": "Agents and workflows",
+    "subtitle": "An agent works towards a goal and decides how. A workflow runs the same steps every time.",
+    "workflowsSubtitle": "A workflow runs the same steps every time.",
+    "new": "New",
+    "newProvidedWorkflow": "New workflow for your organization",
+    "views": "Views",
+    "tabs": {
+      "list": "Overview",
+      "runs": "Workflow runs"
+    },
+    "show": {
+      "all": "All",
+      "agents": "Agents",
+      "workflows": "Workflows"
+    },
+    "search": "Search by name or description",
+    "matches": "{{count}} found",
+    "noMatches": "Nothing matches your search.",
+    "kind": {
+      "agent": "Agent",
+      "workflow": "Workflow"
+    },
+    "sections": {
+      "yours": "Yours"
+    },
+    "emptyTitle": "No agents or workflows of your own yet"
+  },
+  "runUsage": {
+    "tokens": "{{tokens}} tokens",
+    "toolCalls_one": "{{number}} tool call",
+    "toolCalls_other": "{{number}} tool calls",
+    "split": "Tokens: {{input}} input, {{output}} output"
   },
   "plan": {
     "title": "Plan",
@@ -20394,8 +20471,13 @@
       "llm": "The AI search"
     },
     "selectionOneLine": "Select text within one line to redact it.",
-    "selectionAdd": "Redact “{{text}}” as",
+    "selectionFound_one": "“{{text}}” is in the document once.",
+    "selectionFound_other": "“{{text}}” is in the document {{count}} times.",
+    "selectionListed_one": "{{count}} place is already redacted.",
+    "selectionListed_other": "{{count}} places are already redacted.",
     "redactSelection": "Redact",
+    "redactOnlyThis": "Redact only this one",
+    "redactAllPlaces": "Redact all {{count}}",
     "kindLabel": "Kind",
     "typedLabel": "Redact a word or phrase everywhere",
     "typedPlaceholder": "For example a project name",
@@ -20452,9 +20534,9 @@
     "pageN": "page {{n}}",
     "pageOf": "Page {{n}} of {{count}}",
     "area": "Box you drew",
-    "drawHint": "Drag across a page to black out an area, such as a signature or a stamp. Click a marked place to untick it, or click it again to tick it.",
-    "untickMark": "Keep “{{text}}”",
-    "tickMark": "Redact “{{text}}”",
+    "drawHint": "Drag across a page to black out an area, such as a signature or a stamp. Click a marked place to find it in the list, where you can untick it.",
+    "showInDocument": "Show in the document",
+    "showInList": "Show “{{text}}” in the list",
     "warnings": {
       "scannedPages_one": "Page {{pages}} is mostly a picture, so its text could not be searched. It is probably a scan: draw boxes over what must be hidden.",
       "scannedPages_other": "Pages {{pages}} are mostly pictures, so their text could not be searched. They are probably scans: draw boxes over what must be hidden.",

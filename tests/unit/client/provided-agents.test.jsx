@@ -18,6 +18,7 @@ const AGENT_ID = 'agt_' + 'c'.repeat(32);
 const API_NAMES = [
   'fetchAgents',
   'fetchAgent',
+  'fetchAgentTemplates',
   'createAgent',
   'updateAgent',
   'deleteAgent',
@@ -59,7 +60,7 @@ jest.mock('../../../client/src/api/userIntegrationsApi', () => ({
   fetchUserIntegrations: () => Promise.resolve([])
 }));
 const mockSkills = [];
-const mockFlags = {};
+const mockFlags = { workflows: false };
 jest.mock('../../../client/src/api/endpoints/skills', () => ({
   __esModule: true,
   fetchSkills: () => Promise.resolve(mockSkills)
@@ -77,9 +78,11 @@ jest.mock('../../../client/src/api/endpoints/scheduledTasks', () => ({
   __esModule: true,
   fetchScheduledTasksOfAgent: () => Promise.resolve([])
 }));
+// One object, like the real hook: a new one on every render would load again and again.
+const mockFlagsApi = { isEnabled: (key, fallback) => mockFlags[key] ?? fallback };
 jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
   __esModule: true,
-  default: () => ({ isEnabled: (key, fallback) => mockFlags[key] ?? fallback })
+  default: () => mockFlagsApi
 }));
 jest.mock('../../../client/src/pages/error/NotFound', () => ({
   __esModule: true,
@@ -94,7 +97,15 @@ jest.mock('react-i18next', () => {
   return { useTranslation: () => ({ t: enT, i18n: { language: 'en' } }) };
 });
 
-const AgentsPage = require('../../../client/src/features/agents/pages/AgentsPage').default;
+jest.mock('../../../client/src/api/client', () => ({ __esModule: true, apiClient: {} }));
+// The list of agents and workflows, here with the agents only.
+jest.mock('../../../client/src/features/agents/hooks/useAgentsAvailable', () => ({
+  __esModule: true,
+  useAgentsAvailable: () => true
+}));
+
+const AgentsPage =
+  require('../../../client/src/features/agents-and-workflows/pages/AgentsAndWorkflowsPage').default;
 const AgentPage = require('../../../client/src/features/agents/pages/AgentPage').default;
 const AdminAgentsPage = require('../../../client/src/features/admin/pages/AdminAgentsPage').default;
 const AdminAgentEditorPage =
@@ -155,6 +166,7 @@ beforeEach(() => {
     { id: 'house-model', name: 'House model' },
     { id: 'fast-model', name: 'Fast model' }
   ]);
+  mockApi.fetchAgentTemplates.mockResolvedValue([]);
   mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgentChats.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgentSettings.mockResolvedValue({ userSettableFields: ['model'], values: {} });
@@ -193,7 +205,7 @@ describe('a provided agent for the people who use it', () => {
     const card = within(region).getByRole('listitem');
     expect(card).toHaveTextContent('Provided');
     expect(card).toHaveTextContent('Runs as you');
-    expect(screen.queryByTestId('agents-list')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('workflows-group-yours')).not.toBeInTheDocument();
   });
 
   it("opens read-only and saves the person's own model", async () => {
@@ -301,7 +313,7 @@ describe('Admin → Agents', () => {
     );
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveTextContent('The chats of 3 people stay in their chat history.');
-    expect(dialog).toHaveTextContent('1 scheduled task that runs as this agent is paused.');
+    expect(dialog).toHaveTextContent('1 scheduled task of this agent is paused.');
     await act(async () =>
       fireEvent.click(within(dialog).getByRole('button', { name: 'Delete agent' }))
     );

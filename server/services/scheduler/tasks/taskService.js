@@ -61,6 +61,7 @@ import {
   jobRunIdOf,
   reasonOf,
   resumeTask,
+  taskAppId,
   computeNextRun
 } from './taskModel.js';
 import { isOwnerSnapshotStale, taskOwnerSnapshot } from './ownerPrincipal.js';
@@ -305,7 +306,7 @@ function trimmedString(value) {
 }
 
 /**
- * Whether a task may run as this agent: agents are on, and the owner owns the
+ * Whether a task may run this agent: agents are on, and the owner owns the
  * agent or it is shared with them and usable now.
  *
  * @param {string} agentId
@@ -340,7 +341,7 @@ async function checkTaskAgent(agentId, user) {
     return {
       error: {
         code: 'AGENT_IDENTITY_ADMIN_ONLY',
-        message: 'Only an administrator lets a task run as an agent with its own identity'
+        message: 'Only an administrator can schedule an agent with its own identity'
       }
     };
   }
@@ -364,7 +365,7 @@ async function checkTaskAgent(agentId, user) {
 }
 
 /**
- * How many tasks run as an agent, for the dialog that deletes it.
+ * How many tasks run an agent, for the dialog that deletes it.
  *
  * @param {string} agentId
  * @returns {Promise<number>}
@@ -378,15 +379,15 @@ export async function countTasksOfAgent(agentId) {
 }
 
 /**
- * Detach a deleted agent from the tasks that ran as it, and pause them: a
- * task never goes on silently with its app instead.
+ * Pause the tasks of a deleted agent. They keep the agent's id, so their owner
+ * sees why they stopped and can pick another agent.
  *
  * @param {string} agentId
  * @param {Object} [options]
  * @param {number} [options.now]
- * @returns {Promise<number>} How many tasks were detached.
+ * @returns {Promise<number>} How many tasks ran the agent.
  */
-export async function detachAgentFromTasks(agentId, { now = Date.now() } = {}) {
+export async function pauseTasksOfDeletedAgent(agentId, { now = Date.now() } = {}) {
   const repository = getScheduledTaskRepository();
   if (!repository.isAvailable()) return 0;
   const ids = [];
@@ -394,13 +395,12 @@ export async function detachAgentFromTasks(agentId, { now = Date.now() } = {}) {
   for (const id of ids) {
     await repository.mutateTask(id, stored => {
       if (stored.agentId !== agentId) return null;
-      stored.agentId = null;
       delete stored.webhook;
       if (stored.status === 'active') {
         holdTask(
           stored,
           'paused',
-          reasonOf('AGENT_DELETED', 'The agent this task ran as was deleted', now)
+          reasonOf('AGENT_DELETED', 'The agent of this task was deleted', now)
         );
       }
       stored.updatedAt = new Date(now).toISOString();
@@ -411,69 +411,87 @@ export async function detachAgentFromTasks(agentId, { now = Date.now() } = {}) {
   return ids.length;
 }
 
+/** Why a task paused that has no agent it can run. */
+const LOST_AGENT_REASONS = new Set([
+  'AGENT_DELETED',
+  'AGENT_NOT_AVAILABLE',
+  'AGENT_PROCEDURE_NOT_AVAILABLE',
+  'AGENT_IDENTITY_ADMIN_ONLY'
+]);
+
+/** The fields that say how an app runs. An agent brings its own. */
+const APP_ONLY_FIELDS = Object.freeze([
+  'appId',
+  'modelId',
+  'variables',
+  'enabledTools',
+  'integrationScopes',
+  'websearchEnabled'
+]);
+
+/** Whether a request gives a field a value: null, '' and an empty object do not. */
+function isSet(value) {
+  if (value === null || value === undefined || value === '') return false;
+  return typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 0;
+}
+
+function findApp(appId) {
+  const { data: apps = [] } = configCache.getApps() || {};
+  return appId ? findByIdCaseInsensitive(apps, appId) : null;
+}
+
 /**
- * Validate and normalize the editable fields of a task.
+ * The agent a request gives a task (feature `agents`): one of the owner's, or
+ * one shared with them. Only an agent the request adds is checked, and an edit
+ * that names none returns no `agentId`: it then keeps what is stored when it is
+ * applied, not what was read before. Every run checks the agent again.
  *
- * @param {Object} input - Request body.
- * @param {Object} options
- * @param {Object} options.user - Expanded owner principal.
- * @param {Object} options.settings
- * @param {Object} [options.previous] - The task being edited (absent fields keep its values).
- * @param {string} [options.language='en']
- * @param {string} [options.timezone] - Default timezone (the browser's).
- * @param {number} [options.now=Date.now()]
- * @returns {Promise<Object>} The validated fields.
- * @throws {ServiceError} 400 `INVALID_TASK` with `details.issues` listing every problem.
+ * @param {Object} body
+ * @param {{user: Object, previous?: Object|null}} options
+ * @returns {Promise<{runsAgent: boolean, agentId?: string|null,
+ *   error?: {code: string, message: string}}>} `runsAgent`: the task runs an agent, not an app.
  */
-export async function validateTaskFields(
-  input,
-  { user, settings, previous = null, language = 'en', timezone, now = Date.now() }
-) {
-  const body = input && typeof input === 'object' ? input : {};
-  const has = key => Object.hasOwn(body, key) && body[key] !== undefined;
-  const errors = [];
-  const out = {};
-
-  out.name = has('name') ? trimmedString(body.name) : previous?.name || '';
-  if (!out.name) errors.push(fieldError('name', 'REQUIRED', 'A name is required'));
-  else if (out.name.length > MAX_NAME_LENGTH) {
-    errors.push(fieldError('name', 'TOO_LONG', `Name is limited to ${MAX_NAME_LENGTH} characters`));
+async function validateTaskAgent(body, { user, previous }) {
+  const ranAgent = Boolean(previous?.agentId);
+  if (body.agentId === undefined) return { runsAgent: ranAgent };
+  if (body.agentId !== null && typeof body.agentId !== 'string') {
+    return {
+      runsAgent: true,
+      error: { code: 'AGENT_NOT_FOUND', message: 'The agent does not exist' }
+    };
   }
-
-  out.description = has('description')
-    ? trimmedString(body.description)
-    : previous?.description || '';
-  if (out.description.length > MAX_DESCRIPTION_LENGTH) {
-    errors.push(
-      fieldError(
-        'description',
-        'TOO_LONG',
-        `Description is limited to ${MAX_DESCRIPTION_LENGTH} characters`
-      )
-    );
+  const agentId = trimmedString(body.agentId) || null;
+  if (previous && Boolean(agentId) !== ranAgent) {
+    return {
+      runsAgent: ranAgent,
+      error: {
+        code: 'TARGET_FIXED',
+        message: ranAgent
+          ? 'This task runs an agent. Create a new task to run an app instead.'
+          : 'This task runs an app. Create a new task to run an agent instead.'
+      }
+    };
   }
+  if (!agentId) return { runsAgent: false };
+  if (agentId === previous?.agentId) return { runsAgent: true, agentId };
+  const checked = await checkTaskAgent(agentId, user);
+  return checked.error
+    ? { runsAgent: true, error: checked.error }
+    : { runsAgent: true, agentId: checked.agentId };
+}
 
-  out.instructions = has('instructions')
-    ? typeof body.instructions === 'string'
-      ? body.instructions.trim()
-      : ''
-    : previous?.instructions || '';
-  if (!out.instructions) {
-    errors.push(fieldError('instructions', 'REQUIRED', 'Instructions are required'));
-  } else if (out.instructions.length > settings.maxInstructionLength) {
-    errors.push(
-      fieldError(
-        'instructions',
-        'TOO_LONG',
-        `Instructions are limited to ${settings.maxInstructionLength} characters`
-      )
-    );
-  }
-
+/**
+ * Validate what only a task that runs an app has: the app, its model,
+ * variables, tools, integration scopes and web search.
+ *
+ * @param {Object} body
+ * @param {Object} context - `out` and `errors` are filled.
+ */
+async function validateAppFields(body, { out, errors, user, previous, language }) {
+  const has = key => body[key] !== undefined;
   // App
   const appId = has('appId') ? trimmedString(body.appId) : previous?.appId || '';
-  const { data: apps = [] } = configCache.getApps() || {};
-  const app = appId ? findByIdCaseInsensitive(apps, appId) : null;
+  const app = findApp(appId);
   if (!appId) errors.push(fieldError('appId', 'REQUIRED', 'Pick an app'));
   else if (!app || app.enabled === false) {
     errors.push(fieldError('appId', 'APP_NOT_FOUND', 'The app does not exist or is disabled'));
@@ -585,22 +603,6 @@ export async function validateTaskFields(
   }
   out.integrationScopes = scopeCheck.scopes;
 
-  // The projects every run works with: the ones the request adds are checked as
-  // the owner; an edit that does not name them keeps the task's own.
-  const projectCheck = await validateTaskProjects(
-    has('projectIds') ? body.projectIds : previous?.projectIds,
-    {
-      user,
-      app,
-      previous: previous?.projectIds,
-      appChanged: Boolean(previous) && previous.appId !== out.appId
-    }
-  );
-  if (projectCheck.error) {
-    errors.push(fieldError('projectIds', projectCheck.error.code, projectCheck.error.message));
-  }
-  out.projectIds = projectCheck.projectIds;
-
   // Web search: what the request says; else on when the request lists a web
   // search tool; else the task's own setting, which an edit that names
   // neither keeps; only a task without one is switched on by a web search
@@ -617,6 +619,105 @@ export async function validateTaskFields(
   } else {
     out.websearchEnabled = listedWebSearch ? true : null;
   }
+}
+
+/**
+ * Validate and normalize the editable fields of a task.
+ *
+ * @param {Object} input - Request body.
+ * @param {Object} options
+ * @param {Object} options.user - Expanded owner principal.
+ * @param {Object} options.settings
+ * @param {Object} [options.previous] - The task being edited (absent fields keep its values).
+ * @param {string} [options.language='en']
+ * @param {string} [options.timezone] - Default timezone (the browser's).
+ * @param {number} [options.now=Date.now()]
+ * @returns {Promise<Object>} The validated fields.
+ * @throws {ServiceError} 400 `INVALID_TASK` with `details.issues` listing every problem.
+ */
+export async function validateTaskFields(
+  input,
+  { user, settings, previous = null, language = 'en', timezone, now = Date.now() }
+) {
+  const body = input && typeof input === 'object' ? input : {};
+  const has = key => Object.hasOwn(body, key) && body[key] !== undefined;
+  const errors = [];
+  const out = {};
+
+  out.name = has('name') ? trimmedString(body.name) : previous?.name || '';
+  if (!out.name) errors.push(fieldError('name', 'REQUIRED', 'A name is required'));
+  else if (out.name.length > MAX_NAME_LENGTH) {
+    errors.push(fieldError('name', 'TOO_LONG', `Name is limited to ${MAX_NAME_LENGTH} characters`));
+  }
+
+  out.description = has('description')
+    ? trimmedString(body.description)
+    : previous?.description || '';
+  if (out.description.length > MAX_DESCRIPTION_LENGTH) {
+    errors.push(
+      fieldError(
+        'description',
+        'TOO_LONG',
+        `Description is limited to ${MAX_DESCRIPTION_LENGTH} characters`
+      )
+    );
+  }
+
+  out.instructions = has('instructions')
+    ? typeof body.instructions === 'string'
+      ? body.instructions.trim()
+      : ''
+    : previous?.instructions || '';
+  if (!out.instructions) {
+    errors.push(fieldError('instructions', 'REQUIRED', 'Instructions are required'));
+  } else if (out.instructions.length > settings.maxInstructionLength) {
+    errors.push(
+      fieldError(
+        'instructions',
+        'TOO_LONG',
+        `Instructions are limited to ${settings.maxInstructionLength} characters`
+      )
+    );
+  }
+
+  // What the task runs: an app or an agent. Chosen when the task is created; an
+  // edit may pick another app or another agent, not turn one into the other.
+  const agent = await validateTaskAgent(body, { user, previous });
+  if (agent.error) errors.push(fieldError('agentId', agent.error.code, agent.error.message));
+  if ('agentId' in agent) out.agentId = agent.agentId;
+  if (agent.runsAgent) {
+    // The agent brings its own model, tools and settings.
+    for (const field of APP_ONLY_FIELDS) {
+      if (has(field) && isSet(body[field])) {
+        errors.push(
+          fieldError(
+            field,
+            'NOT_FOR_AGENT',
+            `A task that runs an agent has no ${field}: the agent decides it`
+          )
+        );
+      }
+      out[field] = null;
+    }
+  } else {
+    await validateAppFields(body, { out, errors, user, previous, language });
+  }
+
+  // The projects every run works with: the ones the request adds are checked as
+  // the owner; an edit that does not name them keeps the task's own.
+  const projectCheck = await validateTaskProjects(
+    has('projectIds') ? body.projectIds : previous?.projectIds,
+    {
+      user,
+      app: agent.runsAgent ? null : findApp(out.appId),
+      previous: previous?.projectIds,
+      appChanged: Boolean(previous) && !agent.runsAgent && previous.appId !== out.appId
+    }
+  );
+  if (projectCheck.error) {
+    errors.push(fieldError('projectIds', projectCheck.error.code, projectCheck.error.message));
+  }
+  out.projectIds = projectCheck.projectIds;
 
   // Memory between runs: a boolean or `{ enabled }`. An edit that does not
   // name it keeps what the task has.
@@ -664,27 +765,6 @@ export async function validateTaskFields(
   errors.push(...preview.errors);
   out.schedule = preview.schedule;
 
-  // Agent (feature `agents`): a task may run as one of the owner's agents or
-  // one shared with them. The app stays stored, so detaching restores it. Only
-  // a request that names a new agent is checked; an edit of other fields keeps
-  // the attachment as it is (a run checks it again): such an edit returns no
-  // `agentId`, so the edit keeps what is stored when it is applied, not what was
-  // read before (a concurrent attach, or a detach by agent deletion, stays).
-  if (has('agentId') && body.agentId !== null && typeof body.agentId !== 'string') {
-    // Only null detaches; any other value that is not an id is refused.
-    errors.push(fieldError('agentId', 'AGENT_NOT_FOUND', 'The agent does not exist'));
-  } else if (has('agentId')) {
-    const agentId = body.agentId === null ? null : trimmedString(body.agentId) || null;
-    if (agentId && agentId !== previous?.agentId) {
-      const checked = await checkTaskAgent(agentId, user);
-      if (checked.error)
-        errors.push(fieldError('agentId', checked.error.code, checked.error.message));
-      out.agentId = checked.agentId || null;
-    } else {
-      out.agentId = agentId;
-    }
-  }
-
   if (errors.length > 0) {
     throw new ServiceError('INVALID_TASK', errors[0].message, { details: { issues: errors } });
   }
@@ -720,6 +800,8 @@ export function toPublicTask(task, { language = 'en', settings, admin = false, n
   const { owner, managed, webhook, lastOutageAt: _lastOutageAt, ...rest } = task;
   return {
     ...rest,
+    // An agent brings its own; a task from before may still store its app's.
+    ...(task.agentId ? Object.fromEntries(APP_ONLY_FIELDS.map(field => [field, null])) : {}),
     ...(managed ? { managed: publicManaged(managed, { admin }) } : {}),
     ...(webhook ? { webhook: publicWebhook(webhook) } : {}),
     owner: owner
@@ -763,12 +845,50 @@ function publicManaged(managed, { admin }) {
   };
 }
 
+/**
+ * Tasks as the API returns them, each one that runs an agent with that agent's
+ * name, icon and colour (`agent`). An agent the viewer cannot see, or that is
+ * gone, is left out.
+ *
+ * @param {Object[]} tasks - Stored tasks.
+ * @param {Object} user - The viewer.
+ * @param {Object} [options] - See {@link toPublicTask}.
+ * @returns {Promise<Object[]>}
+ */
+export async function toPublicTasks(tasks, user, options = {}) {
+  const labels = await agentLabelsOfTasks(tasks, user);
+  return tasks.map(task => {
+    const view = toPublicTask(task, options);
+    const label = labels.get(task.agentId);
+    return label ? { ...view, agent: { id: task.agentId, ...label } } : view;
+  });
+}
+
+/** {@link toPublicTasks} for one task. */
+export async function toPublicTaskFor(task, user, options) {
+  return (await toPublicTasks([task], user, options))[0];
+}
+
+async function agentLabelsOfTasks(tasks, user) {
+  const ids = [...new Set(tasks.map(task => task.agentId).filter(Boolean))];
+  if (ids.length === 0) return new Map();
+  const [{ agentLabelsFor }, { isAdmin }] = await Promise.all([
+    import('../../agents/agentResolution.js'),
+    import('../../../utils/authorization.js')
+  ]);
+  // Administrators see the name of every agent (Admin → Agents lists them).
+  return agentLabelsFor(
+    ids.map(appId => ({ appId })),
+    user,
+    { all: isAdmin(user) }
+  );
+}
+
 // ── user operations ─────────────────────────────────────────────────────────
 
 /**
- * Whether a task passes the `agentId` list filter. The filter is reserved for
- * schedules that run as an agent; no task carries an agent yet, so any agent
- * id matches nothing. Without the filter every task matches.
+ * Whether a task passes the `agentId` list filter: only the tasks that run this
+ * agent. Without the filter every task matches.
  *
  * @param {Object} task
  * @param {string} [agentId]
@@ -794,7 +914,7 @@ export async function listTasks(user, { language = 'en', agentId } = {}) {
     matchesAgent(task, agentId)
   );
   tasks.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  return tasks.map(task => toPublicTask(task, { language, settings }));
+  return toPublicTasks(tasks, user, { language, settings });
 }
 
 /**
@@ -808,7 +928,7 @@ export async function listTasks(user, { language = 'en', agentId } = {}) {
 export async function getTask(user, taskId, { language = 'en' } = {}) {
   const { settings } = assertAvailable();
   const { task } = await loadOwnedTask(user, taskId);
-  const view = toPublicTask(task, { language, settings });
+  const view = await toPublicTaskFor(task, user, { language, settings });
   // Whether the caller may add a webhook to it: the task page offers one then. Only
   // set when true, like the other optional parts of the view, so the view of a task
   // that cannot have one stays as it was.
@@ -886,6 +1006,7 @@ export async function createTask(
     component: COMPONENT,
     taskId: stored.id,
     appId: stored.appId,
+    agentId: stored.agentId,
     scheduleType: stored.schedule.type,
     createdVia
   });
@@ -935,8 +1056,14 @@ export async function updateTask(
     assertNotManaged(stored);
     const agentBefore = stored.agentId || null;
     applyTaskEdit(stored, fields, { now, settings });
-    // A webhook starts runs as the agent it was added for, never as another.
-    if ((stored.agentId || null) !== agentBefore) delete stored.webhook;
+    if ((stored.agentId || null) !== agentBefore) {
+      // A webhook starts runs as the agent it was added for, never as another.
+      delete stored.webhook;
+      // Another agent is what a task waited for that lost its own.
+      if (stored.status === 'paused' && LOST_AGENT_REASONS.has(stored.statusReason?.code)) {
+        resumeTask(stored, { now, staggerMinutes: settings.staggerMinutes });
+      }
+    }
     stored.owner = taskOwnerSnapshot(user, identity.mode);
     return stored;
   });
@@ -1023,7 +1150,18 @@ export async function setTaskStatus(user, taskId, status) {
   // Pausing stops work the owner already has, like deleting it: allowed
   // after the permission was withdrawn. Resuming starts it again, so it is not.
   if (status !== 'paused') assertPrincipal(user);
-  const { ownerId } = await loadOwnedTask(user, taskId);
+  const { task: current, ownerId } = await loadOwnedTask(user, taskId);
+  // Resumed without its agent, the task would only pause again at its next run.
+  if (status !== 'paused' && current.status === 'paused' && current.agentId) {
+    const { error } = await checkTaskAgent(current.agentId, user);
+    if (error?.code === 'AGENT_NOT_FOUND') {
+      throw new ServiceError(
+        'TASK_AGENT_NOT_AVAILABLE',
+        'The agent of this task no longer exists, or you may no longer use it. Edit the task and choose another agent.'
+      );
+    }
+    if (error) throw new ServiceError(error.code, error.message);
+  }
   const now = Date.now();
   const { task } = await getScheduledTaskRepository().mutateTask(taskId, stored => {
     if (stored.ownerId !== ownerId) throw notFound();
@@ -1066,14 +1204,17 @@ export async function duplicateTask(user, taskId, { language = 'en' } = {}) {
       name: `${task.name}`.slice(0, MAX_NAME_LENGTH - suffix.length) + suffix,
       description: task.description,
       instructions: task.instructions,
-      appId: task.appId,
-      modelId: task.modelId,
-      ...(task.agentId ? { agentId: task.agentId } : {}),
-      variables: task.variables,
-      enabledTools: task.enabledTools,
-      integrationScopes: task.integrationScopes ?? null,
+      ...(task.agentId
+        ? { agentId: task.agentId }
+        : {
+            appId: task.appId,
+            modelId: task.modelId,
+            variables: task.variables,
+            enabledTools: task.enabledTools,
+            integrationScopes: task.integrationScopes ?? null,
+            websearchEnabled: task.websearchEnabled
+          }),
       projectIds: task.projectIds ?? null,
-      websearchEnabled: task.websearchEnabled,
       // The setting, not the notes: the copy starts with its own first run.
       memory: task.memory,
       retention: task.retention ?? null,
@@ -1821,105 +1962,6 @@ export async function failAwaitingRun(taskId, runId, interactionId, code, messag
 // ── notifications ──────────────────────────────────────────────────────────
 
 /**
- * The notices of a run a follow-up woke (`followups/notifyUser.js`), or none
- * while follow-ups are off. Never fails the list: the unseen runs still show.
- */
-async function unseenNotices(user) {
-  if (typeof user?.id !== 'string' || !user.id || user.id === 'anonymous') return [];
-  try {
-    const { areFollowUpsConfigured } = await import('../../followups/followUpSettings.js');
-    if (!areFollowUpsConfigured(configCache.getFeatures?.() || {}, configCache.getPlatform?.())) {
-      return [];
-    }
-    const { unseenNoticesOf } = await import('../../followups/notifyUser.js');
-    return await unseenNoticesOf(user.id);
-  } catch (error) {
-    logger.warn('Could not list the notices of a user', {
-      component: COMPONENT,
-      error: error.message
-    });
-    return [];
-  }
-}
-
-/**
- * Runs the caller has not looked at yet, and the notices of follow-ups
- * (`kind: 'notice'`), newest first. A run carries `kind: 'run'`.
- *
- * @param {Object} user
- * @returns {Promise<Array<Object>>}
- */
-export async function listNotifications(user) {
-  if (!currentPolicy().configured) return [];
-  const { id: ownerId } = await ownerIdentity(user);
-  const tasks = await getScheduledTaskRepository().listTasksByOwner(ownerId);
-  const out = [];
-  for (const task of tasks) {
-    for (const entry of task.unseenRuns || []) {
-      // A run as an agent links to the agent's chat (`appId` is then the agent's id).
-      out.push({
-        kind: 'run',
-        ...entry,
-        taskId: task.id,
-        taskName: task.name,
-        appId: entry.agentId || task.appId
-      });
-    }
-  }
-  out.push(...(await unseenNotices(user)));
-  out.sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt)));
-  return out;
-}
-
-/**
- * Mark runs and notices seen: the given ones, or every one.
- *
- * @param {Object} user
- * @param {Object} [options]
- * @param {string} [options.taskId]
- * @param {string[]} [options.runIds]
- * @returns {Promise<number>} How many were cleared.
- */
-export async function markNotificationsSeen(user, { taskId, runIds } = {}) {
-  if (!currentPolicy().configured) return 0;
-  const { id: ownerId } = await ownerIdentity(user);
-  const repository = getScheduledTaskRepository();
-  const tasks = taskId
-    ? [await repository.getTask(taskId)].filter(task => task?.ownerId === ownerId)
-    : await repository.listTasksByOwner(ownerId);
-  const ids = Array.isArray(runIds) ? new Set(runIds) : null;
-  let cleared = 0;
-  for (const task of tasks) {
-    if (!task.unseenRuns?.length) continue;
-    await repository.mutateTask(task.id, stored => {
-      const before = stored.unseenRuns || [];
-      const after = ids ? before.filter(entry => !ids.has(entry.id)) : [];
-      if (after.length === before.length) return null;
-      cleared += before.length - after.length;
-      stored.unseenRuns = after;
-      return stored;
-    });
-  }
-  if (!taskId) cleared += await markNoticesSeenOf(user, runIds);
-  return cleared;
-}
-
-/** Mark the caller's notices seen: the given ids, or every one. Never throws. */
-async function markNoticesSeenOf(user, ids) {
-  if (typeof user?.id !== 'string' || !user.id || user.id === 'anonymous') return 0;
-  try {
-    const { markNoticesSeen } = await import('../../followups/notifyUser.js');
-    return await markNoticesSeen(user.id, { ids: Array.isArray(ids) ? ids : undefined });
-  } catch (error) {
-    logger.warn('Could not mark the notices of a user seen', {
-      component: COMPONENT,
-      error: error.message
-    });
-    return 0;
-  }
-}
-
-/**
  * The owner opened a run's chat: its notification is done. Never throws — a
  * failure here must not fail the chat read that triggered it.
  *
@@ -1991,17 +2033,17 @@ export function previewTaskSchedule(input, { language = 'en', timezone, count = 
  * @param {string} [options.language]
  * @returns {Promise<Object[]>}
  */
-export async function adminListTasks({ status, agentId, language = 'en' } = {}) {
+export async function adminListTasks({ status, agentId, language = 'en', viewer = null } = {}) {
   const { settings } = currentPolicy();
   const repository = getScheduledTaskRepository();
   const out = [];
   for await (const task of repository.scanTasks()) {
     if (status && task.status !== status) continue;
     if (!matchesAgent(task, agentId)) continue;
-    out.push(toPublicTask(task, { language, settings, admin: true }));
+    out.push(task);
   }
   out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  return out;
+  return toPublicTasks(out, viewer, { language, settings, admin: true });
 }
 
 /**
@@ -2010,10 +2052,14 @@ export async function adminListTasks({ status, agentId, language = 'en' } = {}) 
  * @param {string} taskId
  * @returns {Promise<Object>}
  */
-export async function adminGetTask(taskId, { language = 'en' } = {}) {
+export async function adminGetTask(taskId, { language = 'en', viewer = null } = {}) {
   const task = isTaskId(taskId) ? await getScheduledTaskRepository().getTask(taskId) : null;
   if (!task) throw notFound();
-  return toPublicTask(task, { language, settings: currentPolicy().settings, admin: true });
+  return toPublicTaskFor(task, viewer, {
+    language,
+    settings: currentPolicy().settings,
+    admin: true
+  });
 }
 
 /**

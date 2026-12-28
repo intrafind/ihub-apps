@@ -25,8 +25,11 @@ This is a preview feature. It is off until you switch it on. It takes PDF files,
 
 1. **Choose a file.** The file is stored encrypted. Only the person who uploaded it can open it.
 2. **Check the list.** iHub highlights what it found in the document and lists it under
-   **What will be redacted**. People untick what should stay.
-3. **Add what was missed.** In a text or Word file, select text in the document. In a PDF, drag across a
+   **What will be redacted**. A click on an entry shows its place in the document, and a click on a
+   highlighted place shows its entry in the list. People untick what should stay.
+3. **Add what was missed.** In a text or Word file, select text in the document. The page says how
+   often the text appears and how many of its places are already redacted. People then choose
+   **Redact only this one** or **Redact all**. In a PDF, drag across a
    page to black out an area, such as a signature, a stamp or a photo. In both, type a word under
    **Redact a word or phrase everywhere**. **Everywhere** next to a finding adds its other places
    too.
@@ -39,7 +42,7 @@ This is a preview feature. It is off until you switch it on. It takes PDF files,
 ## PDF files
 
 - People see a picture of each page, with a box over each place that will be blacked out. A click
-  on a box unticks it, a second click ticks it again.
+  on a box shows its entry in the list, where people untick it.
 - The redacted PDF has a picture of each page and nothing else: no text, links, form fields,
   comments or attachments are left. The pages keep their size. People can no longer select or
   search text in it.

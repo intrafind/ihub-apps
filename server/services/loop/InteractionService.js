@@ -89,11 +89,9 @@ export const INTERACTIONS_NAMESPACE = RUNTIME_NAMESPACES.interactions;
  * `ttlMs` also bounds how long the section may run — a lease older than its
  * TTL is taken over whether or not its holder is alive — so it is worth saying
  * what the section actually does. It reads and writes the interaction record a
- * few times and calls the answer handlers; the workflow handler waits at most
- * `PAUSE_SETTLE_MS` (1.5 s) for the pause to land, resumes the checkpoint node
- * and asks the engine to continue. `WorkflowEngine.resume` does not await the
- * run — it starts `_runExecutionLoop` and returns — so the section does not
- * hold the lease for the workflow, and 30 s sits far above its worst case. If
+ * few times and calls the answer handlers. None of them
+ * waits for a run: a workflow continues from the `answered` event, after the
+ * section. So 30 s sits far above its worst case. If
  * a handler is ever added that awaits real work, this number has to be
  * revisited with it, or a resubmitted answer can resume the same run twice.
  */
@@ -187,6 +185,10 @@ export class InteractionService extends EventEmitter {
     this._locks = opts.locks ?? null;
     /** @type {Map<string, Object>} in-memory mirror (id → interaction) */
     this._byId = new Map();
+    /** @type {Promise<void>|null} the namespace scan under way */
+    this._scan = null;
+    /** @type {number|null} when the last complete namespace scan began */
+    this._scannedAt = null;
     this._settledRetentionMs = opts.settledRetentionMs ?? SETTLED_RETENTION_MS;
     /** @type {Map<string, NodeJS.Timeout>} eviction timers of settled interactions */
     this._evictTimers = new Map();
@@ -330,11 +332,32 @@ export class InteractionService extends EventEmitter {
    * namespace is left in place rather than evicted, because a document
    * written after the scan passed its key would look exactly the same and
    * dropping it would lose a live interaction.
+   *
+   * The bell of every signed-in person asks for the approvals queue each
+   * minute: with `maxAgeMs`, callers share a scan that is that recent, or one
+   * that is under way, so the reads do not grow with the number of people.
+   *
+   * @param {number} [maxAgeMs=0] - 0: always scan
    * @private
    */
-  async _refreshPending() {
+  async _refreshPending(maxAgeMs = 0) {
+    if (maxAgeMs > 0) {
+      if (this._scan) return this._scan;
+      if (this._scannedAt !== null && this._now() - this._scannedAt < maxAgeMs) return undefined;
+    }
+    const scan = this._scanNamespace().finally(() => {
+      if (this._scan === scan) this._scan = null;
+    });
+    this._scan = scan;
+    return scan;
+  }
+
+  /** One scan of {@link InteractionService#_refreshPending}. @private */
+  async _scanNamespace() {
+    const startedAt = this._now();
     try {
       await this._loadFromNamespace();
+      this._scannedAt = startedAt;
     } catch (err) {
       // A queue listing degrades to this worker's view rather than failing.
       logger.warn('InteractionService: could not refresh from the interactions namespace', {
@@ -715,13 +738,14 @@ export class InteractionService extends EventEmitter {
    * @param {string[]} [filter.approverGroups]
    * @param {string} [filter.principalId]
    * @param {string} [filter.chatId]
+   * @param {number} [filter.maxAgeMs] - A whole-installation scan this recent is good enough
    * @returns {Promise<Object[]>} Pending interactions, oldest first.
    */
-  async listPending({ runId, kind, approverGroups, principalId, chatId } = {}) {
+  async listPending({ runId, kind, approverGroups, principalId, chatId, maxAgeMs } = {}) {
     await this._ensureLoaded();
     if (!runId && !chatId) {
       if (principalId) await this._refreshPendingOf(principalId);
-      else await this._refreshPending();
+      else await this._refreshPending(maxAgeMs);
     }
     let items = [...this._byId.values()].filter(i => i.status === 'pending');
     if (runId) items = items.filter(i => i.runId === runId);

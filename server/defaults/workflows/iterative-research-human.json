@@ -1,501 +1,407 @@
 {
   "id": "iterative-research-human",
   "name": {
-    "en": "Iterative Research (Human Review)",
-    "de": "Iterative Recherche (Manuelle Prüfung)"
+    "en": "Research with review: one topic at a time",
+    "de": "Recherche mit Prüfung: ein Thema nach dem anderen"
   },
   "description": {
-    "en": "Multi-step research with human checkpoints for plan and research approval. You control when to proceed at each stage.",
-    "de": "Mehrstufige Recherche mit manuellen Prüfpunkten für Plan- und Recherche-Genehmigung. Sie kontrollieren jeden Schritt."
+    "en": "Plans the topics of a research task and shows you the plan: you start the research or have the plan revised. Then it researches each on the web, and shows you the findings of each topic: you include them or have the topic researched further. Then writes a report with numbered sources.",
+    "de": "Plant die Themen einer Recherche-Aufgabe und zeigt Ihnen den Plan: Sie starten die Recherche oder lassen den Plan überarbeiten. Dann recherchiert sie jedes im Web und zeigt Ihnen die Ergebnisse jedes Themas: Sie übernehmen sie oder lassen das Thema weiter recherchieren. Schreibt dann einen Bericht mit nummerierten Quellen."
   },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "enabled": true,
-  "config": {
-    "maxIterations": 30,
-    "allowCycles": true,
-    "defaultModelId": "gemini-3.0-flash"
+  "schemaVersion": 2,
+  "chatIntegration": {
+    "enabled": false,
+    "outputFormat": "markdown"
   },
-  "allowedGroups": [],
-  "nodes": [
+  "config": {
+    "maxExecutionTime": 3600000
+  },
+  "steps": [
     {
       "id": "start",
-      "type": "start",
-      "name": {
-        "en": "Start",
-        "de": "Start"
+      "kind": "start",
+      "title": {
+        "en": "Research task",
+        "de": "Recherche-Aufgabe"
       },
-      "position": {
-        "x": 100,
-        "y": 50
-      },
-      "config": {
-        "inputVariables": [
-          {
-            "name": "task",
-            "type": "string",
-            "required": true,
-            "description": {
-              "en": "Research task or question to investigate",
-              "de": "Recherche-Aufgabe oder zu untersuchende Frage"
-            }
-          }
-        ]
-      }
-    },
-    {
-      "id": "planner",
-      "type": "prompt",
-      "name": {
-        "en": "Research Planner",
-        "de": "Recherche-Planer"
-      },
-      "position": {
-        "x": 100,
-        "y": 130
-      },
-      "config": {
-        "system": {
-          "en": "You are a research planner. Break down research tasks into 3-5 specific, focused topics. Each topic should be concrete enough for a single research session. Return your plan as valid JSON with 'topics' array and 'approach' string.",
-          "de": "Sie sind ein Recherche-Planer. Teilen Sie Recherche-Aufgaben in 3-5 spezifische, fokussierte Themen auf. Jedes Thema sollte konkret genug für eine einzelne Recherchesitzung sein. Geben Sie Ihren Plan als gültiges JSON mit 'topics'-Array und 'approach'-String zurück."
-        },
-        "prompt": {
-          "en": "Create a research plan for: {{task}}\n\n{{#if humanResponse_plan_checkpoint.data.feedback}}Feedback from your review: {{humanResponse_plan_checkpoint.data.feedback}}\nPlease address this feedback in your revised plan.{{/if}}\n\nReturn JSON format:\n{\n  \"topics\": [\"topic 1\", \"topic 2\", \"topic 3\"],\n  \"approach\": \"description of research approach\"\n}",
-          "de": "Erstellen Sie einen Recherche-Plan für: {{task}}\n\n{{#if humanResponse_plan_checkpoint.data.feedback}}Feedback aus Ihrer Prüfung: {{humanResponse_plan_checkpoint.data.feedback}}\nBitte berücksichtigen Sie dieses Feedback in Ihrem überarbeiteten Plan.{{/if}}\n\nJSON-Format zurückgeben:\n{\n  \"topics\": [\"Thema 1\", \"Thema 2\", \"Thema 3\"],\n  \"approach\": \"Beschreibung des Recherche-Ansatzes\"\n}"
-        },
-        "outputVariable": "researchPlan",
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "topics": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "approach": {
-              "type": "string"
-            }
+      "inputs": {
+        "task": {
+          "type": "text",
+          "label": {
+            "en": "Research task",
+            "de": "Recherche-Aufgabe"
           },
-          "required": ["topics", "approach"]
+          "description": {
+            "en": "The task or question to research. Example: 'What do European cities do against heat in summer?'",
+            "de": "Die Aufgabe oder Frage, die recherchiert werden soll. Beispiel: 'Was tun europäische Städte gegen Hitze im Sommer?'"
+          },
+          "required": true
         }
       }
     },
     {
-      "id": "plan-checkpoint",
-      "type": "human",
-      "name": {
-        "en": "Review Plan",
+      "id": "planning",
+      "kind": "for-each",
+      "title": {
+        "en": "Plan and review the topics",
+        "de": "Themen planen und prüfen"
+      },
+      "items": "input.task",
+      "limit": 1,
+      "repeat": {
+        "maxRounds": 3,
+        "until": {
+          "notEquals": [
+            {
+              "ref": "steps.plan-review.output.answer"
+            },
+            "revise"
+          ]
+        }
+      },
+      "collect": "steps.plan.output.data"
+    },
+    {
+      "id": "plan",
+      "kind": "agent-step",
+      "title": {
+        "en": "Plan the topics",
+        "de": "Themen planen"
+      },
+      "system": "You are a research planner. You break a research task down into three to five specific, focused topics, each concrete enough for one research session.",
+      "instructions": "Plan the research for the task {{task}}. Answer with the topics, in the order they should be researched, and one or two sentences on the approach. Write them in the language of the task.\n\nIf {{earlier}} holds a plan of an earlier round, the person sent it back: revise it and address {{feedback}}.",
+      "variables": {
+        "task": {
+          "ref": "item"
+        },
+        "earlier": {
+          "ref": "previous.plan.output.data"
+        },
+        "feedback": {
+          "ref": "previous.plan-feedback.output.answer"
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 5
+          },
+          "approach": {
+            "type": "string"
+          }
+        },
+        "required": ["topics", "approach"]
+      },
+      "limits": {
+        "maxTokens": 2000
+      },
+      "parent": "planning"
+    },
+    {
+      "id": "plan-review",
+      "kind": "ask-person",
+      "parent": "planning",
+      "title": {
+        "en": "Review the plan",
         "de": "Plan prüfen"
       },
-      "position": {
-        "x": 100,
-        "y": 210
-      },
-      "config": {
-        "message": {
-          "en": "Review the research plan below. Is it comprehensive and well-structured for the task?",
-          "de": "Prüfen Sie den Recherche-Plan unten. Ist er umfassend und gut strukturiert für die Aufgabe?"
+      "question": "Research plan for \"{{task}}\" (round {{round}} of at most 3):\n\nTopics:\n{{#each topics}}- {{this}}\n{{/each}}\nApproach: {{approach}}\n\nStart the research with this plan, or have it revised? After round 3 the research starts with the plan as it is.",
+      "variables": {
+        "task": {
+          "ref": "item"
         },
-        "options": [
-          {
-            "value": "approve",
-            "label": {
-              "en": "Approve & Start Research",
-              "de": "Genehmigen & Recherche starten"
-            },
-            "style": "primary"
-          },
-          {
-            "value": "revise",
-            "label": {
-              "en": "Request Revision",
-              "de": "Überarbeitung anfordern"
-            },
-            "style": "secondary"
-          }
-        ],
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "feedback": {
-              "type": "string",
-              "title": "Feedback (optional)",
-              "description": "Provide feedback for revisions"
-            }
-          }
+        "round": {
+          "ref": "round"
         },
-        "showData": ["$.data.researchPlan"],
-        "outputVariable": "humanResponse_plan_checkpoint"
-      }
-    },
-    {
-      "id": "research-init",
-      "type": "transform",
-      "name": {
-        "en": "Initialize Research",
-        "de": "Recherche initialisieren"
-      },
-      "position": {
-        "x": 100,
-        "y": 290
-      },
-      "config": {
-        "operations": [
-          {
-            "lengthOf": "researchPlan.topics",
-            "to": "_topicsCount"
-          },
-          {
-            "arrayGet": "researchPlan.topics",
-            "index": 0,
-            "to": "_firstTopic"
-          },
-          {
-            "set": "researchState",
-            "value": {
-              "currentIndex": 0,
-              "allComplete": false,
-              "completedTopics": []
-            }
-          },
-          {
-            "copy": "_topicsCount",
-            "to": "researchState.total"
-          },
-          {
-            "copy": "_firstTopic",
-            "to": "researchState.currentTopic"
-          }
-        ]
-      }
-    },
-    {
-      "id": "init-findings",
-      "type": "transform",
-      "name": {
-        "en": "Initialize Findings",
-        "de": "Ergebnisse initialisieren"
-      },
-      "position": {
-        "x": 100,
-        "y": 370
-      },
-      "config": {
-        "operations": [
-          {
-            "set": "allFindings",
-            "value": []
-          }
-        ]
-      }
-    },
-    {
-      "id": "researcher",
-      "type": "prompt",
-      "name": {
-        "en": "Topic Researcher",
-        "de": "Themen-Rechercheur"
-      },
-      "position": {
-        "x": 100,
-        "y": 450
-      },
-      "config": {
-        "system": {
-          "en": "You are a thorough researcher. Research ONE specific topic using web search. Provide detailed findings with key facts and sources. Return your findings as valid JSON.",
-          "de": "Sie sind ein gründlicher Rechercheur. Recherchieren Sie EIN spezifisches Thema mit Websuche. Liefern Sie detaillierte Ergebnisse mit Fakten und Quellen. Geben Sie Ihre Ergebnisse als gültiges JSON zurück."
+        "topics": {
+          "ref": "steps.plan.output.data.topics"
         },
-        "prompt": {
-          "en": "[Step {{_currentStep}}/{{_totalNodes}}, iteration {{_currentNodeIteration}}] Research this topic: {{researchState.currentTopic}}\n\nContext - Overall task: {{task}}\nResearch approach: {{researchPlan.approach}}\n\n{{#if humanResponse_research_checkpoint.data.feedback}}Feedback from your review: {{humanResponse_research_checkpoint.data.feedback}}\nPlease address this feedback and improve your research.{{/if}}\n\nUse web search to find current, reliable information.\n\nReturn JSON:\n{\n  \"topic\": \"{{researchState.currentTopic}}\",\n  \"summary\": \"comprehensive summary of findings\",\n  \"keyFacts\": [\"fact 1\", \"fact 2\", \"fact 3\"],\n  \"sources\": [\"source 1\", \"source 2\"]\n}",
-          "de": "[Schritt {{_currentStep}}/{{_totalNodes}}, Iteration {{_currentNodeIteration}}] Recherchieren Sie dieses Thema: {{researchState.currentTopic}}\n\nKontext - Gesamtaufgabe: {{task}}\nRecherche-Ansatz: {{researchPlan.approach}}\n\n{{#if humanResponse_research_checkpoint.data.feedback}}Feedback aus Ihrer Prüfung: {{humanResponse_research_checkpoint.data.feedback}}\nBitte berücksichtigen Sie dieses Feedback.{{/if}}\n\nVerwenden Sie Websuche für aktuelle, zuverlässige Informationen.\n\nJSON zurückgeben:\n{\n  \"topic\": \"{{researchState.currentTopic}}\",\n  \"summary\": \"umfassende Zusammenfassung\",\n  \"keyFacts\": [\"Fakt 1\", \"Fakt 2\", \"Fakt 3\"],\n  \"sources\": [\"Quelle 1\", \"Quelle 2\"]\n}"
-        },
-        "outputVariable": "currentResearch",
-        "webSearch": true,
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "topic": {
-              "type": "string"
-            },
-            "summary": {
-              "type": "string"
-            },
-            "keyFacts": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "sources": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "required": ["topic", "summary", "keyFacts", "sources"]
+        "approach": {
+          "ref": "steps.plan.output.data.approach"
         }
-      }
+      },
+      "answer": "choice",
+      "options": [
+        {
+          "value": "approve",
+          "label": {
+            "en": "Start the research",
+            "de": "Recherche starten"
+          }
+        },
+        {
+          "value": "revise",
+          "label": {
+            "en": "Revise the plan",
+            "de": "Plan überarbeiten"
+          }
+        }
+      ]
     },
     {
-      "id": "research-checkpoint",
-      "type": "human",
-      "name": {
-        "en": "Review Research",
-        "de": "Recherche prüfen"
+      "id": "plan-needs-change",
+      "kind": "branch",
+      "parent": "planning",
+      "title": {
+        "en": "Revise the plan?",
+        "de": "Plan überarbeiten?"
       },
-      "position": {
-        "x": 100,
-        "y": 530
-      },
-      "config": {
-        "message": {
-          "en": "Review the research for this topic. Is it thorough enough to include in the final report?",
-          "de": "Prüfen Sie die Recherche für dieses Thema. Ist sie gründlich genug für den Abschlussbericht?"
-        },
-        "options": [
+      "when": {
+        "and": [
           {
-            "value": "approve",
-            "label": {
-              "en": "Approve & Continue",
-              "de": "Genehmigen & Fortfahren"
-            },
-            "style": "primary"
+            "equals": [
+              {
+                "ref": "steps.plan-review.output.answer"
+              },
+              "revise"
+            ]
           },
           {
-            "value": "revise",
-            "label": {
-              "en": "Request More Research",
-              "de": "Weitere Recherche anfordern"
-            },
-            "style": "secondary"
+            "less": [
+              {
+                "ref": "round"
+              },
+              3
+            ]
           }
-        ],
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "feedback": {
-              "type": "string",
-              "title": "Feedback (optional)",
-              "description": "Provide feedback for the researcher"
+        ]
+      },
+      "ifTrue": ["plan-feedback"]
+    },
+    {
+      "id": "plan-feedback",
+      "kind": "ask-person",
+      "parent": "planning",
+      "title": {
+        "en": "Say what to change",
+        "de": "Sagen, was sich ändern soll"
+      },
+      "question": "What should the revised plan for \"{{task}}\" change?",
+      "variables": {
+        "task": {
+          "ref": "item"
+        }
+      },
+      "answer": "text",
+      "after": ["plan-review"]
+    },
+    {
+      "id": "research",
+      "kind": "for-each",
+      "title": {
+        "en": "Research each topic",
+        "de": "Jedes Thema recherchieren"
+      },
+      "items": "steps.planning.output.items.0.topics",
+      "limit": 5,
+      "repeat": {
+        "maxRounds": 3,
+        "until": {
+          "equals": [
+            {
+              "ref": "steps.review.output.answer"
+            },
+            "include"
+          ]
+        }
+      },
+      "collect": "steps.investigate.output.data"
+    },
+    {
+      "id": "investigate",
+      "kind": "agent-step",
+      "parent": "research",
+      "title": {
+        "en": "Research the topic",
+        "de": "Thema recherchieren"
+      },
+      "system": "You are a thorough researcher. You research one specific topic on the web and report the key facts with their sources. You only report what the sources say.",
+      "instructions": "Research the topic {{topic}} of the task {{task}}, with the approach {{approach}}. Search the web and read the pages that matter.\n\nIf {{findings}} holds the findings of an earlier round, build on them: keep what is right, fill the gaps, and look at what {{feedback}} asks for.\n\nAnswer with a summary of a few paragraphs, the key facts, and the sources as URLs. Write in the language of the task.",
+      "variables": {
+        "topic": {
+          "ref": "item"
+        },
+        "task": {
+          "ref": "input.task"
+        },
+        "approach": {
+          "ref": "steps.planning.output.items.0.approach"
+        },
+        "findings": {
+          "ref": "previous.investigate.output.data"
+        },
+        "feedback": {
+          "ref": "previous.feedback.output.answer"
+        }
+      },
+      "tools": ["web-search"],
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "keyFacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         },
-        "showData": ["$.data.currentResearch", "$.data.researchState"],
-        "outputVariable": "humanResponse_research_checkpoint"
+        "required": ["summary", "keyFacts", "sources"]
+      },
+      "limits": {
+        "maxTokens": 6000
       }
     },
     {
-      "id": "accumulator",
-      "type": "transform",
-      "name": {
-        "en": "Accumulate Findings",
-        "de": "Ergebnisse sammeln"
+      "id": "review",
+      "kind": "ask-person",
+      "parent": "research",
+      "title": {
+        "en": "Review the findings",
+        "de": "Ergebnisse prüfen"
       },
-      "position": {
-        "x": 100,
-        "y": 610
+      "question": "Findings on \"{{topic}}\" (round {{round}} of at most 3):\n\n{{summary}}\n\nKey facts:\n{{#each facts}}- {{this}}\n{{/each}}\nSources:\n{{#each sources}}- {{this}}\n{{/each}}\nInclude these findings in the report, or research the topic further? After round 3 they go into the report either way.",
+      "variables": {
+        "topic": {
+          "ref": "item"
+        },
+        "round": {
+          "ref": "round"
+        },
+        "summary": {
+          "ref": "steps.investigate.output.data.summary"
+        },
+        "facts": {
+          "ref": "steps.investigate.output.data.keyFacts"
+        },
+        "sources": {
+          "ref": "steps.investigate.output.data.sources"
+        }
       },
-      "config": {
-        "operations": [
+      "answer": "choice",
+      "options": [
+        {
+          "value": "include",
+          "label": {
+            "en": "Include in the report",
+            "de": "In den Bericht übernehmen"
+          }
+        },
+        {
+          "value": "more",
+          "label": {
+            "en": "Research further",
+            "de": "Weiter recherchieren"
+          }
+        }
+      ]
+    },
+    {
+      "id": "needs-more",
+      "kind": "branch",
+      "parent": "research",
+      "title": {
+        "en": "Research further?",
+        "de": "Weiter recherchieren?"
+      },
+      "when": {
+        "and": [
           {
-            "push": "currentResearch",
-            "to": "allFindings"
+            "equals": [
+              {
+                "ref": "steps.review.output.answer"
+              },
+              "more"
+            ]
+          },
+          {
+            "less": [
+              {
+                "ref": "round"
+              },
+              3
+            ]
           }
         ]
-      }
+      },
+      "ifTrue": ["feedback"]
     },
     {
-      "id": "topic-controller",
-      "type": "transform",
-      "name": {
-        "en": "Topic Controller",
-        "de": "Themen-Controller"
+      "id": "feedback",
+      "kind": "ask-person",
+      "parent": "research",
+      "title": {
+        "en": "Say what is missing",
+        "de": "Sagen, was fehlt"
       },
-      "position": {
-        "x": 100,
-        "y": 690
+      "question": "What should the next round on \"{{topic}}\" look at?",
+      "variables": {
+        "topic": {
+          "ref": "item"
+        }
       },
-      "config": {
-        "operations": [
-          {
-            "push": "researchState.currentTopic",
-            "to": "researchState.completedTopics"
-          },
-          {
-            "increment": "researchState.currentIndex",
-            "by": 1
-          },
-          {
-            "condition": "researchState.currentIndex >= researchState.total",
-            "to": "researchState.allComplete",
-            "then": true,
-            "else": false
-          },
-          {
-            "arrayGet": "researchPlan.topics",
-            "index": "researchState.currentIndex",
-            "to": "researchState.currentTopic"
-          }
-        ]
-      }
+      "answer": "text",
+      "after": ["review"]
     },
     {
-      "id": "topics-decision",
-      "type": "decision",
-      "name": {
-        "en": "All Topics Complete?",
-        "de": "Alle Themen abgeschlossen?"
+      "id": "write",
+      "kind": "agent-step",
+      "title": {
+        "en": "Write the report",
+        "de": "Bericht schreiben"
       },
-      "position": {
-        "x": 100,
-        "y": 770
-      },
-      "config": {
-        "type": "expression",
-        "expression": "$.data.researchState.allComplete === true"
-      }
-    },
-    {
-      "id": "report-generator",
-      "type": "prompt",
-      "name": {
-        "en": "Report Generator",
-        "de": "Bericht-Generator"
-      },
-      "position": {
-        "x": 100,
-        "y": 850
-      },
-      "config": {
-        "system": {
-          "en": "You are an expert report writer. Create comprehensive, well-structured research reports that synthesize all findings into a cohesive narrative. Use markdown formatting for the report.",
-          "de": "Sie sind ein erfahrener Berichtschreiber. Erstellen Sie umfassende, gut strukturierte Recherche-Berichte, die alle Ergebnisse zu einer zusammenhängenden Darstellung verbinden. Verwenden Sie Markdown-Formatierung."
+      "system": "You are an expert report writer. You combine research findings into one well-structured report in markdown. You only use what the findings say.",
+      "instructions": "Write a research report on the task {{task}}, with the approach {{approach}}, from the findings in {{findings}}: one entry per topic of {{topics}}, in that order, each with a summary, key facts and sources.\n\nNumber the sources [1], [2], … in the order they first appear, cite them inline where you use them, and end with a numbered list of references. Use these sections: Summary, Introduction, Findings (by topic), Insights, Limitations (also the topics with thin findings), References. Write in the language of the task.",
+      "variables": {
+        "task": {
+          "ref": "input.task"
         },
-        "prompt": {
-          "en": "[Final step {{_currentStep}}/{{_totalNodes}}] Create a comprehensive research report based on:\n\nOriginal Task: {{task}}\n\nResearch Approach: {{researchPlan.approach}}\n\nResearch Findings (JSON array):\n{{allFindings}}\n\nWrite a well-structured markdown report synthesizing all the findings above.\n\nCITATION REQUIREMENTS:\n- Number all sources [1], [2], [3], etc. in the order they appear\n- Cite sources inline where information is used, e.g., \"According to research [1], ...\"\n- Include a numbered References section at the end matching the inline citations\n\nInclude these sections:\n1. **Executive Summary** - Brief overview with key citations\n2. **Introduction** - Context and research scope\n3. **Detailed Findings** - Organized thematically with inline source citations\n4. **Key Insights & Patterns** - Conclusions with supporting citations\n5. **Limitations** - What wasn't covered\n6. **References** - Numbered list:\n   [1] Source URL or description\n   [2] Source URL or description\n   ...\n\nIMPORTANT: Only include information from the findings. Do not add external knowledge.",
-          "de": "[Letzter Schritt {{_currentStep}}/{{_totalNodes}}] Erstellen Sie einen umfassenden Recherche-Bericht basierend auf:\n\nUrsprüngliche Aufgabe: {{task}}\n\nRecherche-Ansatz: {{researchPlan.approach}}\n\nRechercheergebnisse (JSON-Array):\n{{allFindings}}\n\nSchreiben Sie einen gut strukturierten Markdown-Bericht, der alle obigen Ergebnisse zusammenfasst.\n\nZITIER-ANFORDERUNGEN:\n- Nummerieren Sie alle Quellen [1], [2], [3], usw.\n- Zitieren Sie Quellen inline, z.B. \"Laut Recherche [1], ...\"\n- Fügen Sie am Ende eine nummerierte Referenzliste ein\n\nEnthalten Sie diese Abschnitte:\n1. **Zusammenfassung** - Kurzer Überblick mit Zitaten\n2. **Einführung** - Kontext und Umfang\n3. **Detaillierte Ergebnisse** - Thematisch geordnet mit Inline-Zitaten\n4. **Wichtige Erkenntnisse & Muster** - Schlussfolgerungen mit Quellenangaben\n5. **Einschränkungen** - Was nicht abgedeckt wurde\n6. **Referenzen** - Nummerierte Liste:\n   [1] Quellen-URL\n   [2] Quellen-URL\n   ...\n\nWICHTIG: Nur Informationen aus den Ergebnissen verwenden."
+        "approach": {
+          "ref": "steps.planning.output.items.0.approach"
         },
-        "outputVariable": "finalReport"
+        "topics": {
+          "ref": "steps.planning.output.items.0.topics"
+        },
+        "findings": {
+          "ref": "steps.research.output.items"
+        }
+      },
+      "limits": {
+        "maxTokens": 8000
       }
     },
     {
-      "id": "end",
-      "type": "end",
-      "name": {
-        "en": "Complete",
-        "de": "Abgeschlossen"
+      "id": "report",
+      "kind": "write-result",
+      "title": {
+        "en": "Save the report",
+        "de": "Bericht speichern"
       },
-      "position": {
-        "x": 100,
-        "y": 930
-      },
-      "config": {
-        "output": "finalReport",
-        "outputVariables": ["task", "researchPlan", "allFindings", "finalReport"]
+      "name": "research-report.md",
+      "format": "markdown",
+      "template": "{{report}}\n",
+      "variables": {
+        "report": "steps.write.output.text"
       }
     }
   ],
-  "edges": [
-    {
-      "id": "edge-start-planner",
-      "source": "start",
-      "target": "planner"
-    },
-    {
-      "id": "edge-planner-checkpoint",
-      "source": "planner",
-      "target": "plan-checkpoint"
-    },
-    {
-      "id": "edge-plan-revise",
-      "source": "plan-checkpoint",
-      "target": "planner",
-      "condition": {
-        "type": "equals",
-        "field": "result.branch",
-        "value": "revise"
-      }
-    },
-    {
-      "id": "edge-plan-approve",
-      "source": "plan-checkpoint",
-      "target": "research-init",
-      "condition": {
-        "type": "equals",
-        "field": "result.branch",
-        "value": "approve"
-      }
-    },
-    {
-      "id": "edge-init-findings",
-      "source": "research-init",
-      "target": "init-findings"
-    },
-    {
-      "id": "edge-findings-researcher",
-      "source": "init-findings",
-      "target": "researcher"
-    },
-    {
-      "id": "edge-researcher-checkpoint",
-      "source": "researcher",
-      "target": "research-checkpoint"
-    },
-    {
-      "id": "edge-research-revise",
-      "source": "research-checkpoint",
-      "target": "researcher",
-      "condition": {
-        "type": "equals",
-        "field": "result.branch",
-        "value": "revise"
-      }
-    },
-    {
-      "id": "edge-research-approve",
-      "source": "research-checkpoint",
-      "target": "accumulator",
-      "condition": {
-        "type": "equals",
-        "field": "result.branch",
-        "value": "approve"
-      }
-    },
-    {
-      "id": "edge-accumulator-controller",
-      "source": "accumulator",
-      "target": "topic-controller"
-    },
-    {
-      "id": "edge-controller-decision",
-      "source": "topic-controller",
-      "target": "topics-decision"
-    },
-    {
-      "id": "edge-topics-more",
-      "source": "topics-decision",
-      "target": "researcher",
-      "condition": {
-        "type": "equals",
-        "field": "result.branch",
-        "value": "false"
-      }
-    },
-    {
-      "id": "edge-topics-complete",
-      "source": "topics-decision",
-      "target": "report-generator",
-      "condition": {
-        "type": "equals",
-        "field": "result.branch",
-        "value": "true"
-      }
-    },
-    {
-      "id": "edge-report-end",
-      "source": "report-generator",
-      "target": "end"
-    }
-  ]
+  "results": {
+    "report": "steps.report.output.artifact"
+  }
 }

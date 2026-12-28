@@ -53,6 +53,7 @@ import {
   workflowConfigSchema,
   workflowFormatProblem
 } from '../../validators/workflowConfigSchema.js';
+import { agentTemplateSchema } from '../../validators/agentTemplateSchema.js';
 import { getContentsPath } from '../../utils/contentsPath.js';
 import integrationRegistry from '../integrations/definitions/IntegrationRegistry.js';
 import {
@@ -159,6 +160,13 @@ const CONTENT_CONFIG = {
     ext: '.json',
     cacheRefresh: 'refreshWorkflowsCache',
     validate: schemaValidator(workflowConfigSchema)
+  },
+  // An agent people start their own from: installing one creates no agent.
+  agent: {
+    dir: 'agent-templates',
+    ext: '.json',
+    cacheRefresh: 'refreshAgentTemplatesCache',
+    validate: schemaValidator(agentTemplateSchema)
   },
   integration: {
     // A definition folder (integration.json plus companions such as the

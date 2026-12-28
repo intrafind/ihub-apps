@@ -7,8 +7,7 @@
  * The Agent Factory was removed; its stored files stay. What a starting server
  * does with them:
  *
- * - the agent profiles still load (frozen legacy code reads them until the
- *   legacy path is removed, #3784), and no default profile ships any more;
+ * - the agent profiles still load (their pages still read them), and no default profile ships any more;
  * - every unfinished Agent Factory run is cancelled with the reason
  *   `AGENT_FACTORY_REMOVED` before the resume, its open interactions are
  *   withdrawn, and it is not resumed; a plain workflow interrupted at the same
@@ -65,13 +64,12 @@ writeFile('data/agent-artifacts/wf-exec-agent-done/report.md', '# Report\n');
 const { bootstrapStorage, shutdownStorageBootstrap } = await import('../storage/bootstrap.js');
 const { stateRepositoryFor } = await import('./helpers/testStorage.js');
 const { StateManager, WorkflowStatus } = await import('../services/workflow/StateManager.js');
-const { WorkflowEngine } = await import('../services/workflow/WorkflowEngine.js');
+const { WorkflowEngineV2 } = await import('../services/workflow/v2/engine.js');
 const { resumeInterruptedRuns } = await import('../services/workflow/resumeManager.js');
 const { loadResources } = await import('../resourceLoaders.js');
 const { AGENT_FACTORY_REMOVED, cancelAgentFactoryExecutions, isAgentFactoryExecution } =
   await import('../services/workflow/agentFactoryRuns.js');
 const { resolveExecutionActor } = await import('../services/workflow/executionActor.js');
-const { executionActingUser } = await import('../services/workflow/checkpointResume.js');
 
 const { writeArtifactDirect } = await import('../agents/runtime/artifactStore.js');
 
@@ -165,9 +163,9 @@ function engineFor(repository) {
     ],
     cancel: async (id, reason) => withdrawn.push([id, reason])
   };
-  const engine = new WorkflowEngine({
+  const engine = new WorkflowEngineV2({
     stateManager: new StateManager({ repository }),
-    interactions
+    interactions: async () => interactions
   });
   return { engine, withdrawn };
 }
@@ -213,8 +211,7 @@ test('unfinished Agent Factory runs are cancelled before the resume and are not 
     const state = await fresh.read(executionId);
     assert.equal(state.status, WorkflowStatus.CANCELLED, executionId);
     assert.ok(state.completedAt, `${executionId} has an end time`);
-    const step = state.history.find(entry => entry.type === 'workflow_cancelled');
-    assert.equal(step?.data?.reason, AGENT_FACTORY_REMOVED, `${executionId} records the reason`);
+    assert.equal(state.cancelReason, AGENT_FACTORY_REMOVED, `${executionId} records the reason`);
   }
   assert.equal((await fresh.read('wf-exec-agent-done')).status, 'completed');
   assert.equal((await fresh.read('wf-exec-plain')).status, 'running');
@@ -270,22 +267,13 @@ test('the resolver tells an Agent Factory run from a plain workflow run', async 
 });
 
 test('an answer cannot continue a run as the agent principal of a removed profile', async () => {
-  // The profile still loads (frozen legacy code reads it), and still the
+  // The profile still loads (the migrations and the admin inventory read it), and still the
   // recorded agent identity is not rebuilt: a run that escaped the boot sweep
   // (a failed cancel, a truncated scan) stays where it is.
   const snapshot = { kind: 'agent', profileId: PROFILE.id, triggeredBy: AGENT.triggeredBy };
   const resolved = resolveExecutionActor(snapshot);
   assert.equal(resolved.ok, false);
   assert.equal(resolved.code, AGENT_FACTORY_REMOVED);
-
-  const paused = {
-    status: 'paused',
-    data: { _agent: AGENT, _workflow: { actor: snapshot } }
-  };
-  assert.throws(
-    () => executionActingUser(paused, { id: 'checkpoint-1', nodeId: 'review', type: 'human' }),
-    error => error.code === AGENT_FACTORY_REMOVED
-  );
 });
 
 test('only the scheduler-lock owner cancels', async () => {
@@ -304,17 +292,13 @@ test('only the scheduler-lock owner cancels', async () => {
 
 test('startup/worker.js cancels before it resumes and never resolves an Agent Factory run', () => {
   const source = fs.readFileSync(path.join(REPO_ROOT, 'server/startup/worker.js'), 'utf8');
-  const cancelAt = source.indexOf('await cancelAgentFactoryExecutions({ engine })');
+  const cancelAt = source.indexOf('cancelAgentFactoryExecutions({ engine })');
   const resumeAt = source.indexOf('await resumeInterruptedRuns({');
   assert.ok(cancelAt > 0, 'worker.js cancels the Agent Factory runs');
   assert.ok(resumeAt > cancelAt, 'the cancel comes before the resume');
-  // The resume resolves no definition for an Agent Factory run: worker.js
-  // hands the check to the boot resume, which returns null for one.
-  assert.match(source, /createBootResume\(\{[^}]*isAgentFactoryExecution[^}]*\}\)/);
-  const bootResume = fs.readFileSync(
-    path.join(REPO_ROOT, 'server/services/workflow/bootResume.js'),
-    'utf8'
-  );
-  assert.match(bootResume, /if \(isAgentFactoryExecution\(state\)\) return null;/);
+  // The other runs of the old engine end between the two, and the resume
+  // resolves no definition for a run of the old engine.
+  const endAt = source.indexOf('=> endLegacyExecutions()');
+  assert.ok(endAt > cancelAt && endAt < resumeAt, 'the end of old runs comes between the two');
   assert.doesNotMatch(source, /routes\/agents\//);
 });

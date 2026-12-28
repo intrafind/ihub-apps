@@ -9,7 +9,7 @@ import { defineWalkthrough } from './kit.js';
  * retention period on one page, in four cards (Usage, Storage, Retention,
  * Runs). Edit opens one category; a field offers "Keep forever" or "No limit"
  * instead of a magic number. Chat History now points to the page instead of
- * holding the fields.
+ * holding the fields. The Runs editor holds the limits of sub-agents.
  *
  * The journey keeps chats for 30 days instead of 90; the cleanup puts the
  * built-in default back through `PATCH /api/admin/limits`.
@@ -88,6 +88,23 @@ defineWalkthrough({
       title: 'Chat History',
       description:
         'Chat History keeps its switches; how long chats and files are kept is set under Limits & retention, with a link there.'
+    });
+
+    // 5 · The limits of sub-agents are in the Runs editor.
+    await d.step(5, 'The limits of sub-agents are under Runs');
+    await page.goto('/admin/limits');
+    await d.click(page.getByTestId('limits-edit-runs'));
+    const runs = page.getByTestId('limits-drawer');
+    await expect(runs).toBeVisible();
+    const perAnswer = runs.getByTestId('limit-runs-subAgents-maxPerRun');
+    await expect(perAnswer).toContainText(t('admin.limits.value.byLevel'));
+    await perAnswer.evaluate(el => el.scrollIntoView({ block: 'start' }));
+    await d.pause();
+    await d.shot({
+      slug: '05-sub-agent-limits',
+      title: 'Limits of sub-agents',
+      description:
+        'The Runs editor has a block Sub-agents: how many an answer may start, how many work at once per person, and the tool rounds, time, tokens and report length of one sub-agent. Without a number, the level of the app or workflow decides how many an answer may start.'
     });
   }
 });

@@ -290,7 +290,7 @@ export function createAgentStep({ runService = null, artifacts = getArtifactRepo
       : [];
     const output = { text, sources: result.sources ?? [], ...(files.length ? { files } : {}) };
     if (step.outputSchema) {
-      const verdict = structuredCheck(step.outputSchema)(text);
+      const verdict = structuredCheck(step.outputSchema, step.limits)(text);
       if (!verdict.valid) {
         throw stepError(
           'STEP_OUTPUT_INVALID',

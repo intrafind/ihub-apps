@@ -292,6 +292,12 @@ describe('limit values', () => {
     expect(valueOfForm(PER_USER, { ...form, mode: 'none' })).toEqual({ value: 'none' });
   });
 
+  test('sub-agents per answer without a number reads as the level, not as "No limit"', () => {
+    const perAnswer = { id: 'runs.subAgents.maxPerRun', unit: 'count', none: 'byLevel' };
+    expect(formatLimit(perAnswer, { mode: 'none', value: null }, t)).toBe('As the level says');
+    expect(formatLimit(perAnswer, { mode: 'set', value: 5 }, t)).toContain('5');
+  });
+
   test('a field without "none" needs a whole number in range', () => {
     expect(valueOfForm(TEMPORARY, { mode: 'set', amount: '' })).toEqual({ error: 'required' });
     expect(valueOfForm(TEMPORARY, { mode: 'set', amount: '1.5' })).toEqual({ error: 'whole' });

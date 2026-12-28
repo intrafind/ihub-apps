@@ -424,15 +424,13 @@ runs. The card names the sub-agent's task and offers **Approve** and **Reject** 
 | MCP gateway                                                              | The person is asked through their MCP client (elicitation); the call runs once they approve, and ends with `USER_REJECTED` otherwise. A client that cannot ask gets `APPROVAL_REQUIRED_NO_USER` ([MCP Integration](mcp-integration.md#approval-through-the-client-elicitation)). |
 | A client that does not draw the card (an integration posting to the chat API without `toolApprovalCapable: true`, or a chat request without an open stream) | Same: `APPROVAL_REQUIRED_NO_USER`. |
 | An MCP App view in a host that cannot show the card (an embed, a shared chat, Office) | 403 `APPROVAL_REQUIRED_NO_USER` for a gated tool. |
-| Workflow and agent nodes                                                 | Refused, unless the node names approver groups (`config.toolApproval.approverGroups`). Then the approval is parked for them (listed by `GET /api/interactions/pending`; no page lists these approvals across runs since the Agent Factory's queue page was removed, so they are answered on the run's page), and the node continues with the stored call once a member approves (or with `USER_REJECTED`). The call runs as the execution's own principal, never as the approver; the approver is recorded as the answer's author. A step that is retried after the approved call ran does not run it again (`APPROVAL_ALREADY_USED`). |
 | Scheduled tasks                                                          | Unchanged flow: the run pauses for the task owner, who approves from the run's chat or the task page. **Always allow for this task** still applies. The gate now uses the same resolver, so every mode above applies to scheduled runs too. |
 
 The loop policy `interactions.headlessFallback` decides the no-person case for the shared seam:
-`deny` refuses the call, `park` parks it only where something can park it (a node with approver
-groups) and refuses otherwise, `fail` ends the run with an error.
+`deny` refuses the call, `park` parks it only where something can park it and refuses otherwise, `fail` ends the run with an error.
 
-Calls nobody's model decided on are not gated: a workflow **tool node** (the author chose the
-call) and admin tools such as building agent memory from a tool.
+Calls nobody's model decided on are not gated: an **Action** step of a workflow (the author chose
+the call) and admin tools such as building agent memory from a tool.
 
 ## Runs nobody started
 
@@ -450,7 +448,7 @@ When the owner approves, the call runs once with exactly the arguments shown. iH
 
 A follow-up (`schedule_followup`) asks first in every run that has read content from outside, also in a chat the person watches: the follow-up runs later without them. The card says "This chat read content from outside, and a follow-up runs later without you" and offers no **Allow for this chat**.
 
-Follow-ups and [background sub-agents](sub-agents.md#sub-agents-in-the-background) start such runs. A background sub-agent cannot be started from a run that read content from outside: the model is told to wait for its report instead. A scheduled task attached to an agent counts as such a run, and its **Always allow for this task** does not apply to the forced calls. A scheduled task without an agent is not affected. The owner of an agent, or an administrator for a provided agent, can let the agent act without asking when nobody is present; then these calls run without a forced approval, while the approval modes above still apply. See [Security → Prompt injection: what may wake or feed a run](security.md#prompt-injection-what-may-wake-or-feed-a-run).
+Follow-ups and [background sub-agents](sub-agents.md#sub-agents-in-the-background) start such runs. A background sub-agent cannot be started from a run that read content from outside: the model is told to wait for its report instead. A scheduled task of an agent counts as such a run, and its **Always allow for this task** does not apply to the forced calls. A scheduled task without an agent is not affected. The owner of an agent, or an administrator for a provided agent, can let the agent act without asking when nobody is present; then these calls run without a forced approval, while the approval modes above still apply. See [Security → Prompt injection: what may wake or feed a run](security.md#prompt-injection-what-may-wake-or-feed-a-run).
 
 ## MCP App views
 
@@ -471,13 +469,10 @@ is the view's `tools/call` result. Answered exactly once.
 
 ## Who a workflow acts as after an answer
 
-A workflow or agent run resumed after a person answered a `human` node, a question or a tool
-approval continues as the principal it started with — the user who started it, or the agent's
-service account — never as the person who answered: an approver group can hold many people. Who
+A workflow run that continues after a person answered acts as the principal it started with, the
+person who started it, and never as the person who answered: an approver group can hold many people. Who
 answered is documented on the answer (`answer.approver`: id, display name only when the run ledger records full
-identities (`identityMode: full`), `via` = `approverGroups` | `admin` | `owner`, the approver groups that matched) and
-in the execution's answer log. A run started before this release records no principal and cannot
-be resumed after an answer (`EXECUTION_PRINCIPAL_UNKNOWN`): start it again.
+identities (`identityMode: full`), `via` = `approverGroups` | `admin` | `owner`, the approver groups that matched).
 
 ## For developers
 
@@ -501,8 +496,8 @@ be resumed after an answer (`EXECUTION_PRINCIPAL_UNKNOWN`): start it again.
   `getToolsForApp` leaves it out), `server/services/tools/toolHooks.js` (hook calls),
   `server/services/loop/seams/toolPolicySeam.js` (the seam the agent loop puts in front of all
   others). A hook's `ask` sets `info.forceApproval`, which the approval seams read.
-- Seam: `server/services/loop/seams/approvalSeam.js`, registered first in the chat turn, workflow
-  nodes and scheduled runs, before the seams that announce (`tool/started`) or run a call.
+- Seam: `server/services/loop/seams/approvalSeam.js`, registered first in the chat turn and
+  scheduled runs, before the seams that announce (`tool/started`) or run a call.
 - Chat continuation: `server/services/chat/chatToolApproval.js`. The stored chat transcript holds
   only text, so the paused turn's tool calls and results are kept on the chat document
   (`toolApproval.pending`, bounded, never sent to clients) until the approval is answered. The

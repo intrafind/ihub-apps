@@ -489,11 +489,11 @@ test.describe('A message while iHub is working', () => {
         expect(refused.status(), who).toBe(403);
         expect((await refused.json()).code, who).toBe('RUN_STEER_FORBIDDEN');
       }
-      // An admin alone does not read the chat. In the governance group they do, and are
-      // told not to send into it.
+      // An admin alone does not read the chat. In the governance group, with an access to the
+      // user, they do, and are told not to send into it.
       const admin = await signedIn(ADMIN);
       expect((await admin.get(`/api/chats/${chatId}`)).status()).toBe(404);
-      await withGovernance(admin, ADMIN.id, async () => {
+      await withGovernance(admin, ADMIN.id, USER.id, async () => {
         const adminRead = await admin.get(`/api/chats/${chatId}`);
         expect(adminRead.status()).toBe(200);
         expect((await adminRead.json()).maySteer).toBe(false);

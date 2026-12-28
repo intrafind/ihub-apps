@@ -8,7 +8,7 @@
  */
 
 /** Where all notifications are listed (the Activity tab). */
-export const NOTIFICATIONS_PATH = '/activity/notifications';
+export const NOTIFICATIONS_PATH = '/notifications';
 
 /** Icon and tone of each kind (`shared/notifications/kinds.js`). */
 const KIND_LOOKS = {
@@ -29,11 +29,14 @@ const KIND_LOOKS = {
   'review.rejected': { icon: 'shield-exclamation', tone: 'neutral' },
   'agent.problem': { icon: 'exclamation-triangle', tone: 'maintenance' },
   'agent.handed_over': { icon: 'user', tone: 'accent' },
-  'agent.no_owner': { icon: 'exclamation-triangle', tone: 'maintenance' }
+  'agent.no_owner': { icon: 'exclamation-triangle', tone: 'maintenance' },
+  'export.started': { icon: 'exclamation-triangle', tone: 'maintenance' },
+  'export.finished': { icon: 'check-circle', tone: 'success' },
+  'export.failed': { icon: 'x-circle', tone: 'danger' }
 };
 
 /** Kinds that report a failure (the "Failures" filter). */
-export const FAILURE_KINDS = new Set(['run.failed', 'workflow.failed']);
+export const FAILURE_KINDS = new Set(['run.failed', 'workflow.failed', 'export.failed']);
 
 /** Classes of the round icon square, per tone. */
 export const TONE_CLASSES = {

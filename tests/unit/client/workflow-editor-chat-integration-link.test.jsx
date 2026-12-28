@@ -2,11 +2,11 @@ import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import WorkflowEditorPage from '../../../client/src/features/admin/pages/WorkflowEditorPage';
-import { createStarterWorkflow } from '../../../client/src/features/workflows/editor/workflowEditorUtils';
+import { createStepWorkflowStarter } from '../../../client/src/features/workflows/editor/steps/stepListModel';
 import { apiClient } from '../../../client/src/api/client';
 
 /**
- * The visual editor has no fields for `chatIntegration`; its header points to
+ * The workflow editor has no fields for `chatIntegration`; its header points to
  * the workflow page, where they are. A workflow that does not exist yet has no
  * such page, so there is no link while creating one.
  */
@@ -45,10 +45,6 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   default: () => <span aria-hidden="true" />
 }));
 
-jest.mock('../../../client/src/features/workflows/editor/WorkflowEditor', () => ({
-  WorkflowEditor: () => <div data-testid="canvas" />
-}));
-
 function renderEditorAt(path) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -59,13 +55,13 @@ function renderEditorAt(path) {
   );
 }
 
-describe('visual editor: link to the chat integration settings', () => {
+describe('workflow editor: link to the chat integration settings', () => {
   beforeEach(() => {
     apiClient.get.mockReset();
   });
 
   it('links a saved workflow to its workflow page', async () => {
-    apiClient.get.mockResolvedValue({ data: createStarterWorkflow({ id: 'rule-check' }) });
+    apiClient.get.mockResolvedValue({ data: { ...createStepWorkflowStarter(), id: 'rule-check' } });
 
     renderEditorAt('/admin/workflows/rule-check/edit');
 
@@ -80,7 +76,6 @@ describe('visual editor: link to the chat integration settings', () => {
 
     // A new workflow is built from the new steps: it opens in the step list.
     expect(await screen.findByTestId('step-list')).toBeInTheDocument();
-    expect(screen.queryByTestId('canvas')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Chat integration' })).not.toBeInTheDocument();
   });
 });

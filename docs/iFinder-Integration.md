@@ -108,7 +108,7 @@ Advanced fields are folded away in the wizard.
 | Default search profile | `defaultSearchProfile` | `searchprofile-standard` | The default when the app sets none and the user chose none in iFinder (or one iHub does not offer); see [Which profile is the default](#which-profile-is-the-default). With **Users may change the search profile** off, it is enforced. `IFINDER_SEARCH_PROFILE` applies only while this is empty |
 | Offered search profiles | `allowedSearchProfiles` | `[]` (all of the user's) | Which of the user's profiles the chat picker offers and the tools may search. The default profile is always allowed |
 | Users may change the search profile | `allowUserSearchProfileChange` | `true` | `false` pins every chat to the default profile |
-| Search page in iHub | `searchUiEnabled` | `false` | Adds **Document search** to the sidebar, with iFinder's own search page, see [iFinder inside iHub](#ifinder-inside-ihub) |
+| Search page in iHub | `searchUiEnabled` | `false` | Shows the app **Document search**, with iFinder's own search page, see [iFinder inside iHub](#ifinder-inside-ihub) |
 | Colours of the search page | `searchUiColors` | `ihub` | `ihub` gives the search page iHub's colours, font and corners; `ifinder` keeps iFinder's own theme, see [Colours of the search page](#colours-of-the-search-page) |
 | iFinder web UI address | `searchUiUrl` | the base URL | Where iFinder serves its web UI, if not at the base URL (advanced) |
 | iFinder web UI configuration | `searchUiConfigUrl` | `/configs/config.json` at the web UI address | The config.json the search page starts iFinder's web UI with (advanced), see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
@@ -649,8 +649,7 @@ field catalog and a ready-to-paste markdown summary.
 - `sampleSize`: sample documents, default 10.
 - `includeFields`: also fetch the field catalog, default `true`.
 
-Run it once against an unfamiliar profile. Its `markdown` field is what goes into
-[a precomputed corpus map](#a-precomputed-corpus-map).
+Run it once against an unfamiliar profile. Its `markdown` field describes the profile in words.
 
 ### Using it from an MCP client
 
@@ -755,7 +754,7 @@ download, a stopped run) ends the call without a search.
 
 Runs outside a chat keep a profile too. A [scheduled task](scheduled-tasks.md#where-a-task-searches)
 stores the profile (and iAssistant) of the chat it was scheduled from, or the one picked on its form.
-A [workflow step](workflows.md#integration-scopes-in-a-node) sets one with `integrationScopes`. Both
+A **Find documents** step of a workflow sets one under [**Options → Search profile**](workflow-steps.md#find-documents). Both
 are checked as the user running them: a profile they no longer have fails the run with an error
 naming it.
 
@@ -859,7 +858,7 @@ and tick documents, as in a project.
 - **Attach this search** attaches no documents. The chat keeps the search itself: its words, its
   filters and its search profile, under a **Name in the chat** you choose. From then on every
   iFinder search of the chat runs only inside it, and the AI ranks inside it with its own words.
-  The message box shows the search as **Search in: <name>** and fixes the search profile; **✕**
+  The message box shows the search as **Search in: \<name>** and fixes the search profile; **✕**
   on the chip removes it. A chat holds one search.
 - The entry is shown to signed-in users when the app binds iFinder, iFinder is granted to them and
   the selected model takes documents.
@@ -895,9 +894,12 @@ user's groups, otherwise the list says so. See
 ## iFinder inside iHub
 
 iHub can show iFinder's own search page: the search field, the results, the filters and the
-iAssistant. Users open it from **Document search** in the iHub sidebar. It opens at `/search`
-next to the sidebar, so users never leave iHub. iHub signs them in to iFinder: there is no second
-sign-in.
+iAssistant. Users open it with the app **Document search**, which they find among the other apps and
+can add to their favourites. The app opens next to the sidebar, so users never leave iHub. iHub
+signs them in to iFinder: there is no second sign-in.
+
+**Document search** is not the app **iFinder Search**. **Document search** opens iFinder itself;
+**iFinder Search** is a chat that searches iFinder and answers in words.
 
 | Where | What | Needed |
 | --- | --- | --- |
@@ -905,6 +907,7 @@ sign-in.
 | iFinder `searchbar.api.cors.whitelist` | iHub's address, for example `https://ihub.example.com`, see [Set up iFinder](#set-up-ifinder) | Always |
 | iFinder accepts iHub's tokens from the browser | The OAuth2 resource server, see [Set up iFinder](#set-up-ifinder) | Always |
 | **Admin → Groups** → a group → Integrations | Grant the iFinder installation to the groups that may search | Always |
+| **Admin → Groups** → a group → Apps | Grant the app **Document search** (`document-search`) to the same groups | Only if the group does not grant all apps |
 | **iFinder web UI address** (`searchUiUrl`) | Where iFinder serves its web UI | Only if not at the iFinder base URL |
 | **iFinder web UI configuration**, **Complete iFinder web UI configuration** and **iFinder web UI settings** | Another config.json, the whole config.json kept in iHub, or single settings of it | Only to change iFinder's web UI for iHub, see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
 
@@ -923,11 +926,15 @@ How it works:
   sets the lifetime.
 - The browser calls iFinder directly with that token. iFinder answers only if iHub's address is
   in its CORS whitelist.
-- The search is kept in the address (`/search?app=app-search&searchTerm=…`), so a reload or a
+- The search is kept in the address (`/apps/document-search?app=app-search&searchTerm=…`), so a reload or a
   shared link opens the same search.
 
-Only signed-in users whose groups grant the iFinder installation see the page. Anonymous users
-never see it: iFinder needs a real user.
+Only signed-in users whose groups grant both the app and the iFinder installation see the app.
+Anonymous users never see it: iFinder needs a real user. **Admin → Apps → Document search → Who can
+use this app** checks it for one group or user and says what is missing.
+
+To rename the app, change its icon or its place in the list, edit it under **Admin → Apps**, like
+any other app. An app file sets `"type": "document-search"`, see [Document search apps](apps.md#document-search-apps).
 
 ### Set up iFinder
 
@@ -1013,7 +1020,7 @@ Limits:
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
-| No **Document search** in the sidebar | The page is off, or the user's groups do not grant iFinder | Turn on **Search page in iHub**; grant the installation to the user's group |
+| No app **Document search** | The page is off, the app is not published, or the user's groups do not grant the app or iFinder | Turn on **Search page in iHub**; grant the app and the installation to the user's group |
 | "The iFinder search could not be loaded" | iHub cannot load `/js/entrypoint.js` from iFinder | Check **iFinder web UI address** (a plain `https://` address, without `?` or `#`); open the script's address in the browser |
 | The page loads, but every search fails | iFinder refuses the cross-origin call | Add iHub's address to `searchbar.api.cors.whitelist` |
 | iFinder answers `401` although the resource server is on | iFinder does not trust iHub's token | Check [Authentication](#authentication); the same setup serves the iFinder tools |
@@ -1232,33 +1239,21 @@ https://ihub.example.com/apps/web-chat?sidebar=false&header=false&footer=false&l
 
 ## Corpus workflows
 
-### Lazy corpus workflows
+Two shipped workflows read many documents from iFinder, with the rights of the person who starts
+them:
 
-The `stellungnahmen-review` workflow expects each statement to be uploaded into the chat, which
-breaks the upload limit for consultations with 200+ documents. `stellungnahmen-review-ifinder` runs
-the same extract-and-report flow with the same evidence schema, but takes candidates from iFinder:
+- **Law consultation: review statements in iFinder** (`law-consultation-ifinder`) finds the
+  statements on a draft law and extracts every demanded change with a verbatim quote.
+- **Corpus analysis: answer a question across iFinder** (`corpus-analysis`) reads every document on
+  your question and writes one entry per document.
 
-1. `corpus-search` runs with `fetchFulltext: false` and returns only candidate metadata.
-2. An LLM `refine-decision` node inspects the candidates and can request 1 to 3 more topics; the
-   search loop is capped at 3 rounds (`_maxSearchIterations`).
-3. The per-document loop calls `iFinder_getContent` for the current document only.
-4. The extract prompt and JSON schema are identical to the upload variant.
+Both first collect the matching documents and then load one document at a time, so a consultation
+with hundreds of statements does not hit the upload limit of a chat. Start them from **Workflows**
+or in a chat with `@`, and give the focus or question. The search profile is optional.
+See [Workflows → Shipped workflows](workflows.md#shipped-workflows).
 
-When every candidate is processed, the cost equals the upload variant; when refinement prunes
-candidates, the lazy variant is cheaper. Start it in a chat with
-`@workflow stellungnahmen-review-ifinder` and give the focus prompt and the search profile id.
-
-### A precomputed corpus map
-
-A precomputed corpus map (which sources contribute, which languages, typical titles) saves the
-workflow from discovering it at runtime. `stellungnahmen-review-ifinder` reads the section
-`## iFinder corpus map` of the memory file `contents/agents/memory/<agentProfileId>.md` when it is
-started with a non-empty `agentProfileId`; without the file or the section it runs without a map.
-
-The admin endpoint that wrote this section went with the
-[Agent Factory](agent-factory-removed.md). Write the file by hand: run `iFinder_discover` (for example as a tool
-step of a workflow) with the search profile and `"query": "*:*"`, and put its markdown output under
-the heading `## iFinder corpus map`. Re-run discovery when the index changes significantly.
+The memory file section `## iFinder corpus map`, which the old `stellungnahmen-review-ifinder` read,
+is no longer used.
 
 ## Security
 

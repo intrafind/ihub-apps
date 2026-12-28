@@ -176,7 +176,7 @@ function MessageLog({
     prevMessageCountRef.current = messages.length;
   }, [messages, shouldAutoScroll]);
 
-  // A link from the Activity page names an answer by its run: `#run-<runId>`.
+  // A link from the Notifications page names an answer by its run: `#run-<runId>`.
   // Once that answer is on screen it is scrolled into view, once, and the list
   // stops following the end of the chat, so the card under it stays in view.
   const shownRunRef = useRef(null);

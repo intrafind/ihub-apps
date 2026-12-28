@@ -46,7 +46,9 @@ const mockApi = {
   setNotificationMute: jest.fn(),
   markAnnouncementRead: jest.fn(),
   hideAnnouncement: jest.fn(),
-  fetchMyActivity: jest.fn()
+  fetchMyActivity: jest.fn(),
+  fetchPendingInteractions: jest.fn(),
+  fetchUpcomingRuns: jest.fn()
 };
 jest.mock('../../../client/src/api', () => {
   const api = {};
@@ -61,7 +63,9 @@ jest.mock('../../../client/src/api', () => {
     'setNotificationMute',
     'markAnnouncementRead',
     'hideAnnouncement',
-    'fetchMyActivity'
+    'fetchMyActivity',
+    'fetchPendingInteractions',
+    'fetchUpcomingRuns'
   ]) {
     api[name] = (...args) => mockApi[name](...args);
   }
@@ -77,14 +81,15 @@ jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
   __esModule: true,
   usePlatformConfig: () => ({ platformConfig: {}, isLoading: false })
 }));
-const mockFlags = { notifications: true, activity: true };
+const mockFlags = { notifications: true };
 jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
   __esModule: true,
   default: () => ({ isEnabled: (flag, fallback = false) => mockFlags[flag] ?? fallback })
 }));
+const mockEmbed = { value: false };
 jest.mock('../../../client/src/utils/embedMode', () => ({
   __esModule: true,
-  isEmbedMode: () => false
+  isEmbedMode: () => mockEmbed.value
 }));
 const mockToasts = { show: jest.fn() };
 jest.mock('../../../client/src/shared/components/ToastHost', () => ({
@@ -97,10 +102,16 @@ const store = require('../../../client/src/features/notifications/hooks/useNotif
 const {
   resetMyActivityStore
 } = require('../../../client/src/features/activity/hooks/useMyActivity');
+const {
+  resetGroupApprovalsStore,
+  settleGroupApproval
+} = require('../../../client/src/features/activity/hooks/useGroupApprovals');
 const NotificationBell =
   require('../../../client/src/features/notifications/components/NotificationBell').default;
 const NotificationPanel =
   require('../../../client/src/features/notifications/components/NotificationPanel').default;
+const NotificationsPage =
+  require('../../../client/src/features/notifications/pages/NotificationsPage').default;
 const MaintenanceBanner =
   require('../../../client/src/features/notifications/components/MaintenanceBanner').default;
 const NotificationToasts =
@@ -189,6 +200,24 @@ const waitingRow = {
   createdAt: minutesAgo(10)
 };
 
+const runningRow = n => ({
+  runId: `run-${n}`,
+  section: 'running',
+  kind: 'scheduled',
+  kindLabel: 'Scheduled task',
+  title: `Digest ${n}`,
+  target: { type: 'task', taskId: `t${n}` }
+});
+const groupQuestion = {
+  id: 'int-1',
+  runId: 'wf-exec-1',
+  kind: 'question',
+  createdAt: minutesAgo(3),
+  prompt: { title: 'Approve the offer', message: 'Send the offer to ACME?' },
+  policy: { approverGroups: ['legal'] },
+  workflow: { id: 'offers', name: { en: 'Offers' } }
+};
+
 function serve({ items = [failed, answered], announcements = [maintenance, fromIFinder] } = {}) {
   mockApi.fetchNotifications.mockResolvedValue({ items, nextCursor: null });
   mockApi.fetchNotificationSummary.mockResolvedValue({
@@ -201,6 +230,7 @@ function serve({ items = [failed, answered], announcements = [maintenance, fromI
     items: [waitingRow],
     counts: { needsYou: 1, running: 0 }
   });
+  mockApi.fetchPendingInteractions.mockResolvedValue({ items: [] });
   for (const name of [
     'markNotificationsRead',
     'markNotificationUnread',
@@ -217,6 +247,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   store.resetNotificationsStore();
   resetMyActivityStore();
+  resetGroupApprovalsStore();
+  mockFlags.activity = true;
   serve();
 });
 
@@ -264,6 +296,126 @@ describe('the bell', () => {
     // The unread dot shows beside the waiting count, not instead of it.
     expect(within(bell).getByTestId('notification-bell-dot')).toBeInTheDocument();
     expect(bell).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('what waits and runs, behind the bell', () => {
+  beforeEach(() => {
+    mockApi.fetchMyActivity.mockResolvedValue({
+      items: [waitingRow, ...[1, 2, 3, 4].map(runningRow)],
+      counts: { needsYou: 1, running: 4 }
+    });
+    mockApi.fetchPendingInteractions.mockResolvedValue({ items: [groupQuestion] });
+  });
+
+  it('counts the questions for a group too, until they are answered', async () => {
+    inRouter(<NotificationBell />);
+    await screen.findByRole('button', {
+      name: 'Notifications, 2 waiting for you, 2 unread, 4 running'
+    });
+    expect(mockApi.fetchPendingInteractions).toHaveBeenCalledWith({ role: 'approver' });
+
+    mockApi.fetchPendingInteractions.mockResolvedValue({ items: [] });
+    await act(async () => settleGroupApproval('int-1'));
+    expect(screen.getByTestId('notification-bell-count')).toHaveTextContent('1');
+  });
+
+  it('lists them with a way to answer, and what runs now', async () => {
+    const onNavigate = jest.fn();
+    inRouter(<NotificationPanel onClose={() => {}} onNavigate={onNavigate} left={0} />);
+    const row = await screen.findByTestId('notification-group-question');
+    expect(screen.getByRole('heading', { name: 'Waiting for you · 2' })).toBeInTheDocument();
+    expect(row).toHaveTextContent('Send the offer to ACME?');
+    expect(row).toHaveTextContent('Workflow: Offers');
+    const answer = within(row).getByRole('link', { name: 'Answer' });
+    expect(answer).toHaveAttribute('href', '/notifications');
+    fireEvent.click(answer);
+    expect(onNavigate).toHaveBeenCalled();
+
+    // The count is of all; the rows are the first three.
+    expect(screen.getByRole('heading', { name: 'Running · 4' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('notification-running-row')).toHaveLength(3);
+    expect(screen.getByRole('link', { name: 'Digest 1' })).toHaveAttribute('href', '/scheduled/t1');
+    expect(screen.getByRole('link', { name: 'Show all notifications' })).toHaveAttribute(
+      'href',
+      '/notifications'
+    );
+  });
+});
+
+describe('the page', () => {
+  it('lists what waits, runs and is scheduled first, then what happened', async () => {
+    mockApi.fetchMyActivity.mockResolvedValue({
+      items: [waitingRow, runningRow(1)],
+      counts: { needsYou: 1, running: 1 }
+    });
+    mockApi.fetchUpcomingRuns.mockResolvedValue({
+      items: [{ id: 'u1', kind: 'task', taskId: 't9', title: 'Digest', dueAt: now.toISOString() }]
+    });
+    inRouter(<NotificationsPage />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Notifications' })).toBeInTheDocument();
+    await screen.findByTestId('activity-scheduled');
+    await waitFor(() => expect(screen.getAllByTestId('notification-row')).toHaveLength(2));
+    expect(
+      screen
+        .getAllByRole('heading', { name: /^(?!Quarterly|Digest)/ })
+        .map(heading => heading.textContent)
+    ).toEqual([
+      'Notifications',
+      'Waiting for you1',
+      'Running1',
+      'Scheduled1',
+      'What happened',
+      'Announcements',
+      'Today',
+      'Earlier'
+    ]);
+  });
+
+  it('filters what happened and keeps what waits', async () => {
+    inRouter(<NotificationsPage />);
+    await screen.findByTestId('activity-needs-you');
+    await waitFor(() => expect(screen.getAllByTestId('notification-row')).toHaveLength(2));
+    fireEvent.click(screen.getByTestId('notifications-filter-failures'));
+    expect(screen.getAllByTestId('notification-row')).toHaveLength(1);
+    expect(screen.getByTestId('activity-needs-you')).toBeInTheDocument();
+  });
+});
+
+describe('where the bell is offered', () => {
+  function Probe() {
+    return (
+      <span data-testid="probe">
+        {`${store.useNotificationsAvailable()}:${store.useNotificationsRouteState()}`}
+      </span>
+    );
+  }
+  afterEach(() => {
+    mockFlags.notifications = true;
+    mockViewer.isAuthenticated = true;
+    mockViewer.isLoading = false;
+    mockEmbed.value = false;
+  });
+
+  it('to a signed-in person with the feature on', () => {
+    render(<Probe />);
+    expect(screen.getByTestId('probe')).toHaveTextContent('true:ready');
+  });
+
+  it.each([
+    ['the feature is off', () => (mockFlags.notifications = false)],
+    ['the visitor is anonymous', () => (mockViewer.isAuthenticated = false)],
+    ['the page is embedded', () => (mockEmbed.value = true)]
+  ])('not when %s', (_label, arrange) => {
+    arrange();
+    render(<Probe />);
+    expect(screen.getByTestId('probe')).toHaveTextContent('false:unavailable');
+  });
+
+  it('waits for the sign-in status before deciding', () => {
+    mockViewer.isLoading = true;
+    render(<Probe />);
+    expect(screen.getByTestId('probe')).toHaveTextContent(':loading');
   });
 });
 

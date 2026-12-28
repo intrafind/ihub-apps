@@ -15,7 +15,6 @@ import assert from 'node:assert/strict';
 import { workflowConfigSchema, workflowFormatProblem } from '../validators/workflowConfigSchema.js';
 import { stepSchemaV2, dependenciesOfStep } from '../validators/workflowStepSchemaV2.js';
 import { STEP_KINDS, getStepKind, isStepKind } from '../services/workflow/v2/steps/index.js';
-import { getExecutor } from '../services/workflow/executors/index.js';
 import {
   isReference,
   parseReference,
@@ -178,7 +177,6 @@ describe('the step registry', () => {
     }
     assert.equal(isStepKind('prompt'), false);
     assert.equal(isStepKind('transform'), false);
-    assert.ok(getExecutor('prompt'), 'the legacy registry is untouched');
   });
 
   it('the step schema accepts exactly the registry kinds', () => {
@@ -490,7 +488,7 @@ describe('a version 2 workflow', () => {
 describe('formats this server cannot run', () => {
   const legacy = JSON.parse(
     fs.readFileSync(
-      path.join(REPO_ROOT, 'server/defaults/workflows/approval-workflow.json'),
+      path.join(REPO_ROOT, 'server/tests/fixtures/legacy-workflows/approval-workflow.json'),
       'utf8'
     )
   );

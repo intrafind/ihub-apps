@@ -8,7 +8,7 @@ import { defineWalkthrough } from './kit.js';
  * Start a version 2 workflow from the Workflows page and follow its run: the
  * card says what the workflow needs, the start dialog asks for the inputs its
  * Start step declares, and the run's page lists each step with its status and
- * the result the run wrote. My Executions lists the run.
+ * the result the run wrote. Workflow runs lists the run.
  *
  * The workflow is saved through the admin API: the editor for version 2
  * workflows comes in a later pull request, with its own journey. The cleanup
@@ -87,7 +87,7 @@ defineWalkthrough({
     const cardName = title;
     // The card in All workflows: its name is the button that starts it.
     const card = page
-      .getByTestId('workflows-group-all')
+      .getByTestId('workflows-group-provided')
       .getByTestId('workflow-card')
       .filter({ has: page.getByRole('button', { name: cardName, exact: true }) });
     await expect(card).toBeVisible();
@@ -168,18 +168,18 @@ defineWalkthrough({
         'Steps opens to show each step with its status: Start and Write the brief are done. What you gave and the technical details fold the same way.'
     });
 
-    // 4 · My Executions lists the run.
-    await d.step(4, 'Find the run again under My Executions');
+    // 4 · Workflow runs lists the run.
+    await d.step(4, 'Find the run again under Workflow runs');
     await page.goto('/workflows');
-    await d.click(page.getByRole('link', { name: t('workflows.tabs.myExecutions') }));
+    await d.click(page.getByRole('link', { name: t('agentsAndWorkflows.tabs.runs') }));
     const row = page.getByText(title).first();
     await expect(row).toBeVisible();
     await d.pause();
     await d.shot({
       slug: '05-my-executions',
-      title: 'The run under My Executions',
+      title: 'The run under Workflow runs',
       description:
-        'My Executions lists your runs, newest first, with their status. Open one to see its steps again.'
+        'Workflow runs lists your runs, newest first, with their status. Open one to see its steps again.'
     });
   }
 });

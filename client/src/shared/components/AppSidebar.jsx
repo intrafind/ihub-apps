@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useId, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useUIConfig } from '../contexts/UIConfigContext';
@@ -40,15 +40,12 @@ import DarkModeToggle from './DarkModeToggle';
 import { buildAssetUrl } from '../../utils/runtimeBasePath';
 import {
   useCanCreateScheduledTasks,
-  useScheduledTaskNotifications,
   useScheduledTasksAvailable
 } from '../../features/tasks/hooks/useScheduledTasks';
 import { useProjectsAvailability } from '../../features/projects/hooks/useProjects';
-import { useActivityAvailable, useMyActivity } from '../../features/activity/hooks/useMyActivity';
 import NotificationBell from '../../features/notifications/components/NotificationBell';
 import { useNotificationsAvailable } from '../../features/notifications/hooks/useNotifications';
 
-import { useIFinderSearchAvailability } from '../../features/ifinder-search/useIFinderSearch';
 import {
   SIDEBAR_SESSION_KEY,
   WORKSPACE_PANE_EVENT,
@@ -61,6 +58,9 @@ import { AGENTS_PATH } from '../../features/agents/utils/agentRoutes';
 const SIDEBAR_COLLAPSED_KEY = 'ihub_sidebar_collapsed';
 const FAVORITE_APPS_KEY = 'ihub_favorite_apps';
 
+/** Up to this many links from `header.links` stand on their own; more fold into "More links". */
+const MAX_UNFOLDED_LINKS = 2;
+
 // Navigation entries are real links (open-in-new-tab, middle click, history)
 // like the header links they replace; external targets open in a new tab.
 /** The weight of the active row's label (`--if-nav-active-weight`: 500 Classic, 600 IntraFind). */
@@ -68,18 +68,7 @@ const ACTIVE_ROW_WEIGHT = 'font-(weight:--if-nav-active-weight)';
 
 // Active fill, text and badge are token pairs derived together from a
 // customised page colour (bg-nav-active, text-nav-active-primary*).
-function NavItem({
-  icon,
-  label,
-  to,
-  external = false,
-  onClick,
-  active,
-  badge = null,
-  srText = null,
-  trailing = null,
-  testId
-}) {
+function NavItem({ icon, label, to, external = false, onClick, active, testId }) {
   const className = `flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm transition-colors text-left ${
     active
       ? `bg-nav-active text-nav-active-primary-strong ${ACTIVE_ROW_WEIGHT}`
@@ -93,17 +82,6 @@ function NavItem({
         className={active ? 'text-nav-active-primary' : 'text-fg-muted'}
       />
       <span className="flex-1 min-w-0 truncate">{label}</span>
-      {/* With `srText` the name says the numbers in words, and the badge is decoration. */}
-      {srText ? <span className="sr-only">{` ${srText}`}</span> : null}
-      {trailing}
-      {badge ? (
-        <span
-          className="ml-auto text-xs rounded-full bg-nav-active-strong text-nav-active-primary-badge px-2 py-0.5"
-          aria-hidden={srText ? 'true' : undefined}
-        >
-          {badge}
-        </span>
-      ) : null}
     </>
   );
   if (external) {
@@ -133,42 +111,55 @@ function NavItem({
 }
 
 /**
- * The small glyph beside the Activity entry while something runs and nothing
- * needs the person: decoration, the entry's name says it.
+ * The heading row of a section: the button that folds it and, on the right, the
+ * link to the full list. The link stays when the section is folded.
+ *
+ * @param {Object} props
+ * @param {string} props.label
+ * @param {string|null} [props.badge]
+ * @param {boolean} props.open
+ * @param {() => void} props.onToggle
+ * @param {{to: string, text: string, label: string, active: boolean, onClick: () => void, testId: string}} props.all
  */
-function RunningGlyph() {
+function SectionHeader({ label, badge = null, open, onToggle, all }) {
   return (
-    <span
-      aria-hidden="true"
-      className={
-        'text-indigo-500 dark:text-indigo-300' /* palette-ok: running glyph primary-500/300; no token has these shades */
-      }
-    >
-      <Icon name="spinner" size="xs" className="animate-spin motion-reduce:hidden" />
-      <Icon name="clock" size="xs" className="hidden motion-reduce:inline-block" />
-    </span>
-  );
-}
-
-function SectionHeader({ label, badge = null, open, onToggle }) {
-  return (
-    <button
-      onClick={onToggle}
-      className="flex items-center gap-1.5 w-full px-4 py-2 text-left"
-      aria-expanded={open}
-    >
-      <Icon
-        name="chevron-down"
-        size="sm"
-        className={`text-gray-500 transition-transform duration-150 ${open ? '' : '-rotate-90'}`}
-      />
-      <span className="text-xs font-bold tracking-widest uppercase text-fg-muted">{label}</span>
-      {badge && (
-        <span className="text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/40 rounded px-1.5">
-          {badge}
+    <div className="flex items-center pr-3">
+      <button
+        onClick={onToggle}
+        className="flex flex-1 min-w-0 items-center gap-1.5 pl-4 pr-2 py-2 text-left"
+        aria-expanded={open}
+      >
+        <Icon
+          name="chevron-down"
+          size="sm"
+          className={`text-gray-500 transition-transform duration-150 ${open ? '' : '-rotate-90'}`}
+        />
+        <span className="truncate text-xs font-bold tracking-widest uppercase text-fg-muted">
+          {label}
         </span>
-      )}
-    </button>
+        {badge && (
+          <span className="flex-none text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/40 rounded px-1.5">
+            {badge}
+          </span>
+        )}
+      </button>
+      <Link
+        to={all.to}
+        onClick={all.onClick}
+        title={all.label}
+        aria-label={all.label}
+        aria-current={all.active ? 'page' : undefined}
+        data-testid={all.testId}
+        className={`flex flex-none items-center gap-1 rounded-md py-1 max-md:py-2 pl-2 pr-1 text-xs font-semibold transition-colors ${
+          all.active
+            ? 'bg-nav-active text-nav-active-primary-strong'
+            : 'text-primary-fg hover:bg-sunken-hover'
+        }`}
+      >
+        {all.text}
+        <Icon name="chevron-right" size="xs" />
+      </Link>
+    </div>
   );
 }
 
@@ -210,26 +201,17 @@ export default function AppSidebar({
   // own chats — is the gate for every part of the history UI; the hook is inert
   // and issues no request when it is off.
   const chatsEnabled = useChatPersistence();
-  // Scheduled tasks: shown to users who may create them; the badge counts
-  // runs that finished while they were away.
+  // Scheduled tasks: shown to users who may create them.
   const tasksAvailable = useScheduledTasksAvailable();
   const canCreateTasks = useCanCreateScheduledTasks();
   const tasksEnabled = tasksAvailable && canCreateTasks;
   // Agents: the feature on and the group permission `agents`.
   const agentsEnabled = useAgentsAvailable();
-  // Notices of follow-ups are toasted, not counted: the Tasks page does not list them.
-  const { items: taskNotifications } = useScheduledTaskNotifications();
-  const unseenTaskRuns = taskNotifications.filter(item => item.kind !== 'notice').length;
-  // Activity (#3782): the viewer's running and waiting work. The badge counts
-  // only what needs the viewer; a glyph shows that something runs.
-  const activityEnabled = useActivityAvailable();
+  // The bell: what waits for the viewer, what runs and what happened.
   const notificationsEnabled = useNotificationsAvailable();
-  const { counts: activityCounts } = useMyActivity({ enabled: activityEnabled });
   // User projects (#1036): shown when the platform offers them to this viewer.
   const { userProjectsEnabled: projectsEnabled } = useProjectsAvailability();
-  // iFinder's own search page: shown when the admin turned it on.
-  const { enabled: ifinderSearchEnabled } = useIFinderSearchAvailability();
-  const { chats, loading: chatsLoading, error: chatsError, hasMore: hasMoreChats } = useChats();
+  const { chats, loading: chatsLoading, error: chatsError } = useChats();
   // Render exactly one sidebar variant instead of mounting both and hiding one with CSS.
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const { favorites: favoriteAppIds, isFavorite, toggleFavorite } = useFavorites(FAVORITE_APPS_KEY);
@@ -245,6 +227,8 @@ export default function AppSidebar({
   const [search, setSearch] = useState('');
   const [appsOpen, setAppsOpen] = useState(true);
   const [recentsOpen, setRecentsOpen] = useState(true);
+  // `null` until the user decides: then the group is open on one of its own pages.
+  const [linksOpen, setLinksOpen] = useState(null);
   const [renamingChatId, setRenamingChatId] = useState(null);
   // Rename/delete report through the same one-line slot the list already uses
   // for loading and empty states — the sidebar has no toast surface.
@@ -265,6 +249,8 @@ export default function AppSidebar({
   const expandButtonRef = useRef(null);
   const collapseButtonRef = useRef(null);
   const refocusAfterToggle = useRef(false);
+  const linksButtonRef = useRef(null);
+  const focusLinksRef = useRef(false);
 
   // Same gate as the /prompts route in App.jsx.
   const promptsEnabled =
@@ -390,9 +376,22 @@ export default function AppSidebar({
     setSearch('');
   }, []);
 
+  /** Expand the sidebar for something the rail has no room for. */
+  const expandFromRail = () => {
+    autoCollapsedRef.current = false;
+    userExpandedRef.current = true;
+    setCollapsed(false);
+    persistCollapsed(false);
+  };
+
   // Collapsing swaps the whole tree, which would drop keyboard focus to <body>;
   // land it on the counterpart toggle instead.
   useEffect(() => {
+    if (focusLinksRef.current) {
+      focusLinksRef.current = false;
+      linksButtonRef.current?.focus();
+      return;
+    }
     if (!refocusAfterToggle.current) return;
     refocusAfterToggle.current = false;
     (collapsed ? expandButtonRef : collapseButtonRef).current?.focus();
@@ -628,34 +627,27 @@ export default function AppSidebar({
   const isOnPrompts = location.pathname.startsWith('/prompts');
   const isOnChats = location.pathname.startsWith('/chats');
   const isOnTasks = location.pathname.startsWith(SCHEDULED_PATH);
-  const isOnAgents =
-    location.pathname === AGENTS_PATH || location.pathname.startsWith(`${AGENTS_PATH}/`);
-  const agentsLabel = t('sidebar.agents', 'Agents');
   const isOnProjects = location.pathname.startsWith('/projects');
-  const isOnActivity = location.pathname.startsWith('/activity');
-  // Workflows: one entry with no count (Activity counts what waits).
+  // Agents and workflows share one page and one entry, named after what is on.
+  // It has no count: the bell counts what waits.
   const workflowsEnabled = featureFlags.isEnabled('workflows', true);
-  const isOnWorkflows = location.pathname.startsWith('/workflows');
-  const workflowsLabel = t('sidebar.workflows', 'Workflows');
-  const activityLabel = t('sidebar.activity', 'Activity');
-  const needsYouCount = activityCounts?.needsYou ?? 0;
-  const runningCount = activityCounts?.running ?? 0;
-  // The name says both numbers; without an answer from the server it says none.
-  const activityNumbers = activityCounts
-    ? `(${t('activity.badge.needsYou', '{{count}} need you', {
-        count: needsYouCount
-      })}, ${t('activity.badge.running', '{{count}} running', { count: runningCount })})`
-    : null;
-  const activityName = activityNumbers ? `${activityLabel} ${activityNumbers}` : activityLabel;
-
-  const isOnIFinderSearch = location.pathname === '/search';
-  const ifinderSearchLabel = t('sidebar.ifinderSearch', 'Document search');
+  const isOnWork = [AGENTS_PATH, '/workflows'].some(
+    path => location.pathname === path || location.pathname.startsWith(`${path}/`)
+  );
+  let work = null;
+  if (workflowsEnabled) {
+    work = {
+      to: '/workflows',
+      icon: 'workflow',
+      label: agentsEnabled
+        ? t('sidebar.agentsAndWorkflows', 'Agents & workflows')
+        : t('sidebar.workflows', 'Workflows')
+    };
+  } else if (agentsEnabled) {
+    work = { to: AGENTS_PATH, icon: 'cpu-chip', label: t('sidebar.agents', 'Agents') };
+  }
   const projectsLabel = t('sidebar.projects', 'Projects');
   const tasksLabel = t('sidebar.tasks', 'Scheduled');
-  const unseenTasksLabel =
-    unseenTaskRuns > 0
-      ? t('sidebar.unseenBadge', '{{count}} new', { count: unseenTaskRuns })
-      : null;
   const isOnApps = location.pathname === '/apps';
 
   const linkIconFor = url => {
@@ -683,6 +675,24 @@ export default function AppSidebar({
       return canAccessLink(link, { uiConfig, isAuthenticated, user });
     });
   }, [uiConfig, featureFlags, isAuthenticated, user, promptsEnabled, workflowsEnabled]);
+
+  // The library is a place of the product, so it keeps its own row. The other
+  // links, also one to a filtered library (`/prompts?…`), fold into one row once there are more than a few of them.
+  const isLibraryLink = link => link.url === '/prompts';
+  const libraryLinks = configuredLinks.filter(isLibraryLink);
+  const otherLinks = configuredLinks.filter(link => !isLibraryLink(link));
+  const foldLinks = otherLinks.length > MAX_UNFOLDED_LINKS;
+  const isExternalLink = url => /^https?:\/\//.test(url) || url.startsWith('mailto:');
+  const isActiveLink = link =>
+    !isExternalLink(link.url) && isActivePath(location.pathname, link.url);
+  const isOnFoldedLink = foldLinks && otherLinks.some(isActiveLink);
+  const linksShown = linksOpen ?? isOnFoldedLink;
+  // Folding the group on one of its pages holds for that visit only.
+  useEffect(() => {
+    if (!isOnFoldedLink) setLinksOpen(prev => (prev === false ? null : prev));
+  }, [isOnFoldedLink]);
+  const moreLinksLabel = t('sidebar.moreLinks', 'More links');
+  const linksGroupId = useId();
 
   const logoSrc = uiConfig?.header?.logo?.url ? buildAssetUrl(uiConfig.header.logo.url) : null;
   const logoAlt =
@@ -741,63 +751,37 @@ export default function AppSidebar({
 
       {notificationsEnabled && <NotificationBell variant="rail" />}
 
-      <nav aria-label={navigationLabel} className="flex flex-col items-center gap-1.5">
-        <Link
-          to={START_PAGE_PATH}
-          title={t('sidebar.newChat', 'New chat')}
-          aria-label={t('sidebar.newChat', 'New chat')}
-          className="w-10 h-10 flex items-center justify-center rounded-xl bg-primary text-white hover:bg-primary-hover transition-colors"
-        >
-          <Icon name="plus" size="md" />
-        </Link>
+      <Link
+        to={START_PAGE_PATH}
+        title={t('sidebar.newChat', 'New chat')}
+        aria-label={t('sidebar.newChat', 'New chat')}
+        className="w-10 h-10 flex items-center justify-center rounded-xl bg-primary text-white hover:bg-primary-hover transition-colors"
+      >
+        <Icon name="plus" size="md" />
+      </Link>
 
-        <CreateMenu variant="rail" />
+      <CreateMenu variant="rail" />
 
-        <button
-          title={searchLabel}
-          aria-label={searchLabel}
-          onClick={() => {
-            autoCollapsedRef.current = false;
-            userExpandedRef.current = true;
-            setCollapsed(false);
-            persistCollapsed(false);
-            setSearchOpen(true);
-          }}
-          className={railItemClass(false)}
-        >
-          <Icon name="search" size="md" />
-        </button>
+      <button
+        title={searchLabel}
+        aria-label={searchLabel}
+        onClick={() => {
+          expandFromRail();
+          setSearchOpen(true);
+        }}
+        className={railItemClass(false)}
+      >
+        <Icon name="search" size="md" />
+      </button>
 
-        {activityEnabled && (
-          <Link
-            to="/activity"
-            title={activityName}
-            aria-label={activityName}
-            aria-current={isOnActivity ? 'page' : undefined}
-            className={`relative ${railItemClass(isOnActivity)}`}
-            data-testid="sidebar-activity-rail"
-          >
-            <Icon name="inbox" size="md" />
-            {needsYouCount > 0 ? (
-              <span
-                className={
-                  'absolute -top-0.5 -right-0.5 min-w-[1.125rem] h-[1.125rem] px-1 flex items-center justify-center rounded-full bg-amber-700 text-white text-xs font-semibold ring-2 ring-sunken' /* palette-ok: needs-you count badge amber-700 fill with white text in both modes; bg-warning turns amber-400 in dark */
-                }
-                aria-hidden="true"
-              >
-                {needsYouCount}
-              </span>
-            ) : runningCount > 0 ? (
-              <span
-                className={
-                  'absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-sunken' /* palette-ok: running dot primary-500 in both modes; no fill token for it (ring-focus has the value but not the role) */
-                }
-                aria-hidden="true"
-              />
-            ) : null}
-          </Link>
-        )}
-
+      {/* Only the destinations scroll, so the account controls below stay in
+          reach however many there are. The create menu above opens beside the
+          rail and must not sit in a scrolling box, which would cut it off. */}
+      <nav
+        aria-label={navigationLabel}
+        className="flex flex-1 min-h-0 w-full flex-col items-center gap-1.5 overflow-y-auto overflow-x-hidden py-1 [scrollbar-width:thin] *:flex-none"
+        data-testid="sidebar-rail-nav"
+      >
         <Link
           to="/apps"
           title={t('sidebar.browseApps', 'Browse all apps')}
@@ -808,16 +792,16 @@ export default function AppSidebar({
           <Icon name="home" size="md" />
         </Link>
 
-        {workflowsEnabled && (
+        {work && (
           <Link
-            to="/workflows"
-            title={workflowsLabel}
-            aria-label={workflowsLabel}
-            aria-current={isOnWorkflows ? 'page' : undefined}
-            className={railItemClass(isOnWorkflows)}
-            data-testid="sidebar-workflows-rail"
+            to={work.to}
+            title={work.label}
+            aria-label={work.label}
+            aria-current={isOnWork ? 'page' : undefined}
+            className={railItemClass(isOnWork)}
+            data-testid="sidebar-work-rail"
           >
-            <Icon name="workflow" size="md" />
+            <Icon name={work.icon} size="md" />
           </Link>
         )}
 
@@ -846,30 +830,11 @@ export default function AppSidebar({
           <Link
             to={SCHEDULED_PATH}
             title={tasksLabel}
-            aria-label={unseenTasksLabel ? `${tasksLabel} (${unseenTasksLabel})` : tasksLabel}
+            aria-label={tasksLabel}
             aria-current={isOnTasks ? 'page' : undefined}
-            className={`relative ${railItemClass(isOnTasks)}`}
+            className={railItemClass(isOnTasks)}
           >
             <Icon name="calendar" size="md" />
-            {unseenTaskRuns > 0 && (
-              <span
-                className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-gray-50 dark:ring-gray-900"
-                aria-hidden="true"
-              />
-            )}
-          </Link>
-        )}
-
-        {agentsEnabled && (
-          <Link
-            to={AGENTS_PATH}
-            title={agentsLabel}
-            aria-label={agentsLabel}
-            aria-current={isOnAgents ? 'page' : undefined}
-            className={railItemClass(isOnAgents)}
-            data-testid="sidebar-agents-rail"
-          >
-            <Icon name="cpu-chip" size="md" />
           </Link>
         )}
 
@@ -882,18 +847,6 @@ export default function AppSidebar({
             className={railItemClass(isOnProjects)}
           >
             <Icon name="folder" size="md" />
-          </Link>
-        )}
-
-        {ifinderSearchEnabled && (
-          <Link
-            to="/search"
-            title={ifinderSearchLabel}
-            aria-label={ifinderSearchLabel}
-            aria-current={isOnIFinderSearch ? 'page' : undefined}
-            className={railItemClass(isOnIFinderSearch)}
-          >
-            <Icon name="document-search" size="md" />
           </Link>
         )}
 
@@ -910,35 +863,50 @@ export default function AppSidebar({
           </Link>
         )}
 
-        {configuredLinks.map(link => {
-          const label = getLocalizedContent(link.name, currentLanguage) || link.url;
-          const isExternal = /^https?:\/\//.test(link.url) || link.url.startsWith('mailto:');
-          const active = !isExternal && isActivePath(location.pathname, link.url);
-          return isExternal ? (
-            <a
-              key={link.url}
-              href={link.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={label}
-              aria-label={label}
-              className={railItemClass(false)}
-            >
-              <Icon name={linkIconFor(link.url)} size="md" />
-            </a>
-          ) : (
-            <Link
-              key={link.url}
-              to={link.url}
-              title={label}
-              aria-label={label}
-              aria-current={active ? 'page' : undefined}
-              className={railItemClass(active)}
-            >
-              <Icon name={linkIconFor(link.url)} size="md" />
-            </Link>
-          );
-        })}
+        {foldLinks ? (
+          <button
+            title={moreLinksLabel}
+            aria-label={moreLinksLabel}
+            onClick={() => {
+              focusLinksRef.current = true;
+              expandFromRail();
+              setLinksOpen(true);
+            }}
+            className={railItemClass(isOnFoldedLink)}
+            data-testid="sidebar-more-links-rail"
+          >
+            <Icon name="link" size="md" />
+          </button>
+        ) : (
+          otherLinks.map(link => {
+            const label = getLocalizedContent(link.name, currentLanguage) || link.url;
+            const active = isActiveLink(link);
+            return isExternalLink(link.url) ? (
+              <a
+                key={link.url}
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={label}
+                aria-label={label}
+                className={railItemClass(false)}
+              >
+                <Icon name={linkIconFor(link.url)} size="md" />
+              </a>
+            ) : (
+              <Link
+                key={link.url}
+                to={link.url}
+                title={label}
+                aria-label={label}
+                aria-current={active ? 'page' : undefined}
+                className={railItemClass(active)}
+              >
+                <Icon name={linkIconFor(link.url)} size="md" />
+              </Link>
+            );
+          })
+        )}
 
         <div className="w-8 h-px bg-track my-1" aria-hidden="true" />
 
@@ -959,8 +927,6 @@ export default function AppSidebar({
         })}
       </nav>
 
-      <div className="flex-1" />
-
       {!hosted && (
         <>
           {uiConfig?.header?.languageSelector?.enabled !== false && (
@@ -977,6 +943,18 @@ export default function AppSidebar({
   const closeLabel = mobileOpen
     ? t('sidebar.closeMenu', 'Close navigation')
     : t('sidebar.collapse', 'Collapse sidebar');
+
+  const renderLinkItem = link => (
+    <NavItem
+      key={link.url}
+      icon={linkIconFor(link.url)}
+      label={getLocalizedContent(link.name, currentLanguage) || link.url}
+      to={link.url}
+      external={isExternalLink(link.url)}
+      onClick={onMobileClose}
+      active={isActiveLink(link)}
+    />
+  );
 
   const expandedContent = (
     <>
@@ -1075,34 +1053,14 @@ export default function AppSidebar({
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col">
         {/* Nav items */}
         <nav className="px-2 pt-2 pb-1" aria-label={navigationLabel}>
-          {activityEnabled && (
+          {work && (
             <NavItem
-              icon="inbox"
-              label={activityLabel}
-              srText={activityNumbers}
-              to="/activity"
+              icon={work.icon}
+              label={work.label}
+              to={work.to}
               onClick={onMobileClose}
-              active={isOnActivity}
-              badge={needsYouCount > 0 ? String(needsYouCount) : null}
-              trailing={needsYouCount === 0 && runningCount > 0 ? <RunningGlyph /> : null}
-              testId="sidebar-activity"
-            />
-          )}
-          <NavItem
-            icon="home"
-            label={t('sidebar.browseApps', 'Browse all apps')}
-            to="/apps"
-            onClick={onMobileClose}
-            active={isOnApps}
-          />
-          {workflowsEnabled && (
-            <NavItem
-              icon="workflow"
-              label={workflowsLabel}
-              to="/workflows"
-              onClick={onMobileClose}
-              active={isOnWorkflows}
-              testId="sidebar-workflows"
+              active={isOnWork}
+              testId="sidebar-work"
             />
           )}
           {tasksEnabled && (
@@ -1112,17 +1070,6 @@ export default function AppSidebar({
               to={SCHEDULED_PATH}
               onClick={onMobileClose}
               active={isOnTasks}
-              badge={unseenTasksLabel}
-            />
-          )}
-          {agentsEnabled && (
-            <NavItem
-              icon="cpu-chip"
-              label={agentsLabel}
-              to={AGENTS_PATH}
-              onClick={onMobileClose}
-              active={isOnAgents}
-              testId="sidebar-agents"
             />
           )}
           {projectsEnabled && (
@@ -1134,30 +1081,36 @@ export default function AppSidebar({
               active={isOnProjects}
             />
           )}
-          {ifinderSearchEnabled && (
-            <NavItem
-              icon="document-search"
-              label={ifinderSearchLabel}
-              to="/search"
-              onClick={onMobileClose}
-              active={isOnIFinderSearch}
-            />
+          {libraryLinks.map(renderLinkItem)}
+          {!foldLinks && otherLinks.map(renderLinkItem)}
+          {foldLinks && (
+            <>
+              <button
+                ref={linksButtonRef}
+                type="button"
+                onClick={() => setLinksOpen(!linksShown)}
+                aria-expanded={linksShown}
+                aria-controls={linksShown ? linksGroupId : undefined}
+                className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm font-medium text-left text-fg-secondary hover:bg-sunken-hover transition-colors"
+                data-testid="sidebar-more-links"
+              >
+                <Icon name="link" size="sm" className="text-fg-muted" />
+                <span className="flex-1 min-w-0 truncate">{moreLinksLabel}</span>
+                <Icon
+                  name="chevron-down"
+                  size="sm"
+                  className={`text-fg-muted transition-transform duration-150 ${
+                    linksShown ? '' : '-rotate-90'
+                  }`}
+                />
+              </button>
+              {linksShown && (
+                <div id={linksGroupId} role="group" aria-label={moreLinksLabel} className="pl-4">
+                  {otherLinks.map(renderLinkItem)}
+                </div>
+              )}
+            </>
           )}
-          {configuredLinks.map(link => {
-            const label = getLocalizedContent(link.name, currentLanguage) || link.url;
-            const isExternal = /^https?:\/\//.test(link.url) || link.url.startsWith('mailto:');
-            return (
-              <NavItem
-                key={link.url}
-                icon={linkIconFor(link.url)}
-                label={label}
-                to={link.url}
-                external={isExternal}
-                onClick={onMobileClose}
-                active={!isExternal && isActivePath(location.pathname, link.url)}
-              />
-            );
-          })}
         </nav>
 
         {/* Apps section */}
@@ -1165,6 +1118,20 @@ export default function AppSidebar({
           label={t('sidebar.apps', 'Apps')}
           open={appsOpen}
           onToggle={() => setAppsOpen(o => !o)}
+          all={{
+            to: '/apps',
+            text:
+              apps.length > 1
+                ? t('sidebar.allCount', 'All {{count}}', { count: apps.length })
+                : t('sidebar.all', 'All'),
+            label:
+              apps.length > 1
+                ? t('sidebar.allAppsCount', 'All {{count}} apps', { count: apps.length })
+                : t('sidebar.allApps', 'All apps'),
+            active: isOnApps,
+            onClick: onMobileClose,
+            testId: 'sidebar-all-apps'
+          }}
         />
         {appsOpen && (
           <div className="px-2 pb-2">
@@ -1229,19 +1196,6 @@ export default function AppSidebar({
                 </div>
               );
             })}
-            <Link
-              to="/apps"
-              onClick={onMobileClose}
-              className="flex items-center gap-2.5 w-full px-3 py-1.5 mt-1 rounded-lg text-primary-fg text-sm font-semibold hover:bg-sunken-hover transition-colors"
-            >
-              <span className="w-6 h-6 flex items-center justify-center flex-none">
-                <Icon name="home" size="sm" />
-              </span>
-              <span className="flex-1">{t('sidebar.allApps', 'All apps')}</span>
-              <span className="text-xs font-bold text-fg-tertiary bg-sunken-hover rounded-full px-2 py-0.5">
-                {apps.length}
-              </span>
-            </Link>
           </div>
         )}
 
@@ -1253,13 +1207,21 @@ export default function AppSidebar({
               badge={unseenLabel}
               open={recentsOpen}
               onToggle={() => setRecentsOpen(o => !o)}
+              all={{
+                to: '/chats',
+                text: t('sidebar.all', 'All'),
+                label: allChatsLabel,
+                active: isOnChats,
+                onClick: onMobileClose,
+                testId: 'sidebar-all-chats'
+              }}
             />
             {recentsOpen && (
               // `tabIndex={-1}` so deleting a row has somewhere to put the
               // focus the removed button was holding.
               <div ref={recentsRef} tabIndex={-1} className="px-2 pb-2 outline-hidden">
                 {/* A count of 0 hides the rows on purpose, so there is no
-                    empty state to explain — the section is the "All chats" link. */}
+                    empty state to explain — the heading keeps its "All chats" link. */}
                 {sidebarChatsCount > 0 && recentChats.length === 0 && (
                   <p className="text-xs text-fg-muted px-3 py-1">
                     {chatsLoading
@@ -1358,26 +1320,6 @@ export default function AppSidebar({
                     </div>
                   );
                 })}
-                <Link
-                  to="/chats"
-                  onClick={onMobileClose}
-                  aria-current={isOnChats ? 'page' : undefined}
-                  className="flex items-center gap-2.5 w-full px-3 py-1.5 mt-1 rounded-lg text-primary-fg text-sm font-semibold hover:bg-sunken-hover transition-colors"
-                >
-                  <span className="w-5 h-5 flex items-center justify-center flex-none">
-                    <Icon name="clock" size="sm" />
-                  </span>
-                  <span className="flex-1">{allChatsLabel}</span>
-                  {chats.length > 0 && (
-                    // How many are loaded, not how many exist: the list is
-                    // cursor-paged and the API has no cheap total, so a bare
-                    // number would be a page size pretending to be one.
-                    <span className="text-xs font-bold text-fg-tertiary bg-sunken-hover rounded-full px-2 py-0.5">
-                      {chats.length}
-                      {hasMoreChats ? '+' : ''}
-                    </span>
-                  )}
-                </Link>
               </div>
             )}
           </>

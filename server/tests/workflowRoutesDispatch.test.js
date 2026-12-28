@@ -117,25 +117,22 @@ function fakeEngine(name) {
   };
 }
 
-const legacy = fakeEngine('legacy');
 const v2 = fakeEngine('v2');
 const states = new Map();
-legacy.getState.mockImplementation(async id => states.get(id) || null);
+v2.getState.mockImplementation(async id => states.get(id) || null);
 
 const app = express();
 app.use(express.json());
-registerWorkflowRoutes(app, { workflowEngine: legacy, workflowEngineV2: v2 });
+registerWorkflowRoutes(app, { workflowEngine: v2 });
 app.use(errorHandler);
 
 beforeEach(() => {
   executions.clear();
   states.clear();
-  for (const engine of [legacy, v2]) {
-    engine.start.mockClear();
-    engine.cancelAnywhere.mockClear();
-    engine.resumeFromTerminated.mockClear();
-    engine.deleteExecution.mockClear();
-  }
+  v2.start.mockClear();
+  v2.cancelAnywhere.mockClear();
+  v2.resumeFromTerminated.mockClear();
+  v2.deleteExecution.mockClear();
   jest.spyOn(configStore, 'listDocuments').mockResolvedValue([{ data: LEGACY }, { data: V2 }]);
 });
 afterEach(() => jest.restoreAllMocks());
@@ -147,7 +144,6 @@ describe('starting a workflow', () => {
       .send({ initialData: { input: 'x' } })
       .expect(200);
     expect(res.body.executionId).toBe('v2-exec');
-    expect(legacy.start).not.toHaveBeenCalled();
     const [workflow, data] = v2.start.mock.calls[0];
     expect(workflow.id).toBe('new-wf');
     expect(data).toEqual({ input: 'x' });
@@ -185,15 +181,13 @@ describe('starting a workflow', () => {
     expect(options.chatContext).toBeUndefined();
   });
 
-  it('starts a legacy workflow on the legacy engine with its definition, as before', async () => {
-    await request(app)
+  it('refuses a workflow of nodes and edges and says why', async () => {
+    const res = await request(app)
       .post('/api/workflows/legacy-wf/execute')
       .send({ initialData: { input: 'x' }, options: { schemaVersion: 2, engine: 'v2' } })
-      .expect(200);
+      .expect(400);
+    expect(res.body.code).toBe('WORKFLOW_FORMAT_UNSUPPORTED');
     expect(v2.start).not.toHaveBeenCalled();
-    const [workflow, data] = legacy.start.mock.calls[0];
-    expect(workflow.id).toBe('legacy-wf');
-    expect(data._workflowDefinition.id).toBe('legacy-wf');
   });
 });
 
@@ -227,26 +221,23 @@ describe('acting on an execution', () => {
     expect('steps' in old.body).toBe(false);
   });
 
-  it('cancels on the engine that started the execution', async () => {
-    await request(app).post('/api/workflows/executions/old/_cancel').expect(200);
+  it('cancels an execution on the engine', async () => {
     await request(app).post('/api/workflows/executions/new/_cancel').expect(200);
-    expect(legacy.cancelAnywhere.mock.calls.map(c => c[0])).toEqual(['old']);
     expect(v2.cancelAnywhere.mock.calls.map(c => c[0])).toEqual(['new']);
   });
 
-  it('restarts on the engine that started the execution', async () => {
-    await request(app).post('/api/workflows/executions/old/_restart').expect(200);
+  it('restarts a run of steps and refuses one of the old engine', async () => {
+    const res = await request(app).post('/api/workflows/executions/old/_restart').expect(409);
+    expect(res.body.details.reason).toBe('WORKFLOW_FORMAT_REMOVED');
     await request(app).post('/api/workflows/executions/new/_restart').expect(200);
-    expect(legacy.resumeFromTerminated.mock.calls.map(c => c[0])).toEqual(['old']);
     expect(v2.resumeFromTerminated.mock.calls.map(c => c[0])).toEqual(['new']);
   });
 
-  it('deletes through the engine that started the execution', async () => {
+  it('deletes a run of steps and one of the old engine', async () => {
     executions.set('old', { executionId: 'old', userId: 'ada', status: 'completed' });
     await request(app).delete('/api/workflows/executions/old').expect(204);
     await request(app).delete('/api/workflows/executions/new').expect(204);
-    expect(legacy.deleteExecution.mock.calls.map(c => c[0])).toEqual(['old']);
-    expect(v2.deleteExecution.mock.calls.map(c => c[0])).toEqual(['new']);
+    expect(v2.deleteExecution.mock.calls.map(c => c[0])).toEqual(['old', 'new']);
   });
 });
 
@@ -327,6 +318,5 @@ describe('the stored format', () => {
     configStore.listDocuments.mockResolvedValue([{ data: broken }]);
     await request(app).post('/api/workflows/broken-wf/execute').send({}).expect(404);
     expect(v2.start).not.toHaveBeenCalled();
-    expect(legacy.start).not.toHaveBeenCalled();
   });
 });

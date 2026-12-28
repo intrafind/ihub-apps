@@ -573,84 +573,67 @@ const urlTool = {
 
 ## Workflow System
 
-The Workflow System provides a DAG-based (Directed Acyclic Graph) agentic orchestration engine that allows chaining AI agents, tools, and human checkpoints into multi-step automated processes.
+A workflow is a list of steps that run from top to bottom: agents, document searches, checks, questions to a person and written results. For authors, see [Workflows](workflows.md) and [Workflow steps](workflow-steps.md).
 
 ### Architecture
 
 ```mermaid
 graph TB
-    subgraph "Workflow Engine"
-        WE[WorkflowEngine]
-        DAG[DAGScheduler]
-        SM[StateManager]
-        ER[ExecutionRegistry]
-    end
-
-    subgraph "Node Executors"
-        Agent[AgentNodeExecutor]
-        Tool[ToolNodeExecutor]
-        Decision[DecisionNodeExecutor]
-        Human[HumanNodeExecutor]
-        Transform[TransformNodeExecutor]
-        Start[StartNodeExecutor]
-        End[EndNodeExecutor]
-    end
-
     subgraph "Client UI"
-        Builder[Workflow Builder]
-        Monitor[Execution Monitor]
+        Editor[Step list and flow editor]
+        RunView[Run view]
     end
 
-    WE --> DAG
-    WE --> SM
-    WE --> ER
-    DAG --> Agent
-    DAG --> Tool
-    DAG --> Decision
-    DAG --> Human
-    DAG --> Transform
-    DAG --> Start
-    DAG --> End
-    Builder --> WE
-    WE --> Monitor
+    subgraph "Workflow engine"
+        Start[startWorkflow.js]
+        Engine[v2/engine.js]
+        Scheduler[v2/scheduler.js]
+        Steps[v2/steps/]
+        State[StateManager]
+        Registry[ExecutionRegistry]
+    end
+
+    RunService[RunService]
+
+    Editor --> Start
+    Start --> Engine
+    Engine --> Scheduler
+    Engine --> Steps
+    Engine --> State
+    Engine --> Registry
+    Steps --> RunService
+    Engine --> RunView
 ```
 
 ### Key Components
 
-- **`WorkflowEngine.js`**: Main orchestrator that drives workflow execution through the DAG
-- **`DAGScheduler.js`**: Determines which nodes are ready to execute based on edge conditions and dependency resolution
-- **`StateManager.js`**: Tracks and persists workflow execution state across nodes
-- **`ExecutionRegistry.js`**: Tracks active executions by user for monitoring and cancellation
-- **`LLMClient.js`** (`server/services/loop/LLMClient.js`): The single LLM call path for every workflow/agent node (planner, prompt/agent tool loop, verifier, query-plan, quote-validator, context summarizer). It owns model and API-key resolution, transient retries, abort-signal threading, usage normalization and the per-call run-ledger events
-- **`AgentLoop.js`** (`server/services/loop/AgentLoop.js`): The single tool loop, shared with chat (`ChatService`) and the headless app runs of MCP and A2A. Prompt/agent nodes and the tool-enabled verifier hand it the model, transcript, tools, policies (budgets, circuit breakers, compaction) and a tool executor; it returns the final content, usage and transcript. Workflow-specific bookkeeping (citations, hallucinated tools, withheld tools) is a seam the executor registers — see [Agent Loop](agent-loop.md)
+All paths are under `server/services/workflow/`.
 
-### Node Types
+- **`startWorkflow.js`**: the one place that starts a workflow. It refuses a workflow that does not have `schemaVersion: 2` (`WORKFLOW_FORMAT_UNSUPPORTED`)
+- **`v2/engine.js`**: runs the steps, stores the state, pauses for a person, and continues after a restart
+- **`v2/scheduler.js`**: decides which steps are ready, from the references between them
+- **`v2/steps/`**: the ten step kinds: start, agent-step, find-documents, extract, for-each, check, ask-person, branch, action and write-result
+- **`v2/DefinitionStore.js`**: keeps the definition each run started with, so a later edit changes new runs only
+- **`StateManager.js`**: reads and stores the state of a run
+- **`ExecutionRegistry.js`**: lists the runs of a person
+- **`legacyRuns.js`**: ends stored runs of the engine before 6.0 at start, and refuses answers to them
 
-A workflow on the new engine (`schemaVersion: 2`) is a list of the ten steps of `server/services/workflow/v2/steps/` (start, agent-step, find-documents, extract, for-each, check, ask-person, branch, action, write-result), edited in the step list editor (`client/src/features/workflows/editor/steps/`); see [Workflow steps](workflow-steps.md). The node types below belong to legacy workflows: their nodes can be changed and removed, but the admin save routes refuse a save that adds one (`WORKFLOW_LEGACY_NODE_ADD`).
+A step reaches a model or a tool only through the run service (`RunService.runSegment`); see [Agent Loop](agent-loop.md#the-run-service).
 
-| Type | Purpose |
-|------|---------|
-| `start` | Entry point; exactly one per workflow |
-| `end` | Exit point; at least one per workflow |
-| `agent` | LLM-powered step that processes input and produces output |
-| `tool` | Calls an external tool or API |
-| `decision` | Conditional branching based on data or LLM evaluation |
-| `parallel` | Forks execution into multiple concurrent branches |
-| `join` | Synchronizes parallel branches back to a single path |
-| `human` | Pauses execution for human input or approval |
-| `transform` | Maps and reshapes data between nodes |
-| `memory` | Reads or writes persistent context across executions |
+### Workflows from before 6.0
 
-### Human-in-the-Loop Flow
+A workflow of nodes and edges, the format before steps, no longer starts. Its file stays, and an admin converts it to a draft of steps: see [Legacy workflows](workflows.md#legacy-workflows).
 
-When a `human` node is reached, the workflow pauses and raises the checkpoint as an interaction of the execution's run: the stream carries `interaction/raised` followed by `run/paused` (see [Streaming Events](streaming-events.md)). The user answers it through the one answer endpoint, `POST /api/runs/:executionId/interactions/:checkpointId/answer` with `{ value, data? }`; the server validates the answer, routes the workflow on the chosen branch and resumes it (`interaction/answered`, `run/resumed`). Workflow executions and agent runs are runs on the [run ledger](run-ledger.md) (run id = execution id), so the same endpoint serves chat-launched workflows, the workflow execution page and agent runs.
+### When a Person Has to Answer
+
+An Ask a person step raises an interaction of the run and pauses it: the stream carries `interaction/raised` followed by `run/paused` (see [Streaming Events](streaming-events.md)). The person answers through the one answer endpoint, `POST /api/runs/:executionId/interactions/:interactionId/answer`. The server checks the answer and continues the run (`interaction/answered`, `run/resumed`). A workflow run is a run on the [run ledger](run-ledger.md) (run id = execution id), so the same endpoint serves the chat, the run page and the inbox.
 
 ### Client UI
 
 The workflow feature module lives at `client/src/features/workflows/` and provides:
-- Step list editor for workflows on the new steps; the canvas of legacy workflows, without adding nodes
-- Real-time execution monitoring via SSE
-- Human checkpoint response UI
+- The step editor, as a list or as a flow
+- The run view, updated live via SSE
+- The form that answers an Ask a person step
 
 ### Workflow Configuration
 

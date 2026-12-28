@@ -1,5 +1,5 @@
 ---
-description: "Decide who may read other people's chats, and see who did."
+description: "Read a chat of another person with a reason, decide who may do so, and see who did."
 audience: admin
 type: how-to
 adminPage: /admin/governance
@@ -7,9 +7,10 @@ adminPage: /admin/governance
 
 # Who may read other people's chats
 
-Only members of the group **Governance** can read the chats and runs of other people. Being an
-administrator is not enough. Administrators and members add single people on the page
-**Admin → Governance**. The audit log records each change and each read.
+Only members of the group **Governance** can read the chats and runs of other people. They choose the
+person and give a reason first. Being an administrator is not enough. Administrators and members add
+single people on the page **Admin → Governance**. The audit log records each change, each reason and
+each read.
 
 ![The Governance page: what members can do, and the list of members](assets/screenshots/governance-page.png)
 
@@ -28,16 +29,52 @@ an administrator or another member must add them again.
 A person who signs in with single sign-on (SSO) and was signed in before the update to this version
 must sign out and in again.
 
+## Read the chats of a person
+
+A member opens an **access** to one person. It lets this member read, and it ends by itself.
+
+1. Open **Admin → Governance** and go to **Read chats of a person**.
+2. Select the person and enter a reason, for example a ticket number. Every member can read it.
+3. If you need a period only, fill in **From** and **To**.
+4. Under **Ends after**, select 1, 7 or 30 days.
+5. Select **Open access**. The page lists the chats of the person.
+6. Select a chat. You see its messages, sources and files, and cannot change anything.
+
+![A chat of another person, opened with a reason](assets/screenshots/governance-chat.png)
+
+- With a period, you see each chat that began before its end and was last used after its start. The
+  days are in UTC.
+- Temporary chats and the chats of sub-agents are in the list too.
+- You also see the person's runs, their open questions and the evidence of their answers through the
+  API.
+- Chats of visitors without an account belong to no person. You find them only in an
+  [export](chat-export.md).
+- iHub does not tell the person. Your works council or data protection officer may ask for a notice, so
+  agree on the rules before you use this.
+
+**Open accesses** lists the accesses of all members with their reasons. Only the member who opened an
+access can read through it. Every member can select **End access**. An access also ends when the member
+leaves the group.
+
+If iHub cannot write to the audit log, it opens no access and shows no chat.
+
+## Let people export their own chats
+
+On **Admin → Governance**, the switch **People can export their own chats** decides whether everybody
+may save their own chats as ZIP files. It is off at first. Administrators and members can change it.
+[Export chats](chat-export.md#let-people-export-their-own-chats) says what such an export holds.
+
 ## What a member can do
 
 | Member of Governance | Administrator who is no member |
 | --- | --- |
-| Reads the chats of other people, their files and shared links, through the API | Gets the answer "not found" for these chats |
-| Reads the runs of other people and what waits for their answer, through the API | Sees in **Admin → Runs** that a run exists, its status and its figures, and can stop it |
-| Reads the [evidence record](chat-evidence.md) of any answer | Saves a [case file](case-files.md) without texts |
+| Reads the chats of a person, their files and shared links, after giving a reason | Gets the answer "not found" for these chats |
+| Reads the runs of this person and what waits for their answer, through the API | Sees in **Admin → Runs** that a run exists, its status and its figures, and can stop it |
+| Reads the [evidence record](chat-evidence.md) of this person's answers | Saves a [case file](case-files.md) without texts |
+| [Exports the chats](chat-export.md) of everybody or of one person | Does not see the exports |
 | With administrator rights: includes chats and files in a [backup](admin-ui.md#backup--restore) | Makes a backup without chats and files |
 
-- No page shows other people's chats. Members read them through the API.
+- Being a member opens no chat. It takes an open access to the person, also in the API.
 - A member only reads. They cannot write into a chat, answer for the person or delete anything.
 - A member opens **Admin → Governance** and decides who else is a member.
 - The group gives no other administrator rights. A person can be in both groups.
@@ -87,14 +124,20 @@ A new installation starts with an empty group.
 
 On **Admin → Governance**, the section **On record** shows the last year to administrators and members:
 
-- **Changes of the members:** who joined or left the group, who changed it and when.
+- **Changes:** who joined or left the group, and who switched the exports of the own chats on or off.
+- **Accesses:** who opened or ended an access to the chats of whom, when and with which reason.
 - **Who read what:** who read a chat or run of another person.
+- **Exports:** who exported whose chats, also the chats of their own, and who downloaded or deleted an export.
 
 Administrators find more in **Admin → Audit Log**:
 
-- **Resource `governance`:** who joined or left the group, who changed it and when.
-- **Action `read`:** who read a chat or run of another person. The entry names the reader and the
-  id, never the title, the text or the owner. One entry covers one hour per reader and chat.
+- **Resource `governance`:** who joined or left the group, who changed it and when. Also who switched the
+  exports of the own chats on or off.
+- **Resource `chatAccess`:** who opened or ended an access. The entry holds the person, the reason, the
+  period and the end.
+- **Action `read`:** who read a chat or run of another person. The entry names the reader, the id and
+  the access, never the title, the text or the owner. One entry covers one hour per reader and chat.
+- **Resource `chatExport`:** who started, downloaded, stopped or deleted an export of chats.
 - **Resource `backup`:** who made or restored a backup, and which parts it held.
 
 ## What this does not prevent
@@ -114,8 +157,23 @@ entry in the audit log:
 Whoever can read the server's disk can read the `contents` folder. Turn on
 [encryption of stored files](stored-files.md) and limit who has access to the server.
 
+## Use the API
+
+The routes need the sign-in of a member. A personal API key does not work.
+
+| Request | Purpose |
+| --- | --- |
+| `POST /api/admin/governance/accesses` | Opens an access. The body holds `userId` and `reason` (5 to 500 characters), and can hold `from`, `to` (`2026-01-31`) and `days` (1 to 30, default 7) |
+| `GET /api/admin/governance/accesses` | Lists the open accesses of all members |
+| `GET /api/admin/governance/accesses/{accessId}/chats` | Lists the chats of your access |
+| `DELETE /api/admin/governance/accesses/{accessId}` | Ends an access |
+
+While the access is open, `GET /api/chats/{chatId}` returns the chats and `GET /api/runs/{runId}` the
+runs of the person.
+
 ## Related pages
 
+- [Export chats](chat-export.md)
 - [Who can use apps, models and prompts](access-control.md)
 - [Backup & Restore](admin-ui.md#backup--restore)
 - [Who may do what with a run](run-ledger.md#who-may-do-what-with-a-run)

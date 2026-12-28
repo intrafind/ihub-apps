@@ -325,7 +325,7 @@ Embed external applications directly within iHub Apps using an iframe. This crea
 | ----------------- | ------------- | -------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `url`             | String (URL)  | Yes      | -                                                       | The URL of the application to embed. Must be a valid URL starting with `http://` or `https://`; other schemes are rejected when the app is saved, and the app shows an error instead of embedding them. |
 | `allowFullscreen` | Boolean       | No       | `true`                                                  | Whether to allow the embedded app to enter fullscreen mode.                                                                                                                                             |
-| `sandbox`         | Array<String> | No       | `["allow-scripts", "allow-same-origin", "allow-forms"]` | Array of sandbox permissions that control what the iframe can do. See [Sandbox Permissions](#iframe-sandbox-permissions) below.                                                                         |
+| `sandbox`         | Array\<String> | No       | `["allow-scripts", "allow-same-origin", "allow-forms"]` | Array of sandbox permissions that control what the iframe can do. See [Sandbox Permissions](#iframe-sandbox-permissions) below.                                                                         |
 
 **Step-by-Step Setup:**
 
@@ -479,6 +479,24 @@ object. iHub ships one such app, **Redact a document**. See [Redact a Document](
     "maxFileSizeMB": 50,
     "retentionHours": 24
   }
+}
+```
+
+### Document Search Apps
+
+`type: "document-search"` opens iFinder's own search page inside iHub instead of a chat. It has no
+settings of its own. iHub ships one such app, **Document search**. Users get it only while
+**Search page in iHub** is on in the iFinder installation, and only if their groups may use iFinder.
+See [iFinder inside iHub](iFinder-Integration.md#ifinder-inside-ihub).
+
+```json
+{
+  "id": "document-search",
+  "type": "document-search",
+  "name": { "en": "Document search", "de": "Dokumentensuche" },
+  "description": { "en": "Search in iFinder", "de": "In iFinder suchen" },
+  "color": "#0369A1",
+  "icon": "document-search"
 }
 ```
 

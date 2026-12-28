@@ -6,7 +6,7 @@ import { testUsers, testApps, testModels } from '../../utils/fixtures.js';
  * Integration Tests for Chat API
  * These tests validate the chat API endpoints with real HTTP requests
  *
- * NOT run in CI (see package.json's test:integration:ci) and not collectible
+ * NOT run in CI (see tests/README.md) and not collectible
  * under Jest at all today: server/server.js uses top-level await at module
  * scope (a real Node ESM feature), which Babel's CommonJS transform cannot
  * represent - `require()` is synchronous, so a transpiled top-level await

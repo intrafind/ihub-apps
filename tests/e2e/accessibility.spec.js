@@ -360,6 +360,8 @@ const CLEAN_PAGES = [
   '/admin/projects/ihub-documentation',
   '/apps',
   '/scheduled',
+  // With rows it is scanned in tests/e2e-agents/notifications.spec.js.
+  '/notifications',
   '/workflows',
   '/start',
   // Settings → Integrations: the user's integrations with their identity state.
@@ -495,7 +497,7 @@ test.describe('Accessibility — the Agents pages', () => {
         ['/agents', 'Agents page'],
         ['/agents/new', 'New agent form'],
         [`/agents/${agentId}`, 'Agent page'],
-        [`/agents/${agentId}?tab=chats`, 'Agent page, Chats'],
+        [`/agents/${agentId}?tab=scheduled`, 'Agent page, Scheduled'],
         [`/agents/${agentId}?tab=memory`, 'Agent page, Memory'],
         [`/agents/${agentId}/edit`, 'Agent form'],
         [`/agents/${agentId}/chats/new`, 'Agent chat'],
@@ -653,37 +655,6 @@ test.describe('Accessibility — a user project page', () => {
       const inside = await dialog.evaluate(node => node.contains(document.activeElement));
       expect(inside, 'focus left the modal dialog').toBe(true);
     });
-  });
-});
-
-// Activity (#3782): a preview feature that ships switched off, so `/activity` is not in
-// CLEAN_PAGES (with the feature off the path shows the "not found" page, and the scan would pass
-// on the wrong page). The test switches it on, checks that the page itself is there, scans it with
-// the sidebar's Activity entry, and puts the feature back. The page with rows in both sections is
-// scanned in tests/e2e-agents/activity.spec.js, where a run can be held open.
-test.describe('Accessibility — the Activity page', () => {
-  test.beforeEach(async ({ page }) => {
-    await signInAsAdmin(page);
-  });
-
-  test('/activity should not have critical or serious accessibility violations', async ({
-    page
-  }) => {
-    test.setTimeout(150_000);
-    const features = await page.request.get('/api/admin/features');
-    const wasOn = (await features.json()).features?.find(f => f.id === 'activity')?.enabled;
-    await page.request.put('/api/admin/features', { data: { activity: true } });
-    try {
-      await gotoSettled(page, '/activity');
-      expect(new URL(page.url()).pathname).toBe('/activity');
-      await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible();
-      await expect(page.getByTestId('activity-needs-you')).toBeVisible();
-      await expectNoBlockingViolations(page, 'Activity page');
-    } finally {
-      if (wasOn !== true) {
-        await page.request.put('/api/admin/features', { data: { activity: false } });
-      }
-    }
   });
 });
 
@@ -972,7 +943,9 @@ test.describe('Accessibility — the iFinder search page', () => {
     await signInAsAdmin(page);
   });
 
-  test('/search should not have critical or serious accessibility violations', async ({ page }) => {
+  test('/apps/document-search should not have critical or serious accessibility violations', async ({
+    page
+  }) => {
     test.setTimeout(360_000);
     await scanIFinderSearchPage(page);
   });
@@ -1006,8 +979,8 @@ async function scanIFinderSearchPage(page) {
     });
     expect(response.ok(), await response.text()).toBe(true);
     installed = true;
-    await gotoSettled(page, '/search');
-    expect(new URL(page.url()).pathname).toBe('/search');
+    await gotoSettled(page, '/apps/document-search');
+    expect(new URL(page.url()).pathname).toBe('/apps/document-search');
     await expect(page.getByTestId('ifinder-search-host').getByRole('searchbox')).toBeVisible();
     await expectNoBlockingViolations(page, 'iFinder search page');
   } finally {
@@ -1618,7 +1591,7 @@ test.describe('Accessibility — personal apps', () => {
 
       // The owner publishes an app without tools: the dialog, then the page of the retired app.
       await gotoSettled(page, `/apps/${ownAppId}/edit`);
-      await page.getByRole('button', { name: 'More' }).click();
+      await page.getByRole('button', { name: 'More', exact: true }).click();
       await page.getByRole('menuitem', { name: 'Publish' }).click();
       const publish = page.getByRole('alertdialog');
       await expect(publish).toContainText(`Publish "${NAME}"`);

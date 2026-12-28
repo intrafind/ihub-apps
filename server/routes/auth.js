@@ -26,7 +26,6 @@ import configCache from '../configCache.js';
 import { isRoutingReviewer } from '../services/routing/reviewers.js';
 import { isJiraConfigured } from '../services/integrations/jiraConfig.js';
 import { cloudStorageStatus } from '../services/integrations/cloudStorageConfig.js';
-import { isSearchUiOffered } from '../services/integrations/iFinderSearchUi.js';
 import { buildServerPath } from '../utils/basePath.js';
 import logger from '../utils/logger.js';
 import { isGovernance } from '../utils/authorization.js';
@@ -1010,10 +1009,6 @@ export default function registerAuthRoutes(app) {
       // id so the chat can match an app's bindings (`cloudStorage.enabled`,
       // `cloudStorage.providers[]`).
       cloudStorage: cloudStorageStatus(req.user),
-      // The iFinder search page (/search), for the sidebar link: whether it is
-      // set up and this user's groups grant iFinder. Where iFinder is goes to
-      // them on /api/integrations/ifinder/search-ui.
-      ifinderSearch: { enabled: isSearchUiOffered(req.user) },
       // Expose Jira integration status (no secrets)
       jira: {
         enabled: isJiraConfigured()

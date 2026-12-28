@@ -157,6 +157,12 @@ describe('GET /api/admin/run-limits', () => {
       'autonomous.maxWallClockMinutes',
       'interactive.maxToolRounds',
       'interactive.maxWallClockMinutes',
+      'subAgents.maxConcurrentPerUser',
+      'subAgents.maxOutputChars',
+      'subAgents.maxPerRun',
+      'subAgents.maxTokens',
+      'subAgents.maxToolRounds',
+      'subAgents.maxWallClockMinutes',
       'unattended.maxConcurrent',
       'unattended.maxConcurrentPerUser',
       'unattended.maxWallClockMinutes'

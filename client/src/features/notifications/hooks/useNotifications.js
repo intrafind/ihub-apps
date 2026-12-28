@@ -51,7 +51,7 @@ export function useNotificationsAvailable() {
 }
 
 /**
- * What `/activity/notifications` renders: wait for the config and auth status.
+ * What `/notifications` renders: wait for the config and auth status.
  *
  * @returns {'loading'|'unavailable'|'ready'}
  */

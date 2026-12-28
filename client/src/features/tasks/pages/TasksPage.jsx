@@ -100,7 +100,7 @@ export default function TasksPage() {
             <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
               {t(
                 'scheduledTasks.subtitle',
-                'Prompts that run by themselves, as you. Every run becomes its own chat.'
+                'Apps and agents that run by themselves, as you. Every run becomes its own chat.'
               )}
             </p>
           </div>
@@ -189,7 +189,12 @@ export default function TasksPage() {
                       )}
                     </div>
                     <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                      {appName(task.appId)} · {task.scheduleDescription}
+                      {task.agentId
+                        ? t('scheduledTasks.agent.named', {
+                            name: task.agent?.name || t('scheduledTasks.agent.unknown')
+                          })
+                        : appName(task.appId)}{' '}
+                      · {task.scheduleDescription}
                     </p>
                     {task.statusReason?.message && task.status !== 'active' && (
                       <p

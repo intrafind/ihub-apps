@@ -78,13 +78,25 @@ export function checkView(lesson, { links = true } = {}) {
           better: check.better || 0,
           same: check.same || 0,
           worse: check.worse || 0,
+          tasksMissed: check.tasksMissed || 0,
           // The reasons are the grader's words about a run's request and answers: only
-          // for whoever may open the run (`links`). Publishers get the verdicts.
-          cases: (check.cases || []).map(entry => ({
-            verdict: entry.verdict,
-            ...(links ? { reason: entry.reason || '' } : {}),
-            ...(links && entry.chatId ? { chatId: entry.chatId } : {})
-          }))
+          // for whoever may open the run (`links`). Publishers get the verdicts. A check
+          // task is the owner's own request, read by whoever edits the agent: its reason
+          // and text are shown to them all.
+          cases: (check.cases || []).map(entry =>
+            entry.task
+              ? {
+                  verdict: entry.verdict,
+                  task: entry.task,
+                  taskText: entry.taskText || '',
+                  reason: entry.reason || ''
+                }
+              : {
+                  verdict: entry.verdict,
+                  ...(links ? { reason: entry.reason || '' } : {}),
+                  ...(links && entry.chatId ? { chatId: entry.chatId } : {})
+                }
+          )
         }
       : {})
   };

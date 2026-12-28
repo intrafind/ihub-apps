@@ -122,10 +122,24 @@ defineWalkthrough({
       description:
         'The project is picked by name, or asked at the start. “Search again for what is missing” lets the model add searches for a few rounds.'
     });
+
+    // 3 · Long documents: how much of each one is read.
+    await d.step(3, 'Read long documents');
+    await field(find, 'content').selectOption('on-demand');
+    await field(find, 'limitDocuments').fill('500');
+    await field(find, 'maxChars').fill('400000');
+    await field(find, 'maxChars').scrollIntoViewIfNeeded();
+    await d.pause();
+    await d.shot({
+      slug: '03-long-documents',
+      title: 'Find documents reads long documents',
+      description:
+        'With “The whole text, one document at a time”, a text is loaded when a later step comes to the document. A field says how many characters of each document are read, at most 400,000.'
+    });
     await toggle('find_documents');
 
-    // 3 · How long a step may take, and what its run shows.
-    await d.step(3, 'Limit the time and the length');
+    // 4 · How long a step may take, and what its run shows.
+    await d.step(4, 'Limit the time and the length');
     await addStep('agentStep');
     const agent = page.locator('#step-form-agent_step');
     await d.click(agent.getByText(text('options'), { exact: true }));
@@ -135,14 +149,14 @@ defineWalkthrough({
     await field(agent, 'progress').scrollIntoViewIfNeeded();
     await d.pause();
     await d.shot({
-      slug: '03-limits',
+      slug: '04-limits',
       title: 'A step has a time limit and a text for its run',
       description:
         'The Options of an Agent step end with the time limit, the longest answer and the text the page of the run shows meanwhile.'
     });
 
-    // 4 · A personal workflow ticks what the administrator allows.
-    await d.step(4, 'Let your own workflow use a tool');
+    // 5 · A personal workflow ticks what the administrator allows.
+    await d.step(5, 'Let your own workflow use a tool');
     await page.goto('/workflows/mine/new');
     await d.click(page.getByRole('button', { name: t('workflows.conversation.skip') }));
     await d.click(page.getByRole('button', { name: text('addStep'), exact: true }));
@@ -157,7 +171,7 @@ defineWalkthrough({
     await tools.scrollIntoViewIfNeeded();
     await d.pause();
     await d.shot({
-      slug: '04-personal-tools',
+      slug: '05-personal-tools',
       title: 'The tools of a step in your own workflow',
       description:
         'The list holds only the actions the administrator allows for personal workflows and that you may use.'

@@ -41,6 +41,7 @@ import registerWorkflowRoutes from '../routes/workflow/index.js';
 import registerRunRoutes from '../routes/runs.js';
 import registerNotificationRoutes from '../routes/notifications.js';
 import registerStoredChatRoutes from '../routes/chats.js';
+import registerChatExportRoutes from '../routes/chatExports.js';
 import registerChatShareRoutes from '../routes/chatShares.js';
 import registerShareEmbedPageRoutes from '../routes/shareEmbedPage.js';
 import registerArtifactLibraryRoutes from '../routes/artifactLibraries.js';
@@ -54,9 +55,11 @@ import { startProvenanceRetentionSweep } from '../services/provenance/provenance
 import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corpusRetention.js';
 import { startOwnerlessAgentSweep } from '../services/agents/agentOwnership.js';
 import { startTranslationRetentionSweep } from '../services/translation/translationRetention.js';
+import { startChatExportSweep } from '../services/chatExport/ChatExportService.js';
+import { startGovernanceAccessSweep } from '../services/governance/GovernanceAccessService.js';
 import { startNotificationRetentionSweep } from '../services/notifications/notificationRetention.js';
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
-import { registerCheckpointResume } from '../services/workflow/checkpointResume.js';
+import { refuseLegacyAnswers } from '../services/workflow/legacyRuns.js';
 import { registerStepAnswers } from '../services/workflow/v2/questions.js';
 import { getWorkflowEngineV2 } from '../services/workflow/v2/engine.js';
 import { registerChatClarificationLifecycle } from '../services/chat/chatClarificationLifecycle.js';
@@ -151,13 +154,14 @@ const ROUTE_STEPS = [
   app => registerNotificationRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>
     registerStoredChatRoutes(app, { getLocalizedError, DEFAULT_TIMEOUT }),
+  app => registerChatExportRoutes(app),
   app => registerChatShareRoutes(app),
   app => registerShareEmbedPageRoutes(app),
   app => registerArtifactLibraryRoutes(app),
   app => registerScheduledTaskRoutes(app),
-  // An answered workflow checkpoint resumes its execution (one answer endpoint);
-  // overdue interactions expire on a sweep (an expired checkpoint fails its run).
-  () => registerCheckpointResume(),
+  // Nothing continues a run of the removed workflow engine, so its question
+  // takes no answer.
+  () => refuseLegacyAnswers(),
   // An answered question of an Ask a person step continues its execution on
   // the new engine.
   () => registerStepAnswers(interactionService, getWorkflowEngineV2),
@@ -196,6 +200,10 @@ const ROUTE_STEPS = [
       startWebsiteCorpusRetentionSweep();
       // Translated files hold whole documents: removed when their time is over.
       startTranslationRetentionSweep();
+      // Exports of chats hold what everybody wrote: removed a day after they ended.
+      startChatExportSweep();
+      // Accesses of members of Governance name a person and a reason: removed when they are over.
+      startGovernanceAccessSweep();
       // Once a day, agents whose owners turned learning on read their runs
       // and propose lessons (feature `agentLearning`).
       startAgentLearningSchedule();

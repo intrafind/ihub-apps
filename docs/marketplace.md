@@ -1,5 +1,5 @@
 ---
-description: "Install apps, models, prompts, skills, workflows and integrations from registries."
+description: "Install apps, models, prompts, skills, workflows, agents and integrations from registries."
 audience: admin
 type: how-to
 adminPage: /admin/marketplace
@@ -7,7 +7,7 @@ adminPage: /admin/marketplace
 
 # Marketplace
 
-The marketplace installs apps, models, prompts, skills, workflows and integrations from **registries** — catalogs
+The marketplace installs apps, models, prompts, skills, workflows, agents and integrations from **registries** — catalogs
 published as a `catalog.json` file, for example in a Git repository. Admins browse the catalogs in
 **Admin → Marketplace**, read what an item does and install it with one click. iHub keeps track of
 what it installed, so an item can later be updated, uninstalled or handed over to manual
@@ -98,12 +98,12 @@ fetched from the registry and rendered when you open them, without installing an
 
 **Who can install.** Administrators install every type. Content admins (groups with **Content
 Admin**) browse, install, update, uninstall and detach apps, prompts, skills and workflows. They do
-not see models or integrations, and they cannot manage the registries. They update, uninstall,
+not see models, agents or integrations, and they cannot manage the registries. They update, uninstall,
 detach or replace only items their groups grant, and an item they install is added to their
 content-admin groups.
 
 - **Install** fetches the item, validates it against the same schema the admin editors use, and
-  writes it to `contents/` (`apps/`, `models/`, `prompts/`, `workflows/`, `skills/<name>/` or
+  writes it to `contents/` (`apps/`, `models/`, `prompts/`, `workflows/`, `agent-templates/`, `skills/<name>/` or
   `integration-definitions/<name>/`). The item's id must equal its catalog name (for an
   integration, the definition's folder name: its id with the `/` replaced by `__`). The installation is recorded in
   `contents/config/installations.json` together with the version, the registry and the admin who
@@ -202,11 +202,28 @@ registry out of browsing without deleting it.
 **Test Connection** fetches the catalog with the entered values before you save. Credentials are
 stored encrypted with the other platform secrets.
 
+### Agents
+
+An agent from the marketplace is a **template**. Installing one creates no agent and gives nobody
+access to anything. People who may use agents see it on the form for a new agent and start their own
+agent from it. See [Start from a template](agents.md#start-from-a-template).
+
+- The feature **Agents** must be on, and people need the permission to use agents.
+- A template names the integrations it needs, such as Outlook Mail. iHub binds the installation the
+  person may use, whatever its ID is. Without one, the form says which system is missing.
+- A template brings no model and no rights. The agent runs as the person who creates it.
+- Uninstalling the template changes no agent that was created from it.
+
+To write one, use a file in `agents/` of the
+[ihub-marketplace](https://github.com/intrafind/ihub-marketplace) repository as an example. The
+fields are described in
+[Configuration Validation](configuration-validation.md#9-catalog-schema-catalogschemajs).
+
 ### Publishing your own registry
 
 A registry is a `catalog.json` that lists the items and where to fetch each one from — a path
 relative to the catalog, a file in a GitHub repository, or an absolute URL. Every item carries a
-`type` (`app`, `model`, `prompt`, `skill`, `workflow` or `integration`), a `name`, a display name, a description,
+`type` (`app`, `model`, `prompt`, `skill`, `workflow`, `agent` or `integration`), a `name`, a display name, a description,
 a version and optional author, category, tags, license and `licenseUrl`. The schema is described
 in [Configuration Validation → Catalog Schema](configuration-validation.md#9-catalog-schema-catalogschemajs);
 the [ihub-marketplace](https://github.com/intrafind/ihub-marketplace) repository is a complete

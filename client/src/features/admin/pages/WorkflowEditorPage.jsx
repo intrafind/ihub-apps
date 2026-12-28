@@ -6,12 +6,7 @@ import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../../../api/client';
 import useSurface from '../../../shared/hooks/useSurface';
-import { WorkflowEditor } from '../../workflows/editor/WorkflowEditor';
-import {
-  workflowToFlow,
-  flowToWorkflow,
-  workflowSaveErrorMessage
-} from '../../workflows/editor/workflowEditorUtils';
+import { workflowSaveErrorMessage } from '../../workflows/editor/workflowSaveError';
 import useStepCatalog from '../../workflows/editor/steps/useStepCatalog';
 import StepListEditor from '../../workflows/editor/steps/StepListEditor';
 import WorkflowConversation, {
@@ -81,10 +76,49 @@ const focusOnMount = node => node?.focus();
 const VALID_ID_PATTERN = APP_ID_PATTERN;
 
 /**
- * Admin page for editing a workflow. A version 2 workflow (`schemaVersion: 2`)
- * opens in the step list editor; a legacy workflow keeps the canvas, where its
- * nodes can be changed and removed but no node added. A new workflow is a
- * version 2 workflow. Saves through the workflow API.
+ * What the editor shows for a workflow of the removed engine: that it no longer
+ * starts, and the way to a draft of steps. There is nothing to edit.
+ *
+ * @param {Object} props
+ * @param {string} props.id - The workflow.
+ */
+function OldWorkflowNotice({ id }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  return (
+    <section
+      className="mx-auto mt-8 max-w-2xl rounded-md border border-warning bg-warning-subtle p-4"
+      aria-labelledby="old-workflow-heading"
+      data-testid="old-workflow-notice"
+    >
+      <div className="flex items-start gap-3">
+        <Icon name="exclamation-triangle" className="h-5 w-5 shrink-0 text-warning" />
+        <div className="min-w-0 flex-1">
+          <h2 id="old-workflow-heading" className="text-base font-semibold text-fg">
+            {t('workflows.editor.oldFormatTitle', 'This workflow can no longer be edited here')}
+          </h2>
+          <p className="mt-1 text-sm text-fg-secondary">
+            {t(
+              'workflows.editor.oldFormatBody',
+              'It was built for the old workflow engine, which was removed, so it no longer starts. Convert it to get a draft of steps. This workflow stays as it is until you delete it.'
+            )}
+          </p>
+          <Button
+            className="mt-4"
+            onClick={() => navigate(`/admin/workflows/new/edit?convert=${encodeURIComponent(id)}`)}
+          >
+            {t('admin.workflows.convert', 'Convert to steps')}
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Admin page for editing a workflow of steps, as a list or as a flow. A
+ * workflow of the removed engine opens with {@link OldWorkflowNotice}. Saves
+ * through the workflow API.
  *
  * Route: /admin/workflows/:id/edit
  */
@@ -139,41 +173,28 @@ function WorkflowEditorPage() {
   const [stepView, setStepView] = useState('list');
   // What the last save said about each step: step id → messages.
   const [stepProblems, setStepProblems] = useState({});
-  // The canvas as the editor holds it right now ({ nodes, edges }), reported by
-  // WorkflowEditor; null until the editor mounted.
-  const [flow, setFlow] = useState(null);
   // What the server knows of each saved trigger: trigger id → its row
   // (owner, pause, last outcome).
   const [triggerStates, setTriggerStates] = useState({});
 
-  // Unsaved-changes guard (AX-B6): compare the workflow the canvas would save
-  // with the one it was opened from. Comparing the saved shape, not React
-  // Flow's nodes, ignores selection and measuring. While loading, after a failed
-  // load, or before the editor reported its canvas, nothing is dirty.
-  const initialFlow = useMemo(
-    () => (workflow && !isSteps ? workflowToFlow(workflow) : null),
+  // Unsaved-changes guard (AX-B6): compare the steps the editor would save with
+  // those it was opened from. They are compared in the order the list editor
+  // keeps them, so opening a hand-written file does not count as a change.
+  // While loading, and for a workflow of the removed engine, nothing is dirty.
+  const loadedShape = useMemo(
+    () => (isSteps ? normalizeStepWorkflow(workflow) : null),
     [workflow, isSteps]
   );
-  // A version 2 workflow is compared in the order the list editor keeps it, so
-  // opening a hand-written file does not count as a change.
-  const loadedShape = useMemo(() => {
-    if (workflow && isSteps) return normalizeStepWorkflow(workflow);
-    return initialFlow ? flowToWorkflow(initialFlow.nodes, initialFlow.edges, workflow) : null;
-  }, [initialFlow, workflow, isSteps]);
   // After a save the baseline is exactly what was sent.
   const [savedShapeAfterSave, setSavedShapeAfterSave] = useState(null);
   const savedShape = savedShapeAfterSave ?? loadedShape;
-  const editedShape = useMemo(() => {
-    if (isSteps) return stepsDraft ?? savedShape;
-    return flow && workflow ? flowToWorkflow(flow.nodes, flow.edges, workflow) : savedShape;
-  }, [isSteps, stepsDraft, flow, workflow, savedShape]);
+  const editedShape = isSteps ? (stepsDraft ?? savedShape) : savedShape;
   const { blocker, markSaved, isDirty } = useUnsavedChanges(savedShape, editedShape);
-  // The editor mounts with the nodes and edges it is given and keeps its own copy. Discard
-  // mounts a new one (a new key) from the saved workflow, which resets nodes, edges and view.
+  // The editors keep what is open and selected themselves. Discard mounts new
+  // ones (a new key) from the saved workflow.
   const [editorKey, setEditorKey] = useState(0);
   // Why the last save failed, shown next to the bar as well as in the toast.
   const [saveError, setSaveError] = useState(null);
-  const handleFlowChange = useCallback((nodes, edges) => setFlow({ nodes, edges }), []);
 
   /** Loads whom each trigger runs as, its pause and its last outcome. */
   const loadTriggerStates = useCallback(async workflowId => {
@@ -242,7 +263,6 @@ function WorkflowEditorPage() {
 
   useEffect(() => {
     const loadWorkflow = async () => {
-      setFlow(null);
       setStepsDraft(null);
       setStepProblems({});
       setSavedShapeAfterSave(null);
@@ -272,7 +292,7 @@ function WorkflowEditorPage() {
       }
       if (isNew) {
         // A new workflow is built from the new steps: Start only, valid the
-        // moment it saves. Old node types can no longer be added.
+        // moment it saves.
         setWorkflow(createStepWorkflowStarter());
         setLoading(false);
         return;
@@ -293,11 +313,6 @@ function WorkflowEditorPage() {
   }, [id, isNew, convertFrom, i18n.language, t, loadTriggerStates]);
 
   /**
-   * Saves the current canvas state back to the API.
-   * For new workflows, prompts for an ID and creates the workflow.
-   * For existing workflows, updates in place.
-   */
-  /**
    * Persists a workflow object (POST for new, PUT for existing).
    *
    * @returns {Promise<string|null>} The saved workflow's id, or null if the
@@ -317,7 +332,7 @@ function WorkflowEditorPage() {
         } else {
           await apiClient.put(`/workflows/${id}`, forSave(updated));
           // A trigger that changed now runs as the admin who saved it.
-          if (isStepWorkflow(updated)) void loadTriggerStates(id);
+          void loadTriggerStates(id);
         }
         setWorkflow(updated);
         setSavedShapeAfterSave(updated);
@@ -329,7 +344,7 @@ function WorkflowEditorPage() {
         });
         setSaveError(failure);
         showToast('error', failure);
-        if (isStepWorkflow(updated)) setStepProblems(problemsByStep(err, updated.steps));
+        setStepProblems(problemsByStep(err, updated.steps));
         return null;
       } finally {
         setSaving(false);
@@ -343,8 +358,7 @@ function WorkflowEditorPage() {
    * saved — either the ID dialog opened or the request failed.
    */
   const handleSave = useCallback(
-    async (rfNodes, rfEdges, stepWorkflow) => {
-      const updated = stepWorkflow ?? flowToWorkflow(rfNodes, rfEdges, workflow);
+    async updated => {
       // A converted draft proposes `<id>-steps`; the admin confirms it or
       // picks another, since that id may be taken by an earlier conversion.
       if (isNew && (!updated.id || convertReport)) {
@@ -356,20 +370,18 @@ function WorkflowEditorPage() {
       }
       return await persistWorkflow(updated);
     },
-    [workflow, isNew, persistWorkflow, convertReport]
+    [isNew, persistWorkflow, convertReport]
   );
 
-  /** The bar's Save: saves the canvas as the editor last reported it. */
+  /** The bar's Save: saves the steps as the editor last reported them. */
   const handleBarSave = useCallback(() => {
-    if (drafting) return;
-    if (isSteps) void handleSave(null, null, editedShape);
-    else if (flow) void handleSave(flow.nodes, flow.edges);
-  }, [drafting, isSteps, editedShape, flow, handleSave]);
+    if (drafting || !isSteps) return;
+    void handleSave(editedShape);
+  }, [drafting, isSteps, editedShape, handleSave]);
 
-  /** The bar's Discard: back to the saved workflow, canvas included. */
+  /** The bar's Discard: back to the saved workflow. */
   const handleDiscard = useCallback(() => {
     resetConversation();
-    setFlow(null);
     setStepsDraft(null);
     setStepProblems({});
     setSaveError(null);
@@ -417,7 +429,6 @@ function WorkflowEditorPage() {
 
   let stepListWidth = showConversation ? 'max-w-6xl' : 'max-w-4xl';
   if (stepView === 'flow') stepListWidth = 'max-w-7xl';
-  const { nodes: initialNodes, edges: initialEdges } = initialFlow || {};
 
   return (
     <div className="h-full min-h-0 flex flex-col">
@@ -445,7 +456,7 @@ function WorkflowEditorPage() {
               {t('workflows.editor.saving', 'Saving...')}
             </span>
           )}
-          {/* The canvas has no fields for chatIntegration. A new workflow has no
+          {/* The editor has no fields for chatIntegration. A new workflow has no
               page of its own yet: /admin/workflows/new is a separate, empty form. */}
           {!isNew && (
             <Link
@@ -475,9 +486,7 @@ function WorkflowEditorPage() {
       </div>
 
       <div className="flex-1 min-h-0 flex">
-        <div
-          className={`flex-1 min-w-0 relative min-h-0 ${isSteps ? 'overflow-y-auto bg-bg' : ''}`}
-        >
+        <div className="flex-1 min-w-0 relative min-h-0 overflow-y-auto bg-bg">
           {isSteps ? (
             <div className={`mx-auto p-4 pb-24 ${stepListWidth}`}>
               <fieldset
@@ -568,12 +577,7 @@ function WorkflowEditorPage() {
               </div>
             </div>
           ) : (
-            <WorkflowEditor
-              key={editorKey}
-              initialNodes={initialNodes}
-              initialEdges={initialEdges}
-              onFlowChange={handleFlowChange}
-            />
+            <OldWorkflowNotice id={id} />
           )}
           {toast && (
             <div

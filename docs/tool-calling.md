@@ -484,21 +484,7 @@ that a client runs over MCP or A2A (`app__<appId>`).
 A model can be taken out: `"parallelToolCalls": false` in the model file, or the checkbox of the
 same name in the model's settings ([Models](models.md)).
 
-The feature does not switch anything in workflow steps. A step runs its calls one after the other
-unless the step itself sets `parallelToolCalls: true`
-([Agent Loop](agent-loop.md#workflow-prompt--agent-nodes)), whether the feature is on or off.
-
-One thing does change for a step that sets `parallelToolCalls: true`, without any feature: such a
-step has always run read-only calls side by side, and what counts as read-only is the declaration
-described above. These read tools of iHub did not count as read-only before and do now: `read_url`,
-the project knowledge tools, `read_memory`, `read_inbox`, `list_tasks`, `evidence_collect`,
-`evidence_validateQuotesFastPath`, `preview_pdf`, `activate_skill`, `read_skill_resource` and
-`find_skill`. Two calls of them in one step of such a workflow therefore run at the same time where
-they ran one after the other before, for example `read_memory` and `read_inbox`. The model still
-gets the results in the order of its calls. Nothing changes for the tools that were read-only
-already (the lookups of scheduled tasks, the lookups in a stored chat, `iFinder_*`,
-`search_tools`, `recall_tool_result`), and a step without the setting, which is the default, is
-unchanged.
+The feature does not apply to the steps of a workflow. A step runs its calls one after the other.
 
 What the feature changes in the events of a run is described in
 [Streaming Events](streaming-events.md) (`tool/started.parallelGroup` and `callIndex`).

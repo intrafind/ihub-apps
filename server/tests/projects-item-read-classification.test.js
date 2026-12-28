@@ -62,7 +62,11 @@ const upstream = http.createServer((req, res) => {
     if (url.pathname.startsWith(RETRIEVAL) && url.pathname.includes('/docs/')) {
       if (typeof mode.docs === 'number') return json(mode.docs, { error: TRICKY_TITLE });
       return json(200, {
-        document: { id: 'doc-1', title: TRICKY_TITLE, content: 'The lease runs a year.' },
+        document: {
+          id: 'doc-1',
+          title: TRICKY_TITLE,
+          content: mode.text || 'The lease runs a year.'
+        },
         metadata: { took: 1 }
       });
     }
@@ -209,6 +213,31 @@ describe('Given a linked iFinder item that cannot be read, then it is classified
   test('a plain error that only says "403 Forbidden" in its message carries no facts and is SOURCE_FAILED', () => {
     expect(knowledgeCodeOf(new Error('403 Forbidden'))).toBe('SOURCE_FAILED');
     expect(knowledgeCodeOf(new Error('Document not found'))).toBe('SOURCE_FAILED');
+  });
+});
+
+describe('Given a long linked iFinder document, then it is read up to the limit the reader asked for', () => {
+  const lengthOf = async ({ project, item }, ctx = {}) =>
+    (await getItemText(project, item, { user: ADA, chatId: 'chat-1', ...ctx })).text.length;
+
+  test('a workflow that reads 30,000 characters gets them; without a limit it stays at 10,000', async () => {
+    mode.text = 'The lease runs a year. '.repeat(4000);
+    const linked = await linkedDocument();
+    const byDefault = await lengthOf(linked);
+    const asked = await lengthOf(linked, { maxLength: 30_000 });
+    expect(byDefault).toBeLessThan(11_000);
+    expect(asked).toBeGreaterThanOrEqual(30_000);
+    expect(asked).toBeLessThan(31_000);
+  });
+
+  test("the item's own limit wins over what the reader asked for", async () => {
+    mode.text = 'The lease runs a year. '.repeat(4000);
+    const limited = await projectWith({
+      kind: 'ifinder-document',
+      name: TRICKY_TITLE,
+      ref: { documentId: 'doc-1', maxLength: 5_000 }
+    });
+    expect(await lengthOf(limited, { maxLength: 30_000 })).toBeLessThan(6_000);
   });
 });
 

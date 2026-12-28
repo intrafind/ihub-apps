@@ -469,7 +469,13 @@ export default function AdminScheduledTasksPage() {
                         <div className="font-medium text-gray-900 dark:text-gray-100">
                           {task.name}
                         </div>
-                        <div className="text-xs text-gray-500">{task.appId}</div>
+                        <div className="text-xs text-gray-500">
+                          {task.agentId
+                            ? t('scheduledTasks.agent.named', {
+                                name: task.agent?.name || task.agentId
+                              })
+                            : task.appId}
+                        </div>
                       </td>
                       <td className="py-2 pr-4 text-gray-700 dark:text-gray-300">
                         {task.owner?.name || task.owner?.username || task.ownerId}

@@ -19,6 +19,7 @@ const AGENT_ID = 'agt_' + 'b'.repeat(32);
 
 const mockApi = {
   fetchAgents: jest.fn(),
+  fetchAgentTemplates: jest.fn(() => Promise.resolve([])),
   fetchAgent: jest.fn(),
   createAgent: jest.fn(),
   updateAgent: jest.fn(),
@@ -43,6 +44,7 @@ jest.mock('../../../client/src/api', () => {
   const api = {};
   for (const name of [
     'fetchAgents',
+    'fetchAgentTemplates',
     'fetchAgent',
     'handOverAgent',
     'createAgent',
@@ -89,9 +91,11 @@ jest.mock('../../../client/src/api/endpoints/userWorkflows', () => ({
 
 // The flags the pages read; a test turns one on.
 const mockFlags = {};
+// One object, like the real hook: a new one on every render would load again and again.
+const mockFlagsApi = { isEnabled: (key, fallback) => mockFlags[key] ?? fallback };
 jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
   __esModule: true,
-  default: () => ({ isEnabled: (key, fallback) => mockFlags[key] ?? fallback })
+  default: () => mockFlagsApi
 }));
 
 jest.mock('../../../client/src/pages/error/NotFound', () => ({
@@ -116,7 +120,15 @@ jest.mock('react-i18next', () => {
   return { useTranslation: () => ({ t: enT, i18n: { language: 'en' } }) };
 });
 
-const AgentsPage = require('../../../client/src/features/agents/pages/AgentsPage').default;
+jest.mock('../../../client/src/api/client', () => ({ __esModule: true, apiClient: {} }));
+// The list of agents and workflows, here with the agents only.
+jest.mock('../../../client/src/features/agents/hooks/useAgentsAvailable', () => ({
+  __esModule: true,
+  useAgentsAvailable: () => true
+}));
+
+const AgentsPage =
+  require('../../../client/src/features/agents-and-workflows/pages/AgentsAndWorkflowsPage').default;
 const AgentEditorPage =
   require('../../../client/src/features/agents/pages/AgentEditorPage').default;
 const { afterLessonApplied } = require('../../../client/src/features/agents/pages/AgentEditorPage');
@@ -166,7 +178,9 @@ const AGENT = {
 beforeEach(() => {
   for (const key of Object.keys(mockFlags)) delete mockFlags[key];
   for (const fn of Object.values(mockApi)) fn.mockReset();
+  mockFlags.workflows = false;
   mockApi.fetchModels.mockResolvedValue([{ id: 'house-model', name: 'House model' }]);
+  mockApi.fetchAgentTemplates.mockResolvedValue([]);
   mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgentChats.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
@@ -188,7 +202,7 @@ beforeEach(() => {
   });
 });
 
-describe('AgentsPage', () => {
+describe('the list of agents', () => {
   it('shows each agent with "Runs as you", its last work, open items and what waits', async () => {
     mockApi.fetchAgents.mockResolvedValue({
       items: [
@@ -200,7 +214,7 @@ describe('AgentsPage', () => {
       limits: { maxAgentsPerUser: 0 }
     });
     await renderAt('/agents');
-    const card = within(screen.getByTestId('agents-list')).getByRole('listitem');
+    const card = within(screen.getByTestId('workflows-group-yours')).getByRole('listitem');
     expect(within(card).getByRole('link', { name: 'Weekly report' })).toHaveAttribute(
       'href',
       `/agents/${AGENT_ID}`
@@ -210,7 +224,7 @@ describe('AgentsPage', () => {
     expect(card).toHaveTextContent('1 chat needs you');
     expect(screen.getByRole('link', { name: 'New agent' })).toHaveAttribute('href', '/agents/new');
     // The cards' headings sit under a level-2 heading, not straight under the page title.
-    expect(screen.getByRole('heading', { level: 2, name: 'Your agents' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Yours' })).toBeInTheDocument();
   });
 
   it('invites to create the first agent when there is none', async () => {
@@ -235,10 +249,8 @@ describe('AgentsPage', () => {
       limits: { maxAgentsPerUser: 1 }
     });
     await renderAt('/agents');
-    expect(screen.getByRole('link', { name: 'New agent' })).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    );
+    expect(screen.queryByRole('link', { name: 'New agent' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New agent' })).toBeDisabled();
     expect(screen.getAllByText(/the most you can have/).length).toBeGreaterThan(0);
   });
 
@@ -774,6 +786,51 @@ describe('AgentEditorPage', () => {
     );
   });
 
+  it('offers an agent from the marketplace, says what is missing, and fills the form', async () => {
+    mockApi.fetchAgentTemplates.mockResolvedValue([
+      {
+        id: 'mail-assistant',
+        icon: 'mail',
+        name: 'Mail assistant',
+        description: 'Sorts your inbox',
+        goal: 'Keep my inbox sorted',
+        instructions: 'Read, then sort.',
+        mode: 'free',
+        tools: {
+          webSearch: false,
+          upload: false,
+          integrations: [{ id: 'outlook-mail', actions: ['list_messages'] }]
+        },
+        missingIntegrations: ['Calendar']
+      }
+    ]);
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    const offer = await screen.findByTestId('agent-templates');
+    expect(offer).toHaveTextContent('Mail assistant');
+    expect(within(offer).getByTestId('agent-template-missing')).toHaveTextContent('Calendar');
+    fireEvent.click(within(offer).getByRole('button', { name: 'Use this template' }));
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('Mail assistant');
+    expect(screen.getByTestId('agent-template-missing')).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        goal: 'Keep my inbox sorted',
+        instructions: 'Read, then sort.',
+        mode: 'free',
+        tools: expect.objectContaining({
+          integrations: [{ id: 'outlook-mail', actions: ['list_messages'] }]
+        })
+      })
+    );
+    cleanup();
+
+    // The link of the agents page names it; it fills the form once it is loaded.
+    await renderAt('/agents/new?template=mail-assistant');
+    await waitFor(() => expect(screen.getByLabelText(/^Name/)).toHaveValue('Mail assistant'));
+    mockApi.fetchAgentTemplates.mockResolvedValue([]);
+  });
+
   it('stops offering a template once the person started typing', async () => {
     mockFlags.agentPlannedMode = true;
     await renderAt('/agents/new');
@@ -872,11 +929,39 @@ describe('AgentPage', () => {
       `/agents/${AGENT_ID}/chats/chat-1`
     );
     expect(region).toHaveTextContent('It is missing access. Connect Jira.');
-    expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
+    await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Memory' })));
+    expect(screen.getByTestId('where')).toHaveTextContent(`/agents/${AGENT_ID}?tab=memory`);
+  });
 
-    await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Chats' })));
-    expect(screen.getByTestId('where')).toHaveTextContent(`/agents/${AGENT_ID}?tab=chats`);
+  it('opens on the chats, each with its end and what it needs, also from an old activity link', async () => {
+    const activityAt = new Date().toISOString();
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+    mockApi.fetchAgentChats.mockResolvedValue({
+      items: [
+        {
+          chatId: 'chat-1',
+          title: 'Friday',
+          kind: 'conversation',
+          endState: 'blocked',
+          result: 'The report is written, not sent.',
+          reason: 'missing_access',
+          action: 'Connect Jira.',
+          openItems: ['Send the report'],
+          activityAt
+        },
+        { chatId: 'chat-2', title: 'Just opened', kind: 'conversation', openItems: [], activityAt }
+      ],
+      nextCursor: null
+    });
+    await renderAt(`/agents/${AGENT_ID}?tab=activity`);
+    expect(screen.queryByRole('tab', { name: 'Activity' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Chats' })).toHaveAttribute('aria-selected', 'true');
     expect(mockApi.fetchAgentChats).toHaveBeenCalledWith(AGENT_ID, { limit: 50 });
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveTextContent('The report is written, not sent.');
+    expect(panel).toHaveTextContent('It is missing access. Connect Jira.');
+    expect(panel).toHaveTextContent('Send the report');
+    expect(within(panel).getByRole('link', { name: 'Just opened' })).toBeInTheDocument();
   });
 
   it('opens on the tab the address names', async () => {
@@ -1003,13 +1088,13 @@ describe('Agent sharing', () => {
       limits: { maxAgentsPerUser: 2 }
     });
     await renderAt('/agents');
-    const own = within(screen.getByTestId('agents-list')).getByRole('listitem');
+    const own = within(screen.getByTestId('workflows-group-yours')).getByRole('listitem');
     expect(own).toHaveTextContent('Shared with 1');
     const shared = screen.getByRole('region', { name: 'Shared with you' });
     const card = within(shared).getByRole('listitem');
     expect(card).toHaveTextContent('Shared by Ada Lovelace');
     expect(card).toHaveTextContent('Runs as you');
-    expect(screen.getByRole('link', { name: 'New agent' })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('link', { name: 'New agent' })).toBeInTheDocument();
   });
 
   it('opens a shared agent read-only, and says so', async () => {
@@ -1061,13 +1146,16 @@ describe('Agent sharing', () => {
   it('is handed over by its owner after a confirmation', async () => {
     mockApi.fetchAgent.mockResolvedValue({ ...AGENT, access: 'owner', canShare: true, shares: [] });
     mockApi.fetchAgentShareTargets.mockResolvedValue({
+      allowed: { user: true, group: true, everyone: false },
       users: [{ id: 'grace', name: 'Grace Hopper' }],
       groups: []
     });
     mockApi.handOverAgent.mockResolvedValue(undefined);
     mockApi.fetchAgents.mockResolvedValue({ items: [], limits: { maxAgentsPerUser: 0 } });
     await renderAt(`/agents/${AGENT_ID}`);
-    fireEvent.click(screen.getByRole('button', { name: 'Hand over' }));
+    expect(screen.queryByRole('button', { name: 'Hand over' })).not.toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hand over' })));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search people' }), {
       target: { value: 'Gra' }
     });
@@ -1109,6 +1197,9 @@ describe('Agent sharing', () => {
     );
     expect(within(dialog).queryByRole('combobox')).toBeNull();
     expect(within(dialog).getByText('Can use')).toBeInTheDocument();
+    // Leaving for the hand-over would drop the unsaved share.
+    expect(within(dialog).getByRole('button', { name: 'Hand over' })).toBeDisabled();
+    expect(dialog).toHaveTextContent('Save or undo your changes above');
     await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Save' })));
     expect(mockApi.updateAgentShares).toHaveBeenCalledWith(AGENT_ID, [
       { type: 'group', id: 'research', permission: 'use' }

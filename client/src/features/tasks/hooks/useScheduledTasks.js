@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 import * as authContext from '../../../shared/contexts/AuthContext';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
-import { fetchScheduledTaskNotifications, markScheduledTaskNotificationsSeen } from '../../../api';
 
 export { useScheduledTaskLimits, useScheduledTasksEnabled } from './useScheduledTasksConfig';
 
@@ -54,108 +53,6 @@ export function useScheduledTasksRouteState() {
   const available = useScheduledTasksAvailable();
   if (platformLoading || authLoading) return 'loading';
   return available ? 'ready' : 'unavailable';
-}
-
-// ── notifications: one shared store for the sidebar badge and the toast ──────
-
-const POLL_MS = 60_000;
-// `ownerId` is whose runs these are: the store outlives a sign-out in the same
-// page, and the next account must never be shown the previous one's tasks.
-let state = { items: [], loaded: false, ownerId: null };
-let inflight = null;
-let consumers = 0;
-let timer = null;
-const listeners = new Set();
-
-const emit = () => listeners.forEach(listener => listener());
-const subscribe = listener => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
-const snapshot = () => state;
-
-/**
- * Start the store over for another viewer (or none), dropping what it held.
- *
- * @param {string|null} ownerId
- */
-function switchOwner(ownerId) {
-  if (state.ownerId === ownerId) return;
-  state = { items: [], loaded: false, ownerId };
-  inflight = null;
-  emit();
-}
-
-/** Load the unseen runs now (shared by every consumer). */
-export function refreshScheduledTaskNotifications() {
-  if (inflight) return inflight;
-  const ownerId = state.ownerId;
-  const request = fetchScheduledTaskNotifications()
-    .then(data => {
-      // A sign-out while this was in flight: the answer is not the new viewer's.
-      if (state.ownerId !== ownerId) return [];
-      state = { items: Array.isArray(data?.items) ? data.items : [], loaded: true, ownerId };
-      emit();
-      return state.items;
-    })
-    .catch(() => (state.ownerId === ownerId ? state.items : []))
-    .finally(() => {
-      if (inflight === request) inflight = null;
-    });
-  inflight = request;
-  return request;
-}
-
-/** Drop runs from the shared list once they are seen, locally and on the server. */
-export async function dismissScheduledTaskNotifications(runIds) {
-  const ids = Array.isArray(runIds) ? new Set(runIds) : null;
-  state = { ...state, items: ids ? state.items.filter(item => !ids.has(item.id)) : [] };
-  emit();
-  try {
-    await markScheduledTaskNotificationsSeen(ids ? [...ids] : undefined);
-  } catch {
-    // The next refresh brings them back; nothing else to do.
-  }
-}
-
-/**
- * The runs the viewer has not looked at yet, refreshed on a slow poll while
- * any consumer is mounted and the tab is visible.
- *
- * @returns {{items: Object[], count: number, loaded: boolean, refresh: Function}}
- */
-export function useScheduledTaskNotifications() {
-  const available = useScheduledTasksAvailable();
-  const viewerId = useViewerAuth().user?.id ?? null;
-  const current = useSyncExternalStore(subscribe, snapshot, snapshot);
-
-  useEffect(() => {
-    switchOwner(available ? viewerId : null);
-  }, [available, viewerId]);
-
-  useEffect(() => {
-    if (!available) return undefined;
-    consumers += 1;
-    if (consumers === 1) {
-      refreshScheduledTaskNotifications();
-      timer = setInterval(() => {
-        if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
-          refreshScheduledTaskNotifications();
-        }
-      }, POLL_MS);
-    }
-    return () => {
-      consumers -= 1;
-      if (consumers === 0 && timer) {
-        clearInterval(timer);
-        timer = null;
-      }
-    };
-  }, [available, viewerId]);
-
-  const refresh = useCallback(() => refreshScheduledTaskNotifications(), []);
-  const items = available && current.ownerId === viewerId ? current.items : [];
-  return { items, count: items.length, loaded: current.loaded, refresh };
 }
 
 /**

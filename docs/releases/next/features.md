@@ -4,7 +4,7 @@
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
 
-Workflows now have a **Test** button, as apps do. Open a workflow in **Admin → Workflows → Edit the steps**, or one of your own under **Workflows → My workflows**, and select **Test**. The steps run as they stand, before you save.
+Workflows now have a **Test** button, as apps do. Open a workflow in **Admin → Workflows → Edit the steps**, or one of your own under **Agents & workflows**, and select **Test**. The steps run as they stand, before you save.
 
 - Each step shows what it read and what it returned, while the test runs.
 - The test is a real run. It asks you before an **Action** step changes something in a connected system.
@@ -13,6 +13,22 @@ Workflows now have a **Test** button, as apps do. Open a workflow in **Admin →
 ![The test panel beside the steps of a workflow, with the input and output of each step](../../assets/screenshots/releases/workflow-test-panel.png)
 
 **Learn more:** [Test a workflow before you save it](../../workflows.md#test-a-workflow-before-you-save-it)
+
+## Admin: See Which Workflow Runs Wait for an Answer
+
+**For:** admins · **Available:** with **Admin → Features → Workflows** switched on
+
+**Admin → Runs** has a new tab, **Waiting for an answer**. It lists every workflow run that waits for a person, the oldest first.
+
+- Each row names the workflow, the step, who can answer and since when the run waits. The question itself is not in the list.
+- You can answer for a group, and for a run that belongs to no person. Select **Answer…**.
+- Any other question only the person who started the run can answer. You can stop such a run here.
+
+People find their own questions, and those of their groups, in **Notifications**.
+
+![Admin → Runs with the tab Waiting for an answer: two workflow runs, who can answer them and since when they wait](../../assets/screenshots/releases/admin-runs-waiting.png)
+
+**Learn more:** [Runs that wait for an answer](../../workflows.md#runs-that-wait-for-an-answer)
 
 ## Chat: save an answer as a file for support
 
@@ -29,6 +45,57 @@ iHub does not find names of other people. Read a file with texts before you give
 
 **Learn more:** [Case Files](../../case-files.md)
 
+## Governance: read a chat with a reason
+
+**For:** admins · **Available:** on by default, for members of the Governance group
+
+When somebody reports a wrong answer or a misuse, you can now open the chats of this person in iHub. You
+select the person and give a reason in **Admin → Governance**.
+
+- Chats are read-only: messages, sources and files.
+- An access ends after 1, 7 or 30 days. You can limit it to a period of chats.
+- The audit log records the person, the reason and each chat you open.
+- All members see the open accesses and can end them.
+- iHub does not tell the person. Agree on the rules with your works council first.
+
+![A chat of another person, opened with a reason](../../assets/screenshots/releases/governance-chat.png)
+
+**Learn more:** [Read the chats of a person](../../governance.md#read-the-chats-of-a-person)
+
+## Export your own chats
+
+**For:** users · admins · **Available:** off by default
+
+You can now save all your chats with their files, for example before you leave a project. Open **Your
+chats** and select **Export chats**. You get ZIP files with each chat as a text to read and as JSON.
+
+- An admin or a member of Governance first switches on **People can export their own chats** in
+  **Admin → Governance**.
+- An export holds only your own chats. Chats of apps that do not allow exports are left out.
+- The files have no password. iHub deletes them from the server after 24 hours.
+- The audit log records each export. Nobody else can download it.
+
+![The export of the own chats, with a finished export](../../assets/screenshots/releases/own-chat-export.png)
+
+**Learn more:** [Let people export their own chats](../../chat-export.md#let-people-export-their-own-chats)
+
+## Governance: export chats
+
+**For:** admins · **Available:** on by default, for members of the Governance group
+
+You can now save the chats of everybody, or of one person, as encrypted ZIP files. This helps when
+somebody asks for their data, or when you need an archive. You find it in **Admin → Governance**.
+
+- Each chat comes as a text to read and as JSON, with its files, sources and ratings.
+- The export runs on the server and continues after a restart. You get a notification when it ends.
+- iHub shows the password once and deletes the files after 24 hours.
+- The audit log records each export. The other members hear about an export of all chats.
+- Temporary chats are included. The note in a temporary chat now says so.
+
+![The export card on the Governance page, with a finished export](../../assets/screenshots/releases/chat-export.png)
+
+**Learn more:** [Export chats](../../chat-export.md)
+
 ## Admin: choose what goes into a backup
 
 **For:** admins · **Available:** on by default
@@ -42,6 +109,23 @@ You now decide which parts of iHub a backup holds. Select configuration, user ac
 ![The parts of a backup with their descriptions; chats and files are locked](../../assets/screenshots/releases/backup-sections.png)
 
 **Learn more:** [Backup & Restore](../../admin-ui.md#backup--restore)
+
+## Navigation: a shorter sidebar
+
+**For:** users · **Available:** on by default
+
+The sidebar has fewer entries, so your apps and recent chats are easier to reach.
+
+- **All**, beside **Apps**, opens the full list of apps. It replaces **Browse all apps** and
+  **All apps**.
+- **All**, beside **Recents**, opens your full chat history. Both links stay when you fold the
+  section.
+- **More links** holds the pages your administrator added, such as FAQ and Documentation, when there
+  are three or more.
+
+![The sidebar with the All links beside Apps and Recents, and More links](../../assets/screenshots/releases/sidebar-short.png)
+
+**Learn more:** [The sidebar](../../user-guide.md#the-sidebar)
 
 ## Presentations: slides that look designed, not like a draft
 
@@ -121,18 +205,21 @@ The assistant can now build a slide on any layout of your PowerPoint template, s
 
 **Learn more:** [Document templates → PowerPoint](../../document-templates.md#powerpoint)
 
-## See What Happened While You Were Away (Preview)
+## Notifications: one bell for what waits, runs and happened
 
-**For:** users · admins · **Available:** with **Admin → Features → Notifications** switched on
+**For:** users · admins · **Available:** on by default
 
-A bell in the sidebar now tells you what finished, failed or was shared while you were elsewhere.
+A bell in the sidebar tells you what waits for you, what runs for you, and what happened while you
+were elsewhere.
 
-- The bell counts what waits for you and shows a dot for unread notifications.
-- Its panel lists scheduled tasks and workflows that ended, chats that answered, shares and project changes. Each one opens what it is about.
-- Mark notifications read or unread, remove them, or mute a task, chat or project.
-- **Admin → Announcements** sends news or maintenance notices to everyone or some groups. Maintenance shows as a banner. iFinder's announcements can show too.
+- The number counts what waits: an approval, a question, a run that stopped, or a workflow that asks your group.
+- A dot means news: tasks and workflows that ended, chats that answered, shares and project changes.
+- The **Notifications** page has it all in one list. Stop a run there, or answer a question for your group.
+- Mark news as read, remove it, or mute a task, chat or project.
 
-![The notifications panel next to the sidebar](../../assets/screenshots/releases/notification-center.png)
+**Admin → Announcements** sends news or maintenance notices to everyone or some groups. iFinder's announcements can show too.
+
+![The Notifications page: a running task, two scheduled tasks and what happened](../../assets/screenshots/releases/notifications-page.png)
 
 **Learn more:** [Notifications](../../notifications.md)
 
@@ -379,10 +466,14 @@ their own line, so you see how much of the total is theirs.
   tools, the conversation and tool results, and what is still free.
 - Each finished sub-agent shows its tokens in its row.
 - **AI-generated** under an answer shows the total of the chat.
+- For agents and workflows you also see how many tools were called. Look at a plan and its steps, the
+  agent's list of chats, **Workflow runs** and the page of a run.
 
 The ring replaces the token counter above the chat input.
 
 ![The panel of the ring with the tokens of the chat and its sub-agents](../../assets/screenshots/releases/chat-token-usage.png)
+
+![A finished plan with the tokens and tool calls of each step](../../assets/screenshots/releases/agents-plan-usage.png)
 
 **Learn more:** [User Guide → The chat input](../../user-guide.md#the-chat-input)
 
@@ -424,7 +515,7 @@ instead of on local disk. Any S3-compatible service works, such as AWS S3, MinIO
 A workflow can now ask a group, not only the person who started it.
 
 - In an **Ask a person** step, tick the groups under **Who answers**, such as Legal.
-- Members of those groups see the question on their **Activity** page under **Waiting for your answer**, with the workflow's name, and answer it there.
+- Members of those groups see the question on their **Notifications** page under **Waiting for your group**, with the workflow's name, and answer it there.
 - One answer from any member continues the run. The run's page names the groups that answer.
 
 **Learn more:** [Workflow steps → Ask a person](../../workflow-steps.md#ask-a-person)
@@ -540,7 +631,7 @@ People now see names and addresses in their message before they send it, and can
 
 The new app **Redact a document** blacks out personal data in a copy of a PDF, Word or text file, or replaces it with labels such as `NAME_1`.
 
-- iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. Admins can add an AI search with a model they choose; the page always tells you which model reads your file. You untick what should stay and add what was missed, in one place or everywhere.
+- iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. Admins can add an AI search with a model they choose; the page always tells you which model reads your file. You untick what should stay. Mark what was missed: the page tells you how often it appears, and you redact one place or all.
 - In a PDF you see each page with the boxes that will be blacked out. Drag across a page to black out a signature or a stamp. Scanned pages are read with text recognition, and the review asks you to check them.
 - In a Word file, pictures are listed too and become grey boxes unless you untick them. Tracked changes are accepted, and author names are removed.
 - Before you can download the copy, iHub checks that none of the redacted values is left in it. A redacted PDF has pictures of its pages only, so no hidden text stays behind.
@@ -578,7 +669,7 @@ The shipped sample texts are made up, and your own are stored encrypted. Nothing
 A workflow can now start without anyone clicking **Run**.
 
 - Under **When it runs** in the workflow editor, add a schedule, such as every weekday at 08:00, or a webhook that another system calls. A webhook's secret is shown once.
-- Each run acts as the trigger's owner, with their rights, and shows in their **My Executions**.
+- Each run acts as the trigger's owner, with their rights, and shows in their **Workflow runs**.
 - Owners of personal workflows can do the same if a group grants **Personal workflows that run by themselves**.
 - **Admin → Workflows → Runs by themselves** lists every trigger and pauses one.
 
@@ -590,13 +681,13 @@ A workflow can now start without anyone clicking **Run**.
 
 **For:** users · **Available:** with **Admin → Features → Workflows** switched on
 
-**My Executions** shows first what waits for you, then your runs by day.
+**Workflow runs** shows first what waits for you, then your runs by day.
 
 - A run that waits for your answer is on top, with **Open the question**.
 - Your other runs are grouped by day. Each row names the workflow and the value you started it with, such as the tenant or the topic.
 - Select a row to open the run. Its menu downloads the result, archives the run or deletes it.
 
-![My Executions with a run that waits for an answer on top](../../assets/screenshots/releases/workflow-my-runs.png)
+![Workflow runs with a run that waits for an answer on top](../../assets/screenshots/releases/workflow-my-runs.png)
 
 **Learn more:** [Workflows → Finding your runs](../../workflows.md#finding-your-runs)
 
@@ -632,8 +723,8 @@ A workflow now takes its documents from where they are, as a chat does.
 
 **For:** admins · **Available:** with **Admin → Features → Workflows** switched on
 
-A workflow can now be a list of steps instead of a graph of nodes. The shipped workflows are
-rebuilt this way, next to the legacy ones: the law consultation (upload and iFinder), **Corpus
+A workflow is now a list of steps instead of a graph of nodes. The shipped workflows are
+rebuilt this way: the law consultation (upload and iFinder), **Corpus
 analysis** (replaces the four **Corpus Completeness Analysis** workflows), **Research with review**,
 the **Approval example**, **Knowledge Q&A**, **Document analysis**, **Autonomous research**,
 the **Research assistant**, the **Topic deep dive**, the **Checked task** and the **Planned research**.
@@ -646,7 +737,9 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - **Workflows** in the docs lists what replaces each legacy default workflow.
 - An Agent step searches the web when you tick **Web search** in its tools.
 - The law consultation and the corpus analysis say what was found and read, and how many quotes are not in their document.
-- The workflows they rebuild keep running unchanged next to them.
+- **Extract data** names the quotes it did not find and the documents it could not read, so a later step can leave them out.
+- **Find documents** can read long documents: raise **Read at most this many characters** from 50,000 to up to 400,000.
+- Work through hundreds of long documents: with **The whole text, one document at a time**, each text is loaded only when a **For each** or **Extract data** comes to it.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
 - Pick a step's model, tools and action from lists; an action then shows one field for each input it takes.
@@ -666,7 +759,7 @@ You can now move a legacy workflow to steps without building it again from nothi
 
 - **Admin → Workflows → Convert to steps** opens a draft of the workflow in the step editor.
 - A report above it lists each old node with what it became and what is left to do, such as a tool to name or a loop to rebuild.
-- **Create** saves the draft as a new workflow, switched off. The legacy workflow keeps running as it is.
+- **Create** saves the draft as a new workflow, switched off. The legacy file stays as it is; it no longer starts.
 
 ![The draft of a converted workflow with its report](../../assets/screenshots/releases/workflow-convert.png)
 
@@ -684,18 +777,22 @@ A finished workflow run now shows its result first, right under its name.
 
 **Learn more:** [Workflows → The result of a run](../../workflows.md#the-result-of-a-run)
 
-## Find Workflows from the Sidebar (Preview)
+## Navigation: agents and workflows on one page (Preview)
 
-**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+**For:** users · **Available:** with **Admin → Features → Agents** or **Workflows** switched on
 
-**Workflows** now has its own entry in the sidebar, and every run has an address you can bookmark or share.
+Agents and workflows now share one entry in the sidebar, **Agents & workflows**, and one list. You no
+longer need to know which of the two you are looking for.
 
-- Each card says what a workflow needs to start. Select the card to start it.
-- Search the workflows, star the ones you use, and find the ones you used lately under **Recently used**.
-- The start dialog asks for the inputs first.
-- **Back to Workflows** returns to the tab you came from. Old links to runs keep working.
+- The list shows what is yours, what others shared with you and what your organization provides.
+  **Agents** and **Workflows** above it show only one kind.
+- Search the list, star what you use, and find what you used lately under **Recently used**.
+- A workflow's card says what it needs. Select the card to start it.
+- **Workflow runs** lists your runs. Each run has an address you can bookmark or share.
 
-**Learn more:** [Workflows → Finding and starting a workflow](../../workflows.md#finding-and-starting-a-workflow)
+![The page with agents and workflows in one list](../../assets/screenshots/releases/agents-and-workflows.png)
+
+**Learn more:** [Finding and starting a workflow](../../workflows.md#finding-and-starting-a-workflow)
 
 ## Answer a Workflow's Question in One Click (Preview)
 
@@ -715,7 +812,7 @@ When a workflow run needs you, its page says **Your answer is needed**, and the 
 You can now write down the steps of a task you repeat, such as "find the documents, summarise each
 one, write a report", and run it whenever you need it.
 
-- **Workflows → My workflows** lists your workflows and the ones shared with you.
+- **Agents & workflows** lists your workflows and the ones shared with you.
 - **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps; ask for changes, or change the steps yourself. A saved workflow opens with the same conversation, so you can change it later in a sentence. Each step is written in your own words; the steps pass their results down by themselves.
 - **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
 - A workflow runs with the rights of the person who starts it.
@@ -724,8 +821,6 @@ one, write a report", and run it whenever you need it.
 - The assistant can search the web or use a connected system in a step, where your administrator allows it.
 - A file the workflow writes comes with its answer in the chat, and stays with the chat and the run.
 - Admins choose who may build and share them in **Admin → Groups**.
-
-![The My workflows tab](../../assets/screenshots/releases/personal-workflows-my-workflows.png)
 
 **Learn more:** [Personal workflows](../../personal-workflows.md)
 
@@ -792,7 +887,7 @@ ticket was closed" gets an answer in the same chat at 9, without you.
 - iHub answers with the whole conversation. A line above the answer says which follow-up started it.
 - When you write in the chat first, a follow-up that waits for your reply is cancelled.
 - The later answer can send you a short notice, with a link to the chat.
-- **Activity** lists waiting follow-ups and the next runs of your scheduled tasks under **Scheduled**.
+- The **Notifications** page lists waiting follow-ups and the next runs of your scheduled tasks under **Scheduled**.
 - **Unattended work** now also covers follow-ups: only users whose groups allow it get them, and
   only in a saved chat.
 - Admins set the limits in `platform.json` under `followUps` and see the waiting follow-ups in
@@ -860,7 +955,7 @@ read tools and writes a report; the answer uses the reports.
 - A sub-agent knows the current date, searches the web when the chat has web search on, and can use
   the app's skills.
 - **Stop answer and 2 sub-agents** stops the answer and its sub-agents together.
-- The **Activity** page lists the sub-agents that work under their answer.
+- The **Notifications** page lists the sub-agents that work under their answer.
 - An admin sets per app how many sub-agents it may start (**Delegation to sub-agents**).
 - With `platform.runs.subAgents.background` on, a sub-agent can go on after the answer. Its report
   comes back to the same chat and the chat continues with it. A chip above the message box shows it
@@ -944,30 +1039,6 @@ the API.
 
 See [Background Runs](../../background-runs.md#the-runs-page).
 
-## Activity: See What Is Running and What Needs You (Preview)
-
-People see on one page what runs for them and what waits for them, across their chats and
-scheduled tasks. Before, an answer that waited for an approval or stopped and needed a decision was
-only visible in its own chat.
-
-- **Activity** in the sidebar (`/activity`) has two sections, each with its count: **Needs you**
-  (an approval, a question, a run that needs attention) and **Running**. Every row in **Needs you**
-  says why it waits and what the person can do, and opens the chat or task where it is answered,
-  with the approval card or the **Needs attention** card shown there; the page itself answers
-  nothing.
-- A running row, a run of a scheduled task included, can be stopped from the page, by mouse or
-  keyboard. When the run started other
-  runs that the stop also ends, the page asks first. A run whose server process shows no progress
-  says so and offers **Check again** and **Stop**.
-- The number on the sidebar entry counts only what needs the person; a small sign shows that
-  something runs. The page asks for news every 10 seconds while it is open, the sidebar every
-  minute, and neither asks while the browser tab is hidden.
-- Each person sees only their own runs. The page is not offered to anonymous visitors or in
-  embedded views.
-- A preview feature, off by default: switch on **Activity** under **Admin → Features**.
-
-See [User Guide](../../user-guide.md#activity).
-
 ## Answers Continue After a Server Restart
 
 An answer that iHub is writing in a kept chat now continues when the server restarts or crashes in
@@ -985,7 +1056,7 @@ written", and the person had to ask again.
   minutes). Temporary and guest chats, messages with pictures or sound, the OpenAI-compatible API,
   MCP and A2A callers and legacy workflows are not continued.
 - The answers that are being written are listed on **Admin → Runs** (kind **Chat answer**), and a
-  user's on **Activity** when that preview is on.
+  user's on **Notifications**.
 - A script that posts to the app chat route while an answer is still being written now waits for
   that answer to end and may get `409 CHAT_BUSY`; see "The App Chat POST Waits for a Running
   Answer" under Breaking Changes.
@@ -1253,11 +1324,11 @@ frozen at an old version and never received fixes.
 
 Your users can now search iFinder without leaving iHub. Turn on **Search page in iHub** on the
 iFinder installation under **Admin → Integrations** (`searchUiEnabled`). Signed-in users whose
-groups may use iFinder then find **Document search** in the sidebar. It opens iFinder's own search
-page, with the results and the iAssistant, next to the iHub sidebar. The sidebar stays usable, also
-when it is collapsed.
+groups may use iFinder then get the app **Document search**. It opens iFinder's own search page, with
+the results and the iAssistant, next to the iHub sidebar.
 
 - iHub signs users in to iFinder. There is no second sign-in.
+- A group that does not grant all apps also needs the app **Document search** (**Admin → Groups**).
 - The page comes from your iFinder server, so it always matches your iFinder version.
 - The page shows iHub's colours, font and corners, so you customize it in iHub's theme. To keep
   iFinder's own theme, set **Colours of the search page** to *iFinder's colours*.
@@ -1372,11 +1443,11 @@ export certificates. You no longer need OpenSSL to convert it to PEM files first
 
 **For:** users · admins · **Available:** with **Admin → Features → Agents** switched on and the group permission **Use agents**
 
-People can now create agents of their own under **Agents** in the sidebar. An agent has a name, a
+People can now create agents of their own under **Agents & workflows** in the sidebar. An agent has a name, a
 goal and instructions. Every chat with it starts from those and from what it remembers.
 
 - An agent runs as the person who created it, with their rights and connections. Nobody else sees it unless they share it.
-- **Share** on the agent's page gives people or groups **Can use**. They find it under **Shared with you** and chat with it as themselves, with their own chats and memory. Only the owner changes it. Admins choose who may share under **Admin → Groups** (**Share agents**).
+- **Share** on the agent's page gives people or groups **Can use**. They find it under **Shared with you** and chat with it as themselves, with their own chats and memory. Only the owner changes it. Admins choose who may share under **Admin → Groups** (**Share agents**). The same dialog hands the agent over to a new owner.
 - In a chat with an agent, select the agent's name to open its page.
 - When an answer uses one of your earlier chats with the agent, it links that chat. Switch off **Earlier chats** under **What it can use** to keep the agent from searching them.
 - Its page shows what each chat ended with (**Done**, **Nothing to do**, **Blocked**, **Needs attention**), what is still open, and the chats that wait for you.
@@ -1385,10 +1456,10 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - An agent can follow a fixed procedure: one of your workflows, at the version you chose. Every message starts the workflow.
 - Under **What it can use**, an agent gets web search, files, projects, skills and connected systems, with only the actions you switch on. You search projects, skills, systems and models in a list, and the form shows only what you picked.
 - Admins can provide agents to groups under **Admin → Agents** (permission **Publish agents**; the page itself needs admin access for now). People in those groups find them under **Provided for you**, run them as themselves, and may change the model or skills for their own chats if the admin allows it.
-- A scheduled task can run as an agent: **Run as an agent** on the task. Each run is a new chat of the agent that knows how the last run ended, and the agent's **Scheduled** tab lists the tasks. **Detach** goes back to the app.
+- You can schedule an agent: **Schedule this agent** on its **Scheduled** tab, or **An agent** under **Scheduled → New task**. Each run is a new chat of the agent that knows how the last run ended.
 - An admin can let a provided agent run its scheduled tasks as its own identity, with groups and token limits of its own instead of the rights of a person. The admin names who may read its chats and answer its questions.
 - Once a scheduled run of an agent has read content from outside, it asks you under **Needs you** before any step that sends something out or deletes something. Approving runs that step once, with exactly the values shown. The owner can let the agent act without asking; that stops counting when its tools change. Tasks without an agent work as before.
-- An admin can add a **Webhook** to a scheduled task that runs as such an agent. Another system then starts a run with a signed call; what it sends is data for the agent, never an instruction. Each call starts at most one run.
+- An admin can add a **Webhook** to a scheduled task of such an agent. Another system then starts a run with a signed call; what it sends is data for the agent, never an instruction. Each call starts at most one run.
 - **Hand over to an agent** in a chat's menu gives the chat to one of your agents. The agent gets a copy of the conversation and its files, reads them as information, and goes on with your task in a chat of its own. You can also type `@` and the agent's name in the message box.
 
 The upgrade gives **Use agents** and **Share agents** to the groups **Admins**, **Users** and
@@ -1404,7 +1475,7 @@ create and share agents. To start with a pilot group, take both permissions away
 
 You can now see every agent of your installation, which agent a run belongs to, and what an agent changed. **Needs attention** says which agents have a problem and who can solve it. You can pause one agent when it does something wrong.
 
-- **Admin → Agents → Overview** lists provided, shared and private agents: owner, state, what each can reach, and the model. Agents without an owner come first.
+- **Admin → Agents → Overview** lists provided, shared and private agents: the owner's user ID, state, what each can reach, and the model. Agents without an owner come first.
 - **Needs attention** finds agents that fail repeatedly, go in circles, wait too long for a person, are blocked, or did not run as planned. iHub tells the person who can solve it, once per cause.
 - **Activity** shows for a period how the runs ended, why runs failed, and how many tokens each model and each agent used. Runs are counted from this version on.
 - The page of an agent has **Pause agent**, and **Withdraw** for the permission to act without asking.
@@ -1413,10 +1484,10 @@ You can now see every agent of your installation, which agent a run belongs to, 
 - The details of a run say whether the agent is provided, shared or private.
 - An agent with its own identity is shown as itself, not as the administrator who set up its task.
 - A paused agent starts nothing until you resume it, and everyone who uses it sees your reason.
-- You can give a shared agent to a new owner when its owner left, or make it a provided agent. Owners can hand over their agents themselves.
+- You can give a shared agent to a new owner when its owner left, or make it a provided agent. Owners hand over their agents themselves under **Share**.
 - **What it changed** lists every action of an agent that may have changed something, for 12 months: when, where, for whom, and who allowed it. The list stays when the chat or the agent is deleted, and you can export it as CSV.
 
-You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When a member of the Governance group reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
+You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When a member of the Governance group reads another person's chat or run, the audit log records it. A list of all agents can need the agreement of the works council.
 
 ![Admin → Agents with every agent](../../assets/screenshots/releases/admin-agents-overview.png)
 
@@ -1497,7 +1568,8 @@ agent works better, never a fact: facts are loaded fresh in each run.
 - You approve, edit or reject every lesson. Nothing changes the agent without you.
 - Up to three new proposals of each look are checked at once, the others on request: up to three
   of the runs a lesson came from are answered again with and without it, and the proposal says
-  whether it made the answers better, the same or worse.
+  whether it made the answers better, the same or worse. Add up to three check tasks of your own,
+  and every check answers them too.
 - An approved rule is a new version of the agent, so the version history undoes it.
 - Something critical is proposed after one run.
 - Chats that read web pages, documents or other outside content are never used.
@@ -1579,7 +1651,7 @@ New installations have most of them in the **Personal data** guardrail. In an ex
 **For:** admins · **Available:** off by default; install it under **Admin → Integrations**
 
 Apps, agents and workflows can now work with Outlook mail in Microsoft 365. They read and search
-mail, set categories and save answers as drafts. iHub never sends mail: a person sends the draft
+mail and the text of attached files, set categories and save answers as drafts. iHub never sends mail: a person sends the draft
 from Outlook.
 
 - Each person signs in with their own Microsoft account.
@@ -1591,6 +1663,42 @@ The inbox of a Microsoft 365 group is not supported. Use a shared mailbox instea
 ![Settings of the Outlook Mail integration with one shared mailbox](../../assets/screenshots/releases/integrations-outlook-mail.png)
 
 **Learn more:** [Outlook Mail Integration](../../outlook-mail-integration.md)
+
+## Ask about your calendar and prepare for meetings
+
+**For:** users · admins · **Available:** needs setup
+
+You can now ask an app about your own Outlook calendar, for example "What is on my calendar
+tomorrow?" or "Prepare me for my next meeting". For a meeting, the assistant reads the invitation,
+looks for related mail and tells you what is open and what to have ready.
+
+iHub reads only your own calendar and never changes it.
+
+Admins switch on **Read people's own calendars** in the Outlook Mail integration, and add the
+permission `Calendars.Read` to the app registration in Microsoft Entra.
+
+![The switch for people's own calendars in the settings of Outlook Mail](../../assets/screenshots/releases/integrations-outlook-calendar.png)
+
+**Learn more:** [Read the calendar](../../outlook-mail-integration.md#read-the-calendar)
+
+## Install agents from the marketplace
+
+**For:** users · admins · **Available:** needs setup
+
+You can now start with a ready-made agent. The first one is the **Mail and calendar assistant**. It
+sorts your inbox, drafts answers and prepares you for your meetings.
+
+- **Admins** install an agent under **Admin → Marketplace → Agents**. Nobody gets an agent by this:
+  it is a template.
+- **You** find it under **Agents → New agent** and select **Use this template**. Check the filled
+  form, then create your agent. It works with your own mail and calendar.
+
+The assistant sends no mail. It saves an answer as a draft after you allow it. It needs the Outlook
+Mail integration.
+
+![The form for a new agent offers the Mail and calendar assistant](../../assets/screenshots/releases/agents-marketplace-template.png)
+
+**Learn more:** [Start from a template](../../agents.md#start-from-a-template)
 
 ## Workflows: start on new mail
 
@@ -1618,8 +1726,8 @@ A workflow can now show a person a text to approve, such as a drafted mail. They
 The next steps use the text they approved.
 
 - Add an **Ask a person** step and choose **A text to approve** under **Answer**.
-- Under **Who answers**, an admin can name groups. Their members find the text under **Activity →
-  Waiting for your answer**.
+- Under **Who answers**, an admin can name groups. Their members find the text under
+  **Notifications → Waiting for your group**.
 - After **Reject**, the text is empty. Use a **Branch** step to decide what happens then.
 
 Everyone in these groups sees the question and the text.
