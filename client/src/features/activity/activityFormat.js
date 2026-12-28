@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * What a row of the Activity page shows, from what the server sent
+ * What a row of the Notifications page shows, from what the server sent
  * (`GET /api/runs`). Nothing here works out a kind, a state, a reason or an
  * action: the server decides them and words them as a key, parameters and an
  * English fallback; the page translates and links.

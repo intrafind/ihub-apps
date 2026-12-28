@@ -405,13 +405,14 @@ describe('a headless run', () => {
     assert.equal(stored.activeRun, null);
     assert.equal(stored.lastRun.status, 'succeeded');
     assert.ok(stored.lastSuccessfulRunAt);
-    const notifications = await tasks.listNotifications(user);
-    assert.equal(notifications.length, 1);
-    assert.equal(notifications[0].chatId, run.chatId);
+    assert.deepEqual(
+      stored.unseenRuns.map(entry => entry.chatId),
+      [run.chatId]
+    );
 
     // Opening the chat is what "seen" means.
     await tasks.markRunChatSeen({ ...chat, ownerId: stored.ownerId });
-    assert.equal((await tasks.listNotifications(user)).length, 0);
+    assert.equal((await getScheduledTaskRepository().getTask(task.id)).unseenRuns.length, 0);
 
     // The second run sees the first one's time.
     const second = await tasks.requestRun(user, task.id);

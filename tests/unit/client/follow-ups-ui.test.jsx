@@ -173,11 +173,11 @@ describe('the section Scheduled of the Activity page', () => {
     );
   });
 
-  test('is left out while nothing is scheduled for a viewer without tasks', async () => {
+  test('is left out while nothing is scheduled', async () => {
     mockApi.fetchUpcomingRuns.mockResolvedValue({ items: [] });
     render(
       <MemoryRouter>
-        <ScheduledSection />
+        <ScheduledSection showTasksLink />
       </MemoryRouter>
     );
     await waitFor(() => expect(mockApi.fetchUpcomingRuns).toHaveBeenCalled());

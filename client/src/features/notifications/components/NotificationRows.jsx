@@ -16,6 +16,7 @@ import {
 import { askingWorkflow } from '../../activity/hooks/useGroupApprovals';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import {
+  NOTIFICATIONS_PATH,
   TONE_CLASSES,
   isExternal,
   kindLook,
@@ -190,7 +191,7 @@ export function NotificationRow({ item, mutes, onOpen, now }) {
 }
 
 /**
- * One row of "Waiting for you": a run of the Activity list that needs the
+ * One row of "Waiting for you": a run of the person's that needs the
  * person, with the server's reason and its open action.
  *
  * @param {Object} props
@@ -254,7 +255,7 @@ export function WaitingRow({ row, onOpen, now }) {
 
 /**
  * One question a workflow asks a group of the person: the question, the
- * workflow, and the way to the Activity page, where it is answered (the person
+ * workflow, and the way to the Notifications page, where it is answered (the person
  * may not open the run).
  *
  * @param {Object} props
@@ -281,7 +282,7 @@ export function GroupQuestionRow({ interaction, onOpen, now }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span id={titleId} className="min-w-0 flex-1 break-words text-sm font-semibold">
-            <Link to="/activity" onClick={onOpen} className={TITLE_LINK}>
+            <Link to={NOTIFICATIONS_PATH} onClick={onOpen} className={TITLE_LINK}>
               {title}
             </Link>
           </span>
@@ -301,7 +302,7 @@ export function GroupQuestionRow({ interaction, onOpen, now }) {
         )}
         <div className="mt-2">
           <Link
-            to="/activity"
+            to={NOTIFICATIONS_PATH}
             onClick={onOpen}
             className={ACTION_PRIMARY}
             aria-describedby={titleId}
@@ -318,7 +319,7 @@ const RUNNING_ICONS = { chat: 'chat', scheduled: 'calendar', workflow: 'workflow
 
 /**
  * One row of "Running": what runs now, on one line, with a link to it. It is
- * stopped on the Activity page.
+ * stopped on the Notifications page.
  *
  * @param {Object} props
  * @param {Object} props.row - One `running` item of `GET /api/runs`

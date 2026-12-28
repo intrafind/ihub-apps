@@ -14,7 +14,7 @@ import {
 } from '../hooks/useGroupApprovals';
 
 /**
- * The section "Waiting for your answer" of the Activity page: the approvals
+ * The section "Waiting for your group" of the Notifications page: the approvals
  * queue of the viewer (AX-B24). It lists the questions of workflow runs that
  * name a group the viewer is in (`GET /api/interactions/pending?role=approver`),
  * also of runs the viewer did not start and cannot open, and answers them here.
@@ -32,7 +32,7 @@ export default function ApprovalsSection() {
   return (
     <section aria-labelledby={headingId} className="mt-8" data-testid="activity-approvals">
       <h2 id={headingId} className="flex items-center gap-2 text-lg font-semibold text-fg">
-        <span>{t('activity.sections.approvals', 'Waiting for your answer')}</span>
+        <span>{t('activity.sections.approvals', 'Waiting for your group')}</span>
         <span
           className="inline-flex min-w-[1.5rem] justify-center rounded-full bg-sunken-hover px-2 py-0.5 text-sm font-medium text-fg-emphasis"
           data-testid="activity-approvals-count"

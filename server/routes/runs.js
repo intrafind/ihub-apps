@@ -23,7 +23,7 @@
  *
  * An admin lists, and stops, every run through `/api/admin/runs`
  * (`routes/admin/runs.js`), where each stop is audited. `GET /api/runs` is
- * the caller's own list (the Activity page, feature `activity`): it takes no
+ * the caller's own list (the Notifications page, feature `notifications`): it takes no
  * user, owner or "mine" parameter, and lists the caller's runs whatever is
  * sent (`services/run/myActivity.js`).
  *
@@ -356,7 +356,7 @@ export default function registerRunRoutes(app, deps = {}) {
    *   get:
    *     summary: The signed-in user's own running and waiting runs
    *     description: >-
-   *       What runs for the caller and what waits for them (the Activity page): chat answers,
+   *       What runs for the caller and what waits for them (the Notifications page): chat answers,
    *       runs of their scheduled tasks and workflow runs that run or wait to start, runs that
    *       wait for the caller's approval or answer, and runs that ended as `needs_attention`
    *       and wait for the caller's choice. Only the caller's own runs: the server reads every
@@ -375,7 +375,7 @@ export default function registerRunRoutes(app, deps = {}) {
    *       `{ type: 'task_run', taskId, taskRunId }` for
    *       `POST /api/schedules/{taskId}/runs/{taskRunId}/_cancel`) and `childCount`, the
    *       runs it started that have not ended. A row never carries message text or tool arguments.
-   *       Behind the feature `activity`.
+   *       Behind the feature `notifications`.
    *     tags: [Runs]
    *     security:
    *       - bearerAuth: []
@@ -391,12 +391,12 @@ export default function registerRunRoutes(app, deps = {}) {
    *       400: { description: The cursor is not valid (INVALID_CURSOR) }
    *       403:
    *         description: >-
-   *           An anonymous caller (FORBIDDEN), or the feature `activity` is off (FEATURE_DISABLED)
+   *           An anonymous caller (FORBIDDEN), or the feature `notifications` is off (FEATURE_DISABLED)
    */
   app.get(
     buildServerPath('/api/runs'),
     authRequired,
-    requireFeature('activity'),
+    requireFeature('notifications'),
     async (req, res) => {
       if (isAnonymousUser(req.user)) {
         throw new ServiceError('FORBIDDEN', 'Insufficient permissions: list runs required');
@@ -419,7 +419,7 @@ export default function registerRunRoutes(app, deps = {}) {
    *       each of the caller's active scheduled tasks within 24 hours, the earliest due first.
    *       Each item is `{ kind: 'followup' | 'task', id, dueAt, title }` with `chatId` and
    *       `appId` for a follow-up and `taskId` for a task. Never a prompt. Behind the feature
-   *       `activity`; a source whose feature is off lists nothing.
+   *       `notifications`; a source whose feature is off lists nothing.
    *     tags: [Runs]
    *     security:
    *       - bearerAuth: []
@@ -428,12 +428,12 @@ export default function registerRunRoutes(app, deps = {}) {
    *       200: { description: '`{ items }`' }
    *       403:
    *         description: >-
-   *           An anonymous caller (FORBIDDEN), or the feature `activity` is off (FEATURE_DISABLED)
+   *           An anonymous caller (FORBIDDEN), or the feature `notifications` is off (FEATURE_DISABLED)
    */
   app.get(
     buildServerPath('/api/upcoming-runs'),
     authRequired,
-    requireFeature('activity'),
+    requireFeature('notifications'),
     async (req, res) => {
       if (isAnonymousUser(req.user)) {
         throw new ServiceError('FORBIDDEN', 'Insufficient permissions: list runs required');

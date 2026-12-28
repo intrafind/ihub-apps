@@ -6,7 +6,7 @@ import * as authContext from '../../../shared/contexts/AuthContext';
 import { fetchPendingInteractions } from '../../../api';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 
-/** How often the list is asked while the Activity page or the panel shows it. */
+/** How often the list is asked while the Notifications page or the panel shows it. */
 export const APPROVALS_POLL_MS = 30_000;
 
 /** How often the bell asks. */
@@ -14,7 +14,7 @@ export const APPROVALS_BADGE_POLL_MS = 60_000;
 
 const EMPTY = Object.freeze({ ownerId: null, items: [], loaded: false });
 
-// One store for the bell, the panel and the Activity page, so an answer on the
+// One store for the bell, the panel and the Notifications page, so an answer on the
 // page also lowers the number on the bell. `ownerId` is whose questions these
 // are: the next account never sees the previous one's.
 let state = EMPTY;

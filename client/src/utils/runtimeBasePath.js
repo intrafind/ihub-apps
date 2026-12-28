@@ -34,7 +34,7 @@ export const KNOWN_ROUTES = [
   'chats', // Chat history overview
   'scheduled', // Scheduled tasks
   'tasks', // Old path of Scheduled; redirects to /scheduled
-  'activity', // Your own running and waiting work
+  'notifications', // What waits for you, what runs and what happened
   'agents', // Agents: their pages and their chats
   'projects', // User projects (documents, instructions and chats)
   'search', // iFinder search page (the iFinder web UI inside iHub)

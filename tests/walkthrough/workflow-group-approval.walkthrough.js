@@ -5,7 +5,7 @@ import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
 
 /**
- * A workflow asks a group, and the group answers from Activity; deleting the
+ * A workflow asks a group, and the group answers from the Notifications page; deleting the
  * workflow says what stops with it.
  *
  * The workflow is saved through the admin API with an Ask a person step whose
@@ -67,7 +67,7 @@ const WORKFLOW = {
 
 defineWalkthrough({
   name: 'workflow-group-approval',
-  title: 'A workflow asks a group; the group answers from Activity',
+  title: 'A workflow asks a group; the group answers from the Notifications page',
   looks: ['de'],
   cleanup: async ({ request }) => {
     const removed = await request.delete(`/api/workflows/${WORKFLOW_ID}`);
@@ -107,12 +107,12 @@ defineWalkthrough({
         'An Ask a person step names the groups that answer it. Here Admins answer instead of the person who started the run.'
     });
 
-    // 2 · The question waits on the Activity page of the group's members.
+    // 2 · The question waits on the Notifications page of the group's members.
     const started = await request.post(`/api/workflows/${WORKFLOW_ID}/execute`, {
       data: { initialData: { customer: 'ACME' } }
     });
     expect(started.ok(), 'start the run').toBe(true);
-    await page.goto('/activity');
+    await page.goto('/notifications');
     const section = page.getByTestId('activity-approvals');
     await expect(section).toBeVisible({ timeout: 20_000 });
     const card = section.getByTestId('activity-approval').first();
@@ -122,8 +122,8 @@ defineWalkthrough({
     await d.point(card);
     await d.pause();
     await d.shot({
-      slug: '02-activity',
-      title: 'Waiting for your answer',
+      slug: '02-notifications',
+      title: 'Waiting for your group',
       description:
         'The question appears for every member of the group, with the workflow it belongs to. One answer continues the run.'
     });

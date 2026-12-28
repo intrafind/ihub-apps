@@ -3,7 +3,7 @@
 
 /**
  * The signed-in user's work that has not started yet (#3197, #3782): the
- * section "Scheduled" of the Activity page, behind `GET /api/upcoming-runs`.
+ * section "Scheduled" of the Notifications page, behind `GET /api/upcoming-runs`.
  *
  * - **Follow-ups** of the user's chats that wait for their time
  *   (`followups/followUps.js`), while follow-ups are on.

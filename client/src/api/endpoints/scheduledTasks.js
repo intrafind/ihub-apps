@@ -206,14 +206,6 @@ export const fetchScheduledTaskAppTools = (appId, { select } = {}) =>
     })
   );
 
-/** Runs the caller has not seen yet. */
-export const fetchScheduledTaskNotifications = () =>
-  call(() => apiClient.get(`${base}/_notifications`));
-
-/** Mark runs seen (all of them without `runIds`). */
-export const markScheduledTaskNotificationsSeen = runIds =>
-  call(() => apiClient.post(`${base}/_notifications/_mark-seen`, runIds ? { runIds } : {}));
-
 /**
  * Files attached to a task (`/api/schedules/:taskId/files`): reference
  * documents and templates every run sees, kept until the task is deleted.

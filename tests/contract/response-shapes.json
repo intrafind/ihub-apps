@@ -7724,13 +7724,6 @@
   "GET /api/schedules/_apps/:appId/tools": {
     "skipped": "its parent path is not a readable list"
   },
-  "GET /api/schedules/_notifications": {
-    "status": 200,
-    "shape": {
-      "items": [],
-      "nextCursor": "null"
-    }
-  },
   "GET /api/services/documents/translations": {
     "status": 403,
     "shape": {

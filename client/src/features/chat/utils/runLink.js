@@ -6,7 +6,7 @@ const RUN_HASH = '#run-';
 
 /**
  * The run a chat link names (`/apps/<appId>/c/<chatId>#run-<runId>`, the link
- * of a row on the Activity page), or null.
+ * of a row on the Notifications page), or null.
  *
  * @param {string|null|undefined} hash - `window.location.hash`
  * @returns {string|null}

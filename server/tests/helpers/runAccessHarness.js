@@ -81,8 +81,8 @@ export async function startRunAccessHarness({ runRouteDeps = {} } = {}) {
   const storage = await startTestStorage({ prefix: 'ihub-run-access-storage-' });
   // Anonymous access is on, so the guest cases reach the routes at all.
   configCache.setCacheEntry('config/platform.json', { anonymousAuth: { enabled: true } });
-  // The caller's own run list (`GET /api/runs`) is behind the feature `activity`.
-  configCache.setCacheEntry('config/features.json', { activity: true, caseFiles: true });
+  // The caller's own run list (`GET /api/runs`) is behind the feature `notifications`.
+  configCache.setCacheEntry('config/features.json', { notifications: true, caseFiles: true });
 
   const byId = new Map(Object.values(USERS).map(user => [user.id, user]));
   const app = express();

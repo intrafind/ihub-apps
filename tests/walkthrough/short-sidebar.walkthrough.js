@@ -12,8 +12,7 @@ import { defineWalkthrough } from './kit.js';
  * The cleanup switches the preview features off again.
  */
 
-// Activity follows Workflows; a value of its own would outlive this journey.
-const FEATURES = ['workflows', 'agents', 'notifications', 'userProjects', 'userApps'];
+const FEATURES = ['workflows', 'agents', 'userProjects', 'userApps'];
 const features = on => Object.fromEntries(FEATURES.map(id => [id, on]));
 
 defineWalkthrough({

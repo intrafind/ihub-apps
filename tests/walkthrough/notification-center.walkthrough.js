@@ -7,13 +7,12 @@ import { defineWalkthrough } from './kit.js';
 /**
  * The notification center: a scheduled run finished while the person was
  * elsewhere, so the bell in the sidebar shows a dot. The panel lists it with
- * an announcement; "Show all notifications" opens the Activity tab. An admin
+ * an announcement; "Show all notifications" opens the page. An admin
  * writes a maintenance announcement under Admin → Announcements, and everyone
  * sees it as a banner above the page until they hide it.
  *
  * The run answers with the stub model of the end-to-end stack. The cleanup
- * deletes the task, the announcements and the notifications, and switches the
- * preview features off again.
+ * deletes the task, the announcements and the notifications.
  */
 
 const TASK = 'Morning digest';
@@ -49,19 +48,10 @@ defineWalkthrough({
         await request.delete(`/api/notifications/${item.id}`);
       }
     }
-    const off = await request.put('/api/admin/features', {
-      data: { notifications: false, activity: false }
-    });
-    if (!off.ok()) throw new Error(`Switching the features off failed: HTTP ${off.status()}`);
   },
   journey: async ({ page, d, t, look }) => {
     // An admin of a fresh install would be sent to the setup wizard first.
     await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
-    const on = await page.request.put('/api/admin/features', {
-      data: { notifications: true, activity: true }
-    });
-    expect(on.ok()).toBe(true);
-
     // An announcement for everyone, and a task run that finishes in the background.
     const info = await page.request.post('/api/admin/announcements', {
       data: {
@@ -111,18 +101,17 @@ defineWalkthrough({
         'The bell in the sidebar opens the panel: the announcement for everyone, then what happened today, here a scheduled task that finished. Each row opens what it is about; its menu marks it unread, removes it or mutes the task.'
     });
 
-    // 2 · Show all: the Notifications tab of Activity.
+    // 2 · Show all: the page.
     await d.step(2, 'Show all notifications');
     await d.click(panel.getByRole('link', { name: t('notifications.showAll') }));
-    await expect(page).toHaveURL(/\/activity\/notifications$/);
-    await expect(page.getByTestId('activity-tabs')).toBeVisible();
+    await expect(page).toHaveURL(/\/notifications$/);
     await expect(page.getByTestId('notification-row').first()).toBeVisible();
     await d.pause();
     await d.shot({
-      slug: '02-activity-tab',
-      title: 'Notifications on the Activity page',
+      slug: '02-page',
+      title: 'The Notifications page',
       description:
-        'Activity has two tabs, Now and Notifications. The Notifications tab lists everything of the last 30 days, with filters for unread ones, failures and announcements.'
+        'What happened in the last 30 days, with filters for unread ones, failures and announcements. What waits, runs or is scheduled stands above it.'
     });
 
     // 3 · An admin writes a maintenance announcement.

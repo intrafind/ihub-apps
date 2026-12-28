@@ -16,8 +16,8 @@ import { ADMIN, USER, defineWalkthrough, signInByApi } from './kit.js';
  * again and the picked model answers.
  *
  * Routing is switched on the way an admin does it: `modelRouting.json` in enforce
- * mode and a clearance on the stub model with tools, then a cache refresh; the
- * notification center is switched on. All are put back afterwards.
+ * mode and a clearance on the stub model with tools, then a cache refresh.
+ * All are put back afterwards.
  */
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -67,8 +67,6 @@ async function switchOn(request) {
     `${JSON.stringify({ ...model, dataHandling: { maxSensitivity: 'confidential' } }, null, 2)}\n`
   );
   await refresh(request);
-  const on = await request.put('/api/admin/features', { data: { notifications: true } });
-  if (!on.ok()) throw new Error(`Switching notifications on failed: HTTP ${on.status()}`);
 }
 
 async function switchOff(request) {
@@ -78,7 +76,6 @@ async function switchOff(request) {
   savedModel = null;
   savedRouting = null;
   await refresh(request);
-  await request.put('/api/admin/features', { data: { notifications: false } });
 }
 
 defineWalkthrough({

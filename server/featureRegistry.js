@@ -472,35 +472,19 @@ export const featureRegistry = [
     default: false
   },
   {
-    id: 'activity',
-    name: {
-      en: 'Activity',
-      de: 'Aktivität'
-    },
-    description: {
-      en: 'An Activity entry in the sidebar opens a page where each signed-in person sees their own running and waiting work: what needs them (an approval, a question, a run that stopped and waits for their choice) and what is running, across chats and scheduled tasks. A row opens the chat or task where the person answers; a running row can be stopped. The number on the entry counts only what needs the person. With Notifications on, the bell opens the page instead of an entry of its own. Until you set it, it is on wherever Workflows is on',
-      de: 'Ein Eintrag „Aktivität“ in der Seitenleiste öffnet eine Seite, auf der jede angemeldete Person ihre eigene laufende und wartende Arbeit sieht: was auf sie wartet (eine Freigabe, eine Frage, ein Lauf, der angehalten hat und auf ihre Entscheidung wartet) und was läuft, über Chats und geplante Aufgaben hinweg. Eine Zeile öffnet den Chat oder die Aufgabe, in der die Person antwortet; eine laufende Zeile kann gestoppt werden. Die Zahl am Eintrag zählt nur, was auf die Person wartet. Sind Benachrichtigungen an, öffnet die Glocke die Seite statt eines eigenen Eintrags. Solange Sie es nicht festlegen, ist es überall dort an, wo Workflows an ist'
-    },
-    category: 'preview',
-    default: false,
-    // Until an admin sets it, Activity is on wherever workflows are: a run that
-    // waits for a person's answer then shows in the sidebar's count.
-    defaultFrom: 'workflows',
-    preview: true
-  },
-  {
     id: 'notifications',
     name: {
       en: 'Notifications',
       de: 'Benachrichtigungen'
     },
     description: {
-      en: 'A bell in the sidebar lists what happened while a person was away: scheduled tasks and workflows that finished or failed, chats that answered, messages from tasks, chats shared with them and changes to their projects. Each person marks them as read on every device; opening the chat or result marks it too. Admins can publish announcements',
-      de: 'Eine Glocke in der Seitenleiste listet, was passiert ist, während eine Person nicht da war: geplante Aufgaben und Workflows, die fertig oder fehlgeschlagen sind, Chats, die geantwortet haben, Nachrichten von Aufgaben, mit ihr geteilte Chats und Änderungen an ihren Projekten. Jede Person markiert sie auf allen Geräten als gelesen; das Öffnen des Chats oder Ergebnisses tut das auch. Admins können Ankündigungen veröffentlichen'
+      en: 'A bell in the sidebar counts what waits for a signed-in person: an approval, a question, a run that stopped, a workflow that asks one of their groups. It also lists what runs now, what is scheduled, and what happened while they were away: tasks and workflows that finished or failed, chats that answered, chats shared with them and changes to their projects. Admins can publish announcements. When this is off, people get no notice of any of it',
+      de: 'Eine Glocke in der Seitenleiste zählt, was auf eine angemeldete Person wartet: eine Freigabe, eine Frage, ein Lauf, der angehalten hat, ein Workflow, der eine ihrer Gruppen fragt. Sie listet auch, was gerade läuft, was geplant ist und was passiert ist, während die Person nicht da war: fertige oder fehlgeschlagene Aufgaben und Workflows, Chats, die geantwortet haben, mit ihr geteilte Chats und Änderungen an ihren Projekten. Admins können Ankündigungen veröffentlichen. Ist dies aus, erfahren Personen nichts davon'
     },
-    category: 'preview',
-    default: false,
-    preview: true
+    // On by default and not `preview` (see `runLog`): it is the only place where
+    // a person sees what waits for them outside the chat or task itself.
+    category: 'platform',
+    default: true
   },
   {
     // The model of the browser check (#4437, `services/guardrails/browserModel.js`).
@@ -542,19 +526,6 @@ export function resolveFeatures(featureConfig = {}) {
 }
 
 /**
- * The state of a feature an admin has not set: its `default`, or, for an entry
- * with `defaultFrom`, the state of the feature it follows.
- *
- * @param {Object} entry - A registry entry.
- * @param {Object} featureConfig - Saved feature flags from features.json
- * @returns {boolean}
- */
-function defaultOf(entry, featureConfig) {
-  if (entry.defaultFrom) return isFeatureEnabled(entry.defaultFrom, featureConfig);
-  return entry.default;
-}
-
-/**
  * Check if a specific feature is enabled.
  *
  * @param {string} featureId - Feature ID to check
@@ -564,7 +535,7 @@ function defaultOf(entry, featureConfig) {
 export function isFeatureEnabled(featureId, featureConfig = {}) {
   const entry = featureRegistry.find(f => f.id === featureId);
   if (!entry) return true; // Unknown features are enabled by default
-  return featureConfig[featureId] ?? defaultOf(entry, featureConfig);
+  return featureConfig[featureId] ?? entry.default;
 }
 
 /**

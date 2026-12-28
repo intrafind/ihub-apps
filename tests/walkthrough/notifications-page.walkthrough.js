@@ -5,16 +5,17 @@ import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
 
 /**
- * Activity behind the bell: with notifications on, the sidebar has no Activity
- * entry. The bell counts the question a workflow asks the person's group, its
- * panel shows that question and what runs now, and "Answer" opens the Activity
- * page, where the answer takes the number off the bell.
+ * One bell, one page: the bell counts the question a workflow asks the
+ * person's group, its panel shows that question and what runs now, and
+ * "Answer" opens the Notifications page. The page lists what waits, what runs,
+ * what is scheduled and what happened; the answer takes the number off the bell.
  *
- * The workflow calls no model; the running task gets a slow answer from the
- * stub model. The cleanup deletes both and switches the features off again.
+ * The workflow calls no model; the tasks get their answers from the stub model.
+ * The cleanup deletes them and switches Workflows off again.
  */
 
-const WORKFLOW_ID = 'walkthrough-bell-approval';
+const WORKFLOW_ID = 'walkthrough-page-approval';
+const DONE_TASK = { en: 'Press summary', de: 'Presseschau' };
 const TASK = { en: 'Morning digest', de: 'Morgenüberblick' };
 const WORKFLOW = {
   id: WORKFLOW_ID,
@@ -54,8 +55,8 @@ const WORKFLOW = {
 };
 
 defineWalkthrough({
-  name: 'activity-behind-bell',
-  title: 'Activity is behind the bell',
+  name: 'notifications-page',
+  title: 'One bell and one page for everything that waits, runs and happened',
   looks: ['phone', 'dark', 'de'],
   cleanup: async ({ request }) => {
     const tasks = await request.get('/api/schedules');
@@ -74,43 +75,42 @@ defineWalkthrough({
         await request.delete(`/api/notifications/${item.id}`);
       }
     }
-    const off = await request.put('/api/admin/features', {
-      data: { workflows: false, notifications: false }
-    });
-    if (!off.ok()) throw new Error(`Switching the features off failed: HTTP ${off.status()}`);
+    const off = await request.put('/api/admin/features', { data: { workflows: false } });
+    if (!off.ok()) throw new Error(`Switching the feature off failed: HTTP ${off.status()}`);
   },
   journey: async ({ page, d, t, look }) => {
     const language = look.language === 'de' ? 'de' : 'en';
     await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
     const request = page.request;
-    // Activity follows Workflows; a value of its own would outlive this journey.
-    const on = await request.put('/api/admin/features', {
-      data: { workflows: true, notifications: true }
-    });
-    expect(on.ok(), 'switch the features on').toBe(true);
+    const on = await request.put('/api/admin/features', { data: { workflows: true } });
+    expect(on.ok(), 'switch the feature on').toBe(true);
     await request.delete(`/api/workflows/${WORKFLOW_ID}`);
     expect((await request.post('/api/workflows', { data: WORKFLOW })).status(), 'save').toBe(201);
     const started = await request.post(`/api/workflows/${WORKFLOW_ID}/execute`, {
       data: { initialData: { customer: 'ACME' } }
     });
     expect(started.ok(), 'start the workflow').toBe(true);
-    const created = await request.post('/api/schedules', {
-      data: {
-        name: TASK[language],
-        appId: 'chat',
-        instructions: 'e2e-slow:1000:90',
-        schedule: { type: 'weekdays', time: '08:00' }
-      }
-    });
-    expect(created.status(), 'create the task').toBe(201);
-    const { id } = await created.json();
-    expect((await request.post(`/api/schedules/${id}/_run`)).ok(), 'run the task').toBe(true);
+    const runTask = async (name, instructions) => {
+      const created = await request.post('/api/schedules', {
+        data: { name, appId: 'chat', instructions, schedule: { type: 'daily', time: '08:00' } }
+      });
+      expect(created.status(), 'create the task').toBe(201);
+      const { id } = await created.json();
+      expect((await request.post(`/api/schedules/${id}/_run`)).ok(), 'run the task').toBe(true);
+    };
+    // One task that ends before the page opens, one that is still running.
+    await runTask(DONE_TASK[language], 'Summarise the press in one line.');
+    await expect
+      .poll(async () => (await (await request.get('/api/notifications')).json()).items?.length, {
+        timeout: 60_000
+      })
+      .toBeGreaterThan(0);
+    await runTask(TASK[language], 'e2e-slow:1000:90');
 
     // 1 · The bell counts the question for the group.
     await page.goto('/apps');
     const bell = page.getByTestId('notification-bell').filter({ visible: true }).first();
     await expect(bell.getByTestId('notification-bell-count')).toHaveText('1', { timeout: 20_000 });
-    await expect(page.getByTestId('sidebar-activity')).toHaveCount(0);
     await d.step(1, 'The bell counts what waits for you and your groups');
     await d.click(bell);
     const panel = page.getByTestId('notification-panel');
@@ -121,21 +121,24 @@ defineWalkthrough({
       slug: '01-panel',
       title: 'What waits and what runs, behind the bell',
       description:
-        'The sidebar has no Activity entry any more. The panel of the bell shows the question a workflow asks the group, what is running now, and a link to the Activity page.'
+        'The panel of the bell shows the question a workflow asks the group, what is running now, what happened, and a link to the page with all of it.'
     });
 
-    // 2 · Answer opens the Activity page.
-    await d.step(2, 'Answer opens the Activity page');
+    // 2 · Answer opens the Notifications page.
+    await d.step(2, 'Answer opens the Notifications page');
     await d.click(panel.getByRole('link', { name: t('notifications.answer'), exact: true }));
-    await expect(page).toHaveURL(/\/activity$/);
+    await expect(page).toHaveURL(/\/notifications$/);
     const card = page.getByTestId('activity-approval').first();
     await expect(card.getByText('May the offer go to ACME?')).toBeVisible();
+    await expect(page.getByTestId('activity-running')).toBeVisible();
+    await expect(page.getByTestId('activity-scheduled')).toBeVisible();
+    await expect(page.getByTestId('notification-row').first()).toBeVisible();
     await d.pause();
     await d.shot({
-      slug: '02-activity',
-      title: 'The Activity page',
+      slug: '02-page',
+      title: 'The Notifications page',
       description:
-        'The question is answered here. The bell is highlighted, because it is the way to this page.'
+        'What waits stands first, then what runs, what is scheduled and what happened. The question of the group is answered here.'
     });
 
     // 3 · The number goes once it is answered.
@@ -144,6 +147,13 @@ defineWalkthrough({
     await d.click(card.getByRole('button', { name: t('workflows.checkpoint.submit') }));
     await expect(page.getByTestId('activity-approvals')).toBeHidden({ timeout: 20_000 });
     await expect(bell.getByTestId('notification-bell-count')).toHaveCount(0);
+    await page.getByTestId('notifications-history').scrollIntoViewIfNeeded();
     await d.pause();
+    await d.shot({
+      slug: '03-answered',
+      title: 'What runs, what is scheduled and what happened',
+      description:
+        'Nothing waits any more, so the section is gone. What runs and what is scheduled stand above what happened.'
+    });
   }
 });

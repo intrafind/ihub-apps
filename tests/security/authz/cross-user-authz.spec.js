@@ -241,7 +241,7 @@ const LISTS = [
   { url: '/api/projects/_catalog' },
   { url: '/api/projects/_collections' },
   { url: '/api/schedules' },
-  { url: '/api/schedules/_notifications' },
+  { url: '/api/notifications' },
   // Carol ran the personal workflow alice shared with her: her own run names its id.
   { url: '/api/workflows/my-executions', carol: 'secretOnly' },
   { url: '/api/interactions/pending' },

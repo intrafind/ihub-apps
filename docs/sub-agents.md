@@ -88,7 +88,7 @@ While sub-agents work, the Stop button says how many it stops with the answer: *
 sub-agents**. Sub-agents started in the same step work side by side when **Admin → Features → Read-only tool
 calls side by side** (`parallelToolCalls`) is on; otherwise one after the other.
 
-The **Activity** page lists the sub-agents that work now under the answer that started them.
+The **Notifications** page lists the sub-agents that work now under the answer that started them.
 
 For developers: `GET /api/chats/{chatId}/delegates` lists a chat's sub-agents, newest first, as
 `{ items, nextCursor }` (`limit`, `cursor`). Each item has `runId`, `parentRunId`, `chatId` (its hidden
@@ -241,5 +241,5 @@ API](chat-persistence.md#api)).
 - A sub-agent that is still working when the server restarts is not continued: the answer ends as
   any answer does at a restart. A background sub-agent is lost too: it brings no report back, and its
   row says **Stopped** once its time limit has passed.
-- The Activity page lists only the sub-agents that work in the server that answers the page.
+- The Notifications page lists only the sub-agents that work in the server that answers the page.
 - An app as a sub-agent comes in a later version.

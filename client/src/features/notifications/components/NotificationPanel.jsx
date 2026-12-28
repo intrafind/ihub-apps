@@ -6,11 +6,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
-import {
-  PAGE_POLL_MS,
-  useActivityAvailable,
-  useMyActivity
-} from '../../activity/hooks/useMyActivity';
+import { PAGE_POLL_MS, useMyActivity } from '../../activity/hooks/useMyActivity';
 import { APPROVALS_POLL_MS, useGroupApprovals } from '../../activity/hooks/useGroupApprovals';
 import { rowsOf } from '../../activity/activityFormat';
 import { NOTIFICATIONS_PATH, groupByDay } from '../notificationFormat';
@@ -28,11 +24,11 @@ import {
   WaitingRow
 } from './NotificationRows';
 
-/** How many running rows the panel shows; the Activity page has them all. */
+/** How many running rows the panel shows; the page has them all. */
 const RUNNING_SHOWN = 3;
 
 const FOOTER_LINK =
-  'block flex-auto p-3.5 text-center text-sm font-semibold text-primary-fg hover:bg-sunken-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus';
+  'block p-3.5 text-center text-sm font-semibold text-primary-fg hover:bg-sunken-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus';
 
 /** A section heading of the panel and the page: small capitals, with a count. */
 export function SectionHeading({ id, label, count, tone = 'muted' }) {
@@ -99,8 +95,8 @@ function usePhone() {
  * The notifications panel: a non-modal dialog beside the sidebar (on a phone a
  * modal dialog over the page, with Tab kept inside) with what waits for the
  * person or a group of theirs, what runs now, the announcements, and today's
- * and earlier notifications. It links to the Activity page. Escape or the close button closes it and the
- * focus goes back to the bell.
+ * and earlier notifications. It links to the page with all of it. Escape
+ * or the close button closes it and the focus goes back to the bell.
  *
  * @param {Object} props
  * @param {() => void} props.onClose
@@ -123,12 +119,8 @@ export default function NotificationPanel({ onClose, onNavigate, left }) {
     language: i18n?.language
   });
   const phone = usePhone();
-  const activityEnabled = useActivityAvailable();
-  const { items: activity } = useMyActivity({
-    enabled: activityEnabled,
-    pollMs: PAGE_POLL_MS
-  });
-  const approvals = useGroupApprovals({ enabled: activityEnabled, pollMs: APPROVALS_POLL_MS });
+  const { items: activity } = useMyActivity({ pollMs: PAGE_POLL_MS });
+  const approvals = useGroupApprovals({ pollMs: APPROVALS_POLL_MS });
   const waiting = rowsOf(activity, 'needs_you');
   const waitingCount = waiting.length + approvals.length;
   const running = filter === 'all' ? rowsOf(activity, 'running') : [];
@@ -354,17 +346,7 @@ export default function NotificationPanel({ onClose, onNavigate, left }) {
           </p>
         )}
       </div>
-      <div className="flex divide-x divide-line border-t border-line">
-        {activityEnabled && (
-          <Link
-            to="/activity"
-            onClick={navigated}
-            className={FOOTER_LINK}
-            data-testid="notifications-open-activity"
-          >
-            {t('notifications.openActivity', 'Open Activity')}
-          </Link>
-        )}
+      <div className="border-t border-line">
         <Link to={NOTIFICATIONS_PATH} onClick={navigated} className={FOOTER_LINK}>
           {t('notifications.showAll', 'Show all notifications')}
         </Link>

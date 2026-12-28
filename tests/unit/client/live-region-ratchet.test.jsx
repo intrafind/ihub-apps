@@ -182,8 +182,5 @@ describe('live region ratchet', () => {
     ).toBe(2); // role="status" + aria-live="polite" on its one region
     expect(baseline['client/src/shared/announce/AnnouncerProvider.jsx']).toBeUndefined();
     expect(baseline['client/src/features/chat/components/RunAnnouncer.jsx']).toBeUndefined();
-    expect(
-      baseline['client/src/features/tasks/components/ScheduledTaskNotifier.jsx']
-    ).toBeUndefined();
   });
 });

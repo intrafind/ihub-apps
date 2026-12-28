@@ -5,17 +5,17 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
-import { useActivityAvailable, useMyActivity } from '../../activity/hooks/useMyActivity';
+import { useMyActivity } from '../../activity/hooks/useMyActivity';
 import { useGroupApprovals } from '../../activity/hooks/useGroupApprovals';
+import { NOTIFICATIONS_PATH } from '../notificationFormat';
 import { useNotifications } from '../hooks/useNotifications';
 
 const NotificationPanel = lazy(() => import('./NotificationPanel'));
 
 /**
  * The bell of the sidebar: the count of what waits for the person or a group
- * of theirs (amber, as on Activity) and a dot for unread notifications. It
- * stands for the Activity pages too, so it looks active there. It opens the panel beside
- * the sidebar; a new page closes it.
+ * of theirs (amber) and a dot for unread notifications. It opens the panel
+ * beside the sidebar; a new page closes it. It looks active on the Notifications page.
  *
  * @param {Object} props
  * @param {'header'|'rail'} [props.variant='header']
@@ -28,12 +28,11 @@ export default function NotificationBell({ variant = 'header', onNavigate }) {
   const [open, setOpen] = useState(false);
   const [left, setLeft] = useState(0);
   const { unread } = useNotifications({ language: i18n?.language });
-  const activityEnabled = useActivityAvailable();
-  const { counts } = useMyActivity({ enabled: activityEnabled });
-  const approvals = useGroupApprovals({ enabled: activityEnabled });
+  const { counts } = useMyActivity();
+  const approvals = useGroupApprovals();
   const waiting = (counts?.needsYou ?? 0) + approvals.length;
   const running = counts?.running ?? 0;
-  const isOnActivity = location.pathname.startsWith('/activity');
+  const onPage = location.pathname.startsWith(NOTIFICATIONS_PATH);
   const unreadCount = unread ?? 0;
 
   // The focus goes back to the bell once the panel is gone: on a phone the
@@ -92,14 +91,14 @@ export default function NotificationBell({ variant = 'header', onNavigate }) {
         title={name}
         className={`relative flex flex-none items-center justify-center transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${
           rail ? 'h-10 w-10 rounded-xl' : 'h-8 w-8 rounded-lg'
-        } ${open || isOnActivity ? 'bg-nav-active text-nav-active-primary-strong' : 'text-fg-secondary hover:bg-sunken-hover'}`}
+        } ${open || onPage ? 'bg-nav-active text-nav-active-primary-strong' : 'text-fg-secondary hover:bg-sunken-hover'}`}
         data-testid={rail ? 'notification-bell-rail' : 'notification-bell'}
       >
         <Icon name="bell" size={rail ? 'md' : 'sm'} />
         {waiting > 0 && (
           <span
             className={
-              'absolute -top-1 -right-1 min-w-[1.125rem] h-[1.125rem] px-1 flex items-center justify-center rounded-full bg-amber-700 text-white text-xs font-semibold ring-2 ring-sunken' /* palette-ok: needs-you count badge amber-700 fill with white text in both modes, as on Activity */
+              'absolute -top-1 -right-1 min-w-[1.125rem] h-[1.125rem] px-1 flex items-center justify-center rounded-full bg-amber-700 text-white text-xs font-semibold ring-2 ring-sunken' /* palette-ok: needs-you count badge amber-700 fill with white text in both modes */
             }
             aria-hidden="true"
             data-testid="notification-bell-count"

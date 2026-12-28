@@ -11,6 +11,11 @@ It replaces the design of issue #1496 and of the closed draft PR #2057, answers 
 #3198 ("does the notification center ship first?": yes), and takes the place of #1498 for
 notifications.
 
+> **Changed on 2026-12-28:** Activity and notifications are one feature. The bell has one page,
+> `/notifications`: what waits, runs and is scheduled, then what happened. The feature `activity`, its
+> sidebar entry and the tabs on `/activity` are gone, and `notifications` is on by default. Where
+> this document says otherwise, `docs/notifications.md` wins.
+
 ## Why now
 
 iHub 6 moves work off the screen. Scheduled tasks, workflows, background sub-agents (#3196) and

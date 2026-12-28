@@ -103,7 +103,7 @@ test('lists a question with its workflow and answers it from the queue', async (
   renderSection();
 
   const section = await screen.findByTestId('activity-approvals');
-  expect(within(section).getByText('Waiting for your answer')).toBeInTheDocument();
+  expect(within(section).getByText('Waiting for your group')).toBeInTheDocument();
   expect(within(section).getByText('Workflow: Offers')).toBeInTheDocument();
   expect(within(section).getByText('Send the offer to ACME?')).toBeInTheDocument();
   expect(within(section).getByTestId('checkpoint-approvers')).toHaveTextContent('legal');
