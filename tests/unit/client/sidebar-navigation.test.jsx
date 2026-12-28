@@ -3,7 +3,7 @@
 
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 
 /**
  * How the sidebar stays short: the full lists open from the section headings,
@@ -85,11 +85,23 @@ const FAQ = { name: { en: 'FAQ' }, url: '/pages/faq' };
 const DOCS = { name: { en: 'Documentation' }, url: 'https://example.com/docs' };
 const CODE = { name: { en: 'Code' }, url: 'https://example.com/code' };
 
+/** Moves between pages without the sidebar's own links. */
+function Go() {
+  const navigate = useNavigate();
+  return (
+    <>
+      <button onClick={() => navigate('/apps')}>go to apps</button>
+      <button onClick={() => navigate(-1)}>go back</button>
+    </>
+  );
+}
+
 const renderSidebar = async ({ path = '/start', links = [] } = {}) => {
   mockUiConfig.uiConfig = { header: { links } };
   const view = render(
     <MemoryRouter initialEntries={[path]}>
       <AppSidebar />
+      <Go />
     </MemoryRouter>
   );
   await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
@@ -149,6 +161,11 @@ describe('More links', () => {
     expect(screen.getByRole('link', { name: 'FAQ' })).toHaveAttribute('aria-current', 'page');
     fireEvent.click(screen.getByRole('button', { name: 'More links' }));
     expect(screen.queryByRole('link', { name: 'FAQ' })).toBeNull();
+
+    // Only for this visit: coming back shows the current page again.
+    fireEvent.click(screen.getByRole('button', { name: 'go to apps' }));
+    fireEvent.click(screen.getByRole('button', { name: 'go back' }));
+    expect(screen.getByRole('link', { name: 'FAQ' })).toBeInTheDocument();
   });
 });
 
@@ -161,6 +178,15 @@ describe('the collapsed rail', () => {
     expect(nav).toHaveClass('overflow-y-auto', 'min-h-0');
     expect(nav).not.toContainElement(screen.getByRole('button', { name: 'Account' }));
     expect(nav.querySelectorAll('a[href="/prompts"]')).toHaveLength(1);
+  });
+
+  test('keeps a link to a filtered library beside the library itself', async () => {
+    const favorites = { name: { en: 'Favorite prompts' }, url: '/prompts?filter=favorites' };
+    await renderSidebar({ links: [PROMPTS, favorites] });
+    expect(screen.getByRole('link', { name: 'Favorite prompts' })).toHaveAttribute(
+      'href',
+      '/prompts?filter=favorites'
+    );
   });
 
   test('More links expands the sidebar with the links open and focused', async () => {

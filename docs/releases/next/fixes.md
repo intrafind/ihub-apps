@@ -375,7 +375,7 @@ A click on a link or a source number could do nothing while iHub was still writi
 question **Open link to …?** could also close by itself in the moment the answer was complete. Now
 every click counts, and the question stays open until you answer it.
 
-## Navigation: the collapsed sidebar scrolls when it is taller than the window
+## Navigation: the collapsed sidebar scrolls in short windows
 
 **For:** users
 

@@ -736,8 +736,8 @@ export default function AppSidebar({
   }, [uiConfig, featureFlags, isAuthenticated, user, promptsEnabled, workflowsEnabled]);
 
   // The library is a place of the product, so it keeps its own row. The other
-  // links fold into one row once there are more than a few of them.
-  const isLibraryLink = link => link.url.startsWith('/prompts');
+  // links, also one to a filtered library (`/prompts?…`), fold into one row once there are more than a few of them.
+  const isLibraryLink = link => link.url === '/prompts';
   const libraryLinks = configuredLinks.filter(isLibraryLink);
   const otherLinks = configuredLinks.filter(link => !isLibraryLink(link));
   const foldLinks = otherLinks.length > MAX_UNFOLDED_LINKS;
@@ -746,6 +746,10 @@ export default function AppSidebar({
     !isExternalLink(link.url) && isActivePath(location.pathname, link.url);
   const isOnFoldedLink = foldLinks && otherLinks.some(isActiveLink);
   const linksShown = linksOpen ?? isOnFoldedLink;
+  // Folding the group on one of its pages holds for that visit only.
+  useEffect(() => {
+    if (!isOnFoldedLink) setLinksOpen(prev => (prev === false ? null : prev));
+  }, [isOnFoldedLink]);
   const moreLinksLabel = t('sidebar.moreLinks', 'More links');
   const linksGroupId = useId();
 
