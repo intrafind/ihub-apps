@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import Button from '../../../shared/components/Button';
 import Icon from '../../../shared/components/Icon';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { stepKindLabel } from '../steps/stepLabels';
 import { runFailureMessage } from '../utils/runFailure';
@@ -34,6 +36,10 @@ function RunFailureCard({
   error = null
 }) {
   const { t, i18n } = useTranslation();
+  const announce = useAnnounce();
+  useEffect(() => {
+    if (error) announce(error);
+  }, [announce, error]);
   const failedStep = failure?.step;
   const step = failedStep
     ? getLocalizedContent(failedStep.title, i18n.language) || stepKindLabel(t, failedStep.kind)
@@ -93,11 +99,7 @@ function RunFailureCard({
           )}
         </div>
       )}
-      {error && (
-        <p className="mt-2 text-sm text-danger" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <p className="mt-2 text-sm text-danger">{error}</p>}
       {message && (
         <details className="mt-3 text-sm text-fg-secondary" data-testid="run-failed-details">
           <summary className="cursor-pointer">

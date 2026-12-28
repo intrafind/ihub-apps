@@ -243,7 +243,7 @@ function StartInputs({ step, onChange }) {
                   onChange={example => update(setField(input, 'example', example || undefined))}
                 />
                 {input.example && parsedExample(input.example) === undefined && (
-                  <p className="mt-1 text-xs text-danger" role="alert">
+                  <p className="mt-1 text-xs text-danger">
                     {t('workflows.stepEditor.hints.exampleInvalid', 'This is not valid JSON.')}
                   </p>
                 )}

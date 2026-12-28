@@ -206,7 +206,7 @@ The output is `items`, `failed`, `count` and `coverage`:
 - `count` is `{ total, processed, failed, skipped }`.
 - `coverage` adds up the numbers of the body outputs' `coverage`, such as the documents Extract read.
 
-The run page shows the For each as one row that counts the items: "12 of 40 done, 1 failed". When the server stops, the run goes on after the items that finished; it does not run them again. An item's step that may change something, such as an Agent step, and that was in flight makes the run need attention. **Run again** runs that step for that item only.
+The run page shows the For each as one row that counts the items: "12 of 40 done, 1 failed". When the server stops, the run goes on after the items that finished; it does not run them again. An item's step that may change something, such as an Agent step, and that was in flight makes the run need attention. **Continue the run** runs that step for that item only, in the round it was in.
 
 An Agent step inside a For each always starts with a fresh context for each item.
 
@@ -307,7 +307,7 @@ An Action calls one action of an installed integration, without a model. Name it
 - When the person has not connected their account to the system yet, the step stops with `STEP_ACTION_NOT_CONNECTED`. They connect it under **Settings → Integrations** and start the run again.
 - An action that fails stops the run. With `onError: "empty"` the run goes on, and the output is `{ "result": null, "text": "", "error": { "code", "message" } }`.
 - An Action that may change something never runs twice by itself: a server that stops during the call marks the run "needs attention". Only an Action that is known to read runs again.
-- The other system gets an idempotency key with every call that may change something. **Run again…** sends the same key again. HTTP and OpenAPI integrations send it as the header `Idempotency-Key`, MCP servers get it in the call's `_meta` as `ihub-apps/idempotency-key`, and A2A agents as the message id. A header `Idempotency-Key` that the integration sets itself stays.
+- The other system gets an idempotency key with every call that may change something. **Continue the run…** sends the same key again. HTTP and OpenAPI integrations send it as the header `Idempotency-Key`, MCP servers get it in the call's `_meta` as `ihub-apps/idempotency-key`, and A2A agents as the message id. A header `Idempotency-Key` that the integration sets itself stays.
 
 `memory.read-section` needs no integration. It reads the section of the person's notes whose heading is `with.section`, up to the next heading of the same level. It returns empty text when there are no notes or no such section. Personal workflows cannot use it.
 

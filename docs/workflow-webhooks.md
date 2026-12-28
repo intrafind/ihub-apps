@@ -4,7 +4,7 @@ audience: developer
 type: how-to
 ---
 
-# Start a Workflow from Another System
+# Start a workflow from another system
 
 > [!NOTE]
 > **Preview:** workflows can still change before they leave the Preview.

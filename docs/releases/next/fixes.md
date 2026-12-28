@@ -76,7 +76,7 @@ to run the step again. Now iHub asks only for steps that may have changed anothe
 When the model has too many requests, the step waits and tries again, up to two times. The page of the
 run says so.
 
-**Run again…** sends the other system the same key as the first call. A system that knows such keys
+**Continue the run…** sends the other system the same key as the first call. A system that knows such keys
 does not make the change twice.
 
 **Learn more:** [When the server stops during a run](../../workflows.md#when-the-server-stops-during-a-run)
