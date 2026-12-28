@@ -29,15 +29,16 @@ without the right returns `403`.
 storage
 
 **Affects you if:** you run more than one iHub server on the same storage and update them one after
-another. This release lets a scheduled task run as an agent. A server that is not updated yet does
-not know this. If it picks up such a task, it runs the task with its app, not as the agent.
+another. In this release, people can schedule an agent. A server that is not updated yet does not
+know such tasks. If it picks one up, it finds no app to run and pauses the task.
 
 **What to do:** stop all servers, update them, and then start them again. Do not let old and new
 servers run side by side.
 
-**If you do nothing:** while old and new servers run together, a scheduled task that runs as an
-agent can run once with its app instead. It works as the agent again when every server is updated.
-**Learn more:** [Run a task as an agent](../../scheduled-tasks.md#run-a-task-as-an-agent)
+**If you do nothing:** while old and new servers run together, scheduled tasks of agents can pause.
+Resume them when every server is updated.
+
+**Learn more:** [Schedule an agent](../../scheduled-tasks.md#schedule-an-agent)
 
 ## The Docker Tag `latest` Is the Newest Stable Release
 
@@ -645,7 +646,7 @@ are unchanged.
 **If you do nothing:** such tasks pause with `TOOL_NOT_AVAILABLE` or no longer reach those
 projects.
 
-**Learn more:** [Run a task as an agent](../../scheduled-tasks.md#run-a-task-as-an-agent)
+**Learn more:** [Schedule an agent](../../scheduled-tasks.md#schedule-an-agent)
 
 Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
 pause unattended runs, let them drain, upgrade, resume.
@@ -1081,3 +1082,21 @@ every place that names **Agent Operators** today, such as the approvers of a wor
 **If you do nothing:** a place that still names the removed group gives no rights through it. Every
 other group stays as it is, also the group **Agents**.
 **Learn more:** [Access control](../../access-control.md)
+
+## Workflows: Only the Owner Starts a Failed Run Again
+
+**For:** admins · **Action:** check, only if admins restart other people's workflow runs
+
+A workflow run goes on with the rights of the person who started it. So only that person can start
+it again now. What an admin does to another person's workflow run is written to
+**Admin → Audit Log**: cancel, delete and archive.
+
+**Affects you if:** an admin, or a script with an admin account, starts failed workflow runs of
+other people again (**Resume from last step**, or `POST /api/workflows/executions/{id}/_restart`).
+
+**What to do:** ask the owner to open the run under **Workflows → My Executions** and select **Resume from
+last step**. Admins can still start a run again that belongs to no person, for example one
+that an old schedule without an owner started. This is written to the audit log too.
+
+**If you do nothing:** the call returns `403 FORBIDDEN`, and the run stays as it is.
+**Learn more:** [Who may do what with a run](../../run-ledger.md#who-may-do-what-with-a-run)

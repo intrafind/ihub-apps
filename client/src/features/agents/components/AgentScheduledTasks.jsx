@@ -7,17 +7,39 @@ import { useTranslation } from 'react-i18next';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import Icon from '../../../shared/components/Icon';
 import { fetchScheduledTasksOfAgent } from '../../../api';
-import { SCHEDULED_PATH, scheduledTaskPath } from '../../tasks/routes';
+import { newAgentTaskPath, scheduledTaskPath } from '../../tasks/routes';
+import {
+  useCanCreateScheduledTasks,
+  useScheduledTasksAvailable
+} from '../../tasks/hooks/useScheduledTasks';
+import { canScheduleAgent, useViewerIsAdmin } from '../../tasks/hooks/useSchedulableAgents';
+
+/** How the last run of a task ended: as the agent said, else the state of the run. */
+function LastRun({ run }) {
+  const { t } = useTranslation();
+  if (!run) return <span>{t('agents.scheduled.notRunYet')}</span>;
+  const endState = run.agentEnd?.endState;
+  if (!endState && !run.status) return null;
+  const state = endState
+    ? t(`agents.endState.${endState}`)
+    : t(`scheduledTasks.runStatus.${run.status}`, run.status);
+  return <span>{t('agents.scheduled.lastRun', { state })}</span>;
+}
 
 /**
- * The agent page's "Scheduled" tab: the viewer's scheduled tasks that run as
- * this agent, each with its schedule and how its last run ended.
+ * The agent page's "Scheduled" tab: schedule the agent, and the viewer's
+ * schedules of it, each with when it runs and how its last run ended.
  *
  * @param {Object} props
- * @param {string} props.agentId
+ * @param {Object} props.agent - As the agents API returns it.
  */
-export default function AgentScheduledTasks({ agentId }) {
+export default function AgentScheduledTasks({ agent }) {
   const { t } = useTranslation();
+  const agentId = agent.id;
+  const isAdmin = useViewerIsAdmin();
+  const available = useScheduledTasksAvailable();
+  const canCreate = useCanCreateScheduledTasks();
+  const offered = available && canCreate && canScheduleAgent(agent, isAdmin);
   const announce = useAnnounce();
   const [state, setState] = useState({ loading: true, items: [], failed: false });
 
@@ -42,55 +64,55 @@ export default function AgentScheduledTasks({ agentId }) {
   if (state.failed) {
     return <p className="text-sm text-danger">{t('agents.scheduled.loadFailed')}</p>;
   }
+  const scheduleLink = offered && (
+    <Link
+      to={newAgentTaskPath(agentId)}
+      data-testid="schedule-agent"
+      className="inline-flex items-center gap-2 rounded-lg border border-button-secondary-border bg-button-secondary px-3 py-2 text-sm font-medium text-button-secondary-fg hover:bg-button-secondary-hover"
+    >
+      <Icon name="calendar" size="sm" />
+      {t('agents.scheduled.schedule')}
+    </Link>
+  );
   if (state.items.length === 0) {
     return (
       <div className="text-sm text-fg-tertiary" data-testid="agent-scheduled-empty">
         <p>{t('agents.page.scheduledEmpty')}</p>
-        <p className="mt-1">
-          {t('agents.scheduled.howTo')}{' '}
-          <Link to={SCHEDULED_PATH} className="text-primary-fg hover:underline">
-            {t('agents.scheduled.openScheduled')}
-          </Link>
-        </p>
+        {agent.mode === 'fixed' && <p className="mt-1">{t('agents.scheduled.fixed')}</p>}
+        {scheduleLink && (
+          <>
+            <p className="mt-1 mb-3">{t('agents.scheduled.howTo')}</p>
+            {scheduleLink}
+          </>
+        )}
       </div>
     );
   }
   return (
-    <ul className="space-y-3" data-testid="agent-scheduled-list">
-      {state.items.map(task => (
-        <li key={task.id} className="rounded-card border border-line bg-surface p-4">
-          <Link
-            to={scheduledTaskPath(task.id)}
-            className="font-medium text-fg hover:text-primary-fg hover:underline"
-          >
-            {task.name}
-          </Link>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-tertiary">
-            <span className="inline-flex items-center gap-1">
-              <Icon name="calendar" size="xs" />
-              {task.scheduleDescription}
-            </span>
-            {task.status !== 'active' && (
-              <span>{t(`scheduledTasks.status.${task.status}`, task.status)}</span>
-            )}
-            {task.lastRun?.agentEnd?.endState ? (
-              <span>
-                {t('agents.scheduled.lastRun', {
-                  state: t(`agents.endState.${task.lastRun.agentEnd.endState}`)
-                })}
+    <>
+      {scheduleLink && <div className="mb-3 flex justify-end">{scheduleLink}</div>}
+      <ul className="space-y-3" data-testid="agent-scheduled-list">
+        {state.items.map(task => (
+          <li key={task.id} className="rounded-card border border-line bg-surface p-4">
+            <Link
+              to={scheduledTaskPath(task.id)}
+              className="font-medium text-fg hover:text-primary-fg hover:underline"
+            >
+              {task.name}
+            </Link>
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-tertiary">
+              <span className="inline-flex items-center gap-1">
+                <Icon name="calendar" size="xs" />
+                {task.scheduleDescription}
               </span>
-            ) : task.lastRun?.status ? (
-              <span>
-                {t('agents.scheduled.lastRun', {
-                  state: t(`scheduledTasks.runStatus.${task.lastRun.status}`, task.lastRun.status)
-                })}
-              </span>
-            ) : (
-              !task.lastRun && <span>{t('agents.scheduled.notRunYet')}</span>
-            )}
-          </p>
-        </li>
-      ))}
-    </ul>
+              {task.status !== 'active' && (
+                <span>{t(`scheduledTasks.status.${task.status}`, task.status)}</span>
+              )}
+              <LastRun run={task.lastRun} />
+            </p>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

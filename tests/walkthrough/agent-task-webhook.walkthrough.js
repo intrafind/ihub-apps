@@ -113,7 +113,6 @@ defineWalkthrough({
     const created = await page.request.post('/api/schedules', {
       data: {
         name: text.task,
-        appId: 'chat',
         instructions: 'Read the ticket, name its category and suggest a team for it.',
         schedule: { type: 'manual' },
         agentId: agent.id

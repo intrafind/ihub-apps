@@ -84,10 +84,9 @@ defineWalkthrough({
     for (const [index, agentId] of [personal, provided, null].entries()) {
       const task = await create('/api/schedules', {
         name: text.tasks[index],
-        appId: 'chat',
         instructions: 'Write three bullet points.',
         schedule: { type: 'weekdays', time: '08:00' },
-        ...(agentId ? { agentId } : {})
+        ...(agentId ? { agentId } : { appId: 'chat' })
       });
       made.tasks.push(task);
       const run = await request.post(`/api/schedules/${task}/_run`);

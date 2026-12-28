@@ -217,7 +217,7 @@ function taskInput(extra = {}) {
   return {
     name: 'Ticket triage',
     instructions: 'Triage the ticket the webhook sent.',
-    appId: 'digest',
+    ...(extra.agentId ? {} : { appId: 'digest' }),
     schedule: MANUAL,
     ...extra
   };

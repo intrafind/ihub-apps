@@ -1392,7 +1392,7 @@ People can now create agents of their own under **Agents** in the sidebar. An ag
 goal and instructions. Every chat with it starts from those and from what it remembers.
 
 - An agent runs as the person who created it, with their rights and connections. Nobody else sees it unless they share it.
-- **Share** on the agent's page gives people or groups **Can use**. They find it under **Shared with you** and chat with it as themselves, with their own chats and memory. Only the owner changes it. Admins choose who may share under **Admin → Groups** (**Share agents**).
+- **Share** on the agent's page gives people or groups **Can use**. They find it under **Shared with you** and chat with it as themselves, with their own chats and memory. Only the owner changes it. Admins choose who may share under **Admin → Groups** (**Share agents**). The same dialog hands the agent over to a new owner.
 - In a chat with an agent, select the agent's name to open its page.
 - When an answer uses one of your earlier chats with the agent, it links that chat. Switch off **Earlier chats** under **What it can use** to keep the agent from searching them.
 - Its page shows what each chat ended with (**Done**, **Nothing to do**, **Blocked**, **Needs attention**), what is still open, and the chats that wait for you.
@@ -1401,10 +1401,10 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - An agent can follow a fixed procedure: one of your workflows, at the version you chose. Every message starts the workflow.
 - Under **What it can use**, an agent gets web search, files, projects, skills and connected systems, with only the actions you switch on. You search projects, skills, systems and models in a list, and the form shows only what you picked.
 - Admins can provide agents to groups under **Admin → Agents** (permission **Publish agents**; the page itself needs admin access for now). People in those groups find them under **Provided for you**, run them as themselves, and may change the model or skills for their own chats if the admin allows it.
-- A scheduled task can run as an agent: **Run as an agent** on the task. Each run is a new chat of the agent that knows how the last run ended, and the agent's **Scheduled** tab lists the tasks. **Detach** goes back to the app.
+- You can schedule an agent: **Schedule this agent** on its **Scheduled** tab, or **An agent** under **Scheduled → New task**. Each run is a new chat of the agent that knows how the last run ended.
 - An admin can let a provided agent run its scheduled tasks as its own identity, with groups and token limits of its own instead of the rights of a person. The admin names who may read its chats and answer its questions.
 - Once a scheduled run of an agent has read content from outside, it asks you under **Needs you** before any step that sends something out or deletes something. Approving runs that step once, with exactly the values shown. The owner can let the agent act without asking; that stops counting when its tools change. Tasks without an agent work as before.
-- An admin can add a **Webhook** to a scheduled task that runs as such an agent. Another system then starts a run with a signed call; what it sends is data for the agent, never an instruction. Each call starts at most one run.
+- An admin can add a **Webhook** to a scheduled task of such an agent. Another system then starts a run with a signed call; what it sends is data for the agent, never an instruction. Each call starts at most one run.
 - **Hand over to an agent** in a chat's menu gives the chat to one of your agents. The agent gets a copy of the conversation and its files, reads them as information, and goes on with your task in a chat of its own. You can also type `@` and the agent's name in the message box.
 
 The upgrade gives **Use agents** and **Share agents** to the groups **Admins**, **Users** and
@@ -1429,7 +1429,7 @@ You can now see every agent of your installation, which agent a run belongs to, 
 - The details of a run say whether the agent is provided, shared or private.
 - An agent with its own identity is shown as itself, not as the administrator who set up its task.
 - A paused agent starts nothing until you resume it, and everyone who uses it sees your reason.
-- You can give a shared agent to a new owner when its owner left, or make it a provided agent. Owners can hand over their agents themselves.
+- You can give a shared agent to a new owner when its owner left, or make it a provided agent. Owners hand over their agents themselves under **Share**.
 - **What it changed** lists every action of an agent that may have changed something, for 12 months: when, where, for whom, and who allowed it. The list stays when the chat or the agent is deleted, and you can export it as CSV.
 
 You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When a member of the Governance group reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
@@ -1607,6 +1607,23 @@ The inbox of a Microsoft 365 group is not supported. Use a shared mailbox instea
 ![Settings of the Outlook Mail integration with one shared mailbox](../../assets/screenshots/releases/integrations-outlook-mail.png)
 
 **Learn more:** [Outlook Mail Integration](../../outlook-mail-integration.md)
+
+## Ask about your calendar and prepare for meetings
+
+**For:** users · admins · **Available:** needs setup
+
+You can now ask an app about your own Outlook calendar, for example "What is on my calendar
+tomorrow?" or "Prepare me for my next meeting". For a meeting, the assistant reads the invitation,
+looks for related mail and tells you what is open and what to have ready.
+
+iHub reads only your own calendar and never changes it.
+
+Admins switch on **Read people's own calendars** in the Outlook Mail integration, and add the
+permission `Calendars.Read` to the app registration in Microsoft Entra.
+
+![The switch for people's own calendars in the settings of Outlook Mail](../../assets/screenshots/releases/integrations-outlook-calendar.png)
+
+**Learn more:** [Read the calendar](../../outlook-mail-integration.md#read-the-calendar)
 
 ## Workflows: start on new mail
 

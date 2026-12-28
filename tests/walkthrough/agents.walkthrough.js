@@ -135,7 +135,7 @@ defineWalkthrough({
     await expect(page.getByRole('heading', { name: text.name, level: 1 })).toBeVisible();
     const agentId = new URL(page.url()).pathname.split('/')[2];
     created.push(agentId);
-    await expect(page.getByRole('tab', { name: t('agents.page.tabs.activity') })).toHaveAttribute(
+    await expect(page.getByRole('tab', { name: t('agents.page.tabs.chats') })).toHaveAttribute(
       'aria-selected',
       'true'
     );
@@ -144,7 +144,7 @@ defineWalkthrough({
       slug: '03-agent-page',
       title: 'The page of an agent',
       description:
-        'The name, the goal and "Runs as you", a box to give the agent a task, and the tabs Activity, Chats, Scheduled and Memory.'
+        'The name, the goal and "Runs as you", a box to give the agent a task, and the tabs Chats, Scheduled and Memory.'
     });
 
     // 4 · A task from the page opens a chat with the agent and sends it.
@@ -168,7 +168,7 @@ defineWalkthrough({
 
     // 5 · The chat is listed on the agent's Chats tab.
     await d.step(5, "The agent's chats");
-    await page.goto(`/agents/${agentId}?tab=chats`);
+    await page.goto(`/agents/${agentId}`);
     await expect(page.getByRole('tab', { name: t('agents.page.tabs.chats') })).toHaveAttribute(
       'aria-selected',
       'true'
@@ -181,7 +181,7 @@ defineWalkthrough({
       slug: '05-agent-chats',
       title: 'The chats of an agent',
       description:
-        'The Chats tab lists every chat with the agent, last activity first. The tab is in the address.'
+        'The Chats tab opens first. It lists every chat with the agent, last activity first, with what each one ended with.'
     });
 
     // 6 · The memory: what every chat starts from.

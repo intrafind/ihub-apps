@@ -79,7 +79,6 @@ defineWalkthrough({
     const created = await page.request.post('/api/schedules', {
       data: {
         name: text.task,
-        appId: 'chat',
         agentId: agent.id,
         instructions: 'Read the new mail in the team inbox and answer it.',
         schedule: { type: 'weekdays', time: '08:00' }

@@ -103,6 +103,18 @@ export function computeNextRun(task, { after, staggerMinutes = 0 }) {
 }
 
 /**
+ * The app a task runs, or null for one that runs an agent. A task saved while
+ * an agent was an option of an app task may still store that app; its runs
+ * never use it.
+ *
+ * @param {Object|null|undefined} task
+ * @returns {string|null}
+ */
+export function taskAppId(task) {
+  return task?.agentId ? null : task?.appId || null;
+}
+
+/**
  * A new task document.
  *
  * @param {Object} fields - Validated fields (name, instructions, appId, schedule …).
@@ -129,9 +141,10 @@ export function newTaskDocument(
     name: fields.name,
     description: fields.description || '',
     instructions: fields.instructions,
-    appId: fields.appId,
+    // What every run starts: an app (`appId`) or an agent (`agentId`, feature
+    // `agents`), never both.
+    appId: fields.agentId ? null : fields.appId,
     modelId: fields.modelId || null,
-    // The agent the task runs as (feature `agents`); none when missing.
     ...(fields.agentId ? { agentId: fields.agentId } : {}),
     variables: fields.variables || null,
     enabledTools: Array.isArray(fields.enabledTools) ? fields.enabledTools : null,
@@ -221,7 +234,7 @@ export function newRunDocument(
     finishedAt: status === 'queued' ? null : iso,
     durationMs: null,
     chatId: executes ? randomUUID() : null,
-    appId: task.appId,
+    appId: taskAppId(task),
     modelId: task.modelId || null,
     ...(task.agentId ? { agentId: task.agentId } : {}),
     reason,

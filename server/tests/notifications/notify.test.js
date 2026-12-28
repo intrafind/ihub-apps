@@ -136,7 +136,7 @@ describe('notify()', () => {
   });
 
   it('writes nothing while the feature is off', async () => {
-    const result = await notify(finished(), { store, features: {} });
+    const result = await notify(finished(), { store, features: { notifications: false } });
     assert.deepEqual(result, { created: false, reason: 'disabled' });
     assert.equal((await store.list('ada')).items.length, 0);
   });

@@ -301,7 +301,7 @@ describe('Admin → Agents', () => {
     );
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveTextContent('The chats of 3 people stay in their chat history.');
-    expect(dialog).toHaveTextContent('1 scheduled task that runs as this agent is paused.');
+    expect(dialog).toHaveTextContent('1 scheduled task of this agent is paused.');
     await act(async () =>
       fireEvent.click(within(dialog).getByRole('button', { name: 'Delete agent' }))
     );

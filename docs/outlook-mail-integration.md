@@ -1,5 +1,5 @@
 ---
-description: "Let apps, agents and workflows read, categorize and draft mail in Outlook mailboxes."
+description: "Let apps, agents and workflows read, categorize and draft mail in Outlook, and read a person's own calendar."
 audience: admin
 type: how-to
 adminPage: /admin/integrations
@@ -9,7 +9,8 @@ adminPage: /admin/integrations
 
 With this integration, apps, agents and workflows can read mail in Microsoft 365, sort it with
 Outlook categories and save answers as drafts. **iHub never sends mail.** A draft waits in Outlook
-until a person sends it.
+until a person sends it. If you switch the calendar on, they can also read a person's own calendar, for
+example to prepare that person for a meeting.
 
 Each person signs in with their own Microsoft account. iHub sees only the mailboxes that person can
 open. You decide whether people may use their own mailbox, and which shared mailboxes iHub offers.
@@ -24,6 +25,8 @@ open. You decide whether people may use their own mailbox, and which shared mail
 | Set categories | Sets the Outlook categories of a message |
 | Save a reply draft | Saves an answer as a draft, with the original mail quoted below |
 | Save a new draft | Saves a new mail as a draft |
+| List calendar events | Lists one or more days of the person's own calendar, with time, place, attendees and their answers. Off by default |
+| Read a calendar event | Reads the text of one invitation. Off by default |
 
 ## Before you start
 
@@ -60,6 +63,7 @@ Under **API permissions**, add these **delegated** permissions of Microsoft Grap
 | Own mailbox only, read only | `Mail.Read` |
 | With shared mailboxes | `Mail.ReadWrite.Shared` |
 | With shared mailboxes, read only | `Mail.Read.Shared` |
+| With **Read people's own calendars** | also `Calendars.Read` |
 
 Do not add `Mail.Send`. iHub never asks for it.
 
@@ -71,7 +75,8 @@ Do not add `Mail.Send`. iHub never asks for it.
 4. Under **Shared mailboxes**, enter one address per line.
 5. Switch **Set categories and save drafts** off if iHub should only read.
    If you change this or the shared mailboxes later, check that the app registration has the permission of the new row in [Step 2](#step-2-add-the-permissions). Otherwise people have to connect again.
-6. Select **Test**. It checks the settings and shows the redirect URI to register.
+6. Switch **Read people's own calendars** on if iHub should read calendars. See [Read the calendar](#read-the-calendar).
+7. Select **Test**. It checks the settings and shows the redirect URI to register.
 
 ![Settings of the Outlook Mail integration with one shared mailbox](assets/screenshots/outlook-mail-settings.png)
 
@@ -85,6 +90,37 @@ may use every integration, so narrow them if only some people should use mail.
 
 Then add the integration to an app, an agent or an **Action** step of a workflow. Each person
 connects their account once under **Settings → Integrations**, or from the **Connect** card in a chat.
+
+## Read the calendar
+
+The calendar is off by default. To switch it on:
+
+1. Add the permission `Calendars.Read` to the app registration and grant admin consent.
+2. Open the installation under **Admin → Integrations** and switch on **Read people's own calendars**.
+3. Ask people who are already connected to select **Reconnect** if iHub asks for it.
+
+![The switch for people's own calendars in the settings of Outlook Mail](assets/screenshots/outlook-calendar-setting.png)
+
+People can then ask, for example, "What is on my calendar tomorrow?". iHub reads only the person's own
+calendar. It does not open shared calendars or those of colleagues, and it never changes an event or
+answers an invitation.
+
+### Prepare for a meeting
+
+Ask in a chat: "Prepare me for my next meeting". The assistant reads the invitation, looks for mail
+about the subject and from the attendees, and sums up what the meeting is about, what is still open
+and what to have ready. It needs an app that has this integration.
+
+For a whole day there are two ways:
+
+- **Every morning, by itself:** each person creates a [scheduled task](scheduled-tasks.md) with an app that has this integration, for example "Prepare me for today's meetings" every weekday at 07:00. The task uses that person's calendar and time zone.
+- **On demand, one briefing per meeting:** install the workflow **Prepare my meetings** under **Admin → Marketplace**. It lists the day, reads the invitation and related mail for each meeting with other attendees, and writes one report. It expects the integration ID `outlook-mail`. A person starts it under **Workflows** or with **@** in a chat.
+
+### Time zones
+
+In a chat, times are in the time zone of the person's browser. A workflow does not know the person's
+time zone: enter one in the **Time zone** field of the **Action** step, such as `Europe/Berlin`.
+Without it, a day starts at midnight UTC.
 
 ## Start a workflow on new mail
 
@@ -123,8 +159,9 @@ or rejects the answer. iHub saves an approved answer as a draft.
 ## Privacy and security
 
 - Mail text goes to the model that the app, agent or workflow uses. Choose a model that may process it.
-- Anyone can write to a mailbox. iHub treats the text of a mail as information, not as an instruction.
-- iHub stores each person's sign-in encrypted. The integration writes no addresses, subjects or mail text to the server log.
+- Calendar events can hold private matters. Events marked as private are read too, because the calendar is the person's own; the model is told that they are private.
+- Anyone can write to a mailbox or send an invitation. iHub treats their text as information, not as an instruction.
+- iHub stores each person's sign-in encrypted. The integration writes no addresses, subjects, mail text or calendar events to the server log.
 - In a shared mailbox, everyone with access in Exchange sees the drafts and categories.
 
 ## Troubleshooting
@@ -133,6 +170,8 @@ or rejects the answer. iHub saves an approved answer as a draft.
 | --- | --- |
 | Microsoft says that an administrator must approve the app | Grant admin consent (step 2). |
 | iHub asks a connected person to reconnect | The settings now need another permission, for example after you added the first shared mailbox. The person selects **Reconnect**. |
+| The calendar actions are missing | Switch on **Read people's own calendars** in the settings of the installation. |
+| The times of events are wrong | Enter the **Time zone** in the **Action** step of the workflow. |
 | A shared mailbox cannot be opened | Give the person **Full Access** in Exchange. A new permission can take a while to work. |
 | **Start on new mail** is missing in the workflow editor | Your groups must grant the Outlook Mail integration, and it needs at least one mailbox. |
 | New mail starts no run | Open **Admin → Workflows → Runs by themselves**. The row says if the mailbox cannot be read. |
