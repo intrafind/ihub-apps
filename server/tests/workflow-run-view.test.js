@@ -169,6 +169,50 @@ describe('the plan of a For each over 240 documents', () => {
   });
 });
 
+describe('a For each that repeats one item until it holds', () => {
+  // "Checked task" on k3s01: round 3 of at most 6 showed as "0 of 1 done",
+  // with both body steps "running".
+  const record = {
+    revision: 1,
+    definitionHash: 'h',
+    definition: {
+      steps: [
+        { id: 'start', kind: 'start' },
+        { id: 'rounds', kind: 'for-each', items: 'input.task', repeat: { maxRounds: 6 } },
+        { id: 'work', kind: 'agent-step', parent: 'rounds' },
+        { id: 'review', kind: 'agent-step', parent: 'rounds' }
+      ]
+    }
+  };
+  const state = {
+    steps: {
+      start: { status: 'completed' },
+      rounds: {
+        status: 'running',
+        total: 1,
+        items: { 0: { status: 'running', round: 3, steps: { work: { status: 'running' } } } }
+      }
+    }
+  };
+
+  it('says the round and shows each body step with its own status', () => {
+    const plan = planOf(record, state);
+    const byId = id => plan.steps.find(step => step.id === id);
+    assert.equal(byId('rounds').progress.round, 3);
+    assert.equal(byId('rounds').progress.maxRounds, 6);
+    assert.equal(byId('work').status, 'running');
+    assert.equal(byId('review').status, 'pending');
+  });
+
+  it('keeps the For each status for its body steps over many items', () => {
+    const many = structuredClone(state);
+    many.steps.rounds.total = 2;
+    const plan = planOf(record, many);
+    assert.equal(plan.steps.find(step => step.id === 'review').status, 'running');
+    assert.equal(plan.steps.find(step => step.id === 'rounds').progress.round, undefined);
+  });
+});
+
 describe('the label of an item', () => {
   it('takes a short text, a number or the first naming field', () => {
     assert.equal(itemLabelOf('  a   claim\nhere '), 'a claim here');

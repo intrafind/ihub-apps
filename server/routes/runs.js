@@ -792,7 +792,9 @@ export default function registerRunRoutes(app, deps = {}) {
    *         description: >-
    *           `{ runId, status, valuesAvailable, revision, definitionHash, locked, steps: [{ id, kind, title,
    *           status, parent, after, chatVisible }] }`. A For each that listed its items
-   *           also has `progress` (`{ total, done, failed, running, waiting, skipped }`),
+   *           also has `progress` (`{ total, done, failed, running, waiting, skipped }`, and
+   *           `round` and `maxRounds` while a For each of one item repeats it round by round,
+   *           when its body steps show their own status),
    *           `failedItems` (`[{ number, label, step, stepTitle, code, message }]`, at most
    *           100) and `failedItemsMore`. `valuesAvailable` says whether the caller may read
    *           what each step read and returned (`GET /api/runs/{runId}/plan/steps/{stepId}`).

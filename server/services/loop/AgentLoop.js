@@ -99,6 +99,7 @@ import {
   ALL_TOOLS_DEAD_NUDGE,
   tokenBudgetNudge,
   ROUND_CAP_NUDGE,
+  EMPTY_ANSWER_NUDGE,
   TIME_WRAP_UP_NUDGE,
   CONTEXT_WRAP_UP_NUDGE,
   CONTEXT_FULL_NUDGE,
@@ -573,6 +574,8 @@ export class AgentLoop {
     const thoughtSignatures = [];
     const images = [];
     let forcedFinalOffered = false; // a tool-less final call was made after a budget gate fired
+    let calledTools = false; // a model step of this run called a tool
+    let askedForAnswer = false; // the empty answer after tool calls was asked for once
     let terminal = null; // { status, finishReason, pendingInteraction?, toolCalls? }
 
     const archiveRunIds = (
@@ -1175,6 +1178,7 @@ export class AgentLoop {
         });
 
         if (forceFinish) forcedFinalOffered = true;
+        if (toolCalls.length > 0) calledTools = true;
 
         if (toolCalls.length === 0) {
           if (!finishReason) finishReason = result.finishReason || 'stop';
@@ -1196,6 +1200,28 @@ export class AgentLoop {
             budgetReason = 'tokens';
           } else if (iteration >= maxRounds) budgetReason = 'rounds';
           const canRetry = budgetReason === null;
+          // Tools called, then no answer (only reasoning): the run's text would be
+          // just the notes written between the calls, and a workflow step would
+          // hand those on as its result. Asked once; not after the output limit,
+          // which a second call would only hit again.
+          if (
+            canRetry &&
+            calledTools &&
+            !askedForAnswer &&
+            !stepText.trim() &&
+            finishReason !== 'length'
+          ) {
+            askedForAnswer = true;
+            ctx.messages.push({ role: 'assistant', content: '(no answer)' });
+            ctx.messages.push(nudgeMessage(EMPTY_ANSWER_NUDGE));
+            this._ledger(ledgerId, RUN_LOG_EVENTS.MESSAGE_USER, {
+              step: iteration,
+              content: EMPTY_ANSWER_NUDGE,
+              synthetic: 'nudge'
+            });
+            finishReason = null;
+            continue;
+          }
           const review = await runHooks(seams, 'onAnswer', ctx, {
             content,
             stepText,

@@ -154,6 +154,20 @@ describe('what each step did', () => {
     assert.equal(done.get('a').waitingMs, undefined);
   });
 
+  it('ends the rows of a body step whose turn in the next round has not come', async () => {
+    // "Checked task" round 3: the review of round 2 ended on an open call and
+    // showed as running while only the work ran.
+    const runId = await startRun();
+    withSegment({ runId, segment: 'step:review', stepId: 'review' }, () =>
+      call(runId, 'c1', { open: true })
+    );
+    const found = await activities(runId, [{ id: 'review', status: 'pending' }], {
+      now: Date.now() + 5000
+    });
+    assert.equal(found.get('review').waitingMs, undefined);
+    assert.ok(found.get('review').items.every(item => item.status !== 'running'));
+  });
+
   it('reads the run of its own a step with a fresh context works in', async () => {
     const runId = await startRun();
     const childRunId = await startRun();

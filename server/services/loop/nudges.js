@@ -38,6 +38,15 @@ export function tokenBudgetNudge({ spent, max }) {
   );
 }
 
+/**
+ * After tool calls, the model ended without writing its answer: only
+ * reasoning, or nothing (Qwen3.6 on vLLM, a workflow step). Asked once.
+ */
+export const EMPTY_ANSWER_NUDGE =
+  '[system] You ended without writing your answer. Write your COMPLETE final answer ' +
+  'now, in full, exactly as instructed, from what you have gathered. Do not describe ' +
+  'what you did or what you will do; give the answer itself.';
+
 export const ROUND_CAP_NUDGE =
   '[system] You have reached the tool-use round limit for this step. Do NOT call any ' +
   'more tools. Using everything you have gathered so far, produce your COMPLETE final ' +

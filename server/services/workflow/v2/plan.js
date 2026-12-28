@@ -204,6 +204,31 @@ export function isChatVisibleStep(step) {
 }
 
 /**
+ * The one item of a For each that repeats it until a check holds (`repeat`,
+ * "Work and review until it holds"), while it runs: what the run view shows
+ * instead of "0 of 1", the round and its body steps one by one.
+ *
+ * @param {Object} step - The For each.
+ * @param {Object|undefined} entry - Its step entry.
+ * @returns {Object|null} The item's entry, or null
+ */
+function soleRepeatingItemOf(step, entry) {
+  if (step?.kind !== 'for-each' || !step.repeat || entry?.total !== 1) return null;
+  const item = entry.items?.['0'];
+  // Waiting counts: a round that asks a person is still the round it is in.
+  return item && (item.status === STEP_STATUS.RUNNING || item.status === STEP_STATUS.WAITING)
+    ? item
+    : null;
+}
+
+/** The status a body step shows: its own in a repeating For each of one item, else its loop's. */
+function bodyStatusOf(step, state, stepsById) {
+  const loopStatus = state?.steps?.[step.parent]?.status || STEP_STATUS.PENDING;
+  const item = soleRepeatingItemOf(stepsById.get(step.parent), state?.steps?.[step.parent]);
+  return item ? item.steps?.[step.id]?.status || STEP_STATUS.PENDING : loopStatus;
+}
+
+/**
  * The plan of an execution.
  *
  * @param {Object} record - The definition record (`DefinitionStore.get`).
@@ -224,12 +249,19 @@ export function planOf(record, state, { language = 'en' } = {}) {
     steps: steps.map(step => {
       const entry = state?.steps?.[step.id];
       const loop = step.kind === 'for-each' ? loopProgressOf(entry, stepsById, language) : null;
+      const item = soleRepeatingItemOf(step, entry);
+      if (loop?.progress && Number.isInteger(item?.round)) {
+        loop.progress = { ...loop.progress, round: item.round, maxRounds: step.repeat.maxRounds };
+      }
       return {
         id: step.id,
         kind: step.kind,
         title: stepTitleOf(step, language),
-        // A body step runs once per item: it shows the status of its For each.
-        status: state?.steps?.[step.parent ?? step.id]?.status || STEP_STATUS.PENDING,
+        // A body step runs once per item: it shows the status of its For each,
+        // or its own when the For each repeats one item round by round.
+        status: step.parent
+          ? bodyStatusOf(step, state, stepsById)
+          : entry?.status || STEP_STATUS.PENDING,
         parent: step.parent ?? null,
         after: [...dependenciesOfStep(step, branchOf)].filter(id => known.has(id)),
         chatVisible: isChatVisibleStep(step),
