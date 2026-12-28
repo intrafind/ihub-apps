@@ -34,6 +34,7 @@ function reset(overrides = {}) {
     projectsConfig: { userProjects: { enabled: true, canCreate: true } },
     tasksAvailable: true,
     canCreateTasks: true,
+    agentsAvailable: true,
     workflowSettings: { canCreate: true },
     ...overrides
   });
@@ -79,6 +80,10 @@ jest.mock('../../../client/src/features/tasks/hooks/useScheduledTasks', () => ({
   useCanCreateScheduledTasks: () => mockState.canCreateTasks
 }));
 
+jest.mock('../../../client/src/features/agents/hooks/useAgentsAvailable', () => ({
+  __esModule: true,
+  useAgentsAvailable: () => mockState.agentsAvailable
+}));
 jest.mock('../../../client/src/features/workflows/hooks/useUserWorkflows', () => ({
   __esModule: true,
   useUserWorkflowSettings: () => ({ settings: mockState.workflowSettings, loading: false })
@@ -108,7 +113,7 @@ beforeEach(() => {
 });
 
 describe('entries', () => {
-  test('everything allowed: all six entries in order', () => {
+  test('everything allowed: all seven entries in order', () => {
     renderMenu();
     fireEvent.click(button());
     expect(itemNames()).toEqual([
@@ -116,9 +121,23 @@ describe('entries', () => {
       'Project',
       'Skill',
       'Prompt',
+      'Agent',
       'Workflow',
       'Scheduled task'
     ]);
+  });
+
+  test('agent: needs the feature and the permission, opens the new agent form', () => {
+    reset({ agentsAvailable: false });
+    const { unmount } = renderMenu();
+    fireEvent.click(button());
+    expect(itemNames()).not.toContain('Agent');
+    unmount();
+    reset();
+    renderMenu();
+    fireEvent.click(button());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Agent' }));
+    expect(lastLocation.pathname).toBe('/agents/new');
   });
 
   test('workflow: needs personal workflows and canCreate, opens the new workflow editor', () => {
@@ -202,13 +221,13 @@ describe('entries', () => {
     reset({ uiConfig: { promptsList: { enabled: false } } });
     const { unmount } = renderMenu();
     fireEvent.click(button());
-    expect(itemNames()).toEqual(['App', 'Project', 'Workflow', 'Scheduled task']);
+    expect(itemNames()).toEqual(['App', 'Project', 'Agent', 'Workflow', 'Scheduled task']);
     unmount();
 
     reset({ flags: { promptsLibrary: false, skills: true } });
     renderMenu();
     fireEvent.click(button());
-    expect(itemNames()).toEqual(['App', 'Project', 'Workflow', 'Scheduled task']);
+    expect(itemNames()).toEqual(['App', 'Project', 'Agent', 'Workflow', 'Scheduled task']);
   });
 
   test('scheduled tasks need the feature and the permission', () => {
@@ -230,6 +249,7 @@ describe('entries', () => {
       userApps: { enabled: false, config: null },
       projectsAvailable: false,
       tasksAvailable: false,
+      agentsAvailable: false,
       workflowSettings: null
     });
     renderMenu();
@@ -306,6 +326,6 @@ describe('navigation targets', () => {
     renderMenu({ variant: 'rail' });
     expect(screen.getByTestId('sidebar-create-rail')).toBeInTheDocument();
     fireEvent.click(button());
-    expect(itemNames()).toHaveLength(6);
+    expect(itemNames()).toHaveLength(7);
   });
 });

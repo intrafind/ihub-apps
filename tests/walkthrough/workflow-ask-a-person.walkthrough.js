@@ -118,7 +118,7 @@ defineWalkthrough({
     const cardName = title;
     // The card in All workflows: its name is the button that starts it.
     const card = page
-      .getByTestId('workflows-group-all')
+      .getByTestId('workflows-group-provided')
       .getByTestId('workflow-card')
       .filter({ has: page.getByRole('button', { name: cardName, exact: true }) });
     await expect(card).toBeVisible();

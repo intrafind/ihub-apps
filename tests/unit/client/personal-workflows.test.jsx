@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import '@testing-library/jest-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import UserWorkflowCard from '../../../client/src/features/workflows/components/UserWorkflowCard';
 import {
@@ -85,7 +86,11 @@ function card(overrides = {}) {
     },
     ...overrides
   };
-  render(<UserWorkflowCard workflow={workflow} {...handlers} />);
+  render(
+    <MemoryRouter>
+      <UserWorkflowCard workflow={workflow} {...handlers} />
+    </MemoryRouter>
+  );
   return { workflow, handlers };
 }
 
@@ -94,7 +99,7 @@ describe('UserWorkflowCard', () => {
     const { workflow, handlers } = card();
     expect(screen.getByText('3 steps')).toBeInTheDocument();
     expect(screen.getByText('Only you')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Run Contract review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Contract review' }));
     expect(handlers.onRun).toHaveBeenCalledWith(workflow);
     fireEvent.click(screen.getByRole('button', { name: 'Edit Contract review' }));
     expect(handlers.onEdit).toHaveBeenCalledWith(workflow);
@@ -111,7 +116,7 @@ describe('UserWorkflowCard', () => {
       permissions: { canView: true, canRun: true, canDuplicate: true }
     });
     expect(screen.getByText('Shared by Carol')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Run Contract review' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Contract review' })).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'View steps of Contract review' })
     ).toBeInTheDocument();
@@ -119,12 +124,14 @@ describe('UserWorkflowCard', () => {
   });
 
   test('suspended share: view only, with the reason', () => {
-    card({
+    const { workflow, handlers } = card({
       scope: 'shared',
       ownerName: 'Carol',
       permissions: { canView: true, suspended: true }
     });
-    expect(screen.queryByRole('button', { name: 'Run Contract review' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Contract review' }));
+    expect(handlers.onRun).not.toHaveBeenCalled();
+    expect(handlers.onEdit).toHaveBeenCalledWith(workflow);
     expect(screen.getByText(/the owner can no longer share it/)).toBeInTheDocument();
   });
 });

@@ -292,7 +292,7 @@ carries them into the namespaces above once (see [Upgrading](#upgrading-an-insta
 
 **The `runs` namespace is the run index**, and it holds more than the daily
 index did: workflow executions and agent runs are recorded there too, so one
-namespace answers *My Executions* and the admin execution
+namespace answers *Workflow runs* and the admin execution
 list. Each document carries the run's principal as its owner, so "this user's
 runs" never scans. The ledger always writes a summary, because the storage
 provider is always up.

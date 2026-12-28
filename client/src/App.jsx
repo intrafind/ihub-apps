@@ -33,7 +33,6 @@ const NotificationsPage = lazyWithRetry(
   () => import('./features/notifications/pages/NotificationsPage')
 );
 const AgentChatPage = lazyWithRetry(() => import('./features/agents/pages/AgentChatPage'));
-const AgentsPage = lazyWithRetry(() => import('./features/agents/pages/AgentsPage'));
 const AgentPage = lazyWithRetry(() => import('./features/agents/pages/AgentPage'));
 const AgentEditorPage = lazyWithRetry(() => import('./features/agents/pages/AgentEditorPage'));
 const TaskDetailPage = lazyWithRetry(() => import('./features/tasks/pages/TaskDetailPage'));
@@ -45,7 +44,9 @@ const IFinderSearchPage = lazyWithRetry(
 const ProjectPage = lazyWithRetry(() => import('./features/projects/pages/ProjectPage'));
 const HelpPage = lazyWithRetry(() => import('./features/help/pages/HelpPage'));
 // Lazy load workflow components
-const WorkflowsPage = lazyWithRetry(() => import('./features/workflows/pages/WorkflowsPage'));
+const AgentsAndWorkflowsPage = lazyWithRetry(
+  () => import('./features/agents-and-workflows/pages/AgentsAndWorkflowsPage')
+);
 const SetupWizard = lazyWithRetry(() => import('./features/setup/SetupWizard'));
 const WorkflowExecutionPage = lazyWithRetry(
   () => import('./features/workflows/pages/WorkflowExecutionPage')
@@ -644,7 +645,7 @@ function App({ router = 'browser' } = {}) {
           {/* The pages lived under /tasks; old links and bookmarks redirect. */}
           <Route path="tasks/*" element={<LegacyTasksRedirect />} />
           {/* Agents (feature `agents`) — gated in the element (see AgentsRoute). */}
-          <Route path="agents" element={<AgentsRoute component={AgentsPage} />} />
+          <Route path="agents" element={<AgentsRoute component={AgentsAndWorkflowsPage} />} />
           <Route path="agents/new" element={<AgentsRoute component={AgentEditorPage} />} />
           <Route path="agents/:agentId" element={<AgentsRoute component={AgentPage} />} />
           <Route
@@ -675,10 +676,16 @@ function App({ router = 'browser' } = {}) {
           {/* Workflow routes - conditionally rendered based on feature flag */}
           {featureFlags.isEnabled('workflows', true) && (
             <>
-              {/* The tabs are addresses: Back returns to the tab you came from */}
-              <Route path="workflows" element={<LazyAdminRoute component={WorkflowsPage} />} />
-              <Route path="workflows/mine" element={<LazyAdminRoute component={WorkflowsPage} />} />
-              <Route path="workflows/runs" element={<LazyAdminRoute component={WorkflowsPage} />} />
+              {/* The page also lists the agents. Its tabs are addresses: Back returns to
+                  the tab you came from. */}
+              <Route
+                path="workflows"
+                element={<LazyAdminRoute component={AgentsAndWorkflowsPage} />}
+              />
+              <Route
+                path="workflows/runs"
+                element={<LazyAdminRoute component={AgentsAndWorkflowsPage} />}
+              />
               <Route
                 path="workflows/runs/:executionId"
                 element={<LazyAdminRoute component={WorkflowExecutionPage} />}

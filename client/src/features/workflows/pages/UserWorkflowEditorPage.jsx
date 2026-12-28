@@ -96,7 +96,7 @@ function introOf(t, { showConversation, canEdit, isNew }) {
 
 /**
  * Build or change a personal workflow in the step list editor. Opened from
- * the "My workflows" tab (`/workflows/mine/:workflowId`, `new` for a new one).
+ * the list of agents and workflows (`/workflows/mine/:workflowId`, `new` for a new one).
  * Someone it is shared with for use sees the steps without saving.
  */
 function UserWorkflowEditorPage() {
@@ -307,7 +307,7 @@ function PersonalWorkflowEditor({ workflowId }) {
     return (
       <div className="mx-auto max-w-4xl p-6">
         <p className="text-danger">{loadError}</p>
-        <Link to="/workflows/mine" className="mt-4 inline-block text-link">
+        <Link to="/workflows" className="mt-4 inline-block text-link">
           {t('workflows.personal.editor.back', 'Back to my workflows')}
         </Link>
       </div>
@@ -327,7 +327,7 @@ function PersonalWorkflowEditor({ workflowId }) {
       <div className="flex-1 min-h-0 flex">
         <div className="flex-1 min-w-0 min-h-0 overflow-y-auto bg-bg">
           <div className={`mx-auto p-4 pb-24 ${showConversation ? 'max-w-6xl' : 'max-w-4xl'}`}>
-            <Link to="/workflows/mine" className="text-sm text-fg-secondary hover:text-fg">
+            <Link to="/workflows" className="text-sm text-fg-secondary hover:text-fg">
               &larr; {t('workflows.personal.editor.back', 'Back to my workflows')}
             </Link>
             <div className="mt-2 mb-1 flex items-center justify-between gap-3">

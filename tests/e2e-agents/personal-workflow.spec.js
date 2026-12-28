@@ -11,7 +11,7 @@ import { ADMIN, OTHER, USER } from '../config/agents-scenario.mjs';
  * owns a two-step workflow and shares it with e2e-other for use. e2e-other
  * finds it under "Shared with me", can look at its steps but not save them,
  * runs it from the card and gets the result; the server refuses e2e-other's
- * save. The My workflows tab passes axe. No step calls a model.
+ * save. The list passes axe. No step calls a model.
  */
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
@@ -77,9 +77,8 @@ test(
     await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
 
     await page.goto('/workflows');
-    await page.getByRole('link', { name: 'My workflows', exact: true }).click();
-    await page.getByRole('button', { name: 'Shared with me' }).click();
-    const card = page.getByTestId('user-workflow-card').filter({ hasText: NAME });
+    const shared = page.getByTestId('workflows-group-shared');
+    const card = shared.getByTestId('user-workflow-card').filter({ hasText: NAME });
     await expect(card).toBeVisible();
     await expect(card.getByText(`Shared by ${USER.name}`)).toBeVisible();
     await expect(card.getByRole('button', { name: `Edit ${NAME}` })).toHaveCount(0);
@@ -100,8 +99,7 @@ test(
 
     // Run it from the card.
     await page.goto('/workflows');
-    await page.getByRole('link', { name: 'My workflows', exact: true }).click();
-    await card.getByRole('button', { name: `Run ${NAME}` }).click();
+    await card.getByRole('button', { name: NAME, exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel(/^Topic/).fill('Rivers');
     await dialog.getByRole('button', { name: 'Start' }).click();

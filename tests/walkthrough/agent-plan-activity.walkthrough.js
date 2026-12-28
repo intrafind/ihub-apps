@@ -180,7 +180,7 @@ defineWalkthrough({
     await d.shot({
       slug: '07-my-runs',
       title: 'Each run of a workflow',
-      description: 'My Executions says the same for every run that has ended.'
+      description: 'Workflow runs says the same for every run that has ended.'
     });
     await page.goto(`/workflows/runs/${runId}`);
     await expect(steps.getByTestId('run-plan-usage')).toBeVisible();

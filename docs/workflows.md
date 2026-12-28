@@ -130,7 +130,7 @@ Select **Test** at the top of the step editor. A panel opens beside the steps. F
 - An **Agent step** with tools of connected systems uses them without asking. The panel names these steps before you start.
 - While the test runs, each step shows its **Input** and **Output** (see [What a step read and returned](#what-a-step-read-and-returned)).
 - **Test again** goes back to the inputs and keeps what you typed. A finished test cannot be resumed.
-- Closing the panel does not stop the test. **Cancel test** does. Tests are listed under **My Executions** with the label **Test**, and do not count for the health of the workflow.
+- Closing the panel does not stop the test. **Cancel test** does. Tests are listed under **Workflow runs** with the label **Test**, and do not count for the health of the workflow.
 
 The same button is in the editor of a [personal workflow](personal-workflows.md#test-a-workflow). Legacy workflows have no test.
 
@@ -249,7 +249,7 @@ The research with review plans the topics of your task and researches them on th
 A run of a version 2 workflow keeps a copy of the workflow as it was when the run started. The run reads only that copy: at every step, while it waits for an answer, and after a server restart. When you edit or delete the workflow, new runs use the new version; runs that already started finish on the version they started with.
 
 - The execution page shows the run's steps with their status under **Steps**, and the short form of the version the run started with (**Version** followed by twelve characters). The same list comes from `GET /api/runs/{runId}/plan`, with the full hash in `definitionHash`.
-- **Steps** also says how many tokens the run used and how many tools it called, in all and for each step. A **For each** includes its items, and a repeated try counts again. The numbers are saved when a step ends. **My Executions** shows the total once a run has ended. The plan route sends both as `usage` (`inputTokens`, `outputTokens`, `toolCalls`).
+- **Steps** also says how many tokens the run used and how many tools it called, in all and for each step. A **For each** includes its items, and a repeated try counts again. The numbers are saved when a step ends. **Workflow runs** shows the total once a run has ended. The plan route sends both as `usage` (`inputTokens`, `outputTokens`, `toolCalls`).
 - The [evidence record](chat-evidence.md) of the run names the same hash in `workflow.definition`.
 - The copy is deleted with the run: by [retention](#execution-records-and-retention), when the run is deleted, and when its user is deleted.
 - A failed run started again with **Restart** continues from the step that failed. Steps that finished keep their output.
@@ -268,11 +268,13 @@ A workflow run keeps the version it started with. A run that writes its own plan
 
 ### Finding and starting a workflow
 
-**Workflows** in the sidebar, under the apps, opens the list of the workflows you may run. It shows whenever **Admin → Features → Workflows** is on.
+**Agents & workflows** in the sidebar opens one list of the agents and workflows you may use. The entry shows when **Admin → Features → Workflows** or **Agents** is on, and is called **Workflows** or **Agents** when only one of them is.
+
+- The list has sections: **Yours**, **Shared with you** and **Provided for you**. **All**, **Agents** and **Workflows** above it narrow it.
 
 - Each card shows the workflow's name, what it does, and what it needs to start, such as **Needs: Topic, Audience**. Select the card to start the workflow.
-- **Search workflows** finds workflows by their name and description. It shows from four workflows on.
-- The star keeps a workflow under **Favorites** at the top. Workflows you started lately show under **Recently used**. Both are kept in your browser.
+- The search finds agents and workflows by their name and description. It shows from four entries on.
+- The star keeps an agent or a workflow under **Favorites** at the top. What you used lately shows under **Recently used**. Both are kept in your browser.
 - The start dialog asks first for what the workflow needs. What it does and **Show the steps** follow below. The steps leave out technical options, such as the model or how often a step tries again, unless **Show technical details** is on.
 
 A workflow can take its documents from where they are:
@@ -280,17 +282,17 @@ A workflow can take its documents from where they are:
 - **Add files** in the start dialog uploads files from your device, or takes them from a connected storage, from a project or from iFinder. From a project you pick the whole project or some of its documents. Project and iFinder documents are read when the run starts, with your rights.
 - An input of type **iFinder search** takes a search instead of documents. **Pick a search in iFinder** opens the search; **Use this search** keeps its words, filters and search profile. A **Find documents** step set to **In the search** goes through every document that search finds, up to its **At most this many documents** (1,000 when you pick the search in the simple editor). Use it when a workflow must work through all documents of a search, not a few you select.
 
-Each tab and each run has its own address, so you can bookmark it or send it:
+The list, your runs and each run have their own address, so you can bookmark it or send it:
 
-- `/workflows` lists the workflows, `/workflows/mine` your own (see [Personal workflows](#personal-workflows)), and `/workflows/runs` your runs.
-- A run opens at `/workflows/runs/{runId}`. **Back to Workflows** returns to the tab you opened it from.
+- `/workflows` lists agents and workflows, `/agents` starts on the agents, and `/workflows/runs` lists your runs. The filter is part of the address: `/workflows?show=workflows`.
+- A run opens at `/workflows/runs/{runId}`. **Back to Workflows** returns to the list you opened it from.
 - Old links to `/workflows/executions/{runId}` lead to the new address.
 
 When you build a workflow on the new steps, the editor warns you if it gives no result yet. Add a **Write result** step (**Write a report** in a personal workflow) at the end, so a run has something to show and keep.
 
 ### Finding your runs
 
-**Workflows → My Executions** lists your runs. A run that waits for your answer is on top, under **Needs you**, with **Open the question**. Below it, your runs are grouped by the day they started (**Today**, **Yesterday**, then the date). Each row names the workflow and the value you started it with, such as **Tenant: Müller GmbH**, or the time it started when it has no such value. Select a row to open the run. Its **⋮** menu downloads the result of a run that ended, archives the run, or deletes it. Filter by **All**, **Running**, **Waiting for you**, **Done** or **Failed**, and show archived runs with **Show archived**.
+The tab **Workflow runs** of the page lists your runs. A run that waits for your answer is on top, under **Needs you**, with **Open the question**. Below it, your runs are grouped by the day they started (**Today**, **Yesterday**, then the date). Each row names the workflow and the value you started it with, such as **Tenant: Müller GmbH**, or the time it started when it has no such value. Select a row to open the run. Its **⋮** menu downloads the result of a run that ended, archives the run, or deletes it. Filter by **All**, **Running**, **Waiting for you**, **Done** or **Failed**, and show archived runs with **Show archived**.
 
 ### Following a run of the new steps
 
@@ -596,7 +598,7 @@ nothing ever deleted either of them on a timer.
 | Record          | Where it lives                                                                                                | What reads it                                                          |
 | --------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | The **state**   | the `workflow-state` namespace — on the filesystem provider `contents/data/workflow-state/<executionId>.json`  | the execution detail page, a resume from checkpoint, the orphan sweep  |
-| The **summary** | the `runs` namespace, owned by the user who started the run                                                     | *My Executions*, the admin execution list and its counts               |
+| The **summary** | the `runs` namespace, owned by the user who started the run                                                     | *Workflow runs*, the admin execution list and its counts               |
 
 The state is the expensive one: it carries the whole workflow definition and
 every node result, so one finished run is tens to hundreds of kilobytes. Both
@@ -606,7 +608,7 @@ accumulated for the life of the installation.
 
 Both records are shared across workers now rather than per-process, which is a
 visible improvement of its own: with more than one worker (four by default) an
-execution started on one worker could be missing from *My Executions* when the
+execution started on one worker could be missing from *Workflow runs* when the
 next request landed on another. It is not any more.
 
 ### `workflowState.retentionDays`

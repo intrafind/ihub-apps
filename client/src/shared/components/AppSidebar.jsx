@@ -630,14 +630,25 @@ export default function AppSidebar({
   const isOnPrompts = location.pathname.startsWith('/prompts');
   const isOnChats = location.pathname.startsWith('/chats');
   const isOnTasks = location.pathname.startsWith(SCHEDULED_PATH);
-  const isOnAgents =
-    location.pathname === AGENTS_PATH || location.pathname.startsWith(`${AGENTS_PATH}/`);
-  const agentsLabel = t('sidebar.agents', 'Agents');
   const isOnProjects = location.pathname.startsWith('/projects');
-  // Workflows: one entry with no count (the bell counts what waits).
+  // Agents and workflows share one page and one entry, named after what is on.
+  // It has no count: the bell counts what waits.
   const workflowsEnabled = featureFlags.isEnabled('workflows', true);
-  const isOnWorkflows = location.pathname.startsWith('/workflows');
-  const workflowsLabel = t('sidebar.workflows', 'Workflows');
+  const isOnWork = [AGENTS_PATH, '/workflows'].some(
+    path => location.pathname === path || location.pathname.startsWith(`${path}/`)
+  );
+  let work = null;
+  if (workflowsEnabled) {
+    work = {
+      to: '/workflows',
+      icon: 'workflow',
+      label: agentsEnabled
+        ? t('sidebar.agentsAndWorkflows', 'Agents & workflows')
+        : t('sidebar.workflows', 'Workflows')
+    };
+  } else if (agentsEnabled) {
+    work = { to: AGENTS_PATH, icon: 'cpu-chip', label: t('sidebar.agents', 'Agents') };
+  }
   const isOnIFinderSearch = location.pathname === '/search';
   const ifinderSearchLabel = t('sidebar.ifinderSearch', 'Document search');
   const projectsLabel = t('sidebar.projects', 'Projects');
@@ -786,16 +797,16 @@ export default function AppSidebar({
           <Icon name="home" size="md" />
         </Link>
 
-        {workflowsEnabled && (
+        {work && (
           <Link
-            to="/workflows"
-            title={workflowsLabel}
-            aria-label={workflowsLabel}
-            aria-current={isOnWorkflows ? 'page' : undefined}
-            className={railItemClass(isOnWorkflows)}
-            data-testid="sidebar-workflows-rail"
+            to={work.to}
+            title={work.label}
+            aria-label={work.label}
+            aria-current={isOnWork ? 'page' : undefined}
+            className={railItemClass(isOnWork)}
+            data-testid="sidebar-work-rail"
           >
-            <Icon name="workflow" size="md" />
+            <Icon name={work.icon} size="md" />
           </Link>
         )}
 
@@ -829,19 +840,6 @@ export default function AppSidebar({
             className={railItemClass(isOnTasks)}
           >
             <Icon name="calendar" size="md" />
-          </Link>
-        )}
-
-        {agentsEnabled && (
-          <Link
-            to={AGENTS_PATH}
-            title={agentsLabel}
-            aria-label={agentsLabel}
-            aria-current={isOnAgents ? 'page' : undefined}
-            className={railItemClass(isOnAgents)}
-            data-testid="sidebar-agents-rail"
-          >
-            <Icon name="cpu-chip" size="md" />
           </Link>
         )}
 
@@ -1072,14 +1070,14 @@ export default function AppSidebar({
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col">
         {/* Nav items */}
         <nav className="px-2 pt-2 pb-1" aria-label={navigationLabel}>
-          {workflowsEnabled && (
+          {work && (
             <NavItem
-              icon="workflow"
-              label={workflowsLabel}
-              to="/workflows"
+              icon={work.icon}
+              label={work.label}
+              to={work.to}
               onClick={onMobileClose}
-              active={isOnWorkflows}
-              testId="sidebar-workflows"
+              active={isOnWork}
+              testId="sidebar-work"
             />
           )}
           {tasksEnabled && (
@@ -1089,16 +1087,6 @@ export default function AppSidebar({
               to={SCHEDULED_PATH}
               onClick={onMobileClose}
               active={isOnTasks}
-            />
-          )}
-          {agentsEnabled && (
-            <NavItem
-              icon="cpu-chip"
-              label={agentsLabel}
-              to={AGENTS_PATH}
-              onClick={onMobileClose}
-              active={isOnAgents}
-              testId="sidebar-agents"
             />
           )}
           {projectsEnabled && (

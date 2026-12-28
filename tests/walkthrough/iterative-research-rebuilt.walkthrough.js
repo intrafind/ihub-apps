@@ -43,7 +43,7 @@ defineWalkthrough({
     const de = look.language === 'de';
     const cardName = de ? NAME.de : NAME.en;
     const card = page
-      .getByTestId('workflows-group-all')
+      .getByTestId('workflows-group-provided')
       .getByTestId('workflow-card')
       .filter({ has: page.getByRole('button', { name: cardName, exact: true }) });
     await expect(card).toBeVisible();

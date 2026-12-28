@@ -448,10 +448,11 @@ function WorkflowExecutionPage() {
     await cancelExecution();
   };
 
-  // Back returns to the workflows tab the run was opened from.
+  // Back returns to the list the run was opened from, with its filter.
   const fromTab = location.state?.from;
   const backTo =
-    typeof fromTab === 'string' && /^\/workflows(\/(mine|runs))?$/.test(fromTab)
+    typeof fromTab === 'string' &&
+    /^\/(agents|workflows|workflows\/runs)(\?show=[a-z]+)?$/.test(fromTab)
       ? fromTab
       : '/workflows';
 

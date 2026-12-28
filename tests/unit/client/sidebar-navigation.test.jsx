@@ -30,9 +30,10 @@ jest.mock('../../../client/src/shared/hooks/useApps', () => ({
   __esModule: true,
   default: () => ({ apps: mockApps, loading: false, error: null })
 }));
+const mockUser = { id: 'u1', name: 'Ada', permissions: { agents: true } };
 jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
   __esModule: true,
-  useAuth: () => ({ isAuthenticated: true, isLoading: false, user: { id: 'u1', name: 'Ada' } })
+  useAuth: () => ({ isAuthenticated: true, isLoading: false, user: mockUser })
 }));
 jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
   __esModule: true,
@@ -47,8 +48,9 @@ jest.mock('../../../client/src/shared/contexts/UIConfigContext', () => ({
   __esModule: true,
   useUIConfig: () => mockUiConfig
 }));
+const mockOn = {};
 const mockFlags = {
-  isEnabled: (_flag, fallback = false) => fallback,
+  isEnabled: (flag, fallback = false) => mockOn[flag] ?? fallback,
   isBothEnabled: (_app, _flag, fallback = false) => fallback,
   isAppFeatureEnabled: (_app, _path, fallback = false) => fallback
 };
@@ -108,7 +110,38 @@ const renderSidebar = async ({ path = '/start', links = [] } = {}) => {
   return view;
 };
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  for (const flag of Object.keys(mockOn)) delete mockOn[flag];
+});
+
+describe('the one entry for agents and workflows', () => {
+  test.each([
+    [{ agents: true, workflows: true }, 'Agents & workflows', '/workflows'],
+    [{ agents: false, workflows: true }, 'Workflows', '/workflows'],
+    [{ agents: true, workflows: false }, 'Agents', '/agents']
+  ])('%o: says %s and opens %s', async (flags, name, href) => {
+    Object.assign(mockOn, flags);
+    await renderSidebar();
+    expect(screen.getByRole('link', { name })).toHaveAttribute('href', href);
+    expect(document.querySelectorAll('a[href="/workflows"], a[href="/agents"]')).toHaveLength(1);
+  });
+
+  test('is absent with both off', async () => {
+    Object.assign(mockOn, { agents: false, workflows: false });
+    await renderSidebar();
+    expect(document.querySelectorAll('a[href="/workflows"], a[href="/agents"]')).toHaveLength(0);
+  });
+
+  test.each(['/agents', '/agents/agt_1', '/workflows/runs'])('is current on %s', async path => {
+    mockOn.agents = true;
+    await renderSidebar({ path });
+    expect(screen.getByRole('link', { name: 'Agents & workflows' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+  });
+});
 
 describe('the links to the full lists', () => {
   test('sit in the section headings and stay when a section is folded', async () => {

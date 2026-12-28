@@ -66,7 +66,7 @@ defineWalkthrough({
     expect(existing.ok()).toBe(true);
     const hadAgents = (await existing.json()).items.length > 0;
 
-    // 1 · Agents in the sidebar opens the list.
+    // 1 · Agents & workflows in the sidebar opens the list.
     await page.goto('/');
     await expect(page.getByRole('textbox', { name: t('chat.inputLabel') })).toBeEditable();
     if (phone) {
@@ -74,27 +74,33 @@ defineWalkthrough({
       await d.click(page.getByRole('button', { name: t('sidebar.openMenu') }));
       await expect(page.getByRole('dialog', { name: t('sidebar.navigation') })).toBeVisible();
     }
-    const entry = page.getByTestId('sidebar-agents').filter({ visible: true });
+    const entry = page.getByTestId('sidebar-work').filter({ visible: true });
     await expect(entry).toBeVisible();
-    await d.step(1, 'Agents in the sidebar');
+    await d.step(1, 'Agents & workflows in the sidebar');
     await d.click(entry);
-    await expect(
-      page.getByRole('heading', { name: t('agents.list.title'), level: 1 })
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const onlyAgents = page.getByTestId('show-agents');
+    if (await onlyAgents.isVisible()) await d.click(onlyAgents);
     if (!hadAgents) {
       await expect(page.getByRole('heading', { name: t('agents.list.emptyTitle') })).toBeVisible();
     }
     await d.pause();
     await d.shot({
       slug: '01-agents-list-empty',
-      title: 'The Agents page',
+      title: 'The list of agents',
       description:
-        'Agents in the sidebar opens the list of your agents. Without one yet, it explains what an agent is for and offers New agent.'
+        'One entry in the sidebar opens the list of agents and workflows; the filter shows only the agents. Without one yet, it explains what an agent is for.'
     });
 
     // 2 · The form: name and goal are required; it says the agent runs as you.
     await d.step(2, 'Create an agent');
-    await d.click(page.getByRole('link', { name: t('agents.list.new') }).first());
+    const menu = page.getByTestId('new-agent-or-workflow');
+    if (await menu.isVisible()) {
+      await d.click(menu);
+      await d.click(page.getByRole('menuitem', { name: t('agents.list.new') }));
+    } else {
+      await d.click(page.getByRole('link', { name: t('agents.list.new') }));
+    }
     await expect(page.getByRole('heading', { name: t('agents.editor.newTitle') })).toBeVisible();
     await d.type(
       page.getByRole('textbox', { name: new RegExp(`^${t('agents.editor.name')}`) }),
@@ -204,7 +210,7 @@ defineWalkthrough({
     await d.step(7, 'Your agents');
     await page.goto('/agents');
     const card = page
-      .getByTestId('agents-list')
+      .getByTestId('workflows-group-yours')
       .getByRole('listitem')
       .filter({ hasText: text.name });
     await expect(card).toContainText(t('agents.runsAsYou'));

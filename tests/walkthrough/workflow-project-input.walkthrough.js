@@ -133,12 +133,10 @@ defineWalkthrough({
 
     // 2 · The start dialog lists the person's projects.
     await d.step(2, 'Pick the project and run');
-    await page.goto('/workflows/mine');
+    await page.goto('/workflows');
     const card = page.getByTestId('user-workflow-card').filter({ hasText: NAME });
     await expect(card).toBeVisible({ timeout: 20_000 });
-    await d.click(
-      card.getByRole('button', { name: t('workflows.personal.actions.runNamed', { name: NAME }) })
-    );
+    await d.click(card.getByRole('button', { name: NAME, exact: true }));
     const dialog = page.getByRole('dialog');
     const picker = dialog.getByLabel(/^Project/);
     await picker.selectOption(projectId);

@@ -12,15 +12,10 @@ import WorkflowCard from '../../../client/src/features/workflows/components/Work
 import WorkflowOutline from '../../../client/src/features/workflows/components/WorkflowOutline';
 import StepListEditor from '../../../client/src/features/workflows/editor/steps/StepListEditor';
 import { normalizeStepWorkflow } from '../../../client/src/features/workflows/editor/steps/stepListModel';
-import {
-  filterWorkflows,
-  needsOf,
-  workflowGroups
-} from '../../../client/src/features/workflows/utils/workflowCatalog';
+import { needsOf } from '../../../client/src/features/workflows/utils/workflowCatalog';
 
 /**
- * Finding a workflow on the Workflows page: what a card says it needs, the
- * search, the groups (favourites, recently used, all), the start dialog's
+ * Finding a workflow: what a card says it needs, the start dialog's
  * outline without the technical options, and the editor's warning when a
  * workflow gives no result.
  */
@@ -102,53 +97,6 @@ describe('what a workflow needs', () => {
       ]
     };
     expect(needsOf(legacy, 'en').shown).toEqual(['Question']);
-  });
-});
-
-describe('the search', () => {
-  const all = [brief, contracts, digest];
-
-  it('finds every word in the name or description, in any case', () => {
-    expect(filterWorkflows(all, 'TEAM', 'en').map(w => w.id)).toEqual(['brief']);
-    expect(filterWorkflows(all, 'about review', 'en').map(w => w.id)).toEqual(['contracts']);
-    expect(filterWorkflows(all, 'team digest', 'en')).toEqual([]);
-  });
-
-  it('keeps all workflows for an empty query', () => {
-    expect(filterWorkflows(all, '  ', 'en')).toBe(all);
-  });
-});
-
-describe('the groups of the list', () => {
-  const all = [brief, contracts, digest];
-
-  it('shows favourites, then recently used that are no favourite, then all', () => {
-    const groups = workflowGroups(all, {
-      favorites: ['digest'],
-      recentIds: ['digest', 'contracts', 'gone'],
-      query: '',
-      language: 'en'
-    });
-    expect(groups.map(group => [group.id, group.workflows.map(w => w.id)])).toEqual([
-      ['favorites', ['digest']],
-      ['recent', ['contracts']],
-      ['all', ['brief', 'contracts', 'digest']]
-    ]);
-  });
-
-  it('leaves out empty groups', () => {
-    const groups = workflowGroups(all, { favorites: [], recentIds: [], query: '', language: 'en' });
-    expect(groups.map(group => group.id)).toEqual(['all']);
-  });
-
-  it('shows one group of the matches while searching, even when nothing matches', () => {
-    const groups = workflowGroups(all, {
-      favorites: ['digest'],
-      recentIds: [],
-      query: 'nothing like this',
-      language: 'en'
-    });
-    expect(groups).toEqual([{ id: 'matches', workflows: [] }]);
   });
 });
 

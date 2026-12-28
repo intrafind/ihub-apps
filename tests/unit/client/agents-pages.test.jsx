@@ -91,9 +91,11 @@ jest.mock('../../../client/src/api/endpoints/userWorkflows', () => ({
 
 // The flags the pages read; a test turns one on.
 const mockFlags = {};
+// One object, like the real hook: a new one on every render would load again and again.
+const mockFlagsApi = { isEnabled: (key, fallback) => mockFlags[key] ?? fallback };
 jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
   __esModule: true,
-  default: () => ({ isEnabled: (key, fallback) => mockFlags[key] ?? fallback })
+  default: () => mockFlagsApi
 }));
 
 jest.mock('../../../client/src/pages/error/NotFound', () => ({
@@ -118,7 +120,15 @@ jest.mock('react-i18next', () => {
   return { useTranslation: () => ({ t: enT, i18n: { language: 'en' } }) };
 });
 
-const AgentsPage = require('../../../client/src/features/agents/pages/AgentsPage').default;
+jest.mock('../../../client/src/api/client', () => ({ __esModule: true, apiClient: {} }));
+// The list of agents and workflows, here with the agents only.
+jest.mock('../../../client/src/features/agents/hooks/useAgentsAvailable', () => ({
+  __esModule: true,
+  useAgentsAvailable: () => true
+}));
+
+const AgentsPage =
+  require('../../../client/src/features/agents-and-workflows/pages/AgentsAndWorkflowsPage').default;
 const AgentEditorPage =
   require('../../../client/src/features/agents/pages/AgentEditorPage').default;
 const { afterLessonApplied } = require('../../../client/src/features/agents/pages/AgentEditorPage');
@@ -168,6 +178,7 @@ const AGENT = {
 beforeEach(() => {
   for (const key of Object.keys(mockFlags)) delete mockFlags[key];
   for (const fn of Object.values(mockApi)) fn.mockReset();
+  mockFlags.workflows = false;
   mockApi.fetchModels.mockResolvedValue([{ id: 'house-model', name: 'House model' }]);
   mockApi.fetchAgentTemplates.mockResolvedValue([]);
   mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
@@ -191,7 +202,7 @@ beforeEach(() => {
   });
 });
 
-describe('AgentsPage', () => {
+describe('the list of agents', () => {
   it('shows each agent with "Runs as you", its last work, open items and what waits', async () => {
     mockApi.fetchAgents.mockResolvedValue({
       items: [
@@ -203,7 +214,7 @@ describe('AgentsPage', () => {
       limits: { maxAgentsPerUser: 0 }
     });
     await renderAt('/agents');
-    const card = within(screen.getByTestId('agents-list')).getByRole('listitem');
+    const card = within(screen.getByTestId('workflows-group-yours')).getByRole('listitem');
     expect(within(card).getByRole('link', { name: 'Weekly report' })).toHaveAttribute(
       'href',
       `/agents/${AGENT_ID}`
@@ -213,7 +224,7 @@ describe('AgentsPage', () => {
     expect(card).toHaveTextContent('1 chat needs you');
     expect(screen.getByRole('link', { name: 'New agent' })).toHaveAttribute('href', '/agents/new');
     // The cards' headings sit under a level-2 heading, not straight under the page title.
-    expect(screen.getByRole('heading', { level: 2, name: 'Your agents' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Yours' })).toBeInTheDocument();
   });
 
   it('invites to create the first agent when there is none', async () => {
@@ -238,10 +249,8 @@ describe('AgentsPage', () => {
       limits: { maxAgentsPerUser: 1 }
     });
     await renderAt('/agents');
-    expect(screen.getByRole('link', { name: 'New agent' })).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    );
+    expect(screen.queryByRole('link', { name: 'New agent' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New agent' })).toBeDisabled();
     expect(screen.getAllByText(/the most you can have/).length).toBeGreaterThan(0);
   });
 
@@ -1079,13 +1088,13 @@ describe('Agent sharing', () => {
       limits: { maxAgentsPerUser: 2 }
     });
     await renderAt('/agents');
-    const own = within(screen.getByTestId('agents-list')).getByRole('listitem');
+    const own = within(screen.getByTestId('workflows-group-yours')).getByRole('listitem');
     expect(own).toHaveTextContent('Shared with 1');
     const shared = screen.getByRole('region', { name: 'Shared with you' });
     const card = within(shared).getByRole('listitem');
     expect(card).toHaveTextContent('Shared by Ada Lovelace');
     expect(card).toHaveTextContent('Runs as you');
-    expect(screen.getByRole('link', { name: 'New agent' })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('link', { name: 'New agent' })).toBeInTheDocument();
   });
 
   it('opens a shared agent read-only, and says so', async () => {

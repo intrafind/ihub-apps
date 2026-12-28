@@ -13865,11 +13865,6 @@
     },
     "resume": "Resume from last step",
     "resuming": "Resuming…",
-    "tabs": {
-      "available": "Available Workflows",
-      "myExecutions": "My Executions",
-      "mine": "My workflows"
-    },
     "elapsedShort": "{{minutes}}m {{seconds}}s",
     "elapsedSeconds": "{{seconds}}s",
     "stepCounter": "Step {{current}} of ~{{total}}",
@@ -14000,7 +13995,7 @@
       },
       "executions": {
         "title": "You haven't run a workflow yet",
-        "body": "Pick one from the Available tab to get started.",
+        "body": "Pick one from the overview to get started.",
         "cta": "Browse workflows",
         "filteredTitle": "No runs match this filter",
         "filteredBody": "Try a different filter."
@@ -14156,14 +14151,8 @@
       "needs": "Needs: {{inputs}}"
     },
     "list": {
-      "search": "Search workflows",
-      "searchPlaceholder": "Search workflows",
       "favorites": "Favorites",
-      "recent": "Recently used",
-      "all": "All workflows",
-      "matches_one": "{{count}} workflow found",
-      "matches": "{{count}} workflows found",
-      "noMatches": "No workflow matches your search."
+      "recent": "Recently used"
     },
     "start": "Start workflow",
     "filter": {
@@ -14699,16 +14688,11 @@
       "confirmDelete": "Delete workflow \"{{name}}\"?",
       "confirmDeleteBody": "The workflow and its saved versions are removed. People it is shared with lose it too. Past runs stay.",
       "scope": {
-        "label": "Show",
-        "all": "All",
-        "mine": "Mine",
-        "shared": "Shared with me"
+        "label": "Show"
       },
       "empty": {
         "title": "No workflows of your own yet",
-        "body": "Write down the steps of a task you repeat, such as \"find the documents, summarise each one, write a report\", and run it whenever you need it.",
-        "sharedTitle": "Nothing shared with you yet",
-        "sharedBody": "When someone shares a workflow with you, it shows up here."
+        "body": "Write down the steps of a task you repeat, such as \"find the documents, summarise each one, write a report\", and run it whenever you need it."
       },
       "card": {
         "steps_one": "{{count}} step",
@@ -14724,11 +14708,7 @@
         "share": "Share",
         "duplicate": "Make a copy",
         "delete": "Delete",
-        "run": "Run",
-        "runNamed": "Run {{name}}",
-        "edit": "Edit",
         "editNamed": "Edit {{name}}",
-        "view": "View steps",
         "viewNamed": "View steps of {{name}}"
       },
       "share": {
@@ -14971,7 +14951,9 @@
     "apps": "Apps",
     "chats": "Chats",
     "tasks": "Scheduled",
-    "projects": "Projects"
+    "projects": "Projects",
+    "agents": "Agents",
+    "agentsAndWorkflows": "Agents and workflows"
   },
   "darkMode": {
     "auto": "Auto (system)",
@@ -15341,10 +15323,12 @@
       "skill": "Skill",
       "prompt": "Prompt",
       "task": "Scheduled task",
-      "workflow": "Workflow"
+      "workflow": "Workflow",
+      "agent": "Agent"
     },
     "ifinderSearch": "Document search",
-    "agents": "Agents"
+    "agents": "Agents",
+    "agentsAndWorkflows": "Agents & workflows"
   },
   "chatHistory": {
     "title": "Your chats",
@@ -19588,7 +19572,6 @@
     "runsAsYou": "Runs as you",
     "list": {
       "title": "Agents",
-      "yourAgents": "Your agents",
       "subtitle": "Agents work on a goal you give them. Each one runs as you, with your rights and your connections.",
       "new": "New agent",
       "loading": "Loading…",
@@ -19860,7 +19843,6 @@
       "sharedWithCount_one": "Shared with {{count}}",
       "sharedWithCount_other": "Shared with {{count}}",
       "sharedWithYou": "Shared with you",
-      "sharedWithYouHint": "Agents colleagues shared with you. You chat with them as yourself, and your chats stay yours.",
       "memberNote": "This agent was shared with you. You chat with it as yourself: your chats and your memory stay yours, and only its owner can change it.",
       "suspended": "You cannot chat with this agent right now: its owner can no longer share it.",
       "suspendedShort": "Paused",
@@ -19877,7 +19859,6 @@
     "provided": {
       "label": "Provided",
       "heading": "Provided for you",
-      "hint": "Agents your organization provides. They run as you, with your rights.",
       "note": "Your organization provides this agent. It runs as you, with your rights, chats and memory. Only an admin can change it.",
       "settingsTitle": "Your settings",
       "settingsHint": "These apply only to your own chats with this agent.",
@@ -20058,6 +20039,34 @@
       "failed": "The agent could not be handed over.",
       "done": "“{{agent}}” belongs to {{name}} now."
     }
+  },
+  "agentsAndWorkflows": {
+    "title": "Agents and workflows",
+    "subtitle": "An agent works towards a goal and decides how. A workflow runs the same steps every time.",
+    "workflowsSubtitle": "A workflow runs the same steps every time.",
+    "new": "New",
+    "newProvidedWorkflow": "New workflow for your organization",
+    "views": "Views",
+    "tabs": {
+      "list": "Overview",
+      "runs": "Workflow runs"
+    },
+    "show": {
+      "all": "All",
+      "agents": "Agents",
+      "workflows": "Workflows"
+    },
+    "search": "Search by name or description",
+    "matches": "{{count}} found",
+    "noMatches": "Nothing matches your search.",
+    "kind": {
+      "agent": "Agent",
+      "workflow": "Workflow"
+    },
+    "sections": {
+      "yours": "Yours"
+    },
+    "emptyTitle": "No agents or workflows of your own yet"
   },
   "runUsage": {
     "tokens": "{{tokens}} tokens",

@@ -51,7 +51,7 @@ defineWalkthrough({
     const cardName = de ? NAME.de : NAME.en;
     const cardOf = name =>
       page
-        .getByTestId('workflows-group-all')
+        .getByTestId('workflows-group-provided')
         .getByTestId('workflow-card')
         .filter({ has: page.getByRole('button', { name, exact: true }) });
     const card = cardOf(cardName);

@@ -19,6 +19,8 @@ import { projectCreation } from '../../features/projects/utils/projectView';
 import { useUserWorkflowSettings } from '../../features/workflows/hooks/useUserWorkflows';
 import { CREATE_INTENT } from '../../utils/createIntent';
 import { NEW_SCHEDULED_TASK_PATH } from '../../features/tasks/routes';
+import { useAgentsAvailable } from '../../features/agents/hooks/useAgentsAvailable';
+import { NEW_AGENT_PATH } from '../../features/agents/utils/agentRoutes';
 
 /**
  * The things the signed-in viewer may create from the sidebar's "Create" menu,
@@ -34,12 +36,12 @@ import { NEW_SCHEDULED_TASK_PATH } from '../../features/tasks/routes';
  *   signed in, the library itself on) → `/prompts`, which opens the skill editor.
  * - **Prompt**: the library's "New prompt" (personal prompts on, signed in, the
  *   library on) → `/prompts`, which opens the prompt editor.
- * - **Workflow**: the "New workflow" button of the My workflows tab (`workflows`
+ * - **Agent**: "New agent" of the page Agents and workflows (`agents` on, the
+ *   permission) → `/agents/new`.
+ * - **Workflow**: "New workflow" of the same page (`workflows`
  *   and `userWorkflows` on, signed in, `canCreate` from
  *   `/api/user-workflows/settings`) → `/workflows/mine/new`.
  * - **Scheduled task**: the tasks page (`scheduledTasks` on, the permission) → `/scheduled/new`.
- *
- * Agents have no create flow for users (only admin pages), so they are not entries.
  *
  * @returns {Array<{id: string, icon: string, label: string, to: string, state?: Object}>}
  */
@@ -73,6 +75,8 @@ export default function useCreateEntries() {
   const { settings: workflowSettings } = useUserWorkflowSettings();
   const canCreateWorkflow = workflowSettings?.canCreate === true;
 
+  const canCreateAgent = useAgentsAvailable();
+
   const tasksAvailable = useScheduledTasksAvailable();
   const canCreateTasks = useCanCreateScheduledTasks();
   const canCreateTask = tasksAvailable && canCreateTasks;
@@ -104,6 +108,12 @@ export default function useCreateEntries() {
       label: t('sidebar.create.prompt', 'Prompt'),
       to: '/prompts',
       state: { create: CREATE_INTENT.prompt }
+    },
+    canCreateAgent && {
+      id: 'agent',
+      icon: 'cpu-chip',
+      label: t('sidebar.create.agent', 'Agent'),
+      to: NEW_AGENT_PATH
     },
     canCreateWorkflow && {
       id: 'workflow',
