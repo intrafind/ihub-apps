@@ -358,6 +358,18 @@ export async function seedAlice(alice) {
     )
   ).id;
 
+  // An export of her own chats, finished: only she ever reaches it.
+  ids.chatExportId = (
+    await json(await alice.post('/api/chat-exports', { data: {} }), 'chat export')
+  ).id;
+  await waitFor(
+    async () => {
+      const item = await json(await alice.get(`/api/chat-exports/${ids.chatExportId}`), 'export');
+      return item.status === 'done';
+    },
+    { what: 'the export of the chats' }
+  );
+
   return ids;
 }
 
@@ -396,7 +408,9 @@ export async function aliceSnapshot(alice, ids) {
   const agent = await read(`/api/agents/${ids.agentId}`);
   const agentMemory = await read(`/api/agents/${ids.agentId}/memory`);
   const redaction = await read(`/api/redaction-jobs/${ids.redactionJobId}`);
+  const chatExport = await read(`/api/chat-exports/${ids.chatExportId}`);
   return {
+    chatExport: [chatExport.status, chatExport.body?.status, chatExport.body?.files],
     redaction: [redaction.status, redaction.body?.id],
     agent: [agent.status, agent.body?.name, agent.body?.goal, agent.body?.version],
     agentMemory: [agentMemory.status, agentMemory.body?.body, agentMemory.body?.version],
@@ -1018,6 +1032,17 @@ export const RESOURCES = [
         route: 'GET /api/redaction-jobs/:id/mapping',
         params: { id: 'redactionJobId' },
         ownerSkip: 'exists only once the job is redacted, which the attack on _apply must not do'
+      }
+    ]
+  },
+  {
+    name: 'export of the own chats (owner only)',
+    routes: [
+      { route: 'GET /api/chat-exports/:exportId', params: { exportId: 'chatExportId' } },
+      { route: 'DELETE /api/chat-exports/:exportId', params: { exportId: 'chatExportId' } },
+      {
+        route: 'GET /api/chat-exports/:exportId/files/:number',
+        params: { exportId: 'chatExportId', number: 'firstPage' }
       }
     ]
   }

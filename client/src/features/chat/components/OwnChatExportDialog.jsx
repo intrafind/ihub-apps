@@ -17,7 +17,7 @@ import { isPeriodWrong, PeriodFields } from '../../admin/components/ChatPeriodFi
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../admin/components/formStyles';
 import { useChatExports } from '../hooks/useChatExports';
 
-const TEXT = 'text-sm text-gray-600 dark:text-gray-300';
+const TEXT = 'text-sm text-fg-muted';
 
 /**
  * A person exports the chats of their own. The export runs on the server: the dialog follows it
@@ -69,8 +69,8 @@ export default function OwnChatExportDialog({ onClose }) {
 
   return (
     <Modal isOpen onClose={onClose} labelledBy={titleId}>
-      <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
-        <h2 id={titleId} className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+      <div className="px-6 py-4 border-b border-line">
+        <h2 id={titleId} className="text-lg font-semibold text-fg">
           {t('chatHistory.export.title')}
         </h2>
         <p className={`mt-1 ${TEXT}`}>{t('chatHistory.export.description')}</p>
@@ -105,7 +105,7 @@ export default function OwnChatExportDialog({ onClose }) {
         {items?.length > 0 && (
           <ul
             aria-label={t('admin.governance.export.list')}
-            className={running ? '' : 'border-t border-gray-200 dark:border-gray-700'}
+            className={running ? '' : 'border-t border-line'}
           >
             {items.map(item => (
               <ChatExportRow
@@ -120,7 +120,7 @@ export default function OwnChatExportDialog({ onClose }) {
           </ul>
         )}
       </div>
-      <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex flex-wrap justify-end gap-3">
+      <div className="px-6 py-4 border-t border-line flex flex-wrap justify-end gap-3">
         <button type="button" onClick={onClose} className={SECONDARY_BUTTON_CLASS}>
           {t('common.close')}
         </button>

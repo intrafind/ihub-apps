@@ -674,7 +674,7 @@ export default function ChatHistoryPage() {
             {exportAllowed && (
               <button
                 onClick={() => showExport(true)}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:border-gray-300 dark:hover:border-gray-600 text-sm font-semibold transition-colors"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-line bg-surface text-fg hover:border-line-control text-sm font-semibold transition-colors"
               >
                 <Icon name="download" size="sm" />
                 {t('chatHistory.export.open')}
