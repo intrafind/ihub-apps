@@ -226,6 +226,16 @@ You see them in the chat too:
 For developers: `GET /api/chats/{chatId}/usage` returns these figures ([Chat Persistence →
 API](chat-persistence.md#api)).
 
+## For operators and auditors
+
+- **Metrics.** iHub counts the sub-agents that started, the calls that started none and why, and
+  how each sub-agent ended and how long it ran. See [Telemetry → Metrics](telemetry.md#metrics):
+  `ihub.subagents.started`, `ihub.subagents.refused`, `ihub.subagents.ended` and
+  `ihub.subagents.duration`.
+- **Audit log.** **Admin → Audit Log** has an entry when a sub-agent starts, when a call starts
+  none, and when someone stops a sub-agent in the background. The entry names the person, the app
+  and the runs. It never holds the task, the title or a file name.
+
 ## Not yet available
 
 - A sub-agent that is still working when the server restarts is not continued: the answer ends as
