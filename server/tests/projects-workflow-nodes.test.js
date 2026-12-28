@@ -110,6 +110,17 @@ function workflowOf(overrides = {}) {
   };
 }
 
+/** The stored workflow of steps that gives its users the project `faq`. */
+const LINKING_WORKFLOW = {
+  id: 'memo-writer',
+  name: { en: 'Memo writer' },
+  version: '1.0.0',
+  enabled: true,
+  schemaVersion: 2,
+  projects: [{ id: 'faq', mode: 'tools', write: false }],
+  steps: []
+};
+
 function contextOf({ user = ADA, workflow = workflowOf(), executionId = 'wf-exec-1' } = {}) {
   return { executionId, chatId: executionId, workflow, user, language: 'en' };
 }
@@ -160,7 +171,7 @@ before(async () => {
   configCache.setCacheEntry('config/apps.json', []);
   // The workflow is installed, so its link makes the FAQ reachable for
   // whoever may run it (admin projects are reached through links only).
-  configCache.setCacheEntry('config/workflows.json', [workflowOf()]);
+  configCache.setCacheEntry('config/workflows.json', [LINKING_WORKFLOW]);
   configCache.setCacheEntry('config/agents.json', []);
   configCache.setCacheEntry('config/projects.json', []);
   configCache.setCacheEntry('config/models.json', []);
@@ -440,72 +451,35 @@ describe('resolveNodeProject', () => {
     );
   });
 
-  it('reaches an admin project linked only in a project step’s own links', async () => {
-    const stepNode = {
-      id: 'list-orphan',
-      type: 'project-items',
-      config: { project: 'orphan', projects: [{ id: 'orphan', mode: 'auto', write: true }] }
-    };
-    const stepWorkflow = workflowOf({
-      id: 'orphan-lister',
-      projects: [],
-      nodes: [...workflowOf().nodes, stepNode]
-    });
-    configCache.setCacheEntry('config/workflows.json', [workflowOf(), stepWorkflow]);
-    try {
-      const resolved = await resolveNodeProject({
-        executor,
-        node: stepNode,
-        state: stateOf({}),
-        context: contextOf({ user: GRACE, workflow: stepWorkflow })
-      });
-      assert.equal(resolved.project.id, 'orphan');
-      assert.equal(resolved.canWrite, true, 'the step link grants writes');
-      assert.deepEqual(
-        findDependencies('orphan').filter(entry => entry.type === 'workflow'),
-        [{ type: 'workflow', id: 'orphan-lister', name: 'Memo writer', nodeId: 'list-orphan' }],
-        'the step link counts as a dependency'
-      );
-    } finally {
-      configCache.setCacheEntry('config/workflows.json', [workflowOf()]);
-    }
-  });
-
-  it('reaches an admin project linked only by a step in a nested inline loop body', async () => {
-    const stepNode = {
-      id: 'read-orphan',
-      type: 'project-read',
-      config: { project: 'orphan', document: '$.data._loopItem.id', projects: ['orphan'] }
-    };
-    const loopNode = (id, body) => ({
+  it('counts a link of a step, also in a nested loop body, as a dependency', () => {
+    const step = (id, projects) => ({
       id,
-      type: 'loop',
-      name: { en: id },
-      position: { x: 0, y: 100 },
-      config: { mode: 'forEach', array: '$.data.docs', body }
+      type: 'project-read',
+      config: { project: 'orphan', document: 'x', projects }
     });
-    const loopWorkflow = workflowOf({
-      id: 'orphan-reader',
-      projects: [],
-      nodes: [...workflowOf().nodes, loopNode('outer', [loopNode('inner', [stepNode])])]
-    });
-    configCache.setCacheEntry('config/workflows.json', [workflowOf(), loopWorkflow]);
+    const loop = (id, body) => ({ id, type: 'loop', config: { mode: 'forEach', body } });
+    configCache.setCacheEntry('config/workflows.json', [
+      workflowOf({
+        id: 'orphan-reader',
+        projects: [],
+        nodes: [
+          step('own-link', [{ id: 'orphan', mode: 'auto' }]),
+          loop('outer', [loop('inner', [step('nested-link', ['orphan'])])])
+        ]
+      })
+    ]);
     try {
-      const resolved = await resolveNodeProject({
-        executor,
-        node: stepNode,
-        state: stateOf({}),
-        context: contextOf({ user: GRACE, workflow: loopWorkflow })
-      });
-      assert.equal(resolved.project.id, 'orphan', 'the link inside the body reaches it');
-      assert.equal(resolved.canWrite, false, 'a bare id grants no writes');
       assert.deepEqual(
         findDependencies('orphan').filter(entry => entry.type === 'workflow'),
-        [{ type: 'workflow', id: 'orphan-reader', name: 'Memo writer', nodeId: 'read-orphan' }],
-        'the body step counts as a dependency'
+        ['own-link', 'nested-link'].map(nodeId => ({
+          type: 'workflow',
+          id: 'orphan-reader',
+          name: 'Memo writer',
+          nodeId
+        }))
       );
     } finally {
-      configCache.setCacheEntry('config/workflows.json', [workflowOf()]);
+      configCache.setCacheEntry('config/workflows.json', [LINKING_WORKFLOW]);
     }
   });
 

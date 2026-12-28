@@ -9,8 +9,8 @@ import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
  * lost (CU-B4, AX-B6, OB-B16, PL-B14, IN-B12, UX-N1).
  *
  * Representative pages: Security (an AdminSettingsPage page whose sections save
- * through the page's save bar), the visual workflow editor (fresh contents ship the
- * `approval-workflow`), translation overrides (Localization) and UI
+ * through the page's save bar), the visual workflow editor (the e2e contents
+ * hold the old workflow `legacy-approval`), translation overrides (Localization) and UI
  * Customization (in-page tabs that only change the query string).
  *
  * Signs in as the default local admin (`admin`, password from tests/config/demo-credentials.mjs). The one test
@@ -210,15 +210,15 @@ test.describe('Admin unsaved-changes guard', () => {
     test.beforeAll(async ({ request }) => setWorkflowsFeature(request, true));
     test.afterAll(async ({ request }) => setWorkflowsFeature(request, false));
 
-    const EDITOR = '/admin/workflows/approval-workflow/edit';
-    const WORKFLOW_PAGE = /\/admin\/workflows\/approval-workflow\/?$/;
+    const EDITOR = '/admin/workflows/legacy-approval/edit';
+    const WORKFLOW_PAGE = /\/admin\/workflows\/legacy-approval\/?$/;
 
     /** Opens the canvas from the workflow page, so Back has an in-app entry to return to. */
     async function openEditor(page) {
-      await page.goto('/admin/workflows/approval-workflow');
+      await page.goto('/admin/workflows/legacy-approval');
       await page.getByRole('button', { name: 'Open visual editor' }).click();
       await expect(page).toHaveURL(new RegExp(EDITOR));
-      // A shipped workflow is an older one: its canvas has no step palette (#4347).
+      // The workflow is an old one: its canvas has no step palette (#4347).
       await expect(page.getByTestId('legacy-canvas-note')).toBeVisible({ timeout: 20_000 });
     }
 

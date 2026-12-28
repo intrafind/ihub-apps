@@ -43,6 +43,7 @@
  * @module services/workflow/triggers/TriggerManager
  */
 
+import { isLegacyWorkflow } from '../legacyInventory.js';
 import { WebhookTrigger } from './WebhookTrigger.js';
 import {
   startSchedulerLockHeartbeat,
@@ -134,7 +135,7 @@ export class TriggerManager {
     this.triggers = new Map();
     /** @type {Map<string, {trigger: WebhookTrigger, workflowId: string, triggerId: string}>} `${workflowId}:${triggerId}` -> ref */
     this.webhookTriggers = new Map();
-    /** @type {import('../WorkflowEngine.js').WorkflowEngine|null} */
+    /** @type {import('../v2/engine.js').WorkflowEngineV2|null} */
     this.engine = null;
     /** @type {Function|null} Async function that returns workflow definitions */
     this.workflowLoader = null;
@@ -305,10 +306,10 @@ export class TriggerManager {
   }
 
   /**
-   * Connects this manager to a WorkflowEngine instance so fired triggers
+   * Connects this manager to the workflow engine so fired triggers
    * can start workflow executions.
    *
-   * @param {import('../WorkflowEngine.js').WorkflowEngine} engine
+   * @param {import('../v2/engine.js').WorkflowEngineV2} engine
    */
   setEngine(engine) {
     this.engine = engine;
@@ -343,7 +344,8 @@ export class TriggerManager {
     // removed in an update correctly stop firing.
     this.unregisterWorkflowTriggers(workflow.id);
 
-    if (!workflow.triggers?.length) return;
+    // A workflow of nodes and edges starts nothing: its engine was removed.
+    if (!workflow.triggers?.length || isLegacyWorkflow(workflow)) return;
 
     const instances = [];
 
@@ -569,11 +571,9 @@ export class TriggerManager {
       });
 
       // A schedule, a webhook or a new mail started it, and nobody is present:
-      // the run is recorded as its trigger's and acts without admin rights, on
-      // either engine. A person who starts a workflow by hand is present.
+      // the run is recorded as its trigger's and acts without admin rights.
+      // A person who starts a workflow by hand is present.
       const unattended = !options.user && UNATTENDED_TRIGGER_TYPES.has(kind);
-      // The legacy engine is the one attached here; a version 2 workflow
-      // starts on the new engine (startWorkflow.js).
       const state = await startWorkflow(
         workflow,
         initialData,
@@ -582,7 +582,7 @@ export class TriggerManager {
           chatId: `trigger-${Date.now()}`,
           ...(unattended ? { triggeredBy: kind } : {})
         },
-        { legacy: this.engine }
+        { v2: this.engine }
       );
       if (state?.executionId) {
         try {

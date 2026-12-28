@@ -40,7 +40,7 @@ export default function MarketplaceWorkflowUses({ uses }) {
         <p className="mb-2 rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning">
           {t(
             'admin.marketplace.workflowUses.legacy',
-            'This workflow uses the old node types. It runs for now and stops running when the old workflow engine is removed.'
+            'This workflow uses the old node types and does not start in this version. After you install it, Convert to steps gives you a draft you can finish.'
           )}
         </p>
       )}

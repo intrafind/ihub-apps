@@ -9,7 +9,7 @@ adminPage: /admin/workflows
 
 Version 2 workflows are built from ten steps. Each step reads named values and returns one output of a fixed shape. This page is the reference for the stored format.
 
-> **Preview.** You build a version 2 workflow in the [step list](workflows.md#building-a-workflow-from-steps) of **Admin → Workflows**, or save it through the admin API. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
+> **Preview.** You build a version 2 workflow in the [step list](workflows.md#building-a-workflow-from-steps) of **Admin → Workflows**, or save it through the admin API. Workflows without a `schemaVersion` no longer start: see [Legacy workflows](workflows.md#legacy-workflows).
 
 ## The file
 

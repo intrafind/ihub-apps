@@ -56,7 +56,7 @@ import { startOwnerlessAgentSweep } from '../services/agents/agentOwnership.js';
 import { startTranslationRetentionSweep } from '../services/translation/translationRetention.js';
 import { startNotificationRetentionSweep } from '../services/notifications/notificationRetention.js';
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
-import { registerCheckpointResume } from '../services/workflow/checkpointResume.js';
+import { refuseLegacyAnswers } from '../services/workflow/legacyRuns.js';
 import { registerStepAnswers } from '../services/workflow/v2/questions.js';
 import { getWorkflowEngineV2 } from '../services/workflow/v2/engine.js';
 import { registerChatClarificationLifecycle } from '../services/chat/chatClarificationLifecycle.js';
@@ -155,9 +155,9 @@ const ROUTE_STEPS = [
   app => registerShareEmbedPageRoutes(app),
   app => registerArtifactLibraryRoutes(app),
   app => registerScheduledTaskRoutes(app),
-  // An answered workflow checkpoint resumes its execution (one answer endpoint);
-  // overdue interactions expire on a sweep (an expired checkpoint fails its run).
-  () => registerCheckpointResume(),
+  // Nothing continues a run of the removed workflow engine, so its question
+  // takes no answer.
+  () => refuseLegacyAnswers(),
   // An answered question of an Ask a person step continues its execution on
   // the new engine.
   () => registerStepAnswers(interactionService, getWorkflowEngineV2),

@@ -21,11 +21,7 @@ import assert from 'node:assert/strict';
 import { EndNodeExecutor } from '../services/workflow/executors/EndNodeExecutor.js';
 import { finalOutputOf } from '../services/workflow/finalOutput.js';
 import { endOutputLabel, hasEndOutput } from '../../shared/workflowEndOutput.js';
-import {
-  WorkflowEngine,
-  getWorkflowEngine,
-  resetWorkflowEngine
-} from '../services/workflow/WorkflowEngine.js';
+import { WorkflowEngine } from '../services/workflow/WorkflowEngine.js';
 import { startTestStorage, stateManagerFor } from './helpers/testStorage.js';
 import { actionTracker } from '../actionTracker.js';
 import { workflowConfigSchema } from '../validators/workflowConfigSchema.js';
@@ -39,7 +35,8 @@ import {
 } from '../../shared/workflowChatOutput.js';
 import configCache from '../configCache.js';
 import { observeEmittedEnvelopes } from '../services/loop/RunStream.js';
-import workflowRunner, { chatTextVariable } from '../tools/workflowRunner.js';
+import workflowRunner from '../tools/workflowRunner.js';
+import { resetWorkflowEngineV2 } from '../services/workflow/v2/engine.js';
 import { buildDefaultWorkflowForProfile } from '../agents/profile/profileWorkflowSerializer.js';
 import { SubWorkflowMaterializer } from '../services/workflow/SubWorkflowMaterializer.js';
 
@@ -665,40 +662,34 @@ describe('a run through the chat runner', () => {
 
   let runnerStorage;
   before(async () => {
-    // The runner takes the shared engine; give it one that keeps its state in a scratch provider.
-    resetWorkflowEngine();
+    // The runner takes the shared engine, which keeps its state in the process-wide provider.
+    resetWorkflowEngineV2();
     runnerStorage = await startTestStorage({ prefix: 'ihub-runner-' });
-    getWorkflowEngine({ stateManager: stateManagerFor(runnerStorage) });
     stopObserving = observeEmittedEnvelopes(envelope => envelopes.push(envelope));
   });
   after(async () => {
     stopObserving();
     configCache.setCacheEntry('config/workflows.json', []);
-    resetWorkflowEngine();
+    resetWorkflowEngineV2();
     await runnerStorage.stop();
   });
 
-  const node = (id, type, config = {}) => ({
-    id,
-    type,
-    name: { en: id },
-    position: { x: 0, y: 0 },
-    config
-  });
-  const workflow = (output, outputFormat) => ({
+  const workflow = (results, { outputFormat, inputs } = {}) => ({
     id: 'answers',
     name: { en: 'Answers' },
+    version: '1.0.0',
+    schemaVersion: 2,
     enabled: true,
     chatIntegration: { enabled: true, ...(outputFormat ? { outputFormat } : {}) },
-    nodes: [
-      node('start', 'start', { inputVariables: [{ name: 'input', type: 'string' }] }),
-      node('end', 'end', { output, outputVariables: ['topic'] })
+    steps: [
+      { id: 'start', kind: 'start', inputs: inputs || { topic: { type: 'text' } } },
+      { id: 'report', kind: 'write-result', name: 'report.md', template: 'x', variables: {} }
     ],
-    edges: [{ id: 'e1', source: 'start', target: 'end' }]
+    results
   });
 
   /** Run the workflow for a chat; resolve with what the runner returned and what the chat was told. */
-  async function run(definition, variables) {
+  async function run(definition, input = 'wind') {
     envelopes.length = 0;
     configCache.setCacheEntry('config/workflows.json', [definition]);
     const result = await workflowRunner({
@@ -707,125 +698,59 @@ describe('a run through the chat runner', () => {
       user: USER,
       appConfig: APP,
       passthrough: false,
-      input: 'x',
-      ...variables
+      input
     });
     const meta = envelopes.find(e => e.type === 'meta' && e.data?.extra?.workflow);
     const streamed = envelopes.filter(e => e.type === 'step/delta').map(e => e.data.content);
     return { result, told: meta?.data.extra.workflow, streamed: streamed.join('') };
   }
 
-  it('returns an object output as JSON with the fields of the end step, shown as JSON', async () => {
+  it('returns named results as JSON, and tells the chat to show them as JSON', async () => {
     const { result, told, streamed } = await run(
-      workflow({ topic: 'topic', verdict: 'verdict' }, 'markdown'),
-      { topic: 'wind', verdict: 'ok' }
+      workflow({ topic: 'input.topic', again: 'input.topic' }, { outputFormat: 'markdown' })
     );
     assert.equal(result.status, 'completed');
-    assert.deepEqual(result.output.output, { topic: 'wind', verdict: 'ok' });
-    assert.deepEqual(JSON.parse(result.outputText), { topic: 'wind', verdict: 'ok' });
-    assert.deepEqual(JSON.parse(streamed), { topic: 'wind', verdict: 'ok' });
-    assert.equal(told.outputFormat, 'json');
-  });
-
-  it('returns a JSON answer as JSON, and tells the chat to show it as JSON', async () => {
-    const answer = { verdict: 'ok', items: [1, 2] };
-    const { result, told, streamed } = await run(workflow('verdict', 'markdown'), {
-      topic: 'wind',
-      verdict: answer
-    });
-    assert.equal(result.status, 'completed');
-    // The value, not a string
-    assert.deepEqual(result.output.output, answer);
-    assert.equal(result.output.topic, 'wind');
-    // The bubble holds text: the JSON written out, shown as a JSON block
-    assert.deepEqual(JSON.parse(result.outputText), answer);
-    assert.deepEqual(JSON.parse(streamed), answer);
+    assert.deepEqual(JSON.parse(result.outputText), { topic: 'wind', again: 'wind' });
+    assert.deepEqual(JSON.parse(streamed), { topic: 'wind', again: 'wind' });
     assert.equal(told.outputFormat, 'json');
   });
 
   it('keeps the format the workflow asks for when the answer is text', async () => {
     for (const format of ['markdown', 'text']) {
-      const { result, told, streamed } = await run(workflow('report', format), {
-        report: '# The report'
-      });
-      assert.equal(result.output.output, '# The report');
+      const { result, told, streamed } = await run(
+        workflow({ text: 'input.topic' }, { outputFormat: format }),
+        '# The report'
+      );
+      assert.equal(result.outputText, '# The report');
       assert.equal(streamed, '# The report');
       assert.equal(told.outputFormat, format);
     }
   });
 
-  it('says so, and streams nothing, when the end step gave no answer', async () => {
-    const { result, streamed } = await run(workflow('missing'), {});
-    assert.equal(result.status, 'completed');
-    assert.equal(result.output.output, '');
-    assert.equal(result.outputText, '');
-    assert.equal(streamed, '');
-  });
-
-  /** A workflow whose project input comes before its text input; it hands both back. */
-  const projectFirst = () => ({
-    ...workflow('topic'),
-    nodes: [
-      node('start', 'start', {
-        inputVariables: [
-          { name: 'case', type: 'project' },
-          { name: 'topic', type: 'string' }
-        ]
-      }),
-      node('end', 'end', { output: 'topic', outputVariables: ['case'] })
-    ]
-  });
-
   it('puts the chat message in the text input, never in a project input before it', async () => {
-    assert.equal(chatTextVariable(projectFirst().nodes[0].config.inputVariables).name, 'topic');
-    configCache.setCacheEntry('config/workflows.json', [projectFirst()]);
-    const result = await workflowRunner({
-      workflowId: 'answers',
-      chatId: `answers-chat-${(chatSeq += 1)}`,
-      user: USER,
-      appConfig: APP,
-      passthrough: false,
-      input: 'Summarize the lease'
-    });
+    const { result } = await run(
+      workflow(
+        { text: 'input.topic' },
+        { inputs: { case: { type: 'project' }, topic: { type: 'text' } } }
+      ),
+      'Summarize the lease'
+    );
     assert.equal(result.status, 'completed');
-    assert.equal(result.output.output, 'Summarize the lease');
-    assert.equal(result.output.case, undefined, 'the sentence is not taken for a project id');
+    assert.equal(result.outputText, 'Summarize the lease');
   });
 
-  it('keeps a project id given beside the chat message, and still fills the text input', async () => {
-    configCache.setCacheEntry('config/workflows.json', [projectFirst()]);
-    const result = await workflowRunner({
-      workflowId: 'answers',
-      chatId: `answers-chat-${(chatSeq += 1)}`,
-      user: USER,
-      appConfig: APP,
-      passthrough: false,
-      input: 'Summarize the lease',
-      case: 'prj_case'
-    });
-    assert.equal(result.status, 'completed');
-    assert.equal(result.output.case, 'prj_case');
-    assert.equal(result.output.output, 'Summarize the lease');
-  });
-
-  it('never hands the chat message to a project input named input', async () => {
-    // The schema refuses this name; a workflow loaded anyway (the loader
-    // only warns) must still not take the sentence for a project id.
-    const definition = projectFirst();
-    definition.nodes[0].config.inputVariables[0].name = 'input';
-    definition.nodes[1].config.outputVariables = ['input'];
-    configCache.setCacheEntry('config/workflows.json', [definition]);
-    const result = await workflowRunner({
-      workflowId: 'answers',
-      chatId: `answers-chat-${(chatSeq += 1)}`,
-      user: USER,
-      appConfig: APP,
-      passthrough: false,
-      input: 'Summarize the lease'
-    });
-    assert.equal(result.status, 'completed');
-    assert.equal(result.output.output, 'Summarize the lease', 'the text input has the message');
-    assert.equal(result.output.input, undefined, 'the project input is not the sentence');
+  it('refuses a workflow of nodes and edges, and says why', async () => {
+    await assert.rejects(
+      run({
+        id: 'answers',
+        name: { en: 'Answers' },
+        enabled: true,
+        chatIntegration: { enabled: true },
+        nodes: [{ id: 'start', type: 'start', config: {} }],
+        edges: []
+      }),
+      { code: 'WORKFLOW_FORMAT_UNSUPPORTED' }
+    );
   });
 });
 

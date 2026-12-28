@@ -5,13 +5,15 @@ import { workflowConfigSchema } from '../../../../server/validators/workflowConf
 
 const WORKFLOW_DIR = path.resolve(process.cwd(), 'server/defaults/workflows');
 const files = fs.readdirSync(WORKFLOW_DIR).filter(f => f.endsWith('.json'));
-const load = f => JSON.parse(fs.readFileSync(path.join(WORKFLOW_DIR, f), 'utf-8'));
-// A version 2 workflow is a list of steps: it has no nodes to check here.
-const graphFiles = files.filter(f => Array.isArray(load(f).nodes));
+// The workflows on nodes and edges iHub shipped before 6.0; the old canvas still opens such files.
+const LEGACY_DIR = path.resolve(process.cwd(), 'server/tests/fixtures/legacy-workflows');
+const graphFiles = fs.readdirSync(LEGACY_DIR).filter(f => f.endsWith('.json'));
+const read = file => JSON.parse(fs.readFileSync(file, 'utf-8'));
+const load = f => read(path.join(LEGACY_DIR, f));
 
 describe('shipped default workflows', () => {
   it.each(files)('%s satisfies the workflow schema', file => {
-    const result = workflowConfigSchema.safeParse(load(file));
+    const result = workflowConfigSchema.safeParse(read(path.join(WORKFLOW_DIR, file)));
     const problems = result.success
       ? []
       : result.error.issues.map(i => `${i.path.join('.') || '(root)'}: ${i.message}`);

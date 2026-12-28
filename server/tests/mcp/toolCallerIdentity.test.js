@@ -36,7 +36,9 @@ jest.unstable_mockModule('../../configCache.js', () => ({
     getFeatures: () => ({}),
     getApps: () => ({ data: [] }),
     getAppsForUser: async () => ({ data: [] }),
-    getWorkflows: () => ({ data: [{ id: 'hr-lookup', chatIntegration: { enabled: true } }] })
+    getWorkflows: () => ({
+      data: [{ id: 'hr-lookup', schemaVersion: 2, steps: [], chatIntegration: { enabled: true } }]
+    })
   }
 }));
 

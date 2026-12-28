@@ -3957,7 +3957,7 @@
       },
       "workflowUses": {
         "title": "What this workflow uses",
-        "legacy": "This workflow uses the old node types. It runs for now and stops running when the old workflow engine is removed.",
+        "legacy": "This workflow uses the old node types and does not start in this version. After you install it, Convert to steps gives you a draft you can finish.",
         "actions": "Actions and tools",
         "sources": "Searches in",
         "results": "Writes results",
@@ -8406,10 +8406,10 @@
       "uploadError": "Failed to upload workflow config: {{error}}",
       "legacy": {
         "chip": "Legacy",
-        "chipTitle": "Uses the old node types and stops running when the old workflow engine is removed",
+        "chipTitle": "Uses the old node types and no longer starts",
         "title_one": "{{count}} workflow uses the old node types",
         "title_other": "{{count}} workflows use the old node types",
-        "body": "They run as before for now. A later release removes the old workflow engine, and then they stop running. Rebuild each one with steps before that.",
+        "body": "They no longer start, because the old workflow engine was removed. The files are still here. Build each one you need again with steps: Convert to steps in its menu gives you a draft.",
         "learnMore": "How to move a workflow",
         "show": "Show what uses them",
         "hide": "Hide the list",
@@ -14251,7 +14251,7 @@
       "deleteNodeTitle": "Delete node \"{{name}}\"?",
       "deleteNodeConsequence": "The node, the steps nested in it and their connections are removed. The workflow keeps its saved version until you save.",
       "legacyNoteTitle": "Older workflow",
-      "legacyNoteText": "You can change and remove the steps of this workflow, but not add new ones. Build new workflows from the new steps: Admin → Workflows → New workflow."
+      "legacyNoteText": "This workflow no longer starts. To use it again, choose Convert to steps in its menu under Admin → Workflows, or build a new one."
     },
     "checkpointAwaiting": "Awaiting your input",
     "join": "Follow",

@@ -10,7 +10,12 @@ import assert from 'node:assert/strict';
 
 import { TriggerManager } from '../services/workflow/triggers/TriggerManager.js';
 
-const webhookWorkflow = id => ({ id, triggers: [{ id: 't1', type: 'webhook', secret: 's' }] });
+const webhookWorkflow = id => ({
+  id,
+  schemaVersion: 2,
+  steps: [],
+  triggers: [{ id: 't1', type: 'webhook', secret: 's' }]
+});
 
 describe('TriggerManager.getWebhookTrigger', () => {
   it('finds a workflow by an ID that differs only in case', () => {

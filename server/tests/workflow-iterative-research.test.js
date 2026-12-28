@@ -3,10 +3,9 @@
 
 /**
  * Research with a person in the loop, rebuilt on the new steps (#3774, slice
- * F PR 71): `iterative-research`, shipped next to `iterative-research-human`.
+ * F PR 71): `iterative-research-human`.
  *
- * - It is a version 2 workflow of the step kinds only, and the legacy file
- *   stays as it is.
+ * - It is a version 2 workflow of the step kinds only.
  * - It runs on the new engine with a scripted model: the person starts the
  *   research with the plan or sends it back with what to change, as the
  *   legacy plan checkpoint did; the plan's topics go through a For each in
@@ -175,8 +174,8 @@ async function answerNext(interactions, asked, value) {
 }
 
 describe('the rebuilt iterative research as shipped', () => {
-  it('is a version 2 workflow of the step kinds only, next to the legacy file', () => {
-    const workflow = shipped('iterative-research');
+  it('is a version 2 workflow of the step kinds only', () => {
+    const workflow = shipped('iterative-research-human');
     const parsed = workflowConfigSchema.safeParse(workflow);
     assert.equal(parsed.success, true, JSON.stringify(parsed.error?.issues));
     assert.equal(workflow.schemaVersion, 2);
@@ -187,18 +186,14 @@ describe('the rebuilt iterative research as shipped', () => {
     assert.equal(workflow.steps.find(step => step.id === 'planning').repeat.maxRounds, 3);
     assert.deepEqual(workflow.steps.find(step => step.id === 'investigate').tools, ['web-search']);
     assert.deepEqual(workflow.results, { report: 'steps.report.output.artifact' });
-
-    const legacy = shipped('iterative-research-human');
-    assert.equal(legacy.schemaVersion, undefined);
-    assert.ok(legacy.nodes.length > 0);
   });
 });
 
-describe('iterative-research', () => {
+describe('iterative-research-human', () => {
   it('asks after each round, researches a topic again with the answer, and reports', async () => {
     await withEngine(async ({ engine, repository, interactions, model }) => {
       const started = await engine.start(
-        shipped('iterative-research'),
+        shipped('iterative-research-human'),
         { task: TASK },
         { user: USER }
       );
@@ -267,7 +262,7 @@ describe('iterative-research', () => {
   it('revises the plan with what the person asks for before it researches', async () => {
     await withEngine(async ({ engine, repository, interactions, model }) => {
       const started = await engine.start(
-        shipped('iterative-research'),
+        shipped('iterative-research-human'),
         { task: TASK },
         { user: USER }
       );

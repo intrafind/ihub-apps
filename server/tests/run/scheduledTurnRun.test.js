@@ -47,7 +47,8 @@ const WORKFLOW = {
   description: { en: 'Checks the installation' },
   enabled: true,
   chatIntegration: { enabled: true },
-  nodes: [{ id: 'start', type: 'start', config: {} }]
+  schemaVersion: 2,
+  steps: [{ id: 'start', kind: 'start', inputs: {} }]
 };
 
 before(async () => {

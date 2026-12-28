@@ -56,10 +56,13 @@ const BROKEN_WORKFLOW = {
   name: { en: 'Summarize report' },
   enabled: true,
   chatIntegration: { enabled: true },
-  // No nodes means no start node, which `WorkflowEngine.start` rejects
-  // synchronously — a launch failure with no model call and no waiting.
-  nodes: [],
-  edges: []
+  // A step this server does not know fails the launch, with no model call and
+  // no waiting.
+  schemaVersion: 2,
+  steps: [
+    { id: 'start', kind: 'start', inputs: {} },
+    { id: 'x', kind: 'no-such-step' }
+  ]
 };
 
 let baseDir;
