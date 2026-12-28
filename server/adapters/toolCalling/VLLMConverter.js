@@ -42,6 +42,44 @@ export function sanitizeSchema(schema) {
 }
 
 /**
+ * Regex features vLLM's grammar engine (xgrammar) cannot compile: lookaround,
+ * word boundaries, Unicode classes and backreferences. Found by trial on
+ * vLLM 0.34; a schema with one makes the whole request fail with `400 Invalid
+ * structural tag specification`.
+ */
+const UNCOMPILABLE_PATTERN = /\(\?<?[=!]|\\[bBpPk]|\\[1-9]/;
+
+/** The node a local `$ref` (`#/...`) names, or undefined. */
+function resolveLocalRef(root, ref) {
+  if (typeof ref !== 'string' || !ref.startsWith('#/')) return undefined;
+  return ref
+    .slice(2)
+    .split('/')
+    .map(part => part.replaceAll('~1', '/').replaceAll('~0', '~'))
+    .reduce((node, key) => (node && typeof node === 'object' ? node[key] : undefined), root);
+}
+
+/**
+ * Whether vLLM can hold a model to this schema (`strict: true`): no regex its
+ * grammar engine cannot compile and no `$ref` it cannot resolve.
+ * @param {Object} schema - Sanitized parameter schema
+ * @returns {boolean}
+ */
+export function isGrammarSafe(schema) {
+  const safe = node => {
+    if (!node || typeof node !== 'object') return true;
+    if (typeof node.pattern === 'string' && UNCOMPILABLE_PATTERN.test(node.pattern)) return false;
+    const patternKeys = node.patternProperties && Object.keys(node.patternProperties);
+    if (patternKeys?.some(key => UNCOMPILABLE_PATTERN.test(key))) return false;
+    if (typeof node.$ref === 'string' && resolveLocalRef(schema, node.$ref) === undefined) {
+      return false;
+    }
+    return Object.values(node).every(safe);
+  };
+  return safe(schema);
+}
+
+/**
  * Convert generic tools to vLLM format (OpenAI-compatible with restrictions)
  * Filters out provider-specific special tools (googleSearch, webSearch, etc.)
  * @param {import('./GenericToolCalling.js').GenericTool[]} genericTools - Generic tools
@@ -74,14 +112,23 @@ export function convertGenericToolsToVLLM(genericTools = []) {
     return true;
   });
 
-  return filteredTools.map(tool => ({
-    type: 'function',
-    function: {
-      name: tool.id,
-      description: tool.description,
-      parameters: sanitizeSchema(tool.parameters)
-    }
-  }));
+  return filteredTools.map(tool => {
+    const parameters = sanitizeSchema(tool.parameters);
+    // `strict`: vLLM holds the arguments to the schema with its grammar. Without
+    // it, Qwen3.6 with thinking on writes broken JSON for nested lists in about
+    // 3 of 10 calls (`plan_set`'s steps); with it, in none of 32. A tool's own
+    // `strict` decides when set; else every schema vLLM can compile.
+    const strict = typeof tool.strict === 'boolean' ? tool.strict : isGrammarSafe(parameters);
+    return {
+      type: 'function',
+      function: {
+        name: tool.id,
+        description: tool.description,
+        parameters,
+        ...(strict ? { strict: true } : {})
+      }
+    };
+  });
 }
 
 // vLLM is OpenAI-compatible for both of these directions, so delegate rather
