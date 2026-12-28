@@ -1,13 +1,15 @@
 {
   "id": "law-consultation-upload",
   "name": {
-    "en": "Law consultation: review statements",
-    "de": "Verbändeanhörung: Stellungnahmen auswerten"
+    "en": "Law consultation: uploaded statements",
+    "de": "Verbändeanhörung: hochgeladene Stellungnahmen"
   },
   "description": {
-    "en": "Upload statements on a draft law (PDF, DOCX, TXT). The workflow extracts every demanded change with its paragraph and a verbatim quote, and writes a report with one table per statement. Built from steps: the rebuild of 'Stellungnahmen Review (Audit-grade) (v2)'.",
-    "de": "Stellungnahmen zu einem Gesetzentwurf hochladen (PDF, DOCX, TXT). Der Workflow extrahiert jede geforderte Änderung mit Paragraph und wörtlichem Zitat und schreibt einen Bericht mit einer Tabelle pro Stellungnahme. Aus Schritten gebaut: der Neubau von 'Stellungnahmen-Auswertung (revisionssicher) (v2)'."
+    "en": "Lists every change that statements on a draft law demand, with its paragraph and a verbatim quote, in one table per statement.",
+    "de": "Listet jede Änderung auf, die Stellungnahmen zu einem Gesetzentwurf fordern, mit Paragraph und wörtlichem Zitat, in einer Tabelle pro Stellungnahme."
   },
+  "icon": "clipboard",
+  "color": "#B45309",
   "version": "1.0.0",
   "enabled": true,
   "schemaVersion": 2,

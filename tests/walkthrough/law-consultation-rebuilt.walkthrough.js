@@ -16,8 +16,8 @@ import { defineWalkthrough } from './kit.js';
  */
 
 const NAME = {
-  en: 'Law consultation: review statements',
-  de: 'Verbändeanhörung: Stellungnahmen auswerten'
+  en: 'Law consultation: uploaded statements',
+  de: 'Verbändeanhörung: hochgeladene Stellungnahmen'
 };
 
 const STATEMENT = [

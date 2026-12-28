@@ -16,8 +16,8 @@ import { defineWalkthrough } from './kit.js';
  */
 
 const NAME = {
-  en: 'Autonomous research: research until the picture is complete',
-  de: 'Autonome Recherche: recherchieren, bis das Bild vollständig ist'
+  en: 'In-depth web research',
+  de: 'Ausführliche Web-Recherche'
 };
 
 const TASK = {

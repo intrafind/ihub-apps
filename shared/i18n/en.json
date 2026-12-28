@@ -15114,6 +15114,12 @@
       "offline": "The server could not be reached. Check your connection and try again.",
       "generic": "The workflow could not be started. Try again. If it happens again, tell your administrator.",
       "again": "The run could not be started again. Try again. If it happens again, tell your administrator."
+    },
+    "requirements": {
+      "webSearch": "Uses web search",
+      "webSearchMissing": "Web search is not set up",
+      "ifinder": "Uses iFinder",
+      "ifinderMissing": "iFinder is not set up"
     }
   },
   "documentTitle": {

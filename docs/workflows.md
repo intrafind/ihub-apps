@@ -156,21 +156,25 @@ These workflows come with iHub:
 
 | Workflow | Reads |
 | --- | --- |
-| **Law consultation: review statements** (`law-consultation-upload`) | the files you upload (PDF, DOCX, TXT) |
-| **Law consultation: review statements in iFinder** (`law-consultation-ifinder`) | the statements iFinder finds for your focus, with your rights |
-| **Research with review: one topic at a time** (`iterative-research-human`) | the web, one topic of the plan at a time, with your review of the plan and of each topic |
-| **Approval example: research, review, summarize** (`approval-workflow`) | the web, for a topic you name, with your approval |
-| **Knowledge Q&A: answer from the documentation** (`knowledge-qa`) | the projects `ihub-documentation` and `faq` |
-| **Document analysis: findings, risks and next steps** (`document-analysis`) | the file you upload |
-| **Autonomous research: research until the picture is complete** (`autonomous-research`) | the web, one aspect per round, three to five rounds |
-| **Research assistant: plan, search, answer** (`research-assistant`) | the web, two or three planned searches |
-| **Topic deep dive: outline, analyse each section, report** (`topic-deep-dive`) | what the model knows, one section of the outline at a time |
-| **Corpus analysis: answer a question across iFinder** (`corpus-analysis`) | every document iFinder finds for your question and topics, with your rights |
-| **Checked task: do a task, then have it reviewed until it holds** (`claude-style-agent`) | the web, for the task you name; a reviewer checks the result with its own searches |
-| **Planned research: split a task, research each part, review the report** (`claude-style-agent-phased`) | the web, one planned research task at a time, three at once; a reviewer checks the report |
+| **Summary and draft reply** (`summary-and-reply`) | the letter, mail or document you upload |
+| **Meeting minutes** (`meeting-minutes`) | the notes or transcript you upload; you check the minutes before they are saved |
+| **Law consultation: uploaded statements** (`law-consultation-upload`) | the files you upload (PDF, DOCX, TXT) |
+| **Law consultation: statements in iFinder** (`law-consultation-ifinder`) | the statements iFinder finds for your focus, with your rights |
+| **Web research with your review** (`iterative-research-human`) | the web, one topic of the plan at a time, with your review of the plan and of each topic |
+| **Summary after your approval** (`approval-workflow`) | the web, for a topic you name, with your approval |
+| **Questions about iHub** (`knowledge-qa`) | the projects `ihub-documentation` and `faq` |
+| **Document analysis** (`document-analysis`) | the file you upload |
+| **In-depth web research** (`autonomous-research`) | the web, one aspect per round, three to five rounds |
+| **Quick web research** (`research-assistant`) | the web, two or three planned searches |
+| **Topic overview** (`topic-deep-dive`) | what the model knows, one section of the outline at a time |
+| **Report from all matching iFinder documents** (`corpus-analysis`) | every document iFinder finds for your question and topics, with your rights |
+| **Task with a second check** (`claude-style-agent`) | the web, for the task you name; a reviewer checks the result with its own searches |
+| **Research report with a second check** (`claude-style-agent-phased`) | the web, one planned research task at a time, three at once; a reviewer checks the report |
 
 - They start from **Workflows** like any other workflow. They need the **Workflows** preview feature.
-- An installation that has updated gets them at its next start.
+- The card of a workflow says if it uses web search or iFinder, and warns if that is not set up for the person who looks at it. The first two and **Document analysis** need only a model.
+- `icon` and `color` in the workflow file set the picture on the card.
+- An installation that has updated gets them at its next start. A shipped workflow keeps a name or description you changed.
 
 #### What happens to each old default workflow
 

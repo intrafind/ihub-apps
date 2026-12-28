@@ -1,13 +1,15 @@
 {
   "id": "claude-style-agent",
   "name": {
-    "en": "Checked task: do a task, then have it reviewed until it holds",
-    "de": "Geprüfte Aufgabe: Aufgabe erledigen und prüfen lassen, bis sie standhält"
+    "en": "Task with a second check",
+    "de": "Aufgabe mit Gegenprüfung"
   },
   "description": {
-    "en": "Works on a task with web search, then an adversarial reviewer tries to break the result with its own searches. While the reviewer finds gaps, the draft is revised, at most six times.",
-    "de": "Erledigt eine Aufgabe mit Websuche. Anschließend versucht ein adversarialer Prüfer, das Ergebnis mit eigenen Suchen zu widerlegen. Solange er Lücken findet, wird der Entwurf überarbeitet, höchstens sechsmal."
+    "en": "Works on a task with web search. A reviewer then looks for mistakes with its own searches, and the result is revised until it holds.",
+    "de": "Erledigt eine Aufgabe mit Websuche. Danach sucht ein Prüfer mit eigenen Suchen nach Fehlern, und das Ergebnis wird überarbeitet, bis es standhält."
   },
+  "icon": "check-circle",
+  "color": "#16A34A",
   "version": "1.0.0",
   "enabled": true,
   "schemaVersion": 2,

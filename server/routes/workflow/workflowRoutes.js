@@ -62,6 +62,7 @@ import { servedMediaType } from '../../services/artifacts/artifactPolicy.js';
 import { runArtifactScope } from '../../services/workflow/v2/resultArtifacts.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { filterByPermissions } from '../../services/workflow/workflowAccess.js';
+import { workflowRequirements } from '../../services/workflow/workflowRequirements.js';
 import { isAdmin } from '../../utils/authorization.js';
 import { auditAdminRead } from '../../services/run/adminReadAudit.js';
 import { governanceAccessFor } from '../../services/governance/governanceAccess.js';
@@ -647,7 +648,10 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       - cookieAuth: []
    *     responses:
    *       200:
-   *         description: List of accessible workflows
+   *         description: >-
+   *           List of accessible workflows. `requirements` lists what each needs from the
+   *           installation: `kind` (`webSearch`, `ifinder`) and `available`, whether the
+   *           caller has it.
    *         content:
    *           application/json:
    *             schema:
@@ -668,7 +672,12 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       const filtered = filterByPermissions(workflows, req.user);
 
       // Never a webhook's secret: a trigger says `hasSecret` instead.
-      res.json({ items: filtered.map(withTriggerViews) });
+      res.json({
+        items: filtered.map(workflow => ({
+          ...withTriggerViews(workflow),
+          requirements: workflowRequirements(workflow, req.user)
+        }))
+      });
     }
   );
 

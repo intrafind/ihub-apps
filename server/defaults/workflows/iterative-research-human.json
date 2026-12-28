@@ -1,13 +1,15 @@
 {
   "id": "iterative-research-human",
   "name": {
-    "en": "Research with review: one topic at a time",
-    "de": "Recherche mit Prüfung: ein Thema nach dem anderen"
+    "en": "Web research with your review",
+    "de": "Web-Recherche mit Ihrer Prüfung"
   },
   "description": {
-    "en": "Plans the topics of a research task and shows you the plan: you start the research or have the plan revised. Then it researches each on the web, and shows you the findings of each topic: you include them or have the topic researched further. Then writes a report with numbered sources.",
-    "de": "Plant die Themen einer Recherche-Aufgabe und zeigt Ihnen den Plan: Sie starten die Recherche oder lassen den Plan überarbeiten. Dann recherchiert sie jedes im Web und zeigt Ihnen die Ergebnisse jedes Themas: Sie übernehmen sie oder lassen das Thema weiter recherchieren. Schreibt dann einen Bericht mit nummerierten Quellen."
+    "en": "Shows you its plan and the findings of each topic. You decide what goes into the report, which has numbered sources.",
+    "de": "Zeigt Ihnen den Plan und die Ergebnisse jedes Themas. Sie entscheiden, was in den Bericht mit nummerierten Quellen kommt."
   },
+  "icon": "globe",
+  "color": "#2563EB",
   "version": "1.1.0",
   "enabled": true,
   "schemaVersion": 2,

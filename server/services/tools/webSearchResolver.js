@@ -26,6 +26,11 @@ import { loadTools } from './catalog.js';
  */
 const NATIVE_WEB_SEARCH_PROVIDERS = new Set(['google', 'openai-responses', 'anthropic']);
 
+/** Whether a model of this provider searches the web itself. */
+export function isNativeWebSearchProvider(provider) {
+  return NATIVE_WEB_SEARCH_PROVIDERS.has(provider);
+}
+
 /**
  * Default cap on provider-run searches per model call. Anthropic bills every
  * search separately, so an uncapped research prompt can fan out into dozens of

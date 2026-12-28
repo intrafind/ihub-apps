@@ -160,6 +160,25 @@ defineWalkthrough({
         'Each card shows the name, what the workflow does and what it needs to start. Selecting the card starts the workflow; the star keeps it at the top.'
     });
 
+    // The workflows iHub ships: short names, each of them once, with what they need.
+    const titles = await all.getByTestId('app-card').locator('.app-card-name').allInnerTexts();
+    expect(new Set(titles).size, 'no two cards have the same name').toBe(titles.length);
+    const minutes = cardOf(de ? 'Besprechungsprotokoll' : 'Meeting minutes');
+    await expect(minutes).toBeVisible();
+    await expect(
+      cardOf(de ? 'Kurzrecherche im Web' : 'Quick web research').getByTestId(
+        'workflow-requirements'
+      )
+    ).toBeVisible();
+    await minutes.scrollIntoViewIfNeeded();
+    await d.pause();
+    await d.shot({
+      slug: '03-shipped',
+      title: 'The workflows iHub ships',
+      description:
+        'Short names, a colour per kind of work, and what a workflow uses: a card says so when web search or iFinder is not set up.'
+    });
+
     // 3 · A favourite and the search.
     await d.click(card.getByRole('button', { name: t('pages.appsList.favorite') }));
     const favorites = page.getByTestId('workflows-group-favorites');
@@ -178,7 +197,7 @@ defineWalkthrough({
     await d.point(search);
     await d.pause();
     await d.shot({
-      slug: '03-search',
+      slug: '04-search',
       title: 'Search the workflows',
       description:
         'The search finds workflows by their name and description. A workflow with a star stays under Favorites at the top of the list.'
@@ -195,7 +214,7 @@ defineWalkthrough({
     await d.step(4, 'The start dialog asks for what the workflow needs');
     await d.pause();
     await d.shot({
-      slug: '04-start-dialog',
+      slug: '05-start-dialog',
       title: 'The inputs come first',
       description:
         'The start dialog shows the name of the workflow and asks for its inputs first. What the workflow does and its steps follow below.'
@@ -216,7 +235,7 @@ defineWalkthrough({
     await d.point(back);
     await d.pause();
     await d.shot({
-      slug: '05-run-address',
+      slug: '06-run-address',
       title: 'A run you can link to',
       description:
         'The run opens at an address of its own, which you can bookmark or send. Back to Workflows returns to the list you came from.'
@@ -237,7 +256,7 @@ defineWalkthrough({
     await d.point(recent);
     await d.pause();
     await d.shot({
-      slug: '06-recently-used',
+      slug: '07-recently-used',
       title: 'Recently used',
       description:
         'Workflows you started lately are listed under Recently used, above the other sections.'
@@ -257,7 +276,7 @@ defineWalkthrough({
     await d.step(7, 'Back returns to the list you came from');
     await d.pause();
     await d.shot({
-      slug: '07-back-to-runs',
+      slug: '08-back-to-runs',
       title: 'Back to your runs',
       description:
         'Workflow runs has its own address as well. A run opened from there leads back to it, not to the first tab.'

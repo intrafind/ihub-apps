@@ -15113,6 +15113,12 @@
       "offline": "Der Server war nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
       "generic": "Der Workflow konnte nicht gestartet werden. Versuchen Sie es erneut. Falls es wieder passiert, informieren Sie Ihre Administration.",
       "again": "Der Lauf konnte nicht erneut gestartet werden. Versuchen Sie es erneut. Falls es wieder passiert, informieren Sie Ihre Administration."
+    },
+    "requirements": {
+      "webSearch": "Nutzt die Websuche",
+      "webSearchMissing": "Die Websuche ist nicht eingerichtet",
+      "ifinder": "Nutzt iFinder",
+      "ifinderMissing": "iFinder ist nicht eingerichtet"
     }
   },
   "documentTitle": {

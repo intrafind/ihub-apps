@@ -1,13 +1,15 @@
 {
   "id": "law-consultation-ifinder",
   "name": {
-    "en": "Law consultation: review statements in iFinder",
-    "de": "Verbändeanhörung: Stellungnahmen in iFinder auswerten"
+    "en": "Law consultation: statements in iFinder",
+    "de": "Verbändeanhörung: Stellungnahmen in iFinder"
   },
   "description": {
-    "en": "Searches iFinder for the statements on a draft law, with your rights, extracts every demanded change with its paragraph and a verbatim quote, and writes a report with one table per statement. Built from steps: the rebuild of 'Stellungnahmen Review — iFinder corpus (audit-grade) (v2)'.",
-    "de": "Sucht mit Ihren Rechten in iFinder nach den Stellungnahmen zu einem Gesetzentwurf, extrahiert jede geforderte Änderung mit Paragraph und wörtlichem Zitat und schreibt einen Bericht mit einer Tabelle pro Stellungnahme. Aus Schritten gebaut: der Neubau von 'Stellungnahmen-Auswertung aus iFinder (revisionssicher) (v2)'."
+    "en": "Finds the statements on a draft law in iFinder and lists every change they demand, with its paragraph and a verbatim quote.",
+    "de": "Findet in iFinder die Stellungnahmen zu einem Gesetzentwurf und listet jede geforderte Änderung auf, mit Paragraph und wörtlichem Zitat."
   },
+  "icon": "clipboard",
+  "color": "#B45309",
   "version": "1.0.0",
   "enabled": true,
   "schemaVersion": 2,

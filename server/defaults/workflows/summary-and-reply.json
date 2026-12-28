@@ -1,0 +1,131 @@
+{
+  "id": "summary-and-reply",
+  "name": {
+    "en": "Summary and draft reply",
+    "de": "Zusammenfassung und Antwortentwurf"
+  },
+  "description": {
+    "en": "Summarises a letter, mail or other document you upload, lists what it asks of you, and drafts a reply.",
+    "de": "Fasst einen Brief, eine Mail oder ein anderes Dokument zusammen, listet auf, was von Ihnen erwartet wird, und entwirft eine Antwort."
+  },
+  "icon": "pencil",
+  "color": "#DB2777",
+  "version": "1.0.0",
+  "enabled": true,
+  "schemaVersion": 2,
+  "chatIntegration": {
+    "enabled": true,
+    "outputFormat": "markdown"
+  },
+  "steps": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": {
+        "en": "Document",
+        "de": "Dokument"
+      },
+      "inputs": {
+        "document": {
+          "type": "files",
+          "label": {
+            "en": "Document",
+            "de": "Dokument"
+          },
+          "description": {
+            "en": "One PDF, DOCX, TXT or Markdown file.",
+            "de": "Eine PDF-, DOCX-, TXT- oder Markdown-Datei."
+          },
+          "required": true,
+          "accept": ["pdf", "docx", "txt", "md"],
+          "maxSizeMB": 10,
+          "maxFiles": 1
+        },
+        "position": {
+          "type": "text",
+          "label": {
+            "en": "What the reply should say (optional)",
+            "de": "Was die Antwort sagen soll (optional)"
+          },
+          "description": {
+            "en": "For example: we agree, but need two more weeks.",
+            "de": "Zum Beispiel: Wir sind einverstanden, brauchen aber zwei Wochen mehr."
+          }
+        }
+      }
+    },
+    {
+      "id": "read",
+      "kind": "extract",
+      "title": {
+        "en": "Read the document",
+        "de": "Dokument lesen"
+      },
+      "documents": "input.document",
+      "system": "You read business documents. You use only what the document says and never invent content.",
+      "instructions": "Read the document.\n\n- sender: who wrote it, if it says so.\n- summary: at most five sentences.\n- requests: everything it asks the reader to do or answer, each with its deadline if there is one.\n\nAnswer in the language of the document.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "sender": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["summary", "requests"]
+      },
+      "limit": 1,
+      "retries": 1,
+      "limits": {
+        "maxTokens": 4000
+      }
+    },
+    {
+      "id": "reply",
+      "kind": "agent-step",
+      "title": {
+        "en": "Draft the reply",
+        "de": "Antwort entwerfen"
+      },
+      "system": "You draft replies to business letters and mails: polite, clear and short.",
+      "instructions": "Draft a reply to the document described in {{records}}. Answer each of its requests. What the reply should say, in the words of the person who sends it: {{position}}.\n\nWhere you do not know what to answer, write a gap in square brackets, such as [date]. Never promise or agree to anything the person did not say. Write in the language of the document. Return only the reply.",
+      "variables": {
+        "records": {
+          "ref": "steps.read.output.records"
+        },
+        "position": {
+          "ref": "input.position"
+        }
+      },
+      "limits": {
+        "maxTokens": 3000
+      }
+    },
+    {
+      "id": "result",
+      "kind": "write-result",
+      "title": {
+        "en": "Save summary and reply",
+        "de": "Zusammenfassung und Antwort speichern"
+      },
+      "name": "summary-and-reply.md",
+      "format": "markdown",
+      "template": "{{#each records}}{{this.data.summary}}\n\n{{#each this.data.requests}}- {{this}}\n{{/each}}{{/each}}\n---\n\n{{reply}}\n",
+      "variables": {
+        "records": "steps.read.output.records",
+        "reply": "steps.reply.output.text"
+      }
+    }
+  ],
+  "results": {
+    "reply": "steps.result.output.artifact"
+  }
+}

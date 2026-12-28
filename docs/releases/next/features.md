@@ -1754,3 +1754,20 @@ Everyone in these groups sees the question and the text.
 For mail, the marketplace has a ready-made workflow: **Answer a mailbox: sort, draft, approve, save**.
 
 **Learn more:** [A text to approve](../../workflow-steps.md#a-text-to-approve) · [The ready-made mail workflow](../../outlook-mail-integration.md#use-the-ready-made-workflow)
+
+## A Shorter, Clearer List of Workflows (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Workflows** switched on
+
+The workflows that come with iHub have short names, and their descriptions say what you get.
+
+- **Summary and draft reply** reads a letter or mail and drafts the answer.
+- **Meeting minutes** turns notes or a transcript into minutes. You check the text before it is saved.
+- Each kind of work has its own icon and colour.
+- A card says if a workflow uses web search or iFinder, and warns if that is not set up.
+
+A name or description you changed stays as it is.
+
+![Three workflow cards: one uses web search, one says that iFinder is not set up, one needs only the uploaded statements](../../assets/screenshots/releases/workflow-catalogue.png)
+
+**Learn more:** [Workflows → Shipped workflows](../../workflows.md#shipped-workflows)
