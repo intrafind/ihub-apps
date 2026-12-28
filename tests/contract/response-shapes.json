@@ -552,6 +552,10 @@
     "shape": {
       "cacheTTL": "number",
       "entries": {
+        "config/agent-templates.json": {
+          "age": "number",
+          "sizeApprox": "number"
+        },
         "config/agents.json": {
           "age": "number",
           "sizeApprox": "number"
@@ -5210,6 +5214,17 @@
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/agents/share-targets": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/agents/templates": {
     "status": 403,
     "shape": {
       "code": "string",

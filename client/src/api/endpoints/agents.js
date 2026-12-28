@@ -53,6 +53,18 @@ export const fetchAgents = async () => {
 export const fetchAgent = agentId => call(() => apiClient.get(agentPath(agentId)));
 
 /**
+ * The agents an administrator installed from the marketplace, to start an own
+ * agent from, with their texts in `language`.
+ *
+ * @param {string} language
+ * @returns {Promise<Array<Object>>}
+ */
+export const fetchAgentTemplates = async language =>
+  itemsOf(
+    await call(() => apiClient.get(`${AGENTS_PATH}/templates`, { params: { lang: language } }))
+  );
+
+/**
  * Create an agent. `name` and `goal` are required.
  *
  * @param {Object} content

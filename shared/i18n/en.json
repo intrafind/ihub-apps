@@ -3758,7 +3758,7 @@
     "home": {
       "sections": {
         "loggingDesc": "Configure logging levels, components, metadata, and debug settings",
-        "marketplaceDesc": "Discover and install apps, models, prompts, skills, workflows and integrations from registries"
+        "marketplaceDesc": "Discover and install apps, models, prompts, skills, workflows, agents and integrations from registries"
       }
     },
     "marketplace": {
@@ -3803,6 +3803,8 @@
         "skills": "Skills",
         "workflow": "Workflow",
         "workflows": "Workflows",
+        "agent": "Agent",
+        "agents": "Agents",
         "integration": "Integration",
         "integrations": "Integrations"
       },
@@ -3811,7 +3813,7 @@
       "integrationInUse": "This integration definition is still installed as an instance. Remove the instance under Integrations → Installed first.",
       "registries": {
         "title": "Marketplace Registries",
-        "subtitle": "Manage content registries to discover and install apps, models, prompts, skills, workflows and integrations.",
+        "subtitle": "Manage content registries to discover and install apps, models, prompts, skills, workflows, agents and integrations.",
         "addRegistry": "Add Registry",
         "addFirst": "Add your first registry",
         "empty": "No registries configured yet.",
@@ -20038,6 +20040,7 @@
       "use": "Use this template",
       "filled": "The form is filled from the template “{{name}}”. Change anything before you create the agent.",
       "startFrom": "Or start from the template “{{name}}”",
+      "missing": "This agent is made for {{systems}}, which you cannot use here yet. Ask your administrator to set it up for you.",
       "planning-assistant": {
         "name": "Planning assistant",
         "description": "Works through tasks of several steps: writes a plan first, carries it out step by step and checks the result.",

@@ -104,6 +104,7 @@ const AGGREGATE_KEY_BY_NAMESPACE = Object.freeze({
   prompts: 'config/prompts.json',
   workflows: 'config/workflows.json',
   agents: 'config/agents.json',
+  'agent-templates': 'config/agent-templates.json',
   projects: 'config/projects.json'
 });
 
@@ -176,6 +177,11 @@ const CONFIG_LOADERS = {
   'config/agents.json': {
     label: 'agent profiles',
     load: ({ verbose }) => loadResources('agents', { includeDisabled: true, verbose }),
+    emptyOnError: []
+  },
+  'config/agent-templates.json': {
+    label: 'agent templates',
+    load: ({ verbose }) => loadResources('agentTemplates', { includeDisabled: true, verbose }),
     emptyOnError: []
   },
   'config/projects.json': {
@@ -380,6 +386,7 @@ class ConfigCache {
       // path that applies an Art. 50 measure, so it is preloaded.
       'config/eu-ai-act-conformity.json',
       'config/agents.json',
+      'config/agent-templates.json',
       // Read on every model call by the guardrail chain (services/guardrails/).
       'config/guardrails.json',
       // Read on every chat turn while model routing observes or routes.
@@ -1094,6 +1101,11 @@ class ConfigCache {
     return this.get('config/styles.json');
   }
 
+  /** The agent templates installed from the marketplace. */
+  getAgentTemplates(includeDisabled = false) {
+    return this._enabledList('config/agent-templates.json', includeDisabled);
+  }
+
   /**
    * Get prompts configuration
    */
@@ -1398,6 +1410,11 @@ class ConfigCache {
   /** Refresh the agent profiles cache; call when a profile is created, changed or deleted. */
   async refreshAgentProfilesCache() {
     await this.refresh('config/agents.json');
+  }
+
+  /** Refresh the agent templates cache; call when a template is installed, updated or removed. */
+  async refreshAgentTemplatesCache() {
+    await this.refresh('config/agent-templates.json');
   }
 
   /** Refresh the apps cache; call when an app is created, changed, deleted or toggled. */

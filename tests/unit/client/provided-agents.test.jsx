@@ -18,6 +18,7 @@ const AGENT_ID = 'agt_' + 'c'.repeat(32);
 const API_NAMES = [
   'fetchAgents',
   'fetchAgent',
+  'fetchAgentTemplates',
   'createAgent',
   'updateAgent',
   'deleteAgent',
@@ -155,6 +156,7 @@ beforeEach(() => {
     { id: 'house-model', name: 'House model' },
     { id: 'fast-model', name: 'Fast model' }
   ]);
+  mockApi.fetchAgentTemplates.mockResolvedValue([]);
   mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgentChats.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgentSettings.mockResolvedValue({ userSettableFields: ['model'], values: {} });

@@ -14,6 +14,7 @@ describe('RESOURCE_LOADERS', () => {
       'prompts',
       'workflows',
       'agents',
+      'agentTemplates',
       'projects'
     ]);
     for (const spec of Object.values(RESOURCE_LOADERS)) {

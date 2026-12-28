@@ -203,6 +203,26 @@ describe('agents API: who may call it', () => {
   });
 });
 
+describe('agents from the marketplace', () => {
+  const handlers = handlersFor('get', '/api/agents/templates');
+
+  it('answers the installed ones, and none to a person without the permission', async () => {
+    const template = {
+      id: 'mail-assistant',
+      name: { en: 'Mail assistant' },
+      description: { en: 'Sorts mail' },
+      goal: { en: 'Keep my inbox sorted' },
+      instructions: { en: 'Read, then sort.' }
+    };
+    configCache.setCacheEntry('config/agent-templates.json', [template]);
+    const res = await drive(handlers, { user: ADA });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.nextCursor, null);
+    assert.equal(res.body.items[0].goal, 'Keep my inbox sorted');
+    assert.equal((await drive(handlers, { user: VISITOR })).body.code, 'AGENTS_NOT_ALLOWED');
+  });
+});
+
 describe('agentLabelsFor: the agents of a chat list', () => {
   it('names an agent for who may see it, and for nobody else', async () => {
     const agent = (

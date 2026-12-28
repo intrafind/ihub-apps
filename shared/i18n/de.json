@@ -4580,7 +4580,7 @@
     "home": {
       "sections": {
         "loggingDesc": "Logging-Level, Komponenten, Metadaten und Debug-Einstellungen konfigurieren",
-        "marketplaceDesc": "Apps, Modelle, Prompts, Skills, Workflows und Integrationen aus Registries entdecken und installieren"
+        "marketplaceDesc": "Apps, Modelle, Prompts, Skills, Workflows, Agenten und Integrationen aus Registries entdecken und installieren"
       }
     },
     "marketplace": {
@@ -4625,6 +4625,8 @@
         "skills": "Skills",
         "workflow": "Workflow",
         "workflows": "Workflows",
+        "agent": "Agent",
+        "agents": "Agenten",
         "integration": "Integration",
         "integrations": "Integrationen"
       },
@@ -4633,7 +4635,7 @@
       "integrationInUse": "Diese Integrationsdefinition ist noch als Instanz installiert. Entfernen Sie die Instanz zuerst unter Integrationen → Installiert.",
       "registries": {
         "title": "Marktplatz-Registries",
-        "subtitle": "Inhalts-Registries verwalten, um Apps, Modelle, Prompts, Skills, Workflows und Integrationen zu entdecken und zu installieren.",
+        "subtitle": "Inhalts-Registries verwalten, um Apps, Modelle, Prompts, Skills, Workflows, Agenten und Integrationen zu entdecken und zu installieren.",
         "addRegistry": "Registry hinzufügen",
         "addFirst": "Erste Registry hinzufügen",
         "empty": "Noch keine Registries konfiguriert.",
@@ -20037,6 +20039,7 @@
       "use": "Vorlage verwenden",
       "filled": "Das Formular ist mit der Vorlage „{{name}}“ ausgefüllt. Ändern Sie, was Sie möchten, bevor Sie den Agenten anlegen.",
       "startFrom": "Oder mit der Vorlage „{{name}}“ beginnen",
+      "missing": "Dieser Agent ist für {{systems}} gemacht. Das können Sie hier noch nicht nutzen. Bitten Sie Ihre Administration, es für Sie einzurichten.",
       "planning-assistant": {
         "name": "Planungsassistent",
         "description": "Erledigt Aufgaben mit mehreren Schritten: schreibt zuerst einen Plan, führt ihn Schritt für Schritt aus und prüft das Ergebnis.",

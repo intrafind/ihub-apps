@@ -187,7 +187,7 @@ function AdminMarketplacePage() {
               <p className="text-gray-500 dark:text-gray-400 mb-6 max-w-md mx-auto">
                 {t(
                   'admin.marketplace.noRegistries.description',
-                  'Add a marketplace registry to discover and install apps, models, prompts, skills, and workflows.'
+                  'Add a marketplace registry to discover and install apps, models, prompts, skills, workflows, and agents.'
                 )}
               </p>
               {isContentAdminOnly ? (

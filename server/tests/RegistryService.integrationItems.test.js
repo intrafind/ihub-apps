@@ -156,6 +156,7 @@ const configCache = {
   getModels: () => ({ data: [] }),
   getPrompts: () => ({ data: [] }),
   getWorkflows: () => ({ data: [] }),
+  getAgentTemplates: () => ({ data: [] }),
   getSkills: () => ({ data: [] }),
   getIntegrations: () => ({ data: [] }),
   get: () => ({ data: null })

@@ -88,6 +88,39 @@ A fixed agent does not offer **Work until done**: the workflow decides the steps
 no longer kept, or you lose access to the workflow, the chat says so and the workflow does not
 start.
 
+## Start from a template
+
+A template fills the form for a new agent, so you do not start with an empty one. Your administrator
+installs templates from the [marketplace](marketplace.md#agents).
+
+1. Select **Agents** in the sidebar, then **New agent**.
+2. Next to the template you want, select **Use this template**.
+3. Read the goal and the instructions, and change what you like.
+4. Under **What it can use**, check the connected systems.
+5. Select **Create agent**.
+
+The agent is yours like any other. A later change of the template does not change it.
+
+If the template says that you cannot use a system yet, you can still create the agent. It then works
+without that system. Ask your administrator for access, then add the system to the agent.
+
+### Mail and calendar assistant
+
+This template works with your own Outlook mail and calendar. Ask it for example:
+
+- "What in my inbox needs an answer from me?"
+- "Draft an answer to the last mail from Jane."
+- "Prepare me for my next meeting."
+
+To read your calendar, an administrator must first
+[switch it on](outlook-mail-integration.md#read-the-calendar). An agent you created before that does
+not get the calendar by itself: add the calendar actions under **What it can use**.
+
+It sends nothing. In a chat, it asks you before it saves a draft or sets a category. For a briefing
+every morning, create a [scheduled task](scheduled-tasks.md) with this agent.
+
+![The form for a new agent offers the Mail and calendar assistant](assets/screenshots/agents-marketplace-template.png)
+
 ## Let an agent plan its work
 
 An agent with a plan first looks around, then writes down its steps and how it knows it is done.

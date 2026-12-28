@@ -55,6 +55,7 @@ jest.unstable_mockModule('../configCache.js', () => ({
     getModels: () => ({ data: state.loaded.models }),
     getPrompts: () => ({ data: state.loaded.prompts }),
     getWorkflows: () => ({ data: state.loaded.workflows }),
+    getAgentTemplates: () => ({ data: [] }),
     getSkills: () => ({ data: state.loaded.skills }),
     refreshAppsCache: async () => {},
     refreshModelsCache: async () => {}
@@ -182,6 +183,24 @@ describe('ContentInstaller install guards', () => {
 
       expect(manifest).toMatchObject({ type: 'app', itemId: 'note-assistant', version: '1.0.0' });
       expect(await readContents('apps/note-assistant.json')).toEqual(validApp);
+    });
+
+    test('installs an agent as a template, and refuses one that brings a model', async () => {
+      const agent = {
+        id: 'mail-assistant',
+        name: { en: 'Mail assistant' },
+        description: { en: 'Sorts mail' },
+        goal: { en: 'Keep my inbox sorted' },
+        instructions: { en: 'Read, then sort.' }
+      };
+      state.content['agent:mail-assistant'] = { ...agent, model: 'their-model' };
+      await expect(contentInstaller.install('reg', 'agent', 'mail-assistant')).rejects.toThrow(
+        /Content validation failed: .*model/
+      );
+
+      state.content['agent:mail-assistant'] = agent;
+      await contentInstaller.install('reg', 'agent', 'mail-assistant', 'admin');
+      expect(await readContents('agent-templates/mail-assistant.json')).toEqual(agent);
     });
   });
 

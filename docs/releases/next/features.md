@@ -1646,6 +1646,25 @@ permission `Calendars.Read` to the app registration in Microsoft Entra.
 
 **Learn more:** [Read the calendar](../../outlook-mail-integration.md#read-the-calendar)
 
+## Install agents from the marketplace
+
+**For:** users · admins · **Available:** needs setup
+
+You can now start with a ready-made agent. The first one is the **Mail and calendar assistant**. It
+sorts your inbox, drafts answers and prepares you for your meetings.
+
+- **Admins** install an agent under **Admin → Marketplace → Agents**. Nobody gets an agent by this:
+  it is a template.
+- **You** find it under **Agents → New agent** and select **Use this template**. Check the filled
+  form, then create your agent. It works with your own mail and calendar.
+
+The assistant sends no mail. It saves an answer as a draft after you allow it. It needs the Outlook
+Mail integration.
+
+![The form for a new agent offers the Mail and calendar assistant](../../assets/screenshots/releases/agents-marketplace-template.png)
+
+**Learn more:** [Start from a template](../../agents.md#start-from-a-template)
+
 ## Workflows: start on new mail
 
 **For:** users · admins · **Available:** needs setup

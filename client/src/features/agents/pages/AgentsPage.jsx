@@ -10,8 +10,8 @@ import { fetchAgents } from '../../../api';
 import { errorMessage, formatDateTime, formatRelative } from '../../tasks/utils/taskFormat';
 import AgentAvatar from '../components/AgentAvatar';
 import { NEW_AGENT_PATH, agentPath } from '../utils/agentRoutes';
-import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
-import { newAgentFromTemplatePath, offeredTemplates } from '../utils/agentTemplates';
+import useAgentTemplates from '../hooks/useAgentTemplates';
+import { newAgentFromTemplatePath, templateText } from '../utils/agentTemplates';
 
 /**
  * `/agents` — the viewer's agents: what each is for, that it runs as them,
@@ -27,8 +27,7 @@ export default function AgentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const announce = useAnnounce();
-  const features = useFeatureFlags();
-  const templates = offeredTemplates(id => features.isEnabled(id, false));
+  const templates = useAgentTemplates();
 
   // A failed load is said through the page's one live region.
   useEffect(() => {
@@ -213,7 +212,7 @@ export default function AgentsPage() {
                     className="text-primary-fg underline hover:no-underline"
                   >
                     {t('agents.templates.startFrom', {
-                      name: t(`agents.templates.${template.id}.name`)
+                      name: templateText(template, 'name', t)
                     })}
                   </Link>
                 </p>

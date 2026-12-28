@@ -78,6 +78,8 @@ export const CONFIG_NAMESPACES = Object.freeze({
   workflows: Object.freeze({ dir: 'workflows', raw: true }),
   /** `contents/agents/profiles/*.json` — agent profiles; `agents/memory` is runtime state. */
   agents: Object.freeze({ dir: 'agents/profiles', raw: true }),
+  /** `contents/agent-templates/*.json` — agents from the marketplace people start their own from. */
+  'agent-templates': Object.freeze({ dir: 'agent-templates', raw: true }),
   /** `contents/locales/<lang>.json` — translation overrides layered over the builtin locales. */
   locales: Object.freeze({ dir: 'locales', raw: true }),
   /**
