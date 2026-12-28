@@ -46,7 +46,7 @@ const CHAT = {
   artifacts: []
 };
 
-/** A workflow of one Ask the assistant step, as the simple editor writes it. */
+/** A workflow of one Agent step, as the simple editor writes it. */
 const SUMMARY = {
   id: 'summary',
   name: { en: 'Summarise this conversation' },

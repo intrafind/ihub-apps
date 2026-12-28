@@ -80,7 +80,9 @@ export const RUN_SUMMARY_FIELDS = Object.freeze([
   'journalDeletedAt',
   'attention',
   'failureCode',
-  'failure'
+  'failure',
+  'leftOut',
+  'waits'
 ]);
 
 /**
@@ -214,8 +216,27 @@ export function normalizeRunSummary(input = {}) {
     failureCode: failureCodeOf(input.failureCode),
     // Where a workflow run failed: the step and the request that started the
     // run, no values (Admin → Runs).
-    failure: failureFactsOf(input.failure)
+    failure: failureFactsOf(input.failure),
+    // How many items a finished workflow run left out: counts only (the lists
+    // of runs show such a run as partly done).
+    leftOut: leftOutCountsOf(input.leftOut),
+    // How long a workflow run waited for each answer of a person, in seconds
+    // (Admin → Workflows shows the median).
+    waits: Array.isArray(input.waits)
+      ? input.waits.filter(seconds => Number.isFinite(seconds) && seconds >= 0).slice(-MAX_WAITS)
+      : null
   };
+}
+
+/** The most waiting times one summary keeps. */
+const MAX_WAITS = 20;
+
+/** The counts of left-out items a summary keeps; null when nothing was left out. */
+function leftOutCountsOf(value) {
+  if (!obj(value)) return null;
+  const count = name => (Number.isInteger(value[name]) && value[name] > 0 ? value[name] : 0);
+  const counts = { failed: count('failed'), overLimit: count('overLimit'), total: count('total') };
+  return counts.failed || counts.overLimit ? counts : null;
 }
 
 /** The facts of a failure a summary keeps; anything else is dropped. */

@@ -708,12 +708,12 @@ describe('a For each', () => {
   it('has nothing to collect or repeat before a step is inside', () => {
     render(<Form step={loop} above={[START]} />);
     expect(screen.getByText(/^Add a step inside first/)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Collect from each entry')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Collect from each item')).not.toBeInTheDocument();
   });
 
   it('collects a result of a step inside, down to one field', () => {
     render(<Form step={loop} above={[START, ...BODY]} />);
-    const collect = screen.getByLabelText('Collect from each entry');
+    const collect = screen.getByLabelText('Collect from each item');
     expect([...collect.options].map(option => option.value)).toEqual([
       '',
       'steps.ask.output.answer',
@@ -729,7 +729,7 @@ describe('a For each', () => {
 
   it('repeats until a result inside has a value', () => {
     render(<Form step={loop} above={[START, ...BODY]} />);
-    fireEvent.click(screen.getByLabelText('Repeat the steps inside for each entry'));
+    fireEvent.click(screen.getByLabelText('Repeat the steps inside for each item'));
     expect(missingFieldsOf(latest)).toEqual(['until']);
     choose(screen.getByLabelText(/^At most this many rounds/), '5');
     choose(screen.getByLabelText(/^This result/), 'steps.ask.output.answer');
@@ -738,7 +738,7 @@ describe('a For each', () => {
       maxRounds: 5,
       until: { equals: [{ ref: 'steps.ask.output.answer' }, true] }
     });
-    fireEvent.click(screen.getByLabelText('Repeat the steps inside for each entry'));
+    fireEvent.click(screen.getByLabelText('Repeat the steps inside for each item'));
     expect(latest).not.toHaveProperty('repeat');
   });
 
@@ -770,7 +770,7 @@ describe('a For each', () => {
     const asked = copy.find(step => step.kind === 'ask-person' && step.id !== 'ask');
     expect(copied.variables.last.ref).toBe(`previous.${asked.id}.output.answer`);
     render(<Form step={workflow.steps[1]} above={[START, BODY[0], reader]} />);
-    expect(screen.getByLabelText('Repeat the steps inside for each entry')).toBeDisabled();
+    expect(screen.getByLabelText('Repeat the steps inside for each item')).toBeDisabled();
   });
 });
 

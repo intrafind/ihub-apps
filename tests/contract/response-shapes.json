@@ -5136,7 +5136,16 @@
     "status": 200,
     "shape": {
       "days": "number",
-      "items": []
+      "items": [],
+      "use": {
+        "ended": "number",
+        "finished": "number",
+        "finishedShare": "null",
+        "medianWaitSeconds": "null",
+        "people": "number",
+        "runs": "number",
+        "workflows": "number"
+      }
     }
   },
   "GET /api/admin/workflow-triggers": {
@@ -5154,6 +5163,7 @@
           "enabled": "boolean",
           "outputFormat?": "string"
         },
+        "color?": "string",
         "config?": {
           "allowCycles?": "boolean",
           "defaultModelId?": "string",
@@ -5167,6 +5177,7 @@
         },
         "edges?": ["object"],
         "enabled": "boolean",
+        "icon?": "string",
         "id": "string",
         "legacy": "boolean",
         "name": {
@@ -5176,6 +5187,8 @@
         "nodes?": ["object"],
         "results?": {
           "answer?": "string",
+          "minutes?": "string",
+          "reply?": "string",
           "report?": "string",
           "summary?": "string"
         },
@@ -8221,12 +8234,7 @@
           "icon?": "string",
           "id": "string",
           "name": "object",
-          "requirements": [
-            {
-              "available": "boolean",
-              "kind": "string"
-            }
-          ],
+          "requirements": "[]|array",
           "results?": "object",
           "schemaVersion": "number",
           "status?": "string",
@@ -8243,11 +8251,13 @@
         "enabled": "boolean",
         "outputFormat": "string"
       },
+      "color": "string",
       "description": {
         "de": "string",
         "en": "string"
       },
       "enabled": "boolean",
+      "icon": "string",
       "id": "string",
       "name": {
         "de": "string",

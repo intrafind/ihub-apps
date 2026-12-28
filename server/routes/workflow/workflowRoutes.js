@@ -31,6 +31,7 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { assertRunnableFormat, startWorkflow } from '../../services/workflow/startWorkflow.js';
 import { getWorkflowEngineV2, isV2State } from '../../services/workflow/v2/engine.js';
 import { failureOf } from '../../services/workflow/v2/failure.js';
+import { leftOutOf } from '../../services/workflow/v2/plan.js';
 import { isRepeatableRun, startInputsOf } from '../../services/workflow/v2/runInputs.js';
 import { getDefinitionStore } from '../../services/workflow/v2/DefinitionStore.js';
 import { pendingQuestionOf } from '../../services/workflow/v2/questions.js';
@@ -90,6 +91,7 @@ import {
 } from '../../services/loop/runIdentity.js';
 import logger from '../../utils/logger.js';
 import { userLogFields } from '../../telemetry/identity.js';
+import { recordWorkflowSave } from '../../telemetry/metrics.js';
 import configCache from '../../configCache.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import { requireFeature } from '../../featureRegistry.js';
@@ -823,6 +825,14 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       - Admin
    *     security:
    *       - contentAdminAuth: []
+   *     parameters:
+   *       - in: query
+   *         name: builtBy
+   *         description: |
+   *           How the workflow was built, for the usage numbers only: `chat`, `list` or
+   *           `converted`. Anything else counts as `other`.
+   *         schema:
+   *           type: string
    *     requestBody:
    *       required: true
    *       content:
@@ -871,6 +881,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       // Write workflow file
       await configStore.writeJson(workflowPathFor(workflowData.id), created);
       await recordSavedTriggers(req, created, undefined, { personal: false });
+      recordWorkflowSave({ scope: 'admin', save: 'created', builtBy: req.query.builtBy });
 
       logger.info('Workflow created', {
         component: 'WorkflowRoutes',
@@ -909,6 +920,13 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       - in: path
    *         name: id
    *         required: true
+   *         schema:
+   *           type: string
+   *       - in: query
+   *         name: builtBy
+   *         description: |
+   *           How the workflow was built, for the usage numbers only: `chat`, `list` or
+   *           `converted`. Anything else counts as `other`.
    *         schema:
    *           type: string
    *     requestBody:
@@ -969,6 +987,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       // Update workflow file
       await configStore.writeJson(workflowPath, updated);
       await recordSavedTriggers(req, updated, stored.data?.triggers, { personal: false });
+      recordWorkflowSave({ scope: 'admin', save: 'changed', builtBy: req.query.builtBy });
 
       logger.info('Workflow updated', {
         component: 'WorkflowRoutes',
@@ -1426,7 +1445,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       200:
    *         description: >-
    *           Execution state. `planned` is true when an agent wrote the steps as its
-   *           plan: `workflowId` then names no stored workflow.
+   *           plan: `workflowId` then names no stored workflow. `leftOut`
+   *           (`{ failed, overLimit, total }`, or null) counts the items the For each steps
+   *           left out: a completed run with any is shown as partly done.
    *       401:
    *         description: Authentication required
    *       404:
@@ -1489,6 +1510,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         failedNodes: state.failedNodes,
         // Where a failed run stopped and why: the step's title, a code and its category.
         failure: v2 ? failureOf(state, v2Definition?.definition) : null,
+        // The items its For each steps left out: a finished run with any is partly done.
+        leftOut: v2 ? leftOutOf(v2Definition?.definition, state.steps) : null,
         // Whether the caller may start the same workflow with the same inputs.
         mayRunAgain: v2 && isExecutionOwner(req.user, execution) && isRepeatableRun(state),
         createdAt: state.createdAt,

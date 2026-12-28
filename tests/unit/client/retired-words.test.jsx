@@ -407,22 +407,24 @@ function proseWithHeadings(page) {
  *
  * @param {Array<object>} words entries of `shared/retired-words.json`
  * @param {{ locales: Record<string, object>, features: Array<object>, docs: Array<[string, string]> }} sources
- *   `docs` as `[page, markdown]`
+ *   `docs` as `[page, markdown]`; `areas` the key prefixes an entry with an `area` is checked in
  * @returns {Record<string, string[]>} word → sorted places: `en:some.key`,
  *   `features:<id>.description.de`, `docs:<page>#<heading>`
  */
-function findHits(words, { locales = {}, features = [], docs = [] }) {
+function findHits(words, { locales = {}, features = [], docs = [], areas = retiredWords.areas }) {
   const hits = {};
   for (const entry of words) {
     const expression = matcher(entry);
     const allowed = new Set(entry.allowKeys ?? []);
     const places = new Set();
+    const prefixes = entry.area ? areas[entry.area].keys : null;
     if (entry.scopes.includes('ui')) {
       for (const lang of langsOf(entry)) {
         for (const [key, text] of leafTexts(locales[lang])) {
+          if (prefixes && !prefixes.some(prefix => key.startsWith(prefix))) continue;
           if (!allowed.has(key) && expression.test(shownText(text))) places.add(`${lang}:${key}`);
         }
-        for (const feature of features) {
+        for (const feature of entry.area ? [] : features) {
           for (const field of ['name', 'description']) {
             const text = feature[field]?.[lang];
             if (typeof text === 'string' && expression.test(text)) {
@@ -528,7 +530,8 @@ function tableUnder(markdown, heading) {
 }
 
 const LANG_LABEL = { en: 'English', de: 'German', '*': 'English and German' };
-const scopeLabel = scopes => (scopes.includes('docs') ? 'UI text and docs' : 'UI text');
+const scopeLabel = ({ scopes, area }) =>
+  area ? retiredWords.areas[area].label : scopes.includes('docs') ? 'UI text and docs' : 'UI text';
 
 const words = retiredWords.words;
 
@@ -568,8 +571,18 @@ describe('retired words', () => {
       ) {
         problems.push(`${name}: scopes ${JSON.stringify(entry.scopes)}`);
       }
+      if (entry.area !== undefined) {
+        const keys = retiredWords.areas[entry.area]?.keys ?? [];
+        if (keys.length === 0) problems.push(`${name}: area "${entry.area}" has no keys`);
+        // A prefix that names no text checks nothing: the texts were moved.
+        for (const prefix of keys) {
+          if (!Object.keys(texts.en).some(key => key.startsWith(prefix))) {
+            problems.push(`${name}: no text under ${prefix}`);
+          }
+        }
+      }
       const unknown = Object.keys(entry).filter(
-        key => !['word', 'lang', 'match', 'use', 'scopes', 'allowKeys'].includes(key)
+        key => !['word', 'lang', 'match', 'use', 'scopes', 'allowKeys', 'area'].includes(key)
       );
       if (unknown.length > 0) problems.push(`${name}: unknown fields ${unknown.join(', ')}`);
       let expression;
@@ -617,7 +630,7 @@ describe('retired words', () => {
 
   test('are the same list as "Words iHub does not use" in docs/glossary.md', () => {
     expect(tableUnder(glossary, 'Words iHub does not use')).toEqual(
-      words.map(entry => [entry.word, LANG_LABEL[entry.lang], entry.use, scopeLabel(entry.scopes)])
+      words.map(entry => [entry.word, LANG_LABEL[entry.lang], entry.use, scopeLabel(entry)])
     );
   });
 
@@ -701,6 +714,29 @@ describe('the wording lint itself', () => {
     for (const text of ['jobless', 'Jobcenter', 'kojob', 'job_id', 'Aufgabe']) {
       expect([text, found(text)]).toEqual([text, false]);
     }
+  });
+
+  test('"execution" and "node" fail in workflow texts, and stay allowed elsewhere', () => {
+    const locales = {
+      en: {
+        workflows: { a: 'Delete this execution?', b: 'Two nodes failed' },
+        admin: { workflowExecutions: { c: 'Current Node' }, system: { d: 'Node.js version' } },
+        chat: { e: 'Code execution' }
+      },
+      de: {
+        workflows: {
+          a: 'Workflow-Ausführungen',
+          b: 'Aktueller Knotentyp',
+          f: 'Workflow ausführen'
+        },
+        chat: { e: 'Codeausführung' }
+      }
+    };
+    const hits = findHits(words, { locales });
+    expect(hits.execution).toEqual(['en:workflows.a']);
+    expect(hits.node).toEqual(['en:admin.workflowExecutions.c', 'en:workflows.b']);
+    expect(hits['Ausführung']).toEqual(['de:workflows.a']);
+    expect(hits.Knoten).toEqual(['de:workflows.b']);
   });
 
   test('does not find a word inside another, such as lease in "release"', () => {

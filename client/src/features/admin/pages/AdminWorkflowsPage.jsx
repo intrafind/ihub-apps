@@ -29,6 +29,7 @@ import { groupsGrantingWorkflow } from '../utils/workflowVisibility';
 import { copyId } from '../utils/copyId';
 import LegacyWorkflowsNotice from '../components/LegacyWorkflowsNotice';
 import LegacyChip from '../../workflows/components/LegacyChip';
+import WorkflowUsePanel from '../components/WorkflowUsePanel';
 import WorkflowTriggersPanel from '../components/WorkflowTriggersPanel';
 import { failureCategoryLabel, formatElapsed } from '../components/runs/adminRunFormat';
 
@@ -93,6 +94,12 @@ export function WorkflowHealthCell({ workflow, health, t }) {
       )}
     </div>
   );
+}
+
+/** How many steps a workflow has; a workflow of the old engine kept them under another name. */
+function stepCountOf(workflow) {
+  const steps = workflow.steps ?? workflow.nodes;
+  return Array.isArray(steps) ? steps.length : null;
 }
 
 function WorkflowNameCell({ workflow, currentLanguage, t }) {
@@ -167,6 +174,8 @@ function AdminWorkflowsPage() {
   // The health of each workflow by id; null until loaded or when it cannot be read (the column
   // then shows a dash).
   const [health, setHealth] = useState(null);
+  // How much workflows are used in all, and the days it covers; null until loaded.
+  const [use, setUse] = useState(null);
 
   useEffect(() => {
     void loadWorkflows();
@@ -174,11 +183,11 @@ function AdminWorkflowsPage() {
       .then(result => setGroups(result?.groups || {}))
       .catch(() => setGroups(null));
     makeAdminApiCall('/admin/workflow-health')
-      .then(response =>
-        setHealth(
-          Object.fromEntries((response.data?.items || []).map(item => [item.workflowId, item]))
-        )
-      )
+      .then(response => {
+        const { items = [], use: counted = null, days } = response.data || {};
+        setHealth(Object.fromEntries(items.map(item => [item.workflowId, item])));
+        setUse(counted ? { ...counted, days } : null);
+      })
       .catch(() => setHealth(null));
   }, []);
 
@@ -354,12 +363,12 @@ function AdminWorkflowsPage() {
     },
     {
       key: 'nodes',
-      header: t('admin.workflows.table.nodes', 'Nodes'),
+      header: t('admin.workflows.table.nodes', 'Steps'),
       sortable: true,
-      sortAccessor: w => (Array.isArray(w.nodes) ? w.nodes.length : 0),
+      sortAccessor: w => stepCountOf(w) ?? 0,
       hideBelow: 'md',
       align: 'right',
-      render: w => (Array.isArray(w.nodes) ? w.nodes.length : '—')
+      render: w => stepCountOf(w) ?? '—'
     },
     {
       key: 'groups',
@@ -468,7 +477,7 @@ function AdminWorkflowsPage() {
         <div className="sm:flex sm:items-center">
           <div className="sm:flex-auto">
             <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">
-              {t('admin.workflows.title', 'Workflow Management')}
+              {t('admin.workflows.title', 'Workflows')}
             </h1>
             <p className="mt-2 text-sm text-gray-700 dark:text-gray-300">
               {t(
@@ -485,7 +494,7 @@ function AdminWorkflowsPage() {
                   className="inline-flex items-center justify-center rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 shadow-xs hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 sm:w-auto"
                 >
                   <Icon name="list" className="h-4 w-4 mr-2" />
-                  {t('admin.workflows.viewExecutions', 'View Executions')}
+                  {t('admin.workflows.viewExecutions', 'Show runs')}
                 </button>
               )}
               <button
@@ -516,6 +525,8 @@ function AdminWorkflowsPage() {
         )}
 
         <LegacyWorkflowsNotice legacyCount={workflows.filter(w => w.legacy).length} />
+
+        <WorkflowUsePanel use={use} days={use?.days} />
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <SearchInput

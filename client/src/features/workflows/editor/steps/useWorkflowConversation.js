@@ -27,9 +27,11 @@ function marksOf(added, changed) {
  * @param {boolean} [params.keepHandWiring=false] - See {@link applyWorkflowDraft}.
  * @param {boolean} [params.keepLanguages=false] - See {@link applyWorkflowDraft}.
  * @returns {{send: Function, changeByHand: Function, undo: Function, canUndo: boolean,
- *   marks: Object|null, drafting: boolean, setDrafting: Function, reset: Function}}
+ *   marks: Object|null, drafting: boolean, setDrafting: Function, reset: Function,
+ *   usedChat: boolean, chatSaved: Function}}
  *   `changeByHand` replaces the page's own `onChange` for every change a person makes;
- *   `reset` is for Discard: an answer still on its way then changes nothing.
+ *   `reset` is for Discard: an answer still on its way then changes nothing. `usedChat`: an
+ *   answer changed what the next save stores; `chatSaved` is called after that save.
  */
 export default function useWorkflowConversation({
   workflow,
@@ -43,6 +45,15 @@ export default function useWorkflowConversation({
   const [marks, setMarks] = useState(null);
   // The workflow before the conversation's last change, for Undo; null when there is none.
   const [beforeAnswer, setBeforeAnswer] = useState(null);
+  // Whether an answer is in the unsaved changes, for the usage numbers of a save. An answer
+  // that Undo takes back leaves what was there before it.
+  const [usedChat, setUsedChat] = useState(false);
+  const usedChatRef = useRef(false);
+  const usedChatBeforeRef = useRef(false);
+  const noteUsedChat = useCallback(used => {
+    usedChatRef.current = used;
+    setUsedChat(used);
+  }, []);
   // A message waits for its answer: saving waits too, so it saves what the person sees.
   const [drafting, setDrafting] = useState(false);
   // The workflow as it is now, for an answer that comes after the person changed it.
@@ -88,12 +99,14 @@ export default function useWorkflowConversation({
       const { added, changed, removed } = result;
       if (result.workflow !== before) {
         setBeforeAnswer(before);
+        usedChatBeforeRef.current = usedChatRef.current;
+        noteUsedChat(true);
         onChange(result.workflow);
       }
       setMarks(marksOf(added, changed));
       return { reply: answer.reply, added: added.length, changed: changed.length, removed };
     },
-    [draft, language, onChange, keepHandWiring, keepLanguages]
+    [draft, language, onChange, keepHandWiring, keepLanguages, noteUsedChat]
   );
 
   const changeByHand = useCallback(
@@ -113,17 +126,24 @@ export default function useWorkflowConversation({
   const undo = useCallback(() => {
     if (!beforeAnswer) return;
     onChange(beforeAnswer);
+    noteUsedChat(usedChatBeforeRef.current);
     setBeforeAnswer(null);
     setMarks(null);
-  }, [beforeAnswer, onChange]);
+  }, [beforeAnswer, onChange, noteUsedChat]);
 
   const reset = useCallback(() => {
     generationRef.current += 1;
     sentStepsRef.current = null;
     setMarks(null);
     setBeforeAnswer(null);
+    noteUsedChat(false);
     setDrafting(false);
-  }, []);
+  }, [noteUsedChat]);
+
+  const chatSaved = useCallback(() => {
+    usedChatBeforeRef.current = false;
+    noteUsedChat(false);
+  }, [noteUsedChat]);
 
   return {
     send,
@@ -133,6 +153,8 @@ export default function useWorkflowConversation({
     marks,
     drafting,
     setDrafting,
-    reset
+    reset,
+    usedChat,
+    chatSaved
   };
 }

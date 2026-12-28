@@ -6,7 +6,7 @@ import { defineWalkthrough } from './kit.js';
 
 /**
  * A user builds a workflow of their own from steps written in plain words,
- * shares it with a group and runs it: Start asks for topics, For each result
+ * shares it with a group and runs it: Start asks for topics, For each
  * asks the assistant for a note on each topic, and Write a report puts the
  * notes together. The editor connects the steps; the user picks no result and
  * writes no template. Then the user starts it from a chat with @. The
@@ -164,7 +164,7 @@ defineWalkthrough({
         slug: '02-steps',
         title: 'Your steps, in order',
         description:
-          'Each step is one sentence. Start asks for topics, For each result runs Write a note once per topic, and Collect the notes writes the report. No step asks which result to use: each sees the results above it.'
+          'Each step is one sentence. Start asks for topics, For each runs Write a note once per topic, and Collect the notes writes the report. No step asks which result to use: each sees the results above it.'
       },
       { fullPage: true }
     );
@@ -180,7 +180,7 @@ defineWalkthrough({
       slug: '03-report-step',
       title: 'A step in plain words',
       description:
-        'Write a report asks only what the report should contain. Below it the editor says what the step uses: here the notes of For each result.'
+        'Write a report asks only what the report should contain. Below it the editor says what the step uses: here the notes of For each.'
     });
     await d.click(list.getByRole('button', { name: /Collect the notes$/ }));
 
@@ -247,6 +247,7 @@ defineWalkthrough({
     await expect(page).toHaveURL(/\/workflows\/runs\/[^/]+$/);
     await expect(
       page
+        .locator('header')
         .getByTestId('run-state-badge')
         .filter({ hasText: t('runState.done') })
         .first()

@@ -244,7 +244,7 @@ describe('a finished workflow in the chat', () => {
       </MemoryRouter>
     );
     expect(screen.getByText('Stellungnahmen-Prüfung')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'View execution details' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open run' })).toHaveAttribute(
       'href',
       '/workflows/runs/wf-1'
     );
@@ -263,7 +263,7 @@ describe('an interrupted workflow in the chat', () => {
       </MemoryRouter>
     );
     expect(screen.getByText('Review')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'View execution details' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open run' })).toHaveAttribute(
       'href',
       '/workflows/runs/wf-2'
     );

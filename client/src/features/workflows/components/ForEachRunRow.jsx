@@ -20,7 +20,9 @@ function ForEachRunRow({ step }) {
   const { total, done, failed, running = 0, waiting = 0, skipped = 0 } = progress;
   const failedItems = Array.isArray(step.failedItems) ? step.failedItems : [];
   const more = step.failedItemsMore || 0;
-  const share = value => (total > 0 ? `${Math.round((value / total) * 1000) / 10}%` : '0%');
+  // Items over the limit stay empty in the bar: it is full only when every item was worked through.
+  const all = total + skipped;
+  const share = value => (all > 0 ? `${Math.round((value / all) * 1000) / 10}%` : '0%');
   const { round, maxRounds } = progress;
   const counts = [
     // One item worked on round by round ("until it holds"): which round runs.
@@ -44,7 +46,7 @@ function ForEachRunRow({ step }) {
         role="progressbar"
         aria-label={t('workflows.forEachRun.label', 'Items of {{title}}', { title: step.title })}
         aria-valuemin={0}
-        aria-valuemax={total}
+        aria-valuemax={all}
         aria-valuenow={done}
         aria-valuetext={counts.join(', ')}
         className="flex h-1.5 w-full overflow-hidden rounded-full bg-track"

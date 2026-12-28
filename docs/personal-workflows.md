@@ -81,12 +81,12 @@ You build a workflow from four kinds of steps:
 | Step | What it does |
 | --- | --- |
 | **Find documents** | Searches for documents with the words you give it. |
-| **For each result** | Runs the steps inside it once for each result of the step above, for example once for each document. |
-| **Ask the assistant** | The assistant does what you write, for example "Summarise this contract in three bullets". |
+| **For each** | Runs the steps inside it once for each item the step above found, for example once for each document. |
+| **Agent step** | The assistant does what you write, for example "Summarise this contract in three bullets". |
 | **Write a report** | The assistant writes a report from everything above it. The report is the result of the run. |
 
 You never connect steps yourself. Each step sees the results of the steps above it, and under
-its text it says what it uses. A **For each result** step goes through the nearest list above
+its text it says what it uses. A **For each** step goes through the nearest list above
 it: the documents found, or a Start input that is a list. The steps inside it see one entry at
 a time, not the whole list. The steps below it see what it collected. If you move or remove a
 step, the steps below it follow.
@@ -120,7 +120,7 @@ email, is left out, and a note under the box says so.
 
 ### Let the assistant use tools
 
-If your administrator allows it, an **Ask the assistant** step can search the web or use a connected
+If your administrator allows it, an **Agent step** can search the web or use a connected
 system. Open **Options** in the step, select **Choose tools** and tick what it may use. The list
 shows only what is allowed for personal workflows and what you may use yourself. Without
 anything allowed, there is no list.
@@ -165,7 +165,7 @@ workflows in the chat can read it. When you delete the chat, the file goes with 
 
 ![The file a workflow wrote, in the answer](assets/screenshots/personal-workflows/result-file.png)
 
-The first **Ask the assistant** step also reads the chat above your message: the questions and
+The first **Agent step** also reads the chat above your message: the questions and
 answers, the sources the answers found and the files the chat created. A workflow of one step,
 "Summarise this conversation", sums up the chat it is started in.
 

@@ -113,6 +113,7 @@ defineWalkthrough({
     }).toPass({ timeout: 10_000 });
     await expect(
       page
+        .locator('header')
         .getByTestId('run-state-badge')
         .filter({ hasText: t('runState.done') })
         .first()

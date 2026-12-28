@@ -64,10 +64,13 @@ export const fetchUserWorkflow = async workflowId =>
  * Create a workflow owned by the caller, private until shared.
  *
  * @param {Object} workflow - `{ name, description, steps, results?, config?, delegation? }`
+ * @param {'chat'|'list'} [builtBy] - How it was built, for the usage numbers only.
  * @returns {Promise<Object>} The created workflow.
  */
-export const createUserWorkflow = async workflow =>
-  call(() => apiClient.post('/user-workflows', { workflow }));
+export const createUserWorkflow = async (workflow, builtBy) =>
+  call(() =>
+    apiClient.post('/user-workflows', { workflow }, builtBy ? { params: { builtBy } } : undefined)
+  );
 
 /**
  * Save a personal workflow as a new revision. `expectedRevision` makes the
@@ -76,14 +79,16 @@ export const createUserWorkflow = async workflow =>
  * @param {string} workflowId
  * @param {Object} workflow
  * @param {number} [expectedRevision]
+ * @param {'chat'|'list'} [builtBy] - How the change was made, for the usage numbers only.
  * @returns {Promise<Object>} The saved workflow.
  */
-export const updateUserWorkflow = async (workflowId, workflow, expectedRevision) =>
+export const updateUserWorkflow = async (workflowId, workflow, expectedRevision, builtBy) =>
   call(() =>
-    apiClient.put(workflowPath(workflowId), {
-      workflow,
-      ...(expectedRevision ? { expectedRevision } : {})
-    })
+    apiClient.put(
+      workflowPath(workflowId),
+      { workflow, ...(expectedRevision ? { expectedRevision } : {}) },
+      builtBy ? { params: { builtBy } } : undefined
+    )
   );
 
 /**

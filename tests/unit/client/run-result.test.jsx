@@ -140,12 +140,33 @@ describe('the result card', () => {
       <RunResult
         entries={runResultsOf(V2_RUN)}
         fileBase="wf-1"
-        missing={{ failed: 2, total: 40 }}
+        leftOut={{ failed: 2, overLimit: 0, total: 40 }}
       />
     );
     const note = 'This result leaves out 2 of 40 items: they failed.';
     expect(screen.getByTestId('run-result-missing')).toHaveTextContent(note);
     expect(screen.getByTestId('download-menu').textContent).toContain(`> ${note}`);
+  });
+
+  it('says how many items were over the limit', () => {
+    const show = leftOut =>
+      render(<RunResult entries={runResultsOf(V2_RUN)} fileBase="wf-1" leftOut={leftOut} />);
+    const { unmount } = show({ failed: 0, overLimit: 5, total: 40 });
+    expect(screen.getByTestId('run-result-missing')).toHaveTextContent(
+      'This result leaves out 5 of 40 items: the workflow stops at its limit.'
+    );
+    unmount();
+    show(null);
+    expect(screen.queryByTestId('run-result-missing')).not.toBeInTheDocument();
+  });
+
+  it('is partly done when the server says that items were left out', () => {
+    const leftOut = { failed: 0, overLimit: 5, total: 40 };
+    expect(workflowRunState({ status: 'completed', leftOut })).toBe('partial');
+    expect(workflowRunState({ status: 'completed', leftOut: null })).toBe('done');
+    // Only a finished run: what a running or failed run left out is no end.
+    expect(workflowRunState({ status: 'running', leftOut })).toBe('running');
+    expect(workflowRunState({ status: 'failed', leftOut })).toBe('failed');
   });
 
   it('renders a Markdown result without the script or handlers a model may have written', () => {
@@ -218,7 +239,7 @@ describe('the steps of a finished run', () => {
   };
 
   it('counts the steps done and the items that failed', () => {
-    expect(planSummaryOf(PLAN)).toEqual({ stepsDone: 2, itemsFailed: 2, itemsTotal: 40 });
+    expect(planSummaryOf(PLAN)).toEqual({ stepsDone: 2, itemsFailed: 2 });
   });
 
   it('folds to one line that a person opens', async () => {

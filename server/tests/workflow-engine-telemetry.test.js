@@ -24,12 +24,12 @@ import { SHUTDOWN } from '../services/run/jobs/abortCodes.js';
 import { FilesystemStorageProvider } from '../storage/providers/filesystem/index.js';
 import { WorkflowStateRepository } from '../services/workflow/WorkflowStateRepository.js';
 import { StateManager } from '../services/workflow/StateManager.js';
-import { UNATTENDED_STARTS, WorkflowEngineV2 } from '../services/workflow/v2/engine.js';
+import { WorkflowEngineV2 } from '../services/workflow/v2/engine.js';
 import { DefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { StepStateStore } from '../services/workflow/v2/stepState.js';
 import { executorFor } from '../services/workflow/v2/steps/executors.js';
-import { startedByOf } from '../services/workflow/v2/runTelemetry.js';
-import { WORKFLOW_STARTS, initializeMetrics } from '../telemetry/metrics.js';
+import { UNATTENDED_STARTS, startedByOf } from '../services/workflow/v2/runTelemetry.js';
+import { WORKFLOW_STARTS, initializeMetrics, recordWorkflowSave } from '../telemetry/metrics.js';
 import { configureSpans, startSpan } from '../telemetry/spans.js';
 import { startTurnSpan } from '../telemetry/traces.js';
 
@@ -247,6 +247,42 @@ describe('the new workflow engine and telemetry', () => {
     await engine.cancel(id);
     assert.deepEqual(executions(), [ended('paused'), ended('cancelled')]);
     assert.equal(recorded['ihub.workflow.duration'].length, 1);
+    // Nobody answered: the run counts as abandoned, once.
+    assert.deepEqual(recorded['ihub.workflow.abandoned'], [
+      [1, { 'ihub.workflow.started_by': 'person' }]
+    ]);
+  });
+
+  it('counts every start once, by what started it, and an answered run as not abandoned', async () => {
+    const engine = engineOf(waits);
+    const id = await runToEnd(engine, ASKING);
+    await engine.resume(id, { stepId: 'ask', answer: 'yes' });
+    await engine.settled(id);
+    await runToEnd(engine, WRITING, { test: true });
+    assert.deepEqual(recorded['ihub.workflow.starts'], [
+      [1, { 'ihub.workflow.started_by': 'person' }],
+      [1, { 'ihub.workflow.started_by': 'test' }]
+    ]);
+    assert.equal(recorded['ihub.workflow.abandoned'], undefined);
+    const { waits: waited } = await engine.stateManager.get(id);
+    assert.equal(waited.length, 1);
+    assert.ok(Number.isInteger(waited[0]) && waited[0] >= 0);
+  });
+
+  it('counts a save by closed sets only: anything a client sends besides them is other', () => {
+    recordWorkflowSave({ scope: 'personal', save: 'created', builtBy: 'chat' });
+    recordWorkflowSave({ scope: 'admin', save: 'changed', builtBy: SECRET });
+    recordWorkflowSave({ scope: 'admin', save: 'changed', builtBy: ['chat', SECRET] });
+    const labels = (scope, save, builtBy) => ({
+      'ihub.workflow.scope': scope,
+      'ihub.workflow.save': save,
+      'ihub.workflow.built_by': builtBy
+    });
+    assert.deepEqual(recorded['ihub.workflow.saves'], [
+      [1, labels('personal', 'created', 'chat')],
+      [1, labels('admin', 'changed', 'other')],
+      [1, labels('admin', 'changed', 'other')]
+    ]);
   });
 
   it('a run cancelled while a step runs is stopped, not failed, and counts once', async () => {

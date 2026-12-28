@@ -226,6 +226,7 @@ defineWalkthrough({
     const runPath = new URL(page.url()).pathname;
     await expect(
       page
+        .locator('header')
         .getByTestId('run-state-badge')
         .filter({ hasText: t('runState.done') })
         .first()

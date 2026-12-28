@@ -121,7 +121,7 @@ function WorkflowStepIndicator({ steps = [], currentStep, result, loading }) {
     } else if (isPaused) {
       iconName = 'hand-raised';
       iconColor = 'text-amber-500';
-      statusText = t('workflow.waitingForInput', 'Waiting for your input');
+      statusText = t('workflow.waitingForInput', 'Waiting for an answer');
     }
 
     return (
@@ -152,7 +152,7 @@ function WorkflowStepIndicator({ steps = [], currentStep, result, loading }) {
             to={`/workflows/runs/${result.executionId}`}
             className="mt-1 inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline"
           >
-            {t('workflow.viewExecution', 'View execution details')}
+            {t('workflow.viewExecution', 'Open run')}
             <Icon name="external-link" size="xs" />
           </Link>
         )}

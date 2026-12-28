@@ -106,7 +106,7 @@ function invalidAnswer(reason) {
 
 /**
  * The steps of an answer, cleaned: known kinds only, the fields of each kind,
- * nothing inside a For each but Find documents and Ask the assistant, at most
+ * nothing inside a For each but Find documents and Agent steps, at most
  * {@link DRAFT_STEPS_MAX} in all. A step without its instruction is dropped.
  *
  * @param {Object} answer - The parsed JSON of the model.
@@ -396,7 +396,7 @@ function cleanWords(item, field) {
   return field === 'task' ? cleanTask(item.task) : clean(item[field], TASK_MAX);
 }
 
-/** A new Find documents or Ask the assistant / report step of an answer, or null without words. */
+/** A new Find documents, Agent or report step of an answer, or null without words. */
 function newSimpleStep(item, title) {
   const field = item.kind === 'find' ? 'lookFor' : 'task';
   const words = cleanWords(item, field);
@@ -408,7 +408,7 @@ function newSimpleStep(item, title) {
  * step of the workflow keeps that step (once), with the title, task or
  * search words it changes; an entry with a known `kind` and no known id is a
  * new step. A For each kept by id takes `inside` only when given. Inside a
- * For each only its own steps and new Find documents and Ask the assistant
+ * For each only its own steps and new Find documents and Agent steps
  * steps are allowed. At most {@link WORKFLOW_STEPS_MAX} new steps; kept steps
  * never count, so a long workflow loses none of them.
  *

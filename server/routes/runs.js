@@ -805,7 +805,9 @@ export default function registerRunRoutes(app, deps = {}) {
    *           `round` and `maxRounds` while a For each of one item repeats it round by round,
    *           when its body steps show their own status),
    *           `failedItems` (`[{ number, label, step, stepTitle, code, message }]`, at most
-   *           100) and `failedItemsMore`. `usage` (`{ inputTokens, outputTokens, toolCalls }`) on
+   *           100) and `failedItemsMore`, and `partial: true` when it finished without some of
+   *           them. `leftOut` (`{ failed, overLimit, total }`, or null) counts them for the
+   *           run. `usage` (`{ inputTokens, outputTokens, toolCalls }`) on
    *           the plan is what the run used so far, on a step what the step used, a For each
    *           with its body; left out where nothing was used. `valuesAvailable` says whether the caller may read
    *           what each step read and returned (`GET /api/runs/{runId}/plan/steps/{stepId}`).

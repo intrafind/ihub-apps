@@ -55,7 +55,7 @@ import { findByIdCaseInsensitive } from '../../../utils/resourceLookup.js';
 import { onUnattendedPauseChange, readUnattendedPause } from '../../run/unattendedPause.js';
 import { startWorkflow } from '../startWorkflow.js';
 import { withoutAdminRights } from '../../run/principalResolver.js';
-import { UNATTENDED_STARTS } from '../v2/engine.js';
+import { UNATTENDED_STARTS } from '../v2/runTelemetry.js';
 import { getExecutionRegistry } from '../ExecutionRegistry.js';
 import { recordWorkflowTriggerFire } from '../../../telemetry/metrics.js';
 import {

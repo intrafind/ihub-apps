@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 /**
  * The legacy workflow notice of Admin → Workflows: shown only when workflows
- * use the old node types, and on request the list of them with their origin
+ * use the old format, and on request the list of them with their origin
  * and what points at them. The marketplace section of a workflow item: what
  * the workflow uses, before it is installed.
  */
@@ -142,7 +142,7 @@ describe('LegacyWorkflowsNotice', () => {
     render(<LegacyChip t={t} />);
     expect(screen.getByText('Legacy')).toHaveAttribute(
       'title',
-      expect.stringMatching(/old node types/)
+      expect.stringMatching(/old format/)
     );
   });
 });
@@ -174,13 +174,13 @@ describe('MarketplaceWorkflowUses', () => {
     expect(screen.getByText(/Installing grants no integration/)).toBeInTheDocument();
   });
 
-  it('says a legacy workflow uses the old node types and lists them', () => {
+  it('says a legacy workflow uses the old format and lists them', () => {
     render(
       <MarketplaceWorkflowUses
         uses={{ format: 'legacy', actions: [], sources: [], results: [], nodeTypes: ['prompt'] }}
       />
     );
-    expect(screen.getByText(/uses the old node types/)).toBeInTheDocument();
+    expect(screen.getByText(/uses the old format/)).toBeInTheDocument();
     expect(screen.getByTestId('workflow-uses-node-types')).toHaveTextContent('prompt');
     expect(screen.queryByTestId('workflow-uses-sources')).not.toBeInTheDocument();
   });

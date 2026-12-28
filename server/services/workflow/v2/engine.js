@@ -60,7 +60,12 @@ import {
   withWorkflowNodeSpan,
   workflowTraceparent
 } from '../../../telemetry/traces.js';
-import { recordHitlWait, recordWorkflowExecution } from '../../../telemetry/metrics.js';
+import {
+  recordHitlWait,
+  recordWorkflowAbandoned,
+  recordWorkflowExecution,
+  recordWorkflowStart
+} from '../../../telemetry/metrics.js';
 import logger from '../../../utils/logger.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import { killPoint } from '../../../utils/killPoint.js';
@@ -96,7 +101,7 @@ import {
   unknownItemSteps,
   rerunLoopEntry
 } from './forEach.js';
-import { STEP_STATUS, itemLabelOf, stepTitleOf } from './plan.js';
+import { STEP_STATUS, itemLabelOf, leftOutOf, stepTitleOf } from './plan.js';
 import { BUILT_IN_ACTIONS } from './steps/ActionStep.js';
 import { isUnloaded, loadDocumentText } from './steps/FindDocumentsStep.js';
 import { failedStepOf } from './failure.js';
@@ -125,7 +130,7 @@ import {
   skippedAmong,
   skippedSteps
 } from './scheduler.js';
-import { endOfStep, startedByOf } from './runTelemetry.js';
+import { UNATTENDED_STARTS, endOfStep, startedByOf } from './runTelemetry.js';
 import { sumWorkUsage, withWorkUsage } from '../../usage/workUsage.js';
 import { getStepStateStore } from './stepState.js';
 import { executorFor as defaultExecutorFor } from './steps/executors.js';
@@ -208,12 +213,8 @@ function codedError(code, message) {
   return error;
 }
 
-/**
- * What starts a run with nobody present: a trigger's schedule, webhook or new
- * mail. The trigger manager reads the same set, so a new kind of trigger
- * cannot start runs the engine takes for a person's.
- */
-export const UNATTENDED_STARTS = new Set(['schedule', 'webhook', 'mail']);
+/** The most waiting times for a person one execution keeps. */
+const MAX_RUN_WAITS = 20;
 
 /**
  * What started an execution with nobody present (`schedule`, `webhook` or `mail`), or
@@ -1008,6 +1009,7 @@ export class WorkflowEngineV2 {
       workflowId,
       job: asJob
     });
+    recordWorkflowStart(originOf(state));
     this._emit('workflow.start', {
       executionId,
       workflowId,
@@ -1240,9 +1242,17 @@ export class WorkflowEngineV2 {
     // An answered approval runs its step again; only an answer completes one.
     const done =
       inLoop || written.steps?.[stepId]?.status !== STEP_STATUS.COMPLETED ? null : stepId;
+    const waitedSeconds = Number.isFinite(state.pausedAt)
+      ? Math.max(0, (Date.now() - state.pausedAt) / 1000)
+      : null;
+    const waits =
+      waitedSeconds === null
+        ? state.waits
+        : [...(state.waits || []), Math.round(waitedSeconds)].slice(-MAX_RUN_WAITS);
     await this.stateManager.update(executionId, {
       status: WorkflowStatus.RUNNING,
       pausedAt: null,
+      ...(waits ? { waits } : {}),
       steps: written.steps,
       completedNodes: done
         ? [...new Set([...(state.completedNodes || []), done])]
@@ -1251,8 +1261,11 @@ export class WorkflowEngineV2 {
     });
     await this.stateManager.checkpoint(executionId, 'workflow_resumed');
     // Stored with the pause, so a restart in between does not lose it.
-    if (Number.isFinite(state.pausedAt)) recordHitlWait((Date.now() - state.pausedAt) / 1000);
-    this.registry().updateStatus(executionId, WorkflowStatus.RUNNING, { currentNode: null });
+    if (waitedSeconds !== null) recordHitlWait(waitedSeconds);
+    this.registry().updateStatus(executionId, WorkflowStatus.RUNNING, {
+      currentNode: null,
+      ...(waits ? { waits } : {})
+    });
     await this._reopenLedgerRun(executionId, answeredId ? { interactionId: answeredId } : {});
     this._emit('workflow.resumed', { executionId, workflowId: state.workflowId, stepId });
     await this._continue(executionId, state);
@@ -3453,7 +3466,8 @@ export class WorkflowEngineV2 {
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.COMPLETED, {
       currentNode: null,
-      usage: this._usageTotal(executionId)
+      usage: this._usageTotal(executionId),
+      leftOut: leftOutOf(record.definition, ctx.steps)
     });
     logger.info('Workflow execution completed on the new engine', {
       component: COMPONENT,
@@ -3758,6 +3772,8 @@ export class WorkflowEngineV2 {
       await this.stateManager.checkpoint(executionId, reason);
       // A failed run that turns out to need attention had its end counted.
       if (!TERMINAL.has(before?.status)) this._countEnd(executionId, updates, before);
+      // An answer sets the run running first: this one ended without it.
+      if (before?.status === WorkflowStatus.PAUSED) recordWorkflowAbandoned(originOf(before));
       return true;
     } catch (error) {
       restore();

@@ -30,7 +30,7 @@ import Button from '../../../shared/components/Button';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { readableResultName, runResultsOf, workflowRunState } from '../utils/runResults';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
-import RunPlan, { planSummaryOf } from '../components/RunPlan';
+import RunPlan from '../components/RunPlan';
 import LegacyChip from '../components/LegacyChip';
 import NeedsAttentionCard from '../../chat/components/NeedsAttentionCard';
 import Icon from '../../../shared/components/Icon';
@@ -286,7 +286,8 @@ function WorkflowExecutionPage() {
   // { key, name, content } when a markdown field is opened in the viewer modal
   const [viewerField, setViewerField] = useState(null);
   // Items of a For each that failed: the result leaves them out, and says so.
-  const [itemsMissing, setItemsMissing] = useState(null);
+  // What the For each steps left out, as the plan says it: it moves on while the run runs.
+  const [leftOut, setLeftOut] = useState(null);
 
   const {
     state,
@@ -496,7 +497,7 @@ function WorkflowExecutionPage() {
   if (loading) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
-        <LoadingSpinner message={t('workflows.loadingExecution', 'Loading execution...')} />
+        <LoadingSpinner message={t('workflows.loadingExecution', 'Loading run…')} />
       </div>
     );
   }
@@ -507,11 +508,10 @@ function WorkflowExecutionPage() {
         <div className="text-center py-12">
           <Icon name="exclamation-triangle" className="w-16 h-16 mx-auto text-red-400 mb-4" />
           <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-            {t('workflows.executionNotFound.title', 'Execution Not Found')}
+            {t('workflows.executionNotFound.title', 'Run not found')}
           </h2>
           <p className="text-gray-500 dark:text-gray-400 mb-4">
-            {error ||
-              t('workflows.executionNotFound.description', 'This execution could not be found.')}
+            {error || t('workflows.executionNotFound.description', 'This run could not be found.')}
           </p>
           <button
             onClick={() => navigate(backTo)}
@@ -537,7 +537,9 @@ function WorkflowExecutionPage() {
   // A run whose question waits for this person says so, even while its other
   // items go on (a For each asks for one item and keeps running the rest).
   const runState =
-    state.pendingCheckpoint && state.status === 'running' ? 'waiting' : workflowRunState(state);
+    state.pendingCheckpoint && state.status === 'running'
+      ? 'waiting'
+      : workflowRunState({ ...state, leftOut: leftOut ?? state.leftOut });
 
   // Short, stable identifier for filenames. Execution IDs are prefixed
   // `wf-exec-`, so slicing the raw ID yields the same suffix for every run.
@@ -673,7 +675,7 @@ function WorkflowExecutionPage() {
     },
     showTechnical && {
       id: 'export',
-      label: t('workflows.exportState', 'Export execution state for debugging'),
+      label: t('workflows.exportState', 'Export the data of this run for debugging'),
       icon: 'download',
       onSelect: handleExportState
     }
@@ -889,7 +891,7 @@ function WorkflowExecutionPage() {
             executionId={executionId}
             fileBase={fileBase}
             partial={partial}
-            missing={itemsMissing}
+            leftOut={leftOut}
             showTechnical={showTechnical}
             onAsk={isDone ? () => setShowAppSelection(true) : undefined}
           />
@@ -914,8 +916,7 @@ function WorkflowExecutionPage() {
             runId={executionId}
             folded={foldSteps}
             onPlan={plan => {
-              const { itemsFailed, itemsTotal } = planSummaryOf(plan);
-              setItemsMissing(itemsFailed > 0 ? { failed: itemsFailed, total: itemsTotal } : null);
+              setLeftOut(plan?.leftOut ?? null);
               // A step waits for an answer the page has not heard of: the
               // pause came before the stream was connected. Read the run
               // again, once per waiting step, so its question shows.

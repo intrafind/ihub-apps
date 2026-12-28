@@ -794,6 +794,35 @@ A finished workflow run now shows its result first, right under its name.
 
 **Learn more:** [Workflows → The result of a run](../../workflows.md#the-result-of-a-run)
 
+## Workflow Pages Use One Word for One Thing (Preview)
+
+**For:** users and admins · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow run that left something out no longer looks like a complete one.
+
+- **Partly done** is a new state, in amber. A run shows it when items of a **For each** failed or were over its limit. The result says how many of how many items are missing, and the progress bar is not full.
+- A run is called **run** everywhere, and its parts are **steps**. "Execution" and "node" are gone, also under **Admin → Workflows**.
+- **Waiting for an answer** has one name and one colour, on the page of the run, in its steps and in the lists.
+- Your own workflows and the ones in **Admin → Workflows** use the same names for steps: **Ask the assistant** is now **Agent step**, and **For each result** is **For each**.
+
+![A finished workflow run marked Partly done, with a note that the result leaves out two of four items](../../assets/screenshots/releases/workflow-partly-done.png)
+
+**Learn more:** [Workflows → The result of a run](../../workflows.md#the-result-of-a-run)
+
+## Admin → Workflows: See Whether Workflows Are Used (Preview)
+
+**For:** admins and operators · **Available:** with **Admin → Features → Workflows** switched on
+
+You can now see at a glance whether people use workflows and get to the end of them.
+
+- Above the list, **Admin → Workflows** shows four numbers for the last 30 days: the workflows that ran, the people who ran one, the share of runs that finished, and how long runs waited for an answer. Tests from the editor do not count.
+- With telemetry on, three new metrics count workflows saved (by chat, by hand or converted), runs started, and runs given up at a question. No name of a person or workflow is in them.
+- The documentation says what good looks like three months after you switch workflows on.
+
+![Four numbers above the workflow list: workflows that ran, people who ran one, runs that finished and the wait for an answer](../../assets/screenshots/releases/workflow-use.png)
+
+**Learn more:** [Telemetry → Are workflows used?](../../telemetry.md#are-workflows-used)
+
 ## Navigation: agents and workflows on one page (Preview)
 
 **For:** users · **Available:** with **Admin → Features → Agents** or **Workflows** switched on
@@ -1052,7 +1081,7 @@ the API.
 - The **Runs** button of a task under **Admin → Scheduled Tasks** now opens this page, filtered to
   the runs of all scheduled tasks of the task's owner, instead of a window with the task's run
   history. Skipped and missed runs of a task are no longer shown there.
-- Workflow runs of the legacy engine keep their page, linked as **Workflow executions (legacy)**.
+- Workflow runs of the legacy engine keep their page, linked as **Workflow runs (old engine)**.
 
 See [Background Runs](../../background-runs.md#the-runs-page).
 

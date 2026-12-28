@@ -83,6 +83,7 @@ function TestRun({ executionId, outdated, onAgain }) {
     useWorkflowExecution(executionId);
   const [cancelling, setCancelling] = useState(false);
   const [cancelFailed, setCancelFailed] = useState(false);
+  const [leftOut, setLeftOut] = useState(null);
   const askedForWaitingRef = useRef(null);
   const announcedRef = useRef(null);
 
@@ -102,7 +103,7 @@ function TestRun({ executionId, outdated, onAgain }) {
     return (
       <div className="p-4">
         {loading || !error ? (
-          <LoadingSpinner message={t('workflows.loadingExecution', 'Loading execution...')} />
+          <LoadingSpinner message={t('workflows.loadingExecution', 'Loading run…')} />
         ) : (
           <p className="text-sm text-danger">{error}</p>
         )}
@@ -192,6 +193,7 @@ function TestRun({ executionId, outdated, onAgain }) {
           executionId={executionId}
           fileBase={`test-${executionId.replace(/^wf-exec-/, '').slice(0, 8)}`}
           partial={state.status === 'cancelled'}
+          leftOut={leftOut}
         />
       )}
       <RunPlan
@@ -199,6 +201,7 @@ function TestRun({ executionId, outdated, onAgain }) {
         showValues
         version={`${state.status}:${state.updatedAt || ''}:${(state.completedNodes || []).length}`}
         onPlan={plan => {
+          setLeftOut(plan?.leftOut ?? null);
           // A question asked before the stream was connected: read the run again, once per step.
           const waiting = (plan?.steps || [])
             .filter(step => step.status === 'waiting')

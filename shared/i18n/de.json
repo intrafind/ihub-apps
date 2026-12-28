@@ -1121,7 +1121,7 @@
       "detailsImage": "Bild {{number}}",
       "openProject": "Projekt öffnen",
       "openProjectNamed": "Projekt {{name}} öffnen",
-      "openExecution": "Workflow-Ausführung öffnen",
+      "openExecution": "Workflow-Lauf öffnen",
       "knowledgeMode": "Wissensmodus: {{mode}}",
       "unavailable_one": "Projekt nicht verfügbar",
       "unavailable_other": "{{count}} Projekte nicht verfügbar",
@@ -4214,7 +4214,7 @@
       "components": {
         "WorkflowEngine": {
           "name": "Workflow-Engine",
-          "description": "Workflow-Ausführungen: Reihenfolge der Schritte, Zustand, Wiederholungen und Fehler"
+          "description": "Workflow-Läufe: Reihenfolge der Schritte, Zustand, Wiederholungen und Fehler"
         },
         "NtlmAuth": {
           "name": "NTLM-Authentifizierung",
@@ -4768,11 +4768,11 @@
       },
       "workflowUses": {
         "title": "Was dieser Workflow nutzt",
-        "legacy": "Dieser Workflow nutzt die alten Knotentypen und startet in dieser Version nicht. Nach der Installation gibt Ihnen „In Schritte umwandeln“ einen Entwurf, den Sie fertigstellen können.",
+        "legacy": "Dieser Workflow nutzt das alte Format und startet in dieser Version nicht. Nach der Installation gibt Ihnen „In Schritte umwandeln“ einen Entwurf, den Sie fertigstellen können.",
         "actions": "Aktionen und Werkzeuge",
         "sources": "Sucht in",
         "results": "Schreibt Ergebnisse",
-        "nodeTypes": "Alte Knotentypen",
+        "nodeTypes": "Alte Schrittarten",
         "noGrant": "Die Installation gewährt keine Integration. Eine Aktion einer hier nicht installierten Integration schlägt fehl, wenn ihr Schritt läuft."
       }
     },
@@ -9011,7 +9011,7 @@
       "title": "Läufe",
       "intro": "Jeder Lauf auf dem Server, der auf seinen Start wartet, läuft, auf eine Antwort wartet oder beendet ist: Workflow-Läufe, die Läufe geplanter Aufgaben und Chat-Antworten, die auf dem Server weiterlaufen. Angezeigt wird nur, was einen Lauf beschreibt, nie, was geschrieben wurde.",
       "legacyIntro": "Workflow-Läufe der alten Engine sind hier nicht aufgeführt.",
-      "legacyLink": "Workflow-Ausführungen (alte Engine)",
+      "legacyLink": "Workflow-Läufe (alte Engine)",
       "refresh": "Aktualisieren",
       "loadError": "Die Läufe konnten nicht geladen werden",
       "paging": {
@@ -9329,7 +9329,7 @@
         "adminsOnly": "Nur Administratoren",
         "name": "Name",
         "version": "Version",
-        "nodes": "Knoten",
+        "nodes": "Schritte",
         "status": "Status",
         "health": "Letzte 30 Tage"
       },
@@ -9348,11 +9348,11 @@
         "description": "Beschreibung"
       },
       "idReadOnly": "Die Workflow-ID kann nach dem Anlegen nicht mehr geändert werden",
-      "maxExecutionTime": "Maximale Ausführungszeit (Sekunden)",
+      "maxExecutionTime": "Längste Dauer eines Laufs (Sekunden)",
       "maxExecutionTimeHelp": "Der Workflow wird abgebrochen, wenn er länger läuft. Standard 300 s (5 min), maximal 3600 s (1 h).",
       "enabled": "Aktiviert",
       "disabled": "Deaktiviert",
-      "jsonEditor": "JSON-Editor",
+      "jsonEditor": "Workflow als JSON",
       "jsonEditorHelp": "Bearbeiten Sie die vollständige Workflow-Konfiguration als JSON. Änderungen hier überschreiben die Metadatenfelder oben.",
       "jsonValidationError": "JSON-Validierungsfehler:",
       "cloneExists": "Ein Workflow mit der ID „{{id}}“ existiert bereits. Bitte benennen Sie ihn vor dem Klonen um.",
@@ -9362,9 +9362,9 @@
       "download": "Konfiguration herunterladen",
       "delete": "Löschen",
       "loadError": "Fehler beim Laden der Workflows",
-      "title": "Workflow-Verwaltung",
+      "title": "Workflows",
       "subtitle": "Agentische Workflows für Ihre $t(product.name) anlegen, bearbeiten und verwalten",
-      "viewExecutions": "Ausführungen anzeigen",
+      "viewExecutions": "Läufe anzeigen",
       "uploading": "Wird hochgeladen…",
       "uploadConfig": "Konfiguration hochladen",
       "searchPlaceholder": "Workflows suchen…",
@@ -9380,16 +9380,16 @@
       "uploadError": "Die Konfiguration konnte nicht hochgeladen werden: {{error}}",
       "legacy": {
         "chip": "Alt-Workflow",
-        "chipTitle": "Nutzt die alten Knotentypen und startet nicht mehr",
-        "title_one": "{{count}} Workflow nutzt die alten Knotentypen",
-        "title_other": "{{count}} Workflows nutzen die alten Knotentypen",
+        "chipTitle": "Nutzt das alte Format und startet nicht mehr",
+        "title_one": "{{count}} Workflow nutzt das alte Format",
+        "title_other": "{{count}} Workflows nutzen das alte Format",
         "body": "Sie starten nicht mehr, weil die alte Workflow-Engine entfernt wurde. Die Dateien sind noch da. Bauen Sie jeden, den Sie brauchen, mit Schritten neu auf: „In Schritte umwandeln“ im Menü des Workflows gibt Ihnen einen Entwurf.",
         "learnMore": "So stellen Sie einen Workflow um",
         "show": "Anzeigen, was sie nutzt",
         "hide": "Liste ausblenden",
         "colWorkflow": "Workflow",
         "colOrigin": "Herkunft",
-        "colNodeTypes": "Alte Knotentypen",
+        "colNodeTypes": "Alte Schrittarten",
         "colReferences": "Gestartet durch oder genutzt in",
         "originDefault": "Mit iHub ausgeliefert",
         "originMarketplace": "Aus dem Marktplatz",
@@ -9413,6 +9413,20 @@
         "failed": "{{count}} fehlgeschlagen ({{percent}} %)",
         "median": "Median {{duration}}",
         "lastFailure": "Zuletzt: {{reason}}"
+      },
+      "use": {
+        "title": "Nutzung in den letzten {{days}} Tagen",
+        "workflows": "Gelaufene Workflows",
+        "runs_one": "{{runs}} Lauf",
+        "runs_other": "{{runs}} Läufe",
+        "people": "Personen mit eigenen Läufen",
+        "peopleDetail": "ohne geplante Läufe",
+        "finished": "Erfolgreich beendet",
+        "finishedDetail": "{{finished}} von {{ended}} beendeten Läufen",
+        "noneEnded": "Noch kein Lauf beendet",
+        "wait": "Wartezeit auf eine Antwort",
+        "waitDetail": "Median",
+        "noWait": "Kein Lauf wartete auf eine Person"
       },
       "convert": "In Schritte umwandeln",
       "convertFailed": "Der Workflow konnte nicht umgewandelt werden",
@@ -9445,7 +9459,7 @@
         "showData": "Zeigte Daten neben der Frage: Nennen Sie sie in der Frage mit einem Wert.",
         "queryPlanMerged": "Der Suchplan sind die Verfeinerungsrunden von „{{step}}“.",
         "extraQueries": "Die zusätzlichen Suchanfragen werden weggelassen.",
-        "nestedLoop": "Eine Schleife in einer Schleife: Ihre Schritte laufen einmal je Element des äußeren Für jedes.",
+        "nestedLoop": "Eine Schleife in einer Schleife: Ihre Schritte laufen einmal je Element der äußeren Schleife.",
         "conditionLoop": "Eine „{{mode}}“-Schleife mit Bedingung: nicht übernommen. Ihre Schritte laufen einmal; bauen Sie sie als Für jedes im Wiederholungsmodus neu.",
         "unknownItems": "Geht durch „{{name}}“, das kein Schritt liefert. Legen Sie die Elemente von Hand fest.",
         "checkWithoutRecords": "Prüfte Datensätze, die kein Schritt liefert: nicht übernommen.",
@@ -9463,7 +9477,7 @@
         "endText": "Endete mit dem Text „{{text}}“: Ein Ergebnis schreiben kann ihn schreiben.",
         "endStatus": "Endete mit dem Status „{{status}}“; ein Lauf endet als erledigt.",
         "plannedMode": "Teil eines Agenten, der seine Aufgaben selbst plant: nicht übernommen.",
-        "unknownType": "Ein Knoten vom Typ „{{type}}“: nicht übernommen.",
+        "unknownType": "Ein Schritt vom Typ „{{type}}“: nicht übernommen.",
         "queryPlanUnused": "Ein Suchplan, den keine Korpussuche liest: nicht übernommen.",
         "conditionalEdges": "Die Kanten haben Bedingungen, die weggelassen werden: Die nächsten Schritte laufen immer.",
         "severalEnds": "Eines von mehreren Enden: Der Entwurf liefert die Ergebnisse aller.",
@@ -11607,39 +11621,32 @@
       "error": "Fehler"
     },
     "workflowExecutions": {
-      "cancelTitle": "Ausführung abbrechen",
-      "cancelConfirm": "Möchten Sie diese Ausführung wirklich abbrechen?",
-      "cancelError": "Die Ausführung konnte nicht abgebrochen werden: {{message}}",
+      "cancelTitle": "Lauf abbrechen",
+      "cancelConfirm": "Möchten Sie diesen Lauf abbrechen?",
+      "cancelError": "Der Lauf konnte nicht abgebrochen werden: {{message}}",
       "backToWorkflows": "Zurück zu den Workflows",
-      "title": "Workflow-Ausführungen",
-      "subtitle": "Überwachen und verwalten Sie Workflow-Ausführungen aller Benutzer.",
+      "title": "Workflow-Läufe",
+      "subtitle": "Die Workflow-Läufe aller Benutzer.",
       "totalCount": "{{count}} insgesamt",
       "autoRefresh": "Automatisch aktualisieren",
       "refresh": "Aktualisieren",
       "searchPlaceholder": "Nach Benutzer oder Workflow-Name suchen…",
-      "filterAll": "Alle Status",
-      "status": {
-        "running": "Läuft",
-        "paused": "Pausiert",
-        "completed": "Abgeschlossen",
-        "failed": "Fehlgeschlagen",
-        "cancelled": "Abgebrochen"
-      },
+      "filterAll": "Alle Zustände",
       "table": {
-        "executionId": "Ausführungs-ID",
+        "executionId": "Lauf-ID",
         "workflow": "Workflow",
         "user": "Benutzer",
-        "status": "Status",
+        "status": "Zustand",
         "startedAt": "Gestartet am",
         "duration": "Dauer",
-        "currentNode": "Aktueller Knoten",
+        "currentNode": "Aktueller Schritt",
         "actions": "Aktionen"
       },
-      "inspect": "Anzeigen / Untersuchen",
-      "cancel": "Ausführung abbrechen",
-      "noExecutions": "Keine Ausführungen gefunden",
-      "noExecutionsFiltered": "Keine Ausführung entspricht den aktuellen Filtern. Passen Sie Ihre Suchkriterien an.",
-      "noExecutionsYet": "Es wurden noch keine Workflow-Ausführungen aufgezeichnet."
+      "inspect": "Lauf öffnen",
+      "cancel": "Lauf abbrechen",
+      "noExecutions": "Keine Läufe gefunden",
+      "noExecutionsFiltered": "Kein Lauf entspricht den Filtern. Ändern Sie die Suche oder den Zustand.",
+      "noExecutionsYet": "Es ist noch kein Workflow gelaufen."
     },
     "breadcrumbLabel": "Brotkrumennavigation",
     "breadcrumbs": {
@@ -13940,8 +13947,8 @@
     "generated": "Generiert",
     "failed": "Fehlgeschlagen",
     "cancelled": "Abgebrochen",
-    "viewExecution": "Ausführungsdetails anzeigen",
-    "waitingForInput": "Wartet auf Ihre Eingabe",
+    "viewExecution": "Lauf öffnen",
+    "waitingForInput": "Wartet auf Antwort",
     "stepCount_one": "{{count}} Schritt",
     "stepCount_other": "{{count}} Schritte",
     "statusVia": "{{status}} über",
@@ -13993,7 +14000,7 @@
       "toggleLabel": "Technische Details",
       "show": "Technische Details anzeigen",
       "hide": "Technische Details ausblenden",
-      "tooltip": "Ausführungs-IDs, Tokens, Modellinformationen und Rohdaten anzeigen"
+      "tooltip": "Lauf-IDs, Tokens, Modellinformationen und Rohdaten anzeigen"
     },
     "confirmCancel": {
       "title": "Diesen Workflow abbrechen?",
@@ -14013,7 +14020,6 @@
       "longValueShowLess": "Weniger anzeigen",
       "relevantData": "Relevante Daten",
       "submitError": "Die Antwort konnte nicht gesendet werden",
-      "title": "Aktion erforderlich",
       "selectOption": "Option auswählen",
       "yourAnswer": "Ihre Antwort",
       "otherAnswer": "Sonstiges (eigene Antwort eingeben)",
@@ -14125,20 +14131,20 @@
       "archived": "Archiviert",
       "download": "Ergebnis herunterladen",
       "downloadDisabled": "Verfügbar nach Abschluss",
-      "delete": "Ausführung löschen",
+      "delete": "Lauf löschen",
       "deleteDisabled": "Vor dem Löschen den Workflow abbrechen",
       "archive": "Archivieren",
       "unarchive": "Aus Archiv holen"
     },
     "confirmDelete": {
-      "title": "Diese Ausführung löschen?",
-      "message": "Die Ausführung und ihre Daten werden endgültig entfernt. Dies kann nicht rückgängig gemacht werden.",
+      "title": "Diesen Lauf löschen?",
+      "message": "Der Lauf und seine Daten werden endgültig entfernt. Dies kann nicht rückgängig gemacht werden.",
       "confirm": "Löschen",
       "deny": "Behalten"
     },
     "errors": {
       "cannotDeleteRunning": "Bitte den Workflow vor dem Löschen abbrechen.",
-      "noResultToDownload": "Diese Ausführung hat noch kein Ergebnis zum Herunterladen."
+      "noResultToDownload": "Dieser Lauf hat noch kein Ergebnis zum Herunterladen."
     },
     "sofar": "Bisher",
     "plan": {
@@ -14148,16 +14154,12 @@
       "unavailable": "Die Schritte dieses Laufs können nicht angezeigt werden.",
       "status": {
         "pending": "Nicht gestartet",
-        "running": "Läuft",
-        "waiting": "Wartet auf Antwort",
-        "completed": "Fertig",
-        "failed": "Fehlgeschlagen",
         "skipped": "Übersprungen",
         "unknown": "Ergebnis unbekannt"
       },
       "stepsDone": "{{done}} von {{total}} Schritten erledigt",
-      "itemsFailed_one": "{{count}} Eintrag fehlgeschlagen",
-      "itemsFailed_other": "{{count}} Einträge fehlgeschlagen"
+      "itemsFailed_one": "{{count}} Element fehlgeschlagen",
+      "itemsFailed_other": "{{count}} Elemente fehlgeschlagen"
     },
     "stepValues": {
       "show": "Zeigen, was dieser Schritt gelesen und zurückgegeben hat",
@@ -14173,16 +14175,16 @@
       "unavailable": "Die Werte dieses Schritts können nicht angezeigt werden.",
       "notStarted": "Dieser Schritt hat noch nicht begonnen.",
       "skipped": "Dieser Schritt wurde übersprungen.",
-      "itemsNotKept": "Die Werte einzelner Einträge bleiben erhalten, solange der Lauf läuft, und nach einem Test. Öffnen Sie das Ergebnis von „{{title}}“, um zu sehen, was alle Einträge zurückgegeben haben.",
-      "item": "Eintrag {{number}} von {{total}}",
-      "itemNamed": "Eintrag {{number}} von {{total}}: {{label}}",
-      "previousItem": "Vorheriger Eintrag",
-      "nextItem": "Nächster Eintrag",
+      "itemsNotKept": "Die Werte einzelner Elemente bleiben erhalten, solange der Lauf läuft, und nach einem Test. Öffnen Sie das Ergebnis von „{{title}}“, um zu sehen, was alle Elemente zurückgegeben haben.",
+      "item": "Element {{number}} von {{total}}",
+      "itemNamed": "Element {{number}} von {{total}}: {{label}}",
+      "previousItem": "Vorheriges Element",
+      "nextItem": "Nächstes Element",
       "model": "Modell: {{model}}",
       "names": {
         "documents": "Dokumente",
         "content": "Zu lesender Text",
-        "items": "Einträge",
+        "items": "Elemente",
         "target": "Was geprüft wird",
         "profile": "Suchprofil",
         "search": "Suche",
@@ -14194,7 +14196,7 @@
       "from": {
         "step": "aus „{{title}}“",
         "input": "aus der Eingabe „{{title}}“",
-        "item": "aus dem Eintrag",
+        "item": "aus dem Element",
         "chat": "aus dem Chat",
         "conversation": "als bisherige Unterhaltung gelesen",
         "person": "beim Start angegeben",
@@ -14219,7 +14221,6 @@
       "cancelFailed": "Der Test konnte nicht abgebrochen werden. Bitte versuchen Sie es erneut.",
       "outdated": "Sie haben den Workflow nach dem Start dieses Tests geändert. Testen Sie erneut, um die Änderung zu sehen."
     },
-    "checkpointNeedsInput": "Dieser Workflow benötigt Ihre Eingabe",
     "live": "Live",
     "reconnecting": "Verbindung wird hergestellt…",
     "editor": {
@@ -14239,7 +14240,6 @@
       "oldFormatTitle": "Dieser Workflow lässt sich hier nicht mehr bearbeiten",
       "oldFormatBody": "Er wurde für die alte Workflow-Engine gebaut, die entfernt wurde, und startet deshalb nicht mehr. Wandeln Sie ihn um, dann erhalten Sie einen Entwurf aus Schritten. Dieser Workflow bleibt unverändert, bis Sie ihn löschen."
     },
-    "checkpointAwaiting": "Wartet auf Ihre Eingabe",
     "join": "Verfolgen",
     "view": "Anzeigen",
     "progress": {
@@ -14250,7 +14250,7 @@
       "decisionResult": "Entscheidungsergebnis",
       "humanResponse": "Antwort der Person",
       "rawOutput": "Ausgabe",
-      "title": "Ausführungsfortschritt",
+      "title": "Fortschritt des Laufs",
       "collapseAll": "Alle zuklappen",
       "expandAll": "Alle aufklappen",
       "iterations": "Iterationen",
@@ -14272,16 +14272,16 @@
     "filter": {
       "all": "Alle",
       "running": "Läuft",
-      "paused": "Wartet auf Sie",
+      "paused": "Wartet auf Antwort",
       "completed": "Erledigt",
       "failed": "Fehlgeschlagen"
     },
-    "loadingExecutions": "Ausführungen werden geladen...",
+    "loadingExecutions": "Läufe werden geladen…",
     "fileCount": "{{count}} Datei(en)",
-    "loadingExecution": "Ausführung wird geladen...",
+    "loadingExecution": "Lauf wird geladen…",
     "executionNotFound": {
-      "title": "Ausführung nicht gefunden",
-      "description": "Diese Ausführung wurde nicht gefunden."
+      "title": "Lauf nicht gefunden",
+      "description": "Dieser Lauf wurde nicht gefunden."
     },
     "backToWorkflows": "Zurück zu den Workflows",
     "output": {
@@ -14299,9 +14299,8 @@
     },
     "startedAt": "Gestartet",
     "completedAt": "Abgeschlossen",
-    "executionId": "Ausführung",
     "editWorkflow": "Workflow bearbeiten",
-    "exportState": "Ausführungsstatus zur Fehlersuche exportieren",
+    "exportState": "Daten dieses Laufs zur Fehlersuche exportieren",
     "export": "Exportieren",
     "cancel": "Abbrechen",
     "status": "Status",
@@ -14323,16 +14322,6 @@
     "downloadAllJson": "Gesamte Ausgabe als JSON herunterladen",
     "downloadJson": "JSON herunterladen",
     "loading": "Workflows werden geladen...",
-    "statusLabel": {
-      "pending": "Ausstehend",
-      "running": "Läuft",
-      "paused": "Pausiert",
-      "completed": "Abgeschlossen",
-      "approved": "Genehmigt",
-      "rejected": "Abgelehnt",
-      "failed": "Fehlgeschlagen",
-      "cancelled": "Abgebrochen"
-    },
     "outline": {
       "label": "Schritte des Workflows",
       "body": "Für jedes Element",
@@ -14457,7 +14446,7 @@
       "noResult": "Dieser Workflow liefert noch kein Ergebnis. Fügen Sie am Ende einen Schritt „{{step}}“ hinzu, damit ein Lauf etwas zeigen und aufbewahren kann.",
       "addStep": "Schritt hinzufügen",
       "addInside": "Schritt in „{{step}}“ hinzufügen",
-      "forEachBody": "Für jeden Eintrag ausführen:",
+      "forEachBody": "Für jedes Element ausführen:",
       "emptyBody": "Noch keine Schritte darin.",
       "moveUp": "Nach oben",
       "moveDown": "Nach unten",
@@ -14493,12 +14482,12 @@
       "picker": {
         "choose": "Ergebnis eines Schritts verwenden…",
         "inputs": "Eingaben des Workflows",
-        "item": "Dieses Für jeden",
+        "item": "Aktuelles Element",
         "steps": "Ergebnisse früherer Schritte",
         "stepOutput": "{{step}}: {{field}}",
         "chat": "Der Chat, aus dem er startet",
-        "number": "Die Nummer des Eintrags",
-        "total": "Die Anzahl der Einträge",
+        "number": "Die Nummer des Elements",
+        "total": "Die Anzahl der Elemente",
         "previous": "Ergebnisse der vorigen Runde",
         "inside": "Ergebnisse der Schritte darin",
         "round": "Die Nummer der Runde"
@@ -14507,7 +14496,7 @@
         "text": "Antwort",
         "documents": "Dokumente",
         "records": "Datensätze",
-        "items": "Ergebnisse je Eintrag",
+        "items": "Ergebnisse je Element",
         "verdict": "Urteil",
         "value": "geprüftes Ergebnis",
         "answer": "Antwort",
@@ -14519,7 +14508,7 @@
         "agentStep": "Ein Modell bearbeitet eine Aufgabe, mit den Werkzeugen, die Sie erlauben.",
         "findDocuments": "Durchsucht eine Quelle und gibt die gefundenen Dokumente zurück.",
         "extract": "Liest jedes Dokument und entnimmt jedem dieselben Felder.",
-        "forEach": "Führt die Schritte darin einmal für jeden Eintrag einer Liste aus.",
+        "forEach": "Führt die Schritte darin einmal für jedes Element einer Liste aus.",
         "check": "Bewertet ein Ergebnis anhand von Kriterien und kann eine Überarbeitung anfordern.",
         "askPerson": "Hält an und stellt der ausführenden Person eine Frage.",
         "branch": "Führt je nach Bedingung die einen oder die anderen Schritte darunter aus.",
@@ -14543,13 +14532,13 @@
         "source": "Wo gesucht wird",
         "queries": "Wonach gesucht wird",
         "limitDocuments": "Höchstens so viele Dokumente",
-        "limitEntries": "Höchstens so viele Einträge",
+        "limitEntries": "Höchstens so viele Elemente",
         "content": "Was von jedem Dokument gelesen wird",
         "documents": "Zu lesende Dokumente",
         "schema": "Felder je Dokument",
         "quotes": "Feld mit Zitaten zum Prüfen",
         "maxChars": "Höchstens so viele Zeichen lesen",
-        "onItemError": "Wenn ein Eintrag fehlschlägt",
+        "onItemError": "Wenn ein Element fehlschlägt",
         "retries": "Erneute Versuche",
         "items": "Durchgehen",
         "parallel": "Gleichzeitig",
@@ -14595,8 +14584,8 @@
         "inputMaxSize": "Größte Datei in MB",
         "whenMode": "Die Bedingung ist erfüllt, wenn",
         "draft": "Text zur Freigabe",
-        "collect": "Von jedem Eintrag sammeln",
-        "repeat": "Die Schritte darin für jeden Eintrag wiederholen",
+        "collect": "Von jedem Element sammeln",
+        "repeat": "Die Schritte darin für jedes Element wiederholen",
         "maxRounds": "Höchstens so viele Runden",
         "until": "Nach einer Runde aufhören, wenn",
         "profile": "Suchprofil",
@@ -14613,7 +14602,7 @@
         "title": "Leer: der Name der Schrittart.",
         "schema": "Was jedes Dokument liefert, zum Beispiel eine Zusammenfassung und ein Datum.",
         "quotes": "Jedes Zitat in diesem Feld wird wörtlich im Dokument gesucht. Nicht gefundene werden gezählt.",
-        "items": "Die Schritte darin laufen einmal für jeden Eintrag dieser Liste.",
+        "items": "Die Schritte darin laufen einmal für jedes Element dieser Liste.",
         "template": "Schreiben Sie den Text und fügen Sie die Ergebnisse früherer Schritte an der passenden Stelle ein.",
         "inputName": "Der Name für Schritte, Webhooks und die API. Bei einer neuen Eingabe folgt er der Beschriftung.",
         "whenComplex": "Diese Bedingung verschachtelt mehrere Vergleiche und wird als JSON bearbeitet.",
@@ -14626,7 +14615,7 @@
         "outputSchema": "Ohne Felder liefert der Schritt einen Text. Mit Feldern können spätere Schritte jedes einzeln verwenden.",
         "noActions": "Ihr Administrator hat für persönliche Workflows keine Aktion erlaubt, oder Sie dürfen die verbundenen Systeme nicht verwenden.",
         "with": "Jeder Wert geht an die Eingabe der Aktion mit diesem Namen.",
-        "emptyLoop": "Fügen Sie zuerst einen Schritt darin hinzu. Dann wählen Sie hier, was von jedem Eintrag gesammelt wird und ob sich die Schritte wiederholen.",
+        "emptyLoop": "Fügen Sie zuerst einen Schritt darin hinzu. Dann wählen Sie hier, was von jedem Element gesammelt wird und ob sich die Schritte wiederholen.",
         "collect": "Das bekommen die Schritte darunter. Listen werden zu einer Liste verbunden.",
         "repeat": "Runde für Runde, bis eine Bedingung erfüllt ist. Ein Schritt darin kann die Ergebnisse der vorigen Runde verwenden.",
         "repeatInUse": "Ein Schritt darin verwendet die Runde oder ein Ergebnis der vorigen Runde. Ändern Sie zuerst diesen Schritt.",
@@ -14807,7 +14796,7 @@
       "copied": "Kopiert als {{name}}",
       "deleted": "{{name}} gelöscht",
       "confirmDelete": "Workflow „{{name}}“ löschen?",
-      "confirmDeleteBody": "Der Workflow und seine gespeicherten Versionen werden entfernt. Personen, mit denen er geteilt ist, verlieren ihn ebenfalls. Bisherige Ausführungen bleiben erhalten.",
+      "confirmDeleteBody": "Der Workflow und seine gespeicherten Versionen werden entfernt. Personen, mit denen er geteilt ist, verlieren ihn ebenfalls. Bisherige Läufe bleiben erhalten.",
       "scope": {
         "label": "Anzeigen"
       },
@@ -14861,13 +14850,13 @@
       "kinds": {
         "start": "Start",
         "find": "Dokumente finden",
-        "forEach": "Für jedes Ergebnis",
-        "assistant": "Assistent fragen",
+        "forEach": "Für jedes Element",
+        "assistant": "Agentenschritt",
         "report": "Bericht schreiben"
       },
       "help": {
         "find": "Sucht nach Dokumenten zu dem, was Sie beschreiben.",
-        "forEach": "Führt die Schritte darin für jedes Ergebnis des Schritts darüber einmal aus.",
+        "forEach": "Führt die Schritte darin einmal für jedes Element aus, das der Schritt darüber gefunden hat.",
         "assistant": "Der Assistent tut, was Sie schreiben. Er sieht die Ergebnisse der Schritte darüber.",
         "report": "Der Assistent schreibt aus allem darüber einen Bericht. Er ist das Ergebnis des Laufs."
       },
@@ -14888,7 +14877,7 @@
       },
       "reads": {
         "input": "die Eingabe für „{{name}}“",
-        "entry": "den aktuellen Eintrag",
+        "entry": "das aktuelle Element",
         "step": "„{{name}}“",
         "list": "Verwendet: {{list}}.",
         "none": "Verwendet die Antworten der Schritte darüber, falls vorhanden."
@@ -14967,7 +14956,8 @@
       "downloadFile": "{{name}} herunterladen",
       "downloadFailed": "Die Datei konnte nicht heruntergeladen werden. Laden Sie die Seite neu und versuchen Sie es noch einmal.",
       "listCount": "{{title}} ({{count}})",
-      "missing": "In diesem Ergebnis fehlen {{failed}} von {{total}} Einträgen: Sie sind fehlgeschlagen.",
+      "missing": "In diesem Ergebnis fehlen {{failed}} von {{total}} Elementen: Sie sind fehlgeschlagen.",
+      "overLimit": "In diesem Ergebnis fehlen {{overLimit}} von {{total}} Elementen: Der Workflow hört an seiner Grenze auf.",
       "none": "Dieser Lauf ist ohne anzeigbares Ergebnis beendet. Die Schritte stehen unten."
     },
     "myRuns": {
@@ -15083,7 +15073,7 @@
       "notApproved": "Die Aktion wurde nicht freigegeben, daher wurde der Lauf beendet.",
       "notConnected": "Dieser Schritt braucht Ihre Anmeldung bei einem anderen System. Melden Sie sich unter Einstellungen → Integrationen an und setzen Sie den Lauf dann fort.",
       "actionMissing": "Die Aktion dieses Schritts ist nicht installiert, oder Sie dürfen sie nicht nutzen. Ihre Administration kann helfen.",
-      "tooMany": "Es waren mehr Einträge, als dieser Workflow in einem Lauf bearbeiten darf.",
+      "tooMany": "Es waren mehr Elemente, als dieser Workflow in einem Lauf bearbeiten darf.",
       "definitionMissing": "Die Schritte dieses Laufs sind nicht mehr gespeichert. Starten Sie den Workflow neu.",
       "category": {
         "input": "Eine Datei, ein Projekt oder eine Suche, die dieser Schritt braucht, konnte nicht gelesen werden.",
@@ -15096,7 +15086,7 @@
         "step": "Dieser Schritt konnte nicht abgeschlossen werden. Die Meldung des Servers sagt mehr."
       },
       "title": "Der Lauf wurde beim Schritt „{{step}}“ beendet",
-      "titleItem": "Der Lauf wurde beim Schritt „{{step}}“ beendet (Eintrag {{item}})",
+      "titleItem": "Der Lauf wurde beim Schritt „{{step}}“ beendet (Element {{item}})",
       "details": "Meldung des Servers",
       "code": "Fehlercode",
       "resume": "Ab diesem Schritt fortsetzen",
@@ -18278,7 +18268,7 @@
     "DOCUMENT_DETAILS_UNAVAILABLE": "Diese Integration hat keine Details zu ihren Dokumenten.",
     "SKILL_NAME_TAKEN": "Ein globaler Skill mit diesem Namen existiert bereits. Wählen Sie einen anderen Namen.",
     "SKILL_NAME_RESERVED": "Dieser Name ist für einen System-Skill reserviert. Wählen Sie einen anderen Namen.",
-    "EXECUTION_NOT_FINISHED": "Die Workflow-Ausführung ist noch nicht abgeschlossen.",
+    "EXECUTION_NOT_FINISHED": "Der Workflow-Lauf ist noch nicht abgeschlossen.",
     "EXECUTION_ACTIVE": "Brechen Sie den Workflow ab, bevor Sie ihn löschen.",
     "WORKFLOW_FORMAT_UNSUPPORTED": "Dieser Workflow nutzt ein Format oder einen Schritt, den dieser Server nicht ausführen kann.",
     "WORKFLOW_DEFINITION_MISSING": "Die Definition, mit der dieser Workflow-Lauf gestartet wurde, fehlt. Starten Sie den Workflow neu.",
@@ -18702,6 +18692,7 @@
     "waiting": "Wartet auf Antwort",
     "scheduled": "Geplant",
     "done": "Erledigt",
+    "partial": "Teilweise erledigt",
     "noChange": "Keine Änderung",
     "blocked": "Blockiert",
     "needsAttention": "Aktion erforderlich",
@@ -20281,7 +20272,7 @@
     "views": "Ansichten",
     "tabs": {
       "list": "Übersicht",
-      "runs": "Workflow-Ausführungen"
+      "runs": "Workflow-Läufe"
     },
     "show": {
       "all": "Alle",

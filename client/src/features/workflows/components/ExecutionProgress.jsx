@@ -116,7 +116,7 @@ function NodeStatus({ status }) {
     running: { icon: 'arrow-path', color: 'text-blue-600', bg: 'bg-blue-100', animate: true },
     completed: { icon: 'check-circle', color: 'text-green-700', bg: 'bg-green-100' },
     failed: { icon: 'x-circle', color: 'text-red-700', bg: 'bg-red-100' },
-    paused: { icon: 'pause-circle', color: 'text-yellow-700', bg: 'bg-yellow-100' },
+    paused: { icon: 'user', color: 'text-yellow-700', bg: 'bg-yellow-100' },
     cancelled: { icon: 'stop-circle', color: 'text-gray-600', bg: 'bg-gray-200' },
     rejected: { icon: 'stop-circle', color: 'text-orange-700', bg: 'bg-orange-100' },
     approved: { icon: 'check-circle', color: 'text-green-700', bg: 'bg-green-100' }
@@ -532,7 +532,7 @@ function ExecutionProgress({ state, nodes = [] }) {
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-            {t('workflows.progress.title', 'Execution Progress')}
+            {t('workflows.progress.title', 'Progress of the run')}
           </h3>
           {progressItems.length > 0 && (
             <button

@@ -20,6 +20,7 @@ import { getRunSummaryRepository } from '../../runtime/RunSummaryRepository.js';
 import { failureCategoryOf } from '../../run/failureCategory.js';
 import { runStateOf, NEEDS_ATTENTION } from '../../run/runState.js';
 import { TEST_RUN_SOURCE } from '../testRunSource.js';
+import { UNATTENDED_STARTS } from './runTelemetry.js';
 
 /** The run kind Admin → Runs lists a new-engine workflow run as. */
 export const WORKFLOW_RUN_KIND = 'workflow';
@@ -234,4 +235,62 @@ export function workflowHealthOf(summaries, { now = Date.now(), days = HEALTH_DA
       };
     })
     .sort((a, b) => (a.workflowId < b.workflowId ? -1 : a.workflowId > b.workflowId ? 1 : 0));
+}
+
+/**
+ * Whether workflows are used, over the last {@link HEALTH_DAYS} days, in four
+ * numbers for Admin → Workflows. A test from the editor and an agent's plan
+ * for itself count nowhere.
+ *
+ * @param {Object[]} summaries - Run summaries of the new engine
+ * @param {Object} [options]
+ * @param {number} [options.now]
+ * @param {number} [options.days]
+ * @returns {{workflows: number, people: number, runs: number, ended: number, finished: number,
+ *   finishedShare: number|null, medianWaitSeconds: number|null}} `workflows` that ran, `people`
+ *   who started a run themselves, `runs` that started, how many of them `ended` and `finished`
+ *   (a run that needs its owner's choice did not), their share of the ended ones, and the median
+ *   time a run waited for an answer; null when there is nothing to measure
+ */
+export function workflowUseOf(summaries, { now = Date.now(), days = HEALTH_DAYS } = {}) {
+  const since = now - days * 24 * 60 * 60_000;
+  const workflows = new Set();
+  const people = new Set();
+  const waits = [];
+  let runs = 0;
+  let ended = 0;
+  let finished = 0;
+  for (const summary of summaries) {
+    const workflowId = text(summary.workflowId) || text(summary.refs?.workflowId);
+    const started = Date.parse(summary.startedAt || '');
+    if (!workflowId || !Number.isFinite(started) || started < since) continue;
+    if (summary.source === TEST_RUN_SOURCE || isPlanWorkflowId(workflowId)) continue;
+    runs += 1;
+    workflows.add(workflowId);
+    const byAgent = isIdentityOfAgent(summary.ownerId, runAgentIdOf(summary.refs || {}));
+    if (
+      summary.ownerId &&
+      !summary.anonymous &&
+      !byAgent &&
+      !UNATTENDED_STARTS.has(summary.source)
+    ) {
+      people.add(summary.ownerId);
+    }
+    if (Number.isFinite(Date.parse(summary.endedAt || ''))) {
+      ended += 1;
+      const open = summary.attention && !summary.attention.resolution;
+      if (summary.status === 'completed' && !open) finished += 1;
+    }
+    waits.push(...(summary.waits || []));
+  }
+  const wait = median(waits);
+  return {
+    workflows: workflows.size,
+    people: people.size,
+    runs,
+    ended,
+    finished,
+    finishedShare: ended > 0 ? Math.round((finished / ended) * 1000) / 1000 : null,
+    medianWaitSeconds: wait === null ? null : Math.round(wait)
+  };
 }

@@ -195,7 +195,9 @@ function toSummaryFields(execution) {
     models: execution.models,
     triggeredBy: execution.triggeredBy,
     archived: execution.archived,
-    ...(execution.usage ? { usage: ledgerUsageOf(execution.usage) } : {})
+    ...(execution.usage ? { usage: ledgerUsageOf(execution.usage) } : {}),
+    ...(execution.leftOut ? { leftOut: execution.leftOut } : {}),
+    ...(execution.waits ? { waits: execution.waits } : {})
   };
 }
 
@@ -278,7 +280,9 @@ function fromSummary(summary) {
     // tells its runs apart from the old engine's (the legacy label).
     engine: typeof summary.refs?.definitionHash === 'string' ? 'v2' : null,
     archived: summary.archived === true,
-    usage: usageOfSummary(summary.usage)
+    usage: usageOfSummary(summary.usage),
+    // The items a finished run left out (`v2/plan.js#leftOutOf`).
+    leftOut: summary.leftOut ?? null
   };
 }
 
@@ -754,7 +758,9 @@ export class ExecutionRegistry {
    * @param {string} executionId - The execution identifier
    * @param {string} status - New status value
    * @param {Object} [updates] - Additional fields to update: `currentNode`,
-   *   `pendingCheckpoint`, `usage` (`{ inputTokens, outputTokens, toolCalls }` in all)
+   *   `pendingCheckpoint`, `usage` (`{ inputTokens, outputTokens, toolCalls }` in all),
+   *   `leftOut` (`{ failed, overLimit, total }`, the items a finished run left out),
+   *   `waits` (seconds the run waited for each answer of a person)
    * @returns {Object|null} Updated execution, or null when this process is not
    *   running it
    *
@@ -778,6 +784,8 @@ export class ExecutionRegistry {
         execution.pendingCheckpoint = updates.pendingCheckpoint;
       }
       if (updates.usage !== undefined) execution.usage = updates.usage;
+      if (updates.leftOut !== undefined) execution.leftOut = updates.leftOut;
+      if (updates.waits !== undefined) execution.waits = updates.waits;
       if (terminal) execution.completedAt = now;
       fields = toSummaryFields(execution);
     } else {
@@ -787,6 +795,8 @@ export class ExecutionRegistry {
         fields.pendingCheckpoint = updates.pendingCheckpoint;
       }
       if (updates.usage !== undefined) fields.usage = ledgerUsageOf(updates.usage);
+      if (updates.leftOut !== undefined) fields.leftOut = updates.leftOut;
+      if (updates.waits !== undefined) fields.waits = updates.waits;
       if (terminal) fields.endedAt = now;
     }
 

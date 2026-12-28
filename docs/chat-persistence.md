@@ -1225,7 +1225,7 @@ therefore shows what the live one showed, in the same components.
   links to `/workflows/runs/:id`, which keeps every step and its output.
   In the other direction, a chat-launched execution records its chat on its
   ledger run (`refs.chatId`, `refs.appId`), so **Workflow runs** and the
-  execution page link back to the chat.
+  run page link back to the chat.
 
 The badge is what the server named on `run/ended` (see
 [Streaming Events](streaming-events.md#a-chat-turn-on-the-wire)), never inferred in the browser from
@@ -1307,7 +1307,7 @@ Temporary chats keep expiring either way.
   workflow steps are not in the ledger — appends the missing `run/end` to the
   ledger, and releases the chat. An `@workflow` turn is closed by what its
   execution says: one paused at a human checkpoint is still continued from its
-  execution page, so the chat says it is waiting for input and its run stays
+  run page, so the chat says it is waiting for input and its run stays
   open; a completed one's answer is delivered from the execution; a cancelled
   one is stored as stopped. Once a waiting workflow is continued and ends, the
   next open of the chat puts its answer — or its failure or stop — in place of

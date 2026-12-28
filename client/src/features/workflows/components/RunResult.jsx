@@ -86,8 +86,8 @@ function FileTile({ name, bytes, onOpen, downloads = false }) {
  * @param {string} props.executionId - The run its files are downloaded from.
  * @param {string} props.fileBase - The start of a downloaded file's name.
  * @param {boolean} [props.partial=false] - The run stopped before its end: what it wrote so far.
- * @param {{failed: number, total: number}|null} [props.missing] - Items of a For each that failed:
- *   the result leaves them out. Said in the card, and in what Copy and Download give.
+ * @param {{failed: number, overLimit: number, total: number}|null} [props.leftOut] - Items of a
+ *   For each the result leaves out, because they failed or were over the step's limit. Said in the card, and in what Copy and Download give.
  * @param {Function} [props.onAsk] - Starts a chat about the result; leave out to hide the action.
  * @param {boolean} [props.showTechnical=false] - Shows results that are data, as JSON, next to
  *   the others. A run whose results are only data shows them always.
@@ -97,7 +97,7 @@ function RunResult({
   executionId,
   fileBase,
   partial = false,
-  missing = null,
+  leftOut = null,
   onAsk,
   showTechnical = false
 }) {
@@ -144,16 +144,22 @@ function RunResult({
   const title = partial
     ? t('workflows.result.partialTitle', 'What the run wrote before it stopped')
     : main?.title || t('workflows.result.title', 'Result');
-  const missingNote = missing
-    ? t(
+  const missingNote = [
+    leftOut?.failed > 0 &&
+      t(
         'workflows.result.missing',
         'This result leaves out {{failed}} of {{total}} items: they failed.',
-        {
-          failed: missing.failed,
-          total: missing.total
-        }
+        { failed: leftOut.failed, total: leftOut.total }
+      ),
+    leftOut?.overLimit > 0 &&
+      t(
+        'workflows.result.overLimit',
+        'This result leaves out {{overLimit}} of {{total}} items: the workflow stops at its limit.',
+        { overLimit: leftOut.overLimit, total: leftOut.total }
       )
-    : '';
+  ]
+    .filter(Boolean)
+    .join(' ');
   const shownText = main ? resultText(main) : '';
   // Data leaves the page as a JSON block: one value as it is, several by key.
   const dataText = dataResult

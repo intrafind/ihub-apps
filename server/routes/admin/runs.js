@@ -59,6 +59,7 @@ import {
   isWorkflowV2Summary,
   listWorkflowRunSummaries,
   workflowHealthOf,
+  workflowUseOf,
   workflowRunItemOf,
   workflowRunStateOf
 } from '../../services/workflow/v2/runHealth.js';
@@ -781,20 +782,28 @@ export default function registerAdminRunRoutes(app) {
    *       (`medianDurationSeconds`), and the category and time of the last failure
    *       (`lastFailure`: `input`, `model`, `tool`, `limit`, `server`, `needs_attention`,
    *       `step`). Read from the run summaries: no input, answer or message. A workflow
-   *       without runs in that time is not listed.
+   *       without runs in that time is not listed. `use` counts all workflows together:
+   *       `workflows` that ran, `people` who started a run themselves, `runs` started,
+   *       `ended` and `finished` ones, `finishedShare` (of the ended ones, 0 to 1, or null)
+   *       and `medianWaitSeconds` a run waited for an answer of a person (or null). Tests
+   *       from the editor count nowhere.
    *     tags: [Admin - Runs]
    *     security:
    *       - bearerAuth: []
    *       - sessionAuth: []
    *     responses:
    *       200:
-   *         description: '`{ items: [{ workflowId, runs, failed, failedShare, medianDurationSeconds, lastFailure }], days }`'
+   *         description: '`{ items: [{ workflowId, runs, failed, failedShare, medianDurationSeconds, lastFailure }], use, days }`'
    *       403:
    *         description: Admin access required
    */
   app.get(buildServerPath('/api/admin/workflow-health'), adminAuth, async (req, res) => {
     const summaries = await listWorkflowRunSummaries();
-    res.json({ items: workflowHealthOf(summaries), days: HEALTH_DAYS });
+    res.json({
+      items: workflowHealthOf(summaries),
+      use: workflowUseOf(summaries),
+      days: HEALTH_DAYS
+    });
   });
 
   /**

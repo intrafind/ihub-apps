@@ -100,7 +100,7 @@ function WorkflowOutline({ workflow, headingId, hideTechnical = false }) {
             {body.length > 0 && (
               <ul
                 className="ml-7 mt-1 space-y-1.5 border-l border-line pl-3"
-                aria-label={t('workflows.outline.body', 'For every item')}
+                aria-label={t('workflows.outline.body', 'For each item')}
               >
                 {body.map(child => (
                   <OutlineStep

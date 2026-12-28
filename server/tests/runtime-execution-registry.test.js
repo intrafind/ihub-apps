@@ -165,6 +165,21 @@ function seedSummary(summaries, fields) {
 }
 
 describe('ExecutionRegistry: the runs namespace', () => {
+  it('keeps what a finished run left out, for the lists of runs', async () => {
+    await withRegistry(async ({ registry }) => {
+      registry.register('wf-exec-partial', metadata());
+      registry.register('wf-exec-full', metadata());
+      const leftOut = { failed: 1, overLimit: 2, total: 9 };
+      registry.updateStatus('wf-exec-partial', WorkflowStatus.COMPLETED, { leftOut });
+      registry.updateStatus('wf-exec-full', WorkflowStatus.COMPLETED, { leftOut: null });
+      await registry.flushWrites();
+      const runs = await registry.getByUser(OWNER);
+      const found = id => runs.find(run => run.executionId === id).leftOut;
+      assert.deepEqual(found('wf-exec-partial'), leftOut);
+      assert.equal(found('wf-exec-full'), null);
+    });
+  });
+
   it('registers an execution as a document and reads it back translated', async () => {
     await withRegistry(async ({ registry, provider }) => {
       const returned = registry.register('wf-exec-1', metadata());

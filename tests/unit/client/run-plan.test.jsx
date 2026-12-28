@@ -88,6 +88,26 @@ describe('the steps of a workflow run', () => {
     expect(screen.getByText('Version 0123456789ab')).toBeInTheDocument();
   });
 
+  it('shows a For each that left items out as partly done, with a bar that is not full', async () => {
+    await mockI18n.changeLanguage('en');
+    const progress = { total: 4, done: 4, failed: 1, running: 0, waiting: 0, skipped: 4 };
+    const steps = [
+      { id: 'each', title: 'Every document', status: 'completed', partial: true, progress },
+      { id: 'ask', title: 'Ask', status: 'waiting' }
+    ];
+    apiClient.get.mockResolvedValue({ data: { ...PLAN, steps } });
+    render(<RunPlan runId="wf-exec-1" />);
+    expect(await screen.findByText('Partly done')).toBeInTheDocument();
+    expect(screen.queryByText('Done')).not.toBeInTheDocument();
+    const bar = screen.getByRole('progressbar');
+    expect(bar).toHaveAttribute('aria-valuemax', '8');
+    expect([...bar.children].map(part => part.style.width)).toEqual(['37.5%', '12.5%']);
+    // The badge of the run and of a step: the same words in the same colour.
+    const badge = within(rowOf('Ask')).getByTestId('run-state-badge');
+    expect(badge).toHaveTextContent('Waiting for an answer');
+    expect(badge).toHaveAttribute('data-state', 'waiting');
+  });
+
   it('says so in German', async () => {
     await mockI18n.changeLanguage('de');
     render(<RunPlan runId="wf-exec-1" />);

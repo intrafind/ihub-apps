@@ -360,7 +360,7 @@ describe('Admin → Runs: the list', () => {
 
   test('links to the legacy workflow executions while the workflows feature is on', async () => {
     await renderPage('/admin/runs', { featuresMap: { workflows: true } });
-    expect(screen.getByRole('link', { name: 'Workflow executions (legacy)' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Workflow runs (old engine)' })).toHaveAttribute(
       'href',
       '/admin/workflows/executions'
     );
@@ -369,7 +369,7 @@ describe('Admin → Runs: the list', () => {
   test('offers no link to the workflow executions while the workflows feature is off', async () => {
     // That page answers 403 then, as the Workflows item of the sidebar is hidden too.
     await renderPage('/admin/runs', { featuresMap: { workflows: false } });
-    expect(screen.queryByRole('link', { name: 'Workflow executions (legacy)' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Workflow runs (old engine)' })).toBeNull();
     expect(screen.queryByText('Workflow runs of the old engine are not listed here.')).toBeNull();
   });
 });

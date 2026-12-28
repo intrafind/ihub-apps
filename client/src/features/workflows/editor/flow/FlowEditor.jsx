@@ -91,7 +91,7 @@ const ForEachFrame = memo(function ForEachFrame({ data, selected }) {
       <Handle type="target" position={Position.Top} />
       <p className="truncate text-sm font-medium text-fg">{stepTitle(t, step, i18n.language)}</p>
       <p className="text-xs text-fg-muted">
-        {t('workflows.stepEditor.forEachBody', 'For each entry, run:')}
+        {t('workflows.stepEditor.forEachBody', 'For each item, run:')}
       </p>
       <Handle type="source" position={Position.Bottom} />
     </div>

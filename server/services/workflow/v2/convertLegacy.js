@@ -92,7 +92,7 @@ export const NOTE_TEXTS = Object.freeze({
   endText: 'Ended with the text "{{text}}": a Write result can write it.',
   endStatus: 'Ended with the status "{{status}}"; a run ends done.',
   plannedMode: 'Part of an agent that plans its own tasks: not converted.',
-  unknownType: 'A node of type "{{type}}": not converted.',
+  unknownType: 'A step of type "{{type}}": not converted.',
   queryPlanUnused: 'A query plan no corpus search reads: not converted.',
   conditionalEdges: 'Its edges have conditions, which are left out: the next steps always run.',
   severalEnds: 'One of several ends: the draft returns the results of all of them.',

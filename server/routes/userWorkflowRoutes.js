@@ -124,6 +124,7 @@ import {
   personalTriggersToStore,
   triggerView
 } from '../services/workflow/triggers/workflowTriggers.js';
+import { recordWorkflowSave } from '../telemetry/metrics.js';
 import { getTriggerManager } from '../services/workflow/triggers/TriggerManager.js';
 
 /** Scopes `GET /api/user-workflows?scope=` accepts. */
@@ -303,8 +304,11 @@ async function assertUnderLimit(repo, settings, ownerId, message) {
   );
 }
 
-/** Create a workflow owned by the caller and send it; the content is already checked. */
-async function createOwned(req, res, deps, content, copiedFrom, summary) {
+/**
+ * Create a workflow owned by the caller and send it; the content is already
+ * checked. `builtBy` is how it was built (`metrics.js#WORKFLOW_BUILDERS`).
+ */
+async function createOwned(req, res, deps, content, copiedFrom, summary, builtBy) {
   assertCapabilities(content.definition, {
     owner: ownerLookupFromRequest(req.user),
     runner: req.user,
@@ -328,6 +332,7 @@ async function createOwned(req, res, deps, content, copiedFrom, summary) {
     resourceId: record.id,
     summary: summary(record)
   });
+  recordWorkflowSave({ scope: 'personal', save: 'created', builtBy });
   sendCreated(
     res,
     `/api/user-workflows/${segment(record.id)}`,
@@ -790,6 +795,14 @@ export default function registerUserWorkflowRoutes(
    *       Body `{ workflow }`, a version 2 workflow: `name`, `description`,
    *       `steps`, optional `results`, `config` and `delegation`. Answers 201
    *       with the workflow and its `Location`.
+   *     parameters:
+   *       - in: query
+   *         name: builtBy
+   *         description: |
+   *           How the workflow was built, for the usage numbers only: `chat`, `list` or
+   *           `converted`. Anything else counts as `other`.
+   *         schema:
+   *           type: string
    *     tags:
    *       - Workflows
    */
@@ -817,7 +830,8 @@ export default function registerUserWorkflowRoutes(
       deps,
       content,
       null,
-      record => `Created personal workflow ${record.id}`
+      record => `Created personal workflow ${record.id}`,
+      req.query.builtBy
     );
   });
 
@@ -1048,7 +1062,8 @@ export default function registerUserWorkflowRoutes(
       deps,
       content,
       { scope: 'run', id: body.runId },
-      copy => `Saved the plan of run ${body.runId} as personal workflow ${copy.id}`
+      copy => `Saved the plan of run ${body.runId} as personal workflow ${copy.id}`,
+      'plan'
     );
   });
 
@@ -1172,6 +1187,7 @@ export default function registerUserWorkflowRoutes(
         resourceId: record.id,
         summary: `Updated personal workflow ${record.id} (revision ${record.revision})`
       });
+      recordWorkflowSave({ scope: 'personal', save: 'changed', builtBy: req.query.builtBy });
     }
     await noteStepsSaved(req, loaded.record, record);
     res.json(view(record, permissionsOf(record, req, deps), { includeWorkflow: true }));
@@ -1318,7 +1334,8 @@ export default function registerUserWorkflowRoutes(
       deps,
       content,
       { scope: 'user', id: source.id },
-      copy => `Copied personal workflow ${source.id} to ${copy.id}`
+      copy => `Copied personal workflow ${source.id} to ${copy.id}`,
+      'copy'
     );
   });
 

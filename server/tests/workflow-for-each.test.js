@@ -27,6 +27,7 @@ import { WorkflowStateRepository } from '../services/workflow/WorkflowStateRepos
 import { StateManager, WorkflowStatus } from '../services/workflow/StateManager.js';
 import { startControllerRun } from '../services/run/controllerRun.js';
 import { WorkflowEngineV2, isTestRun, noteOf } from '../services/workflow/v2/engine.js';
+import { leftOutOf, planOf } from '../services/workflow/v2/plan.js';
 import { runStepValuesOf } from '../services/workflow/v2/runStepValues.js';
 import { failureOf } from '../services/workflow/v2/failure.js';
 import { DefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
@@ -225,6 +226,7 @@ describe('For each runs its body once per item', () => {
       );
       assert.equal(extract.most(), 3);
       assert.deepEqual(output.count, { total: 6, processed: 6, failed: 0, skipped: 0 });
+      assert.equal(leftOutOf(looping(), done.steps), null);
       assert.deepEqual(output.failed, []);
       assert.deepEqual(output.coverage, { documents: 6, read: 6, truncated: 1 });
       assert.equal(done.results.text, '6');
@@ -381,13 +383,20 @@ describe('For each runs its body once per item', () => {
         ['a', 'b', 'c', 'd']
       );
       assert.deepEqual(output.count, { total: 6, processed: 4, failed: 0, skipped: 2 });
+      // A finished run that left items out says so: it is partly done.
+      assert.deepEqual(leftOutOf(workflow, done.steps), { failed: 0, overLimit: 2, total: 6 });
+      const plan = planOf({ definition: workflow, revision: 1, definitionHash: 'h' }, done);
+      assert.deepEqual(plan.leftOut, { failed: 0, overLimit: 2, total: 6 });
+      assert.deepEqual(
+        plan.steps.filter(step => step.partial).map(step => step.id),
+        ['each']
+      );
       assert.equal(extract.calls.length, 4);
     });
   });
 
   it('shows the text of a step while it runs, when its condition holds', async () => {
     await withStorage(async provider => {
-      const { planOf } = await import('../services/workflow/v2/plan.js');
       const notes = {};
       const look = async (at, { executionId, definition }) => {
         const state = await process.repository.read(executionId);
@@ -435,6 +444,7 @@ describe('For each runs its body once per item', () => {
       assert.equal(done.status, WorkflowStatus.COMPLETED);
       const output = done.steps.each.output;
       assert.deepEqual(output.count, { total: 6, processed: 6, failed: 1, skipped: 0 });
+      assert.deepEqual(leftOutOf(workflow, done.steps), { failed: 1, overLimit: 0, total: 6 });
       assert.equal(output.items.length, 5);
       assert.deepEqual(output.failed, [
         {
@@ -446,7 +456,6 @@ describe('For each runs its body once per item', () => {
       ]);
       // The run view counts the items of the ended For each from its output
       // and names the failed item by its title.
-      const { planOf } = await import('../services/workflow/v2/plan.js');
       const each = planOf(
         { revision: 1, definitionHash: 'h', definition: workflow },
         done
@@ -989,7 +998,6 @@ describe('the parts of For each', () => {
 
 describe('the plan of a run with a For each', () => {
   it('shows a body step with the status of its For each', async () => {
-    const { planOf } = await import('../services/workflow/v2/plan.js');
     const plan = planOf(
       { revision: 1, definitionHash: 'h', definition: looping() },
       {

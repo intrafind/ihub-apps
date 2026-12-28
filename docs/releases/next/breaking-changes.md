@@ -197,8 +197,14 @@ apps, `@` mentions, MCP and A2A. Their schedules and mailboxes start nothing, an
 return `404`. A legacy run that is not finished at the update ends as failed and says why, also one that waits
 for a person. Old runs stay readable.
 
-**What to do:** before the update, finish or cancel waiting runs. After it, open
-**Admin → Workflows** and choose **Show what uses them**. For each workflow you need, choose
+**What to do:** before the update:
+
+1. Back up the `contents` folder. The backup and your earlier version together bring everything back.
+2. Finish or cancel the runs that wait for a person.
+3. List the affected workflows: `grep -L '"schemaVersion": *2' contents/workflows/*.json`. The next
+   entry says which shipped ones iHub replaces for you.
+
+After the update, open **Admin → Workflows** and choose **Show what uses them**. For each workflow you need, choose
 **Convert to steps**, check the draft and switch it on. The draft has no schedules, webhooks or
 mailboxes: set them again under **When it runs**, give senders the new webhook address and secret,
 and choose the new workflow in your apps. Delete the old one last.

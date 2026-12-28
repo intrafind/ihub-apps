@@ -89,7 +89,7 @@ defineWalkthrough({
         slug: '02-steps-built',
         title: 'The steps, built from one sentence',
         description:
-          'The assistant built Find documents, For each result with a summary inside, and Write a report. Each new step is marked. Nothing is saved yet.'
+          'The assistant built Find documents, For each with a summary inside, and Write a report. Each new step is marked. Nothing is saved yet.'
       },
       { fullPage: true }
     );
@@ -115,7 +115,7 @@ defineWalkthrough({
       slug: '03-follow-up',
       title: 'A follow-up keeps your own changes',
       description:
-        'The summary step was renamed by hand. The follow-up added one step inside For each result and kept the new name.'
+        'The summary step was renamed by hand. The follow-up added one step inside For each and kept the new name.'
     });
 
     // 4 · Create it.
