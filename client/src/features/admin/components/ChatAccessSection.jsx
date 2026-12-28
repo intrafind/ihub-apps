@@ -9,7 +9,8 @@ import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import { useConfirmAction } from '../hooks/useConfirmAction';
-import { isPeriodWrong, PeriodFields, periodOf, PersonPicker } from './GovernanceFormFields';
+import { isPeriodWrong, PeriodFields, periodOf } from './ChatPeriodFields';
+import PersonPicker from './PersonPicker';
 import {
   DANGER_BUTTON_CLASS,
   INPUT_CLASS,

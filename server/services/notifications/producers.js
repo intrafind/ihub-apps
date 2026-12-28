@@ -625,8 +625,9 @@ export function notifyRoutingReviewDecided(review, { modelName } = {}, deps) {
   );
 }
 
-/** Where the exports of chats are listed. */
+/** Where the exports of chats are listed: those of Governance, and a person's own. */
 const CHAT_EXPORTS_LINK = '/admin/governance';
+const OWN_CHAT_EXPORT_LINK = '/chats?export=1';
 
 /**
  * A member of Governance started an export of all chats: the other members hear of it.
@@ -673,7 +674,7 @@ export function notifyChatExportEnded(record, deps) {
       fallback: failed
         ? 'Your export of chats failed'
         : 'Your export of chats is ready. You can download it for 24 hours.',
-      link: CHAT_EXPORTS_LINK,
+      link: record.scope === 'own' ? OWN_CHAT_EXPORT_LINK : CHAT_EXPORTS_LINK,
       source: { type: 'chat-export', id: record.id },
       dedupeKey: `chat-export-ended:${record.id}`
     },

@@ -16,6 +16,7 @@ export * from './endpoints/runs';
 export * from './endpoints/notifications';
 export * from './endpoints/chats';
 export * from './endpoints/shares';
+export * from './endpoints/chatExports';
 export * from './endpoints/integrationFiles';
 export * from './endpoints/exports';
 export * from './endpoints/scheduledTasks';

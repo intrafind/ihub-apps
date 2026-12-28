@@ -37,7 +37,6 @@ export const KNOWN_ROUTES = [
   'notifications', // What waits for you, what runs and what happened
   'agents', // Agents: their pages and their chats
   'projects', // User projects (documents, instructions and chats)
-  'search', // iFinder search page (the iFinder web UI inside iHub)
   'help', // Help: the user guide and FAQ
   'share', // Read-only shared chat (public or sign-in gated per link)
   'artifacts', // One artifact of a chat on its own page (viewer, "Open in new tab")

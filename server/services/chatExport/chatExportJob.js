@@ -3,7 +3,7 @@
 
 /**
  * The background job of an export of chats: read one chat after the other and write them into
- * encrypted ZIP files (`docs/chat-export.md`).
+ * ZIP files (`docs/chat-export.md`).
  *
  * Every finished ZIP file is recorded with the last chat in it. A job that goes on after a
  * restart keeps these files and begins with the next chat.
@@ -23,19 +23,21 @@ import { recordChatExport } from '../../telemetry/metrics.js';
 import { withSpan } from '../../telemetry/spans.js';
 import { localUsersFile } from '../../utils/contentsPath.js';
 import logger from '../../utils/logger.js';
+import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import { loadUsersFresh } from '../../utils/userManager.js';
 import { getAppVersion } from '../../utils/versionHelper.js';
 import { logAudit } from '../AuditLogService.js';
 import tokenStorageService from '../TokenStorageService.js';
 import { downloadName, uniqueArchivePath } from '../artifacts/artifactZip.js';
 import { getChatRepository } from '../chat/ChatRepository.js';
-import { chatRetentionSettings } from '../chat/chatPersistence.js';
+import { chatRetentionSettings, isOwnChatExportAllowed } from '../chat/chatPersistence.js';
+import { clientMessages } from '../loop/clientProjection.js';
 import { chatFilePolicy } from '../chatFiles/chatFilePolicy.js';
 import { safeArchivePath } from '../documents/generatedFiles.js';
 import { notifyChatExportEnded } from '../notifications/producers.js';
 import { currentHold, isLeaseLost } from '../run/jobs/fencing.js';
 import { releasesRun } from '../run/jobs/abortCodes.js';
-import { README, chatJson, chatMarkdown, overviewJson } from './chatExportFormat.js';
+import { readmeOf, chatJson, chatMarkdown, overviewJson } from './chatExportFormat.js';
 import { ChatExportError } from './chatExportError.js';
 import { getChatExportRepository } from './ChatExportRepository.js';
 import { fileBytesOf, personLookup, selectChats } from './chatSelection.js';
@@ -166,10 +168,12 @@ function ratingsOfChat(ratings, chatId, messages) {
  * @returns {Promise<{messages: number, files: number, missingFiles: number}|null>} Null when
  *   the chat was deleted meanwhile.
  */
-async function writeChat(zip, chatId, { chats, personOf, ratings }) {
+async function writeChat(zip, chatId, { chats, personOf, ratings, isOwn }) {
   const chat = await chats.getChat(chatId);
   if (!chat) return null;
-  const { messages } = await chats.getMessages(chatId);
+  const stored = (await chats.getMessages(chatId)).messages;
+  // What the person's own client gets of a message, without what iHub keeps for itself.
+  const messages = isOwn ? clientMessages(stored) : stored;
   const folder = `chats/${String(chat.createdAt || 'unknown').slice(0, 10)}_${chatId}`;
   const changed = new Date(chat.lastMessageAt || chat.createdAt);
   const files = [];
@@ -191,15 +195,30 @@ async function writeChat(zip, chatId, { chats, personOf, ratings }) {
   return { messages: messages.length, files: files.length - missingFiles, missingFiles };
 }
 
+/**
+ * Ask the right again: a job can start long after the request, or go on after a restart.
+ *
+ * @param {Object} record
+ * @param {Object|undefined} starter - The stored user. People who sign in elsewhere can have none.
+ */
+function checkRight({ scope }, starter) {
+  if (scope === 'own') {
+    if (!isOwnChatExportAllowed(configCache.getPlatform()) || starter?.active === false) {
+      throw new ChatExportError('EXPORT_RIGHT_LOST', 'People may not export their chats');
+    }
+    return;
+  }
+  if (!isGovernanceMember(starter) || starter.active === false) {
+    throw new ChatExportError('EXPORT_RIGHT_LOST', 'The person is no member of Governance');
+  }
+}
+
 /** Write the whole export. */
 async function writeExport(record, { repository, chats, signal, limits }) {
   const { id } = record;
   const users = await readUsers();
-  // The right is asked again: a job can start long after the request, or go on after a restart.
-  const starter = users[record.ownerId];
-  if (!isGovernanceMember(starter) || starter.active === false) {
-    throw new ChatExportError('EXPORT_RIGHT_LOST', 'The person is no member of Governance');
-  }
+  checkRight(record, users[record.ownerId]);
+  const isOwn = record.scope === 'own';
 
   /** Change the document, unless the export was deleted or another process took over. */
   const save = async changes => {
@@ -210,12 +229,23 @@ async function writeExport(record, { repository, chats, signal, limits }) {
     if (!updated) throw new ChatExportError('EXPORT_GONE', 'The export is gone');
   };
 
-  const [selected, personOf] = await Promise.all([
+  const [found, nameOfOwner] = await Promise.all([
     selectChats(chats.documents, record),
     personLookup(users)
   ]);
+  // An app that allows no exports keeps its chats out of what its users take with them.
+  // An app that is no longer published keeps its rule; an app that is gone has none.
+  const apps = isOwn ? configCache.getApps(true)?.data || [] : [];
+  const selected = found.filter(
+    chat => findByIdCaseInsensitive(apps, chat.appId)?.features?.export !== false
+  );
+  const self = users[record.userId]
+    ? nameOfOwner(record.userId)
+    : { id: record.userId, kind: 'person', name: record.personName };
+  const personOf = isOwn ? () => self : nameOfOwner;
   const parts = [...record.parts];
   const counts = { chats: 0, messages: 0, files: 0, missingFiles: 0, ...record.counts };
+  if (isOwn) counts.leftOutChats = found.length - selected.length;
   let done = record.lastChatId ? selected.filter(chat => chat.id <= record.lastChatId).length : 0;
   const open = selected.slice(done);
   await save({
@@ -236,7 +266,7 @@ async function writeExport(record, { repository, chats, signal, limits }) {
   }
 
   const ratings = await latestRatings(new Set(open.map(chat => chat.id)));
-  const password = tokenStorageService.decryptString(record.password);
+  const password = record.password ? tokenStorageService.decryptString(record.password) : null;
   const begin = () => {
     const file = repository.newFile();
     const zip = createZipPart({
@@ -256,7 +286,7 @@ async function writeExport(record, { repository, chats, signal, limits }) {
     signal.throwIfAborted();
     let written;
     try {
-      written = await writeChat(current.zip, chatId, { chats, personOf, ratings });
+      written = await writeChat(current.zip, chatId, { chats, personOf, ratings, isOwn });
     } catch (error) {
       // An export without this chat would look complete, so it fails; the log names the chat.
       logger.warn('A chat could not be exported', {
@@ -291,7 +321,7 @@ async function writeExport(record, { repository, chats, signal, limits }) {
     people.set(person.id, person);
   }
   await current.zip.add('people.json', json({ people: [...people.values()] }));
-  await current.zip.add('README.md', README);
+  await current.zip.add('README.md', readmeOf(record));
   await current.zip.add(
     'overview.json',
     json(

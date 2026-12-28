@@ -96,7 +96,7 @@ async function installIFinder() {
 
 defineWalkthrough({
   name: 'ifinder-search-page',
-  title: 'Search iFinder from the iHub sidebar',
+  title: 'Search iFinder with the app Document search',
   looks: ['phone', 'de'],
   user: USER,
   cleanup: async () => {
@@ -113,27 +113,25 @@ defineWalkthrough({
   journey: async ({ page, d, look, t }) => {
     await installIFinder();
     const phone = look.id === 'phone';
-    const label = t('sidebar.ifinderSearch');
+    const label = look.id === 'de' ? 'Dokumentensuche' : 'Document search';
 
-    // 1 · The sidebar offers the search page.
+    // 1 · The search page is an app among the others.
     await page.goto('/apps');
-    if (phone) {
-      await page.getByRole('button', { name: t('sidebar.openMenu') }).click();
-    }
-    const link = page.getByRole('link', { name: label }).filter({ visible: true }).first();
+    const link = page.getByRole('main').getByRole('link', { name: label }).first();
     await expect(link).toBeVisible();
-    await d.step(1, 'Open the document search from the sidebar');
+    await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await d.step(1, 'Open the app Document search');
     await d.point(link);
     await d.shot({
-      slug: '01-sidebar-link',
-      title: 'Document search in the sidebar',
+      slug: '01-app',
+      title: 'Document search among the apps',
       description:
-        'With the search page turned on, the sidebar lists "Document search" under the apps and projects.'
+        'With the search page turned on, "Document search" is an app like the others: on the apps page, in the sidebar and as a favourite.'
     });
 
     // 2 · iFinder's UI opens next to the sidebar, signed in through iHub.
     await d.click(link);
-    await expect(page).toHaveURL(/\/search$/);
+    await expect(page).toHaveURL(/\/apps\/document-search$/);
     const user = page.getByTestId('ifinder-user');
     await expect(user).toHaveText('Signed in to iFinder as user@example.com');
     // The page shows iHub's colours (the default), not the stand-in's blue.
@@ -174,13 +172,13 @@ defineWalkthrough({
     await d.type(field, 'travel');
     await d.click(page.getByRole('button', { name: 'Search', exact: true }));
     await expect(page.getByText('1 result for "travel"')).toBeVisible();
-    await expect(page).toHaveURL(/\/search\?app=app-search&searchTerm=travel$/);
+    await expect(page).toHaveURL(/\/apps\/document-search\?app=app-search&searchTerm=travel$/);
     await d.pause();
     await d.shot({
       slug: '03-results',
       title: 'Results in iFinder',
       description:
-        "The results come from iFinder in the user's name. The search is kept in the address (/search?app=app-search&searchTerm=…), so a reload opens it again."
+        "The results come from iFinder in the user's name. The search is kept in the address (/apps/document-search?app=app-search&searchTerm=…), so a reload opens it again."
     });
 
     // 4 · With the sidebar collapsed, its rail stays next to iFinder.
@@ -209,7 +207,7 @@ defineWalkthrough({
       await expect(page).toHaveURL(/\/apps$/);
       // iHub's colours belong to the search page only.
       await expect(page.locator('html')).not.toHaveAttribute('data-ifs-colors', 'ihub');
-      await d.click(page.getByRole('link', { name: label }).first());
+      await d.click(page.getByRole('main').getByRole('link', { name: label }).first());
       await expect(user).toHaveText('Signed in to iFinder as user@example.com');
       await d.pause();
     }

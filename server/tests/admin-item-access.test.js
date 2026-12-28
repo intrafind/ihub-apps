@@ -122,7 +122,10 @@ jest.unstable_mockModule('../configCache.js', () => ({
     getWorkflows: () => ({ data: [] }),
     getSkills: () => ({ data: [] }),
     getFeatures: () => state.features,
-    getIntegrationContext: () => ({ platform: {}, installedIntegrations: [] }),
+    getIntegrationContext: () => ({
+      platform: {},
+      installedIntegrations: state.installed || []
+    }),
     getPlatform: () => state.platform,
     refreshCacheEntry: async key => {
       state.refreshed.push(key);
@@ -140,6 +143,11 @@ jest.unstable_mockModule('../services/chat/RequestBuilder.js', () => ({
         app.allowedModels.length === 0 ||
         app.allowedModels.includes(model.id)
     )
+}));
+
+jest.unstable_mockModule('../services/integrations/iFinderSearchUi.js', () => ({
+  getSearchUiSettings: () => state.searchUi,
+  mayUseSearchUi: () => state.iFinderGranted
 }));
 
 jest.unstable_mockModule('../utils/userManager.js', () => ({
@@ -610,5 +618,36 @@ describe('POST /api/admin/access/:type/:id/_restrict', () => {
       .send({});
     expect(skill.status).toBe(400);
     expect(state.writes).toHaveLength(0);
+  });
+});
+
+describe('the access check of the document search app', () => {
+  const blockedFor = async ({ searchUi = {}, iFinderGranted = true } = {}) => {
+    state.apps.push({ id: 'document-search', enabled: true, type: 'document-search' });
+    state.installed = [{ id: 'ifinder', values: { searchUiEnabled: true } }];
+    Object.assign(state, { searchUi, iFinderGranted });
+    const res = await request(createTestApp(ADMIN)).get(
+      '/api/admin/access/apps/document-search/verdict?groupId=users'
+    );
+    expect(res.status).toBe(200);
+    return res.body.reasons
+      .filter(reason => reason.status === 'blocked' && reason.code !== 'notGranted')
+      .map(({ code, integrationIds }) => ({ code, integrationIds }));
+  };
+
+  it('is not blocked while the page is ready and iFinder is granted', async () => {
+    expect(await blockedFor()).toEqual([]);
+  });
+
+  it('says when the settings of the search page are not usable', async () => {
+    expect(await blockedFor({ searchUi: null })).toEqual([
+      { code: 'integrationOff', integrationIds: ['ifinder:search-page'] }
+    ]);
+  });
+
+  it('says when the groups do not grant iFinder', async () => {
+    expect(await blockedFor({ iFinderGranted: false })).toEqual([
+      { code: 'integrationNotGranted', integrationIds: ['ifinder'] }
+    ]);
   });
 });

@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Exports of chats for members of Governance: of one person, or of everybody
- * (`docs/chat-export.md`). The routes check the right; every member sees every export, and
- * only the one who started it downloads the files.
+ * Exports of chats (`docs/chat-export.md`), in two services that do not see each other's:
+ *
+ * - For members of Governance: of one person, or of everybody. The routes check the right;
+ *   every member sees every export, and only the one who started it downloads the files.
+ * - For everybody: of the chats of their own, while **Admin → Governance** allows it. Nobody
+ *   else sees them, and there is one at most: a new one replaces it.
  *
  * @module services/chatExport/ChatExportService
  */
@@ -20,6 +23,7 @@ import { ServiceError } from '../../utils/ServiceError.js';
 import { loadUsersFresh } from '../../utils/userManager.js';
 import { logAudit } from '../AuditLogService.js';
 import tokenStorageService from '../TokenStorageService.js';
+import { isOwnChatExportAllowed } from '../chat/chatPersistence.js';
 import { periodFrom, periodText } from '../chat/chatPeriod.js';
 import { notifyChatExportStarted } from '../notifications/producers.js';
 import { personPrincipalRefOf } from '../run/jobs/JobStore.js';
@@ -56,7 +60,7 @@ function viewOf(record, user) {
   return {
     id: record.id,
     scope: record.scope,
-    person: record.scope === 'person' ? { id: record.userId, name: record.personName } : null,
+    person: record.scope === 'all' ? null : { id: record.userId, name: record.personName },
     from: record.from,
     to: record.to,
     status: record.status,
@@ -76,9 +80,30 @@ const isExpired = ({ expiresAt }, now = Date.now()) =>
   Boolean(expiresAt) && Date.parse(expiresAt) <= now;
 
 export class ChatExportService {
-  /** @param {{ repository?: Object, executor?: Object }} [deps] - For tests. */
-  constructor({ repository, executor } = {}) {
+  /**
+   * @param {{ isOwn?: boolean, repository?: Object, executor?: Object }} [options] - `isOwn`: for
+   *   the exports people make of the chats of their own. The rest is for tests.
+   */
+  constructor({ isOwn = false, repository, executor } = {}) {
+    this.isOwn = isOwn;
     this.deps = { repository, executor };
+  }
+
+  /** Whether this service shows the export to the user. */
+  _shows(record, user) {
+    if (isExpired(record)) return false;
+    if (!this.isOwn) return record.scope !== 'own';
+    return record.scope === 'own' && record.ownerId === String(user.id);
+  }
+
+  /** Whether people may export the chats of their own; members of Governance always may export. */
+  _requireAllowed() {
+    if (this.isOwn && !isOwnChatExportAllowed(configCache.getPlatform())) {
+      throw new ServiceError(
+        'CHAT_EXPORT_NOT_ALLOWED',
+        'Exports of your own chats are switched off'
+      );
+    }
   }
 
   get repository() {
@@ -93,62 +118,70 @@ export class ChatExportService {
     return this.deps.executor || (await import('../run/jobs/RunExecutor.js')).getRunExecutor();
   }
 
-  async _record(id) {
+  async _record(id, user) {
     const record = await this.repository.get(id);
-    if (!record || isExpired(record)) {
+    if (!record || !this._shows(record, user)) {
       throw new ServiceError('CHAT_EXPORT_NOT_FOUND', 'There is no such export');
     }
     return record;
   }
 
   async list(user) {
-    const records = await this.repository.list();
-    return records.filter(record => !isExpired(record)).map(record => viewOf(record, user));
+    const records = await this.repository.list(this.isOwn ? String(user.id) : undefined);
+    return records.filter(record => this._shows(record, user)).map(record => viewOf(record, user));
   }
 
   async get(user, id) {
-    return viewOf(await this._record(id), user);
+    return viewOf(await this._record(id, user), user);
   }
 
   /**
    * Start an export.
    *
-   * @param {import('express').Request} req - Of the member who starts it
-   * @param {{ userId?: string, from?: string, to?: string }} what - Without `userId`: the
-   *   chats of everybody
-   * @returns {Promise<Object>} The export and, only here, its `password`
+   * @param {import('express').Request} req - Of the person who starts it
+   * @param {{ userId?: string, from?: string, to?: string }} what - `userId` is for members of
+   *   Governance only; without it, their export holds the chats of everybody
+   * @returns {Promise<Object>} The export and, only here, its `password`. An export of the own
+   *   chats has none: every ZIP program opens it.
    */
   async start(req, { userId, from, to } = {}) {
+    this._requireAllowed();
     const { user } = req;
+    const ownerId = String(user.id);
     const period = periodFrom({ from, to });
     const { users = {} } = await loadUsersFresh(
       localUsersFile(configCache.getPlatform()?.localAuth)
     );
-    // Only a request that names nobody means everybody: a wrong value must not.
-    const isForPerson = userId !== undefined;
+    // Only a request of a member that names nobody means everybody: a wrong value must not.
+    const isForPerson = !this.isOwn && userId !== undefined;
     if (isForPerson && (typeof userId !== 'string' || !Object.hasOwn(users, userId))) {
       throw new ServiceError('NOT_FOUND', 'There is no such user');
     }
 
-    const ownerId = String(user.id);
-    const password = newPassword();
+    const ownerName = nameOf(ownerId, users[ownerId] || user);
+    const what = this.isOwn
+      ? { scope: 'own', userId: ownerId, personName: ownerName }
+      : isForPerson
+        ? { scope: 'person', userId, personName: nameOf(userId, users[userId]) }
+        : { scope: 'all' };
+    const password = this.isOwn ? null : newPassword();
+    let earlier = [];
     const record = await this.repository.withOwner(ownerId, async () => {
-      const running = (await this.repository.list()).some(
-        other => other.ownerId === ownerId && isActiveChatExport(other.status)
+      earlier = (await this.repository.list(ownerId)).filter(
+        other => (other.scope === 'own') === this.isOwn
       );
-      if (running) {
+      if (earlier.some(({ status }) => isActiveChatExport(status))) {
         throw new ServiceError('CHAT_EXPORT_RUNNING', 'Your earlier export is not finished yet');
       }
       return this.repository.create(ownerId, {
-        ownerName: nameOf(ownerId, users[ownerId] || user),
-        scope: isForPerson ? 'person' : 'all',
-        ...(isForPerson ? { userId, personName: nameOf(userId, users[userId]) } : {}),
+        ownerName,
+        ...what,
         ...period,
         status: 'queued',
         error: null,
         jobRunId: `chat-export-${randomUUID()}`,
         // The job needs it, also after a restart. It is removed when the export ended.
-        password: tokenStorageService.encryptString(password),
+        password: password && tokenStorageService.encryptString(password),
         progress: null,
         counts: null,
         lastChatId: null,
@@ -175,8 +208,14 @@ export class ChatExportService {
       throw error;
     }
 
+    if (this.isOwn) for (const { id } of earlier) await this.repository.remove(id);
+
     const days = periodText(period);
-    const whose = isForPerson ? `the chats of ${users[userId].username || userId}` : 'all chats';
+    const whose = {
+      own: () => 'the chats of their own',
+      person: () => `the chats of ${users[userId].username || userId}`,
+      all: () => 'all chats'
+    }[what.scope]();
     logAudit({
       req,
       action: 'create',
@@ -185,13 +224,13 @@ export class ChatExportService {
       summary: ['Started an export of', whose, days].filter(Boolean).join(' '),
       details: { scope: record.scope, ...(isForPerson ? { userId } : {}), ...period }
     });
-    if (!isForPerson) {
+    if (what.scope === 'all') {
       const recipients = Object.keys(users).filter(
         id => id !== ownerId && isGovernanceMember(users[id]) && users[id].active !== false
       );
       void notifyChatExportStarted({ record, recipients });
     }
-    return { ...viewOf(record, user), password };
+    return { ...viewOf(record, user), ...(password ? { password } : {}) };
   }
 
   /**
@@ -203,7 +242,8 @@ export class ChatExportService {
    * @returns {Promise<{ name: string, bytes: number, content: AsyncIterable<Buffer> }>}
    */
   async download(req, id, number) {
-    const record = await this._record(id);
+    this._requireAllowed();
+    const record = await this._record(id, req.user);
     if (record.ownerId !== String(req.user.id)) {
       throw new ServiceError(
         'CHAT_EXPORT_NOT_YOURS',
@@ -229,9 +269,12 @@ export class ChatExportService {
     };
   }
 
-  /** Stop an export and delete it with its files. Every member may: an export nobody expected can be stopped. */
+  /**
+   * Stop an export and delete it with its files. Every member may, also one of another member:
+   * an export nobody expected can be stopped.
+   */
   async remove(req, id) {
-    const record = await this._record(id);
+    const record = await this._record(id, req.user);
     await this.repository.remove(id);
     if (isActiveChatExport(record.status)) {
       await (await this._executor()).cancel(record.jobRunId, { by: 'owner' });
@@ -248,6 +291,10 @@ export class ChatExportService {
   }
 }
 
+/** The exports people make of the chats of their own. */
+export const ownChatExports = new ChatExportService({ isOwn: true });
+
+/** The exports of the members of Governance. */
 const service = new ChatExportService();
 export default service;
 

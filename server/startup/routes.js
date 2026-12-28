@@ -41,6 +41,7 @@ import registerWorkflowRoutes from '../routes/workflow/index.js';
 import registerRunRoutes from '../routes/runs.js';
 import registerNotificationRoutes from '../routes/notifications.js';
 import registerStoredChatRoutes from '../routes/chats.js';
+import registerChatExportRoutes from '../routes/chatExports.js';
 import registerChatShareRoutes from '../routes/chatShares.js';
 import registerShareEmbedPageRoutes from '../routes/shareEmbedPage.js';
 import registerArtifactLibraryRoutes from '../routes/artifactLibraries.js';
@@ -153,6 +154,7 @@ const ROUTE_STEPS = [
   app => registerNotificationRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>
     registerStoredChatRoutes(app, { getLocalizedError, DEFAULT_TIMEOUT }),
+  app => registerChatExportRoutes(app),
   app => registerChatShareRoutes(app),
   app => registerShareEmbedPageRoutes(app),
   app => registerArtifactLibraryRoutes(app),

@@ -62,6 +62,23 @@ select the person and give a reason in **Admin → Governance**.
 
 **Learn more:** [Read the chats of a person](../../governance.md#read-the-chats-of-a-person)
 
+## Export your own chats
+
+**For:** users · admins · **Available:** off by default
+
+You can now save all your chats with their files, for example before you leave a project. Open **Your
+chats** and select **Export chats**. You get ZIP files with each chat as a text to read and as JSON.
+
+- An admin or a member of Governance first switches on **People can export their own chats** in
+  **Admin → Governance**.
+- An export holds only your own chats. Chats of apps that do not allow exports are left out.
+- The files have no password. iHub deletes them from the server after 24 hours.
+- The audit log records each export. Nobody else can download it.
+
+![The export of the own chats, with a finished export](../../assets/screenshots/releases/own-chat-export.png)
+
+**Learn more:** [Let people export their own chats](../../chat-export.md#let-people-export-their-own-chats)
+
 ## Governance: export chats
 
 **For:** admins · **Available:** on by default, for members of the Governance group
@@ -1304,11 +1321,11 @@ frozen at an old version and never received fixes.
 
 Your users can now search iFinder without leaving iHub. Turn on **Search page in iHub** on the
 iFinder installation under **Admin → Integrations** (`searchUiEnabled`). Signed-in users whose
-groups may use iFinder then find **Document search** in the sidebar. It opens iFinder's own search
-page, with the results and the iAssistant, next to the iHub sidebar. The sidebar stays usable, also
-when it is collapsed.
+groups may use iFinder then get the app **Document search**. It opens iFinder's own search page, with
+the results and the iAssistant, next to the iHub sidebar.
 
 - iHub signs users in to iFinder. There is no second sign-in.
+- A group that does not grant all apps also needs the app **Document search** (**Admin → Groups**).
 - The page comes from your iFinder server, so it always matches your iFinder version.
 - The page shows iHub's colours, font and corners, so you customize it in iHub's theme. To keep
   iFinder's own theme, set **Colours of the search page** to *iFinder's colours*.

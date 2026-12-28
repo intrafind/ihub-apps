@@ -128,7 +128,8 @@ platform.mcpServer = {
 platform.chats = {
   ...platform.chats,
   enabled: true,
-  sharing: { ...platform.chats?.sharing, enabled: true, allowPublic: true }
+  sharing: { ...platform.chats?.sharing, enabled: true, allowPublic: true },
+  ownExport: { enabled: true }
 };
 // Personal apps: owners may publish, so the publish route is reachable for its
 // owner and the matrix tests who else it refuses.

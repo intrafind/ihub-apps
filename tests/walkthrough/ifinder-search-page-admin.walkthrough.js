@@ -32,7 +32,7 @@ defineWalkthrough({
     }
     installed = false;
   },
-  journey: async ({ page, d, t }) => {
+  journey: async ({ page, d, look, t }) => {
     const response = await page.request.post('/api/admin/integrations/installed', {
       data: {
         id: 'ifinder',
@@ -51,9 +51,9 @@ defineWalkthrough({
     expect(response.ok(), `install iFinder: HTTP ${response.status()}`).toBe(true);
     installed = true;
 
-    const sidebarLink = page
-      .getByRole('link', { name: t('sidebar.ifinderSearch') })
-      .filter({ visible: true });
+    const appLink = page
+      .getByRole('main')
+      .getByRole('link', { name: look.id === 'de' ? 'Dokumentensuche' : 'Document search' });
 
     // 1 · The iFinder installation's settings: the search page section.
     await page.goto('/admin/integrations/ifinder?tab=settings');
@@ -65,7 +65,6 @@ defineWalkthrough({
     const section = page.getByRole('region', { name: sectionTitle });
     // The admin pages load their code on demand; a cold start takes a while.
     await expect(section).toBeVisible({ timeout: 20_000 });
-    await expect(sidebarLink).toHaveCount(0);
     const toggle = section.getByRole('checkbox');
     await expect(toggle).not.toBeChecked();
     await section.evaluate(el => el.scrollIntoView({ block: 'center' }));
@@ -121,8 +120,8 @@ defineWalkthrough({
         'The whole config.json of the search page, as JSON. With it, the page loads no config.json from iFinder; the settings below still override single values. Save names the problem when the text is not one JSON object.'
     });
 
-    // 5 · Saved: the sidebar lists Document search.
-    await d.step(5, 'Save: Document search appears in the sidebar');
+    // 5 · Saved: the app Document search appears.
+    await d.step(5, 'Save: the app Document search appears');
     await d.click(page.getByRole('button', { name: t('admin.ui.save'), exact: true }));
     await expect
       .poll(async () => {
@@ -131,13 +130,14 @@ defineWalkthrough({
       })
       .toBe(true);
     await page.goto('/apps');
-    await expect(sidebarLink.first()).toBeVisible({ timeout: 20_000 });
-    await d.point(sidebarLink.first());
+    await expect(appLink.first()).toBeVisible({ timeout: 20_000 });
+    await appLink.first().evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await d.point(appLink.first());
     await d.shot({
-      slug: '05-sidebar',
-      title: 'Document search in the sidebar',
+      slug: '05-app',
+      title: 'The app Document search',
       description:
-        'After Save, signed-in users whose groups may use iFinder find "Document search" in the sidebar. It opens the iFinder search page at /search.'
+        'After Save, signed-in users whose groups may use iFinder find the app "Document search". It opens the iFinder search page.'
     });
   }
 });

@@ -59,7 +59,7 @@ const ADVANCED_KEYS = Object.freeze([
 ]);
 
 /**
- * Install fields of the iFinder search page inside iHub (`/search`), shown
+ * Install fields of the iFinder search page inside iHub (the app Document search), shown
  * in a section of their own with the definition's titles and help texts.
  * The colours, the web UI address, its config.json and the overrides of
  * that configuration only matter once the page is on.
@@ -696,7 +696,7 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
             title={t(`${K}.searchPageSection`, 'iFinder inside $t(product.nameShort)')}
             description={t(
               `${K}.searchPageSectionHelp`,
-              "iFinder's own search page at /search, next to the $t(product.nameShort) sidebar. Users whose groups may use iFinder find it as Document search in the sidebar."
+              "iFinder's own search page, next to the $t(product.nameShort) sidebar. Users whose groups may use iFinder get it as the app Document search. Groups without access to all apps also need this app (Admin → Groups)."
             )}
           >
             {renderInstallField(searchPageField)}
