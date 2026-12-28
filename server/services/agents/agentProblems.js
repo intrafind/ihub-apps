@@ -202,7 +202,13 @@ const HOLD_CAUSES = Object.freeze({
 });
 
 /** Holds a person chose: the agent is quiet because somebody wanted it. */
-const CHOSEN_HOLDS = new Set(['PAUSED_BY_OWNER', 'PAUSED_BY_ADMIN', 'DISABLED_BY_ADMIN']);
+const CHOSEN_HOLDS = new Set([
+  'PAUSED_BY_OWNER',
+  'PAUSED_BY_ADMIN',
+  'DISABLED_BY_ADMIN',
+  // The agent is gone, so there is none to have a problem.
+  'AGENT_DELETED'
+]);
 
 /**
  * Why a scheduled task of an agent stays silent, or null.

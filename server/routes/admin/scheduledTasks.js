@@ -126,7 +126,12 @@ export default function registerAdminScheduledTaskRoutes(app) {
     const status = typeof req.query.status === 'string' ? req.query.status : undefined;
     const agentId = agentFilter(req);
     const items = getScheduledTaskRepository().isAvailable()
-      ? await tasks.adminListTasks({ status, agentId, language: requestLanguage(req) })
+      ? await tasks.adminListTasks({
+          status,
+          agentId,
+          language: requestLanguage(req),
+          viewer: req.user
+        })
       : [];
     const scheduler = getScheduler();
     res.json({
@@ -198,7 +203,12 @@ export default function registerAdminScheduledTaskRoutes(app) {
 
   app.get(`${base}/:taskId`, adminAuth, async (req, res) => {
     assertValidId(req.params.taskId, 'task');
-    res.json(await tasks.adminGetTask(req.params.taskId, { language: requestLanguage(req) }));
+    res.json(
+      await tasks.adminGetTask(req.params.taskId, {
+        language: requestLanguage(req),
+        viewer: req.user
+      })
+    );
   });
 
   /**
@@ -275,7 +285,12 @@ export default function registerAdminScheduledTaskRoutes(app) {
       resourceId: task.id,
       summary: `Set scheduled task of ${task.owner?.username || task.ownerId} to ${parsed.data.status}`
     });
-    res.json(tasks.toPublicTask(task, { language: requestLanguage(req), admin: true }));
+    res.json(
+      await tasks.toPublicTaskFor(task, req.user, {
+        language: requestLanguage(req),
+        admin: true
+      })
+    );
   });
 
   app.delete(`${base}/:taskId`, adminAuth, async (req, res) => {

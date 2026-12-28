@@ -11870,8 +11870,8 @@
         "memory": "What people kept in its memory and their own settings of it are deleted.",
         "chats_one": "The chats of {{count}} person stay in their chat history.",
         "chats_other": "The chats of {{count}} people stay in their chat history.",
-        "tasks_one": "{{count}} scheduled task that runs as this agent is paused.",
-        "tasks_other": "{{count}} scheduled tasks that run as this agent are paused.",
+        "tasks_one": "{{count}} scheduled task of this agent is paused.",
+        "tasks_other": "{{count}} scheduled tasks of this agent are paused.",
         "confirm": "Delete agent",
         "changes": "The record of what it changed in connected systems stays."
       },
@@ -12235,7 +12235,7 @@
         "asUser": "The person whose task it is",
         "asUserHint": "A scheduled task runs with the rights, connections and usage of its owner. This is how chats with the agent always run.",
         "asItself": "Its own identity",
-        "asItselfHint": "A scheduled task runs as the agent, with the groups below and its own usage limits, never with a person's rights or connections. Only administrators can let a task run as it. Scheduled tasks of other people that already run as this agent pause.",
+        "asItselfHint": "A scheduled task runs as the agent, with the groups below and its own usage limits, never with a person's rights or connections. Only administrators can schedule it. Scheduled tasks that other people already have for this agent pause.",
         "groups": "Groups of its identity",
         "groupsHint": "What the agent may use when it runs as itself. Groups that give admin rights are not offered.",
         "groupsRequired": "Choose at least one group.",
@@ -16412,7 +16412,7 @@
     },
     "noTools": "None",
     "title": "Scheduled",
-    "subtitle": "Prompts that run by themselves, as you. Every run becomes its own chat.",
+    "subtitle": "Apps and agents that run by themselves, as you. Every run becomes its own chat.",
     "limitReached": "You have reached the limit of {{limit}} tasks",
     "newTask": "New task",
     "emptyTitle": "No scheduled tasks yet",
@@ -16532,7 +16532,10 @@
       "TOOL_NOT_AVAILABLE": "The app no longer offers a tool this task uses",
       "WAITING_FOR_MODEL": "The model does not answer. The run starts by itself when it does",
       "MODEL_WAIT_EXPIRED": "The model did not answer in the time the run may wait",
-      "NEWER_RUN_WAITS": "The model did not answer, and a newer run took the place of this one"
+      "NEWER_RUN_WAITS": "The model did not answer, and a newer run took the place of this one",
+      "AGENT_DELETED": "The agent of this task was deleted. Edit the task and choose another agent.",
+      "AGENT_NOT_AVAILABLE": "The agent of this task no longer exists, or you may no longer use it. Edit the task and choose another agent.",
+      "AGENTS_OFF": "Agents are switched off, so this task cannot run"
     },
     "memory": {
       "title": "Notes",
@@ -16715,24 +16718,22 @@
     },
     "agent": {
       "label": "Agent",
-      "none": "None",
-      "noneHint": "The task runs with the app {{app}}.",
-      "attachedHint": "Each run is a new chat of this agent, with its instructions, tools and memory. It knows how the last run ended.",
+      "named": "Agent {{name}}",
+      "choose": "Choose an agent",
+      "required": "Choose the agent this task runs.",
+      "instructions": "What the agent should do",
+      "pickerHint": "The agent works with its own instructions, model, tools and memory.",
+      "runsHint": "Each run is a new chat of this agent, with its own instructions, model, tools and memory. It knows how the last run ended.",
       "unknown": "An agent you can no longer see",
-      "attach": "Run as an agent",
-      "attachTitle": "Run this task as an agent",
-      "attachText": "Each run starts a new chat of the agent. The agent's instructions, model, tools and memory replace the app's. The task's instruction is what the agent works on.",
-      "attachConfirm": "Run as this agent",
-      "sharedOption": "{{name}} (shared by {{owner}})",
-      "noAgents": "You have no agent to run this task. Create one under Agents first.",
-      "detach": "Detach",
-      "detachTitle": "Stop running as the agent?",
-      "detachText": "The next runs use the app {{app}} again. Earlier run chats stay with the agent.",
-      "detachConfirm": "Detach",
-      "saveFailed": "The task could not be changed.",
-      "loadFailed": "Your agents could not be loaded. Close this and open it again to retry.",
-      "agentTools": "The agent's own tools, as set on the agent",
-      "ownIdentityOption": "{{name}} (runs as its own identity)"
+      "lostHint": "This agent was deleted, or you can no longer schedule it. Choose another one.",
+      "sharedBy": "Shared by {{owner}}",
+      "ownIdentity": "Runs as its own identity",
+      "noAgents": "You have no agent to schedule yet.",
+      "createAgent": "Create an agent",
+      "loadFailed": "Your agents could not be loaded.",
+      "editorIntro": "The agent gets this task on every run. Each run becomes a new chat of the agent.",
+      "copiedFromChat": "Copied from your chat with the agent: your message, as its task.",
+      "back": "Back to the agent"
     },
     "webhook": {
       "title": "Webhook",
@@ -16751,6 +16752,13 @@
       "secretTitle": "The secret of this webhook",
       "secretDescription": "Give it to the system that calls the webhook. It signs each call with it. The secret is not shown again.",
       "failed": "The webhook could not be changed."
+    },
+    "target": {
+      "legend": "What should run?",
+      "app": "An app",
+      "appHint": "You choose the model and the tools for this task.",
+      "agent": "An agent",
+      "agentHint": "It brings its own instructions, tools and memory."
     }
   },
   "memoryEditor": {
@@ -17991,6 +17999,7 @@
     "RUN_NOT_FOUND": "The run was not found.",
     "TASK_LIMIT_REACHED": "You have reached the maximum number of scheduled tasks.",
     "TASK_DISABLED": "This task is disabled and cannot run.",
+    "TASK_AGENT_NOT_AVAILABLE": "The agent of this task no longer exists, or you may no longer use it. Edit the task and choose another agent.",
     "RUN_IN_PROGRESS": "A run of this task is already in progress.",
     "TASK_PAUSED": "This task is paused. Resume it to let its webhook start runs.",
     "WEBHOOK_NOT_FOUND": "This webhook does not exist.",
@@ -18325,7 +18334,7 @@
     "WORKFLOW_TRIGGER_PAUSED": "This webhook is paused.",
     "AGENTS_NOT_ALLOWED": "You may not use agents. Ask your administrator for the permission Use agents.",
     "AGENT_UNATTENDED_NOT_ALLOWED": "This agent cannot run while you are away: you may not use unattended work.",
-    "AGENT_IDENTITY_ADMIN_ONLY": "Only an administrator can give an agent its own identity or let a task run as it.",
+    "AGENT_IDENTITY_ADMIN_ONLY": "Only an administrator can give an agent its own identity or schedule such an agent.",
     "AGENT_CONSENT_NOT_ALLOWED": "Only the owner of an agent, or an administrator for a provided agent, can let it run without approval.",
     "HANDOFF_NOT_ALLOWED": "This chat cannot be handed over to an agent. Only the person who owns a chat can hand it over.",
     "HANDOFF_EMPTY": "This chat has nothing to hand over yet. Write a message first.",
@@ -19847,8 +19856,8 @@
       "typeName": "Type the agent's name to confirm",
       "confirm": "Delete agent",
       "failed": "The agent could not be deleted.",
-      "tasks_one": "{{count}} scheduled task is paused and no longer runs as this agent",
-      "tasks_other": "{{count}} scheduled tasks are paused and no longer run as this agent"
+      "tasks_one": "{{count}} scheduled task is paused until you choose another agent for it",
+      "tasks_other": "{{count}} scheduled tasks are paused until you choose another agent for them"
     },
     "goal": {
       "toggle": "Work until done",
@@ -19876,11 +19885,12 @@
       "memberNoteShared": "This agent was shared with you. You chat with it as yourself: your chats stay yours, you read its shared memory, and only its owner can change it."
     },
     "scheduled": {
-      "howTo": "To run a scheduled task as this agent, open the task and choose Run as an agent.",
-      "openScheduled": "Open Scheduled",
+      "howTo": "Let it work by itself, for example every weekday morning.",
       "lastRun": "Last run: {{state}}",
       "notRunYet": "Not run yet",
-      "loadFailed": "The scheduled tasks could not be loaded."
+      "loadFailed": "The scheduled tasks could not be loaded.",
+      "schedule": "Schedule this agent",
+      "fixed": "An agent that follows a fixed workflow starts only from a message, not on a schedule."
     },
     "provided": {
       "label": "Provided",

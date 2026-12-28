@@ -147,19 +147,22 @@ export function agentAccessFor(agent, user, { lookupOwner = lookupAgentOwner } =
  * @param {Object[]} chats - Stored chats; a chat of an agent has its id as `appId`.
  * @param {Object} user - `req.user` with resolved permissions.
  * @param {Object} [options] - `repository` and `lookupOwner`, for tests.
+ * @param {boolean} [options.all=false] - The viewer is an administrator, who sees every
+ *   agent's name.
  * @returns {Promise<Map<string, {name: string, icon?: string, color?: string}>>} By agent id.
  */
-export async function agentLabelsFor(chats, user, { repository, lookupOwner } = {}) {
+export async function agentLabelsFor(chats, user, { repository, lookupOwner, all = false } = {}) {
   const labels = new Map();
   const ids = [...new Set((chats || []).map(chat => chat?.appId).filter(isAgentId))];
-  if (ids.length === 0 || !mayUseAgents(user)) return labels;
+  if (ids.length === 0 || (!all && !mayUseAgents(user))) return labels;
   const repo = repository || getAgentRepository();
   if (!repo.isAvailable()) return labels;
   await Promise.all(
     ids.map(async id => {
       try {
         const agent = await repo.get(id);
-        if (!agent || !agentAccessFor(agent, user, { lookupOwner }).permissions.canView) return;
+        if (!agent) return;
+        if (!all && !agentAccessFor(agent, user, { lookupOwner }).permissions.canView) return;
         const { name, icon, color } = agent.content || {};
         labels.set(id, { name, ...(icon ? { icon } : {}), ...(color ? { color } : {}) });
       } catch (error) {

@@ -306,7 +306,7 @@ export const modelAccessRequired = resourceAccessRequired('model');
 
 ### Webhooks of scheduled tasks
 
-A scheduled task that runs as a provided agent with its own identity can have a webhook, which
+A scheduled task of a provided agent with its own identity can have a webhook, which
 another system calls without signing in. Each call is checked before anything is stored:
 
 - **Signature.** HMAC-SHA256 with the webhook's secret over `<timestamp>.<nonce>.<raw body>`,
@@ -481,7 +481,7 @@ Text that no person typed can still reach a run: a sub-agent's report, a follow-
 
 **Parking.** In a tainted chat run that nobody watches and that an event woke (a follow-up, a report, a handoff), an external write, a call of unknown effect that reaches outside, and any destructive call wait for the run's owner. Standing grants do not apply. The run holds no slot while it waits and appears under **Needs you**; an unanswered approval expires. The full table is in [Tool Approval → Runs nobody started](tool-approval.md#runs-nobody-started).
 
-**Scheduled runs of an agent.** A scheduled task attached to an agent, including a run a webhook call started, holds the same calls, and the task's **Always allow for this task** does not apply to such a call. Nobody can be asked yet: the call is not run, is audited (`tool_parked`), and the run goes on without it. A scheduled task without an agent keeps working as before: its **Always allow** list applies, and no call is parked. Attach a task that reads outside content and sends data out to an agent to get this protection.
+**Scheduled runs of an agent.** A scheduled task of an agent, including a run a webhook call started, holds the same calls, and the task's **Always allow for this task** does not apply to such a call. Nobody can be asked yet: the call is not run, is audited (`tool_parked`), and the run goes on without it. A scheduled task without an agent keeps working as before: its **Always allow** list applies, and no call is parked. Attach a task that reads outside content and sends data out to an agent to get this protection.
 
 **Consent to act without asking.** The owner of a personal agent, or an administrator for a provided agent, can let the agent act without asking when nobody is present (**Act without asking when nobody is present** on the agent's **Scheduled** tab, or in **Admin → Agents**). Then its parked calls run. The consent covers the agent as it was: when a tool, a connected system, skills, its fixed workflow or its identity changes, saving the agent removes the consent and the calls are parked again; restoring the old scope does not revive it. Giving it names the agent's last saved time (`updatedAt`), and the server refuses it with `VERSION_CONFLICT` when the agent changed since the person looked at it. It also covers a run only when the scope the run was prepared with (the agent with the person's own settings, as it was when the run started) is the consented one, so a run that started with a wider tool set is not covered by consent to a narrower one. Changing the instructions keeps it. It never lowers an approval an administrator configured for a tool. Giving and withdrawing it is audited (`agentConsent`).
 

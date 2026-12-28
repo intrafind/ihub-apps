@@ -67,6 +67,7 @@ import {
   holdTask,
   isFinalRunStatus,
   reasonOf,
+  taskAppId,
   resolveRunContext,
   runContextVariables
 } from './taskModel.js';
@@ -602,7 +603,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
   const language = platform.defaultLanguage || 'en';
 
   const task = await repository.getTask(taskId);
-  if (task?.appId) span?.setAttributes({ 'app.id': task.appId });
+  if (taskAppId(task)) span?.setAttributes({ 'app.id': taskAppId(task) });
   let run = await repository.getRun(taskId, runId);
   // "Run now" and scheduled runs share the span name; the run says which it was.
   if (run?.trigger) span?.setAttributes({ 'ihub.trigger.type': scheduledTriggerOf(run.trigger) });
@@ -633,7 +634,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       finishedAt: null,
       durationMs: null,
       chatId: task.activeRun.chatId,
-      appId: task.appId,
+      appId: taskAppId(task),
       modelId: task.modelId || null,
       ...(task.agentId ? { agentId: task.agentId } : {}),
       reason: null,
@@ -815,7 +816,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       );
     }
     // App or agent as the run was queued: a run that waited for an approval
-    // keeps its target when the owner attached or detached an agent since.
+    // keeps its agent when the owner chose another one since.
     const { app, agent, integrationScopes, websearchEnabled, identity } = await authorizeRun(
       { ...task, agentId: run.agentId || null },
       user,
