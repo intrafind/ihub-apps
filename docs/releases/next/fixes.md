@@ -374,3 +374,11 @@ now use the scheme you chose. If you chose none, they still follow your computer
 A click on a link or a source number could do nothing while iHub was still writing the answer. The
 question **Open link to …?** could also close by itself in the moment the answer was complete. Now
 every click counts, and the question stays open until you answer it.
+
+## Navigation: the collapsed sidebar scrolls in short windows
+
+**For:** users
+
+With many features on, the collapsed sidebar was taller than the window and did not scroll. You could
+not reach your account menu. Now the icons scroll, and the language, theme and account buttons stay
+at the bottom. **Prompts** also appeared twice there and now appears once.
