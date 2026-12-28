@@ -241,7 +241,8 @@ const LISTS = [
   { url: '/api/projects/_catalog' },
   { url: '/api/projects/_collections' },
   { url: '/api/schedules' },
-  { url: '/api/notifications' },
+  // Carol is told about the chat alice shared with her; what else she is told is checked below.
+  { url: '/api/notifications', carol: false },
   // Carol ran the personal workflow alice shared with her: her own run names its id.
   { url: '/api/workflows/my-executions', carol: 'secretOnly' },
   { url: '/api/interactions/pending' },
@@ -310,6 +311,16 @@ for (const viewer of ['bob', 'carol']) {
     }
   });
 }
+
+test("carol's notifications name nothing of alice's but the chat shared with her", async () => {
+  const markers = aliceMarkers();
+  const { items } = await (await ctx.carol.get('/api/notifications')).json();
+  const naming = items.filter(item => markers.some(id => JSON.stringify(item).includes(id)));
+  expect(naming.map(item => item.link)).toEqual([`/share/${ids.shareId}`]);
+  // The title of the chat is part of what alice shared; no other id of hers is.
+  const others = markers.filter(marker => marker !== SECRET && marker !== ids.shareId);
+  expect(others.filter(id => JSON.stringify(naming).includes(id))).toEqual([]);
+});
 
 test('every list endpoint answers its owner or an admin (no list check passes on a 404)', async () => {
   // The list checks above fail only on a 5xx; a mistyped or removed list URL answers
