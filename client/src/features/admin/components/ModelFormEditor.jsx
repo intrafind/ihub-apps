@@ -1695,7 +1695,7 @@ function ModelFormEditor({
                         <div className="text-sm" data-testid="model-sub-agents">
                           <label
                             htmlFor="subAgents"
-                            className="block font-medium text-gray-700 dark:text-gray-300"
+                            className="block font-medium text-fg-secondary"
                           >
                             {t('admin.models.fields.subAgents', 'Sub-agents')}
                           </label>
@@ -1712,7 +1712,7 @@ function ModelFormEditor({
                               )
                             }
                             aria-describedby="subAgents-help"
-                            className="mt-1 block w-full max-w-xs py-2 px-3 border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 rounded-md shadow-xs focus:outline-hidden focus:ring-admin-accent focus:border-admin-accent sm:text-sm"
+                            className={`${INPUT_CLASS} mt-1 max-w-xs`}
                           >
                             <option value="allowed">
                               {t('admin.models.subAgents.allowed', 'Allowed')}
@@ -1724,7 +1724,7 @@ function ModelFormEditor({
                               {t('admin.models.subAgents.off', 'Not allowed')}
                             </option>
                           </select>
-                          <p id="subAgents-help" className="mt-1 text-gray-500 dark:text-gray-400">
+                          <p id="subAgents-help" className="mt-1 text-fg-muted">
                             {t(
                               'admin.models.hints.subAgents',
                               'Only has an effect while the feature "Sub-agents" is on (Admin → Features). An app sets how much it hands to sub-agents; this setting can lower that for every chat on this model, and never raises it. Every sub-agent runs on the model of its chat.'
