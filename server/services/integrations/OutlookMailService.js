@@ -46,6 +46,7 @@ import {
   isInWindow,
   timeZoneOf
 } from './outlookCalendar.js';
+import { attachmentKey, keepText, keptText } from './outlookAttachmentTexts.js';
 import { bodyTextOf, personOf } from './outlookGraphText.js';
 
 const COMPONENT = 'OutlookMailService';
@@ -554,6 +555,32 @@ class OutlookMailService {
     };
   }
 
+  /** Load an attachment and extract its text. */
+  async _attachmentText(attachment, type, load) {
+    const tooLarge = () =>
+      new OutlookMailError(
+        'ATTACHMENT_TOO_LARGE',
+        `The attachment is larger than ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB. Open it in Outlook`
+      );
+    if (attachment.size > MAX_ATTACHMENT_BYTES) throw tooLarge();
+    const bytes = await load();
+    if (bytes?.length > MAX_ATTACHMENT_BYTES) throw tooLarge();
+    // An attached mail comes as MIME, like an .eml file.
+    const file =
+      type === 'item'
+        ? { bytes, name: 'mail.eml', contentType: EML_MIME }
+        : { bytes, name: attachment.name, contentType: attachment.contentType };
+    try {
+      return await extractText(file, { transferBytes: true });
+    } catch (error) {
+      if (!(error instanceof ExtractionError)) throw error;
+      throw new OutlookMailError(
+        'ATTACHMENT_NOT_READABLE',
+        EXTRACTION_FAILURES[error.code] || 'The file could not be read; it may be damaged or locked'
+      );
+    }
+  }
+
   /**
    * The text of one attachment: a file, or a mail attached to the mail. A long
    * text comes in parts.
@@ -572,28 +599,13 @@ class OutlookMailService {
         'This attachment is a link to a file in the cloud, not a file. Open it in Outlook'
       );
     }
-    const tooLarge = () =>
-      new OutlookMailError(
-        'ATTACHMENT_TOO_LARGE',
-        `The attachment is larger than ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB. Open it in Outlook`
+    const key = attachmentKey([where.installationId, where.user.id, mailbox, message, id]);
+    let found = keptText(key);
+    if (!found) {
+      found = await this._attachmentText(attachment, type, () =>
+        call(`${path}/$value`, { bytes: true })
       );
-    if (attachment.size > MAX_ATTACHMENT_BYTES) throw tooLarge();
-    const bytes = await call(`${path}/$value`, { bytes: true });
-    if (bytes?.length > MAX_ATTACHMENT_BYTES) throw tooLarge();
-    // An attached mail comes as MIME, like an .eml file.
-    const file =
-      type === 'item'
-        ? { bytes, name: 'mail.eml', contentType: EML_MIME }
-        : { bytes, name: attachment.name, contentType: attachment.contentType };
-    let found;
-    try {
-      found = await extractText(file, { transferBytes: true });
-    } catch (error) {
-      if (!(error instanceof ExtractionError)) throw error;
-      throw new OutlookMailError(
-        'ATTACHMENT_NOT_READABLE',
-        EXTRACTION_FAILURES[error.code] || 'The file could not be read; it may be damaged or locked'
-      );
+      if (found.text.length > MAX_BODY_CHARS) keepText(key, found);
     }
     const parts = Math.max(1, Math.ceil(found.text.length / MAX_BODY_CHARS));
     if (wanted > parts) throw invalid(`part is larger than ${parts}, the number of parts`);

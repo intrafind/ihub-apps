@@ -105,6 +105,8 @@ iHub does not read:
 
 To go through all attachments in a workflow, add an **Action** step that reads the mail, a **For
 each** step over its attachments, and inside it an **Action** step that reads the attachment.
+Set **If it fails** of that inner step to **Go on without a result**. Otherwise one scan or locked file
+stops the whole run.
 
 ## Read the calendar
 
