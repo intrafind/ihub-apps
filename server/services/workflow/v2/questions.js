@@ -16,8 +16,8 @@
  * inside a For each whose other items still run, the loop takes the answer
  * itself before it pauses.
  *
- * The legacy checkpoint resume (`../checkpointResume.js`) answers only
- * interactions with a `checkpointId`; these have none.
+ * A question with a `checkpointId` belongs to a run of the removed engine; its
+ * answer is refused (`../legacyRuns.js`). These have none.
  *
  * @module services/workflow/v2/questions
  */
@@ -302,7 +302,7 @@ export function registerStepAnswers(service, getEngine, options = {}) {
     if (!isStepQuestion(interaction)) return;
     continueWithAnswer(getEngine(), interaction, options).catch(error => {
       logger.warn('A workflow could not continue with an answer', {
-        component: 'WorkflowEngineV2',
+        component: 'WorkflowEngine',
         executionId: interaction.source.executionId,
         code: error?.code || 'RESUME_FAILED'
       });

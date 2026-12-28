@@ -184,6 +184,12 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
       'what; deleting that admin does not take their name off the decision.'
   },
   translations: { filedUnder: 'user', step: 'translations' },
+  'chat-exports': {
+    filedUnder: 'user',
+    step: 'chatExports',
+    keeps:
+      'An export another member of Governance made of the chats of a deleted person names them, and its files hold these chats, until it is deleted a day after it ended.'
+  },
   fonts: {
     filedUnder: 'system',
     exempt: 'Fonts of the installation: what a font file says about itself, no user in it.'
@@ -229,6 +235,7 @@ export const BLOB_ERASURE_TABLE = Object.freeze({
   'run-evidence-content': { filedUnder: 'run-evidence', step: 'runEvidence' },
   'redaction-files': { filedUnder: 'redaction-jobs', step: 'redactionJobs' },
   'translation-files': { filedUnder: 'translations', step: 'translations' },
+  'chat-export-files': { filedUnder: 'chat-exports', step: 'chatExports' },
   'font-files': {
     filedUnder: 'system',
     exempt: 'The files of the fonts of the installation; no user in them.'

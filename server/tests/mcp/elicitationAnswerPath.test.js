@@ -3,8 +3,8 @@
 
 /**
  * A question an MCP server asks mid-call is answered through the real answer
- * path — InteractionService with the startup hooks registered (workflow
- * checkpoint resume, chat clarification lifecycle) — and neither hook takes
+ * path — InteractionService with the startup hooks registered (answers to
+ * runs of the old workflow engine, chat clarification lifecycle) — and neither hook takes
  * it for its own.
  */
 import test from 'node:test';
@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { startTestStorage } from '../helpers/testStorage.js';
 import { RunLog } from '../../services/loop/RunLog.js';
 import { InteractionService } from '../../services/loop/InteractionService.js';
-import { registerCheckpointResume } from '../../services/workflow/checkpointResume.js';
+import { refuseLegacyAnswers } from '../../services/workflow/legacyRuns.js';
 import { registerChatClarificationLifecycle } from '../../services/chat/chatClarificationLifecycle.js';
 import { setEnvelopeDelivery } from '../../services/loop/RunStream.js';
 import {
@@ -22,22 +22,12 @@ import {
 
 const user = { id: 'alice', groups: ['users'] };
 
-/** A workflow engine that must not be touched: no execution waits on these questions. */
-const untouchedEngine = new Proxy(
-  {},
-  {
-    get: (_target, name) => () => {
-      throw new Error(`the workflow engine was asked to ${String(name)}`);
-    }
-  }
-);
-
 async function setup() {
   await startTestStorage({ prefix: 'mcp-elicitation-answer-' });
   const runLog = new RunLog({ forceEnabled: true, getPlatformConfig: () => ({}) });
   const svc = new InteractionService({ runLog });
   const unregister = [
-    registerCheckpointResume(svc, { engine: untouchedEngine, runLog }),
+    refuseLegacyAnswers(svc),
     registerChatClarificationLifecycle(svc, { runLog })
   ];
   setEnvelopeDelivery(() => {});

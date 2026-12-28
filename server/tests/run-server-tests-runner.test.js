@@ -148,14 +148,10 @@ test('the quarantine check reports a file that passes and an entry without a fil
   );
 });
 
-test('the two tests that guard the code the run service moves are out of the quarantine', () => {
-  for (const name of [
-    'mcpToolUserContext.test.js',
-    'CorpusSearchNodeExecutor.pagination.test.js'
-  ]) {
-    assert.equal(QUARANTINED[name], undefined, `${name} is still quarantined`);
-    assert.ok(fs.existsSync(path.join(root, 'server/tests', name)), `${name} exists`);
-  }
+test('the test that guards the code the run service moved is out of the quarantine', () => {
+  const guarding = 'mcpToolUserContext.test.js';
+  assert.equal(QUARANTINED[guarding], undefined, `${guarding} is still quarantined`);
+  assert.ok(fs.existsSync(path.join(root, 'server/tests', guarding)), `${guarding} exists`);
   // Every entry still names a test file: a deleted test leaves no stale line behind.
   const present = new Set(
     fs
@@ -168,7 +164,7 @@ test('the two tests that guard the code the run service moves are out of the qua
   );
 });
 
-test('--list shows the tiers; the two tests are counted in the pr tier', () => {
+test('--list shows the tiers; that test is counted in the pr tier', () => {
   const { status, stdout } = runScript('--list');
   assert.equal(status, 0);
   assert.match(stdout, /^tier: pr$/m);
@@ -183,7 +179,6 @@ test('--list shows the tiers; the two tests are counted in the pr tier', () => {
     );
   };
   assert.equal(listed('mcpToolUserContext.test.js'), 1);
-  assert.equal(listed('CorpusSearchNodeExecutor.pagination.test.js'), 1);
   // A quarantined file is in no tier.
   assert.equal(listed('WebhookTrigger.test.js'), 0);
 });

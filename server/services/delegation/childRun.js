@@ -63,6 +63,12 @@ import {
   reportResult
 } from './report.js';
 import { BACKGROUND_STOP_CODES, registerBackground } from './background.js';
+import { logAudit } from '../AuditLogService.js';
+import {
+  recordSubAgentEnded,
+  recordSubAgentRefused,
+  recordSubAgentStarted
+} from '../../telemetry/metrics.js';
 import { fallbackText } from '../../utils/errorResponse.js';
 import {
   _resetChildOutcomes,
@@ -149,8 +155,35 @@ export function workingCount(principalId) {
   return working.get(String(principalId)) || 0;
 }
 
-function refusal(code, message) {
-  return { error: message, code };
+/**
+ * What a call that starts no sub-agent returns. `reason` says why, from a
+ * closed set (`SUB_AGENT_REFUSALS`, telemetry/metrics.js): the model reads it,
+ * and the refusal is counted and audited by it.
+ */
+function refusal(code, message, reason) {
+  return { error: message, code, ...(reason ? { reason } : {}) };
+}
+
+/**
+ * An audit entry for a sub-agent (#4662): who delegated, in which run and
+ * app. Ids only: never the task, the title or a file name.
+ */
+function auditSubAgent({ principal, childRunId, action = 'execute', result, summary, details }) {
+  logAudit({
+    action,
+    resource: 'subAgent',
+    resourceId: childRunId,
+    actor: {
+      id: String(principal?.id ?? 'unknown'),
+      name: String(principal?.id ?? 'unknown'),
+      groups: [],
+      authenticated: principal?.anonymous !== true
+    },
+    source: 'web',
+    ...(result ? { result } : {}),
+    summary,
+    details
+  });
 }
 
 function runEntry(runId) {
@@ -362,13 +395,15 @@ export async function delegate(params = {}, options = {}, deps = {}) {
   if (!isRunContext(run) || !run.runId || !app?.id || !principal) {
     return refusal(
       DELEGATION_CODES.LIMIT_REACHED,
-      'Sub-agents are not available in this conversation. Do the task yourself.'
+      'Sub-agents are not available in this conversation. Do the task yourself.',
+      'unavailable'
     );
   }
   if (run.depth >= MAX_RUN_DEPTH) {
     return refusal(
       DELEGATION_CODES.DEPTH_EXCEEDED,
-      'You are a sub-agent and cannot start a sub-agent of your own. Do the task yourself.'
+      'You are a sub-agent and cannot start a sub-agent of your own. Do the task yourself.',
+      'depth'
     );
   }
   const callId = callOf(run, options.idempotencyKey);
@@ -388,10 +423,20 @@ export async function delegate(params = {}, options = {}, deps = {}) {
       state: 'refused',
       refusal: { code: result.code, title: fallbackText(result.code) }
     });
+    const reason = result.reason || 'other';
+    recordSubAgentRefused(reason);
+    auditSubAgent({
+      principal,
+      childRunId,
+      result: 'failure',
+      summary: `A sub-agent was not started (${reason})`,
+      details: { parentRunId: run.runId, appId: app.id, reason }
+    });
     logger.info('Sub-agent refused', {
       component: COMPONENT,
       parentRunId: run.runId,
-      code: result.code
+      code: result.code,
+      reason
     });
   }
   return result;
@@ -406,17 +451,21 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
   if (task.length < MIN_TASK_CHARS) {
     return refusal(
       DELEGATION_CODES.BRIEF_REJECTED,
-      `The task is too short. Describe in at least ${MIN_TASK_CHARS} characters what the sub-agent should find out and what it should report.`
+      `The task is too short. Describe in at least ${MIN_TASK_CHARS} characters what the sub-agent should find out and what it should report.`,
+      'task_rejected'
     );
   }
   // The run goes on without a sub-agent once its agent is paused.
   const paused = await pauseRefusalOf(run.agentId);
-  if (paused) return refusal(paused.code, `${paused.message}. Do the task yourself.`);
+  if (paused) {
+    return refusal(paused.code, `${paused.message}. Do the task yourself.`, 'agent_paused');
+  }
   const normalized = normalizedTask(task);
   if (entry.tasks.has(normalized)) {
     return refusal(
       DELEGATION_CODES.BRIEF_REJECTED,
-      'A sub-agent already got this task in this answer. Use its report, or give a different task.'
+      'A sub-agent already got this task in this answer. Use its report, or give a different task.',
+      'duplicate_task'
     );
   }
 
@@ -429,7 +478,8 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
   if (!allowance.offered) {
     return refusal(
       DELEGATION_CODES.LIMIT_REACHED,
-      'This app may not start sub-agents. Do the task yourself.'
+      'This app may not start sub-agents. Do the task yourself.',
+      'level_off'
     );
   }
   const principalId = String(principal.id ?? '');
@@ -441,13 +491,15 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
     if (entry.started >= allowance.maxPerRun) {
       return refusal(
         DELEGATION_CODES.LIMIT_REACHED,
-        `This answer already started ${entry.started} sub-agents, as many as it may. Do the rest yourself.`
+        `This answer already started ${entry.started} sub-agents, as many as it may. Do the rest yourself.`,
+        'per_answer'
       );
     }
     if (workingCount(principalId) >= maxWorking) {
       return refusal(
         DELEGATION_CODES.LIMIT_REACHED,
-        'As many sub-agents are working for this user as allowed. Do the task yourself, or try again later.'
+        'As many sub-agents are working for this user as allowed. Do the task yourself, or try again later.',
+        'per_user'
       );
     }
     return null;
@@ -470,7 +522,8 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
     if (entry.tasks.has(normalized)) {
       return refusal(
         DELEGATION_CODES.BRIEF_REJECTED,
-        'A sub-agent already got this task in this answer. Use its report, or give a different task.'
+        'A sub-agent already got this task in this answer. Use its report, or give a different task.',
+        'duplicate_task'
       );
     }
     // Calls of the same step that started while the checks were awaited.
@@ -501,7 +554,8 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
     unreserve();
     return refusal(
       DELEGATION_CODES.FILE_NOT_ALLOWED,
-      `A sub-agent can be given at most ${MAX_FILES} files.`
+      `A sub-agent can be given at most ${MAX_FILES} files.`,
+      'file_not_allowed'
     );
   }
   let read;
@@ -515,7 +569,8 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
     unreserve();
     return refusal(
       DELEGATION_CODES.FILE_NOT_ALLOWED,
-      `The file "${String(read.denied).slice(0, 100)}" is not a file of this chat that can be read. Give only ids from chat_files_list.`
+      `The file "${String(read.denied).slice(0, 100)}" is not a file of this chat that can be read. Give only ids from chat_files_list.`,
+      'file_not_allowed'
     );
   }
 
@@ -577,7 +632,9 @@ function nextGenerationOf(run) {
  * @returns {Promise<{chat: Object}|{refusal: Object}>}
  */
 async function backgroundCheck({ run, user, limits, chatId, deps = {} }) {
-  const refuse = message => ({ refusal: refusal(DELEGATION_CODES.LIMIT_REACHED, message) });
+  const refuse = message => ({
+    refusal: refusal(DELEGATION_CODES.LIMIT_REACHED, message, 'background_not_allowed')
+  });
   if (limits.background !== true) return refuse(BACKGROUND_UNAVAILABLE);
   const platform = deps.platform || configCache.getPlatform?.() || {};
   const [{ chatJobs, chatOnRunService }, { wakeLimitsOf }] = await Promise.all([
@@ -785,6 +842,14 @@ async function runChild({
     startedAt: new Date(startedAt).toISOString(),
     ...(background ? { background: true } : {})
   });
+  const mode = background ? 'background' : 'wait';
+  recordSubAgentStarted(mode);
+  auditSubAgent({
+    principal: run.principal,
+    childRunId,
+    summary: `A sub-agent was started (${mode})`,
+    details: { parentRunId: run.runId, appId: app.id, mode }
+  });
   logger.info('Sub-agent started', {
     component: COMPONENT,
     runId: childRunId,
@@ -913,7 +978,8 @@ async function finishChild({
   if (outcome?.error?.code === DELEGATION_CODES.DEPTH_EXCEEDED) {
     return refusal(
       DELEGATION_CODES.DEPTH_EXCEEDED,
-      'You are a sub-agent and cannot start a sub-agent of your own. Do the task yourself.'
+      'You are a sub-agent and cannot start a sub-agent of your own. Do the task yourself.',
+      'depth'
     );
   }
   const { state, text } = buildReport({ task, outcome, language: params.language });
@@ -923,6 +989,7 @@ async function finishChild({
     // stored now would outlive the chat that was deleted.
     recordOutcome(childRunId, { state, ...(reason ? { reason } : {}), openQuestions: 0 });
     onRecordedEnd();
+    recordSubAgentEnded(state, 'background', (Date.now() - startedAt) / 1000);
     logger.info('Sub-agent ended with its chat', {
       component: COMPONENT,
       runId: childRunId,
@@ -962,6 +1029,16 @@ async function finishChild({
     ...(background ? { background: true } : {})
   });
   if (recorded) onRecordedEnd();
+  recordSubAgentEnded(state, background ? 'background' : 'wait', (Date.now() - startedAt) / 1000);
+  if (reason === 'stopped_by_user') {
+    auditSubAgent({
+      principal: run.principal,
+      childRunId,
+      action: 'update',
+      summary: 'A background sub-agent was stopped',
+      details: { parentRunId: run.runId, appId: app.id }
+    });
+  }
   logger.info('Sub-agent ended', {
     component: COMPONENT,
     runId: childRunId,

@@ -185,7 +185,7 @@ Your choice there wins over the default.
 **Affects you if:** **Admin → Workflows** shows the notice "… workflows use the old node types".
 Every workflow built with nodes and edges, shipped or your own, is such a legacy workflow.
 
-iHub 6.0 removes the old workflow engine. Legacy workflows are no longer offered in **Workflows**,
+iHub 6.0 removes the old workflow engine and the canvas its workflows were edited on. Legacy workflows are no longer offered in **Workflows**,
 apps, `@` mentions, MCP and A2A. Their schedules and mailboxes start nothing, and their webhook URLs
 return `404`. A legacy run that is not finished at the update ends as failed and says why, also one that waits
 for a person. Old runs stay readable.

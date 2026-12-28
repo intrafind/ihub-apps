@@ -1755,6 +1755,23 @@
       ]
     }
   },
+  "GET /api/admin/governance/exports": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/admin/governance/exports/:exportId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/governance/exports/:exportId/files/:number": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/admin/governance/members": {
     "status": 200,
     "shape": {

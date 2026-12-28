@@ -850,7 +850,7 @@ copies also appear in **All tasks**, marked **Set up by** with the admin's name.
 A workflow's `triggers: [{ "id": "digest", "type": "schedule", "cron": "0 8 * *
 1-5", "timezone": "Europe/Berlin" }]` now runs on the same scheduler as tasks,
 instead of one in-memory cron per trigger created at boot (see
-[Workflows](workflows.md#schedule-triggers)):
+[Workflows](workflows.md#when-a-workflow-runs-by-itself)):
 
 - Adding, editing or deleting a workflow's schedule **applies without a
   restart**.

@@ -7,7 +7,7 @@
  * Counterpart to the orphan sweeper: instead of marking every interrupted run
  * as failed on boot, this looks for runs left in a non-terminal state by a
  * crashed/restarted process and resumes them from their last checkpoint via
- * `WorkflowEngine.resume()`.
+ * the engine's `resumeFromCheckpoint()`.
  *
  * State comes from {@link WorkflowStateRepository}.
  *
@@ -75,7 +75,7 @@ export async function findResumableExecutions(repository = getWorkflowStateRepos
  * Resume all interrupted runs found on disk.
  *
  * @param {Object} params
- * @param {import('./WorkflowEngine.js').WorkflowEngine} params.engine
+ * @param {import('./v2/engine.js').WorkflowEngineV2} params.engine
  * @param {(state: Object) => Promise<{definition: Object, options?: Object}\|null>} params.resolveDefinition
  * @param {boolean} [params.requireSchedulerOwner=true] - Only resume if this instance owns the scheduler lock
  * @param {import('./WorkflowStateRepository.js').WorkflowStateRepository} [params.repository]

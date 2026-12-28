@@ -126,7 +126,6 @@ const reviewSchema = z
   .object({
     enabled: z.boolean().optional().prefault(false),
     // Strictness preset for the adversarial review acceptance bar + round budget.
-    // See server/agents/profile/reviewSettings.js.
     //
     // NOTE: strictness / stallLimit / criteria are consumed by the adversarial
     // `verifier` node, which only exists in EXTERNAL workflows (e.g. the

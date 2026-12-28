@@ -28,8 +28,8 @@
  * sent (`services/run/myActivity.js`).
  *
  * Workflow executions and agent runs are ledger runs too (runId === executionId),
- * so a paused `human` node is answered here; the answer resumes the execution
- * (services/workflow/checkpointResume.js).
+ * so a step that waits for a person is answered here; the answer continues the
+ * execution (services/workflow/v2/questions.js).
  *
  * @module routes/runs
  */

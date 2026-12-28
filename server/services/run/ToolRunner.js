@@ -38,10 +38,6 @@
  * seam; the runner refuses such a call (`TOOL_PARKED`) unless it is the one
  * call a person approved.
  *
- * The legacy workflow executors (`PromptNodeExecutor`, `ToolNodeExecutor`) are
- * frozen and still call `runTool` themselves; they are the entries of
- * `server/tests/architecture/runCallersAllowList.json`.
- *
  * @module services/run/ToolRunner
  */
 

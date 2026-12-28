@@ -397,8 +397,8 @@ const CHECKPOINT_KIND = {
 };
 
 /**
- * Map a workflow `human` node checkpoint onto the interaction contract.
- * @param {Object} checkpoint - HumanNodeExecutor checkpoint
+ * Map a checkpoint of the removed workflow engine onto the interaction contract.
+ * @param {Object} checkpoint
  * @param {Object} ctx - `{ runId, executionId, step?, chatId?, workflowName? }`
  */
 export function checkpointToInteraction(checkpoint, ctx = {}) {

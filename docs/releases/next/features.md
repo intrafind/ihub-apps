@@ -29,6 +29,23 @@ iHub does not find names of other people. Read a file with texts before you give
 
 **Learn more:** [Case Files](../../case-files.md)
 
+## Governance: export chats
+
+**For:** admins · **Available:** on by default, for members of the Governance group
+
+You can now save the chats of everybody, or of one person, as encrypted ZIP files. This helps when
+somebody asks for their data, or when you need an archive. You find it in **Admin → Governance**.
+
+- Each chat comes as a text to read and as JSON, with its files, sources and ratings.
+- The export runs on the server and continues after a restart. You get a notification when it ends.
+- iHub shows the password once and deletes the files after 24 hours.
+- The audit log records each export. The other members hear about an export of all chats.
+- Temporary chats are included. The note in a temporary chat now says so.
+
+![The export card on the Governance page, with a finished export](../../assets/screenshots/releases/chat-export.png)
+
+**Learn more:** [Export chats](../../chat-export.md)
+
 ## Admin: choose what goes into a backup
 
 **For:** admins · **Available:** on by default
@@ -561,7 +578,7 @@ People now see names and addresses in their message before they send it, and can
 
 The new app **Redact a document** blacks out personal data in a copy of a PDF, Word or text file, or replaces it with labels such as `NAME_1`.
 
-- iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. Admins can add an AI search with a model they choose; the page always tells you which model reads your file. You untick what should stay and add what was missed, in one place or everywhere.
+- iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. Admins can add an AI search with a model they choose; the page always tells you which model reads your file. You untick what should stay. Mark what was missed: the page tells you how often it appears, and you redact one place or all.
 - In a PDF you see each page with the boxes that will be blacked out. Drag across a page to black out a signature or a stamp. Scanned pages are read with text recognition, and the review asks you to check them.
 - In a Word file, pictures are listed too and become grey boxes unless you untick them. Tracked changes are accepted, and author names are removed.
 - Before you can download the copy, iHub checks that none of the redacted values is left in it. A redacted PDF has pictures of its pages only, so no hidden text stays behind.

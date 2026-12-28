@@ -13,7 +13,7 @@ dotenv.config({ path: '.env' });
  * These tests validate the integration with actual LLM providers
  * or use mock responses when real API calls are disabled
  *
- * NOT run in CI (see package.json's test:integration:ci) and not collectible
+ * NOT run in CI (see tests/README.md) and not collectible
  * under Jest at all today: server/adapters/index.js transitively requires
  * server/sources/index.js -> URLHandler.js -> utils/httpConfig.js, which
  * statically imports node-fetch/http-proxy-agent/https-proxy-agent - all

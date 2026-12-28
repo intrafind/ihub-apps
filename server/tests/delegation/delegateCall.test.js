@@ -95,6 +95,7 @@ describe('a delegate call that is refused', () => {
     });
     const result = await call({}, { run: child, key: 'subagent-x:c', runService });
     assert.equal(result.code, 'DELEGATION_DEPTH_EXCEEDED');
+    assert.equal(result.reason, 'depth');
     assert.equal(runService.calls.length, 0);
   });
 
@@ -103,6 +104,7 @@ describe('a delegate call that is refused', () => {
     const result = await call({ task: 'x'.repeat(MIN_TASK_CHARS - 1) }, { runService });
     assert.equal(result.code, 'DELEGATION_BRIEF_REJECTED');
     assert.match(result.error, /at least 40 characters/);
+    assert.equal(result.reason, 'task_rejected');
     assert.equal(runService.calls.length, 0);
   });
 
@@ -114,6 +116,7 @@ describe('a delegate call that is refused', () => {
       { key: 'chat-parent-1:call-2', runService }
     );
     assert.equal(again.code, 'DELEGATION_BRIEF_REJECTED');
+    assert.equal(again.reason, 'duplicate_task');
     assert.equal(runService.calls.length, 1);
   });
 
@@ -125,6 +128,7 @@ describe('a delegate call that is refused', () => {
       { runService }
     );
     assert.equal(off.code, 'DELEGATION_LIMIT_REACHED');
+    assert.equal(off.reason, 'level_off');
     features = { subAgents: false };
     const flagOff = await call({}, { key: 'chat-parent-1:c2', runService });
     assert.equal(flagOff.code, 'DELEGATION_LIMIT_REACHED');
@@ -134,6 +138,7 @@ describe('a delegate call that is refused', () => {
   it('refuses a call without the run context of its run', async () => {
     const result = await delegate({ task: TASK, appConfig: app }, { idempotencyKey: 'k' });
     assert.equal(result.code, 'DELEGATION_LIMIT_REACHED');
+    assert.equal(result.reason, 'unavailable');
   });
 
   it('refuses a sub-agent over the number one run may start, and starts nothing', async () => {
@@ -142,6 +147,8 @@ describe('a delegate call that is refused', () => {
     await call({}, { runService });
     const over = await call({ task: OTHER_TASK }, { key: 'chat-parent-1:call-2', runService });
     assert.equal(over.code, 'DELEGATION_LIMIT_REACHED');
+    // One code for every limit; the reason tells them apart.
+    assert.equal(over.reason, 'per_answer');
     assert.equal(runService.calls.length, 1);
   });
 
@@ -176,6 +183,7 @@ describe('a delegate call that is refused', () => {
     assert.equal(workingCount('u1'), 1);
     const second = await call({ task: OTHER_TASK }, { key: 'chat-parent-1:call-2', runService });
     assert.equal(second.code, 'DELEGATION_LIMIT_REACHED');
+    assert.equal(second.reason, 'per_user');
     release();
     await first;
     assert.equal(workingCount('u1'), 0);

@@ -567,8 +567,7 @@ class PromptService {
 
       // Temporal grounding. An app that does not place {{platform_context}}
       // itself gets it prepended, so every chat app knows the current date instead of
-      // falling back to training-era "today" - the same grounding workflow
-      // nodes get from BaseNodeExecutor.buildTemporalContextBlock. Mirrors the
+      // falling back to training-era "today" - mirroring the
       // {{sources}} pattern below: honour an explicit placeholder, otherwise
       // inject. Admins switch this off by clearing
       // platform.globalPromptVariables.context.

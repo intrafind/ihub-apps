@@ -16,12 +16,11 @@ import {
   skillsEnabledIn
 } from '../skillAccess.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
-import { isInteractiveTool, isToolSelected } from '../../utils/toolSelection.js';
+import { isInteractiveTool } from '../../utils/toolSelection.js';
 import { installedIntegrationById } from '../integrations/installedRefs.js';
 import { stampToolApproval } from '../../utils/toolApproval.js';
 import { filterDirectoryToolsForUser } from '../peopleDirectory/PeopleDirectoryService.js';
 import { filterBrowserToolsForUser } from '../peopleDirectory/LdapBrowserService.js';
-import { isWebSearchEngineTool } from '../search/webSearchEngines.js';
 import logger from '../../utils/logger.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { AGENT_TOOL_IDS, TODO_WRITE_TOOL_ID } from '../agents/agentToolIds.js';
@@ -42,134 +41,15 @@ import {
   FIND_SKILL_TOOL_ID,
   READ_SKILL_RESOURCE_TOOL_ID,
   WORKFLOW_TOOL_ID_PREFIX,
-  filterIntegrationToolsForUser,
   loadTools
 } from './catalog.js';
 import { resolveWebsearchTool } from './webSearchResolver.js';
-import { isPlatformTool } from './platformTools.js';
-
-/**
- * Build JSON Schema parameters from a workflow's start node inputVariables
- * @param {Object} workflow - Workflow definition
- * @returns {Object} JSON Schema parameters object
- */
-function buildWorkflowToolParams(workflow, language = 'en') {
-  const properties = {
-    input: {
-      type: 'string',
-      description: 'The user message or primary input for the workflow'
-    }
-  };
-  const required = ['input'];
-
-  // Extract input variables from the start node config
-  const startNode = (workflow.nodes || []).find(n => n.type === 'start');
-  const inputVariables = startNode?.config?.inputVariables;
-
-  if (Array.isArray(inputVariables)) {
-    for (const varDef of inputVariables) {
-      if (typeof varDef === 'string') {
-        if (varDef !== 'input') {
-          properties[varDef] = { type: 'string', description: varDef };
-        }
-      } else if (varDef && varDef.name && varDef.name !== 'input') {
-        // Skip file/image variables — they are injected via _fileData/inputFiles,
-        // not passed as tool parameters by the LLM
-        if (varDef.type === 'file' || varDef.type === 'image') {
-          continue;
-        }
-
-        const VALID_JSON_SCHEMA_TYPES = new Set([
-          'string',
-          'number',
-          'integer',
-          'boolean',
-          'array',
-          'object'
-        ]);
-        const CUSTOM_TYPE_MAP = {
-          file: 'string',
-          select: 'string',
-          multiselect: 'array',
-          date: 'string',
-          textarea: 'string'
-        };
-
-        const rawType = varDef.type || 'string';
-        const schemaType = VALID_JSON_SCHEMA_TYPES.has(rawType)
-          ? rawType
-          : CUSTOM_TYPE_MAP[rawType] || 'string';
-
-        const descriptionRaw = varDef.description || varDef.name;
-        const prop = {
-          type: schemaType,
-          description:
-            typeof descriptionRaw === 'string'
-              ? descriptionRaw
-              : getLocalizedString(descriptionRaw, language)
-        };
-
-        // Enrich select types with enum values so the LLM knows valid choices
-        if (varDef.type === 'select' && Array.isArray(varDef.options)) {
-          prop.enum = varDef.options
-            .map(o => (typeof o === 'string' ? o : o.value))
-            .filter(Boolean);
-        }
-
-        properties[varDef.name] = prop;
-        if (varDef.required) {
-          required.push(varDef.name);
-        }
-      }
-    }
-  }
-
-  return {
-    type: 'object',
-    properties,
-    required
-  };
-}
 
 /**
  * Most skill names the skill tools list as allowed values. A longer list costs
  * more tokens in every request than it saves; the call is checked anyway.
  */
 export const MAX_SKILL_NAME_ENUM = 100;
-
-/**
- * Get tools applicable to a specific app: the tools of the integrations it
- * binds under `app.integrations` (the group's grant of the installation plus
- * the binding's action list), and the ones its web search, projects, chat,
- * workflows and skills add. An app has no tool list of its own (#3275).
- *
- * @param {Object} app - app configuration object
- * @param {string} language - Optional language for localization
- * @param {Object} context - Context object (user, chatId, etc.) for source tool generation
- */
-export async function getToolsForApp(app, language = null, context = {}) {
-  return offeredTools(app, language, context, null);
-}
-
-/**
- * Get the tools of a workflow node or an agent run: the integrations it binds
- * (`node.integrations`, like an app), the platform tools it names
- * (`node.systemTools`: the agent workspace, the evidence tools, the page
- * reader — plain tools of workflows and agents, not integrations) and the
- * search tool of a web search engine it was resolved to (`engineToolIds`).
- * Everything `getToolsForApp` adds for an app comes along (project knowledge,
- * skills).
- *
- * @param {Object} node - `{ integrations, systemTools, engineToolIds, projects, skills, _skillIds }`
- * @param {string|null} language
- * @param {Object} context - `{ user, chatId }`
- */
-export async function getToolsForNode(node = {}, language = null, context = {}) {
-  return offeredTools(node, language, context, {
-    systemToolIds: Array.isArray(node.systemTools) ? node.systemTools : [],
-    engineToolIds: Array.isArray(node.engineToolIds) ? node.engineToolIds : []
-  });
-}
 
 /**
  * What an agent whose plans need approval may use before the approval: its
@@ -211,24 +91,20 @@ export function beforeThePlan(app, tools) {
     : reading;
 }
 
-async function offeredTools(app, language, context, nodeTools) {
+/**
+ * Get tools applicable to a specific app: the tools of the integrations it
+ * binds under `app.integrations` (the group's grant of the installation plus
+ * the binding's action list), and the ones its web search, projects, chat,
+ * workflows and skills add. An app has no tool list of its own (#3275).
+ *
+ * @param {Object} app - app configuration object
+ * @param {string} language - Optional language for localization
+ * @param {Object} context - Context object (user, chatId, etc.) for source tool generation
+ */
+export async function getToolsForApp(app, language = null, context = {}) {
   // Get static tools from tool definitions
   const allTools = await loadTools(language);
   let appTools = [];
-
-  if (nodeTools) {
-    // The platform tools a node names, by exact id or base id (`evidence`
-    // selects `evidence_*`), and the search tool of its web search engine,
-    // while the installation's own enabled and group-grant checks pass.
-    const systemTools = allTools.filter(
-      t => !t._integration && isPlatformTool(t.id) && isToolSelected(t, nodeTools.systemToolIds)
-    );
-    const engineTools = await filterIntegrationToolsForUser(
-      allTools.filter(t => isWebSearchEngineTool(t) && nodeTools.engineToolIds.includes(t.id)),
-      context.user
-    );
-    appTools = [...systemTools, ...engineTools];
-  }
 
   // Tools of the installed integrations the app binds under `app.integrations`
   // (#3061). The chat's narrowing applies to them like to any other tool.
@@ -316,7 +192,6 @@ async function offeredTools(app, language, context, nodeTools) {
   // run of the app has a chat id but no chat a sub-agent could report to.
   // Loaded lazily, like the chat context tools.
   if (
-    !nodeTools &&
     context.user &&
     context.offersDelegation === true &&
     isFeatureEnabled('subAgents', configCache.getFeatures())
@@ -361,7 +236,7 @@ async function offeredTools(app, language, context, nodeTools) {
   // while follow-ups are on and the user may do unattended work
   // (`context.offersFollowUps`, set by `chatTurnStart.js` for a chat that is
   // not temporary). Loaded lazily, like the delegate tool.
-  if (!nodeTools && context.user && context.offersFollowUps === true) {
+  if (context.user && context.offersFollowUps === true) {
     try {
       const [{ followUpToolsFor }, { areFollowUpsConfigured }] = await Promise.all([
         import('../followups/followUpTools.js'),
@@ -383,7 +258,7 @@ async function offeredTools(app, language, context, nodeTools) {
   // Add the tools of agent chats (feature `agents`): how the run ends, and the
   // search and reading of the agent's earlier chats. Only to a chat turn of an
   // agent (the app's id has the agent shape, see `agents/agentResolution.js`).
-  if (!nodeTools && context.user && context.chatId && isAgentId(app?.id)) {
+  if (context.user && context.chatId && isAgentId(app?.id)) {
     try {
       const { agentToolsFor } = await import('../agents/agentTools.js');
       const agentTools = agentToolsFor({
@@ -427,13 +302,7 @@ async function offeredTools(app, language, context, nodeTools) {
 
         // If the workflow has file/image input variables, hint that attached files
         // are passed automatically so the LLM knows to call this tool
-        const startNode = (wf.nodes || []).find(n => n.type === 'start');
-        const hasFileInputs =
-          takesChatFiles(wf) ||
-          (startNode?.config?.inputVariables || []).some(
-            v => v.type === 'file' || v.type === 'image'
-          );
-        if (hasFileInputs) {
+        if (takesChatFiles(wf)) {
           toolDescription +=
             ' Any files attached to the user message are passed to this tool automatically.';
         }
@@ -448,10 +317,7 @@ async function offeredTools(app, language, context, nodeTools) {
           // No `sideEffect`: what a workflow does depends on its steps, so the
           // tool resolves to `unknown` and is never a trusted read (#2485).
           passthrough: true,
-          parameters:
-            wf.schemaVersion === 2
-              ? chatToolParameters(wf, language || 'en')
-              : buildWorkflowToolParams(wf, language || 'en')
+          parameters: chatToolParameters(wf, language || 'en')
         });
       } catch (error) {
         logger.error('Error generating workflow tool', {

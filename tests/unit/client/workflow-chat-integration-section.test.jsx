@@ -56,11 +56,11 @@ describe('the chat integration section', () => {
     expect(screen.getByTestId('tool-description')).toHaveTextContent('Description for the model');
   });
 
-  it('has no result to pick and no Automatic: the answer is the output of the end step', () => {
+  it('has no result to pick and no Automatic: the answer is the result of the workflow', () => {
     render(<WorkflowChatIntegrationSection workflow={workflow()} onChange={() => {}} />);
     expect(screen.queryByLabelText('Result shown in chat')).not.toBeInTheDocument();
     expect(screen.queryByText(/Automatic/)).not.toBeInTheDocument();
-    expect(screen.getByText(/shows the Output of its end step as the answer/)).toBeInTheDocument();
+    expect(screen.getByText(/shows its result as the answer/)).toBeInTheDocument();
   });
 
   it('switches availability through onChange', () => {
@@ -96,7 +96,7 @@ describe('the chat integration section', () => {
       <WorkflowChatIntegrationSection workflow={workflow({ endConfig: {} })} onChange={() => {}} />
     );
     expect(
-      screen.getByText(/The end step end has no output\. The workflow cannot be saved/)
+      screen.getByText(/The end step end has no output, so the workflow cannot be saved/)
     ).toBeInTheDocument();
   });
 

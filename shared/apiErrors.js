@@ -908,6 +908,15 @@ export const TRANSLATION_ERROR_CODES = Object.freeze({
   TRANSLATION_TIMED_OUT: 504
 });
 
+/** Codes of the export of chats (`server/services/chatExport`). */
+export const CHAT_EXPORT_ERROR_CODES = Object.freeze({
+  CHAT_EXPORT_NOT_FOUND: 404,
+  /** The person's earlier export is not finished yet. */
+  CHAT_EXPORT_RUNNING: 409,
+  /** Only the person who started an export can download it. */
+  CHAT_EXPORT_NOT_YOURS: 403
+});
+
 /** Every code, with its default HTTP status. */
 export const API_ERROR_CODES = Object.freeze({
   ...NOTIFICATION_ERROR_CODES,
@@ -947,7 +956,8 @@ export const API_ERROR_CODES = Object.freeze({
   ...USER_APP_ERROR_CODES,
   ...USER_WORKFLOW_ERROR_CODES,
   ...AGENT_ERROR_CODES,
-  ...TRANSLATION_ERROR_CODES
+  ...TRANSLATION_ERROR_CODES,
+  ...CHAT_EXPORT_ERROR_CODES
 });
 
 /**
