@@ -43,6 +43,23 @@ You now decide which parts of iHub a backup holds. Select configuration, user ac
 
 **Learn more:** [Backup & Restore](../../admin-ui.md#backup--restore)
 
+## Navigation: a shorter sidebar
+
+**For:** users · **Available:** on by default
+
+The sidebar has fewer entries, so your apps and recent chats are easier to reach.
+
+- **All**, beside **Apps**, opens the full list of apps. It replaces **Browse all apps** and
+  **All apps**.
+- **All**, beside **Recents**, opens your full chat history. Both links stay when you fold the
+  section.
+- **More links** holds the pages your administrator added, such as FAQ and Documentation, when there
+  are three or more.
+
+![The sidebar with the All links beside Apps and Recents, and More links](../../assets/screenshots/releases/sidebar-short.png)
+
+**Learn more:** [The sidebar](../../user-guide.md#the-sidebar)
+
 ## Presentations: slides that look designed, not like a draft
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill

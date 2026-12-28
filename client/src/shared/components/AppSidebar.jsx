@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useId, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useUIConfig } from '../contexts/UIConfigContext';
@@ -60,6 +60,9 @@ import { AGENTS_PATH } from '../../features/agents/utils/agentRoutes';
 
 const SIDEBAR_COLLAPSED_KEY = 'ihub_sidebar_collapsed';
 const FAVORITE_APPS_KEY = 'ihub_favorite_apps';
+
+/** Up to this many links from `header.links` stand on their own; more fold into "More links". */
+const MAX_UNFOLDED_LINKS = 2;
 
 // Navigation entries are real links (open-in-new-tab, middle click, history)
 // like the header links they replace; external targets open in a new tab.
@@ -150,25 +153,56 @@ function RunningGlyph() {
   );
 }
 
-function SectionHeader({ label, badge = null, open, onToggle }) {
+/**
+ * The heading row of a section: the button that folds it and, on the right, the
+ * link to the full list. The link stays when the section is folded.
+ *
+ * @param {Object} props
+ * @param {string} props.label
+ * @param {string|null} [props.badge]
+ * @param {boolean} props.open
+ * @param {() => void} props.onToggle
+ * @param {{to: string, text: string, label: string, active: boolean, onClick: () => void, testId: string}} props.all
+ */
+function SectionHeader({ label, badge = null, open, onToggle, all }) {
   return (
-    <button
-      onClick={onToggle}
-      className="flex items-center gap-1.5 w-full px-4 py-2 text-left"
-      aria-expanded={open}
-    >
-      <Icon
-        name="chevron-down"
-        size="sm"
-        className={`text-gray-500 transition-transform duration-150 ${open ? '' : '-rotate-90'}`}
-      />
-      <span className="text-xs font-bold tracking-widest uppercase text-fg-muted">{label}</span>
-      {badge && (
-        <span className="text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/40 rounded px-1.5">
-          {badge}
+    <div className="flex items-center pr-3">
+      <button
+        onClick={onToggle}
+        className="flex flex-1 min-w-0 items-center gap-1.5 pl-4 pr-2 py-2 text-left"
+        aria-expanded={open}
+      >
+        <Icon
+          name="chevron-down"
+          size="sm"
+          className={`text-gray-500 transition-transform duration-150 ${open ? '' : '-rotate-90'}`}
+        />
+        <span className="truncate text-xs font-bold tracking-widest uppercase text-fg-muted">
+          {label}
         </span>
-      )}
-    </button>
+        {badge && (
+          <span className="flex-none text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/40 rounded px-1.5">
+            {badge}
+          </span>
+        )}
+      </button>
+      <Link
+        to={all.to}
+        onClick={all.onClick}
+        title={all.label}
+        aria-label={all.label}
+        aria-current={all.active ? 'page' : undefined}
+        data-testid={all.testId}
+        className={`flex flex-none items-center gap-1 rounded-md py-1 max-md:py-2 pl-2 pr-1 text-xs font-semibold transition-colors ${
+          all.active
+            ? 'bg-nav-active text-nav-active-primary-strong'
+            : 'text-primary-fg hover:bg-sunken-hover'
+        }`}
+      >
+        {all.text}
+        <Icon name="chevron-right" size="xs" />
+      </Link>
+    </div>
   );
 }
 
@@ -229,7 +263,7 @@ export default function AppSidebar({
   const { userProjectsEnabled: projectsEnabled } = useProjectsAvailability();
   // iFinder's own search page: shown when the admin turned it on.
   const { enabled: ifinderSearchEnabled } = useIFinderSearchAvailability();
-  const { chats, loading: chatsLoading, error: chatsError, hasMore: hasMoreChats } = useChats();
+  const { chats, loading: chatsLoading, error: chatsError } = useChats();
   // Render exactly one sidebar variant instead of mounting both and hiding one with CSS.
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const { favorites: favoriteAppIds, isFavorite, toggleFavorite } = useFavorites(FAVORITE_APPS_KEY);
@@ -245,6 +279,8 @@ export default function AppSidebar({
   const [search, setSearch] = useState('');
   const [appsOpen, setAppsOpen] = useState(true);
   const [recentsOpen, setRecentsOpen] = useState(true);
+  // `null` until the user decides: then the group is open on one of its own pages.
+  const [linksOpen, setLinksOpen] = useState(null);
   const [renamingChatId, setRenamingChatId] = useState(null);
   // Rename/delete report through the same one-line slot the list already uses
   // for loading and empty states — the sidebar has no toast surface.
@@ -265,6 +301,8 @@ export default function AppSidebar({
   const expandButtonRef = useRef(null);
   const collapseButtonRef = useRef(null);
   const refocusAfterToggle = useRef(false);
+  const linksButtonRef = useRef(null);
+  const focusLinksRef = useRef(false);
 
   // Same gate as the /prompts route in App.jsx.
   const promptsEnabled =
@@ -390,9 +428,22 @@ export default function AppSidebar({
     setSearch('');
   }, []);
 
+  /** Expand the sidebar for something the rail has no room for. */
+  const expandFromRail = () => {
+    autoCollapsedRef.current = false;
+    userExpandedRef.current = true;
+    setCollapsed(false);
+    persistCollapsed(false);
+  };
+
   // Collapsing swaps the whole tree, which would drop keyboard focus to <body>;
   // land it on the counterpart toggle instead.
   useEffect(() => {
+    if (focusLinksRef.current) {
+      focusLinksRef.current = false;
+      linksButtonRef.current?.focus();
+      return;
+    }
     if (!refocusAfterToggle.current) return;
     refocusAfterToggle.current = false;
     (collapsed ? expandButtonRef : collapseButtonRef).current?.focus();
@@ -684,6 +735,20 @@ export default function AppSidebar({
     });
   }, [uiConfig, featureFlags, isAuthenticated, user, promptsEnabled, workflowsEnabled]);
 
+  // The library is a place of the product, so it keeps its own row. The other
+  // links fold into one row once there are more than a few of them.
+  const isLibraryLink = link => link.url.startsWith('/prompts');
+  const libraryLinks = configuredLinks.filter(isLibraryLink);
+  const otherLinks = configuredLinks.filter(link => !isLibraryLink(link));
+  const foldLinks = otherLinks.length > MAX_UNFOLDED_LINKS;
+  const isExternalLink = url => /^https?:\/\//.test(url) || url.startsWith('mailto:');
+  const isActiveLink = link =>
+    !isExternalLink(link.url) && isActivePath(location.pathname, link.url);
+  const isOnFoldedLink = foldLinks && otherLinks.some(isActiveLink);
+  const linksShown = linksOpen ?? isOnFoldedLink;
+  const moreLinksLabel = t('sidebar.moreLinks', 'More links');
+  const linksGroupId = useId();
+
   const logoSrc = uiConfig?.header?.logo?.url ? buildAssetUrl(uiConfig.header.logo.url) : null;
   const logoAlt =
     localizeUiText(uiConfig?.header?.logo?.alt, currentLanguage, t) ||
@@ -741,33 +806,37 @@ export default function AppSidebar({
 
       {notificationsEnabled && <NotificationBell variant="rail" />}
 
-      <nav aria-label={navigationLabel} className="flex flex-col items-center gap-1.5">
-        <Link
-          to={START_PAGE_PATH}
-          title={t('sidebar.newChat', 'New chat')}
-          aria-label={t('sidebar.newChat', 'New chat')}
-          className="w-10 h-10 flex items-center justify-center rounded-xl bg-primary text-white hover:bg-primary-hover transition-colors"
-        >
-          <Icon name="plus" size="md" />
-        </Link>
+      <Link
+        to={START_PAGE_PATH}
+        title={t('sidebar.newChat', 'New chat')}
+        aria-label={t('sidebar.newChat', 'New chat')}
+        className="w-10 h-10 flex items-center justify-center rounded-xl bg-primary text-white hover:bg-primary-hover transition-colors"
+      >
+        <Icon name="plus" size="md" />
+      </Link>
 
-        <CreateMenu variant="rail" />
+      <CreateMenu variant="rail" />
 
-        <button
-          title={searchLabel}
-          aria-label={searchLabel}
-          onClick={() => {
-            autoCollapsedRef.current = false;
-            userExpandedRef.current = true;
-            setCollapsed(false);
-            persistCollapsed(false);
-            setSearchOpen(true);
-          }}
-          className={railItemClass(false)}
-        >
-          <Icon name="search" size="md" />
-        </button>
+      <button
+        title={searchLabel}
+        aria-label={searchLabel}
+        onClick={() => {
+          expandFromRail();
+          setSearchOpen(true);
+        }}
+        className={railItemClass(false)}
+      >
+        <Icon name="search" size="md" />
+      </button>
 
+      {/* Only the destinations scroll, so the account controls below stay in
+          reach however many there are. The create menu above opens beside the
+          rail and must not sit in a scrolling box, which would cut it off. */}
+      <nav
+        aria-label={navigationLabel}
+        className="flex flex-1 min-h-0 w-full flex-col items-center gap-1.5 overflow-y-auto overflow-x-hidden py-1 [scrollbar-width:thin] *:flex-none"
+        data-testid="sidebar-rail-nav"
+      >
         {activityEnabled && (
           <Link
             to="/activity"
@@ -910,35 +979,50 @@ export default function AppSidebar({
           </Link>
         )}
 
-        {configuredLinks.map(link => {
-          const label = getLocalizedContent(link.name, currentLanguage) || link.url;
-          const isExternal = /^https?:\/\//.test(link.url) || link.url.startsWith('mailto:');
-          const active = !isExternal && isActivePath(location.pathname, link.url);
-          return isExternal ? (
-            <a
-              key={link.url}
-              href={link.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={label}
-              aria-label={label}
-              className={railItemClass(false)}
-            >
-              <Icon name={linkIconFor(link.url)} size="md" />
-            </a>
-          ) : (
-            <Link
-              key={link.url}
-              to={link.url}
-              title={label}
-              aria-label={label}
-              aria-current={active ? 'page' : undefined}
-              className={railItemClass(active)}
-            >
-              <Icon name={linkIconFor(link.url)} size="md" />
-            </Link>
-          );
-        })}
+        {foldLinks ? (
+          <button
+            title={moreLinksLabel}
+            aria-label={moreLinksLabel}
+            onClick={() => {
+              focusLinksRef.current = true;
+              expandFromRail();
+              setLinksOpen(true);
+            }}
+            className={railItemClass(isOnFoldedLink)}
+            data-testid="sidebar-more-links-rail"
+          >
+            <Icon name="link" size="md" />
+          </button>
+        ) : (
+          otherLinks.map(link => {
+            const label = getLocalizedContent(link.name, currentLanguage) || link.url;
+            const active = isActiveLink(link);
+            return isExternalLink(link.url) ? (
+              <a
+                key={link.url}
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={label}
+                aria-label={label}
+                className={railItemClass(false)}
+              >
+                <Icon name={linkIconFor(link.url)} size="md" />
+              </a>
+            ) : (
+              <Link
+                key={link.url}
+                to={link.url}
+                title={label}
+                aria-label={label}
+                aria-current={active ? 'page' : undefined}
+                className={railItemClass(active)}
+              >
+                <Icon name={linkIconFor(link.url)} size="md" />
+              </Link>
+            );
+          })
+        )}
 
         <div className="w-8 h-px bg-track my-1" aria-hidden="true" />
 
@@ -959,8 +1043,6 @@ export default function AppSidebar({
         })}
       </nav>
 
-      <div className="flex-1" />
-
       {!hosted && (
         <>
           {uiConfig?.header?.languageSelector?.enabled !== false && (
@@ -977,6 +1059,18 @@ export default function AppSidebar({
   const closeLabel = mobileOpen
     ? t('sidebar.closeMenu', 'Close navigation')
     : t('sidebar.collapse', 'Collapse sidebar');
+
+  const renderLinkItem = link => (
+    <NavItem
+      key={link.url}
+      icon={linkIconFor(link.url)}
+      label={getLocalizedContent(link.name, currentLanguage) || link.url}
+      to={link.url}
+      external={isExternalLink(link.url)}
+      onClick={onMobileClose}
+      active={isActiveLink(link)}
+    />
+  );
 
   const expandedContent = (
     <>
@@ -1088,13 +1182,6 @@ export default function AppSidebar({
               testId="sidebar-activity"
             />
           )}
-          <NavItem
-            icon="home"
-            label={t('sidebar.browseApps', 'Browse all apps')}
-            to="/apps"
-            onClick={onMobileClose}
-            active={isOnApps}
-          />
           {workflowsEnabled && (
             <NavItem
               icon="workflow"
@@ -1143,21 +1230,36 @@ export default function AppSidebar({
               active={isOnIFinderSearch}
             />
           )}
-          {configuredLinks.map(link => {
-            const label = getLocalizedContent(link.name, currentLanguage) || link.url;
-            const isExternal = /^https?:\/\//.test(link.url) || link.url.startsWith('mailto:');
-            return (
-              <NavItem
-                key={link.url}
-                icon={linkIconFor(link.url)}
-                label={label}
-                to={link.url}
-                external={isExternal}
-                onClick={onMobileClose}
-                active={!isExternal && isActivePath(location.pathname, link.url)}
-              />
-            );
-          })}
+          {libraryLinks.map(renderLinkItem)}
+          {!foldLinks && otherLinks.map(renderLinkItem)}
+          {foldLinks && (
+            <>
+              <button
+                ref={linksButtonRef}
+                type="button"
+                onClick={() => setLinksOpen(!linksShown)}
+                aria-expanded={linksShown}
+                aria-controls={linksShown ? linksGroupId : undefined}
+                className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm font-medium text-left text-fg-secondary hover:bg-sunken-hover transition-colors"
+                data-testid="sidebar-more-links"
+              >
+                <Icon name="link" size="sm" className="text-fg-muted" />
+                <span className="flex-1 min-w-0 truncate">{moreLinksLabel}</span>
+                <Icon
+                  name="chevron-down"
+                  size="sm"
+                  className={`text-fg-muted transition-transform duration-150 ${
+                    linksShown ? '' : '-rotate-90'
+                  }`}
+                />
+              </button>
+              {linksShown && (
+                <div id={linksGroupId} role="group" aria-label={moreLinksLabel} className="pl-4">
+                  {otherLinks.map(renderLinkItem)}
+                </div>
+              )}
+            </>
+          )}
         </nav>
 
         {/* Apps section */}
@@ -1165,6 +1267,20 @@ export default function AppSidebar({
           label={t('sidebar.apps', 'Apps')}
           open={appsOpen}
           onToggle={() => setAppsOpen(o => !o)}
+          all={{
+            to: '/apps',
+            text:
+              apps.length > 1
+                ? t('sidebar.allCount', 'All {{count}}', { count: apps.length })
+                : t('sidebar.all', 'All'),
+            label:
+              apps.length > 1
+                ? t('sidebar.allAppsCount', 'All {{count}} apps', { count: apps.length })
+                : t('sidebar.allApps', 'All apps'),
+            active: isOnApps,
+            onClick: onMobileClose,
+            testId: 'sidebar-all-apps'
+          }}
         />
         {appsOpen && (
           <div className="px-2 pb-2">
@@ -1229,19 +1345,6 @@ export default function AppSidebar({
                 </div>
               );
             })}
-            <Link
-              to="/apps"
-              onClick={onMobileClose}
-              className="flex items-center gap-2.5 w-full px-3 py-1.5 mt-1 rounded-lg text-primary-fg text-sm font-semibold hover:bg-sunken-hover transition-colors"
-            >
-              <span className="w-6 h-6 flex items-center justify-center flex-none">
-                <Icon name="home" size="sm" />
-              </span>
-              <span className="flex-1">{t('sidebar.allApps', 'All apps')}</span>
-              <span className="text-xs font-bold text-fg-tertiary bg-sunken-hover rounded-full px-2 py-0.5">
-                {apps.length}
-              </span>
-            </Link>
           </div>
         )}
 
@@ -1253,13 +1356,21 @@ export default function AppSidebar({
               badge={unseenLabel}
               open={recentsOpen}
               onToggle={() => setRecentsOpen(o => !o)}
+              all={{
+                to: '/chats',
+                text: t('sidebar.all', 'All'),
+                label: allChatsLabel,
+                active: isOnChats,
+                onClick: onMobileClose,
+                testId: 'sidebar-all-chats'
+              }}
             />
             {recentsOpen && (
               // `tabIndex={-1}` so deleting a row has somewhere to put the
               // focus the removed button was holding.
               <div ref={recentsRef} tabIndex={-1} className="px-2 pb-2 outline-hidden">
                 {/* A count of 0 hides the rows on purpose, so there is no
-                    empty state to explain — the section is the "All chats" link. */}
+                    empty state to explain — the heading keeps its "All chats" link. */}
                 {sidebarChatsCount > 0 && recentChats.length === 0 && (
                   <p className="text-xs text-fg-muted px-3 py-1">
                     {chatsLoading
@@ -1358,26 +1469,6 @@ export default function AppSidebar({
                     </div>
                   );
                 })}
-                <Link
-                  to="/chats"
-                  onClick={onMobileClose}
-                  aria-current={isOnChats ? 'page' : undefined}
-                  className="flex items-center gap-2.5 w-full px-3 py-1.5 mt-1 rounded-lg text-primary-fg text-sm font-semibold hover:bg-sunken-hover transition-colors"
-                >
-                  <span className="w-5 h-5 flex items-center justify-center flex-none">
-                    <Icon name="clock" size="sm" />
-                  </span>
-                  <span className="flex-1">{allChatsLabel}</span>
-                  {chats.length > 0 && (
-                    // How many are loaded, not how many exist: the list is
-                    // cursor-paged and the API has no cheap total, so a bare
-                    // number would be a page size pretending to be one.
-                    <span className="text-xs font-bold text-fg-tertiary bg-sunken-hover rounded-full px-2 py-0.5">
-                      {chats.length}
-                      {hasMoreChats ? '+' : ''}
-                    </span>
-                  )}
-                </Link>
               </div>
             )}
           </>

@@ -162,11 +162,9 @@ All three read the same list (`GET /api/chats`), and none of them exist when
 the chat history is off.
 
 - **The sidebar's *Recents* section** — the most recent chats (five by default; admins set the number
-  with `startPage.sidebarChatsCount`, see [UI configuration](ui.md#start-page-configuration)), above an
-  **All chats** link. Collapsed to the icon rail, that same destination sits
+  with `startPage.sidebarChatsCount`, see [UI configuration](ui.md#start-page-configuration)), with an
+  **All** link to `/chats` in the heading. Collapsed to the icon rail, that same destination sits
   behind a clock icon, so collapsing the sidebar no longer hides the history.
-  The number next to *All chats* is how many chats are **loaded**, with a `+`
-  when there are more: the listing is cursor-paged and has no cheap total.
 - **`/chats`** — the full list, grouped **by date** (Today / Yesterday / Last 7
   days / Older), **by app**, or flat with the most recent first. The search box
   filters the chats that are loaded by title and app name, and **Show older
