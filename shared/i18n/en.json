@@ -897,6 +897,7 @@
         "rounds": "Used all its steps. The report has what it found until then.",
         "tokens": "Used all its tokens. The report has what it found until then.",
         "stopped_by_user": "You stopped it.",
+        "stopped_by_admin": "An administrator stopped it.",
         "stopped_with_answer": "Stopped together with the answer.",
         "error": "Failed. Ask again, or with a smaller task."
       },
@@ -8130,6 +8131,44 @@
         "confirm": "Resume unattended runs",
         "action": "Resume unattended runs…"
       },
+      "subAgents": {
+        "title": "Sub-agents",
+        "hint": "The sub-agents this run started, newest first. Only where each one stands is shown, never its task, its report or its steps.",
+        "count_one": "{{count}} sub-agent",
+        "count_other": "{{count}} sub-agents",
+        "more": "{{shown}} of {{count}} sub-agents are shown.",
+        "itemLabel": "Sub-agent {{number}}",
+        "background": "Works on after the answer",
+        "started": "Started",
+        "ended": "Ended",
+        "notEnded": "Not ended yet",
+        "reason": "Why it ended",
+        "tokens": "Tokens",
+        "tokensUnknown": "Not counted",
+        "runId": "Run ID",
+        "state": "Sub-agent",
+        "stop": "Stop sub-agent…",
+        "stopLabel": "Stop sub-agent {{number}}…",
+        "stopHint": "A sub-agent the answer waits for stops with the run that started it.",
+        "states": {
+          "running": "Running",
+          "completed": "Done",
+          "rounds": "Out of steps",
+          "tokens": "Out of tokens",
+          "time": "Out of time",
+          "stopped": "Stopped",
+          "failed": "Failed"
+        },
+        "reasons": {
+          "time": "It ran out of time before it finished",
+          "rounds": "It used all its steps",
+          "tokens": "It used all its tokens",
+          "stopped_by_user": "Its owner stopped it",
+          "stopped_by_admin": "An administrator stopped it",
+          "stopped_with_answer": "It was stopped together with the answer",
+          "error": "It failed"
+        }
+      },
       "filters": {
         "allKinds": "All kinds",
         "allStates": "All states",
@@ -8141,6 +8180,7 @@
         "needsAttention": "Only runs that need attention",
         "clear": "Clear filters",
         "failedOrStuck": "Only runs that failed or are stuck",
+        "withSubAgents": "Only runs that started sub-agents",
         "workflow": "Only runs of the workflow {{id}}",
         "agent": "Agent",
         "allAgents": "All agents"

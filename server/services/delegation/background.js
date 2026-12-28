@@ -27,9 +27,14 @@ const RUN_PRESENCE_KIND = 'run';
 /** Background sub-agents kept at most; the oldest is forgotten first. */
 const MAX_TRACKED = 5000;
 
+/** Asks the worker that runs a child to stop it for an admin (`{ runId }` → `{ stopped }`). */
+export const BACKGROUND_STOP_RUN_CHANNEL = 'subagent:stop-run';
+
 /** Why a background sub-agent was stopped. */
 export const BACKGROUND_STOP_CODES = Object.freeze({
   CANCELLED: 'SUB_AGENT_CANCELLED',
+  // An admin stopped it from Admin → Runs.
+  ADMIN: 'SUB_AGENT_STOPPED_BY_ADMIN',
   CHAT_DELETED: 'SUB_AGENT_CHAT_DELETED'
 });
 
@@ -131,6 +136,30 @@ export async function stopBackground(chatId, childRunId) {
 }
 
 /**
+ * Stop a background sub-agent for an admin, whichever chat started it and on
+ * whichever worker it runs. The caller has checked that an admin asks
+ * (`POST /api/admin/runs/{runId}/_cancel`) and writes the audit entry.
+ *
+ * @param {string} childRunId
+ * @returns {Promise<boolean>} whether one was stopped
+ */
+export async function stopBackgroundRun(childRunId) {
+  if (cancelBackgroundRun(childRunId)) return true;
+  const reply = await request(
+    BACKGROUND_STOP_RUN_CHANNEL,
+    { runId: childRunId },
+    { route: { kind: RUN_PRESENCE_KIND, key: childRunId } }
+  );
+  return reply?.stopped === true;
+}
+
+/** Stop a background sub-agent of this process for an admin. */
+function cancelBackgroundRun(childRunId) {
+  const entry = running.get(childRunId);
+  return entry ? cancelBackground(entry.chatId, childRunId, BACKGROUND_STOP_CODES.ADMIN) : false;
+}
+
+/**
  * Stop every background sub-agent of a chat, on every worker (the chat is deleted).
  *
  * @param {string} chatId
@@ -145,6 +174,11 @@ export function stopBackgroundOfChat(chatId) {
 respond(BACKGROUND_STOP_CHANNEL, payload => {
   if (typeof payload?.chatId !== 'string' || typeof payload?.runId !== 'string') return undefined;
   return cancelBackground(payload.chatId, payload.runId) ? { stopped: true } : undefined;
+});
+
+respond(BACKGROUND_STOP_RUN_CHANNEL, payload => {
+  if (typeof payload?.runId !== 'string') return undefined;
+  return cancelBackgroundRun(payload.runId) ? { stopped: true } : undefined;
 });
 
 subscribe(BACKGROUND_STOP_CHAT_CHANNEL, payload => {

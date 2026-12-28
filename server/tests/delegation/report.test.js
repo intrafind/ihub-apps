@@ -120,6 +120,15 @@ describe('the end state of a child', () => {
       endReasonOf({ status: 'error', aborted: true, stopCode: null }, 'SUB_AGENT_CANCELLED'),
       'stopped_with_answer'
     );
+    // An admin's stop names the admin, never the person.
+    assert.equal(
+      endReasonOf(
+        { status: 'error', aborted: true, stopCode: 'SUB_AGENT_STOPPED_BY_ADMIN' },
+        'SUB_AGENT_CANCELLED',
+        'SUB_AGENT_STOPPED_BY_ADMIN'
+      ),
+      'stopped_by_admin'
+    );
     for (const outcome of [
       { status: 'ok', budgetReason: 'rounds' },
       { status: 'error' },

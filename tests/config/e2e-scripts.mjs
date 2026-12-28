@@ -251,6 +251,18 @@ export const E2E_SCRIPTS = {
       'The sub-agent is done: three supplier contracts end this year. The report is in this chat.'
     )
   ],
+  // tests/walkthrough/sub-agents-admin-runs.walkthrough.js: a sub-agent that goes on
+  // in the background and hangs at the model stub until somebody stops it.
+  'delegate-background-hold': [
+    callTools({
+      name: 'delegate',
+      args: {
+        task: 'e2e-hang:delegate-background-hold Read every supplier contract of 2025 and report which ones end this year.',
+        background: true
+      }
+    }),
+    say('A sub-agent reads the supplier contracts in the background. Its report comes back here.')
+  ],
   'delegate-background-child': [
     say(
       [

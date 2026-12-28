@@ -95,17 +95,19 @@ export function endStateOf(outcome) {
 /**
  * Why a sub-agent ended without finishing, for its row in the chat
  * (`CHILD_END_REASONS`, shared/runEvents.js), or null for one that finished.
- * A stop names who stopped it: the person, for this sub-agent alone
- * (`stopCode` of its own Stop), or the stop of the answer it belongs to.
+ * A stop names who stopped it: the person or an admin, for this sub-agent
+ * alone (`stopCode` of its own Stop), or the stop of the answer it belongs to.
  *
  * @param {Object} outcome - the child host's result
  * @param {string} [userStopCode] - the stop code of a Stop of this sub-agent alone
+ * @param {string} [adminStopCode] - the stop code of an admin's stop of this sub-agent
  * @returns {string|null}
  */
-export function endReasonOf(outcome, userStopCode) {
+export function endReasonOf(outcome, userStopCode, adminStopCode) {
   const state = endStateOf(outcome);
   if (state === 'completed') return null;
   if (state === 'stopped') {
+    if (adminStopCode && outcome?.stopCode === adminStopCode) return 'stopped_by_admin';
     return userStopCode && outcome?.stopCode === userStopCode
       ? 'stopped_by_user'
       : 'stopped_with_answer';

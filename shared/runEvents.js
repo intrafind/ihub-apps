@@ -108,6 +108,7 @@ export const CHILD_END_REASONS = Object.freeze([
   'rounds',
   'tokens',
   'stopped_by_user',
+  'stopped_by_admin',
   'stopped_with_answer',
   'error'
 ]);

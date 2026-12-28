@@ -15,7 +15,9 @@
  * execution ended; a chat run that still runs under a job that ended paused is
  * stopped; every call in the audit log), pause and
  * resume (stored, audited, 400 for a bad drain time), and that
- * `GET /api/runs` is no longer served.
+ * `GET /api/runs` is no longer served. The sub-agents of a run (#4663): what a
+ * row says of them and never their task, the filter, and the admin's stop of
+ * one that works in the background (stopped, audited, 403 to a non-admin).
  */
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -210,6 +212,8 @@ const ROW_KEYS = [
   'runId',
   'stalled',
   'state',
+  'subAgentCount',
+  'subAgents',
   'taskId',
   'worker'
 ];
@@ -526,6 +530,175 @@ describe('GET /api/admin/runs: the agent of a run (#4582)', () => {
     const [row] = await list(`agentId=${agent.id}`);
     assert.equal(row.actsAs, 'agent');
     assert.deepEqual(row.principal, { type: 'user', id: 'alice' }, 'who set the task up');
+  });
+});
+
+describe('the sub-agents of a run (#4663)', () => {
+  let runLog;
+  let chats;
+  let background;
+
+  before(async () => {
+    ({ default: runLog } = await import('../services/loop/RunLog.js'));
+    chats = (await import('../services/chat/ChatRepository.js')).getChatRepository();
+    background = await import('../services/delegation/background.js');
+  });
+  beforeEach(() => background._resetBackground());
+
+  const list = async query => {
+    const res = await h.send('get', `/api/admin/runs?${query}`, admin);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body.items;
+  };
+
+  /** A run of alice with one sub-agent whose chat records where it stands. */
+  async function parentWithSubAgent(delegate = {}) {
+    const parent = specOf({ kind: 'scheduled' });
+    await executor.submit(parent, { poke: false });
+    sequence += 1;
+    const parentChatId = `chat-${'0'.repeat(8)}-0000-4000-8000-${String(sequence).padStart(12, '0')}`;
+    const childChatId = `sub-${String(sequence).padStart(32, '0')}`;
+    const childRunId = `child${sequence}-${Date.now().toString(36)}`;
+    const user = { id: 'alice' };
+    await runLog.startRun({
+      runId: childRunId,
+      kind: 'subagent',
+      user,
+      parentRunId: parent.runId,
+      refs: { chatId: childChatId, appId: 'chat' }
+    });
+    await runLog.flush();
+    const parentChat = await chats.ensureChat({
+      chatId: parentChatId,
+      ownerId: 'alice',
+      appId: 'chat',
+      title: 'secret parent title'
+    });
+    assert.ok(parentChat, 'the parent chat is stored');
+    const hidden = await chats.ensureDelegateChat({
+      parentChatId,
+      chatId: childChatId,
+      ownerId: 'alice',
+      appId: 'chat',
+      title: 'secret task of the sub-agent',
+      origin: { kind: 'sub-agent' }
+    });
+    assert.ok(hidden, 'the chat of the sub-agent is stored');
+    await chats.appendMessage(childChatId, { role: 'user', content: 'secret task text' });
+    await chats.recordDelegate(childChatId, {
+      runId: childRunId,
+      parentRunId: parent.runId,
+      startedAt: '2026-12-28T10:00:00.000Z',
+      ...delegate
+    });
+    return { parent, parentChatId, childRunId };
+  }
+
+  it('lists the sub-agents of a run with state, times, reason and tokens, never the task', async () => {
+    const { parent, childRunId } = await parentWithSubAgent({
+      state: 'time',
+      reason: 'time',
+      endedAt: '2026-12-28T10:05:00.000Z',
+      reportId: 'art-secret',
+      reportName: 'secret report name'
+    });
+    await runLog.endRun(childRunId, {
+      status: 'completed',
+      finishReason: 'stop',
+      usage: { promptTokens: 1200, completionTokens: 300 }
+    });
+    await runLog.flush();
+    const plain = specOf();
+    await executor.submit(plain, { poke: false });
+
+    const rows = await list('limit=200');
+    const row = rows.find(item => item.runId === parent.runId);
+    assert.equal(row.subAgentCount, 1);
+    assert.deepEqual(row.subAgents, [
+      {
+        runId: childRunId,
+        state: 'time',
+        reason: 'time',
+        startedAt: '2026-12-28T10:00:00.000Z',
+        endedAt: '2026-12-28T10:05:00.000Z',
+        tokens: 1500,
+        background: false,
+        actions: []
+      }
+    ]);
+    const other = rows.find(item => item.runId === plain.runId);
+    assert.deepEqual([other.subAgents, other.subAgentCount], [[], 0]);
+    assert.doesNotMatch(JSON.stringify(rows), /secret/, 'never the task, the title or the report');
+
+    const own = (await list('kind=subagent')).find(item => item.runId === childRunId);
+    assert.equal(own.subAgent.state, 'time');
+    assert.equal(own.subAgent.tokens, 1500);
+    assert.equal(own.parentRunId, parent.runId);
+  });
+
+  it('keeps only the runs that started a sub-agent with withSubAgents=true', async () => {
+    const { parent } = await parentWithSubAgent({ state: 'completed' });
+    await executor.submit(specOf(), { poke: false });
+    assert.deepEqual(
+      (await list('withSubAgents=true')).map(item => item.runId),
+      [parent.runId]
+    );
+    const bad = await h.send('get', '/api/admin/runs?withSubAgents=perhaps', admin);
+    assert.equal(bad.status, 400);
+  });
+
+  it('stops a sub-agent that works in the background for an admin, and writes the audit entry', async () => {
+    const { parent, parentChatId, childRunId } = await parentWithSubAgent({
+      state: 'running',
+      background: true
+    });
+    const controller = new AbortController();
+    background.registerBackground(childRunId, {
+      controller,
+      chatId: parentChatId,
+      ownerId: 'alice',
+      parentRunId: parent.runId,
+      title: 'secret task of the sub-agent',
+      startedAt: '2026-12-28T10:00:00.000Z'
+    });
+
+    const [listed] = (await list('withSubAgents=true'))[0].subAgents;
+    assert.deepEqual(
+      [listed.state, listed.background, listed.actions],
+      ['running', true, ['cancel']]
+    );
+
+    for (const caller of [{ user: USERS.owner }, { user: USERS.otherUser }, {}]) {
+      const refused = await h.send('post', `/api/admin/runs/${childRunId}/_cancel`, caller);
+      assert.equal(refused.status, 403);
+    }
+    assert.equal(controller.signal.aborted, false, 'nobody but an admin stops it');
+    assert.deepEqual(await h.auditEntriesFor(childRunId), []);
+
+    const res = await h.send('post', `/api/admin/runs/${childRunId}/_cancel`, admin);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.effect, 'sub_agent_stopped');
+    assert.equal(controller.signal.aborted, true);
+    assert.equal(controller.signal.reason.code, background.BACKGROUND_STOP_CODES.ADMIN);
+
+    const entries = await h.auditEntriesFor(childRunId);
+    assert.equal(entries.length, 1, JSON.stringify(entries));
+    assert.equal(entries[0].actor.id, USERS.admin.id);
+    assert.equal(entries[0].summary, 'Admin stopped a run');
+    assert.equal(entries[0].result, 'success');
+    assert.equal(entries[0].details.runKind, 'subagent');
+    assert.equal(entries[0].details.principalId, 'alice', 'whose sub-agent it was');
+    assert.doesNotMatch(JSON.stringify(entries), /secret/);
+  });
+
+  it('answers 409 for a sub-agent the answer waits for, and audits the attempt', async () => {
+    const { childRunId } = await parentWithSubAgent({ state: 'running' });
+    const res = await h.send('post', `/api/admin/runs/${childRunId}/_cancel`, admin);
+    assert.equal(res.status, 409);
+    assert.equal(res.body.code, 'RUN_NOT_ACTIVE');
+    const entries = await h.auditEntriesFor(childRunId);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].result, 'failure');
   });
 });
 

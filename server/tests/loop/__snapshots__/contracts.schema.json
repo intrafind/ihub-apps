@@ -1548,6 +1548,7 @@
                       "rounds",
                       "tokens",
                       "stopped_by_user",
+                      "stopped_by_admin",
                       "stopped_with_answer",
                       "error"
                     ]
@@ -7170,6 +7171,7 @@
                       "rounds",
                       "tokens",
                       "stopped_by_user",
+                      "stopped_by_admin",
                       "stopped_with_answer",
                       "error"
                     ]

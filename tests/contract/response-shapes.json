@@ -3700,6 +3700,8 @@
           "runId": "string",
           "stalled": "boolean",
           "state": "string",
+          "subAgentCount": "number",
+          "subAgents": [],
           "taskId": "null",
           "worker": "string"
         }

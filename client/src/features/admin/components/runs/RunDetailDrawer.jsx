@@ -5,13 +5,15 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import Drawer from '../../../../shared/components/Drawer';
 import RunStateBadge from '../../../../shared/components/RunStateBadge';
+import Badge from '../../../../shared/components/Badge';
 import { formatDateTime } from '../../../tasks/utils/taskFormat';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
 import { UNSAVED_WORKFLOW_ID } from '../../../workflows/utils/workflowTest';
 import CaseFileButton from '../CaseFileButton';
-import { CALLOUT_CLASS, DANGER_BUTTON_CLASS } from '../formStyles';
+import { CALLOUT_CLASS, DANGER_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../formStyles';
 import {
   agentKindLabel,
+  canStopSubAgent,
   elapsedMs,
   failureCategoryLabel,
   formatElapsed,
@@ -22,7 +24,10 @@ import {
   runBadgeState,
   runEndReasonLabel,
   runKindLabel,
-  runsAsLabel
+  runsAsLabel,
+  subAgentReasonLabel,
+  subAgentStateLabel,
+  subAgentTone
 } from './adminRunFormat';
 
 function Section({ title, hint, children, headingRef }) {
@@ -60,6 +65,101 @@ function Field({ label, children, testId }) {
   );
 }
 
+/** Tokens as a number in the reader's language, or the words for a sub-agent nobody counted. */
+function tokensText(t, tokens, language) {
+  return Number.isFinite(tokens)
+    ? new Intl.NumberFormat(language).format(tokens)
+    : t('admin.runs.subAgents.tokensUnknown', 'Not counted');
+}
+
+/**
+ * One sub-agent of the run: where it stands, when it started and ended, why it ended and
+ * what it used. Never its task, its report or a step: the server sends none of them.
+ */
+function SubAgentItem({ subAgent, number, language, onStop }) {
+  const { t } = useTranslation();
+  const reason = subAgentReasonLabel(t, subAgent.reason);
+  return (
+    <li
+      data-testid="run-sub-agent"
+      className={
+        'rounded-lg border border-gray-200 p-3 dark:border-gray-700' /* palette-ok: fixed admin card border gray-200/700, as the other admin cards; no admin role for it */
+      }
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-admin-fg dark:text-admin-fg-dark">
+            {t('admin.runs.subAgents.itemLabel', 'Sub-agent {{number}}', { number })}
+          </span>
+          <Badge tone={subAgentTone(subAgent.state)} size="sm" data-testid="run-sub-agent-state">
+            {subAgentStateLabel(t, subAgent.state)}
+          </Badge>
+          {subAgent.background && (
+            <Badge tone="neutral" variant="outline" size="sm">
+              {t('admin.runs.subAgents.background', 'Works on after the answer')}
+            </Badge>
+          )}
+        </div>
+        {canStopSubAgent(subAgent) && (
+          <button
+            type="button"
+            className={SECONDARY_BUTTON_CLASS}
+            onClick={() => onStop(subAgent)}
+            aria-label={t('admin.runs.subAgents.stopLabel', 'Stop sub-agent {{number}}…', {
+              number
+            })}
+            data-testid="run-sub-agent-stop"
+          >
+            {t('admin.runs.subAgents.stop', 'Stop sub-agent…')}
+          </button>
+        )}
+      </div>
+      <dl className="mt-2 grid grid-cols-3 gap-x-3 gap-y-1 text-sm">
+        <dt className="text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+          {t('admin.runs.subAgents.started', 'Started')}
+        </dt>
+        <dd className="col-span-2 text-admin-fg dark:text-admin-fg-dark">
+          {formatDateTime(subAgent.startedAt, language) || '—'}
+        </dd>
+        <dt className="text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+          {t('admin.runs.subAgents.ended', 'Ended')}
+        </dt>
+        <dd className="col-span-2 text-admin-fg dark:text-admin-fg-dark">
+          {formatDateTime(subAgent.endedAt, language) ||
+            (subAgent.state === 'running'
+              ? t('admin.runs.subAgents.notEnded', 'Not ended yet')
+              : '—')}
+        </dd>
+        {reason && (
+          <>
+            <dt className="text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+              {t('admin.runs.subAgents.reason', 'Why it ended')}
+            </dt>
+            <dd
+              className="col-span-2 text-admin-fg dark:text-admin-fg-dark"
+              data-testid="run-sub-agent-reason"
+            >
+              {reason}
+            </dd>
+          </>
+        )}
+        <dt className="text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+          {t('admin.runs.subAgents.tokens', 'Tokens')}
+        </dt>
+        <dd className="col-span-2 text-admin-fg dark:text-admin-fg-dark">
+          {tokensText(t, subAgent.tokens, language)}
+        </dd>
+        <dt className="text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+          {t('admin.runs.subAgents.runId', 'Run ID')}
+        </dt>
+        <dd className="col-span-2 break-all font-mono text-xs text-admin-fg dark:text-admin-fg-dark">
+          {subAgent.runId}
+        </dd>
+      </dl>
+    </li>
+  );
+}
+
 /**
  * Admin → Runs: the details of one run, opened from its row. It holds what the table leaves out,
  * in plain words: which server process picked the run up and when, until when the run is reserved
@@ -70,7 +170,8 @@ function Field({ label, children, testId }) {
  * @param {Object|null} props.run - A row of `GET /api/admin/runs`; null when closed
  * @param {{paused?: boolean}|null} [props.pause] - `unattendedPause` of the list
  * @param {() => void} props.onClose
- * @param {(run: Object) => void} props.onStop - Asks to stop the run (the page confirms)
+ * @param {(run: Object) => void} props.onStop - Asks to stop the run, or one of its sub-agents
+ *   that works on after the answer (the page confirms)
  * @param {number} [props.now] - For the elapsed time (default: the time of the render)
  * @param {{ current: (HTMLElement|null) }} [props.focusAfterStopRef] - Set to the drawer's heading
  *   of the overview, which takes focus after a stop started here: the drawer stays open, and its
@@ -86,6 +187,21 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
   // Runs known from their summary only: no server process holds them as a job.
   const hasNoProcess = run?.kind === 'workflow' || run?.kind === 'subagent';
   const agentKind = agentKindLabel(t, run?.agentKind);
+  const subAgents = Array.isArray(run?.subAgents) ? run.subAgents : [];
+  const itself = run?.kind === 'subagent' ? run.subAgent || null : null;
+  const itselfReason = subAgentReasonLabel(t, itself?.reason);
+  // A sub-agent is stopped as a run of its own, of the same person as the run that started it.
+  const stopSubAgent = subAgent =>
+    onStop({
+      runId: subAgent.runId,
+      kind: 'subagent',
+      createdAt: subAgent.startedAt,
+      principal: run.principal,
+      actsAs: run.actsAs,
+      agentId: run.agentId,
+      agentName: run.agentName,
+      agentKind: run.agentKind
+    });
   const claimAge = Number.isFinite(run?.claimAgeSeconds)
     ? formatElapsed(run.claimAgeSeconds * 1000)
     : '';
@@ -147,6 +263,37 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
               </Field>
             )}
             <Field label={t('admin.runs.columns.kind', 'Kind')}>{runKindLabel(t, run.kind)}</Field>
+            {itself && (
+              <Field
+                label={t('admin.runs.subAgents.state', 'Sub-agent')}
+                testId="run-detail-sub-agent"
+              >
+                <span className="flex flex-wrap items-center gap-2">
+                  <Badge tone={subAgentTone(itself.state)} size="sm">
+                    {subAgentStateLabel(t, itself.state)}
+                  </Badge>
+                  {itself.background && (
+                    <Badge tone="neutral" variant="outline" size="sm">
+                      {t('admin.runs.subAgents.background', 'Works on after the answer')}
+                    </Badge>
+                  )}
+                </span>
+                {itselfReason && <span className="mt-1 block">{itselfReason}</span>}
+                {itself.state === 'running' && !itself.background && (
+                  <span className="mt-1 block text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+                    {t(
+                      'admin.runs.subAgents.stopHint',
+                      'A sub-agent the answer waits for stops with the run that started it.'
+                    )}
+                  </span>
+                )}
+              </Field>
+            )}
+            {itself && (
+              <Field label={t('admin.runs.subAgents.tokens', 'Tokens')}>
+                {tokensText(t, itself.tokens, language)}
+              </Field>
+            )}
             {run.workflowId && (
               <Field
                 label={t('admin.runs.details.workflow', 'Workflow')}
@@ -229,6 +376,38 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
               {formatDateTime(run.lastActivityAt, language)}
             </Field>
           </Section>
+          {subAgents.length > 0 && (
+            <section className="space-y-2" data-testid="run-detail-sub-agents">
+              <h3 className="text-sm font-semibold text-admin-fg dark:text-admin-fg-dark">
+                {t('admin.runs.subAgents.title', 'Sub-agents')}
+              </h3>
+              <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+                {t(
+                  'admin.runs.subAgents.hint',
+                  'The sub-agents this run started, newest first. Only where each one stands is shown, never its task, its report or its steps.'
+                )}
+              </p>
+              <ul className="space-y-2">
+                {subAgents.map((subAgent, index) => (
+                  <SubAgentItem
+                    key={subAgent.runId}
+                    subAgent={subAgent}
+                    number={subAgents.length - index}
+                    language={language}
+                    onStop={stopSubAgent}
+                  />
+                ))}
+              </ul>
+              {run.subAgentCount > subAgents.length && (
+                <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+                  {t('admin.runs.subAgents.more', '{{shown}} of {{count}} sub-agents are shown.', {
+                    shown: subAgents.length,
+                    count: run.subAgentCount
+                  })}
+                </p>
+              )}
+            </section>
+          )}
           {/* Keyed: what went wrong with one run is not shown at the next. */}
           <CaseFileButton key={run.runId} runId={run.runId} />
 

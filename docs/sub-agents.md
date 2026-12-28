@@ -268,8 +268,13 @@ API](chat-persistence.md#api)).
   how each sub-agent ended and how long it ran. See [Telemetry → Metrics](telemetry.md#metrics):
   `ihub.subagents.started`, `ihub.subagents.refused`, `ihub.subagents.ended` and
   `ihub.subagents.duration`.
+- **Admin → Runs.** A run that started sub-agents says how many, and its details list them with
+  state, start, end, reason and tokens, never the task, the report or the steps. An administrator
+  can stop a sub-agent that works in the background there. See
+  [Background runs → The Runs page](background-runs.md#the-runs-page).
 - **Audit log.** **Admin → Audit Log** has an entry when a sub-agent starts, when a call starts
-  none, and when someone stops a sub-agent in the background. The entry names the person, the app
+  none, and when someone stops a sub-agent in the background, the person it works for or an
+  administrator. The entry names the person, the app
   and the runs. It never holds the task, the title or a file name.
 
 ## Not yet available

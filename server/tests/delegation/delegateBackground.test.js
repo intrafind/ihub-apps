@@ -37,8 +37,10 @@ import {
   _resetBackground,
   backgroundOfChat,
   cancelBackground,
-  stopBackgroundOfChat
+  stopBackgroundOfChat,
+  stopBackgroundRun
 } from '../../services/delegation/background.js';
+import { describeSubAgents } from '../../services/delegation/adminDelegates.js';
 import { runSubAgentTool } from '../../services/delegation/subAgentTools.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import { getArtifactRepository } from '../../services/artifacts/ArtifactRepository.js';
@@ -265,6 +267,52 @@ describe('the report of a background sub-agent', () => {
     assert.equal(cancelBackground(parent.chatId, childRunId), true);
     await _backgroundEnded(childRunId);
     assert.equal((await artifactsOf(parent.chatId)).length, 1);
+  });
+
+  it('stopped by an admin says so on its record, and the admin sees where it stands', async t => {
+    const model = env.script(t, [turn.hang()]);
+    const parent = await parentTurn();
+    const childRunId = childRunIdOf(parent.runId, 'call-1');
+    await callDelegate(parent);
+    await model.waitForCall(1);
+
+    const summary = {
+      runId: childRunId,
+      parentRunId: parent.runId,
+      status: 'running',
+      refs: { chatId: childChatIdOf(childRunId) }
+    };
+    const deps = { repository: getChatRepository() };
+    const [running] = await describeSubAgents([summary], deps);
+    assert.deepEqual(
+      [running.state, running.background, running.actions],
+      ['running', true, ['cancel']]
+    );
+
+    assert.equal(await stopBackgroundRun(childRunId), true);
+    await _backgroundEnded(childRunId);
+    const hidden = await getChatRepository().getChat(childChatIdOf(childRunId));
+    assert.equal(hidden.delegate.state, 'stopped');
+    assert.equal(hidden.delegate.reason, 'stopped_by_admin');
+    const [stopped] = await describeSubAgents([summary], deps);
+    assert.deepEqual(
+      [stopped.state, stopped.reason, stopped.actions],
+      ['stopped', 'stopped_by_admin', []]
+    );
+    assert.equal(typeof stopped.endedAt, 'string');
+    // What the admin gets holds nothing of the task or the report.
+    assert.deepEqual(Object.keys(stopped).sort(), [
+      'actions',
+      'background',
+      'endedAt',
+      'parentRunId',
+      'reason',
+      'runId',
+      'startedAt',
+      'state',
+      'tokens'
+    ]);
+    assert.equal(await stopBackgroundRun(childRunId), false, 'nothing runs any more');
   });
 });
 
