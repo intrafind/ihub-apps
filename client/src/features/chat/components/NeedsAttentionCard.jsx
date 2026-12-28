@@ -125,7 +125,10 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
   // A workflow run goes on from the step; a chat answers again (`continuesRun`, from the server).
   const continues = card.continuesRun === true;
   const startedText = continues
-    ? t('needsAttention.continueRun.started', 'The run continues from this step.')
+    ? t(
+        'needsAttention.continueRun.started',
+        'Asked the run to continue from this step. Its progress is on the run page.'
+      )
     : t('needsAttention.started', 'Running it again. The new answer follows in this chat.');
 
   const runAgain = useCallback(async () => {

@@ -530,6 +530,15 @@ export class AgentLoop {
       }
     };
 
+    // A tool the turn withdrew before it paused stays withdrawn when it goes
+    // on: the transcript holds the refusal that withdrew it.
+    if (resume.messages) {
+      for (const name of withdrawnToolNames(startMessages)) {
+        const id = matchTool(name, tools)?.id;
+        if (id) ctx.disabledTools.add(id);
+      }
+    }
+
     // A turn that already holds a tool call (it resumed after the model asked a
     // question) has had its first call: nothing is forced again.
     const priorToolUse = policies.tools.choice === 'required' && turnHasToolCalls(startMessages);
@@ -1725,25 +1734,27 @@ export class AgentLoop {
     if (ctx.signal?.aborted) throw abortError('Agent loop aborted (cancelled or timed out)');
 
     // Refused before any seam sees it, so it asks for no approval, is taken
-    // over by no passthrough and shows nothing starting: a search withdrawn
-    // for the wrap-up (a model can still repeat one it saw earlier in the
-    // turn), and arguments the tool's schema wants as JSON that came as
+    // over by no passthrough and shows nothing starting: a tool withdrawn for
+    // the rest of the turn and a search withdrawn for the wrap-up (a model can
+    // still repeat a call it saw earlier in the turn), and arguments the tool's schema wants as JSON that came as
     // broken text, which the tool could only fail on.
     const brokenJson = toolDef ? brokenJsonArguments(args, toolDef) : [];
     const refused =
-      ctx.compaction?.wrapUp && gathers(toolDef)
-        ? { result: WITHDRAWN_RESULT, error: { message: WITHDRAWN_RESULT.message } }
-        : brokenJson.length > 0
-          ? {
-              result: {
-                error: true,
-                code: 'INVALID_ARGUMENTS',
-                message: 'The arguments are not valid. Fix each problem and call the tool again.',
-                errors: brokenJson
-              },
-              error: { message: 'The tool refused the call', code: 'INVALID_ARGUMENTS' }
-            }
-          : null;
+      toolDef && ctx.disabledTools.has(toolDef.id)
+        ? { result: DISABLED_RESULT, error: { message: DISABLED_RESULT.message } }
+        : ctx.compaction?.wrapUp && gathers(toolDef)
+          ? { result: WITHDRAWN_RESULT, error: { message: WITHDRAWN_RESULT.message } }
+          : brokenJson.length > 0
+            ? {
+                result: {
+                  error: true,
+                  code: 'INVALID_ARGUMENTS',
+                  message: 'The arguments are not valid. Fix each problem and call the tool again.',
+                  errors: brokenJson
+                },
+                error: { message: 'The tool refused the call', code: 'INVALID_ARGUMENTS' }
+              }
+            : null;
     if (refused) {
       const content = JSON.stringify(refused.result);
       const callId = call.id || `${call.index}`;
@@ -1770,7 +1781,17 @@ export class AgentLoop {
         durationMs: 0
       });
       messages.push({ role: 'tool', tool_call_id: call.id, name, content });
-      return { position, messages, terminate: null };
+      // Broken arguments count as a failed call, so a model that keeps sending
+      // them loses the tool instead of repeating it until the rounds run out.
+      const breaker =
+        brokenJson.length > 0 && !ctx.disabledTools.has(toolId)
+          ? {
+              toolId,
+              toolDef,
+              verdict: { failed: true, rateLimited: false, message: refused.result.message }
+            }
+          : null;
+      return { position, messages, terminate: null, ...(breaker ? { breaker } : {}) };
     }
 
     // pre-tool seams may take the call over (approval gate, question, passthrough)
@@ -3093,6 +3114,39 @@ const MIN_COMPACTION_PROGRESS = 0.1;
  * next model call may be refused as too long (#3819).
  */
 const URGENT_WINDOW_SHARE = 0.8;
+
+/** What a call to a tool withdrawn for the rest of the turn gets. */
+const DISABLED_RESULT = Object.freeze({
+  error: true,
+  reason: 'tool_withdrawn',
+  message:
+    'This tool is withdrawn for the rest of this turn. Do not call it again; continue with what you have.'
+});
+
+/**
+ * The names of the tools a refusal withdrew for the rest of the turn
+ * (`fallback: true`, `seams/passthroughSeam.js`), in the transcript since the
+ * turn's question.
+ *
+ * @param {Array} messages
+ * @returns {string[]}
+ */
+export function withdrawnToolNames(messages) {
+  const names = [];
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i];
+    if (m?.role === 'user') break;
+    if (m?.role !== 'tool' || typeof m.content !== 'string' || !m.content.includes('"fallback"')) {
+      continue;
+    }
+    try {
+      if (JSON.parse(m.content)?.fallback === true && m.name) names.push(m.name);
+    } catch {
+      // not a refusal
+    }
+  }
+  return names;
+}
 
 /** What a search or page read gets once the wrap-up has withdrawn it. */
 const WITHDRAWN_RESULT = Object.freeze({

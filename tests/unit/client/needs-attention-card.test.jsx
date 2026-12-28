@@ -197,7 +197,7 @@ describe('NeedsAttentionCard', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Continue the run' }));
     await waitFor(() => expect(runCallAgain).toHaveBeenCalledWith('wf-exec-1', 'call_mail'));
     expect(await screen.findByTestId('needs-attention-started')).toHaveTextContent(
-      'The run continues from this step.'
+      'Asked the run to continue from this step. Its progress is on the run page.'
     );
   });
 

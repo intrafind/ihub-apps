@@ -50,7 +50,7 @@ import { pauseRefusalOf } from '../agents/agentPause.js';
 import configCache from '../../configCache.js';
 import logger from '../../utils/logger.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
-import { resolve as resolveLimits, minutesToMs } from '../run/limits.js';
+import { resolve as resolveLimits, minutesToMs, wrapUpAfterMs } from '../run/limits.js';
 import { MAX_RUN_DEPTH, isRunContext } from '../run/RunContext.js';
 import { boundCarriedBasis } from '../chat/answerBasis.js';
 import { reportedBasis } from './childBasis.js';
@@ -92,21 +92,6 @@ export { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask };
 export { childOutcomeOf, runningSubAgentsOf };
 
 /** The time a sub-agent keeps for writing its report: a fifth of its limit, a minute at most. */
-const REPORT_RESERVE_SHARE = 0.2;
-const REPORT_RESERVE_MAX_MS = 60_000;
-
-/**
- * When a sub-agent with this time limit is told to stop reading and write its
- * report (#4661), so that the limit does not cut it off without one.
- *
- * @param {number} limitMs - its time limit
- * @returns {number}
- */
-export function wrapUpAfterMs(limitMs) {
-  const reserve = Math.min(REPORT_RESERVE_MAX_MS, Math.round(limitMs * REPORT_RESERVE_SHARE));
-  return Math.max(1, limitMs - reserve);
-}
-
 const COMPONENT = 'Delegation';
 
 /** Characters a task has at least. */

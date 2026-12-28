@@ -103,6 +103,7 @@ import { StepHost } from './hosts/StepHost.js';
 import { stepChatIdOf } from '../workflow/v2/runFiles.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
 import { auditAgentToolCall, auditRefusal, isTimeout } from './runAudit.js';
+import { wrapUpAfterMs } from './limits.js';
 import { isAbortError } from '../loop/contracts/errors.js';
 import { agentRunRefusal } from '../agents/agentAccess.js';
 import { AGENT_PAUSED, pauseRefusalOf } from '../agents/agentPause.js';
@@ -837,7 +838,11 @@ export class RunService {
             budgets: {
               maxToolRounds: budget.maxToolRounds || CHAT_MAX_TOOL_ROUNDS,
               maxWallClockMs: budget.maxWallClockMs || DEFAULT_WALL_CLOCK_MS,
-              ...(budget.wrapUpAfterMs > 0 ? { wrapUpAfterMs: budget.wrapUpAfterMs } : {}),
+              // A step told nothing else still gets its wrap-up turn before the deadline.
+              wrapUpAfterMs:
+                budget.wrapUpAfterMs > 0
+                  ? budget.wrapUpAfterMs
+                  : wrapUpAfterMs(budget.maxWallClockMs || DEFAULT_WALL_CLOCK_MS),
               ...(budget.maxTokensPerRun > 0 ? { maxTokensPerRun: budget.maxTokensPerRun } : {})
             },
             // One call at a time unless the feature allows reads side by side and

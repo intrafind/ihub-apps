@@ -60,14 +60,21 @@ export function valuesOf(variables, scope) {
  * @param {Object} step
  * @returns {Array<{instructions: string, text: string}>}
  */
-export function transcriptOf(definition, scope, step) {
+export function transcriptOf(definition, scope, step, { given = [] } = {}) {
   const transcript = [];
   for (const earlier of definition?.steps || []) {
     if (earlier.id === step.id) break;
     if (!isConversationStep(earlier)) continue;
     const text = scope?.steps?.[earlier.id]?.output?.text;
     if (typeof text !== 'string') continue;
-    const entry = { instructions: earlier.instructions, text };
+    // An answer the step also reads as a value is sent once, as the value: a
+    // compaction may shorten the transcript, never the step's data.
+    const entry = {
+      instructions: earlier.instructions,
+      text: given.includes(earlier.id)
+        ? `[My answer is given in full below as «${earlier.id}».]`
+        : text
+    };
     // The first answer of the conversation read the chat: its turns,
     // sources and files are replayed with it, so later steps see them too.
     if (transcript.length === 0) {
@@ -77,32 +84,6 @@ export function transcriptOf(definition, scope, step) {
     transcript.push(entry);
   }
   return transcript;
-}
-
-/**
- * The values a step of a planned run reads, without the answers it already
- * has in its transcript: a plan's `uses` names an earlier step that is part
- * of the run's conversation too, and sent twice the answer costs its tokens
- * twice and reads like two sources. A plan names each value after its step.
- *
- * @param {Object<string, *>} values
- * @param {Object|null} definition
- * @param {Object} scope
- * @param {Object} step
- * @returns {Object<string, *>}
- */
-export function withoutTranscribed(values, definition, scope, step) {
-  const kept = { ...values };
-  for (const earlier of definition?.steps || []) {
-    if (earlier.id === step.id) break;
-    if (
-      isConversationStep(earlier) &&
-      typeof scope?.steps?.[earlier.id]?.output?.text === 'string'
-    ) {
-      delete kept[earlier.id];
-    }
-  }
-  return kept;
 }
 
 /** Whether a step is part of the run's conversation: a top-level, non-fresh Agent step. */
@@ -234,6 +215,7 @@ export function createAgentStep({ runService = null, artifacts = getArtifactRepo
     const planValues = changesPlan
       ? { currentPlan: currentPlanOf(definition, stepStates, step.id) }
       : {};
+    const ownValues = valuesOf(step.variables, scope);
     const result = await service.runSegment(executionId, {
       stepId: step.id,
       segment,
@@ -241,12 +223,18 @@ export function createAgentStep({ runService = null, artifacts = getArtifactRepo
       mode: fresh ? 'fresh' : 'segment',
       instructions: step.instructions,
       system: step.system,
-      transcript: fresh ? [] : transcriptOf(definition, scope, step),
+      // A plan names each value after its step: that answer is not sent twice.
+      transcript: fresh
+        ? []
+        : transcriptOf(
+            definition,
+            scope,
+            step,
+            changesPlan ? { given: Object.keys(ownValues) } : {}
+          ),
       // The step's own values first: a long block is cut at its far end.
       values: {
-        ...(changesPlan
-          ? withoutTranscribed(valuesOf(step.variables, scope), definition, scope, step)
-          : valuesOf(step.variables, scope)),
+        ...ownValues,
         ...chatValuesOf(definition, scope, step),
         ...planValues
       },
