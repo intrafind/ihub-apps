@@ -10,6 +10,7 @@
  *   POST /api/admin/runs/_pause-unattended        `{ drainMinutes }`: no unattended run starts (audited)
  *   POST /api/admin/runs/_resume                  unattended runs start again (audited)
  *   GET  /api/admin/workflow-health               per workflow: runs in 30 days, share failed, …
+ *   GET  /api/admin/pending-interactions          the questions and approvals that wait, without their text
  *
  * The list holds metadata only: ids, states, times, the process that holds a
  * run and whom it runs as. A job record holds no message, no tool argument and
@@ -26,7 +27,7 @@
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { assertValidId } from '../../utils/pathSecurity.js';
-import { limitFrom } from '../../utils/pagination.js';
+import { limitFrom, pageOfList } from '../../utils/pagination.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import logger from '../../utils/logger.js';
@@ -47,6 +48,7 @@ import {
   HEARTBEAT_MS,
   HEARTBEATS_PER_TAKEOVER
 } from '../../services/run/jobs/RunExecutor.js';
+import { listWaitingInteractions } from '../../services/run/waitingInteractions.js';
 import { runLimitSettings } from '../../services/run/limits.js';
 import { listPendingFollowUps } from '../../services/followups/followUpAdmin.js';
 import {
@@ -791,6 +793,39 @@ export default function registerAdminRunRoutes(app) {
   app.get(buildServerPath('/api/admin/workflow-health'), adminAuth, async (req, res) => {
     const summaries = await listWorkflowRunSummaries();
     res.json({ items: workflowHealthOf(summaries), days: HEALTH_DAYS });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/pending-interactions:
+   *   get:
+   *     summary: List the questions and approvals that wait for an answer
+   *     description: |
+   *       What holds up a workflow run, what names an approver group, and what belongs to a run
+   *       of no person, the oldest first. A person's own chat is not listed. A row says which
+   *       run waits (`runId`, `workflow`, `stepTitle`), since when (`createdAt`), whom the run
+   *       runs as (`principal`) and who answers (`waitsFor.type`: `owner`, `groups` with their
+   *       ids and names, or `admins` for a run of no person). `mayAnswer` says whether an admin
+   *       may answer it. Never the question itself: `GET /api/interactions/pending` returns
+   *       those the caller may read, and is written to the audit log.
+   *     tags: [Admin - Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+   *       - { in: query, name: cursor, schema: { type: string } }
+   *     responses:
+   *       200:
+   *         description: '`{ items, nextCursor }`'
+   *       400:
+   *         description: '`INVALID_CURSOR`'
+   *       403:
+   *         description: Admin access required
+   */
+  app.get(buildServerPath('/api/admin/pending-interactions'), adminAuth, async (req, res) => {
+    const limit = limitFrom(req.query.limit, { fallback: 50, max: 200 });
+    res.json(pageOfList(await listWaitingInteractions(), { limit, cursor: req.query.cursor }));
   });
 
   /**

@@ -3134,6 +3134,13 @@
       }
     }
   },
+  "GET /api/admin/pending-interactions": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "nextCursor": "null"
+    }
+  },
   "GET /api/admin/projects": {
     "status": 200,
     "shape": {

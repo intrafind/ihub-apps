@@ -369,6 +369,13 @@ export const ROUTE_INVENTORY = Object.freeze([
       { check: 'adminAuth', intent: 'list the waiting follow-ups', expect: ADMIN_ONLY, probe: {} }
     ]
   },
+  {
+    route: 'GET /api/admin/pending-interactions',
+    cases: [
+      // Which run waits for whom, never what is asked (server/tests/waiting-interactions.test.js).
+      { check: 'adminAuth', intent: 'list what waits', expect: ADMIN_ONLY, probe: {} }
+    ]
+  },
 
   // ── interactions ─────────────────────────────────────────────────────────
   {
