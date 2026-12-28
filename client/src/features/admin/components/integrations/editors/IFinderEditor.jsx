@@ -696,7 +696,7 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
             title={t(`${K}.searchPageSection`, 'iFinder inside $t(product.nameShort)')}
             description={t(
               `${K}.searchPageSectionHelp`,
-              "iFinder's own search page, next to the $t(product.nameShort) sidebar. Users whose groups may use iFinder get it as the app Document search."
+              "iFinder's own search page, next to the $t(product.nameShort) sidebar. Users whose groups may use iFinder get it as the app Document search. Groups without access to all apps also need this app (Admin → Groups)."
             )}
           >
             {renderInstallField(searchPageField)}

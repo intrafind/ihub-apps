@@ -6361,7 +6361,7 @@
           "searchSection": "Suchprofile",
           "searchSectionHelp": "Welches iFinder-Suchprofil ein Chat durchsucht und welche Benutzer wählen dürfen.",
           "searchPageSection": "iFinder in $t(product.nameShort)",
-          "searchPageSectionHelp": "Die iFinder-Suchseite, neben der Seitenleiste von $t(product.nameShort). Benutzer, deren Gruppen iFinder nutzen dürfen, bekommen sie als App „Dokumentensuche“.",
+          "searchPageSectionHelp": "Die iFinder-Suchseite, neben der Seitenleiste von $t(product.nameShort). Benutzer, deren Gruppen iFinder nutzen dürfen, bekommen sie als App „Dokumentensuche“. Gruppen ohne Zugriff auf alle Apps brauchen auch diese App (Admin → Gruppen).",
           "defaultSearchProfile": "Standard-Suchprofil",
           "defaultSearchProfileHelp": "Das Suchprofil, in dem ein Chat startet, wenn die App keines festlegt und der Benutzer in iFinder keinen angebotenen eigenen Standard gewählt hat.",
           "allowedSearchProfiles": "Suchprofile, die Benutzer wählen dürfen",

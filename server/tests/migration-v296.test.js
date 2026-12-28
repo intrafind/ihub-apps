@@ -74,4 +74,23 @@ describe('V296 add_document_search_app', () => {
     assert.deepEqual(after.heir.permissions.apps, [], 'inherits every app');
     assert.deepEqual(after.sales.permissions.apps, ['chat'], 'never had iFinder');
   });
+
+  it('runs again after the groups could not be written', async () => {
+    const ctx = makeCtx({
+      'config/groups.json': groups(),
+      'config/integrations.json': integrations(true)
+    });
+    const { writeJson } = ctx;
+    ctx.writeJson = async () => {
+      throw new Error('disk full');
+    };
+    await assert.rejects(up(ctx), /disk full/);
+    assert.equal(await precondition(ctx), true);
+
+    ctx.writeJson = writeJson;
+    await up(ctx);
+    const after = ctx.files['config/groups.json'].groups;
+    assert.deepEqual(after.legal.permissions.apps, ['chat', 'document-search']);
+    assert.deepEqual(ctx.files[APP_FILE], APP);
+  });
 });

@@ -37,8 +37,15 @@ import {
   wildcardGroupIds
 } from '../../utils/accessCheck.js';
 import { FEATURE_IDS, isFeatureEnabled } from '../../featureRegistry.js';
-import { DOCUMENT_SEARCH_APP_TYPE, missingAppIntegrations } from '../../integrationRegistry.js';
-import { mayUseSearchUi } from '../../services/integrations/iFinderSearchUi.js';
+import {
+  DOCUMENT_SEARCH_APP_TYPE,
+  IFINDER_SEARCH_PAGE_KEY,
+  missingAppIntegrations
+} from '../../integrationRegistry.js';
+import {
+  getSearchUiSettings,
+  mayUseSearchUi
+} from '../../services/integrations/iFinderSearchUi.js';
 import { filterModelsForApp } from '../../services/chat/RequestBuilder.js';
 import { findUserByIdentifier, loadUsers } from '../../utils/userManager.js';
 import { localUsersFile } from '../../utils/contentsPath.js';
@@ -64,6 +71,18 @@ const CONTENT_ADMIN_CHECK_TYPES = Object.freeze(['apps']);
 
 /** The group configuration, as a path relative to `contents/`. */
 const GROUPS_FILE = 'config/groups.json';
+
+/**
+ * The integrations an app needs that are off. iFinder's search page also counts
+ * as off while its settings give no usable address: users do not get it then.
+ */
+function integrationsOffFor(app) {
+  const off = missingAppIntegrations(app, configCache.getIntegrationContext?.() || {});
+  if (off.length === 0 && app.type === DOCUMENT_SEARCH_APP_TYPE && getSearchUiSettings() === null) {
+    return [IFINDER_SEARCH_PAGE_KEY];
+  }
+  return off;
+}
 
 /**
  * Every configured item of a type, disabled ones too.
@@ -612,10 +631,7 @@ export default function registerAdminItemAccessRoutes(app) {
                   !FEATURE_IDS.includes(featureId) || !isFeatureEnabled(featureId, features)
               )
             : [],
-        integrationsOff:
-          type === 'apps'
-            ? missingAppIntegrations(item, configCache.getIntegrationContext?.() || {})
-            : [],
+        integrationsOff: type === 'apps' ? integrationsOffFor(item) : [],
         // iFinder's search page signs the person in to iFinder.
         integrationsNotGranted:
           type === 'apps' &&

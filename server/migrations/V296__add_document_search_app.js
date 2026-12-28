@@ -48,10 +48,7 @@ function grantsAllApps(groups, id, seen = new Set()) {
   return parents.some(parent => grantsAllApps(groups, parent, seen));
 }
 
-export async function up(ctx) {
-  await ctx.writeJson(APP_FILE, await ctx.readDefaultJson(APP_FILE));
-  ctx.log(`Added the app ${APP_ID}; it shows once the search page is on in the iFinder settings`);
-
+async function grantToIFinderGroups(ctx) {
   if (!(await isSearchPageOn(ctx)) || !(await ctx.fileExists(GROUPS_FILE))) return;
   const config = await ctx.readJson(GROUPS_FILE);
   const groups = config?.groups && typeof config.groups === 'object' ? config.groups : {};
@@ -69,4 +66,12 @@ export async function up(ctx) {
   if (granted.length === 0) return;
   await ctx.writeJson(GROUPS_FILE, config);
   ctx.log(`Granted the app ${APP_ID} to the groups that may use iFinder: ${granted.join(', ')}`);
+}
+
+export async function up(ctx) {
+  // The app last: its file is what marks the migration as done, so a run that
+  // stops at the groups is repeated.
+  await grantToIFinderGroups(ctx);
+  await ctx.writeJson(APP_FILE, await ctx.readDefaultJson(APP_FILE));
+  ctx.log(`Added the app ${APP_ID}; it shows once the search page is on in the iFinder settings`);
 }
