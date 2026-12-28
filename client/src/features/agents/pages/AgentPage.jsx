@@ -388,7 +388,7 @@ export default function AgentPage() {
             {tab === 'chats' && <ChatList agentId={agent.id} />}
             {tab === 'scheduled' && (
               <>
-                <AgentScheduledTasks agentId={agent.id} />
+                <AgentScheduledTasks agent={agent} />
                 {/* Only the owner's view carries the consent (null when none was given). */}
                 {agent.unattendedConsent !== undefined && (
                   <UnattendedConsentCard

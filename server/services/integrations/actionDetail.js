@@ -201,6 +201,8 @@ export async function bindingsOf(resolved, action, toolDef, language = 'en', dep
   try {
     const tasks = deps.tasks || (await scanTasks());
     for (const task of tasks) {
+      // A task that runs an agent uses the agent's tools, never an app's.
+      if (task?.agentId) continue;
       const refs = Array.isArray(task?.enabledTools) ? task.enabledTools : null;
       const uses = refs ? isToolSelected(toolDef, refs) : appIds.has(task?.appId);
       if (uses && scheduledTasks.length < MAX_BINDINGS) {

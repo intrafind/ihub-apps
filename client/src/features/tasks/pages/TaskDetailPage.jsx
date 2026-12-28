@@ -32,9 +32,7 @@ import ApprovalControls from '../components/ApprovalControls';
 import NeedsAttentionCard from '../../chat/components/NeedsAttentionCard';
 import TaskMemoryPanel from '../components/TaskMemoryPanel';
 import TaskToolsSummary from '../components/TaskToolsSummary';
-import TaskAgentField from '../components/TaskAgentField';
 import TaskWebhookPanel from '../components/TaskWebhookPanel';
-import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import { useCanCreateScheduledTasks, useNow } from '../hooks/useScheduledTasks';
 import {
   errorMessage,
@@ -46,6 +44,7 @@ import {
   reasonText,
   runChatLink
 } from '../utils/taskFormat';
+import { agentPath } from '../../agents/utils/agentRoutes';
 import { SCHEDULED_PATH, scheduledTaskEditPath, scheduledTaskPath } from '../routes';
 
 const button =
@@ -68,7 +67,6 @@ export default function TaskDetailPage() {
   const canCreate = useCanCreateScheduledTasks();
   const now = useNow();
   const [task, setTask] = useState(null);
-  const flags = useFeatureFlags();
   const [runs, setRuns] = useState([]);
   const [cursor, setCursor] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -164,9 +162,6 @@ export default function TaskDetailPage() {
   }
 
   const app = useMemo(() => apps.find(a => a.id === task?.appId), [apps, task?.appId]);
-  // A task runs as an agent only with agents on and the permission to use them.
-  const agentsOffered =
-    flags.isEnabled('agents', false) && auth?.user?.permissions?.agents === true;
   const appName = getLocalizedContent(app?.name, language) || task?.appId;
 
   if (loading) {
@@ -330,41 +325,44 @@ export default function TaskDetailPage() {
               {task.instructions}
             </pre>
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
-              <div>
-                <dt className="text-gray-500">{t('scheduledTasks.fields.app', 'App')}</dt>
-                <dd className="text-gray-900 dark:text-gray-100">
-                  {appName}
-                  {task.modelId ? ` · ${task.modelId}` : ''}
-                </dd>
-              </div>
-              {(agentsOffered || task.agentId) && (
-                <div className="sm:col-span-2">
+              {task.agentId ? (
+                <div className="sm:col-span-2" data-testid="task-agent">
                   <dt className="text-fg-tertiary">{t('scheduledTasks.agent.label')}</dt>
-                  <dd className="mt-1">
-                    <TaskAgentField
-                      task={task}
-                      appName={appName}
-                      readOnly={Boolean(task.managed)}
-                      canAttach={agentsOffered}
-                      // A save that ends after the page moved to another task leaves that task.
-                      onChanged={saved => setTask(prev => (prev?.id === saved.id ? saved : prev))}
-                    />
+                  <dd className="text-fg">
+                    {task.agent ? (
+                      <Link
+                        to={agentPath(task.agentId)}
+                        className="text-primary-fg hover:underline"
+                      >
+                        {task.agent.name}
+                      </Link>
+                    ) : (
+                      t('scheduledTasks.agent.unknown')
+                    )}
+                    <span className="mt-0.5 block text-xs text-fg-tertiary">
+                      {t('scheduledTasks.agent.runsHint')}
+                    </span>
                   </dd>
                 </div>
+              ) : (
+                <>
+                  <div>
+                    <dt className="text-gray-500">{t('scheduledTasks.fields.app', 'App')}</dt>
+                    <dd className="text-gray-900 dark:text-gray-100">
+                      {appName}
+                      {task.modelId ? ` · ${task.modelId}` : ''}
+                    </dd>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <dt className="text-gray-500">
+                      {t('scheduledTasks.fields.tools', 'Tools and integrations')}
+                    </dt>
+                    <dd className="mt-1">
+                      <TaskToolsSummary task={task} />
+                    </dd>
+                  </div>
+                </>
               )}
-              <div className="sm:col-span-2">
-                <dt className="text-gray-500">
-                  {t('scheduledTasks.fields.tools', 'Tools and integrations')}
-                </dt>
-                <dd className="mt-1">
-                  {task.agentId ? (
-                    // A run as an agent uses the agent's tools, not the task's list.
-                    <span className="text-fg">{t('scheduledTasks.agent.agentTools')}</span>
-                  ) : (
-                    <TaskToolsSummary task={task} />
-                  )}
-                </dd>
-              </div>
               <div>
                 <dt className="text-gray-500">{t('scheduledTasks.fields.notify', 'Notify me')}</dt>
                 <dd className="text-gray-900 dark:text-gray-100">

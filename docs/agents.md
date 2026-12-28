@@ -337,7 +337,7 @@ The agent page shows:
 - At the top, the chats that wait for you, with what the agent needs and a link to the chat.
 - **Chats**: every chat with the agent, newest first. Each one shows what it ended with, what the
   agent needs from you, the items it left open, the tokens it used and how many tools it called.
-- **Scheduled**: your scheduled tasks that run as this agent, with how their last run ended. See
+- **Scheduled**: your scheduled tasks of this agent, with how their last run ended. See
   [Run an agent on a schedule](#run-an-agent-on-a-schedule).
 - **Memory**: see below.
 
@@ -463,25 +463,29 @@ only how they ended, never what they wrote. The proposal counts their runs but d
   meantime, saving tells you so; reload the page and make your change again.
 - **Delete** removes the agent with its chats, its memory and all its versions. The dialog lists
   what goes, and you type the agent's name to confirm. This cannot be undone.
-  Scheduled tasks that run as the agent are not deleted: they are paused and use their app
-  again once you resume them.
+  Its scheduled tasks are not deleted, they are paused. Edit a task and choose another agent to
+  let it run again.
 
 There is a limit to how many agents you can have (20 unless your administrator set another
 number). The **Agents** page says when you reached it.
 
 ## Run an agent on a schedule
 
-A scheduled task can run as an agent: each run is a new chat of the agent with its instructions,
-tools and memory, and it knows how the last run ended.
+You can let an agent work by itself, for example every weekday morning. Each run is a new chat of
+the agent with its instructions, tools and memory, and it knows how the last run ended.
 
-1. Open the task under **Scheduled**.
-2. Next to **Agent**, select **Run as an agent** and pick the agent.
+1. Open the agent and select the **Scheduled** tab.
+2. Select **Schedule this agent**.
+3. Enter a name and what the agent should do, and choose the schedule.
+4. Select **Create task**.
 
-The agent's **Scheduled** tab lists your tasks that run as it, with how their last run ended. To
-stop, select **Detach** on the task; its next runs use its app again. See
-[Scheduled](scheduled-tasks.md#run-a-task-as-an-agent).
+You can also start under **Scheduled → New task** and choose **An agent**.
 
-![A scheduled task that runs as an agent](assets/screenshots/agents-scheduled-task.png)
+The **Scheduled** tab lists your tasks of this agent, with how their last run ended. To stop a
+task, open it and select **Pause** or **Delete**. An agent that follows a fixed workflow cannot be
+scheduled. See [Scheduled](scheduled-tasks.md#schedule-an-agent).
+
+![The form for a scheduled task of an agent, with the agent and what it should do](assets/screenshots/agents-scheduled-task.png)
 
 ### When the agent reads content from outside
 
@@ -651,7 +655,7 @@ follow a fixed workflow, because a workflow belongs to one person.
 
 A provided agent belongs to your installation, not to you: it stays when the person who provided it
 is deleted. When you delete it, the chats people had with it stay in their chat history. Their
-memory and settings of it are deleted, and scheduled tasks that ran as it are paused.
+memory and settings of it are deleted, and its scheduled tasks are paused.
 
 ### See every agent of your installation
 
@@ -941,10 +945,10 @@ changes groups, and its usage counts as the agent's own. Only administrators can
 
 ![Runs as its own identity, with groups, limits and readers](assets/screenshots/agents-own-identity-form.png)
 
-Then attach a scheduled task to the agent, as described in
-[Run an agent on a schedule](#run-an-agent-on-a-schedule). Only an administrator can attach a task
-to an agent that runs as its own identity. A task of someone who is not an administrator pauses at
-its next run: this includes tasks that people attached before you gave the agent its own identity,
+Then schedule the agent, as described in
+[Run an agent on a schedule](#run-an-agent-on-a-schedule). Only an administrator can schedule an
+agent that runs as its own identity. A task of someone who is not an administrator pauses at its
+next run: this includes tasks that people created before you gave the agent its own identity,
 and the task of an administrator who loses admin rights. The task's owner sees why it paused.
 
 What changes when an agent runs as its own identity:

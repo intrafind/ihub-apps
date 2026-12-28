@@ -77,7 +77,10 @@ export async function notifyTaskRunEnded(task, run, deps) {
       // The run's chat, when it has one: opening it reads this run's notification only.
       params: { taskName, taskId: task.id, ...(run.chatId ? { chatId: String(run.chatId) } : {}) },
       fallback: failed ? `"${taskName}" failed` : `"${taskName}" finished`,
-      link: chatLink(task.appId, run.chatId) || `/scheduled/${encodeURIComponent(task.id)}`,
+      link:
+        (run.agentId && run.chatId
+          ? agentChatLink(run.agentId, run.chatId)
+          : chatLink(task.appId, run.chatId)) || `/scheduled/${encodeURIComponent(task.id)}`,
       source: { type: 'task', id: task.id },
       groupKey: `task:${task.id}`,
       dedupeKey: `task-run:${run.id}:${run.status}`
