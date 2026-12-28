@@ -19794,13 +19794,11 @@
       "newChat": "New chat",
       "tabsLabel": "Agent",
       "tabs": {
-        "activity": "Activity",
         "chats": "Chats",
         "scheduled": "Scheduled",
         "memory": "Memory",
         "lessons": "Lessons"
       },
-      "activityEmpty": "Nothing yet. When a chat with the agent ends, you see here what came out of it.",
       "chatsEmpty": "No chats with this agent yet.",
       "scheduledEmpty": "This agent does not run on a schedule yet."
     },
@@ -20045,6 +20043,9 @@
     },
     "handOver": {
       "action": "Hand over",
+      "owner": "Owner",
+      "ownerHint": "You own this agent. Hand it over to make somebody else the owner.",
+      "saveFirst": "Save or undo your changes above before you hand the agent over.",
       "title": "Hand over “{{name}}”",
       "titleAdmin": "Give “{{name}}” to a new owner",
       "hint": "Choose who takes the agent over. You confirm in the next step.",

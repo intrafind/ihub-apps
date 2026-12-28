@@ -62,6 +62,7 @@ import { ServiceError } from '../../utils/ServiceError.js';
 import { filterByPermissions } from '../../services/workflow/workflowAccess.js';
 import { isAdmin, isGovernance } from '../../utils/authorization.js';
 import { auditAdminRead } from '../../services/run/adminReadAudit.js';
+import { logAudit } from '../../services/AuditLogService.js';
 import {
   assertMayManageContent,
   manageableContent,
@@ -78,7 +79,11 @@ import {
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import { resolveChatStorage } from '../../services/chat/chatPersistence.js';
 import runLog from '../../services/loop/RunLog.js';
-import { isAnonymousUser, resolvePrincipal } from '../../services/loop/runIdentity.js';
+import {
+  isAnonymousUser,
+  resolveActorId,
+  resolvePrincipal
+} from '../../services/loop/runIdentity.js';
 import logger from '../../utils/logger.js';
 import { userLogFields } from '../../telemetry/identity.js';
 import configCache from '../../configCache.js';
@@ -182,7 +187,7 @@ function withoutContent(execution) {
  * Authorizes the requesting user against a specific execution instance.
  * `filterByPermissions` only checks whether the caller may access the
  * *workflow definition* — this additionally verifies the caller owns the
- * specific *execution* (or may act on it as an admin, or read it as a member of the
+ * specific *execution* (or may do this to it as an admin, or read it as a member of the
  * governance group), so per-execution endpoints don't
  * leak or accept control input from anyone who merely learns an executionId.
  *
@@ -191,14 +196,18 @@ function withoutContent(execution) {
  *
  * @param {import('express').Request} req
  * @param {string} executionId
- * @param {Object} [options]
- * @param {boolean} [options.reads=false] - the route hands out what the run holds. Reading
- *   another person's run takes governance (an admin reads only runs of no person), and
- *   leaves an audit entry
+ * What an admin does to somebody else's run goes on through {@link recordAdminAction}.
+ *
+ * @param {Object} options
+ * @param {'read'|'stop'|'delete'|'archive'|'rerun'} options.intent - what the route is about
+ *   to do, as `services/loop/runAccess.js` names it. `read`: the route hands out what the run
+ *   holds. Reading another person's run takes governance (an admin reads only runs of no
+ *   person), and leaves an audit entry. `rerun`: a run goes on with its owner's rights, so an
+ *   admin starts only a run of no person again
  * @returns {Promise<object>}
  * @throws {ServiceError}
  */
-async function loadOwnedExecution(req, executionId, { reads = false } = {}) {
+async function loadOwnedExecution(req, executionId, { intent }) {
   const registry = getExecutionRegistry();
   const execution = await registry.get(executionId);
 
@@ -206,23 +215,105 @@ async function loadOwnedExecution(req, executionId, { reads = false } = {}) {
     throw new ServiceError('NOT_FOUND', 'Execution not found');
   }
 
-  const currentUserId = req.user?.id || req.user?.sub || req.user?.username || 'anonymous';
-  const allowed = reads
-    ? isGovernance(req.user) || (isAdmin(req.user) && isOfNoPerson(execution))
-    : isAdmin(req.user);
-  if (execution.userId !== currentUserId && !allowed) {
+  if (isExecutionOwner(req.user, execution)) return execution;
+  if (!mayActOnExecution(req.user, execution, intent)) {
     throw new ServiceError('FORBIDDEN', 'Insufficient permissions: access execution required');
   }
-  if (reads && execution.userId !== currentUserId) {
+  if (intent === 'read') {
     await auditAdminRead({
       user: req.user,
       resource: 'run',
       resourceId: executionId,
-      alsoAllowed: async () => execution.triggeredBy?.userId === currentUserId
+      alsoAllowed: async () => execution.triggeredBy?.userId === callerIdOf(req.user)
     });
   }
 
   return execution;
+}
+
+/** The id the caller's executions are recorded under. */
+function callerIdOf(user) {
+  return user?.id || user?.sub || user?.username || 'anonymous';
+}
+
+/** Whether the execution is the caller's own. */
+function isExecutionOwner(user, execution) {
+  return execution.userId === callerIdOf(user);
+}
+
+/** What someone who does not own an execution may do with it: see {@link loadOwnedExecution}. */
+function mayActOnExecution(user, execution, intent) {
+  if (intent === 'read') {
+    return isGovernance(user) || (isAdmin(user) && isOfNoPerson(execution));
+  }
+  if (intent === 'rerun') return isAdmin(user) && isOfNoPerson(execution);
+  return isAdmin(user);
+}
+
+/** The audit entry of what an admin did to a run that is not their own, by event. */
+const ADMIN_ACTIONS = Object.freeze({
+  stop: { action: 'update', summary: 'Admin stopped a run that is not their own' },
+  rerun: { action: 'update', summary: 'Admin started a run that is not their own again' },
+  archive: { action: 'update', summary: 'Admin archived a run that is not their own' },
+  unarchive: {
+    action: 'update',
+    summary: 'Admin took a run that is not their own out of the archive'
+  },
+  delete: { action: 'delete', summary: 'Admin deleted a run that is not their own' }
+});
+
+/**
+ * Do something to an execution, and write it to the audit log when the caller does not own it.
+ * The entry is written whatever became of it.
+ *
+ * @template T
+ * @param {import('express').Request} req
+ * @param {string} executionId
+ * @param {Object} execution - its record, from {@link loadOwnedExecution}
+ * @param {'stop'|'rerun'|'archive'|'unarchive'|'delete'} event
+ * @param {() => Promise<T>} work
+ * @param {Object} [options]
+ * @param {boolean} [options.hadEnded=false] - for a stop: the run was over already
+ * @returns {Promise<T>}
+ */
+async function recordAdminAction(
+  req,
+  executionId,
+  execution,
+  event,
+  work,
+  { hadEnded = false } = {}
+) {
+  if (isExecutionOwner(req.user, execution)) return work();
+  // Read first: a delete takes the run's record with it.
+  const mode = runLog.getRunMeta(executionId)?.identityMode || runLog.identityMode();
+  // The run's owner as the ledger records it (a pseudonym in that mode).
+  const principalId = isOfNoPerson(execution)
+    ? execution.userId
+    : await resolveActorId({ id: execution.userId }, { mode }).catch(() => null);
+  let result = 'failure';
+  try {
+    const value = await work();
+    result = 'success';
+    return value;
+  } finally {
+    logAudit({
+      req,
+      action: ADMIN_ACTIONS[event].action,
+      resource: 'run',
+      resourceId: executionId,
+      summary: hadEnded
+        ? 'Admin sent a stop to a run; nothing was running'
+        : ADMIN_ACTIONS[event].summary,
+      result,
+      details: {
+        event,
+        runKind: 'workflow',
+        workflowId: execution.workflowId || null,
+        principalId
+      }
+    });
+  }
 }
 
 /**
@@ -1321,7 +1412,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
 
-      await loadOwnedExecution(req, executionId, { reads: true });
+      const execution = await loadOwnedExecution(req, executionId, { intent: 'read' });
 
       const state = await workflowEngine.getState(executionId);
 
@@ -1369,6 +1460,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         startedAt: state.startedAt,
         completedAt: state.completedAt,
         cancelReason: state.cancelReason ?? null,
+        // Whether the caller may start it again, once it can be: see `loadOwnedExecution`.
+        mayRestart:
+          isExecutionOwner(req.user, execution) || mayActOnExecution(req.user, execution, 'rerun'),
         history: state.history,
         errors: state.errors,
         checkpoints: state.checkpoints?.map(cp => ({
@@ -1437,7 +1531,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       const { executionId, artifactId } = req.params;
       assertValidId(executionId, 'execution');
       assertValidId(artifactId, 'artifact');
-      await loadOwnedExecution(req, executionId, { reads: true });
+      await loadOwnedExecution(req, executionId, { intent: 'read' });
       const artifact = await getArtifactRepository().get(runArtifactScope(executionId), artifactId);
       if (!artifact) throw new ServiceError('NOT_FOUND', 'File not found');
       const body = artifact.data;
@@ -1507,7 +1601,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       const { executionId, appId } = req.params;
       if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
       assertValidId(appId, 'app');
-      await loadOwnedExecution(req, executionId, { reads: true });
+      await loadOwnedExecution(req, executionId, { intent: 'read' });
 
       // Ids match regardless of case, as `appAccessRequired` matched it.
       const chatApp = findByIdCaseInsensitive(configCache.getApps().data || [], appId);
@@ -1569,7 +1663,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *     summary: Restart a cancelled or failed execution
    *     description: |
    *       Resumes a workflow that was cancelled by timeout/server restart or
-   *       failed mid-execution. Previously-completed nodes are not re-run;
+   *       failed mid-execution. The run goes on with the rights of its owner, so
+   *       only the owner may do this; an admin may for a run that belongs to no
+   *       person (written to the audit log). Previously-completed nodes are not re-run;
    *       only the interrupted nodes (those in `currentNodes`) are picked up.
    *       User-cancelled executions are refused, and so are runs of the
    *       removed Agent Factory (409 `CONFLICT`).
@@ -1599,7 +1695,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         const { executionId } = req.params;
         if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
 
-        const execution = await loadOwnedExecution(req, executionId);
+        const execution = await loadOwnedExecution(req, executionId, { intent: 'rerun' });
 
         // A run of a personal workflow starts again only if the caller may
         // still run it and what its steps use is still allowed.
@@ -1627,9 +1723,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
             { details: { reason: WORKFLOW_FORMAT_REMOVED } }
           );
         }
-        const state = await workflowEngine.resumeFromTerminated(executionId, {
-          user: req.user
-        });
+        const state = await recordAdminAction(req, executionId, execution, 'rerun', () =>
+          workflowEngine.resumeFromTerminated(executionId, { user: req.user })
+        );
 
         logger.info('Workflow execution restarted from terminated state', {
           component: 'WorkflowRoutes',
@@ -1671,6 +1767,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       The execution status will be set to 'cancelled'.
    *
    *       **Note:** Already completed or cancelled executions cannot be cancelled.
+   *       The owner, or an admin; an admin's cancel of somebody else's run is
+   *       written to the audit log.
    *     tags:
    *       - Workflows
    *       - Execution
@@ -1714,10 +1812,20 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
         if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
 
-        await loadOwnedExecution(req, executionId);
+        const execution = await loadOwnedExecution(req, executionId, { intent: 'stop' });
+
+        const before = await workflowEngine.getState(executionId);
+        const hadEnded = Boolean(before && STREAM_END_EVENTS[before.status]);
 
         // The execution may run on another worker: the engine relays the cancel.
-        const state = await workflowEngine.cancelAnywhere(executionId, reason);
+        const state = await recordAdminAction(
+          req,
+          executionId,
+          execution,
+          'stop',
+          () => workflowEngine.cancelAnywhere(executionId, reason),
+          { hadEnded }
+        );
 
         logger.info('Workflow execution cancelled', {
           component: 'WorkflowRoutes',
@@ -1746,7 +1854,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *     summary: Hard-delete an execution
    *     description: |
    *       Removes a workflow execution from the registry and deletes its
-   *       checkpoint files on disk. Owner-only (or admin). Refuses to delete
+   *       checkpoint files on disk. Owner-only (or admin, written to the audit log). Refuses to delete
    *       a running execution — cancel it first.
    *     tags:
    *       - Workflows
@@ -1779,7 +1887,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
 
-      const execution = await loadOwnedExecution(req, executionId);
+      const execution = await loadOwnedExecution(req, executionId, { intent: 'delete' });
 
       const registry = getExecutionRegistry();
 
@@ -1788,7 +1896,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       }
 
       try {
-        await workflowEngine.deleteExecution(executionId);
+        await recordAdminAction(req, executionId, execution, 'delete', () =>
+          workflowEngine.deleteExecution(executionId)
+        );
       } catch (error) {
         if (error.code === 'EXECUTION_ACTIVE') {
           throw new ServiceError('EXECUTION_ACTIVE', 'Cancel the workflow before deleting it.', {
@@ -1819,7 +1929,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *   patch:
    *     summary: Update execution metadata (currently archive/unarchive)
    *     description: |
-   *       Toggle the archived flag on an execution. Owner-only (or admin).
+   *       Toggle the archived flag on an execution. Owner-only (or admin, written to the audit log).
    *     tags:
    *       - Workflows
    *       - Execution
@@ -1862,10 +1972,16 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         throw new ServiceError('BAD_REQUEST', 'archived must be a boolean');
       }
 
-      const execution = await loadOwnedExecution(req, executionId);
+      const execution = await loadOwnedExecution(req, executionId, { intent: 'archive' });
 
       const registry = getExecutionRegistry();
-      const updated = await registry.setArchived(executionId, archived);
+      const updated = await recordAdminAction(
+        req,
+        executionId,
+        execution,
+        archived ? 'archive' : 'unarchive',
+        () => registry.setArchived(executionId, archived)
+      );
 
       logger.info('Workflow execution archive toggled', {
         component: 'WorkflowRoutes',
@@ -1926,7 +2042,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
 
-      await loadOwnedExecution(req, executionId, { reads: true });
+      await loadOwnedExecution(req, executionId, { intent: 'read' });
 
       const state = await workflowEngine.getState(executionId);
 
@@ -2035,7 +2151,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
     async (req, res) => {
       const { executionId } = req.params;
 
-      await loadOwnedExecution(req, executionId, { reads: true });
+      await loadOwnedExecution(req, executionId, { intent: 'read' });
 
       // The execution may run on another cluster worker; watching relays its
       // events here.
