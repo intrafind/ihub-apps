@@ -159,6 +159,7 @@
           "category?": "string",
           "color": "string",
           "customResponseRenderer?": "string",
+          "delegation?": "string",
           "description": "object",
           "disallowModelSelection": "boolean",
           "enabled": "boolean",
@@ -209,6 +210,7 @@
       "autoStart": "boolean",
       "category": "string",
       "color": "string",
+      "delegation": "string",
       "description": {
         "de": "string",
         "en": "string"
@@ -278,6 +280,7 @@
         "autoStart": "boolean",
         "category": "string",
         "color": "string",
+        "delegation": "string",
         "description": {
           "de": "string",
           "en": "string"
@@ -344,6 +347,7 @@
           "category?": "string",
           "color": "string",
           "customResponseRenderer?": "string",
+          "delegation?": "string",
           "description": "object",
           "disallowModelSelection": "boolean",
           "enabled": "boolean",
@@ -4035,6 +4039,7 @@
           "routing": "object",
           "sampling": "object",
           "streamIdleTimeoutMs": "object",
+          "subAgents": "object",
           "supportsAudio": "object",
           "supportsImageGeneration": "object",
           "supportsImages": "object",
@@ -5294,6 +5299,7 @@
           "category?": "string",
           "color": "string",
           "customResponseRenderer?": "string",
+          "delegation?": "string",
           "description": "object",
           "disallowModelSelection": "boolean",
           "enabled": "boolean",
@@ -5342,6 +5348,7 @@
       "autoStart": "boolean",
       "category": "string",
       "color": "string",
+      "delegation": "string",
       "description": {
         "de": "string",
         "en": "string"
