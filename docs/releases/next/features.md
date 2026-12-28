@@ -4,7 +4,7 @@
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
 
-Workflows now have a **Test** button, as apps do. Open a workflow in **Admin → Workflows → Edit the steps**, or one of your own under **Workflows → My workflows**, and select **Test**. The steps run as they stand, before you save.
+Workflows now have a **Test** button, as apps do. Open a workflow in **Admin → Workflows → Edit the steps**, or one of your own under **Agents & workflows**, and select **Test**. The steps run as they stand, before you save.
 
 - Each step shows what it read and what it returned, while the test runs.
 - The test is a real run. It asks you before an **Action** step changes something in a connected system.
@@ -434,7 +434,7 @@ their own line, so you see how much of the total is theirs.
 - Each finished sub-agent shows its tokens in its row.
 - **AI-generated** under an answer shows the total of the chat.
 - For agents and workflows you also see how many tools were called. Look at a plan and its steps, the
-  agent's list of chats, **My Executions** and the page of a run.
+  agent's list of chats, **Workflow runs** and the page of a run.
 
 The ring replaces the token counter above the chat input.
 
@@ -636,7 +636,7 @@ The shipped sample texts are made up, and your own are stored encrypted. Nothing
 A workflow can now start without anyone clicking **Run**.
 
 - Under **When it runs** in the workflow editor, add a schedule, such as every weekday at 08:00, or a webhook that another system calls. A webhook's secret is shown once.
-- Each run acts as the trigger's owner, with their rights, and shows in their **My Executions**.
+- Each run acts as the trigger's owner, with their rights, and shows in their **Workflow runs**.
 - Owners of personal workflows can do the same if a group grants **Personal workflows that run by themselves**.
 - **Admin → Workflows → Runs by themselves** lists every trigger and pauses one.
 
@@ -648,13 +648,13 @@ A workflow can now start without anyone clicking **Run**.
 
 **For:** users · **Available:** with **Admin → Features → Workflows** switched on
 
-**My Executions** shows first what waits for you, then your runs by day.
+**Workflow runs** shows first what waits for you, then your runs by day.
 
 - A run that waits for your answer is on top, with **Open the question**.
 - Your other runs are grouped by day. Each row names the workflow and the value you started it with, such as the tenant or the topic.
 - Select a row to open the run. Its menu downloads the result, archives the run or deletes it.
 
-![My Executions with a run that waits for an answer on top](../../assets/screenshots/releases/workflow-my-runs.png)
+![Workflow runs with a run that waits for an answer on top](../../assets/screenshots/releases/workflow-my-runs.png)
 
 **Learn more:** [Workflows → Finding your runs](../../workflows.md#finding-your-runs)
 
@@ -741,18 +741,22 @@ A finished workflow run now shows its result first, right under its name.
 
 **Learn more:** [Workflows → The result of a run](../../workflows.md#the-result-of-a-run)
 
-## Find Workflows from the Sidebar (Preview)
+## Navigation: agents and workflows on one page (Preview)
 
-**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+**For:** users · **Available:** with **Admin → Features → Agents** or **Workflows** switched on
 
-**Workflows** now has its own entry in the sidebar, and every run has an address you can bookmark or share.
+Agents and workflows now share one entry in the sidebar, **Agents & workflows**, and one list. You no
+longer need to know which of the two you are looking for.
 
-- Each card says what a workflow needs to start. Select the card to start it.
-- Search the workflows, star the ones you use, and find the ones you used lately under **Recently used**.
-- The start dialog asks for the inputs first.
-- **Back to Workflows** returns to the tab you came from. Old links to runs keep working.
+- The list shows what is yours, what others shared with you and what your organization provides.
+  **Agents** and **Workflows** above it show only one kind.
+- Search the list, star what you use, and find what you used lately under **Recently used**.
+- A workflow's card says what it needs. Select the card to start it.
+- **Workflow runs** lists your runs. Each run has an address you can bookmark or share.
 
-**Learn more:** [Workflows → Finding and starting a workflow](../../workflows.md#finding-and-starting-a-workflow)
+![The page with agents and workflows in one list](../../assets/screenshots/releases/agents-and-workflows.png)
+
+**Learn more:** [Finding and starting a workflow](../../workflows.md#finding-and-starting-a-workflow)
 
 ## Answer a Workflow's Question in One Click (Preview)
 
@@ -772,7 +776,7 @@ When a workflow run needs you, its page says **Your answer is needed**, and the 
 You can now write down the steps of a task you repeat, such as "find the documents, summarise each
 one, write a report", and run it whenever you need it.
 
-- **Workflows → My workflows** lists your workflows and the ones shared with you.
+- **Agents & workflows** lists your workflows and the ones shared with you.
 - **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps; ask for changes, or change the steps yourself. A saved workflow opens with the same conversation, so you can change it later in a sentence. Each step is written in your own words; the steps pass their results down by themselves.
 - **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
 - A workflow runs with the rights of the person who starts it.
@@ -781,8 +785,6 @@ one, write a report", and run it whenever you need it.
 - The assistant can search the web or use a connected system in a step, where your administrator allows it.
 - A file the workflow writes comes with its answer in the chat, and stays with the chat and the run.
 - Admins choose who may build and share them in **Admin → Groups**.
-
-![The My workflows tab](../../assets/screenshots/releases/personal-workflows-my-workflows.png)
 
 **Learn more:** [Personal workflows](../../personal-workflows.md)
 
@@ -1405,7 +1407,7 @@ export certificates. You no longer need OpenSSL to convert it to PEM files first
 
 **For:** users · admins · **Available:** with **Admin → Features → Agents** switched on and the group permission **Use agents**
 
-People can now create agents of their own under **Agents** in the sidebar. An agent has a name, a
+People can now create agents of their own under **Agents & workflows** in the sidebar. An agent has a name, a
 goal and instructions. Every chat with it starts from those and from what it remembers.
 
 - An agent runs as the person who created it, with their rights and connections. Nobody else sees it unless they share it.

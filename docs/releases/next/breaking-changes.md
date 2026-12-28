@@ -1097,7 +1097,7 @@ it again now. What an admin does to another person's workflow run is written to
 **Affects you if:** an admin, or a script with an admin account, starts failed workflow runs of
 other people again (**Resume from last step**, or `POST /api/workflows/executions/{id}/_restart`).
 
-**What to do:** ask the owner to open the run under **Workflows → My Executions** and select **Resume from
+**What to do:** ask the owner to open the run under **Agents & workflows → Workflow runs** and select **Resume from
 last step**. Admins can still start a run again that belongs to no person, for example one
 that an old schedule without an owner started. This is written to the audit log too.
 

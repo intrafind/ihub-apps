@@ -143,7 +143,7 @@ defineWalkthrough({
     // The card's name is the button that starts it.
     await d.click(
       page
-        .getByTestId('workflows-group-all')
+        .getByTestId('workflows-group-provided')
         .getByRole('button', { name: 'Notes on topics', exact: true })
     );
     const dialog = page.getByRole('dialog');

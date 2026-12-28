@@ -13922,11 +13922,6 @@
     },
     "resume": "Ab letztem Schritt fortsetzen",
     "resuming": "Wird fortgesetzt…",
-    "tabs": {
-      "available": "Verfügbare Workflows",
-      "myExecutions": "Meine Ausführungen",
-      "mine": "Meine Workflows"
-    },
     "elapsedShort": "{{minutes}} Min. {{seconds}} Sek.",
     "elapsedSeconds": "{{seconds}} Sek.",
     "stepCounter": "Schritt {{current}} von ~{{total}}",
@@ -14057,7 +14052,7 @@
       },
       "executions": {
         "title": "Sie haben noch keinen Workflow ausgeführt",
-        "body": "Wählen Sie einen Workflow aus dem Tab „Verfügbar“, um zu starten.",
+        "body": "Wählen Sie in der Übersicht einen Workflow aus, um zu starten.",
         "cta": "Workflows durchsuchen",
         "filteredTitle": "Keine Läufe für diesen Filter",
         "filteredBody": "Versuchen Sie einen anderen Filter."
@@ -14213,14 +14208,8 @@
       "needs": "Braucht: {{inputs}}"
     },
     "list": {
-      "search": "Workflows durchsuchen",
-      "searchPlaceholder": "Workflows durchsuchen",
       "favorites": "Favoriten",
-      "recent": "Zuletzt verwendet",
-      "all": "Alle Workflows",
-      "matches_one": "{{count}} Workflow gefunden",
-      "matches": "{{count}} Workflows gefunden",
-      "noMatches": "Kein Workflow passt zu Ihrer Suche."
+      "recent": "Zuletzt verwendet"
     },
     "start": "Workflow starten",
     "filter": {
@@ -14756,16 +14745,11 @@
       "confirmDelete": "Workflow „{{name}}“ löschen?",
       "confirmDeleteBody": "Der Workflow und seine gespeicherten Versionen werden entfernt. Personen, mit denen er geteilt ist, verlieren ihn ebenfalls. Bisherige Ausführungen bleiben erhalten.",
       "scope": {
-        "label": "Anzeigen",
-        "all": "Alle",
-        "mine": "Meine",
-        "shared": "Mit mir geteilt"
+        "label": "Anzeigen"
       },
       "empty": {
         "title": "Noch keine eigenen Workflows",
-        "body": "Schreiben Sie die Schritte einer Aufgabe auf, die Sie öfter erledigen, etwa „Dokumente finden, jedes zusammenfassen, einen Bericht schreiben“, und führen Sie sie aus, wann immer Sie sie brauchen.",
-        "sharedTitle": "Noch nichts mit Ihnen geteilt",
-        "sharedBody": "Wenn jemand einen Workflow mit Ihnen teilt, erscheint er hier."
+        "body": "Schreiben Sie die Schritte einer Aufgabe auf, die Sie öfter erledigen, etwa „Dokumente finden, jedes zusammenfassen, einen Bericht schreiben“, und führen Sie sie aus, wann immer Sie sie brauchen."
       },
       "card": {
         "steps_one": "{{count}} Schritt",
@@ -14781,11 +14765,7 @@
         "share": "Teilen",
         "duplicate": "Kopie erstellen",
         "delete": "Löschen",
-        "run": "Ausführen",
-        "runNamed": "{{name}} ausführen",
-        "edit": "Bearbeiten",
         "editNamed": "{{name}} bearbeiten",
-        "view": "Schritte ansehen",
         "viewNamed": "Schritte von {{name}} ansehen"
       },
       "share": {
@@ -15028,7 +15008,9 @@
     "apps": "Apps",
     "chats": "Chats",
     "tasks": "Geplant",
-    "projects": "Projekte"
+    "projects": "Projekte",
+    "agents": "Agenten",
+    "agentsAndWorkflows": "Agenten und Workflows"
   },
   "darkMode": {
     "auto": "Auto (System)",
@@ -15398,10 +15380,12 @@
       "skill": "Skill",
       "prompt": "Prompt",
       "task": "Geplante Aufgabe",
-      "workflow": "Workflow"
+      "workflow": "Workflow",
+      "agent": "Agent"
     },
     "ifinderSearch": "Dokumentensuche",
-    "agents": "Agenten"
+    "agents": "Agenten",
+    "agentsAndWorkflows": "Agenten & Workflows"
   },
   "chatHistory": {
     "title": "Ihre Chats",
@@ -19648,7 +19632,6 @@
     "runsAsYou": "Läuft als Sie",
     "list": {
       "title": "Agenten",
-      "yourAgents": "Ihre Agenten",
       "subtitle": "Agenten arbeiten an einem Ziel, das Sie ihnen geben. Jeder läuft als Sie, mit Ihren Rechten und Ihren Verbindungen.",
       "new": "Neuer Agent",
       "loading": "Wird geladen…",
@@ -19920,7 +19903,6 @@
       "sharedWithCount_one": "Mit {{count}} geteilt",
       "sharedWithCount_other": "Mit {{count}} geteilt",
       "sharedWithYou": "Mit Ihnen geteilt",
-      "sharedWithYouHint": "Agenten, die Kolleginnen und Kollegen mit Ihnen geteilt haben. Sie chatten mit ihnen als Sie selbst, und Ihre Chats bleiben Ihre.",
       "memberNote": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats und Ihr Gedächtnis bleiben Ihre, und nur sein Besitzer kann ihn ändern.",
       "suspended": "Sie können gerade nicht mit diesem Agenten chatten: Sein Besitzer darf ihn nicht mehr teilen.",
       "suspendedShort": "Pausiert",
@@ -19937,7 +19919,6 @@
     "provided": {
       "label": "Bereitgestellt",
       "heading": "Für Sie bereitgestellt",
-      "hint": "Agenten, die Ihre Organisation bereitstellt. Sie laufen als Sie, mit Ihren Rechten.",
       "note": "Ihre Organisation stellt diesen Agenten bereit. Er läuft als Sie, mit Ihren Rechten, Chats und Ihrem Gedächtnis. Nur ein Admin kann ihn ändern.",
       "settingsTitle": "Ihre Einstellungen",
       "settingsHint": "Sie gelten nur für Ihre eigenen Chats mit diesem Agenten.",
@@ -20118,6 +20099,34 @@
       "failed": "Der Agent konnte nicht übergeben werden.",
       "done": "„{{agent}}“ gehört jetzt {{name}}."
     }
+  },
+  "agentsAndWorkflows": {
+    "title": "Agenten und Workflows",
+    "subtitle": "Ein Agent arbeitet auf ein Ziel hin und entscheidet selbst, wie. Ein Workflow führt jedes Mal dieselben Schritte aus.",
+    "workflowsSubtitle": "Ein Workflow führt jedes Mal dieselben Schritte aus.",
+    "new": "Neu",
+    "newProvidedWorkflow": "Neuer Workflow für Ihre Organisation",
+    "views": "Ansichten",
+    "tabs": {
+      "list": "Übersicht",
+      "runs": "Workflow-Ausführungen"
+    },
+    "show": {
+      "all": "Alle",
+      "agents": "Agenten",
+      "workflows": "Workflows"
+    },
+    "search": "Name oder Beschreibung suchen",
+    "matches": "{{count}} gefunden",
+    "noMatches": "Nichts passt zu Ihrer Suche.",
+    "kind": {
+      "agent": "Agent",
+      "workflow": "Workflow"
+    },
+    "sections": {
+      "yours": "Von Ihnen"
+    },
+    "emptyTitle": "Noch keine eigenen Agenten oder Workflows"
   },
   "runUsage": {
     "tokens": "{{tokens}} Tokens",

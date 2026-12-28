@@ -86,25 +86,25 @@ defineWalkthrough({
       await d.click(page.getByRole('button', { name: new RegExp(`^${kind(kindKey)}`) }));
     };
 
-    // 1 · The My workflows tab, empty.
+    // 1 · The list, with nothing of the person's own yet.
     await page.goto('/workflows');
-    await d.step(1, 'Open My workflows');
-    await d.click(page.getByRole('link', { name: t('workflows.tabs.mine') }));
+    await d.step(1, 'Open Workflows');
     await expect(
       page.getByRole('heading', { name: t('workflows.personal.empty.title') })
     ).toBeVisible();
     await d.pause();
     await d.shot({
       slug: '01-my-workflows',
-      title: 'My workflows',
+      title: 'No workflows of your own yet',
       description:
-        'The Workflows page has a tab for your own workflows and the ones others share with you. New workflow starts a list of steps.'
+        'The page explains what a workflow of your own is for. New workflow starts a list of steps.'
     });
 
     // 2 · A new workflow: Start asks for topics, a For each writes a note, a
     //     Write result collects the notes.
     await d.step(2, 'Write down the steps');
-    await d.click(page.getByRole('link', { name: t('workflows.personal.new') }));
+    await d.click(page.getByTestId('new-agent-or-workflow'));
+    await d.click(page.getByRole('menuitem', { name: t('workflows.personal.new'), exact: true }));
     await expect(page).toHaveURL(/\/workflows\/mine\/new$/);
     // This journey writes the steps by hand; personal-workflow-from-chat builds them in a conversation.
     await d.click(page.getByRole('button', { name: t('workflows.conversation.skip') }));
@@ -215,7 +215,6 @@ defineWalkthrough({
     await expect(page).toHaveURL(/\/workflows\/mine\/uwf_[0-9a-f]+$/);
     const workflowId = page.url().split('/').pop();
     await d.click(page.getByRole('link', { name: t('workflows.personal.editor.back') }));
-    await d.click(page.getByRole('link', { name: t('workflows.tabs.mine') }));
     const card = page.getByTestId('user-workflow-card').filter({ hasText: NAME });
     await expect(card).toBeVisible();
     await d.click(
@@ -241,9 +240,7 @@ defineWalkthrough({
 
     // 4 · Run it and read the result.
     await d.step(4, 'Run it');
-    await d.click(
-      card.getByRole('button', { name: t('workflows.personal.actions.runNamed', { name: NAME }) })
-    );
+    await d.click(card.getByRole('button', { name: NAME, exact: true }));
     const dialog = page.getByRole('dialog');
     await d.type(dialog.getByLabel('Topics, one per line'), 'Rivers\nMountains\nLakes');
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));

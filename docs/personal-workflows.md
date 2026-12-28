@@ -13,14 +13,14 @@ yourself or share it with colleagues.
 Personal workflows are a preview. You see them only when your administrator has switched them on
 and your group may use them.
 
-![The My workflows tab with the New workflow button](assets/screenshots/personal-workflows/my-workflows.png)
+![The list of agents and workflows with a workflow under Yours](assets/screenshots/personal-workflows/my-workflows.png)
 
 ## Find your workflows
 
-Open **Workflows** and select **My workflows**. The tab lists the workflows you built and the
-ones others shared with you. **Mine** and **Shared with me** narrow the list.
+Open **Agents & workflows** in the sidebar (**Workflows** when agents are switched off). The
+workflows you built are under **Yours**, the ones others shared with you under **Shared with you**.
 
-Each card says how many steps the workflow has, and who it is shared with or who shared it with
+Select a card to run the workflow. The pencil opens its steps. Each card says how many steps the workflow has, and who it is shared with or who shared it with
 you.
 
 ## Build a workflow in a conversation
@@ -28,7 +28,7 @@ you.
 A new workflow opens with a conversation beside the step list. Tell the assistant what the
 workflow should do, and it builds the steps for you.
 
-1. Select **New workflow** on the tab, or **+ → Workflow** in the sidebar.
+1. Select **New → New workflow** on the page, or **+ → Workflow** in the sidebar.
 2. Under **What should the workflow do?**, write what you need, for example "Find all documents
    about our supplier contracts, summarise each one and write me a report of the risks".
    Press Enter to send.
@@ -67,7 +67,7 @@ its answer. The plan becomes one of your workflows and opens here. See
 
 ## Build a workflow by hand
 
-1. Select **New workflow** on the tab, or **+ → Workflow** in the sidebar, then **Start with an
+1. Select **New → New workflow** on the page, or **+ → Workflow** in the sidebar, then **Start with an
    empty list**.
 2. Give the workflow a name and, if you like, a description.
 3. Open **Start** and add the inputs the workflow asks for when it starts, such as a list of
@@ -145,8 +145,8 @@ ask; the panel names such steps before you start.
 
 ## Run a workflow
 
-Select **Run** on the card, fill in what the workflow asks for and select **Start**. The run
-opens and shows each step as it works. You find it again under **My Executions**.
+Select the card, fill in what the workflow asks for and select **Start**. The run
+opens and shows each step as it works. You find it again under **Workflow runs**.
 
 A workflow runs with your own rights. A step that needs something you may not use stops the
 start and says what is missing.
@@ -180,7 +180,7 @@ workflow and go to **When it runs**, below the steps.
 - **Add a webhook**: select **Save Changes**, then **Create secret**. Copy the secret: it is
   shown only once. Give the address and the secret to the system that calls the workflow.
 
-The workflow then runs as you, with your rights, and its runs show under **My Executions**. Only
+The workflow then runs as you, with your rights, and its runs show under **Workflow runs**. Only
 you, as the owner, see **When it runs**. If you may not let workflows run by themselves, the
 section says so; ask your administrator.
 

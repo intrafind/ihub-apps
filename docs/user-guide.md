@@ -50,8 +50,8 @@ After signing in you land on the start page.
 - **Scheduled** (your scheduled tasks, with the number of unread runs), **Prompts** and the pages
   your administrator added (FAQ, documentation, …). Several such pages are together under
   **More links**.
-- **Agents** (when your administrator switched them on) — agents that work on a goal for you. See
-  [Agents](#agents).
+- **Agents & workflows** (when your administrator switched them on) — one list of the agents that
+  work on a goal for you and the workflows you can run. See [Agents](#agents).
 - **Apps** — your shortcut list. Star an app to make it a favorite; favorites always come first,
   here and on the start page. **All**, in the heading, opens the full list of apps.
 - **Recents** — your latest chats, with a dot on chats that have news you have not read yet (for
@@ -396,10 +396,10 @@ once your administrator switched it on, and only if you may use scheduled tasks.
 
 An agent works on a goal you give it, such as a weekly report. Every chat with it starts from its
 goal, its instructions and its memory, so you do not explain the work again. It runs as you, with
-your rights and your connections. Agents are a preview; you see **Agents** in the sidebar once your
-administrator switched them on.
+your rights and your connections. Agents are a preview; you find them under **Agents & workflows**
+in the sidebar once your administrator switched them on.
 
-Create one with **New agent** on the **Agents** page: a **Name** and a **Goal** are required. On
+Create one there with **New → New agent**: a **Name** and a **Goal** are required. On
 the agent's page, type a task and select **Start** to open a chat with it. The page shows what
 each chat ended with (**Done**, **Nothing to do**, **Blocked** or **Needs attention**), what is
 still open, the chats that wait for you, and the agent's **Memory**, which you can read and change.

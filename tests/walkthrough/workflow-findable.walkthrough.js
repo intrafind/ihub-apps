@@ -112,11 +112,11 @@ defineWalkthrough({
       await d.click(page.getByRole('button', { name: t('sidebar.openMenu') }));
       entry = page
         .getByRole('dialog', { name: t('sidebar.navigation') })
-        .getByTestId('sidebar-workflows');
+        .getByTestId('sidebar-work');
     } else {
       entry = page
-        .getByTestId('sidebar-workflows')
-        .or(page.getByTestId('sidebar-workflows-rail'))
+        .getByTestId('sidebar-work')
+        .or(page.getByTestId('sidebar-work-rail'))
         .filter({ visible: true })
         .first();
     }
@@ -134,7 +134,7 @@ defineWalkthrough({
     // 2 · The cards: what each workflow needs, the whole card starts it.
     await d.click(entry);
     await expect(page).toHaveURL(/\/workflows$/);
-    const all = page.getByTestId('workflows-group-all');
+    const all = page.getByTestId('workflows-group-provided');
     const cardOf = name =>
       all
         .getByTestId('workflow-card')
@@ -172,7 +172,7 @@ defineWalkthrough({
     const matches = page.getByTestId('workflows-group-matches');
     await expect(matches.getByTestId('workflow-card')).toHaveCount(1);
     await expect(
-      matches.getByRole('heading', { name: t('workflows.list.matches_one', { count: 1 }) })
+      matches.getByRole('heading', { name: t('agentsAndWorkflows.matches', { count: 1 }) })
     ).toBeVisible();
     await d.step(3, 'Search, or keep a workflow at the top with the star');
     await d.point(search);
@@ -240,11 +240,11 @@ defineWalkthrough({
       slug: '06-recently-used',
       title: 'Recently used',
       description:
-        'Workflows you started lately are listed under Recently used, above all workflows.'
+        'Workflows you started lately are listed under Recently used, above the other sections.'
     });
 
     // 7 · The runs tab has an address too, and Back returns to it.
-    await d.click(page.getByRole('link', { name: t('workflows.tabs.myExecutions') }));
+    await d.click(page.getByRole('link', { name: t('agentsAndWorkflows.tabs.runs') }));
     await expect(page).toHaveURL(/\/workflows\/runs$/);
     // Each run is a row whose name links to it.
     await d.click(page.getByTestId('my-run-row').first().getByRole('link').first());
@@ -252,15 +252,15 @@ defineWalkthrough({
     await d.click(page.getByRole('link', { name: t('workflows.backToWorkflows') }));
     await expect(page).toHaveURL(/\/workflows\/runs$/);
     await expect(
-      page.getByRole('link', { name: t('workflows.tabs.myExecutions') })
+      page.getByRole('link', { name: t('agentsAndWorkflows.tabs.runs') })
     ).toHaveAttribute('aria-current', 'page');
-    await d.step(7, 'Back returns to the tab you came from');
+    await d.step(7, 'Back returns to the list you came from');
     await d.pause();
     await d.shot({
       slug: '07-back-to-runs',
       title: 'Back to your runs',
       description:
-        'My Executions has its own address as well. A run opened from there leads back to it, not to the first tab.'
+        'Workflow runs has its own address as well. A run opened from there leads back to it, not to the first tab.'
     });
 
     // 8 · The old address of a run leads to the new one.

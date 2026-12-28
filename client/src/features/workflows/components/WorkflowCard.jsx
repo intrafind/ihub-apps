@@ -17,8 +17,16 @@ import { needsOf } from '../utils/workflowCatalog';
  * @param {(workflow: Object) => void} [props.onEdit] - Shows an edit button (admins).
  * @param {boolean} [props.isFavorite=false]
  * @param {(event: Event, id: string) => void} [props.onToggleFavorite] - Shows the star.
+ * @param {boolean} [props.showKind=false] - Says "Workflow", for a list that also holds agents.
  */
-function WorkflowCard({ workflow, onStart, onEdit, isFavorite = false, onToggleFavorite }) {
+function WorkflowCard({
+  workflow,
+  onStart,
+  onEdit,
+  isFavorite = false,
+  onToggleFavorite,
+  showKind = false
+}) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
 
@@ -45,7 +53,15 @@ function WorkflowCard({ workflow, onStart, onEdit, isFavorite = false, onToggleF
         app={app}
         language={language}
         onSelect={() => onStart(workflow)}
-        kindLabel={needs}
+        kindLabel={
+          (showKind || needs) && (
+            <>
+              {showKind && <span>{t('agentsAndWorkflows.kind.workflow', 'Workflow')}</span>}
+              {showKind && needs && <span aria-hidden="true"> · </span>}
+              {needs && <span>{needs}</span>}
+            </>
+          )
+        }
         isFavorite={isFavorite}
         onToggleFavorite={onToggleFavorite}
         className="h-full"

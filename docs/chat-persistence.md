@@ -1222,7 +1222,7 @@ therefore shows what the live one showed, in the same components.
 - **The workflow result links its execution.** A finished workflow in the chat
   links to `/workflows/runs/:id`, which keeps every step and its output.
   In the other direction, a chat-launched execution records its chat on its
-  ledger run (`refs.chatId`, `refs.appId`), so **My Executions** and the
+  ledger run (`refs.chatId`, `refs.appId`), so **Workflow runs** and the
   execution page link back to the chat.
 
 The badge is what the server named on `run/ended` (see

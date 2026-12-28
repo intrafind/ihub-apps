@@ -41,7 +41,7 @@ defineWalkthrough({
     // 1 · Start the approval example with a topic.
     await page.goto('/workflows');
     const card = page
-      .getByTestId('workflows-group-all')
+      .getByTestId('workflows-group-provided')
       .getByTestId('workflow-card')
       .filter({ has: page.getByRole('button', { name: NAME[lang], exact: true }) });
     await expect(card).toBeVisible();

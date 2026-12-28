@@ -13,14 +13,17 @@ not explain the work again.
 An agent runs as you. It has your rights and your connections, and nobody else sees it unless you
 share it.
 
-Agents are a preview. You find **Agents** in the sidebar once your administrator switched them on
-and gave you the permission.
+Agents are a preview. You see them once your administrator switched them on and gave you the
+permission. **Agents & workflows** in the sidebar then opens one list of your agents and workflows;
+select **Agents** above the list to see only the agents. When workflows are switched off, the entry
+is called **Agents**.
 
-![The Agents page with one agent](assets/screenshots/agents-list.png)
+![The list of agents and workflows, showing only the agents](assets/screenshots/agents-list.png)
 
 ## Create an agent
 
-1. Select **Agents** in the sidebar, then **New agent**.
+1. Select **Agents & workflows** in the sidebar, then **New → New agent**. You can also use
+   **+ → Agent** in the sidebar.
 2. Enter a **Name** and a **Goal**. The goal is what the agent works towards in every chat.
 3. Optional: a **Description** and **Instructions** (how it works: steps, sources, tone, what it
    must not do).
@@ -93,7 +96,8 @@ start.
 A template fills the form for a new agent, so you do not start with an empty one. Your administrator
 installs templates from the [marketplace](marketplace.md#agents).
 
-1. Select **Agents** in the sidebar, then **New agent**.
+1. Select **Agents & workflows** in the sidebar, then **New → New agent**. You can also use
+   **+ → Agent** in the sidebar.
 2. Next to the template you want, select **Use this template**.
 3. Read the goal and the instructions, and change what you like.
 4. Under **What it can use**, check the connected systems.
@@ -345,8 +349,8 @@ The agent page shows:
   [Run an agent on a schedule](#run-an-agent-on-a-schedule).
 - **Memory**: see below.
 
-The list on the **Agents** page shows for each agent when it last worked, how many items are open
-and how many chats wait for you.
+The list of agents shows for each agent when it last worked, how many items are open and how many
+chats wait for you. Agents that wait for you come first.
 
 ![The page of an agent](assets/screenshots/agent-page.png)
 
@@ -471,7 +475,7 @@ only how they ended, never what they wrote. The proposal counts their runs but d
   let it run again.
 
 There is a limit to how many agents you can have (20 unless your administrator set another
-number). The **Agents** page says when you reached it.
+number). The list of agents says when you reached it.
 
 ## Run an agent on a schedule
 
@@ -536,7 +540,7 @@ agents; if you do not see **Share**, ask your administrator.
 
 ![Sharing an agent with a colleague](assets/screenshots/agents-share-dialog.png)
 
-The people you share with find the agent on their **Agents** page under **Shared with you**. They
+The people you share with find the agent in their list under **Shared with you**. They
 chat with it as themselves:
 
 - It runs with their rights and their connections, not yours.
@@ -579,7 +583,7 @@ agents. Only the new owner can give it back. Scheduled tasks stay with the perso
 
 ## Use an agent your organization provides
 
-Your administrator can provide agents to your group. You find them on your **Agents** page under
+Your administrator can provide agents to your group. You find them in your list of agents under
 **Provided for you**, labelled **Provided**.
 
 - A provided agent runs as you, with your rights and connections.
@@ -616,7 +620,7 @@ stays listed for the others but they can no longer chat with it until the owner 
 again. If the owner's account is deleted, see [When an owner leaves](#when-an-owner-leaves).
 If the owner signs in through an identity provider and has
 not opened their agents for longer than personal apps allow, sharing pauses until they open
-**Agents** again.
+their list of agents again.
 Agents are shared with people and groups, not with everyone and not with the group of every
 signed-in person.
 
