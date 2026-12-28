@@ -9,6 +9,18 @@ import Icon from '../../../shared/components/Icon';
 import { fetchScheduledTasksOfAgent } from '../../../api';
 import { SCHEDULED_PATH, scheduledTaskPath } from '../../tasks/routes';
 
+/** How the last run of a task ended: as the agent said, else the state of the run. */
+function LastRun({ run }) {
+  const { t } = useTranslation();
+  if (!run) return <span>{t('agents.scheduled.notRunYet')}</span>;
+  const endState = run.agentEnd?.endState;
+  if (!endState && !run.status) return null;
+  const state = endState
+    ? t(`agents.endState.${endState}`)
+    : t(`scheduledTasks.runStatus.${run.status}`, run.status);
+  return <span>{t('agents.scheduled.lastRun', { state })}</span>;
+}
+
 /**
  * The agent page's "Scheduled" tab: the viewer's scheduled tasks that run as
  * this agent, each with its schedule and how its last run ended.
@@ -73,21 +85,7 @@ export default function AgentScheduledTasks({ agentId }) {
             {task.status !== 'active' && (
               <span>{t(`scheduledTasks.status.${task.status}`, task.status)}</span>
             )}
-            {task.lastRun?.agentEnd?.endState ? (
-              <span>
-                {t('agents.scheduled.lastRun', {
-                  state: t(`agents.endState.${task.lastRun.agentEnd.endState}`)
-                })}
-              </span>
-            ) : task.lastRun?.status ? (
-              <span>
-                {t('agents.scheduled.lastRun', {
-                  state: t(`scheduledTasks.runStatus.${task.lastRun.status}`, task.lastRun.status)
-                })}
-              </span>
-            ) : (
-              !task.lastRun && <span>{t('agents.scheduled.notRunYet')}</span>
-            )}
+            <LastRun run={task.lastRun} />
           </p>
         </li>
       ))}

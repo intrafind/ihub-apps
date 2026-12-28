@@ -21,6 +21,7 @@ import {
 import { errorMessage } from '../../tasks/utils/taskFormat';
 import AgentAvatar from '../components/AgentAvatar';
 import AgentChatEntry from '../components/AgentChatEntry';
+import AgentMemberNote from '../components/AgentMemberNote';
 import AgentMemoryPanel from '../components/AgentMemoryPanel';
 import AgentLessonsPanel from '../components/AgentLessonsPanel';
 import AgentScheduledTasks from '../components/AgentScheduledTasks';
@@ -306,28 +307,7 @@ export default function AgentPage() {
         <AgentPausedNotice paused={agent.paused} className="mt-4" />
 
         {/* Without an owner, the notice above says it all. */}
-        {isMember && !agent.paused?.noOwner && (
-          <p
-            className="mt-4 rounded-xl border border-line bg-surface-muted px-4 py-3 text-sm text-fg-secondary"
-            data-testid="agent-member-note"
-          >
-            {readsOnly
-              ? t('agents.identity.readerNote')
-              : isProvided
-                ? t(
-                    agent.memoryScope === 'shared'
-                      ? 'agents.provided.noteShared'
-                      : 'agents.provided.note'
-                  )
-                : agent.suspended
-                  ? t('agents.sharing.suspended')
-                  : t(
-                      agent.memoryScope === 'shared'
-                        ? 'agents.sharing.memberNoteShared'
-                        : 'agents.sharing.memberNote'
-                    )}
-          </p>
-        )}
+        {isMember && !agent.paused?.noOwner && <AgentMemberNote agent={agent} />}
         {isProvided && agent.userSettableFields?.length > 0 && <AgentUserSettings agent={agent} />}
 
         <section className="mt-4 rounded-xl bg-surface-muted p-4">
