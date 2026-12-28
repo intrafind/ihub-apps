@@ -90,8 +90,7 @@ tests/
 - **Framework**: Jest + Supertest
 - **Coverage**: All API endpoints
 - **Run with**: `npm run test:integration`
-- **CI**: `.github/workflows/integration-tests.yml` runs `npm run test:integration:ci` on every PR,
-  which excludes `tests/integration/api/chat.test.js` and
+- **CI**: not run. The two suites are `tests/integration/api/chat.test.js` and
   `tests/integration/models/model-integration.test.js`. Both fail to even collect under this
   Jest config: they transitively pull in real ESM-only server code (`server/server.js`'s
   top-level await, and `node-fetch`/`http-proxy-agent` deep in the adapter/source-loading graph)
