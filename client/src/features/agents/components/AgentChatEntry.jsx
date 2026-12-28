@@ -29,15 +29,15 @@ export function EndStateBadge({ endState }) {
 }
 
 /**
- * One chat of an agent in a list: its title, how its last run ended, what it
- * left open, what it used in all, and when it last changed. The title opens the chat.
+ * One chat of an agent in a list: its title, how its last run ended, what the
+ * person is asked to do, what it left open, what it used in all, and when it last
+ * changed. The title opens the chat.
  *
  * @param {Object} props
  * @param {string} props.agentId
  * @param {Object} props.entry - An item of the agent's chats or feed.
- * @param {boolean} [props.showAction=false] - Show what the person is asked to do.
  */
-export default function AgentChatEntry({ agentId, entry, showAction = false }) {
+export default function AgentChatEntry({ agentId, entry }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const title = entry.title || t('agents.page.untitledChat');
@@ -79,7 +79,7 @@ export default function AgentChatEntry({ agentId, entry, showAction = false }) {
         </span>
       </div>
       {result && <p className="mt-1 text-sm text-fg-secondary break-words">{result}</p>}
-      {showAction && entry.reason && (
+      {entry.reason && (
         <p className="mt-1 text-sm text-fg-secondary">
           <span className="font-medium">{t(`agents.reason.${entry.reason}`)}</span>
           {action ? ` ${action}` : ''}
