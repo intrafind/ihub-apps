@@ -2,16 +2,27 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { render, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom';
 
 /**
  * The delegation setting in the app editor (#3196): while the `subAgents`
  * feature is on, the Tools section offers Off, Normal (the default, stored by
  * leaving the field out) and Extensive. With the feature off it is not shown.
+ * Under the field stand the numbers the level means with the installation's
+ * sub-agent limits (#4664).
  */
 
+const mockApi = jest.fn();
+jest.mock('../../../client/src/api/adminApi', () => ({
+  makeAdminApiCall: (...args) => mockApi(...args)
+}));
+
 jest.mock('react-i18next', () => {
-  const translate = (key, defaultValue) => (typeof defaultValue === 'string' ? defaultValue : key);
+  const translate = (key, defaultValue, values) =>
+    typeof defaultValue === 'string'
+      ? defaultValue.replace(/{{(\w+)}}/g, (match, name) => values?.[name] ?? match)
+      : key;
   const i18n = { language: 'en' };
   return { useTranslation: () => ({ t: translate, i18n }) };
 });
@@ -19,7 +30,30 @@ jest.mock('react-i18next', () => {
 import ToolsConfigSection from '../../../client/src/features/admin/components/app-form/ToolsConfigSection';
 
 const renderSection = props =>
-  render(<ToolsConfigSection toolChoice={undefined} onToolChoiceChange={jest.fn()} {...props} />);
+  render(
+    <MemoryRouter>
+      <ToolsConfigSection toolChoice={undefined} onToolChoiceChange={jest.fn()} {...props} />
+    </MemoryRouter>
+  );
+
+const limit = (id, effective) => ({ id, effective });
+/** The installation's sub-agent limits as `GET /admin/limits` gives them. */
+const limitsOf = (maxPerRun, maxTokens) => ({
+  data: {
+    items: [
+      limit(
+        'runs.subAgents.maxPerRun',
+        maxPerRun === null ? { mode: 'none', value: null } : { mode: 'set', value: maxPerRun }
+      ),
+      limit('runs.subAgents.maxTokens', { mode: 'set', value: maxTokens })
+    ]
+  }
+});
+
+beforeEach(() => {
+  mockApi.mockReset();
+  mockApi.mockResolvedValue(limitsOf(null, 200000));
+});
 
 describe('the delegation setting of an app', () => {
   it('is not shown without the sub-agents feature', () => {
@@ -45,5 +79,37 @@ describe('the delegation setting of an app', () => {
   it('shows the level an app sets', () => {
     renderSection({ delegation: 'off', onDelegationChange: jest.fn() });
     expect(screen.getByLabelText('Delegation to sub-agents')).toHaveValue('off');
+  });
+
+  it('names the numbers a level means with the limits in force', async () => {
+    renderSection({ delegation: undefined, onDelegationChange: jest.fn() });
+    const numbers = await screen.findByTestId('app-delegation-numbers');
+    expect(numbers).toHaveTextContent(
+      'up to 3 sub-agents per answer, each with up to 100,000 tokens, so at most 300,000 tokens per answer'
+    );
+    expect(screen.getByRole('link', { name: 'Change the limits' })).toHaveAttribute(
+      'href',
+      '/admin/limits'
+    );
+  });
+
+  it('names the limits of Extensive, and a lower limit per answer', async () => {
+    mockApi.mockResolvedValue(limitsOf(2, 200000));
+    renderSection({ delegation: 'extensive', onDelegationChange: jest.fn() });
+    expect(await screen.findByTestId('app-delegation-numbers')).toHaveTextContent(
+      'up to 2 sub-agents per answer, each with up to 200,000 tokens, so at most 400,000 tokens per answer'
+    );
+  });
+
+  it('names no numbers when the app does not delegate or the limits cannot be read', async () => {
+    renderSection({ delegation: 'off', onDelegationChange: jest.fn() });
+    await screen.findByLabelText('Delegation to sub-agents');
+    await Promise.resolve();
+    expect(screen.queryByTestId('app-delegation-numbers')).not.toBeInTheDocument();
+
+    mockApi.mockRejectedValue(new Error('offline'));
+    renderSection({ delegation: 'normal', onDelegationChange: jest.fn() });
+    await Promise.resolve();
+    expect(screen.queryByTestId('app-delegation-numbers')).not.toBeInTheDocument();
   });
 });

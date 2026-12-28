@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { makeAdminApiCall } from '../../../../api/adminApi';
 import { ApprovalModeSelect } from '../ToolApprovalFields';
 import { INPUT_CLASS } from '../formStyles';
 import {
   DEFAULT_DELEGATION_LEVEL,
+  delegationAllowance,
   delegationLevelOf
 } from '../../../../../../shared/delegationLevels.js';
 
@@ -78,12 +82,47 @@ function ToolApprovalOverride({ toolApproval, onChange }) {
 }
 
 /**
+ * The installation's sub-agent limits (Admin → Platform → Limits & retention),
+ * for the numbers a level stands for: null until they are read, and when they
+ * cannot be read (the numbers are then left out).
+ */
+function useSubAgentLimits() {
+  const [limits, setLimits] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    makeAdminApiCall('/admin/limits')
+      .then(response => {
+        if (cancelled) return;
+        const byId = Object.fromEntries((response.data?.items || []).map(item => [item.id, item]));
+        const valueOf = id => {
+          const effective = byId[id]?.effective;
+          return effective?.mode === 'set' ? effective.value : undefined;
+        };
+        setLimits({
+          maxPerRun: valueOf('runs.subAgents.maxPerRun'),
+          maxTokens: valueOf('runs.subAgents.maxTokens')
+        });
+      })
+      .catch(() => {
+        // The numbers are a hint; the field works without them.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return limits;
+}
+
+/**
  * How much a chat of the app may hand to sub-agents (the `subAgents` feature,
  * #3196). `normal` is the default and is stored by leaving the field out.
  */
 function DelegationSelect({ delegation, onChange }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const level = delegationLevelOf({ delegation });
+  const limits = useSubAgentLimits();
+  const allowance = limits ? delegationAllowance(level, limits) : null;
+  const numbers = allowance?.offered && allowance.maxTokens ? allowance : null;
   return (
     <div className="mt-6">
       <label htmlFor="app-delegation" className="block text-sm font-medium text-fg-secondary">
@@ -112,6 +151,22 @@ function DelegationSelect({ delegation, onChange }) {
           'A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits.'
         )}
       </p>
+      {numbers && (
+        <p className="mt-1 text-sm text-fg-muted" data-testid="app-delegation-numbers">
+          {t(
+            'admin.apps.edit.delegationNumbers',
+            'With the limits in force: up to {{agents}} sub-agents per answer, each with up to {{tokens}} tokens, so at most {{total}} tokens per answer for sub-agents. A group can lower this for its members.',
+            {
+              agents: numbers.maxPerRun,
+              tokens: numbers.maxTokens.toLocaleString(i18n.language),
+              total: (numbers.maxPerRun * numbers.maxTokens).toLocaleString(i18n.language)
+            }
+          )}{' '}
+          <Link to="/admin/limits" className="text-link underline">
+            {t('admin.apps.edit.delegationLimitsLink', 'Change the limits')}
+          </Link>
+        </p>
+      )}
     </div>
   );
 }

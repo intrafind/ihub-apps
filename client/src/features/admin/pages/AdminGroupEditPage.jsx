@@ -14,11 +14,13 @@ import AdminLoadError from '../components/AdminLoadError';
 import GroupMembersSection from '../components/GroupMembersSection';
 import UsageLimitsEditor, { normalizeUsageLimits } from '../components/UsageLimitsEditor';
 import GroupRetentionEditor from '../components/GroupRetentionEditor';
+import GroupSubAgentLimitsEditor from '../components/GroupSubAgentLimitsEditor';
 import { useAdminResourceEditor } from '../hooks/useAdminResourceEditor';
 import AdminEditPageShell from '../../../shared/components/AdminEditPageShell';
 import AdminSaveBar from '../components/AdminSaveBar';
 import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
 import useSaveAttempts from '../hooks/useSaveAttempts';
+import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import { FIELD_KEYS } from '../utils/fieldErrors';
 import { GOVERNANCE_GROUP_ID } from '../../../../../shared/governance.js';
 import { groupCloneDraft } from '../utils/groupClone';
@@ -40,6 +42,8 @@ function GroupEditor() {
   // A retention field on "Delete after" without a valid number: saving would
   // drop it silently, so the page refuses until it is fixed.
   const [retentionInvalid, setRetentionInvalid] = useState(false);
+  const [subAgentLimitsInvalid, setSubAgentLimitsInvalid] = useState(false);
+  const subAgentsOn = useFeatureFlags().isEnabled('subAgents', false);
   const [resources, setResources] = useState({
     apps: [],
     models: [],
@@ -110,11 +114,12 @@ function GroupEditor() {
     const response = await makeAdminApiCall(url, {
       method,
       headers,
-      // `null` clears limits and retention saved before; the server drops empty parts.
+      // `null` clears limits, retention and run limits saved before; the server drops empty parts.
       body: {
         ...data,
         usageLimits: normalizeUsageLimits(data.usageLimits),
-        retention: data.retention ?? null
+        retention: data.retention ?? null,
+        runLimits: data.runLimits ?? null
       }
     });
     // A later save from this form builds on what it just wrote.
@@ -179,6 +184,16 @@ function GroupEditor() {
     if (!data.id || !data.name) {
       setSaveError(
         t('admin.groups.validation.idAndNameRequired', 'Group ID and name are required')
+      );
+      return;
+    }
+
+    if (subAgentLimitsInvalid) {
+      setSaveError(
+        t(
+          'admin.groups.subAgents.fixErrors',
+          'Enter a number in the allowed range for each sub-agent limit, or leave it empty.'
+        )
       );
       return;
     }
@@ -440,6 +455,22 @@ function GroupEditor() {
             })
           }
         />
+
+        {subAgentsOn && (
+          <GroupSubAgentLimitsEditor
+            key={`sub-agents-${editorGeneration}`}
+            value={group?.runLimits}
+            onValidityChange={valid => setSubAgentLimitsInvalid(!valid)}
+            onChange={runLimits =>
+              setGroup(prev => {
+                const next = { ...prev };
+                if (runLimits) next.runLimits = runLimits;
+                else delete next.runLimits;
+                return next;
+              })
+            }
+          />
+        )}
       </form>
 
       <AdminSaveBar

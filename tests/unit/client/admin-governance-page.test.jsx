@@ -11,6 +11,11 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const mockCall = jest.fn();
+// The group page shows its Sub-agents section with the preview feature only.
+jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
+  __esModule: true,
+  default: () => ({ isEnabled: () => false })
+}));
 jest.mock('../../../client/src/api/adminApi', () => ({
   __esModule: true,
   getAdminApiErrorMessage: err => err?.message || 'error',

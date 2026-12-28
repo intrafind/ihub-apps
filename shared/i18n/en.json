@@ -4559,6 +4559,8 @@
         "delegationNormal": "Normal: up to 3 sub-agents (default)",
         "delegationExtensive": "Extensive: up to the sub-agent limits",
         "delegationHelp": "A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits.",
+        "delegationNumbers": "With the limits in force: up to {{agents}} sub-agents per answer, each with up to {{tokens}} tokens, so at most {{total}} tokens per answer for sub-agents. A group can lower this for its members.",
+        "delegationLimitsLink": "Change the limits",
         "redaction": {
           "title": "Redaction",
           "description": "How this app finds personal data and what it may replace it with.",
@@ -7021,6 +7023,12 @@
         "chatsUnit": "chats",
         "capNote": "This installation allows at most {{value}}.",
         "fixErrors": "Enter a number for each retention value you set, or choose Default."
+      },
+      "subAgents": {
+        "title": "Sub-agents",
+        "intro": "Lower the limits of sub-agents for the members. A number above the default changes nothing. If a person is in several groups that set a limit, the highest one counts.",
+        "range": "Enter a whole number from {{min}} to {{max}}.",
+        "fixErrors": "Enter a number in the allowed range for each sub-agent limit, or leave it empty."
       },
       "governance": {
         "badge": "Reads chats of others"
@@ -11174,6 +11182,8 @@
         "subAgentsMaxTokensHint": "At the level Normal a sub-agent gets half of this.",
         "subAgentsMaxOutputChars": "Characters of a report the answer reads",
         "subAgentsMaxOutputCharsHint": "The answer reads a summary of this length. The full report is kept with the chat.",
+        "subAgentsBackground": "Sub-agents may work on after the answer",
+        "subAgentsBackgroundHint": "The answer ends, the sub-agent works on, and its report continues the chat. Only in saved chats. Applies to the next answer.",
         "groupMax": "Longest a group may keep",
         "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever.",
         "agentChanges": "What agents changed",

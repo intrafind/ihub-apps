@@ -450,9 +450,26 @@ const RUN_FIELDS = RUN_LIMIT_FIELDS.filter(
   };
 });
 
+/**
+ * Switches of the Runs card. A sub-agent that works on after the answer needs
+ * the chat's turns to run as jobs (`runs.chatJobs`, on by default); the value
+ * is read at every `delegate` call, so no restart.
+ */
+const RUN_SWITCHES = [
+  {
+    id: 'runs.subAgents.background',
+    category: 'runs',
+    block: 'subAgents',
+    path: ['runs', 'subAgents', 'background'],
+    unit: 'switch',
+    default: false,
+    none: null
+  }
+];
+
 /** Every field of the page, in page order. */
 export const LIMIT_FIELDS = Object.freeze(
-  [...PLATFORM_FIELDS, ...RUN_FIELDS].map(field => Object.freeze(field))
+  [...PLATFORM_FIELDS, ...RUN_FIELDS, ...RUN_SWITCHES].map(field => Object.freeze(field))
 );
 
 const BY_ID = new Map(LIMIT_FIELDS.map(field => [field.id, field]));
