@@ -1405,6 +1405,42 @@ test('passthrough seam: a refused call has its refusal as the result, in the mes
   assert.equal(results[0].data.callId, call.data.callId);
 });
 
+test('an empty answer after tool calls is asked for once', async () => {
+  // k3s01: a workflow step searched, then ended with reasoning only; its output
+  // became the notes written between the calls.
+  const searchTool = { id: 'search', parameters: {} };
+  const { loop, requests } = makeLoop([
+    toolTurn([{ name: 'search', args: { q: 'x' } }]),
+    textTurn(''),
+    textTurn('The answer.')
+  ]);
+  const result = await loop.run({
+    model,
+    messages: baseMessages,
+    tools: [searchTool],
+    executeTool: async () => ({ hits: 1 })
+  });
+  assert.equal(requests.length, 3);
+  assert.equal(result.answerText, 'The answer.');
+  const nudge = requests[2].request.body.messages.at(-1);
+  assert.match(String(nudge.content), /You ended without writing your answer/);
+});
+
+test('an empty answer is asked for once at most, and never without tool calls', async () => {
+  const searchTool = { id: 'search', parameters: {} };
+  const twice = makeLoop([toolTurn([{ name: 'search', args: {} }]), textTurn(''), textTurn('')]);
+  await twice.loop.run({
+    model,
+    messages: baseMessages,
+    tools: [searchTool],
+    executeTool: async () => ({})
+  });
+  assert.equal(twice.requests.length, 3);
+  const plain = makeLoop([textTurn('')]);
+  await plain.loop.run({ model, messages: baseMessages, tools: [searchTool] });
+  assert.equal(plain.requests.length, 1);
+});
+
 test('passthrough seam: a refusal for the rest of the turn takes the tool away', async () => {
   // k3s01: after PLAN_FALLBACK the model called plan_set three more times, then
   // reasoned in circles until its output ran out, because plan_set was still offered.

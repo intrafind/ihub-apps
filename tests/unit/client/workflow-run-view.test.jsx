@@ -165,6 +165,19 @@ describe('the progress row of a For each', () => {
     expect(screen.getByText('and 1 more')).toBeInTheDocument();
   });
 
+  it('says the round of a For each that repeats one item', () => {
+    render(
+      <ForEachRunRow
+        step={{
+          ...PLAN.steps[2],
+          failedItems: [],
+          progress: { total: 1, done: 0, failed: 0, running: 1, round: 3, maxRounds: 6 }
+        }}
+      />
+    );
+    expect(screen.getByText('Round 3 of at most 6 · 1 running')).toBeInTheDocument();
+  });
+
   it('says it in German', async () => {
     await mockI18n.changeLanguage('de');
     render(<ForEachRunRow step={PLAN.steps[2]} />);

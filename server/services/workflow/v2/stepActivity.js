@@ -35,10 +35,16 @@ export const MAX_STEP_ROWS = 50;
 export const MAX_CHILD_RUNS = 10;
 
 /** A step in one of these statuses does nothing more. */
-const SETTLED = new Set(['completed', 'failed', 'skipped', 'unknown']);
+// `pending` with recorded work: a body step of a For each that repeats its one
+// item, whose turn in this round has not come yet; its earlier rounds ended.
+const SETTLED = new Set(['completed', 'failed', 'skipped', 'unknown', 'pending']);
 
 /** How a run ended, for the rows of a step in a settled status. */
-const RUN_STATUS_OF_STEP = Object.freeze({ completed: 'completed', failed: 'error' });
+const RUN_STATUS_OF_STEP = Object.freeze({
+  completed: 'completed',
+  pending: 'completed',
+  failed: 'error'
+});
 
 /** The frames a row is made of; a result's text is not one of them. */
 function framesOf(events) {

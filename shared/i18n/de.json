@@ -14335,6 +14335,7 @@
     },
     "forEachRun": {
       "done": "{{done}} von {{total}} erledigt",
+      "round": "Runde {{round}} von höchstens {{maxRounds}}",
       "failed_one": "{{count}} fehlgeschlagen",
       "failed_other": "{{count}} fehlgeschlagen",
       "running_one": "{{count}} läuft",

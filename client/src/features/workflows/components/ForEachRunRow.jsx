@@ -10,7 +10,8 @@ import { useTranslation } from 'react-i18next';
  * failed at and why. The server counts (`GET /api/runs/{runId}/plan`).
  *
  * @param {Object} props
- * @param {Object} props.step - A plan step with `progress`, `failedItems` and `failedItemsMore`.
+ * @param {Object} props.step - A plan step with `progress` (with `round` and `maxRounds` while
+ *   a For each of one item repeats), `failedItems` and `failedItemsMore`.
  */
 function ForEachRunRow({ step }) {
   const { t } = useTranslation();
@@ -20,8 +21,15 @@ function ForEachRunRow({ step }) {
   const failedItems = Array.isArray(step.failedItems) ? step.failedItems : [];
   const more = step.failedItemsMore || 0;
   const share = value => (total > 0 ? `${Math.round((value / total) * 1000) / 10}%` : '0%');
+  const { round, maxRounds } = progress;
   const counts = [
-    t('workflows.forEachRun.done', '{{done}} of {{total}} done', { done, total }),
+    // One item worked on round by round ("until it holds"): which round runs.
+    round && maxRounds
+      ? t('workflows.forEachRun.round', 'Round {{round}} of at most {{maxRounds}}', {
+          round,
+          maxRounds
+        })
+      : t('workflows.forEachRun.done', '{{done}} of {{total}} done', { done, total }),
     failed > 0 && t('workflows.forEachRun.failed', '{{count}} failed', { count: failed }),
     running > 0 && t('workflows.forEachRun.running', '{{count}} running', { count: running }),
     waiting > 0 && t('workflows.forEachRun.waiting', '{{count}} waiting', { count: waiting }),
