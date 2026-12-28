@@ -336,6 +336,18 @@ A finished run opens on its result. The result card sits under the run's name, b
 
 A run that finished without a result says so, and its steps stay open.
 
+### When a run failed
+
+The run's page names the step that failed and says why in plain words, for example that the AI model had too many requests. In a **For each** it also names the item.
+
+- **Resume from this step** goes on where the run stopped. Steps that finished keep their results.
+- **Run again with the same inputs** starts a new run of the workflow as it is now, with what you gave the failed run. You need the right to run the workflow. A test, a run from a chat and an agent's plan do not have this button.
+- **Message from the server** opens the technical message and the error code. Give both to your administrator when you need help.
+
+Administrators find the failed step, the error code and the request ID in the details of the run on [the Runs page](background-runs.md#the-runs-page).
+
+`GET /api/workflows/executions/{executionId}` returns this as `failure` (`step`, `code`, `category`) and `mayRunAgain`. `POST /api/workflows/executions/{executionId}/_run-again` starts the new run.
+
 ### When a run needs your answer
 
 An **Ask a person** step stops its item and asks you. The run's page shows **Your answer is needed** first, and the run reads **Waiting for an answer** everywhere it is listed, also while other items of a **For each** go on.
@@ -367,9 +379,9 @@ When an admin who is not in the group opens a question, the audit log records it
 A run that a signed-in person started continues from the step it was at: on another server when one is running, otherwise when the server starts again. A run started by a schedule, a webhook or an anonymous visitor continues only when the server starts again.
 
 - A step that changes nothing outside the run runs again: **Start**, **Find documents**, **Extract**, **Check**, **Branch**, **For each**, **Ask a person** and **Write result**. So does an **Agent step** without tools or with web search only, and an **Action** that is known to only read.
-- A step that may change something is never run twice by the server: every other **Action**, an **Agent step** with integrations or skills, and the Agent steps of an agent that plans its own work. If the server stopped while it ran, whether it took effect is not known. This holds for every run, however it was started. The run stops with **Needs attention**, and the step shows **Outcome unknown**. This also holds when the run cannot continue at all, for example because the server was down too long. If such a run already shows as failed, **Resume from last step** does not run the step again: the run switches to **Needs attention** instead.
+- A step that may change something is never run twice by the server: every other **Action**, an **Agent step** with integrations or skills, and the Agent steps of an agent that plans its own work. If the server stopped while it ran, whether it took effect is not known. This holds for every run, however it was started. The run stops with **Needs attention**, and the step shows **Outcome unknown**. This also holds when the run cannot continue at all, for example because the server was down too long. If such a run already shows as failed, **Resume from this step** does not run the step again: the run switches to **Needs attention** instead.
 
-The execution page then shows the card of [a run that stopped during a write](background-runs.md#a-run-that-stopped-during-a-write). **Run again…** runs that step once more in the same run, and the run continues from there. The card takes the place of the failure message and of **Resume from last step**. **Leave as is** keeps the run as it is, and the step is not run again.
+The execution page then shows the card of [a run that stopped during a write](background-runs.md#a-run-that-stopped-during-a-write). **Run again…** runs that step once more in the same run, and the run continues from there. The card takes the place of the failure message and of **Resume from this step**. **Leave as is** keeps the run as it is, and the step is not run again.
 
 **Run again…** sends the other system the same [idempotency key](workflow-steps.md#action) as the first call. A system that knows such keys does not make the change twice. For any other system, check there first whether the change was made.
 

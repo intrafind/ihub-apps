@@ -31,6 +31,7 @@ import {
   startFieldsOf,
   startValuesOf
 } from '../utils/workflowStart';
+import { startFailureMessage } from '../utils/runFailure';
 import { withOriginals } from '../utils/workflowOriginals';
 
 /** The files of a file field's value: one file or a list. */
@@ -492,11 +493,7 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted, startRequest
       onStarted(response.data);
     } catch (err) {
       console.error('Failed to start workflow:', err);
-      setError(
-        err.response?.data?.detail ||
-          err.message ||
-          t('workflows.startError', 'Failed to start workflow')
-      );
+      setError(startFailureMessage(err, t));
     } finally {
       setSubmitting(false);
     }

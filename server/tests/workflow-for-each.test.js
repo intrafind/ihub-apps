@@ -28,6 +28,7 @@ import { StateManager, WorkflowStatus } from '../services/workflow/StateManager.
 import { startControllerRun } from '../services/run/controllerRun.js';
 import { WorkflowEngineV2, isTestRun, noteOf } from '../services/workflow/v2/engine.js';
 import { runStepValuesOf } from '../services/workflow/v2/runStepValues.js';
+import { failureOf } from '../services/workflow/v2/failure.js';
 import { DefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { StepStateStore } from '../services/workflow/v2/stepState.js';
 import { executorFor } from '../services/workflow/v2/steps/executors.js';
@@ -474,7 +475,7 @@ describe('For each runs its body once per item', () => {
   it('fails the step at the first failed item by default and starts no further item', async () => {
     await withStorage(async provider => {
       const extract = fakeExtract({ fail: { b: 9 } });
-      const { engine, repository, events } = processOver(provider, {
+      const { engine, repository, events, ledger } = processOver(provider, {
         executors: { extract: extract.run }
       });
       const started = await engine.start(looping(), { topic: 'claims' }, { user: USER });
@@ -490,6 +491,24 @@ describe('For each runs its body once per item', () => {
       );
       assert.equal(done.steps.report.status, 'pending');
       assert.match(events.at(-1).error.message, /Item 2 failed/);
+      // The page names the step inside the For each, and the item.
+      const failure = failureOf(done, looping());
+      assert.deepEqual(failure, {
+        step: {
+          id: 'extract',
+          kind: 'extract',
+          title: { en: 'Extract data', de: 'Daten extrahieren' },
+          item: 2
+        },
+        code: 'STEP_INPUT_INVALID',
+        category: 'input'
+      });
+      // The summary keeps the step without the item's text; the live frame stays as it was.
+      const end = ledger.find(entry => entry.op === 'end').end;
+      assert.equal(end.failure.stepId, 'extract');
+      assert.equal(end.failure.stepKind, 'extract');
+      assert.doesNotMatch(JSON.stringify(end.failure), /no text in/);
+      assert.equal('failure' in events.at(-1), false);
     });
   });
 

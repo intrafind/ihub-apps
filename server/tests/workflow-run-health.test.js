@@ -60,6 +60,9 @@ describe('failureCategoryOf', () => {
     for (const code of ['FORBIDDEN', 'AUTH_FAILED', 'PERMISSION_REVOKED']) {
       assert.equal(failureCategoryOf(code), 'no_access', code);
     }
+    assert.equal(failureCategoryOf('STEP_SOURCE_GONE'), 'input');
+    assert.equal(failureCategoryOf('STEP_ACTION_NOT_CONNECTED'), 'no_access');
+    assert.equal(failureCategoryOf('STEP_ACTION_FAILED'), 'tool');
     assert.equal(failureCategoryOf('RUN_LIMIT_REACHED'), 'limit');
     assert.equal(failureCategoryOf('TOOL_FAILED'), 'tool');
     assert.equal(failureCategoryOf('BUDGET_EXHAUSTED'), 'limit');
@@ -101,11 +104,25 @@ describe('workflowRunItemOf', () => {
   });
 
   it('names the category of a failure, never its message', async () => {
-    const s = summary({ status: 'error', finishReason: 'error', failureCode: 'SOURCE_FORBIDDEN' });
+    const s = normalizeRunSummary({
+      ...summary({ status: 'error', finishReason: 'error', failureCode: 'SOURCE_FORBIDDEN' }),
+      failure: {
+        stepId: 'find',
+        stepKind: 'find-documents',
+        stepTitle: { en: 'Find the leases', de: 'Mietverträge finden' },
+        requestId: 'req-1',
+        message: 'no access to lease-ada.pdf'
+      }
+    });
     const item = workflowRunItemOf(s, await workflowRunStateOf(s), { now: NOW });
     assert.equal(item.state, 'failed');
     assert.equal(item.failureCategory, 'input');
-    assert.ok(!JSON.stringify(item).includes('SOURCE_FORBIDDEN'));
+    // What the admin looks further with: the code, the step and the request.
+    assert.equal(item.failureCode, 'SOURCE_FORBIDDEN');
+    assert.equal(item.failure.stepId, 'find');
+    assert.equal(item.failure.stepTitle.en, 'Find the leases');
+    assert.equal(item.failure.requestId, 'req-1');
+    assert.ok(!JSON.stringify(item).includes('lease-ada.pdf'));
   });
 
   it('is stuck when it runs and showed no progress for 30 minutes', async () => {

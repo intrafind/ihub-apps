@@ -494,6 +494,29 @@ export async function assertPersonalRestartAllowed(req, workflowId, definition) 
 }
 
 /**
+ * Start a personal workflow for the caller by its id, after the checks every
+ * start of one makes ("Run again" on the page of an earlier run).
+ *
+ * @param {Object} req - The request; `req.user` is the caller.
+ * @param {string} workflowId - `uwf_…`
+ * @param {Object} initialData
+ * @returns {Promise<{state: Object, workflow: Object}>}
+ * @throws {ServiceError}
+ */
+export async function startPersonalRun(req, workflowId, initialData) {
+  if (!isFeatureEnabled(USER_WORKFLOWS_FEATURE, configCache.getFeatures())) {
+    throw new ServiceError(
+      'FEATURE_DISABLED',
+      `Feature '${USER_WORKFLOWS_FEATURE}' is not enabled`
+    );
+  }
+  const deps = requireUserWorkflows(req);
+  const { record, owner, permissions } = await loadWorkflow(req, deps, workflowId);
+  if (!permissions.canRun) throw refusal('You cannot run this workflow');
+  return startRun(req, deps, record, owner, initialData);
+}
+
+/**
  * The personal workflow `workflowId` as a run from a chat starts it, after
  * the checks every start of it makes: the caller may run it, its steps are
  * ones personal workflows may use, and the owner and the caller may use what

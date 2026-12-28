@@ -85,3 +85,27 @@ test('stops asking after a few tries', async () => {
   // The first load, the refetch after the end and five tries.
   expect(mockGet).toHaveBeenCalledTimes(7);
 });
+
+test('reads a failed run again to name its step, and shows it running once it is resumed', async () => {
+  const failed = {
+    data: { executionId: 'wf-1', status: 'failed', failure: { step: { id: 'find' } } }
+  };
+  mockGet
+    .mockResolvedValueOnce(running)
+    .mockResolvedValueOnce(failed)
+    .mockResolvedValueOnce(running);
+
+  const { result } = renderHook(() => useWorkflowExecution('wf-1'));
+  await waitFor(() => expect(result.current.state?.status).toBe('running'));
+
+  act(() => mockStream.options.onRunEnd({ data: { status: 'error' } }));
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(500);
+  });
+  expect(result.current.state.failure.step.id).toBe('find');
+
+  await act(async () => {
+    await result.current.refetchResumed();
+  });
+  expect(result.current.state.status).toBe('running');
+});

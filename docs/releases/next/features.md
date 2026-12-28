@@ -765,6 +765,22 @@ You can now move a legacy workflow to steps without building it again from nothi
 
 **Learn more:** [Workflows → Converting a legacy workflow to steps](../../workflows.md#converting-a-legacy-workflow-to-steps)
 
+## A Failed Workflow Run Says Where It Stopped and What to Do (Preview)
+
+**For:** users and admins · **Available:** with **Admin → Features → Workflows** switched on
+
+When a workflow run fails, you now see which step failed and why, in your language.
+
+- **Resume from this step** goes on where the run stopped.
+- **Run again with the same inputs** starts a new run, so you do not have to enter everything again.
+- The technical message is still there, under **Message from the server**.
+- When a workflow does not start, the start dialog says why in plain words.
+- For admins, the run's details on **Observability → Runs** name the failed step, the error code and the request ID for the server log.
+
+![A failed run that names its step](../../assets/screenshots/releases/workflow-run-failed.png)
+
+**Learn more:** [Workflows → When a run failed](../../workflows.md#when-a-run-failed)
+
 ## A Finished Workflow Run Opens on Its Result (Preview)
 
 **For:** users · **Available:** with **Admin → Features → Workflows** switched on

@@ -110,6 +110,7 @@ export function workflowRunItemOf(summary, state, { now = Date.now() } = {}) {
   const agentId = runAgentIdOf(refs);
   const lastActivityAt = isoOrNull(summary.endedAt || summary.updatedAt || summary.startedAt);
   const quietMs = lastActivityAt ? now - Date.parse(lastActivityAt) : 0;
+  const failed = state.state === 'failed' || state.state === NEEDS_ATTENTION;
   return {
     runId: summary.runId,
     kind: summary.kind === SUB_AGENT_RUN_KIND ? SUB_AGENT_RUN_KIND : WORKFLOW_RUN_KIND,
@@ -141,10 +142,11 @@ export function workflowRunItemOf(summary, state, { now = Date.now() } = {}) {
     workflowName: nameOf(summary),
     // An agent's plan: no stored workflow to open.
     planned: isPlanWorkflowId(text(summary.workflowId) || text(refs.workflowId)),
-    failureCategory:
-      state.state === 'failed' || state.state === NEEDS_ATTENTION
-        ? failureCategoryOf(summary.failureCode) || 'step'
-        : null
+    failureCategory: failed ? failureCategoryOf(summary.failureCode) || 'step' : null,
+    // For the admin who helps: the code, the step and the request to look up
+    // in the log. No values and no message.
+    failureCode: failed ? text(summary.failureCode) : null,
+    failure: failed ? (summary.failure ?? null) : null
   };
 }
 

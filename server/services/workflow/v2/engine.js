@@ -99,7 +99,9 @@ import {
 import { STEP_STATUS, itemLabelOf, stepTitleOf } from './plan.js';
 import { BUILT_IN_ACTIONS } from './steps/ActionStep.js';
 import { isUnloaded, loadDocumentText } from './steps/FindDocumentsStep.js';
+import { failedStepOf } from './failure.js';
 import { resolveReference } from './references.js';
+import { getContext } from '../../../utils/requestContext.js';
 import { chatRootOf } from './chatContext.js';
 import { evaluateCondition } from './conditions.js';
 import { answerOf, outputOfAnswer, raiseQuestion, waitingQuestionsOf } from './questions.js';
@@ -355,7 +357,9 @@ export function scopeOf(definition, state, steps = state?.steps) {
 function stepErrorOf(error) {
   return {
     code: String(error?.code || 'STEP_FAILED'),
-    message: String(error?.message || 'The step failed')
+    message: String(error?.message || 'The step failed'),
+    // The item of a For each, and the step inside it, that failed.
+    ...(error?.itemStepId ? { item: error.item, itemStepId: error.itemStepId } : {})
   };
 }
 
@@ -945,6 +949,7 @@ export class WorkflowEngineV2 {
       }
     }
     const startedAt = new Date().toISOString();
+    const requestId = getContext()?.requestId;
 
     // The definition first: an execution never exists without the one it runs on.
     // A planned run (`options.planned`) writes its own plan: its definition is
@@ -972,7 +977,9 @@ export class WorkflowEngineV2 {
           ...(unattendedStart ? { triggeredBy: unattendedStart } : {}),
           // For the metrics of every segment, in whichever process it runs.
           origin: startedByOf({ ...options, triggeredBy: unattendedStart }),
-          ...(options.test === true ? { test: true } : {})
+          ...(options.test === true ? { test: true } : {}),
+          // What an admin finds the log lines of this start by.
+          ...(requestId ? { requestId } : {})
         }
       },
       currentNodes: []
@@ -2844,6 +2851,7 @@ export class WorkflowEngineV2 {
             outcome.error.code || 'STEP_FAILED',
             say.itemFailed(index + 1, stepTitle, outcome.error.message || 'The step failed')
           );
+          Object.assign(error, { item: index + 1, itemStepId: bodyStep.id });
           entries[key] = {
             ...entries[key],
             status: ITEM_STATUS.FAILED,
@@ -3225,7 +3233,10 @@ export class WorkflowEngineV2 {
       component: COMPONENT,
       executionId,
       stepId: step?.id ?? null,
-      code: stepError.code
+      code: stepError.code,
+      ...(state?.data?._workflow?.requestId
+        ? { startRequestId: state.data._workflow.requestId }
+        : {})
     });
     if (step) {
       this._emit('workflow.node.error', { executionId, nodeId: step.id, error: stepError });
@@ -3239,7 +3250,12 @@ export class WorkflowEngineV2 {
           : stepError.message,
         nodeId: step?.id ?? null,
         code: stepError.code
-      }
+      },
+      failure: await this._failureFacts(
+        executionId,
+        state,
+        step ? { ...stepError, stepId: step.id } : null
+      )
     });
     notifyRunEnded(state, executionId, true);
   }
@@ -3320,6 +3336,25 @@ export class WorkflowEngineV2 {
   }
 
   /**
+   * What the run's summary keeps of a failure for an admin: the step and the
+   * request that started the run. No values. A plan its model wrote may say in
+   * its titles what the run is about: of its steps only the kind is kept.
+   * @private
+   */
+  async _failureFacts(executionId, state, error) {
+    const requestId = state?.data?._workflow?.requestId ?? null;
+    const record = await this.definitions.get(executionId, { cache: false }).catch(() => null);
+    const step = failedStepOf(record?.definition, error);
+    if (!step && !requestId) return null;
+    const planned = isModelWrittenRun(record);
+    return {
+      ...(step ? { stepKind: step.kind } : {}),
+      ...(step && !planned ? { stepId: step.id, stepTitle: step.title } : {}),
+      ...(requestId ? { requestId } : {})
+    };
+  }
+
+  /**
    * A step that may have changed something was in flight when its server
    * stopped: the run ends as "needs attention". Nothing is repeated; the
    * owner chooses on the run's card.
@@ -3364,6 +3399,7 @@ export class WorkflowEngineV2 {
     this._emit('workflow.failed', {
       executionId,
       error: { message, nodeId: needs[0]?.action ?? null, code: UNKNOWN_OUTCOME },
+      failure: await this._failureFacts(executionId, state, { stepId: needs[0]?.action }),
       attention
     });
     notifyRunEnded(state, executionId, true);
@@ -3831,7 +3867,7 @@ export class WorkflowEngineV2 {
    * @private
    */
   _emit(eventType, data) {
-    const { attention, ...frame } = data;
+    const { attention, failure, ...frame } = data;
     this.events.emit('fire-sse', { event: eventType, chatId: frame.executionId, ...frame });
     let end = null;
     if (eventType === 'workflow.complete') {
@@ -3844,6 +3880,7 @@ export class WorkflowEngineV2 {
           code: String(frame.error?.code || 'WORKFLOW_FAILED'),
           message: frame.error?.message
         },
+        ...(failure ? { failure } : {}),
         // What the run needs from its owner (`services/run/needsAttention.js`).
         ...(attention ? { attention } : {})
       };

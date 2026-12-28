@@ -30,6 +30,8 @@ import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { assertRunnableFormat, startWorkflow } from '../../services/workflow/startWorkflow.js';
 import { getWorkflowEngineV2, isV2State } from '../../services/workflow/v2/engine.js';
+import { failureOf } from '../../services/workflow/v2/failure.js';
+import { isRepeatableRun, startInputsOf } from '../../services/workflow/v2/runInputs.js';
 import { getDefinitionStore } from '../../services/workflow/v2/DefinitionStore.js';
 import { pendingQuestionOf } from '../../services/workflow/v2/questions.js';
 import { convertLegacyWorkflow } from '../../services/workflow/v2/convertLegacy.js';
@@ -91,7 +93,11 @@ import configCache from '../../configCache.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import { requireFeature } from '../../featureRegistry.js';
 import { isUserWorkflowId } from '../../services/userWorkflows/UserWorkflowRepository.js';
-import { assertPersonalRestartAllowed, parseWorkflowDraftRequest } from '../userWorkflowRoutes.js';
+import {
+  assertPersonalRestartAllowed,
+  parseWorkflowDraftRequest,
+  startPersonalRun
+} from '../userWorkflowRoutes.js';
 import { draftWorkflow } from '../../services/userWorkflows/workflowDrafter.js';
 import { appReviseLimiter } from '../../middleware/rateLimiting.js';
 import { removeMarketplaceInstallation } from '../../utils/installationCleanup.js';
@@ -1206,6 +1212,93 @@ export default function registerWorkflowRoutes(app, deps = {}) {
   );
 
   /**
+   * Start a workflow of the catalogue for the caller, after the checks every
+   * start makes: it exists, is on, may be used by them and can run.
+   *
+   * @param {import('express').Request} req
+   * @param {string} id - The workflow id.
+   * @param {Object} initialData
+   * @param {Object} options - As the caller sent them; what only the server may say is dropped.
+   * @returns {Promise<{state: Object, workflow: Object}>}
+   */
+  async function startCatalogueRun(req, id, initialData, options) {
+    // Validate ID for security
+    assertValidId(id, 'workflow');
+
+    // Load and validate workflow access
+    const workflow = findByIdCaseInsensitive(await loadWorkflows(true), id);
+
+    // One built for the removed engine is let through to the permission
+    // check, so a caller who used to run it learns why it no longer starts.
+    if (!workflow || !isEnabledForStart(workflow)) {
+      throw new ServiceError('NOT_FOUND', 'Workflow not found');
+    }
+
+    // Check if user has permission to execute this workflow. Executions
+    // are keyed by the caller's id, which every anonymous visitor shares,
+    // so the anonymous principal cannot start one here.
+    const accessible = isAnonymousUser(req.user) ? [] : filterByPermissions([workflow], req.user);
+    if (accessible.length === 0) {
+      throw new ServiceError('FORBIDDEN', 'Insufficient permissions: workflow execution required');
+    }
+
+    assertRunnableFormat(workflow);
+
+    // The engine speaks in the run's language (its questions, an
+    // approval): the language the person started it in, unless the
+    // workflow takes a `language` input of its own.
+    const enrichedInitialData = withRunLanguage(workflow, initialData, options?.language);
+
+    // Start workflow execution. `chat` is the server's option for the
+    // chat's workflow bridge (`WorkflowEngineV2.start`): an API caller does
+    // not get to say which chat its execution belongs to. Nor its id: the
+    // server mints it, so a caller cannot take over the id of another run.
+    // Nor whether the run writes its own plan (`planned`, `plan`): only a
+    // planned agent's run does, and the server starts those. Nor whether it
+    // is a test (`test`): only the editor's own route starts one. Nor what
+    // started it (`triggeredBy`): only a trigger says that. Nor what the
+    // run reads of a chat (`chatContext`): only the chat's own start does.
+    const {
+      triggeredBy: _triggeredBy,
+      chatContext: _chatContext,
+      chat: _chat,
+      executionId: _executionId,
+      language: _language,
+      planned: _planned,
+      plan: _plan,
+      test: _test,
+      ...requestOptions
+    } = options && typeof options === 'object' ? options : {};
+    const state = await startWorkflow(
+      workflow,
+      enrichedInitialData,
+      { ...requestOptions, user: req.user },
+      engines
+    );
+
+    // Register with ExecutionRegistry for tracking
+    const userId = req.user?.id || req.user?.username || 'anonymous';
+    const registry = getExecutionRegistry();
+    registry.register(state.executionId, {
+      userId,
+      workflowId: workflow.id,
+      workflowName: workflow.name,
+      status: state.status,
+      engine: state.engine,
+      startedAt: state.createdAt,
+      inputPreview: buildInputPreview(initialData),
+      models: stepModelsOf(workflow)
+    });
+
+    logger.info('Workflow execution started', {
+      component: 'WorkflowRoutes',
+      workflowId: id,
+      executionId: state.executionId
+    });
+    return { state, workflow };
+  }
+
+  /**
    * @swagger
    * /api/workflows/{id}/execute:
    *   post:
@@ -1281,84 +1374,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         const { id } = req.params;
         const { initialData = {}, options = {} } = req.body || {};
 
-        // Validate ID for security
-        assertValidId(id, 'workflow');
-
-        // Load and validate workflow access
-        const workflow = findByIdCaseInsensitive(await loadWorkflows(true), id);
-
-        // One built for the removed engine is let through to the permission
-        // check, so a caller who used to run it learns why it no longer starts.
-        if (!workflow || !isEnabledForStart(workflow)) {
-          throw new ServiceError('NOT_FOUND', 'Workflow not found');
-        }
-
-        // Check if user has permission to execute this workflow. Executions
-        // are keyed by the caller's id, which every anonymous visitor shares,
-        // so the anonymous principal cannot start one here.
-        const accessible = isAnonymousUser(req.user)
-          ? []
-          : filterByPermissions([workflow], req.user);
-        if (accessible.length === 0) {
-          throw new ServiceError(
-            'FORBIDDEN',
-            'Insufficient permissions: workflow execution required'
-          );
-        }
-
-        assertRunnableFormat(workflow);
-
-        // The engine speaks in the run's language (its questions, an
-        // approval): the language the person started it in, unless the
-        // workflow takes a `language` input of its own.
-        const enrichedInitialData = withRunLanguage(workflow, initialData, options?.language);
-
-        // Start workflow execution. `chat` is the server's option for the
-        // chat's workflow bridge (`WorkflowEngineV2.start`): an API caller does
-        // not get to say which chat its execution belongs to. Nor its id: the
-        // server mints it, so a caller cannot take over the id of another run.
-        // Nor whether the run writes its own plan (`planned`, `plan`): only a
-        // planned agent's run does, and the server starts those. Nor whether it
-        // is a test (`test`): only the editor's own route starts one. Nor what
-        // started it (`triggeredBy`): only a trigger says that. Nor what the
-        // run reads of a chat (`chatContext`): only the chat's own start does.
-        const {
-          triggeredBy: _triggeredBy,
-          chatContext: _chatContext,
-          chat: _chat,
-          executionId: _executionId,
-          language: _language,
-          planned: _planned,
-          plan: _plan,
-          test: _test,
-          ...requestOptions
-        } = options && typeof options === 'object' ? options : {};
-        const state = await startWorkflow(
-          workflow,
-          enrichedInitialData,
-          { ...requestOptions, user: req.user },
-          engines
-        );
-
-        // Register with ExecutionRegistry for tracking
-        const userId = req.user?.id || req.user?.username || 'anonymous';
-        const registry = getExecutionRegistry();
-        registry.register(state.executionId, {
-          userId,
-          workflowId: workflow.id,
-          workflowName: workflow.name,
-          status: state.status,
-          engine: state.engine,
-          startedAt: state.createdAt,
-          inputPreview: buildInputPreview(initialData),
-          models: stepModelsOf(workflow)
-        });
-
-        logger.info('Workflow execution started', {
-          component: 'WorkflowRoutes',
-          workflowId: id,
-          executionId: state.executionId
-        });
+        const { state, workflow } = await startCatalogueRun(req, id, initialData, options);
 
         res.json({
           executionId: state.executionId,
@@ -1462,6 +1478,10 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         currentNodes: state.currentNodes,
         completedNodes: state.completedNodes,
         failedNodes: state.failedNodes,
+        // Where a failed run stopped and why: the step's title, a code and its category.
+        failure: v2 ? failureOf(state, v2Definition?.definition) : null,
+        // Whether the caller may start the same workflow with the same inputs.
+        mayRunAgain: v2 && isExecutionOwner(req.user, execution) && isRepeatableRun(state),
         createdAt: state.createdAt,
         startedAt: state.startedAt,
         completedAt: state.completedAt,
@@ -1659,6 +1679,68 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         appId: chatApp.id
       });
       sendCreated(res, `/api/chats/${segment(chatId)}`, { chatId, appId: chatApp.id });
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/workflows/executions/{executionId}/_run-again:
+   *   post:
+   *     summary: Start the workflow of an execution again with the same inputs
+   *     description: |
+   *       Starts a new execution of the workflow as it is now, with the start data of
+   *       the execution named. Only the person who started that execution may do this,
+   *       and every check of a start is made again. A run that was started from a chat,
+   *       a test and an agent's plan cannot be started this way (409 `CONFLICT`).
+   *     tags:
+   *       - Workflows
+   *       - Execution
+   *     security:
+   *       - bearerAuth: []
+   *       - cookieAuth: []
+   *     parameters:
+   *       - in: path
+   *         name: executionId
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       201:
+   *         description: The new execution; `Location` names it
+   *       403:
+   *         description: Not the caller's run, or the workflow may no longer be used
+   *       404:
+   *         description: The execution or its workflow does not exist
+   *       409:
+   *         description: The run cannot be started this way
+   */
+  app.post(
+    buildServerPath('/api/workflows/executions/:executionId/_run-again'),
+    checkWorkflowsFeature,
+    authRequired,
+    aiAcknowledgementRequired,
+    async (req, res) => {
+      const { executionId } = req.params;
+      if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
+      const execution = await loadOwnedExecution(req, executionId, { intent: 'rerun' });
+      if (!isExecutionOwner(req.user, execution) || isAnonymousUser(req.user)) {
+        throw new ServiceError('FORBIDDEN', 'Only the person who started a run can repeat it');
+      }
+      const earlier = await workflowEngine.getState(executionId);
+      if (!earlier) throw new ServiceError('NOT_FOUND', 'Execution not found');
+      if (!isV2State(earlier) || !isRepeatableRun(earlier)) {
+        throw new ServiceError('CONFLICT', 'This run cannot be started again with its inputs');
+      }
+      const initialData = await startInputsOf(earlier, getArtifactRepository());
+      const { state, workflow } = isUserWorkflowId(earlier.workflowId)
+        ? await startPersonalRun(req, earlier.workflowId, initialData)
+        : await startCatalogueRun(req, earlier.workflowId, initialData, {});
+      return sendCreated(res, `/api/workflows/executions/${segment(state.executionId)}`, {
+        executionId: state.executionId,
+        status: state.status,
+        workflowId: workflow.id,
+        startedAt: state.createdAt
+      });
     }
   );
 

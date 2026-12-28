@@ -8178,7 +8178,11 @@
         "notReserved": "Not reserved: the run is not running.",
         "timesStarted": "Times started",
         "whatWentWrong": "What went wrong",
-        "workflow": "Workflow"
+        "workflow": "Workflow",
+        "failedStep": "Failed step",
+        "errorCode": "Error code",
+        "requestId": "Request ID",
+        "requestIdHint": "Search the server log for this ID."
       },
       "title": "Runs",
       "intro": "Every run on the server that waits to start, runs, waits for an answer or has ended: workflow runs, the runs of scheduled tasks, and chat answers that continue on the server. Only what describes a run is shown, never what was written.",
@@ -15053,6 +15057,56 @@
         "no_access": "iHub cannot look into the mailbox: the person it runs as has no access to it.",
         "unavailable": "The mailbox could not be reached last time. iHub tries again."
       }
+    },
+    "failure": {
+      "modelBusy": "The AI model has too many requests at the moment. Wait a few minutes, then resume the run.",
+      "modelUnreachable": "The AI model could not be reached. Try again in a few minutes. If it happens again, tell your administrator.",
+      "modelSignIn": "iHub could not sign in to the AI model. Your administrator can fix this.",
+      "modelMissing": "The AI model of this step does not exist any more. Choose another model in the workflow, or tell your administrator.",
+      "tooLong": "The text was too long for the AI model. Use fewer or shorter documents, or a model that takes longer texts.",
+      "refused": "The AI model refused the request because of its content rules.",
+      "guardrail": "A safety rule of your organization stopped this step.",
+      "quota": "Your usage limit is used up. Resume the run when it is available again.",
+      "timedOut": "The step took too long and was stopped. Resume the run, or use fewer documents.",
+      "badAnswer": "The AI model did not answer in the form this step needs. Resume the run to ask it again.",
+      "emptyAnswer": "The AI model gave no answer. Resume the run to ask it again.",
+      "inputMissing": "Something this step needs was empty: an input of the run, or the result of an earlier step.",
+      "sourceForbidden": "You may not read one of the sources of this step.",
+      "sourceGone": "A source of this step does not exist any more.",
+      "notApproved": "The action was not approved, so the run stopped.",
+      "notConnected": "This step needs your sign-in to another system. Sign in under Settings → Integrations, then resume the run.",
+      "actionMissing": "The action of this step is not installed, or you may not use it. Your administrator can help.",
+      "tooMany": "There were more items than this workflow may work through in one run.",
+      "definitionMissing": "The steps of this run are no longer stored. Start the workflow again.",
+      "category": {
+        "input": "A file, project or search this step needs could not be read.",
+        "modelUnavailable": "The AI model was busy or could not be reached. Try again in a few minutes.",
+        "model": "The AI model could not finish this step. Resume the run to try again.",
+        "noAccess": "You do not have a right or a sign-in this step needs. Your administrator can help.",
+        "tool": "Another system or a tool reported a problem.",
+        "limit": "A limit or a time limit was reached.",
+        "server": "The server stopped while this run was working. Resume the run to go on.",
+        "step": "This step could not be finished. The message from the server says more."
+      },
+      "title": "The run stopped at the step “{{step}}”",
+      "titleItem": "The run stopped at the step “{{step}}” (item {{item}})",
+      "details": "Message from the server",
+      "code": "Error code",
+      "resume": "Resume from this step",
+      "runAgain": "Run again with the same inputs",
+      "modelRequest": "The AI model did not accept the request of this step. Try another model in the workflow, or tell your administrator."
+    },
+    "startFailure": {
+      "forbidden": "You may not run this workflow. Ask your administrator for access.",
+      "notFound": "This workflow does not exist any more, or it was switched off.",
+      "format": "This workflow was built for an earlier version and has to be rebuilt first.",
+      "queue": "Too many of your runs are waiting. Wait until one is finished, then start again.",
+      "tooFast": "You started many runs in a short time. Wait a moment, then try again.",
+      "tooLarge": "The files are too large. Use fewer or smaller files.",
+      "unavailable": "The server cannot start runs at the moment. Try again in a few minutes.",
+      "offline": "The server could not be reached. Check your connection and try again.",
+      "generic": "The workflow could not be started. Try again. If it happens again, tell your administrator.",
+      "again": "The run could not be started again. Try again. If it happens again, tell your administrator."
     }
   },
   "documentTitle": {

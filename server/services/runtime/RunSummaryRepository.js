@@ -79,7 +79,8 @@ export const RUN_SUMMARY_FIELDS = Object.freeze([
   'archived',
   'journalDeletedAt',
   'attention',
-  'failureCode'
+  'failureCode',
+  'failure'
 ]);
 
 /**
@@ -210,8 +211,23 @@ export function normalizeRunSummary(input = {}) {
     // The error code a failed run ended with (`STEP_FAILED`, `SOURCE_GONE`, …),
     // a code only, never its message: Admin → Workflows sorts failures into
     // categories by it (`workflow/v2/runHealth.js`).
-    failureCode: failureCodeOf(input.failureCode)
+    failureCode: failureCodeOf(input.failureCode),
+    // Where a workflow run failed: the step and the request that started the
+    // run, no values (Admin → Runs).
+    failure: failureFactsOf(input.failure)
   };
+}
+
+/** The facts of a failure a summary keeps; anything else is dropped. */
+function failureFactsOf(value) {
+  if (!obj(value)) return null;
+  const facts = {
+    stepId: str(value.stepId),
+    stepKind: str(value.stepKind),
+    stepTitle: obj(value.stepTitle),
+    requestId: str(value.requestId)
+  };
+  return Object.values(facts).some(Boolean) ? facts : null;
 }
 
 /** An error code as the ledger records one, or null for anything else. */

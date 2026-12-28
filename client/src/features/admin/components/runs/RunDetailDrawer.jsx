@@ -7,6 +7,7 @@ import Drawer from '../../../../shared/components/Drawer';
 import RunStateBadge from '../../../../shared/components/RunStateBadge';
 import { formatDateTime } from '../../../tasks/utils/taskFormat';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
+import { stepKindLabel } from '../../../workflows/steps/stepLabels';
 import { UNSAVED_WORKFLOW_ID } from '../../../workflows/utils/workflowTest';
 import CaseFileButton from '../CaseFileButton';
 import { CALLOUT_CLASS, DANGER_BUTTON_CLASS } from '../formStyles';
@@ -83,6 +84,7 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
   const process = processParts(run?.worker);
   const endReason = runEndReasonLabel(t, run?.endReason);
   const failure = failureCategoryLabel(t, run?.failureCategory);
+  const failedStepKind = run?.failure?.stepKind ? stepKindLabel(t, run.failure.stepKind) : '';
   // Runs known from their summary only: no server process holds them as a job.
   const hasNoProcess = run?.kind === 'workflow' || run?.kind === 'subagent';
   const agentKind = agentKindLabel(t, run?.agentKind);
@@ -144,6 +146,36 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
                 testId="run-detail-failure"
               >
                 {failure}
+              </Field>
+            )}
+            {failedStepKind && (
+              <Field
+                label={t('admin.runs.details.failedStep', 'Failed step')}
+                testId="run-detail-failed-step"
+              >
+                {getLocalizedContent(run.failure.stepTitle, language) || failedStepKind}
+                <span className="block text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+                  {failedStepKind}
+                </span>
+              </Field>
+            )}
+            {run.failureCode && (
+              <Field
+                label={t('admin.runs.details.errorCode', 'Error code')}
+                testId="run-detail-error-code"
+              >
+                <span className="font-mono">{run.failureCode}</span>
+              </Field>
+            )}
+            {run.failure?.requestId && (
+              <Field
+                label={t('admin.runs.details.requestId', 'Request ID')}
+                testId="run-detail-request-id"
+              >
+                <span className="font-mono break-all">{run.failure.requestId}</span>
+                <span className="block text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+                  {t('admin.runs.details.requestIdHint', 'Search the server log for this ID.')}
+                </span>
               </Field>
             )}
             <Field label={t('admin.runs.columns.kind', 'Kind')}>{runKindLabel(t, run.kind)}</Field>

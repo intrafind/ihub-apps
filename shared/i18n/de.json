@@ -9002,7 +9002,11 @@
         "notReserved": "Nicht reserviert: Der Lauf läuft nicht.",
         "timesStarted": "Anzahl Starts",
         "whatWentWrong": "Was schiefging",
-        "workflow": "Workflow"
+        "workflow": "Workflow",
+        "failedStep": "Fehlgeschlagener Schritt",
+        "errorCode": "Fehlercode",
+        "requestId": "Anfrage-ID",
+        "requestIdHint": "Suchen Sie im Server-Log nach dieser ID."
       },
       "title": "Läufe",
       "intro": "Jeder Lauf auf dem Server, der auf seinen Start wartet, läuft, auf eine Antwort wartet oder beendet ist: Workflow-Läufe, die Läufe geplanter Aufgaben und Chat-Antworten, die auf dem Server weiterlaufen. Angezeigt wird nur, was einen Lauf beschreibt, nie, was geschrieben wurde.",
@@ -15052,6 +15056,56 @@
         "no_access": "iHub kann nicht in das Postfach sehen: Die Person, als die er läuft, hat keinen Zugriff darauf.",
         "unavailable": "Das Postfach war zuletzt nicht erreichbar. iHub versucht es erneut."
       }
+    },
+    "failure": {
+      "modelBusy": "Das KI-Modell hat gerade zu viele Anfragen. Warten Sie einige Minuten und setzen Sie den Lauf dann fort.",
+      "modelUnreachable": "Das KI-Modell war nicht erreichbar. Versuchen Sie es in einigen Minuten erneut. Falls es wieder passiert, informieren Sie Ihre Administration.",
+      "modelSignIn": "iHub konnte sich beim KI-Modell nicht anmelden. Ihre Administration kann das beheben.",
+      "modelMissing": "Das KI-Modell dieses Schritts gibt es nicht mehr. Wählen Sie im Workflow ein anderes Modell oder informieren Sie Ihre Administration.",
+      "tooLong": "Der Text war zu lang für das KI-Modell. Nehmen Sie weniger oder kürzere Dokumente oder ein Modell für längere Texte.",
+      "refused": "Das KI-Modell hat die Anfrage wegen seiner Inhaltsregeln abgelehnt.",
+      "guardrail": "Eine Sicherheitsregel Ihrer Organisation hat diesen Schritt gestoppt.",
+      "quota": "Ihr Nutzungslimit ist aufgebraucht. Setzen Sie den Lauf fort, sobald es wieder verfügbar ist.",
+      "timedOut": "Der Schritt hat zu lange gedauert und wurde beendet. Setzen Sie den Lauf fort oder nehmen Sie weniger Dokumente.",
+      "badAnswer": "Das KI-Modell hat nicht in der Form geantwortet, die dieser Schritt braucht. Setzen Sie den Lauf fort, um erneut zu fragen.",
+      "emptyAnswer": "Das KI-Modell hat nicht geantwortet. Setzen Sie den Lauf fort, um erneut zu fragen.",
+      "inputMissing": "Etwas, das dieser Schritt braucht, war leer: eine Eingabe des Laufs oder das Ergebnis eines früheren Schritts.",
+      "sourceForbidden": "Eine der Quellen dieses Schritts dürfen Sie nicht lesen.",
+      "sourceGone": "Eine Quelle dieses Schritts gibt es nicht mehr.",
+      "notApproved": "Die Aktion wurde nicht freigegeben, daher wurde der Lauf beendet.",
+      "notConnected": "Dieser Schritt braucht Ihre Anmeldung bei einem anderen System. Melden Sie sich unter Einstellungen → Integrationen an und setzen Sie den Lauf dann fort.",
+      "actionMissing": "Die Aktion dieses Schritts ist nicht installiert, oder Sie dürfen sie nicht nutzen. Ihre Administration kann helfen.",
+      "tooMany": "Es waren mehr Einträge, als dieser Workflow in einem Lauf bearbeiten darf.",
+      "definitionMissing": "Die Schritte dieses Laufs sind nicht mehr gespeichert. Starten Sie den Workflow neu.",
+      "category": {
+        "input": "Eine Datei, ein Projekt oder eine Suche, die dieser Schritt braucht, konnte nicht gelesen werden.",
+        "modelUnavailable": "Das KI-Modell war ausgelastet oder nicht erreichbar. Versuchen Sie es in einigen Minuten erneut.",
+        "model": "Das KI-Modell konnte diesen Schritt nicht abschließen. Setzen Sie den Lauf fort, um es erneut zu versuchen.",
+        "noAccess": "Ihnen fehlt ein Recht oder eine Anmeldung, die dieser Schritt braucht. Ihre Administration kann helfen.",
+        "tool": "Ein anderes System oder ein Werkzeug hat ein Problem gemeldet.",
+        "limit": "Ein Limit oder ein Zeitlimit wurde erreicht.",
+        "server": "Der Server hat während dieses Laufs angehalten. Setzen Sie den Lauf fort, um weiterzumachen.",
+        "step": "Dieser Schritt konnte nicht abgeschlossen werden. Die Meldung des Servers sagt mehr."
+      },
+      "title": "Der Lauf wurde beim Schritt „{{step}}“ beendet",
+      "titleItem": "Der Lauf wurde beim Schritt „{{step}}“ beendet (Eintrag {{item}})",
+      "details": "Meldung des Servers",
+      "code": "Fehlercode",
+      "resume": "Ab diesem Schritt fortsetzen",
+      "runAgain": "Mit denselben Eingaben neu starten",
+      "modelRequest": "Das KI-Modell hat die Anfrage dieses Schritts nicht angenommen. Versuchen Sie im Workflow ein anderes Modell oder informieren Sie Ihre Administration."
+    },
+    "startFailure": {
+      "forbidden": "Sie dürfen diesen Workflow nicht ausführen. Bitten Sie Ihre Administration um Zugriff.",
+      "notFound": "Diesen Workflow gibt es nicht mehr, oder er wurde ausgeschaltet.",
+      "format": "Dieser Workflow wurde für eine frühere Version gebaut und muss zuerst neu erstellt werden.",
+      "queue": "Zu viele Ihrer Läufe warten. Warten Sie, bis einer fertig ist, und starten Sie dann erneut.",
+      "tooFast": "Sie haben in kurzer Zeit viele Läufe gestartet. Warten Sie einen Moment und versuchen Sie es dann erneut.",
+      "tooLarge": "Die Dateien sind zu groß. Nehmen Sie weniger oder kleinere Dateien.",
+      "unavailable": "Der Server kann gerade keine Läufe starten. Versuchen Sie es in einigen Minuten erneut.",
+      "offline": "Der Server war nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+      "generic": "Der Workflow konnte nicht gestartet werden. Versuchen Sie es erneut. Falls es wieder passiert, informieren Sie Ihre Administration.",
+      "again": "Der Lauf konnte nicht erneut gestartet werden. Versuchen Sie es erneut. Falls es wieder passiert, informieren Sie Ihre Administration."
     }
   },
   "documentTitle": {

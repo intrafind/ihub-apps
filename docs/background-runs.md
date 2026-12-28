@@ -273,6 +273,9 @@ instructions, memory or chats.
 | **Reserved until** | Until when the run is reserved for that process. A process that is alive renews it; if it stops renewing, another process takes the run over after this time |
 | **Times started** | How often a server process picked the run up; more than once means it was continued after a restart or taken over |
 | **What went wrong** | For a failed workflow run: a file, project or search could not be read, the AI model failed, a tool or connected system failed, a limit was reached, the server stopped, or a step failed |
+| **Failed step** | For a failed workflow run: the title and the kind of the step. For an agent's plan only the kind, because the agent wrote the titles |
+| **Error code** | The code of the failure, such as `RATE_LIMITED` |
+| **Request ID** | The request that started the run. Search the server log for it: the line of the failure has it as `startRequestId` |
 | **Workflow** | For a workflow run: the workflow, linked to its page |
 
 A workflow run or a sub-agent has no server process of its own, so its panel leaves out **Picked up by**,

@@ -500,6 +500,7 @@ export class RunLedgerStore {
    * @param {string} summary.endedAt - ISO timestamp.
    * @param {Object|null} [summary.attention] - What the run needs from its owner.
    * @param {string|null} [summary.failureCode] - The code of a failed run's error.
+   * @param {Object|null} [summary.failure] - Where a workflow run failed.
    * @returns {void}
    */
   recordRunEnd(summary) {
@@ -514,7 +515,8 @@ export class RunLedgerStore {
         // an end without it clears an earlier one.
         attention: summary.attention ?? null,
         // The code of a failed run's error; an end without one clears it.
-        failureCode: summary.failureCode ?? null
+        failureCode: summary.failureCode ?? null,
+        failure: summary.failure ?? null
       })
     );
   }

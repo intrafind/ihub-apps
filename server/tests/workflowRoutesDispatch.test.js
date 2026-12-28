@@ -233,6 +233,60 @@ describe('acting on an execution', () => {
     expect(v2.resumeFromTerminated.mock.calls.map(c => c[0])).toEqual(['new']);
   });
 
+  it('names the failed step and says whether the run may start again', async () => {
+    states.set('new', {
+      executionId: 'new',
+      workflowId: 'new-wf',
+      status: 'failed',
+      engine: 'v2',
+      data: { topic: 'leases' },
+      errors: [{ stepId: 'find', code: 'RATE_LIMITED', message: 'HTTP 429 from the provider' }]
+    });
+    const res = await request(app).get('/api/workflows/executions/new').expect(200);
+    expect(res.body.failure).toMatchObject({ code: 'RATE_LIMITED', category: 'model_unavailable' });
+    expect(res.body.mayRunAgain).toBe(true);
+  });
+
+  it('starts a new run with the inputs of an earlier one and names it', async () => {
+    states.set('new', {
+      executionId: 'new',
+      workflowId: 'new-wf',
+      status: 'failed',
+      engine: 'v2',
+      data: { topic: 'leases', language: 'de', _workflow: { triggeredBy: 'schedule' }, _x: 1 }
+    });
+    const res = await request(app).post('/api/workflows/executions/new/_run-again').expect(201);
+    expect(res.headers.location).toBe('/api/workflows/executions/v2-exec');
+    expect(res.body.executionId).toBe('v2-exec');
+    const [workflow, data, options] = v2.start.mock.calls.at(-1);
+    expect(workflow.id).toBe('new-wf');
+    expect(data).toEqual({ topic: 'leases', language: 'de' });
+    expect(options.triggeredBy).toBeUndefined();
+  });
+
+  it.each([
+    ['a run from a chat', { data: { _chatId: 'c1' } }],
+    ['a test', { data: { _workflow: { test: true } } }],
+    ['a run of the removed engine', { engine: undefined, data: {} }]
+  ])('does not start %s again', async (_name, change) => {
+    states.set('new', {
+      executionId: 'new',
+      workflowId: 'new-wf',
+      status: 'failed',
+      engine: 'v2',
+      ...change
+    });
+    const res = await request(app).post('/api/workflows/executions/new/_run-again').expect(409);
+    expect(res.body.code).toBe('CONFLICT');
+    expect(v2.start).not.toHaveBeenCalled();
+  });
+
+  it('does not start the run of somebody else again', async () => {
+    executions.set('new', { executionId: 'new', userId: 'grace', status: 'failed' });
+    await request(app).post('/api/workflows/executions/new/_run-again').expect(403);
+    expect(v2.start).not.toHaveBeenCalled();
+  });
+
   it('deletes a run of steps and one of the old engine', async () => {
     executions.set('old', { executionId: 'old', userId: 'ada', status: 'completed' });
     await request(app).delete('/api/workflows/executions/old').expect(204);

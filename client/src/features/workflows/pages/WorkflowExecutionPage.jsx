@@ -22,6 +22,7 @@ import {
   TechnicalDetailsToggle
 } from '../components';
 import RunResult from '../components/RunResult';
+import RunFailureCard from '../components/RunFailureCard';
 import RunStateBadge, { runStateLabel } from '../../../shared/components/RunStateBadge';
 import ActionMenu from '../../../shared/components/ActionMenu';
 import Badge from '../../../shared/components/Badge';
@@ -40,6 +41,7 @@ import { apiClient } from '../../../api/client';
 import { invalidateChatsCache } from '../../../shared/hooks/useChats';
 import { getDisplayableOutput } from '../utils/filterInternalFields';
 import { ProjectInputValue } from '../components/ProjectInputField';
+import { startFailureMessage } from '../utils/runFailure';
 import { UNSAVED_WORKFLOW_ID, isTestExecution } from '../utils/workflowTest';
 import { PROJECT_INPUT_TYPE } from '../utils/projectOptions';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
@@ -279,14 +281,23 @@ function WorkflowExecutionPage() {
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState(null);
+  const [runningAgain, setRunningAgain] = useState(false);
   const [chatWithResultsError, setChatWithResultsError] = useState(null);
   // { key, name, content } when a markdown field is opened in the viewer modal
   const [viewerField, setViewerField] = useState(null);
   // Items of a For each that failed: the result leaves them out, and says so.
   const [itemsMissing, setItemsMissing] = useState(null);
 
-  const { state, loading, connected, error, respondToCheckpoint, cancelExecution, refetch } =
-    useWorkflowExecution(executionId);
+  const {
+    state,
+    loading,
+    connected,
+    error,
+    respondToCheckpoint,
+    cancelExecution,
+    refetch,
+    refetchResumed
+  } = useWorkflowExecution(executionId);
   // The waiting steps the page last read the run again for (see RunPlan's onPlan).
   const askedForWaitingRef = useRef(null);
   const isPersonalWorkflow = /^uwf_[0-9a-f]+$/.test(state?.workflowId || '');
@@ -300,12 +311,32 @@ function WorkflowExecutionPage() {
       const done = acknowledgement
         ? await acknowledgement.runWithAcknowledgement(restart)
         : await restart();
-      if (done) await refetch();
+      if (done) await refetchResumed();
     } catch (err) {
-      const msg = err.response?.data?.detail || err.message || 'Failed to restart workflow';
-      setRestartError(msg);
+      setRestartError(startFailureMessage(err, t, { again: true }));
     } finally {
       setRestarting(false);
+    }
+  };
+
+  // A new run of the workflow with the inputs of this one.
+  const handleRunAgain = async () => {
+    setRestartError(null);
+    setRunningAgain(true);
+    try {
+      const start = () => apiClient.post(`/workflows/executions/${executionId}/_run-again`);
+      const response = acknowledgement
+        ? await acknowledgement.runWithAcknowledgement(start)
+        : await start();
+      if (response) {
+        navigate(`/workflows/runs/${encodeURIComponent(response.data.executionId)}`, {
+          state: location.state
+        });
+      }
+    } catch (err) {
+      setRestartError(startFailureMessage(err, t, { again: true }));
+    } finally {
+      setRunningAgain(false);
     }
   };
 
@@ -787,38 +818,25 @@ function WorkflowExecutionPage() {
 
         {/* How a run ended that did not end well: why, and what can be done. */}
         {state.status === 'failed' && !state.needsAttention && (
-          <section
-            className="rounded-xl border border-line bg-danger-subtle p-4"
-            data-testid="run-failed"
-          >
-            <p className="flex items-center gap-2 font-medium text-danger-strong">
-              <Icon name="x-circle" className="w-5 h-5" aria-hidden="true" />
-              {t('workflows.run.failed', 'The run stopped with an error.')}
-            </p>
-            {state.errors && state.errors.length > 0 && (
-              <p className="mt-2 text-sm text-fg-secondary">
-                {state.errors[state.errors.length - 1]?.message ||
-                  state.errors[state.errors.length - 1]}
-              </p>
-            )}
-            {!isTest &&
+          <RunFailureCard
+            failure={state.failure}
+            message={
+              state.errors?.length > 0
+                ? state.errors.at(-1)?.message || String(state.errors.at(-1)?.code || '')
+                : null
+            }
+            onResume={
+              !isTest &&
               state.mayRestart !== false &&
-              ((state.currentNodes || []).length > 0 || (state.failedNodes || []).length > 0) && (
-                <Button
-                  className="mt-3"
-                  variant="secondary"
-                  size="sm"
-                  loading={restarting}
-                  onClick={handleRestart}
-                >
-                  <Icon name="play" className="w-4 h-4" aria-hidden="true" />
-                  {restarting
-                    ? t('workflows.resuming', 'Resuming…')
-                    : t('workflows.resume', 'Resume from last step')}
-                </Button>
-              )}
-            {restartError && <p className="mt-2 text-sm text-danger">{restartError}</p>}
-          </section>
+              ((state.currentNodes || []).length > 0 || (state.failedNodes || []).length > 0)
+                ? handleRestart
+                : null
+            }
+            resuming={restarting}
+            onRunAgain={state.mayRunAgain ? handleRunAgain : null}
+            runningAgain={runningAgain}
+            error={restartError}
+          />
         )}
         {(state.status === 'cancelled' || state.status === 'rejected') && (
           <section
