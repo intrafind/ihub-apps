@@ -12,6 +12,7 @@ import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
 import GroupMembersSection from '../components/GroupMembersSection';
 import ChatAccessSection from '../components/ChatAccessSection';
 import ChatExportSection from '../components/ChatExportSection';
+import OwnChatExportSwitch from '../components/OwnChatExportSwitch';
 import { isFullAdmin } from '../utils/adminAccess';
 
 /**
@@ -182,7 +183,8 @@ function GovernanceRecord({ version, linkAuditLog }) {
 
 /**
  * Admin → Governance: who may read other people's chats, what that right includes, the
- * accesses to the chats of a person, the exports of chats, and the record of it all. The only page that changes the Governance group.
+ * accesses to the chats of a person, the exports of chats, whether people may export their own,
+ * and the record of it all. The only page that changes the Governance group.
  */
 function AdminGovernancePage() {
   const { t } = useTranslation();
@@ -245,6 +247,8 @@ function AdminGovernancePage() {
           <ChatExportSection onChanged={changed} />
         </>
       )}
+
+      <OwnChatExportSwitch onChanged={changed} />
 
       <GovernanceRecord version={version} linkAuditLog={fullAdmin} />
     </div>

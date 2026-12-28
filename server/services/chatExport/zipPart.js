@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * One ZIP file of an export: encrypted with AES-256 under the password of the export, and
- * handed on in pieces of a fixed size, so no file is ever whole in memory.
+ * One ZIP file of an export: handed on in pieces of a fixed size, so no file is ever whole in
+ * memory, and encrypted with AES-256 when the export has a password.
  *
  * `archiver`, which iHub uses for its other archives, cannot encrypt.
  *
@@ -16,7 +16,7 @@ configure({ useWebWorkers: false });
 
 /**
  * @param {Object} options
- * @param {string} options.password
+ * @param {string} [options.password] - Without it the file is not encrypted
  * @param {number} options.chunkBytes
  * @param {(number: number, data: Buffer) => Promise<unknown>} options.putChunk
  */
@@ -43,7 +43,10 @@ export function createZipPart({ password, chunkBytes, putChunk }) {
       if (pendingBytes >= chunkBytes) await flush();
     }
   });
-  const writer = new ZipWriter(sink, { password, encryptionStrength: 3, level: 6 });
+  const writer = new ZipWriter(sink, {
+    ...(password ? { password, encryptionStrength: 3 } : {}),
+    level: 6
+  });
 
   return {
     /** Content written so far, before compression. */

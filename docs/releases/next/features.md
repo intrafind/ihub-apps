@@ -46,6 +46,23 @@ select the person and give a reason in **Admin → Governance**.
 
 **Learn more:** [Read the chats of a person](../../governance.md#read-the-chats-of-a-person)
 
+## Export your own chats
+
+**For:** users · admins · **Available:** off by default
+
+You can now save all your chats with their files, for example before you leave a project. Open **Your
+chats** and select **Export chats**. You get ZIP files with each chat as a text to read and as JSON.
+
+- An admin or a member of Governance first switches on **People can export their own chats** in
+  **Admin → Governance**.
+- An export holds only your own chats. Chats of apps that do not allow exports are left out.
+- The files have no password. iHub deletes them from the server after 24 hours.
+- The audit log records each export. Nobody else can download it.
+
+![The export of the own chats, with a finished export](../../assets/screenshots/releases/own-chat-export.png)
+
+**Learn more:** [Let people export their own chats](../../chat-export.md#let-people-export-their-own-chats)
+
 ## Governance: export chats
 
 **For:** admins · **Available:** on by default, for members of the Governance group

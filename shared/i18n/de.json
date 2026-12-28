@@ -7528,11 +7528,11 @@
       },
       "record": {
         "title": "Im Protokoll",
-        "description": "Im Audit-Protokoll stehen jede Änderung der Mitglieder, jeder Zugriff mit seinem Grund, jeder gelesene Chat und jeder Export. Diese Seite zeigt das letzte Jahr.",
-        "changes": "Änderungen der Mitglieder",
+        "description": "Im Audit-Protokoll stehen jede Änderung der Mitglieder und der Einstellungen dieser Seite, jeder Zugriff mit seinem Grund, jeder gelesene Chat und jeder Export. Diese Seite zeigt das letzte Jahr.",
+        "changes": "Änderungen",
         "reads": "Wer was gelesen hat",
         "loadError": "Das Protokoll konnte nicht geladen werden.",
-        "empty": "Es wurde noch kein Mitglied hinzugefügt oder entfernt.",
+        "empty": "Es wurde noch nichts geändert.",
         "emptyReads": "Noch kein Mitglied hat einen Chat oder Lauf einer anderen Person gelesen.",
         "more": "Mehr anzeigen",
         "openAuditLog": "Im Audit-Protokoll öffnen",
@@ -7657,6 +7657,13 @@
           "EXPORT_RIGHT_LOST": "Der Export wurde abgebrochen: Die Person, die ihn gestartet hat, ist nicht mehr Mitglied von Governance.",
           "EXPORT_FAILED": "Der Export ist fehlgeschlagen. Starten Sie ihn noch einmal. Schlägt er wieder fehl, sehen Sie im Server-Log nach."
         }
+      },
+      "ownExport": {
+        "title": "Exporte der eigenen Chats",
+        "label": "Personen können ihre eigenen Chats exportieren",
+        "description": "Alle Angemeldeten finden dann „Chats exportieren“ auf der Seite mit ihren Chats. Ein Export enthält nur die eigenen Chats und Dateien. Chats von Apps, die keine Exporte erlauben, fehlen darin. Jeder Export steht im Audit-Protokoll.",
+        "loadError": "Die Einstellung konnte nicht geladen werden.",
+        "saveError": "Die Einstellung konnte nicht gespeichert werden."
       }
     },
     "groups": {
@@ -15443,7 +15450,27 @@
     "sharedFile": "Datei",
     "untitledFile": "Datei ohne Titel",
     "noResultsSoFar": "Unter den bisher geladenen Chats passt keiner zu Ihrer Suche",
-    "deletesOn": "Wird am {{date}} gelöscht"
+    "deletesOn": "Wird am {{date}} gelöscht",
+    "export": {
+      "open": "Chats exportieren",
+      "title": "Ihre Chats exportieren",
+      "description": "Speichern Sie alle Ihre Chats mit ihren Dateien als ZIP-Dateien. Der Export läuft auf dem Server. Sie können dieses Fenster schließen und werden benachrichtigt, wenn er fertig ist.",
+      "notes": {
+        "content": "Der Export enthält auch Ihre temporären Chats und die Chats von Sub-Agents. Gelöschte Chats enthält er nicht.",
+        "period": "Mit einem Zeitraum enthält er jeden Chat, der vor dessen Ende begonnen und nach dessen Beginn zuletzt genutzt wurde.",
+        "safe": "Die Dateien haben kein Passwort. Bewahren Sie sie sicher auf.",
+        "replaces": "Ein neuer Export ersetzt den letzten."
+      },
+      "yourChats": "Ihre Chats",
+      "started": "Gestartet am {{time}}",
+      "leftOut": "Nicht enthalten, weil ihre Apps keine Exporte erlauben: {{chats}} Chats.",
+      "deleteError": "Der Export konnte nicht gelöscht werden.",
+      "failures": {
+        "EXPORT_NO_SPACE": "Der Export wurde abgebrochen: Auf dem Server ist zu wenig Speicherplatz frei. Exportieren Sie einen kürzeren Zeitraum, oder informieren Sie Ihren Administrator.",
+        "EXPORT_RIGHT_LOST": "Der Export wurde abgebrochen: Exporte der eigenen Chats sind ausgeschaltet.",
+        "EXPORT_FAILED": "Der Export ist fehlgeschlagen. Starten Sie ihn noch einmal. Schlägt er wieder fehl, informieren Sie Ihren Administrator."
+      }
+    }
   },
   "transcription": {
     "record": "Audio für das ausgewählte Modell aufnehmen",
@@ -18416,6 +18443,7 @@
     "CHAT_EXPORT_NOT_FOUND": "Diesen Export gibt es nicht mehr. Er wurde gelöscht, oder seine 24 Stunden sind vorbei.",
     "CHAT_EXPORT_RUNNING": "Ihr früherer Export ist noch nicht fertig.",
     "CHAT_EXPORT_NOT_YOURS": "Nur die Person, die diesen Export gestartet hat, kann ihn herunterladen.",
+    "CHAT_EXPORT_NOT_ALLOWED": "Exporte der eigenen Chats sind ausgeschaltet.",
     "GOVERNANCE_ACCESS_REQUIRED": "Öffnen Sie zuerst auf der Seite „Governance“ einen Zugriff auf diese Person.",
     "GOVERNANCE_ACCESS_NOT_FOUND": "Dieser Zugriff ist beendet oder existiert nicht.",
     "GOVERNANCE_ACCESS_NOT_YOURS": "Nur die Person, die diesen Zugriff geöffnet hat, kann die Chats lesen."

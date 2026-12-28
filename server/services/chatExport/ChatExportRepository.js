@@ -56,10 +56,11 @@ export class ChatExportRepository {
     return ID.test(id) ? ((await this.documents.get(NAMESPACE, id))?.data ?? null) : null;
   }
 
-  /** Every export, the newest first. */
-  async list() {
+  /** Every export, or those one person started, the newest first. */
+  async list(ownerId) {
     const records = [];
-    for await (const { data } of walkDocuments(this.documents, NAMESPACE, { includeData: true })) {
+    const options = { includeData: true, ...(ownerId === undefined ? {} : { ownerId }) };
+    for await (const { data } of walkDocuments(this.documents, NAMESPACE, options)) {
       if (data) records.push(data);
     }
     return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt));

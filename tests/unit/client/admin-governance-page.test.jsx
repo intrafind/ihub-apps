@@ -87,7 +87,11 @@ const FINISHED = {
 let members;
 let entries;
 let chatExports;
+let settings;
+let settingsError;
 beforeEach(() => {
+  settings = { ownChatExport: false };
+  settingsError = null;
   chatExports = [];
   mockLanguage = 'en';
   mockUser = { id: 'a', isAdmin: true };
@@ -115,6 +119,13 @@ beforeEach(() => {
       };
     }
     if (url.startsWith('/admin/governance/record')) return { data: { items: [...entries] } };
+    if (url === '/admin/governance/settings') {
+      if (options.method === 'PATCH') {
+        if (settingsError) throw settingsError;
+        settings = options.body;
+      }
+      return { data: settings };
+    }
     if (url === '/admin/governance/exports' && options.method === 'POST') {
       const { userId, from = null, to = null } = options.body;
       const started = {
@@ -205,6 +216,24 @@ describe('Admin → Governance', () => {
     expect(await screen.findByRole('checkbox', { name: /Bob/ })).toBeInTheDocument();
     expect(screen.queryAllByRole('link')).toEqual([]);
     for (const [url] of mockCall.mock.calls) expect(url).toMatch(/^\/admin\/governance\//);
+  });
+
+  test('lets people export their own chats, and says when that could not be saved', async () => {
+    await show(<AdminGovernancePage />);
+    const card = within(screen.getByTestId('own-chat-export-switch'));
+    const toggle = card.getByRole('switch', { name: 'People can export their own chats' });
+    expect(toggle).not.toBeChecked();
+    await act(async () => fireEvent.click(toggle));
+    expect(mockCall).toHaveBeenCalledWith('/admin/governance/settings', {
+      method: 'PATCH',
+      body: { ownChatExport: true }
+    });
+    expect(toggle).toBeChecked();
+
+    settingsError = new Error('offline');
+    await act(async () => fireEvent.click(toggle));
+    expect(toggle).toBeChecked();
+    expect(card.getByText(/could not be saved|offline/)).toBeInTheDocument();
   });
 
   test('is in German', async () => {

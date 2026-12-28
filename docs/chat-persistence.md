@@ -168,7 +168,8 @@ the chat history is off.
 - **`/chats`** — the full list, grouped **by date** (Today / Yesterday / Last 7
   days / Older), **by app**, or flat with the most recent first. The search box
   filters the chats that are loaded by title and app name, and **Show older
-  chats** pages further back.
+  chats** pages further back. **Export chats** saves all chats of the person, when an
+  administrator [allows it](chat-export.md#let-people-export-their-own-chats).
 - **The start page** — up to three *Pick up where you left off* chips.
 - **The Outlook add-in** (and the browser extension's side panel, which shares
   it) — a *Chat history* page and three *Recent chats* on its start page; see
@@ -558,7 +559,8 @@ It is:
   knowledge), and it sets no unseen badge anywhere;
 - **never shared** and never counted against `maxChatsPerUser`;
 - **exported** with the others: members of Governance can
-  [read](governance.md#read-the-chats-of-a-person) and [export](chat-export.md) it until it is deleted, and the note in the chat says so;
+  [read](governance.md#read-the-chats-of-a-person) and [export](chat-export.md) it until it is deleted, and the note in the chat says so.
+  An [export of the own chats](chat-export.md#let-people-export-their-own-chats) holds it too;
 - **deleted** `chats.temporaryRetentionHours` after its last activity by the
   hourly sweep — whether or not the history is on — and straight away when the
   user leaves it in the web app (New chat, Clear, a compare panel cleared or
