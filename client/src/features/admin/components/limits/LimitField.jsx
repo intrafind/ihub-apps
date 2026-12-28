@@ -31,6 +31,7 @@ function unitWord(t, unit) {
 function noneLabel(t, none) {
   if (none === 'forever') return t('admin.limits.value.forever', 'Keep forever');
   if (none === 'withChat') return t('admin.limits.value.withChat', 'As long as the chat');
+  if (none === 'byLevel') return t('admin.limits.value.byLevel', 'As the level says');
   return t('admin.limits.value.noLimit', 'No limit');
 }
 

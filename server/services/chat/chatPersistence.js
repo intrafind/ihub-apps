@@ -265,6 +265,17 @@ export function chatCompactionSettings(platformConfig) {
   };
 }
 
+/**
+ * Whether people may export the chats of their own (`chats.ownExport`, switched on
+ * **Admin → Governance**). Read live. Off unless switched on.
+ *
+ * @param {Object} platformConfig - Platform configuration.
+ * @returns {boolean}
+ */
+export function isOwnChatExportAllowed(platformConfig) {
+  return platformConfig?.chats?.ownExport?.enabled === true;
+}
+
 /** Default cap of one evidence item, in bytes (`chats.evidence.maxContentBytes`). */
 export const DEFAULT_EVIDENCE_MAX_CONTENT_BYTES = 10 * 1024 * 1024;
 

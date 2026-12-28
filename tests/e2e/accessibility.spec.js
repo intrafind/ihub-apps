@@ -943,7 +943,9 @@ test.describe('Accessibility — the iFinder search page', () => {
     await signInAsAdmin(page);
   });
 
-  test('/search should not have critical or serious accessibility violations', async ({ page }) => {
+  test('/apps/document-search should not have critical or serious accessibility violations', async ({
+    page
+  }) => {
     test.setTimeout(360_000);
     await scanIFinderSearchPage(page);
   });
@@ -977,8 +979,8 @@ async function scanIFinderSearchPage(page) {
     });
     expect(response.ok(), await response.text()).toBe(true);
     installed = true;
-    await gotoSettled(page, '/search');
-    expect(new URL(page.url()).pathname).toBe('/search');
+    await gotoSettled(page, '/apps/document-search');
+    expect(new URL(page.url()).pathname).toBe('/apps/document-search');
     await expect(page.getByTestId('ifinder-search-host').getByRole('searchbox')).toBeVisible();
     await expectNoBlockingViolations(page, 'iFinder search page');
   } finally {

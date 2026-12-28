@@ -61,6 +61,12 @@ leaves the group.
 
 If iHub cannot write to the audit log, it opens no access and shows no chat.
 
+## Let people export their own chats
+
+On **Admin → Governance**, the switch **People can export their own chats** decides whether everybody
+may save their own chats as ZIP files. It is off at first. Administrators and members can change it.
+[Export chats](chat-export.md#let-people-export-their-own-chats) says what such an export holds.
+
 ## What a member can do
 
 | Member of Governance | Administrator who is no member |
@@ -121,14 +127,15 @@ A new installation starts with an empty group.
 
 On **Admin → Governance**, the section **On record** shows the last year to administrators and members:
 
-- **Changes of the members:** who joined or left the group, who changed it and when.
+- **Changes:** who joined or left the group, and who switched the exports of the own chats on or off.
 - **Accesses:** who opened or ended an access to the chats of whom, when and with which reason.
 - **Who read what:** who read a chat or run of another person, or what a lesson check said about it.
-- **Exports:** who exported whose chats, and who downloaded or deleted an export.
+- **Exports:** who exported whose chats, also the chats of their own, and who downloaded or deleted an export.
 
 Administrators find more in **Admin → Audit Log**:
 
-- **Resource `governance`:** who joined or left the group, who changed it and when.
+- **Resource `governance`:** who joined or left the group, who changed it and when. Also who switched the
+  exports of the own chats on or off.
 - **Resource `chatAccess`:** who opened or ended an access. The entry holds the person, the reason, the
   period and the end.
 - **Action `read`:** who read a chat or run of another person. The entry names the reader, the id and

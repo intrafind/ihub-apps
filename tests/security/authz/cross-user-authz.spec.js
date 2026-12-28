@@ -221,6 +221,7 @@ test('alice reaches the choice routes of her own run (409: nothing to choose)', 
 const LISTS = [
   { url: '/api/chats' },
   { url: '/api/chats?limit=100' },
+  { url: '/api/chat-exports' },
   { url: '/api/shares/with-me', carol: false },
   { url: '/api/shortlinks' },
   { url: '/api/shortlinks?ownerId=user_authz_alice' },
@@ -280,6 +281,7 @@ function aliceMarkers() {
     'keyId',
     'requestId',
     'jobId',
+    'chatExportId',
     'privateUserAppId',
     'userWorkflowId'
   ];
@@ -340,6 +342,7 @@ test('every list endpoint answers its owner or an admin (no list check passes on
 test('the owner sees her items in the same lists (the list checks are not vacuous)', async () => {
   const expectations = [
     ['/api/chats', ids.chatId],
+    ['/api/chat-exports', ids.chatExportId],
     ['/api/shortlinks', ids.code],
     ['/api/prompts?scope=mine', ids.promptId],
     ['/api/user-skills', ids.skillId],

@@ -182,6 +182,8 @@ function modelCause({ modelId, models, appModelIds, grantedTo }) {
  * - `itemEnabled` (ok) / `itemDisabled` (blocked)
  * - `featureOn` (ok) / `featureOff` (blocked, `featureId`) — apps only
  * - `integrationOff` (blocked, `integrationIds`) — apps only
+ * - `integrationNotGranted` (blocked, `integrationIds`) — apps that open a
+ *   connected system for the user, whose groups must grant it as well
  * - `granted` (ok, `routes`) / `notGranted` (blocked)
  * - `modelsAvailable` (ok, `modelIds`) / `noUsableModel` (blocked, `models`:
  *   `[{ id, cause }]`, empty when no chat model is configured) — chat apps only
@@ -195,6 +197,8 @@ function modelCause({ modelId, models, appModelIds, grantedTo }) {
  * @param {object[]} [options.models=[]] - All configured models, disabled ones too
  * @param {string[]} [options.featuresOff=[]] - The app's required features that are off
  * @param {string[]} [options.integrationsOff=[]] - The app's integrations that are off
+ * @param {string[]} [options.integrationsNotGranted=[]] - The app's integrations the
+ *   subject's groups do not grant
  * @param {(models: object[], app: object) => object[]} [options.filterModelsForApp] -
  *   The server's model filter for an app (`RequestBuilder.filterModelsForApp`)
  * @param {string|null} [options.defaultModelId] - The platform's current default
@@ -209,6 +213,7 @@ export function checkAccess({
   models = [],
   featuresOff = [],
   integrationsOff = [],
+  integrationsNotGranted = [],
   filterModelsForApp = list => list,
   defaultModelId = effectiveDefaultModelId(models)
 }) {
@@ -231,6 +236,9 @@ export function checkAccess({
     }
     if (integrationsOff.length > 0) {
       add('integrationOff', 'blocked', { integrationIds: [...integrationsOff] });
+    }
+    if (integrationsNotGranted.length > 0) {
+      add('integrationNotGranted', 'blocked', { integrationIds: [...integrationsNotGranted] });
     }
   }
 

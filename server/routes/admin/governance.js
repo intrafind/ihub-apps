@@ -4,7 +4,8 @@
 /**
  * The members of the governance group, who may read other people's chats
  * (**Admin → Governance**, `docs/governance.md`), the accesses they open to the chats of a
- * person, and the exports of chats they make (`docs/chat-export.md`).
+ * person, the exports of chats they make, and whether people may export the chats of their own
+ * (`docs/chat-export.md`).
  *
  * The only routes that change who is in it. Everywhere else the group is read-only
  * (`utils/governanceGuards.js`).
@@ -14,12 +15,12 @@
  * and the audit log have admin routes only. Accesses and exports are for members alone
  * (`governanceAuth`).
  */
-import { pipeline } from 'node:stream/promises';
-import { Readable } from 'node:stream';
 import { GOVERNANCE_GROUP_ID } from '../../../shared/governance.js';
 import { governanceAuth } from '../../middleware/governanceAuth.js';
 import { governancePageAuth } from '../../middleware/governancePageAuth.js';
-import { queryAuditLog } from '../../services/AuditLogService.js';
+import configCache from '../../configCache.js';
+import { isOwnChatExportAllowed } from '../../services/chat/chatPersistence.js';
+import { logAudit, queryAuditLog } from '../../services/AuditLogService.js';
 import chatExports from '../../services/chatExport/ChatExportService.js';
 import {
   chatsOfAccess,
@@ -31,9 +32,9 @@ import {
 import { buildServerPath } from '../../utils/basePath.js';
 import { sendCreated } from '../../utils/created.js';
 import { limitFrom, nextOffsetCursor, offsetFromCursor } from '../../utils/pagination.js';
-import logger from '../../utils/logger.js';
-import { buildContentDisposition } from '../../utils/safeContentDisposition.js';
+import { PLATFORM_FILE, SKIP, updatePlatform } from '../../utils/platformConfigStore.js';
 import { ServiceError } from '../../utils/ServiceError.js';
+import { sendChatExportFile } from '../chatExports.js';
 import {
   addGroupMembers,
   listGroupCandidates,
@@ -43,6 +44,7 @@ import {
 
 const MEMBERS_PATH = '/api/admin/governance/members';
 const EXPORTS_PATH = '/api/admin/governance/exports';
+const SETTINGS_PATH = '/api/admin/governance/settings';
 const ACCESSES_PATH = '/api/admin/governance/accesses';
 
 /**
@@ -63,7 +65,94 @@ const RECORDS = Object.freeze({
 const RECORD_DAYS = 365;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const settingsNow = () => ({ ownChatExport: isOwnChatExportAllowed(configCache.getPlatform()) });
+
 export default function registerAdminGovernanceRoutes(app) {
+  /**
+   * @swagger
+   * /api/admin/governance/settings:
+   *   get:
+   *     summary: Get the settings of the Governance page
+   *     description: Whether people may export the chats of their own. For admins and members.
+   *     tags:
+   *       - Admin
+   *       - Governance
+   *     security:
+   *       - adminAuth: []
+   *     responses:
+   *       200:
+   *         description: The settings, as `{ ownChatExport }`
+   *       403:
+   *         description: The caller is neither an administrator nor a member
+   */
+  app.get(buildServerPath(SETTINGS_PATH), governancePageAuth, (_req, res) => {
+    res.json(settingsNow());
+  });
+
+  /**
+   * @swagger
+   * /api/admin/governance/settings:
+   *   patch:
+   *     summary: Change the settings of the Governance page
+   *     description: |
+   *       Allows or forbids that people export the chats of their own. It applies at once, also
+   *       to exports that wait or are finished. The change is written to the audit log. For
+   *       admins and members.
+   *     tags:
+   *       - Admin
+   *       - Governance
+   *     security:
+   *       - adminAuth: []
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [ownChatExport]
+   *             properties:
+   *               ownChatExport:
+   *                 type: boolean
+   *     responses:
+   *       200:
+   *         description: The settings, as `{ ownChatExport }`
+   *       400:
+   *         description: '`ownChatExport` is no boolean'
+   *       403:
+   *         description: The caller is neither an administrator nor a member
+   */
+  app.patch(buildServerPath(SETTINGS_PATH), governancePageAuth, async (req, res) => {
+    const { ownChatExport } = req.body || {};
+    if (typeof ownChatExport !== 'boolean') {
+      throw new ServiceError('BAD_REQUEST', 'ownChatExport must be true or false');
+    }
+    const { written } = await updatePlatform(platform => {
+      if (isOwnChatExportAllowed(platform) === ownChatExport) return SKIP;
+      platform.chats = {
+        ...platform.chats,
+        ownExport: { ...platform.chats?.ownExport, enabled: ownChatExport }
+      };
+      return platform;
+    });
+    if (written) {
+      await configCache.refreshCacheEntry(PLATFORM_FILE);
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'governance',
+        resourceId: 'settings',
+        summary: ownChatExport
+          ? 'Allowed people to export the chats of their own'
+          : 'No longer allows people to export the chats of their own',
+        details: { ownChatExport }
+      });
+    } else {
+      // Nothing changed: the general entry of the request would say otherwise.
+      req._auditLogged = true;
+    }
+    res.json(settingsNow());
+  });
+
   /**
    * @swagger
    * /api/admin/governance/members:
@@ -571,28 +660,7 @@ export default function registerAdminGovernanceRoutes(app) {
    *       404:
    *         description: There is no such export or file
    */
-  app.get(
-    buildServerPath(`${EXPORTS_PATH}/:exportId/files/:number`),
-    governanceAuth,
-    async (req, res) => {
-      const { exportId, number } = req.params;
-      const file = await chatExports.download(req, exportId, Number(number));
-      res.setHeader('Content-Type', 'application/zip');
-      res.setHeader('Content-Length', String(file.bytes));
-      res.setHeader('Content-Disposition', buildContentDisposition(file.name));
-      res.setHeader('Cache-Control', 'private, no-store');
-      try {
-        await pipeline(Readable.from(file.content, { objectMode: false }), res);
-      } catch (error) {
-        // Usually the person stopped the download. The response is over either way: the
-        // browser sees that the file is shorter than announced.
-        logger.warn('The download of an export of chats ended early', {
-          component: 'AdminGovernance',
-          exportId,
-          error: error.code || error.name
-        });
-        res.destroy();
-      }
-    }
+  app.get(buildServerPath(`${EXPORTS_PATH}/:exportId/files/:number`), governanceAuth, (req, res) =>
+    sendChatExportFile(chatExports, req, res)
   );
 }

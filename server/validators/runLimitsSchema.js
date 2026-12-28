@@ -238,7 +238,8 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [0, 50],
       scope: 'run',
       group: true,
-      enforced: true
+      enforced: true,
+      editable: true
     },
     {
       key: 'subAgents.maxConcurrentPerUser',
@@ -247,7 +248,8 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [0, 50],
       scope: 'user',
       group: true,
-      enforced: true
+      enforced: true,
+      editable: true
     },
     {
       key: 'subAgents.maxToolRounds',
@@ -256,7 +258,8 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [1, 200],
       scope: 'run',
       group: true,
-      enforced: true
+      enforced: true,
+      editable: true
     },
     {
       key: 'subAgents.maxWallClockMinutes',
@@ -265,7 +268,8 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [1, 120],
       scope: 'run',
       group: true,
-      enforced: true
+      enforced: true,
+      editable: true
     },
     {
       key: 'subAgents.maxTokens',
@@ -274,7 +278,8 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [1, 10000000],
       scope: 'run',
       group: true,
-      enforced: true
+      enforced: true,
+      editable: true
     },
     {
       key: 'subAgents.maxOutputChars',
@@ -283,7 +288,8 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [100, 1000000],
       scope: 'run',
       group: true,
-      enforced: true
+      enforced: true,
+      editable: true
     },
     {
       key: 'subAgents.background',

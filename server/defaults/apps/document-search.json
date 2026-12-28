@@ -1,0 +1,17 @@
+{
+  "id": "document-search",
+  "type": "document-search",
+  "name": {
+    "en": "Document search",
+    "de": "Dokumentensuche"
+  },
+  "description": {
+    "en": "Search your company's documents in iFinder, with its result list, filters and previews",
+    "de": "Die Dokumente Ihres Unternehmens in iFinder durchsuchen, mit Trefferliste, Filtern und Vorschau"
+  },
+  "color": "#0369A1",
+  "icon": "document-search",
+  "order": 2,
+  "category": "utility",
+  "enabled": true
+}

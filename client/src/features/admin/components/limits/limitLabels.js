@@ -65,6 +65,7 @@ export function limitBlockTitle(t, block) {
     interactive: t('admin.limits.blocks.interactive', 'Answers people wait for'),
     unattended: t('admin.limits.blocks.unattended', 'Scheduled tasks'),
     autonomous: t('admin.limits.blocks.autonomous', 'Agents working until done'),
+    subAgents: t('admin.limits.blocks.subAgents', 'Sub-agents'),
     documentTranslation: t('admin.limits.blocks.documentTranslation', 'Document translation')
   };
   return titles[block] || block;
@@ -237,6 +238,48 @@ export function limitFieldText(t, id) {
       t(
         'admin.limits.fields.autonomousMaxContinuationsHint',
         'When a run reaches a limit with its goal open, the agent goes on in a new run, this many times. 0: it stops.'
+      )
+    ],
+    'runs.subAgents.maxPerRun': [
+      t('admin.limits.fields.subAgentsMaxPerRun', 'Sub-agents per answer'),
+      t(
+        'admin.limits.fields.subAgentsMaxPerRunHint',
+        'Without a number the level of the app or workflow decides: up to 3 at Normal, up to 10 at Extensive. A number is the most any level allows. 0: no sub-agents.'
+      )
+    ],
+    'runs.subAgents.maxConcurrentPerUser': [
+      t(
+        'admin.limits.fields.subAgentsMaxConcurrentPerUser',
+        'Sub-agents working at the same time per person'
+      ),
+      t(
+        'admin.limits.fields.subAgentsMaxConcurrentPerUserHint',
+        'A sub-agent beyond this is not started, and the answer goes on without it.'
+      )
+    ],
+    'runs.subAgents.maxToolRounds': [
+      t('admin.limits.fields.subAgentsMaxToolRounds', 'Tool rounds per sub-agent'),
+      ''
+    ],
+    'runs.subAgents.maxWallClockMinutes': [
+      t('admin.limits.fields.subAgentsMaxWallClockMinutes', 'Time limit of a sub-agent'),
+      t(
+        'admin.limits.fields.subAgentsMaxWallClockMinutesHint',
+        'Shortly before the limit the sub-agent is told to write its report with what it has.'
+      )
+    ],
+    'runs.subAgents.maxTokens': [
+      t('admin.limits.fields.subAgentsMaxTokens', 'Tokens per sub-agent'),
+      t(
+        'admin.limits.fields.subAgentsMaxTokensHint',
+        'At the level Normal a sub-agent gets half of this.'
+      )
+    ],
+    'runs.subAgents.maxOutputChars': [
+      t('admin.limits.fields.subAgentsMaxOutputChars', 'Characters of a report the answer reads'),
+      t(
+        'admin.limits.fields.subAgentsMaxOutputCharsHint',
+        'The answer reads a summary of this length. The full report is kept with the chat.'
       )
     ]
   };

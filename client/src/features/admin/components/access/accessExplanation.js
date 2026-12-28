@@ -50,6 +50,7 @@ export const REASON_KEYS = Object.freeze({
   featureOn: 'admin.access.check.reasons.featureOn',
   featureOff: 'admin.access.check.reasons.featureOff',
   integrationOff: 'admin.access.check.reasons.integrationOff',
+  integrationNotGranted: 'admin.access.check.reasons.integrationNotGranted',
   granted: 'admin.access.check.reasons.granted',
   notGranted: 'admin.access.check.reasons.notGranted',
   modelsAvailable: 'admin.access.check.reasons.modelsAvailable',
@@ -219,6 +220,7 @@ export function reasonSentence(reason, { type, nameOf }) {
     case 'featureOff':
       return { key, values: { feature: reason.featureId }, details: [] };
     case 'integrationOff':
+    case 'integrationNotGranted':
       return { key, values: { integrations: list(reason.integrationIds) }, details: [] };
     case 'granted': {
       const routes = Array.isArray(reason.routes) ? reason.routes : [];

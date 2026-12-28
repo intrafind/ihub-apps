@@ -2652,7 +2652,7 @@ export function recordTranslation({ format, outcome, seconds, segments = 0, find
   });
 }
 
-const CHAT_EXPORT_SCOPE_SET = new Set(['all', 'person']);
+const CHAT_EXPORT_SCOPE_SET = new Set(['all', 'person', 'own']);
 const CHAT_EXPORT_OUTCOME_SET = new Set(['done', 'failed', 'cancelled']);
 
 /**

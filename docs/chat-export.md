@@ -1,5 +1,5 @@
 ---
-description: 'Export the chats of everybody or of one person as encrypted ZIP files.'
+description: 'Export the chats of everybody or of one person, and let people export their own.'
 audience: admin
 type: how-to
 adminPage: /admin/governance
@@ -10,6 +10,9 @@ adminPage: /admin/governance
 Members of the [Governance group](governance.md) can save chats as encrypted ZIP files. An export
 holds the chats of everybody or of one person, for example for a request for personal data. Being an
 administrator is not enough.
+
+People can also export the chats of their own when you
+[allow it](#let-people-export-their-own-chats).
 
 ![The export card on the Governance page, with a finished export](assets/screenshots/chat-export.png)
 
@@ -33,6 +36,31 @@ The export runs on the server, and you can leave the page. You get a notificatio
 a restart of the server, it continues with the next chat.
 
 Each member can run one export at a time. The server writes one export after the other.
+
+## Let people export their own chats
+
+This is off at first. An administrator or a member of Governance switches it on:
+
+1. Open **Admin → Governance** and go to **Exports of people's own chats**.
+2. Switch on **People can export their own chats**.
+
+Everybody who is signed in then finds **Export chats** on the page **Your chats**. People see it after
+they load iHub again.
+
+![The export of the own chats, with a finished export](assets/screenshots/own-chat-export.png)
+
+- An export holds only the chats of the person who starts it, with their files.
+- Chats of an app that [does not allow exports](apps.md) are left out. The export says how many.
+- The ZIP files have no password, so every ZIP program opens them.
+- Nobody else sees the export, not even members of Governance. The audit log records the start, the
+  end, each download and the deletion.
+- Each person has one export. A new one replaces it, and iHub deletes it after 24 hours.
+- The server writes one export after the other. A large export of Governance makes the others wait.
+
+When you switch it off, nobody can start or download such an export any more. An export that waits
+fails.
+
+The page **Your chats** needs the [chat history](chat-persistence.md).
 
 ## What an export holds
 
@@ -65,7 +93,12 @@ folder.
 
 `chat.json` also names each file that is no longer on the server.
 
+An export of the own chats has the same files. In `overview.json`, `leftOutChats` counts the chats of
+apps that do not allow exports.
+
 ## Who sees an export
+
+This section is about the exports of Governance.
 
 - Only the person who started an export can download it.
 - All members see each export and can stop or delete it.
@@ -85,6 +118,7 @@ If you lose the password, delete the export and start a new one.
 | --- | --- |
 | The server has too little free disk space | Free some space, or export a shorter period |
 | The person is no longer a member of Governance | Add the person again and start a new export |
+| Exports of your own chats are switched off | Switch them on again, and start a new export |
 | The export failed | Start it again. If it fails again, look at the server log for `ChatExportJob`. It names a chat that iHub could not read |
 
 ## Use the API
@@ -98,6 +132,23 @@ The routes need the sign-in of a member. A personal API key does not work.
 | `GET /api/admin/governance/exports/{exportId}` | Returns one export with its progress |
 | `GET /api/admin/governance/exports/{exportId}/files/{number}` | Downloads one file, counted from 1 |
 | `DELETE /api/admin/governance/exports/{exportId}` | Stops or deletes an export |
+
+Administrators and members read and change the switch:
+
+| Request | Purpose |
+| --- | --- |
+| `GET /api/admin/governance/settings` | Returns `ownChatExport` |
+| `PATCH /api/admin/governance/settings` | Sets `ownChatExport` to `true` or `false` (`chats.ownExport.enabled` in `platform.json`) |
+
+Every signed-in person can use these routes for the chats of their own:
+
+| Request | Purpose |
+| --- | --- |
+| `POST /api/chat-exports` | Starts an export. The body can hold `from` and `to`. It replaces the last export |
+| `GET /api/chat-exports` | Lists the export, if there is one |
+| `GET /api/chat-exports/{exportId}` | Returns the export with its progress |
+| `GET /api/chat-exports/{exportId}/files/{number}` | Downloads one file, counted from 1 |
+| `DELETE /api/chat-exports/{exportId}` | Stops or deletes the export |
 
 ## Related pages
 

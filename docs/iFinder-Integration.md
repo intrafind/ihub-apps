@@ -108,7 +108,7 @@ Advanced fields are folded away in the wizard.
 | Default search profile | `defaultSearchProfile` | `searchprofile-standard` | The default when the app sets none and the user chose none in iFinder (or one iHub does not offer); see [Which profile is the default](#which-profile-is-the-default). With **Users may change the search profile** off, it is enforced. `IFINDER_SEARCH_PROFILE` applies only while this is empty |
 | Offered search profiles | `allowedSearchProfiles` | `[]` (all of the user's) | Which of the user's profiles the chat picker offers and the tools may search. The default profile is always allowed |
 | Users may change the search profile | `allowUserSearchProfileChange` | `true` | `false` pins every chat to the default profile |
-| Search page in iHub | `searchUiEnabled` | `false` | Adds **Document search** to the sidebar, with iFinder's own search page, see [iFinder inside iHub](#ifinder-inside-ihub) |
+| Search page in iHub | `searchUiEnabled` | `false` | Shows the app **Document search**, with iFinder's own search page, see [iFinder inside iHub](#ifinder-inside-ihub) |
 | Colours of the search page | `searchUiColors` | `ihub` | `ihub` gives the search page iHub's colours, font and corners; `ifinder` keeps iFinder's own theme, see [Colours of the search page](#colours-of-the-search-page) |
 | iFinder web UI address | `searchUiUrl` | the base URL | Where iFinder serves its web UI, if not at the base URL (advanced) |
 | iFinder web UI configuration | `searchUiConfigUrl` | `/configs/config.json` at the web UI address | The config.json the search page starts iFinder's web UI with (advanced), see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
@@ -894,9 +894,12 @@ user's groups, otherwise the list says so. See
 ## iFinder inside iHub
 
 iHub can show iFinder's own search page: the search field, the results, the filters and the
-iAssistant. Users open it from **Document search** in the iHub sidebar. It opens at `/search`
-next to the sidebar, so users never leave iHub. iHub signs them in to iFinder: there is no second
-sign-in.
+iAssistant. Users open it with the app **Document search**, which they find among the other apps and
+can add to their favourites. The app opens next to the sidebar, so users never leave iHub. iHub
+signs them in to iFinder: there is no second sign-in.
+
+**Document search** is not the app **iFinder Search**. **Document search** opens iFinder itself;
+**iFinder Search** is a chat that searches iFinder and answers in words.
 
 | Where | What | Needed |
 | --- | --- | --- |
@@ -904,6 +907,7 @@ sign-in.
 | iFinder `searchbar.api.cors.whitelist` | iHub's address, for example `https://ihub.example.com`, see [Set up iFinder](#set-up-ifinder) | Always |
 | iFinder accepts iHub's tokens from the browser | The OAuth2 resource server, see [Set up iFinder](#set-up-ifinder) | Always |
 | **Admin → Groups** → a group → Integrations | Grant the iFinder installation to the groups that may search | Always |
+| **Admin → Groups** → a group → Apps | Grant the app **Document search** (`document-search`) to the same groups | Only if the group does not grant all apps |
 | **iFinder web UI address** (`searchUiUrl`) | Where iFinder serves its web UI | Only if not at the iFinder base URL |
 | **iFinder web UI configuration**, **Complete iFinder web UI configuration** and **iFinder web UI settings** | Another config.json, the whole config.json kept in iHub, or single settings of it | Only to change iFinder's web UI for iHub, see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
 
@@ -922,11 +926,15 @@ How it works:
   sets the lifetime.
 - The browser calls iFinder directly with that token. iFinder answers only if iHub's address is
   in its CORS whitelist.
-- The search is kept in the address (`/search?app=app-search&searchTerm=…`), so a reload or a
+- The search is kept in the address (`/apps/document-search?app=app-search&searchTerm=…`), so a reload or a
   shared link opens the same search.
 
-Only signed-in users whose groups grant the iFinder installation see the page. Anonymous users
-never see it: iFinder needs a real user.
+Only signed-in users whose groups grant both the app and the iFinder installation see the app.
+Anonymous users never see it: iFinder needs a real user. **Admin → Apps → Document search → Who can
+use this app** checks it for one group or user and says what is missing.
+
+To rename the app, change its icon or its place in the list, edit it under **Admin → Apps**, like
+any other app. An app file sets `"type": "document-search"`, see [Document search apps](apps.md#document-search-apps).
 
 ### Set up iFinder
 
@@ -1012,7 +1020,7 @@ Limits:
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
-| No **Document search** in the sidebar | The page is off, or the user's groups do not grant iFinder | Turn on **Search page in iHub**; grant the installation to the user's group |
+| No app **Document search** | The page is off, the app is not published, or the user's groups do not grant the app or iFinder | Turn on **Search page in iHub**; grant the app and the installation to the user's group |
 | "The iFinder search could not be loaded" | iHub cannot load `/js/entrypoint.js` from iFinder | Check **iFinder web UI address** (a plain `https://` address, without `?` or `#`); open the script's address in the browser |
 | The page loads, but every search fails | iFinder refuses the cross-origin call | Add iHub's address to `searchbar.api.cors.whitelist` |
 | iFinder answers `401` although the resource server is on | iFinder does not trust iHub's token | Check [Authentication](#authentication); the same setup serves the iFinder tools |

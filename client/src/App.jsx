@@ -38,9 +38,6 @@ const AgentEditorPage = lazyWithRetry(() => import('./features/agents/pages/Agen
 const TaskDetailPage = lazyWithRetry(() => import('./features/tasks/pages/TaskDetailPage'));
 const TaskEditorPage = lazyWithRetry(() => import('./features/tasks/pages/TaskEditorPage'));
 const ProjectsPage = lazyWithRetry(() => import('./features/projects/pages/ProjectsPage'));
-const IFinderSearchPage = lazyWithRetry(
-  () => import('./features/ifinder-search/IFinderSearchPage')
-);
 const ProjectPage = lazyWithRetry(() => import('./features/projects/pages/ProjectPage'));
 const HelpPage = lazyWithRetry(() => import('./features/help/pages/HelpPage'));
 // Lazy load workflow components
@@ -284,7 +281,6 @@ import { useScheduledTasksRouteState } from './features/tasks/hooks/useScheduled
 import { useProjectsRouteState } from './features/projects/hooks/useProjects';
 import { useNotificationsRouteState } from './features/notifications/hooks/useNotifications';
 
-import { useIFinderSearchRouteState } from './features/ifinder-search/useIFinderSearch';
 // Lazy load Teams features (only needed in Microsoft Teams environment)
 const TeamsWrapper = lazyWithRetry(() => import('./features/teams/TeamsWrapper'));
 const TeamsAuthStart = lazyWithRetry(() => import('./features/teams/TeamsAuthStart'));
@@ -378,24 +374,6 @@ function ProjectsRoute({ component: Component }) {
   return (
     <Suspense fallback={<AdminLoading />}>
       <Component />
-    </Suspense>
-  );
-}
-
-// iFinder's own search page. Gated inside the element for the same reason as
-// ChatHistoryRoute: the auth status (with its per-user `ifinderSearch` flag)
-// only resolves inside the providers.
-function IFinderSearchRoute() {
-  const { t } = useTranslation();
-  const state = useIFinderSearchRouteState();
-  const loading = (
-    <LoadingSpinner message={t('ifinderSearch.loading', 'Loading the iFinder search…')} />
-  );
-  if (state === 'loading') return loading;
-  if (state === 'unavailable') return <NotFound />;
-  return (
-    <Suspense fallback={loading}>
-      <IFinderSearchPage />
     </Suspense>
   );
 }
@@ -671,7 +649,6 @@ function App({ router = 'browser' } = {}) {
           {/* User projects — gated in the element (see ProjectsRoute). */}
           <Route path="projects" element={<ProjectsRoute component={ProjectsPage} />} />
           <Route path="projects/:projectId" element={<ProjectsRoute component={ProjectPage} />} />
-          <Route path="search" element={<IFinderSearchRoute />} />
           {/* Help: the user pages of the documentation. The page itself shows the
               not-found page when Help is switched off (Admin → Features). */}
           <Route path="help/*" element={<LazyAdminRoute component={HelpPage} />} />

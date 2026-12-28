@@ -686,6 +686,12 @@ export const platformConfigSchema = z
           })
           .passthrough()
           .prefault({}),
+        // Whether people may export all chats of their own (`services/chatExport`). Switched on
+        // **Admin → Governance**. Off by default: it is a way for data to leave iHub.
+        ownExport: z
+          .object({ enabled: z.boolean().prefault(false) })
+          .passthrough()
+          .prefault({}),
         // Chat sharing: read-only links onto stored chats, gated by
         // features.chatSharing. The three `allow*` switches decide which
         // audiences an owner may pick; the caps bound what a link may be

@@ -1803,6 +1803,12 @@
       "nextCursor": "null"
     }
   },
+  "GET /api/admin/governance/settings": {
+    "status": 200,
+    "shape": {
+      "ownChatExport": "boolean"
+    }
+  },
   "GET /api/admin/groups": {
     "status": 200,
     "shape": {
@@ -3653,8 +3659,8 @@
     "shape": {
       "limits": [
         {
-          "default": "number",
-          "effective": "number",
+          "default": "null|number",
+          "effective": "null|number",
           "groupOverride": "boolean",
           "key": "string",
           "max": "number",
@@ -5498,9 +5504,6 @@
         "logoUrl": "string",
         "primaryColor": "string"
       },
-      "ifinderSearch": {
-        "enabled": "boolean"
-      },
       "jira": {
         "enabled": "boolean"
       },
@@ -5583,6 +5586,18 @@
         "username": "string"
       }
     }
+  },
+  "GET /api/chat-exports": {
+    "status": 200,
+    "shape": {
+      "items": []
+    }
+  },
+  "GET /api/chat-exports/:exportId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/chat-exports/:exportId/files/:number": {
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/chats": {
     "status": 200,
@@ -6007,6 +6022,9 @@
       },
       "chats": {
         "messagesRoute": "boolean",
+        "ownExport": {
+          "enabled": "boolean"
+        },
         "persistence": "boolean",
         "sharing": {
           "allowArtifacts": "boolean",
@@ -7563,11 +7581,11 @@
   "GET /api/runs/:runId": {
     "skipped": "its parent list has no entry in the seed"
   },
-  "GET /api/runs/:runId/events": {
-    "skipped": "streams"
-  },
   "GET /api/runs/:runId/case-file": {
     "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/runs/:runId/events": {
+    "skipped": "streams"
   },
   "GET /api/runs/:runId/evidence": {
     "skipped": "its parent list has no entry in the seed"
