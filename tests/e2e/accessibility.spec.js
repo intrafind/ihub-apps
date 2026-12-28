@@ -1618,7 +1618,7 @@ test.describe('Accessibility — personal apps', () => {
 
       // The owner publishes an app without tools: the dialog, then the page of the retired app.
       await gotoSettled(page, `/apps/${ownAppId}/edit`);
-      await page.getByRole('button', { name: 'More' }).click();
+      await page.getByRole('button', { name: 'More', exact: true }).click();
       await page.getByRole('menuitem', { name: 'Publish' }).click();
       const publish = page.getByRole('alertdialog');
       await expect(publish).toContainText(`Publish "${NAME}"`);

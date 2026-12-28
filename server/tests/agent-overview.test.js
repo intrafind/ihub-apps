@@ -315,6 +315,11 @@ describe('order, search and filters', () => {
 
     const all = await listAgentsForAdmin(options());
     assert.deepEqual(
+      all.items.map(item => Object.keys(item.owner).sort()),
+      all.items.map(() => ['id', 'state']),
+      'an administrator gets the user id of the owner, not the name'
+    );
+    assert.deepEqual(
       all.items.map(item => [item.name, item.owner.state]),
       [
         ['Yota', 'gone'],
@@ -343,11 +348,11 @@ describe('order, search and filters', () => {
     assert.deepEqual(await only('noOwner'), ['Yota', 'Zeta']);
     const beta = (await listAgentsForAdmin(options({ q: 'beta' }))).items[0];
     assert.equal(beta.paused.reason, 'Wrong ticket');
-    const greta = await listAgentsForAdmin(options({ q: 'greta' }));
+    const greta = await listAgentsForAdmin(options({ q: 'user-gone' }));
     assert.deepEqual(
       greta.items.map(item => item.name),
       ['Yota'],
-      'the search finds the owner too'
+      'the search finds the owner by user id'
     );
   });
 
@@ -501,7 +506,7 @@ describe('POST /api/admin/agents/{agentId}/_withdraw-consent', () => {
     await repo.setConsent(agent.id, null, { build: stored => consentRecord(stored, ADA) });
     const params = { agentId: agent.id };
     const before = await call('get', '/:agentId/overview', { params });
-    assert.equal(before.body.consent.givenBy, 'Ada Lovelace');
+    assert.equal(before.body.consent.givenBy, 'user-ada', 'by user id, not by name');
     assert.equal(before.body.reach.withoutAsking, true);
 
     const refused = await call('post', '/_withdraw-consent', { params, user: PUBLISHER });

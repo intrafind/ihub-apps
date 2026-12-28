@@ -41,7 +41,7 @@ export const WorkflowStatus = {
  * });
  */
 /**
- * Singleton StateManager instance shared across all WorkflowEngine instances.
+ * Singleton StateManager instance shared by everything that reads or runs an execution.
  * This prevents state isolation when multiple engines (e.g., workflowRunner
  * and workflowRoutes) each create their own StateManager with separate
  * in-memory activeStates Maps.
@@ -52,7 +52,7 @@ let _singletonInstance = null;
 
 /**
  * Returns the shared StateManager singleton instance.
- * Creates one on first call. All WorkflowEngine instances should use this
+ * Creates one on first call. Everything should use this
  * to ensure consistent in-memory state across different code paths.
  * @param {Object} [options] - Options passed to constructor on first creation
  * @returns {StateManager}
@@ -403,7 +403,7 @@ export class StateManager {
     try {
       const restoredState = await this.repository.read(executionId);
       if (!restoredState) {
-        // Kept as a throw: `WorkflowEngine.resumeFromCheckpoint` treats a
+        // Kept as a throw: `resumeFromCheckpoint` treats a
         // throw and a null identically, and callers that catch this message
         // predate the repository.
         throw new Error('no checkpoint found');
@@ -422,212 +422,6 @@ export class StateManager {
     } catch (error) {
       throw new Error(`Failed to restore checkpoint: ${error.message}`);
     }
-  }
-
-  /**
-   * Adds an execution step to the history
-   * @param {string} executionId - The execution identifier
-   * @param {Object} step - Step details to record
-   * @param {string} step.nodeId - Node that was executed
-   * @param {string} step.type - Type of step (node_start, node_complete, node_error)
-   * @param {Object} [step.data] - Additional step data
-   * @returns {Promise<void>}
-   *
-   * @example
-   * await stateManager.addStep('exec-123', {
-   *   nodeId: 'llm-node-1',
-   *   type: 'node_complete',
-   *   data: { outputTokens: 150 }
-   * });
-   */
-  async addStep(executionId, step) {
-    const state = this.activeStates.get(executionId);
-
-    if (!state) {
-      throw new Error(`Execution state not found: ${executionId}`);
-    }
-
-    const historyEntry = {
-      ...step,
-      timestamp: new Date().toISOString()
-    };
-
-    state.history.push(historyEntry);
-    state.updatedAt = historyEntry.timestamp;
-
-    logger.debug('Added step to execution history', {
-      component: 'StateManager',
-      executionId,
-      nodeId: step.nodeId,
-      type: step.type
-    });
-  }
-
-  /**
-   * Records an error for the execution
-   * @param {string} executionId - The execution identifier
-   * @param {Object} error - Error details to record
-   * @param {string} error.message - Error message
-   * @param {string} [error.nodeId] - Node where error occurred
-   * @param {string} [error.code] - Error code
-   * @param {string} [error.stack] - Error stack trace
-   * @returns {Promise<void>}
-   *
-   * @example
-   * await stateManager.addError('exec-123', {
-   *   nodeId: 'api-node',
-   *   message: 'API rate limit exceeded',
-   *   code: 'RATE_LIMIT'
-   * });
-   */
-  async addError(executionId, error) {
-    const state = this.activeStates.get(executionId);
-
-    if (!state) {
-      throw new Error(`Execution state not found: ${executionId}`);
-    }
-
-    const errorEntry = {
-      ...error,
-      timestamp: new Date().toISOString()
-    };
-
-    state.errors.push(errorEntry);
-    state.updatedAt = errorEntry.timestamp;
-
-    logger.warn('Recorded execution error', {
-      component: 'StateManager',
-      executionId,
-      nodeId: error.nodeId,
-      errorMessage: error.message
-    });
-  }
-
-  /**
-   * Marks a node as completed and updates state accordingly
-   * @param {string} executionId - The execution identifier
-   * @param {string} nodeId - The completed node ID
-   * @param {Object} [result] - Node execution result
-   * @returns {Promise<void>}
-   */
-  async markNodeCompleted(executionId, nodeId, result = null) {
-    const state = this.activeStates.get(executionId);
-
-    if (!state) {
-      throw new Error(`Execution state not found: ${executionId}`);
-    }
-
-    // Remove from current nodes
-    state.currentNodes = state.currentNodes.filter(id => id !== nodeId);
-
-    // Add to completed nodes if not already there
-    // Note: completedNodes tracks unique nodes for routing purposes
-    if (!state.completedNodes.includes(nodeId)) {
-      state.completedNodes.push(nodeId);
-    }
-
-    // Track total node invocations (counts every execution, including loops)
-    state.data.nodeInvocations = (state.data.nodeInvocations || 0) + 1;
-
-    // Store result in data if provided
-    if (result !== null) {
-      state.data.nodeResults = state.data.nodeResults || {};
-
-      // Strip stateUpdates from the persisted copy. They're applied to
-      // state.data below; nothing downstream reads them back off the
-      // node record, and they grow to ~400 KB per node by the end of a
-      // multi-task run (each snapshot replays every prior task's full
-      // output).
-      const { stateUpdates, ...resultToStore } = result;
-      state.data.nodeResults[nodeId] = resultToStore;
-
-      // Track metrics if available
-      if (result.metrics) {
-        state.data.executionMetrics = state.data.executionMetrics || {
-          totalDuration: 0,
-          totalTokens: { input: 0, output: 0, total: 0 },
-          nodeCount: 0
-        };
-        state.data.executionMetrics.totalDuration += result.metrics.duration || 0;
-        if (result.metrics.tokens) {
-          state.data.executionMetrics.totalTokens.input += result.metrics.tokens.input || 0;
-          state.data.executionMetrics.totalTokens.output += result.metrics.tokens.output || 0;
-          state.data.executionMetrics.totalTokens.total +=
-            (result.metrics.tokens.input || 0) + (result.metrics.tokens.output || 0);
-        }
-        state.data.executionMetrics.nodeCount++;
-      }
-
-      // Apply stateUpdates to state.data using deep merge (e.g., outputVariable values)
-      // This allows subsequent nodes and showData to access values like $.research_results
-      // Deep merge preserves nested properties (e.g., researchState.iteration during loops)
-      if (stateUpdates && typeof stateUpdates === 'object') {
-        state.data = deepMerge(state.data, stateUpdates);
-      }
-    }
-
-    state.updatedAt = new Date().toISOString();
-  }
-
-  /**
-   * Marks a node as failed and updates state accordingly
-   * @param {string} executionId - The execution identifier
-   * @param {string} nodeId - The failed node ID
-   * @param {Error|Object} error - The error that caused the failure
-   * @returns {Promise<void>}
-   */
-  async markNodeFailed(executionId, nodeId, error) {
-    const state = this.activeStates.get(executionId);
-
-    if (!state) {
-      throw new Error(`Execution state not found: ${executionId}`);
-    }
-
-    // Remove from current nodes
-    state.currentNodes = state.currentNodes.filter(id => id !== nodeId);
-
-    // Add to failed nodes if not already there
-    if (!state.failedNodes.includes(nodeId)) {
-      state.failedNodes.push(nodeId);
-    }
-
-    // Add error to errors list
-    await this.addError(executionId, {
-      nodeId,
-      message: error.message || String(error),
-      code: error.code,
-      stack: error.stack
-    });
-
-    // Record a failed nodeResults entry so the execution UI can render the
-    // node with its resolved inputs and error. Mirrors markNodeCompleted's
-    // nodeResults write so failed and succeeded nodes look symmetric in
-    // the UI. The error may carry `details` (from createErrorResult) or
-    // additional fields the executor attached when throwing.
-    state.data.nodeResults = state.data.nodeResults || {};
-    const failedResult = {
-      status: 'failed',
-      output: null,
-      error: error.message || String(error)
-    };
-    if (error.code) failedResult.code = error.code;
-    if (error.details && typeof error.details === 'object') {
-      failedResult.details = error.details;
-      // Hoist resolvedInputs to the top level so the UI finds it at the
-      // same path it does for completed results.
-      if (error.details.resolvedInputs && typeof error.details.resolvedInputs === 'object') {
-        failedResult.resolvedInputs = error.details.resolvedInputs;
-      }
-    }
-    // Don't clobber an existing successful result for this node (e.g.
-    // a prior loop iteration that succeeded). Only write if absent or
-    // also-failed.
-    const prior = state.data.nodeResults[nodeId];
-    if (!prior || prior.status !== 'completed') {
-      state.data.nodeResults[nodeId] = failedResult;
-    }
-
-    state.updatedAt = new Date().toISOString();
   }
 
   /**
@@ -680,14 +474,6 @@ export class StateManager {
   }
 
   /**
-   * Lists all active execution IDs
-   * @returns {Promise<string[]>} Array of active execution IDs
-   */
-  async listActive() {
-    return Array.from(this.activeStates.keys());
-  }
-
-  /**
    * Gets summary information for all active executions
    * @returns {Promise<Object[]>} Array of execution summaries
    */
@@ -708,25 +494,6 @@ export class StateManager {
     }
 
     return summaries;
-  }
-
-  /**
-   * Returns all child execution states for a given parent execution.
-   * This is used by the planner node to track sub-workflow executions
-   * spawned from a parent workflow.
-   *
-   * @param {string} parentExecutionId - The parent execution identifier
-   * @returns {Object[]} Array of child execution state copies
-   *
-   * @example
-   * const children = stateManager.getChildExecutions('wf-exec-parent-123');
-   * children.forEach(child => console.log(child.executionId, child.status));
-   */
-  getChildExecutions(parentExecutionId) {
-    const allStates = [...this.activeStates.values()];
-    return allStates
-      .filter(s => s.data?._parentExecutionId === parentExecutionId)
-      .map(s => ({ ...s })); // Return copies, not mutable references
   }
 
   /**

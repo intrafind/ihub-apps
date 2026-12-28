@@ -5,11 +5,7 @@
  * Minimal Handlebars-subset template renderer.
  *
  * Generic — no audit/evidence assumptions. Consumers pass a template string
- * and a context object; this module is shared between the
- * `template-render` workflow node, the agent-tool `composeReport`, and any
- * future caller. A second Handlebars-subset renderer lives inside
- * `PromptNodeExecutor.js` (for prompt templates); consolidating to one
- * shared utility is a follow-up cleanup.
+ * and a context object, such as the tool `evidence_composeReport`.
  *
  * Supported:
  *   - {{path.to.value}}                  — variable substitution with dot navigation

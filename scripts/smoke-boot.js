@@ -199,8 +199,7 @@ async function verifyAgentFactoryRunsSettled(contentsPath) {
   try {
     for (const executionId of Object.keys(AGENT_FACTORY_RUNS)) {
       const state = await repository.read(executionId);
-      const reason = state?.history?.find(entry => entry.type === 'workflow_cancelled')?.data
-        ?.reason;
+      const reason = state?.cancelReason;
       if (state?.status !== 'cancelled' || reason !== 'AGENT_FACTORY_REMOVED') {
         failures.push(
           `${executionId} ended ${state?.status} (reason ${reason}), expected cancelled with AGENT_FACTORY_REMOVED`

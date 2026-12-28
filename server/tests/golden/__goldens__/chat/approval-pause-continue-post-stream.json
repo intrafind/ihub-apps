@@ -2018,16 +2018,19 @@
       "tokenUsage": {
         "answers": {
           "inputTokens": 192,
-          "outputTokens": 24
+          "outputTokens": 24,
+          "toolCalls": 2
         },
         "helpers": {
           "inputTokens": 0,
-          "outputTokens": 0
+          "outputTokens": 0,
+          "toolCalls": 0
         },
         "subAgents": {
           "count": 0,
           "inputTokens": 0,
-          "outputTokens": 0
+          "outputTokens": 0,
+          "toolCalls": 0
         }
       },
       "toolApproval": {

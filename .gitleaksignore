@@ -68,3 +68,8 @@ d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/patterns.test.j
 # test (case-file.test.js) in a commit already pushed. The line itself is now
 # written in two parts.
 007d873f3169dee9926a68b62ce31185053e8640:server/tests/case-file.test.js:private-key:258
+
+# Not a secret: the letters and digits the password of a chat export is drawn from
+# (ChatExportService.js), in a commit already pushed. The constant is now named
+# READABLE_CHARACTERS.
+df42e22205e80e315e2f67488052bcc70d3cbb4f:server/services/chatExport/ChatExportService.js:generic-api-key:37

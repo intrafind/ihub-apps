@@ -5,7 +5,7 @@
  * TriggerManager
  *
  * Central registry for workflow triggers. It connects triggers to the
- * WorkflowEngine so that fired triggers start a new workflow execution.
+ * workflow engine so that fired triggers start a new workflow execution.
  *
  * Schedule triggers are not timers here any more: the unified scheduler
  * (`services/scheduler/`) reads them from the workflow configuration on every

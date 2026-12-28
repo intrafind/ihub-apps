@@ -14,13 +14,12 @@
  *   (`server/tools/readUrl.js`, on the page reader service). It is no web search engine's
  *   action: `getToolsForApp` offers it next to whatever engine an app's web
  *   search uses, and next to native search where the provider takes function
- *   tools; an app or a workflow node that names it in `tools` gets it as well.
+ *   tools; nothing else offers it.
  *
  * They are plain tools — no `_integration` marker, not listed on the
  * Integrations page — loaded by `loadTools()` next to the integration tools:
- * agent runs attach them (`agents/runtime/agentToolRegistrar.js`),
- * workflow nodes and agent profiles name them in `systemTools` (exact id or
- * base id, `evidence`; apps cannot), a scheduled run with memory gets `read_memory` / `write_memory`, and
+ * agent profiles name them in `systemTools` (exact id or base id,
+ * `evidence`; apps cannot), a scheduled run with memory gets `read_memory` / `write_memory`, and
  * `runTool` runs them through their script like any tool file.
  *
  * The definitions are the shipped files in `server/defaults/tools/`, read

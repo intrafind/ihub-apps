@@ -23,8 +23,6 @@ Call sites under `server/`, outside `server/tests/`.
 
 The first two are in the test tool, which exists only in a server started with `NODE_ENV=test` and `IHUB_TEST_TOOLS=1`. They give a fault test a write that is in flight when the server dies, without a kill point in the code that runs a tool. The kill points of a feature are added with the feature: the four of the loop and the chat host come with the flush rule ([Run Ledger](../../../docs/run-ledger.md#the-flush-rule)), the two of the new workflow engine with its durable step start ([Workflows](../../../docs/workflows.md)). The kill point "parent waiting on a child" comes with its call site in `delegate`: since the chat's app called as a tool was removed (#4024), no run of the server waits on an app child (an `app__<appId>` call of MCP or A2A has its caller outside the server, with no transcript here to continue).
 
-No kill point is placed in a file of the frozen legacy workflow path (`server/tests/workflow-legacy-frozen.test.js`).
-
 ## In the fixture server of the harness
 
 Call sites under `server/tests/faults/fixtures/`. The fixture is a small server with a journal, which the self-test of the harness kills and restarts (`harness.fault.test.js`).

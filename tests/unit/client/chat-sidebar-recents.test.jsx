@@ -408,7 +408,7 @@ describe('how many chats the Recents section shows', () => {
   test('0 leaves the "All chats" link and no rows — and no empty-state text', async () => {
     mockUiConfig.uiConfig = { startPage: { sidebarChatsCount: 0 } };
     const { container } = await renderSidebar();
-    await screen.findByText('All chats');
+    await screen.findByRole('link', { name: 'All chats' });
     await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
     expect(rowCount(container)).toBe(0);
     expect(screen.queryByText('No chats match')).toBeNull();

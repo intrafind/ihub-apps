@@ -30,6 +30,8 @@ const { setServerSkillDepsForTests, clearServerSkillCache } =
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { flushAuditLog } = await import('../services/AuditLogService.js');
 const { getChatRepository } = await import('../services/chat/ChatRepository.js');
+const { noteCallTokens } = await import('../services/chat/chatTokenUsage.js');
+const { countToolCall } = await import('../services/usage/workUsage.js');
 const { getAgentChatIndex, agentOfChat, noteAgentChatActivity } =
   await import('../services/agents/agentChats.js');
 const { getAgentMemoryStore } = await import('../services/agents/agentMemory.js');
@@ -422,6 +424,13 @@ describe('agent chats: the routes', () => {
     assert.equal(list.body.items.length, 1);
     assert.equal(list.body.items[0].title, 'This week');
     assert.equal(list.body.nextCursor, null);
+    assert.equal('usage' in list.body.items[0], false);
+
+    countToolCall({ toolId: 'web-search', chatId: chat.id });
+    noteCallTokens({ chatId: chat.id, usage: { promptTokens: 40, completionTokens: 2 } });
+    await getChatRepository().writeTokenUsage(chat.id);
+    const used = await drive(route.chats, { user: ADA, params: { agentId: agent.id } });
+    assert.deepEqual(used.body.items[0].usage, { inputTokens: 40, outputTokens: 2, toolCalls: 1 });
   });
 
   it('lists in the feed what a run ended with, once it ended', async () => {

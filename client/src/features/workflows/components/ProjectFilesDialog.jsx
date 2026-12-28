@@ -9,7 +9,7 @@ import Icon from '../../../shared/components/Icon';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { fetchProject } from '../../../api/endpoints/projects';
 import { useUsableProjects } from '../../projects/hooks/useProjects';
-import { groupProjectOptions, projectNameFor } from '../utils/projectNodeConfig';
+import { groupProjectOptions, projectNameFor } from '../utils/projectOptions';
 
 /** The labels of the project groups, as the project input names them. */
 const GROUP_LABEL_KEYS = {

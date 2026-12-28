@@ -5,7 +5,6 @@ import {
   endStepsWithoutOutput,
   withCleanToolDescription
 } from '../../../client/src/features/workflows/utils/chatIntegration.js';
-import { createStarterWorkflow } from '../../../client/src/features/workflows/editor/workflowEditorUtils.js';
 import { workflowConfigSchema } from '../../../server/validators/workflowConfigSchema.js';
 
 const node = (id, type, config = {}) => ({
@@ -165,10 +164,11 @@ describe('withCleanToolDescription', () => {
   });
 
   it('lets a cleaned description pass the schema', () => {
-    const wf = createStarterWorkflow({
+    const wf = {
+      ...ruleCheckWorkflow(),
       id: 'clean-me',
       chatIntegration: { enabled: true, toolDescription: { en: 'Checks texts', de: '' } }
-    });
+    };
     expect(workflowConfigSchema.safeParse(wf).success).toBe(false);
     expect(workflowConfigSchema.safeParse(withCleanToolDescription(wf)).success).toBe(true);
   });
@@ -187,20 +187,5 @@ describe('appsUsingWorkflow', () => {
   it('returns nothing without an id or app list', () => {
     expect(appsUsingWorkflow(null, 'x')).toEqual([]);
     expect(appsUsingWorkflow([{ id: 'a', workflows: ['x'] }], '')).toEqual([]);
-  });
-});
-
-describe('createStarterWorkflow', () => {
-  it('spells out that a new workflow is not in chat, and the schema accepts it', () => {
-    const wf = createStarterWorkflow({ id: 'new-one' });
-    expect(wf.chatIntegration).toEqual({ enabled: false });
-    expect(workflowConfigSchema.safeParse(wf).success).toBe(true);
-  });
-
-  it('ends with an output, so it can be saved the moment it is created', () => {
-    const wf = createStarterWorkflow({ id: 'new-one' });
-    const end = wf.nodes.find(n => n.type === 'end');
-    expect(end.config.output).toBe('input');
-    expect(endStepsWithoutOutput(wf)).toEqual([]);
   });
 });

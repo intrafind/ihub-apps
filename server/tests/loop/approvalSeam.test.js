@@ -4,12 +4,9 @@
 /**
  * The shared approval seam (#2945) outside the chat:
  *
- * - seam order: workflow / agent nodes register it first, scheduled runs hand
- *   it to the chat turn as its gate (before `chat-tools` and `passthrough`);
+ * - seam order: scheduled runs hand it to the chat turn as its gate (before `chat-tools` and `passthrough`);
  * - headless fallback (`interactions.headlessFallback`): deny, park only when
  *   something can park it, fail;
- * - workflow nodes: deny unless approver groups are named, then park; the
- *   resumed node runs the stored call or hands the model the rejection;
  * - scheduled runs: "always allow for this task" still lets the call through;
  * - MCP gateway: a gated tool is refused with APPROVAL_REQUIRED_NO_USER;
  * - a definition migration that renames an action keeps its approval;
@@ -22,8 +19,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { approvalSeam } from '../../services/loop/seams/approvalSeam.js';
 import { scheduledRunSeams } from '../../services/scheduler/tasks/runSeams.js';
-import { PromptNodeExecutor } from '../../services/workflow/executors/PromptNodeExecutor.js';
-import { resumeApprovalPlan, pausedLoopState } from '../../services/workflow/questionPause.js';
 import { ToolRunner } from '../../services/run/ToolRunner.js';
 import { isToolDeniedByRule } from '../../utils/toolApproval.js';
 import { planMigration } from '../../services/integrations/definitions/migrationPlanner.js';
@@ -94,83 +89,6 @@ test('with someone to ask, the call pauses on the raised interaction', async () 
   assert.match(out.message.content, /awaiting_approval/);
   assert.deepEqual(raised[0].args, { target: 'A' });
   assert.equal(raised[0].policy.approval, 'always');
-});
-
-test('workflow node: no approver groups → refused; approver groups → parked for them; the approved call is granted on resume', async () => {
-  const executor = new PromptNodeExecutor({ agentLoop: {} });
-  const denied = approvalSeam(
-    executor._approvalSeamOptions({ context: { executionId: 'wf-1' }, nodeId: 'n1', config: {} })
-  );
-  const refusal = await denied.preTool(ctx(), info());
-  assert.equal(JSON.parse(refusal.message.content).code, 'APPROVAL_REQUIRED_NO_USER');
-  assert.equal(refusal.terminate, undefined);
-
-  const options = executor._approvalSeamOptions({
-    context: { executionId: 'wf-1' },
-    nodeId: 'n1',
-    config: { toolApproval: { approverGroups: ['legal'] } }
-  });
-  assert.equal(typeof options.raise, 'function', 'approver groups make it parkable');
-
-  const resumed = executor._approvalSeamOptions({
-    context: { executionId: 'wf-1' },
-    nodeId: 'n1',
-    config: { toolApproval: { approverGroups: ['legal'] } },
-    resume: { toolCall: { id: 'call_1' }, args: { target: 'A' } }
-  });
-  assert.equal(resumed.isGranted(info()), true);
-  assert.equal(resumed.isGranted({ ...info(), call: { id: 'call_2' } }), false);
-});
-
-test('workflow node: the node registers the approval seam before its other seams', async () => {
-  let captured = null;
-  const executor = new PromptNodeExecutor({
-    agentLoop: {
-      run: async request => {
-        captured = request;
-        return { status: 'completed', content: 'ok', usage: {}, messages: [] };
-      }
-    }
-  });
-  await executor.executeLLMWithTools({
-    model: { id: 'm', provider: 'openai' },
-    messages: [{ role: 'user', content: 'x' }],
-    tools: [GATED],
-    config: {},
-    context: { executionId: 'wf-1' },
-    nodeId: 'n1'
-  });
-  assert.deepEqual(
-    captured.seams.map(s => s.name),
-    ['approval', 'workflow-node', 'question']
-  );
-});
-
-test('workflow node resume: approve runs the stored call with the stored args; reject becomes USER_REJECTED', () => {
-  const paused = pausedLoopState({
-    checkpointId: 'ckpt-1',
-    toolCallId: 'call_1',
-    messages: [
-      {
-        role: 'assistant',
-        tool_calls: [{ id: 'call_1', function: { name: 'dangerous', arguments: '{"target":"B"}' } }]
-      },
-      { role: 'tool', tool_call_id: 'call_1', content: '{"status":"awaiting_approval"}' }
-    ],
-    approval: {
-      toolCallId: 'call_1',
-      toolId: 'dangerous',
-      name: 'dangerous',
-      args: { target: 'A' }
-    }
-  });
-  const approved = resumeApprovalPlan(paused, { decision: 'approve' });
-  assert.deepEqual(approved.resume.args, { target: 'A' });
-  assert.equal(approved.resume.toolCall.id, 'call_1');
-  const rejected = resumeApprovalPlan(paused, { decision: 'reject' });
-  assert.equal(rejected.resume, null);
-  assert.equal(JSON.parse(rejected.messages[1].content).code, 'USER_REJECTED');
-  assert.equal(resumeApprovalPlan({ ...paused, kind: undefined }, { decision: 'approve' }), null);
 });
 
 test('scheduled runs: the gate is the shared seam; "always allow for this task" lets the call run', async () => {
