@@ -99,6 +99,14 @@ const WRITABLE_EXTRAS = {
   // has no `projects/` either, and an installation's project looks like this.
   'projects/handbook.json':
     '{\n  "id": "handbook",\n  "ownership": "admin",\n  "name": { "en": "Handbook" },\n  "items": []\n}\n',
+  // Agent templates come from the marketplace; the defaults tree ships none.
+  'agent-templates/mail-assistant.json': `{
+  "id": "mail-assistant",
+  "name": { "en": "Mail assistant" },
+  "description": { "en": "Drafts answers" },
+  "goal": { "en": "Draft answers to new mail" }
+}
+`,
   // The defaults tree ships no agent profile since the Agent Factory was removed
   // (#3773); an installation that used it still has profiles like this one.
   'agents/profiles/legacy-agent.json':
