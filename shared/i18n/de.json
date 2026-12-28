@@ -370,7 +370,7 @@
       "label": "Inkognito-Modus",
       "enable": "Inkognito aktivieren – der Chat wird nicht im Verlauf gespeichert",
       "disable": "Inkognito deaktivieren – diesen Chat im Verlauf behalten",
-      "activeNotice": "Temporärer Chat – wird nicht im Verlauf gespeichert und {{hours}} Stunden nach der letzten Aktivität gelöscht.",
+      "activeNotice": "Temporärer Chat – wird nicht im Verlauf gespeichert und {{hours}} Stunden nach der letzten Aktivität gelöscht. Bis dahin können Mitglieder von Governance ihn lesen und exportieren.",
       "keepFailed": "Dieser Chat konnte nicht im Verlauf gespeichert werden: {{error}}"
     },
     "compareMode": {
@@ -7520,11 +7520,12 @@
     "governance": {
       "title": "Governance",
       "open": "Governance öffnen",
-      "subtitle": "Legen Sie fest, wer Chats anderer Personen lesen darf, und sehen Sie, wer es getan hat.",
+      "subtitle": "Legen Sie fest, wer Chats anderer Personen lesen und exportieren darf, und sehen Sie, wer es getan hat.",
       "userIsMember": "Auch Mitglied von Governance: Diese Person darf Chats anderer Personen lesen.",
       "right": {
         "title": "Mitglieder können Chats anderer Personen lesen",
         "reads": "Sie lesen Chats, Dateien und Läufe anderer Personen über die API. Ändern können sie nichts.",
+        "exports": "Mitglieder können auf dieser Seite die Chats aller Personen oder einer Person exportieren.",
         "backup": "Mitglieder, die Administrator sind, können Chats und Dateien in eine Sicherung aufnehmen.",
         "openBackup": "Backup & Wiederherstellung öffnen",
         "manage": "Mitglieder können diese Seite öffnen und Personen hinzufügen oder entfernen, auch ohne Administratorrechte.",
@@ -7537,14 +7538,79 @@
       },
       "record": {
         "title": "Im Protokoll",
-        "description": "Jedes hinzugefügte oder entfernte Mitglied und jeder Chat, den ein Mitglied liest, steht im Audit-Protokoll. Diese Seite zeigt das letzte Jahr.",
+        "description": "Jedes hinzugefügte oder entfernte Mitglied, jeder Chat, den ein Mitglied liest, und jeder Export steht im Audit-Protokoll. Diese Seite zeigt das letzte Jahr.",
         "changes": "Änderungen der Mitglieder",
         "reads": "Wer was gelesen hat",
         "loadError": "Das Protokoll konnte nicht geladen werden.",
         "empty": "Es wurde noch kein Mitglied hinzugefügt oder entfernt.",
         "emptyReads": "Noch kein Mitglied hat einen Chat oder Lauf einer anderen Person gelesen.",
         "more": "Mehr anzeigen",
-        "openAuditLog": "Im Audit-Protokoll öffnen"
+        "openAuditLog": "Im Audit-Protokoll öffnen",
+        "exports": "Exporte",
+        "emptyExports": "Es hat noch niemand Chats exportiert."
+      },
+      "export": {
+        "title": "Chats exportieren",
+        "description": "Speichern Sie die Chats aller Personen oder einer Person als verschlüsselte ZIP-Dateien. Der Export läuft auf dem Server, Sie können die Seite verlassen.",
+        "whose": "Wessen Chats",
+        "scopes": {
+          "all": "Alle Personen",
+          "person": "Eine Person"
+        },
+        "person": "Person auswählen",
+        "choosePerson": "Wählen Sie zuerst eine Person aus.",
+        "from": "Von (optional)",
+        "to": "Bis (optional)",
+        "periodWrong": "Der erste Tag darf nicht nach dem letzten Tag liegen.",
+        "notes": {
+          "content": "Ein Export enthält die Nachrichten, Dateien und Bewertungen jedes Chats, auch von temporären Chats. Mit einem Zeitraum enthält er jeden Chat, der vor dessen Ende begonnen und nach dessen Beginn zuletzt genutzt wurde.",
+          "password": "Das Passwort sehen Sie einmal, wenn der Export startet. iHub kann es nicht noch einmal anzeigen.",
+          "record": "Im Audit-Protokoll steht, wer wessen Chats exportiert hat. Die anderen Mitglieder werden benachrichtigt, wenn alle Chats exportiert werden."
+        },
+        "start": "Export starten",
+        "startError": "Der Export konnte nicht gestartet werden.",
+        "oneAtATime": "Ihr Export läuft noch. Den nächsten können Sie starten, wenn er fertig ist.",
+        "confirm": {
+          "title": "Chats aller Personen exportieren?",
+          "message": "Die anderen Mitglieder von Governance werden benachrichtigt. Der Export braucht freien Speicherplatz auf dem Server und kann lange dauern."
+        },
+        "password": {
+          "title": "Passwort für den Export",
+          "label": "Passwort",
+          "description": "{{whose}}: Mit diesem Passwort öffnen Sie die ZIP-Dateien. Ohne das Passwort kann sie niemand öffnen. Nutzen Sie ein Programm, das AES-Verschlüsselung unterstützt, zum Beispiel 7-Zip."
+        },
+        "list": "Exporte",
+        "loadError": "Die Exporte konnten nicht geladen werden.",
+        "all": "Alle Chats",
+        "ofPerson": "Chats von {{name}}",
+        "period": {
+          "range": "{{from}} bis {{to}}",
+          "since": "seit {{from}}",
+          "until": "bis {{to}}"
+        },
+        "startedBy": "Gestartet von {{name}}, {{time}}",
+        "waiting": "Wartet auf den Start …",
+        "progress": "{{done}} von {{total}} Chats",
+        "progressOf": "Fortschritt: {{whose}}",
+        "counts": "Chats: {{chats}}, Nachrichten: {{messages}}, Dateien: {{files}}.",
+        "missingFiles": "Nicht mehr auf dem Server: {{files}} Dateien.",
+        "expires": "iHub löscht den Export am {{time}}.",
+        "file": "Datei {{number}} von {{total}} ({{size}})",
+        "notYours": "Nur {{name}} kann ihn herunterladen.",
+        "stop": "Abbrechen",
+        "delete": "Löschen",
+        "stopOf": "Export abbrechen: {{whose}}",
+        "deleteOf": "Export löschen: {{whose}}",
+        "confirmStop": "Diesen Export abbrechen?",
+        "confirmDelete": "Diesen Export löschen?",
+        "confirmRemoveMessage": "Seine Dateien werden gelöscht. Die Chats bleiben unverändert.",
+        "announceDone": "Ein Export von Chats ist fertig.",
+        "announceFailed": "Ein Export von Chats ist fehlgeschlagen.",
+        "failures": {
+          "EXPORT_NO_SPACE": "Der Export wurde abgebrochen: Auf dem Server ist zu wenig Speicherplatz frei. Schaffen Sie Platz oder exportieren Sie einen kürzeren Zeitraum.",
+          "EXPORT_RIGHT_LOST": "Der Export wurde abgebrochen: Die Person, die ihn gestartet hat, ist nicht mehr Mitglied von Governance.",
+          "EXPORT_FAILED": "Der Export ist fehlgeschlagen. Starten Sie ihn noch einmal. Schlägt er wieder fehl, sehen Sie im Server-Log nach."
+        }
       }
     },
     "groups": {
@@ -18491,7 +18557,10 @@
     "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben.",
     "TRANSLATION_PDF_PROTECTED": "Das PDF ist geschützt. Speichern Sie eine Kopie ohne Schutz und versuchen Sie es erneut.",
     "TRANSLATION_PDF_SCANNED": "Das PDF ist ein Scan: Bilder von Seiten ohne Text. Führen Sie zuerst eine Texterkennung (OCR) durch und versuchen Sie es erneut.",
-    "REDACTION_RESULT_TOO_LARGE": "Das geschwärzte PDF wäre zu groß, um es zu behalten. Laden Sie weniger Seiten hoch, oder bitten Sie Ihren Administrator, die Auflösung des Ergebnisses zu senken."
+    "REDACTION_RESULT_TOO_LARGE": "Das geschwärzte PDF wäre zu groß, um es zu behalten. Laden Sie weniger Seiten hoch, oder bitten Sie Ihren Administrator, die Auflösung des Ergebnisses zu senken.",
+    "CHAT_EXPORT_NOT_FOUND": "Diesen Export gibt es nicht mehr. Er wurde gelöscht, oder seine 24 Stunden sind vorbei.",
+    "CHAT_EXPORT_RUNNING": "Ihr früherer Export ist noch nicht fertig.",
+    "CHAT_EXPORT_NOT_YOURS": "Nur die Person, die diesen Export gestartet hat, kann ihn herunterladen."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -19682,7 +19751,12 @@
       "silent": "{{agentName}} lief nicht wie geplant"
     },
     "agentHandedOver": "{{agentName}} ist jetzt Ihr Agent",
-    "agentNoOwner": "{{agentName}} hat keinen Besitzer mehr"
+    "agentNoOwner": "{{agentName}} hat keinen Besitzer mehr",
+    "chatExport": {
+      "started": "{{personName}} hat einen Export aller Chats gestartet",
+      "finished": "Ihr Export von Chats ist fertig. Sie können ihn 24 Stunden lang herunterladen.",
+      "failed": "Ihr Export von Chats ist fehlgeschlagen"
+    }
   },
   "agents": {
     "chat": {

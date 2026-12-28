@@ -121,6 +121,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.translation.format',
   'ihub.translation.outcome',
   'ihub.translation.finding',
+  // exports of chats (`services/chatExport/`): closed sets
+  'ihub.chat_export.scope',
+  'ihub.chat_export.outcome',
   // the notification center (`services/notifications/`): closed sets
   'ihub.notification.kind',
   'ihub.notification.outcome',
@@ -338,6 +341,8 @@ let userCleanupDurationHistogram = null;
 let runJobEventsCounter = null;
 let chatEventsCounter = null;
 let translationDurationHistogram = null;
+let chatExportDurationHistogram = null;
+let chatExportDownloadsCounter = null;
 let translationSegmentsCounter = null;
 let translationFindingsCounter = null;
 let notificationsCounter = null;
@@ -1666,7 +1671,13 @@ export const RUN_JOB_EVENTS = Object.freeze([
 ]);
 const RUN_JOB_EVENT_SET = new Set(RUN_JOB_EVENTS);
 /** The kinds of run a job can be (`run.kind` on the executor's metrics). */
-export const RUN_JOB_KINDS = Object.freeze(['scheduled', 'chat', 'workflow', 'translation']);
+export const RUN_JOB_KINDS = Object.freeze([
+  'scheduled',
+  'chat',
+  'workflow',
+  'translation',
+  'chatExport'
+]);
 const RUN_JOB_KIND_SET = new Set(RUN_JOB_KINDS);
 const SWEEP_OUTCOME_SET = new Set(['ok', 'failed']);
 
@@ -1804,6 +1815,15 @@ function initializeOperationsInstruments(meter) {
     description: 'How long one run of a document translation took, by file type and how it ended',
     unit: 's',
     advice: { explicitBucketBoundaries: [5, 15, 30, 60, 120, 300, 600, 1200, 2400, 4800, 7200] }
+  });
+  chatExportDurationHistogram = meter.createHistogram('ihub.chat_export.duration', {
+    description: 'How long an export of chats took, by what it holds and how it ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: [5, 30, 60, 300, 900, 1800, 3600, 7200, 14400, 43200] }
+  });
+  chatExportDownloadsCounter = meter.createCounter('ihub.chat_export.downloads', {
+    description: 'Downloads of a file of an export of chats, by what the export holds',
+    unit: '{download}'
   });
   translationSegmentsCounter = meter.createCounter('ihub.translation.segments', {
     description: 'Texts of the documents that were translated, by file type',
@@ -2513,6 +2533,35 @@ export function recordTranslation({ format, outcome, seconds, segments = 0, find
       });
     }
   });
+}
+
+const CHAT_EXPORT_SCOPE_SET = new Set(['all', 'person']);
+const CHAT_EXPORT_OUTCOME_SET = new Set(['done', 'failed', 'cancelled']);
+
+/**
+ * Count one run of an export of chats.
+ *
+ * @param {Object} run
+ * @param {'all'|'person'} run.scope
+ * @param {'done'|'failed'|'cancelled'} run.outcome
+ * @param {number} run.seconds
+ */
+export function recordChatExport({ scope, outcome, seconds }) {
+  safely('chat export', () =>
+    chatExportDurationHistogram?.record(seconds, {
+      'ihub.chat_export.scope': inSet(scope, CHAT_EXPORT_SCOPE_SET),
+      'ihub.chat_export.outcome': inSet(outcome, CHAT_EXPORT_OUTCOME_SET)
+    })
+  );
+}
+
+/** Count the download of one file of an export of chats. */
+export function recordChatExportDownload(scope) {
+  safely('chat export download', () =>
+    chatExportDownloadsCounter?.add(1, {
+      'ihub.chat_export.scope': inSet(scope, CHAT_EXPORT_SCOPE_SET)
+    })
+  );
 }
 
 /**

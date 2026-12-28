@@ -29,6 +29,23 @@ iHub does not find names of other people. Read a file with texts before you give
 
 **Learn more:** [Case Files](../../case-files.md)
 
+## Governance: export chats
+
+**For:** admins · **Available:** on by default, for members of the Governance group
+
+You can now save the chats of everybody, or of one person, as encrypted ZIP files. This helps when
+somebody asks for their data, or when you need an archive. You find it in **Admin → Governance**.
+
+- Each chat comes as a text to read and as JSON, with its files, sources and ratings.
+- The export runs on the server and continues after a restart. You get a notification when it ends.
+- iHub shows the password once and deletes the files after 24 hours.
+- The audit log records each export. The other members hear about an export of all chats.
+- Temporary chats are included. The note in a temporary chat now says so.
+
+![The export card on the Governance page, with a finished export](../../assets/screenshots/releases/chat-export.png)
+
+**Learn more:** [Export chats](../../chat-export.md)
+
 ## Admin: choose what goes into a backup
 
 **For:** admins · **Available:** on by default
