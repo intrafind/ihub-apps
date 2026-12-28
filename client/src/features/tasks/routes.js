@@ -13,6 +13,14 @@ export const SCHEDULED_PATH = '/scheduled';
 /** Where a new scheduled task is created. */
 export const NEW_SCHEDULED_TASK_PATH = `${SCHEDULED_PATH}/new`;
 
+/**
+ * Where a scheduled task that runs an agent is created.
+ *
+ * @param {string} agentId
+ */
+export const newAgentTaskPath = agentId =>
+  `${NEW_SCHEDULED_TASK_PATH}?agent=${encodeURIComponent(agentId)}`;
+
 /** The pages lived here before; every path below it redirects. */
 export const LEGACY_TASKS_PATH = '/tasks';
 

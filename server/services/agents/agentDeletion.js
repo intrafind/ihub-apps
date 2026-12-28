@@ -139,11 +139,10 @@ export async function deleteAgentWithData(
   const ownChat = chatOwnerId === undefined ? () => true : ownerMatcher(chatOwnerId);
   const chatIndex = index || getAgentChatIndex();
   let chats = 0;
-  // Tasks that ran as the agent are detached and paused first, so none goes on
-  // silently with its app. A failure stops the deletion while the agent still
+  // The tasks that run the agent are paused first. A failure stops the deletion while the agent still
   // exists, so deleting it again finishes the cleanup.
   const tasks = await import('../scheduler/tasks/taskService.js').then(service =>
-    service.detachAgentFromTasks(agent.id)
+    service.pauseTasksOfDeletedAgent(agent.id)
   );
   // A list stops at its scan limit; it is read again until no entry is left,
   // so no chat of the agent is orphaned.

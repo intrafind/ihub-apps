@@ -209,6 +209,8 @@ export const SCHEDULED_TASK_ERROR_CODES = Object.freeze({
   RUN_NOT_FOUND: 404,
   TASK_LIMIT_REACHED: 409,
   TASK_DISABLED: 409,
+  /** The agent a scheduled task runs is gone, or its owner may no longer use it. */
+  TASK_AGENT_NOT_AVAILABLE: 409,
   /** An administrator set the task up; only an administrator changes what it does. */
   TASK_MANAGED: 403,
   ASSIGNMENT_NOT_FOUND: 404,

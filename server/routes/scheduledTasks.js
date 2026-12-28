@@ -56,6 +56,7 @@ import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { createTaskWebhookLimiter } from '../middleware/rateLimiting.js';
 import { recordTaskWebhookCall } from '../telemetry/metrics.js';
 import { WEBHOOK_MAX_BYTES, WEBHOOK_RATE_LIMIT } from '../services/scheduler/tasks/taskWebhooks.js';
+import { taskAppId } from '../services/scheduler/tasks/taskModel.js';
 import { authenticatedOnly } from '../middleware/authRequired.js';
 import { requireFeature } from '../featureRegistry.js';
 import { buildServerPath } from '../utils/basePath.js';
@@ -206,7 +207,7 @@ export default function registerScheduledTaskRoutes(app) {
    *     parameters:
    *       - in: query
    *         name: agentId
-   *         description: Only schedules that run as this agent
+   *         description: Only schedules that run this agent
    *         schema:
    *           type: string
    *     responses:
@@ -229,17 +230,25 @@ export default function registerScheduledTaskRoutes(app) {
    *         application/json:
    *           schema:
    *             type: object
-   *             required: [name, instructions, appId, schedule]
+   *             required: [name, instructions, schedule]
    *             properties:
    *               name: { type: string }
    *               description: { type: string }
    *               instructions: { type: string }
-   *               appId: { type: string }
+   *               appId:
+   *                 type: string
+   *                 nullable: true
+   *                 description: The app the task runs. Give either appId or agentId.
    *               modelId: { type: string, nullable: true }
    *               agentId:
    *                 type: string
    *                 nullable: true
-   *                 description: The agent the task runs as (one you own or that is shared with you); null detaches it, and the app is used again
+   *                 description: >
+   *                   The agent the task runs (one you own or that is shared with you), instead of an
+   *                   app. The agent brings its own model, tools and settings, so appId, modelId,
+   *                   variables, enabledTools, integrationScopes and websearchEnabled are refused.
+   *                   A task keeps its kind: an update may name another agent, not turn a task of an
+   *                   app into one of an agent or back.
    *               variables: { type: object }
    *               enabledTools: { type: array, items: { type: string }, nullable: true }
    *               websearchEnabled: { type: boolean, nullable: true }
@@ -298,7 +307,7 @@ export default function registerScheduledTaskRoutes(app) {
     sendCreated(
       res,
       `${SCHEDULES_API_PATH}/${segment(task.id)}`,
-      tasks.toPublicTask(task, { language: requestLanguage(req) })
+      await tasks.toPublicTaskFor(task, req.user, { language: requestLanguage(req) })
     );
   });
 
@@ -391,7 +400,7 @@ export default function registerScheduledTaskRoutes(app) {
 
   const agentChangeNote = (before, after) => {
     if ((before.agentId || null) === (after.agentId || null)) return '';
-    return after.agentId ? `; runs as agent ${after.agentId}` : '; no longer runs as an agent';
+    return `; now runs agent ${after.agentId}`;
   };
   const update = async (req, res) => {
     assertValidId(req.params.taskId, 'task');
@@ -408,7 +417,7 @@ export default function registerScheduledTaskRoutes(app) {
       task.id,
       `Updated scheduled task "${task.name}"${tasks.toolChangeNote(before, task)}${agentChangeNote(before, task)}`
     );
-    res.json(tasks.toPublicTask(task, { language: requestLanguage(req) }));
+    res.json(await tasks.toPublicTaskFor(task, req.user, { language: requestLanguage(req) }));
   };
   app.put(`${base}/:taskId`, ...guard, update);
   app.patch(`${base}/:taskId`, ...guard, update);
@@ -571,7 +580,7 @@ export default function registerScheduledTaskRoutes(app) {
       if (status === 'active') tasks.assertPrincipal(req.user);
       const task = await tasks.setTaskStatus(req.user, req.params.taskId, status);
       audit(req, 'toggle', task.id, `${action === 'pause' ? 'Paused' : 'Resumed'} scheduled task`);
-      res.json(tasks.toPublicTask(task, { language: requestLanguage(req) }));
+      res.json(await tasks.toPublicTaskFor(task, req.user, { language: requestLanguage(req) }));
     });
   }
 
@@ -584,7 +593,7 @@ export default function registerScheduledTaskRoutes(app) {
     sendCreated(
       res,
       `${SCHEDULES_API_PATH}/${segment(task.id)}`,
-      tasks.toPublicTask(task, { language: requestLanguage(req) })
+      await tasks.toPublicTaskFor(task, req.user, { language: requestLanguage(req) })
     );
   });
 
@@ -700,7 +709,7 @@ export default function registerScheduledTaskRoutes(app) {
     // The files are part of what the task does, which an administrator sets.
     tasks.assertNotManaged(task);
     const store = taskFileStore();
-    const taskApp = findByIdCaseInsensitive(configCache.getApps()?.data || [], task.appId);
+    const taskApp = findByIdCaseInsensitive(configCache.getApps()?.data || [], taskAppId(task));
     const policy = withUserFileLimit(chatFilePolicy(taskApp), req.user);
     if (!policy.enabled) {
       throw new ServiceError('UPLOADS_DISABLED', 'File uploads are disabled');
@@ -837,6 +846,6 @@ export default function registerScheduledTaskRoutes(app) {
     assertValidId(req.params.toolId, 'tool');
     const task = await tasks.revokeAllowedTool(req.user, req.params.taskId, req.params.toolId);
     audit(req, 'update', req.params.taskId, `Revoked "always allow" for ${req.params.toolId}`);
-    res.json(tasks.toPublicTask(task, { language: requestLanguage(req) }));
+    res.json(await tasks.toPublicTaskFor(task, req.user, { language: requestLanguage(req) }));
   });
 }

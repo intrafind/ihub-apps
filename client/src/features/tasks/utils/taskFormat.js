@@ -259,6 +259,9 @@ export function isRunActive(status) {
  */
 const TRANSLATED_REASONS = new Set([
   'ABORTED',
+  'AGENT_DELETED',
+  'AGENT_NOT_AVAILABLE',
+  'AGENTS_OFF',
   'APP_NOT_ACCESSIBLE',
   'APP_NOT_AVAILABLE',
   'APPROVAL_REJECTED',

@@ -29,15 +29,16 @@ without the right returns `403`.
 storage
 
 **Affects you if:** you run more than one iHub server on the same storage and update them one after
-another. This release lets a scheduled task run as an agent. A server that is not updated yet does
-not know this. If it picks up such a task, it runs the task with its app, not as the agent.
+another. In this release, people can schedule an agent. A server that is not updated yet does not
+know such tasks. If it picks one up, it finds no app to run and pauses the task.
 
 **What to do:** stop all servers, update them, and then start them again. Do not let old and new
 servers run side by side.
 
-**If you do nothing:** while old and new servers run together, a scheduled task that runs as an
-agent can run once with its app instead. It works as the agent again when every server is updated.
-**Learn more:** [Run a task as an agent](../../scheduled-tasks.md#run-a-task-as-an-agent)
+**If you do nothing:** while old and new servers run together, scheduled tasks of agents can pause.
+Resume them when every server is updated.
+
+**Learn more:** [Schedule an agent](../../scheduled-tasks.md#schedule-an-agent)
 
 ## The Docker Tag `latest` Is the Newest Stable Release
 
@@ -625,7 +626,7 @@ are unchanged.
 **If you do nothing:** such tasks pause with `TOOL_NOT_AVAILABLE` or no longer reach those
 projects.
 
-**Learn more:** [Run a task as an agent](../../scheduled-tasks.md#run-a-task-as-an-agent)
+**Learn more:** [Schedule an agent](../../scheduled-tasks.md#schedule-an-agent)
 
 Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
 pause unattended runs, let them drain, upgrade, resume.

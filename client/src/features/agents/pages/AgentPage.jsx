@@ -434,7 +434,7 @@ export default function AgentPage() {
             )}
             {tab === 'scheduled' && (
               <>
-                <AgentScheduledTasks agentId={agent.id} />
+                <AgentScheduledTasks agent={agent} />
                 {/* Only the owner's view carries the consent (null when none was given). */}
                 {agent.unattendedConsent !== undefined && (
                   <UnattendedConsentCard

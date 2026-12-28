@@ -366,7 +366,11 @@ export function ScheduledTaskProposalCard({ proposal, chatId, readOnly = false }
         )}
         {summary.appName && (
           <>
-            <dt className="text-gray-500">{t('scheduledTasks.fields.app', 'App')}</dt>
+            <dt className="text-gray-500">
+              {summary.runsAgent
+                ? t('scheduledTasks.agent.label', 'Agent')
+                : t('scheduledTasks.fields.app', 'App')}
+            </dt>
             <dd className="text-gray-900 dark:text-gray-100">{summary.appName}</dd>
           </>
         )}
