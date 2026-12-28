@@ -26,6 +26,7 @@ import {
   DEFAULT_PER_QUERY_LIMIT,
   PAGE_SIZE
 } from '../services/workflow/v2/steps/FindDocumentsStep.js';
+import { stepSchemaV2 } from '../validators/workflowStepSchemaV2.js';
 import { executorFor } from '../services/workflow/v2/steps/executors.js';
 import { answerOfResults } from '../services/workflow/v2/engine.js';
 import { workflowAnswerParts } from '../services/workflow/answerParts.js';
@@ -378,6 +379,46 @@ describe('Find documents', () => {
     });
     assert.equal(output.documents[0].text, 'Text of lake-1 for bob');
     assert.equal(output.documents[0].snippet, undefined);
+  });
+
+  it('asks the source for as much of each text as maxChars says', async () => {
+    const asked = [];
+    const run = createFindDocumentsStep({
+      recordCall: () => () => {},
+      sources: {
+        ifinder: {
+          search: async () => ({ results: [{ id: 'd', title: 'D' }], totalFound: 1 }),
+          content: async ({ maxChars }) => {
+            asked.push(maxChars);
+            return { text: 'x'.repeat(10), length: 500_000 };
+          }
+        }
+      }
+    });
+    const scope = { input: { topic: 'lakes' } };
+    await run({ step: { ...FIND, content: 'full' }, scope, user: ADA });
+    const { output } = await run({
+      step: { ...FIND, content: 'full', maxChars: 400_000 },
+      scope,
+      user: ADA
+    });
+    assert.deepEqual(asked, [50_000, 400_000]);
+    assert.equal(output.documents[0].length, 500_000);
+  });
+
+  it('takes maxChars only with the whole text, and only as much text as a run may keep', () => {
+    const problems = step =>
+      (stepSchemaV2.safeParse({ ...FIND, ...step }).error?.issues || []).map(({ path }) =>
+        path.join('.')
+      );
+    assert.deepEqual(problems({ content: 'full', maxChars: 400_000, limit: 62 }), []);
+    assert.deepEqual(problems({ content: 'full', maxChars: 400_000, limit: 63 }), ['maxChars']);
+    assert.deepEqual(problems({ content: 'full', maxChars: 50_000 }), []);
+    assert.deepEqual(problems({ content: 'full', maxChars: 50_001 }), ['maxChars']);
+    assert.deepEqual(problems({ content: 'full', maxChars: 400_001, limit: 1 }), ['maxChars']);
+    assert.deepEqual(problems({ maxChars: 1000 }), ['maxChars']);
+    // Without maxChars a file keeps working, whatever its limit.
+    assert.deepEqual(problems({ content: 'full', limit: 10_000 }), []);
   });
 
   it('refines in bounded rounds: each is an activity and an evidence entry', async () => {

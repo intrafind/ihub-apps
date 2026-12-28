@@ -288,6 +288,11 @@ describe('the text of a project document', () => {
     assert.equal(read.length, long.length);
     assert.ok(read.text.startsWith('# Rivers'));
     assert.deepEqual(asked, [{ project: 'p-1', item: 'long', user: ADA.id }]);
+    const more = await projectContent(
+      { documentId: 'long', query: '*', opened, user: ADA, maxChars: 60_000 },
+      { itemText: async () => ({ text: long }) }
+    );
+    assert.equal(more.text.length, 60_000);
   });
 
   it('reads the parts that answer the query of a document a search found', async () => {
