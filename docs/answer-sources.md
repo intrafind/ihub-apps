@@ -33,7 +33,7 @@ Design and background: `concepts/unified-sources/2026-09-30 Answer Sources.md`, 
   **AI-generated** on every answer (**AI** on a narrow pane); the second reads **Based on** and
   names the **kinds** of source the answer used, decided by the server (`run/ended.answerBasis`): **Project**, **Web**,
   **iFinder**, **iAssistant**, **Documents** (sources an admin configured), **Earlier chats** (of an agent), **File**, **Email**,
-  **Recording**, or an integration, MCP server or remote agent under its own name (**Jira**). It
+  **Recording**, **Sub-agents** (the answer used the reports of sub-agents; what they searched is named too), or an integration, MCP server or remote agent under its own name (**Jira**). It
   names at most two kinds, then **+N**; a workflow answer reads **AI-generated · Workflow**. An answer that used
   nothing reads **AI-generated · Based on Model knowledge**, never "no sources". It carries no names or
   modes. On a narrow pane (Outlook) the chip shortens to **AI** and icons, and the accessible name

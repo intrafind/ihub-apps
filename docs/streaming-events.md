@@ -439,7 +439,7 @@ connected system. `kind` is `project`, `web`, `ifinder`, `iassistant`,
 `documents` (kept for chats stored before admin-configured sources became projects; no new answer carries it), `integration` (with its `label`,
 for example `Jira`; an MCP server or remote agent as well), `chats` (earlier chats
 with the same agent), `email`, `file`,
-`audio`, or `model` when the answer used none of them (its own knowledge), which
+`audio`, `subagents` (sub-agents reported to the answer; the kinds they used are entries of their own), or `model` when the answer used none of them (its own knowledge), which
 then stands alone. The server decides it; the client maps no tool id. A project
 counts only when it `contributed` (see `knowledge/scope` below). A passthrough
 answer is the tool's output, not the model's, so it lists only the kinds it used

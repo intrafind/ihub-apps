@@ -52,6 +52,8 @@ import logger from '../../utils/logger.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { resolve as resolveLimits, minutesToMs } from '../run/limits.js';
 import { MAX_RUN_DEPTH, isRunContext } from '../run/RunContext.js';
+import { boundCarriedBasis } from '../chat/answerBasis.js';
+import { reportedBasis } from './childBasis.js';
 import { HeadlessHost } from '../run/hosts/HeadlessHost.js';
 import { currentRunScope } from '../../utils/runScope.js';
 import { delegationAllowanceOfApp } from './delegationLevel.js';
@@ -241,7 +243,12 @@ export class ChildHost extends HeadlessHost {
     return {
       ...super.completed(params),
       loopStatus: params.result?.status || null,
-      budgetReason: params.result?.budgetReason || null
+      budgetReason: params.result?.budgetReason || null,
+      // What the sub-agent's work rests on: the answer names it as its own basis.
+      basis: boundCarriedBasis({
+        knowledgeSources: params.result?.knowledgeSources,
+        integrations: params.result?.integrations
+      })
     };
   }
 
@@ -1015,7 +1022,9 @@ async function finishChild({
     ...(reason ? { reason } : {}),
     ...(report ? { report } : {}),
     openQuestions,
-    ...(outcome?.tokens ? { tokens: outcome.tokens } : {})
+    ...(outcome?.tokens ? { tokens: outcome.tokens } : {}),
+    // Only a sub-agent that reported informs the answer.
+    ...(outcome?.status === 'ok' ? { basis: reportedBasis(outcome.basis) } : {})
   });
   const recorded = await recordInParentList(hidden, {
     runId: childRunId,

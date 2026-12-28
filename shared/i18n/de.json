@@ -1156,6 +1156,7 @@
         "email": "E-Mail",
         "file": "Datei",
         "audio": "Aufnahme",
+        "subagents": "Sub-Agenten",
         "model": "Modellwissen",
         "workflow": "Workflow"
       },
@@ -1170,6 +1171,7 @@
         "email": "der E-Mail",
         "file": "der hochgeladenen Datei",
         "audio": "der Aufnahme",
+        "subagents": "Berichten von Sub-Agenten",
         "model": "dem Wissen des Modells",
         "workflow": "einem Workflow"
       },

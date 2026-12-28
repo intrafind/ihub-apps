@@ -65,6 +65,11 @@ test.describe('The sub-agents of an answer', () => {
         timeout: 30_000
       });
 
+      // The answer rests on the reports: the chip says so, never "Model knowledge".
+      const basis = transcript(page).getByTestId('answer-basis-chip').filter({ visible: true });
+      await expect(basis.last()).toContainText('Sub-agents');
+      await expect(basis.last()).not.toContainText('Model knowledge');
+
       // The activity list of a finished answer starts closed.
       const activity = transcript(page).getByRole('button', { name: /2 sub-agents/ });
       await activity.click();
