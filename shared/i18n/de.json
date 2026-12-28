@@ -19890,13 +19890,11 @@
       "newChat": "Neuer Chat",
       "tabsLabel": "Agent",
       "tabs": {
-        "activity": "Aktivität",
         "chats": "Chats",
         "scheduled": "Geplant",
         "memory": "Gedächtnis",
         "lessons": "Lektionen"
       },
-      "activityEmpty": "Noch nichts. Wenn ein Chat mit dem Agenten endet, sehen Sie hier, was dabei herauskam.",
       "chatsEmpty": "Noch keine Chats mit diesem Agenten.",
       "scheduledEmpty": "Dieser Agent läuft noch nicht nach Zeitplan."
     },
@@ -20141,6 +20139,9 @@
     },
     "handOver": {
       "action": "Übergeben",
+      "owner": "Besitzer",
+      "ownerHint": "Der Agent gehört Ihnen. Übergeben Sie ihn, um jemand anderen zum Besitzer zu machen.",
+      "saveFirst": "Speichern oder verwerfen Sie zuerst Ihre Änderungen oben, bevor Sie den Agenten übergeben.",
       "title": "„{{name}}“ übergeben",
       "titleAdmin": "„{{name}}“ einem neuen Besitzer geben",
       "hint": "Wählen Sie, wer den Agenten übernimmt. Im nächsten Schritt bestätigen Sie.",

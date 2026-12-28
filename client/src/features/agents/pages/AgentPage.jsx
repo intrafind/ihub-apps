@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
@@ -41,21 +41,24 @@ import { GOAL_RUNS_FEATURE } from '../../../../../shared/goalRuns.js';
 import { AGENT_LEARNING_FEATURE } from '../../../../../shared/agentLearning.js';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 
-/** A list of chats of the agent, loaded when its tab opens. */
-function ChatList({ agentId, load, empty, showAction }) {
+/**
+ * Every chat with the agent, newest first, with what its last run ended with;
+ * loaded when the tab opens.
+ */
+function ChatList({ agentId }) {
   const { t } = useTranslation();
   const [state, setState] = useState({ items: null, error: null });
   const announce = useAnnounce();
 
   useEffect(() => {
     let cancelled = false;
-    load(agentId)
+    fetchAgentChats(agentId, { limit: 50 })
       .then(page => !cancelled && setState({ items: page.items, error: null }))
       .catch(err => !cancelled && setState({ items: [], error: errorMessage(err) }));
     return () => {
       cancelled = true;
     };
-  }, [agentId, load]);
+  }, [agentId]);
 
   // A failed load is said through the page's one live region.
   useEffect(() => {
@@ -69,17 +72,12 @@ function ChatList({ agentId, load, empty, showAction }) {
     return <p className="text-sm text-fg-muted">{t('agents.list.loading')}</p>;
   }
   if (state.items.length === 0) {
-    return <p className="text-sm text-fg-tertiary">{empty}</p>;
+    return <p className="text-sm text-fg-tertiary">{t('agents.page.chatsEmpty')}</p>;
   }
   return (
     <ul className="space-y-3">
       {state.items.map(entry => (
-        <AgentChatEntry
-          key={entry.chatId}
-          agentId={agentId}
-          entry={entry}
-          showAction={showAction}
-        />
+        <AgentChatEntry key={entry.chatId} agentId={agentId} entry={entry} />
       ))}
     </ul>
   );
@@ -87,8 +85,8 @@ function ChatList({ agentId, load, empty, showAction }) {
 
 /**
  * `/agents/:agentId` — one agent: what it is for, what waits for the person,
- * a box to give it a task, and the tabs Activity, Chats, Scheduled and Memory
- * (the tab is in the address as `?tab=`). Feature `agents`.
+ * a box to give it a task, and the tabs Chats, Scheduled and Memory (the tab is
+ * in the address as `?tab=`). Feature `agents`.
  */
 export default function AgentPage() {
   const { agentId } = useParams();
@@ -110,8 +108,8 @@ export default function AgentPage() {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
-  const [sharing, setSharing] = useState(false);
-  const [handingOver, setHandingOver] = useState(false);
+  // 'share' | 'handOver' | null: handing over is reached from the share dialog.
+  const [dialog, setDialog] = useState(null);
   const announce = useAnnounce();
 
   const requestedTab = searchParams.get('tab');
@@ -149,9 +147,6 @@ export default function AgentPage() {
       cancelled = true;
     };
   }, [agentId, attempt]);
-
-  const loadFeed = useCallback(id => fetchAgentFeed(id, { limit: 50 }), []);
-  const loadChats = useCallback(id => fetchAgentChats(id, { limit: 50 }), []);
 
   if (!isAgentId(agentId)) return <NotFound />;
   if (loaded.agentId === agentId && loaded.failed === 'notFound') return <NotFound />;
@@ -282,7 +277,7 @@ export default function AgentPage() {
               {agent.canShare && (
                 <button
                   type="button"
-                  onClick={() => setSharing(true)}
+                  onClick={() => setDialog('share')}
                   className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border border-button-secondary-border bg-button-secondary text-button-secondary-fg hover:bg-button-secondary-hover"
                 >
                   <Icon name="share" size="sm" />
@@ -296,17 +291,6 @@ export default function AgentPage() {
                 <Icon name="pencil" size="sm" />
                 {t('common.edit')}
               </Link>
-              {agent.canShare && (
-                <button
-                  type="button"
-                  onClick={() => setHandingOver(true)}
-                  data-testid="hand-over-agent"
-                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border border-button-secondary-border bg-button-secondary text-button-secondary-fg hover:bg-button-secondary-hover"
-                >
-                  <Icon name="user" size="sm" />
-                  {t('agents.handOver.action')}
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => setConfirming(true)}
@@ -366,7 +350,7 @@ export default function AgentPage() {
             </h2>
             <ul className="mt-3 space-y-3">
               {needsYou.map(entry => (
-                <AgentChatEntry key={entry.chatId} agentId={agent.id} entry={entry} showAction />
+                <AgentChatEntry key={entry.chatId} agentId={agent.id} entry={entry} />
               ))}
             </ul>
           </section>
@@ -421,17 +405,7 @@ export default function AgentPage() {
             ariaLabel={t('agents.page.tabsLabel')}
           />
           <div role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
-            {tab === 'activity' && (
-              <ChatList
-                agentId={agent.id}
-                load={loadFeed}
-                empty={t('agents.page.activityEmpty')}
-                showAction
-              />
-            )}
-            {tab === 'chats' && (
-              <ChatList agentId={agent.id} load={loadChats} empty={t('agents.page.chatsEmpty')} />
-            )}
+            {tab === 'chats' && <ChatList agentId={agent.id} />}
             {tab === 'scheduled' && (
               <>
                 <AgentScheduledTasks agentId={agent.id} />
@@ -471,12 +445,12 @@ export default function AgentPage() {
         </div>
       </div>
 
-      {handingOver && (
+      {dialog === 'handOver' && (
         <HandOverAgentDialog
           agent={agent}
           fetchTargets={fetchAgentShareTargets}
           transfer={handOverAgent}
-          onClose={() => setHandingOver(false)}
+          onClose={() => setDialog('share')}
           onDone={owner => {
             announce(t('agents.handOver.done', { agent: agent.name, name: owner.name }));
             navigate(AGENTS_PATH);
@@ -484,12 +458,13 @@ export default function AgentPage() {
         />
       )}
 
-      {sharing && (
+      {dialog === 'share' && (
         <AgentShareDialog
           agent={agent}
-          onClose={() => setSharing(false)}
+          onClose={() => setDialog(null)}
+          onHandOver={() => setDialog('handOver')}
           onSaved={saved => {
-            setSharing(false);
+            setDialog(null);
             setLoaded(prev => ({
               ...prev,
               agent: { ...prev.agent, shares: saved?.shares || [] }
