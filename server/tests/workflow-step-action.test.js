@@ -491,6 +491,44 @@ describe('an Action that needs approval in a run', () => {
     });
   });
 
+  it('keeps the defaults of a card it finds again, not those of the retry', async () => {
+    await withStorage(async provider => {
+      const service = actionService({ needsApproval: true, filled: { box: 'b@x.org' } });
+      const { engine, repository, interactions, unregister } = processOver(provider, {
+        executors: { action: createActionStep({ runService: service }) }
+      });
+      try {
+        // The card of the attempt that stopped before its wait was written.
+        const raise = interactions.raise.bind(interactions);
+        interactions.raise = async question =>
+          raise({
+            ...question,
+            source: {
+              ...question.source,
+              workflowStep: { ...question.source.workflowStep, filled: { box: 'a@x.org' } }
+            }
+          });
+        const started = await engine.start(
+          workflowOf([ACTION, REPORT], { report: 'steps.report.output.artifact.text' }),
+          { topic: 'rivers' },
+          { user: USER }
+        );
+        await settledAt(engine, repository, started.executionId, 'paused');
+        interactions.answer(interactions.raised[0].id, 'yes');
+        await settledAt(engine, repository, started.executionId, 'completed');
+        assert.equal(service.calls[0].args.box, 'a@x.org');
+      } finally {
+        unregister();
+      }
+    });
+  });
+
+  it('shows a short input next to a text too long for the card', () => {
+    const { message } = approvalPrompt('Save', { text: 'x'.repeat(5000), mailbox: 'a@x.org' });
+    assert.match(message, /"mailbox": "a@x.org"/);
+    assert.ok(message.length < 4200);
+  });
+
   it('asks per item inside a For each, and a yes calls that item once', async () => {
     await withStorage(async provider => {
       const service = actionService({ needsApproval: true });
