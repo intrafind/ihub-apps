@@ -111,7 +111,7 @@ Conditions nest at most eight levels deep.
 | Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`, `project`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
 | Agent step | `agent-step` | `text`; `data` with an `outputSchema`; `sources`, `artifacts` | `instructions`, `system`, `variables`, `outputSchema`, `tools`, `freshContext` |
 | Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `project`, `search`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
-| Extract data | `extract` | `records`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
+| Extract data | `extract` | `records`, `skipped`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
 | For each | `for-each` | `items` in input order, `failed`, `count`; in repeat mode `rounds` (per item) | `items`, `limit`, `parallel` (up to 8), `onItemError`, `retries`, `collect`, `repeat` (`maxRounds`, `until`) |
 | Check | `check` | `verdict`, `criteria`, `value`, `revised`, `rounds` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
 | Ask a person | `ask-person` | `answer`; `text` for a text to approve | `question`, `variables`, `answer` (`text`, `choice`, `confirm`, `review`), `options`, `draft`, `approvers` |
@@ -179,11 +179,12 @@ Extract data has a model read each document and answer in the shape of `schema`.
 - **`documents`** is a list of documents, such as the output of Find documents, or one document or text. The step reads each document's `text`, else its `snippet`. **`content`** names the text instead.
 - **`maxChars`** cuts each text (default 100,000 characters). **`limit`** reads at most that many documents.
 - **`retries`** asks again for an answer that does not match the schema (default 1). Then **`onInvalidOutput`** decides: `record` (the default) counts it and goes on, `fail` fails the step with `STEP_OUTPUT_INVALID`.
+- **`limits.maxTokens`** also sets how long an answer may be. Without it, an answer of more than 100 KB does not count. With it, the limit rises to 4 bytes per token.
 - **`limits.timeoutSeconds`** bounds the whole step, across all documents and retries. When the time is up, the step fails with `STEP_TIMED_OUT`.
 - **`onItemError`**: when the model fails on a document, `fail` (the default) fails the step and `skip` counts it and goes on.
-- **`quotes`** says where the quotes sit in an answer, such as `quotes[].text`. A quote that is not in the document word for word is counted as unverified.
+- **`quotes`** says where the quotes sit in an answer, such as `quotes[].text`. A quote that is not in the document word for word is counted as unverified, and its record lists it in `unverifiedQuotes`. A later step can then leave out what rests on it. Line breaks, upper and lower case, the kind of quote marks and a word split at the end of a line do not matter. A quote may leave out words with `[…]`: its parts must then be in the document in their order.
 
-The output is `records` (each with its `document` and the `data`), `coverage` (`documents`, `read`, `limit`, `truncated`, `cut`, `invalid`, `failed`, `quotesUnverified`) and `tainted: true`. A model wrote the records from documents, so treat them as untrusted.
+The output is `records` (each with its `document`, the `data` and, when a quote was not found, `unverifiedQuotes`), `skipped` (each document that gave no record, with the `reason` `empty`, `failed` or `invalid`), `coverage` (`documents`, `read`, `limit`, `truncated`, `cut`, `invalid`, `failed`, `quotesUnverified`) and `tainted: true`. A model wrote the records from documents, so treat them as untrusted.
 
 ### For each
 

@@ -12,8 +12,11 @@
  */
 import { appOutputFormat, createOutputValidator } from '../../../inference/structuredOutput.js';
 
-/** The most bytes a structured answer of a step may have. */
+/** The most bytes a structured answer of a step may have, unless its token limit allows more. */
 export const MAX_STRUCTURED_BYTES = 100_000;
+
+/** About how many bytes a token of an answer takes. */
+const BYTES_PER_TOKEN = 4;
 
 /** An error with a code. */
 export function stepError(code, message) {
@@ -84,12 +87,15 @@ export function modelError(result, message) {
 
 /**
  * Check an answer against a schema: parsed, valid and within
- * {@link MAX_STRUCTURED_BYTES}.
+ * {@link MAX_STRUCTURED_BYTES}. A step whose `limits.maxTokens` asks for a
+ * longer answer gets the room for it.
  *
  * @param {Object} schema
+ * @param {{maxTokens?: number}} [limits] - The step's limits.
  * @returns {(text: string) => {valid: true, value: unknown} | {valid: false, errors: Array}}
  */
-export function structuredCheck(schema) {
+export function structuredCheck(schema, limits = {}) {
+  const maxBytes = Math.max(MAX_STRUCTURED_BYTES, (limits.maxTokens || 0) * BYTES_PER_TOKEN);
   const format = appOutputFormat({ outputSchema: schema });
   if (!format || format.compileError) {
     const message = format?.compileError || 'not a schema';
@@ -99,10 +105,10 @@ export function structuredCheck(schema) {
   return text => {
     const verdict = validate(String(text ?? ''));
     if (!verdict.valid) return { valid: false, errors: verdict.errors || [] };
-    if (Buffer.byteLength(verdict.text, 'utf8') > MAX_STRUCTURED_BYTES) {
+    if (Buffer.byteLength(verdict.text, 'utf8') > maxBytes) {
       return {
         valid: false,
-        errors: [{ path: '/', message: `is larger than ${MAX_STRUCTURED_BYTES} bytes` }]
+        errors: [{ path: '/', message: `is larger than ${maxBytes} bytes` }]
       };
     }
     return { valid: true, value: verdict.value };
