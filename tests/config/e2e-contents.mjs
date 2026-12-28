@@ -16,6 +16,8 @@ import { MCP_APP_STUB_ID, startMcpAppStub } from './e2e-mcp-app-stub.mjs';
 
 const RAISED_LIMIT = 1_000_000;
 
+const LEGACY_WORKFLOW_ID = 'legacy-approval';
+
 /**
  * Seed `contentsDir` (relative to `root`) and start the model stub on `llmPort`.
  * `process.env.CONTENTS_DIR` must already name the directory. `stubOptions` go to
@@ -29,6 +31,7 @@ export async function prepareE2eContents({
   mcpAppPort = null
 }) {
   await seedE2eContents({ root, contentsDir });
+  writeLegacyWorkflow({ root, contentsDir });
   // The default model, served by a local stub (see e2e-llm-stub.mjs): a chat turn
   // runs end to end without a model key or network.
   await startLlmStub(llmPort, stubOptions);
@@ -39,6 +42,24 @@ export async function prepareE2eContents({
     await startMcpAppStub(mcpAppPort);
     writeMcpAppStub({ root, contentsDir, mcpAppPort });
   }
+}
+
+/**
+ * A workflow on the old node types, as an updated installation may still have
+ * one: iHub ships none any more. It no longer starts; the canvas opens it and
+ * **Convert to steps** drafts its rebuild.
+ */
+function writeLegacyWorkflow({ root, contentsDir }) {
+  const workflow = JSON.parse(
+    fs.readFileSync(
+      path.join(root, 'server/tests/fixtures/legacy-workflows/approval-workflow.json'),
+      'utf8'
+    )
+  );
+  fs.writeFileSync(
+    path.resolve(root, contentsDir, 'workflows', `${LEGACY_WORKFLOW_ID}.json`),
+    `${JSON.stringify({ ...workflow, id: LEGACY_WORKFLOW_ID, chatIntegration: { enabled: true } }, null, 2)}\n`
+  );
 }
 
 /**

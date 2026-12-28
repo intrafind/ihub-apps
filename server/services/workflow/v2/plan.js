@@ -9,6 +9,7 @@
  * @module services/workflow/v2/plan
  */
 import { dependenciesOfStep } from '../../../validators/workflowStepSchemaV2.js';
+import { isUnused, sumWorkUsage } from '../../usage/workUsage.js';
 import { getStepKind } from './steps/index.js';
 
 /** The statuses a step can have in the state of an execution. */
@@ -203,6 +204,9 @@ export function isChatVisibleStep(step) {
   return step?.kind !== 'start';
 }
 
+/** The `usage` field of a plan or a step; none when nothing was used. */
+const usageField = usage => (isUnused(usage) ? {} : { usage });
+
 /**
  * The plan of an execution.
  *
@@ -210,9 +214,12 @@ export function isChatVisibleStep(step) {
  * @param {Object|null} state - The execution state.
  * @param {Object} [options]
  * @param {string} [options.language]
- * @returns {{revision: number, definitionHash: string, locked: boolean, steps: Object[]}}
+ * @param {Object|null} [options.usage] - What each step used, by step id (`engine.usageOf`).
+ * @returns {{revision: number, definitionHash: string, locked: boolean, usage?: Object,
+ *   steps: Object[]}} `usage` (`{ inputTokens, outputTokens, toolCalls }`) is what the run used in
+ *   all, and on a step what it used; a For each includes its body. Left out where nothing was.
  */
-export function planOf(record, state, { language = 'en' } = {}) {
+export function planOf(record, state, { language = 'en', usage = null } = {}) {
   const steps = record.definition?.steps || [];
   const branchOf = branchMapOf(steps);
   const known = new Set(steps.map(step => step.id));
@@ -221,6 +228,7 @@ export function planOf(record, state, { language = 'en' } = {}) {
     revision: record.revision,
     definitionHash: record.definitionHash,
     locked: record.source?.locked !== false,
+    ...usageField(sumWorkUsage(...Object.values(usage || {}))),
     steps: steps.map(step => {
       const entry = state?.steps?.[step.id];
       const loop = step.kind === 'for-each' ? loopProgressOf(entry, stepsById, language) : null;
@@ -235,7 +243,14 @@ export function planOf(record, state, { language = 'en' } = {}) {
         chatVisible: isChatVisibleStep(step),
         // What the author wrote to show while the step runs (`progress`).
         ...(entry?.status === STEP_STATUS.RUNNING && entry.note ? { note: entry.note } : {}),
-        ...(loop || {})
+        ...(loop || {}),
+        ...usageField(
+          sumWorkUsage(
+            ...steps
+              .filter(({ id, parent }) => id === step.id || parent === step.id)
+              .map(({ id }) => usage?.[id])
+          )
+        )
       };
     })
   };

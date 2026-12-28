@@ -794,7 +794,9 @@ export default function registerRunRoutes(app, deps = {}) {
    *           status, parent, after, chatVisible }] }`. A For each that listed its items
    *           also has `progress` (`{ total, done, failed, running, waiting, skipped }`),
    *           `failedItems` (`[{ number, label, step, stepTitle, code, message }]`, at most
-   *           100) and `failedItemsMore`. `valuesAvailable` says whether the caller may read
+   *           100) and `failedItemsMore`. `usage` (`{ inputTokens, outputTokens, toolCalls }`) on
+   *           the plan is what the run used so far, on a step what the step used, a For each
+   *           with its body; left out where nothing was used. `valuesAvailable` says whether the caller may read
    *           what each step read and returned (`GET /api/runs/{runId}/plan/steps/{stepId}`).
    *           For that person, a step that did something also has `activity`
    *           (`{ items, more?, moreRuns?, waitingMs? }`): its searches, the documents and pages it
@@ -861,7 +863,8 @@ export default function registerRunRoutes(app, deps = {}) {
     // The steps as the newest holder of the run keeps them (`v2/stepState.js`).
     const steps = (await engine.stepsOf?.(runId)) ?? state.steps;
     const values = await loadRunAccess(runId, req.user, { intent: 'values' });
-    const plan = planOf(record, { ...state, steps }, { language });
+    const usage = (await engine.usageOf?.(runId)) ?? state.usage;
+    const plan = planOf(record, { ...state, steps }, { language, usage });
     // What the steps searched and called is the owner's alone, like the values.
     const activities = values.ok === true ? await stepActivities(runId, plan.steps) : null;
     res.json({

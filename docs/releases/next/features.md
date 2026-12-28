@@ -43,6 +43,23 @@ You now decide which parts of iHub a backup holds. Select configuration, user ac
 
 **Learn more:** [Backup & Restore](../../admin-ui.md#backup--restore)
 
+## Navigation: a shorter sidebar
+
+**For:** users · **Available:** on by default
+
+The sidebar has fewer entries, so your apps and recent chats are easier to reach.
+
+- **All**, beside **Apps**, opens the full list of apps. It replaces **Browse all apps** and
+  **All apps**.
+- **All**, beside **Recents**, opens your full chat history. Both links stay when you fold the
+  section.
+- **More links** holds the pages your administrator added, such as FAQ and Documentation, when there
+  are three or more.
+
+![The sidebar with the All links beside Apps and Recents, and More links](../../assets/screenshots/releases/sidebar-short.png)
+
+**Learn more:** [The sidebar](../../user-guide.md#the-sidebar)
+
 ## Presentations: slides that look designed, not like a draft
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill
@@ -379,10 +396,14 @@ their own line, so you see how much of the total is theirs.
   tools, the conversation and tool results, and what is still free.
 - Each finished sub-agent shows its tokens in its row.
 - **AI-generated** under an answer shows the total of the chat.
+- For agents and workflows you also see how many tools were called. Look at a plan and its steps, the
+  agent's list of chats, **My Executions** and the page of a run.
 
 The ring replaces the token counter above the chat input.
 
 ![The panel of the ring with the tokens of the chat and its sub-agents](../../assets/screenshots/releases/chat-token-usage.png)
+
+![A finished plan with the tokens and tool calls of each step](../../assets/screenshots/releases/agents-plan-usage.png)
 
 **Learn more:** [User Guide → The chat input](../../user-guide.md#the-chat-input)
 
@@ -632,8 +653,8 @@ A workflow now takes its documents from where they are, as a chat does.
 
 **For:** admins · **Available:** with **Admin → Features → Workflows** switched on
 
-A workflow can now be a list of steps instead of a graph of nodes. The shipped workflows are
-rebuilt this way, next to the legacy ones: the law consultation (upload and iFinder), **Corpus
+A workflow is now a list of steps instead of a graph of nodes. The shipped workflows are
+rebuilt this way: the law consultation (upload and iFinder), **Corpus
 analysis** (replaces the four **Corpus Completeness Analysis** workflows), **Research with review**,
 the **Approval example**, **Knowledge Q&A**, **Document analysis**, **Autonomous research**,
 the **Research assistant**, the **Topic deep dive**, the **Checked task** and the **Planned research**.
@@ -646,7 +667,6 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - **Workflows** in the docs lists what replaces each legacy default workflow.
 - An Agent step searches the web when you tick **Web search** in its tools.
 - The law consultation and the corpus analysis say what was found and read, and how many quotes are not in their document.
-- The workflows they rebuild keep running unchanged next to them.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
 - Pick a step's model, tools and action from lists; an action then shows one field for each input it takes.
@@ -666,7 +686,7 @@ You can now move a legacy workflow to steps without building it again from nothi
 
 - **Admin → Workflows → Convert to steps** opens a draft of the workflow in the step editor.
 - A report above it lists each old node with what it became and what is left to do, such as a tool to name or a loop to rebuild.
-- **Create** saves the draft as a new workflow, switched off. The legacy workflow keeps running as it is.
+- **Create** saves the draft as a new workflow, switched off. The legacy file stays as it is; it no longer starts.
 
 ![The draft of a converted workflow with its report](../../assets/screenshots/releases/workflow-convert.png)
 
@@ -1404,7 +1424,7 @@ create and share agents. To start with a pilot group, take both permissions away
 
 You can now see every agent of your installation, which agent a run belongs to, and what an agent changed. **Needs attention** says which agents have a problem and who can solve it. You can pause one agent when it does something wrong.
 
-- **Admin → Agents → Overview** lists provided, shared and private agents: owner, state, what each can reach, and the model. Agents without an owner come first.
+- **Admin → Agents → Overview** lists provided, shared and private agents: the owner's user ID, state, what each can reach, and the model. Agents without an owner come first.
 - **Needs attention** finds agents that fail repeatedly, go in circles, wait too long for a person, are blocked, or did not run as planned. iHub tells the person who can solve it, once per cause.
 - **Activity** shows for a period how the runs ended, why runs failed, and how many tokens each model and each agent used. Runs are counted from this version on.
 - The page of an agent has **Pause agent**, and **Withdraw** for the permission to act without asking.

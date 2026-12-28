@@ -540,6 +540,66 @@
       "pr": "4564",
       "signedBy": null,
       "signedOn": null
+    },
+    {
+      "id": "legacy-workflow-engine-removed",
+      "title": "The recordings of the old workflow engine are gone with the engine",
+      "state": "proposed",
+      "decision": "Proposed: accept the removal (#3784). A workflow of nodes and edges no longer starts: the old engine was removed in 6.0, and a run that was not finished ends when the server starts. The six recordings pinned what that engine did (the law consultation with uploads and with iFinder, a pause for a person, two restarts, a webhook start), so nothing can record them any more. The rebuilt law consultation is compared with its expected result in workflow-law-consultation.test.js. The rows before this one that name the same recordings stay as they are.",
+      "goldens": [
+        "legacy-workflow/delivered-after-restart.json",
+        "legacy-workflow/law-consultation-ifinder.json",
+        "legacy-workflow/law-consultation-upload.json",
+        "legacy-workflow/paused-and-resumed.json",
+        "legacy-workflow/resumed-after-restart.json",
+        "legacy-workflow/trigger-started.json"
+      ],
+      "parts": ["(deleted)"],
+      "pr": "3784",
+      "signedBy": null,
+      "signedOn": null
+    },
+    {
+      "id": "chat-tool-calls",
+      "title": "A stored chat records how many tools it called",
+      "state": "proposed",
+      "decision": "Proposed: each part of tokenUsage (answers, helpers, subAgents) has the new field toolCalls, the number of tools that part of the chat called. The change is additive: the token counts, what the model gets and what the run answers stay the same.",
+      "goldens": [
+        "chat/approval-approve-post-stream.json",
+        "chat/approval-approve.json",
+        "chat/approval-deny-post-stream.json",
+        "chat/approval-deny.json",
+        "chat/approval-pause-continue-post-stream.json",
+        "chat/approval-pause-continue.json",
+        "chat/compaction-post-stream.json",
+        "chat/compaction.json",
+        "chat/connect-resume-post-stream.json",
+        "chat/connect-resume.json",
+        "chat/one-tool-post-stream.json",
+        "chat/one-tool.json",
+        "chat/plain-post-stream.json",
+        "chat/plain.json",
+        "chat/question-pause-resume-post-stream.json",
+        "chat/question-pause-resume.json",
+        "chat/structured-output-post-stream.json",
+        "chat/structured-output.json",
+        "chat/superseded-turn-post-stream.json",
+        "chat/superseded-turn.json",
+        "chat/temporary-chat-post-stream.json",
+        "chat/temporary-chat.json",
+        "chat/two-tools-post-stream.json",
+        "chat/two-tools.json",
+        "scheduled-task/admin-owner.json",
+        "scheduled-task/approval-denied-headless.json",
+        "scheduled-task/memory-composer.json",
+        "scheduled-task/notes-injection.json",
+        "scheduled-task/plain.json",
+        "scheduled-task/tool.json"
+      ],
+      "parts": ["storedMessage"],
+      "pr": "4700",
+      "signedBy": null,
+      "signedOn": null
     }
   ]
 }

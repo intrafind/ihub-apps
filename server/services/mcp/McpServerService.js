@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { isRunnableWorkflow } from '../workflow/legacyInventory.js';
 import {
   CLIENT_CAPABILITIES_META_KEY,
   McpServer,
@@ -288,7 +289,7 @@ function isAppAllowed(app, user, expose) {
 
 function isWorkflowAllowed(wf, user, expose) {
   if (!expose.workflows) return false;
-  if (wf.enabled === false) return false;
+  if (!isRunnableWorkflow(wf)) return false;
   if (!wf.chatIntegration?.enabled) return false;
   const allowed = user?.permissions?.workflows;
   if (!(allowed instanceof Set)) return false;

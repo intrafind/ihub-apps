@@ -241,10 +241,12 @@ async function writeUsers(active = true) {
   return usersFile;
 }
 
+const { getWorkflowEngineV2 } = await import('../services/workflow/v2/engine.js');
+
 /** A TriggerManager that fires here: an engine attached, unattended runs not paused. */
 function manager() {
   const triggers = getTriggerManager();
-  triggers.engine = { start: async () => ({}) };
+  triggers.engine = getWorkflowEngineV2();
   triggers.readPause = async () => ({ paused: false });
   triggers.workflowLoader = async () => [];
   return triggers;
@@ -391,7 +393,6 @@ describe('the triggers of a personal workflow', () => {
   });
 
   it('tells the engine that a schedule started the run, and not when a person starts it by hand', async () => {
-    const { getWorkflowEngineV2 } = await import('../services/workflow/v2/engine.js');
     const states = getWorkflowEngineV2().stateManager;
     const mine = await create(ADA);
     await setTriggers(ADA, mine.id, [DAILY]);
@@ -411,7 +412,7 @@ describe('the triggers of a personal workflow', () => {
     assert.equal(started.data._workflow.triggeredBy, undefined);
   });
 
-  it('hands either engine an owner without admin rights, and a person who starts it by hand with them', async () => {
+  it('hands the engine an owner without admin rights, and a person who starts it by hand with them', async () => {
     const { actorSnapshot, resolveExecutionActor } =
       await import('../services/workflow/executionActor.js');
     const mine = await create(ADA);
@@ -430,12 +431,12 @@ describe('the triggers of a personal workflow', () => {
     } finally {
       engine.start = start;
     }
-    // The manager removes them itself: the old engine does not read the trigger.
+    // The manager removes them itself.
     assert.equal(started[0].id, ADA.id);
     assert.equal(started[0].adminRightsRemoved, true);
     assert.equal(started[1].isAdmin, true);
     assert.equal(started[1].adminRightsRemoved, undefined);
-    // What either engine keeps for the time after an answer says so as well.
+    // What the engine keeps for the time after an answer says so as well.
     const kept = actorSnapshot({ ...ROOT, isAdmin: false, adminRightsRemoved: true });
     const rebuilt = resolveExecutionActor(kept);
     assert.equal(rebuilt.ok, true);

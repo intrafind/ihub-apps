@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The two `claude-style-agent` workflows rebuilt on the new steps (#3784):
- * `checked-task` (for `claude-style-agent`) and `planned-research` (for
- * `claude-style-agent-phased`). The legacy files read their task from an
- * Agent Factory inbox; the rebuilds take it as a Start input.
+ * The two `claude-style-agent` workflows, made of steps (#3784). Their old
+ * versions read the task from an Agent Factory inbox; these take it as a
+ * Start input.
  *
  * Each runs to its result on the new engine with a scripted model.
  */
@@ -16,10 +15,7 @@ import { STEP_KINDS } from '../services/workflow/v2/steps/index.js';
 import { createAgentStep } from '../services/workflow/v2/steps/AgentStep.js';
 import { runToEnd, shipped } from './helpers/shippedStepsRun.js';
 
-const REBUILT = {
-  'checked-task': 'claude-style-agent',
-  'planned-research': 'claude-style-agent-phased'
-};
+const REBUILT = ['claude-style-agent', 'claude-style-agent-phased'];
 
 /**
  * A run service that answers each call with `answer(spec)` and records it.
@@ -42,8 +38,8 @@ const agentStep = service => ({ 'agent-step': createAgentStep({ runService: serv
 const callsOf = (service, stepId) => service.calls.filter(call => call.stepId === stepId);
 
 describe('the rebuilt agent workflows as shipped', () => {
-  for (const [id, legacyId] of Object.entries(REBUILT)) {
-    it(`${id} is a version 2 workflow of the step kinds only, next to ${legacyId}`, () => {
+  for (const id of REBUILT) {
+    it(`${id} is a version 2 workflow of the step kinds only`, () => {
       const workflow = shipped(id);
       const parsed = workflowConfigSchema.safeParse(workflow);
       assert.equal(parsed.success, true, JSON.stringify(parsed.error?.issues));
@@ -53,14 +49,11 @@ describe('the rebuilt agent workflows as shipped', () => {
       assert.equal(workflow.steps.find(step => step.kind === 'start').inputs.task.required, true);
       // Nothing of the Agent Factory inbox is left in what the model reads.
       assert.doesNotMatch(JSON.stringify(workflow.steps), /inbox|set_plan|update_task/i);
-      const legacy = shipped(legacyId);
-      assert.equal(legacy.schemaVersion, undefined);
-      assert.ok(legacy.nodes.length > 0);
     });
   }
 });
 
-describe('checked-task', () => {
+describe('claude-style-agent', () => {
   /** A reviewer that finds a gap until round `passFrom`. */
   const model = passFrom =>
     scripted((spec, calls) => {
@@ -80,7 +73,7 @@ describe('checked-task', () => {
   it('revises its own draft with the gaps of the review until the review passes', async () => {
     const service = model(3);
     const { state } = await runToEnd({
-      workflow: shipped('checked-task'),
+      workflow: shipped('claude-style-agent'),
       startData: { task: 'Compare heat pumps' },
       executors: agentStep(service)
     });
@@ -101,7 +94,7 @@ describe('checked-task', () => {
   it('stops after six rounds with the last draft when the review never passes', async () => {
     const service = model(Infinity);
     const { state } = await runToEnd({
-      workflow: shipped('checked-task'),
+      workflow: shipped('claude-style-agent'),
       startData: { task: 'Compare heat pumps' },
       executors: agentStep(service)
     });
@@ -111,7 +104,7 @@ describe('checked-task', () => {
   });
 });
 
-describe('planned-research', () => {
+describe('claude-style-agent-phased', () => {
   const model = passFrom =>
     scripted((spec, calls) => {
       if (spec.stepId === 'plan') {
@@ -155,7 +148,7 @@ describe('planned-research', () => {
   it('researches every planned task, then researches the gaps of the review and revises', async () => {
     const service = model(3);
     const { state } = await runToEnd({
-      workflow: shipped('planned-research'),
+      workflow: shipped('claude-style-agent-phased'),
       startData: { task: 'Ada Lovelace' },
       executors: agentStep(service)
     });
@@ -182,7 +175,7 @@ describe('planned-research', () => {
   it('stops after four rounds with the last report when the review never passes', async () => {
     const service = model(Infinity);
     const { state } = await runToEnd({
-      workflow: shipped('planned-research'),
+      workflow: shipped('claude-style-agent-phased'),
       startData: { task: 'Ada Lovelace' },
       executors: agentStep(service)
     });

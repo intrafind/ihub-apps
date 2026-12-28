@@ -16,7 +16,7 @@ function check(l, c, d) {
 async function run() {
   const wf = JSON.parse(
     readFileSync(
-      path.join(root, 'server/defaults/workflows/claude-style-agent-phased.json'),
+      path.join(root, 'server/tests/fixtures/legacy-workflows/claude-style-agent-phased.json'),
       'utf8'
     )
   );

@@ -12,6 +12,7 @@
  *
  * @module services/workflow/mentionWorkflow
  */
+import { isLegacyWorkflow } from './legacyInventory.js';
 import configCache from '../../configCache.js';
 import { hasChatClient } from '../../sse.js';
 import { RunStreamEmitter } from '../loop/RunStream.js';
@@ -167,12 +168,16 @@ function workflowDisplayName(workflow, language, fallback) {
  */
 function refusalReason({ workflow, workflowId, access, clientLanguage }) {
   const isDisabled = workflow.enabled === false;
+  const isLegacy = isLegacyWorkflow(workflow);
   const noChatIntegration = !workflow.chatIntegration?.enabled;
   const notInApp = access.reason === 'not_in_app';
-  if (!isDisabled && !noChatIntegration && !notInApp) return null;
+  if (!isDisabled && !isLegacy && !noChatIntegration && !notInApp) return null;
 
   const wfName = workflowDisplayName(workflow, clientLanguage, workflowId);
   if (isDisabled) return `Workflow "${wfName}" is disabled.`;
+  if (isLegacy) {
+    return `Workflow "${wfName}" was built for an engine that iHub no longer has. Ask an administrator to build it again with steps.`;
+  }
   if (noChatIntegration) {
     return `Workflow "${wfName}" is not configured for chat (chatIntegration.enabled is false).`;
   }

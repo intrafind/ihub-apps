@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../../../api/client';
 import Icon from '../../../shared/components/Icon';
+import UsageText from '../../../shared/components/UsageText';
 import ForEachRunRow from './ForEachRunRow';
 import StepRunValues from './StepRunValues';
 import StepActivity from '../../chat/components/plan/StepActivity';
@@ -214,6 +215,11 @@ function RunPlan({ runId, version, folded = false, showValues = false, onPlan })
           >
             {summary}
           </span>
+          <UsageText
+            usage={plan.usage}
+            testId="run-plan-usage"
+            className="ml-2 inline-block text-sm font-normal text-fg-muted"
+          />
         </h2>
         <span
           className="text-xs text-fg-muted font-mono"
@@ -234,7 +240,7 @@ function RunPlan({ runId, version, folded = false, showValues = false, onPlan })
           const progress = JSON.stringify(step.progress || null);
           return (
             <li key={step.id} className="text-sm">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-x-3 sm:flex-nowrap">
                 <span className="w-6 text-right text-fg-subtle tabular-nums">{index + 1}.</span>
                 <Icon
                   name={look.icon}
@@ -242,6 +248,11 @@ function RunPlan({ runId, version, folded = false, showValues = false, onPlan })
                   aria-hidden="true"
                 />
                 <StepTitle step={step} {...values} />
+                <UsageText
+                  usage={step.usage}
+                  testId={`step-usage-${step.id}`}
+                  className="w-full pl-16 text-xs text-fg-muted order-last sm:order-none sm:w-auto sm:shrink-0 sm:pl-0"
+                />
                 <span className={`text-xs ${look.className}`}>
                   {t(
                     `workflows.plan.status.${step.status}`,
@@ -277,8 +288,13 @@ function RunPlan({ runId, version, folded = false, showValues = false, onPlan })
                     });
                     return (
                       <li key={child.id} className="text-xs text-fg-muted-strong">
-                        <div className="flex">
+                        <div className="flex flex-wrap items-center gap-x-3 sm:flex-nowrap">
                           <StepTitle step={child} {...childValues} />
+                          <UsageText
+                            usage={child.usage}
+                            testId={`step-usage-${child.id}`}
+                            className="w-full sm:w-auto sm:shrink-0"
+                          />
                         </div>
                         <StepActivity step={child} className="mt-1.5" />
                         {childValues.open && (

@@ -649,8 +649,7 @@ field catalog and a ready-to-paste markdown summary.
 - `sampleSize`: sample documents, default 10.
 - `includeFields`: also fetch the field catalog, default `true`.
 
-Run it once against an unfamiliar profile. Its `markdown` field is what goes into
-[a precomputed corpus map](#a-precomputed-corpus-map).
+Run it once against an unfamiliar profile. Its `markdown` field describes the profile in words.
 
 ### Using it from an MCP client
 
@@ -1232,33 +1231,21 @@ https://ihub.example.com/apps/web-chat?sidebar=false&header=false&footer=false&l
 
 ## Corpus workflows
 
-### Lazy corpus workflows
+Two shipped workflows read many documents from iFinder, with the rights of the person who starts
+them:
 
-The `stellungnahmen-review` workflow expects each statement to be uploaded into the chat, which
-breaks the upload limit for consultations with 200+ documents. `stellungnahmen-review-ifinder` runs
-the same extract-and-report flow with the same evidence schema, but takes candidates from iFinder:
+- **Law consultation: review statements in iFinder** (`law-consultation-ifinder`) finds the
+  statements on a draft law and extracts every demanded change with a verbatim quote.
+- **Corpus analysis: answer a question across iFinder** (`corpus-analysis`) reads every document on
+  your question and writes one entry per document.
 
-1. `corpus-search` runs with `fetchFulltext: false` and returns only candidate metadata.
-2. An LLM `refine-decision` node inspects the candidates and can request 1 to 3 more topics; the
-   search loop is capped at 3 rounds (`_maxSearchIterations`).
-3. The per-document loop calls `iFinder_getContent` for the current document only.
-4. The extract prompt and JSON schema are identical to the upload variant.
+Both first collect the matching documents and then load one document at a time, so a consultation
+with hundreds of statements does not hit the upload limit of a chat. Start them from **Workflows**
+or in a chat with `@`, and give the focus or question. The search profile is optional.
+See [Workflows → Shipped workflows](workflows.md#shipped-workflows).
 
-When every candidate is processed, the cost equals the upload variant; when refinement prunes
-candidates, the lazy variant is cheaper. Start it in a chat with
-`@workflow stellungnahmen-review-ifinder` and give the focus prompt and the search profile id.
-
-### A precomputed corpus map
-
-A precomputed corpus map (which sources contribute, which languages, typical titles) saves the
-workflow from discovering it at runtime. `stellungnahmen-review-ifinder` reads the section
-`## iFinder corpus map` of the memory file `contents/agents/memory/<agentProfileId>.md` when it is
-started with a non-empty `agentProfileId`; without the file or the section it runs without a map.
-
-The admin endpoint that wrote this section went with the
-[Agent Factory](agent-factory-removed.md). Write the file by hand: run `iFinder_discover` (for example as a tool
-step of a workflow) with the search profile and `"query": "*:*"`, and put its markdown output under
-the heading `## iFinder corpus map`. Re-run discovery when the index changes significantly.
+The memory file section `## iFinder corpus map`, which the old `stellungnahmen-review-ifinder` read,
+is no longer used.
 
 ## Security
 

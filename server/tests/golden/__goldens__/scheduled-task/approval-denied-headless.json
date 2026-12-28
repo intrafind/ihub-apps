@@ -797,16 +797,19 @@
       "tokenUsage": {
         "answers": {
           "inputTokens": 60,
-          "outputTokens": 8
+          "outputTokens": 8,
+          "toolCalls": 0
         },
         "helpers": {
           "inputTokens": 0,
-          "outputTokens": 0
+          "outputTokens": 0,
+          "toolCalls": 0
         },
         "subAgents": {
           "count": 0,
           "inputTokens": 0,
-          "outputTokens": 0
+          "outputTokens": 0,
+          "toolCalls": 0
         }
       }
     },

@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { spawn } from 'node:child_process';
-import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { join, dirname } from 'node:path';
@@ -80,10 +80,10 @@ const AGENT = { profileId: 'legacy-agent', triggeredBy: { userId: 'alice', kind:
 /**
  * Executions stored before the upgrade, in the run store of the server's
  * filesystem provider (`<contents>/data`). Two unfinished Agent Factory runs
- * must end cancelled with the reason `AGENT_FACTORY_REMOVED`; a plain run of a
- * shipped workflow that carries `_agent.artifacts` (the artifact store writes
- * that into any run that writes an artifact) is no Agent Factory run and is
- * resumed.
+ * must end cancelled with the reason `AGENT_FACTORY_REMOVED`; a plain run of the
+ * old workflow engine that carries `_agent.artifacts` (the artifact store wrote
+ * that into any run that wrote an artifact) is no Agent Factory run and ends
+ * failed with the reason `WORKFLOW_FORMAT_REMOVED`.
  */
 const AGENT_FACTORY_RUNS = {
   'wf-exec-smoke-agent-running': {
@@ -128,14 +128,6 @@ async function seedAgentFactoryData(contentsPath) {
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, content);
   }
-  // Every step before the end is done, so a resume has only the end step left.
-  const shipped = JSON.parse(
-    await readFile(
-      join(rootDir, 'server/defaults/workflows', `${PLAIN_RUN.workflowId}.json`),
-      'utf8'
-    )
-  );
-  const completedNodes = shipped.nodes.map(node => node.id).filter(id => id !== 'end');
   const { provider, repository } = await openRunStore(contentsPath);
   try {
     const runs = { ...AGENT_FACTORY_RUNS, [PLAIN_RUN_ID]: PLAIN_RUN };
@@ -144,7 +136,7 @@ async function seedAgentFactoryData(contentsPath) {
         executionId,
         ...run,
         currentNodes: ['end'],
-        completedNodes,
+        completedNodes: ['start'],
         failedNodes: [],
         errors: [],
         checkpoints: [],
@@ -200,7 +192,7 @@ async function verifyAgentFactoryRemoved(port, contentsPath, getOutput) {
   return failures;
 }
 
-/** After the server stopped: the Agent Factory runs are cancelled, the plain run was not. */
+/** After the server stopped: the Agent Factory runs are cancelled, the plain run ended failed. */
 async function verifyAgentFactoryRunsSettled(contentsPath) {
   const failures = [];
   const { provider, repository } = await openRunStore(contentsPath);
@@ -216,10 +208,11 @@ async function verifyAgentFactoryRunsSettled(contentsPath) {
       }
     }
     const plain = await repository.read(PLAIN_RUN_ID);
-    const cancel = plain?.history?.find(entry => entry.type === 'workflow_cancelled');
-    if (!plain || plain.status === 'cancelled' || cancel || !plain.data?._resumedAt) {
+    const plainReason = plain?.history?.find(entry => entry.type === 'workflow_failed')?.data
+      ?.reason;
+    if (plain?.status !== 'failed' || plainReason !== 'WORKFLOW_FORMAT_REMOVED') {
       failures.push(
-        `${PLAIN_RUN_ID} ended ${plain?.status} (cancel ${JSON.stringify(cancel?.data ?? null)}, resumed at ${plain?.data?._resumedAt}), expected it resumed and not cancelled`
+        `${PLAIN_RUN_ID} ended ${plain?.status} (reason ${plainReason}), expected failed with WORKFLOW_FORMAT_REMOVED`
       );
     }
   } finally {

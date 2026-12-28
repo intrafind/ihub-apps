@@ -55,8 +55,8 @@ configCache.setCacheEntry('config/workflows.json', [
     description: { en: 'Reviews a statement.' },
     enabled: true,
     chatIntegration: { enabled: true },
-    nodes: [{ id: 'start', type: 'start', config: { inputVariables: [] } }],
-    edges: []
+    schemaVersion: 2,
+    steps: [{ id: 'start', kind: 'start', inputs: {} }]
   }
 ]);
 
