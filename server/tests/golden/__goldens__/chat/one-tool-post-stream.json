@@ -1234,16 +1234,19 @@
       "tokenUsage": {
         "answers": {
           "inputTokens": 102,
-          "outputTokens": 13
+          "outputTokens": 13,
+          "toolCalls": 1
         },
         "helpers": {
           "inputTokens": 0,
-          "outputTokens": 0
+          "outputTokens": 0,
+          "toolCalls": 0
         },
         "subAgents": {
           "count": 0,
           "inputTokens": 0,
-          "outputTokens": 0
+          "outputTokens": 0,
+          "toolCalls": 0
         }
       }
     },

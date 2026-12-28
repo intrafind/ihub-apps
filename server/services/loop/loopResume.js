@@ -20,9 +20,8 @@
  * the loop does with it (`contracts/loop.js` `RESUME_DISPOSITIONS`): `run` runs
  * it with its arguments, `result` puts `result` in its place and runs nothing.
  *
- * The loop reads two older shapes too, which the legacy workflow path still
- * hands it (its prompt node is frozen, `workflow-legacy-frozen.test.js`, and
- * `services/workflow/questionPause.js` builds them):
+ * The loop reads two older shapes too, which the removed workflow engine
+ * handed it:
  *
  * - `{ toolCall, args }`: one call a person approved, run with `args`;
  * - `{ toolCalls: [{ toolCall, args }, …] }`: the calls of a connect, in order.

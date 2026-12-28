@@ -41,7 +41,6 @@ jest.unstable_mockModule('../../services/tools/webSearchResolver.js', () => ({
   READ_URL_TOOL_ID: 'read_url',
   resolveWebSearchEngine: jest.fn(() => null),
   resolveWebSearchEngineTool: jest.fn(() => null),
-  resolveWebSearchEngineToolId: jest.fn(async () => null),
   isWebSearchAvailableTo: jest.fn(() => false),
   describeWebSearchAvailability: jest.fn(async () => ({})),
   resolveNativeWebSearchFallbackTools: jest.fn(async () => [])

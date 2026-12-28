@@ -29,6 +29,23 @@ iHub does not find names of other people. Read a file with texts before you give
 
 **Learn more:** [Case Files](../../case-files.md)
 
+## Governance: export chats
+
+**For:** admins · **Available:** on by default, for members of the Governance group
+
+You can now save the chats of everybody, or of one person, as encrypted ZIP files. This helps when
+somebody asks for their data, or when you need an archive. You find it in **Admin → Governance**.
+
+- Each chat comes as a text to read and as JSON, with its files, sources and ratings.
+- The export runs on the server and continues after a restart. You get a notification when it ends.
+- iHub shows the password once and deletes the files after 24 hours.
+- The audit log records each export. The other members hear about an export of all chats.
+- Temporary chats are included. The note in a temporary chat now says so.
+
+![The export card on the Governance page, with a finished export](../../assets/screenshots/releases/chat-export.png)
+
+**Learn more:** [Export chats](../../chat-export.md)
+
 ## Admin: choose what goes into a backup
 
 **For:** admins · **Available:** on by default
@@ -42,6 +59,23 @@ You now decide which parts of iHub a backup holds. Select configuration, user ac
 ![The parts of a backup with their descriptions; chats and files are locked](../../assets/screenshots/releases/backup-sections.png)
 
 **Learn more:** [Backup & Restore](../../admin-ui.md#backup--restore)
+
+## Navigation: a shorter sidebar
+
+**For:** users · **Available:** on by default
+
+The sidebar has fewer entries, so your apps and recent chats are easier to reach.
+
+- **All**, beside **Apps**, opens the full list of apps. It replaces **Browse all apps** and
+  **All apps**.
+- **All**, beside **Recents**, opens your full chat history. Both links stay when you fold the
+  section.
+- **More links** holds the pages your administrator added, such as FAQ and Documentation, when there
+  are three or more.
+
+![The sidebar with the All links beside Apps and Recents, and More links](../../assets/screenshots/releases/sidebar-short.png)
+
+**Learn more:** [The sidebar](../../user-guide.md#the-sidebar)
 
 ## Presentations: slides that look designed, not like a draft
 
@@ -379,10 +413,14 @@ their own line, so you see how much of the total is theirs.
   tools, the conversation and tool results, and what is still free.
 - Each finished sub-agent shows its tokens in its row.
 - **AI-generated** under an answer shows the total of the chat.
+- For agents and workflows you also see how many tools were called. Look at a plan and its steps, the
+  agent's list of chats, **My Executions** and the page of a run.
 
 The ring replaces the token counter above the chat input.
 
 ![The panel of the ring with the tokens of the chat and its sub-agents](../../assets/screenshots/releases/chat-token-usage.png)
+
+![A finished plan with the tokens and tool calls of each step](../../assets/screenshots/releases/agents-plan-usage.png)
 
 **Learn more:** [User Guide → The chat input](../../user-guide.md#the-chat-input)
 
@@ -540,7 +578,7 @@ People now see names and addresses in their message before they send it, and can
 
 The new app **Redact a document** blacks out personal data in a copy of a PDF, Word or text file, or replaces it with labels such as `NAME_1`.
 
-- iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. Admins can add an AI search with a model they choose; the page always tells you which model reads your file. You untick what should stay and add what was missed, in one place or everywhere.
+- iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. Admins can add an AI search with a model they choose; the page always tells you which model reads your file. You untick what should stay. Mark what was missed: the page tells you how often it appears, and you redact one place or all.
 - In a PDF you see each page with the boxes that will be blacked out. Drag across a page to black out a signature or a stamp. Scanned pages are read with text recognition, and the review asks you to check them.
 - In a Word file, pictures are listed too and become grey boxes unless you untick them. Tracked changes are accepted, and author names are removed.
 - Before you can download the copy, iHub checks that none of the redacted values is left in it. A redacted PDF has pictures of its pages only, so no hidden text stays behind.
@@ -1403,7 +1441,7 @@ create and share agents. To start with a pilot group, take both permissions away
 
 You can now see every agent of your installation, which agent a run belongs to, and what an agent changed. **Needs attention** says which agents have a problem and who can solve it. You can pause one agent when it does something wrong.
 
-- **Admin → Agents → Overview** lists provided, shared and private agents: owner, state, what each can reach, and the model. Agents without an owner come first.
+- **Admin → Agents → Overview** lists provided, shared and private agents: the owner's user ID, state, what each can reach, and the model. Agents without an owner come first.
 - **Needs attention** finds agents that fail repeatedly, go in circles, wait too long for a person, are blocked, or did not run as planned. iHub tells the person who can solve it, once per cause.
 - **Activity** shows for a period how the runs ended, why runs failed, and how many tokens each model and each agent used. Runs are counted from this version on.
 - The page of an agent has **Pause agent**, and **Withdraw** for the permission to act without asking.

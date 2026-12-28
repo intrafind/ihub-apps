@@ -126,17 +126,18 @@ describe('MCP gateway input schema advertisement', () => {
     expect(JSON.stringify(result.content)).toMatch(/Invalid arguments|Required|message/i);
   });
 
-  it('advertises input (required) plus start-node variables for a workflow tool', async () => {
+  it('advertises input (required) plus the inputs of the Start step for a workflow tool', async () => {
     const wf = {
       id: 'corpus-analysis-direct',
-      nodes: [
+      schemaVersion: 2,
+      steps: [
         {
-          type: 'start',
-          config: {
-            inputVariables: [
-              { name: 'userQuestion', type: 'string', required: true, description: 'The question' },
-              { name: 'topicSeeds', type: 'string', required: false }
-            ]
+          id: 'start',
+          kind: 'start',
+          inputs: {
+            userQuestion: { type: 'text', required: true, description: 'The question' },
+            topicSeeds: { type: 'text' },
+            limit: { type: 'number', required: true }
           }
         }
       ]
@@ -155,7 +156,7 @@ describe('MCP gateway input schema advertisement', () => {
     expect(Object.keys(tool.inputSchema.properties)).toEqual(
       expect.arrayContaining(['input', 'userQuestion', 'topicSeeds'])
     );
-    expect(tool.inputSchema.required).toEqual(expect.arrayContaining(['input', 'userQuestion']));
+    expect(tool.inputSchema.required).toEqual(['input', 'limit']);
   });
 
   it('converts a nested JSON Schema tool (enum + nested object) without losing structure', async () => {

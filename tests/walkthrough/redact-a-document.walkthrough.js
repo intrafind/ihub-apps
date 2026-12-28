@@ -6,8 +6,8 @@ import { defineWalkthrough } from './kit.js';
 
 /**
  * The redaction app (#4436, preview feature `redaction`): upload a text file,
- * review what was found, add a project name everywhere, and download the
- * checked copy with labels. The journey switches the feature on; the cleanup
+ * review what was found, go from the list to the text and back, mark a project
+ * name and redact all its places, and download the checked copy with labels. The journey switches the feature on; the cleanup
  * deletes the jobs and switches the feature back.
  *
  * The test stack installs no entity model, so the review says the name search
@@ -108,25 +108,63 @@ defineWalkthrough({
         'The document with line numbers; the e-mail address, phone number and IBAN are highlighted. On the right the list "What will be redacted", each with a tick, its kind and line. A yellow note says the name search is not available here, so the list may miss some data.'
     });
 
-    // 3 · Add the project name everywhere.
-    await d.step(3, 'Add what was missed, everywhere at once');
-    await d.type(page.getByLabel(t('redaction.typedLabel')), 'Bluebird');
-    await page
-      .getByTestId('redaction-add-typed')
-      .getByLabel(t('redaction.kindLabel'))
-      .selectOption('custom');
-    await d.click(page.getByRole('button', { name: t('redaction.redactEverywhere') }));
+    // 3 · From the list to the text, and from the text to the list.
+    await d.step(3, 'Click an entry to see it in the text, or a mark to see its entry');
+    const shown = page.getByTestId('redaction-document');
+    await d.click(findings.getByRole('button', { name: /^jana\.weber/ }));
+    await expect(shown.locator('mark', { hasText: 'jana.weber@example.com' })).toHaveClass(
+      /ring-2/
+    );
+    await d.click(shown.locator('mark', { hasText: 'DE89' }));
+    await expect(findings.getByRole('checkbox', { name: /DE89/ })).toBeFocused();
+    await d.pause();
+    await d.shot({
+      slug: '03-linked',
+      title: 'A place and its entry',
+      description:
+        'The IBAN was clicked in the text: its mark has a ring, its line and its entry in the list are tinted, and its tick has the focus.'
+    });
+
+    // 4 · Mark the project name: how often it appears, then all places at once.
+    await d.step(4, 'Mark what was missed: redact this place or all');
+    // A double click marks the word, as a person does it.
+    const line = shown.locator('[data-unit="l3"] [data-from]').first();
+    await line.scrollIntoViewIfNeeded();
+    const word = await line.evaluate(element => {
+      const at = element.textContent.indexOf('Bluebird');
+      const range = document.createRange();
+      range.setStart(element.firstChild, at);
+      range.setEnd(element.firstChild, at + 'Bluebird'.length);
+      const box = range.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    });
+    await page.mouse.dblclick(word.x, word.y);
+    const marked = page.getByTestId('redaction-selection');
+    await expect(marked).toContainText('Bluebird');
+    await marked.getByLabel(t('redaction.kindLabel')).selectOption('custom');
+    const all = marked.getByRole('button', {
+      name: t('redaction.redactAllPlaces').replace('{{count}}', '2')
+    });
+    await d.point(marked);
+    await d.pause();
+    await d.shot({
+      slug: '04-marked',
+      title: 'Marked text and how often it appears',
+      description:
+        'Below the document: "Bluebird" is in the document 2 times, a field for the kind, and the buttons "Redact only this one" and "Redact all 2".'
+    });
+    await d.click(all);
     await expect(findings.getByText('Bluebird')).toHaveCount(2);
     await d.pause();
     await d.shot({
-      slug: '03-added',
-      title: 'A project name added everywhere',
+      slug: '05-added',
+      title: 'A project name redacted everywhere',
       description:
         'Both places of "Bluebird" are now highlighted in the document and listed as "Own term · added by you". The button at the bottom counts all places.'
     });
 
-    // 4 · Labels, then the checked result.
-    await d.step(4, 'Choose labels and redact');
+    // 5 · Labels, then the checked result.
+    await d.step(5, 'Choose labels and redact');
     await d.click(page.getByRole('radio', { name: t('redaction.outputs.labels') }));
     await d.click(page.getByTestId('redaction-apply'));
     const ready = page.getByTestId('redaction-ready');
@@ -135,7 +173,7 @@ defineWalkthrough({
     await d.point(ready);
     await d.pause();
     await d.shot({
-      slug: '04-ready',
+      slug: '06-ready',
       title: 'The checked result',
       description:
         'A green tick and "The redacted document is ready": how many places were redacted and that the result was checked. Buttons to download the redacted file and, once, the label table; when the files are deleted; "Redact another document" and "Delete now".'

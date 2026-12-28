@@ -27,6 +27,12 @@ const CALL_SITES = {
   'services/chat/chatAdminStats.js': 'the statistics of Admin → Chat History'
 };
 
+/**
+ * Walks every chat on purpose, also sub-agent and temporary chats: an export for Governance is
+ * the record of what people wrote, not a list a person sees (`docs/chat-export.md`).
+ */
+const EVERY_CHAT = ['services/chatExport/chatSelection.js'];
+
 const SKIPPED_DIRS = new Set(['node_modules', 'tests', 'defaults', 'migrations']);
 
 async function sourceFiles(dir) {
@@ -55,9 +61,9 @@ describe('chat listing call sites', () => {
       if (!NAMES_CHATS.test(source) || !WALKS.test(source)) continue;
       found.push(path.relative(serverDir, file).split(path.sep).join('/'));
     }
-    assert.deepEqual(found.sort(), Object.keys(CALL_SITES).sort());
+    assert.deepEqual(found.sort(), [...Object.keys(CALL_SITES), ...EVERY_CHAT].sort());
 
-    for (const file of found) {
+    for (const file of Object.keys(CALL_SITES)) {
       const source = await fs.readFile(path.join(serverDir, file), 'utf8');
       assert.match(source, /isListableChat/, `${file} (${CALL_SITES[file]}) asks isListableChat`);
     }

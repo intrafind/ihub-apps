@@ -25,8 +25,7 @@
  *
  * The engine runs the ready steps one at a time, in the order of the
  * definition. The steps inside a For each body run in the order of
- * `forEach.js#bodyOf`, per item; {@link skippedAmong} skips them as here. The
- * legacy `DAGScheduler.js` is not used.
+ * `forEach.js#bodyOf`, per item; {@link skippedAmong} skips them as here.
  *
  * @module services/workflow/v2/scheduler
  */

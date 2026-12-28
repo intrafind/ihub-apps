@@ -205,7 +205,7 @@ defineWalkthrough({
     // 5 · Leaving and coming back keeps iFinder loaded.
     if (!phone) {
       await d.step(5, 'Go to the apps and back');
-      await d.click(page.getByRole('link', { name: t('sidebar.browseApps') }).first());
+      await d.click(page.getByTestId('sidebar-all-apps').first());
       await expect(page).toHaveURL(/\/apps$/);
       // iHub's colours belong to the search page only.
       await expect(page.locator('html')).not.toHaveAttribute('data-ifs-colors', 'ihub');

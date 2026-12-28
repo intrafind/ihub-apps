@@ -5,7 +5,7 @@
  * The review step of the redaction app (#4436): the document with what was
  * found marked, unticking a finding, adding a word everywhere from the
  * keyboard, and the choice of output sent with "Redact". For a PDF: the pages
- * with the findings' boxes, a click on a box, a box drawn by dragging, and
+ * with the findings' boxes, a click on a box that leads to the list, a box drawn by dragging, and
  * the warnings for scanned and signed files.
  */
 import '@testing-library/jest-dom';
@@ -193,6 +193,133 @@ describe('RedactionReview', () => {
   });
 });
 
+describe('RedactionReview: from the document to the list and back', () => {
+  let scrolled;
+  beforeEach(() => {
+    scrolled = [];
+    // jsdom has no layout, so it does not define scrollIntoView.
+    window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {
+      scrolled.push(this);
+    };
+    window.getSelection().removeAllRanges();
+  });
+  afterEach(() => {
+    delete window.HTMLElement.prototype.scrollIntoView;
+  });
+
+  const renderReview = async () => {
+    render(<RedactionReview job={JOB} busy={false} onApply={jest.fn()} onCancel={jest.fn()} />);
+    return screen.findByTestId('redaction-document');
+  };
+
+  it('goes to the entry of a clicked mark, ready to be unticked', async () => {
+    const document = await renderReview();
+    await userEvent.click(document.querySelector('mark[data-finding="f_1"]'));
+    const box = screen.getByRole('checkbox', { name: /anna@example.org/ });
+    expect(box).toHaveFocus();
+    expect(scrolled).toEqual([box.closest('li')]);
+    expect(mockApi.changeRedactionFindings).not.toHaveBeenCalled();
+  });
+
+  it('goes to the place in the document of a clicked entry, without unticking it', async () => {
+    const document = await renderReview();
+    const entry = screen.getByRole('button', { name: /^anna@example.org/ });
+    await userEvent.click(entry);
+    const mark = document.querySelector('mark[data-finding="f_1"]');
+    expect(scrolled).toEqual([mark]);
+    expect(mark).toHaveClass('ring-2');
+    expect(entry).toHaveAttribute('aria-current', 'true');
+    expect(mockApi.changeRedactionFindings).not.toHaveBeenCalled();
+  });
+
+  it('shows the line of a finding that has no mark of its own', async () => {
+    mockApi.fetchRedactionFindings.mockResolvedValue([
+      ...FINDINGS,
+      { ...finding('f_2', 'picture', '', 'l2', 0), picture: true }
+    ]);
+    const document = await renderReview();
+    await userEvent.click(screen.getByRole('button', { name: /^Picture/ }));
+    expect(scrolled).toEqual([document.querySelector('[data-unit="l2"]')]);
+  });
+});
+
+describe('RedactionReview: marking text in the document', () => {
+  const LINES = [
+    { id: 'l1', start: 0, text: 'Bluebird and Bluebirds: Bluebird' },
+    { id: 'l2', start: 33, text: 'About Bluebird' }
+  ];
+  const at = (id, unit, unitStart, extra = {}) => {
+    const start = LINES.find(line => line.id === unit).start + unitStart;
+    return {
+      ...finding('f_x', 'custom', 'Bluebird', 'l1', 0),
+      id,
+      unit,
+      unitStart,
+      start,
+      end: start + 8,
+      ...extra
+    };
+  };
+
+  const mark = async (findings, unit, from, to) => {
+    mockApi.fetchRedactionUnits.mockResolvedValue(LINES);
+    mockApi.fetchRedactionFindings.mockResolvedValue(findings);
+    render(<RedactionReview job={JOB} busy={false} onApply={jest.fn()} onCancel={jest.fn()} />);
+    const shown = await screen.findByTestId('redaction-document');
+    const piece = [...shown.querySelectorAll(`[data-unit="${unit}"] [data-from]`)].findLast(
+      element => Number(element.dataset.from) <= from
+    );
+    const first = Number(piece.dataset.from);
+    window
+      .getSelection()
+      .setBaseAndExtent(piece.firstChild, from - first, piece.firstChild, to - first);
+    const { fireEvent } = require('@testing-library/react');
+    fireEvent.mouseUp(shown);
+  };
+  const found = () => screen.getByTestId('redaction-selection-matches');
+
+  it('says how often the text appears, and redacts only the marked place', async () => {
+    const added = at('f_1', 'l2', 6, { state: 'added', added: true });
+    mockApi.changeRedactionFindings.mockResolvedValue([added]);
+    // The space before the word, as a loose drag marks it.
+    await mark([], 'l2', 5, 14);
+    expect(found()).toHaveTextContent('“Bluebird” is in the document 3 times.');
+    await userEvent.click(screen.getByRole('button', { name: 'Redact only this one' }));
+    expect(mockApi.changeRedactionFindings).toHaveBeenCalledWith('rdj_test', {
+      addText: [{ unit: 'l2', start: 6, end: 14, kind: 'name' }]
+    });
+    expect(await screen.findByRole('button', { name: /^Bluebird/ })).toHaveAttribute(
+      'aria-current',
+      'true'
+    );
+    expect(screen.queryByTestId('redaction-selection')).not.toBeInTheDocument();
+  });
+
+  it('redacts all places, ticks an unticked one again and leaves a redacted one alone', async () => {
+    mockApi.changeRedactionFindings.mockResolvedValue([at('f_2', 'l2', 6)]);
+    await mark([at('f_0', 'l1', 0), at('f_1', 'l1', 24, { state: 'removed' })], 'l2', 6, 14);
+    expect(found()).toHaveTextContent('3 times. 1 place is already redacted.');
+    await userEvent.click(screen.getByRole('button', { name: 'Redact all 3' }));
+    expect(mockApi.changeRedactionFindings).toHaveBeenCalledWith('rdj_test', {
+      restore: ['f_1'],
+      addText: [{ unit: 'l2', start: 6, end: 14, kind: 'name' }]
+    });
+  });
+
+  it('offers only the rest when the marked place is redacted already', async () => {
+    await mark([at('f_0', 'l2', 6)], 'l2', 6, 14);
+    expect(screen.queryByRole('button', { name: 'Redact only this one' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Redact all 3' })).toBeInTheDocument();
+  });
+
+  it('offers one button for text that appears once, also for a part of a word', async () => {
+    await mark([], 'l2', 0, 3);
+    expect(found()).toHaveTextContent('“Abo” is in the document once.');
+    expect(screen.getByRole('button', { name: 'Redact' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Redact all/ })).toBeNull();
+  });
+});
+
 describe('RedactionReview of a PDF', () => {
   const PDF_JOB = {
     ...JOB,
@@ -250,13 +377,13 @@ describe('RedactionReview of a PDF', () => {
     );
   });
 
-  it('unticks a finding with a click on its box', async () => {
-    mockApi.changeRedactionFindings.mockResolvedValue([{ ...PDF_FINDINGS[0], state: 'removed' }]);
+  it('goes to the entry in the list on a click on a box, and changes nothing', async () => {
     renderPdf();
     await screen.findByTestId('redaction-pages');
-    await userEvent.click(screen.getByRole('button', { name: 'Keep “Anna”' }));
-    expect(mockApi.changeRedactionFindings).toHaveBeenCalledWith('rdj_test', { remove: ['f_0'] });
-    expect(await screen.findByRole('button', { name: 'Redact “Anna”' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show “Anna” in the list' }));
+    const list = screen.getByTestId('redaction-findings');
+    expect(within(list).getByRole('checkbox', { name: /^Anna/ })).toHaveFocus();
+    expect(mockApi.changeRedactionFindings).not.toHaveBeenCalled();
   });
 
   it('adds the box dragged across a page', async () => {

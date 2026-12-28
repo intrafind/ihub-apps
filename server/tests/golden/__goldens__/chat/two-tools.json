@@ -1425,16 +1425,19 @@
       "tokenUsage": {
         "answers": {
           "inputTokens": 134,
-          "outputTokens": 23
+          "outputTokens": 23,
+          "toolCalls": 2
         },
         "helpers": {
           "inputTokens": 0,
-          "outputTokens": 0
+          "outputTokens": 0,
+          "toolCalls": 0
         },
         "subAgents": {
           "count": 0,
           "inputTokens": 0,
-          "outputTokens": 0
+          "outputTokens": 0,
+          "toolCalls": 0
         }
       }
     },

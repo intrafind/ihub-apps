@@ -60,6 +60,7 @@
     "@tesseract.js-data/deu": "^1.0.0",
     "@tesseract.js-data/eng": "^1.0.0",
     "@xmldom/xmldom": "^0.9.12",
+    "@zip.js/zip.js": "^2.29.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "archiver": "^8.0.0",

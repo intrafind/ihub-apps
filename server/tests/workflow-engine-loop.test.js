@@ -41,6 +41,7 @@ import {
 import { epochKey } from '../services/run/jobs/lease.js';
 import { executorFor } from '../services/workflow/v2/steps/executors.js';
 import { planOf } from '../services/workflow/v2/plan.js';
+import { countModelCall, countToolCall } from '../services/usage/workUsage.js';
 import { buildEvidence } from '../services/chat/evidenceRecord.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -849,5 +850,87 @@ describe('the new engine reads no definition from the start data', () => {
     };
     walk(root);
     assert.deepEqual(offenders, []);
+  });
+});
+
+describe('what the steps of a run used', () => {
+  const step = (id, extra = {}) => ({ id, kind: 'agent-step', instructions: 'Do it.', ...extra });
+  const worker =
+    ({ fail = [] } = {}) =>
+    async ({ step: { id } }) => {
+      countModelCall({ promptTokens: 100, completionTokens: 10 });
+      await new Promise(resolve => setImmediate(resolve));
+      countToolCall({ toolId: 'web-search' });
+      if (fail.includes(id)) throw new Error('no answer');
+      return { output: { text: id, sources: [] } };
+    };
+  const used = n => ({ inputTokens: 100 * n, outputTokens: 10 * n, toolCalls: n });
+
+  const LOOPING = {
+    id: 'looping',
+    name: { en: 'Looping' },
+    schemaVersion: 2,
+    steps: [
+      { id: 'start', kind: 'start', inputs: { list: { type: 'json' } } },
+      { id: 'each', kind: 'for-each', items: 'input.list', parallel: 2 },
+      step('read', { parent: 'each' }),
+      step('sum')
+    ],
+    results: { text: 'steps.sum.output.text' }
+  };
+
+  it('is kept per step, a For each with its items, and told to the run list', async () => {
+    await withStorage(async provider => {
+      const updates = [];
+      const { engine, repository, definitions } = processOver(provider, {
+        executors: { 'agent-step': worker() }
+      });
+      engine.registry = () => ({
+        updateStatus: (_id, status, fields) => updates.push({ status, usage: fields.usage })
+      });
+      const { executionId } = await engine.start(
+        LOOPING,
+        { list: ['a', 'b', 'c'] },
+        { user: USER }
+      );
+      await engine.settled(executionId);
+      const stored = await repository.read(executionId);
+      assert.equal(stored.status, WorkflowStatus.COMPLETED);
+      assert.deepEqual(stored.usage.read, used(3));
+      assert.deepEqual(stored.usage.sum, used(1));
+      assert.deepEqual(updates.at(-1), { status: WorkflowStatus.COMPLETED, usage: used(4) });
+
+      const plan = planOf(await definitions.get(executionId), stored, {
+        usage: await engine.usageOf(executionId)
+      });
+      assert.deepEqual(plan.usage, used(4));
+      assert.deepEqual(Object.fromEntries(plan.steps.map(({ id, usage }) => [id, usage])), {
+        start: undefined,
+        each: used(3),
+        read: used(3),
+        sum: used(1)
+      });
+    });
+  });
+
+  it('counts a try that failed, and goes on counting after a restart', async () => {
+    await withStorage(async provider => {
+      const fail = ['sum'];
+      const executors = { 'agent-step': params => worker({ fail })(params) };
+      const first = processOver(provider, { executors });
+      const { executionId } = await first.engine.start(LOOPING, { list: ['a'] }, { user: USER });
+      await first.engine.settled(executionId);
+      const failed = await first.repository.read(executionId);
+      assert.equal(failed.status, WorkflowStatus.FAILED);
+      assert.deepEqual(failed.usage.sum, used(1));
+
+      fail.pop();
+      const second = processOver(provider, { executors });
+      await second.engine.resumeFromTerminated(executionId, { user: USER });
+      await second.engine.settled(executionId);
+      const done = await second.repository.read(executionId);
+      assert.equal(done.status, WorkflowStatus.COMPLETED);
+      assert.deepEqual([done.usage.read, done.usage.sum], [used(1), used(2)]);
+    });
   });
 });

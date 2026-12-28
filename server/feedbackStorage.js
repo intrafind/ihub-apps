@@ -219,6 +219,36 @@ export async function readFeedbackPage({ limit = 100, cursor = null } = {}) {
 }
 
 /**
+ * The latest rating of each rated message in these chats.
+ *
+ * @param {Set<string>} chatIds
+ * @returns {Promise<Map<string, Object>>} By {@link feedbackKey}
+ */
+export async function latestRatings(chatIds) {
+  const ratings = new Map();
+  try {
+    await appender.flush();
+  } catch {
+    // Read what is on disk.
+  }
+  let content;
+  try {
+    content = await fs.readFile(dataFile, 'utf8');
+  } catch {
+    return ratings;
+  }
+  for (const line of content.split('\n')) {
+    try {
+      const entry = JSON.parse(line);
+      if (chatIds.has(entry?.chatId) && entry.messageId) ratings.set(feedbackKey(entry), entry);
+    } catch {
+      // Skip an empty or malformed line.
+    }
+  }
+  return ratings;
+}
+
+/**
  * The latest rating of the answer a run gave. Only an entry with the id of the run counts:
  * it is stored for the owner of the run alone, while anybody who sees the answer in a shared
  * chat can rate the same message.

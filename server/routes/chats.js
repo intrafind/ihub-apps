@@ -737,9 +737,9 @@ export default function registerChatRoutes(app, deps = {}) {
    * @swagger
    * /api/chats/{chatId}/usage:
    *   get:
-   *     summary: Get the tokens a chat has used
+   *     summary: Get the tokens and tool calls a chat has used
    *     description: >-
-   *       Input and output tokens of every model call made for the chat: in all, for its answers
+   *       Input and output tokens of every model call made for the chat, and its tool calls: in all, for its answers
    *       with their tool rounds, for the calls iHub makes beside them (titles, summaries, checks)
    *       and for its sub-agents. Authorized like the chat itself.
    *     tags:
@@ -753,8 +753,8 @@ export default function registerChatRoutes(app, deps = {}) {
    *     responses:
    *       200:
    *         description: >-
-   *           `{ inputTokens, outputTokens, answers, helpers, subAgents: { inputTokens,
-   *           outputTokens, count } }`
+   *           `{ inputTokens, outputTokens, toolCalls, answers, helpers, subAgents: { inputTokens,
+   *           outputTokens, toolCalls, count } }`
    *       404:
    *         description: Chat not found
    */

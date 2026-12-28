@@ -4,6 +4,7 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import UsageText from '../../../shared/components/UsageText';
 import { formatDateTime, formatRelative } from '../../tasks/utils/taskFormat';
 import { agentChatPath } from '../utils/agentRoutes';
 
@@ -29,7 +30,7 @@ export function EndStateBadge({ endState }) {
 
 /**
  * One chat of an agent in a list: its title, how its last run ended, what it
- * left open, and when it last changed. The title opens the chat.
+ * left open, what it used in all, and when it last changed. The title opens the chat.
  *
  * @param {Object} props
  * @param {string} props.agentId
@@ -97,6 +98,11 @@ export default function AgentChatEntry({ agentId, entry, showAction = false }) {
           </ul>
         </div>
       )}
+      <UsageText
+        usage={entry.usage}
+        testId="agent-chat-usage"
+        className="mt-1 block text-xs text-fg-tertiary"
+      />
     </li>
   );
 }

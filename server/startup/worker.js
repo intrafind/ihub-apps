@@ -516,7 +516,6 @@ async function recoverWorkflowsAndStartScheduler() {
     const { loadWorkflows, markInterruptedExecutionsFailed } =
       await import('../routes/workflow/workflowRoutes.js');
     const { getTriggerManager } = await import('../services/workflow/triggers/TriggerManager.js');
-    const { getWorkflowEngine } = await import('../services/workflow/WorkflowEngine.js');
     const { getWorkflowEngineV2 } = await import('../services/workflow/v2/engine.js');
     const { createBootResume } = await import('../services/workflow/bootResume.js');
     const { resumeInterruptedRuns } = await import('../services/workflow/resumeManager.js');
@@ -525,9 +524,9 @@ async function recoverWorkflowsAndStartScheduler() {
       await import('../services/workflow/agentFactoryRuns.js');
     const { endLegacyExecutions } = await import('../services/workflow/legacyRuns.js');
 
-    const engine = getWorkflowEngine();
+    const engine = getWorkflowEngineV2();
     const triggerManager = getTriggerManager();
-    triggerManager.setEngine(getWorkflowEngineV2()); // starts the scheduler-lock heartbeat
+    triggerManager.setEngine(engine); // starts the scheduler-lock heartbeat
     triggerManager.setWorkflowLoader(loadWorkflows);
 
     // Step 2: awaited, so the resume below observes the rescan's writes rather

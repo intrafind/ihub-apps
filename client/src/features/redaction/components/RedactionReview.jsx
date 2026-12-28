@@ -45,6 +45,61 @@ export function placesInUnits(units, value) {
   return places;
 }
 
+const endInUnit = finding => finding.unitStart + (finding.end - finding.start);
+
+/** Whether a finding and a place share text. */
+const touches = (finding, place) =>
+  finding.unit === place.unit && finding.unitStart < place.end && place.start < endInUnit(finding);
+
+const samePlace = (a, b) => a.unit === b.unit && a.start === b.start && a.end === b.end;
+
+/** The places no ticked finding covers yet. The name in an e-mail address goes with the address. */
+function openPlaces(places, findings) {
+  const active = findings.filter(isActive);
+  return places.filter(place => !active.some(finding => touches(finding, place)));
+}
+
+/**
+ * How often the marked text is in the document, and which of its places are
+ * not redacted yet. The marked place itself always counts, also when it is
+ * only part of a word.
+ *
+ * @returns {{total: number, listed: number, covered: boolean, open: Object[]}}
+ *   `covered`: the marked place itself is redacted already
+ */
+export function matchesOfSelection(units, findings, selection) {
+  const { unit, start, end, text } = selection;
+  const here = { unit, start, end };
+  const others = placesInUnits(units, text).filter(
+    place => place.unit !== unit || place.end <= start || end <= place.start
+  );
+  const covered = findings.some(
+    finding =>
+      isActive(finding) &&
+      finding.unit === unit &&
+      finding.unitStart <= start &&
+      end <= endInUnit(finding)
+  );
+  const open = [...(covered ? [] : [here]), ...openPlaces(others, findings)];
+  const total = others.length + 1;
+  return { total, listed: total - open.length, covered, open };
+}
+
+/**
+ * Bring an element into view: inside its scrolling box first, so the rest of
+ * the page moves only when the box itself is out of sight.
+ */
+function reveal(container, element) {
+  if (!container || !element) return;
+  const scrolls = container.scrollHeight > container.clientHeight;
+  if (scrolls) {
+    const box = container.getBoundingClientRect();
+    const rect = element.getBoundingClientRect();
+    container.scrollTop += rect.top - box.top - (container.clientHeight - rect.height) / 2;
+  }
+  element.scrollIntoView?.({ block: scrolls ? 'nearest' : 'center' });
+}
+
 /** Where a finding is, for the list: its page in a PDF, its line in a text. */
 function placeOf(finding, t) {
   const page = finding.boxes?.[0]?.page;
@@ -61,7 +116,21 @@ function findingsByUnit(findings) {
     if (!byUnit.has(finding.unit)) byUnit.set(finding.unit, []);
     byUnit.get(finding.unit).push(finding);
   }
-  for (const list of byUnit.values()) list.sort((a, b) => a.unitStart - b.unitStart);
+  for (const [unit, list] of byUnit) {
+    // Text that is redacted shows as redacted, also where an unticked finding overlaps it.
+    const active = list.filter(isActive);
+    const shown = list.filter(
+      finding =>
+        isActive(finding) ||
+        !active.some(other =>
+          touches(other, { unit, start: finding.unitStart, end: endInUnit(finding) })
+        )
+    );
+    byUnit.set(
+      unit,
+      shown.sort((a, b) => a.unitStart - b.unitStart)
+    );
+  }
   return byUnit;
 }
 
@@ -107,7 +176,11 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
   const [output, setOutput] = useState(job.outputs?.[0] || 'blackOut');
   const [deleteOriginal, setDeleteOriginal] = useState(true);
   const [focused, setFocused] = useState(null);
+  // The finding the person chose, and the side to bring it into view on.
+  const [selected, setSelected] = useState(null);
   const documentRef = useRef(null);
+  const pagesRef = useRef(null);
+  const listRef = useRef(null);
   const announce = useAnnounce();
   const isPdf = job.format === 'pdf';
 
@@ -152,9 +225,36 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
     [job.id, t]
   );
 
+  // After a render, because a finding that was just added is not in the page before.
+  useEffect(() => {
+    if (!selected) return;
+    const { finding, show, focus } = selected;
+    const byId = `[data-finding="${finding.id}"]`;
+    if (show === 'list') {
+      const row = listRef.current?.querySelector(byId);
+      reveal(listRef.current, row);
+      if (focus) row?.querySelector('input')?.focus({ preventScroll: true });
+      return;
+    }
+    const container = documentRef.current || pagesRef.current;
+    // A picture, or a finding inside a longer one, has no mark of its own: show its line.
+    reveal(
+      container,
+      container?.querySelector(byId) || container?.querySelector(`[data-unit="${finding.unit}"]`)
+    );
+  }, [selected]);
+
+  const showInList = finding => setSelected({ finding, show: 'list', focus: true });
+  const showInDocument = finding => setSelected({ finding, show: 'document' });
+  const highlighted = id => focused === id || selected?.finding.id === id;
+
   const active = useMemo(() => findings.filter(isActive), [findings]);
   const byUnit = useMemo(() => findingsByUnit(findings), [findings]);
   const unitsById = useMemo(() => new Map((units || []).map(unit => [unit.id, unit])), [units]);
+  const matches = useMemo(
+    () => (selection?.unit ? matchesOfSelection(units || [], findings, selection) : null),
+    [units, findings, selection]
+  );
   const lineNumberOf = unitId => Number(String(unitId).slice(1));
 
   const onMouseUp = () => {
@@ -169,48 +269,75 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
     const from = Math.min(start.offset, end.offset);
     const to = Math.max(start.offset, end.offset);
     const unit = unitsById.get(start.unit);
-    const text = unit?.text.slice(from, to) || '';
-    if (!text.trim()) return setSelection(null);
-    setSelection({ unit: start.unit, start: from, end: to, text });
+    const marked = unit?.text.slice(from, to) || '';
+    const text = marked.trim();
+    if (!text) return setSelection(null);
+    // A double click also marks the space after the word on some systems.
+    const first = from + marked.indexOf(text);
+    setSelected(null);
+    setSelection({ unit: start.unit, start: first, end: first + text.length, text });
   };
 
-  const addSelection = async () => {
-    if (!selection?.unit) return;
-    await change({
-      addText: [
-        { unit: selection.unit, start: selection.start, end: selection.end, kind: selectionKind }
-      ]
-    });
+  /** A click on a mark shows its entry in the list; marking text inside it does not. */
+  const onDocumentClick = event => {
+    const id = event.target.closest?.('mark[data-finding]')?.dataset.finding;
+    const current = window.getSelection?.();
+    if (!id || (current && !current.isCollapsed)) return;
+    showInList(findings.find(finding => finding.id === id));
+  };
+
+  /** Redact these places. One the person unticked before is ticked again, not added twice. */
+  const redactPlaces = async (places, kind) => {
+    const all = [];
+    // The server takes 200 places per change: a word found more often goes in turns.
+    for (let from = 0; from < places.length; from += 200) {
+      const restore = [];
+      const addText = [];
+      for (const place of places.slice(from, from + 200)) {
+        const unticked = findings.find(
+          finding =>
+            !isActive(finding) &&
+            finding.unit === place.unit &&
+            finding.unitStart === place.start &&
+            endInUnit(finding) === place.end
+        );
+        if (unticked) restore.push(unticked.id);
+        else addText.push({ ...place, kind });
+      }
+      const changed = await change({
+        ...(restore.length ? { restore } : {}),
+        ...(addText.length ? { addText } : {})
+      });
+      if (!changed.length) break;
+      all.push(...changed);
+    }
+    return all;
+  };
+
+  const redactSelection = async places => {
+    const changed = await redactPlaces(places, selectionKind);
+    if (!changed.length) return;
+    const here = changed.find(finding =>
+      samePlace(selection, {
+        unit: finding.unit,
+        start: finding.unitStart,
+        end: endInUnit(finding)
+      })
+    );
+    setSelected({ finding: here || changed[0], show: 'list' });
     setSelection(null);
     window.getSelection?.()?.removeAllRanges();
   };
 
   const addTyped = async event => {
     event.preventDefault();
-    // A place a finding already covers stays with it (the name in an e-mail address).
-    const places = placesInUnits(units || [], typed).filter(
-      place =>
-        !findings.some(
-          finding =>
-            isActive(finding) &&
-            finding.unit === place.unit &&
-            finding.unitStart < place.end &&
-            place.start < finding.unitStart + (finding.end - finding.start)
-        )
-    );
+    const places = openPlaces(placesInUnits(units || [], typed), findings);
     if (!places.length) {
       setError(t('redaction.typedNotFound', { text: typed.trim() }));
       return;
     }
-    // The server takes 200 places per change: a word found more often goes in turns.
-    let added = 0;
-    for (let from = 0; from < places.length; from += 200) {
-      const batch = places.slice(from, from + 200).map(place => ({ ...place, kind: typedKind }));
-      const changed = await change({ addText: batch });
-      if (!changed.length) break;
-      added += changed.length;
-    }
-    if (added) setTyped('');
+    const added = await redactPlaces(places, typedKind);
+    if (added.length) setTyped('');
   };
 
   const toggle = finding =>
@@ -311,14 +438,17 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
           {isPdf && (
             <>
               <p className="mb-2 text-sm text-fg-muted">{t('redaction.drawHint')}</p>
-              <div className="rounded-lg border border-line bg-surface-muted lg:overflow-auto lg:max-h-[75vh] p-3">
+              <div
+                ref={pagesRef}
+                className="rounded-lg border border-line bg-surface-muted lg:overflow-auto lg:max-h-[75vh] p-3"
+              >
                 <PdfPages
                   job={job}
                   findings={findings}
                   isActive={isActive}
-                  focused={focused}
+                  isHighlighted={highlighted}
                   saving={saving}
-                  onToggle={toggle}
+                  onSelect={showInList}
                   onDrawArea={drawArea}
                 />
               </div>
@@ -326,16 +456,22 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
           )}
           {!isPdf && (
             // Selecting with the mouse is an extra: the form below is the keyboard way to add text.
+            // Clicking a mark is one too: the list next to it holds every finding.
             // eslint-disable-next-line jsx-a11y/no-static-element-interactions
             <div
               ref={documentRef}
               onMouseUp={onMouseUp}
+              onClick={onDocumentClick}
               onKeyUp={event => event.shiftKey && onMouseUp()}
               className="rounded-lg border border-line bg-surface font-mono text-sm text-fg overflow-auto max-h-[65vh] py-2"
               data-testid="redaction-document"
             >
               {(units || []).map(unit => (
-                <div key={unit.id} data-unit={unit.id} className="flex">
+                <div
+                  key={unit.id}
+                  data-unit={unit.id}
+                  className={`flex ${selected?.finding.unit === unit.id ? 'bg-surface-muted' : ''}`}
+                >
                   <span
                     className="select-none w-12 shrink-0 pr-3 text-right text-fg-subtle"
                     aria-hidden="true"
@@ -350,11 +486,11 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
                           data-from={piece.from}
                           data-finding={piece.finding.id}
                           title={t(`redaction.kinds.${piece.finding.kind}`)}
-                          className={
+                          className={`cursor-pointer rounded-sm ${
                             isActive(piece.finding)
-                              ? `rounded-sm bg-highlight text-fg-strong ${focused === piece.finding.id ? 'ring-2 ring-focus' : ''}`
+                              ? 'bg-highlight text-fg-strong'
                               : 'bg-transparent text-fg-muted line-through'
-                          }
+                          } ${highlighted(piece.finding.id) ? 'ring-2 ring-focus' : ''}`}
                         >
                           {piece.text}
                         </mark>
@@ -380,25 +516,48 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
                 <span className="text-sm text-fg-secondary">{t('redaction.selectionOneLine')}</span>
               ) : (
                 <>
-                  <span className="text-sm text-fg-secondary">
-                    {t('redaction.selectionAdd', { text: selection.text })}
-                  </span>
-                  <label className="sr-only" htmlFor="redaction-selection-kind">
-                    {t('redaction.kindLabel')}
-                  </label>
-                  <KindSelect
-                    id="redaction-selection-kind"
-                    value={selectionKind}
-                    onChange={setSelectionKind}
-                  />
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={addSelection}
-                    className="px-3 py-1.5 rounded-control bg-primary hover:bg-primary-hover text-on-primary text-sm disabled:opacity-50"
+                  <span
+                    className="basis-full text-sm text-fg-secondary"
+                    data-testid="redaction-selection-matches"
                   >
-                    {t('redaction.redactSelection')}
-                  </button>
+                    {t('redaction.selectionFound', { count: matches.total, text: selection.text })}
+                    {matches.listed > 0 &&
+                      ` ${t('redaction.selectionListed', { count: matches.listed })}`}
+                  </span>
+                  {matches.open.length > 0 && (
+                    <>
+                      <label className="sr-only" htmlFor="redaction-selection-kind">
+                        {t('redaction.kindLabel')}
+                      </label>
+                      <KindSelect
+                        id="redaction-selection-kind"
+                        value={selectionKind}
+                        onChange={setSelectionKind}
+                      />
+                      {!matches.covered && matches.total > 1 && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => redactSelection(matches.open.slice(0, 1))}
+                          className="px-3 py-1.5 rounded-control border border-line-control bg-surface hover:bg-button-secondary-hover text-fg text-sm disabled:opacity-50"
+                        >
+                          {t('redaction.redactOnlyThis')}
+                        </button>
+                      )}
+                      {(matches.total === 1 || matches.covered || matches.open.length > 1) && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => redactSelection(matches.open)}
+                          className="px-3 py-1.5 rounded-control bg-primary hover:bg-primary-hover text-on-primary text-sm disabled:opacity-50"
+                        >
+                          {matches.total === 1
+                            ? t('redaction.redactSelection')
+                            : t('redaction.redactAllPlaces', { count: matches.total })}
+                        </button>
+                      )}
+                    </>
+                  )}
                 </>
               )}
               <button
@@ -459,19 +618,23 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
             <p className="text-sm text-fg-muted">{t('redaction.nothingFound')}</p>
           ) : (
             <ul
+              ref={listRef}
               className="rounded-lg border border-line bg-surface divide-y divide-line max-h-[55vh] overflow-auto"
               data-testid="redaction-findings"
             >
               {findings.map(finding => (
                 <li
                   key={finding.id}
-                  className="px-3 py-2 flex items-start gap-2"
+                  data-finding={finding.id}
+                  className={`px-3 py-2 flex items-start gap-2 ${
+                    selected?.finding.id === finding.id ? 'bg-primary-subtle' : ''
+                  }`}
                   onMouseEnter={() => setFocused(finding.id)}
                   onMouseLeave={() => setFocused(null)}
                 >
                   <input
                     type="checkbox"
-                    id={`redaction-finding-${finding.id}`}
+                    aria-labelledby={`redaction-finding-${finding.id}`}
                     checked={isActive(finding)}
                     disabled={saving}
                     onChange={() => toggle(finding)}
@@ -479,7 +642,14 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
                     onBlur={() => setFocused(null)}
                     className="mt-1"
                   />
-                  <label htmlFor={`redaction-finding-${finding.id}`} className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    id={`redaction-finding-${finding.id}`}
+                    title={t('redaction.showInDocument')}
+                    aria-current={selected?.finding.id === finding.id ? 'true' : undefined}
+                    onClick={() => showInDocument(finding)}
+                    className="min-w-0 flex-1 text-left"
+                  >
                     <span
                       className={`block truncate ${isActive(finding) ? 'text-fg' : 'text-fg-muted line-through'}`}
                     >
@@ -493,7 +663,7 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
                       {placeOf(finding, t) ? ` · ${placeOf(finding, t)}` : ''}
                       {finding.added ? ` · ${t('redaction.addedByYou')}` : ''}
                     </span>
-                  </label>
+                  </button>
                   {isActive(finding) && !finding.area && !finding.picture && (
                     <button
                       type="button"
