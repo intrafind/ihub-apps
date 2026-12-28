@@ -11,6 +11,11 @@ import '@testing-library/jest-dom';
  * keeps its tools out of the search. With the feature off neither is shown.
  */
 
+// The section reads the sub-agent limits for the delegation setting, which is not shown here.
+jest.mock('../../../client/src/api/adminApi', () => ({
+  makeAdminApiCall: jest.fn(() => Promise.resolve({ data: { items: [] } }))
+}));
+
 jest.mock('react-i18next', () => {
   const translate = (key, defaultValue) => (typeof defaultValue === 'string' ? defaultValue : key);
   const i18n = { language: 'en' };
