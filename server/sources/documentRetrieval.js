@@ -807,17 +807,25 @@ function passageOf(index, partIndex, offsets) {
  * The best-matching groups of parts for a ranked result, best first, within a
  * budget. A short hit (mostly a heading) brings its subsections along.
  *
- * @param {{fitFirst?: boolean}} [options] - `fitFirst`: when no group fits whole, return
- *   a verbatim start of the best one instead of nothing
+ * @param {{fitFirst?: boolean, maxGroups?: number}} [options] - `fitFirst`: when no group
+ *   fits whole, return a verbatim start of the best one instead of nothing; `maxGroups`:
+ *   the most groups returned
  */
-function rankedGroups(index, ranked, budgetChars, measure, offsets, { fitFirst = false } = {}) {
+function rankedGroups(
+  index,
+  ranked,
+  budgetChars,
+  measure,
+  offsets,
+  { fitFirst = false, maxGroups = MAX_SEARCH_RESULTS } = {}
+) {
   const best = ranked[0].score;
   const included = new Set();
   const groups = [];
   let used = 0;
   let oversize = null;
   for (const { partIndex, score } of ranked) {
-    if (groups.length >= MAX_SEARCH_RESULTS || score < best * MIN_RELATIVE_SCORE) break;
+    if (groups.length >= maxGroups || score < best * MIN_RELATIVE_SCORE) break;
     if (included.has(partIndex)) continue;
 
     // A short hit is mostly a heading ("Version 5.5.11 › Breaking Changes")
@@ -948,7 +956,11 @@ function focusResult(index, name, focus, budgetChars, measure, { offsets, hint, 
     ? `\n\nOutline of the whole text${offsets ? ' (@ marks where a section starts)' : ''}:\n${outline}`
     : '';
   const room = budgetChars - measure(header) - measure(outlineBlock) - 2;
-  const groups = rankedGroups(index, ranked, room, measure, offsets, { fitFirst: true });
+  const groups = rankedGroups(index, ranked, room, measure, offsets, {
+    fitFirst: true,
+    // A larger budget holds more sections than a search result lists.
+    maxGroups: Math.max(MAX_SEARCH_RESULTS, Math.floor(budgetChars / MAX_PART_CHARS))
+  });
   return {
     text: `${header}\n\n${groups.map(g => g.rendered).join('\n\n')}${outlineBlock}`,
     sections: groups.flatMap(g => g.members.map(i => idOfPart(index, i))),

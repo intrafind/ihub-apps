@@ -10,6 +10,9 @@
  *   returns them). The text read is the document's `text`, else its
  *   `snippet`; `content` names the text instead (one text, or a list in the
  *   order of the documents). Each text is cut to `maxChars`.
+ * - A document whose text Find documents left to be loaded (`content:
+ *   on-demand`) is loaded at its turn, up to the length that step asked for
+ *   unless `maxChars` says less. One that cannot be loaded is a failed one.
  * - `limit` reads at most that many documents; the coverage says how many
  *   there were. A document without text is not read by a model; the coverage
  *   counts it as `empty`.
@@ -41,6 +44,7 @@
  */
 import { resolveReference } from '../references.js';
 import { valuesOf } from './AgentStep.js';
+import { charsToLoad, isUnloaded, loadDocumentText } from './FindDocumentsStep.js';
 import {
   budgetOf,
   modelError,
@@ -161,9 +165,10 @@ function unverifiedQuotes(record, path, text) {
  *
  * @param {Object} [deps]
  * @param {{runSegment: Function}} [deps.runService]
+ * @param {Function} [deps.loadText] - Loads an on-demand document (`createTextLoader`).
  * @returns {Function}
  */
-export function createExtractStep({ runService = null } = {}) {
+export function createExtractStep({ runService = null, loadText = loadDocumentText } = {}) {
   return async function runExtractStep({
     step,
     scope,
@@ -180,7 +185,6 @@ export function createExtractStep({ runService = null } = {}) {
     const documents = asList(resolveReference(step.documents, scope));
     const content = step.content ? resolveReference(step.content, scope) : undefined;
     const limit = step.limit ?? documents.length;
-    const maxChars = step.maxChars ?? DEFAULT_MAX_CHARS;
     const retries = step.retries ?? DEFAULT_RETRIES;
     const check = structuredCheck(step.schema, step.limits);
     const values = valuesOf(step.variables, scope);
@@ -212,9 +216,24 @@ export function createExtractStep({ runService = null } = {}) {
       empty: 0,
       quotesUnverified: 0
     };
-    for (const [index, document] of documents.slice(0, limit).entries()) {
+    for (const [index, found] of documents.slice(0, limit).entries()) {
       if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
-      const ref = documentRef(document, index);
+      const ref = documentRef(found, index);
+      const unloaded = isUnloaded(found);
+      const maxChars = step.maxChars ?? (unloaded ? charsToLoad(found) : DEFAULT_MAX_CHARS);
+      let document = found;
+      if (unloaded) {
+        try {
+          document = await loadText(found, { user: principal, executionId, signal });
+        } catch (error) {
+          if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
+          if (step.onItemError !== 'skip') throw error;
+          coverage.read += 1;
+          coverage.failed += 1;
+          skipped.push({ document: ref, reason: 'failed' });
+          continue;
+        }
+      }
       let text = textOf(document, content, index);
       // A document without text (a scan, one that could not be read) has
       // nothing to extract: no model is asked, and it is counted

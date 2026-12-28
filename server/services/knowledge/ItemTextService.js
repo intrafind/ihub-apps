@@ -204,7 +204,8 @@ function handlerCallOf(item, ctx) {
         config: {
           documentId: ref.documentId,
           searchProfile: ref.searchProfile,
-          maxLength: ref.maxLength,
+          // The item's own limit wins; without one, what the reader asked for.
+          maxLength: ref.maxLength ?? ctx.maxLength,
           user: ctx.user,
           chatId: ctx.chatId || `project-${item.id}`
         }

@@ -739,6 +739,7 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - The law consultation and the corpus analysis say what was found and read, and how many quotes are not in their document.
 - **Extract data** names the quotes it did not find and the documents it could not read, so a later step can leave them out.
 - **Find documents** can read long documents: raise **Read at most this many characters** from 50,000 to up to 400,000.
+- Work through hundreds of long documents: with **The whole text, one document at a time**, each text is loaded only when a **For each** or **Extract data** comes to it.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
 - Pick a step's model, tools and action from lists; an action then shows one field for each input it takes.

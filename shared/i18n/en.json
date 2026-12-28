@@ -14403,6 +14403,7 @@
         "onItemErrorSkip": "Note it and go on",
         "onItemErrorFail": "Stop the workflow",
         "contentFull": "The whole text",
+        "contentOnDemand": "The whole text, one document at a time",
         "contentSnippet": "A snippet",
         "answerChoice": "A choice",
         "answerConfirm": "Yes or no",
@@ -14601,6 +14602,7 @@
         "progress": "Text shown while it runs"
       },
       "hints": {
+        "contentOnDemand": "For many or long documents. Each text is loaded when a For each or an Extract data step comes to the document, and is not kept with the run. Other steps see only the title and the link.",
         "skills": "With a skill the step works on files as they are, for example it translates an uploaded presentation. The files it makes are part of the result.",
         "title": "Empty: the name of the kind.",
         "schema": "What each document gives, such as a summary and a date.",

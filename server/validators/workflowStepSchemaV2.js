@@ -217,8 +217,9 @@ const findDocumentsStep = z
     filters: valueSchema.optional(),
     limit: z.number().int().min(1).max(10000).optional(),
     perQueryLimit: z.union([z.number().int().min(1).max(10000), z.literal('none')]).optional(),
-    content: z.enum(['none', 'snippet', 'full']).optional(),
-    /** With `content: full`: where each document's text is cut. */
+    /** `on-demand`: the text is loaded when a step reads it, and not kept with the run. */
+    content: z.enum(['none', 'snippet', 'full', 'on-demand']).optional(),
+    /** With the whole text (`full`, `on-demand`): where each document's text is cut. */
     maxChars: z.number().int().min(1).max(MAX_FULL_CHARS).optional(),
     refine: z
       .object({
@@ -230,14 +231,18 @@ const findDocumentsStep = z
       .optional()
   })
   .strict()
-  .refine(step => step.maxChars === undefined || step.content === 'full', {
-    message: 'maxChars needs the whole text (content: full)',
+  .refine(step => step.maxChars === undefined || ['full', 'on-demand'].includes(step.content), {
+    message: 'maxChars needs the whole text (content: full or on-demand)',
     path: ['maxChars']
   })
-  .refine(step => (step.maxChars ?? 0) * (step.limit ?? 500) <= MAX_FOUND_CHARS, {
-    message: `limit (500 unless set) times maxChars may be at most ${MAX_FOUND_CHARS} characters: lower one of them`,
-    path: ['maxChars']
-  });
+  .refine(
+    step =>
+      step.content !== 'full' || (step.maxChars ?? 0) * (step.limit ?? 500) <= MAX_FOUND_CHARS,
+    {
+      message: `limit (500 unless set) times maxChars may be at most ${MAX_FOUND_CHARS} characters with content: full. Lower one of them, or use content: on-demand`,
+      path: ['maxChars']
+    }
+  );
 
 const extractStep = z
   .object({

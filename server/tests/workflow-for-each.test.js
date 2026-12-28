@@ -97,7 +97,10 @@ async function withStorage(fn) {
 }
 
 /** One server process over the storage; a second call is the process after a restart. */
-function processOver(provider, { executors = {}, attention = new Map(), docs = DOCS } = {}) {
+function processOver(
+  provider,
+  { executors = {}, attention = new Map(), docs = DOCS, loadText } = {}
+) {
   executors = {
     'find-documents': async () => ({
       output: { documents: docs, coverage: { found: docs.length } }
@@ -133,6 +136,7 @@ function processOver(provider, { executors = {}, attention = new Map(), docs = D
     controller: async () => ({ startControllerRun }),
     executorFor: kind => (Object.hasOwn(executors, kind) ? executors[kind] : executorFor(kind)),
     evidence: async () => null,
+    loadText,
     summaries: async () => ({
       async changeAttention(runId, change) {
         const next = change(attention.get(runId) ?? null);
@@ -240,6 +244,64 @@ describe('For each runs its body once per item', () => {
         false,
         'a body step is not a row of its own'
       );
+    });
+  });
+
+  it('loads the text of an on-demand document once, at its turn, and never saves it', async () => {
+    await withStorage(async provider => {
+      const load = { source: 'ifinder', profile: 'cases', maxChars: 400_000 };
+      const docs = ['a', 'b', 'c'].map(id => ({ id, title: `Doc ${id}`, load }));
+      const order = [];
+      let tries = 0;
+      const { engine, repository } = processOver(provider, {
+        docs,
+        loadText: async (doc, { user, executionId }) => {
+          assert.ok(executionId);
+          order.push(`load ${doc.id} for ${user.id}`);
+          if (doc.id === 'b') {
+            tries += 1;
+            throw Object.assign(new Error('gone'), { code: 'NOT_FOUND' });
+          }
+          return { id: doc.id, title: doc.title, text: `SECRET ${doc.id}` };
+        },
+        executors: {
+          extract: async ({ scope }) => {
+            order.push(`${scope.item.text} read`);
+            return { output: { records: [scope.item.id] } };
+          },
+          check: async ({ scope }) => {
+            order.push(`${scope.item.text} checked`);
+            return { output: { verdict: 'pass' } };
+          }
+        }
+      });
+      const started = await engine.start(
+        looping({
+          loop: { onItemError: 'skip', retries: 1, collect: 'steps.extract.output.records' },
+          extraBody: [
+            { id: 'second', kind: 'check', parent: 'each', target: 'item.text', criteria: ['x'] }
+          ]
+        }),
+        { topic: 'claims' },
+        { user: USER }
+      );
+      await engine.settled(started.executionId);
+      const done = await repository.read(started.executionId);
+      assert.equal(done.status, WorkflowStatus.COMPLETED);
+      assert.deepEqual(order, [
+        'load a for ada',
+        'SECRET a read',
+        'SECRET a checked',
+        'load b for ada',
+        'load b for ada',
+        'load c for ada',
+        'SECRET c read',
+        'SECRET c checked'
+      ]);
+      assert.equal(tries, 2, 'a document that cannot be loaded is tried again as the loop says');
+      assert.deepEqual(done.steps.each.output.items, ['a', 'c']);
+      assert.equal(done.steps.each.output.failed[0].error.code, 'NOT_FOUND');
+      assert.equal(JSON.stringify(done).includes('SECRET'), false);
     });
   });
 

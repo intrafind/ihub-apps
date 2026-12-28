@@ -12,6 +12,11 @@
  * - The step stops at `limit` documents (default 500) over all queries.
  * - With `content: full`, each document's text is cut at `maxChars` (default
  *   50,000, at most `MAX_FULL_CHARS`).
+ * - With `content: on-demand`, no text is loaded here. Each document says how
+ *   to `load` it, and its text is loaded when a step reads it: a For each at
+ *   the item's turn, Extract data one document after another
+ *   ({@link createTextLoader}). The texts are not kept with the run, so many
+ *   long documents cost no more memory than one.
  * - With `refine`, a judge (a model) reads what was found and either names
  *   more queries or says it is enough; at most `refine.maxRounds` more rounds
  *   run. Each round is an activity of the step and an entry of its evidence.
@@ -38,7 +43,7 @@
 import { resolveValue } from '../references.js';
 import { finalizeSourceFrame } from '../../../sources/index.js';
 import { recordStepCall } from '../../../run/stepCall.js';
-import { DEFAULT_FULL_CHARS } from '../../../../validators/workflowStepSchemaV2.js';
+import { DEFAULT_FULL_CHARS, MAX_FULL_CHARS } from '../../../../validators/workflowStepSchemaV2.js';
 import { MAX_PLACE_NAME } from '../../../../../shared/run/places.js';
 
 /** The largest page the iFinder search returns. */
@@ -386,7 +391,7 @@ export async function projectContent(
   { documentId, query, opened, user, chatId, maxChars = DEFAULT_FULL_CHARS },
   readers = PROJECT_READERS
 ) {
-  const ctx = projectContext(user, chatId);
+  const ctx = { ...projectContext(user, chatId), maxLength: maxChars };
   const focus = typeof query === 'string' && query !== ALL_DOCUMENTS_QUERY ? query.trim() : '';
   const item = (opened?.items || []).find(entry => entry?.id === documentId);
   if (!focus && item) {
@@ -401,7 +406,8 @@ export async function projectContent(
     { itemId: documentId },
     { budgetChars: maxChars, ...(focus ? { focus } : {}) }
   );
-  return { text: typeof read?.text === 'string' ? read.text : '' };
+  // The headers around the parts can exceed a small budget.
+  return { text: typeof read?.text === 'string' ? read.text.slice(0, maxChars) : '' };
 }
 
 /** The sources the step can search. */
@@ -409,6 +415,66 @@ const SOURCES = Object.freeze({
   ifinder: { search: ifinderSearch, content: ifinderContent, searchScope: ifinderSearchScope },
   project: { open: openProject, search: projectSearch, content: projectContent }
 });
+
+/** Whether a document's text is still to be loaded (`content: on-demand`). */
+export function isUnloaded(document) {
+  return (
+    typeof document?.id === 'string' &&
+    typeof document.load?.source === 'string' &&
+    typeof document.text !== 'string'
+  );
+}
+
+/** The most characters of an on-demand document the Find documents step asked for. */
+export function charsToLoad(document) {
+  const chars = document?.load?.maxChars;
+  return Number.isInteger(chars) && chars > 0 ? Math.min(chars, MAX_FULL_CHARS) : MAX_FULL_CHARS;
+}
+
+/**
+ * Make the loader of on-demand texts with its sources (tests pass their own).
+ * The loader returns the document with its text, read with the rights of
+ * `user` like every other text of the run. A document that cannot be read
+ * throws: the step that wanted it decides whether to go on without it.
+ *
+ * @param {Object<string, {content?: Function, open?: Function}>} [sources]
+ * @returns {(document: Object, context: {user: Object, executionId: string, signal?: AbortSignal}) => Promise<Object>}
+ */
+export function createTextLoader(sources = SOURCES) {
+  return async function loadText(document, { user, executionId, signal }) {
+    const { load, ...rest } = document;
+    const source = Object.hasOwn(sources, load.source) ? sources[load.source] : null;
+    if (typeof source?.content !== 'function') {
+      throw stepError(
+        'STEP_SOURCE_NOT_AVAILABLE',
+        `The document source "${load.source}" is not available`
+      );
+    }
+    const opened =
+      typeof source.open === 'function'
+        ? await source.open({ project: load.project, user, signal })
+        : undefined;
+    const read = await source.content({
+      documentId: document.id,
+      query: document.query,
+      opened,
+      user,
+      chatId: executionId,
+      profile: load.profile ?? null,
+      signal,
+      maxChars: charsToLoad(document)
+    });
+    const text = typeof read === 'string' ? read : (read?.text ?? '');
+    return {
+      ...rest,
+      text,
+      ...(Number.isFinite(read?.length) && read.length > text.length ? { length: read.length } : {})
+    };
+  };
+}
+
+/** The loader of on-demand texts on iFinder and projects. */
+export const loadDocumentText = createTextLoader();
 
 /**
  * Make the step with its source and its judge (tests pass their own).
@@ -636,6 +702,15 @@ export function createFindDocumentsStep({
 
     const documents = [...seen.values()];
     let unreadable = 0;
+    if (content === 'on-demand') {
+      const load = {
+        source: step.source,
+        ...(profile ? { profile } : {}),
+        ...(opened?.id ? { project: opened.id } : {}),
+        maxChars: step.maxChars ?? MAX_FULL_CHARS
+      };
+      for (const document of documents) document.load = load;
+    }
     if (content === 'full' && typeof source.content === 'function') {
       for (const document of documents) {
         if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');

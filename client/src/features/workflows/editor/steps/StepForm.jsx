@@ -795,7 +795,14 @@ function StepForm({
                     t('workflows.stepEditor.contentValues.none', 'Only the title and the link')
                   ],
                   ['snippet', t('workflows.steps.values.contentSnippet', 'A snippet')],
-                  ['full', t('workflows.steps.values.contentFull', 'The whole text')]
+                  ['full', t('workflows.steps.values.contentFull', 'The whole text')],
+                  [
+                    'on-demand',
+                    t(
+                      'workflows.steps.values.contentOnDemand',
+                      'The whole text, one document at a time'
+                    )
+                  ]
                 ]}
                 onChange={v =>
                   // Only the whole text has a length to cut at.
@@ -803,12 +810,20 @@ function StepForm({
                     setField(
                       setField(step, 'content', v === 'snippet' ? undefined : v),
                       'maxChars',
-                      v === 'full' ? step.maxChars : undefined
+                      ['full', 'on-demand'].includes(v) ? step.maxChars : undefined
                     )
                   )
                 }
               />
-              {step.content === 'full' &&
+              {step.content === 'on-demand' && (
+                <p className="text-xs text-fg-muted">
+                  {hint(
+                    'contentOnDemand',
+                    'For many or long documents. Each text is loaded when a For each or an Extract data step comes to the document, and is not kept with the run. Other steps see only the title and the link.'
+                  )}
+                </p>
+              )}
+              {['full', 'on-demand'].includes(step.content) &&
                 number('maxChars', 'Read at most this many characters', 1, 400000)}
               <RefineFields value={step.refine} onChange={v => set('refine', v)} />
               {model}

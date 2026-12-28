@@ -312,6 +312,38 @@ describe('the Agent step and Extract data', () => {
     assert.equal(output.skipped[0].reason, 'failed');
   });
 
+  it('Extract loads an on-demand document at its turn, as long as Find documents asked', async () => {
+    const service = fakeRunService({
+      answer: () => ({ status: 'ok', text: '{"title":"x","length":1}' })
+    });
+    const loads = [];
+    const run = createExtractStep({
+      runService: service,
+      loadText: async (document, { user }) => {
+        loads.push([document.id, user.id, service.calls.length]);
+        if (document.id === 'gone') throw Object.assign(new Error('gone'), { code: 'NOT_FOUND' });
+        return { ...document, text: 'x'.repeat(150_000) };
+      }
+    });
+    const load = { source: 'ifinder', maxChars: 200_000 };
+    const documents = ['one', 'gone', 'two'].map(id => ({ id, title: id, load }));
+    const scope = { steps: { find: { output: { documents } } } };
+    const args = { scope, user: ADA, executionId: 'wf-1' };
+    const { output } = await run({ step: { ...EXTRACT, onItemError: 'skip' }, ...args });
+    assert.deepEqual(loads, [
+      ['one', 'ada', 0],
+      ['gone', 'ada', 1],
+      ['two', 'ada', 1]
+    ]);
+    assert.equal(service.calls[0].documents[0].text.length, 150_000);
+    assert.equal(output.records.length, 2);
+    assert.deepEqual(
+      output.skipped.map(entry => [entry.document.id, entry.reason]),
+      [['gone', 'failed']]
+    );
+    await assert.rejects(run({ step: EXTRACT, ...args }), { code: 'NOT_FOUND' });
+  });
+
   it('Extract keeps timeoutSeconds for the whole step: each call gets the time left', async t => {
     t.mock.timers.enable({ apis: ['Date'], now: 0 });
     const service = fakeRunService({

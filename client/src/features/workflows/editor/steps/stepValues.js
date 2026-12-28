@@ -69,7 +69,7 @@ function documentSchema(step) {
   return objectOf({
     title: TEXT,
     url: TEXT,
-    ...(step.content === 'full' ? { text: TEXT } : {}),
+    ...(['full', 'on-demand'].includes(step.content) ? { text: TEXT } : {}),
     ...(step.content === undefined || step.content === 'snippet' ? { snippet: TEXT } : {})
   });
 }
