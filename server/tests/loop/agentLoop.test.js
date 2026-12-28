@@ -1405,6 +1405,47 @@ test('passthrough seam: a refused call has its refusal as the result, in the mes
   assert.equal(results[0].data.callId, call.data.callId);
 });
 
+test('passthrough seam: a refusal for the rest of the turn takes the tool away', async () => {
+  // k3s01: after PLAN_FALLBACK the model called plan_set three more times, then
+  // reasoned in circles until its output ran out, because plan_set was still offered.
+  const { runLog, events } = await captureRunLog();
+  const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'u1' } });
+  const planTool = { id: 'plan_set', passthrough: true, parameters: {} };
+  const readTool = { id: 'search_chats', parameters: {} };
+  const refusal = {
+    error: true,
+    code: 'PLAN_FALLBACK',
+    message: 'Do not call plan_set again.',
+    fallback: true
+  };
+  const { loop, requests } = makeLoop(
+    [
+      toolTurn([{ name: 'plan_set', args: { steps: [] } }]),
+      textTurn('The plan could not be made.')
+    ],
+    {
+      runLog,
+      seams: [
+        passthroughSeam({ execute: async () => ({ passthroughRefused: true, result: refusal }) })
+      ]
+    }
+  );
+  const result = await loop.run({
+    runId,
+    model,
+    messages: baseMessages,
+    tools: [planTool, readTool],
+    executeTool: async () => ({})
+  });
+  assert.equal(result.status, 'completed');
+  const offered = JSON.stringify(requests[1].request.body.tools);
+  assert.match(offered, /search_chats/);
+  assert.doesNotMatch(offered, /plan_set/, 'plan_set is no longer offered');
+  const disabled = events.find(e => e.type === RUN_LOG_EVENTS.TOOL_DISABLED);
+  assert.equal(disabled.data.toolId, 'plan_set');
+  assert.equal(disabled.data.reason, 'policy');
+});
+
 test('question seam pauses the segment with a pending interaction and enforces the cap', async () => {
   const askUser = { id: 'ask_user', interactive: true, parameters: {} };
   const raised = [];

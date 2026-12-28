@@ -1809,6 +1809,19 @@ export class AgentLoop {
           },
           durationMs: 0
         });
+        // Told not to call the tool again in this turn: it goes, or the model
+        // calls it again regardless and can reason in circles over the
+        // contradiction until its output runs out (k3s01, Qwen3.6).
+        if (handled.refusal.withdraw === true && !ctx.disabledTools.has(toolId)) {
+          ctx.disabledTools.add(toolId);
+          this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_DISABLED, {
+            step: iteration,
+            toolId,
+            reason: 'policy',
+            failures: 0,
+            lastMessage: String(handled.refusal.code || '').slice(0, 200)
+          });
+        }
       } else if (handled.recordResult && typeof handled.message?.content === 'string') {
         // A call a seam refused for good (a guardrail stopped it) did not run:
         // its stand-in result goes into the log too, so a run resumed after a
