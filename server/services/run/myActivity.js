@@ -49,7 +49,7 @@ import { getAdmission } from './jobs/admission.js';
 import { getRunExecutor } from './jobs/RunExecutor.js';
 import { SCHEDULED_TASK_KIND } from './jobs/recipes.js';
 import { NEEDS_ATTENTION, runStateOf } from './runState.js';
-import { attentionCardsOf } from './needsAttention.js';
+import { attentionCardsOf, continuesRunOf } from './needsAttention.js';
 import { runningSubAgentsOf } from '../delegation/childOutcomes.js';
 import { getLocalizedContent } from '../../../shared/localize.js';
 
@@ -443,7 +443,12 @@ async function attentionNeed(runId, summary, sources) {
   } catch {
     events = [];
   }
-  const [card] = attentionCardsOf({ attention: summary?.attention || null, events, owner: true });
+  const [card] = attentionCardsOf({
+    attention: summary?.attention || null,
+    events,
+    owner: true,
+    continuesRun: continuesRunOf(summary)
+  });
   if (!card) {
     return {
       reason: {

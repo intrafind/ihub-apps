@@ -80,7 +80,7 @@ import {
   sendEvidence
 } from '../services/chat/evidenceRecord.js';
 import { getRunSummaryRepository } from '../services/runtime/RunSummaryRepository.js';
-import { attentionCardsOf } from '../services/run/needsAttention.js';
+import { attentionCardsOf, continuesRunOf } from '../services/run/needsAttention.js';
 import { leaveAsIs, runAgain } from '../services/run/runAgain.js';
 import { principalRefOf } from '../services/chat/chatTurnStart.js';
 import { startChatTurn } from '../services/chat/chatTurnJob.js';
@@ -129,7 +129,12 @@ async function attentionCards(runId, user) {
       () => false
     )
   ]);
-  const cards = attentionCardsOf({ attention: summary.attention, events, owner });
+  const cards = attentionCardsOf({
+    attention: summary.attention,
+    events,
+    owner,
+    continuesRun: continuesRunOf(summary)
+  });
   return cards.length > 0 ? cards : null;
 }
 

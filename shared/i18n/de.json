@@ -19522,7 +19522,9 @@
     },
     "unknownOutcome": {
       "expected": "Prüfen Sie in {{target}}, ob die Aktion wirksam wurde. Führen Sie sie nur erneut aus, wenn das nicht der Fall ist.",
-      "expectedNoTarget": "Prüfen Sie, ob die Aktion wirksam wurde. Führen Sie sie nur erneut aus, wenn das nicht der Fall ist."
+      "expectedNoTarget": "Prüfen Sie, ob die Aktion wirksam wurde. Führen Sie sie nur erneut aus, wenn das nicht der Fall ist.",
+      "expectedContinue": "Prüfen Sie in {{target}}, ob die Aktion wirksam wurde. Setzen Sie den Lauf nur fort, wenn das nicht der Fall ist.",
+      "expectedContinueNoTarget": "Prüfen Sie, ob die Aktion wirksam wurde. Setzen Sie den Lauf nur fort, wenn das nicht der Fall ist."
     },
     "inFlight": {
       "action": "Aktion",
@@ -19532,7 +19534,8 @@
     },
     "actions": {
       "leaveAsIs": "So belassen",
-      "runAgain": "Erneut ausführen …"
+      "runAgain": "Erneut ausführen …",
+      "continueRun": "Lauf fortsetzen …"
     },
     "confirm": {
       "title": "„{{action}}“ erneut ausführen?",
@@ -19551,7 +19554,15 @@
       "continuedNoTime": "Stattdessen wurde eine Nachricht geschrieben. Nichts wurde wiederholt."
     },
     "started": "Die Aktion wird erneut ausgeführt. Die neue Antwort folgt in diesem Chat.",
-    "notOwner": "Nur die Person, der dieser Lauf gehört, kann entscheiden, wie es weitergeht."
+    "notOwner": "Nur die Person, der dieser Lauf gehört, kann entscheiden, wie es weitergeht.",
+    "continueRun": {
+      "title": "Lauf ab „{{action}}“ fortsetzen?",
+      "message": "Der Lauf geht ab „{{action}}“ weiter: Dieser Schritt läuft noch einmal, die Schritte davor bleiben, wie sie sind. Er wurde um {{time}} gestartet und ist möglicherweise bereits wirksam geworden; er geschieht dann unter Umständen zweimal.",
+      "confirm": "Lauf fortsetzen",
+      "started": "Der Lauf geht ab diesem Schritt weiter.",
+      "resolution": "Um {{time}} ab diesem Schritt fortgesetzt.",
+      "resolutionNoTime": "Ab diesem Schritt fortgesetzt."
+    }
   },
   "passwordChange": {
     "title": "Passwort ändern",

@@ -31,6 +31,7 @@ import {
   UNKNOWN_OUTCOME_RESULT,
   afterAttentionOf,
   attentionCardsOf,
+  continuesRunOf,
   insertBeforeQuestion,
   unknownOutcomeMessages
 } from '../../services/run/needsAttention.js';
@@ -141,6 +142,26 @@ describe('the card of a call whose outcome is unknown', () => {
       [...NEEDS_ATTENTION_ACTIONS]
     );
     assert.equal(card.resolution, null);
+  });
+
+  it('of a workflow run says it continues the run instead of running it again', () => {
+    // "Run again" on a workflow runs the step once more and goes on: k3s01's
+    // run read the button and the warning as a restart of the whole run.
+    assert.equal(continuesRunOf({ kind: 'workflow', refs: { engine: 'v2' } }), true);
+    assert.equal(continuesRunOf({ kind: 'chat', refs: {} }), false);
+    const [card] = attentionCardsOf({
+      attention,
+      events: stoppedJournal(),
+      owner: true,
+      continuesRun: true
+    });
+    assert.equal(card.continuesRun, true);
+    assert.equal(card.actions[1].id, 'runAgain');
+    assert.equal(card.actions[1].labelKey, 'needsAttention.actions.continueRun');
+    assert.equal(card.expectedAction.labelKey, 'needsAttention.unknownOutcome.expectedContinue');
+    const [chat] = attentionCardsOf({ attention, events: stoppedJournal(), owner: true });
+    assert.equal(chat.continuesRun, false);
+    assert.equal(chat.actions[1].labelKey, 'needsAttention.actions.runAgain');
   });
 
   it('gives the owner the arguments as recorded and anyone else redacted, without actions', () => {

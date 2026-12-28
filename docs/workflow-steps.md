@@ -203,7 +203,7 @@ The output is `items`, `failed`, `count` and `coverage`:
 - `count` is `{ total, processed, failed, skipped }`.
 - `coverage` adds up the numbers of the body outputs' `coverage`, such as the documents Extract read.
 
-The run page shows the For each as one row that counts the items: "12 of 40 done, 1 failed". When the server stops, the run goes on after the items that finished; it does not run them again. An item's step that may change something, such as an Agent step, and that was in flight makes the run need attention. **Run again** runs that step for that item only.
+The run page shows the For each as one row that counts the items: "12 of 40 done, 1 failed". When the server stops, the run goes on after the items that finished; it does not run them again. An item's step that may change something, such as an Agent step, and that was in flight makes the run need attention. **Continue the run** runs that step for that item only, in the round it was in.
 
 An Agent step inside a For each always starts with a fresh context for each item.
 
