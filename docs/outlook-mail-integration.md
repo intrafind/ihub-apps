@@ -111,6 +111,11 @@ Ask in a chat: "Prepare me for my next meeting". The assistant reads the invitat
 about the subject and from the attendees, and sums up what the meeting is about, what is still open
 and what to have ready. It needs an app that has this integration.
 
+For a whole day there are two ways:
+
+- **Every morning, by itself:** each person creates a [scheduled task](scheduled-tasks.md) with an app that has this integration, for example "Prepare me for today's meetings" every weekday at 07:00. The task uses that person's calendar and time zone.
+- **On demand, one briefing per meeting:** install the workflow **Prepare my meetings** under **Admin → Marketplace**. It lists the day, reads the invitation and related mail for each meeting with other attendees, and writes one report. It expects the integration ID `outlook-mail`. A person starts it under **Workflows** or with **@** in a chat.
+
 ### Time zones
 
 In a chat, times are in the time zone of the person's browser. A workflow does not know the person's
