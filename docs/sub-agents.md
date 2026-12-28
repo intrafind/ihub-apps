@@ -42,9 +42,24 @@ reports.
 
    | Setting       | What the app may do                                                                 |
    | ------------- | ----------------------------------------------------------------------------------- |
-   | **Off**       | No sub-agents.                                                                      |
-   | **Normal**    | Up to 3 sub-agents per answer, each with half of the token limit. The default.      |
+   | **Off**       | No sub-agents. The default of an app.                                               |
+   | **Normal**    | Up to 3 sub-agents per answer, each with half of the token limit.                   |
    | **Extensive** | Up to the **sub-agents per answer** limit (10 when not set), with the full token limit. |
+
+   The shipped apps **Chat** and **Web Chat** are set to **Normal**. Every other app starts at
+   **Off**, also the apps you had before an update. Workflows and agents keep their own setting.
+
+3. Optional: lower the level for a model. Open the model in **Admin → Models** and set **Sub-agents**
+   (`subAgents`):
+
+   | Setting           | What chats on this model may do                          |
+   | ----------------- | -------------------------------------------------------- |
+   | **Allowed**       | What the app sets. The default.                          |
+   | **Up to Normal**  | At most **Normal**, also in an app set to **Extensive**. |
+   | **Not allowed**   | No sub-agents.                                           |
+
+   The lower of the app's level and the model's setting applies. A model never raises the level of an
+   app. Use it for a model that is expensive, slow or weak with tools.
 
 The model is offered sub-agents only in a chat.
 

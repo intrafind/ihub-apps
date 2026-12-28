@@ -138,6 +138,8 @@ export async function startAppRunEnv({
         apps: ['specialist', 'restricted', 'concierge', 'missing', 'disabled']
       }),
       app('specialist', {
+        // The app the sub-agent tests start from: it hands work to sub-agents.
+        delegation: 'normal',
         name: { en: 'Claims specialist', de: 'Schadensspezialist' },
         description: { en: 'Answers claims questions' },
         variables: [{ name: 'tone', type: 'string', label: { en: 'Tone of the answer' } }],

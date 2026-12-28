@@ -2632,6 +2632,7 @@
         "supportsVision": "Unterstützt Bilderkennung",
         "supportsAudio": "Unterstützt Audio",
         "parallelToolCalls": "Lesende Tool-Aufrufe nebeneinander",
+        "subAgents": "Sub-Agenten",
         "enabled": "Aktiviert",
         "defaultModel": "Standardmodell",
         "supportsImageGeneration": "Unterstützt Bilderzeugung",
@@ -2688,6 +2689,7 @@
         "supportsVision": "Aktivieren, wenn dieses Modell Bildeingaben verarbeiten kann",
         "supportsAudio": "Aktivieren, wenn dieses Modell Audioeingaben verarbeiten kann",
         "parallelToolCalls": "Wirkt nur, solange die Funktion „Lesende Tool-Aufrufe nebeneinander“ eingeschaltet ist (Admin → Funktionen). Schalten Sie die Option für ein Modell aus, dessen Tool-Aufrufe nacheinander ausgeführt werden sollen.",
+        "subAgents": "Wirkt nur, solange die Funktion „Sub-Agenten“ eingeschaltet ist (Admin → Funktionen). Eine App legt fest, wie viel sie an Sub-Agenten abgibt. Diese Einstellung kann das für jeden Chat mit diesem Modell senken, aber nie erhöhen. Jeder Sub-Agent läuft mit dem Modell seines Chats.",
         "supportsImageGeneration": "Aktivieren, wenn dieses Modell Bilder erzeugen kann (z.B. Gemini Bildmodelle)",
         "maxReferenceImages": "Maximale Anzahl von Referenzbildern (1-14)",
         "modelType": "Chat-Modelle beantworten Prompts. Transkriptionsmodelle wandeln Audio über einen Echtzeit-Endpunkt (z. B. Voxtral) in Text um. Sprachausgabemodelle lesen Chat-Nachrichten vor (z. B. Voxtral TTS). Entitätenmodelle finden Namen und Adressen für Guardrails.",
@@ -2746,6 +2748,11 @@
       },
       "errors": {
         "invalidJson": "Ungültiges JSON"
+      },
+      "subAgents": {
+        "allowed": "Erlaubt",
+        "normal": "Bis Normal",
+        "off": "Nicht erlaubt"
       },
       "modelType": {
         "chat": "Chat",
@@ -5381,10 +5388,10 @@
         "feedbackStyleStars": "Fünf Sterne",
         "feedbackStyleHelp": "Wie Benutzer die Antworten dieser App bewerten. Daumen hoch zählt als 5 Sterne, Daumen runter als 1 Stern, damit die Feedback-Berichte vergleichbar bleiben.",
         "delegation": "Delegation an Sub-Agenten",
-        "delegationOff": "Aus",
-        "delegationNormal": "Normal: bis zu 3 Sub-Agenten (Standard)",
+        "delegationOff": "Aus (Standard)",
+        "delegationNormal": "Normal: bis zu 3 Sub-Agenten",
         "delegationExtensive": "Umfangreich: bis zu den Grenzen für Sub-Agenten",
-        "delegationHelp": "Ein Chat dieser App kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit lesenden Tools und berichtet dem Chat. Normal erlaubt bis zu 3 pro Antwort mit je dem halben Token-Budget; Umfangreich erlaubt so viele, wie die Grenzen für Läufe von Sub-Agenten zulassen. Nie mehr als diese Grenzen.",
+        "delegationHelp": "Ein Chat dieser App kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit lesenden Tools und berichtet dem Chat. Normal erlaubt bis zu 3 pro Antwort mit je dem halben Token-Budget; Umfangreich erlaubt so viele, wie die Grenzen für Läufe von Sub-Agenten zulassen. Nie mehr als diese Grenzen. Ein Modell kann die Stufe für seine Chats senken (Admin → Modelle, Sub-Agenten).",
         "delegationNumbers": "Mit den Limits der Installation: bis zu {{agents}} Sub-Agenten pro Antwort, jeder mit einem Budget von {{tokens}} Tokens, also etwa {{total}} Tokens pro Antwort für Sub-Agenten. Ein Sub-Agent kann sein Budget mit dem letzten Schritt überschreiten. Eine Gruppe kann für ihre Mitglieder andere Limits setzen.",
         "delegationLimitsLink": "Limits ändern",
         "redaction": {

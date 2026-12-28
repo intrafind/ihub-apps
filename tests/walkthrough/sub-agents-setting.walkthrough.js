@@ -5,25 +5,23 @@ import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
 
 /**
- * Sub-agents, slice C of the agents epic (#3196): the preview feature
- * **Sub-agents** under Admin → Features, and the app setting it brings,
- * "Delegation to sub-agents" in the Tools card of the app editor (group
- * "Knowledge and tools"). An app that sets none is Normal; Off and Extensive
- * are stored as `delegation` in the app file, Normal by leaving it out.
+ * Sub-agents (#3196, #4664, #4665): where an admin decides whether and how
+ * much chats hand to sub-agents.
  *
- * Nothing delegates yet: the sub-agents themselves come with the next pull
- * request. The journey shows where an admin switches the feature on and sets
- * the level.
+ * 1 the preview feature **Sub-agents** under Admin → Features; 2 and 3 the app
+ * setting "Delegation to sub-agents" in the Tools card of the app editor (an
+ * app that sets none is Off, the shipped Chat app is Normal); 4 the setting
+ * **Sub-agents** of a model, which lowers the level for every chat on it; 5 the
+ * switch for sub-agents that work on after the answer under Limits &
+ * retention; 6 the limits a group lowers for its members.
  *
- * Steps 4 and 5 (#4664) show the switch for sub-agents that work on after the
- * answer under Limits & retention, and the limits a group lowers for its
- * members.
- *
- * The cleanup switches the feature off, removes the group's limit and removes
- * the setting from the shipped Chat app, so every look starts from a fresh install's state.
+ * The cleanup switches the feature off, removes the group's limit, sets the
+ * shipped Chat app back to Normal and removes the model's setting, so every
+ * look starts from a fresh install's state.
  */
 
 const APP_ID = 'chat';
+const MODEL_ID = 'e2e-stub-tools';
 const GROUP = 'users';
 
 /** Scroll an element to the middle of the viewport, so its label and help are on screen. */
@@ -43,10 +41,19 @@ defineWalkthrough({
     const read = await request.get(`/api/admin/apps/${APP_ID}`);
     if (!read.ok()) throw new Error(`Reading the app failed: HTTP ${read.status()}`);
     const app = await read.json();
-    if (!Object.hasOwn(app, 'delegation')) return;
-    delete app.delegation;
-    const saved = await request.put(`/api/admin/apps/${APP_ID}`, { data: app });
-    if (!saved.ok()) throw new Error(`Resetting the app failed: HTTP ${saved.status()}`);
+    // The shipped Chat app is Normal (#4665).
+    if (app.delegation !== 'normal') {
+      app.delegation = 'normal';
+      const saved = await request.put(`/api/admin/apps/${APP_ID}`, { data: app });
+      if (!saved.ok()) throw new Error(`Resetting the app failed: HTTP ${saved.status()}`);
+    }
+    const model = await request.get(`/api/admin/models/${MODEL_ID}`);
+    if (!model.ok()) throw new Error(`Reading the model failed: HTTP ${model.status()}`);
+    const stored = await model.json();
+    if (!Object.hasOwn(stored, 'subAgents')) return;
+    delete stored.subAgents;
+    const saved = await request.put(`/api/admin/models/${MODEL_ID}`, { data: stored });
+    if (!saved.ok()) throw new Error(`Resetting the model failed: HTTP ${saved.status()}`);
   },
   journey: async ({ page, d, t }) => {
     // An admin of a fresh install would be sent to the setup wizard first.
@@ -73,7 +80,7 @@ defineWalkthrough({
     await d.click(saveBar.getByRole('button', { name: t('admin.ui.save'), exact: true }));
     await expect(saveBar).toBeHidden();
 
-    // 2 · The app editor: the setting in the Tools card, Normal by default.
+    // 2 · The app editor: the setting in the Tools card. The shipped Chat app is Normal.
     await page.goto(`/admin/apps/${APP_ID}`);
     // The group's own header (the group navigation has a button of the same name).
     const groupButton = page.locator('#app-group-knowledge-header');
@@ -90,7 +97,7 @@ defineWalkthrough({
       slug: '02-normal',
       title: 'Delegation to sub-agents: Normal',
       description:
-        'The Tools card has the new setting. An app that sets none is Normal: up to 3 sub-agents per answer with half the token budget each, never more than the sub-agent limits.'
+        'The Tools card has the setting. A new app is Off; the shipped Chat app is Normal: up to 3 sub-agents per answer with half the token budget each, never more than the sub-agent limits.'
     });
 
     // 3 · Extensive, saved.
@@ -110,8 +117,30 @@ defineWalkthrough({
         'Saved as "delegation": "extensive" in the app file. The line under the help text names what the level means with the limits in force: sub-agents per answer, tokens for each, and the most tokens all of them can use.'
     });
 
-    // 4 · The switch for sub-agents that work on after the answer.
-    await d.step(4, 'Limits & retention: sub-agents may work on after the answer');
+    // 4 · A model lowers the level for every chat on it.
+    await d.step(4, 'A model lowers the level for its chats');
+    await page.goto(`/admin/models/${MODEL_ID}`);
+    const perModel = page.getByLabel(t('admin.models.fields.subAgents'), { exact: true });
+    await expect(perModel).toHaveValue('allowed');
+    await perModel.selectOption('normal');
+    await centre(perModel);
+    await d.point(perModel);
+    await d.pause();
+    await d.shot({
+      slug: '04-model',
+      title: 'Sub-agents of a model: Up to Normal',
+      description:
+        'Admin → Models → a model: Sub-agents is Allowed, Up to Normal or Not allowed. The lower of the app and the model applies, so an Extensive app is Normal on this model.'
+    });
+    // Saving returns to the list of models.
+    await d.click(saveBar.getByRole('button', { name: t('admin.ui.save'), exact: true }));
+    await expect(saveBar).toBeHidden();
+    const model = await page.request.get(`/api/admin/models/${MODEL_ID}`);
+    expect(model.ok(), 'read the model').toBe(true);
+    expect((await model.json()).subAgents, 'the setting is stored').toBe('normal');
+
+    // 5 · The switch for sub-agents that work on after the answer.
+    await d.step(5, 'Limits & retention: sub-agents may work on after the answer');
     await page.goto('/admin/limits');
     await d.click(page.getByTestId('limits-edit-runs'));
     const runs = page.getByTestId('limits-drawer');
@@ -122,14 +151,14 @@ defineWalkthrough({
     await d.point(background);
     await d.pause();
     await d.shot({
-      slug: '04-background-switch',
+      slug: '05-background-switch',
       title: 'Sub-agents may work on after the answer',
       description:
         'The Runs editor under Admin → Platform → Limits & retention has the switch below the sub-agent limits. It applies to the next answer.'
     });
 
-    // 5 · A group lowers the limits for its members.
-    await d.step(5, 'A group lowers the sub-agent limits for its members');
+    // 6 · A group lowers the limits for its members.
+    await d.step(6, 'A group lowers the sub-agent limits for its members');
     await page.goto(`/admin/groups/${GROUP}`);
     const section = page.getByTestId('group-sub-agent-limits');
     await expect(section).toBeVisible();
@@ -139,7 +168,7 @@ defineWalkthrough({
     await section.scrollIntoViewIfNeeded();
     await d.pause();
     await d.shot({
-      slug: '05-group-limits',
+      slug: '06-group-limits',
       title: 'Sub-agent limits of a group',
       description:
         'Admin → Groups → a group: the section Sub-agents. An empty field names the value of the installation; a number lowers the limit for the members.'

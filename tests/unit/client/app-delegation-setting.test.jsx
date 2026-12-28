@@ -7,7 +7,7 @@ import '@testing-library/jest-dom';
 
 /**
  * The delegation setting in the app editor (#3196): while the `subAgents`
- * feature is on, the Tools section offers Off, Normal (the default, stored by
+ * feature is on, the Tools section offers Off (the default, stored by
  * leaving the field out) and Extensive. With the feature off it is not shown.
  * Under the field stand the numbers the level means with the installation's
  * sub-agent limits (#4664).
@@ -61,28 +61,29 @@ describe('the delegation setting of an app', () => {
     expect(screen.queryByLabelText('Delegation to sub-agents')).not.toBeInTheDocument();
   });
 
-  it('shows Normal for an app that sets none, and stores Normal by leaving it out', () => {
+  it('shows Off for an app that sets none, and stores Off by leaving it out', () => {
     const onDelegationChange = jest.fn();
     renderSection({ delegation: undefined, onDelegationChange });
     const select = screen.getByLabelText('Delegation to sub-agents');
-    expect(select).toHaveValue('normal');
+    expect(select).toHaveValue('off');
+    expect(screen.queryByTestId('app-delegation-numbers')).not.toBeInTheDocument();
     expect(select).toHaveAccessibleDescription(/read-only tools/);
 
     fireEvent.change(select, { target: { value: 'extensive' } });
     expect(onDelegationChange).toHaveBeenLastCalledWith('extensive');
-    fireEvent.change(select, { target: { value: 'off' } });
-    expect(onDelegationChange).toHaveBeenLastCalledWith('off');
     fireEvent.change(select, { target: { value: 'normal' } });
+    expect(onDelegationChange).toHaveBeenLastCalledWith('normal');
+    fireEvent.change(select, { target: { value: 'off' } });
     expect(onDelegationChange).toHaveBeenLastCalledWith(undefined);
   });
 
   it('shows the level an app sets', () => {
-    renderSection({ delegation: 'off', onDelegationChange: jest.fn() });
-    expect(screen.getByLabelText('Delegation to sub-agents')).toHaveValue('off');
+    renderSection({ delegation: 'extensive', onDelegationChange: jest.fn() });
+    expect(screen.getByLabelText('Delegation to sub-agents')).toHaveValue('extensive');
   });
 
   it('names the numbers a level means with the limits in force', async () => {
-    renderSection({ delegation: undefined, onDelegationChange: jest.fn() });
+    renderSection({ delegation: 'normal', onDelegationChange: jest.fn() });
     const numbers = await screen.findByTestId('app-delegation-numbers');
     expect(numbers).toHaveTextContent(
       'up to 3 sub-agents per answer, each with a budget of 100,000 tokens, so about 300,000 tokens per answer'

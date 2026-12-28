@@ -202,7 +202,11 @@ export async function getToolsForApp(app, language = null, context = {}) {
         import('../delegation/delegationLevel.js'),
         import('../run/limits.js')
       ]);
-      const { offered } = delegationAllowanceOfApp(app, resolve('subAgent', context.user));
+      const { offered } = delegationAllowanceOfApp(
+        app,
+        resolve('subAgent', context.user),
+        context.model || null
+      );
       // Background sub-agents (`background: true`, and the tools that look after
       // them) only in a saved chat on the run service (`context.offersFollowUps`),
       // and only while the installation offers them.

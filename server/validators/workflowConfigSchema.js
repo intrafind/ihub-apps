@@ -18,7 +18,10 @@ import {
   resultsSchemaV2,
   stepSchemaV2
 } from './workflowStepSchemaV2.js';
-import { DEFAULT_DELEGATION_LEVEL, DELEGATION_LEVELS } from '../../shared/delegationLevels.js';
+import {
+  DEFAULT_WORKFLOW_DELEGATION_LEVEL,
+  DELEGATION_LEVELS
+} from '../../shared/delegationLevels.js';
 
 /**
  * Workflow Configuration Schema
@@ -664,7 +667,7 @@ const v2WorkflowConfigSchema = baseWorkflowConfigSchema
     /** The results the workflow returns, each bound to a step output. */
     results: resultsSchemaV2.optional(),
     /** How much the workflow's Agent steps may hand to sub-agents, as for apps and agents. */
-    delegation: z.enum(DELEGATION_LEVELS).optional().prefault(DEFAULT_DELEGATION_LEVEL),
+    delegation: z.enum(DELEGATION_LEVELS).optional().prefault(DEFAULT_WORKFLOW_DELEGATION_LEVEL),
     /** Where the flow editor draws each step; the engine ignores it. */
     layout: layoutSchemaV2.optional()
   })

@@ -41,5 +41,6 @@
     },
     "shortLinks": true
   },
-  "enabled": true
+  "enabled": true,
+  "delegation": "normal"
 }
