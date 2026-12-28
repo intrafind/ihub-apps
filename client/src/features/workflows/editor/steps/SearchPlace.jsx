@@ -3,7 +3,7 @@
 
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { groupProjectOptions } from '../../utils/projectNodeConfig';
+import { groupProjectOptions } from '../../utils/projectOptions';
 import { CheckboxField, NumberField, SelectField, TextField } from './stepFields';
 import { localText, setField } from './stepText';
 import { isRefValue } from './stepValues';

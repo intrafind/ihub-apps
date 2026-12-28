@@ -194,7 +194,28 @@ function toSummaryFields(execution) {
     inputPreview: execution.inputPreview,
     models: execution.models,
     triggeredBy: execution.triggeredBy,
-    archived: execution.archived
+    archived: execution.archived,
+    ...(execution.usage ? { usage: ledgerUsageOf(execution.usage) } : {})
+  };
+}
+
+/** What an execution used, in the words of a run summary's `usage`. */
+function ledgerUsageOf({ inputTokens, outputTokens, toolCalls }) {
+  return {
+    promptTokens: inputTokens,
+    completionTokens: outputTokens,
+    totalTokens: inputTokens + outputTokens,
+    toolCalls
+  };
+}
+
+/** What a run used, from its summary; null when it is not known. */
+function usageOfSummary(usage) {
+  if (!usage) return null;
+  return {
+    inputTokens: usage.promptTokens || 0,
+    outputTokens: usage.completionTokens || 0,
+    toolCalls: usage.toolCalls || 0
   };
 }
 
@@ -256,7 +277,8 @@ function fromSummary(summary) {
     // Only the new engine names the definition a run executes, so the hash
     // tells its runs apart from the old engine's (the legacy label).
     engine: typeof summary.refs?.definitionHash === 'string' ? 'v2' : null,
-    archived: summary.archived === true
+    archived: summary.archived === true,
+    usage: usageOfSummary(summary.usage)
   };
 }
 
@@ -537,7 +559,7 @@ export class ExecutionRegistry {
    * The scan itself cannot be narrowed. What separates an execution from the
    * chat and inference runs sharing the namespace is the stored `kind` field,
    * not the key and not the owner: a key prefix would hide executions
-   * (`WorkflowEngine.start` accepts a caller-supplied `executionId`, and the
+   * (the engine's `start` accepts a caller-supplied `executionId`, and the
    * legacy registry holds arbitrary ids), and the owner index cannot help
    * because a summary's `ownerId` is `agent:<profileId>` while the question a
    * non-admin asks is "runs *I* triggered".
@@ -686,7 +708,9 @@ export class ExecutionRegistry {
       // The engine that runs it. Not stored: a stored run is told by the
       // definition hash the ledger keeps (see `fromSummary`).
       engine: engine === 'v2' ? 'v2' : null,
-      archived: false
+      archived: false,
+      // What it used in all, once it ended (`updateStatus`).
+      usage: null
     };
 
     this._track(execution);
@@ -729,7 +753,8 @@ export class ExecutionRegistry {
    *
    * @param {string} executionId - The execution identifier
    * @param {string} status - New status value
-   * @param {Object} [updates] - Additional fields to update
+   * @param {Object} [updates] - Additional fields to update: `currentNode`,
+   *   `pendingCheckpoint`, `usage` (`{ inputTokens, outputTokens, toolCalls }` in all)
    * @returns {Object|null} Updated execution, or null when this process is not
    *   running it
    *
@@ -752,6 +777,7 @@ export class ExecutionRegistry {
       if (updates.pendingCheckpoint !== undefined) {
         execution.pendingCheckpoint = updates.pendingCheckpoint;
       }
+      if (updates.usage !== undefined) execution.usage = updates.usage;
       if (terminal) execution.completedAt = now;
       fields = toSummaryFields(execution);
     } else {
@@ -760,6 +786,7 @@ export class ExecutionRegistry {
       if (updates.pendingCheckpoint !== undefined) {
         fields.pendingCheckpoint = updates.pendingCheckpoint;
       }
+      if (updates.usage !== undefined) fields.usage = ledgerUsageOf(updates.usage);
       if (terminal) fields.endedAt = now;
     }
 

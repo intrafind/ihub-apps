@@ -63,10 +63,10 @@ export function fastPathMatch(quoteText, sourceText) {
  *
  * Returns per-quote outcomes. Quotes that hit the fast path are marked
  * `validated: true` immediately. Quotes that miss carry `needsLlm: true`
- * so the executor knows to call the LLM fallback.
+ * so the caller knows the text alone did not settle them.
  *
- * This function is pure — no I/O, no LLM. It's the synchronous decision
- * layer the QuoteValidatorNodeExecutor wraps with LLM calls and state writes.
+ * This function is pure — no I/O, no LLM. It is what
+ * `evidence_validateQuotesFastPath` runs.
  *
  * @param {Object} args
  * @param {Array<{text: string}>} args.quotes
@@ -106,72 +106,8 @@ export function planQuoteValidation({ quotes, sourceText }) {
   });
 }
 
-/**
- * Build the LLM verdict prompt for a single quote against a source window.
- *
- * The system prompt forbids paraphrase tolerance — we want substantive
- * verbatim match modulo PDF artifacts, not "captures the gist". The
- * structured JSON response shape is consumed by `parseLlmQuoteVerdict`.
- *
- * @param {Object} args
- * @param {string} args.quoteText
- * @param {string} args.sourceWindow
- * @returns {{ system: string, user: string }}
- */
-export function buildLlmVerdictPrompt({ quoteText, sourceWindow }) {
-  const system =
-    'You verify whether a quote was actually extracted from a source text. ' +
-    'Tolerate normal PDF artifacts: hyphenation across line breaks, collapsed whitespace, ' +
-    'unicode equivalents. Do NOT tolerate paraphrasing — the quote must be substantively ' +
-    'the same sequence of words. ' +
-    'Return ONLY JSON of the form ' +
-    '{"validated": <bool>, "closestMatch": "<closest matching passage from the source, or empty>", "confidence": "high"|"medium"|"low"}. ' +
-    'No prose, no markdown fences.';
-  const user = `QUOTE TO VERIFY:\n"""${quoteText}"""\n\n` + `SOURCE TEXT:\n"""${sourceWindow}"""`;
-  return { system, user };
-}
-
-/**
- * Parse the LLM's JSON verdict.
- *
- * Tolerant of markdown fences and surrounding prose since some models add
- * them despite instruction. Returns a normalized shape; on parse failure,
- * returns a "low confidence, not validated" verdict so the quote surfaces
- * as flagged in the final report rather than silently passing.
- *
- * @param {string} llmContent
- * @returns {{ validated: boolean, closestMatch: string, confidence: 'high'|'medium'|'low' }}
- */
-export function parseLlmQuoteVerdict(llmContent) {
-  const fallback = { validated: false, closestMatch: '', confidence: 'low' };
-  if (typeof llmContent !== 'string') return fallback;
-
-  // Strip markdown fences if present.
-  const cleaned = llmContent.replace(/```(?:json)?/gi, '').trim();
-  const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) return fallback;
-
-  let parsed;
-  try {
-    parsed = JSON.parse(jsonMatch[0]);
-  } catch {
-    return fallback;
-  }
-
-  const confidence = ['high', 'medium', 'low'].includes(parsed?.confidence)
-    ? parsed.confidence
-    : 'low';
-  return {
-    validated: Boolean(parsed?.validated),
-    closestMatch: typeof parsed?.closestMatch === 'string' ? parsed.closestMatch : '',
-    confidence
-  };
-}
-
 export default {
   normalizeForMatching,
   fastPathMatch,
-  planQuoteValidation,
-  buildLlmVerdictPrompt,
-  parseLlmQuoteVerdict
+  planQuoteValidation
 };

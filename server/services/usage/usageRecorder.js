@@ -30,6 +30,7 @@ import { recordFeedbackEvent as recordFeedbackMetric } from '../../telemetry/met
 import { fingerprint, fingerprintConversation, fingerprintRunId } from '../UserFingerprint.js';
 import { appendUsageRecord } from '../UsageEventLog.js';
 import { noteCallTokens } from '../chat/chatTokenUsage.js';
+import { countModelCall } from './workUsage.js';
 import { quotaUserKey, recordModelUsage } from '../quota/quotaService.js';
 import {
   buildAgentRejectionRecord,
@@ -112,8 +113,8 @@ export async function resolveRunIds({ agentId, taskId, mode }, deps = FINGERPRIN
  * tracking is off — a limit must hold either way), then the call record is
  * stored for the reports. Both come from the same `call.usage`, so the limits
  * and the reports cannot drift apart. The chat's own count
- * (`chat/chatTokenUsage.js`) is a third reader of it, and like the limits
- * independent of the tracking switch.
+ * (`chat/chatTokenUsage.js`) and the one of a workflow step (`workUsage.js`)
+ * read it too, and like the limits are independent of the tracking switch.
  *
  * @param {Object} call - see `buildCallRecord`, with `user` instead of `uid`
  *   and `groups`
@@ -133,6 +134,7 @@ export async function recordLlmCall(call) {
       });
     }
     noteCallTokens(call || {});
+    countModelCall(call?.usage);
     if (!isUsageTrackingEnabled()) return null;
     const mode = getUsageTrackingMode();
     const { uid, cid } = await resolveIdentity({

@@ -99,7 +99,6 @@ import { AUTO_ENGINE } from '../services/search/webSearchEngines.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import {
   UNSAVED_WORKFLOW_ID,
-  assertUsableProjectInputs,
   startTestRun,
   stepModelsOf,
   workflowTestSchema
@@ -443,7 +442,6 @@ async function startRun(req, deps, record, owner, initialData) {
     throw refusal(problems[0].message, 'USER_WORKFLOW_STEP_NOT_ALLOWED', { problems });
   }
   assertCapabilities(record.definition, { owner, runner: req.user, settings: deps.settings });
-  await assertUsableProjectInputs(workflow, initialData, req.user);
   const state = await startWorkflow(workflow, initialData, { user: req.user });
   getExecutionRegistry().register(state.executionId, {
     userId: String(req.user.id),

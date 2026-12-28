@@ -41,7 +41,7 @@ import { invalidateChatsCache } from '../../../shared/hooks/useChats';
 import { getDisplayableOutput } from '../utils/filterInternalFields';
 import { ProjectInputValue } from '../components/ProjectInputField';
 import { UNSAVED_WORKFLOW_ID, isTestExecution } from '../utils/workflowTest';
-import { PROJECT_INPUT_TYPE } from '../utils/projectNodeConfig';
+import { PROJECT_INPUT_TYPE } from '../utils/projectOptions';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
 import { writeClipboardText } from '../../../shared/utils/clipboard';
 
@@ -542,9 +542,14 @@ function WorkflowExecutionPage() {
   const startedWithModel = state.data?._modelOverride;
   const workflowDefaultModel = state.data?._workflowDefinition?.config?.defaultModelId;
 
-  // Cancellation reason — engine records it as a workflow_cancelled history event
-  const cancellationReason = (state.history || []).find(h => h.type === 'workflow_cancelled')?.data
-    ?.reason;
+  // Why the run was cancelled; a run of the old engine has it in its history.
+  const cancellationReason =
+    state.cancelReason ||
+    (state.history || []).find(h => h.type === 'workflow_cancelled')?.data?.reason;
+  // Only a reason with a text is shown, never a code.
+  const cancellationText = cancellationReason
+    ? t(`workflows.cancelReason.${cancellationReason}`, '')
+    : '';
 
   // The result shows once the run is over; a cancelled run shows what it wrote so far.
   const partial = state.status === 'cancelled';
@@ -828,12 +833,10 @@ function WorkflowExecutionPage() {
                 ? t('workflows.rejectedMessage', 'Workflow was rejected')
                 : t('workflows.cancelledMessage', 'Workflow was cancelled')}
             </p>
-            {cancellationReason && (
+            {cancellationText && (
               <p className="mt-2 text-sm text-fg-secondary">
                 {t('workflows.cancelledReason', 'Reason')}:{' '}
-                <span className="font-medium">
-                  {t(`workflows.cancelReason.${cancellationReason}`, cancellationReason)}
-                </span>
+                <span className="font-medium">{cancellationText}</span>
               </p>
             )}
             {/* Resume: the engine refuses a run its person cancelled */}

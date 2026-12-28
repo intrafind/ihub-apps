@@ -146,7 +146,7 @@ function ContextSection({ usage, breakdown, n, t }) {
   );
 }
 
-/** The tokens the chat has used so far: a row per part, input and output apart. */
+/** The tokens the chat has used so far, a row per part, input and output apart, and its tool calls. */
 function ChatTotalSection({ total, loading, n, t }) {
   const row = (key, label, tokens, className = '') => (
     <tr key={key} className={className} data-testid={`chat-tokens-${key}`}>
@@ -202,6 +202,16 @@ function ChatTotalSection({ total, loading, n, t }) {
                   total.helpers
                 )}
               {row('total', t('chat.tokens.total', 'Total'), total, 'border-t border-line-subtle')}
+              {total.toolCalls > 0 && (
+                <tr data-testid="chat-tool-calls">
+                  <th scope="row" className="pt-2 pe-2 text-start font-medium">
+                    {t('chat.tokens.toolCalls', 'Tool calls')}
+                  </th>
+                  <td colSpan={2} className="pt-2 ps-2 text-end tabular-nums">
+                    {n(total.toolCalls)}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
           <p className="mt-2 text-fg-muted">

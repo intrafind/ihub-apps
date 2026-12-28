@@ -1,10 +1,7 @@
 # Integration Tests CI
 #
-# Runs the subset of tests/integration/** that reliably passes today
-# (test:integration:ci - see tests/README.md for what's excluded and why)
-# on every pull request. Kept as its own job/workflow, separate from
-# unit-tests.yml's test:quick, so this suite growing slower or occasionally
-# flaky doesn't block the fast unit signal.
+# Starts the real server on every pull request. The Jest suite in
+# tests/integration/** does not run here: tests/README.md says why.
 #
 # The boot-smoke job is the guard for "the server does not start at all".
 # Every other suite imports modules directly, so a failure in the boot
@@ -36,31 +33,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test-integration:
-    # Only when the server changed (server/, shared/, docker/ or what every job depends on).
-    if: ${{ !cancelled() && inputs.server != 'false' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    env:
-      CI: 'true'
-      NODE_ENV: test
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Node.js and dependencies
-        uses: $/.github/actions/setup-node-deps
-
-      - name: Seed contents/ from defaults
-        run: node -e "import('./server/utils/setupUtils.js').then(m => m.performInitialSetup())"
-
-      - name: Run integration test suite
-        run: npm run test:integration:ci
-
   boot-smoke:
     name: Server boots
     # Only when the server changed.

@@ -20,9 +20,12 @@ export function kindLabel(t, agent) {
   return t('admin.agents.overview.sharedWith', { who: parts.join(', ') });
 }
 
-/** Who is responsible: the owner's name (empty once the account is deleted), or the administrators. */
+/**
+ * Who is responsible: the owner's user id (empty once the account is deleted), or the
+ * administrators. An administrator sees the id and not the name.
+ */
 export function ownerLabel(t, agent) {
-  return agent.owner ? agent.owner.name : t('admin.agents.overview.admins');
+  return agent.owner ? agent.owner.id : t('admin.agents.overview.admins');
 }
 
 /** Whether nobody is there to look after the agent. */

@@ -49,14 +49,15 @@ After signing in you land on the start page.
   chats and apps.
 - **Activity** (when your administrator switched it on) — what runs for you and what waits for
   you. Its number counts what needs you. See [Activity](#activity).
-- **Browse all apps**, **Scheduled** (your scheduled tasks, with the number of unread runs), **Prompts** and the
-  pages your administrator added (FAQ, documentation, …).
+- **Scheduled** (your scheduled tasks, with the number of unread runs), **Prompts** and the pages
+  your administrator added (FAQ, documentation, …). Several such pages are together under
+  **More links**.
 - **Agents** (when your administrator switched them on) — agents that work on a goal for you. See
   [Agents](#agents).
 - **Apps** — your shortcut list. Star an app to make it a favorite; favorites always come first,
-  here and on the start page.
+  here and on the start page. **All**, in the heading, opens the full list of apps.
 - **Recents** — your latest chats, with a dot on chats that have news you have not read yet (for
-  example a scheduled run). **All chats** opens the full chat history with search.
+  example a scheduled run). **All**, in the heading, opens the full chat history with search.
 - At the bottom: your account, the interface language and the theme (system, light or dark). The
   arrow at the top collapses the sidebar to icons. Your account menu also has **Help**, which
   opens this guide.
@@ -72,7 +73,7 @@ be installed as an app from the browser (PWA).
 
 ## Finding an app
 
-**Browse all apps** lists every app you may use, as cards in up to three columns. Each card shows
+**All** beside **Apps** in the sidebar lists every app you may use, as cards in up to three columns. Each card shows
 the app's icon, its name and up to two lines of description. Search by name or description, filter
 by category and sort by relevance (your most recently used apps first) or by name. Click a card to
 start a chat in the app; the star on the card makes the app a favorite.
@@ -140,7 +141,8 @@ in the form again. The values stay with the chat, so they are still there when y
   so they no longer appear. If the conversation takes most of the room, a new chat helps.
 - The same panel shows under **Used in this chat** how many tokens the whole chat has used: its
   answers, its sub-agents, and the titles, summaries and checks iHub writes. Every message sends the
-  conversation again, so this total grows faster than the context.
+  conversation again, so this total grows faster than the context. **Tool calls** counts the tools
+  the chat and its sub-agents called.
 - **AI-generated** under an answer shows the same total on one line.
 
 #### One menu for + and /
@@ -246,7 +248,7 @@ See [Compare Mode](compare-mode.md) for details.
 ## Chat history
 
 Every conversation is stored on the server. With chat history enabled, it is kept: reopen it from
-**Recents** or **All chats**, on any device, and continue where you left off. A reopened chat still
+**Recents** or the full chat history, on any device, and continue where you left off. A reopened chat still
 shows what each answer was based on — the searches it ran, the documents it read and the tools it
 used. Chats can be renamed and deleted from the sidebar.
 
@@ -451,7 +453,7 @@ find a topic. The list on the left (**Contents** on small screens) shows all Hel
 not see **Help**, your administrator has turned it off.
 
 The **iHub Support Bot** app answers questions about iHub itself, including what changed in each
-release. The **Documentation** link in the sidebar opens the online documentation, if your
+release. The **Documentation** link in the sidebar (it can be under **More links**) opens the online documentation, if your
 administrator kept it. Administrators find the full documentation, including configuration, under
 **Admin → Documentation**.
 

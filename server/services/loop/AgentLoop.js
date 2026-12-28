@@ -115,6 +115,7 @@ import { isTrustedReadOnly } from '../../utils/toolApproval.js';
 import { killPoint } from '../../utils/killPoint.js';
 import { HOLDER_UNKNOWN, checkHold } from '../run/jobs/fencing.js';
 import { recordToolCall } from '../../telemetry/metrics.js';
+import { countToolCall } from '../usage/workUsage.js';
 import { toolCallOutcomeOf } from '../chat/answerOriginMetrics.js';
 import {
   CHECKPOINT_CONTEXT_TAG,
@@ -1899,6 +1900,11 @@ export class AgentLoop {
         }
         throw error;
       }
+    }
+    // A name the model made up is no tool, and the caller runs its own tools.
+    if (toolDef && toolExecution === 'server') {
+      const chatId = this.runLog?.getRunMeta?.(ledgerId)?.refs?.chatId ?? null;
+      countToolCall({ toolId, runId: ctx.runId, chatId });
     }
     if (ctx.channel?.onToolStart) await ctx.channel.onToolStart(info, ctx);
 

@@ -26,7 +26,6 @@ import logger from '../../utils/logger.js';
 import interactionService from '../loop/InteractionService.js';
 import runLog from '../loop/RunLog.js';
 import { getExecutionRegistry } from './ExecutionRegistry.js';
-import { isCheckpointInteraction } from './checkpointResume.js';
 import { WorkflowStatus } from './StateManager.js';
 import { getWorkflowStateRepository, workflowStateOwnerId } from './WorkflowStateRepository.js';
 import { isHeldByAnotherWorker } from './orphanSweeper.js';
@@ -41,6 +40,22 @@ export const WORKFLOW_FORMAT_REMOVED = 'WORKFLOW_FORMAT_REMOVED';
 /** What the run's page says about it. */
 const MESSAGE =
   'This run used the old workflow engine, which was removed. It cannot continue. Build the workflow again with steps and start it again.';
+
+/**
+ * Whether an interaction is one a run of the old engine waits on: such a run
+ * paused at a checkpoint and the interaction names it. No other interaction
+ * does; a question of an MCP server is answered on its own path.
+ *
+ * @param {Object|null|undefined} interaction
+ * @returns {boolean}
+ */
+export function isCheckpointInteraction(interaction) {
+  const source = interaction?.source;
+  if (!source || source.mcpElicitation) return false;
+  return [source.checkpointId, source.executionId].every(
+    id => typeof id === 'string' && id.length > 0
+  );
+}
 
 /** Take what the run waited on out of the pending interactions. */
 async function cancelInteractions(executionId, interactions) {

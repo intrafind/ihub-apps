@@ -28,6 +28,7 @@ import { MCP_SCOPES } from './scopes.js';
 import logger from '../../utils/logger.js';
 import { userLogFields } from '../../telemetry/identity.js';
 import { getLocalizedString } from '../../utils/localize.js';
+import { chatToolParameters } from '../workflow/v2/chatInputs.js';
 import { workflowAnswerParts } from '../workflow/answerParts.js';
 import { installedIntegrationById } from '../integrations/installedRefs.js';
 import {
@@ -966,26 +967,14 @@ function extractText(value) {
   return String(value);
 }
 
+/**
+ * What an MCP client can pass a workflow: the message, the values its Start
+ * step declares, and files.
+ *
+ * @param {Object} wf - The workflow definition.
+ * @returns {Object} JSON Schema
+ */
 export function buildWorkflowMcpParams(wf) {
-  const properties = {
-    input: { type: 'string', description: 'Primary input for the workflow' }
-  };
-  const required = ['input'];
-  properties.files = FILES_INPUT_SCHEMA;
-  const startNode = (wf.nodes || []).find(n => n.type === 'start');
-  for (const v of startNode?.config?.inputVariables || []) {
-    if (typeof v === 'string') {
-      if (v !== 'input') properties[v] = { type: 'string', description: v };
-      continue;
-    }
-    if (!v?.name || v.name === 'input') continue;
-    if (v.type === 'file' || v.type === 'image') continue;
-    properties[v.name] = {
-      type: ['number', 'integer', 'boolean'].includes(v.type) ? v.type : 'string',
-      description:
-        typeof v.description === 'string' ? v.description : extractText(v.description) || v.name
-    };
-    if (v.required) required.push(v.name);
-  }
-  return { type: 'object', properties, required };
+  const { properties, required } = chatToolParameters(wf);
+  return { type: 'object', properties: { ...properties, files: FILES_INPUT_SCHEMA }, required };
 }

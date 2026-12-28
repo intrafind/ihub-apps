@@ -12,9 +12,8 @@
  * would otherwise call tools with the answerer's groups and per-user OAuth
  * tokens.
  *
- * The snapshot is taken when the execution starts (`WorkflowEngine.start`,
- * `state.data._workflow.actor`) and, for a parked tool approval, again with
- * the paused loop. It holds no secrets: ids, names, groups, auth mode — the
+ * The snapshot is taken when the execution starts (`start` of
+ * `v2/engine.js`, `state.data._workflow.actor`). It holds no secrets: ids, names, groups, auth mode — the
  * same snapshot a scheduled task keeps of its owner (`ownerPrincipal.js`).
  *
  * @module services/workflow/executionActor

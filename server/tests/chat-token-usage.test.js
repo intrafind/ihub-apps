@@ -17,8 +17,10 @@ import configCache from '../configCache.js';
 import { bootstrapStorage, shutdownStorageBootstrap } from '../storage/bootstrap.js';
 import { getChatRepository } from '../services/chat/ChatRepository.js';
 import { publicChatView } from '../services/chat/chatToolApproval.js';
+import { countToolCall } from '../services/usage/workUsage.js';
 import {
   _resetChatTokenUsage,
+  knownUsageOfChat,
   noteCallTokens,
   takePending,
   tallyRun,
@@ -35,7 +37,12 @@ import errorHandler from '../middleware/errorHandler.js';
 const ADA = { id: 'user-ada', name: 'Ada', groups: ['users'] };
 const GRACE = { id: 'user-grace', name: 'Grace', groups: ['users'] };
 const usage = (promptTokens, completionTokens) => ({ promptTokens, completionTokens });
-const pair = (inputTokens, outputTokens) => ({ inputTokens, outputTokens });
+const pair = (inputTokens, outputTokens, toolCalls = 0) => ({
+  inputTokens,
+  outputTokens,
+  toolCalls
+});
+const tokens = (inputTokens, outputTokens) => ({ inputTokens, outputTokens });
 
 let baseDir;
 const repository = () => getChatRepository();
@@ -81,7 +88,7 @@ describe('the tokens a chat has used', () => {
     const chat = await repository().getChat('tok-1');
     assert.deepEqual(chat.tokenUsage, expected);
     const stored = await usageOf('tok-1');
-    assert.deepEqual(pair(stored.inputTokens, stored.outputTokens), pair(280, 35));
+    assert.deepEqual(tokens(stored.inputTokens, stored.outputTokens), tokens(280, 35));
     assert.equal('tokenUsage' in publicChatView(chat), false);
   });
 
@@ -126,7 +133,7 @@ describe('the tokens a chat has used', () => {
     noteCallTokens({ chatId: 'agent:child:1', runId: 'child', usage: usage(5, 1) });
     noteCallTokens({ runId: 'child', helper: true, usage: usage(2, 1) });
     noteCallTokens({ runId: 'other', usage: usage(9, 9) });
-    assert.deepEqual(end(), pair(7, 2));
+    assert.deepEqual(end(), tokens(7, 2));
     assert.equal(takePending('agent:child:1'), null);
   });
 
@@ -139,6 +146,23 @@ describe('the tokens a chat has used', () => {
         assert.equal(currentUsageAttribution().chatId, 'chat-a-sub')
       );
     });
+  });
+
+  it('counts tool calls, those of a sub-agent on both chats, and reads them for a list', async () => {
+    await newChat('tok-5');
+    assert.equal(knownUsageOfChat(await repository().getChat('tok-5')), null);
+    countToolCall({ toolId: 'web-search', chatId: 'tok-5' });
+    countToolCall({ toolId: 'ask_user', chatId: 'tok-5' });
+    withUsageAttribution({ chatId: 'tok-5' }, () =>
+      countToolCall({ toolId: 'web-search', chatId: 'workflow-chat' })
+    );
+    tallyRun('kid', { parentChatId: 'tok-5' });
+    countToolCall({ toolId: 'web-search', runId: 'kid' });
+    noteCallTokens({ chatId: 'tok-5', usage: usage(9, 1) });
+    const { toolCalls, answers, subAgents } = await usageOf('tok-5');
+    assert.deepEqual([toolCalls, answers.toolCalls, subAgents.toolCalls], [3, 2, 1]);
+    await repository().writeTokenUsage('tok-5');
+    assert.deepEqual(knownUsageOfChat(await repository().getChat('tok-5')), pair(9, 1, 3));
   });
 
   it('drops the counts of a deleted chat', async () => {
@@ -211,7 +235,7 @@ describe('GET /api/chats/:chatId/usage', () => {
       noteCallTokens({ chatId: `tok-sub-${id}`, runId: `run-${id}`, usage: usage(2000, 200) });
       // A workflow the sub-agent ran: another run in the same hidden chat.
       noteCallTokens({ chatId: `tok-sub-${id}`, runId: `flow-${id}`, usage: usage(10, 1) });
-      assert.deepEqual(end(), pair(2010, 201));
+      assert.deepEqual(end(), tokens(2010, 201));
     }
     const expected = {
       ...pair(4120, 412),

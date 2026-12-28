@@ -455,7 +455,7 @@ The pane is a small list → detail stack:
   opening it. **Download all (.zip)**, or select some and use the bar that appears
   ("2 selected · Download .zip · Clear"); the server builds the archive
   (`POST …/artifacts/zip`) and says so when it is over the [ZIP limits](#configuration).
-- **Detail** of one item, always with a back link: **‹ Files**, or **‹ <file>** when a source
+- **Detail** of one item, always with a back link: **‹ Files**, or **‹ \<file>** when a source
   was opened while a file was shown. The title is also a menu to switch to any other file of
   the chat.
 
@@ -565,7 +565,7 @@ and transitions) and `webPageOfDeck.jsx` (the web page).
 
 ### Keyboard and screen readers
 
-- Docked and full screen are not modal: no focus trap. The pane is a region "Workspace: <name>"
+- Docked and full screen are not modal: no focus trap. The pane is a region "Workspace: \<name>"
   inside `<main>`, and **Skip to workspace** is a skip link while it is open.
 - Opening the pane by a click moves focus to its heading; closing returns focus to what opened
   it (or to the composer).

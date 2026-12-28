@@ -106,6 +106,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   // text watermark detection (RAG-1183): closed sets
   'ihub.watermark.route',
   'ihub.watermark.status',
+  // sub-agents (`services/delegation/`, #4662): closed sets, `other` outside them
+  'ihub.subagent.mode',
+  'ihub.subagent.state',
+  'ihub.subagent.refusal',
   // runs on the run service (`ihub.runs.active`): a closed set of kinds
   'run.kind',
   // cleanups after a deleted user: closed sets
@@ -121,6 +125,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.translation.format',
   'ihub.translation.outcome',
   'ihub.translation.finding',
+  // exports of chats (`services/chatExport/`): closed sets
+  'ihub.chat_export.scope',
+  'ihub.chat_export.outcome',
   // the notification center (`services/notifications/`): closed sets
   'ihub.notification.kind',
   'ihub.notification.outcome',
@@ -276,6 +283,10 @@ let activeChatsGauge = null;
 // New instruments for items 1-10
 let authEventCounter = null;
 let rateLimitHitsCounter = null;
+let subAgentsStartedCounter = null;
+let subAgentsRefusedCounter = null;
+let subAgentsEndedCounter = null;
+let subAgentDurationHistogram = null;
 let streamOutcomeCounter = null;
 let uploadCounter = null;
 let siteCrawlCounter = null;
@@ -338,6 +349,8 @@ let userCleanupDurationHistogram = null;
 let runJobEventsCounter = null;
 let chatEventsCounter = null;
 let translationDurationHistogram = null;
+let chatExportDurationHistogram = null;
+let chatExportDownloadsCounter = null;
 let translationSegmentsCounter = null;
 let translationFindingsCounter = null;
 let notificationsCounter = null;
@@ -509,6 +522,24 @@ export function initializeMetrics(meterSource) {
   authEventCounter = meter.createCounter('ihub.auth.events', {
     description: 'Authentication events by provider and outcome',
     unit: '{event}'
+  });
+
+  subAgentsStartedCounter = meter.createCounter('ihub.subagents.started', {
+    description: 'Sub-agents started by a delegate call, by mode (wait, background)',
+    unit: '{subagent}'
+  });
+  subAgentsRefusedCounter = meter.createCounter('ihub.subagents.refused', {
+    description: 'Delegate calls that started no sub-agent, by reason',
+    unit: '{call}'
+  });
+  subAgentsEndedCounter = meter.createCounter('ihub.subagents.ended', {
+    description: 'Sub-agents that ended, by end state and mode',
+    unit: '{subagent}'
+  });
+  subAgentDurationHistogram = meter.createHistogram('ihub.subagents.duration', {
+    description: 'How long a sub-agent ran, by end state and mode',
+    unit: 's',
+    advice: { explicitBucketBoundaries: SUB_AGENT_DURATION_BUCKETS }
   });
 
   rateLimitHitsCounter = meter.createCounter('ihub.ratelimit.hits', {
@@ -1186,6 +1217,90 @@ const AUTH_EVENTS = new Set([
   'password_change_failure'
 ]);
 
+/** Seconds: a sub-agent runs from a few seconds to its time limit of some minutes. */
+const SUB_AGENT_DURATION_BUCKETS = [1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600];
+
+/** How a sub-agent runs: its parent waits for it, or it goes on after the answer. */
+export const SUB_AGENT_MODES = Object.freeze(['wait', 'background']);
+const SUB_AGENT_MODE_SET = new Set(SUB_AGENT_MODES);
+
+/** The end states of a sub-agent (`services/delegation/report.js`). */
+const SUB_AGENT_STATES = new Set(['completed', 'rounds', 'tokens', 'time', 'stopped', 'failed']);
+
+/** Why a delegate call started no sub-agent (`services/delegation/childRun.js`). */
+export const SUB_AGENT_REFUSALS = Object.freeze([
+  'unavailable',
+  'depth',
+  'task_rejected',
+  'duplicate_task',
+  'agent_paused',
+  'level_off',
+  'per_answer',
+  'per_user',
+  'background_not_allowed',
+  'file_not_allowed'
+]);
+const SUB_AGENT_REFUSAL_SET = new Set(SUB_AGENT_REFUSALS);
+
+function subAgentWarn(message, error) {
+  logger.warn(message, { component: 'Telemetry', error: error.message });
+}
+
+/**
+ * Count a sub-agent that started (`ihub.subagents.started`).
+ * @param {string} mode - one of {@link SUB_AGENT_MODES}
+ */
+export function recordSubAgentStarted(mode) {
+  if (!subAgentsStartedCounter) return;
+  try {
+    subAgentsStartedCounter.add(
+      1,
+      filterMetricLabels({ 'ihub.subagent.mode': inSet(mode, SUB_AGENT_MODE_SET) })
+    );
+  } catch (error) {
+    subAgentWarn('Failed to record a started sub-agent', error);
+  }
+}
+
+/**
+ * Count a delegate call that started no sub-agent (`ihub.subagents.refused`).
+ * @param {string} reason - one of {@link SUB_AGENT_REFUSALS}
+ */
+export function recordSubAgentRefused(reason) {
+  if (!subAgentsRefusedCounter) return;
+  try {
+    subAgentsRefusedCounter.add(
+      1,
+      filterMetricLabels({ 'ihub.subagent.refusal': inSet(reason, SUB_AGENT_REFUSAL_SET) })
+    );
+  } catch (error) {
+    subAgentWarn('Failed to record a refused sub-agent', error);
+  }
+}
+
+/**
+ * Count a sub-agent that ended and how long it ran (`ihub.subagents.ended`,
+ * `ihub.subagents.duration`).
+ * @param {string} state - its end state
+ * @param {string} mode - one of {@link SUB_AGENT_MODES}
+ * @param {number} durationSeconds
+ */
+export function recordSubAgentEnded(state, mode, durationSeconds) {
+  if (!subAgentsEndedCounter) return;
+  try {
+    const labels = filterMetricLabels({
+      'ihub.subagent.state': inSet(state, SUB_AGENT_STATES),
+      'ihub.subagent.mode': inSet(mode, SUB_AGENT_MODE_SET)
+    });
+    subAgentsEndedCounter.add(1, labels);
+    if (Number.isFinite(durationSeconds) && durationSeconds >= 0) {
+      subAgentDurationHistogram?.record(durationSeconds, labels);
+    }
+  } catch (error) {
+    subAgentWarn('Failed to record an ended sub-agent', error);
+  }
+}
+
 /**
  * Record a rate-limit / throttler hit.
  * @param {string} scope - 'http' | 'llm' | 'tool'
@@ -1666,7 +1781,13 @@ export const RUN_JOB_EVENTS = Object.freeze([
 ]);
 const RUN_JOB_EVENT_SET = new Set(RUN_JOB_EVENTS);
 /** The kinds of run a job can be (`run.kind` on the executor's metrics). */
-export const RUN_JOB_KINDS = Object.freeze(['scheduled', 'chat', 'workflow', 'translation']);
+export const RUN_JOB_KINDS = Object.freeze([
+  'scheduled',
+  'chat',
+  'workflow',
+  'translation',
+  'chatExport'
+]);
 const RUN_JOB_KIND_SET = new Set(RUN_JOB_KINDS);
 const SWEEP_OUTCOME_SET = new Set(['ok', 'failed']);
 
@@ -1804,6 +1925,15 @@ function initializeOperationsInstruments(meter) {
     description: 'How long one run of a document translation took, by file type and how it ended',
     unit: 's',
     advice: { explicitBucketBoundaries: [5, 15, 30, 60, 120, 300, 600, 1200, 2400, 4800, 7200] }
+  });
+  chatExportDurationHistogram = meter.createHistogram('ihub.chat_export.duration', {
+    description: 'How long an export of chats took, by what it holds and how it ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: [5, 30, 60, 300, 900, 1800, 3600, 7200, 14400, 43200] }
+  });
+  chatExportDownloadsCounter = meter.createCounter('ihub.chat_export.downloads', {
+    description: 'Downloads of a file of an export of chats, by what the export holds',
+    unit: '{download}'
   });
   translationSegmentsCounter = meter.createCounter('ihub.translation.segments', {
     description: 'Texts of the documents that were translated, by file type',
@@ -2513,6 +2643,35 @@ export function recordTranslation({ format, outcome, seconds, segments = 0, find
       });
     }
   });
+}
+
+const CHAT_EXPORT_SCOPE_SET = new Set(['all', 'person']);
+const CHAT_EXPORT_OUTCOME_SET = new Set(['done', 'failed', 'cancelled']);
+
+/**
+ * Count one run of an export of chats.
+ *
+ * @param {Object} run
+ * @param {'all'|'person'} run.scope
+ * @param {'done'|'failed'|'cancelled'} run.outcome
+ * @param {number} run.seconds
+ */
+export function recordChatExport({ scope, outcome, seconds }) {
+  safely('chat export', () =>
+    chatExportDurationHistogram?.record(seconds, {
+      'ihub.chat_export.scope': inSet(scope, CHAT_EXPORT_SCOPE_SET),
+      'ihub.chat_export.outcome': inSet(outcome, CHAT_EXPORT_OUTCOME_SET)
+    })
+  );
+}
+
+/** Count the download of one file of an export of chats. */
+export function recordChatExportDownload(scope) {
+  safely('chat export download', () =>
+    chatExportDownloadsCounter?.add(1, {
+      'ihub.chat_export.scope': inSet(scope, CHAT_EXPORT_SCOPE_SET)
+    })
+  );
 }
 
 /**
