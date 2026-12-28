@@ -359,6 +359,8 @@ A run that a signed-in person started continues from the step it was at: on anot
 
 The execution page then shows the card of [a run that stopped during a write](background-runs.md#a-run-that-stopped-during-a-write). **Run again…** runs that step once more in the same run, and the run continues from there. The card takes the place of the failure message and of **Resume from last step**. **Leave as is** keeps the run as it is, and the step is not run again.
 
+Only the person who started a run can use **Resume from last step**, because the run goes on with their rights. An admin can cancel, delete and archive the runs of other people. Each of these is written to **Admin → Audit Log**. An admin starts a run again only if it belongs to no person.
+
 ## Personal workflows
 
 Users can build workflows of their own from the same steps, share them and run them. How users
