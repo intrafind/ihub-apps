@@ -44,6 +44,7 @@ jest.unstable_mockModule('../middleware/adminAuth.js', () => ({
 }));
 
 jest.unstable_mockModule('../services/AuditLogService.js', () => ({
+  logAuditDurably: async () => {},
   logAudit: async entry => {
     state.audits.push(entry);
   }

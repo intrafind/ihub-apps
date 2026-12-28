@@ -655,6 +655,23 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // The accesses of Governance the user opened, and those others opened to the user's chats.
+    name: 'governanceAccesses',
+    kind: 'content',
+    run: async userId => {
+      const { governanceAccesses } = await import('./governance/governanceAccess.js');
+      if (!governanceAccesses.isAvailable()) return { removed: 0 };
+      const removed = await forEachSettled(
+        (await governanceAccesses.list()).filter(
+          access => access.memberId === userId || access.userId === userId
+        ),
+        ({ id }) => governanceAccesses.remove(id),
+        'access deletions'
+      );
+      return { removed };
+    }
+  },
+  {
     // The user's Website Corpus crawls with their pages, and their requests
     // for websites. An admin's approval of a host stays (see DomainStore).
     name: 'websiteCorpus',

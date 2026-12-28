@@ -48,11 +48,12 @@ import {
   humanEventRequestSchema
 } from '../services/loop/contracts/interaction.js';
 import { resolvePrincipal, resolveActorId, isAnonymousUser } from '../services/loop/runIdentity.js';
-import { isAdmin, isGovernance } from '../utils/authorization.js';
+import { isAdmin } from '../utils/authorization.js';
 // Local names: the access check is the run's own ownership rule, and the API is rate-limited as a whole.
 import {
   authorizeRun as loadRunAccess,
   authorizeInteraction as loadInteractionAccess,
+  governanceAccessToInteraction,
   isInteractionOfNoPerson
 } from '../services/loop/runAccess.js';
 import { isChatToolApproval } from '../services/chat/chatToolApproval.js';
@@ -1447,8 +1448,8 @@ export default function registerRunRoutes(app, deps = {}) {
    *     description: |
    *       The pending interactions the caller may see: users those of their own
    *       runs, approvers those of their groups, admins every request to an approver group
-   *       and those of a run that belongs to no person, members of the governance group all of
-   *       them. Governance sees more than it may answer: an interaction of another user's
+   *       and those of a run that belongs to no person, members of the governance group those
+   *       of the people they have an open access to. Governance sees more than it may answer: an interaction of another user's
    *       run that names no approver group is answered by that user only.
    *       Filter with `kind` (question | approval | review | notify).
    *       With `role=approver`, only the interactions that name an approver
@@ -1481,10 +1482,9 @@ export default function registerRunRoutes(app, deps = {}) {
     if (isAnonymousUser(req.user)) {
       throw new ServiceError('FORBIDDEN', 'Insufficient permissions: list interactions required');
     }
-    // Governance sees everyone's queue. An admin sees, next to their own, what an
-    // admin may answer: requests to an approver group, and what belongs to a run of
-    // no person.
-    const governance = isGovernance(req.user);
+    // A member of Governance sees, next to their own, the queue of the people they have an
+    // open access to. An admin sees what an admin may answer: requests to an approver group,
+    // and what belongs to a run of no person.
     const admin = isAdmin(req.user);
     const all = await interactionService.listPending({
       kind: typeof req.query.kind === 'string' ? req.query.kind : undefined,
@@ -1510,20 +1510,31 @@ export default function registerRunRoutes(app, deps = {}) {
     }
     const ownedByCaller = i =>
       !!i.source?.principalId && i.source.principalId === myIdByMode.get(modeOf(i));
+    /** The access an interaction is shown through, for those shown through one. */
+    const accesses = new Map();
     const isVisible = async i => {
       if (req.query.role === 'approver') return namesMyGroup(i);
-      if (governance) return true;
       const approvers = i.policy?.approverGroups;
-      if (Array.isArray(approvers) && approvers.length > 0) return admin || namesMyGroup(i);
-      return ownedByCaller(i) || (admin && (await isInteractionOfNoPerson(i)));
+      const isShown =
+        Array.isArray(approvers) && approvers.length > 0
+          ? admin || namesMyGroup(i)
+          : ownedByCaller(i) || (admin && (await isInteractionOfNoPerson(i)));
+      if (isShown) return true;
+      const access = await governanceAccessToInteraction(i, req.user);
+      if (access) accesses.set(i, access.id);
+      return Boolean(access);
     };
     const shown = await Promise.all(all.map(isVisible));
     const visible = all.filter((_, index) => shown[index]);
     // A tool approval's arguments are the requester's: anyone else (an
     // admin, an approver group) sees secret-looking values redacted (#2945).
     const items = visible.map(i => (ownedByCaller(i) ? i : redactInteractionForViewer(i)));
-    if ((governance || admin) && visible.some(i => !ownedByCaller(i) && !namesMyGroup(i))) {
-      await auditAdminRead({ user: req.user, resource: 'interaction', resourceId: 'pending' });
+    const read = { user: req.user, resource: 'interaction', resourceId: 'pending' };
+    if (admin && visible.some(i => !accesses.has(i) && !ownedByCaller(i) && !namesMyGroup(i))) {
+      await auditAdminRead(read);
+    }
+    for (const accessId of new Set(accesses.values())) {
+      await auditAdminRead({ ...read, accessId });
     }
     if (req.query.role !== 'approver') {
       res.json({ items });

@@ -25,6 +25,7 @@ import { jest } from '@jest/globals';
 import os from 'os';
 import path from 'path';
 import { mkdtempSync } from 'fs';
+import { openGovernanceAccess } from './helpers/governanceAccess.js';
 import { createHash } from 'crypto';
 
 const state = {
@@ -788,6 +789,9 @@ describe('the scan after a user deletion', () => {
       const { id } = await exports.create(owner, { scope: 'all', status: 'done', parts: [] });
       await exports.putChunk(id, exports.newFile(), 0, Buffer.from('zip'));
     });
+    defineSeed('governance-accesses', owner =>
+      openGovernanceAccess({ id: owner }, { id: 'somebody-else' })
+    );
     defineSeed(['website-corpora', 'website-corpus-domains'], async owner => {
       const [{ getCorpusStore }, { getDomainStore }] = await Promise.all([
         import('../services/websiteCorpus/CorpusStore.js'),

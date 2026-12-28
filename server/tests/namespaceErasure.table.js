@@ -190,6 +190,7 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
     keeps:
       'An export another member of Governance made of the chats of a deleted person names them, and its files hold these chats, until it is deleted a day after it ended.'
   },
+  'governance-accesses': { filedUnder: 'user', step: 'governanceAccesses' },
   fonts: {
     filedUnder: 'system',
     exempt: 'Fonts of the installation: what a font file says about itself, no user in it.'

@@ -172,6 +172,12 @@ const AdminGroupEditPage = lazyWithRetry(() => import('./features/admin/pages/Ad
 const AdminGovernancePage = lazyWithRetry(
   () => import('./features/admin/pages/AdminGovernancePage')
 );
+const AdminGovernanceAccessPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGovernanceAccessPage')
+);
+const AdminGovernanceChatPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGovernanceChatPage')
+);
 const AdminUICustomization = lazyWithRetry(
   () => import('./features/admin/pages/AdminUICustomization')
 );
@@ -929,10 +935,20 @@ function App({ router = 'browser' } = {}) {
               />
             )}
             {showAdminPage('governance') && (
-              <Route
-                path="governance"
-                element={<LazyAdminRoute component={AdminGovernancePage} />}
-              />
+              <>
+                <Route
+                  path="governance"
+                  element={<LazyAdminRoute component={AdminGovernancePage} />}
+                />
+                <Route
+                  path="governance/accesses/:accessId"
+                  element={<LazyAdminRoute component={AdminGovernanceAccessPage} />}
+                />
+                <Route
+                  path="governance/accesses/:accessId/chats/:chatId"
+                  element={<LazyAdminRoute component={AdminGovernanceChatPage} />}
+                />
+              </>
             )}
             {showAdminPage('auth') && (
               <Route path="auth" element={<LazyAdminRoute component={AdminAuthPage} />} />

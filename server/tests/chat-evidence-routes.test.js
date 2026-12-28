@@ -29,9 +29,14 @@ import registerAdminEvidenceRoutes from '../routes/admin/evidence.js';
 import { governanceAuth } from '../middleware/governanceAuth.js';
 import errorHandler from '../middleware/errorHandler.js';
 import { guestOwnerId, setGuestId } from '../services/chat/chatOwner.js';
+import { queryAuditLog } from '../services/AuditLogService.js';
+import { resetAdminReadsForTests } from '../services/run/adminReadAudit.js';
+import { openGovernanceAccess } from './helpers/governanceAccess.js';
 
 const ADA = { id: 'user-ada', name: 'Ada' };
 const GRACE = { id: 'user-grace', name: 'Grace' };
+/** A member of the governance group. */
+const GWEN = { id: 'user-gwen', name: 'Gwen', isGovernance: true };
 const ROOT = { id: 'user-root', name: 'Root', isAdmin: true, groups: ['admins'] };
 
 /** Every route a register function adds, by method and path. */
@@ -304,37 +309,39 @@ describe('chat evidence: everybody else', () => {
     assertProblem(res, 404, 'NOT_FOUND');
   });
 
-  it('an admin reads it through the admin route, and the read is audited', async () => {
-    const { res, req } = await get(
-      ADMIN_CHAT_RECORD,
-      { chatId: 'chat-ada', messageId: 'm1' },
-      ROOT
+  it('a member of Governance reads it through an open access, and the read is audited', async () => {
+    resetAdminReadsForTests();
+    const chat = { chatId: 'chat-ada', messageId: 'm1' };
+    const run = { runId: 'run-ada' };
+    const { sha256 } = PROMPT;
+    const requests = [
+      [ADMIN_CHAT_RECORD, chat],
+      [ADMIN_CHAT_CONTENT, { ...chat, sha256 }],
+      [ADMIN_RUN_RECORD, run],
+      [ADMIN_RUN_CONTENT, { ...run, sha256 }]
+    ];
+    for (const [route, params] of requests) {
+      const { res } = await get(route, params, GWEN);
+      assertProblem(res, 403, 'GOVERNANCE_ACCESS_REQUIRED');
+    }
+    await openGovernanceAccess(GWEN, ADA);
+    const [record, content, runRecord, runContent] = await Promise.all(
+      requests.map(async ([route, params]) => (await get(route, params, GWEN)).res)
     );
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.body.messageId, 'm1');
-    assert.equal(req._auditLogged, true);
-
-    const content = await get(
-      ADMIN_CHAT_CONTENT,
-      { chatId: 'chat-ada', messageId: 'm1', sha256: PROMPT.sha256 },
-      ROOT
-    );
-    assert.equal(content.res.statusCode, 200);
-    assert.equal(content.res.body.toString('utf8'), PROMPT.text);
-    assert.equal(content.req._auditLogged, true);
-
-    const run = await get(ADMIN_RUN_RECORD, { runId: 'run-ada' }, ROOT);
-    assert.equal(run.res.statusCode, 200);
-    assert.equal(run.req._auditLogged, true);
-
-    const runContent = await get(
-      ADMIN_RUN_CONTENT,
-      { runId: 'run-ada', sha256: PROMPT.sha256 },
-      ROOT
-    );
-    assert.equal(runContent.res.statusCode, 200);
-    assert.equal(runContent.res.headers.etag, `"${PROMPT.sha256}"`);
-    assert.equal(runContent.req._auditLogged, true);
+    assert.equal(record.body.messageId, 'm1');
+    assert.equal(content.body.toString('utf8'), PROMPT.text);
+    assert.equal(runRecord.body.runId, 'run-ada');
+    assert.equal(runContent.headers.etag, `"${sha256}"`);
+    const { entries } = await queryAuditLog({ action: 'read', limit: 100 });
+    for (const resourceId of [
+      'chat-ada/m1',
+      `chat-ada/m1/${sha256}`,
+      'run-ada',
+      `run-ada/${sha256}`
+    ]) {
+      const entry = entries.find(one => one.resourceId === resourceId);
+      assert.match(entry.details.accessId, /^gac_/, resourceId);
+    }
   });
 });
 

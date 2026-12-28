@@ -1744,6 +1744,20 @@
       "items": []
     }
   },
+  "GET /api/admin/governance/accesses": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/admin/governance/accesses/:accessId/chats": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/admin/governance/candidates": {
     "status": 200,
     "shape": {

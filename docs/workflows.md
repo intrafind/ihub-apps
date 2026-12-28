@@ -318,7 +318,7 @@ On the page of your own run, select a step under **Steps** to see its values:
 - A step inside a **For each** shows one item at a time. **Previous item** and **Next item** move through the items. A normal run keeps these values only until its **For each** ends; a test keeps them.
 - Long values are shortened. The run itself used the full value.
 
-Only the person the run belongs to sees the values. A member of the [Governance group](governance.md) sees the steps and their status of other people's runs, but not what they read and returned.
+Only the person the run belongs to sees the values. A member of the [Governance group](governance.md) with an [open access](governance.md#read-the-chats-of-a-person) to that person sees the steps and their status, but not what they read and returned.
 
 ### The result of a run
 

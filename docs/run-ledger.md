@@ -423,7 +423,8 @@ is `404 NOT_FOUND` for every caller.
   with. Whoever holds the run id can still read the run and see that it waits for an answer, and
   nothing more. A run of an anonymous caller that has no stored chat has no owner; only an admin
   stops or deletes it.
-- **A member of the [Governance group](governance.md)** reads every run, and nothing more.
+- **A member of the [Governance group](governance.md)** reads the runs of a person they have an
+  [open access](governance.md#read-the-chats-of-a-person) to, and nothing more.
 - **An admin** stops or deletes every run; both are written to the audit log
   (Admin → Audit Log, resource `run`) when the run is not the admin's own. Admin rights alone do
   not read a person's run, only a run that belongs to no person. An admin stops another
@@ -440,8 +441,8 @@ is `404 NOT_FOUND` for every caller.
   with a user's. (Runs of the removed Agent Factory, which ran under the agent's own identity, no
   longer continue: see [Agent Factory (Removed)](agent-factory-removed.md).)
   `GET /api/interactions/pending` lists for an admin their own pending interactions and those an
-  admin may answer. A member of the Governance group gets every pending interaction, also those only
-  their owner answers; the answer to such a one is `403 FORBIDDEN`. No page shows this list across runs since
+  admin may answer. A member of the Governance group also gets those of the people they have an open access to, even when
+  only the owner answers them; the answer to such a one is `403 FORBIDDEN`. No page shows this list across runs since
   the Agent Factory's **Pending Approvals & Questions** page was removed; a pending step is
   answered on its run's page or in its chat.
 
@@ -451,14 +452,17 @@ When a member of the Governance group reads a run or a chat of another person, t
 itself writes it, so a new route that uses the check is covered.
 
 - The entry has the action `read`, the resource `run` or `chat`, and its id. It holds no title, no
-  text and no owner.
+  text and no owner. `details.accessId` names the access of the member, whose own entry (resource
+  `chatAccess`) holds the person and the reason.
 - One entry covers one clock hour per reader and run or chat, in each server process.
-- `GET /api/interactions/pending` without `role=approver` lists the open questions of everyone for a member. It
-  leaves an entry with the resource `interaction` when it shows other people's.
-- No entry is written when the reader does not need the role. Examples are the owner, a member
+- `GET /api/interactions/pending` without `role=approver` also lists the open questions of the people a
+  member has an open access to. It then leaves an entry with the resource `interaction`.
+- No entry is written when the reader does not need the access. Examples are the owner, a member
   of the chat's project, the person who started the run, and an anonymous run.
-- The read is never refused because of the entry. When iHub cannot tell whether the role was
-  needed, it writes the entry.
+- A read through an access waits for its entry. When iHub cannot write it, the read fails with
+  `503 SERVICE_UNAVAILABLE`. When an admin reads a run that belongs to no person, the read is not
+  refused.
+- When iHub cannot tell whether the access was needed, it writes the entry.
 
 #### Routes with their own check
 

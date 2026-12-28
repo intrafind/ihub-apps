@@ -29,6 +29,23 @@ iHub does not find names of other people. Read a file with texts before you give
 
 **Learn more:** [Case Files](../../case-files.md)
 
+## Governance: read a chat with a reason
+
+**For:** admins · **Available:** on by default, for members of the Governance group
+
+When somebody reports a wrong answer or a misuse, you can now open the chats of this person in iHub. You
+select the person and give a reason in **Admin → Governance**.
+
+- Chats are read-only: messages, sources and files.
+- An access ends after 1, 7 or 30 days. You can limit it to a period of chats.
+- The audit log records the person, the reason and each chat you open.
+- All members see the open accesses and can end them.
+- iHub does not tell the person. Agree on the rules with your works council first.
+
+![A chat of another person, opened with a reason](../../assets/screenshots/releases/governance-chat.png)
+
+**Learn more:** [Read the chats of a person](../../governance.md#read-the-chats-of-a-person)
+
 ## Governance: export chats
 
 **For:** admins · **Available:** on by default, for members of the Governance group
@@ -1432,7 +1449,7 @@ You can now see every agent of your installation, which agent a run belongs to, 
 - You can give a shared agent to a new owner when its owner left, or make it a provided agent. Owners hand over their agents themselves under **Share**.
 - **What it changed** lists every action of an agent that may have changed something, for 12 months: when, where, for whom, and who allowed it. The list stays when the chat or the agent is deleted, and you can export it as CSV.
 
-You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When a member of the Governance group reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
+You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When a member of the Governance group reads another person's chat or run, the audit log records it. A list of all agents can need the agreement of the works council.
 
 ![Admin → Agents with every agent](../../assets/screenshots/releases/admin-agents-overview.png)
 

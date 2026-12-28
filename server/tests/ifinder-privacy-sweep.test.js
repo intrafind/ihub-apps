@@ -57,6 +57,7 @@ const EMAIL = 'zq-sweep-mail-77b1@example.com';
 /** Audit entries, without the request object. */
 const audits = [];
 jest.unstable_mockModule('../services/AuditLogService.js', () => ({
+  logAuditDurably: async () => {},
   logAudit: ({ req: _req, ...entry } = {}) => {
     audits.push(entry);
     return entry;

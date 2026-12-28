@@ -650,6 +650,12 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   chatExports: 'chat-exports',
   /**
+   * What the members of Governance may read (`services/governance/`), one document per access,
+   * filed under the member: whose chats, the reason, the period and the end. Removed when the
+   * access is over.
+   */
+  governanceAccesses: 'governance-accesses',
+  /**
    * Fonts an admin uploaded, one document each: what the file says about
    * itself (family, style, weight, size). The file is a `font-files` blob.
    */

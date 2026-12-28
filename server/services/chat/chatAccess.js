@@ -18,9 +18,10 @@
  * mode configured right now. An admin switching `platform.runLog.identityMode`
  * would otherwise orphan every chat written before the switch.
  *
- * **Governance reads, an admin does not.** The members of the governance group
- * (`isGovernance`) may read a chat that is not theirs; admin rights alone open
- * nothing here.
+ * **Governance reads, an admin does not.** A member of the governance group reads
+ * the chats of a person they opened an access to, with a reason
+ * (`services/governance/governanceAccess.js`). Membership without an access, and
+ * admin rights, open nothing here.
  *
  * **That bypass is read-only.** The decision it returns used to be a
  * single verb-less boolean, and every write path authorizes through the same
@@ -37,10 +38,10 @@
  * @module services/chat/chatAccess
  */
 import { isAnonymousUser } from '../loop/runIdentity.js';
-import { isGovernance } from '../../utils/authorization.js';
 import { resolveChatOwner } from './chatOwner.js';
 import { getChatRepository, isPersistableChatId } from './ChatRepository.js';
 import { auditAdminRead } from '../run/adminReadAudit.js';
+import { governanceAccessFor } from '../governance/governanceAccess.js';
 
 /**
  * Whether `user` may use the user project a chat lives in. Loaded lazily: the
@@ -167,19 +168,6 @@ export async function authorizeChat(
   if (intent === 'read' && (await isGrantedIdentityChat(chat, user))) {
     return { ok: true, chat, viaAgentAccess: true };
   }
-  // Someone of the governance group may read, never write: a write gets the
-  // same 404 as anyone else. An admin without that membership is anyone else.
-  if (isGovernance(user) && intent === 'read') {
-    if (audit) {
-      await auditAdminRead({
-        user,
-        resource: 'chat',
-        resourceId: chatId,
-        alsoAllowed: () => isReadableInProject(chat, user)
-      });
-    }
-    return { ok: true, chat, viaGovernance: true };
-  }
   // A chat inside a project is readable by the project's members (#1036,
   // spec 1 §6.4): the project page lists them, and a member opens another's
   // chat read-only. Never a write, and never the live stream: `viaProject`
@@ -188,6 +176,16 @@ export async function authorizeChat(
   // is a private chat (`projectPrivate`) of someone who took the project from the catalog.
   if (intent === 'read' && (await isReadableInProject(chat, user))) {
     return { ok: true, chat, viaProject: true };
+  }
+  // Someone of the governance group may read what an open access of theirs covers, never
+  // write: a write gets the same 404 as anyone else, and so does a read without an access.
+  const access =
+    intent === 'read' ? await governanceAccessFor(user, { ownerId: chat.ownerId, chat }) : null;
+  if (access) {
+    if (audit) {
+      await auditAdminRead({ user, resource: 'chat', resourceId: chatId, accessId: access.id });
+    }
+    return { ok: true, chat, viaGovernance: true };
   }
   return { ok: false, status: 404 };
 }

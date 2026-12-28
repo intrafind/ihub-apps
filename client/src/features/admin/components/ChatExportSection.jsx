@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { makeAdminApiCall } from '../../../api/adminApi';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
@@ -9,14 +9,13 @@ import { buildApiUrl } from '../../../utils/runtimeBasePath';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import Icon from '../../../shared/components/Icon';
-import SearchPicker, { flatSections } from '../../../shared/components/SearchPicker';
 import SecretRevealDialog from '../../../shared/components/SecretRevealDialog';
 import { formatFileSize } from '../../upload/utils/attachmentDescription';
 import { useConfirmAction } from '../hooks/useConfirmAction';
 import { CHAT_EXPORT_FAILURES, isActiveChatExport } from '../../../../../shared/chatExport.js';
+import { isPeriodWrong, PeriodFields, periodOf, PersonPicker } from './GovernanceFormFields';
 import {
   DANGER_BUTTON_CLASS,
-  INPUT_CLASS,
   LABEL_CLASS,
   PRIMARY_BUTTON_CLASS,
   RADIO_CLASS,
@@ -35,18 +34,6 @@ const whoseOf = (item, t) =>
   item.scope === 'all'
     ? t('admin.governance.export.all')
     : t('admin.governance.export.ofPerson', { name: item.person?.name });
-
-/** The period of an export, or nothing when it has none. */
-function periodOf({ from, to }, t, language) {
-  // The server means days in UTC: no time zone may move them.
-  const day = value =>
-    new Date(`${value}T00:00:00Z`).toLocaleDateString(language, { timeZone: 'UTC' });
-  if (from && to)
-    return t('admin.governance.export.period.range', { from: day(from), to: day(to) });
-  if (from) return t('admin.governance.export.period.since', { from: day(from) });
-  if (to) return t('admin.governance.export.period.until', { to: day(to) });
-  return null;
-}
 
 /** One export: whose chats, who started it, how far it is, and its files. */
 function ExportRow({ item, onRemove }) {
@@ -169,17 +156,15 @@ function ExportRow({ item, onRemove }) {
  * @returns {JSX.Element}
  */
 function ChatExportSection({ onChanged }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const announce = useAnnounce();
   const baseId = useId();
   const { requestConfirm, dialogProps } = useConfirmAction();
   const headingRef = useRef(null);
-  const [people, setPeople] = useState([]);
   const [items, setItems] = useState(null);
   const [scope, setScope] = useState('all');
-  const [personId, setPersonId] = useState(null);
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [person, setPerson] = useState(null);
+  const [period, setPeriod] = useState({ from: '', to: '' });
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [startError, setStartError] = useState(null);
@@ -231,44 +216,13 @@ function ChatExportSection({ onChanged }) {
     return () => clearTimeout(timer);
   }, [running, items, loadError, load]);
 
-  // Members and everybody else: together, all users.
-  useEffect(() => {
-    let current = true;
-    Promise.all(
-      ['members', 'candidates'].map(list => makeAdminApiCall(`/admin/governance/${list}`))
-    )
-      .then(answers => {
-        if (current) setPeople(answers.flatMap(({ data }) => data?.items || []));
-      })
-      .catch(() => {
-        // The picker then says that there is nobody to choose; the other choice still works.
-      });
-    return () => {
-      current = false;
-    };
-  }, []);
-
-  const options = useMemo(
-    () =>
-      people
-        .map(({ id, name, username, email }) => ({
-          id,
-          label: name || username || id,
-          detail: [username, email].filter(Boolean).join(' · ')
-        }))
-        .sort((a, b) => a.label.localeCompare(b.label, i18n.language)),
-    [people, i18n.language]
-  );
-  const sectionsOf = useMemo(() => flatSections(options), [options]);
-  const person = options.find(({ id }) => id === personId) || null;
-
   const start = async () => {
     const response = await makeAdminApiCall(EXPORTS, {
       method: 'POST',
       body: {
-        ...(scope === 'person' ? { userId: personId } : {}),
-        ...(from ? { from } : {}),
-        ...(to ? { to } : {})
+        ...(scope === 'person' ? { userId: person.id } : {}),
+        ...(period.from ? { from: period.from } : {}),
+        ...(period.to ? { to: period.to } : {})
       }
     });
     const { password, ...item } = response.data;
@@ -289,7 +243,7 @@ function ChatExportSection({ onChanged }) {
       refuse(t('admin.governance.export.choosePerson'));
       return;
     }
-    if (from && to && from > to) {
+    if (isPeriodWrong(period)) {
       refuse(t('admin.governance.export.periodWrong'));
       return;
     }
@@ -375,49 +329,22 @@ function ChatExportSection({ onChanged }) {
           </fieldset>
 
           {scope === 'person' && (
-            <SearchPicker
-              sectionsOf={sectionsOf}
-              selectedIds={personId ? [personId] : []}
-              onPick={id => {
-                setPersonId(id);
+            <PersonPicker
+              value={person}
+              onChange={chosen => {
+                setPerson(chosen);
                 setStartError(null);
               }}
-              label={t('admin.governance.export.person')}
-              texts={{ search: t('admin.groups.members.searchPlaceholder') }}
-              icon="user"
-              panelClassName="left-0 w-80 max-w-full"
-              renderTrigger={({ triggerProps }) => (
-                <button type="button" {...triggerProps} className={SECONDARY_BUTTON_CLASS}>
-                  <Icon name="user" size="sm" />
-                  {person ? person.label : t('admin.governance.export.person')}
-                  <Icon name="chevron-down" size="sm" />
-                </button>
-              )}
             />
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2 sm:max-w-md">
-            {[
-              ['from', from, setFrom],
-              ['to', to, setTo]
-            ].map(([name, value, set]) => (
-              <div key={name}>
-                <label htmlFor={`${baseId}-${name}`} className={LABEL_CLASS}>
-                  {t(`admin.governance.export.${name}`)}
-                </label>
-                <input
-                  id={`${baseId}-${name}`}
-                  type="date"
-                  value={value}
-                  onChange={event => {
-                    set(event.target.value);
-                    setStartError(null);
-                  }}
-                  className={INPUT_CLASS}
-                />
-              </div>
-            ))}
-          </div>
+          <PeriodFields
+            value={period}
+            onChange={chosen => {
+              setPeriod(chosen);
+              setStartError(null);
+            }}
+          />
 
           <ul className={`list-disc pl-4 space-y-1 ${SECONDARY}`}>
             <li>{t('admin.governance.export.notes.content')}</li>

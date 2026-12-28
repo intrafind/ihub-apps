@@ -10,6 +10,7 @@
  * @module services/chatExport/chatSelection
  */
 import { GUEST_OWNER_PREFIX } from '../chat/chatOwner.js';
+import { isInPeriod } from '../chat/chatPeriod.js';
 import { CHATS_NAMESPACE } from '../chat/ChatRepository.js';
 import { CHAT_FILES_NAMESPACE } from '../chatFiles/ChatFileRepository.js';
 import { ARTIFACTS_NAMESPACE } from '../artifacts/ArtifactRepository.js';
@@ -17,15 +18,24 @@ import { AGENT_IDENTITY_PREFIX } from '../agents/agentIdentity.js';
 import { resolvePrincipal } from '../loop/runIdentity.js';
 import { walkDocuments } from '../../storage/walk.js';
 
-const pseudonymOf = async id => (await resolvePrincipal({ id }, { mode: 'pseudonymized' })).id;
+/** The other id a person's chats and runs can be filed under. */
+export const pseudonymOf = async id =>
+  (await resolvePrincipal({ id }, { mode: 'pseudonymized' })).id;
 
-/** Whether a chat saw something between `from` and `to` (`YYYY-MM-DD`, both days included, UTC). */
-export function isInPeriod(chat, { from, to }) {
-  const first = String(chat.createdAt || '').slice(0, 10);
-  const last = String(chat.lastMessageAt || chat.createdAt || '').slice(0, 10);
-  // A chat without a time is never left out unnoticed.
-  if (!first) return true;
-  return (!from || last >= from) && (!to || first <= to);
+/**
+ * Every stored chat of these owners.
+ *
+ * @param {Object} documents - The document store
+ * @param {Array<string|undefined>} ownerIds - `undefined` stands for everybody
+ * @yields {Object} The stored chat with its `id`
+ */
+export async function* chatsOfOwners(documents, ownerIds) {
+  for (const ownerId of new Set(ownerIds)) {
+    const options = { includeData: true, ...(ownerId === undefined ? {} : { ownerId }) };
+    for await (const { key, data } of walkDocuments(documents, CHATS_NAMESPACE, options)) {
+      if (data) yield { ...data, id: key };
+    }
+  }
 }
 
 /**
@@ -41,12 +51,10 @@ export async function selectChats(documents, what) {
   const owners =
     what.scope === 'person' ? [what.userId, await pseudonymOf(what.userId)] : [undefined];
   const chats = new Map();
-  for (const ownerId of owners) {
-    const options = { includeData: true, ...(ownerId === undefined ? {} : { ownerId }) };
-    for await (const { key, data } of walkDocuments(documents, CHATS_NAMESPACE, options)) {
-      if (!data || !isInPeriod(data, what)) continue;
-      chats.set(key, { id: key, ownerId: data.ownerId ?? null, messages: data.messageCount || 0 });
-    }
+  for await (const chat of chatsOfOwners(documents, owners)) {
+    if (!isInPeriod(chat, what)) continue;
+    const { id, ownerId = null, messageCount } = chat;
+    chats.set(id, { id, ownerId, messages: messageCount || 0 });
   }
   return [...chats.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 }

@@ -60,8 +60,9 @@ import { servedMediaType } from '../../services/artifacts/artifactPolicy.js';
 import { runArtifactScope } from '../../services/workflow/v2/resultArtifacts.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { filterByPermissions } from '../../services/workflow/workflowAccess.js';
-import { isAdmin, isGovernance } from '../../utils/authorization.js';
+import { isAdmin } from '../../utils/authorization.js';
 import { auditAdminRead } from '../../services/run/adminReadAudit.js';
+import { governanceAccessFor } from '../../services/governance/governanceAccess.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import {
   assertMayManageContent,
@@ -193,15 +194,15 @@ function withoutContent(execution) {
  *
  * Returns the execution record when access is allowed. When denied it throws a
  * `ServiceError` (404 if the execution doesn't exist, 403 otherwise).
+ * What an admin does to somebody else's run goes on through {@link recordAdminAction}.
  *
  * @param {import('express').Request} req
  * @param {string} executionId
- * What an admin does to somebody else's run goes on through {@link recordAdminAction}.
- *
  * @param {Object} options
  * @param {'read'|'stop'|'delete'|'archive'|'rerun'} options.intent - what the route is about
  *   to do, as `services/loop/runAccess.js` names it. `read`: the route hands out what the run
- *   holds. Reading another person's run takes governance (an admin reads only runs of no
+ *   holds. Reading another person's run takes an open access of a member of Governance (an
+ *   admin reads only runs of no
  *   person), and leaves an audit entry. `rerun`: a run goes on with its owner's rights, so an
  *   admin starts only a run of no person again
  * @returns {Promise<object>}
@@ -216,7 +217,15 @@ async function loadOwnedExecution(req, executionId, { intent }) {
   }
 
   if (isExecutionOwner(req.user, execution)) return execution;
-  if (!mayActOnExecution(req.user, execution, intent)) {
+  const mayAct = mayActOnExecution(req.user, execution, intent);
+  const access =
+    intent === 'read' && !mayAct
+      ? await governanceAccessFor(req.user, {
+          ownerId: execution.userId,
+          at: execution.startedAt
+        })
+      : null;
+  if (!mayAct && !access) {
     throw new ServiceError('FORBIDDEN', 'Insufficient permissions: access execution required');
   }
   if (intent === 'read') {
@@ -224,6 +233,7 @@ async function loadOwnedExecution(req, executionId, { intent }) {
       user: req.user,
       resource: 'run',
       resourceId: executionId,
+      accessId: access?.id,
       alsoAllowed: async () => execution.triggeredBy?.userId === callerIdOf(req.user)
     });
   }
@@ -241,13 +251,9 @@ function isExecutionOwner(user, execution) {
   return execution.userId === callerIdOf(user);
 }
 
-/** What someone who does not own an execution may do with it: see {@link loadOwnedExecution}. */
+/** What an admin who does not own an execution may do with it: see {@link loadOwnedExecution}. */
 function mayActOnExecution(user, execution, intent) {
-  if (intent === 'read') {
-    return isGovernance(user) || (isAdmin(user) && isOfNoPerson(execution));
-  }
-  if (intent === 'rerun') return isAdmin(user) && isOfNoPerson(execution);
-  return isAdmin(user);
+  return isAdmin(user) && (!['read', 'rerun'].includes(intent) || isOfNoPerson(execution));
 }
 
 /** The audit entry of what an admin did to a run that is not their own, by event. */

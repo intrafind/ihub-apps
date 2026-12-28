@@ -72,10 +72,11 @@ test.describe('Run access by intent', () => {
         expect(refused.body.code, who).toBe('RUN_STEER_FORBIDDEN');
         expect(refused.type, who).toMatch(/^application\/problem\+json/);
       }
-      // Neither reads the run. The admin does as a member of the governance group.
+      // Neither reads the run. The admin does as a member of the governance group with an
+      // access to the user.
       expect((await other.get(`/api/runs/${runId}`)).status()).toBe(403);
       expect((await admin.get(`/api/runs/${runId}`)).status()).toBe(403);
-      await withGovernance(admin, ADMIN.id, async () => {
+      await withGovernance(admin, ADMIN.id, USER.id, async () => {
         for (let read = 0; read < 2; read += 1) {
           expect((await admin.get(`/api/runs/${runId}`)).status()).toBe(200);
         }

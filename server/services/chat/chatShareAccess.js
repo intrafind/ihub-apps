@@ -19,14 +19,14 @@
  *    login page and back to the link.
  *
  * The owner may always open their own link, in every mode — it is how they
- * check what they are about to send — and a member of the governance group may read it the way they
- * may read every chat, which leaves an audit entry when the link names other
+ * check what they are about to send — and a member of the governance group may read it while they
+ * have an open access to its owner, which leaves an audit entry when the link names other
  * people only. Neither of those opens counts as a view.
  *
  * @module services/chat/chatShareAccess
  */
 import { isAnonymousUser, resolvePrincipal } from '../loop/runIdentity.js';
-import { isGovernance } from '../../utils/authorization.js';
+import { governanceAccessFor } from '../governance/governanceAccess.js';
 import { auditAdminRead } from '../run/adminReadAudit.js';
 import { isShareActive, isWithinArtifactGrace } from './chatSharing.js';
 
@@ -66,11 +66,21 @@ export async function authorizeShareView(
     if (me.id === share.ownerId) {
       return { ok: true, viewerId, counts: false, viaOwner: true, viaGovernance: false };
     }
-    // Reading what was not shared with you is governance, not admin rights. A
-    // delegated token (a personal API key, an add-in) never has it.
-    if (isGovernance(user)) {
+    // Reading what was not shared with you takes an access of a member of Governance, not
+    // admin rights. A delegated token (a personal API key, an add-in) never has it.
+    const access = await governanceAccessFor(user, {
+      ownerId: share.ownerId,
+      chatId: share.chatId,
+      at: share.createdAt
+    });
+    if (access) {
       if (share.mode === 'users' && !recipientsOf(share).includes(viewerId)) {
-        await auditAdminRead({ user, resource: 'chat', resourceId: share.chatId });
+        await auditAdminRead({
+          user,
+          resource: 'chat',
+          resourceId: share.chatId,
+          accessId: access.id
+        });
       }
       return { ok: true, viewerId, counts: false, viaOwner: false, viaGovernance: true };
     }

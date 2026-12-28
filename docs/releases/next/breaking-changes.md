@@ -6,16 +6,19 @@
 
 **Affects you if:** you have administrators, or a script that exports a backup or reads other people's
 chats or runs. Until now every administrator could read every chat through the API. Now this takes
-membership in the new group **Governance**, which holds single people only. Members open the
-**Governance** page of the admin area even without administrator rights, and no other page.
+membership in the new group **Governance**, which holds single people only, and a reason for each
+person whose chats a member reads. Members open the **Governance** page of the admin area even without
+administrator rights, and no other page.
 
 **What to do:** open **Admin → Governance** and remove everyone who does not need the right.
 The update adds all existing administrators, so nobody loses access at first. People who are signed
-in with single sign-on (SSO) sign out and in again to use the right. In a script that calls
+in with single sign-on (SSO) sign out and in again to use the right. A script that reads chats or runs
+first calls `POST /api/admin/governance/accesses` with the person and the reason. In a script that calls
 `GET /api/admin/backup/export` as another administrator, add
 `?include=configuration,users,keys,logs`.
 
-**If you do nothing:** your existing administrators can still read other people's chats.
+**If you do nothing:** your existing administrators can still read other people's chats, but only after
+they give a reason. Scripts get `404` for chats and `403` for runs.
 Administrators you add later cannot, and their backups hold no chats and files. A full export
 without the right returns `403`.
 
