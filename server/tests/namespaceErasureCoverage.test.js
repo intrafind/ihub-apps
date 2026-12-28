@@ -781,6 +781,13 @@ describe('the scan after a user deletion', () => {
         { original: Buffer.from('file'), segments: { segments: [] } }
       );
     });
+    defineSeed('chat-exports', async owner => {
+      const { getChatExportRepository } =
+        await import('../services/chatExport/ChatExportRepository.js');
+      const exports = getChatExportRepository();
+      const { id } = await exports.create(owner, { scope: 'all', status: 'done', parts: [] });
+      await exports.putChunk(id, exports.newFile(), 0, Buffer.from('zip'));
+    });
     defineSeed(['website-corpora', 'website-corpus-domains'], async owner => {
       const [{ getCorpusStore }, { getDomainStore }] = await Promise.all([
         import('../services/websiteCorpus/CorpusStore.js'),

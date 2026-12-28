@@ -20,8 +20,6 @@ import {
   startWorkflow
 } from '../services/workflow/startWorkflow.js';
 import { runnerAccess } from '../services/workflow/workflowAccess.js';
-import { PROJECT_INPUT_TYPE } from '../services/workflow/projectNodes.js';
-import { reservedProjectInputNames } from '../../shared/workflowProjectInputs.js';
 import { chatStartData, takesChatProject } from '../services/workflow/v2/chatInputs.js';
 import { readChatContext } from '../services/workflow/v2/chatContext.js';
 import { usesChat } from '../services/workflow/v2/steps/AgentStep.js';
@@ -197,23 +195,6 @@ function coerceErrorMessage(value) {
   }
 }
 
-/** Input types that never take the chat message: uploads and project picks. */
-const NON_TEXT_INPUT_TYPES = new Set(['file', 'image', PROJECT_INPUT_TYPE]);
-
-/**
- * The start-node input variable a chat message fills: the first one that is
- * not a file, an image or a project. With the current input shape (files,
- * project picks and one user text slot) this picks the text slot without an
- * explicit marker; a project input takes a project id, never the sentence.
- *
- * @param {Array<{name: string, type?: string}>} inputVars
- * @returns {Object|undefined}
- */
-export function chatTextVariable(inputVars) {
-  if (!Array.isArray(inputVars)) return undefined;
-  return inputVars.find(v => v && !NON_TEXT_INPUT_TYPES.has(v.type));
-}
-
 /**
  * Run a workflow as a chat tool.
  *
@@ -241,7 +222,8 @@ export default async function workflowRunner(params = {}) {
     chatId,
     user,
     input,
-    modelId,
+    // The chat's model: each step of a workflow names its own.
+    modelId: _modelId,
     passthrough,
     runId: chatRunId,
     appConfig: _appConfig,
@@ -312,42 +294,16 @@ export default async function workflowRunner(params = {}) {
   // render the prompt and answer it through the one answer endpoint
   // (POST /api/runs/:runId/interactions/:interactionId/answer).
 
-  // 3. Prepare initial data from input variables
-  const initialData = {
-    input: input || '',
-    ...extraInputVars,
-    _workflowDefinition: workflow
-  };
-
-  // Pass chat-selected model as override so agent nodes use it
-  if (modelId) {
-    initialData._modelOverride = modelId;
-  }
+  // 3. The start data; what the Start step declares is filled in below.
+  const initialData = { input: input || '', ...extraInputVars };
 
   // The chat the run belongs to, so its ledger run, "My Executions" and the
   // execution page can lead back to it — only a stored chat, which is the only
   // kind there is to go back to. Both come from the server (`appConfig` and
   // `_chatStored` are set after the model's arguments), never from arguments.
-  // The engine takes them from `options.chat` only (`WorkflowEngine.start`).
+  // The engine takes them from `options.chat` only (`WorkflowEngineV2.start`).
   const appId = typeof _appConfig?.id === 'string' && _appConfig.id ? _appConfig.id : null;
   const chatRefs = chatId && _chatStored === true ? { chatId, appId } : null;
-
-  // Map the chat-message `input` to the workflow's text slot (see
-  // `chatTextVariable`). A project id given separately stays where it is.
-  const startNode = (workflow.nodes || []).find(n => n.type === 'start');
-  const inputVars = startNode?.config?.inputVariables;
-  // `input` is reserved for the message: the schema refuses a project input
-  // of that name, and one in a workflow loaded anyway never gets the sentence
-  // as its project id.
-  if (reservedProjectInputNames(inputVars).includes('input')) delete initialData.input;
-  if (inputVars?.length > 0 && input) {
-    const textVar = chatTextVariable(inputVars);
-    if (textVar && textVar.name !== 'input' && !initialData[textVar.name]) {
-      initialData[textVar.name] = input;
-    }
-    // Store user text as a hint for agent context (e.g., infer analysisType)
-    initialData._userHint = input;
-  }
 
   // Build a per-file shape summary so we can diagnose missing-content issues
   // (e.g. chat resend sending file metadata without the extracted content).
@@ -378,70 +334,42 @@ export default async function workflowRunner(params = {}) {
     paramKeys: Object.keys(params).join(', ')
   });
 
-  if (_chatHistory) {
-    initialData._chatHistory = _chatHistory;
-  }
-  if (_fileData) {
-    // Map file data to the workflow's declared file/image input variable.
-    // Avoid duplicating the (often multi-MB) payload — only fall back to
-    // `_fileData` when no input variable matched. With both names set, every
-    // state checkpoint serialised the same files twice, contributing to the
-    // 50MB state-size limit being hit on bigger uploads.
-    let mappedToVar = false;
-    if (inputVars?.length > 0) {
-      const fileVar = inputVars.find(v => v.type === 'file' || v.type === 'image');
-      if (fileVar) {
-        initialData[fileVar.name] = _fileData;
-        mappedToVar = true;
-      }
-    }
-    if (!mappedToVar) {
-      initialData._fileData = _fileData;
-    }
-  }
-
-  // A version 2 workflow reads the chat it starts from (`chat.*`): its turns,
+  // A workflow reads the chat it starts from (`chat.*`): its turns,
   // the sources its answers found and the files it created, read now with
   // the rights of the person chatting.
   const chatContext =
-    workflow.schemaVersion === 2 && chatId && (usesChat(workflow) || takesChatProject(workflow))
+    chatId && (usesChat(workflow) || takesChatProject(workflow))
       ? await readChatContext({ chatId, user, history: _chatHistory })
       : null;
 
-  // A version 2 workflow declares its inputs on the Start step: the model's
-  // values, the message, the attached files and the chat's project fill them
+  // A workflow declares its inputs on the Start step: the model's values, the
+  // message, the attached files and the chat's project fill them
   // (`chatInputs.js`).
-  if (workflow.schemaVersion === 2) {
-    Object.assign(
-      initialData,
-      chatStartData({
-        workflow,
-        input,
-        typed: _typedInput,
-        values: extraInputVars,
-        files: _fileData,
-        project: chatContext?.projectId
-      })
-    );
-    delete initialData._fileData;
-  }
+  Object.assign(
+    initialData,
+    chatStartData({
+      workflow,
+      input,
+      typed: _typedInput,
+      values: extraInputVars,
+      files: _fileData,
+      project: chatContext?.projectId
+    })
+  );
 
   // 4. Start workflow
-  // The engine the workflow is written for (startWorkflow.js); it is kept for
-  // the cancel below and for the chat's stop.
+  // The engine is kept for the cancel below and for the chat's stop.
   const engine = engineForWorkflow(workflow);
   let state;
   try {
     // A chat-launched workflow is the run the chat stream announced: the
     // execution adopts that run id so its ledger, interactions and answer
     // endpoint all key off one id.
-    // A version 2 run speaks in the chat's language (its questions, a plan
+    // A run speaks in the chat's language (its questions, a plan
     // approval), as a run started on the workflow pages does.
-    const startData =
-      workflow.schemaVersion === 2 ? withRunLanguage(workflow, initialData, language) : initialData;
+    const startData = withRunLanguage(workflow, initialData, language);
     state = await startWorkflow(workflow, startData, {
       user,
-      checkpointOnNode: true,
       ...(chatContext ? { chatContext } : {}),
       ...(isValidRunId(chatRunId) ? { executionId: chatRunId } : {}),
       ...(chatRefs ? { chat: chatRefs } : {}),
@@ -599,7 +527,9 @@ export default async function workflowRunner(params = {}) {
   }
 
   // 6. Wait for workflow completion by listening to events
-  const maxExecutionTime = (workflow.config?.maxExecutionTime || 300000) + 10000;
+  // Never longer than the hour the schema allows: a plan or a hand-edited file may say more.
+  const maxExecutionTime =
+    Math.min(Number(workflow.config?.maxExecutionTime) || 300000, 3600000) + 10000;
 
   const result = await new Promise(resolve => {
     let settled = false;
@@ -794,7 +724,6 @@ export default async function workflowRunner(params = {}) {
       if (eventType === 'workflow.node.start' && chatId) {
         // The server decides which steps a chat shows (`chatStepOf`).
         const shown = chatStepOf(workflow, event.nodeId, language);
-        if (shown?.hiddenByAdmin) return;
         emitStep({
           nodeId: event.nodeId,
           nodeName: shown?.nodeName || event.title || event.nodeId,
@@ -804,25 +733,11 @@ export default async function workflowRunner(params = {}) {
         });
       }
 
-      // Bridge for in-node progress events emitted by executors that run
-      // INSIDE a loop body. Loop body nodes don't go through
-      // WorkflowEngine.executeNode, so no `workflow.node.start` fires for
-      // them. Executors (StructuredRecord, QuoteValidator, TemplateRender) fire
-      // `workflow.node.progress` with a descriptive `message`; this bridge
-      // re-emits it on the chat's real chatId so the client renders it as a
-      // normal workflow step. (The executor's `context.chatId` is the
-      // executionId — not the chat's chatId — because workflowRunner doesn't
-      // pass chatId into engine.start; that's why direct trackWorkflowStep
-      // calls from inside the executor never reached the chat.)
+      // The progress of a step, such as the document a For each is at.
       if (eventType === 'workflow.node.progress') {
         if (chatId) {
-          // Honor the event's status so executors can emit 'running' for
-          // start-of-iteration events. The chat client (useAppChat.js:198)
-          // auto-completes the previous 'running' step when a new 'running'
-          // step arrives — that gives a clean one-step-per-iteration UX
-          // for loop bodies.
-          // A step of the new engine reports on its own row (its id), so a
-          // For each over 240 documents shows one row that counts up.
+          // A step reports on its own row (its id), so a For each over 240
+          // documents shows one row that counts up.
           const shown =
             workflow.schemaVersion === 2 ? chatStepOf(workflow, event.nodeId, language) : null;
           emitStep(
@@ -847,7 +762,6 @@ export default async function workflowRunner(params = {}) {
       if (eventType === 'workflow.node.complete' && chatId) {
         // The server decides which steps a chat shows (`chatStepOf`).
         const shown = chatStepOf(workflow, event.nodeId, language);
-        if (shown?.hiddenByAdmin) return;
         emitStep({
           nodeId: event.nodeId,
           nodeName: shown?.nodeName || event.title || event.nodeId,

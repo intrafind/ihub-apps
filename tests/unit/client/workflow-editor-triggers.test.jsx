@@ -46,9 +46,6 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   __esModule: true,
   default: () => <span aria-hidden="true" />
 }));
-jest.mock('../../../client/src/features/workflows/editor/WorkflowEditor', () => ({
-  WorkflowEditor: () => <div data-testid="canvas" />
-}));
 
 const { apiClient } = jest.requireMock('../../../client/src/api/client');
 const WorkflowEditorPage =

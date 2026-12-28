@@ -874,7 +874,7 @@ Every check of a pull request starts from one workflow, **Pull request** (`.gith
 |---|---|---|
 | `ui` | `client/`, `shared/`, `server/defaults/` | Accessibility **axe-core** |
 | `app` | `client/`, `shared/`, `server/`, `docker/` | Route crawl, App builder (e2e), Agents and chat (gate), Prompt-injection blast radius |
-| `server` | `server/`, `shared/`, `docker/` | test-integration, Server boots, Upgrade from the last release, Response shapes, Fault tests (smoke), Cross-user authorization |
+| `server` | `server/`, `shared/`, `docker/` | Server boots, Upgrade from the last release, Response shapes, Fault tests (smoke), Cross-user authorization |
 | `code` | `client/`, `shared/`, `server/`, `docker/` | `npm run test:quick` in **test-quick**, Semgrep |
 | `build` | the above, `docs/`, `browser-extension/` | Build Check |
 | `ifinder` | the iFinder browser, projects and the iFinder integration in `client/`, `server/` and `shared/i18n/`, the server's startup, defaults and migrations (`IFINDER_BROWSER_PATHS` in the script) | iFinder browser (real server) |

@@ -14,11 +14,9 @@
  * them is resumed, and none is left in the approvals queue. Finished runs and
  * every stored file of the Agent Factory stay as they are.
  *
- * The cancellation goes through `WorkflowEngine.cancel`, so the state, the
+ * The cancellation goes through the workflow engine's `cancel`, so the state, the
  * execution registry, the run ledger and the pending interactions of the run
  * end the way a cancel by its owner ends them.
- *
- * Listed for removal with the legacy workflow path (#3784).
  *
  * @module services/workflow/agentFactoryRuns
  */
@@ -34,8 +32,7 @@ export const AGENT_FACTORY_REMOVED = 'AGENT_FACTORY_REMOVED';
  * Whether a stored execution is an Agent Factory run.
  *
  * Told by `_agent.profileId`, the marker the rest of the server uses
- * (`WorkflowEngine` for the ledger kind, `checkpointResume`,
- * `WorkflowStateRepository`). `_agent` alone is no marker: the frozen
+ * (`WorkflowStateRepository`). `_agent` alone is no marker: the
  * artifact store (`agents/runtime/artifactStore.js`) writes
  * `_agent.artifacts` into every run that writes an artifact, plain workflow
  * runs included (template render, planner tasks, synthesizer steps,
@@ -56,7 +53,7 @@ export function isAgentFactoryExecution(state) {
  * sweep it runs before: the execution records are shared by the workers.
  *
  * @param {Object} params
- * @param {import('./WorkflowEngine.js').WorkflowEngine} params.engine - The engine that resumes runs.
+ * @param {import('./v2/engine.js').WorkflowEngineV2} params.engine
  * @param {import('./WorkflowStateRepository.js').WorkflowStateRepository} [params.repository]
  *   Store to scan; the shared, provider-backed one when omitted.
  * @param {boolean} [params.requireSchedulerOwner=true] - Only act when this process owns the scheduler lock.
@@ -91,8 +88,6 @@ export async function cancelAgentFactoryExecutions({
     if (!isAgentFactoryExecution(state)) continue;
     try {
       await engine.cancel(executionId, AGENT_FACTORY_REMOVED);
-      // `cancel` records the reason after its own checkpoint; store it too.
-      await engine.stateManager?.checkpoint?.(executionId, AGENT_FACTORY_REMOVED);
       cancelled.push(executionId);
     } catch (error) {
       failed.push(executionId);

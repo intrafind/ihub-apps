@@ -52,8 +52,6 @@ const skillAccess = await import('../services/skillAccess.js');
 const { getToolsForApp } = await import('../services/tools/appTools.js');
 const { runTool } = await import('../services/tools/runTool.js');
 const { default: PromptService } = await import('../services/PromptService.js');
-const { PlannerNodeExecutor } =
-  await import('../services/workflow/executors/PlannerNodeExecutor.js');
 const { estimateTokens } = await import('../../shared/tokenEstimator.js');
 const { createStreamState, reduceRunEvents } = await import('../../shared/run/runReducer.js');
 const { boundStoredActivity } = await import('../services/chat/runActivity.js');
@@ -301,20 +299,6 @@ describe('a skill only users may start', () => {
       skill_name: 'manual'
     });
     assert.match(loaded, /MANUAL BODY/);
-  });
-
-  test('is not pre-activated by the agent planner', async () => {
-    const state = { data: {} };
-    await new PlannerNodeExecutor()._activateSkillsIntoState(
-      ['manual', 'alpha'],
-      state,
-      { user: { id: 'agent:x', groups: ['everyone'] } },
-      { skills: ['manual', 'alpha'] }
-    );
-    assert.deepEqual(Object.keys(state.data._activatedSkills), ['alpha']);
-    // The planner persists the skill's bundled-file paths too, so a later node
-    // renders the read_skill_resource hint, not just the body.
-    assert.deepEqual(state.data._activatedSkills.alpha.resources, ['references/notes.md']);
   });
 });
 

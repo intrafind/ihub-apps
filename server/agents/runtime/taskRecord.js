@@ -5,10 +5,9 @@
  * Canonical TaskRecord shape for the agent dynamic-task queue
  * (`state.data._taskQueue`).
  *
- * Consumers (`LoopNodeExecutor` drain mode, the run-detail UI) rely on
- * specific fields. Producers (`create_task` tool today, future plan
- * materializers tomorrow) must emit this shape — drift between producers
- * is what silently breaks drain.
+ * Consumers (the run view) rely on
+ * specific fields. Producers (the
+ * `create_task` tool) must emit this shape.
  */
 
 const VALID_STATUSES = new Set(['open', 'in_progress', 'done', 'failed', 'cancelled']);

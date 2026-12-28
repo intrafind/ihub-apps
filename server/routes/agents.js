@@ -102,6 +102,7 @@ import {
   isPersistableChatId,
   MAX_TITLE_LENGTH
 } from '../services/chat/ChatRepository.js';
+import { knownUsageOfChat } from '../services/chat/chatTokenUsage.js';
 import { getAgentChatIndex } from '../services/agents/agentChats.js';
 import { chatFilePolicy } from '../services/chatFiles/chatFilePolicy.js';
 import { withUserFileLimit } from '../services/quota/quotaService.js';
@@ -571,8 +572,23 @@ function pageOf(items, query) {
   };
 }
 
+/**
+ * What each of these chats used, by chat id: read from the chats, since the
+ * index does not hold it. A chat that cannot be read has no figure.
+ */
+async function usageOfEntries(entries) {
+  const repository = getChatRepository();
+  const known = await Promise.all(
+    entries.map(async ({ chatId }) => {
+      const chat = await repository.getChat(chatId).catch(() => null);
+      return [chatId, knownUsageOfChat(chat)];
+    })
+  );
+  return new Map(known);
+}
+
 /** One entry of the chat index as the routes answer it. */
-function chatEntryView(entry) {
+function chatEntryView(entry, usage = null) {
   return {
     chatId: entry.chatId,
     title: entry.title || '',
@@ -593,7 +609,8 @@ function chatEntryView(entry) {
     ...(entry.runsAs === 'agent' ? { runsAs: 'agent' } : {}),
     createdAt: entry.createdAt,
     activityAt: entry.activityAt,
-    ...(entry.endedAt ? { endedAt: entry.endedAt } : {})
+    ...(entry.endedAt ? { endedAt: entry.endedAt } : {}),
+    ...(usage ? { usage } : {})
   };
 }
 
@@ -922,7 +939,7 @@ export default function registerAgentRoutes(app) {
    *   get:
    *     summary: The chats of an agent, last activity first
    *     description: >-
-   *       Answers `{ items, nextCursor }` with `limit` (1–200, default 50) and `cursor`. Each item has `chatId`, `title`, `kind` (`conversation`, `scheduled`, `handoff`), `agentVersion`, `endState`, `result`, `openItems`, `createdAt` and `activityAt`; `continues: true` when the goal goes on in a new run by itself, so the chat does not wait for the person yet.
+   *       Answers `{ items, nextCursor }` with `limit` (1–200, default 50) and `cursor`. Each item has `chatId`, `title`, `kind` (`conversation`, `scheduled`, `handoff`), `agentVersion`, `endState`, `result`, `openItems`, `createdAt`, `activityAt` and `usage` (`{ inputTokens, outputTokens, toolCalls }`, what the chat used in all; left out when not known); `continues: true` when the goal goes on in a new run by itself, so the chat does not wait for the person yet.
    *     tags:
    *       - Agents
    *   post:
@@ -947,7 +964,11 @@ export default function registerAgentRoutes(app) {
     const entries = await ownEntries(req, agent);
     res.setHeader('Cache-Control', 'private, no-store');
     const page = pageOf(entries, req.query);
-    res.json({ items: page.items.map(chatEntryView), nextCursor: page.nextCursor });
+    const usage = await usageOfEntries(page.items);
+    res.json({
+      items: page.items.map(entry => chatEntryView(entry, usage.get(entry.chatId))),
+      nextCursor: page.nextCursor
+    });
   });
 
   app.post(buildServerPath(`${base}/:agentId/chats`), ...idGate, async (req, res) => {
@@ -1061,7 +1082,7 @@ export default function registerAgentRoutes(app) {
     const entries = (await ownEntries(req, agent)).filter(entry => entry.endState || entry.result);
     res.setHeader('Cache-Control', 'private, no-store');
     const page = pageOf(entries, req.query);
-    res.json({ items: page.items.map(chatEntryView), nextCursor: page.nextCursor });
+    res.json({ items: page.items.map(entry => chatEntryView(entry)), nextCursor: page.nextCursor });
   });
 
   /**

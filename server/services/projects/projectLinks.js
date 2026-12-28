@@ -60,8 +60,7 @@ const MAX_BODY_DEPTH = 16;
 
 /**
  * Append the links of a list of nodes to `result`, following the steps of
- * inline loop bodies (`loop.config.body`, which `LoopNodeExecutor` runs,
- * nested loops too).
+ * inline loop bodies (`loop.config.body`, nested loops too).
  *
  * @param {unknown} nodes
  * @param {Array<{ids: string[], nodeId: string|null}>} result

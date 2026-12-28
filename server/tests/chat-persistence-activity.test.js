@@ -47,7 +47,7 @@ import {
 } from '../services/chat/ChatEvidenceRepository.js';
 import { mentionAccess } from '../services/workflow/workflowAccess.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
-import { getWorkflowEngine } from '../services/workflow/WorkflowEngine.js';
+import { getWorkflowEngineV2 } from '../services/workflow/v2/engine.js';
 import { RunStreamEmitter } from '../services/loop/RunStream.js';
 import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../shared/runEvents.js';
 
@@ -1720,7 +1720,7 @@ describe('a chat whose run died with its process', () => {
     describe('a paused workflow that is continued from its execution page', () => {
       /** Answers `getState` from `states` while `fn` runs. */
       async function withExecutionStates(states, fn) {
-        const engine = getWorkflowEngine();
+        const engine = getWorkflowEngineV2();
         const original = engine.getState;
         engine.getState = async executionId => states[executionId] ?? null;
         try {

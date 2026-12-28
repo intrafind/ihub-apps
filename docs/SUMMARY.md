@@ -89,6 +89,7 @@
 
 - [Who can use apps, models and prompts](access-control.md)
 - [Who may read other people's chats](governance.md)
+  - [Export chats](chat-export.md)
 - [Authentication Quick Start](AUTHENTICATION_QUICK_START.md)
 - [OIDC Authentication](oidc-authentication.md)
   - [ADFS Authentication](ADFS-AUTHENTICATION-GUIDE.md)

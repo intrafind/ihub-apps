@@ -154,7 +154,7 @@ defineWalkthrough({
       slug: '05-apps-page',
       title: 'The apps page in the brand colour',
       description:
-        'The "New chat" button, the active "Browse all apps" entry and the "All apps" and "All chats" links are in the brand red.'
+        'The "New chat" button, the active "All" link beside Apps and the "All" link beside Recents are in the brand red.'
     });
 
     // 6 · A chat in the brand colour.
