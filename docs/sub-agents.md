@@ -204,6 +204,19 @@ a read tool whose approval mode is **Always**. Its card shows in the chat, under
 A sub-agent cannot ask anybody when the chat is not open, for example when the answer runs on after
 you left. Then it goes on without the call or the answer.
 
+## Sub-agents in a workflow
+
+An Agent step of a workflow can hand work to sub-agents too. **Sub-agents** at the top of the workflow
+editor (`delegation`) sets how much: **Off**, **Normal** or **Extensive**. A step with **Run on its
+own, with a fresh context**, and every Agent step inside a **For each**, is a sub-agent itself and
+starts none.
+
+A workflow run has no chat, so a sub-agent of a step differs from one in the chat:
+
+- It cannot ask a question or ask for an approval. It goes on without the call.
+- It cannot work in the background.
+- Its report is not kept as a document. The step reads the report's summary and goes on with it.
+
 ## Where its work is kept
 
 A sub-agent works in a hidden chat. The chat holds the task and the report, is not listed anywhere,
