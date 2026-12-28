@@ -6,8 +6,10 @@
  * A template only fills the form: the agent is the person's own as soon as it
  * is saved, and a later change of a template changes no agent.
  *
- * The texts are translations (`agents.templates.<id>.*`), so the agent is
- * written in the language of the person who creates it.
+ * The texts of a built-in template are translations (`agents.templates.<id>.*`),
+ * so the agent is written in the language of the person who creates it. A
+ * template an administrator installed from the marketplace brings its own
+ * `texts`, already in that language (`GET /api/agents/templates`).
  */
 
 /** The planning assistant: a planned agent for tasks of several steps. */
@@ -45,23 +47,62 @@ export function offeredTemplates(isEnabled) {
 }
 
 /**
+ * A template from the marketplace, in the shape of a built-in one.
+ *
+ * @param {Object} item - an item of `GET /api/agents/templates`
+ * @returns {Object} with `texts`, and `missing`: the connected systems the
+ *   agent is made for that the person cannot use
+ */
+export function installedTemplate(item) {
+  const { id, icon, mode, planApproval, tools = {} } = item;
+  return {
+    id,
+    icon,
+    texts: {
+      name: item.name,
+      goal: item.goal,
+      description: item.description,
+      instructions: item.instructions
+    },
+    missing: item.missingIntegrations || [],
+    form: {
+      mode,
+      webSearch: tools.webSearch === true,
+      upload: tools.upload === true,
+      integrations: tools.integrations || [],
+      ...(planApproval ? { planApproval } : {})
+    }
+  };
+}
+
+/**
+ * One text of a template in the person's language.
+ *
+ * @param {Object} template
+ * @param {'name'|'goal'|'description'|'instructions'} field
+ * @param {(key: string) => string} t
+ * @returns {string}
+ */
+export const templateText = (template, field, t) =>
+  template.texts ? template.texts[field] || '' : t(`agents.templates.${template.id}.${field}`);
+
+/**
  * The form a template fills, its texts in the person's language.
  *
- * @param {Object} template - an entry of {@link AGENT_TEMPLATES}
+ * @param {Object} template - an entry of {@link AGENT_TEMPLATES}, or an {@link installedTemplate}
  * @param {Object} empty - the empty form
  * @param {(key: string) => string} t
  * @returns {Object}
  */
 export function formOfTemplate(template, empty, t) {
-  const key = field => `agents.templates.${template.id}.${field}`;
   return {
     ...empty,
     ...template.form,
-    planApproval: { ...template.form.planApproval },
-    name: t(key('name')),
-    goal: t(key('goal')),
-    description: t(key('description')),
-    instructions: t(key('instructions'))
+    planApproval: { ...empty.planApproval, ...template.form.planApproval },
+    name: templateText(template, 'name', t),
+    goal: templateText(template, 'goal', t),
+    description: templateText(template, 'description', t),
+    instructions: templateText(template, 'instructions', t)
   };
 }
 

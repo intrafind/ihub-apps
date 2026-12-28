@@ -35,7 +35,10 @@ jest.unstable_mockModule('../services/marketplace/ContentInstaller.js', () => ({
   ...realInstaller,
   default: contentInstaller
 }));
-jest.unstable_mockModule('../services/AuditLogService.js', () => ({ logAudit: () => {} }));
+jest.unstable_mockModule('../services/AuditLogService.js', () => ({
+  logAuditDurably: async () => {},
+  logAudit: () => {}
+}));
 jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
 }));

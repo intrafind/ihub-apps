@@ -35,7 +35,7 @@ A workflow that has no `schemaVersion` is a **legacy workflow**: a graph of node
 - It is not on the **Workflows** page, not offered to apps, and not available to `@` mentions, MCP clients or A2A agents.
 - Its schedules do not start anything, and its webhook URLs return `404`.
 - `POST /api/workflows/{id}/execute` returns `400` with the code `WORKFLOW_FORMAT_UNSUPPORTED` to a caller who may run it.
-- A run that was not finished when the server was updated, also one that waited for a person, ends as failed. Its page says why, its question leaves **Activity**, and it cannot be restarted. What it stored stays readable until its [retention](#execution-records-and-retention) ends.
+- A run that was not finished when the server was updated, also one that waited for a person, ends as failed. Its page says why, its question leaves **Notifications**, and it cannot be restarted. What it stored stays readable until its [retention](#execution-records-and-retention) ends.
 
 For admins:
 
@@ -318,7 +318,7 @@ On the page of your own run, select a step under **Steps** to see its values:
 - A step inside a **For each** shows one item at a time. **Previous item** and **Next item** move through the items. A normal run keeps these values only until its **For each** ends; a test keeps them.
 - Long values are shortened. The run itself used the full value.
 
-Only the person the run belongs to sees the values. A member of the [Governance group](governance.md) sees the steps and their status of other people's runs, but not what they read and returned.
+Only the person the run belongs to sees the values. A member of the [Governance group](governance.md) with an [open access](governance.md#read-the-chats-of-a-person) to that person sees the steps and their status, but not what they read and returned.
 
 ### The result of a run
 
@@ -504,7 +504,7 @@ shows if your groups may use an [Outlook Mail](outlook-mail-integration.md) inte
    | --- | --- |
    | `mailSubject`, `mailFrom`, `mailReceivedAt` | Subject, sender and time |
    | `mailText` | The text of the mail |
-   | `mailAttachments` | The names of the attached files, not their content |
+   | `mailAttachments` | The names of the attached files. An **Action** step can [read their text](outlook-mail-integration.md#read-attachments) |
    | `mailbox`, `mailId` | Which mail it is, for an **Action** step that sets categories or saves a draft |
 
 3. Save the workflow, and connect Outlook Mail under **Settings → Integrations** if you have not yet.
@@ -584,7 +584,7 @@ its own fields under such names.
 
 An **Ask a person** step pauses the run until somebody answers. See [Ask a person](workflow-steps.md#ask-a-person) for the kinds of answers.
 
-- The person who started the workflow answers, on the run's page, in the chat or on **Activity**.
+- The person who started the workflow answers, on the run's page, in the chat, or from **Notifications**.
 - When the step names groups under **Who answers**, the members of those groups answer instead.
 - When a schedule, webhook or mailbox started the run, the owner of the trigger answers. See [Whom a run acts as](#whom-a-run-acts-as).
 - An admin who answers a step of a workflow that another person started gets `403 FORBIDDEN`: the run continues with the rights of the person who started it. See [Run ledger → Who may do what with a run](run-ledger.md#who-may-do-what-with-a-run).

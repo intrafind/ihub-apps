@@ -11,10 +11,11 @@ export const MARKETPLACE_TYPES = [
   'prompt',
   'skill',
   'workflow',
+  'agent',
   'integration'
 ];
 
-/** The types a content admin may install (the server refuses models and integrations) */
+/** The types a content admin may install (the server refuses models, agents and integrations) */
 export const CONTENT_ADMIN_MARKETPLACE_TYPES = ['all', 'app', 'prompt', 'skill', 'workflow'];
 
 /**

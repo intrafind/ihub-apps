@@ -42,6 +42,7 @@ import { cleanUpProjectsOfUser } from '../services/projects/projectUserCleanup.j
 import { resolveProjectScope } from '../services/knowledge/ProjectScope.js';
 import { recordChatInProject, resolveChatProjects } from '../services/knowledge/chatProjects.js';
 import { content as projectSourceContent } from '../services/sources/providers/project.js';
+import { openGovernanceAccess } from './helpers/governanceAccess.js';
 import { listSnapshots } from '../services/ChangeHistoryService.js';
 
 const ADA = { id: 'user-ada', name: 'Ada Lovelace', groups: ['authenticated'] };
@@ -1066,7 +1067,7 @@ describe('the project catalog', () => {
     assert.equal(chat.projectPrivate, true, 'the chat records that it is private');
 
     // Her chat is hers alone: not the owner's, not a member's, not another subscriber's;
-    // only the governance group reads it as well.
+    // only a member of Governance with an access to her reads it as well.
     assert.equal((await authorizeChat(chat.id, CAROL, { repository: chats })).ok, true);
     for (const reader of [ADA, GRACE, { id: 'user-dan', name: 'Dan', groups: ['authenticated'] }]) {
       assert.equal(
@@ -1077,9 +1078,10 @@ describe('the project catalog', () => {
     }
     assert.equal((await authorizeChat(chat.id, ROOT, { repository: chats })).ok, false);
     const reader = { ...ROOT, isGovernance: true };
-    const viaRole = await authorizeChat(chat.id, reader, { repository: chats });
-    assert.equal(viaRole.ok, true);
-    assert.equal(viaRole.viaGovernance, true);
+    await openGovernanceAccess(reader, CAROL);
+    const viaAccess = await authorizeChat(chat.id, reader, { repository: chats });
+    assert.equal(viaAccess.ok, true);
+    assert.equal(viaAccess.viaGovernance, true);
 
     // A member's chat in the same project stays open to the members, and is not private.
     const { chat: memberChat } = await startChatIn(GRACE, project.id, 'chat-member-1');

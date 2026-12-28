@@ -209,6 +209,8 @@ export const SCHEDULED_TASK_ERROR_CODES = Object.freeze({
   RUN_NOT_FOUND: 404,
   TASK_LIMIT_REACHED: 409,
   TASK_DISABLED: 409,
+  /** The agent a scheduled task runs is gone, or its owner may no longer use it. */
+  TASK_AGENT_NOT_AVAILABLE: 409,
   /** An administrator set the task up; only an administrator changes what it does. */
   TASK_MANAGED: 403,
   ASSIGNMENT_NOT_FOUND: 404,
@@ -915,6 +917,15 @@ export const CHAT_EXPORT_ERROR_CODES = Object.freeze({
   CHAT_EXPORT_NOT_YOURS: 403
 });
 
+/** Codes of the accesses of members of Governance (`server/services/governance`). */
+export const GOVERNANCE_ACCESS_ERROR_CODES = Object.freeze({
+  /** A member of Governance reads something of a person without an open access to them. */
+  GOVERNANCE_ACCESS_REQUIRED: 403,
+  GOVERNANCE_ACCESS_NOT_FOUND: 404,
+  /** Only the person who opened an access can read through it. */
+  GOVERNANCE_ACCESS_NOT_YOURS: 403
+});
+
 /** Every code, with its default HTTP status. */
 export const API_ERROR_CODES = Object.freeze({
   ...NOTIFICATION_ERROR_CODES,
@@ -955,7 +966,8 @@ export const API_ERROR_CODES = Object.freeze({
   ...USER_WORKFLOW_ERROR_CODES,
   ...AGENT_ERROR_CODES,
   ...TRANSLATION_ERROR_CODES,
-  ...CHAT_EXPORT_ERROR_CODES
+  ...CHAT_EXPORT_ERROR_CODES,
+  ...GOVERNANCE_ACCESS_ERROR_CODES
 });
 
 /**

@@ -18,8 +18,10 @@ jest.mock('../../../client/src/features/workflows/hooks', () => ({
   useWorkflowList: () => ({ workflows: [] })
 }));
 jest.mock('../../../client/src/features/activity/hooks/useMyActivity', () => ({
-  useActivityAvailable: () => true,
   useMyActivity: () => mockActivity()
+}));
+jest.mock('../../../client/src/features/notifications/hooks/useNotifications', () => ({
+  useNotificationsAvailable: () => true
 }));
 jest.mock('../../../client/src/features/activity/components/ActivityRow', () => ({
   __esModule: true,

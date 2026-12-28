@@ -40,11 +40,9 @@ import DarkModeToggle from './DarkModeToggle';
 import { buildAssetUrl } from '../../utils/runtimeBasePath';
 import {
   useCanCreateScheduledTasks,
-  useScheduledTaskNotifications,
   useScheduledTasksAvailable
 } from '../../features/tasks/hooks/useScheduledTasks';
 import { useProjectsAvailability } from '../../features/projects/hooks/useProjects';
-import { useActivityAvailable, useMyActivity } from '../../features/activity/hooks/useMyActivity';
 import NotificationBell from '../../features/notifications/components/NotificationBell';
 import { useNotificationsAvailable } from '../../features/notifications/hooks/useNotifications';
 
@@ -71,18 +69,7 @@ const ACTIVE_ROW_WEIGHT = 'font-(weight:--if-nav-active-weight)';
 
 // Active fill, text and badge are token pairs derived together from a
 // customised page colour (bg-nav-active, text-nav-active-primary*).
-function NavItem({
-  icon,
-  label,
-  to,
-  external = false,
-  onClick,
-  active,
-  badge = null,
-  srText = null,
-  trailing = null,
-  testId
-}) {
+function NavItem({ icon, label, to, external = false, onClick, active, testId }) {
   const className = `flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm transition-colors text-left ${
     active
       ? `bg-nav-active text-nav-active-primary-strong ${ACTIVE_ROW_WEIGHT}`
@@ -96,17 +83,6 @@ function NavItem({
         className={active ? 'text-nav-active-primary' : 'text-fg-muted'}
       />
       <span className="flex-1 min-w-0 truncate">{label}</span>
-      {/* With `srText` the name says the numbers in words, and the badge is decoration. */}
-      {srText ? <span className="sr-only">{` ${srText}`}</span> : null}
-      {trailing}
-      {badge ? (
-        <span
-          className="ml-auto text-xs rounded-full bg-nav-active-strong text-nav-active-primary-badge px-2 py-0.5"
-          aria-hidden={srText ? 'true' : undefined}
-        >
-          {badge}
-        </span>
-      ) : null}
     </>
   );
   if (external) {
@@ -132,24 +108,6 @@ function NavItem({
     >
       {content}
     </Link>
-  );
-}
-
-/**
- * The small glyph beside the Activity entry while something runs and nothing
- * needs the person: decoration, the entry's name says it.
- */
-function RunningGlyph() {
-  return (
-    <span
-      aria-hidden="true"
-      className={
-        'text-indigo-500 dark:text-indigo-300' /* palette-ok: running glyph primary-500/300; no token has these shades */
-      }
-    >
-      <Icon name="spinner" size="xs" className="animate-spin motion-reduce:hidden" />
-      <Icon name="clock" size="xs" className="hidden motion-reduce:inline-block" />
-    </span>
   );
 }
 
@@ -244,21 +202,14 @@ export default function AppSidebar({
   // own chats — is the gate for every part of the history UI; the hook is inert
   // and issues no request when it is off.
   const chatsEnabled = useChatPersistence();
-  // Scheduled tasks: shown to users who may create them; the badge counts
-  // runs that finished while they were away.
+  // Scheduled tasks: shown to users who may create them.
   const tasksAvailable = useScheduledTasksAvailable();
   const canCreateTasks = useCanCreateScheduledTasks();
   const tasksEnabled = tasksAvailable && canCreateTasks;
   // Agents: the feature on and the group permission `agents`.
   const agentsEnabled = useAgentsAvailable();
-  // Notices of follow-ups are toasted, not counted: the Tasks page does not list them.
-  const { items: taskNotifications } = useScheduledTaskNotifications();
-  const unseenTaskRuns = taskNotifications.filter(item => item.kind !== 'notice').length;
-  // Activity (#3782): the viewer's running and waiting work. The badge counts
-  // only what needs the viewer; a glyph shows that something runs.
-  const activityEnabled = useActivityAvailable();
+  // The bell: what waits for the viewer, what runs and what happened.
   const notificationsEnabled = useNotificationsAvailable();
-  const { counts: activityCounts } = useMyActivity({ enabled: activityEnabled });
   // User projects (#1036): shown when the platform offers them to this viewer.
   const { userProjectsEnabled: projectsEnabled } = useProjectsAvailability();
   // iFinder's own search page: shown when the admin turned it on.
@@ -683,30 +634,14 @@ export default function AppSidebar({
     location.pathname === AGENTS_PATH || location.pathname.startsWith(`${AGENTS_PATH}/`);
   const agentsLabel = t('sidebar.agents', 'Agents');
   const isOnProjects = location.pathname.startsWith('/projects');
-  const isOnActivity = location.pathname.startsWith('/activity');
-  // Workflows: one entry with no count (Activity counts what waits).
+  // Workflows: one entry with no count (the bell counts what waits).
   const workflowsEnabled = featureFlags.isEnabled('workflows', true);
   const isOnWorkflows = location.pathname.startsWith('/workflows');
   const workflowsLabel = t('sidebar.workflows', 'Workflows');
-  const activityLabel = t('sidebar.activity', 'Activity');
-  const needsYouCount = activityCounts?.needsYou ?? 0;
-  const runningCount = activityCounts?.running ?? 0;
-  // The name says both numbers; without an answer from the server it says none.
-  const activityNumbers = activityCounts
-    ? `(${t('activity.badge.needsYou', '{{count}} need you', {
-        count: needsYouCount
-      })}, ${t('activity.badge.running', '{{count}} running', { count: runningCount })})`
-    : null;
-  const activityName = activityNumbers ? `${activityLabel} ${activityNumbers}` : activityLabel;
-
   const isOnIFinderSearch = location.pathname === '/search';
   const ifinderSearchLabel = t('sidebar.ifinderSearch', 'Document search');
   const projectsLabel = t('sidebar.projects', 'Projects');
   const tasksLabel = t('sidebar.tasks', 'Scheduled');
-  const unseenTasksLabel =
-    unseenTaskRuns > 0
-      ? t('sidebar.unseenBadge', '{{count}} new', { count: unseenTaskRuns })
-      : null;
   const isOnApps = location.pathname === '/apps';
 
   const linkIconFor = url => {
@@ -841,36 +776,6 @@ export default function AppSidebar({
         className="flex flex-1 min-h-0 w-full flex-col items-center gap-1.5 overflow-y-auto overflow-x-hidden py-1 [scrollbar-width:thin] *:flex-none"
         data-testid="sidebar-rail-nav"
       >
-        {activityEnabled && (
-          <Link
-            to="/activity"
-            title={activityName}
-            aria-label={activityName}
-            aria-current={isOnActivity ? 'page' : undefined}
-            className={`relative ${railItemClass(isOnActivity)}`}
-            data-testid="sidebar-activity-rail"
-          >
-            <Icon name="inbox" size="md" />
-            {needsYouCount > 0 ? (
-              <span
-                className={
-                  'absolute -top-0.5 -right-0.5 min-w-[1.125rem] h-[1.125rem] px-1 flex items-center justify-center rounded-full bg-amber-700 text-white text-xs font-semibold ring-2 ring-sunken' /* palette-ok: needs-you count badge amber-700 fill with white text in both modes; bg-warning turns amber-400 in dark */
-                }
-                aria-hidden="true"
-              >
-                {needsYouCount}
-              </span>
-            ) : runningCount > 0 ? (
-              <span
-                className={
-                  'absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-sunken' /* palette-ok: running dot primary-500 in both modes; no fill token for it (ring-focus has the value but not the role) */
-                }
-                aria-hidden="true"
-              />
-            ) : null}
-          </Link>
-        )}
-
         <Link
           to="/apps"
           title={t('sidebar.browseApps', 'Browse all apps')}
@@ -919,17 +824,11 @@ export default function AppSidebar({
           <Link
             to={SCHEDULED_PATH}
             title={tasksLabel}
-            aria-label={unseenTasksLabel ? `${tasksLabel} (${unseenTasksLabel})` : tasksLabel}
+            aria-label={tasksLabel}
             aria-current={isOnTasks ? 'page' : undefined}
-            className={`relative ${railItemClass(isOnTasks)}`}
+            className={railItemClass(isOnTasks)}
           >
             <Icon name="calendar" size="md" />
-            {unseenTaskRuns > 0 && (
-              <span
-                className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-gray-50 dark:ring-gray-900"
-                aria-hidden="true"
-              />
-            )}
           </Link>
         )}
 
@@ -1173,19 +1072,6 @@ export default function AppSidebar({
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col">
         {/* Nav items */}
         <nav className="px-2 pt-2 pb-1" aria-label={navigationLabel}>
-          {activityEnabled && (
-            <NavItem
-              icon="inbox"
-              label={activityLabel}
-              srText={activityNumbers}
-              to="/activity"
-              onClick={onMobileClose}
-              active={isOnActivity}
-              badge={needsYouCount > 0 ? String(needsYouCount) : null}
-              trailing={needsYouCount === 0 && runningCount > 0 ? <RunningGlyph /> : null}
-              testId="sidebar-activity"
-            />
-          )}
           {workflowsEnabled && (
             <NavItem
               icon="workflow"
@@ -1203,7 +1089,6 @@ export default function AppSidebar({
               to={SCHEDULED_PATH}
               onClick={onMobileClose}
               active={isOnTasks}
-              badge={unseenTasksLabel}
             />
           )}
           {agentsEnabled && (

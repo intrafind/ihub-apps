@@ -245,7 +245,7 @@ Ask a person stops the run and asks the person who started it, or the groups you
 - **`question`** is a template. It sees only its `variables`, such as `{ "title": { "ref": "item.title" } }`.
 - **`answer`**: `text` (default), `choice` with `options` (`value` and `label`), `confirm`, or `review`.
 - **`draft`**: the text to approve, for `review`. See [A text to approve](#a-text-to-approve).
-- **`approvers`** (**Who answers**): group IDs, such as `["legal"]`. Members of these groups answer instead of the person who started the run. The question waits for them on their **Activity** page under **Waiting for your answer**, and one answer from any member continues the run. The person who started the run answers only as a member of one of these groups. Only workflows in **Admin → Workflows** can name groups; a personal workflow cannot.
+- **`approvers`** (**Who answers**): group IDs, such as `["legal"]`. Members of these groups answer instead of the person who started the run. The question waits for them on their **Notifications** page under **Waiting for your group**, and one answer from any member continues the run. The person who started the run answers only as a member of one of these groups. Only workflows in **Admin → Workflows** can name groups; a personal workflow cannot.
 
 The question appears on the run's page, and in the chat when a chat started the run. The answer becomes the output `answer`: the text, the chosen option's `value`, or the confirmation. A question that was skipped gives `null`.
 

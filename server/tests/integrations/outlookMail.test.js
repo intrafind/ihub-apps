@@ -36,10 +36,13 @@ jest.unstable_mockModule(
 
 const {
   default: service,
-  coversMailScope,
+  coversGraphScope,
   htmlOfText,
   replyBody
 } = await import('../../services/integrations/OutlookMailService.js');
+const { eventWindow } = await import('../../services/integrations/outlookCalendar.js');
+const { MAX_KEPT_CHARS, forgetTexts, keepText, keptText } =
+  await import('../../services/integrations/outlookAttachmentTexts.js');
 const { mailScopeOf, outlookMailConfigFromInstance, resolveOutlookMailRedirectUri } =
   await import('../../services/integrations/outlookMailConfig.js');
 const { default: connector } =
@@ -132,10 +135,28 @@ describe('what the sign-in asks for', () => {
   });
 
   it('accepts what covers the need, in either spelling Microsoft uses', () => {
-    expect(coversMailScope(['https://graph.microsoft.com/mail.readwrite'], 'Mail.Read')).toBe(true);
-    expect(coversMailScope(['Mail.ReadWrite.Shared'], 'Mail.ReadWrite')).toBe(true);
-    expect(coversMailScope(['Mail.ReadWrite'], 'Mail.ReadWrite.Shared')).toBe(false);
-    expect(coversMailScope(['Mail.Read'], 'Mail.ReadWrite')).toBe(false);
+    expect(coversGraphScope(['https://graph.microsoft.com/mail.readwrite'], 'Mail.Read')).toBe(
+      true
+    );
+    expect(coversGraphScope(['Mail.ReadWrite.Shared'], 'Mail.ReadWrite')).toBe(true);
+    expect(coversGraphScope(['Mail.ReadWrite'], 'Mail.ReadWrite.Shared')).toBe(false);
+    expect(coversGraphScope(['Mail.Read'], 'Mail.ReadWrite')).toBe(false);
+  });
+
+  it('asks for the calendar only when it is switched on, and only to read', async () => {
+    const scopes = async values => {
+      install(values);
+      return (await service.oauthStrategy('mail').resolve({ purpose: 'authorize' })).scopes;
+    };
+    expect((await scopes({})).join(' ')).not.toMatch(/calendar/i);
+    expect(await scopes({ calendar: true })).toEqual([
+      'User.Read',
+      'offline_access',
+      'Mail.ReadWrite',
+      'Calendars.Read'
+    ]);
+    expect(coversGraphScope(['Mail.ReadWrite.Shared'], 'Calendars.Read')).toBe(false);
+    expect(coversGraphScope(['Calendars.Read'], 'Mail.Read')).toBe(false);
   });
 
   it('derives the redirect URI from the request, below the base path', () => {
@@ -254,7 +275,13 @@ describe('reading', () => {
       .mockResolvedValueOnce(
         answer(200, {
           value: [
-            { name: 'offer.pdf', contentType: 'application/pdf', size: 5, isInline: false },
+            {
+              id: 'file-1',
+              name: 'offer.pdf',
+              contentType: 'application/pdf',
+              size: 5,
+              isInline: false
+            },
             { name: 'logo.png', isInline: true }
           ]
         })
@@ -262,7 +289,7 @@ describe('reading', () => {
     const result = await run('read_message', { messageId: ID });
     expect(result.text).toBe('Hi');
     expect(result.attachments).toEqual([
-      { name: 'offer.pdf', contentType: 'application/pdf', size: 5 }
+      { id: 'file-1', name: 'offer.pdf', type: 'file', contentType: 'application/pdf', size: 5 }
     ]);
   });
 
@@ -271,6 +298,299 @@ describe('reading', () => {
       expect(await run('read_message', { messageId })).toMatchObject({ code: 'INVALID_ARGUMENT' });
     }
     expect(httpFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('reading an attachment', () => {
+  beforeEach(() => forgetTexts());
+
+  const FILE_ID = 'AAMkAGUzY5QKjAAA=-attachment';
+  const read = args =>
+    run('read_attachment', { messageId: ID, attachmentId: FILE_ID, mailbox: SHARED, ...args });
+  const file = (meta, content) => {
+    httpFetch.mockImplementation(async url =>
+      url.endsWith('/$value')
+        ? { ok: true, status: 200, arrayBuffer: async () => Uint8Array.from(content).buffer }
+        : answer(200, { '@odata.type': '#microsoft.graph.fileAttachment', size: 10, ...meta })
+    );
+  };
+
+  it('returns the text of a file, from the mailbox of the message', async () => {
+    file({ name: 'notes.txt', contentType: 'text/plain' }, Buffer.from('Offer until Friday'));
+    expect(await read()).toEqual({
+      mailbox: SHARED,
+      name: 'notes.txt',
+      type: 'file',
+      contentType: 'text/plain',
+      size: 10,
+      part: 1,
+      parts: 1,
+      text: 'Offer until Friday'
+    });
+    expect(sent().map(request => request.method)).toEqual(['GET', 'GET']);
+    expect(sent()[1].url).toBe(`/users/${SHARED}/messages/${ID}/attachments/${FILE_ID}/$value`);
+  });
+
+  it('returns a long text in parts, and loads the file once per person', async () => {
+    file({ name: 'long.txt', contentType: 'text/plain' }, Buffer.from('a'.repeat(50_000) + 'end'));
+    expect(await read()).toMatchObject({ part: 1, parts: 2 });
+    expect(await read({ part: 2 })).toMatchObject({ part: 2, text: 'end' });
+    expect(await read({ part: 3 })).toMatchObject({ code: 'INVALID_ARGUMENT' });
+    const loads = () => sent().filter(request => request.url.endsWith('/$value')).length;
+    expect(loads()).toBe(1);
+
+    const [instance] = installed;
+    const args = { messageId: ID, attachmentId: FILE_ID, mailbox: SHARED };
+    await connector.actions.read_attachment.run(args, {
+      instance,
+      values: instance.values,
+      user: { id: 'frank' }
+    });
+    expect(loads()).toBe(2);
+
+    // Outlook is still asked each time, so lost access counts at once.
+    httpFetch.mockResolvedValue(answer(404, {}));
+    expect(await read({ part: 2 })).toMatchObject({ error: true });
+  });
+
+  it('keeps a long text for five minutes, and no more than its limits', () => {
+    jest.useFakeTimers();
+    try {
+      keepText('a', { text: 'a' });
+      jest.advanceTimersByTime(5 * 60 * 1000);
+      expect(keptText('a')).toBeUndefined();
+      const half = 'b'.repeat(MAX_KEPT_CHARS / 2);
+      for (const key of ['b', 'c', 'd']) keepText(key, { text: half });
+      expect(['b', 'c', 'd'].filter(key => keptText(key))).toEqual(['c', 'd']);
+      keepText('e', { text: `${half}${half}!` });
+      expect(keptText('e')).toBeUndefined();
+      for (let i = 0; i < 21; i += 1) keepText(`k${i}`, { text: 'x' });
+      expect(keptText('k0')).toBeUndefined();
+      expect(keptText('k20')).toBeDefined();
+    } finally {
+      forgetTexts();
+      jest.useRealTimers();
+    }
+  });
+
+  it('reads a mail attached to the mail', async () => {
+    const mime =
+      'From: anna@example.org\r\nSubject: Offer\r\nContent-Type: text/plain\r\n\r\nThe price is 5.';
+    file(
+      { '@odata.type': '#microsoft.graph.itemAttachment', name: 'Offer', contentType: null },
+      Buffer.from(mime)
+    );
+    const result = await read();
+    expect(result).toMatchObject({ name: 'Offer', type: 'item' });
+    expect(result.text).toContain('The price is 5.');
+  });
+
+  it('says why it cannot read one, and does not load what is too large or a link', async () => {
+    file({ '@odata.type': '#microsoft.graph.referenceAttachment', name: 'Plan' }, []);
+    expect(await read()).toMatchObject({ code: 'ATTACHMENT_NOT_READABLE' });
+    file({ name: 'big.pdf', size: 26 * 1024 * 1024 }, []);
+    expect(await read()).toMatchObject({ code: 'ATTACHMENT_TOO_LARGE' });
+    expect(httpFetch).toHaveBeenCalledTimes(2);
+    file({ name: 'a.zip', contentType: 'application/zip' }, Buffer.from('PK\u0003\u0004zipped'));
+    expect(await read()).toMatchObject({
+      code: 'ATTACHMENT_NOT_READABLE',
+      message: 'iHub cannot read this type of file'
+    });
+  });
+
+  it('refuses an id that would change the path', async () => {
+    expect(await read({ attachmentId: '../../me/messages' })).toMatchObject({
+      code: 'INVALID_ARGUMENT'
+    });
+    expect(httpFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('the calendar', () => {
+  const utc = dateTime => ({ dateTime: `${dateTime}.0000000`, timeZone: 'UTC' });
+  const EVENT = {
+    id: ID,
+    subject: 'Kickoff',
+    start: utc('2026-12-28T08:00:00'),
+    end: utc('2026-12-28T09:30:00'),
+    organizer: { emailAddress: { name: 'Anna', address: 'anna@example.org' } },
+    attendees: [
+      {
+        type: 'required',
+        status: { response: 'accepted' },
+        emailAddress: { name: 'Ben', address: 'ben@example.org' }
+      }
+    ],
+    responseStatus: { response: 'notResponded' },
+    location: { displayName: 'Room 1' },
+    onlineMeeting: { joinUrl: 'https://teams.example/join' },
+    sensitivity: 'normal',
+    bodyPreview: 'Agenda'
+  };
+  const allDay = (subject, from, to) => ({
+    id: ID,
+    subject,
+    isAllDay: true,
+    start: utc(`${from}T00:00:00`),
+    end: utc(`${to}T00:00:00`)
+  });
+  const as = (name, args, clientTimezone) => {
+    const [instance] = installed;
+    return connector.actions[name].run(args, {
+      instance,
+      values: instance.values,
+      user: USER,
+      params: { clientTimezone }
+    });
+  };
+
+  beforeEach(() => {
+    install({ calendar: true });
+    connections.resolve.mockResolvedValue({
+      ok: true,
+      connection: { scopesGranted: ['Mail.ReadWrite', 'Calendars.Read'] }
+    });
+    httpFetch.mockResolvedValue(answer(200, { value: [EVENT] }));
+  });
+
+  it("lists a day in the person's time zone", async () => {
+    const result = await as('list_events', { date: '2026-12-28' }, 'Europe/Berlin');
+    const [request] = sent();
+    expect(request.method).toBe('GET');
+    expect(request.url).toMatch(/^\/me\/calendarView\?/);
+    expect(request.url).toContain('startDateTime=2026-12-27T23:00:00.000Z');
+    expect(request.url).toContain('endDateTime=2026-12-28T23:00:00.000Z');
+    expect(result).toMatchObject({
+      timeZone: 'Europe/Berlin',
+      from: '2026-12-28T00:00:00+01:00',
+      to: '2026-12-29T00:00:00+01:00',
+      more: false
+    });
+    expect(result.events).toEqual([
+      expect.objectContaining({
+        subject: 'Kickoff',
+        start: '2026-12-28T09:00:00+01:00',
+        end: '2026-12-28T10:30:00+01:00',
+        organizer: 'Anna <anna@example.org>',
+        attendees: [{ person: 'Ben <ben@example.org>', type: 'required', response: 'accepted' }],
+        myResponse: 'notResponded',
+        location: 'Room 1',
+        joinUrl: 'https://teams.example/join',
+        preview: 'Agenda'
+      })
+    ]);
+  });
+
+  it('knows how long a day is when the clocks change', () => {
+    const hours = date => {
+      const { start, end } = eventWindow({ date, timeZone: 'Europe/Berlin' });
+      return (end - start) / 3_600_000;
+    };
+    expect(hours('2026-03-29')).toBe(23);
+    expect(hours('2026-10-25')).toBe(25);
+  });
+
+  it('finds today and tomorrow by the clock of the person', () => {
+    const now = new Date('2026-12-31T23:30:00Z');
+    const day = (date, timeZone) => eventWindow({ date, timeZone, now }).firstDay;
+    expect(day('today', 'UTC')).toBe('2026-12-31');
+    expect(day('today', 'Europe/Berlin')).toBe('2027-01-01');
+    expect(day('tomorrow', 'America/New_York')).toBe('2027-01-01');
+    const upcoming = eventWindow({ timeZone: 'UTC', upcomingOnly: true, days: 2, now });
+    expect(upcoming.start).toEqual(now);
+    expect(upcoming.lastDay).toBe('2027-01-01');
+  });
+
+  it('keeps all-day events on their own days and leaves out cancelled ones', async () => {
+    httpFetch.mockResolvedValue(
+      answer(200, {
+        value: [
+          allDay('The day before', '2026-12-27', '2026-12-28'),
+          allDay('Fair', '2026-12-28', '2026-12-30'),
+          allDay('The day after', '2026-12-29', '2026-12-30'),
+          { ...EVENT, isCancelled: true }
+        ]
+      })
+    );
+    const { events } = await as('list_events', { date: '2026-12-28' }, 'America/Los_Angeles');
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ subject: 'Fair', start: '2026-12-28', end: '2026-12-29' });
+  });
+
+  it('keeps the all-day events of today, and leaves out what is over', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-29T01:00:00Z'), doNotFake: ['nextTick'] });
+    try {
+      const timed = (subject, from, to) => ({ ...EVENT, subject, start: utc(from), end: utc(to) });
+      httpFetch.mockResolvedValue(
+        answer(200, {
+          value: [
+            allDay('Fair', '2026-12-28', '2026-12-29'),
+            timed('Over', '2026-12-28T17:00:00', '2026-12-28T18:00:00'),
+            timed('Now', '2026-12-29T00:30:00', '2026-12-29T01:30:00'),
+            timed('Later', '2026-12-29T03:00:00', '2026-12-29T04:00:00')
+          ]
+        })
+      );
+      // Five in the afternoon there, while the UTC day of the fair is over.
+      const result = await as('list_events', { upcomingOnly: true }, 'America/Los_Angeles');
+      expect(sent()[0].url).toContain('startDateTime=2026-12-28T08:00:00.000Z');
+      expect(result.from).toBe('2026-12-28T17:00:00-08:00');
+      expect(result.events.map(event => event.subject)).toEqual(['Fair', 'Now', 'Later']);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('returns no more than asked for, and says that there are more', async () => {
+    httpFetch.mockResolvedValue(answer(200, { value: [EVENT, EVENT, EVENT] }));
+    const result = await as('list_events', { date: '2026-12-28', limit: 2 });
+    expect(result.events).toHaveLength(2);
+    expect(result).toMatchObject({ more: true, timeZone: 'UTC' });
+  });
+
+  it('reads the invitation; a named time zone wins', async () => {
+    httpFetch.mockResolvedValue(
+      answer(200, {
+        ...EVENT,
+        body: { contentType: 'html', content: '<p>Bring the <b>plan</b></p>' }
+      })
+    );
+    const args = { eventId: ID, timeZone: 'Asia/Tokyo' };
+    const result = await as('read_event', args, 'Europe/Berlin');
+    expect(sent()[0].url).toMatch(/^\/me\/events\//);
+    expect(result).toMatchObject({ text: 'Bring the plan', start: '2026-12-28T17:00:00+09:00' });
+    expect(result).not.toHaveProperty('preview');
+  });
+
+  it('refuses what is no day, no time zone or no id, before Microsoft is asked', async () => {
+    for (const [name, args] of [
+      ['list_events', { date: 'next week' }],
+      ['list_events', { date: '2026-02-30' }],
+      ['list_events', { days: 0 }],
+      ['list_events', { timeZone: 'Berlin' }],
+      ['read_event', { eventId: '../messages' }]
+    ]) {
+      expect(await as(name, args)).toMatchObject({ error: true, code: 'INVALID_ARGUMENT' });
+    }
+    expect(httpFetch).not.toHaveBeenCalled();
+  });
+
+  it('is closed until the admin opens it, and asks to reconnect after that', async () => {
+    connections.resolve.mockResolvedValue({
+      ok: true,
+      connection: { scopesGranted: ['Mail.ReadWrite'] }
+    });
+    expect(await as('list_events', {})).toMatchObject({ reason: 'insufficient_scope' });
+    install({});
+    expect(await as('list_events', {})).toMatchObject({ code: 'CALENDAR_OFF' });
+    expect(httpFetch).not.toHaveBeenCalled();
+  });
+
+  it('says what went wrong without the text of Graph', async () => {
+    httpFetch.mockResolvedValue(answer(403, { error: { code: 'ErrorAccessDenied' } }));
+    expect(await as('list_events', {})).toMatchObject({ code: 'CALENDAR_ACCESS_DENIED' });
+    httpFetch.mockResolvedValue(answer(404, {}));
+    expect(await as('read_event', { eventId: ID })).toMatchObject({ code: 'EVENT_NOT_FOUND' });
   });
 });
 

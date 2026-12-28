@@ -30,6 +30,7 @@ import {
   authorizeLedgerRun,
   authorizeRun
 } from '../services/loop/runAccess.js';
+import { openGovernanceAccess } from './helpers/governanceAccess.js';
 
 const ALICE = { id: 'alice', groups: ['users'] };
 const BOB = { id: 'bob', groups: ['users'] };
@@ -91,9 +92,12 @@ describe('runAccess: the runs namespace decides', () => {
       status: 403
     });
     assert.equal((await authorizeLedgerRun('chat-from-worker-2', ADMIN, READ)).ok, false);
+    assert.equal((await authorizeLedgerRun('chat-from-worker-2', GOVERNANCE, READ)).ok, false);
+    const access = await openGovernanceAccess(GOVERNANCE, ALICE);
     const reader = await authorizeLedgerRun('chat-from-worker-2', GOVERNANCE, READ);
     assert.equal(reader.ok, true);
-    assert.equal(reader.viaGovernance, true, 'and the decision says that it rests on the role');
+    assert.equal(reader.accessId, access.id);
+    assert.equal(reader.viaGovernance, true, 'and the decision says that it rests on the access');
   });
 
   it('resolves a caller in the identity mode the run was recorded in', async () => {
@@ -246,6 +250,7 @@ describe('runAccess: the runs namespace decides', () => {
     assert.equal(access.ok, true, 'nobody else could look after it');
     assert.equal(access.viaAdmin, true);
     assert.equal((await authorizeRun('wf-exec-read-of-alice', ADMIN, READ)).ok, false);
+    await openGovernanceAccess(GOVERNANCE, ALICE);
     assert.equal((await authorizeRun('wf-exec-read-of-alice', GOVERNANCE, READ)).ok, true);
   });
 

@@ -3,15 +3,12 @@
 
 import { useCallback, useEffect, useId, useSyncExternalStore } from 'react';
 import * as authContext from '../../../shared/contexts/AuthContext';
-import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
-import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
-import { isEmbedMode } from '../../../utils/embedMode';
 import { fetchMyActivity } from '../../../api';
 
-/** How often the Activity page asks while it is open. */
+/** How often the Notifications page asks while it is open. */
 export const PAGE_POLL_MS = 10_000;
 
-/** How often the sidebar badge asks. */
+/** How often the bell asks. */
 export const BADGE_POLL_MS = 60_000;
 
 /** The most rows one request reads; the counts are always of the whole list. */
@@ -24,33 +21,6 @@ const PAGE_LIMIT = 200;
 function useViewerAuth() {
   if (typeof authContext.useOptionalAuth === 'function') return authContext.useOptionalAuth() || {};
   return authContext.useAuth?.() || {};
-}
-
-/**
- * Whether the Activity page and its sidebar entry are there for the viewer:
- * the feature `activity` is on, the viewer is signed in (an anonymous visitor
- * has no list), and the page is not embedded in another application.
- *
- * @returns {boolean}
- */
-export function useActivityAvailable() {
-  const featureFlags = useFeatureFlags();
-  const { isAuthenticated } = useViewerAuth();
-  return featureFlags.isEnabled('activity', false) && isAuthenticated === true && !isEmbedMode();
-}
-
-/**
- * What the `/activity` route renders: wait until the platform config and the
- * auth status landed, so a signed-in user is not shown a 404 first.
- *
- * @returns {'loading'|'unavailable'|'ready'}
- */
-export function useActivityRouteState() {
-  const { isLoading: platformLoading } = usePlatformConfig() || {};
-  const { isLoading: authLoading } = useViewerAuth();
-  const available = useActivityAvailable();
-  if (platformLoading || authLoading) return 'loading';
-  return available ? 'ready' : 'unavailable';
 }
 
 // ── one shared store for the page and the badge ──────────────────────────────

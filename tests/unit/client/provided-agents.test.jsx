@@ -18,6 +18,7 @@ const AGENT_ID = 'agt_' + 'c'.repeat(32);
 const API_NAMES = [
   'fetchAgents',
   'fetchAgent',
+  'fetchAgentTemplates',
   'createAgent',
   'updateAgent',
   'deleteAgent',
@@ -155,6 +156,7 @@ beforeEach(() => {
     { id: 'house-model', name: 'House model' },
     { id: 'fast-model', name: 'Fast model' }
   ]);
+  mockApi.fetchAgentTemplates.mockResolvedValue([]);
   mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgentChats.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgentSettings.mockResolvedValue({ userSettableFields: ['model'], values: {} });
@@ -301,7 +303,7 @@ describe('Admin → Agents', () => {
     );
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveTextContent('The chats of 3 people stay in their chat history.');
-    expect(dialog).toHaveTextContent('1 scheduled task that runs as this agent is paused.');
+    expect(dialog).toHaveTextContent('1 scheduled task of this agent is paused.');
     await act(async () =>
       fireEvent.click(within(dialog).getByRole('button', { name: 'Delete agent' }))
     );

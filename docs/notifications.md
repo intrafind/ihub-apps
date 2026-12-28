@@ -1,27 +1,56 @@
 ---
-description: "Where you find what finished, failed or was shared while you were away, how to mark it read or mute a task, and how admins send announcements."
+description: "Where you find what waits for you, what runs, and what finished, failed or was shared while you were away, how to mute a task, and how admins send announcements."
 audience: user
 type: how-to
 ---
 
 # Notifications
 
-The bell in the sidebar tells you what happened while you were doing something else: a scheduled
-task finished or failed, a workflow ended, a chat answered, something was shared with you, or a
-project you use changed. Admins can also send announcements, for example about maintenance.
+The bell in the sidebar tells you what waits for you, what runs for you, and what happened while you
+were doing something else: a scheduled task finished or failed, a workflow ended, a chat answered,
+something was shared with you, or a project you use changed. Admins can also send announcements, for
+example about maintenance.
 
-The notification center is a preview. An admin switches it on under **Admin → Features →
+Every signed-in person has the bell. An admin can switch it off under **Admin → Features →
 Notifications**.
 
 ## The bell
 
-- An amber number on the bell counts what **waits for you**, such as an approval or a question.
+- An amber number on the bell counts what **waits for you**, such as an approval, a question, or a
+  question a workflow asks a group you belong to.
 - A dot means you have **unread notifications**.
-- Select the bell to open the panel. It shows what waits for you, the announcements, and your
-  notifications of today and earlier.
+- Select the bell to open the panel. It shows what waits for you, what is running now, the
+  announcements, and your notifications of today and earlier.
 - Select a notification to open what it is about. It is then read.
+- **Show all notifications** at the bottom opens the page with everything.
 
 On a phone, the bell is in the top bar.
+
+## The Notifications page
+
+![The Notifications page: a running task, two scheduled tasks and what happened](assets/screenshots/notifications-page.png)
+
+The page shows first what is going on now. A section without anything in it is left out.
+
+- **Waiting for your group** appears when a workflow asks a group you belong to, for example to
+  approve an offer. Each card names the workflow and shows the question. Answer it on the card: one
+  answer from any member of the group continues the run. These runs belong to other people, so you
+  cannot open them.
+- **Waiting for you** lists an action to approve, a question to answer, or a run that stopped and
+  needs your decision. Each row says why it waits. Its button (**Open the approval**, **Open the
+  question**, **Open to choose**, …) takes you to the chat or task where you answer. When the chat
+  is no longer available, the row says so and offers **Stop** instead.
+- **Running** lists what runs right now. **Stop** stops a run, also one of a scheduled task. When
+  the run started other runs that stop with it, iHub asks first. A run whose server process shows no
+  progress says so: **Check again** asks once more, **Stop** ends it.
+- **Scheduled** lists what has not started yet: the follow-ups that wait in your chats, and the next
+  run of each of your scheduled tasks in the next 24 hours.
+
+**What happened** comes below: your latest 200 notifications of up to 30 days. Filter for unread
+notifications, failures or announcements.
+
+The page updates itself every few seconds while it is open. Apart from the questions for your
+groups, you only ever see your own runs.
 
 ## Read, remove and mute
 
@@ -33,11 +62,6 @@ Each notification has a menu (**⋮**):
   failures (tasks), or nothing.
 
 **Mark all as read** marks everything in the list read, announcements included.
-
-## All notifications
-
-**Show all notifications** opens **Activity → Notifications**. Filter for unread notifications,
-failures or announcements. Your latest 200 notifications are kept for up to 30 days.
 
 ## When you get a notification
 

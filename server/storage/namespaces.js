@@ -78,6 +78,8 @@ export const CONFIG_NAMESPACES = Object.freeze({
   workflows: Object.freeze({ dir: 'workflows', raw: true }),
   /** `contents/agents/profiles/*.json` — agent profiles; `agents/memory` is runtime state. */
   agents: Object.freeze({ dir: 'agents/profiles', raw: true }),
+  /** `contents/agent-templates/*.json` — agents from the marketplace people start their own from. */
+  'agent-templates': Object.freeze({ dir: 'agent-templates', raw: true }),
   /** `contents/locales/<lang>.json` — translation overrides layered over the builtin locales. */
   locales: Object.freeze({ dir: 'locales', raw: true }),
   /**
@@ -647,6 +649,12 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * the password, encrypted. Removed a day after the export ended.
    */
   chatExports: 'chat-exports',
+  /**
+   * What the members of Governance may read (`services/governance/`), one document per access,
+   * filed under the member: whose chats, the reason, the period and the end. Removed when the
+   * access is over.
+   */
+  governanceAccesses: 'governance-accesses',
   /**
    * Fonts an admin uploaded, one document each: what the file says about
    * itself (family, style, weight, size). The file is a `font-files` blob.

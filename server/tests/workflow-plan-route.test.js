@@ -31,6 +31,7 @@ jest.unstable_mockModule('../services/loop/runAccess.js', () => ({
     return state.auth;
   },
   authorizeInteraction: async () => true,
+  governanceAccessToInteraction: async () => null,
   isInteractionOfNoPerson: async () => false
 }));
 jest.unstable_mockModule('../utils/logger.js', () => ({

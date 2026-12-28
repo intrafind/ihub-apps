@@ -18,23 +18,22 @@ import {
 import { APPROVAL_APP, MODELS, OTHER, TOOLS_APP, USER } from '../config/agents-scenario.mjs';
 
 /**
- * Activity (`/activity`, #3782) in a real browser against the real server:
+ * What waits and what runs on the Notifications page (`/notifications`, #3782) in a real browser against the real server:
  *
  * - a hung answer of e2e-user is a row under 'Running' on a cold load of the page, e2e-other's
  *   list never holds it, and e2e-user stops it from the page by keyboard;
- * - a tool call that waits for e2e-user's approval is a row under 'Needs you' that says why and
+ * - a tool call that waits for e2e-user's approval is a row under 'Waiting for you' that says why and
  *   what to do, and its link opens the chat with the approval card back on screen (the page
  *   answers nothing itself);
  * - the page passes axe with a row in light and dark, and fits 320 px in German;
  * - (`@slow`) a run that ended needing a choice (a write in flight when the server was stopped the
- *   hard way) is a row under 'Needs you' with its reason and action, and 'Open to choose' lands
+ *   hard way) is a row under 'Waiting for you' with its reason and action, and 'Open to choose' lands
  *   on its card in the chat. Not seeded through `POST /__seed-job`: what the row and the card say
  *   is read from the run's summary and journal, which a job record does not hold (see
  *   `needs-attention.spec.js`), so the state is made the way it happens, by a `kill -9`.
  *
- * Activity is a preview feature that ships off, and a chat answer is a stored run with a job only
- * with `platform.runs.chatJobs` on: the spec starts the server once with both on, and once more
- * with the settings it found when it is done.
+ * A chat answer is a stored run with a job only with `platform.runs.chatJobs` on: the spec starts
+ * the server once with it on, and once more with the settings it found when it is done.
  */
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
@@ -93,18 +92,18 @@ function endedWithin(turn) {
   return Promise.race([turn, timeout]).finally(() => clearTimeout(timer));
 }
 
-/** Open `/activity` as a cold load (no navigation inside the app before). */
-async function openActivity(page, { theme = 'light', language = 'en' } = {}) {
+/** Open `/notifications` as a cold load (no navigation inside the app before). */
+async function openNotifications(page, { theme = 'light', language = 'en' } = {}) {
   await page.addInitScript(stored => {
     window.localStorage.setItem('ih-dark-mode', stored);
   }, theme);
   await signInPage(page, USER);
-  await page.goto(`/activity?language=${language}`);
-  const title = language === 'de' ? 'Aktivität' : 'Activity';
+  await page.goto(`/notifications?language=${language}`);
+  const title = language === 'de' ? 'Benachrichtigungen' : 'Notifications';
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 }
 
-test.describe('Activity', () => {
+test.describe('What waits and runs on the Notifications page', () => {
   let seeded;
 
   test.beforeAll(async () => {
@@ -113,7 +112,6 @@ test.describe('Activity', () => {
     await restartServer({
       overlay: {
         ...seeded,
-        features: { ...(seeded.features || {}), activity: true },
         platform: { ...platform, runs: { ...(platform.runs || {}), chatJobs: true } }
       }
     });
@@ -139,7 +137,7 @@ test.describe('Activity', () => {
         expect((await myRows(other, query)).map(item => item.runId)).not.toContain(runId);
       }
 
-      await openActivity(page);
+      await openNotifications(page);
       const running = page.getByTestId('activity-running');
       await expect(running.getByRole('heading', { level: 2, name: /Running/ })).toBeVisible();
       const row = running.locator(`[data-testid="activity-row"][data-run-id="${runId}"]`);
@@ -158,7 +156,7 @@ test.describe('Activity', () => {
   );
 
   test(
-    'a call that waits for approval is a row under Needs you that links to the run in its chat',
+    'a call that waits for approval is a row under Waiting for you that links to the run in its chat',
     { tag: '@gate' },
     async ({ page }) => {
       await signInPage(page, USER);
@@ -166,14 +164,14 @@ test.describe('Activity', () => {
       await openApp(page, APPROVAL_APP);
       await sendMessage(
         page,
-        `e2e-tool:e2e_counter_write:{"key":"${key}","value":"from the activity page"}`
+        `e2e-tool:e2e_counter_write:{"key":"${key}","value":"from the notifications page"}`
       );
       const card = page.getByTestId('tool-approval-card').filter({ visible: true });
       await expect(card.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
       const chatPath = new URL(page.url()).pathname;
       const chatId = chatPath.split('/').pop();
 
-      await page.goto('/activity?language=en');
+      await page.goto('/notifications?language=en');
       const needsYou = page.getByTestId('activity-needs-you');
       const row = needsYou
         .getByTestId('activity-row')
@@ -207,7 +205,7 @@ test.describe('Activity', () => {
     const { runId, turn } = await startHungAnswer();
 
     await page.setViewportSize({ width: 320, height: 640 });
-    await openActivity(page, { theme: 'dark', language: 'de' });
+    await openNotifications(page, { theme: 'dark', language: 'de' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     const row = page.locator(`[data-testid="activity-row"][data-run-id="${runId}"]`);
     await expect(row).toHaveCount(1);
@@ -227,7 +225,7 @@ test.describe('Activity', () => {
   // @slow: the server is stopped the hard way while a write is in flight. Last in the file: it
   // restarts the server.
   test(
-    'a run that needs a choice is a row under Needs you that opens its card in the chat',
+    'a run that needs a choice is a row under Waiting for you that opens its card in the chat',
     { tag: '@slow' },
     async ({ page }) => {
       await signInPage(page, USER);
@@ -244,7 +242,7 @@ test.describe('Activity', () => {
         // its owner's choice.
         await restartServer({ signal: 'SIGKILL' });
 
-        await page.goto('/activity?language=en');
+        await page.goto('/notifications?language=en');
         const needsYou = page.getByTestId('activity-needs-you');
         const row = needsYou
           .getByTestId('activity-row')

@@ -22,7 +22,10 @@ jest.unstable_mockModule('../middleware/adminAuth.js', () => ({
     next();
   }
 }));
-jest.unstable_mockModule('../services/AuditLogService.js', () => ({ logAudit: async () => {} }));
+jest.unstable_mockModule('../services/AuditLogService.js', () => ({
+  logAuditDurably: async () => {},
+  logAudit: async () => {}
+}));
 const realLlm = await import('../services/loop/LLMClient.js');
 jest.unstable_mockModule('../services/loop/LLMClient.js', () => ({
   ...realLlm,

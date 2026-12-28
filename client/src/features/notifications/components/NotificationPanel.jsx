@@ -6,7 +6,8 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
-import { useActivityAvailable, useMyActivity } from '../../activity/hooks/useMyActivity';
+import { PAGE_POLL_MS, useMyActivity } from '../../activity/hooks/useMyActivity';
+import { APPROVALS_POLL_MS, useGroupApprovals } from '../../activity/hooks/useGroupApprovals';
 import { rowsOf } from '../../activity/activityFormat';
 import { NOTIFICATIONS_PATH, groupByDay } from '../notificationFormat';
 import {
@@ -15,7 +16,19 @@ import {
   readAnnouncement,
   useNotifications
 } from '../hooks/useNotifications';
-import { AnnouncementRow, NotificationRow, WaitingRow } from './NotificationRows';
+import {
+  AnnouncementRow,
+  GroupQuestionRow,
+  NotificationRow,
+  RunningRow,
+  WaitingRow
+} from './NotificationRows';
+
+/** How many running rows the panel shows; the page has them all. */
+const RUNNING_SHOWN = 3;
+
+const FOOTER_LINK =
+  'block p-3.5 text-center text-sm font-semibold text-primary-fg hover:bg-sunken-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus';
 
 /** A section heading of the panel and the page: small capitals, with a count. */
 export function SectionHeading({ id, label, count, tone = 'muted' }) {
@@ -80,9 +93,10 @@ function usePhone() {
 
 /**
  * The notifications panel: a non-modal dialog beside the sidebar (on a phone a
- * modal dialog over the page, with Tab kept inside) with what waits for the person, the announcements, and today's
- * and earlier notifications. Escape or the close button closes it and the
- * focus goes back to the bell.
+ * modal dialog over the page, with Tab kept inside) with what waits for the
+ * person or a group of theirs, what runs now, the announcements, and today's
+ * and earlier notifications. It links to the page with all of it. Escape
+ * or the close button closes it and the focus goes back to the bell.
  *
  * @param {Object} props
  * @param {() => void} props.onClose
@@ -94,6 +108,7 @@ export default function NotificationPanel({ onClose, onNavigate, left }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
   const waitingId = useId();
+  const runningId = useId();
   const announcementsId = useId();
   const todayId = useId();
   const earlierId = useId();
@@ -104,9 +119,11 @@ export default function NotificationPanel({ onClose, onNavigate, left }) {
     language: i18n?.language
   });
   const phone = usePhone();
-  const activityEnabled = useActivityAvailable();
-  const { items: activity } = useMyActivity({ enabled: activityEnabled });
+  const { items: activity } = useMyActivity({ pollMs: PAGE_POLL_MS });
+  const approvals = useGroupApprovals({ pollMs: APPROVALS_POLL_MS });
   const waiting = rowsOf(activity, 'needs_you');
+  const waitingCount = waiting.length + approvals.length;
+  const running = filter === 'all' ? rowsOf(activity, 'running') : [];
   const shownAnnouncements = announcements.filter(item => !item.hidden);
   useReadShownAnnouncements(shownAnnouncements);
 
@@ -219,17 +236,39 @@ export default function NotificationPanel({ onClose, onNavigate, left }) {
       </div>
 
       <div className="flex-1 overflow-y-auto pb-2">
-        {waiting.length > 0 && (
+        {waitingCount > 0 && (
           <section aria-labelledby={waitingId}>
             <SectionHeading
               id={waitingId}
               label={t('notifications.sections.waiting', 'Waiting for you')}
-              count={waiting.length}
+              count={waitingCount}
               tone="waiting"
             />
             <ul>
               {waiting.map(row => (
                 <WaitingRow key={row.runId} row={row} onOpen={navigated} />
+              ))}
+              {approvals.map(interaction => (
+                <GroupQuestionRow
+                  key={interaction.id}
+                  interaction={interaction}
+                  onOpen={navigated}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {running.length > 0 && (
+          <section aria-labelledby={runningId}>
+            <SectionHeading
+              id={runningId}
+              label={t('activity.sections.running', 'Running')}
+              count={running.length}
+            />
+            <ul>
+              {running.slice(0, RUNNING_SHOWN).map(row => (
+                <RunningRow key={row.runId} row={row} onOpen={navigated} />
               ))}
             </ul>
           </section>
@@ -298,7 +337,7 @@ export default function NotificationPanel({ onClose, onNavigate, left }) {
             {t('notifications.empty.unread', 'No unread notifications.')}
           </p>
         )}
-        {nothing && waiting.length === 0 && (
+        {nothing && waitingCount === 0 && running.length === 0 && (
           <p className="px-4 py-6 text-sm text-fg-tertiary" data-testid="notifications-empty">
             {t(
               'notifications.empty.all',
@@ -307,13 +346,11 @@ export default function NotificationPanel({ onClose, onNavigate, left }) {
           </p>
         )}
       </div>
-      <Link
-        to={NOTIFICATIONS_PATH}
-        onClick={navigated}
-        className="block border-t border-line p-3.5 text-center text-sm font-semibold text-primary-fg hover:bg-sunken-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
-      >
-        {t('notifications.showAll', 'Show all notifications')}
-      </Link>
+      <div className="border-t border-line">
+        <Link to={NOTIFICATIONS_PATH} onClick={navigated} className={FOOTER_LINK}>
+          {t('notifications.showAll', 'Show all notifications')}
+        </Link>
+      </div>
     </section>,
     document.body
   );

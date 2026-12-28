@@ -23,7 +23,7 @@
  *
  * An admin lists, and stops, every run through `/api/admin/runs`
  * (`routes/admin/runs.js`), where each stop is audited. `GET /api/runs` is
- * the caller's own list (the Activity page, feature `activity`): it takes no
+ * the caller's own list (the Notifications page, feature `notifications`): it takes no
  * user, owner or "mine" parameter, and lists the caller's runs whatever is
  * sent (`services/run/myActivity.js`).
  *
@@ -48,11 +48,12 @@ import {
   humanEventRequestSchema
 } from '../services/loop/contracts/interaction.js';
 import { resolvePrincipal, resolveActorId, isAnonymousUser } from '../services/loop/runIdentity.js';
-import { isAdmin, isGovernance } from '../utils/authorization.js';
+import { isAdmin } from '../utils/authorization.js';
 // Local names: the access check is the run's own ownership rule, and the API is rate-limited as a whole.
 import {
   authorizeRun as loadRunAccess,
   authorizeInteraction as loadInteractionAccess,
+  governanceAccessToInteraction,
   isInteractionOfNoPerson
 } from '../services/loop/runAccess.js';
 import { isChatToolApproval } from '../services/chat/chatToolApproval.js';
@@ -344,6 +345,9 @@ function changedTitlesOf(entry, previous, language) {
   };
 }
 
+/** The approvals queue answers from a scan of the interactions at most this old. */
+const APPROVER_QUEUE_MAX_AGE_MS = 15_000;
+
 export default function registerRunRoutes(app, deps = {}) {
   const steerLimiter = createRunSteerLimiter(deps.steerRateLimit);
 
@@ -353,7 +357,7 @@ export default function registerRunRoutes(app, deps = {}) {
    *   get:
    *     summary: The signed-in user's own running and waiting runs
    *     description: >-
-   *       What runs for the caller and what waits for them (the Activity page): chat answers,
+   *       What runs for the caller and what waits for them (the Notifications page): chat answers,
    *       runs of their scheduled tasks and workflow runs that run or wait to start, runs that
    *       wait for the caller's approval or answer, and runs that ended as `needs_attention`
    *       and wait for the caller's choice. Only the caller's own runs: the server reads every
@@ -372,7 +376,7 @@ export default function registerRunRoutes(app, deps = {}) {
    *       `{ type: 'task_run', taskId, taskRunId }` for
    *       `POST /api/schedules/{taskId}/runs/{taskRunId}/_cancel`) and `childCount`, the
    *       runs it started that have not ended. A row never carries message text or tool arguments.
-   *       Behind the feature `activity`.
+   *       Behind the feature `notifications`.
    *     tags: [Runs]
    *     security:
    *       - bearerAuth: []
@@ -388,12 +392,12 @@ export default function registerRunRoutes(app, deps = {}) {
    *       400: { description: The cursor is not valid (INVALID_CURSOR) }
    *       403:
    *         description: >-
-   *           An anonymous caller (FORBIDDEN), or the feature `activity` is off (FEATURE_DISABLED)
+   *           An anonymous caller (FORBIDDEN), or the feature `notifications` is off (FEATURE_DISABLED)
    */
   app.get(
     buildServerPath('/api/runs'),
     authRequired,
-    requireFeature('activity'),
+    requireFeature('notifications'),
     async (req, res) => {
       if (isAnonymousUser(req.user)) {
         throw new ServiceError('FORBIDDEN', 'Insufficient permissions: list runs required');
@@ -416,7 +420,7 @@ export default function registerRunRoutes(app, deps = {}) {
    *       each of the caller's active scheduled tasks within 24 hours, the earliest due first.
    *       Each item is `{ kind: 'followup' | 'task', id, dueAt, title }` with `chatId` and
    *       `appId` for a follow-up and `taskId` for a task. Never a prompt. Behind the feature
-   *       `activity`; a source whose feature is off lists nothing.
+   *       `notifications`; a source whose feature is off lists nothing.
    *     tags: [Runs]
    *     security:
    *       - bearerAuth: []
@@ -425,12 +429,12 @@ export default function registerRunRoutes(app, deps = {}) {
    *       200: { description: '`{ items }`' }
    *       403:
    *         description: >-
-   *           An anonymous caller (FORBIDDEN), or the feature `activity` is off (FEATURE_DISABLED)
+   *           An anonymous caller (FORBIDDEN), or the feature `notifications` is off (FEATURE_DISABLED)
    */
   app.get(
     buildServerPath('/api/upcoming-runs'),
     authRequired,
-    requireFeature('activity'),
+    requireFeature('notifications'),
     async (req, res) => {
       if (isAnonymousUser(req.user)) {
         throw new ServiceError('FORBIDDEN', 'Insufficient permissions: list runs required');
@@ -1444,8 +1448,8 @@ export default function registerRunRoutes(app, deps = {}) {
    *     description: |
    *       The pending interactions the caller may see: users those of their own
    *       runs, approvers those of their groups, admins every request to an approver group
-   *       and those of a run that belongs to no person, members of the governance group all of
-   *       them. Governance sees more than it may answer: an interaction of another user's
+   *       and those of a run that belongs to no person, members of the governance group those
+   *       of the people they have an open access to. Governance sees more than it may answer: an interaction of another user's
    *       run that names no approver group is answered by that user only.
    *       Filter with `kind` (question | approval | review | notify).
    *       With `role=approver`, only the interactions that name an approver
@@ -1478,13 +1482,14 @@ export default function registerRunRoutes(app, deps = {}) {
     if (isAnonymousUser(req.user)) {
       throw new ServiceError('FORBIDDEN', 'Insufficient permissions: list interactions required');
     }
-    // Governance sees everyone's queue. An admin sees, next to their own, what an
-    // admin may answer: requests to an approver group, and what belongs to a run of
-    // no person.
-    const governance = isGovernance(req.user);
+    // A member of Governance sees, next to their own, the queue of the people they have an
+    // open access to. An admin sees what an admin may answer: requests to an approver group,
+    // and what belongs to a run of no person.
     const admin = isAdmin(req.user);
     const all = await interactionService.listPending({
-      kind: typeof req.query.kind === 'string' ? req.query.kind : undefined
+      kind: typeof req.query.kind === 'string' ? req.query.kind : undefined,
+      // The bell of every signed-in person asks for this queue.
+      ...(req.query.role === 'approver' && { maxAgeMs: APPROVER_QUEUE_MAX_AGE_MS })
     });
     const groups = Array.isArray(req.user.groups) ? req.user.groups : [];
     if (req.query.role !== undefined && req.query.role !== 'approver') {
@@ -1505,20 +1510,31 @@ export default function registerRunRoutes(app, deps = {}) {
     }
     const ownedByCaller = i =>
       !!i.source?.principalId && i.source.principalId === myIdByMode.get(modeOf(i));
+    /** The access an interaction is shown through, for those shown through one. */
+    const accesses = new Map();
     const isVisible = async i => {
       if (req.query.role === 'approver') return namesMyGroup(i);
-      if (governance) return true;
       const approvers = i.policy?.approverGroups;
-      if (Array.isArray(approvers) && approvers.length > 0) return admin || namesMyGroup(i);
-      return ownedByCaller(i) || (admin && (await isInteractionOfNoPerson(i)));
+      const isShown =
+        Array.isArray(approvers) && approvers.length > 0
+          ? admin || namesMyGroup(i)
+          : ownedByCaller(i) || (admin && (await isInteractionOfNoPerson(i)));
+      if (isShown) return true;
+      const access = await governanceAccessToInteraction(i, req.user);
+      if (access) accesses.set(i, access.id);
+      return Boolean(access);
     };
     const shown = await Promise.all(all.map(isVisible));
     const visible = all.filter((_, index) => shown[index]);
     // A tool approval's arguments are the requester's: anyone else (an
     // admin, an approver group) sees secret-looking values redacted (#2945).
     const items = visible.map(i => (ownedByCaller(i) ? i : redactInteractionForViewer(i)));
-    if ((governance || admin) && visible.some(i => !ownedByCaller(i) && !namesMyGroup(i))) {
-      await auditAdminRead({ user: req.user, resource: 'interaction', resourceId: 'pending' });
+    const read = { user: req.user, resource: 'interaction', resourceId: 'pending' };
+    if (admin && visible.some(i => !accesses.has(i) && !ownedByCaller(i) && !namesMyGroup(i))) {
+      await auditAdminRead(read);
+    }
+    for (const accessId of new Set(accesses.values())) {
+      await auditAdminRead({ ...read, accessId });
     }
     if (req.query.role !== 'approver') {
       res.json({ items });

@@ -8,9 +8,10 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AnnouncerProvider } from '../../../client/src/shared/announce/AnnouncerProvider';
 
 /**
- * Activity (#3782): the page shows the viewer's own runs of `GET /api/runs` in two sections,
- * 'Needs you' and 'Running', each an `<h2>` with its count. Every needs-you row says why and what
- * the person can do, and opens the card where it is answered; the page answers nothing itself.
+ * The first part of the Notifications page (#3782): the viewer's own runs of `GET /api/runs` in two
+ * sections, 'Waiting for you' and 'Running', each an `<h2>` with its count, left out without a row.
+ * Every waiting row says why and what
+ * the person can do, and opens the card where it is answered; it answers nothing itself.
  * Stop works by keyboard and asks first only when the server reports runs the stop also ends; a
  * stalled row offers to check again and to stop. The list is asked for every 10 s while the tab
  * is visible and not while it is hidden.
@@ -64,24 +65,12 @@ jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
   usePlatformConfig: () => ({ platformConfig: mockPlatformConfig.value, isLoading: false })
 }));
 const mockPlatformConfig = { value: {} };
-const mockFlags = { activity: true };
-jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
-  __esModule: true,
-  default: () => ({ isEnabled: (flag, fallback = false) => mockFlags[flag] ?? fallback })
-}));
-const mockEmbed = { value: false };
-jest.mock('../../../client/src/utils/embedMode', () => ({
-  __esModule: true,
-  isEmbedMode: () => mockEmbed.value
-}));
 
-const ActivityPage = require('../../../client/src/features/activity/pages/ActivityPage').default;
+const CurrentWork = require('../../../client/src/features/activity/components/CurrentWork').default;
 const {
   PAGE_POLL_MS,
   refreshMyActivity,
-  resetMyActivityStore,
-  useActivityAvailable,
-  useActivityRouteState
+  resetMyActivityStore
 } = require('../../../client/src/features/activity/hooks/useMyActivity');
 const {
   badgeStateOf,
@@ -212,9 +201,9 @@ function LocationProbe() {
 function renderPage() {
   return render(
     <AnnouncerProvider>
-      <MemoryRouter initialEntries={['/activity']}>
+      <MemoryRouter initialEntries={['/notifications']}>
         <Routes>
-          <Route path="/activity" element={<ActivityPage />} />
+          <Route path="/notifications" element={<CurrentWork />} />
           <Route path="*" element={<LocationProbe />} />
         </Routes>
       </MemoryRouter>
@@ -234,8 +223,6 @@ beforeEach(() => {
   mockViewer.isAuthenticated = true;
   mockViewer.isLoading = false;
   mockViewer.user = { id: 'ada' };
-  mockFlags.activity = true;
-  mockEmbed.value = false;
   mockPlatformConfig.value = {};
   mockApi.fetchUpcomingRuns.mockReset();
   mockApi.fetchUpcomingRuns.mockResolvedValue({ items: [] });
@@ -247,27 +234,29 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-describe('Activity page', () => {
-  test('offers the scheduled tasks only where they are switched on and the viewer may create them', async () => {
-    mockApi.fetchMyActivity.mockResolvedValue({ items: [] });
+describe('what waits and runs', () => {
+  test('offers all scheduled tasks only where they are switched on and the viewer may create them', async () => {
+    mockApi.fetchMyActivity.mockResolvedValue(answer([]));
+    mockApi.fetchUpcomingRuns.mockResolvedValue({
+      items: [{ id: 'u1', kind: 'task', taskId: 't1', title: 'Digest', dueAt: at(60) }]
+    });
     mockViewer.user = { id: 'ada', permissions: { scheduledTasks: true } };
     const { unmount } = renderPage();
-    await screen.findByTestId('activity-empty');
-    await waitFor(() => expect(mockApi.fetchUpcomingRuns).toHaveBeenCalled());
-    expect(screen.queryByTestId('activity-scheduled')).toBeNull();
+    expect(await screen.findByTestId('activity-scheduled')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'All scheduled tasks' })).toBeNull();
     unmount();
 
     resetMyActivityStore();
     mockPlatformConfig.value = { scheduledTasks: { enabled: true } };
     renderPage();
-    expect(await screen.findByTestId('activity-scheduled')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'All scheduled tasks' })).toBeInTheDocument();
   });
 
   test('lists the sections with their counts', async () => {
     mockApi.fetchMyActivity.mockResolvedValue(answer([approvalRow, runningRow]));
     renderPage();
 
-    const needsYou = await screen.findByRole('heading', { level: 2, name: /Needs you/ });
+    const needsYou = await screen.findByRole('heading', { level: 2, name: /Waiting for you/ });
     expect(within(needsYou).getByTestId('activity-needs-you-count')).toHaveTextContent('1');
     const running = screen.getByRole('heading', { level: 2, name: /Running/ });
     expect(within(running).getByTestId('activity-running-count')).toHaveTextContent('1');
@@ -275,24 +264,21 @@ describe('Activity page', () => {
     expect(mockApi.fetchMyActivity).toHaveBeenCalledWith({ limit: 200 });
   });
 
-  test('keeps the Running heading with its count when nothing runs', async () => {
+  test('leaves out a section without a row', async () => {
     mockApi.fetchMyActivity.mockResolvedValue(answer([approvalRow]));
     renderPage();
 
-    const running = await screen.findByRole('heading', { level: 2, name: /Running/ });
-    expect(within(running).getByTestId('activity-running-count')).toHaveTextContent('0');
-    expect(screen.getByTestId('activity-running-empty')).toHaveTextContent('Nothing is running.');
+    expect(await screen.findByTestId('activity-needs-you')).toBeInTheDocument();
+    expect(screen.queryByTestId('activity-running')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('activity-scheduled')).not.toBeInTheDocument();
   });
 
-  test('with nothing at all, says that nothing needs the person and nothing runs', async () => {
+  test('shows nothing at all when nothing waits, runs or is scheduled', async () => {
     mockApi.fetchMyActivity.mockResolvedValue(answer([]));
     renderPage();
 
-    expect(await screen.findByTestId('activity-empty')).toHaveTextContent('Nothing is running.');
-    expect(screen.getByText('Nothing needs you.')).toBeInTheDocument();
-    expect(screen.getByTestId('activity-needs-you-count')).toHaveTextContent('0');
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(2);
-    expect(screen.getByTestId('activity-running-count')).toHaveTextContent('0');
+    await waitFor(() => expect(mockApi.fetchUpcomingRuns).toHaveBeenCalled());
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 
   test('a needs-you row says why and what to do, and opens the card in its chat', async () => {
@@ -351,7 +337,7 @@ describe('Activity page', () => {
     expect(await screen.findByTestId('activity-row-stopping')).toHaveTextContent('Stopping…');
     expect(screen.queryByTestId('activity-row-stop')).not.toBeInTheDocument();
     await act(async () => resolveSecond(answer([])));
-    expect(await screen.findByTestId('activity-empty')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('activity-row')).not.toBeInTheDocument());
   });
 
   test('a stop does not come back when a request asked before it answers late', async () => {
@@ -382,7 +368,7 @@ describe('Activity page', () => {
     expect(screen.queryByTestId('activity-row-stop')).not.toBeInTheDocument();
 
     await act(async () => resolveAfterStop(answer([])));
-    expect(await screen.findByTestId('activity-empty')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('activity-row')).not.toBeInTheDocument());
   });
 
   test('Stop of a scheduled run cancels its task run, not the job id', async () => {
@@ -461,7 +447,9 @@ describe('Activity page', () => {
     renderPage();
 
     const alert = await screen.findByTestId('activity-error');
-    expect(screen.getByTestId('announcer')).toHaveTextContent('Activity could not be loaded.');
+    expect(screen.getByTestId('announcer')).toHaveTextContent(
+      'What runs and waits could not be loaded.'
+    );
     await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
     expect(await screen.findByTestId('activity-row')).toBeInTheDocument();
   });
@@ -489,35 +477,6 @@ describe('Activity page', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     expect(mockApi.fetchMyActivity).toHaveBeenCalledTimes(3);
-  });
-});
-
-describe('where Activity is offered', () => {
-  function Probe() {
-    return (
-      <span data-testid="probe">{`${useActivityAvailable()}:${useActivityRouteState()}`}</span>
-    );
-  }
-
-  test('to a signed-in person with the feature on', () => {
-    render(<Probe />);
-    expect(screen.getByTestId('probe')).toHaveTextContent('true:ready');
-  });
-
-  test.each([
-    ['the feature is off', () => (mockFlags.activity = false)],
-    ['the visitor is anonymous', () => (mockViewer.isAuthenticated = false)],
-    ['the page is embedded', () => (mockEmbed.value = true)]
-  ])('not when %s', (_label, arrange) => {
-    arrange();
-    render(<Probe />);
-    expect(screen.getByTestId('probe')).toHaveTextContent('false:unavailable');
-  });
-
-  test('waits for the sign-in status before deciding', () => {
-    mockViewer.isLoading = true;
-    render(<Probe />);
-    expect(screen.getByTestId('probe')).toHaveTextContent(':loading');
   });
 });
 

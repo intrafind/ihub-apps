@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * A scheduled task that runs as an agent (`task.agentId`): each run is a new
- * chat of the agent of kind `scheduled` that knows the run before it;
- * detaching uses the app again; agents off or a deleted agent pause the task.
+ * A scheduled task that runs an agent (`task.agentId`) instead of an app: each
+ * run is a new chat of the agent of kind `scheduled` that knows the run before
+ * it; the task keeps its kind; agents off or a deleted agent pause it.
  *
  * Run: node --test server/tests/scheduled-tasks-agent.test.js
  */
@@ -27,6 +27,12 @@ import { getScheduledTaskRepository } from '../services/scheduler/tasks/Schedule
 import { getAgentRepository, PROVIDED_OWNER } from '../services/agents/AgentRepository.js';
 import { getAgentChatIndex } from '../services/agents/agentChats.js';
 import { deleteAgentWithData } from '../services/agents/agentDeletion.js';
+import {
+  listScheduledTasks,
+  scheduleTask,
+  updateScheduledTask
+} from '../tools/scheduledTaskTools.js';
+import { silenceOf } from '../services/agents/agentProblems.js';
 import { makeClient, sseResponse, openaiText, captureRunLog } from './loop/helpers/llmFixtures.js';
 import { harnessIntegrations, registerHarnessTools } from './helpers/scheduledTaskHarness.js';
 import {
@@ -213,7 +219,8 @@ function taskInput(extra = {}) {
   return {
     name: 'Morning digest',
     instructions: 'Summarize what changed since {{last_successful_run_at}}. Run {{run_number}}.',
-    appId: 'digest',
+    // An app or an agent, never both.
+    ...(extra.agentId ? {} : { appId: 'digest' }),
     schedule: DAILY,
     ...extra
   };
@@ -317,7 +324,7 @@ describe('a scheduled task that runs as an agent with its own identity', () => {
   });
 });
 
-describe('a scheduled task that runs as an agent', () => {
+describe('a scheduled task that runs an agent', () => {
   it("offers the model the agent's web search and connected systems from the start", async () => {
     const user = ada();
     configCache.setCacheEntry('config/integrations.json', {
@@ -362,14 +369,15 @@ describe('a scheduled task that runs as an agent', () => {
   it('runs each time in a new chat of the agent that knows the run before', async () => {
     const user = ada();
     const agent = await newAgent(user);
-    const task = await tasks.createTask(user, taskInput());
-    const attached = await tasks.updateTask(user, task.id, { agentId: agent.id });
-    assert.equal(attached.agentId, agent.id);
-    assert.equal(attached.appId, 'digest', 'the app stays stored');
+    const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    assert.equal(task.agentId, agent.id);
+    assert.equal(task.appId, null, 'no app is stored');
+    const listed = await tasks.listTasks(user, { agentId: agent.id });
     assert.deepEqual(
-      (await tasks.listTasks(user, { agentId: agent.id })).map(entry => entry.id),
+      listed.map(entry => entry.id),
       [task.id]
     );
+    assert.equal(listed[0].agent.name, 'Digest agent', 'the list names the agent');
 
     const queued = await tasks.requestRun(user, task.id);
     const first = scriptedChatService([openaiText(['Three ', 'items.'])]);
@@ -418,78 +426,114 @@ describe('a scheduled task that runs as an agent', () => {
     await cleanup(user);
   });
 
-  it('uses the app again once detached', async () => {
+  it('keeps its kind: an app task never becomes an agent task, nor back', async () => {
     const user = ada();
     const agent = await newAgent(user);
-    const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
-    assert.equal(task.agentId, agent.id);
-    const detached = await tasks.updateTask(user, task.id, { agentId: null });
-    assert.equal(detached.agentId, null);
-    const queued = await tasks.requestRun(user, task.id);
-    const { service, requests } = scriptedChatService([openaiText(['Plain.'])]);
-    const run = await executeTaskRun(
-      { taskId: task.id, runId: queued.id },
-      { chatService: service }
+    const ofApp = await tasks.createTask(user, taskInput());
+    const ofAgent = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    const refusedWith = code => error =>
+      error.code === 'INVALID_TASK' &&
+      error.details.issues.some(issue => issue.field === 'agentId' && issue.code === code);
+    await assert.rejects(
+      () => tasks.updateTask(user, ofApp.id, { agentId: agent.id }),
+      refusedWith('TARGET_FIXED')
     );
-    assert.equal(run.status, 'succeeded');
-    assert.match(systemOf(requests[0]), /You write digests\./);
-    const chat = await getChatRepository().getChat(run.chatId);
-    assert.equal(chat.appId, 'digest');
-    assert.equal(chat.agent ?? null, null);
+    await assert.rejects(
+      () => tasks.updateTask(user, ofAgent.id, { agentId: null }),
+      refusedWith('TARGET_FIXED')
+    );
+    // Saying what a task already is changes nothing.
+    assert.equal((await tasks.updateTask(user, ofApp.id, { agentId: null })).appId, 'digest');
     await cleanup(user);
   });
 
-  it("refuses an agent the owner may not use, and keeps an edit's attachment", async () => {
+  it('refuses the settings of an app for an agent', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    for (const [field, value] of Object.entries({
+      appId: 'digest',
+      modelId: 'oa',
+      enabledTools: ['lookup'],
+      websearchEnabled: true
+    })) {
+      await assert.rejects(
+        () => tasks.createTask(user, { ...taskInput({ agentId: agent.id }), [field]: value }),
+        error =>
+          error.code === 'INVALID_TASK' &&
+          error.details.issues.some(
+            issue => issue.field === field && issue.code === 'NOT_FOR_AGENT'
+          ),
+        field
+      );
+    }
+    await cleanup(user);
+  });
+
+  it('goes on as a task of its agent when it was saved with an app as well', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const { id } = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    // As a build stored it that offered an agent as an option of an app task.
+    await getScheduledTaskRepository().mutateTask(id, stored => ({
+      ...stored,
+      appId: 'digest',
+      enabledTools: ['lookup']
+    }));
+    const view = await tasks.getTask(user, id);
+    assert.equal(view.appId, null);
+    assert.equal(view.enabledTools, null);
+    const queued = await tasks.requestRun(user, id);
+    assert.equal(queued.appId, null);
+    const { service, requests } = scriptedChatService([openaiText(['Done.'])]);
+    const run = await executeTaskRun({ taskId: id, runId: queued.id }, { chatService: service });
+    assert.equal(run.status, 'succeeded', JSON.stringify(run.reason));
+    assert.match(systemOf(requests[0]), /Keep the team digest current\./);
+    const renamed = await tasks.updateTask(user, id, { name: 'Renamed' });
+    assert.equal(renamed.agentId, agent.id);
+    assert.equal(renamed.appId, null, 'the next save drops the app');
+    const copy = await tasks.duplicateTask(user, id);
+    assert.equal(copy.agentId, agent.id);
+    await cleanup(user);
+  });
+
+  it('refuses an agent the owner may not use, also when it takes the place of another', async () => {
     const owner = bob();
     const foreign = await newAgent(owner);
     const user = ada();
-    const task = await tasks.createTask(user, taskInput());
-    await assert.rejects(
-      () => tasks.updateTask(user, task.id, { agentId: foreign.id }),
-      error =>
-        error.code === 'INVALID_TASK' &&
-        error.details.issues.some(
-          issue => issue.field === 'agentId' && issue.code === 'AGENT_NOT_FOUND'
-        )
-    );
-    await assert.rejects(
-      () => tasks.updateTask(user, task.id, { agentId: 'not-an-agent' }),
-      error => error.code === 'INVALID_TASK'
-    );
-    for (const agentId of [{}, 42, false]) {
-      await assert.rejects(
-        () => tasks.updateTask(user, task.id, { agentId }),
-        error => error.code === 'INVALID_TASK',
-        'only null detaches'
-      );
-    }
     const own = await newAgent(user);
-    await tasks.updateTask(user, task.id, { agentId: own.id });
-    const renamed = await tasks.updateTask(user, task.id, { name: 'Renamed' });
-    assert.equal(renamed.agentId, own.id);
+    const refused = error =>
+      error.code === 'INVALID_TASK' &&
+      error.details.issues.some(
+        issue => issue.field === 'agentId' && issue.code === 'AGENT_NOT_FOUND'
+      );
+    await assert.rejects(() => tasks.createTask(user, taskInput({ agentId: foreign.id })), refused);
+    const task = await tasks.createTask(user, taskInput({ agentId: own.id }));
+    for (const agentId of [foreign.id, 'not-an-agent', {}, 42, false]) {
+      await assert.rejects(() => tasks.updateTask(user, task.id, { agentId }), refused);
+    }
+    const other = await newAgent(user, { name: 'Other' });
+    assert.equal((await tasks.updateTask(user, task.id, { agentId: other.id })).agentId, other.id);
     await cleanup(user);
     await cleanup(owner);
   });
 
-  it('keeps an attachment saved while an edit without an agent was validated', async () => {
+  it('keeps an agent saved while an edit without an agent was validated', async () => {
     const user = ada();
-    const agent = await newAgent(user);
-    const task = await tasks.createTask(user, taskInput());
-    // The edit read the task before the agent was attached.
+    const first = await newAgent(user);
+    const second = await newAgent(user, { name: 'Second' });
+    const task = await tasks.createTask(user, taskInput({ agentId: first.id }));
+    const { settings } = tasks.assertAvailable();
     const fields = await tasks.validateTaskFields(
       { name: 'Renamed' },
-      { user, settings: tasks.assertAvailable().settings, previous: task, now: Date.now() }
+      { user, settings, previous: task, now: Date.now() }
     );
     assert.equal('agentId' in fields, false, 'an edit without an agent carries none');
-    await tasks.updateTask(user, task.id, { agentId: agent.id });
+    await tasks.updateTask(user, task.id, { agentId: second.id });
     const { task: saved } = await getScheduledTaskRepository().mutateTask(task.id, stored =>
-      tasks.applyTaskEdit(stored, fields, {
-        now: Date.now(),
-        settings: tasks.assertAvailable().settings
-      })
+      tasks.applyTaskEdit(stored, fields, { now: Date.now(), settings })
     );
     assert.equal(saved.name, 'Renamed');
-    assert.equal(saved.agentId, agent.id, 'the attachment saved in between stays');
+    assert.equal(saved.agentId, second.id);
     await cleanup(user);
   });
 
@@ -605,8 +649,9 @@ describe('a scheduled task that runs as an agent', () => {
     const agent = await newAgent(user);
     const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
     const queued = await tasks.requestRun(user, task.id);
-    // Detached while the run waited: it still runs as the agent it was queued for.
-    await tasks.updateTask(user, task.id, { agentId: null });
+    // Another agent was chosen while the run waited: it runs the one it was queued for.
+    const other = await newAgent(user, { name: 'Other', goal: 'Something else.' });
+    await tasks.updateTask(user, task.id, { agentId: other.id });
     const { service, requests } = scriptedChatService([openaiText(['As agent.'])]);
     const run = await executeTaskRun(
       { taskId: task.id, runId: queued.id },
@@ -641,7 +686,7 @@ describe('a scheduled task that runs as an agent', () => {
     await cleanup(user);
   });
 
-  it('detaches and pauses the tasks of a deleted agent', async () => {
+  it('pauses the tasks of a deleted agent until another agent is chosen', async () => {
     const user = ada();
     const agent = await newAgent(user);
     const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
@@ -649,9 +694,86 @@ describe('a scheduled task that runs as an agent', () => {
     const result = await deleteAgentWithData(agent, {});
     assert.equal(result.tasks, 1);
     const stored = await getScheduledTaskRepository().getTask(task.id);
-    assert.equal(stored.agentId, null);
     assert.equal(stored.status, 'paused');
     assert.equal(stored.statusReason.code, 'AGENT_DELETED');
+    assert.equal(silenceOf(stored, Date.now()), null, 'a deleted agent needs no attention');
+    await assert.rejects(
+      () => tasks.setTaskStatus(user, task.id, 'active'),
+      error => error.code === 'TASK_AGENT_NOT_AVAILABLE'
+    );
+    const other = await newAgent(user, { name: 'Other' });
+    const moved = await tasks.updateTask(user, task.id, { agentId: other.id });
+    assert.equal(moved.status, 'active');
+    assert.ok(moved.nextRunAt);
+    await cleanup(user);
+  });
+
+  it('stays paused when its owner paused it and then chooses another agent', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const other = await newAgent(user, { name: 'Other' });
+    const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    await tasks.setTaskStatus(user, task.id, 'paused');
+    const moved = await tasks.updateTask(user, task.id, { agentId: other.id });
+    assert.equal(moved.status, 'paused');
+    await cleanup(user);
+  });
+});
+
+describe('scheduling an agent from a chat', () => {
+  const chatOf = agent => ({
+    user: ada(),
+    language: 'en',
+    chatId: 'chat-1',
+    // The app an agent's chat runs: the agent, under its own id.
+    appConfig: { id: agent.id, name: { en: 'Digest agent' } }
+  });
+
+  it("proposes a task of the agent in the agent's own chat", async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const result = await scheduleTask({
+      ...chatOf(agent),
+      name: 'Digest',
+      instructions: 'Write the digest.',
+      schedule: DAILY
+    });
+    assert.equal(result.status, 'proposed', JSON.stringify(result));
+    assert.equal(result.summary.appName, 'Digest agent');
+    assert.equal(result.summary.runsAgent, true);
+    // What the card's Save sends.
+    const saved = await tasks.createTask(user, result.scheduledTaskProposal.draft);
+    assert.equal(saved.agentId, agent.id);
+    await cleanup(user);
+  });
+
+  it('never proposes another agent than the one of the chat', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const other = await newAgent(user, { name: 'Other' });
+    const result = await scheduleTask({
+      ...chatOf(agent),
+      appId: other.id,
+      name: 'Digest',
+      instructions: 'Write the digest.',
+      schedule: DAILY
+    });
+    assert.equal(result.error, true);
+  });
+
+  it('names the agent of a task, and proposes no tools or app for it', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    const { tasks: listed } = await listScheduledTasks({ user });
+    assert.equal(listed[0].agent, 'Digest agent');
+    assert.equal('app' in listed[0], false);
+    for (const change of [{ tools: ['lookup'] }, { appId: 'digest' }]) {
+      const refused = await updateScheduledTask({ user, taskId: task.id, ...change });
+      assert.equal(refused.code, 'NOT_FOR_AGENT', JSON.stringify(refused));
+    }
+    const renamed = await updateScheduledTask({ user, taskId: task.id, name: 'Weekly' });
+    assert.equal(renamed.summary.appName, 'Digest agent');
     await cleanup(user);
   });
 });

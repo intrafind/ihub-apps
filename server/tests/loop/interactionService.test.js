@@ -807,3 +807,40 @@ test('a text to approve needs a decision, and an approval the text', async () =>
   const rejected = await svc.answer((await raise()).id, { value: 'reject' });
   assert.equal(rejected.status, 'answered');
 });
+
+test('listPending with maxAgeMs shares one recent scan; without it every call scans', async () => {
+  let now = 1_000_000;
+  const { runLog, svc, runId } = await setup({ now: () => now });
+  let scans = 0;
+  const page = svc._pageInteractions.bind(svc);
+  svc._pageInteractions = (...args) => {
+    scans += 1;
+    return page(...args);
+  };
+  await svc.listPending({ runId });
+  scans = 0;
+
+  await Promise.all([svc.listPending({ maxAgeMs: 15_000 }), svc.listPending({ maxAgeMs: 15_000 })]);
+  await svc.listPending({ maxAgeMs: 15_000 });
+  assert.equal(scans, 1);
+  // What this worker raised is listed without a new scan.
+  const it = await svc.raise({
+    runId,
+    kind: 'question',
+    origin: 'tool',
+    prompt: { message: 'Go?' }
+  });
+  assert.deepEqual(
+    (await svc.listPending({ maxAgeMs: 15_000 })).map(i => i.id),
+    [it.id]
+  );
+  assert.equal(scans, 1);
+
+  now += 15_000;
+  await svc.listPending({ maxAgeMs: 15_000 });
+  assert.equal(scans, 2);
+  await svc.listPending();
+  assert.equal(scans, 3);
+  await svc.stop();
+  await runLog.stop();
+});

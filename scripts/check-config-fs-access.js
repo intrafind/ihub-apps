@@ -65,6 +65,7 @@ const CONFIG_DIRS = [
   'tools',
   'workflows',
   'agents/profiles',
+  'agent-templates',
   'locales',
   'pages',
   'projects'

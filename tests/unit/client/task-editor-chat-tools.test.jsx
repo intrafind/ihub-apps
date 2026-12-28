@@ -50,6 +50,12 @@ jest.mock('../../../client/src/shared/hooks/useApps', () => ({
   })
 }));
 
+jest.mock('../../../client/src/features/agents/hooks/useAgentsAvailable', () => ({
+  useAgentsAvailable: () => false
+}));
+jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1' } })
+}));
 jest.mock('../../../client/src/features/tasks/components/ScheduleBuilder', () => ({
   __esModule: true,
   default: () => null

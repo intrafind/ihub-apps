@@ -22,7 +22,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { FilesystemStorageProvider } from '../storage/providers/filesystem/index.js';
 import {
@@ -53,6 +53,8 @@ import {
 } from '../sse.js';
 import validate from '../validators/validate.js';
 import { toErrorResponse } from '../utils/errorResponse.js';
+import { openGovernanceAccess } from './helpers/governanceAccess.js';
+import { startTestStorage } from './helpers/testStorage.js';
 import { chatPostSchema } from '../validators/index.js';
 
 /** Feature flags with durable chats switched on. */
@@ -436,6 +438,15 @@ describe('chat retention settings', () => {
 });
 
 describe('authorizeChat', () => {
+  // The accesses of the governance group live in the storage of the process.
+  let storage;
+  before(async () => {
+    storage = await startTestStorage();
+  });
+  after(async () => {
+    await storage.stop();
+  });
+
   /**
    * Store a chat owned by `ownerId`, resolved in `identityMode`.
    *
@@ -487,11 +498,14 @@ describe('authorizeChat', () => {
     });
   });
 
-  it('lets the governance group read any chat, and says the decision came from the bypass', async () => {
+  it('lets governance read a chat through an access, and says the decision came from the bypass', async () => {
     await withRepository(async ({ repository }) => {
       const owner = await resolvePrincipal(USER, { mode: 'default' });
       await storeChat(repository, 'chat-1', owner.id, 'default');
 
+      const refused = await authorizeChat('chat-1', GOVERNANCE, { repository });
+      assert.deepEqual(refused, { ok: false, status: 404 }, 'membership alone opens nothing');
+      await openGovernanceAccess(GOVERNANCE, USER);
       const result = await authorizeChat('chat-1', GOVERNANCE, { repository });
       assert.equal(result.ok, true);
       assert.equal(result.chat.ownerId, owner.id);
@@ -561,6 +575,7 @@ describe('authorizeChat', () => {
     await withRepository(async ({ repository }) => {
       const owner = await resolvePrincipal(USER, { mode: 'default' });
       await storeChat(repository, 'chat-1', owner.id, 'default');
+      await openGovernanceAccess(GOVERNANCE, USER);
       assert.equal((await authorizeChat('chat-1', GOVERNANCE, { repository })).ok, true);
     });
   });

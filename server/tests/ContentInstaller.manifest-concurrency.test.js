@@ -57,6 +57,7 @@ jest.unstable_mockModule('../configCache.js', () => ({
     getModels: () => ({ data: state.loaded.models }),
     getPrompts: () => ({ data: state.loaded.prompts }),
     getWorkflows: () => ({ data: state.loaded.workflows }),
+    getAgentTemplates: () => ({ data: [] }),
     getSkills: () => ({ data: state.loaded.skills }),
     refreshAppsCache: async () => {},
     refreshModelsCache: async () => {}

@@ -18,8 +18,8 @@ import { ADMIN, USER, defineWalkthrough, signInByApi } from './kit.js';
  *
  * Routing is switched on the way an admin does it: `modelRouting.json` in
  * enforce mode and a clearance on the stub model with tools, then a cache
- * refresh. The groups, the reviewer's account and the notifications switch go
- * through the admin API. All are put back afterwards.
+ * refresh. The groups and the reviewer's account go through the
+ * admin API. All are put back afterwards.
  */
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -105,8 +105,6 @@ async function switchOn(request) {
   });
   if (!user.ok()) throw new Error(`Creating the reviewer failed: HTTP ${user.status()}`);
   await refresh(request);
-  const on = await request.put('/api/admin/features', { data: { notifications: true } });
-  if (!on.ok()) throw new Error(`Switching notifications on failed: HTTP ${on.status()}`);
 }
 
 async function switchOff(request) {
@@ -120,7 +118,6 @@ async function switchOff(request) {
   await request.delete(`/api/admin/groups/${LEADS}`);
   await request.delete(`/api/admin/groups/${GROUP}`);
   await refresh(request);
-  await request.put('/api/admin/features', { data: { notifications: false } });
 }
 
 defineWalkthrough({

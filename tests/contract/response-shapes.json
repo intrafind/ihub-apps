@@ -120,14 +120,14 @@
     }
   },
   "GET /api/admin/announcements": {
-    "status": 403,
+    "status": 200,
     "shape": {
-      "code": "string",
-      "detail": "string",
-      "requestId": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
+      "ifinder": {
+        "configured": "boolean",
+        "enabled": "boolean",
+        "items": []
+      },
+      "items": []
     }
   },
   "GET /api/admin/app-templates": {
@@ -552,6 +552,10 @@
     "shape": {
       "cacheTTL": "number",
       "entries": {
+        "config/agent-templates.json": {
+          "age": "number",
+          "sizeApprox": "number"
+        },
         "config/agents.json": {
           "age": "number",
           "sizeApprox": "number"
@@ -1739,6 +1743,20 @@
     "shape": {
       "items": []
     }
+  },
+  "GET /api/admin/governance/accesses": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/admin/governance/accesses/:accessId/chats": {
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/admin/governance/candidates": {
     "status": 200,
@@ -5227,7 +5245,7 @@
       "type": "string"
     }
   },
-  "GET /api/announcements": {
+  "GET /api/agents/templates": {
     "status": 403,
     "shape": {
       "code": "string",
@@ -5236,6 +5254,12 @@
       "status": "number",
       "title": "string",
       "type": "string"
+    }
+  },
+  "GET /api/announcements": {
+    "status": 200,
+    "shape": {
+      "items": []
     }
   },
   "GET /api/apps": {
@@ -6989,36 +7013,23 @@
     }
   },
   "GET /api/notification-mutes": {
-    "status": 403,
+    "status": 200,
     "shape": {
-      "code": "string",
-      "detail": "string",
-      "requestId": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
+      "items": []
     }
   },
   "GET /api/notifications": {
-    "status": 403,
+    "status": 200,
     "shape": {
-      "code": "string",
-      "detail": "string",
-      "requestId": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
+      "items": [],
+      "nextCursor": "null"
     }
   },
   "GET /api/notifications/_summary": {
-    "status": 403,
+    "status": 200,
     "shape": {
-      "code": "string",
-      "detail": "string",
-      "requestId": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
+      "latestId": "null",
+      "unread": "number"
     }
   },
   "GET /api/oauth/authorize": {
@@ -7730,13 +7741,6 @@
   },
   "GET /api/schedules/_apps/:appId/tools": {
     "skipped": "its parent path is not a readable list"
-  },
-  "GET /api/schedules/_notifications": {
-    "status": 200,
-    "shape": {
-      "items": [],
-      "nextCursor": "null"
-    }
   },
   "GET /api/services/documents/translations": {
     "status": 403,

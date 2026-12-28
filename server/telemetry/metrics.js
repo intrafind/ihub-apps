@@ -128,6 +128,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // exports of chats (`services/chatExport/`): closed sets
   'ihub.chat_export.scope',
   'ihub.chat_export.outcome',
+  // accesses of members of Governance (`services/governance/`): closed set
+  'ihub.governance.access.event',
   // the notification center (`services/notifications/`): closed sets
   'ihub.notification.kind',
   'ihub.notification.outcome',
@@ -351,6 +353,7 @@ let chatEventsCounter = null;
 let translationDurationHistogram = null;
 let chatExportDurationHistogram = null;
 let chatExportDownloadsCounter = null;
+let governanceAccessesCounter = null;
 let translationSegmentsCounter = null;
 let translationFindingsCounter = null;
 let notificationsCounter = null;
@@ -1935,6 +1938,10 @@ function initializeOperationsInstruments(meter) {
     description: 'Downloads of a file of an export of chats, by what the export holds',
     unit: '{download}'
   });
+  governanceAccessesCounter = meter.createCounter('ihub.governance.accesses', {
+    description: "Accesses of members of Governance to a person's chats: opened, ended, expired",
+    unit: '{access}'
+  });
   translationSegmentsCounter = meter.createCounter('ihub.translation.segments', {
     description: 'Texts of the documents that were translated, by file type',
     unit: '{segment}'
@@ -2670,6 +2677,21 @@ export function recordChatExportDownload(scope) {
   safely('chat export download', () =>
     chatExportDownloadsCounter?.add(1, {
       'ihub.chat_export.scope': inSet(scope, CHAT_EXPORT_SCOPE_SET)
+    })
+  );
+}
+
+const GOVERNANCE_ACCESS_EVENT_SET = new Set(['opened', 'ended', 'expired']);
+
+/**
+ * Count what happened to an access of a member of Governance.
+ *
+ * @param {'opened'|'ended'|'expired'} event
+ */
+export function recordGovernanceAccess(event) {
+  safely('governance access', () =>
+    governanceAccessesCounter?.add(1, {
+      'ihub.governance.access.event': inSet(event, GOVERNANCE_ACCESS_EVENT_SET)
     })
   );
 }

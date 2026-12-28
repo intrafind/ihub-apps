@@ -39,6 +39,7 @@ jest.unstable_mockModule('../configCache.js', () => ({
   }
 }));
 jest.unstable_mockModule('../services/AuditLogService.js', () => ({
+  logAuditDurably: async () => {},
   logAudit: async entry => {
     state.audit.push(entry);
   },

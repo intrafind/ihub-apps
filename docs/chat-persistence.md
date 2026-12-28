@@ -557,8 +557,8 @@ It is:
   show it even when it runs in a project (it still gets the project's
   knowledge), and it sets no unseen badge anywhere;
 - **never shared** and never counted against `maxChatsPerUser`;
-- **exported** with the others: members of Governance can read and
-  [export](chat-export.md) it until it is deleted, and the note in the chat says so;
+- **exported** with the others: members of Governance can
+  [read](governance.md#read-the-chats-of-a-person) and [export](chat-export.md) it until it is deleted, and the note in the chat says so;
 - **deleted** `chats.temporaryRetentionHours` after its last activity by the
   hourly sweep — whether or not the history is on — and straight away when the
   user leaves it in the web app (New chat, Clear, a compare panel cleared or
@@ -704,7 +704,8 @@ guessable resource, so `chatAccess.authorizeChat()` now runs on the chat SSE
   existence oracle.
 - **An absent chat is authorized.** A chat nobody has stored yet is not somebody
   else's chat — the caller is about to create it.
-- Members of the [Governance group](governance.md) may read any chat, matching
+- Members of the [Governance group](governance.md) may read the chats of a person they have an
+  [open access](governance.md#read-the-chats-of-a-person) to, matching
   `runAccess`; admin rights alone do not include it. Ownership is checked first:
   a member opening their own chat is its owner reading it (the unseen badge
   clears), and only a read of somebody else's chat rests on the bypass — that

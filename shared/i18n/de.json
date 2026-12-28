@@ -1,21 +1,12 @@
 {
   "activity": {
-    "title": "Aktivität",
-    "intro": "Was für Sie läuft und was auf Sie wartet, über Ihre Chats und geplanten Aufgaben hinweg. Eine Zeile öffnet den Chat oder die Aufgabe, zu der sie gehört.",
-    "loading": "Aktivität wird geladen…",
-    "error": "Die Aktivität konnte nicht geladen werden.",
+    "error": "Was läuft und wartet, konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
     "sections": {
       "needsYou": "Wartet auf Sie",
       "running": "Läuft",
       "scheduled": "Geplant",
-      "approvals": "Wartet auf Ihre Antwort"
-    },
-    "empty": {
-      "needsYou": "Nichts wartet auf Sie.",
-      "running": "Im Moment läuft nichts.",
-      "all": "Im Moment läuft nichts. Antworten, die ohne Sie weiterlaufen, und Ihre geplanten Aufgaben erscheinen hier, solange sie laufen.",
-      "scheduled": "Für die nächsten 24 Stunden ist nichts geplant."
+      "approvals": "Wartet auf Ihre Gruppe"
     },
     "kinds": {
       "chat": "Chat-Antwort",
@@ -74,18 +65,12 @@
       "needsYouMany": "{{count}} weitere Einträge warten auf Sie."
     },
     "badge": {
-      "needsYou_one": "{{count}} wartet auf Sie",
-      "needsYou_other": "{{count}} warten auf Sie",
       "running_one": "{{count}} läuft",
       "running_other": "{{count}} laufen"
     },
     "subAgents_one": "{{count}} Sub-Agent arbeitet",
     "subAgents_other": "{{count}} Sub-Agenten arbeiten",
     "allScheduled": "Alle geplanten Aufgaben",
-    "tabs": {
-      "now": "Jetzt"
-    },
-    "views": "Ansichten der Aktivität",
     "approvalsIntro": "Workflows fragen eine Gruppe, zu der Sie gehören. Eine Antwort eines beliebigen Mitglieds setzt den Lauf fort.",
     "approvalWorkflow": "Workflow: {{name}}"
   },
@@ -4580,7 +4565,7 @@
     "home": {
       "sections": {
         "loggingDesc": "Logging-Level, Komponenten, Metadaten und Debug-Einstellungen konfigurieren",
-        "marketplaceDesc": "Apps, Modelle, Prompts, Skills, Workflows und Integrationen aus Registries entdecken und installieren"
+        "marketplaceDesc": "Apps, Modelle, Prompts, Skills, Workflows, Agenten und Integrationen aus Registries entdecken und installieren"
       }
     },
     "marketplace": {
@@ -4625,6 +4610,8 @@
         "skills": "Skills",
         "workflow": "Workflow",
         "workflows": "Workflows",
+        "agent": "Agent",
+        "agents": "Agenten",
         "integration": "Integration",
         "integrations": "Integrationen"
       },
@@ -4633,7 +4620,7 @@
       "integrationInUse": "Diese Integrationsdefinition ist noch als Instanz installiert. Entfernen Sie die Instanz zuerst unter Integrationen → Installiert.",
       "registries": {
         "title": "Marktplatz-Registries",
-        "subtitle": "Inhalts-Registries verwalten, um Apps, Modelle, Prompts, Skills, Workflows und Integrationen zu entdecken und zu installieren.",
+        "subtitle": "Inhalts-Registries verwalten, um Apps, Modelle, Prompts, Skills, Workflows, Agenten und Integrationen zu entdecken und zu installieren.",
         "addRegistry": "Registry hinzufügen",
         "addFirst": "Erste Registry hinzufügen",
         "empty": "Noch keine Registries konfiguriert.",
@@ -6249,7 +6236,8 @@
         "account": "Konto",
         "noSources": "keine",
         "ownMailbox": "Eigenes Postfach",
-        "sharedMailboxes": "Freigegebene Postfächer"
+        "sharedMailboxes": "Freigegebene Postfächer",
+        "calendar": "Eigener Kalender"
       },
       "groups": {
         "clients": {
@@ -7524,7 +7512,7 @@
       "userIsMember": "Auch Mitglied von Governance: Diese Person darf Chats anderer Personen lesen.",
       "right": {
         "title": "Mitglieder können Chats anderer Personen lesen",
-        "reads": "Sie lesen Chats, Dateien und Läufe anderer Personen über die API. Ändern können sie nichts.",
+        "reads": "Zum Lesen wählt ein Mitglied eine Person aus und gibt einen Grund an. Der Zugriff endet von selbst. Ändern können Mitglieder nichts.",
         "exports": "Mitglieder können auf dieser Seite die Chats aller Personen oder einer Person exportieren.",
         "backup": "Mitglieder, die Administrator sind, können Chats und Dateien in eine Sicherung aufnehmen.",
         "openBackup": "Backup & Wiederherstellung öffnen",
@@ -7538,7 +7526,7 @@
       },
       "record": {
         "title": "Im Protokoll",
-        "description": "Jedes hinzugefügte oder entfernte Mitglied, jeder Chat, den ein Mitglied liest, und jeder Export steht im Audit-Protokoll. Diese Seite zeigt das letzte Jahr.",
+        "description": "Im Audit-Protokoll stehen jede Änderung der Mitglieder, jeder Zugriff mit seinem Grund, jeder gelesene Chat und jeder Export. Diese Seite zeigt das letzte Jahr.",
         "changes": "Änderungen der Mitglieder",
         "reads": "Wer was gelesen hat",
         "loadError": "Das Protokoll konnte nicht geladen werden.",
@@ -7547,7 +7535,63 @@
         "more": "Mehr anzeigen",
         "openAuditLog": "Im Audit-Protokoll öffnen",
         "exports": "Exporte",
-        "emptyExports": "Es hat noch niemand Chats exportiert."
+        "emptyExports": "Es hat noch niemand Chats exportiert.",
+        "accesses": "Zugriffe",
+        "emptyAccesses": "Es hat noch niemand einen Zugriff geöffnet.",
+        "reason": "Grund: {{reason}}"
+      },
+      "access": {
+        "title": "Chats einer Person lesen",
+        "description": "Geben Sie einen Grund an, um die Chats einer Person zu öffnen. Die Chats sind schreibgeschützt.",
+        "reason": "Grund",
+        "reasonHint": "Zum Beispiel eine Ticketnummer oder wer darum gebeten hat. Alle, die diese Seite sehen, können ihn lesen.",
+        "reasonShort": "Geben Sie einen Grund mit mindestens 5 Zeichen an.",
+        "days": "Endet nach",
+        "dayOptions": {
+          "1": "1 Tag",
+          "7": "7 Tagen",
+          "30": "30 Tagen"
+        },
+        "notes": {
+          "content": "Sie sehen die Nachrichten und Dateien der Chats, auch von temporären Chats. Mit einem Zeitraum sehen Sie jeden Chat, der vor dessen Ende begonnen und nach dessen Beginn zuletzt genutzt wurde.",
+          "record": "Im Audit-Protokoll stehen die Person, Ihr Grund und jeder Chat, den Sie öffnen. Alle Mitglieder sehen Ihre offenen Zugriffe."
+        },
+        "open": "Zugriff öffnen",
+        "openError": "Der Zugriff konnte nicht geöffnet werden.",
+        "list": "Offene Zugriffe",
+        "loadError": "Die Zugriffe konnten nicht geladen werden.",
+        "ofPerson": "Chats von {{name}}",
+        "openedBy": "Geöffnet von {{name}}, {{time}}",
+        "expires": "Endet am {{time}}",
+        "notYours": "Nur {{name}} kann darüber lesen.",
+        "showChats": "Chats anzeigen",
+        "showChatsOf": "Chats von {{name}} anzeigen",
+        "end": "Zugriff beenden",
+        "endOf": "Zugriff auf die Chats von {{name}} beenden",
+        "confirmEnd": "Diesen Zugriff beenden?",
+        "confirmEndMessage": "Die Chats können darüber nicht mehr gelesen werden. Die Einträge im Audit-Protokoll bleiben.",
+        "back": "Zurück zu Governance",
+        "gone": "Dieser Zugriff ist beendet",
+        "goneHint": "Öffnen Sie auf der Seite „Governance“ einen neuen Zugriff, um die Chats zu lesen.",
+        "chats": "Chats",
+        "noChats": "In diesem Zugriff gibt es keine Chats.",
+        "chatsError": "Die Chats konnten nicht geladen werden.",
+        "untitled": "Chat ohne Titel",
+        "kinds": {
+          "temporary": "Temporär",
+          "subAgent": "Sub-Agent"
+        },
+        "messages_one": "{{count}} Nachricht",
+        "messages_other": "{{count}} Nachrichten",
+        "more": "Mehr Chats anzeigen",
+        "onRecord": "Jeder Chat, den Sie öffnen, steht im Audit-Protokoll.",
+        "reading": "Sie lesen einen Chat von {{name}}. Das steht im Audit-Protokoll.",
+        "backToChats": "Zurück zu den Chats",
+        "readOnly": "Schreibgeschützt",
+        "chatError": "Der Chat konnte nicht geladen werden.",
+        "chatGone": "Dieser Chat kann nicht geöffnet werden",
+        "chatGoneHint": "Er wurde gelöscht, oder der Zugriff umfasst ihn nicht mehr.",
+        "files": "Dateien"
       },
       "export": {
         "title": "Chats exportieren",
@@ -12720,8 +12764,8 @@
         "memory": "Was Personen in seinem Gedächtnis haben und ihre eigenen Einstellungen werden gelöscht.",
         "chats_one": "Die Chats von {{count}} Person bleiben in ihrem Chatverlauf.",
         "chats_other": "Die Chats von {{count}} Personen bleiben in ihrem Chatverlauf.",
-        "tasks_one": "{{count}} geplante Aufgabe, die als dieser Agent läuft, wird pausiert.",
-        "tasks_other": "{{count}} geplante Aufgaben, die als dieser Agent laufen, werden pausiert.",
+        "tasks_one": "{{count}} geplante Aufgabe dieses Agenten wird pausiert.",
+        "tasks_other": "{{count}} geplante Aufgaben dieses Agenten werden pausiert.",
         "confirm": "Agenten löschen",
         "changes": "Der Nachweis, was er in verbundenen Systemen geändert hat, bleibt erhalten."
       },
@@ -13085,7 +13129,7 @@
         "asUser": "Die Person, der die Aufgabe gehört",
         "asUserHint": "Eine geplante Aufgabe läuft mit den Rechten, Verbindungen und dem Verbrauch ihrer Besitzerin oder ihres Besitzers. So laufen Chats mit dem Agenten immer.",
         "asItself": "Eigene Identität",
-        "asItselfHint": "Eine geplante Aufgabe läuft als der Agent, mit den Gruppen unten und eigenen Nutzungslimits, nie mit den Rechten oder Verbindungen einer Person. Nur Administratorinnen und Administratoren können eine Aufgabe so laufen lassen. Geplante Aufgaben anderer Personen, die schon als dieser Agent laufen, werden pausiert.",
+        "asItselfHint": "Eine geplante Aufgabe läuft als der Agent, mit den Gruppen unten und eigenen Nutzungslimits, nie mit den Rechten oder Verbindungen einer Person. Nur Administratorinnen und Administratoren können ihn einplanen. Geplante Aufgaben, die andere Personen für diesen Agenten schon haben, werden pausiert.",
         "groups": "Gruppen seiner Identität",
         "groupsHint": "Was der Agent nutzen darf, wenn er als er selbst läuft. Gruppen mit Administrationsrechten werden nicht angeboten.",
         "groupsRequired": "Wählen Sie mindestens eine Gruppe.",
@@ -15383,7 +15427,6 @@
       "task": "Geplante Aufgabe",
       "workflow": "Workflow"
     },
-    "activity": "Aktivität",
     "ifinderSearch": "Dokumentensuche",
     "agents": "Agenten"
   },
@@ -16490,15 +16533,9 @@
       "disabled": "Deaktiviert",
       "paused": "Pausiert"
     },
-    "subtitle": "Prompts, die von selbst laufen – als Sie. Jeder Lauf wird ein eigener Chat.",
+    "subtitle": "Apps und Agenten, die von selbst laufen, als Sie. Jeder Lauf wird ein eigener Chat.",
     "succeededHint": "„Erledigt“ heißt, dass der Lauf ohne Fehler endete – öffnen Sie seinen Chat, um zu sehen, ob er das Gewünschte getan hat.",
     "title": "Geplant",
-    "toast": {
-      "awaitingApproval": "braucht Ihre Freigabe",
-      "failed": "ist fehlgeschlagen",
-      "finished": "ist fertig",
-      "title": "„{{name}}“ {{status}}"
-    },
     "trigger": {
       "catchUp": "Nachgeholt",
       "manual": "Manuell",
@@ -16559,7 +16596,10 @@
       "TOOL_NOT_AVAILABLE": "Die App bietet ein Tool dieser Aufgabe nicht mehr an",
       "WAITING_FOR_MODEL": "Das Modell antwortet nicht. Der Lauf startet von selbst, sobald es antwortet",
       "MODEL_WAIT_EXPIRED": "Das Modell hat nicht innerhalb der Zeit geantwortet, die der Lauf warten darf",
-      "NEWER_RUN_WAITS": "Das Modell hat nicht geantwortet, und ein neuerer Lauf hat diesen ersetzt"
+      "NEWER_RUN_WAITS": "Das Modell hat nicht geantwortet, und ein neuerer Lauf hat diesen ersetzt",
+      "AGENT_DELETED": "Der Agent dieser Aufgabe wurde gelöscht. Bearbeiten Sie die Aufgabe und wählen Sie einen anderen Agenten.",
+      "AGENT_NOT_AVAILABLE": "Den Agenten dieser Aufgabe gibt es nicht mehr, oder Sie dürfen ihn nicht mehr nutzen. Bearbeiten Sie die Aufgabe und wählen Sie einen anderen Agenten.",
+      "AGENTS_OFF": "Agenten sind ausgeschaltet, daher kann diese Aufgabe nicht laufen"
     },
     "memory": {
       "title": "Notizen",
@@ -16742,24 +16782,22 @@
     },
     "agent": {
       "label": "Agent",
-      "none": "Keiner",
-      "noneHint": "Die Aufgabe läuft mit der App {{app}}.",
-      "attachedHint": "Jeder Lauf ist ein neuer Chat dieses Agenten, mit seinen Anweisungen, Werkzeugen und seinem Gedächtnis. Er weiß, wie der letzte Lauf endete.",
+      "named": "Agent {{name}}",
+      "choose": "Agenten wählen",
+      "required": "Wählen Sie den Agenten, den diese Aufgabe ausführt.",
+      "instructions": "Was der Agent tun soll",
+      "pickerHint": "Der Agent arbeitet mit seinen eigenen Anweisungen, seinem Modell, seinen Werkzeugen und seinem Gedächtnis.",
+      "runsHint": "Jeder Lauf ist ein neuer Chat dieses Agenten, mit seinen eigenen Anweisungen, seinem Modell, seinen Werkzeugen und seinem Gedächtnis. Er weiß, wie der letzte Lauf endete.",
       "unknown": "Ein Agent, den Sie nicht mehr sehen",
-      "attach": "Als Agent ausführen",
-      "attachTitle": "Diese Aufgabe als Agent ausführen",
-      "attachText": "Jeder Lauf startet einen neuen Chat des Agenten. Anweisungen, Modell, Werkzeuge und Gedächtnis des Agenten ersetzen die der App. Die Anweisung der Aufgabe ist das, woran der Agent arbeitet.",
-      "attachConfirm": "Als dieser Agent ausführen",
-      "sharedOption": "{{name}} (geteilt von {{owner}})",
-      "noAgents": "Sie haben keinen Agenten für diese Aufgabe. Legen Sie zuerst unter Agenten einen an.",
-      "detach": "Lösen",
-      "detachTitle": "Nicht mehr als Agent ausführen?",
-      "detachText": "Die nächsten Läufe nutzen wieder die App {{app}}. Frühere Lauf-Chats bleiben beim Agenten.",
-      "detachConfirm": "Lösen",
-      "saveFailed": "Die Aufgabe konnte nicht geändert werden.",
-      "loadFailed": "Ihre Agenten konnten nicht geladen werden. Schließen Sie dies und öffnen Sie es erneut, um es noch einmal zu versuchen.",
-      "agentTools": "Die Werkzeuge des Agenten, wie sie beim Agenten eingestellt sind",
-      "ownIdentityOption": "{{name}} (läuft als eigene Identität)"
+      "lostHint": "Dieser Agent wurde gelöscht, oder Sie können ihn nicht mehr einplanen. Wählen Sie einen anderen.",
+      "sharedBy": "Geteilt von {{owner}}",
+      "ownIdentity": "Läuft als eigene Identität",
+      "noAgents": "Sie haben noch keinen Agenten, den Sie einplanen können.",
+      "createAgent": "Agenten anlegen",
+      "loadFailed": "Ihre Agenten konnten nicht geladen werden.",
+      "editorIntro": "Der Agent bekommt diese Aufgabe bei jedem Lauf. Jeder Lauf wird ein neuer Chat des Agenten.",
+      "copiedFromChat": "Aus Ihrem Chat mit dem Agenten übernommen: Ihre Nachricht, als seine Aufgabe.",
+      "back": "Zurück zum Agenten"
     },
     "webhook": {
       "title": "Webhook",
@@ -16778,6 +16816,13 @@
       "secretTitle": "Das Geheimnis dieses Webhooks",
       "secretDescription": "Geben Sie es dem System, das den Webhook aufruft. Es signiert jeden Aufruf damit. Das Geheimnis wird nicht noch einmal angezeigt.",
       "failed": "Der Webhook konnte nicht geändert werden."
+    },
+    "target": {
+      "legend": "Was soll laufen?",
+      "app": "Eine App",
+      "appHint": "Sie wählen Modell und Werkzeuge für diese Aufgabe.",
+      "agent": "Ein Agent",
+      "agentHint": "Er bringt seine eigenen Anweisungen, Werkzeuge und sein Gedächtnis mit."
     }
   },
   "memoryEditor": {
@@ -18018,6 +18063,7 @@
     "RUN_NOT_FOUND": "Der Lauf wurde nicht gefunden.",
     "TASK_LIMIT_REACHED": "Sie haben die maximale Anzahl geplanter Aufgaben erreicht.",
     "TASK_DISABLED": "Diese Aufgabe ist deaktiviert und kann nicht ausgeführt werden.",
+    "TASK_AGENT_NOT_AVAILABLE": "Den Agenten dieser Aufgabe gibt es nicht mehr, oder Sie dürfen ihn nicht mehr nutzen. Bearbeiten Sie die Aufgabe und wählen Sie einen anderen Agenten.",
     "RUN_IN_PROGRESS": "Ein Lauf dieser Aufgabe ist bereits in Arbeit.",
     "TASK_PAUSED": "Diese Aufgabe ist pausiert. Setzen Sie sie fort, damit ihr Webhook Läufe starten kann.",
     "WEBHOOK_NOT_FOUND": "Diesen Webhook gibt es nicht.",
@@ -18352,7 +18398,7 @@
     "WORKFLOW_TRIGGER_PAUSED": "Dieser Webhook ist angehalten.",
     "AGENTS_NOT_ALLOWED": "Sie dürfen keine Agenten nutzen. Bitten Sie Ihre Administration um die Berechtigung Agenten nutzen.",
     "AGENT_UNATTENDED_NOT_ALLOWED": "Dieser Agent kann nicht laufen, während Sie abwesend sind: Sie dürfen keine unbeaufsichtigte Ausführung nutzen.",
-    "AGENT_IDENTITY_ADMIN_ONLY": "Nur Administratorinnen und Administratoren können einem Agenten eine eigene Identität geben oder eine Aufgabe als dieser laufen lassen.",
+    "AGENT_IDENTITY_ADMIN_ONLY": "Nur Administratorinnen und Administratoren können einem Agenten eine eigene Identität geben oder einen solchen Agenten einplanen.",
     "AGENT_CONSENT_NOT_ALLOWED": "Nur wer einen Agenten besitzt, bei einem bereitgestellten Agenten nur Administratorinnen und Administratoren, kann ihn ohne Freigabe laufen lassen.",
     "HANDOFF_NOT_ALLOWED": "Dieser Chat kann nicht an einen Agenten übergeben werden. Nur wem der Chat gehört, kann ihn übergeben.",
     "HANDOFF_EMPTY": "Dieser Chat hat noch nichts zum Übergeben. Schreiben Sie zuerst eine Nachricht.",
@@ -18412,7 +18458,10 @@
     "REDACTION_RESULT_TOO_LARGE": "Das geschwärzte PDF wäre zu groß, um es zu behalten. Laden Sie weniger Seiten hoch, oder bitten Sie Ihren Administrator, die Auflösung des Ergebnisses zu senken.",
     "CHAT_EXPORT_NOT_FOUND": "Diesen Export gibt es nicht mehr. Er wurde gelöscht, oder seine 24 Stunden sind vorbei.",
     "CHAT_EXPORT_RUNNING": "Ihr früherer Export ist noch nicht fertig.",
-    "CHAT_EXPORT_NOT_YOURS": "Nur die Person, die diesen Export gestartet hat, kann ihn herunterladen."
+    "CHAT_EXPORT_NOT_YOURS": "Nur die Person, die diesen Export gestartet hat, kann ihn herunterladen.",
+    "GOVERNANCE_ACCESS_REQUIRED": "Öffnen Sie zuerst auf der Seite „Governance“ einen Zugriff auf diese Person.",
+    "GOVERNANCE_ACCESS_NOT_FOUND": "Dieser Zugriff ist beendet oder existiert nicht.",
+    "GOVERNANCE_ACCESS_NOT_YOURS": "Nur die Person, die diesen Zugriff geöffnet hat, kann die Chats lesen."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -19495,7 +19544,7 @@
   },
   "notifications": {
     "title": "Benachrichtigungen",
-    "intro": "Was gerade läuft und was passiert ist, während Sie weg waren.",
+    "intro": "Was auf Sie wartet, was gerade läuft und was passiert ist, während Sie weg waren.",
     "banner": {
       "hide": "Diese Ankündigung ausblenden",
       "label": "Wartungsankündigung",
@@ -19556,8 +19605,10 @@
       "announcements": "Ankündigungen",
       "earlier": "Früher",
       "today": "Heute",
-      "waiting": "Wartet auf Sie"
+      "waiting": "Wartet auf Sie",
+      "history": "Was passiert ist"
     },
+    "answer": "Beantworten",
     "showAll": "Alle Benachrichtigungen zeigen",
     "showMore": "Mehr zeigen",
     "unread": "Ungelesen",
@@ -19874,8 +19925,8 @@
       "typeName": "Geben Sie zur Bestätigung den Namen des Agenten ein",
       "confirm": "Agent löschen",
       "failed": "Der Agent konnte nicht gelöscht werden.",
-      "tasks_one": "{{count}} geplante Aufgabe wird pausiert und läuft nicht mehr als dieser Agent",
-      "tasks_other": "{{count}} geplante Aufgaben werden pausiert und laufen nicht mehr als dieser Agent"
+      "tasks_one": "{{count}} geplante Aufgabe wird pausiert, bis Sie einen anderen Agenten dafür wählen",
+      "tasks_other": "{{count}} geplante Aufgaben werden pausiert, bis Sie einen anderen Agenten dafür wählen"
     },
     "goal": {
       "toggle": "Bis zum Ergebnis arbeiten",
@@ -19903,11 +19954,12 @@
       "memberNoteShared": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats bleiben Ihre, Sie lesen sein gemeinsames Gedächtnis, und nur sein Besitzer kann ihn ändern."
     },
     "scheduled": {
-      "howTo": "Um eine geplante Aufgabe als dieser Agent auszuführen, öffnen Sie die Aufgabe und wählen Sie Als Agent ausführen.",
-      "openScheduled": "Geplant öffnen",
+      "howTo": "Lassen Sie ihn von selbst arbeiten, zum Beispiel jeden Werktag am Morgen.",
       "lastRun": "Letzter Lauf: {{state}}",
       "notRunYet": "Noch nicht gelaufen",
-      "loadFailed": "Die geplanten Aufgaben konnten nicht geladen werden."
+      "loadFailed": "Die geplanten Aufgaben konnten nicht geladen werden.",
+      "schedule": "Diesen Agenten einplanen",
+      "fixed": "Ein Agent mit festem Workflow startet nur mit einer Nachricht, nicht nach Zeitplan."
     },
     "provided": {
       "label": "Bereitgestellt",
@@ -20055,6 +20107,7 @@
       "use": "Vorlage verwenden",
       "filled": "Das Formular ist mit der Vorlage „{{name}}“ ausgefüllt. Ändern Sie, was Sie möchten, bevor Sie den Agenten anlegen.",
       "startFrom": "Oder mit der Vorlage „{{name}}“ beginnen",
+      "missing": "Dieser Agent ist für {{systems}} gemacht. Das können Sie hier noch nicht nutzen. Bitten Sie Ihre Administration, es für Sie einzurichten.",
       "planning-assistant": {
         "name": "Planungsassistent",
         "description": "Erledigt Aufgaben mit mehreren Schritten: schreibt zuerst einen Plan, führt ihn Schritt für Schritt aus und prüft das Ergebnis.",

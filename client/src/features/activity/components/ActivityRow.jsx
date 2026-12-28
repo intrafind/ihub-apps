@@ -42,7 +42,7 @@ function sendStop(row, action) {
 }
 
 /**
- * One row of the Activity page: what kind of run, its title (a link to where
+ * One row of the Notifications page: what kind of run, its title (a link to where
  * it is answered or followed), its state, why it needs the person and what
  * they can do, and the actions the server offers.
  *

@@ -126,7 +126,10 @@ jest.unstable_mockModule('../services/TokenStorageService.js', () => ({
   }
 }));
 
-jest.unstable_mockModule('../services/AuditLogService.js', () => ({ logAudit: async () => {} }));
+jest.unstable_mockModule('../services/AuditLogService.js', () => ({
+  logAuditDurably: async () => {},
+  logAudit: async () => {}
+}));
 jest.unstable_mockModule('../services/ChangeHistoryService.js', () => ({
   saveSnapshot: async () => {}
 }));

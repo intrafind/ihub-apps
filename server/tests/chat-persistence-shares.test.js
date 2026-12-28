@@ -46,6 +46,7 @@ import registerShareEmbedPageRoutes from '../routes/shareEmbedPage.js';
 import { downloadName } from '../services/artifacts/artifactZip.js';
 import registerChatRoutes from '../routes/chats.js';
 import { PassThrough } from 'node:stream';
+import { openGovernanceAccess } from './helpers/governanceAccess.js';
 import JSZip from 'jszip';
 
 const ADA = { id: 'user-ada', name: 'Ada Lovelace', email: 'ada@example.com' };
@@ -556,13 +557,15 @@ describe('who may open a link', () => {
     assert.equal(stored.recipientViews[GRACE.id].count, 1);
   });
 
-  it('the governance group may read any link, without counting; an admin alone may not', async () => {
+  it('governance may read a link through an access, without counting; an admin alone may not', async () => {
     const chatId = await seedChat(ADA);
     const share = (await createShare(ADA, chatId, { mode: 'users', recipients: [GRACE.id] })).body;
     const refused = await drive(openHandlers, { params: { shareId: share.id }, user: ROOT });
     assert.equal(refused.statusCode, 404);
-    const res = await drive(openHandlers, { params: { shareId: share.id }, user: GWEN });
-    assert.equal(res.statusCode, 200);
+    const open = () => drive(openHandlers, { params: { shareId: share.id }, user: GWEN });
+    assert.equal((await open()).statusCode, 404, 'membership alone opens nothing');
+    await openGovernanceAccess(GWEN, ADA);
+    assert.equal((await open()).statusCode, 200);
     assert.equal((await getChatShareRepository().getShare(share.id)).viewCount, 0);
   });
 

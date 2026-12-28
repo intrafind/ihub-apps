@@ -10,6 +10,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import runLog from '../../services/loop/RunLog.js';
 import { startTestStorage } from '../helpers/testStorage.js';
+import { openGovernanceAccess } from '../helpers/governanceAccess.js';
 import { authorizeInteraction } from '../../services/loop/runAccess.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import { guestOwnerId, mintGuestId, setGuestId } from '../../services/chat/chatOwner.js';
@@ -46,7 +47,7 @@ function guestWith(guestId) {
   return user;
 }
 
-test('a user run: the recorded principal reads, answers and cancels; an admin cancels, the governance group reads', async () => {
+test('a user run: the recorded principal reads, answers and cancels; an admin cancels, governance reads through an access', async () => {
   const { runId, principal } = await runLog.startRun({
     runId: 'run-access-owned',
     kind: 'chat',
@@ -62,9 +63,11 @@ test('a user run: the recorded principal reads, answers and cancels; an admin ca
   assert.equal(await authorizeInteraction(owned, admin, READ), false, 'an admin does not read');
   assert.equal(
     await authorizeInteraction(owned, governance, READ),
-    true,
-    'the governance group reads'
+    false,
+    'membership alone reads nothing'
   );
+  await openGovernanceAccess(governance, alice);
+  assert.equal(await authorizeInteraction(owned, governance, READ), true, 'an access reads');
   assert.equal(await authorizeInteraction(owned, governance, ANSWER), false, 'and does not answer');
   assert.equal(await authorizeInteraction(owned, governance, CANCEL), false, 'or cancel');
   assert.equal(await authorizeInteraction(owned, admin, CANCEL), true, 'an admin cancels');

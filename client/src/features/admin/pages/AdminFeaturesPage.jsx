@@ -134,8 +134,7 @@ function AdminFeaturesPage() {
         });
         wrote = true;
         setDirtyFlags({});
-        // The server's list, not ours: a save can change a feature that follows
-        // another one (Activity follows Workflows until it is set).
+        // The server's list, not ours: an environment variable can win over a save.
         const saved = Array.isArray(response?.data?.items) ? response.data.items : features;
         setFeatures(saved);
         setSavedFeatures(saved);

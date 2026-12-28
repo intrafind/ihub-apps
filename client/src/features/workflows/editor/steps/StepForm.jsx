@@ -403,7 +403,7 @@ function Options({ children }) {
 
 /**
  * Who answers an Ask a person step: the groups whose members answer it from
- * their approvals queue (Activity page). None ticked: the person the run runs
+ * their approvals queue (Notifications page). None ticked: the person the run runs
  * for. Only in an admin workflow, which passes the groups it may pick from; a
  * personal workflow cannot ask a group.
  *

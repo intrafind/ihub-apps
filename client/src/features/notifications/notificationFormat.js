@@ -8,7 +8,7 @@
  */
 
 /** Where all notifications are listed (the Activity tab). */
-export const NOTIFICATIONS_PATH = '/activity/notifications';
+export const NOTIFICATIONS_PATH = '/notifications';
 
 /** Icon and tone of each kind (`shared/notifications/kinds.js`). */
 const KIND_LOOKS = {

@@ -6,16 +6,19 @@
 
 **Affects you if:** you have administrators, or a script that exports a backup or reads other people's
 chats or runs. Until now every administrator could read every chat through the API. Now this takes
-membership in the new group **Governance**, which holds single people only. Members open the
-**Governance** page of the admin area even without administrator rights, and no other page.
+membership in the new group **Governance**, which holds single people only, and a reason for each
+person whose chats a member reads. Members open the **Governance** page of the admin area even without
+administrator rights, and no other page.
 
 **What to do:** open **Admin → Governance** and remove everyone who does not need the right.
 The update adds all existing administrators, so nobody loses access at first. People who are signed
-in with single sign-on (SSO) sign out and in again to use the right. In a script that calls
+in with single sign-on (SSO) sign out and in again to use the right. A script that reads chats or runs
+first calls `POST /api/admin/governance/accesses` with the person and the reason. In a script that calls
 `GET /api/admin/backup/export` as another administrator, add
 `?include=configuration,users,keys,logs`.
 
-**If you do nothing:** your existing administrators can still read other people's chats.
+**If you do nothing:** your existing administrators can still read other people's chats, but only after
+they give a reason. Scripts get `404` for chats and `403` for runs.
 Administrators you add later cannot, and their backups hold no chats and files. A full export
 without the right returns `403`.
 
@@ -29,15 +32,16 @@ without the right returns `403`.
 storage
 
 **Affects you if:** you run more than one iHub server on the same storage and update them one after
-another. This release lets a scheduled task run as an agent. A server that is not updated yet does
-not know this. If it picks up such a task, it runs the task with its app, not as the agent.
+another. In this release, people can schedule an agent. A server that is not updated yet does not
+know such tasks. If it picks one up, it finds no app to run and pauses the task.
 
 **What to do:** stop all servers, update them, and then start them again. Do not let old and new
 servers run side by side.
 
-**If you do nothing:** while old and new servers run together, a scheduled task that runs as an
-agent can run once with its app instead. It works as the agent again when every server is updated.
-**Learn more:** [Run a task as an agent](../../scheduled-tasks.md#run-a-task-as-an-agent)
+**If you do nothing:** while old and new servers run together, scheduled tasks of agents can pause.
+Resume them when every server is updated.
+
+**Learn more:** [Schedule an agent](../../scheduled-tasks.md#schedule-an-agent)
 
 ## The Docker Tag `latest` Is the Newest Stable Release
 
@@ -159,23 +163,27 @@ carries the text. Set the level back afterwards.
 **If you do nothing:** the server log no longer holds the text of users' questions.
 **Learn more:** [Logging](../../logging.md#json-format-default)
 
-## Activity Is On Wherever Workflows Are On
+## Notifications: a bell is in everyone's sidebar
 
-**For:** admins · **Action:** none, unless you want Activity off
+**For:** admins · **Action:** none — behaviour changes
 
-**Affects you if:** **Admin → Features → Workflows** is on and you never set **Activity**
-(`features.activity`).
+**Affects you if:** people sign in to iHub.
 
-**Activity** now follows **Workflows** until you set it yourself. Where workflows are on, users get
-the **Activity** entry in the sidebar, and its number counts a workflow run that waits for their
-answer. Before, Activity stayed off until you switched it on, so nothing in the sidebar pointed to a
-waiting question.
+Every signed-in person now has a bell in the sidebar. It shows what waits for them, what runs, and
+what happened while they were away. It replaces two things: the pop-up about finished scheduled
+tasks, and the number of new runs on **Scheduled** in the sidebar.
 
-**What to do:** nothing. To keep Activity off, switch it off in **Admin → Features → Activity**.
-Your choice there wins over the default.
+**What to do:** nothing. To switch the bell off, open **Admin → Features → Notifications**
+(`features.notifications`). A choice you saved there before stays as it is.
 
-**If you do nothing:** users see **Activity** in the sidebar wherever workflows are on.
-**Learn more:** [User guide → Activity](../../user-guide.md#activity)
+**If you do nothing:** people see the bell after the upgrade. With the bell off, nobody is told that a
+scheduled task finished, failed or waits; **Scheduled** still marks tasks with new runs.
+
+**Also removed:** `GET /api/schedules/_notifications` and
+`POST /api/schedules/_notifications/_mark-seen`. Scripts read `GET /api/notifications` and call
+`POST /api/notifications/_mark-read` instead.
+
+**Learn more:** [Notifications](../../notifications.md)
 
 ## Workflows on the Old Node Types No Longer Start
 
@@ -517,11 +525,12 @@ your tasks keep their schedules, notes, files and run history.
 | `/api/scheduled-tasks/...` | `/api/schedules/...` |
 | `/api/admin/scheduled-tasks/...` | `/api/admin/schedules/...` |
 
-This covers every route, also `/api/scheduled-tasks/{_preview,_notifications,_apps}`,
-`/api/scheduled-tasks/_notifications/_mark-seen` and `/api/admin/scheduled-tasks/settings`.
+This covers every route, also `/api/scheduled-tasks/{_preview,_apps}` and
+`/api/admin/scheduled-tasks/settings`. Only `/api/scheduled-tasks/_notifications` and its
+`_mark-seen` are gone, see [Notifications](#notifications-a-bell-is-in-everyones-sidebar).
 
-Every list now returns `{ items, nextCursor }`. The task list, the files of a task and the
-notifications come in one page, so their `nextCursor` is `null`.
+Every list now returns `{ items, nextCursor }`. The task list and the files of a task come in one
+page, so their `nextCursor` is `null`.
 
 **What to do:** replace the path prefix in your scripts. Nothing else changes in their requests.
 
@@ -637,7 +646,7 @@ are unchanged.
 **If you do nothing:** such tasks pause with `TOOL_NOT_AVAILABLE` or no longer reach those
 projects.
 
-**Learn more:** [Run a task as an agent](../../scheduled-tasks.md#run-a-task-as-an-agent)
+**Learn more:** [Schedule an agent](../../scheduled-tasks.md#schedule-an-agent)
 
 Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
 pause unattended runs, let them drain, upgrade, resume.

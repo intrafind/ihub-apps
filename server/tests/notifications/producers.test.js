@@ -474,7 +474,11 @@ describe('opening what a notification is about', () => {
     const read = (await store.list('ada')).items.map(item => NotificationStore.isRead(item, state));
     assert.deepEqual(read.sort(), [false, true]);
     assert.equal(
-      await markSourceSeen('ada', { type: 'chat', id: 'c1' }, { ...deps, features: {} }),
+      await markSourceSeen(
+        'ada',
+        { type: 'chat', id: 'c1' },
+        { ...deps, features: { notifications: false } }
+      ),
       0
     );
   });

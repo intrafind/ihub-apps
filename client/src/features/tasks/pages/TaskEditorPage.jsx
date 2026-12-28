@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import useApps from '../../../shared/hooks/useApps';
 import {
@@ -17,10 +17,14 @@ import {
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import { isAgentId } from '../../../../../shared/agentDefinition.js';
+import { agentPath } from '../../agents/utils/agentRoutes';
+import { useAgentsAvailable } from '../../agents/hooks/useAgentsAvailable';
 import ScheduleBuilder from '../components/ScheduleBuilder';
 import TaskScopesSection from '../components/TaskScopesSection';
 import TaskToolsSection from '../components/TaskToolsSection';
 import TaskFilesSection from '../components/TaskFilesSection';
+import { TaskAgentPicker, TaskTargetChoice } from '../components/TaskTarget';
 import {
   RunVariablesHelp,
   TaskRunSettings,
@@ -43,12 +47,23 @@ const label = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
 const section =
   'bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-xl p-5 space-y-4';
 
+/**
+ * What a draft runs. A message of an agent's chat hands over the agent's id
+ * where a chat of an app has the app's.
+ */
+function draftTarget(draft, fromAgent) {
+  const agentId = [fromAgent, draft?.agentId, draft?.appId].find(isAgentId) || '';
+  return agentId ? { appId: '', agentId, modelId: '', variables: {}, integrationScopes: {} } : {};
+}
+
 function emptyDraft(defaultAppId) {
   return {
     name: '',
     description: '',
     instructions: '',
+    // What every run starts: an app, or an agent (`agentId`).
     appId: defaultAppId || '',
+    agentId: '',
     modelId: '',
     variables: {},
     // `{ [integrationId]: scopeId }`: where the task's integrations search (#3057).
@@ -66,6 +81,9 @@ function emptyDraft(defaultAppId) {
  * Create or edit a scheduled task. A new task can arrive pre-filled — from
  * "Schedule this…" on a chat message or "Edit in form" on a confirmation
  * card — through the router state `{ draft, proposalId?, sourceChatId? }`.
+ *
+ * A task runs an app or an agent. A new one asks which, unless it comes from a
+ * chat or from an agent's page (`?agent=`); a saved one keeps its kind.
  */
 export default function TaskEditorPage() {
   const { t, i18n } = useTranslation();
@@ -82,7 +100,18 @@ export default function TaskEditorPage() {
   const limits = useScheduledTaskLimits();
 
   const incoming = location.state || {};
-  const [draft, setDraft] = useState(() => ({ ...emptyDraft(), ...incoming.draft }));
+  const [searchParams] = useSearchParams();
+  const agentsAvailable = useAgentsAvailable();
+  // The agent whose page the form was opened from.
+  const fromAgent =
+    !editing && isAgentId(searchParams.get('agent')) ? searchParams.get('agent') : '';
+  const [draft, setDraft] = useState(() => ({
+    ...emptyDraft(),
+    ...incoming.draft,
+    ...draftTarget(incoming.draft, fromAgent)
+  }));
+  const [runs, setRuns] = useState(() => (draft.agentId ? 'agent' : 'app'));
+  const runsAgent = runs === 'agent';
   const [scheduleForm, setScheduleForm] = useState(() =>
     scheduleToForm(incoming.draft?.schedule || emptyDraft().schedule, browserTimezone())
   );
@@ -146,6 +175,7 @@ export default function TaskEditorPage() {
       .then(task => {
         if (cancelled) return;
         setSavedAppId(task.appId);
+        setRuns(task.agentId ? 'agent' : 'app');
         toolSourceRef.current = {
           kind: 'task',
           appId: task.appId,
@@ -156,7 +186,8 @@ export default function TaskEditorPage() {
           name: task.name,
           description: task.description || '',
           instructions: task.instructions,
-          appId: task.appId,
+          appId: task.appId || '',
+          agentId: task.agentId || '',
           modelId: task.modelId || '',
           variables: task.variables || {},
           integrationScopes: task.integrationScopes || {},
@@ -180,13 +211,17 @@ export default function TaskEditorPage() {
 
   // Default app: the first one the user may use.
   useEffect(() => {
-    if (!draft.appId && apps.length > 0) setDraft(prev => ({ ...prev, appId: apps[0].id }));
-  }, [apps, draft.appId]);
+    if (loading || runsAgent || draft.appId || apps.length === 0) return;
+    setDraft(prev => ({ ...prev, appId: apps[0].id }));
+  }, [apps, draft.appId, runsAgent, loading]);
 
-  const app = useMemo(() => apps.find(a => a.id === draft.appId) || null, [apps, draft.appId]);
+  const app = useMemo(
+    () => (runsAgent ? null : apps.find(a => a.id === draft.appId) || null),
+    [apps, draft.appId, runsAgent]
+  );
 
   useEffect(() => {
-    if (!draft.appId) return undefined;
+    if (!draft.appId || runsAgent) return undefined;
     // A saved task: wait until it is loaded (`loading`), so its own selection
     // is used.
     const source = toolSourceRef.current;
@@ -216,7 +251,7 @@ export default function TaskEditorPage() {
     return () => {
       cancelled = true;
     };
-  }, [draft.appId, loading, toolsAttempt]);
+  }, [draft.appId, runsAgent, loading, toolsAttempt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -235,13 +270,13 @@ export default function TaskEditorPage() {
   }, [app, models]);
 
   // The options of the app the form shows; another app's while it loads.
-  const currentToolOptions = toolOptions?.appId === draft.appId ? toolOptions : null;
-  const toolsFailed = !currentToolOptions && toolsFailedFor === draft.appId;
+  const currentToolOptions = !runsAgent && toolOptions?.appId === draft.appId ? toolOptions : null;
+  const toolsFailed = !runsAgent && !currentToolOptions && toolsFailedFor === draft.appId;
   // A new task is not created without its tools: it would save no selection
   // at all. An existing task keeps what it has when they are missing, unless
   // it moves to another app: its tools are then checked against that app.
   const keepsSavedTools = editing && draft.appId === savedAppId;
-  const toolsBlockSave = !currentToolOptions && !keepsSavedTools;
+  const toolsBlockSave = !runsAgent && !currentToolOptions && !keepsSavedTools;
   const toolsFailedText = keepsSavedTools
     ? t(
         'scheduledTasks.tools.loadFailedEdit',
@@ -296,22 +331,33 @@ export default function TaskEditorPage() {
   async function handleSubmit(event) {
     event.preventDefault();
     if (toolsBlockSave) return;
-    setSaving(true);
     setError(null);
     setErrors({});
+    if (runsAgent && !draft.agentId) {
+      setErrors({ agentId: t('scheduledTasks.agent.required') });
+      announce(t('scheduledTasks.agent.required'));
+      document.getElementById('task-agent')?.focus();
+      return;
+    }
+    setSaving(true);
     const body = {
       name: draft.name,
       description: draft.description,
       instructions: draft.instructions,
-      appId: draft.appId,
-      modelId: draft.modelId || null,
-      variables: draft.variables || {},
-      // Always an explicit selection. Without the app's options (they could
-      // not be loaded) the task keeps what it has.
-      ...(currentToolOptions ? selectionToTask(currentToolOptions, toolSelection) : {}),
-      // Without a list (it could not be loaded) the scopes go as they are,
-      // for the server to check, rather than being dropped.
-      integrationScopes: scopeIntegrations.length > 0 ? pickedScopes : draft.integrationScopes,
+      ...(runsAgent
+        ? // The agent brings its own model, tools and settings.
+          { agentId: draft.agentId }
+        : {
+            appId: draft.appId,
+            modelId: draft.modelId || null,
+            variables: draft.variables || {},
+            // Always an explicit selection. Without the app's options (they could
+            // not be loaded) the task keeps what it has.
+            ...(currentToolOptions ? selectionToTask(currentToolOptions, toolSelection) : {}),
+            // Without a list (it could not be loaded) the scopes go as they are,
+            // for the server to check, rather than being dropped.
+            integrationScopes: scopeIntegrations.length > 0 ? pickedScopes : draft.integrationScopes
+          }),
       projectIds: draft.projectIds?.length ? draft.projectIds : null,
       notify: draft.notify,
       memory: { enabled: memoryOn },
@@ -361,16 +407,24 @@ export default function TaskEditorPage() {
   }
 
   const variableFields = Array.isArray(app?.variables) ? app.variables : [];
+  const backTo = editing
+    ? scheduledTaskPath(taskId)
+    : fromAgent
+      ? agentPath(fromAgent, 'scheduled')
+      : SCHEDULED_PATH;
 
   return (
     <div className="min-h-full px-4 sm:px-6 py-8">
       <form className="max-w-3xl mx-auto space-y-6" onSubmit={handleSubmit} noValidate>
         <div>
           <Link
-            to={editing ? scheduledTaskPath(taskId) : SCHEDULED_PATH}
+            to={backTo}
             className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline"
           >
-            ← {t('scheduledTasks.backToTasks', 'Scheduled')}
+            ←{' '}
+            {fromAgent
+              ? t('scheduledTasks.agent.back')
+              : t('scheduledTasks.backToTasks', 'Scheduled')}
           </Link>
           <h1 className="mt-2 text-2xl font-semibold text-gray-900 dark:text-gray-100">
             {editing
@@ -378,10 +432,12 @@ export default function TaskEditorPage() {
               : t('scheduledTasks.newTitle', 'New scheduled task')}
           </h1>
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            {t(
-              'scheduledTasks.editorIntro',
-              'The instructions are sent to the app on every run, as you, with the tools and integrations you pick. Each run becomes its own chat.'
-            )}
+            {runsAgent
+              ? t('scheduledTasks.agent.editorIntro')
+              : t(
+                  'scheduledTasks.editorIntro',
+                  'The instructions are sent to the app on every run, as you, with the tools and integrations you pick. Each run becomes its own chat.'
+                )}
           </p>
         </div>
 
@@ -394,10 +450,12 @@ export default function TaskEditorPage() {
               className="shrink-0 text-indigo-600 dark:text-indigo-400"
             />
             <p>
-              {t(
-                'scheduledTasks.tools.copiedFromChat',
-                'Copied from your chat: the instructions, the app, and the tools that were on.'
-              )}
+              {runsAgent
+                ? t('scheduledTasks.agent.copiedFromChat')
+                : t(
+                    'scheduledTasks.tools.copiedFromChat',
+                    'Copied from your chat: the instructions, the app, and the tools that were on.'
+                  )}
             </p>
           </div>
         )}
@@ -441,62 +499,76 @@ export default function TaskEditorPage() {
         </section>
 
         <section className={section}>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="task-app" className={label}>
-                {t('scheduledTasks.fields.app', 'App')}
-              </label>
-              <select
-                id="task-app"
-                className={input}
-                value={draft.appId}
-                onChange={e => {
-                  // Another app: its tools start from the user's defaults for it.
-                  toolSourceRef.current = { kind: 'new' };
-                  toolsCollapsedRef.current = false;
-                  // A failure of an earlier load does not stand for the new one.
-                  setToolsFailedFor(null);
-                  set({
-                    appId: e.target.value,
-                    integrationScopes: {},
-                    modelId: '',
-                    variables: {}
-                  });
-                }}
-              >
-                {!app && draft.appId && <option value={draft.appId}>{draft.appId}</option>}
-                {apps.map(a => (
-                  <option key={a.id} value={a.id}>
-                    {getLocalizedContent(a.name, language) || a.id}
-                  </option>
-                ))}
-              </select>
-              {errors.appId && <p className="mt-1 text-xs text-red-600">{errors.appId}</p>}
-            </div>
-            {appModels.length > 0 && (
+          {!editing && !incoming.draft && !fromAgent && agentsAvailable && (
+            <TaskTargetChoice value={runs} onChange={setRuns} />
+          )}
+          {runsAgent ? (
+            <TaskAgentPicker
+              value={draft.agentId}
+              onChange={agentId => {
+                set({ agentId });
+                setErrors(prev => ({ ...prev, agentId: undefined }));
+              }}
+              error={errors.agentId}
+            />
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="task-model" className={label}>
-                  {t('scheduledTasks.fields.model', 'Model')}
+                <label htmlFor="task-app" className={label}>
+                  {t('scheduledTasks.fields.app', 'App')}
                 </label>
                 <select
-                  id="task-model"
+                  id="task-app"
                   className={input}
-                  value={draft.modelId}
-                  onChange={e => set({ modelId: e.target.value })}
+                  value={draft.appId}
+                  onChange={e => {
+                    // Another app: its tools start from the user's defaults for it.
+                    toolSourceRef.current = { kind: 'new' };
+                    toolsCollapsedRef.current = false;
+                    // A failure of an earlier load does not stand for the new one.
+                    setToolsFailedFor(null);
+                    set({
+                      appId: e.target.value,
+                      integrationScopes: {},
+                      modelId: '',
+                      variables: {}
+                    });
+                  }}
                 >
-                  <option value="">
-                    {t('scheduledTasks.fields.appDefaultModel', "App's default")}
-                  </option>
-                  {appModels.map(model => (
-                    <option key={model.id} value={model.id}>
-                      {getLocalizedContent(model.name, language) || model.id}
+                  {!app && draft.appId && <option value={draft.appId}>{draft.appId}</option>}
+                  {apps.map(a => (
+                    <option key={a.id} value={a.id}>
+                      {getLocalizedContent(a.name, language) || a.id}
                     </option>
                   ))}
                 </select>
-                {errors.modelId && <p className="mt-1 text-xs text-red-600">{errors.modelId}</p>}
+                {errors.appId && <p className="mt-1 text-xs text-red-600">{errors.appId}</p>}
               </div>
-            )}
-          </div>
+              {appModels.length > 0 && (
+                <div>
+                  <label htmlFor="task-model" className={label}>
+                    {t('scheduledTasks.fields.model', 'Model')}
+                  </label>
+                  <select
+                    id="task-model"
+                    className={input}
+                    value={draft.modelId}
+                    onChange={e => set({ modelId: e.target.value })}
+                  >
+                    <option value="">
+                      {t('scheduledTasks.fields.appDefaultModel', "App's default")}
+                    </option>
+                    {appModels.map(model => (
+                      <option key={model.id} value={model.id}>
+                        {getLocalizedContent(model.name, language) || model.id}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.modelId && <p className="mt-1 text-xs text-red-600">{errors.modelId}</p>}
+                </div>
+              )}
+            </div>
+          )}
 
           <TaskVariableFields
             variables={variableFields}
@@ -509,7 +581,9 @@ export default function TaskEditorPage() {
 
           <div>
             <label htmlFor="task-instructions" className={label}>
-              {t('scheduledTasks.fields.instructions', 'Instructions')}
+              {runsAgent
+                ? t('scheduledTasks.agent.instructions')
+                : t('scheduledTasks.fields.instructions', 'Instructions')}
             </label>
             <textarea
               id="task-instructions"
@@ -526,7 +600,7 @@ export default function TaskEditorPage() {
           </div>
         </section>
 
-        {!currentToolOptions && draft.appId && (
+        {!runsAgent && !currentToolOptions && draft.appId && (
           <div
             className={
               toolsFailed
@@ -567,15 +641,17 @@ export default function TaskEditorPage() {
           />
         )}
 
-        <TaskScopesSection
-          integrations={scopeIntegrations}
-          saved={draft.integrationScopes}
-          onChange={setScope}
-          error={errors.integrationScopes}
-          className={section}
-          labelClassName={label}
-          inputClassName={input}
-        />
+        {!runsAgent && (
+          <TaskScopesSection
+            integrations={scopeIntegrations}
+            saved={draft.integrationScopes}
+            onChange={setScope}
+            error={errors.integrationScopes}
+            className={section}
+            labelClassName={label}
+            inputClassName={input}
+          />
+        )}
 
         <TaskFilesSection
           taskId={editing ? taskId : null}
@@ -612,7 +688,7 @@ export default function TaskEditorPage() {
 
         <div className="flex items-center justify-end gap-3">
           <Link
-            to={editing ? scheduledTaskPath(taskId) : SCHEDULED_PATH}
+            to={backTo}
             className="px-4 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
           >
             {t('common.cancel', 'Cancel')}

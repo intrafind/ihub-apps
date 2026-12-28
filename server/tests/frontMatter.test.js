@@ -300,6 +300,7 @@ describe('RegistryService item preview front matter handling', () => {
     getModels: () => ({ data: [] }),
     getPrompts: () => ({ data: [] }),
     getWorkflows: () => ({ data: [] }),
+    getAgentTemplates: () => ({ data: [] }),
     getSkills: () => ({ data: [] })
   };
 

@@ -73,13 +73,9 @@ defineWalkthrough({
     // Not signed in: the play stopped before the sign-in, so it changed nothing.
     if (reset.status() === 401) return;
     if (!reset.ok()) throw new Error(`Resetting OpenSearch failed: HTTP ${reset.status()}`);
-    const off = await request.put('/api/admin/features', { data: { notifications: false } });
-    if (!off.ok()) throw new Error(`Switching the feature off failed: HTTP ${off.status()}`);
   },
   journey: async ({ page, d, t }) => {
     await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
-    const on = await page.request.put('/api/admin/features', { data: { notifications: true } });
-    expect(on.ok()).toBe(true);
     const { url } = await startCluster();
 
     // 1 · The connection, tested before it is saved.

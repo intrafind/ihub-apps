@@ -86,7 +86,6 @@ describe('schedules API path', () => {
       ['post', '/api/scheduled-tasks'],
       ['get', '/api/scheduled-tasks/st-1'],
       ['post', '/api/scheduled-tasks/st-1/_run'],
-      ['get', '/api/scheduled-tasks/_notifications'],
       ['get', '/api/admin/scheduled-tasks'],
       ['put', '/api/admin/scheduled-tasks/settings']
     ]) {

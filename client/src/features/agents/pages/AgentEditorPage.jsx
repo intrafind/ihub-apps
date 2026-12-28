@@ -53,7 +53,8 @@ import {
   isAgentId
 } from '../../../../../shared/agentDefinition.js';
 
-import { TEMPLATE_PARAM, formOfTemplate, offeredTemplates } from '../utils/agentTemplates';
+import useAgentTemplates from '../hooks/useAgentTemplates';
+import { TEMPLATE_PARAM, formOfTemplate, templateText } from '../utils/agentTemplates';
 
 /** The feature that offers planned mode. */
 const PLANNED_MODE_FEATURE = 'agentPlannedMode';
@@ -463,6 +464,17 @@ function PublishingSection({ form, setForm, groups, baseId }) {
   );
 }
 
+/** The connected systems a template is made for that the person cannot use. */
+function MissingSystems({ names = [] }) {
+  const { t } = useTranslation();
+  if (names.length === 0) return null;
+  return (
+    <p className="mt-1 text-sm text-warning" data-testid="agent-template-missing">
+      {t('agents.templates.missing', { systems: names.join(', ') })}
+    </p>
+  );
+}
+
 /**
  * The templates a new agent can start from. Using one fills the form; nothing
  * is saved until the person creates the agent.
@@ -484,12 +496,11 @@ function TemplateOffer({ templates, onUse }) {
             <div className="flex min-w-0 flex-1 items-start gap-3">
               <Icon name={template.icon} size="md" className="mt-0.5 shrink-0 text-primary-fg" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-fg">
-                  {t(`agents.templates.${template.id}.name`)}
-                </p>
+                <p className="text-sm font-medium text-fg">{templateText(template, 'name', t)}</p>
                 <p className="text-sm text-fg-tertiary">
-                  {t(`agents.templates.${template.id}.description`)}
+                  {templateText(template, 'description', t)}
                 </p>
+                <MissingSystems names={template.missing} />
               </div>
             </div>
             <button
@@ -525,7 +536,7 @@ export default function AgentEditorPage({ provided = false }) {
   const baseId = useId();
   const [searchParams] = useSearchParams();
   const features = useFeatureFlags();
-  const templates = editing ? [] : offeredTemplates(id => features.isEnabled(id, false));
+  const templates = useAgentTemplates(!editing);
   const [agent, setAgent] = useState(null);
   // `/agents/new?template=<id>` starts from that template's form.
   const [form, setForm] = useState(() => {
@@ -533,9 +544,10 @@ export default function AgentEditorPage({ provided = false }) {
     const template = templates.find(entry => entry.id === asked);
     return template ? formOfTemplate(template, EMPTY, t) : EMPTY;
   });
+  // The template the form was filled from, or null.
   const [templateUsed, setTemplateUsed] = useState(
     () =>
-      (!editing && templates.some(entry => entry.id === searchParams.get(TEMPLATE_PARAM))) || false
+      (!editing && templates.find(entry => entry.id === searchParams.get(TEMPLATE_PARAM))) || null
   );
   const [models, setModels] = useState([]);
   const [modelsFailures, setModelsFailures] = useState(0);
@@ -560,6 +572,17 @@ export default function AgentEditorPage({ provided = false }) {
   // by the agent's own identity for its scheduled runs.
   const sharedMemory = agent?.memoryScope === 'shared';
   const identityMemory = agent?.runsAs === 'agent';
+
+  // A template from the marketplace arrives after the first render; it fills
+  // the form only while nothing was typed.
+  useEffect(() => {
+    if (editing || templateUsed || form !== EMPTY) return;
+    const asked = searchParams.get(TEMPLATE_PARAM);
+    const template = asked && templates.find(entry => entry.id === asked);
+    if (!template) return;
+    setForm(formOfTemplate(template, EMPTY, t));
+    setTemplateUsed(template);
+  }, [editing, templateUsed, form, searchParams, templates, t]);
 
   // A failed save is said through the page's one live region.
   useEffect(() => {
@@ -785,17 +808,18 @@ export default function AgentEditorPage({ provided = false }) {
             onUse={template => {
               setForm(formOfTemplate(template, EMPTY, t));
               setErrors({});
-              setTemplateUsed(true);
+              setTemplateUsed(template);
               // The offer and its focused button go away: move focus to the filled form.
               requestAnimationFrame(() => document.getElementById(fieldId('name'))?.focus());
               announce(
                 t('agents.templates.filled', {
-                  name: t(`agents.templates.${template.id}.name`)
+                  name: templateText(template, 'name', t)
                 })
               );
             }}
           />
         )}
+        <MissingSystems names={templateUsed?.missing} />
 
         {loading ? (
           <p className="mt-8 text-sm text-fg-muted">{t('agents.list.loading')}</p>

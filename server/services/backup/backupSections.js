@@ -67,6 +67,7 @@ const CONFIGURATION_ENTRIES = new Set([
  * they hold (`sectionOf`).
  */
 const CONFIGURATION_FOLDERS = new Set([
+  'agent-templates',
   'agents',
   'apps',
   'config',
