@@ -379,10 +379,14 @@ their own line, so you see how much of the total is theirs.
   tools, the conversation and tool results, and what is still free.
 - Each finished sub-agent shows its tokens in its row.
 - **AI-generated** under an answer shows the total of the chat.
+- For agents and workflows you also see how many tools were called. Look at a plan and its steps, the
+  agent's list of chats, **My Executions** and the page of a run.
 
 The ring replaces the token counter above the chat input.
 
 ![The panel of the ring with the tokens of the chat and its sub-agents](../../assets/screenshots/releases/chat-token-usage.png)
+
+![A finished plan with the tokens and tool calls of each step](../../assets/screenshots/releases/agents-plan-usage.png)
 
 **Learn more:** [User Guide → The chat input](../../user-guide.md#the-chat-input)
 

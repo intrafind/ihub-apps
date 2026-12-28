@@ -140,7 +140,8 @@ in the form again. The values stay with the chat, so they are still there when y
   so they no longer appear. If the conversation takes most of the room, a new chat helps.
 - The same panel shows under **Used in this chat** how many tokens the whole chat has used: its
   answers, its sub-agents, and the titles, summaries and checks iHub writes. Every message sends the
-  conversation again, so this total grows faster than the context.
+  conversation again, so this total grows faster than the context. **Tool calls** counts the tools
+  the chat and its sub-agents called.
 - **AI-generated** under an answer shows the same total on one line.
 
 #### One menu for + and /

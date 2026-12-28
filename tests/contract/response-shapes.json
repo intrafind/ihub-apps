@@ -5693,19 +5693,23 @@
     "shape": {
       "answers": {
         "inputTokens": "number",
-        "outputTokens": "number"
+        "outputTokens": "number",
+        "toolCalls": "number"
       },
       "helpers": {
         "inputTokens": "number",
-        "outputTokens": "number"
+        "outputTokens": "number",
+        "toolCalls": "number"
       },
       "inputTokens": "number",
       "outputTokens": "number",
       "subAgents": {
         "count": "number",
         "inputTokens": "number",
-        "outputTokens": "number"
-      }
+        "outputTokens": "number",
+        "toolCalls": "number"
+      },
+      "toolCalls": "number"
     }
   },
   "GET /api/configs/mimetypes": {

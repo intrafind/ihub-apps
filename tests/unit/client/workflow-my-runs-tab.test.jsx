@@ -83,6 +83,21 @@ it('puts a waiting run on top and keeps it in its day, with its menu', () => {
   expect(within(days[0]).getByTestId('my-run-menu')).toBeInTheDocument();
 });
 
+it('says what a run used, once it is known', () => {
+  const usage = { inputTokens: 900, outputTokens: 100, toolCalls: 2 };
+  mockExecutions.mockReturnValue({
+    executions: [
+      { ...run('done', new Date().toISOString()), usage },
+      { ...run('new', new Date().toISOString(), 'running'), usage: null }
+    ],
+    loading: false,
+    error: null,
+    refetch: jest.fn()
+  });
+  renderTab();
+  expect(screen.getAllByTestId('my-run-usage')).toHaveLength(1);
+});
+
 it('names the year of a day in another year, and does not clip the menus', () => {
   renderTab();
   const days = screen.getAllByTestId('my-runs-day');

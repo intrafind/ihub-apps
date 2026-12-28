@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * How many tokens a chat has used: every model call made for it, whatever
- * became of the answer. Not how full its context window is
+ * How many tokens a chat has used and how many tools it called: every model
+ * call made for it, whatever became of the answer. Not how full its context window is
  * (`loop/contextTracker.js`): each message sends the conversation again, so
  * the two are different numbers.
  *
  * `usage/usageRecorder.js` hands every finished model call to
- * {@link noteCallTokens}, next to the usage limits. The counts wait here and
+ * {@link noteCallTokens}, next to the usage limits; a tool call comes through
+ * {@link noteToolCall} (`usage/workUsage.js`). The counts wait here and
  * are written with the chat's next own write (`ChatRepository._writeChat`),
  * so a turn costs no write of its own; calls no write follows are written by
  * a timer ({@link FLUSH_MS}). A server that stops hard loses at most that.
@@ -43,6 +44,9 @@ const MAX_FLUSH_ATTEMPTS = 6;
 /** Chats with waiting counts; the oldest is dropped first. */
 const MAX_PENDING_CHATS = 5000;
 
+/** Rows of a stored answer's activity that are no tool call. */
+const ROWS_WITHOUT_CALL = new Set(['skill', 'compaction']);
+
 /** Hidden chats read at once. */
 const READ_BATCH = 10;
 
@@ -57,14 +61,12 @@ function count(value) {
   return Number.isFinite(number) && number > 0 ? Math.round(number) : 0;
 }
 
-function pairOf(value) {
-  return { inputTokens: count(value?.inputTokens), outputTokens: count(value?.outputTokens) };
-}
-
+/** The sum of two parts: input and output tokens, and tool calls. */
 function sum(a, b) {
   return {
     inputTokens: count(a?.inputTokens) + count(b?.inputTokens),
-    outputTokens: count(a?.outputTokens) + count(b?.outputTokens)
+    outputTokens: count(a?.outputTokens) + count(b?.outputTokens),
+    toolCalls: count(a?.toolCalls) + count(b?.toolCalls)
   };
 }
 
@@ -92,8 +94,8 @@ function entryOf(chatId) {
       pending.delete(oldest);
     }
     entry = {
-      answers: pairOf(),
-      helpers: pairOf(),
+      answers: sum(),
+      helpers: sum(),
       subAgents: sumSubAgents(),
       runIds: new Set(),
       attempts: 0,
@@ -154,21 +156,34 @@ async function flush(chatId, entry) {
  */
 export function noteCallTokens({ chatId, runId, helper = false, usage } = {}) {
   const tokens = tokensOf(usage);
-  if (isEmpty(tokens)) return;
+  if (!isEmpty(tokens)) note({ chatId, runId, part: helper ? 'helpers' : 'answers', used: tokens });
+}
+
+/**
+ * Count one tool call for its chat, as {@link noteCallTokens} counts a model call.
+ *
+ * @param {Object} call
+ * @param {string|null} [call.chatId]
+ * @param {string|null} [call.runId]
+ */
+export function noteToolCall({ chatId, runId } = {}) {
+  note({ chatId, runId, part: 'answers', used: { toolCalls: 1 } });
+}
+
+function note({ chatId, runId, part, used }) {
   // By its chat too: a run inside a sub-agent (a workflow) has a run id of its own.
   const tally = tallies.get(runId) || tallies.get(chatId);
   if (tally) {
-    tally.tokens = sum(tally.tokens, tokens);
+    tally.used = sum(tally.used, used);
     if (isValidId(tally.parentChatId)) {
       const parent = entryOf(tally.parentChatId);
-      parent.subAgents = sumSubAgents(parent.subAgents, tokens);
+      parent.subAgents = sumSubAgents(parent.subAgents, used);
       scheduleFlush(tally.parentChatId, parent);
     }
   }
   if (!isValidId(chatId)) return;
   const entry = entryOf(chatId);
-  const part = helper ? 'helpers' : 'answers';
-  entry[part] = sum(entry[part], tokens);
+  entry[part] = sum(entry[part], used);
   if (runId) entry.runIds.add(runId);
   scheduleFlush(chatId, entry);
 }
@@ -183,12 +198,12 @@ export function noteCallTokens({ chatId, runId, helper = false, usage } = {}) {
  * @returns {() => {inputTokens: number, outputTokens: number}} ends the count and returns it
  */
 export function tallyRun(runId, { chatId = null, parentChatId = null } = {}) {
-  const tally = { tokens: pairOf(), parentChatId };
+  const tally = { used: sum(), parentChatId };
   const keys = [runId, chatId].filter(Boolean);
   for (const key of keys) tallies.set(key, tally);
   return () => {
     for (const key of keys) if (tallies.get(key) === tally) tallies.delete(key);
-    return tally.tokens;
+    return { inputTokens: tally.used.inputTokens, outputTokens: tally.used.outputTokens };
   };
 }
 
@@ -237,14 +252,18 @@ export function forgetPending(chatId) {
  *
  * @param {Object[]} messages - stored messages
  * @param {Set<string>} [exceptRunIds] - runs that are counted already
- * @returns {{inputTokens: number, outputTokens: number}}
+ * @returns {{inputTokens: number, outputTokens: number, toolCalls: number}}
  */
 function tokensOfMessages(messages, exceptRunIds = new Set()) {
-  let total = pairOf();
+  let total = sum();
   for (const message of Array.isArray(messages) ? messages : []) {
-    if (message?.role !== 'assistant' || !message.usage) continue;
+    if (message?.role !== 'assistant') continue;
     if (message.runId && exceptRunIds.has(message.runId)) continue;
-    total = sum(total, tokensOf(message.usage));
+    const rows = Array.isArray(message.toolActivity?.items) ? message.toolActivity.items : [];
+    total = sum(total, {
+      ...(message.usage ? tokensOf(message.usage) : {}),
+      toolCalls: rows.filter(row => !ROWS_WITHOUT_CALL.has(row?.kind)).length
+    });
   }
   return total;
 }
@@ -322,13 +341,31 @@ export async function countedTokenUsage(
 }
 
 /**
- * The tokens a chat has used: in all, for its answers, for iHub's own calls
+ * What a chat has used in all, as far as its document and this process know
+ * without reading anything else, for lists: null for a chat from before its
+ * tokens were counted.
+ *
+ * @param {Object|null} chat
+ * @returns {{inputTokens: number, outputTokens: number, toolCalls: number}|null}
+ */
+export function knownUsageOfChat(chat) {
+  if (!chat?.tokenUsage) return null;
+  const { answers, helpers, subAgents } = mergeTokenUsage(
+    chat.tokenUsage,
+    pending.get(chat.id) || null
+  );
+  return sum(sum(answers, helpers), subAgents);
+}
+
+/**
+ * The tokens and tool calls a chat has used: in all, for its answers, for iHub's own calls
  * beside them and for its sub-agents.
  *
  * @param {Object} chat - the chat, authorized by the caller
  * @param {{repository: Object, runUsage?: (runId: string) => Promise<Object|null>}} deps
- * @returns {Promise<{inputTokens: number, outputTokens: number, answers: Object, helpers: Object,
- *   subAgents: {inputTokens: number, outputTokens: number, count: number}}>}
+ * @returns {Promise<{inputTokens: number, outputTokens: number, toolCalls: number,
+ *   answers: Object, helpers: Object, subAgents: {inputTokens: number, outputTokens: number,
+ *   toolCalls: number, count: number}}>}
  */
 export async function usageOfChat(chat, { repository, runUsage }) {
   const { answers, helpers, subAgents } = await countedTokenUsage(

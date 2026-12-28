@@ -44,6 +44,9 @@ function subAgentTokens(message) {
     .map(({ child }) => tokenPair(child.tokens));
 }
 
+/** Rows of an answer's activity that are no tool call. */
+const ROWS_WITHOUT_CALL = new Set(['skill', 'compaction']);
+
 /**
  * The chat's usage as far as its messages tell, for a chat the server does
  * not store: without iHub's own calls and answers that were replaced.
@@ -52,9 +55,13 @@ export function usageOfMessages(messages) {
   let answers = addTokens();
   let delegated = addTokens();
   let total = 0;
+  let toolCalls = 0;
   for (const message of Array.isArray(messages) ? messages : []) {
     if (message?.role !== 'assistant') continue;
     answers = addTokens(answers, answerTokens(message));
+    toolCalls += (message.toolActivity?.items || []).filter(
+      item => !ROWS_WITHOUT_CALL.has(item.kind)
+    ).length;
     for (const tokens of subAgentTokens(message)) {
       total += 1;
       delegated = addTokens(delegated, tokens);
@@ -62,6 +69,7 @@ export function usageOfMessages(messages) {
   }
   return {
     ...addTokens(answers, delegated),
+    toolCalls,
     answers,
     helpers: addTokens(),
     subAgents: { ...delegated, count: total }

@@ -338,6 +338,7 @@
       "helpers": "Titel, Zusammenfassungen, Prüfungen",
       "total": "Gesamt",
       "note": "Jede Nachricht sendet die Unterhaltung erneut. Deshalb wächst die Summe schneller als der Kontext.",
+      "toolCalls": "Tool-Aufrufe",
       "section": "Tokens",
       "inOut": "{{input}} Eingabe · {{output}} Ausgabe"
     },
@@ -20160,6 +20161,12 @@
       "failed": "Der Agent konnte nicht übergeben werden.",
       "done": "„{{agent}}“ gehört jetzt {{name}}."
     }
+  },
+  "runUsage": {
+    "tokens": "{{tokens}} Tokens",
+    "toolCalls_one": "{{number}} Tool-Aufruf",
+    "toolCalls_other": "{{number}} Tool-Aufrufe",
+    "split": "Tokens: {{input}} Eingabe, {{output}} Ausgabe"
   },
   "plan": {
     "title": "Plan",
