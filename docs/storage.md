@@ -55,7 +55,7 @@ startup. Durable chats were the first consumer; the runtime stores followed.
 | `user-prompts`, `user-prompt-versions` | prompts users write in the prompt library, and each saved version | the owner (versions: the prompt) | [Prompts Library](prompts.md) |
 | `user-prompt-shares`        | one marker per share target of a user prompt, so "shared with me" is an index read | `user:<id>`, `group:<name>` or `everyone` | [Prompts Library](prompts.md) |
 | `prompt-preferences`        | a user's prompt favorites and recents                        | the user                    | [Prompts Library](prompts.md)            |
-| `config`, `apps`, `models`, `prompts`, `tools`, `workflows`, `agents`, `locales` | an installation's configuration, read and written where it already lives | – | [Configuration Storage](configuration.md) |
+| `config`, `apps`, `models`, `prompts`, `tools`, `workflows`, `agents`, `agent-templates`, `locales` | an installation's configuration, read and written where it already lives | – | [Configuration Storage](configuration.md) |
 
 `integration-conversations` is the smallest of them and the least visible: two
 fields per chat (the remote conversation id and the id of the last answer,
@@ -292,6 +292,7 @@ written down:
 | `tools`     | `tools/`                    | one file per tool definition                  |
 | `workflows` | `workflows/`                | one file per workflow                         |
 | `agents`    | `agents/profiles/`          | agent profiles (`agents/memory` is runtime state) |
+| `agent-templates` | `agent-templates/`    | agents from the marketplace that people start their own agent from |
 | `locales`   | `locales/`                  | translation overrides layered over the builtin locales |
 
 Only directories that hold JSON documents **one level deep** are namespaces.

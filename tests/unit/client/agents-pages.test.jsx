@@ -19,6 +19,7 @@ const AGENT_ID = 'agt_' + 'b'.repeat(32);
 
 const mockApi = {
   fetchAgents: jest.fn(),
+  fetchAgentTemplates: jest.fn(() => Promise.resolve([])),
   fetchAgent: jest.fn(),
   createAgent: jest.fn(),
   updateAgent: jest.fn(),
@@ -43,6 +44,7 @@ jest.mock('../../../client/src/api', () => {
   const api = {};
   for (const name of [
     'fetchAgents',
+    'fetchAgentTemplates',
     'fetchAgent',
     'handOverAgent',
     'createAgent',
@@ -167,6 +169,7 @@ beforeEach(() => {
   for (const key of Object.keys(mockFlags)) delete mockFlags[key];
   for (const fn of Object.values(mockApi)) fn.mockReset();
   mockApi.fetchModels.mockResolvedValue([{ id: 'house-model', name: 'House model' }]);
+  mockApi.fetchAgentTemplates.mockResolvedValue([]);
   mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgentChats.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
@@ -772,6 +775,51 @@ describe('AgentEditorPage', () => {
         tools: { webSearch: true, upload: true, integrations: [], projects: [], skills: [] }
       })
     );
+  });
+
+  it('offers an agent from the marketplace, says what is missing, and fills the form', async () => {
+    mockApi.fetchAgentTemplates.mockResolvedValue([
+      {
+        id: 'mail-assistant',
+        icon: 'mail',
+        name: 'Mail assistant',
+        description: 'Sorts your inbox',
+        goal: 'Keep my inbox sorted',
+        instructions: 'Read, then sort.',
+        mode: 'free',
+        tools: {
+          webSearch: false,
+          upload: false,
+          integrations: [{ id: 'outlook-mail', actions: ['list_messages'] }]
+        },
+        missingIntegrations: ['Calendar']
+      }
+    ]);
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    const offer = await screen.findByTestId('agent-templates');
+    expect(offer).toHaveTextContent('Mail assistant');
+    expect(within(offer).getByTestId('agent-template-missing')).toHaveTextContent('Calendar');
+    fireEvent.click(within(offer).getByRole('button', { name: 'Use this template' }));
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('Mail assistant');
+    expect(screen.getByTestId('agent-template-missing')).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        goal: 'Keep my inbox sorted',
+        instructions: 'Read, then sort.',
+        mode: 'free',
+        tools: expect.objectContaining({
+          integrations: [{ id: 'outlook-mail', actions: ['list_messages'] }]
+        })
+      })
+    );
+    cleanup();
+
+    // The link of the agents page names it; it fills the form once it is loaded.
+    await renderAt('/agents/new?template=mail-assistant');
+    await waitFor(() => expect(screen.getByLabelText(/^Name/)).toHaveValue('Mail assistant'));
+    mockApi.fetchAgentTemplates.mockResolvedValue([]);
   });
 
   it('stops offering a template once the person started typing', async () => {

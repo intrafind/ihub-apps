@@ -169,7 +169,7 @@ function AdminMarketplaceRegistriesPage() {
               <p className="text-gray-500 dark:text-gray-400 mt-1">
                 {t(
                   'admin.marketplace.registries.subtitle',
-                  'Manage content registries to discover and install apps, models, prompts, skills, and workflows.'
+                  'Manage content registries to discover and install apps, models, prompts, skills, workflows, and agents.'
                 )}
               </p>
             </div>

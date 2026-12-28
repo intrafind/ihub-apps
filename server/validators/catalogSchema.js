@@ -5,7 +5,7 @@
  * Catalog Schema
  *
  * Validates the structure of a marketplace catalog.json file fetched from a registry.
- * A catalog describes the content items (apps, models, prompts, skills, workflows) that
+ * A catalog describes the content items (apps, models, prompts, skills, workflows, agents) that
  * a registry exposes for discovery and installation.
  *
  * @module validators/catalogSchema
@@ -54,7 +54,7 @@ const catalogSourceSchema = z.discriminatedUnion('type', [
  */
 const catalogItemSchema = z.object({
   /** Discriminator for which iHub content type this item represents */
-  type: z.enum(['app', 'model', 'prompt', 'skill', 'workflow', 'integration']),
+  type: z.enum(['app', 'model', 'prompt', 'skill', 'workflow', 'agent', 'integration']),
   /** Unique machine-readable name used as the file/directory identifier on disk */
   name: z.string().min(1).max(100),
   /** Human-readable localized display names keyed by language code */

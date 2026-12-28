@@ -3,7 +3,8 @@
 
 /**
  * The resources that live as one JSON file each in a directory of `contents/`
- * (apps, models, prompts, workflows, agent profiles, tools, admin projects), and
+ * (apps, models, prompts, workflows, agent profiles, agent templates, admin
+ * projects), and
  * how each is loaded, in one table.
  *
  * Per resource: its log name, its directory, how an item is validated, and,
@@ -26,6 +27,7 @@ import {
   workflowFormatProblem
 } from './validators/workflowConfigSchema.js';
 import { agentProfileSchema, knownAgentProfileKeys } from './validators/agentProfileSchema.js';
+import { agentTemplateSchema, knownAgentTemplateKeys } from './validators/agentTemplateSchema.js';
 import logger from './utils/logger.js';
 
 /**
@@ -121,6 +123,12 @@ export const RESOURCE_LOADERS = {
     resourceName: 'Agent Profiles',
     directory: 'agents/profiles',
     validateItem: createSchemaValidator(agentProfileSchema, knownAgentProfileKeys)
+  },
+  // Agents installed from the marketplace that people start their own agent from.
+  agentTemplates: {
+    resourceName: 'Agent Templates',
+    directory: 'agent-templates',
+    validateItem: createSchemaValidator(agentTemplateSchema, knownAgentTemplateKeys)
   },
   // Admin projects, the successor of `config/sources.json` (#1036): configuration
   // an admin links to apps, workflows and agents. User projects are runtime data

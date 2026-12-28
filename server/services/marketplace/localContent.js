@@ -27,6 +27,7 @@ const LOADED_ITEMS = {
   model: cc => cc.getModels(true).data,
   prompt: cc => cc.getPrompts(true).data,
   workflow: cc => cc.getWorkflows(true).data,
+  agent: cc => cc.getAgentTemplates(true).data,
   skill: cc => cc.getSkills().data,
   // Definitions are not in the ConfigCache; the registry lists shipped and
   // installed ones, keyed like marketplace items by their folder name.

@@ -42,6 +42,7 @@ jest.unstable_mockModule('../configCache.js', () => ({
     getModels: () => ({ data: [] }),
     getPrompts: () => ({ data: [] }),
     getWorkflows: () => ({ data: [] }),
+    getAgentTemplates: () => ({ data: [] }),
     getSkills: () => ({ data: [] })
   }
 }));

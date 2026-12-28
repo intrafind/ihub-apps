@@ -220,7 +220,7 @@ Validates agentic workflow definitions that power the DAG-based workflow orchest
 Validates marketplace catalog documents fetched from a registry's `catalog.json` endpoint. A catalog describes the installable content items available from a registry.
 
 **Key Components:**
-- **Items**: Array of installable content (type: app, model, prompt, skill, workflow, integration)
+- **Items**: Array of installable content (type: app, model, prompt, skill, workflow, agent, integration)
 - **Source**: How to fetch each item's content file — three types supported:
   - `relative`: Path relative to the catalog's base URL
   - `github`: GitHub repository file via the Contents API
@@ -232,8 +232,21 @@ Validates marketplace catalog documents fetched from a registry's `catalog.json`
   serves; `ref` locates a version descriptor, a catalog item of that version (see
   [Marketplace → Versions, channel and pins](marketplace.md#versions-channel-and-pins))
 
+**Agents** (`agentTemplateSchema.js`): an `agent` item is a template with these fields. Any other
+field is refused.
+
+| Field | Holds |
+| --- | --- |
+| `id` | The same as the item's `name` |
+| `name`, `description`, `goal`, `instructions` | Texts per language; `en` is required |
+| `icon` | Icon name (optional) |
+| `mode` | `free` (default) or `planned` |
+| `planApproval` | For `planned`: `required` and `coversLaterChanges` (optional) |
+| `tools.webSearch`, `tools.upload` | `true` or `false` (default) |
+| `tools.integrations` | List of `definition` (the integration definition's ID), `name` (shown when it is missing) and `actions` |
+
 **On install:** each item's content is validated against the schema of its type (app, model,
-prompt or workflow; an `integration` item against `integrationDefinitionSchema.js`) before
+prompt, workflow or agent; an `integration` item against `integrationDefinitionSchema.js`) before
 anything is written, and its `id` must equal the item's `name`. An item
 whose `name` matches one already on the instance that the marketplace did not install is shown as
 **Local copy**, and replacing it needs confirmation (`replaceLocal: true` on the install request).

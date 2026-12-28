@@ -126,6 +126,9 @@ Ask in a chat: "Prepare me for my next meeting". The assistant reads the invitat
 about the subject and from the attendees, and sums up what the meeting is about, what is still open
 and what to have ready. It needs an app that has this integration.
 
+The marketplace has a ready-made agent for this, the **Mail and calendar assistant**. See
+[Mail and calendar assistant](agents.md#mail-and-calendar-assistant).
+
 For a whole day there are two ways:
 
 - **Every morning, by itself:** each person creates a [scheduled task](scheduled-tasks.md) with an app that has this integration, for example "Prepare me for today's meetings" every weekday at 07:00. The task uses that person's calendar and time zone.
