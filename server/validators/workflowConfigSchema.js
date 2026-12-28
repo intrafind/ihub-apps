@@ -541,6 +541,15 @@ const baseWorkflowConfigSchema = z.object({
   /** Description of what this workflow does (localized) */
   description: localizedStringSchema,
 
+  /** The icon of its card (`client/src/shared/components/Icon.jsx`) */
+  icon: z.string().max(100).optional(),
+
+  /** The colour behind the icon, as `#RRGGBB` */
+  color: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/, 'Color must be a hex value such as #2563EB')
+    .optional(),
+
   /**
    * Semantic version of the workflow definition
    * Format: MAJOR.MINOR.PATCH (e.g., 1.0.0, 2.1.3-beta)

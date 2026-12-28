@@ -26,6 +26,7 @@ import configStore from '../../services/config/ConfigStore.js';
 import configCache from '../../configCache.js';
 import { nextSlot, normalizeSchedule } from '../../services/scheduler/schedule.js';
 import { getTriggerManager } from '../../services/workflow/triggers/TriggerManager.js';
+import { sealWebhookSecret } from '../../services/workflow/triggers/webhookSecrets.js';
 import { ownerRefOf, trustedOwnerOf } from '../../services/workflow/triggers/triggerRunner.js';
 import {
   TRIGGER_KINDS,
@@ -276,7 +277,7 @@ export default function registerAdminWorkflowTriggerRoutes(app) {
       const next = {
         ...stored.data,
         triggers: stored.data.triggers.map(trigger =>
-          trigger === target ? { ...trigger, secret } : trigger
+          trigger === target ? { ...trigger, secret: sealWebhookSecret(secret) } : trigger
         )
       };
       await configStore.writeJson(stored.path, next);

@@ -1,13 +1,15 @@
 {
   "id": "knowledge-qa",
   "name": {
-    "en": "Knowledge Q&A: answer from the documentation",
-    "de": "Wissens-Q&A: aus der Dokumentation antworten"
+    "en": "Questions about iHub",
+    "de": "Fragen zu iHub"
   },
   "description": {
-    "en": "Searches the iHub documentation and the FAQ for your question and answers only from what they say, with the documents it used.",
-    "de": "Durchsucht die iHub-Dokumentation und die FAQ nach Ihrer Frage und antwortet nur aus dem, was dort steht, mit den verwendeten Dokumenten."
+    "en": "Answers a question from the iHub documentation and the FAQ, and names the pages it used.",
+    "de": "Beantwortet eine Frage aus der iHub-Dokumentation und der FAQ und nennt die verwendeten Seiten."
   },
+  "icon": "question-mark-circle",
+  "color": "#4F46E5",
   "version": "1.0.0",
   "enabled": true,
   "schemaVersion": 2,

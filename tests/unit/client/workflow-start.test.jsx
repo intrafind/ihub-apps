@@ -3,6 +3,7 @@
 
 import { describe, it, expect } from '@jest/globals';
 import {
+  invalidFieldsOf,
   missingFieldsOf,
   offersModelChoice,
   startDataOf,
@@ -165,5 +166,24 @@ describe('a workflow on the Workflows page', () => {
   it('offers a choice of model only for a legacy workflow with a prompt node', () => {
     expect(offersModelChoice(LEGACY)).toBe(true);
     expect(offersModelChoice(STEPS)).toBe(false);
+  });
+
+  it('reads structured data as JSON, and names a field that is not JSON', () => {
+    const workflow = {
+      schemaVersion: 2,
+      steps: [
+        { id: 'start', kind: 'start', inputs: { event: { type: 'data', example: '{"a":1}' } } }
+      ]
+    };
+    const fields = startFieldsOf(workflow);
+    expect(fields[0]).toMatchObject({ type: 'textarea', placeholder: '{"a":1}' });
+    const good = startDataOf(workflow, { event: '{"a": [1]}' });
+    expect(good).toEqual({ event: { a: [1] } });
+    expect(invalidFieldsOf(fields, good)).toEqual([]);
+    const names = text =>
+      invalidFieldsOf(fields, startDataOf(workflow, { event: text })).map(field => field.name);
+    expect(names('{"a":')).toEqual(['event']);
+    expect(names('7')).toEqual(['event']);
+    expect(names('')).toEqual([]);
   });
 });

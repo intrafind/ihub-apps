@@ -49,7 +49,7 @@ const PAST_TAKEOVER = TAKEOVER_MS + 60_000;
 const USER = Object.freeze({ id: 'ada', groups: ['users'], authMode: 'local' });
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 
-/** Start, then a report written from the input: the report is a write step. */
+/** Start, then a report an action writes from the input: the report is a write step. */
 const WRITING = Object.freeze({
   id: 'writing',
   name: { en: 'Writing' },
@@ -58,7 +58,8 @@ const WRITING = Object.freeze({
     { id: 'start', kind: 'start', inputs: { topic: { type: 'text' } } },
     {
       id: 'report',
-      kind: 'write-result',
+      kind: 'action',
+      action: 'archive:store',
       name: 'r.md',
       template: '# {{topic}}',
       variables: { topic: 'input.topic' }
@@ -167,6 +168,8 @@ function world() {
   const groups = [];
   const reads = [];
   let searches = 0;
+  /** The call whose key each run of the action carried on, when it did. */
+  const keys = [];
   const gates = new Map();
   const reached = new Map();
   /** The ledger and the run summaries as the real ones keep them, in memory. */
@@ -187,16 +190,20 @@ function world() {
     await held.promise;
   };
   const executors = {
-    'write-result': async ({ step, scope, callId, user }) => {
+    action: async ({ step, scope, callId, keyCallId = null, user }) => {
       await pass(callId);
       calls.push(callId);
+      keys.push(keyCallId);
       actors.push(user?.id ?? null);
       groups.push(user?.groups ?? null);
       rights.push({
         isAdmin: user?.isAdmin ?? null,
         adminAccess: user?.permissions?.adminAccess ?? null
       });
-      const result = await defaultExecutorFor('write-result')({ step, scope });
+      const result = await defaultExecutorFor('write-result')({
+        step: { ...step, kind: 'write-result' },
+        scope
+      });
       return result;
     },
     'find-documents': async ({ executionId }) => {
@@ -226,6 +233,7 @@ function world() {
   };
   return {
     calls,
+    keys,
     reads,
     actors,
     rights,
@@ -259,6 +267,7 @@ function workerOf(workerId, w, { clock, pause, groundOf, events, bus, resolveAct
     evidence: async () => null,
     jobs: async () => executor,
     summaries: async () => w.summaries,
+    readActions: async () => new Set(['archive:find']),
     ...(resolveActor ? { resolveActor } : {})
   });
   const host = createWorkflowHost({ engine: async () => engine });
@@ -521,7 +530,7 @@ describe('a write step in flight is never run twice', () => {
       {
         kind: 'unknown_outcome',
         callId: 'report.1',
-        toolId: 'workflow-step.write-result',
+        toolId: 'workflow-step.action',
         action: 'report'
       }
     ]);
@@ -541,6 +550,7 @@ describe('a write step in flight is never run twice', () => {
     assert.equal(again.callId, 'report.2');
     await b.engine.settled(id);
     assert.deepEqual(w.calls, ['report.2'], 'run again ran the step exactly once more');
+    assert.deepEqual(w.keys, ['report.1'], 'the other system sees the key of the first call');
     const ended = await storedState(id);
     assert.equal(ended.status, WorkflowStatus.COMPLETED);
     assert.equal(ended.results.text, '# Kill');
@@ -666,6 +676,68 @@ describe('a write step in flight is never run twice', () => {
     assert.equal(state.attention.code, 'UNKNOWN_OUTCOME');
     assert.equal(state.steps.report.status, 'unknown');
     assert.deepEqual(w.calls, [], 'the write step was not run a second time');
+  });
+
+  it('restarted at a step that changes nothing outside the run: it runs again and the run ends', async () => {
+    const steps = {
+      'write-result': { kind: 'write-result' },
+      'a model call without tools': { kind: 'agent-step', instructions: 'Report' },
+      'an action that only reads': { kind: 'action', action: 'archive.find' }
+    };
+    for (const [what, step] of Object.entries(steps)) {
+      const w = world();
+      w.executors[step.kind] = w.executors.action;
+      const a = workerOf(A, w);
+      const id = nextId();
+      const release = w.gate('report.1');
+      const { action: _action, ...report } = WRITING.steps[1];
+      const workflow = { ...WRITING, steps: [WRITING.steps[0], { ...report, ...step }] };
+      await a.engine.start(workflow, { topic: 'Again' }, { user: USER, executionId: id });
+      await w.reached.get('report.1');
+      kill(a);
+
+      const b = workerOf(B, w, { groundOf: async workerId => (workerId === A ? 'exited' : null) });
+      assert.deepEqual((await b.executor.sweep()).pickedUp, [id]);
+      await until(async () => (await b.executor.store.read(id))?.state === 'done', 'the end');
+      assert.deepEqual(w.calls, ['report.2'], what);
+      assert.equal((await storedState(id)).status, WorkflowStatus.COMPLETED, what);
+      // The call that was cut off has an end on the ledger.
+      const results = w.ledger.filter(entry => entry.type === 'tool/result');
+      assert.deepEqual(
+        results.map(({ data }) => [data.callId, data.error?.code ?? null]),
+        [
+          ['report.1', 'STEP_INTERRUPTED'],
+          ['report.2', null]
+        ],
+        what
+      );
+      release();
+    }
+  });
+
+  it('a shutdown during a step that throws on the stop puts the run back, not into failed', async () => {
+    const w = world();
+    let running;
+    const reached = new Promise(resolve => (running = resolve));
+    const search = w.executors['find-documents'];
+    w.executors['find-documents'] = ({ signal }) => {
+      running();
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener('abort', () => reject(new Error('The run was stopped')))
+      );
+    };
+    const a = workerOf(A, w);
+    const id = nextId();
+    await a.engine.start(READING, { topic: 'Restart' }, { user: USER, executionId: id });
+    await reached;
+    await a.executor.shutdown({ graceMs: 5000 });
+    assert.equal((await storedState(id)).status, WorkflowStatus.RUNNING);
+
+    w.executors['find-documents'] = search;
+    const b = workerOf(B, w, { groundOf: async workerId => (workerId === A ? 'exited' : null) });
+    await b.executor.sweep();
+    await until(async () => (await b.executor.store.read(id))?.state === 'done', 'the end');
+    assert.equal((await storedState(id)).results.text, '# found');
   });
 
   it('restarted at a read-only step: the step runs again and the run ends', async () => {

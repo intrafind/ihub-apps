@@ -26,7 +26,7 @@ function TechnicalDetailsToggle({ className = '' }) {
 
   const tooltip = t(
     'workflows.technicalDetails.tooltip',
-    'Show execution IDs, tokens, model info, and raw data'
+    'Show run IDs, tokens, model info, and raw data'
   );
   const label = showTechnical
     ? t('workflows.technicalDetails.hide', 'Hide technical details')

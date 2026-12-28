@@ -14,8 +14,8 @@ import { defineWalkthrough } from './kit.js';
  */
 
 const NAME = {
-  en: 'Approval example: research, review, summarize',
-  de: 'Genehmigungsbeispiel: recherchieren, prüfen, zusammenfassen'
+  en: 'Summary after your approval',
+  de: 'Zusammenfassung nach Ihrer Freigabe'
 };
 const OPTION = {
   revise: { en: 'Request a revision', de: 'Überarbeitung anfordern' },
@@ -113,6 +113,7 @@ defineWalkthrough({
     }).toPass({ timeout: 10_000 });
     await expect(
       page
+        .locator('header')
         .getByTestId('run-state-badge')
         .filter({ hasText: t('runState.done') })
         .first()

@@ -1,13 +1,15 @@
 {
   "id": "topic-deep-dive",
   "name": {
-    "en": "Topic deep dive: outline, analyse each section, report",
-    "de": "Themen-Tiefenanalyse: gliedern, jeden Abschnitt analysieren, berichten"
+    "en": "Topic overview",
+    "de": "Themenüberblick"
   },
   "description": {
-    "en": "Breaks a topic into three to six sections, analyses each section on its own, two at a time, and composes one report from the analyses.",
-    "de": "Zerlegt ein Thema in drei bis sechs Abschnitte, analysiert jeden Abschnitt für sich, zwei gleichzeitig, und setzt aus den Analysen einen Bericht zusammen."
+    "en": "Splits a topic into three to six sections, analyses each and writes one report. It uses what the model knows, without a search.",
+    "de": "Teilt ein Thema in drei bis sechs Abschnitte, analysiert jeden und schreibt einen Bericht. Nutzt das Wissen des Modells, ohne Suche."
   },
+  "icon": "light-bulb",
+  "color": "#CA8A04",
   "version": "1.0.0",
   "enabled": true,
   "schemaVersion": 2,

@@ -180,7 +180,7 @@ test('--list shows the tiers; that test is counted in the pr tier', () => {
   };
   assert.equal(listed('mcpToolUserContext.test.js'), 1);
   // A quarantined file is in no tier.
-  assert.equal(listed('WebhookTrigger.test.js'), 0);
+  assert.equal(listed('teamsAuth.test.js'), 0);
 });
 
 test('an unknown tier or option stops the run before any test starts', () => {

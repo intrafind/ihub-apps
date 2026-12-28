@@ -912,7 +912,8 @@ export class RunLog {
           failureCode:
             parsed.status === 'error' && typeof parsed.error?.code === 'string'
               ? parsed.error.code
-              : null
+              : null,
+          failure: parsed.status === 'error' ? (parsed.failure ?? null) : null
         });
         // The kind may be a lazy default ('chat'); the sweep re-checks the
         // summary, which is authoritative.
@@ -948,6 +949,7 @@ export class RunLog {
       cause,
       provenance,
       attention,
+      failure,
       answer,
       model,
       failover
@@ -970,6 +972,8 @@ export class RunLog {
       // What the run needs from its owner: a call whose outcome is unknown
       // (`services/run/needsAttention.js`). Ids only.
       ...(attention ? { attention } : {}),
+      // Where a workflow run failed (`workflow/v2/failure.js`).
+      ...(failure ? { failure } : {}),
       // The answer as the chat stores it, of a run that runs as a job: the
       // record an answer claim names (`services/chat/chatAnswerClaim.js`).
       ...(typeof answer?.content === 'string' ? { answer } : {})

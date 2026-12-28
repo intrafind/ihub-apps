@@ -46,6 +46,7 @@ const STALE_STATE_RETRIES = 5;
  * @property {Function} cancelExecution - Cancel the execution
  * @property {Function} reconnect - Reconnect the stream
  * @property {Function} refetch - Refetch the REST state
+ * @property {Function} refetchResumed - Refetch it after an ended run was resumed
  */
 function useWorkflowExecution(executionId, options = {}) {
   const {
@@ -103,8 +104,9 @@ function useWorkflowExecution(executionId, options = {}) {
   const handleRunEnd = useCallback(envelope => {
     runEndedRef.current = true;
     // Refetch state after completion to ensure all data is loaded (the stream
-    // payload may be truncated; the server has the full state).
-    if (envelope?.data?.status === 'completed') {
+    // payload may be truncated; the server has the full state). After a failure it
+    // also names the step that failed.
+    if (['completed', 'failed', 'error'].includes(envelope?.data?.status)) {
       setTimeout(() => {
         if (mountedRef.current) fetchStateRef.current?.();
       }, REFETCH_AFTER_COMPLETE_MS);
@@ -185,6 +187,13 @@ function useWorkflowExecution(executionId, options = {}) {
     // eslint-disable-next-line @eslint-react/exhaustive-deps
   }, [executionId, stateEndpoint, isFeatureEnabled, reset]);
   fetchStateRef.current = fetchState;
+
+  // The run goes on after its end (it was resumed): an active state is news now.
+  const refetchResumed = useCallback(() => {
+    runEndedRef.current = false;
+    staleRetriesRef.current = 0;
+    return fetchState();
+  }, [fetchState]);
 
   // Open the SSE v2 stream (root run = executionId).
   const connectSSE = useCallback(() => {
@@ -368,7 +377,8 @@ function useWorkflowExecution(executionId, options = {}) {
     respondToCheckpoint,
     cancelExecution,
     reconnect: connectSSE,
-    refetch: fetchState
+    refetch: fetchState,
+    refetchResumed
   };
 }
 

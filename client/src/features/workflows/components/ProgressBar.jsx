@@ -78,7 +78,7 @@ function ProgressBar({ status, completedCount, totalCount, elapsedFormatted }) {
         aria-valuenow={Math.round(percent)}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label={t('workflows.progress.title', 'Execution Progress')}
+        aria-label={t('workflows.progress.title', 'Progress of the run')}
       >
         <div
           className={`h-full ${barColor} transition-all duration-500 ease-out`}

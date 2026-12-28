@@ -117,8 +117,19 @@ const startInputSchema = z
     /**
      * `search`: an iFinder search the person picks (query, filters, profile), for Find documents.
      * `project`: one of the person's projects, for Find documents to search in.
+     * `data`: a structured value (JSON), such as the payload of a webhook.
      */
-    type: z.enum(['text', 'number', 'boolean', 'select', 'files', 'lines', 'search', 'project']),
+    type: z.enum([
+      'text',
+      'number',
+      'boolean',
+      'select',
+      'files',
+      'lines',
+      'search',
+      'project',
+      'data'
+    ]),
     label: localizedTextSchema.optional(),
     description: localizedTextSchema.optional(),
     required: z.boolean().optional(),
@@ -135,6 +146,8 @@ const startInputSchema = z
       .min(1)
       .max(100)
       .optional(),
+    /** An example of a `data` input, as JSON: the editor offers its fields. */
+    example: z.string().max(100000).optional(),
     /** File kinds a `files` input takes, such as `pdf`. */
     accept: z.array(z.string().min(1).max(20)).max(50).optional(),
     maxSizeMB: z.number().positive().max(1024).optional(),

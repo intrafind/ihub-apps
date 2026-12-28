@@ -169,7 +169,7 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
   const statusFilters = [
     { value: 'all', label: t('workflows.filter.all', 'All') },
     { value: 'running', label: t('workflows.filter.running', 'Running') },
-    { value: 'paused', label: t('workflows.filter.paused', 'Waiting for you') },
+    { value: 'paused', label: t('workflows.filter.paused', 'Waiting for an answer') },
     { value: 'completed', label: t('workflows.filter.completed', 'Done') },
     { value: 'failed', label: t('workflows.filter.failed', 'Failed') }
   ];
@@ -177,7 +177,7 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
   if (loading) {
     return (
       <div className="flex justify-center items-center py-12">
-        <LoadingSpinner message={t('workflows.loadingExecutions', 'Loading executions...')} />
+        <LoadingSpinner message={t('workflows.loadingExecutions', 'Loading runs…')} />
       </div>
     );
   }
@@ -340,7 +340,7 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
 
       <ConfirmDialog
         isOpen={!!pendingDelete}
-        title={t('workflows.confirmDelete.title', 'Delete this execution?')}
+        title={t('workflows.confirmDelete.title', 'Delete this run?')}
         message={t(
           'workflows.confirmDelete.message',
           "This permanently removes the run and its data. This can't be undone."

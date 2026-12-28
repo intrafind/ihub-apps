@@ -607,5 +607,5 @@ run/ended                   { status: completed | error | aborted, finishReason,
 validates `v === 2`, folds every frame with `reduceRunEvent` and re-syncs on a
 `seq` gap. Surfaces project the resulting `StreamState` onto their view:
 `features/chat/runToMessage.js` builds the assistant message,
-`features/workflows/workflowRunProjection.js` builds the execution page state.
+`features/workflows/workflowRunProjection.js` builds the run page state.
 No surface interprets event names on its own.

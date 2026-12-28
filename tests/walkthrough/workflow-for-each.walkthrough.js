@@ -8,7 +8,9 @@ import { defineWalkthrough } from './kit.js';
  * A version 2 workflow with a For each (#3788): the start dialog takes a
  * list, one line per item; the run goes through the list and writes a note
  * per line; the run's page lists the For each with the step inside it, and
- * the result holds one note per line, in the order of the list.
+ * the result holds one note per line, in the order of the list. A second run
+ * stops at the limit of the For each: it is partly done, and its page and the
+ * list of runs say so.
  *
  * The workflow is saved through the admin API: the editor for version 2
  * workflows comes in a later pull request. It calls no model, so the journey
@@ -80,7 +82,7 @@ const TOPICS = ['Rivers', 'Mountains', 'Lakes'];
 defineWalkthrough({
   name: 'workflow-for-each',
   title: 'A workflow that goes through a list',
-  looks: ['de'],
+  looks: ['de', 'phone'],
   cleanup: async ({ request }) => {
     const removed = await request.delete(`/api/workflows/${WORKFLOW_ID}`);
     if (removed.status() === 401) return;
@@ -129,6 +131,7 @@ defineWalkthrough({
     await expect(page).toHaveURL(/\/workflows\/runs\/[^/]+$/);
     await expect(
       page
+        .locator('header')
         .getByTestId('run-state-badge')
         .filter({ hasText: t('runState.done') })
         .first()
@@ -163,5 +166,64 @@ defineWalkthrough({
       },
       { fullPage: true }
     );
+
+    // 3 · The same workflow with a limit of two topics: the run is partly done.
+    const limited = {
+      ...WORKFLOW,
+      steps: WORKFLOW.steps.map(step => (step.id === 'each' ? { ...step, limit: 2 } : step))
+    };
+    expect(
+      (await request.put(`/api/workflows/${WORKFLOW_ID}`, { data: limited })).ok(),
+      'set the limit'
+    ).toBe(true);
+    const started = await request.post(`/api/workflows/${WORKFLOW_ID}/execute`, {
+      data: { initialData: { topics: [...TOPICS, 'Deserts'] } }
+    });
+    expect(started.ok(), 'start the second run').toBe(true);
+    const second = (await started.json()).executionId;
+    await expect
+      .poll(
+        async () => (await (await request.get(`/api/workflows/executions/${second}`)).json()).status
+      )
+      .toBe('completed');
+    await page.goto(`/workflows/runs/${second}`);
+    await expect(page.getByTestId('run-result-missing')).toBeVisible();
+    await expect(
+      page
+        .locator('header')
+        .getByTestId('run-state-badge')
+        .filter({ hasText: t('runState.partial') })
+    ).toBeVisible();
+    if ((await stepsToggle.getAttribute('aria-expanded')) === 'false') await d.click(stepsToggle);
+    await expect(plan.getByText(t('runState.partial'), { exact: true })).toBeVisible();
+    await d.step(3, 'A run that left topics out');
+    await d.point(page.getByTestId('run-result-missing'));
+    await d.pause();
+    await d.shot(
+      {
+        slug: '03-partly-done',
+        title: 'Partly done',
+        description:
+          'This time the workflow may work through two topics, and the list has four. The run and its step say Partly done, the bar is half full, and the result says what it leaves out.'
+      },
+      { fullPage: true }
+    );
+
+    // 4 · The list of runs says the same.
+    await page.goto('/workflows/runs');
+    const row = page
+      .getByTestId('my-run-row')
+      .filter({ hasText: t('runState.partial') })
+      .first();
+    await expect(row).toBeVisible();
+    await d.step(4, 'The same words in the list of runs');
+    await d.point(row);
+    await d.pause();
+    await d.shot({
+      slug: '04-list-of-runs',
+      title: 'The list of runs',
+      description:
+        'The list shows the same state in the same words and colour as the page of the run.'
+    });
   }
 });

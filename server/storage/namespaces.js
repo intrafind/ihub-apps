@@ -309,10 +309,11 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   workflowTriggers: 'workflow-triggers',
   /**
-   * The nonces of the webhook calls a scheduled task accepted, one create-only
+   * The nonces of the webhook calls a scheduled task or a workflow accepted, one create-only
    * document per call, keyed `<webhookId>__<sha256 of the nonce, cut to 48 hex characters>` and filed
    * under `system`: the run the call starts and whether it was started. Kept
-   * until the call's timestamp is too old to be accepted. Hashes and run ids
+   * until the call's timestamp is too old to be accepted; 30 days for a call of a
+   * workflow's webhook that signs only its body. Hashes and run ids
    * only, no person.
    */
   triggerNonces: 'trigger-nonces',

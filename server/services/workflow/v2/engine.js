@@ -60,7 +60,12 @@ import {
   withWorkflowNodeSpan,
   workflowTraceparent
 } from '../../../telemetry/traces.js';
-import { recordHitlWait, recordWorkflowExecution } from '../../../telemetry/metrics.js';
+import {
+  recordHitlWait,
+  recordWorkflowAbandoned,
+  recordWorkflowExecution,
+  recordWorkflowStart
+} from '../../../telemetry/metrics.js';
 import logger from '../../../utils/logger.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import { killPoint } from '../../../utils/killPoint.js';
@@ -93,13 +98,16 @@ import {
   outputsOf,
   recoverLoopEntry,
   restartLoopEntry,
+  triesOf,
   unknownItemSteps,
   rerunLoopEntry
 } from './forEach.js';
-import { STEP_STATUS, itemLabelOf, stepTitleOf } from './plan.js';
+import { STEP_STATUS, itemLabelOf, leftOutOf, stepTitleOf } from './plan.js';
 import { BUILT_IN_ACTIONS } from './steps/ActionStep.js';
 import { isUnloaded, loadDocumentText } from './steps/FindDocumentsStep.js';
+import { failedStepOf } from './failure.js';
 import { resolveReference } from './references.js';
+import { getContext } from '../../../utils/requestContext.js';
 import { chatRootOf } from './chatContext.js';
 import { evaluateCondition } from './conditions.js';
 import { answerOf, outputOfAnswer, raiseQuestion, waitingQuestionsOf } from './questions.js';
@@ -123,11 +131,18 @@ import {
   skippedAmong,
   skippedSteps
 } from './scheduler.js';
-import { endOfStep, startedByOf } from './runTelemetry.js';
+import { UNATTENDED_STARTS, endOfStep, startedByOf } from './runTelemetry.js';
 import { sumWorkUsage, withWorkUsage } from '../../usage/workUsage.js';
 import { getStepStateStore } from './stepState.js';
 import { executorFor as defaultExecutorFor } from './steps/executors.js';
 import { isReadOnlyKind } from './steps/index.js';
+import {
+  BUSY_RETRY_DELAYS_MS,
+  isBusyError,
+  isRepeatableStep,
+  pauseFor,
+  waitMessage
+} from './repeat.js';
 import { MAX_FOR_EACH_PARALLEL } from '../../../validators/workflowStepSchemaV2.js';
 import { resolveInputSources } from './inputSources.js';
 import { keepInputOriginals, withStepFiles } from './runFiles.js';
@@ -136,6 +151,16 @@ import { removeRunResults, storeRunResults } from './resultArtifacts.js';
 import { getArtifactRepository } from '../../artifacts/ArtifactRepository.js';
 
 const COMPONENT = 'WorkflowEngine';
+
+/** The waits for a busy system are used up: each item of a For each tries once. */
+const WAITS_USED_UP = Symbol('waits used up');
+
+/** A wait for a busy system that others can share: `over` resolves when `end` is called. */
+function openWait() {
+  const wait = {};
+  wait.over = new Promise(resolve => (wait.end = resolve));
+  return wait;
+}
 
 /** The value of `state.engine` for an execution of this engine. */
 export const ENGINE_V2 = 'v2';
@@ -199,12 +224,8 @@ function codedError(code, message) {
   return error;
 }
 
-/**
- * What starts a run with nobody present: a trigger's schedule, webhook or new
- * mail. The trigger manager reads the same set, so a new kind of trigger
- * cannot start runs the engine takes for a person's.
- */
-export const UNATTENDED_STARTS = new Set(['schedule', 'webhook', 'mail']);
+/** The most waiting times for a person one execution keeps. */
+const MAX_RUN_WAITS = 20;
 
 /**
  * What started an execution with nobody present (`schedule`, `webhook` or `mail`), or
@@ -293,6 +314,20 @@ async function defaultActionApproval(executionId, params) {
   return runService.actionApprovalOf(executionId, params);
 }
 
+/** The installed actions (`integration:action`) that are trusted to only read. */
+async function defaultReadActions() {
+  const { discoverIntegrationTools } = await import('../../integrations/integrationTools.js');
+  const { isTrustedReadOnly } = await import('../../../utils/toolApproval.js');
+  const reading = new Set();
+  for (const tool of await discoverIntegrationTools()) {
+    const { instanceId, action } = tool._integration || {};
+    if (isTrustedReadOnly(tool, installedIntegrationById(instanceId))) {
+      reading.add(`${instanceId}:${action}`);
+    }
+  }
+  return reading;
+}
+
 /** The run summaries, loaded on demand. */
 async function defaultSummaries() {
   const { getRunSummaryRepository } = await import('../../runtime/RunSummaryRepository.js');
@@ -334,7 +369,9 @@ export function scopeOf(definition, state, steps = state?.steps) {
 function stepErrorOf(error) {
   return {
     code: String(error?.code || 'STEP_FAILED'),
-    message: String(error?.message || 'The step failed')
+    message: String(error?.message || 'The step failed'),
+    // The item of a For each, and the step inside it, that failed.
+    ...(error?.itemStepId ? { item: error.item, itemStepId: error.itemStepId } : {})
   };
 }
 
@@ -438,20 +475,23 @@ export function runsAsJob(user) {
 
 /**
  * Steps found `running` when a holder takes an execution up (a pickup after a
- * restart, a takeover, a recovery in process): a read-only one runs again, a
- * step that may change something gets the status `unknown`.
+ * restart, a takeover, a recovery in process): one that changes nothing
+ * outside the run runs again (`repeat.js`), a step that may change something
+ * gets the status `unknown`.
  *
  * @param {Object} definition
  * @param {Object<string, Object>} steps
- * @returns {{steps: Object<string, Object>, unknown: Object[], cutOff: Array<Object|null>}}
+ * @param {(step: Object|undefined) => boolean} [isRepeatable]
+ * @returns {{steps: Object<string, Object>, unknown: Object[], cutOff: Array<Object|null>, repeated: Object[]}}
  *   `unknown`: the needs, ids only; `cutOff`: the step of each need, null for one the
- *   definition does not have
+ *   definition does not have; `repeated`: the recorded calls that run again
  */
-export function recoverSteps(definition, steps) {
+export function recoverSteps(definition, steps, isRepeatable = step => isRepeatableStep(step)) {
   const byId = new Map((definition?.steps || []).map(step => [step.id, step]));
   const out = {};
   const unknown = [];
   const cutOff = [];
+  const repeated = [];
   for (const [id, entry] of Object.entries(steps || {})) {
     if (entry?.status !== STEP_STATUS.RUNNING) {
       out[id] = entry;
@@ -462,8 +502,11 @@ export function recoverSteps(definition, steps) {
       // Finished items stay finished; only the items that ran are looked at.
       const body = bodyOf(definition, id);
       const kinds = new Map(body.map(bodyStep => [bodyStep.id, bodyStep]));
-      const recovered = recoverLoopEntry(entry, body, isReadOnlyKind, id);
+      const recovered = recoverLoopEntry(entry, body, isRepeatable, id);
       out[id] = recovered.entry;
+      for (const { stepId, callId, startedAt } of recovered.repeated) {
+        repeated.push({ step: kinds.get(stepId), callId, startedAt });
+      }
       for (const need of recovered.unknown) {
         unknown.push({
           kind: 'unknown_outcome',
@@ -475,7 +518,10 @@ export function recoverSteps(definition, steps) {
       }
       continue;
     }
-    if (step && isReadOnlyKind(step.kind)) {
+    if (isRepeatable(step)) {
+      if (entry.callId) {
+        repeated.push({ step, callId: entry.callId, startedAt: entry.startedAt });
+      }
       out[id] = {
         status: STEP_STATUS.PENDING,
         ...(entry.attempt ? { attempt: entry.attempt } : {})
@@ -491,7 +537,7 @@ export function recoverSteps(definition, steps) {
     });
     cutOff.push(step || null);
   }
-  return { steps: out, unknown, cutOff };
+  return { steps: out, unknown, cutOff, repeated };
 }
 
 /**
@@ -537,6 +583,7 @@ export function answeredEntry(waiting, answer, interactionId, completedAt) {
     return {
       status: STEP_STATUS.PENDING,
       ...(waiting.attempt ? { attempt: waiting.attempt } : {}),
+      ...(waiting.keyCallId ? { keyCallId: waiting.keyCallId } : {}),
       // What a loop's approval asked (`loopApproval.js`): the next run of the
       // loop reads the answer against it.
       ...(waiting.gate ? { gate: waiting.gate } : {}),
@@ -718,6 +765,12 @@ export class WorkflowEngineV2 {
     this.readRetryDelaysMs = options.readRetryDelaysMs || READ_RETRY_DELAYS_MS;
     /** Tries of a loop whose stored state could not be read, by execution id. @type {Map<string, number>} */
     this.readRetries = new Map();
+    /** The waits before a step runs again whose model or source was busy. */
+    this.busyRetryDelaysMs = options.busyRetryDelaysMs || BUSY_RETRY_DELAYS_MS;
+    /** What ends the waits of an execution for its next try, by execution id. */
+    this.pauses = new Map();
+    /** The installed actions that only read (`() => Promise<Set<string>>`). */
+    this.readActions = options.readActions || defaultReadActions;
     this.endRetryDelaysMs = options.endRetryDelaysMs || END_RETRY_DELAYS_MS;
     /** Tries of an end that could not be stored, by execution id. @type {Map<string, number>} */
     this.endRetries = new Map();
@@ -910,15 +963,28 @@ export class WorkflowEngineV2 {
       }
     }
     const startedAt = new Date().toISOString();
+    const requestId = getContext()?.requestId;
 
     // The definition first: an execution never exists without the one it runs on.
     // A planned run (`options.planned`) writes its own plan: its definition is
     // not locked and changes by revisions (`DefinitionStore.amend`) between steps.
-    const record = await this.definitions.create(executionId, workflow, {
-      ownerId,
-      locked: options.planned !== true,
-      ...(options.planned === true && options.plan ? { plan: options.plan } : {})
-    });
+    const define = () =>
+      this.definitions.create(executionId, workflow, {
+        ownerId,
+        locked: options.planned !== true,
+        ...(options.planned === true && options.plan ? { plan: options.plan } : {})
+      });
+    let record;
+    try {
+      record = await define();
+    } catch (error) {
+      // An id the server chose (a webhook call): an earlier start of this run
+      // stopped before it had a state. It never ran, so this start takes over.
+      if (error?.code !== 'CONFLICT' || !options.executionId) throw error;
+      if (await this.stateManager.get(executionId)) throw error;
+      await this.definitions.remove(executionId);
+      record = await define();
+    }
     const steps = initialStepsOf(record.definition);
     const asJob = !unattendedStart && runsAsJob(options.user) && Boolean(await this.jobs());
 
@@ -937,7 +1003,9 @@ export class WorkflowEngineV2 {
           ...(unattendedStart ? { triggeredBy: unattendedStart } : {}),
           // For the metrics of every segment, in whichever process it runs.
           origin: startedByOf({ ...options, triggeredBy: unattendedStart }),
-          ...(options.test === true ? { test: true } : {})
+          ...(options.test === true ? { test: true } : {}),
+          // What an admin finds the log lines of this start by.
+          ...(requestId ? { requestId } : {})
         }
       },
       currentNodes: []
@@ -966,6 +1034,7 @@ export class WorkflowEngineV2 {
       workflowId,
       job: asJob
     });
+    recordWorkflowStart(originOf(state));
     this._emit('workflow.start', {
       executionId,
       workflowId,
@@ -1198,9 +1267,17 @@ export class WorkflowEngineV2 {
     // An answered approval runs its step again; only an answer completes one.
     const done =
       inLoop || written.steps?.[stepId]?.status !== STEP_STATUS.COMPLETED ? null : stepId;
+    const waitedSeconds = Number.isFinite(state.pausedAt)
+      ? Math.max(0, (Date.now() - state.pausedAt) / 1000)
+      : null;
+    const waits =
+      waitedSeconds === null
+        ? state.waits
+        : [...(state.waits || []), Math.round(waitedSeconds)].slice(-MAX_RUN_WAITS);
     await this.stateManager.update(executionId, {
       status: WorkflowStatus.RUNNING,
       pausedAt: null,
+      ...(waits ? { waits } : {}),
       steps: written.steps,
       completedNodes: done
         ? [...new Set([...(state.completedNodes || []), done])]
@@ -1209,8 +1286,11 @@ export class WorkflowEngineV2 {
     });
     await this.stateManager.checkpoint(executionId, 'workflow_resumed');
     // Stored with the pause, so a restart in between does not lose it.
-    if (Number.isFinite(state.pausedAt)) recordHitlWait((Date.now() - state.pausedAt) / 1000);
-    this.registry().updateStatus(executionId, WorkflowStatus.RUNNING, { currentNode: null });
+    if (waitedSeconds !== null) recordHitlWait(waitedSeconds);
+    this.registry().updateStatus(executionId, WorkflowStatus.RUNNING, {
+      currentNode: null,
+      ...(waits ? { waits } : {})
+    });
     await this._reopenLedgerRun(executionId, answeredId ? { interactionId: answeredId } : {});
     this._emit('workflow.resumed', { executionId, workflowId: state.workflowId, stepId });
     await this._continue(executionId, state);
@@ -1371,11 +1451,14 @@ export class WorkflowEngineV2 {
     // In a For each, the body step of one item runs again; finished items stay.
     const loopEntry = steps?.[stepId]?.items ? rerunLoopEntry(steps[stepId], callId) : null;
     const attempt = loopEntry ? null : steps?.[stepId]?.attempt || 1;
+    // The same change once more: the other system sees the first call's key,
+    // so one that knows such keys does not carry it out twice.
+    const keyCallId = steps?.[stepId]?.keyCallId || callId;
     const written = await this.stepStates.changeLatest(
       executionId,
       steps => ({
         ...steps,
-        [stepId]: loopEntry ?? { status: STEP_STATUS.PENDING, attempt }
+        [stepId]: loopEntry ?? { status: STEP_STATUS.PENDING, attempt, keyCallId }
       }),
       { fallback: state.steps || {}, ownerId: ownerOf(state) }
     );
@@ -1471,6 +1554,7 @@ export class WorkflowEngineV2 {
       'workflow_cancelled'
     );
     if (!stored) return this.stateManager.get(executionId);
+    for (const stop of this.pauses.get(executionId) ?? []) stop.abort();
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, {
       currentNode: null,
@@ -1845,13 +1929,14 @@ export class WorkflowEngineV2 {
       if (error.code === 'WORKFLOW_DEFINITION_MISSING') return false;
       throw error;
     }
-    if (recoverSteps(record.definition, current).unknown.length === 0) return false;
+    const repeatable = await this._repeatable(record, current);
+    if (recoverSteps(record.definition, current, repeatable).unknown.length === 0) return false;
     let unknown = [];
     let cutOff = [];
     const written = await this.stepStates.changeLatest(
       executionId,
       steps => {
-        const recovered = recoverSteps(record.definition, steps);
+        const recovered = recoverSteps(record.definition, steps, repeatable);
         unknown = recovered.unknown;
         cutOff = recovered.cutOff;
         return recovered.steps;
@@ -1877,6 +1962,123 @@ export class WorkflowEngineV2 {
   }
 
   /**
+   * Which steps of an execution may run again after its server stopped. The
+   * installed actions are looked at only when an Action step was cut off.
+   * @private
+   * @returns {Promise<(step: Object|undefined) => boolean>}
+   */
+  async _repeatable(record, steps) {
+    const planned = isModelWrittenRun(record);
+    const cutOff = new Set();
+    for (const [id, entry] of Object.entries(steps || {})) {
+      if (entry?.status !== STEP_STATUS.RUNNING) continue;
+      cutOff.add(id);
+      for (const item of Object.values(entry.items || {})) {
+        for (const [bodyId, bodyEntry] of Object.entries(item?.steps || {})) {
+          if (bodyEntry?.status === STEP_STATUS.RUNNING) cutOff.add(bodyId);
+        }
+      }
+    }
+    const actions = (record.definition?.steps || []).some(
+      step => step.kind === 'action' && cutOff.has(step.id)
+    );
+    let readActions = null;
+    if (actions) {
+      try {
+        readActions = await this.readActions();
+      } catch (error) {
+        // Not known to only read: its owner decides.
+        logger.warn('The installed actions could not be read for a recovery', {
+          component: COMPONENT,
+          error: error.message
+        });
+      }
+    }
+    return step => isRepeatableStep(step, { planned, readActions });
+  }
+
+  /**
+   * Run a step's work; when its model or source was busy, wait and try again.
+   * Only for a step that changes nothing outside the run. The items of a For
+   * each share the waits of a step: one item waits, the others that found the
+   * system busy too go on with its outcome. Once the waits are used up, each
+   * item tries once, until that step succeeds.
+   * @private
+   * @param {Object} ctx
+   * @param {Object} step
+   * @param {{planned: boolean, language: string, loop?: Object, note?: Function}} options
+   * @param {() => Promise<Object>} work
+   */
+  async _patiently(ctx, step, { planned, language, loop = null, note = null }, work) {
+    const delays = isRepeatableStep(step, { planned }) ? this.busyRetryDelaysMs : [];
+    const waits = loop?.busy ?? new Map();
+    const stopped = () => ctx.signal?.aborted || !this._openInMemory(ctx.executionId);
+    let own = null;
+    let usedUp = false;
+    try {
+      for (let tries = 0; ;) {
+        try {
+          const result = await work();
+          if (waits.get(step.id) === WAITS_USED_UP) waits.delete(step.id);
+          return result;
+        } catch (error) {
+          if (!isBusyError(error) || delays.length === 0 || stopped()) throw error;
+          const held = waits.get(step.id);
+          if (held === WAITS_USED_UP) throw error;
+          if (held && held !== own) {
+            await held.over;
+            if (waits.get(step.id) === WAITS_USED_UP || stopped()) throw error;
+            continue;
+          }
+          if (tries >= delays.length) {
+            usedUp = true;
+            throw error;
+          }
+          if (!own) {
+            own = openWait();
+            waits.set(step.id, own);
+          }
+          note?.(waitMessage(delays[tries], tries + 1, delays.length, language));
+          logger.info('A workflow step waits for a busy model or service', {
+            component: COMPONENT,
+            executionId: ctx.executionId,
+            stepKind: step.kind,
+            code: error.code,
+            delayMs: delays[tries]
+          });
+          await this._pause(ctx, delays[tries]);
+          tries += 1;
+          if (stopped()) throw error;
+        }
+      }
+    } finally {
+      if (own) {
+        if (usedUp) waits.set(step.id, WAITS_USED_UP);
+        else waits.delete(step.id);
+        own.end();
+      }
+    }
+  }
+
+  /**
+   * Wait before another try. A stop of the run ends the wait, also in a run
+   * without a job, which has no signal of its own.
+   * @private
+   */
+  async _pause(ctx, ms) {
+    const { executionId } = ctx;
+    const stop = new AbortController();
+    const pauses = this.pauses.get(executionId) ?? new Set();
+    this.pauses.set(executionId, pauses.add(stop));
+    try {
+      await pauseFor(ms, ctx.signal ? AbortSignal.any([ctx.signal, stop.signal]) : stop.signal);
+    } finally {
+      pauses.delete(stop);
+      if (pauses.size === 0) this.pauses.delete(executionId);
+    }
+  }
+
+  /**
    * Recover the steps found `running` when an execution is taken up. Returns
    * the outcome when the run ended as "needs attention", else null.
    * @private
@@ -1894,8 +2096,22 @@ export class WorkflowEngineV2 {
       await this._fail(ctx, state, null, error);
       return outcomeOfState(await this.stateManager.get(ctx.executionId));
     }
-    const { steps, unknown, cutOff } = recoverSteps(record.definition, ctx.steps);
+    const { steps, unknown, cutOff, repeated } = recoverSteps(
+      record.definition,
+      ctx.steps,
+      await this._repeatable(record, ctx.steps)
+    );
     await this._saveSteps(ctx, steps, { currentNodes: [] });
+    // The calls a stopped server cut off have ended; each step runs again as a new one.
+    for (const { step, callId, startedAt } of repeated) {
+      this._ledgerResult(
+        ctx.executionId,
+        step,
+        callId,
+        startedAt,
+        codedError('STEP_INTERRUPTED', 'The server stopped while the step ran; it runs again')
+      );
+    }
     if (unknown.length === 0) return null;
     this._auditUnknown(ctx, state, unknown, cutOff);
     await this._needsAttention(ctx, await this.stateManager.get(ctx.executionId), unknown);
@@ -2122,10 +2338,11 @@ export class WorkflowEngineV2 {
       ...noteOf(step, scopeOf(record.definition, state, ctx.steps))
     };
     let callId = null;
+    const keyCallId = ctx.steps?.[step.id]?.keyCallId ?? null;
     if (!readOnly) {
       const attempt = (ctx.steps?.[step.id]?.attempt || 0) + 1;
       callId = stepCallIdOf(step.id, attempt);
-      Object.assign(entry, { callId, attempt });
+      Object.assign(entry, { callId, attempt, ...(keyCallId ? { keyCallId } : {}) });
     }
     // The state says the step runs before it does: what a holder that comes
     // after reads.
@@ -2164,7 +2381,12 @@ export class WorkflowEngineV2 {
 
     let result;
     try {
-      result = await this._counted(executionId, step.id, () =>
+      const options = {
+        planned: isModelWrittenRun(record),
+        language,
+        note: message => this._stepActivity(executionId, step, title, { message })
+      };
+      const work = () =>
         executor({
           step,
           startData: startDataOf(state),
@@ -2187,10 +2409,16 @@ export class WorkflowEngineV2 {
           activity: note => this._stepActivity(executionId, step, title, note),
           ...(approval ? { approval } : {}),
           ...(callId ? { callId } : {}),
+          ...(keyCallId ? { keyCallId } : {}),
           ...(ctx.signal ? { signal: ctx.signal } : {})
-        })
+        });
+      result = await this._counted(executionId, step.id, () =>
+        this._patiently(ctx, step, options, work)
       );
     } catch (error) {
+      // A stop, a shutdown or a lost hold ended the step, not a fault of its
+      // own: `_drive` decides what becomes of the run.
+      if (ctx.signal?.aborted) return 'stopped';
       const current = await this.stateManager.get(executionId);
       if (current?.status !== WorkflowStatus.RUNNING) return 'stopped';
       if (!readOnly) this._ledgerResult(executionId, step, callId, startedAt, error);
@@ -2354,7 +2582,9 @@ export class WorkflowEngineV2 {
       language,
       coverage,
       // The texts loaded for the items in work: in memory only, never saved.
-      loaded: new Map()
+      loaded: new Map(),
+      // Per step of the body: who waits for a busy system, or that the waits are used up.
+      busy: new Map()
     };
     const note = noteOf(step, scope);
     const entryNow = (status = STEP_STATUS.RUNNING) => ({
@@ -2706,6 +2936,7 @@ export class WorkflowEngineV2 {
             outcome.error.code || 'STEP_FAILED',
             say.itemFailed(index + 1, stepTitle, outcome.error.message || 'The step failed')
           );
+          Object.assign(error, { item: index + 1, itemStepId: bodyStep.id });
           entries[key] = {
             ...entries[key],
             status: ITEM_STATUS.FAILED,
@@ -2738,6 +2969,7 @@ export class WorkflowEngineV2 {
       entries[key] = {
         ...entries[key],
         previous: outputsOf(entries[key].steps),
+        tried: triesOf(entries[key]),
         steps: {},
         round: round + 1,
         tries: 0
@@ -2790,10 +3022,11 @@ export class WorkflowEngineV2 {
     }
     const entry = { status: STEP_STATUS.RUNNING, startedAt };
     let callId = null;
+    const keyCallId = before?.keyCallId ?? null;
     if (!readOnly) {
-      const attempt = (before?.attempt || 0) + 1;
+      const attempt = (before?.attempt || entries[key].attemptsBefore?.[bodyStep.id] || 0) + 1;
       callId = itemCallIdOf(step.id, index, bodyStep.id, attempt, round ?? 1);
-      Object.assign(entry, { callId, attempt });
+      Object.assign(entry, { callId, attempt, ...(keyCallId ? { keyCallId } : {}) });
     }
     entries[key].steps = { ...entries[key].steps, [bodyStep.id]: entry };
     await loop.save();
@@ -2827,7 +3060,13 @@ export class WorkflowEngineV2 {
         const { signal } = ctx;
         loop.loaded.set(index, await this.loadText(item, { user: principal, executionId, signal }));
       }
-      result = await this._counted(executionId, bodyStep.id, () =>
+      const options = {
+        planned: isModelWrittenRun(record),
+        language,
+        loop,
+        note: message => this._stepActivity(executionId, step, loop.title, { message })
+      };
+      const work = () =>
         executor({
           step: bodyStep,
           startData: startDataOf(state),
@@ -2842,8 +3081,11 @@ export class WorkflowEngineV2 {
           activity: () => {},
           ...(approval ? { approval } : {}),
           ...(callId ? { callId } : {}),
+          ...(keyCallId ? { keyCallId } : {}),
           ...(ctx.signal ? { signal: ctx.signal } : {})
-        })
+        });
+      result = await this._counted(executionId, bodyStep.id, () =>
+        this._patiently(ctx, bodyStep, options, work)
       );
     } catch (error) {
       if (!this._openInMemory(executionId) || ctx.signal?.aborted) return { stopped: true };
@@ -2904,7 +3146,8 @@ export class WorkflowEngineV2 {
           status: STEP_STATUS.WAITING,
           startedAt,
           wait,
-          ...(entry.attempt ? { attempt: entry.attempt } : {})
+          ...(entry.attempt ? { attempt: entry.attempt } : {}),
+          ...(keyCallId ? { keyCallId } : {})
         }
       };
       await loop.save();
@@ -2954,12 +3197,18 @@ export class WorkflowEngineV2 {
    */
   async _wait(ctx, state, step, wait, startedAt) {
     // The attempt stays: a step that runs again after an approval is a new call.
-    const attempt = ctx.steps?.[step.id]?.attempt;
+    const { attempt, keyCallId } = ctx.steps?.[step.id] ?? {};
     await this._saveSteps(
       ctx,
       {
         ...ctx.steps,
-        [step.id]: { status: STEP_STATUS.WAITING, startedAt, wait, ...(attempt ? { attempt } : {}) }
+        [step.id]: {
+          status: STEP_STATUS.WAITING,
+          startedAt,
+          wait,
+          ...(attempt ? { attempt } : {}),
+          ...(keyCallId ? { keyCallId } : {})
+        }
       },
       { status: WorkflowStatus.PAUSED, pausedAt: Date.now(), currentNodes: [step.id] }
     );
@@ -3075,7 +3324,10 @@ export class WorkflowEngineV2 {
       component: COMPONENT,
       executionId,
       stepId: step?.id ?? null,
-      code: stepError.code
+      code: stepError.code,
+      ...(state?.data?._workflow?.requestId
+        ? { startRequestId: state.data._workflow.requestId }
+        : {})
     });
     if (step) {
       this._emit('workflow.node.error', { executionId, nodeId: step.id, error: stepError });
@@ -3089,7 +3341,12 @@ export class WorkflowEngineV2 {
           : stepError.message,
         nodeId: step?.id ?? null,
         code: stepError.code
-      }
+      },
+      failure: await this._failureFacts(
+        executionId,
+        state,
+        step ? { ...stepError, stepId: step.id } : null
+      )
     });
     notifyRunEnded(state, executionId, true);
   }
@@ -3170,6 +3427,25 @@ export class WorkflowEngineV2 {
   }
 
   /**
+   * What the run's summary keeps of a failure for an admin: the step and the
+   * request that started the run. No values. A plan its model wrote may say in
+   * its titles what the run is about: of its steps only the kind is kept.
+   * @private
+   */
+  async _failureFacts(executionId, state, error) {
+    const requestId = state?.data?._workflow?.requestId ?? null;
+    const record = await this.definitions.get(executionId, { cache: false }).catch(() => null);
+    const step = failedStepOf(record?.definition, error);
+    if (!step && !requestId) return null;
+    const planned = isModelWrittenRun(record);
+    return {
+      ...(step ? { stepKind: step.kind } : {}),
+      ...(step && !planned ? { stepId: step.id, stepTitle: step.title } : {}),
+      ...(requestId ? { requestId } : {})
+    };
+  }
+
+  /**
    * A step that may have changed something was in flight when its server
    * stopped: the run ends as "needs attention". Nothing is repeated; the
    * owner chooses on the run's card.
@@ -3214,6 +3490,7 @@ export class WorkflowEngineV2 {
     this._emit('workflow.failed', {
       executionId,
       error: { message, nodeId: needs[0]?.action ?? null, code: UNKNOWN_OUTCOME },
+      failure: await this._failureFacts(executionId, state, { stepId: needs[0]?.action }),
       attention
     });
     notifyRunEnded(state, executionId, true);
@@ -3267,7 +3544,8 @@ export class WorkflowEngineV2 {
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.COMPLETED, {
       currentNode: null,
-      usage: this._usageTotal(executionId)
+      usage: this._usageTotal(executionId),
+      leftOut: leftOutOf(record.definition, ctx.steps)
     });
     logger.info('Workflow execution completed on the new engine', {
       component: COMPONENT,
@@ -3572,6 +3850,8 @@ export class WorkflowEngineV2 {
       await this.stateManager.checkpoint(executionId, reason);
       // A failed run that turns out to need attention had its end counted.
       if (!TERMINAL.has(before?.status)) this._countEnd(executionId, updates, before);
+      // An answer sets the run running first: this one ended without it.
+      if (before?.status === WorkflowStatus.PAUSED) recordWorkflowAbandoned(originOf(before));
       return true;
     } catch (error) {
       restore();
@@ -3681,7 +3961,7 @@ export class WorkflowEngineV2 {
    * @private
    */
   _emit(eventType, data) {
-    const { attention, ...frame } = data;
+    const { attention, failure, ...frame } = data;
     this.events.emit('fire-sse', { event: eventType, chatId: frame.executionId, ...frame });
     let end = null;
     if (eventType === 'workflow.complete') {
@@ -3694,6 +3974,7 @@ export class WorkflowEngineV2 {
           code: String(frame.error?.code || 'WORKFLOW_FAILED'),
           message: frame.error?.message
         },
+        ...(failure ? { failure } : {}),
         // What the run needs from its owner (`services/run/needsAttention.js`).
         ...(attention ? { attention } : {})
       };

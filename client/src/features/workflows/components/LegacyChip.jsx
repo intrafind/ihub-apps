@@ -10,7 +10,7 @@ function LegacyChip({ t }) {
   return (
     <span
       className="inline-flex shrink-0 items-center rounded-full bg-warning-subtle px-2 py-0.5 text-xs font-medium text-warning"
-      title={t('admin.workflows.legacy.chipTitle', 'Uses the old node types and no longer starts')}
+      title={t('admin.workflows.legacy.chipTitle', 'Uses the old format and no longer starts')}
     >
       {t('admin.workflows.legacy.chip', 'Legacy')}
     </span>

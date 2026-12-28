@@ -1,13 +1,15 @@
 {
   "id": "approval-workflow",
   "name": {
-    "en": "Approval example: research, review, summarize",
-    "de": "Genehmigungsbeispiel: recherchieren, prüfen, zusammenfassen"
+    "en": "Summary after your approval",
+    "de": "Zusammenfassung nach Ihrer Freigabe"
   },
   "description": {
-    "en": "Researches a topic, then asks you to approve, reject or have it revised. When you approve, it writes a summary. A small example of a workflow that waits for a person.",
-    "de": "Recherchiert ein Thema und fragt Sie dann, ob Sie genehmigen, ablehnen oder überarbeiten lassen. Wenn Sie genehmigen, schreibt er eine Zusammenfassung. Ein kleines Beispiel für einen Workflow, der auf eine Person wartet."
+    "en": "Researches a topic on the web and shows you the key points. You approve, reject or have them revised; then it writes a summary.",
+    "de": "Recherchiert ein Thema im Web und zeigt Ihnen die Kernpunkte. Sie geben frei, lehnen ab oder lassen überarbeiten; danach entsteht eine Zusammenfassung."
   },
+  "icon": "check-circle",
+  "color": "#16A34A",
   "version": "1.0.0",
   "enabled": true,
   "schemaVersion": 2,

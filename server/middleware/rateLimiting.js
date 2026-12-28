@@ -612,8 +612,30 @@ export function createRunSteerLimiter(
   return (req, res, next) => (counts(req) ? limiter(req, res, next) : next());
 }
 
-/** The counter of the calls of task webhooks, one per process (and one store id across workers). */
-let taskWebhookLimiter = null;
+/** The counters of webhook calls by kind, one per process (and one store id across workers). */
+const webhookLimiters = new Map();
+
+/** A limiter of webhook calls: `limit` calls a minute per webhook, refused ones included. */
+function webhookLimiter(name, settings, keyGenerator) {
+  if (!webhookLimiters.has(name)) {
+    webhookLimiters.set(
+      name,
+      createRateLimiter(
+        {
+          ...settings,
+          message: 'Too many calls of this webhook. Try again in a minute.',
+          skipSuccessfulRequests: false,
+          skipFailedRequests: false
+        },
+        {},
+        name,
+        undefined,
+        { shared: true, keyGenerator }
+      )
+    );
+  }
+  return webhookLimiters.get(name);
+}
 
 /**
  * The limiter of the calls of one scheduled task's webhook
@@ -626,24 +648,30 @@ let taskWebhookLimiter = null;
  * @returns {Function} Express rate limiter middleware
  */
 export function createTaskWebhookLimiter(settings) {
-  if (!taskWebhookLimiter) {
-    taskWebhookLimiter = createRateLimiter(
-      {
-        ...settings,
-        message: 'Too many calls of this webhook. Try again in a minute.',
-        skipSuccessfulRequests: false,
-        skipFailedRequests: false
-      },
-      {},
-      'task webhook',
-      undefined,
-      {
-        shared: true,
-        keyGenerator: req => `webhook:${String(req.params?.webhookId || '').slice(0, 64)}`
-      }
-    );
-  }
-  return taskWebhookLimiter;
+  return webhookLimiter(
+    'task webhook',
+    settings,
+    req => `webhook:${String(req.params?.webhookId || '').slice(0, 64)}`
+  );
+}
+
+/**
+ * The same limiter for the webhook of a workflow
+ * (`POST /api/workflows/{workflowId}/webhooks/{triggerId}`).
+ *
+ * @param {{limit: number, windowMs: number}} settings
+ * @returns {Function} Express rate limiter middleware
+ */
+export function createWorkflowWebhookLimiter(settings) {
+  return webhookLimiter('workflow webhook', settings, req => {
+    const part = value =>
+      encodeURIComponent(
+        String(value || '')
+          .toLowerCase()
+          .slice(0, 200)
+      );
+    return `workflow-webhook:${part(req.params?.workflowId)}:${part(req.params?.triggerId)}`;
+  });
 }
 
 /**

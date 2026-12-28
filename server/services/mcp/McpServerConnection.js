@@ -33,6 +33,7 @@ import {
   resolveSecretRefs,
   staticAuthHeaders
 } from '../integrations/auth/ServiceAccountAuth.js';
+import { IDEMPOTENCY_META } from '../integrations/idempotency.js';
 import { reportToolCallSources } from '../sources/toolCallScope.js';
 import {
   ELICITATION_ANSWER_TIMEOUT_MS,
@@ -623,6 +624,7 @@ export class McpServerConnection {
    * @param {Object} [context.user]
    * @param {string} [context.toolId]
    * @param {AbortSignal} [context.signal] - The turn's abort signal
+   * @param {string} [context.idempotencyKey] - Sent in the request's `_meta`
    * @returns {Promise<Object>} CallToolResult
    */
   async callToolRaw(originalName, args, context = {}) {
@@ -681,7 +683,13 @@ export class McpServerConnection {
       return await runWithElicitationScope(callScope, () =>
         this._callWithPagesOpened(() =>
           this.client.callTool(
-            { name: originalName, arguments: args || {} },
+            {
+              name: originalName,
+              arguments: args || {},
+              ...(context.idempotencyKey
+                ? { _meta: { [IDEMPOTENCY_META]: context.idempotencyKey } }
+                : {})
+            },
             { signal: controller.signal, timeout: sdkTimeout }
           )
         )

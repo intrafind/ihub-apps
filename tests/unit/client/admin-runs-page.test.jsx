@@ -360,7 +360,7 @@ describe('Admin → Runs: the list', () => {
 
   test('links to the legacy workflow executions while the workflows feature is on', async () => {
     await renderPage('/admin/runs', { featuresMap: { workflows: true } });
-    expect(screen.getByRole('link', { name: 'Workflow executions (legacy)' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Workflow runs (old engine)' })).toHaveAttribute(
       'href',
       '/admin/workflows/executions'
     );
@@ -369,7 +369,7 @@ describe('Admin → Runs: the list', () => {
   test('offers no link to the workflow executions while the workflows feature is off', async () => {
     // That page answers 403 then, as the Workflows item of the sidebar is hidden too.
     await renderPage('/admin/runs', { featuresMap: { workflows: false } });
-    expect(screen.queryByRole('link', { name: 'Workflow executions (legacy)' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Workflow runs (old engine)' })).toBeNull();
     expect(screen.queryByText('Workflow runs of the old engine are not listed here.')).toBeNull();
   });
 });
@@ -433,7 +433,14 @@ const failedWorkflow = {
   chatId: null,
   workflowId: 'lease-review',
   workflowName: { en: 'Lease review' },
-  failureCategory: 'input'
+  failureCategory: 'input',
+  failureCode: 'STEP_SOURCE_GONE',
+  failure: {
+    stepId: 'find',
+    stepKind: 'find-documents',
+    stepTitle: { en: 'Find the leases' },
+    requestId: 'req-42'
+  }
 };
 
 describe('Admin → Runs: workflow runs', () => {
@@ -449,6 +456,13 @@ describe('Admin → Runs: workflow runs', () => {
     expect(within(drawer).getByTestId('run-detail-failure')).toHaveTextContent(
       'A file, project or search it was given could not be read'
     );
+    const step = within(drawer).getByTestId('run-detail-failed-step');
+    expect(step).toHaveTextContent('Find the leases');
+    expect(step).toHaveTextContent('Find documents');
+    expect(within(drawer).getByTestId('run-detail-error-code')).toHaveTextContent(
+      'STEP_SOURCE_GONE'
+    );
+    expect(within(drawer).getByTestId('run-detail-request-id')).toHaveTextContent('req-42');
     expect(within(drawer).getByRole('link', { name: 'Lease review' })).toHaveAttribute(
       'href',
       '/admin/workflows/lease-review'

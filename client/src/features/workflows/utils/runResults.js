@@ -149,13 +149,15 @@ export function resultText(entry) {
 /**
  * The badge state of a workflow execution (`RunStateBadge`): its status as the
  * shared table maps it, so a run that waits for a person's answer is
- * `waiting`, never "paused". A run whose step may have taken effect before its
+ * `waiting`, never "paused". A finished run whose result leaves out items is
+ * `partial`: the server says so in `leftOut`. A run whose step may have taken effect before its
  * server stopped needs attention, whatever its status.
  *
- * @param {{status?: string, needsAttention?: boolean}} state
+ * @param {{status?: string, needsAttention?: boolean, leftOut?: Object|null}} state
  * @returns {string}
  */
 export function workflowRunState(state) {
   if (state?.needsAttention) return 'needs_attention';
-  return runStateFromStatus('workflowRun', state?.status);
+  const shown = runStateFromStatus('workflowRun', state?.status);
+  return shown === 'done' && state?.leftOut ? 'partial' : shown;
 }

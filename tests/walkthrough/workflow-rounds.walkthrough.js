@@ -91,7 +91,7 @@ defineWalkthrough({
     await page.goto('/workflows');
     const cardName = de ? WORKFLOW.name.de : WORKFLOW.name.en;
     const card = page
-      .getByTestId('workflows-group-all')
+      .getByTestId('workflows-group-provided')
       .getByTestId('workflow-card')
       .filter({ has: page.getByRole('button', { name: cardName, exact: true }) });
     await expect(card).toBeVisible();
@@ -136,6 +136,7 @@ defineWalkthrough({
     await d.click(questionCard.getByRole('button', { name: de ? 'Fertig' : 'Done' }));
     await expect(
       page
+        .locator('header')
         .getByTestId('run-state-badge')
         .filter({ hasText: t('runState.done') })
         .first()

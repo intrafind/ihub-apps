@@ -20,6 +20,10 @@ The page lists only what you can find in the product today. A feature that is ad
 | run                         | Lauf                                  | One piece of work iHub carries out from start to end: one answer in a chat, a scheduled task carried out once, a workflow carried out once.                                                                  | **Admin → Runs**, `/admin/runs` (also the **Runs** link of a task under **Admin → Scheduled Tasks**). **Recorded runs** under **Admin → Chat History**, `/admin/chat-history` |
 | app                         | App                                   | A fixed use case: instructions for the model, input fields, and the models, tools and knowledge it may use. People work with an app by chatting with it.                                                     | The **Apps** page, `/apps`. **Admin → Apps**, `/admin/apps`                                                                                                        |
 | workflow                    | Workflow                              | A sequence of steps that an admin defines once and that iHub then follows step by step. A preview feature, off until an admin switches it on.                                                                | The **Workflows** page, `/workflows`. **Admin → Workflows**, `/admin/workflows`                                                                                    |
+| step | Schritt | One part of a workflow, for example **Find documents** or **Agent step**. The personal editor and **Admin → Workflows** use the same names. | The editor of a workflow and **Steps** on the page of a run, `/workflows` |
+| item | Element | One member of the list a **For each** step goes through, for example one document. | **Steps** on the page of a workflow run, `/workflows` |
+| Waiting for an answer | Wartet auf Antwort | A run or a step that asked a person a question and goes on once it is answered. | The badge of a run, `/workflows/runs`. **Admin → Runs**, `/admin/runs` |
+| Partly done | Teilweise erledigt | A workflow run that finished, but whose result leaves out items: they failed, or there were more than the workflow's limit. | The badge of a run, `/workflows/runs` |
 | scheduled task              | Geplante Aufgabe                      | A saved prompt that runs by itself at the times its owner set, as its owner, with one app. Every run leaves a chat with the result.                                                                          | The **Scheduled** page, `/scheduled`. **Admin → Scheduled Tasks**, `/admin/scheduled-tasks`                                                                      |
 | Scheduled | Geplant | The page that lists a person's scheduled tasks. Not used for the planned mode of an agent, which is **Mit Plan** in German. | The **Scheduled** entry of the sidebar, `/scheduled` |
 | Notes | Notizen | What a scheduled task keeps between runs so the next run knows what was already reported. Not called memory in the UI. | The **Notes** card of a task, `/scheduled/{id}` |
@@ -54,9 +58,8 @@ The page lists only what you can find in the product today. A feature that is ad
 
 Which of app, workflow and scheduled task fits a use case is the subject of [App, workflow or scheduled task: when to use which](concepts.md#app-workflow-or-scheduled-task-when-to-use-which). The pages behind the terms: [Apps](apps.md), [Workflows](workflows.md), [Scheduled Tasks](scheduled-tasks.md), [Chat Persistence](chat-persistence.md).
 
-Two things to know about the words as they stand today:
+Two things to know about the words:
 
-- The Workflows pages call one run of a workflow an **execution** (German: **Ausführung**). It is the same thing: one run.
 - German keeps **Chat**, **App** and **Workflow** as they are. **Lauf** has the plural **Läufe**.
 - A message that waits for the running answer is never called *Queued* (German: *Wartet*) on its own: its label says what will happen to it, *Will be read at the next step* or *Will be sent as the next message*.
 
@@ -80,6 +83,10 @@ These words are in use for the things above, or for something close to them: in 
 | workflow instance | English            | run (of a workflow)                                                                   | UI text and docs |
 | Workflow-Instanz  | German             | Lauf (eines Workflows)                                                                | UI text          |
 | Geplanter Agent   | German             | Geplante Aufgabe                                                                      | UI text and docs |
+| execution | English | run | UI text about workflows and runs |
+| Ausführung | German | Lauf | UI text about workflows and runs |
+| node | English | step | UI text about workflows and runs |
+| Knoten | German | Schritt | UI text about workflows and runs |
 
 Why these words:
 
@@ -90,6 +97,7 @@ Why these words:
 - **automation, Automatisierung.** As the name of a building block it can mean a workflow, a scheduled task or a connected system. Name the one you mean. The category **Automation** on the Integrations page keeps its name: it sorts connected systems and is not a building block of iHub.
 - **workflow instance, Workflow-Instanz.** A workflow that is carried out once is a run.
 - **Geplanter Agent.** In German, *geplant* is the word for *scheduled*, as in *Geplante Aufgabe*, so the phrase is read as "an agent on a schedule". Work that starts by itself at a set time is a *Geplante Aufgabe*.
+- **execution, Ausführung, node, Knoten.** Words of the earlier workflow pages. One carrying out of a workflow is a *run* (*Lauf*), and what it consists of is a *step* (*Schritt*). Elsewhere the words keep their meaning, for example *Node.js*.
 
 A word matches as a whole word, in any case and in its plural: "Jobs" and "job-id" count, "release" does not count as "lease".
 

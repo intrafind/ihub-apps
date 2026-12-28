@@ -159,22 +159,30 @@ describe('skipped steps', () => {
 });
 
 describe('steps found running when an execution is taken up', () => {
-  it('a read-only step runs again; a step that may change something gets the status unknown', () => {
-    const { steps, unknown } = recoverSteps(OUT_OF_ORDER, {
+  it('a step that changes nothing runs again; one that may change something gets the status unknown', () => {
+    const send = { id: 'send', kind: 'action', action: 'mail:send', with: {} };
+    const definition = { ...OUT_OF_ORDER, steps: [...OUT_OF_ORDER.steps, send] };
+    const { steps, unknown, repeated } = recoverSteps(definition, {
       start: done({}),
       find: { status: 'running', startedAt: 't' },
-      summary: { status: 'running', callId: 'summary.1', attempt: 1, startedAt: 't' }
+      summary: { status: 'running', callId: 'summary.1', attempt: 1, startedAt: 't' },
+      send: { status: 'running', callId: 'send.1', attempt: 1, startedAt: 't' }
     });
     assert.deepEqual(steps.find, { status: 'pending' });
-    assert.equal(steps.summary.status, 'unknown');
-    assert.equal(steps.summary.callId, 'summary.1');
+    assert.deepEqual(steps.summary, { status: 'pending', attempt: 1 });
+    assert.equal(steps.send.status, 'unknown');
+    assert.equal(steps.send.callId, 'send.1');
     assert.deepEqual(unknown, [
       {
         kind: 'unknown_outcome',
-        callId: 'summary.1',
-        toolId: 'workflow-step.write-result',
-        action: 'summary'
+        callId: 'send.1',
+        toolId: 'workflow-step.action',
+        action: 'send'
       }
     ]);
+    assert.deepEqual(
+      repeated.map(({ step, callId }) => [step.id, callId]),
+      [['summary', 'summary.1']]
+    );
   });
 });

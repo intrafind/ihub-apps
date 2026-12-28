@@ -17,13 +17,13 @@ import { defineWalkthrough } from './kit.js';
  */
 
 const NAME = {
-  en: 'Checked task: do a task, then have it reviewed until it holds',
-  de: 'Geprüfte Aufgabe: Aufgabe erledigen und prüfen lassen, bis sie standhält'
+  en: 'Task with a second check',
+  de: 'Aufgabe mit Gegenprüfung'
 };
 
 const PLANNED = {
-  en: 'Planned research: split a task, research each part, review the report',
-  de: 'Geplante Recherche: Aufgabe aufteilen, jeden Teil recherchieren, Bericht prüfen'
+  en: 'Research report with a second check',
+  de: 'Recherchebericht mit Gegenprüfung'
 };
 
 const TASK = {

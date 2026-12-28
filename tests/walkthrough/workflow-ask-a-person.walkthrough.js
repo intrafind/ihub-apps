@@ -149,7 +149,10 @@ defineWalkthrough({
     await expect(questionCard.getByText(/\(\D+ 2 \D+ 3\)$/)).toBeVisible();
     // The header says the run waits, even while the other rivers go on.
     await expect(
-      page.getByTestId('run-state-badge').filter({ hasText: t('runState.waiting') })
+      page
+        .locator('header')
+        .getByTestId('run-state-badge')
+        .filter({ hasText: t('runState.waiting') })
     ).toBeVisible();
     // The bell counts the question.
     if (!look.isMobile) {
@@ -184,14 +187,13 @@ defineWalkthrough({
     });
     await expect(
       page
+        .locator('header')
         .getByTestId('run-state-badge')
         .filter({ hasText: t('runState.done') })
         .first()
     ).toBeVisible({ timeout: 15_000 });
     const plan = page.getByRole('region', { name: t('workflows.plan.title') });
-    await expect(plan.getByText(t('workflows.plan.status.completed'), { exact: true })).toHaveCount(
-      3
-    );
+    await expect(plan.getByText(t('runState.done'), { exact: true })).toHaveCount(3);
     await expect(page.getByTestId('run-result')).toBeVisible();
     await d.step(4, 'The run finishes the list');
     await d.pause();

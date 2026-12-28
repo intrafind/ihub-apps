@@ -1,13 +1,15 @@
 {
   "id": "autonomous-research",
   "name": {
-    "en": "Autonomous research: research until the picture is complete",
-    "de": "Autonome Recherche: recherchieren, bis das Bild vollständig ist"
+    "en": "In-depth web research",
+    "de": "Ausführliche Web-Recherche"
   },
   "description": {
-    "en": "Researches a task on the web in rounds: each round picks the most important open aspect, researches it, and adds what it found. After at least three rounds it stops when the picture is complete, at the latest after five, and writes a report with numbered sources. Built from steps: the rebuild of 'Iterative Research (Autonomous)'.",
-    "de": "Recherchiert eine Aufgabe im Web in Runden: Jede Runde wählt den wichtigsten offenen Aspekt, recherchiert ihn und ergänzt, was sie gefunden hat. Nach mindestens drei Runden hört sie auf, wenn das Bild vollständig ist, spätestens nach fünf, und schreibt einen Bericht mit nummerierten Quellen. Aus Schritten gebaut: der Neubau von 'Iterative Recherche (Autonom)'."
+    "en": "Researches a task on the web until the picture is complete, in three to five rounds, and writes a report with numbered sources.",
+    "de": "Recherchiert eine Aufgabe im Web, bis das Bild vollständig ist, in drei bis fünf Runden, und schreibt einen Bericht mit nummerierten Quellen."
   },
+  "icon": "globe",
+  "color": "#2563EB",
   "version": "1.0.0",
   "enabled": true,
   "schemaVersion": 2,

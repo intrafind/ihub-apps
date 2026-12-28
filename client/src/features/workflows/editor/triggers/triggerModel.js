@@ -210,3 +210,20 @@ export function absoluteUrl(apiUrl, origin) {
   if (/^https?:\/\//.test(apiUrl)) return apiUrl;
   return `${origin}${apiUrl.startsWith('/') ? '' : '/'}${apiUrl}`;
 }
+
+/**
+ * A signed call of a webhook, for a shell.
+ *
+ * @param {string} address
+ * @returns {string}
+ */
+export function webhookExample(address) {
+  return [
+    `body='{"topic":"Offices"}'`,
+    `ts=$(date +%s); nonce=$(openssl rand -hex 16)`,
+    `sig=$(printf '%s.%s.%s' "$ts" "$nonce" "$body" | openssl dgst -sha256 -hmac "$SECRET" -hex | sed 's/^.* //')`,
+    `curl -X POST '${address}' \\`,
+    `  -H "X-iHub-Timestamp: $ts" -H "X-iHub-Nonce: $nonce" \\`,
+    `  -H "X-iHub-Signature: sha256=$sig" -H 'Content-Type: application/json' -d "$body"`
+  ].join('\n');
+}

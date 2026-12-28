@@ -39,7 +39,9 @@ export class StepHost extends HeadlessHost {
       runId,
       error: {
         message: error?.message || 'The step could not run',
-        ...(error?.code ? { code: error.code } : {})
+        ...(error?.code ? { code: error.code } : {}),
+        ...(error?.providerCode ? { providerCode: error.providerCode } : {}),
+        ...(error?.status ? { status: error.status } : {})
       },
       text: null,
       toolCalls: this.toolCalls

@@ -519,7 +519,7 @@ See [Scheduled Tasks](scheduled-tasks.md).
 
 **Show details** opens a panel that says, in plain words, which server process picked the run up, until when it is reserved for it, how often it was started, whom it runs as and its model. **Stop run…** stops a run after a confirmation. The **Unattended runs** card pauses the runs of scheduled tasks before an upgrade or during an incident, with a drain time for the runs that are running, and resumes them; both ask first, and the pause stays on after a restart. Every stop, pause and resume is in the audit log.
 
-Workflow runs of the legacy engine have their own page, **Workflow executions (legacy)**, linked from the top of the Runs page.
+Workflow runs of the legacy engine have their own page, **Workflow runs (old engine)**, linked from the top of the Runs page.
 
 See [Background Runs](background-runs.md#stopping-a-run-and-pausing-before-an-upgrade).
 

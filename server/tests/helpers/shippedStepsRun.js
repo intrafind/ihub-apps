@@ -69,7 +69,14 @@ export class FakeInteractions extends EventEmitter {
   answer(id, value) {
     const interaction = this.byId.get(id);
     interaction.status = 'answered';
-    interaction.answer = { value, by: 'ada', at: new Date().toISOString(), channel: 'run_page' };
+    // The answer to a text to approve: the decision with the text.
+    const review = value && typeof value === 'object' && 'decision' in value;
+    interaction.answer = {
+      ...(review ? { value: value.decision, data: { text: value.text } } : { value }),
+      by: 'ada',
+      at: new Date().toISOString(),
+      channel: 'run_page'
+    };
     this.emit('answered', interaction);
   }
 }

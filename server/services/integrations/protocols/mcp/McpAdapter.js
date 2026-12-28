@@ -18,6 +18,7 @@ import { isUserOAuthServer } from '../../../mcp/mcpOAuthService.js';
 import { getIntegrationConnectionService } from '../../auth/IntegrationConnectionService.js';
 import { actionEnabled, testResult } from '../common.js';
 import { effectiveValues, instanceLabel } from '../../definitions/installedValues.js';
+import { idempotencyKeyFor } from '../../idempotency.js';
 import { serverConfigFor } from './serverConfig.js';
 
 /** The actions are not in the definition; they are asked from the server. */
@@ -115,14 +116,15 @@ export function serverInstructions(instance) {
 }
 
 /** Run one tool on the calling user's behalf; iHub's context keys stay with the manager. */
-export async function run({ context }) {
+export async function run({ action, context }) {
   const toolId = context?.tool?.id;
   if (!toolId) throw new Error('MCP action call without a tool id');
   return mcpClientManager.callTool(toolId, context.params || {}, {
     onRawResult: context.options?.onMcpAppResult,
     // The turn's abort signal: a stop also ends a question the server is
     // waiting on (MCP elicitation).
-    signal: context.options?.signal
+    signal: context.options?.signal,
+    idempotencyKey: idempotencyKeyFor(action, context.options)
   });
 }
 

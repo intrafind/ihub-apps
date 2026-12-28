@@ -65,6 +65,22 @@ When the age limit for original files deleted an original and the storage failed
 marked the original as deleted. The file then stayed on disk for good. iHub now keeps the original
 marked as stored, and the next cleanup deletes it.
 
+## Workflows: a restart or a busy model no longer makes a run fail
+
+**For:** users, admins · **Available:** in Preview, with the Workflows feature
+
+When the server is updated while a workflow runs, the run now goes on afterwards. Before, a step that
+was stopped in the middle could show as failed, and a run that only wrote its report asked you whether
+to run the step again. Now iHub asks only for steps that may have changed another system.
+
+When the model has too many requests, the step waits and tries again, up to two times. The page of the
+run says so.
+
+**Continue the run…** sends the other system the same key as the first call. A system that knows such keys
+does not make the change twice.
+
+**Learn more:** [When the server stops during a run](../../workflows.md#when-the-server-stops-during-a-run)
+
 ## Workflows: a run that finishes quickly no longer shows as running
 
 **For:** users

@@ -7,7 +7,8 @@
  *
  * - **Secrets** are minted by the server (`POST …/triggers/{triggerId}/_new-secret`)
  *   and shown once. A read never returns one: a webhook trigger says
- *   `hasSecret` instead. A save that sends no secret keeps the stored one.
+ *   `hasSecret` instead. A save that sends no secret keeps the stored one. They
+ *   are stored encrypted (`webhookSecrets.js`).
  * - **Owners**: a trigger of an admin workflow belongs to the admin who set
  *   it. A save stamps the saving admin on a trigger that is new, changed, or
  *   has no owner yet, and keeps the stored owner of one that did not change
@@ -21,6 +22,7 @@ import { randomBytes } from 'node:crypto';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import { OWN_MAILBOX, sharedMailboxesOf } from '../../integrations/outlookMailConfig.js';
 import { sealTriggerOwner } from './ownerSeal.js';
+import { sealWebhookSecret } from './webhookSecrets.js';
 import { isAdmin } from '../../../utils/authorization.js';
 import {
   ownerRefOf,
@@ -170,7 +172,7 @@ export function adminTriggersToStore(incoming, stored, user, workflowId) {
           : previous?.type === 'webhook'
             ? previous.secret
             : undefined;
-      if (secret) next.secret = secret;
+      if (secret) next.secret = sealWebhookSecret(secret);
     }
     const unchanged = previous && configOf(previous) === configOf(trigger);
     // Another person's owner stays only when a full admin saves. A content
@@ -202,7 +204,7 @@ export function personalTriggersToStore(incoming, stored) {
     const next = clientPart(trigger);
     const previous = before.get(trigger.id);
     if (trigger.type === 'webhook' && previous?.type === 'webhook' && previous.secret) {
-      next.secret = previous.secret;
+      next.secret = sealWebhookSecret(previous.secret);
     }
     return next;
   });

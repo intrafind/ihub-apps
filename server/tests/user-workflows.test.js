@@ -51,6 +51,7 @@ const { getUserWorkflowRepository } =
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { flushAuditLog } = await import('../services/AuditLogService.js');
 const { getExecutionRegistry } = await import('../services/workflow/ExecutionRegistry.js');
+const { initializeMetrics } = await import('../telemetry/metrics.js');
 const { getWorkflowEngineV2 } = await import('../services/workflow/v2/engine.js');
 
 const ADA = { id: 'user-ada', name: 'Ada Lovelace', groups: ['authenticated'] };
@@ -407,6 +408,41 @@ describe('creating, reading and changing', () => {
       assert.equal(res.statusCode, 400, JSON.stringify(workflow.steps[1]));
       assert.equal(res.body.code, 'USER_WORKFLOW_STEP_NOT_ALLOWED');
     }
+  });
+
+  it('counts what was saved and how it was built, not a save that changed nothing', async () => {
+    const saves = [];
+    const none = { add() {}, record() {} };
+    initializeMetrics({
+      getMeter: () => ({
+        createCounter: name =>
+          name === 'ihub.workflow.saves' ? { add: (_, labels) => saves.push(labels) } : none,
+        createHistogram: () => none,
+        createUpDownCounter: () => none,
+        createGauge: () => none,
+        createObservableGauge: () => ({ addCallback() {} }),
+        createObservableCounter: () => ({ addCallback() {} }),
+        addBatchObservableCallback() {}
+      })
+    });
+    const { body: created } = await drive(route.create, {
+      user: ADA,
+      query: { builtBy: 'chat' },
+      body: { workflow: REPORT }
+    });
+    const params = { workflowId: created.id };
+    for (const name of ['Report', 'Monthly report']) {
+      const workflow = name === 'Report' ? REPORT : { ...REPORT, name: { en: name } };
+      await drive(route.update, { user: ADA, params, body: { workflow } });
+    }
+    await drive(handlersFor('post', '/api/user-workflows/:workflowId/_duplicate'), {
+      user: ADA,
+      params
+    });
+    assert.deepEqual(
+      saves.map(labels => Object.values(labels).join(' ')),
+      ['personal created chat', 'personal changed other', 'personal created copy']
+    );
   });
 
   it('saves a change as a new revision and refuses a stale one', async () => {

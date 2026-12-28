@@ -238,37 +238,50 @@ export class WebhookNonceStore {
   }
 
   /**
-   * Claim a call: create its nonce, naming the run it starts.
+   * Claim a call: create its nonce, naming the run it starts. A nonce that
+   * expired and was not swept yet belongs to an earlier call and is replaced.
    *
    * @param {Object} params
    * @param {string} params.webhookId
    * @param {string} params.nonceHash
-   * @param {string} params.taskId
+   * @param {string} [params.taskId] - The scheduled task; none for a workflow's webhook.
    * @param {string} params.runId
-   * @param {number} params.timestampMs
+   * @param {number} [params.timestampMs] - When the call was made: it is kept until it is too old.
+   * @param {number} [params.expiresAt] - Until when it is kept instead, in ms.
+   * @param {number} [params.now]
    * @returns {Promise<{created: boolean, nonce: Object|null}>} The stored nonce: this one when it
    *   was created, the one that existed otherwise.
    */
-  async claim({ webhookId, nonceHash, taskId, runId, timestampMs }) {
+  async claim({ webhookId, nonceHash, taskId, runId, timestampMs, expiresAt, now = Date.now() }) {
     const key = nonceKey(webhookId, nonceHash);
     const record = {
       webhookId,
-      taskId,
+      ...(taskId ? { taskId } : {}),
       runId,
-      expiresAt: new Date(timestampMs + WEBHOOK_MAX_AGE_MS).toISOString(),
+      expiresAt: new Date(expiresAt ?? timestampMs + WEBHOOK_MAX_AGE_MS).toISOString(),
       done: false
     };
-    try {
-      const doc = await this.documents.put(TRIGGER_NONCES_NAMESPACE, key, record, {
-        ownerId: 'system',
-        etag: null
-      });
-      return { created: true, nonce: doc.data };
-    } catch (error) {
-      if (!(error instanceof EtagMismatchError)) throw error;
-      const found = await this.documents.get(TRIGGER_NONCES_NAMESPACE, key);
-      return { created: false, nonce: found?.data || null };
+    const create = async etag => {
+      try {
+        const doc = await this.documents.put(TRIGGER_NONCES_NAMESPACE, key, record, {
+          ownerId: 'system',
+          etag
+        });
+        return { created: true, nonce: doc.data };
+      } catch (error) {
+        if (!(error instanceof EtagMismatchError)) throw error;
+        return null;
+      }
+    };
+    const created = await create(null);
+    if (created) return created;
+    let found = await this.documents.get(TRIGGER_NONCES_NAMESPACE, key);
+    if (found?.etag && Date.parse(found.data?.expiresAt || '') < now) {
+      const replaced = await create(found.etag);
+      if (replaced) return replaced;
+      found = await this.documents.get(TRIGGER_NONCES_NAMESPACE, key);
     }
+    return { created: false, nonce: found?.data || null };
   }
 
   /**

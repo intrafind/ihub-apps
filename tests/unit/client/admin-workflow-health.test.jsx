@@ -5,6 +5,7 @@ import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 import { WorkflowHealthCell } from '../../../client/src/features/admin/pages/AdminWorkflowsPage';
+import WorkflowUsePanel from '../../../client/src/features/admin/components/WorkflowUsePanel';
 
 /**
  * Admin → Workflows, the "Last 30 days" column: runs, how many failed and their share, the median
@@ -39,6 +40,13 @@ const t = (key, fallback, values) => {
   const text = typeof found === 'string' ? found : key;
   return text.replace(/\{\{(\w+)\}\}/g, (_, name) => String(options?.[name] ?? ''));
 };
+
+jest.mock('react-i18next', () => ({
+  ...jest.requireActual('react-i18next'),
+  useTranslation: () => ({ t: mockT, i18n: { language: 'en' } })
+}));
+// Jest allows a mock to read names that start with `mock`.
+const mockT = (...args) => t(...args);
 
 const renderCell = props =>
   render(
@@ -79,5 +87,42 @@ describe('Admin → Workflows: the health of a workflow', () => {
       health: { runs: 1, failed: 0, failedShare: 0, medianDurationSeconds: 1, lastFailure: null }
     });
     expect(screen.getByText('—')).toBeInTheDocument();
+  });
+});
+
+describe('Admin → Workflows: whether workflows are used', () => {
+  const use = {
+    workflows: 4,
+    people: 23,
+    runs: 1180,
+    ended: 1150,
+    finished: 1081,
+    finishedShare: 0.94,
+    medianWaitSeconds: 7500
+  };
+  const figure = name => screen.getByTestId(`workflow-use-${name}`);
+
+  test('shows the four numbers with what each is a part of', () => {
+    render(<WorkflowUsePanel use={use} days={30} />);
+    expect(screen.getByRole('region', { name: 'Use in the last 30 days' })).toBeInTheDocument();
+    expect(figure('workflows')).toHaveTextContent('Workflows that ran41,180 runs');
+    expect(figure('people')).toHaveTextContent('People who ran one23without scheduled runs');
+    expect(figure('finished')).toHaveTextContent('94%1,081 of 1,150 ended runs');
+    expect(figure('wait')).toHaveTextContent('2 h 5 minmedian');
+  });
+
+  test('says there is nothing to measure yet instead of 0 %, and nothing without numbers', () => {
+    const empty = { workflows: 0, people: 0, runs: 0, ended: 0, finished: 0 };
+    const { unmount } = render(
+      <WorkflowUsePanel
+        use={{ ...empty, finishedShare: null, medianWaitSeconds: null }}
+        days={30}
+      />
+    );
+    expect(figure('finished')).toHaveTextContent('—No run has ended yet');
+    expect(figure('wait')).toHaveTextContent('—No run waited for a person');
+    unmount();
+    const { container } = render(<WorkflowUsePanel use={null} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

@@ -1,13 +1,15 @@
 {
   "id": "claude-style-agent-phased",
   "name": {
-    "en": "Planned research: split a task, research each part, review the report",
-    "de": "Geplante Recherche: Aufgabe aufteilen, jeden Teil recherchieren, Bericht prüfen"
+    "en": "Research report with a second check",
+    "de": "Recherchebericht mit Gegenprüfung"
   },
   "description": {
-    "en": "Splits a task into up to ten narrow research tasks, researches each on the web, three at a time, and writes one report with numbered sources. An adversarial reviewer then checks the report with its own searches. While it finds gaps, they are researched and the report is revised, at most four times.",
-    "de": "Teilt eine Aufgabe in bis zu zehn enge Rechercheaufgaben, recherchiert jede im Web, drei gleichzeitig, und schreibt einen Bericht mit nummerierten Quellen. Ein adversarialer Prüfer kontrolliert den Bericht dann mit eigenen Suchen. Solange er Lücken findet, werden sie recherchiert und der Bericht überarbeitet, höchstens viermal."
+    "en": "Splits a large question into up to ten parts, researches each on the web and writes one report. A reviewer then searches for gaps, which are filled.",
+    "de": "Teilt eine große Frage in bis zu zehn Teile, recherchiert jeden im Web und schreibt einen Bericht. Danach sucht ein Prüfer nach Lücken, die geschlossen werden."
   },
+  "icon": "globe",
+  "color": "#2563EB",
   "version": "1.0.0",
   "enabled": true,
   "schemaVersion": 2,

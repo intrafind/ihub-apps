@@ -545,7 +545,7 @@ function AdminRunsPage() {
                     'font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
                   }
                 >
-                  {t('admin.runs.legacyLink', 'Workflow executions (legacy)')}
+                  {t('admin.runs.legacyLink', 'Workflow runs (old engine)')}
                 </Link>
               </p>
             )}

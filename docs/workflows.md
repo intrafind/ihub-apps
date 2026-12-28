@@ -15,9 +15,11 @@ Default example workflows ship in `server/defaults/workflows/` and are copied in
 
 **Deleting a workflow.** Before you delete a workflow, the dialog lists the apps that offer it, the agents that run it, the groups that grant it by ID, and its own schedules and webhooks, which stop with it. Nothing blocks the delete: you are warned. Skills show the same list of apps, agents and groups.
 
+**Whether workflows are used.** Above the list, **Admin → Workflows** shows four numbers for the last 30 days: the workflows that ran, the people who ran one, the share of ended runs that finished, and the median time a run waited for an answer. Tests from the editor do not count, and a scheduled run does not count its owner as a person. [What good looks like](telemetry.md#are-workflows-used) gives you values to compare with.
+
 **How a workflow is doing.** The **Last 30 days** column of **Admin → Workflows** shows, for each workflow on the new engine, how many runs it had, how many failed and their share, the median time a run took, and what went wrong in the last failed run. Select the number of runs to open **Observability → Runs** with only that workflow's runs. A run that needs its owner's answer after a server stop counts as failed.
 
-**Who can edit a workflow.** Administrators and content admins (groups with **Content Admin**) create, edit, switch on or off and delete workflows. Content admins see and change only the workflows their groups grant; a workflow they create is added to their content-admin groups. **View Executions**, the runs of all users, stays with administrators.
+**Who can edit a workflow.** Administrators and content admins (groups with **Content Admin**) create, edit, switch on or off and delete workflows. Content admins see and change only the workflows their groups grant; a workflow they create is added to their content-admin groups. **Show runs**, the runs of all users, stays with administrators.
 
 **Saving is all there is.** A saved workflow is the one that runs; there is no separate publish step.
 
@@ -44,7 +46,7 @@ For admins:
   - the old node types it uses;
   - what starts it or points at it: its schedules and webhooks, the chat tool, and the apps that list it. Such an app offers it as a tool and for `@` mentions while the workflow's chat integration is on; with it off, the app lists it but cannot use it.
 - The list also names a file that cannot run at all, such as one that mixes steps with nodes, so you can fix or delete it.
-- **Admin → Workflows → View Executions** labels runs of the old engine **Legacy**.
+- **Admin → Workflows → Show runs** labels runs of the old engine **Legacy**.
 - At startup, while workflows are turned on, the server log names the legacy workflows once (`… workflow(s) use the old node types …`).
 - The same list comes from `GET /api/admin/legacy-workflows`. It returns `{ items, nextCursor, totals }`; each item has `file`, `id`, `name`, `format` (`legacy` or `broken`), `origin` (`default`, `marketplace`, `custom`), `enabled`, `nodeTypes` and `references` (`schedules`, `webhooks`, `chatTool`, `apps` with `id` and `via`: `tool` and `mention`, or `listed` when chat integration is off). `GET /api/admin/workflows` and `GET /api/admin/workflows/executions` add `legacy: true|false` to each item.
 
@@ -80,11 +82,11 @@ Open **Admin → Workflows → New workflow** to build a workflow from steps. It
 
 - **Add step** offers the nine steps you can add, each with one line on what it does. The new step goes to the end of the list and opens its form.
 - The steps run from top to bottom: each step waits for the step above it. **Move up** and **Move down** change the order. A step cannot move above a step whose result it uses; the editor says why.
-- A **For each** step has its own indented list: **Add a step inside** adds a step that runs once for each entry. A For each cannot sit inside another.
+- A **For each** step has its own indented list: **Add a step inside** adds a step that runs once for each item. A For each cannot sit inside another.
 - **Duplicate** copies a step below itself. A For each is copied with the steps inside it.
 - **Remove** removes a step, and a For each with the steps inside it. While another step uses its result, the editor asks you to change that step first.
 - A field that uses an earlier result, such as the documents an **Extract data** step reads, is a list: **Use result of step…** offers the inputs of **Start**, the results of the steps above, and inside a For each the entry it goes through. You never type a reference.
-- Each form shows the fields a step needs first. **Options** holds the rest, such as the model or what happens when one entry fails. A step that is still missing a field says so in the list.
+- Each form shows the fields a step needs first. **Options** holds the rest, such as the model or what happens when one item fails. A step that is still missing a field says so in the list.
 - **Model** is a list of the models you may use. **Default model of the installation** is the first entry. A model that is not available any more stays in the step, marked, until you pick another.
 - **Tools it may use** of an **Agent step**: select **Choose tools** and tick what the step may use. The list has a search. Tick an integration for all its actions, or open **Actions** and tick single ones.
 - **Web search** in that list lets the step search as an app with web search on: with the model's own search where its provider has one, else with the first search engine the person may use. The step can also open the pages it finds. A personal workflow names its search engine instead.
@@ -94,8 +96,8 @@ Open **Admin → Workflows → New workflow** to build a workflow from steps. It
 - **Insert a value…** above a text, such as the instructions of an Agent step or the text of a **Write result** step, puts the result of an earlier step where the cursor is. **Values it uses** below lists what the text uses.
 - **What the person starting it fills in**, in **Start**: write the label of an input, and the editor makes the internal name from it. Pick the type, and set a default value, a help text or the file types it takes. When you rename an input, the steps that use it follow.
 - **Fields it returns** of an **Agent step** and the fields of **Extract data** are rows with a name, a type and what the field holds. Later steps can use each field on its own.
-- **Collect from each entry** of a **For each** is a list of what the steps inside return, down to a single field. The steps below get what you pick; without a choice, they get everything the last step inside returns.
-- **Repeat the steps inside for each entry** runs the steps of a **For each** again, round by round. **Stop after a round when** takes a condition on their results, and **At most this many rounds** ends it in any case. While it repeats, a step inside can also use the results of the round before.
+- **Collect from each item** of a **For each** is a list of what the steps inside return, down to a single field. The steps below get what you pick; without a choice, they get everything the last step inside returns.
+- **Repeat the steps inside for each item** runs the steps of a **For each** again, round by round. **Stop after a round when** takes a condition on their results, and **At most this many rounds** ends it in any case. While it repeats, a step inside can also use the results of the round before.
 - **Where to search** of **Find documents**: with **A project**, pick a project input of **Start** (**Asked at the start**) or one of your projects, which every run then searches. With **iFinder**, **Options → Search profile** picks the profile. Whoever runs the workflow needs access to the project or the profile.
 - **Search again for what is missing** (**Find documents → Options**) lets the model read the titles found and add searches, for at most five rounds.
 - **Stop after this many seconds** and **Longest answer, in tokens** limit an **Agent step**, **Extract data** or **Check**. A step that takes longer fails.
@@ -156,21 +158,25 @@ These workflows come with iHub:
 
 | Workflow | Reads |
 | --- | --- |
-| **Law consultation: review statements** (`law-consultation-upload`) | the files you upload (PDF, DOCX, TXT) |
-| **Law consultation: review statements in iFinder** (`law-consultation-ifinder`) | the statements iFinder finds for your focus, with your rights |
-| **Research with review: one topic at a time** (`iterative-research-human`) | the web, one topic of the plan at a time, with your review of the plan and of each topic |
-| **Approval example: research, review, summarize** (`approval-workflow`) | the web, for a topic you name, with your approval |
-| **Knowledge Q&A: answer from the documentation** (`knowledge-qa`) | the projects `ihub-documentation` and `faq` |
-| **Document analysis: findings, risks and next steps** (`document-analysis`) | the file you upload |
-| **Autonomous research: research until the picture is complete** (`autonomous-research`) | the web, one aspect per round, three to five rounds |
-| **Research assistant: plan, search, answer** (`research-assistant`) | the web, two or three planned searches |
-| **Topic deep dive: outline, analyse each section, report** (`topic-deep-dive`) | what the model knows, one section of the outline at a time |
-| **Corpus analysis: answer a question across iFinder** (`corpus-analysis`) | every document iFinder finds for your question and topics, with your rights |
-| **Checked task: do a task, then have it reviewed until it holds** (`claude-style-agent`) | the web, for the task you name; a reviewer checks the result with its own searches |
-| **Planned research: split a task, research each part, review the report** (`claude-style-agent-phased`) | the web, one planned research task at a time, three at once; a reviewer checks the report |
+| **Summary and draft reply** (`summary-and-reply`) | the letter, mail or document you upload |
+| **Meeting minutes** (`meeting-minutes`) | the notes or transcript you upload; you check the minutes before they are saved |
+| **Law consultation: uploaded statements** (`law-consultation-upload`) | the files you upload (PDF, DOCX, TXT) |
+| **Law consultation: statements in iFinder** (`law-consultation-ifinder`) | the statements iFinder finds for your focus, with your rights |
+| **Web research with your review** (`iterative-research-human`) | the web, one topic of the plan at a time, with your review of the plan and of each topic |
+| **Summary after your approval** (`approval-workflow`) | the web, for a topic you name, with your approval |
+| **Questions about iHub** (`knowledge-qa`) | the projects `ihub-documentation` and `faq` |
+| **Document analysis** (`document-analysis`) | the file you upload |
+| **In-depth web research** (`autonomous-research`) | the web, one aspect per round, three to five rounds |
+| **Quick web research** (`research-assistant`) | the web, two or three planned searches |
+| **Topic overview** (`topic-deep-dive`) | what the model knows, one section of the outline at a time |
+| **Report from all matching iFinder documents** (`corpus-analysis`) | every document iFinder finds for your question and topics, with your rights |
+| **Task with a second check** (`claude-style-agent`) | the web, for the task you name; a reviewer checks the result with its own searches |
+| **Research report with a second check** (`claude-style-agent-phased`) | the web, one planned research task at a time, three at once; a reviewer checks the report |
 
 - They start from **Workflows** like any other workflow. They need the **Workflows** preview feature.
-- An installation that has updated gets them at its next start.
+- The card of a workflow says if it uses web search or iFinder, and warns if that is not set up for the person who looks at it. The first two and **Document analysis** need only a model.
+- `icon` and `color` in the workflow file set the picture on the card.
+- An installation that has updated gets them at its next start. A shipped workflow keeps a name or description you changed.
 
 #### What happens to each old default workflow
 
@@ -248,7 +254,7 @@ The research with review plans the topics of your task and researches them on th
 
 A run of a version 2 workflow keeps a copy of the workflow as it was when the run started. The run reads only that copy: at every step, while it waits for an answer, and after a server restart. When you edit or delete the workflow, new runs use the new version; runs that already started finish on the version they started with.
 
-- The execution page shows the run's steps with their status under **Steps**, and the short form of the version the run started with (**Version** followed by twelve characters). The same list comes from `GET /api/runs/{runId}/plan`, with the full hash in `definitionHash`.
+- The run page shows the run's steps with their status under **Steps**, and the short form of the version the run started with (**Version** followed by twelve characters). The same list comes from `GET /api/runs/{runId}/plan`, with the full hash in `definitionHash`.
 - **Steps** also says how many tokens the run used and how many tools it called, in all and for each step. A **For each** includes its items, and a repeated try counts again. The numbers are saved when a step ends. **Workflow runs** shows the total once a run has ended. The plan route sends both as `usage` (`inputTokens`, `outputTokens`, `toolCalls`).
 - The [evidence record](chat-evidence.md) of the run names the same hash in `workflow.definition`.
 - The copy is deleted with the run: by [retention](#execution-records-and-retention), when the run is deleted, and when its user is deleted.
@@ -292,15 +298,15 @@ When you build a workflow on the new steps, the editor warns you if it gives no 
 
 ### Finding your runs
 
-The tab **Workflow runs** of the page lists your runs. A run that waits for your answer is on top, under **Needs you**, with **Open the question**. Below it, your runs are grouped by the day they started (**Today**, **Yesterday**, then the date). Each row names the workflow and the value you started it with, such as **Tenant: Müller GmbH**, or the time it started when it has no such value. Select a row to open the run. Its **⋮** menu downloads the result of a run that ended, archives the run, or deletes it. Filter by **All**, **Running**, **Waiting for you**, **Done** or **Failed**, and show archived runs with **Show archived**.
+The tab **Workflow runs** of the page lists your runs. A run that waits for your answer is on top, under **Needs you**, with **Open the question**. Below it, your runs are grouped by the day they started (**Today**, **Yesterday**, then the date). Each row names the workflow and the value you started it with, such as **Tenant: Müller GmbH**, or the time it started when it has no such value. Select a row to open the run. Its **⋮** menu downloads the result of a run that ended, archives the run, or deletes it. Filter by **All**, **Running**, **Waiting for an answer**, **Done** or **Failed**, and show archived runs with **Show archived**.
 
 ### Following a run of the new steps
 
 Before you start a workflow on the new steps, **Show the steps** in the start dialog lists what it will do: each step in order, its kind, and the options that matter, such as what a **For each** goes through and what happens when one item fails. The steps of a **For each** sit under it. Nothing in the list can be changed.
 
-While the run runs, **Steps** on its execution page shows each step with its kind and status:
+While the run runs, **Steps** on its run page shows each step with its kind and status:
 
-- A **For each** shows one progress row however many items it has, for example **180 of 240 done · 3 failed · 4 running**. Items left out by its limit are counted too.
+- A **For each** shows one progress row however many items it has, for example **180 of 240 done · 3 failed · 4 running**. Items left out by its limit are counted too, and the bar is full only when every item was worked through. A **For each** that finished with failed or left-out items shows **Partly done**.
 - **Show the failed items** lists each failed item with its number, its name (a document's title or file name, when it has one), the step it failed at and why. The list shows up to 100 items and counts the rest.
 - Under each step you see what it does: its searches, the documents and pages it opened, the tools and connected systems it used and its sub-agents. The running step is open; a finished one is one line, which you can open. A step with more than 50 entries shows the newest, and an agent step inside a **For each** shows its 10 newest items. A line tells you when something is left out. Only the person who started the run sees this.
 - The list updates every few seconds while the run runs.
@@ -309,7 +315,7 @@ A run on the old node types keeps its own view and shows the **Legacy** label ne
 
 In a chat, the list of workflow steps under an answer leaves out the **Start** step of a workflow, and the start and end of an old one. A **For each** shows as one line that counts up.
 
-`GET /api/runs/{runId}/plan` returns the same data: every step has `chatVisible`, and a **For each** that listed its items has `progress`, `failedItems` and `failedItemsMore`. For the person who started the run, a step that did something also has `activity` (`items`, `more`, `moreRuns`, `waitingMs`).
+`GET /api/runs/{runId}/plan` returns the same data: every step has `chatVisible`, and a **For each** that listed its items has `progress`, `failedItems` and `failedItemsMore`. `leftOut` counts what all of them left out (`failed`, `overLimit`, `total`), or is null; `partial` marks the step. For the person who started the run, a step that did something also has `activity` (`items`, `more`, `moreRuns`, `waitingMs`).
 
 ### What a step read and returned
 
@@ -330,11 +336,23 @@ A finished run opens on its result. The result card sits under the run's name, b
 - **Open** shows the result full screen, **Copy** copies it with its headings and lists, **Download** saves it as Markdown, HTML, PDF or Word, and **Ask about this result** starts a chat about it.
 - Other files of the run show as tiles under the result. A click opens one.
 - A Word, Excel or PowerPoint file a step made with a skill shows as a tile too. A click downloads it. You find it here even when the workflow names no result for it.
-- When items of a **For each** failed, the card says how many items the result leaves out, and so does what you copy or download.
-- The state of the run shows once, next to its name, in the words of the rest of the app: **Done**, **Waiting for an answer**, **Failed**, **Stopped**.
+- When items of a **For each** failed, or were over its limit, the card says how many items the result leaves out, and so does what you copy or download. The run then shows **Partly done** instead of **Done**.
+- The state of the run shows once, next to its name, in the words of the rest of the app: **Done**, **Partly done**, **Waiting for an answer**, **Failed**, **Stopped**. The steps and the lists of runs use the same words and colours.
 - **Steps** folds to one line, such as **3 of 3 steps done · 2 items failed**. **What you gave** folds the same way. The line also shows the tokens and tool calls of the run. Counts, the model, tokens and **Download JSON** show with **Show technical details**.
 
 A run that finished without a result says so, and its steps stay open.
+
+### When a run failed
+
+The run's page names the step that failed and says why in plain words, for example that the AI model had too many requests. In a **For each** it also names the item.
+
+- **Resume from this step** goes on where the run stopped. Steps that finished keep their results.
+- **Run again with the same inputs** starts a new run of the workflow as it is now, with what you gave the failed run. You need the right to run the workflow. A test, a run from a chat and an agent's plan do not have this button.
+- **Message from the server** opens the technical message and the error code. Give both to your administrator when you need help.
+
+Administrators find the failed step, the error code and the request ID in the details of the run on [the Runs page](background-runs.md#the-runs-page).
+
+`GET /api/workflows/executions/{executionId}` returns this as `failure` (`step`, `code`, `category`) and `mayRunAgain`. `POST /api/workflows/executions/{executionId}/_run-again` starts the new run.
 
 ### When a run needs your answer
 
@@ -350,7 +368,7 @@ An **Ask a person** step stops its item and asks you. The run's page shows **You
 
 A version 2 workflow has no edges. A step runs once every step it reads from has finished, and every step comes after **Start**. A step listed in `after` waits for those steps too, without reading them. Steps that do not depend on each other may run in either order.
 
-A **Branch** step chooses an arm: the steps of the other arm, and every step that reads from them, are skipped. The execution page shows them as **Skipped**.
+A **Branch** step chooses an arm: the steps of the other arm, and every step that reads from them, are skipped. The run page shows them as **Skipped**.
 
 ### Runs that wait for an answer
 
@@ -366,12 +384,22 @@ When an admin who is not in the group opens a question, the audit log records it
 
 A run that a signed-in person started continues from the step it was at: on another server when one is running, otherwise when the server starts again. A run started by a schedule, a webhook or an anonymous visitor continues only when the server starts again.
 
-- A step that only reads (**Start**, **Find documents**, **Extract**, **Check**, **Branch**, **For each**, **Ask a person**) runs again.
-- A step that may change something (**Write result**, **Action**, **Agent step**) is never run twice by the server. If the server stopped while it ran, whether it took effect is not known. This holds for every run, however it was started. The run stops with **Needs attention**, and the step shows **Outcome unknown**. This also holds when the run cannot continue at all, for example because the server was down too long. If such a run already shows as failed, **Resume from last step** does not run the step again: the run switches to **Needs attention** instead.
+- A step that changes nothing outside the run runs again: **Start**, **Find documents**, **Extract**, **Check**, **Branch**, **For each**, **Ask a person** and **Write result**. So does an **Agent step** without tools or with web search only, and an **Action** that is known to only read.
+- A step that may change something is never run twice by the server: every other **Action**, an **Agent step** with integrations or skills, and the Agent steps of an agent that plans its own work. If the server stopped while it ran, whether it took effect is not known. This holds for every run, however it was started. The run stops with **Needs attention**, and the step shows **Outcome unknown**. This also holds when the run cannot continue at all, for example because the server was down too long. If such a run already shows as failed, **Resume from this step** does not run the step again: the run switches to **Needs attention** instead.
 
-The execution page then shows the card of [a run that stopped during a write](background-runs.md#a-run-that-stopped-during-a-write). **Continue the run…** runs that step once more in the same run, and the run continues from there. The steps before it stay as they are. The card takes the place of the failure message and of **Resume from last step**. **Leave as is** keeps the run as it is, and the step is not run again.
+The run page then shows the card of [a run that stopped during a write](background-runs.md#a-run-that-stopped-during-a-write). **Continue the run…** runs that step once more in the same run, and the run continues from there. The steps before it stay as they are. The card takes the place of the failure message and of **Resume from this step**. **Leave as is** keeps the run as it is, and the step is not run again.
 
-Only the person who started a run can use **Resume from last step**, because the run goes on with their rights. An admin can cancel, delete and archive the runs of other people. Each of these is written to **Admin → Audit Log**. An admin starts a run again only if it belongs to no person.
+For an **Action**, **Continue the run…** sends the other system the same [idempotency key](workflow-steps.md#action) as the first call. A system that knows such keys does not make the change twice. For any other system, and for every **Agent step**, check there first whether the change was made: an Agent step decides again what to call, and each of its calls is a new one.
+
+A server that is stopped in an orderly way, for example for an update, never makes a run fail: the run goes on when a server takes it up again.
+
+### When the model or a service is busy
+
+When a model or a service has too many requests or cannot be reached for a moment, the step waits 15 seconds and tries again, then waits 60 seconds and tries once more. The page of the run says so while it waits. After that the step fails.
+
+This holds for the steps that change nothing outside the run (the list above), except an Action. In a **For each**, one document waits like this, and documents that run at the same time go on after its wait. If it still fails, the other documents try once each, so a long list does not wait hours for a model that is down. They wait again as soon as the same step succeeds for one of them.
+
+Only the person who started a run can use **Resume from this step**, because the run goes on with their rights. An admin can cancel, delete and archive the runs of other people. Each of these is written to **Admin → Audit Log**. An admin starts a run again only if it belongs to no person.
 
 ## Personal workflows
 
@@ -484,13 +512,15 @@ below the steps in the workflow editor.
 - **On a schedule**: pick every hour, every day, every weekday or once a week, a time and a time
   zone. **Custom** takes a cron pattern (`minute hour day-of-month month day-of-week`).
 - **When another system calls it**: save the workflow, then select **Create secret**. The secret is
-  shown once. The other system sends a `POST` with a JSON body to the address shown and signs the
-  body with the secret: the header `X-Hub-Signature-256` holds `sha256=` and the HMAC-SHA256 of the
-  body. The body becomes the input of the run. **New secret** replaces the secret; the old one stops
-  working at once.
+  shown once. The other system sends a signed `POST` with a JSON body to the address shown. The body
+  becomes the input of the run, and iHub returns the run. The same call sent twice starts one run.
+  **New secret** replaces the secret; the old one stops working at once.
+  [Start a workflow from another system](workflow-webhooks.md) shows the call, how to follow the run
+  and how to read its result.
 
 A webhook without a secret refuses every call. No read of a workflow returns a secret: the
-workflow API returns `hasSecret` instead.
+workflow API returns `hasSecret` instead. In the workflow file it is encrypted with the installation's
+key. A file copied to another server needs a new secret there.
 
 ### Start on new mail
 
@@ -577,7 +607,7 @@ not caught up. A personal webhook starts at most `triggers.webhookRunsPerHour` r
 returns `429` with `Retry-After`, the seconds until the hour is over. A call that starts no run (for
 example `503` while unattended runs are paused) does not count.
 
-Every webhook call, personal or not, also counts against the general API limit per address
+One webhook, personal or not, takes at most 60 calls a minute. Every call also counts against the general API limit per address
 (**Admin → Security → Rate limits**, `rateLimit.publicApi`), because it comes without a sign-in.
 Top-level keys of the body that start with `_` are dropped before the run starts: the engine keeps
 its own fields under such names.

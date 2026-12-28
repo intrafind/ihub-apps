@@ -15,6 +15,7 @@ import {
   credentialProfileAuth
 } from '../integrations/auth/ServiceAccountAuth.js';
 import logger from '../../utils/logger.js';
+import { withIdempotencyHeader } from '../integrations/idempotency.js';
 
 export { parseOpenApiText };
 
@@ -349,7 +350,7 @@ function appendQueryValue(query, name, value, placement, arrayStyle = 'openapi')
 /**
  * Build the request URL + init for a tool call.
  */
-async function buildRequest(tool, params) {
+async function buildRequest(tool, params, { idempotencyKey = null } = {}) {
   const spec = await loadSpec(tool);
   const { method, path, operation } = _parseOperationById(spec, tool.openapi.operationId);
   const paramMap = await getParamMap(tool);
@@ -405,7 +406,11 @@ async function buildRequest(tool, params) {
   const qs = query.toString();
   const url = `${base}${resolvedPath}${qs ? `?${qs}` : ''}`;
 
-  const init = { method: method.toUpperCase(), headers };
+  // Last, so a key the call or the integration sets itself stays the only one.
+  const init = {
+    method: method.toUpperCase(),
+    headers: withIdempotencyHeader(headers, idempotencyKey)
+  };
   if (body !== undefined && method !== 'get' && method !== 'head') {
     init.headers['Content-Type'] = init.headers['Content-Type'] || 'application/json';
     init.body = JSON.stringify(body);
@@ -485,10 +490,10 @@ async function performFetch(tool, url, init) {
  * Execute one OpenAPI tool call.
  * @param {object} tool - Full tool definition (type: 'openapi')
  * @param {object} params - LLM-supplied arguments
- * @param {object} context - { chatId, user, appConfig }
+ * @param {object} context - { chatId, user, appConfig, idempotencyKey }
  */
 export async function runOpenApiTool(tool, params = {}, context = {}) {
-  const built = await buildRequest(tool, params);
+  const built = await buildRequest(tool, params, context);
   // Never log the full URL when the API key rides in the query string.
   logger.info('OpenAPI tool request', {
     component: 'OpenApiToolRunner',

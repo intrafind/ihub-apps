@@ -193,6 +193,29 @@ export function loopProgressOf(entry, stepsById, language = 'en') {
 }
 
 /**
+ * What the For each steps of a run did not work through: the items that
+ * failed, and the items over a step's own limit. A finished run with any is
+ * shown as partly done, so nobody takes its result for a complete one.
+ *
+ * @param {Object|null} definition - The definition the run executes.
+ * @param {Object|null} steps - The step entries of the run.
+ * @returns {{failed: number, overLimit: number, total: number}|null} `total`
+ *   counts every item, also those over the limit; null when nothing is missing
+ */
+export function leftOutOf(definition, steps) {
+  const leftOut = { failed: 0, overLimit: 0, total: 0 };
+  for (const step of definition?.steps || []) {
+    if (step.kind !== 'for-each' || step.parent) continue;
+    const progress = loopProgressOf(steps?.[step.id], new Map())?.progress;
+    if (!progress) continue;
+    leftOut.failed += progress.failed;
+    leftOut.overLimit += progress.skipped;
+    leftOut.total += progress.total + progress.skipped;
+  }
+  return leftOut.failed > 0 || leftOut.overLimit > 0 ? leftOut : null;
+}
+
+/**
  * Whether a step shows in a chat's list of workflow steps: every step but the
  * Start, which only takes the inputs. The chat shows what the server says
  * (`chatVisible`); it never decides by the kind of a step.
@@ -241,7 +264,7 @@ function bodyStatusOf(step, state, stepsById) {
  * @param {string} [options.language]
  * @param {Object|null} [options.usage] - What each step used, by step id (`engine.usageOf`).
  * @returns {{revision: number, definitionHash: string, locked: boolean, usage?: Object,
- *   steps: Object[]}} `usage` (`{ inputTokens, outputTokens, toolCalls }`) is what the run used in
+ *   leftOut: Object|null, steps: Object[]}} `leftOut` is what {@link leftOutOf} counts. `usage` (`{ inputTokens, outputTokens, toolCalls }`) is what the run used in
  *   all, and on a step what it used; a For each includes its body. Left out where nothing was.
  */
 export function planOf(record, state, { language = 'en', usage = null } = {}) {
@@ -254,6 +277,7 @@ export function planOf(record, state, { language = 'en', usage = null } = {}) {
     definitionHash: record.definitionHash,
     locked: record.source?.locked !== false,
     ...usageField(sumWorkUsage(...Object.values(usage || {}))),
+    leftOut: leftOutOf(record.definition, state?.steps),
     steps: steps.map(step => {
       const entry = state?.steps?.[step.id];
       const loop = step.kind === 'for-each' ? loopProgressOf(entry, stepsById, language) : null;
@@ -276,6 +300,11 @@ export function planOf(record, state, { language = 'en', usage = null } = {}) {
         // What the author wrote to show while the step runs (`progress`).
         ...(entry?.status === STEP_STATUS.RUNNING && entry.note ? { note: entry.note } : {}),
         ...(loop || {}),
+        // Finished, but some items failed or were over the limit.
+        ...(entry?.status === STEP_STATUS.COMPLETED &&
+        (loop?.progress?.failed > 0 || loop?.progress?.skipped > 0)
+          ? { partial: true }
+          : {}),
         ...usageField(
           sumWorkUsage(
             ...steps

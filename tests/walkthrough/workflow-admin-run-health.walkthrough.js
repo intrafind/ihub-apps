@@ -90,7 +90,7 @@ async function run(request, workflowId, initialData) {
 defineWalkthrough({
   name: 'workflow-admin-run-health',
   title: 'See how each workflow is doing and find the runs that failed',
-  looks: ['de'],
+  looks: ['de', 'phone'],
   cleanup: async ({ request }) => {
     const removed = await request.delete(`/api/workflows/${NOTES_ID}`);
     if (removed.status() === 401) return;
@@ -131,6 +131,18 @@ defineWalkthrough({
     const search = page.getByPlaceholder(t('admin.workflows.searchPlaceholder'));
     await expect(search).toBeVisible({ timeout: 20_000 });
     await d.step(1, 'Open Admin → Workflows');
+    // Four numbers for all workflows together.
+    await expect(page.getByTestId('workflow-use-workflows')).toBeVisible();
+    await expect(page.getByTestId('workflow-use-finished')).toContainText('%');
+    await d.pause();
+    await d.shot({
+      slug: '00-workflow-use',
+      title: 'Whether workflows are used',
+      description:
+        'Above the list: the workflows that ran in the last 30 days, the people who ran one, the share of runs that finished and how long runs waited for an answer.'
+    });
+    // On a phone the list keeps the name and the menu; the column below is for wider screens.
+    if (look.id === 'phone') return;
     await d.type(search, 'walkthrough');
     const checkHealth = page.getByTestId(`workflow-health-${CHECK_ID}`);
     await expect(checkHealth).toContainText(

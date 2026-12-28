@@ -849,6 +849,17 @@ export const ROUTE_INVENTORY = Object.freeze([
     ]
   },
   {
+    route: 'POST /api/workflows/executions/:executionId/_run-again',
+    cases: [
+      {
+        check: 'loadOwnedExecution',
+        intent: 'rerun',
+        expect: EXECUTION_OWNER_ONLY,
+        declared: EXECUTION_WRITE_SUITE
+      }
+    ]
+  },
+  {
     route: 'POST /api/workflows/executions/:executionId/_restart',
     cases: [
       {

@@ -1,13 +1,15 @@
 {
   "id": "corpus-analysis",
   "name": {
-    "en": "Corpus analysis: answer a question across iFinder",
-    "de": "Korpusanalyse: eine Frage über iFinder beantworten"
+    "en": "Report from all matching iFinder documents",
+    "de": "Bericht aus allen passenden iFinder-Dokumenten"
   },
   "description": {
-    "en": "Searches iFinder for every document on your question, with your rights, extracts the key statements of each with verbatim quotes, checks the quotes against the documents, and writes a report with a checked summary and one entry per document. Built from steps: the rebuild of the four 'Corpus Completeness Analysis' workflows.",
-    "de": "Sucht mit Ihren Rechten in iFinder nach jedem Dokument zu Ihrer Frage, extrahiert die Kernaussagen jedes Dokuments mit wörtlichen Zitaten, prüft die Zitate am Dokument und schreibt einen Bericht mit einer geprüften Zusammenfassung und einem Eintrag pro Dokument. Aus Schritten gebaut: der Neubau der vier Workflows 'Korpus-Vollständigkeitsanalyse'."
+    "en": "Finds every document on your question in iFinder and writes a report with checked quotes and one entry per document. It finds what you may see.",
+    "de": "Findet in iFinder jedes Dokument zu Ihrer Frage und schreibt einen Bericht mit geprüften Zitaten und einem Eintrag pro Dokument. Es findet, was Sie sehen dürfen."
   },
+  "icon": "document-search",
+  "color": "#7C3AED",
   "version": "1.0.0",
   "enabled": true,
   "schemaVersion": 2,

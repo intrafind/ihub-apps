@@ -111,4 +111,16 @@ describe('a file input of the start dialog', () => {
     await waitFor(() => expect(mockPost).toHaveBeenCalled());
     expect(mockPost.mock.calls[0][1].initialData.documents).toEqual([FILES[1]]);
   });
+  it('says in plain words why the workflow did not start', async () => {
+    const error = Object.assign(new Error('Request failed with status code 502'), {
+      isAxiosError: true,
+      response: { status: 502, data: '<html>Bad Gateway</html>' }
+    });
+    mockPost.mockRejectedValue(error);
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    render(<StartWorkflowModal workflow={WORKFLOW} isOpen onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start Workflow' }));
+    expect(await screen.findByText(/The workflow could not be started/)).toBeInTheDocument();
+    expect(screen.queryByText(/status code/)).not.toBeInTheDocument();
+  });
 });

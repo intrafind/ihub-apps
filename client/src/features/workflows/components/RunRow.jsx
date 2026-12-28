@@ -101,7 +101,7 @@ function RunRow({ execution, workflow = null, onDownload, onArchive, onDelete })
           {t('workflows.test.label', 'Test')}
         </Badge>
       )}
-      <StatusBadge status={execution.status} className="shrink-0" />
+      <StatusBadge status={execution.status} leftOut={execution.leftOut} className="shrink-0" />
       {label && time && (
         <time
           dateTime={execution.startedAt}

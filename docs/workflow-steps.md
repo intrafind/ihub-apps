@@ -108,7 +108,7 @@ Conditions nest at most eight levels deep.
 
 | Step | `kind` | Returns | Settings |
 | --- | --- | --- | --- |
-| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`, `project`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
+| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`, `project`, `data` = JSON), `required`, `default`, `example` (for `data`), `options`, `accept`, `maxSizeMB`, `maxFiles` |
 | Agent step | `agent-step` | `text`; `data` with an `outputSchema`; `sources`, `artifacts` | `instructions`, `system`, `variables`, `outputSchema`, `tools`, `freshContext` |
 | Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `project`, `search`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `maxChars`, `refine` (`maxRounds` up to 5, `judge`) |
 | Extract data | `extract` | `records`, `skipped`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
@@ -306,7 +306,8 @@ An Action calls one action of an installed integration, without a model. Name it
 - The output is `result`, what the action returned, and `text`, the result as text (JSON when it is not text), cut at 200,000 characters.
 - When the person has not connected their account to the system yet, the step stops with `STEP_ACTION_NOT_CONNECTED`. They connect it under **Settings → Integrations** and start the run again.
 - An action that fails stops the run. With `onError: "empty"` the run goes on, and the output is `{ "result": null, "text": "", "error": { "code", "message" } }`.
-- An Action changes something outside the run, so it never runs twice by itself: a server that stops during the call marks the run "needs attention".
+- An Action that may change something never runs twice by itself: a server that stops during the call marks the run "needs attention". Only an Action that is known to read runs again.
+- The other system gets an idempotency key with every call that may change something. **Continue the run…** sends the same key again. HTTP and OpenAPI integrations send it as the header `Idempotency-Key`, MCP servers get it in the call's `_meta` as `ihub-apps/idempotency-key`, and A2A agents as the message id. A header `Idempotency-Key` that the integration sets itself stays.
 
 `memory.read-section` needs no integration. It reads the section of the person's notes whose heading is `with.section`, up to the next heading of the same level. It returns empty text when there are no notes or no such section. Personal workflows cannot use it.
 

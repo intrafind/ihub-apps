@@ -1242,9 +1242,9 @@ https://ihub.example.com/apps/web-chat?sidebar=false&header=false&footer=false&l
 Two shipped workflows read many documents from iFinder, with the rights of the person who starts
 them:
 
-- **Law consultation: review statements in iFinder** (`law-consultation-ifinder`) finds the
+- **Law consultation: statements in iFinder** (`law-consultation-ifinder`) finds the
   statements on a draft law and extracts every demanded change with a verbatim quote.
-- **Corpus analysis: answer a question across iFinder** (`corpus-analysis`) reads every document on
+- **Report from all matching iFinder documents** (`corpus-analysis`) reads every document on
   your question and writes one entry per document.
 
 Both first collect the matching documents and then load one document at a time, so a consultation

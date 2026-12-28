@@ -15,6 +15,7 @@ import {
   isWorkflowV2Summary,
   workflowHealthOf,
   workflowRunItemOf,
+  workflowUseOf,
   workflowRunStateOf
 } from '../services/workflow/v2/runHealth.js';
 import { FAILURE_CATEGORIES, failureCategoryOf } from '../services/run/failureCategory.js';
@@ -60,6 +61,9 @@ describe('failureCategoryOf', () => {
     for (const code of ['FORBIDDEN', 'AUTH_FAILED', 'PERMISSION_REVOKED']) {
       assert.equal(failureCategoryOf(code), 'no_access', code);
     }
+    assert.equal(failureCategoryOf('STEP_SOURCE_GONE'), 'input');
+    assert.equal(failureCategoryOf('STEP_ACTION_NOT_CONNECTED'), 'no_access');
+    assert.equal(failureCategoryOf('STEP_ACTION_FAILED'), 'tool');
     assert.equal(failureCategoryOf('RUN_LIMIT_REACHED'), 'limit');
     assert.equal(failureCategoryOf('TOOL_FAILED'), 'tool');
     assert.equal(failureCategoryOf('BUDGET_EXHAUSTED'), 'limit');
@@ -101,11 +105,25 @@ describe('workflowRunItemOf', () => {
   });
 
   it('names the category of a failure, never its message', async () => {
-    const s = summary({ status: 'error', finishReason: 'error', failureCode: 'SOURCE_FORBIDDEN' });
+    const s = normalizeRunSummary({
+      ...summary({ status: 'error', finishReason: 'error', failureCode: 'SOURCE_FORBIDDEN' }),
+      failure: {
+        stepId: 'find',
+        stepKind: 'find-documents',
+        stepTitle: { en: 'Find the leases', de: 'Mietverträge finden' },
+        requestId: 'req-1',
+        message: 'no access to lease-ada.pdf'
+      }
+    });
     const item = workflowRunItemOf(s, await workflowRunStateOf(s), { now: NOW });
     assert.equal(item.state, 'failed');
     assert.equal(item.failureCategory, 'input');
-    assert.ok(!JSON.stringify(item).includes('SOURCE_FORBIDDEN'));
+    // What the admin looks further with: the code, the step and the request.
+    assert.equal(item.failureCode, 'SOURCE_FORBIDDEN');
+    assert.equal(item.failure.stepId, 'find');
+    assert.equal(item.failure.stepTitle.en, 'Find the leases');
+    assert.equal(item.failure.requestId, 'req-1');
+    assert.ok(!JSON.stringify(item).includes('lease-ada.pdf'));
   });
 
   it('is stuck when it runs and showed no progress for 30 minutes', async () => {
@@ -342,5 +360,52 @@ describe('workflowHealthOf', () => {
     );
     assert.equal(entry.failed, 1);
     assert.equal(entry.lastFailure.category, 'needs_attention');
+  });
+});
+
+describe('workflowUseOf', () => {
+  it('counts workflows, people, finished runs and the median wait for a person', () => {
+    const use = workflowUseOf(
+      [
+        summary({ runId: 'a', waits: [60, 600] }),
+        summary({ runId: 'b', ownerId: 'bob', workflowId: 'other', waits: [120] }),
+        summary({ runId: 'c', status: 'error' }),
+        // Runs still: started, neither ended nor finished.
+        summary({ runId: 'd', status: 'running', endedAt: null }),
+        // Its owner did not run it, but it is a run of the workflow.
+        summary({ runId: 'e', ownerId: 'carol', source: 'schedule' })
+      ],
+      { now: NOW }
+    );
+    assert.deepEqual(use, {
+      workflows: 2,
+      people: 2,
+      runs: 5,
+      ended: 4,
+      finished: 3,
+      finishedShare: 0.75,
+      medianWaitSeconds: 120
+    });
+  });
+
+  it('leaves out tests, plans of agents and runs before the 30 days', () => {
+    const old = iso(NOW - 31 * 24 * 60 * minutes(1));
+    const use = workflowUseOf(
+      [
+        summary({ runId: 'a', source: 'test', waits: [5] }),
+        summary({ runId: 'b', workflowId: 'agent-plan-1' }),
+        summary({ runId: 'c', startedAt: old, endedAt: old })
+      ],
+      { now: NOW }
+    );
+    assert.equal(use.runs, 0);
+    assert.equal(use.finishedShare, null);
+    assert.equal(use.medianWaitSeconds, null);
+  });
+
+  it('a run that needs its owner to choose has ended without finishing', () => {
+    const attention = { code: 'CALL_OUTCOME_UNKNOWN', needs: [{ kind: 'call' }] };
+    const use = workflowUseOf([summary({ attention })], { now: NOW });
+    assert.deepEqual([use.ended, use.finished], [1, 0]);
   });
 });

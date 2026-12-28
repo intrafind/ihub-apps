@@ -596,7 +596,7 @@ function StepForm({
           name: id
         });
       }
-      if (root === 'item') return t('workflows.simpleSteps.reads.entry', 'the current entry');
+      if (root === 'item') return t('workflows.simpleSteps.reads.entry', 'the current item');
       const source = stepsById.get(id);
       if (!source) return id;
       const key = simpleKindKey(workflow, source);

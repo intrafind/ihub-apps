@@ -468,6 +468,9 @@ export async function runIntegrationTool(tool, params = {}, options = {}) {
     resolved.definition.actions.find(a => a.name === actionName) ||
     (adapter.dynamicActions ? { name: actionName, sideEffect: 'unknown' } : null);
   if (!action) throw new Error(`Integration ${instanceId} has no action ${actionName}`);
+  // What the admin says the action does decides, as for its approval: a read
+  // corrected to a write is sent with an idempotency key.
+  const corrected = resolved.instance.actions?.overrides?.[actionName]?.sideEffect;
 
   const args = {};
   for (const [key, value] of Object.entries(params)) {
@@ -489,7 +492,7 @@ export async function runIntegrationTool(tool, params = {}, options = {}) {
       instance: resolved.instance,
       document: resolved.document,
       security: resolved.security,
-      action,
+      action: corrected ? { ...action, sideEffect: corrected } : action,
       args,
       context: { scope, user: params.user, chatId: params.chatId, params, tool, options }
     });

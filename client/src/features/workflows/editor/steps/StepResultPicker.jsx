@@ -38,7 +38,7 @@ function choiceLabel(t, choice, stepsById, language) {
 function choiceGroups(t, stepsLabel) {
   return [
     ['input', t('workflows.stepEditor.picker.inputs', 'Inputs of the workflow')],
-    ['item', t('workflows.stepEditor.picker.item', 'This For each')],
+    ['item', t('workflows.stepEditor.picker.item', 'Current item')],
     ['step', stepsLabel || t('workflows.stepEditor.picker.steps', 'Results of earlier steps')],
     ['previous', t('workflows.stepEditor.picker.previous', 'Results of the round before')],
     ['chat', t('workflows.stepEditor.picker.chat', 'The chat it starts from')]

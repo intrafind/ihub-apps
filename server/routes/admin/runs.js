@@ -59,6 +59,7 @@ import {
   isWorkflowV2Summary,
   listWorkflowRunSummaries,
   workflowHealthOf,
+  workflowUseOf,
   workflowRunItemOf,
   workflowRunStateOf
 } from '../../services/workflow/v2/runHealth.js';
@@ -797,7 +798,9 @@ export default function registerAdminRunRoutes(app) {
    *       After the jobs come the runs of the new workflow engine (`kind: workflow`), with
    *       `workflowId` and `workflowName`, `planned` when an agent wrote its steps (there is
    *       no stored workflow to open), and for a failed one `failureCategory` (`input`,
-   *       `model`, `tool`, `limit`, `server`, `needs_attention`, `step`). They have no
+   *       `model`, `tool`, `limit`, `server`, `needs_attention`, `step`), `failureCode` and
+   *       `failure` (`stepId`, `stepKind`, `stepTitle` and `requestId`, the request that
+   *       started the run; of an agent's plan only the kind of the step). They have no
    *       process and no claim; one that runs and showed no progress for 30 minutes is
    *       `stalled`.
    *
@@ -877,20 +880,28 @@ export default function registerAdminRunRoutes(app) {
    *       (`medianDurationSeconds`), and the category and time of the last failure
    *       (`lastFailure`: `input`, `model`, `tool`, `limit`, `server`, `needs_attention`,
    *       `step`). Read from the run summaries: no input, answer or message. A workflow
-   *       without runs in that time is not listed.
+   *       without runs in that time is not listed. `use` counts all workflows together:
+   *       `workflows` that ran, `people` who started a run themselves, `runs` started,
+   *       `ended` and `finished` ones, `finishedShare` (of the ended ones, 0 to 1, or null)
+   *       and `medianWaitSeconds` a run waited for an answer of a person (or null). Tests
+   *       from the editor count nowhere.
    *     tags: [Admin - Runs]
    *     security:
    *       - bearerAuth: []
    *       - sessionAuth: []
    *     responses:
    *       200:
-   *         description: '`{ items: [{ workflowId, runs, failed, failedShare, medianDurationSeconds, lastFailure }], days }`'
+   *         description: '`{ items: [{ workflowId, runs, failed, failedShare, medianDurationSeconds, lastFailure }], use, days }`'
    *       403:
    *         description: Admin access required
    */
   app.get(buildServerPath('/api/admin/workflow-health'), adminAuth, async (req, res) => {
     const summaries = await listWorkflowRunSummaries();
-    res.json({ items: workflowHealthOf(summaries), days: HEALTH_DAYS });
+    res.json({
+      items: workflowHealthOf(summaries),
+      use: workflowUseOf(summaries),
+      days: HEALTH_DAYS
+    });
   });
 
   /**

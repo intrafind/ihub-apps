@@ -82,10 +82,6 @@ export const QUARANTINED = {
   // expects an 8192 fallback; the planner falls back to 16384 (#3861).
   'nda-risk-analyzer.test.js': 'NDA app config not found in the test environment',
   'pageReader-ssrf.test.js': 'redirect SSRF assertions fail: redirects are not rejected',
-  // The test is wrong, not `verifyRawSignature`: its fixture is byte-identical
-  // after a JSON round trip, so the signature it calls bad is the valid one
-  // (#3862).
-  'WebhookTrigger.test.js': 'raw signature assertion fails on its own fixture (#3862)',
   'teamsAuth.test.js': 'imports `getClearAuthCookieOptions`, no longer exported by cookieSettings',
   // A plain script. Until the agents epic (#3771) it logged its failed checks
   // and exited 0; it now exits 1 when a check fails. It passes its arguments to

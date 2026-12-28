@@ -422,6 +422,33 @@
                 "required": ["code", "needs"],
                 "additionalProperties": false
               },
+              "failure": {
+                "type": "object",
+                "properties": {
+                  "stepKind": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "stepId": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "stepTitle": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "additionalProperties": false
+              },
               "answer": {
                 "type": "object",
                 "properties": {

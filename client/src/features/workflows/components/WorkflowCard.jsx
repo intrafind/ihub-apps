@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import AppCard from '../../../shared/components/AppCard';
 import Icon from '../../../shared/components/Icon';
 import { needsOf } from '../utils/workflowCatalog';
+import WorkflowRequirements from './WorkflowRequirements';
 
 /**
  * The card of a workflow on the Workflows page: the shared app card with the
@@ -54,11 +55,12 @@ function WorkflowCard({
         language={language}
         onSelect={() => onStart(workflow)}
         kindLabel={
-          (showKind || needs) && (
+          (showKind || needs || workflow.requirements?.length > 0) && (
             <>
               {showKind && <span>{t('agentsAndWorkflows.kind.workflow', 'Workflow')}</span>}
               {showKind && needs && <span aria-hidden="true"> · </span>}
               {needs && <span>{needs}</span>}
+              <WorkflowRequirements requirements={workflow.requirements} />
             </>
           )
         }

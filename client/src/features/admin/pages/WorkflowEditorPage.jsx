@@ -228,7 +228,9 @@ function WorkflowEditorPage() {
     keepHandWiring: true,
     keepLanguages: !isNew
   });
-  const { changeByHand, drafting, reset: resetConversation } = conversation;
+  const { changeByHand, drafting, reset: resetConversation, usedChat, chatSaved } = conversation;
+  // How the workflow was built, for the usage numbers of the server.
+  const builtBy = isNew && convertFrom ? 'converted' : usedChat ? 'chat' : 'list';
   // The test of the steps as they stand, beside them.
   const [testing, setTesting] = useState(false);
   const closeTest = useCallback(() => setTesting(false), []);
@@ -325,17 +327,18 @@ function WorkflowEditorPage() {
       setStepProblems({});
       try {
         if (isNew) {
-          await apiClient.post('/workflows', forSave(updated));
+          await apiClient.post('/workflows', forSave(updated), { params: { builtBy } });
           // Saved: moving to the new workflow's own URL loses nothing.
           markSaved();
           navigate(`/admin/workflows/${updated.id}/edit`, { replace: true });
         } else {
-          await apiClient.put(`/workflows/${id}`, forSave(updated));
+          await apiClient.put(`/workflows/${id}`, forSave(updated), { params: { builtBy } });
           // A trigger that changed now runs as the admin who saved it.
           void loadTriggerStates(id);
         }
         setWorkflow(updated);
         setSavedShapeAfterSave(updated);
+        chatSaved();
         showToast('success', t('workflows.editor.saveSuccess', 'Workflow saved'));
         return updated.id || id;
       } catch (err) {
@@ -350,7 +353,7 @@ function WorkflowEditorPage() {
         setSaving(false);
       }
     },
-    [isNew, id, navigate, t, showToast, markSaved, loadTriggerStates]
+    [isNew, id, navigate, t, showToast, markSaved, loadTriggerStates, builtBy, chatSaved]
   );
 
   /**

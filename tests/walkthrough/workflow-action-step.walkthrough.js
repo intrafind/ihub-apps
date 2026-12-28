@@ -116,7 +116,10 @@ defineWalkthrough({
     );
     await expect(question).toBeVisible({ timeout: 15_000 });
     await expect(
-      page.getByTestId('run-state-badge').filter({ hasText: t('runState.waiting') })
+      page
+        .locator('header')
+        .getByTestId('run-state-badge')
+        .filter({ hasText: t('runState.waiting') })
     ).toBeVisible();
     await d.step(1, 'The run asks before it calls the action');
     await d.point(question);
@@ -135,6 +138,7 @@ defineWalkthrough({
     );
     await expect(
       page
+        .locator('header')
         .getByTestId('run-state-badge')
         .filter({ hasText: t('runState.done') })
         .first()
