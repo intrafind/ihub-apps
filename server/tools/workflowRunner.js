@@ -527,7 +527,9 @@ export default async function workflowRunner(params = {}) {
   }
 
   // 6. Wait for workflow completion by listening to events
-  const maxExecutionTime = (workflow.config?.maxExecutionTime || 300000) + 10000;
+  // Never longer than the hour the schema allows: a plan or a hand-edited file may say more.
+  const maxExecutionTime =
+    Math.min(Number(workflow.config?.maxExecutionTime) || 300000, 3600000) + 10000;
 
   const result = await new Promise(resolve => {
     let settled = false;

@@ -109,7 +109,7 @@ function importsIn(text) {
  * @returns {Array<string|null>}
  */
 function callsIn(text, names = ['killPoint']) {
-  const called = names.map(name => name.replace(/[$]/g, '\\$&')).join('|');
+  const called = names.map(name => name.replace(/[\\$]/g, '\\$&')).join('|');
   const call = new RegExp(`(?<![\\w$])(?:${called})\\s*\\(\\s*([^)]*)\\)`, 'g');
   return [...text.matchAll(call)].map(match => {
     const literal = /^(['"])([^'"`$]+)\1$/.exec(match[1].trim());
