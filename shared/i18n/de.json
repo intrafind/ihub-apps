@@ -5205,7 +5205,7 @@
         "allowedModels": "Erlaubte Modelle",
         "allowedModelsHint": "Schränken Sie ein, welche Modelle Benutzer für diese App wählen können. Leer lassen, um alle Modelle zu erlauben.",
         "appId": "App-ID",
-        "appTypeHint": "Chat-Apps verwenden KI-Modelle, Iframe-Apps betten externe Inhalte ein, Weiterleitungs-Apps öffnen externe Links, Apps zur Dokumentübersetzung übersetzen Dateien",
+        "appTypeHint": "Chat-Apps verwenden KI-Modelle, Iframe-Apps betten externe Inhalte ein, Weiterleitungs-Apps öffnen externe Links, Apps zur Dokumentübersetzung übersetzen Dateien, Apps zur iFinder-Dokumentensuche öffnen die Suchseite von iFinder",
         "autoSendPrompt": "Beim Klick sofort senden",
         "automaticMode": "Automatisch (Sprachaktivierung)",
         "azureService": "Azure Speech",
@@ -5272,6 +5272,7 @@
         "typeChat": "Chat",
         "typeIframe": "Iframe",
         "typeRedirect": "Weiterleitung",
+        "typeDocumentSearch": "iFinder-Dokumentensuche",
         "typeTranslation": "Dokumentübersetzung",
         "translation": {
           "title": "Übersetzung",
@@ -5440,6 +5441,7 @@
         "jira": "Jira-Integration",
         "ifinder": "iFinder-Integration",
         "iassistant": "iAssistant-Integration",
+        "ifinderSearchPage": "iFinder-Suchseite (iFinder-Einstellungen)",
         "peopleDirectories": "Personenverzeichnisse (jede Installation)",
         "ldapDirectory": "Personenverzeichnis (LDAP) (jede Installation)",
         "ldapBrowser": "LDAP-Browser (jede Installation)"
@@ -6359,7 +6361,7 @@
           "searchSection": "Suchprofile",
           "searchSectionHelp": "Welches iFinder-Suchprofil ein Chat durchsucht und welche Benutzer wählen dürfen.",
           "searchPageSection": "iFinder in $t(product.nameShort)",
-          "searchPageSectionHelp": "Die iFinder-Suchseite unter /search, neben der Seitenleiste von $t(product.nameShort). Benutzer, deren Gruppen iFinder nutzen dürfen, finden sie als Dokumentensuche in der Seitenleiste.",
+          "searchPageSectionHelp": "Die iFinder-Suchseite, neben der Seitenleiste von $t(product.nameShort). Benutzer, deren Gruppen iFinder nutzen dürfen, bekommen sie als App „Dokumentensuche“.",
           "defaultSearchProfile": "Standard-Suchprofil",
           "defaultSearchProfileHelp": "Das Suchprofil, in dem ein Chat startet, wenn die App keines festlegt und der Benutzer in iFinder keinen angebotenen eigenen Standard gewählt hat.",
           "allowedSearchProfiles": "Suchprofile, die Benutzer wählen dürfen",
@@ -11681,6 +11683,7 @@
           "featureOn": "Erforderliche Funktionen sind eingeschaltet: {{features}}.",
           "featureOff": "Die erforderliche Funktion „{{feature}}“ ist ausgeschaltet (Funktionen).",
           "integrationOff": "Eine benötigte Integration ist ausgeschaltet: {{integrations}}.",
+          "integrationNotGranted": "Keine ihrer Gruppen gibt die Integration frei, die dafür nötig ist: {{integrations}} (Gruppen).",
           "granted": "Eine Gruppe gibt es frei:",
           "notGranted": "Keine ihrer Gruppen gibt es frei, weder namentlich noch über „alle“.",
           "modelsAvailable": "Modelle, die sie damit verwenden dürfen: {{models}}.",
@@ -15383,7 +15386,6 @@
       "workflow": "Workflow",
       "agent": "Agent"
     },
-    "ifinderSearch": "Dokumentensuche",
     "agents": "Agenten",
     "agentsAndWorkflows": "Agenten & Workflows"
   },
@@ -19413,7 +19415,6 @@
     }
   },
   "ifinderSearch": {
-    "title": "Dokumentensuche",
     "loading": "Die iFinder-Suche wird geladen…",
     "errorTitle": "Die iFinder-Suche konnte nicht geladen werden",
     "errorHint": "iFinder ist gerade vielleicht nicht erreichbar. Versuchen Sie es gleich noch einmal. Wenn es weiter fehlschlägt, wenden Sie sich an Ihren Administrator.",

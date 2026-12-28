@@ -242,6 +242,7 @@ describe('areAppIntegrationsEnabled', () => {
       'com.intrafind/iassistant': false,
       'com.intrafind/ldap-directory': true,
       ifinder: true,
+      'ifinder:search-page': false,
       iassistant: false,
       corp: false,
       x500bund: true

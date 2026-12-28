@@ -25,6 +25,10 @@
  *   that installation (missing key: its id). Without `required`, web search
  *   never hides an app: native search needs no engine.
  *
+ * - `app.type: 'document-search'` (iFinder's search page): the app needs the
+ *   installation `ifinder` and the search page switched on there
+ *   (`searchUiEnabled`, missing key {@link IFINDER_SEARCH_PAGE_KEY}).
+ *
  * An integration counts as on when it is set up and switched on; without it
  * the apps that require it are not offered to users, like an app whose
  * required feature is off. An optional binding (`required: false`) keeps the
@@ -50,6 +54,23 @@ import { ALL_INTEGRATIONS_KEY } from '../shared/appWildcards.js';
 /** The built-in installations (`config/integrations.json`). */
 const IFINDER_INSTANCE_ID = 'ifinder';
 const IASSISTANT_INSTANCE_ID = 'iassistant';
+
+/** The app type that opens iFinder's own search page. */
+export const DOCUMENT_SEARCH_APP_TYPE = 'document-search';
+
+/** The key of "iFinder's search page is switched on" in the integration status. */
+export const IFINDER_SEARCH_PAGE_KEY = 'ifinder:search-page';
+
+/** Whether the search page is switched on at the iFinder installation. */
+function isIFinderSearchPageOn(context = {}) {
+  const installed = Array.isArray(context.installedIntegrations)
+    ? context.installedIntegrations
+    : [];
+  const instance = installed.find(entry => entry?.id === IFINDER_INSTANCE_ID);
+  return (
+    Boolean(instance) && instance.enabled !== false && instance.values?.searchUiEnabled === true
+  );
+}
 
 /**
  * Whether an installed integration (`config/integrations.json`) exists and is
@@ -170,6 +191,9 @@ export function getIntegrationStatus(context = {}) {
   for (const instance of installed) {
     if (instance?.id) status[instance.id] = instance.enabled !== false;
   }
+  if (Object.hasOwn(status, IFINDER_INSTANCE_ID)) {
+    status[IFINDER_SEARCH_PAGE_KEY] = isIFinderSearchPageOn(context);
+  }
   return status;
 }
 
@@ -232,7 +256,8 @@ function isWebSearchRequirementMet(key, context = {}) {
  * `app.integrations` whose installation is missing or disabled (for a
  * definition key: without one enabled installation; optional bindings
  * excepted), and the web search engine of an app that requires web search
- * (`type:web-search` or the engine id, see {@link requiredWebSearchKey}).
+ * (`type:web-search` or the engine id, see {@link requiredWebSearchKey}), and
+ * iFinder or its search page for an app of type `document-search`.
  * Empty when the app can be offered.
  *
  * @param {Object} app - App config
@@ -249,6 +274,13 @@ export function missingAppIntegrations(app, context = {}) {
   const webSearchKey = requiredWebSearchKey(app);
   if (webSearchKey && !isWebSearchRequirementMet(webSearchKey, context)) {
     missing.add(webSearchKey);
+  }
+  if (app?.type === DOCUMENT_SEARCH_APP_TYPE) {
+    if (!isInstalledIntegrationEnabled(IFINDER_INSTANCE_ID, context)) {
+      missing.add(IFINDER_INSTANCE_ID);
+    } else if (!isIFinderSearchPageOn(context)) {
+      missing.add(IFINDER_SEARCH_PAGE_KEY);
+    }
   }
   return [...missing];
 }

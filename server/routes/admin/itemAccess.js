@@ -37,7 +37,8 @@ import {
   wildcardGroupIds
 } from '../../utils/accessCheck.js';
 import { FEATURE_IDS, isFeatureEnabled } from '../../featureRegistry.js';
-import { missingAppIntegrations } from '../../integrationRegistry.js';
+import { DOCUMENT_SEARCH_APP_TYPE, missingAppIntegrations } from '../../integrationRegistry.js';
+import { mayUseSearchUi } from '../../services/integrations/iFinderSearchUi.js';
 import { filterModelsForApp } from '../../services/chat/RequestBuilder.js';
 import { findUserByIdentifier, loadUsers } from '../../utils/userManager.js';
 import { localUsersFile } from '../../utils/contentsPath.js';
@@ -315,7 +316,7 @@ function planBody(type, contentId, plan) {
  *           description: >
  *             In the order a user meets them. `code` is one of anonymousAccessOff,
  *             userInactive, itemEnabled, itemDisabled, featureOn, featureOff,
- *             integrationOff, granted, notGranted, modelsAvailable, noUsableModel,
+ *             integrationOff, integrationNotGranted, granted, notGranted, modelsAvailable, noUsableModel,
  *             preferredModelUnavailable; the other fields are the values of that code.
  *           items:
  *             type: object
@@ -614,6 +615,16 @@ export default function registerAdminItemAccessRoutes(app) {
         integrationsOff:
           type === 'apps'
             ? missingAppIntegrations(item, configCache.getIntegrationContext?.() || {})
+            : [],
+        // iFinder's search page signs the person in to iFinder.
+        integrationsNotGranted:
+          type === 'apps' &&
+          item.type === DOCUMENT_SEARCH_APP_TYPE &&
+          !mayUseSearchUi({
+            id: subject.kind === 'anonymous' ? 'anonymous' : subject.id,
+            groups: subject.groups
+          })
+            ? ['ifinder']
             : [],
         filterModelsForApp,
         defaultModelId: context.defaultModelId

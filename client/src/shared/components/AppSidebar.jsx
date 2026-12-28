@@ -46,7 +46,6 @@ import { useProjectsAvailability } from '../../features/projects/hooks/useProjec
 import NotificationBell from '../../features/notifications/components/NotificationBell';
 import { useNotificationsAvailable } from '../../features/notifications/hooks/useNotifications';
 
-import { useIFinderSearchAvailability } from '../../features/ifinder-search/useIFinderSearch';
 import {
   SIDEBAR_SESSION_KEY,
   WORKSPACE_PANE_EVENT,
@@ -212,8 +211,6 @@ export default function AppSidebar({
   const notificationsEnabled = useNotificationsAvailable();
   // User projects (#1036): shown when the platform offers them to this viewer.
   const { userProjectsEnabled: projectsEnabled } = useProjectsAvailability();
-  // iFinder's own search page: shown when the admin turned it on.
-  const { enabled: ifinderSearchEnabled } = useIFinderSearchAvailability();
   const { chats, loading: chatsLoading, error: chatsError } = useChats();
   // Render exactly one sidebar variant instead of mounting both and hiding one with CSS.
   const isDesktop = useMediaQuery('(min-width: 768px)');
@@ -649,8 +646,6 @@ export default function AppSidebar({
   } else if (agentsEnabled) {
     work = { to: AGENTS_PATH, icon: 'cpu-chip', label: t('sidebar.agents', 'Agents') };
   }
-  const isOnIFinderSearch = location.pathname === '/search';
-  const ifinderSearchLabel = t('sidebar.ifinderSearch', 'Document search');
   const projectsLabel = t('sidebar.projects', 'Projects');
   const tasksLabel = t('sidebar.tasks', 'Scheduled');
   const isOnApps = location.pathname === '/apps';
@@ -852,18 +847,6 @@ export default function AppSidebar({
             className={railItemClass(isOnProjects)}
           >
             <Icon name="folder" size="md" />
-          </Link>
-        )}
-
-        {ifinderSearchEnabled && (
-          <Link
-            to="/search"
-            title={ifinderSearchLabel}
-            aria-label={ifinderSearchLabel}
-            aria-current={isOnIFinderSearch ? 'page' : undefined}
-            className={railItemClass(isOnIFinderSearch)}
-          >
-            <Icon name="document-search" size="md" />
           </Link>
         )}
 
@@ -1096,15 +1079,6 @@ export default function AppSidebar({
               to="/projects"
               onClick={onMobileClose}
               active={isOnProjects}
-            />
-          )}
-          {ifinderSearchEnabled && (
-            <NavItem
-              icon="document-search"
-              label={ifinderSearchLabel}
-              to="/search"
-              onClick={onMobileClose}
-              active={isOnIFinderSearch}
             />
           )}
           {libraryLinks.map(renderLinkItem)}

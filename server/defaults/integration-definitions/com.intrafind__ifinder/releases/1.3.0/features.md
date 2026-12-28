@@ -1,6 +1,6 @@
 # iFinder 1.3.0
 
-- iFinder's own search page inside iHub. Turn on **Search page in iHub** (`searchUiEnabled`) and signed-in users whose groups grant this installation find **Document search** in the iHub sidebar. It opens the iFinder search, the result list and the iAssistant at `/search`, with the sidebar still in place.
+- iFinder's own search page inside iHub. Turn on **Search page in iHub** (`searchUiEnabled`) and signed-in users whose groups grant this installation get the app **Document search**. It opens the iFinder search, the result list and the iAssistant next to the iHub sidebar.
 - iHub signs users in to it: the page gets a token for the signed-in user from `POST /api/integrations/ifinder/search-ui/_token`, as iHub's own iFinder calls do. A token iHub signs lives up to five minutes and is renewed before it expires.
 - The page loads the web UI from iFinder itself (`/js/entrypoint.js`, `/configs/config.json`), so it always matches the iFinder version. Set **iFinder web UI address** (`searchUiUrl`) when iFinder serves it somewhere other than the base URL.
 - The page shows iHub's colours, font and corners by default, and follows every change to iHub's theme (light mode). **Colours of the search page** (`searchUiColors`) set to _iFinder's colours_ keeps iFinder's own theme.
