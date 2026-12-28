@@ -816,7 +816,7 @@ function StepForm({
                 }
               />
               {step.content === 'on-demand' && (
-                <p className="text-xs text-gray-500 dark:text-gray-400">
+                <p className="text-xs text-fg-muted">
                   {hint(
                     'contentOnDemand',
                     'For many or long documents. Each text is loaded when a For each or an Extract data step comes to the document, and is not kept with the run. Other steps see only the title and the link.'
