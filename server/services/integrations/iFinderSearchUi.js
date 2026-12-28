@@ -113,7 +113,8 @@ export function mayUseSearchUi(user) {
 
 /**
  * Whether the search page is offered to this user: it is set up and their
- * groups grant iFinder. For the sidebar link (`/api/auth/status`).
+ * groups grant iFinder. Without it they do not get an app of type
+ * `document-search`.
  * @param {Object|null|undefined} user
  * @param {Object} [cfg] - `getIFinderConfig()`
  * @returns {boolean}

@@ -4381,7 +4381,7 @@
         "allowedModels": "Allowed Models",
         "allowedModelsHint": "Restrict which models users can select for this app. Leave empty to allow all models.",
         "appId": "App ID",
-        "appTypeHint": "Chat apps use AI models, Iframe apps embed external content, Redirect apps open external links, Document translation apps translate files",
+        "appTypeHint": "Chat apps use AI models, Iframe apps embed external content, Redirect apps open external links, Document translation apps translate files, iFinder document search apps open iFinder's search page",
         "autoSendPrompt": "Send immediately when clicked",
         "automaticMode": "Automatic (Voice Activation)",
         "azureService": "Azure Speech",
@@ -4448,6 +4448,7 @@
         "typeChat": "Chat",
         "typeIframe": "Iframe",
         "typeRedirect": "Redirect",
+        "typeDocumentSearch": "iFinder document search",
         "typeTranslation": "Document translation",
         "translation": {
           "title": "Translation",
@@ -4616,6 +4617,7 @@
         "jira": "Jira integration",
         "ifinder": "iFinder integration",
         "iassistant": "iAssistant integration",
+        "ifinderSearchPage": "iFinder search page (iFinder settings)",
         "peopleDirectories": "People directories (any installation)",
         "ldapDirectory": "People directory (LDAP) (any installation)",
         "ldapBrowser": "LDAP browser (any installation)"
@@ -5535,7 +5537,7 @@
           "searchSection": "Search profiles",
           "searchSectionHelp": "Which iFinder search profile a chat searches, and which ones users may pick.",
           "searchPageSection": "iFinder inside $t(product.nameShort)",
-          "searchPageSectionHelp": "iFinder's own search page at /search, next to the $t(product.nameShort) sidebar. Users whose groups may use iFinder find it as Document search in the sidebar.",
+          "searchPageSectionHelp": "iFinder's own search page, next to the $t(product.nameShort) sidebar. Users whose groups may use iFinder get it as the app Document search. Groups without access to all apps also need this app (Admin → Groups).",
           "defaultSearchProfile": "Default search profile",
           "defaultSearchProfileHelp": "The search profile a chat starts in when the app sets none and the user has chosen no offered default of their own in iFinder.",
           "allowedSearchProfiles": "Search profiles users may pick",
@@ -10886,6 +10888,7 @@
           "featureOn": "Required features are on: {{features}}.",
           "featureOff": "The required feature “{{feature}}” is off (Features).",
           "integrationOff": "An integration it needs is off: {{integrations}}.",
+          "integrationNotGranted": "None of their groups grants the integration this needs: {{integrations}} (Groups).",
           "granted": "A group grants it:",
           "notGranted": "No group of theirs grants it, by name or through “all”.",
           "modelsAvailable": "Models they can use with it: {{models}}.",
@@ -15426,7 +15429,6 @@
       "workflow": "Workflow",
       "agent": "Agent"
     },
-    "ifinderSearch": "Document search",
     "agents": "Agents",
     "agentsAndWorkflows": "Agents & workflows"
   },
@@ -19456,7 +19458,6 @@
     }
   },
   "ifinderSearch": {
-    "title": "Document search",
     "loading": "Loading the iFinder search…",
     "errorTitle": "The iFinder search could not be loaded",
     "errorHint": "iFinder may be unavailable right now. Try again in a moment. If it keeps failing, contact your administrator.",

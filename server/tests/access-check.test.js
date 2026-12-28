@@ -125,4 +125,18 @@ describe('checkAccess', () => {
       cause: 'notAllowedForApp'
     });
   });
+
+  it('names an integration the app opens and the groups do not grant', () => {
+    const result = checkAccess({
+      type: 'apps',
+      item: { id: 'document-search', type: 'document-search' },
+      subject: { groups: ['staff'], active: true, anonymousOff: false },
+      groups: diamond,
+      integrationsNotGranted: ['ifinder']
+    });
+    expect(result.verdict).toBe('unavailable');
+    expect(result.reasons.filter(reason => reason.status === 'blocked')).toEqual([
+      { code: 'integrationNotGranted', status: 'blocked', integrationIds: ['ifinder'] }
+    ]);
+  });
 });

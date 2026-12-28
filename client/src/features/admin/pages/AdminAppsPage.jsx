@@ -78,12 +78,19 @@ function AppNameCell({ app, currentLanguage }) {
 /** The key of "any web search engine" in the integration status (`type:<type>`). */
 const WEB_SEARCH_TYPE_KEY = 'type:web-search';
 
+/** The key of "iFinder's search page is switched on" (server: `IFINDER_SEARCH_PAGE_KEY`). */
+const IFINDER_SEARCH_PAGE_KEY = 'ifinder:search-page';
+
 /** Names of the integrations an app can require, as shown to admins: [i18n key, English]. */
 const INTEGRATION_NAMES = {
   [WEB_SEARCH_TYPE_KEY]: ['admin.apps.missingWebSearchEngine', 'A web search engine'],
   jira: ['admin.apps.integrationNames.jira', 'Jira integration'],
   ifinder: ['admin.apps.integrationNames.ifinder', 'iFinder integration'],
   iassistant: ['admin.apps.integrationNames.iassistant', 'iAssistant integration'],
+  [IFINDER_SEARCH_PAGE_KEY]: [
+    'admin.apps.integrationNames.ifinderSearchPage',
+    'iFinder search page'
+  ],
   'type:people-directory': [
     'admin.apps.integrationNames.peopleDirectories',
     'People directories (any installation)'
@@ -179,7 +186,11 @@ function integrationDisplayName(id, t) {
  * @returns {string[]} Names of the required integrations that are off.
  */
 function missingIntegrationNames(app, integrationStatus, t) {
-  const required = new Set([...requiredBindingIds(app), ...requiredWebSearchIds(app)]);
+  const required = new Set([
+    ...requiredBindingIds(app),
+    ...requiredWebSearchIds(app),
+    ...(app.type === 'document-search' ? [IFINDER_SEARCH_PAGE_KEY] : [])
+  ]);
   const names = [...required]
     .filter(id => integrationStatus[id] !== true)
     .map(id => integrationDisplayName(id, t));

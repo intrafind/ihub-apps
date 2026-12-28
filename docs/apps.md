@@ -482,6 +482,24 @@ object. iHub ships one such app, **Redact a document**. See [Redact a Document](
 }
 ```
 
+### Document Search Apps
+
+`type: "document-search"` opens iFinder's own search page inside iHub instead of a chat. It has no
+settings of its own. iHub ships one such app, **Document search**. Users get it only while
+**Search page in iHub** is on in the iFinder installation, and only if their groups may use iFinder.
+See [iFinder inside iHub](iFinder-Integration.md#ifinder-inside-ihub).
+
+```json
+{
+  "id": "document-search",
+  "type": "document-search",
+  "name": { "en": "Document search", "de": "Dokumentensuche" },
+  "description": { "en": "Search in iFinder", "de": "In iFinder suchen" },
+  "color": "#0369A1",
+  "icon": "document-search"
+}
+```
+
 ## Required vs Optional Fields by App Type
 
 Different app types have different required and optional fields. Here's a quick reference:

@@ -5498,9 +5498,6 @@
         "logoUrl": "string",
         "primaryColor": "string"
       },
-      "ifinderSearch": {
-        "enabled": "boolean"
-      },
       "jira": {
         "enabled": "boolean"
       },

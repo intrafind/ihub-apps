@@ -143,6 +143,8 @@ test.describe('The sub-agents of an answer', () => {
 
     const activity = transcript(page).getByRole('button', { name: /2 sub-agents/ });
     await expect(activity).toContainText('1 failed');
+    // Open while the answer streams, closed once it is over: a click before that closes it.
+    await expect(activity).toHaveAttribute('aria-expanded', 'false');
     await activity.click();
     const group = page.getByTestId('subagent-group').filter({ visible: true });
     const failed = group.locator('[data-testid="subagent-row"][data-state="failed"]');

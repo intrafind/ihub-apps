@@ -26,7 +26,7 @@ import { createHash } from 'node:crypto';
 import ApiKeyVerifier from './utils/ApiKeyVerifier.js';
 import logger from './utils/logger.js';
 import { areAppFeaturesEnabled } from './featureRegistry.js';
-import { areAppIntegrationsEnabled } from './integrationRegistry.js';
+import { areAppIntegrationsEnabled, DOCUMENT_SEARCH_APP_TYPE } from './integrationRegistry.js';
 import { getDefinitionTypes } from './services/integrations/integrationTypes.js';
 import { findByIdCaseInsensitive } from './utils/resourceLookup.js';
 import { resolveEnvVarsInObject } from './utils/envVars.js';
@@ -1628,6 +1628,15 @@ class ConfigCache {
       if (isAnonymousAccessAllowed(platformConfig)) {
         const allowedApps = new Set(['chat']); // Default anonymous apps
         apps = filterResourcesByPermissions(apps, allowedApps, 'apps');
+      }
+    }
+
+    // iFinder's search page signs the user in to iFinder: only people whose
+    // groups grant iFinder get the app.
+    if (apps.some(app => app.type === DOCUMENT_SEARCH_APP_TYPE)) {
+      const { isSearchUiOffered } = await import('./services/integrations/iFinderSearchUi.js');
+      if (!isSearchUiOffered(user)) {
+        apps = apps.filter(app => app.type !== DOCUMENT_SEARCH_APP_TYPE);
       }
     }
 
