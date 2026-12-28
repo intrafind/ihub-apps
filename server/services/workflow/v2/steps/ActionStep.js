@@ -76,8 +76,8 @@ export function sectionOf(body, section) {
   return out.join('\n').trim();
 }
 
-/** An input whose JSON is longer than this comes after the short ones on the card. */
-const SHORT_INPUT_CHARS = 200;
+/** Longer inputs come after the short ones on the card. The longest mail address has 254 characters. */
+const SHORT_INPUT_CHARS = 400;
 
 /**
  * The inputs as the card shows them. A long text is cut, so the short ones

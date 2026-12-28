@@ -524,8 +524,10 @@ describe('an Action that needs approval in a run', () => {
   });
 
   it('shows a short input next to a text too long for the card', () => {
-    const { message } = approvalPrompt('Save', { text: 'x'.repeat(5000), mailbox: 'a@x.org' });
-    assert.match(message, /"mailbox": "a@x.org"/);
+    // The longest address there is.
+    const mailbox = `${'a'.repeat(248)}@x.org`;
+    const { message } = approvalPrompt('Save', { text: 'x'.repeat(5000), mailbox });
+    assert.ok(message.includes(`"mailbox": "${mailbox}"`));
     assert.ok(message.length < 4200);
   });
 
