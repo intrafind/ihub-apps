@@ -3646,8 +3646,8 @@
     "shape": {
       "limits": [
         {
-          "default": "number",
-          "effective": "number",
+          "default": "null|number",
+          "effective": "null|number",
           "groupOverride": "boolean",
           "key": "string",
           "max": "number",
