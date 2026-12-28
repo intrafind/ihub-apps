@@ -14,6 +14,22 @@ Workflows now have a **Test** button, as apps do. Open a workflow in **Admin →
 
 **Learn more:** [Test a workflow before you save it](../../workflows.md#test-a-workflow-before-you-save-it)
 
+## Admin: See Which Workflow Runs Wait for an Answer
+
+**For:** admins · **Available:** with **Admin → Features → Workflows** switched on
+
+**Admin → Runs** has a new tab, **Waiting for an answer**. It lists every workflow run that waits for a person, the oldest first.
+
+- Each row names the workflow, the step, who can answer and since when the run waits. The question itself is not in the list.
+- You can answer for a group, and for a run that belongs to no person. Select **Answer…**.
+- Any other question only the person who started the run can answer. You can stop such a run here.
+
+People find their own questions, and those of their groups, in **Notifications**.
+
+![Admin → Runs with the tab Waiting for an answer: two workflow runs, who can answer them and since when they wait](../../assets/screenshots/releases/admin-runs-waiting.png)
+
+**Learn more:** [Runs that wait for an answer](../../workflows.md#runs-that-wait-for-an-answer)
+
 ## Chat: save an answer as a file for support
 
 **For:** users · admins · **Available:** off by default

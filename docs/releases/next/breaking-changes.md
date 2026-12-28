@@ -590,11 +590,8 @@ steps such as the shipped law consultation workflows.
 
 - **Admin pages:** everything under **Admin → Agents** (profiles, memory, inboxes, runs, and
   **Pending Approvals & Questions**) shows the not-found page. The sidebar entry is gone.
-- **No list of pending workflow approvals:** **Pending Approvals & Questions** also listed the
-  open steps of workflow runs: **Ask a Person** steps, tool approvals routed to approver groups,
-  and the steps of runs a trigger started. No page lists them across runs any more. They are
-  answered on the run's page (**Workflows → Executions**) or in its chat; an admin reads the
-  whole list through `GET /api/interactions/pending`.
+- **The list of open workflow questions moved:** **Pending Approvals & Questions** also listed the
+  open steps of workflow runs. They are now under **Admin → Runs → Waiting for an answer**.
 - **API:** `/api/agents/{runs,profiles}` (start, list, read, stream, artifacts, cancel and resume
   of agent runs) and `/api/admin/agents/{profiles,inboxes,memory/shaper-prompt}` (profiles, their
   memory, inboxes) answer `404` with an `application/problem+json` body and the code

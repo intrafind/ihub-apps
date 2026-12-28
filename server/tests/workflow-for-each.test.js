@@ -145,8 +145,11 @@ function processOver(provider, { executors = {}, attention = new Map(), docs = D
   return { engine, events, ledger, repository, attention };
 }
 
-/** An Extract stand-in: one record per document, a coverage, and the calls it got. */
-function fakeExtract({ delays = {}, fail = {}, hang = null } = {}) {
+/**
+ * An Extract stand-in: one record per document, a coverage, and the calls it got.
+ * `together`: the first calls end only once that many run at the same time, however slow the disk is.
+ */
+function fakeExtract({ delays = {}, fail = {}, hang = null, together = 1 } = {}) {
   const calls = [];
   let active = 0;
   let most = 0;
@@ -157,6 +160,7 @@ function fakeExtract({ delays = {}, fail = {}, hang = null } = {}) {
     most = Math.max(most, active);
     try {
       if (hang === doc.id) await new Promise(() => {});
+      await until(() => most >= together);
       await new Promise(resolve => setTimeout(resolve, delays[doc.id] ?? 1));
       if (fail[doc.id] > 0) {
         fail[doc.id] -= 1;
@@ -191,7 +195,10 @@ describe('For each runs its body once per item', () => {
   it('in input order when parallel, never more than `parallel` at once', async () => {
     await withStorage(async provider => {
       // Earlier items take longer: they end after later ones.
-      const extract = fakeExtract({ delays: { a: 40, b: 30, c: 20, d: 10, e: 5, f: 1 } });
+      const extract = fakeExtract({
+        delays: { a: 40, b: 30, c: 20, d: 10, e: 5, f: 1 },
+        together: 3
+      });
       const { engine, repository, events } = processOver(provider, {
         executors: { extract: extract.run }
       });
