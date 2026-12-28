@@ -39,7 +39,26 @@ jest.unstable_mockModule('../services/workflow/ExecutionRegistry.js', () => ({
   getExecutionRegistry: () => registry,
   default: class {}
 }));
-const webhooks = { ref: null, fired: { fired: true } };
+const webhooks = {
+  ref: null,
+  fired: { fired: true, executionId: 'x', status: 'running', startedAt: '2026-12-28T20:00:00.000Z' }
+};
+const realTaskWebhooks = await import('../services/scheduler/tasks/taskWebhooks.js');
+const nonces = new Map();
+jest.unstable_mockModule('../services/scheduler/tasks/taskWebhooks.js', () => ({
+  ...realTaskWebhooks,
+  getWebhookNonceStore: () => ({
+    isAvailable: () => true,
+    claim: async ({ nonceHash, ...record }) => {
+      const nonce = nonces.get(nonceHash);
+      if (nonce) return { created: false, nonce };
+      nonces.set(nonceHash, record);
+      return { created: true, nonce: record };
+    },
+    markDone: async (nonce, nonceHash) => nonces.set(nonceHash, { ...nonce, done: true }),
+    release: async (_webhookId, nonceHash) => nonces.delete(nonceHash)
+  })
+}));
 jest.unstable_mockModule('../services/workflow/triggers/TriggerManager.js', () => ({
   getTriggerManager: () => ({
     resolveWebhook: async () => webhooks.ref,
@@ -361,7 +380,15 @@ describe('workflow execution routes', () => {
 });
 
 describe('workflow webhook route', () => {
-  const hook = () => request(app).post('/api/workflows/wf1/webhooks/t1');
+  const hook = () =>
+    request(app).post('/api/workflows/wf1/webhooks/t1').set('x-hub-signature-256', 'sha256=0');
+  const refOf = (config, valid) => ({
+    workflowId: 'wf1',
+    triggerId: 't1',
+    personal: false,
+    workflow: { id: 'wf1', steps: [] },
+    trigger: { config, verifyRawSignature: () => valid }
+  });
 
   it('answers an unknown trigger with NOT_FOUND', async () => {
     webhooks.ref = null;
@@ -375,24 +402,19 @@ describe('workflow webhook route', () => {
     });
   });
 
-  it('refuses a trigger without a secret and a wrong signature with AUTH_REQUIRED', async () => {
-    webhooks.ref = { trigger: { config: {}, verifyRawSignature: () => false } };
+  it('refuses a trigger without a secret, and a wrong signature', async () => {
+    webhooks.ref = refOf({}, false);
     const noSecret = await hook().send('{}').expect(401);
     expect(noSecret.body.code).toBe('AUTH_REQUIRED');
 
-    webhooks.ref = { trigger: { config: { secret: 's' }, verifyRawSignature: () => false } };
+    webhooks.ref = refOf({ secret: 's' }, false);
     const badSignature = await hook().send('{}').expect(401);
-    expect(badSignature.body).toEqual({
-      type: 'urn:ihub:problem:AUTH_REQUIRED',
-      title: 'Authentication required. Please sign in.',
-      status: 401,
-      detail: 'Invalid signature',
-      code: 'AUTH_REQUIRED'
-    });
+    expect(badSignature.body.code).toBe('WEBHOOK_SIGNATURE_INVALID');
+    expect(badSignature.body.detail).toBe('The signature does not match');
   });
 
   it('refuses a body that is not JSON with BAD_REQUEST', async () => {
-    webhooks.ref = { trigger: { config: { secret: 's' }, verifyRawSignature: () => true } };
+    webhooks.ref = refOf({ secret: 's' }, true);
     const res = await hook().set('content-type', 'text/plain').send('not json').expect(400);
     expect(res.body).toEqual({
       type: 'urn:ihub:problem:BAD_REQUEST',
@@ -404,16 +426,29 @@ describe('workflow webhook route', () => {
   });
 
   it('answers 503 UNATTENDED_RUNS_PAUSED while an admin paused unattended runs', async () => {
-    webhooks.ref = { trigger: { config: { secret: 's' }, verifyRawSignature: () => true } };
+    webhooks.ref = refOf({ secret: 's' }, true);
+    const { fired } = webhooks;
     webhooks.fired = { held: true };
     try {
       const res = await hook().send('{}').expect(503);
       expect(res.body.code).toBe('UNATTENDED_RUNS_PAUSED');
       expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
     } finally {
-      webhooks.fired = { fired: true };
+      webhooks.fired = fired;
     }
-    await hook().send('{}').expect(204);
+    // The held call was given back: the same call starts the run now.
+    const taken = await hook().send('{}').expect(202);
+    expect(taken.body).toEqual({
+      executionId: expect.stringMatching(/^wf-exec-/),
+      workflowId: 'wf1',
+      status: 'running',
+      startedAt: '2026-12-28T20:00:00.000Z'
+    });
+    expect(taken.headers.location).toBe(`/api/workflows/executions/${taken.body.executionId}`);
+
+    const again = await hook().send('{}').expect(409);
+    expect(again.body.code).toBe('WEBHOOK_REPLAYED');
+    expect(again.body.details).toEqual({ executionId: taken.body.executionId });
   });
 
   it('pages my executions by cursor as { items, nextCursor }', async () => {

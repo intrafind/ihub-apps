@@ -1,13 +1,15 @@
 {
   "id": "document-analysis",
   "name": {
-    "en": "Document analysis: findings, risks and next steps",
-    "de": "Dokumentenanalyse: Erkenntnisse, Risiken und nächste Schritte"
+    "en": "Document analysis",
+    "de": "Dokumentenanalyse"
   },
   "description": {
-    "en": "Reads a document you upload and writes a structured report: key findings with quotes, dates, people and organisations, risks and recommendations, with the focus you choose.",
-    "de": "Liest ein Dokument, das Sie hochladen, und schreibt einen strukturierten Bericht: Kernaussagen mit Zitaten, Daten, Personen und Organisationen, Risiken und Empfehlungen, mit dem Fokus, den Sie wählen."
+    "en": "Reads a document you upload and writes a report: key findings with quotes, dates, people, risks and recommendations.",
+    "de": "Liest ein Dokument, das Sie hochladen, und schreibt einen Bericht: Kernaussagen mit Zitaten, Daten, Personen, Risiken und Empfehlungen."
   },
+  "icon": "document-text",
+  "color": "#0D9488",
   "version": "1.0.0",
   "enabled": true,
   "schemaVersion": 2,

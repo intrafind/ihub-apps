@@ -2609,7 +2609,8 @@ export async function acceptWebhookCall({
     nonceHash,
     taskId,
     runId,
-    timestampMs: call.timestampMs
+    timestampMs: call.timestampMs,
+    now
   });
   if (!claim.created && claim.nonce?.done === true) {
     throw refusedCall('replayed', 'WEBHOOK_REPLAYED', 'This call was already taken');
@@ -2638,16 +2639,6 @@ export async function acceptWebhookCall({
   }
   await nonces.markDone(nonce, nonceHash);
   return { run: withoutWebhookBody(run), outcome: claim.created ? 'accepted' : 'completed' };
-}
-
-/**
- * The scheduler's sweep of the nonces too old to matter.
- *
- * @param {number} [now]
- * @returns {Promise<number>}
- */
-export async function sweepWebhookNonces(now = Date.now()) {
-  return getWebhookNonceStore().sweep(now);
 }
 
 // ── memory ─────────────────────────────────────────────────────────────────

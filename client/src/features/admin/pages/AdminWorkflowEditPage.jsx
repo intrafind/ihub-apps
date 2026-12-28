@@ -473,7 +473,7 @@ function AdminWorkflowEditPage() {
                     htmlFor="maxExecutionTime"
                     className="block text-sm font-medium text-gray-700 dark:text-gray-300"
                   >
-                    {t('admin.workflows.maxExecutionTime', 'Max execution time (seconds)')}
+                    {t('admin.workflows.maxExecutionTime', 'Longest time a run may take (seconds)')}
                   </label>
                   <input
                     type="number"
@@ -528,7 +528,7 @@ function AdminWorkflowEditPage() {
             {/* JSON Editor Section */}
             <div className="bg-white dark:bg-gray-800 shadow-sm rounded-lg p-6 mb-6 border border-gray-200 dark:border-gray-700">
               <h2 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-2">
-                {t('admin.workflows.jsonEditor', 'JSON Editor')}
+                {t('admin.workflows.jsonEditor', 'Workflow as JSON')}
               </h2>
               <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
                 {t(

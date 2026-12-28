@@ -1,0 +1,183 @@
+{
+  "id": "meeting-minutes",
+  "name": {
+    "en": "Meeting minutes",
+    "de": "Besprechungsprotokoll"
+  },
+  "description": {
+    "en": "Turns your notes or a transcript into minutes with decisions and tasks. You check and change the text before it is saved.",
+    "de": "Macht aus Ihren Notizen oder einem Transkript ein Protokoll mit Beschlüssen und Aufgaben. Sie prüfen und ändern den Text, bevor er gespeichert wird."
+  },
+  "icon": "pencil",
+  "color": "#DB2777",
+  "version": "1.0.0",
+  "enabled": true,
+  "schemaVersion": 2,
+  "chatIntegration": {
+    "enabled": true,
+    "outputFormat": "markdown"
+  },
+  "steps": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": {
+        "en": "Notes",
+        "de": "Notizen"
+      },
+      "inputs": {
+        "notes": {
+          "type": "files",
+          "label": {
+            "en": "Notes or transcript",
+            "de": "Notizen oder Transkript"
+          },
+          "description": {
+            "en": "One PDF, DOCX, TXT or Markdown file.",
+            "de": "Eine PDF-, DOCX-, TXT- oder Markdown-Datei."
+          },
+          "required": true,
+          "accept": ["pdf", "docx", "txt", "md"],
+          "maxSizeMB": 10,
+          "maxFiles": 1
+        },
+        "meeting": {
+          "type": "text",
+          "label": {
+            "en": "Meeting and date (optional)",
+            "de": "Besprechung und Datum (optional)"
+          }
+        }
+      }
+    },
+    {
+      "id": "read",
+      "kind": "extract",
+      "title": {
+        "en": "Read the notes",
+        "de": "Notizen lesen"
+      },
+      "documents": "input.notes",
+      "system": "You read meeting notes and transcripts. You use only what they say and never invent people, decisions or dates.",
+      "instructions": "Read the notes of a meeting.\n\n- participants: the people who took part, as named.\n- topics: what was discussed, one or two sentences each.\n- decisions: what was decided.\n- tasks: who does what, and until when if the notes say so. Leave out who or when if it is not said.\n\nAnswer in the language of the notes.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "what": {
+                  "type": "string"
+                },
+                "who": {
+                  "type": "string"
+                },
+                "until": {
+                  "type": "string"
+                }
+              },
+              "required": ["what"]
+            }
+          }
+        },
+        "required": ["topics", "decisions", "tasks"]
+      },
+      "limit": 1,
+      "retries": 1,
+      "limits": {
+        "maxTokens": 6000
+      }
+    },
+    {
+      "id": "write",
+      "kind": "agent-step",
+      "title": {
+        "en": "Write the minutes",
+        "de": "Protokoll schreiben"
+      },
+      "system": "You write meeting minutes: factual, short, in the present tense. You add nothing that is not in the data.",
+      "instructions": "Write the minutes of the meeting {{meeting}} from {{records}} as Markdown: a heading, participants, topics, decisions, and the tasks as a table with the columns task, person and date. Leave out a section without content. Write in the language of the data. Return only the minutes.",
+      "variables": {
+        "records": {
+          "ref": "steps.read.output.records"
+        },
+        "meeting": {
+          "ref": "input.meeting"
+        }
+      },
+      "limits": {
+        "maxTokens": 4000
+      }
+    },
+    {
+      "id": "approval",
+      "kind": "ask-person",
+      "title": {
+        "en": "Check the minutes",
+        "de": "Protokoll prüfen"
+      },
+      "question": "Are the minutes correct? You can change the text before you approve it.",
+      "variables": {
+        "minutes": {
+          "ref": "steps.write.output.text"
+        }
+      },
+      "answer": "review",
+      "draft": "{{minutes}}"
+    },
+    {
+      "id": "if-approved",
+      "kind": "branch",
+      "title": {
+        "en": "Approved?",
+        "de": "Freigegeben?"
+      },
+      "when": {
+        "equals": [
+          {
+            "ref": "steps.approval.output.answer"
+          },
+          "approve"
+        ]
+      },
+      "ifTrue": ["result"]
+    },
+    {
+      "id": "result",
+      "kind": "write-result",
+      "title": {
+        "en": "Save the minutes",
+        "de": "Protokoll speichern"
+      },
+      "name": "minutes.md",
+      "format": "markdown",
+      "template": "{{minutes}}\n",
+      "variables": {
+        "minutes": "steps.approval.output.text"
+      }
+    }
+  ],
+  "results": {
+    "minutes": "steps.result.output.artifact"
+  }
+}

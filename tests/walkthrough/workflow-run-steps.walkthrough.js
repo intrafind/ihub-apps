@@ -87,7 +87,7 @@ defineWalkthrough({
     await page.goto(`/workflows/runs/${executionId}`);
     const plan = page.getByRole('region', { name: t('workflows.plan.title') });
     await expect(plan).toBeVisible();
-    await expect(plan.getByText(t('workflows.plan.status.failed'))).toBeVisible();
+    await expect(plan.getByText(t('runState.failed'))).toBeVisible();
     await d.step(1, 'The run lists its steps and the version it started with');
     await d.point(plan);
     await d.pause();
@@ -125,7 +125,7 @@ defineWalkthrough({
       })
       .toBe('failed');
     await page.reload();
-    await expect(plan.getByText(t('workflows.plan.status.failed'))).toBeVisible();
+    await expect(plan.getByText(t('runState.failed'))).toBeVisible();
     await expect(plan.getByText(/^Version /)).toHaveText(version);
     await d.pause();
     await d.shot({

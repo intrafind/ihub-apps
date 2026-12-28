@@ -145,6 +145,7 @@ defineWalkthrough({
     await expect(page).toHaveURL(/\/workflows\/runs\/[^/]+$/);
     await expect(
       page
+        .locator('header')
         .getByTestId('run-state-badge')
         .filter({ hasText: t('runState.done') })
         .first()

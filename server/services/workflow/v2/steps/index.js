@@ -21,8 +21,9 @@
  * @property {boolean} loopBody - Whether the step may sit inside a For each.
  * @property {boolean} readOnly - Whether running the step changes nothing outside the run.
  *   A step that is not read-only (it acts on another system or delivers a result) is
- *   started durably and never run twice by the engine: one in flight when its server
- *   stopped makes the run "needs attention", and only its owner runs it again.
+ *   started durably: its call is on the ledger's disk before it runs. One in flight when
+ *   its server stopped runs again only when that changes nothing (`../repeat.js`);
+ *   otherwise the run "needs attention", and only its owner runs it again.
  */
 
 /** @type {ReadonlyArray<StepKind>} */

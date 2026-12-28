@@ -945,6 +945,7 @@ export const RESOURCES = [
         data: { messages: [{ role: 'user', content: 'pwned' }] }
       },
       { route: 'POST /api/workflows/executions/:executionId/_restart', data: {} },
+      { route: 'POST /api/workflows/executions/:executionId/_run-again', data: {} },
       { route: 'POST /api/workflows/executions/:executionId/_cancel', data: {} },
       { route: 'DELETE /api/workflows/executions/:executionId' },
       { route: 'PATCH /api/workflows/executions/:executionId', data: { archived: true } },

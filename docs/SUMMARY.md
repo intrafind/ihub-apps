@@ -40,6 +40,7 @@
   - [Projects: Data Protection Statement](projects-data-protection.md)
 - [Workflows](workflows.md)
   - [Workflow steps (preview)](workflow-steps.md)
+  - [Start a workflow from another system](workflow-webhooks.md)
 - [Personal workflows](personal-workflows.md)
 - [Agents](agents.md)
 - [Agent Factory (Removed)](agent-factory-removed.md)

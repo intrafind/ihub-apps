@@ -5,21 +5,35 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../../../api/client';
 import Icon from '../../../shared/components/Icon';
+import RunStateBadge from '../../../shared/components/RunStateBadge';
 import UsageText from '../../../shared/components/UsageText';
 import ForEachRunRow from './ForEachRunRow';
 import StepRunValues from './StepRunValues';
 import StepActivity from '../../chat/components/plan/StepActivity';
 import { stepKindLabel } from '../steps/stepLabels';
 
+/** The amber of the `warning` badge, so an icon and the badge next to it have one colour. */
+const BADGE_WARNING =
+  'text-amber-800 dark:text-amber-300'; /* palette-ok: the text colour of Badge's warning tone; text-warning is another hue in some looks */
+
 /** Icon and colours per step status; the status is always written out too (a11y). */
 const STEP_STATUS = {
   pending: { icon: 'clock', className: 'text-fg-muted' },
   running: { icon: 'arrow-path', className: 'text-info', animate: true },
-  waiting: { icon: 'user', className: 'text-warning' },
+  waiting: { icon: 'user', className: BADGE_WARNING },
   completed: { icon: 'check-circle', className: 'text-success' },
   failed: { icon: 'x-circle', className: 'text-danger' },
   skipped: { icon: 'minus-circle', className: 'text-fg-muted' },
-  unknown: { icon: 'exclamation-triangle', className: 'text-warning' }
+  partial: { icon: 'exclamation-triangle', className: BADGE_WARNING },
+  unknown: { icon: 'exclamation-triangle', className: BADGE_WARNING }
+};
+
+/** The statuses of a step that a run has too: they show as the badge of a run does. */
+const BADGE_STATE = {
+  running: 'running',
+  waiting: 'waiting',
+  completed: 'done',
+  failed: 'failed'
 };
 
 /**
@@ -27,15 +41,14 @@ const STEP_STATUS = {
  * items of its For each steps failed.
  *
  * @param {{steps: Array<{parent?: string, status?: string, progress?: {failed?: number}}>}} plan
- * @returns {{stepsDone: number, itemsFailed: number, itemsTotal: number}}
+ * @returns {{stepsDone: number, itemsFailed: number}}
  */
 export function planSummaryOf(plan) {
   const steps = Array.isArray(plan?.steps) ? plan.steps : [];
   const topLevel = steps.filter(step => !step.parent);
   return {
     stepsDone: topLevel.filter(step => step.status === 'completed').length,
-    itemsFailed: topLevel.reduce((sum, step) => sum + (step.progress?.failed || 0), 0),
-    itemsTotal: topLevel.reduce((sum, step) => sum + (step.progress?.total || 0), 0)
+    itemsFailed: topLevel.reduce((sum, step) => sum + (step.progress?.failed || 0), 0)
   };
 }
 
@@ -44,10 +57,6 @@ const PLAN_REFRESH_MS = 2000;
 
 const STATUS_FALLBACK = {
   pending: 'Not started',
-  running: 'Running',
-  waiting: 'Waiting for an answer',
-  completed: 'Done',
-  failed: 'Failed',
   skipped: 'Skipped',
   unknown: 'Outcome unknown'
 };
@@ -233,7 +242,9 @@ function RunPlan({ runId, version, folded = false, showValues = false, onPlan })
       </div>
       <ol id="run-plan-steps" className="space-y-2" hidden={!open}>
         {topLevel.map((step, index) => {
-          const look = STEP_STATUS[step.status] || STEP_STATUS.pending;
+          const look = step.partial
+            ? STEP_STATUS.partial
+            : STEP_STATUS[step.status] || STEP_STATUS.pending;
           const children = plan.steps.filter(child => child.parent === step.id);
           const values = valuesOf(step, { status: step.status, openAtFirst: showValues });
           // A For each moves on without a new status: its counts say so.
@@ -253,12 +264,21 @@ function RunPlan({ runId, version, folded = false, showValues = false, onPlan })
                   testId={`step-usage-${step.id}`}
                   className="w-full pl-16 text-xs text-fg-muted order-last sm:order-none sm:w-auto sm:shrink-0 sm:pl-0"
                 />
-                <span className={`text-xs ${look.className}`}>
-                  {t(
-                    `workflows.plan.status.${step.status}`,
-                    STATUS_FALLBACK[step.status] || step.status
-                  )}
-                </span>
+                {BADGE_STATE[step.status] ? (
+                  // The words and the colour the head of the page uses for the same state.
+                  <RunStateBadge
+                    state={step.partial ? 'partial' : BADGE_STATE[step.status]}
+                    showIcon={false}
+                    className="shrink-0"
+                  />
+                ) : (
+                  <span className={`text-xs ${look.className}`}>
+                    {t(
+                      `workflows.plan.status.${step.status}`,
+                      STATUS_FALLBACK[step.status] || step.status
+                    )}
+                  </span>
+                )}
               </div>
               {step.note && (
                 <p className="ml-12 mt-1 text-xs text-fg-muted-strong" data-testid="run-plan-note">
@@ -279,7 +299,7 @@ function RunPlan({ runId, version, folded = false, showValues = false, onPlan })
               {children.length > 0 && (
                 <ul
                   className="ml-12 mt-1 space-y-1"
-                  aria-label={t('workflows.outline.body', 'For every item')}
+                  aria-label={t('workflows.outline.body', 'For each item')}
                 >
                   {children.map(child => {
                     const childValues = valuesOf(child, {

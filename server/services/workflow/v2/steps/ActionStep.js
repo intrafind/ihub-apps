@@ -137,6 +137,7 @@ export function createActionStep({ runService = null, memory = null } = {}) {
     user,
     executionId,
     callId,
+    keyCallId = null,
     approval = null,
     test = false,
     language = 'en',
@@ -179,7 +180,8 @@ export function createActionStep({ runService = null, memory = null } = {}) {
         approved: Boolean(approval),
         ...(test ? { confirmWrites: true } : {}),
         language,
-        ...(callId ? { idempotencyKey: `${executionId}:${callId}` } : {}),
+        // "Run again" of a call whose outcome is unknown keeps the first call's key.
+        ...(callId ? { idempotencyKey: `${executionId}:${keyCallId || callId}` } : {}),
         signal
       });
     } catch (error) {

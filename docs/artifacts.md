@@ -669,7 +669,7 @@ The agent artifact tree — `contents/data/agent-artifacts/<runId>/<name>`,
 written by `server/agents/runtime/artifactStore.js`, the `write_artifact` tool
 and the `template-render` workflow step — predates this store and still runs on
 its own. Its read route went with the [Agent Factory](agent-factory-removed.md), so no route
-serves these files now; a workflow's report is read from the execution page. It
+serves these files now; a workflow's report is read from the run page. It
 is not a drop-in swap:
 
 - it stores **text only** (`writeArtifactDirect` requires a string), while this
@@ -687,7 +687,7 @@ a bug fix. The store above is shaped to receive it: `run` is already a scope,
 and `document` is already a kind.
 
 Workflow outputs are the other obvious producer. Today a workflow's real
-deliverable — the Markdown/PDF/DOCX a user downloads from the execution page —
+deliverable — the Markdown/PDF/DOCX a user downloads from the run page —
 is generated **in the browser** and never persisted; the `template-render` node
 is the only one that writes a file, and it writes into the agent tree.
 

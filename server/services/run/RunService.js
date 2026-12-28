@@ -905,7 +905,8 @@ export class RunService {
         error: {
           message: result.error?.message || `App invocation ${result.status}`,
           code: result.error?.code,
-          ...(result.error?.providerCode ? { providerCode: result.error.providerCode } : {})
+          ...(result.error?.providerCode ? { providerCode: result.error.providerCode } : {}),
+          ...(Number.isInteger(result.error?.status) ? { status: result.error.status } : {})
         }
       });
       return result.status === 'aborted' ? { ...failed, aborted: true } : failed;

@@ -55,7 +55,7 @@ import { findByIdCaseInsensitive } from '../../../utils/resourceLookup.js';
 import { onUnattendedPauseChange, readUnattendedPause } from '../../run/unattendedPause.js';
 import { startWorkflow } from '../startWorkflow.js';
 import { withoutAdminRights } from '../../run/principalResolver.js';
-import { UNATTENDED_STARTS } from '../v2/engine.js';
+import { UNATTENDED_STARTS } from '../v2/runTelemetry.js';
 import { getExecutionRegistry } from '../ExecutionRegistry.js';
 import { recordWorkflowTriggerFire } from '../../../telemetry/metrics.js';
 import {
@@ -73,6 +73,7 @@ import {
   getWorkflowTriggerStore
 } from './triggerStore.js';
 import { adminTriggerRunner, personalTriggerRunner } from './triggerRunner.js';
+import { openWebhookSecret } from './webhookSecrets.js';
 
 /** Trigger types that fire without a person: held while unattended runs are paused. */
 const UNATTENDED_TRIGGER_TYPES = UNATTENDED_STARTS;
@@ -198,7 +199,7 @@ export class TriggerManager {
    *
    * @param {string} workflowId
    * @param {string} triggerId
-   * @returns {Promise<{trigger: WebhookTrigger, workflowId: string, triggerId: string,
+   * @returns {Promise<{trigger: WebhookTrigger, workflow: Object, workflowId: string, triggerId: string,
    *   personal: boolean, record: Object|null}|undefined>}
    */
   async resolveWebhook(workflowId, triggerId) {
@@ -210,7 +211,11 @@ export class TriggerManager {
     }
     if (!loaded?.trigger || loaded.trigger.type !== 'webhook') return undefined;
     return {
-      trigger: new WebhookTrigger(loaded.trigger),
+      trigger: new WebhookTrigger({
+        ...loaded.trigger,
+        secret: openWebhookSecret(loaded.trigger.secret)
+      }),
+      workflow: loaded.workflow,
       workflowId: loaded.workflow.id,
       triggerId: loaded.trigger.id,
       personal: Boolean(loaded.record),
@@ -432,12 +437,14 @@ export class TriggerManager {
    * @param {string} trigger.id - Trigger identifier
    * @param {string} trigger.type - Trigger type ('schedule', 'webhook', 'mail', 'manual')
    * @param {Object} [trigger.initialData] - Data to pass as initial workflow input
+   * @param {string} [trigger.executionId] - The id of the run, chosen by the server
+   *   (`webhookCalls.js`: a repeated call names the same run)
    * @param {Object} [options] - Execution options
    * @param {Object} [options.user] - User to run the workflow as (defaults to the owner)
    * @param {boolean} [options.heldReplay] - A schedule trigger held during a pause fires now:
    *   like every fire, only while the workflow still has it, with its current configuration
    * @returns {Promise<{outcome: string, held?: true, fired?: true, paused?: true,
-   *   reason?: string, executionId?: string}|undefined>} `held` while unattended runs are
+   *   reason?: string, executionId?: string, status?: string, startedAt?: string}|undefined>} `held` while unattended runs are
    *   paused: a schedule trigger fires at the resume, a webhook is refused by its route;
    *   `paused` when the trigger is paused (`reason`); `fired` once the workflow was started
    */
@@ -580,7 +587,8 @@ export class TriggerManager {
         {
           user: unattended ? withoutAdminRights(user) : user,
           chatId: `trigger-${Date.now()}`,
-          ...(unattended ? { triggeredBy: kind } : {})
+          ...(unattended ? { triggeredBy: kind } : {}),
+          ...(trigger.executionId ? { executionId: trigger.executionId } : {})
         },
         { v2: this.engine }
       );
@@ -611,7 +619,12 @@ export class TriggerManager {
           owner
         });
       }
-      return finish('started', { fired: true, executionId: state?.executionId || null });
+      return finish('started', {
+        fired: true,
+        executionId: state?.executionId || null,
+        status: state?.status,
+        startedAt: state?.createdAt
+      });
     } catch (error) {
       logger.error({
         component: 'TriggerManager',

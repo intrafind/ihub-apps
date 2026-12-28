@@ -197,8 +197,14 @@ apps, `@` mentions, MCP and A2A. Their schedules and mailboxes start nothing, an
 return `404`. A legacy run that is not finished at the update ends as failed and says why, also one that waits
 for a person. Old runs stay readable.
 
-**What to do:** before the update, finish or cancel waiting runs. After it, open
-**Admin → Workflows** and choose **Show what uses them**. For each workflow you need, choose
+**What to do:** before the update:
+
+1. Back up the `contents` folder. The backup and your earlier version together bring everything back.
+2. Finish or cancel the runs that wait for a person.
+3. List the affected workflows: `grep -L '"schemaVersion": *2' contents/workflows/*.json`. The next
+   entry says which shipped ones iHub replaces for you.
+
+After the update, open **Admin → Workflows** and choose **Show what uses them**. For each workflow you need, choose
 **Convert to steps**, check the draft and switch it on. The draft has no schedules, webhooks or
 mailboxes: set them again under **When it runs**, give senders the new webhook address and secret,
 and choose the new workflow in your apps. Delete the old one last.
@@ -1100,3 +1106,29 @@ that an old schedule without an owner started. This is written to the audit log 
 
 **If you do nothing:** the call returns `403 FORBIDDEN`, and the run stays as it is.
 **Learn more:** [Who may do what with a run](../../run-ledger.md#who-may-do-what-with-a-run)
+
+## Workflow Webhooks: a Call Returns the Run, and the Same Call Starts One Run
+
+**For:** admins · API developers · **Action:** check the systems that call a workflow webhook
+
+A webhook call now returns `202` with the run it started. Before, it returned `204` without a body.
+The same call sent twice starts one run. The secret in the workflow file is encrypted.
+
+**Affects you if:** another system calls the webhook of a workflow, and it does one of these:
+
+- It accepts only the status `204`.
+- It sends the same body again to start another run. Within 30 days, iHub now returns
+  `409 WEBHOOK_REPLAYED`.
+- It reads the error code of a wrong signature: `WEBHOOK_SIGNATURE_INVALID`, before `AUTH_REQUIRED`.
+- It sends more than 60 calls a minute to one webhook.
+
+You are also affected if you copy workflow files between servers: a webhook secret works only on the
+server that encrypted it.
+
+**What to do:** accept every `2xx` status. If the body does not change, sign the calls with a time and a
+unique id, as described in the new guide. After you copy a workflow file, create a new secret.
+
+**If you do nothing:** the secrets and `X-Hub-Signature-256` keep working. A repeated body starts
+nothing.
+
+**Learn more:** [Start a workflow from another system](../../workflow-webhooks.md)

@@ -30,6 +30,7 @@ const {
   stepChatIdOf,
   withStepFiles
 } = await import('../services/workflow/v2/runFiles.js');
+const { startInputsOf } = await import('../services/workflow/v2/runInputs.js');
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const quiet = { info() {}, warn() {}, error() {}, debug() {} };
@@ -80,7 +81,8 @@ describe('the originals of a run', () => {
     });
     assert.deepEqual(data, {
       deck: [{ fileName: 'City.pptx', content: 'City Library' }],
-      topic: 'x'
+      topic: 'x',
+      _originals: { deck: [data._originals.deck[0]] }
     });
     assert.deepEqual(await filesOf('run-1'), [['City.pptx', PPTX]]);
   });
@@ -117,6 +119,36 @@ describe('the originals of a run', () => {
     });
     assert.deepEqual(asked, [['f1', 'chat-1']]);
     assert.deepEqual(await filesOf('run-3'), [['City.pptx', PPTX]]);
+  });
+
+  it('come along when the run is started again, each with its own text', async () => {
+    const data = await keepInputOriginals({
+      workflow: TRANSLATING,
+      data: {
+        deck: [
+          { fileName: 'City.pptx', content: 'none' },
+          { fileName: 'City.pptx', content: 'first', original: base64('first') },
+          { fileName: 'City.pptx', content: 'second', original: base64('second') }
+        ],
+        _originals: { deck: ['an id a caller claims'] }
+      },
+      executionId: 'run-again',
+      store,
+      readChatFile: async () => null
+    });
+    const inputs = await startInputsOf({ executionId: 'run-again', data }, store);
+    assert.deepEqual(Object.keys(inputs), ['deck']);
+    assert.deepEqual(
+      inputs.deck.map(entry => [
+        entry.content,
+        entry.original && Buffer.from(entry.original, 'base64').toString()
+      ]),
+      [
+        ['none', undefined],
+        ['first', 'first'],
+        ['second', 'second']
+      ]
+    );
   });
 
   it('that cannot be stored stop the start instead of a run without its file', async () => {

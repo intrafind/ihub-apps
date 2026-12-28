@@ -323,6 +323,18 @@ another system calls without signing in. Each call is checked before anything is
   admin rights. The body enters as data and the run is tainted from its start, so an external
   write is skipped and recorded, not run, unless the agent may act without asking.
 
+### Webhooks of workflows
+
+A [workflow webhook](workflow-webhooks.md) is checked in the same way, before anything is stored: the
+same signature, time window, body size and 60 calls a minute. Three things differ:
+
+- **Body signature.** A sender that cannot sign a time, such as GitHub, may sign the body alone
+  (`X-Hub-Signature-256`). Such a call has no time window. Its body is remembered for 30 days
+  instead, so someone who records the call cannot start a second run with it in that time. Use the
+  three headers where the sender can.
+- **What the run may do.** The run acts as the trigger's owner, never with admin rights.
+- **Secret.** It is in the workflow file, encrypted at rest with the installation key.
+
 Details: [Scheduled → Start a run from another system](scheduled-tasks.md#start-a-run-from-another-system).
 
 ## LLM Integration Security

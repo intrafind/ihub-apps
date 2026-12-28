@@ -72,7 +72,9 @@ async function originalOf(entry, chatId, readChatFile) {
  * @param {string|null} [params.chatId] - The chat the run started from, checked by the caller.
  * @param {import('../../artifacts/ArtifactRepository.js').ArtifactRepository|null} params.store
  * @param {Function} [params.readChatFile] - For tests.
- * @returns {Promise<Object>} The start data without the originals.
+ * @returns {Promise<Object>} The start data without the originals. `_originals` names the kept
+ *   file of each entry by input (`{ deck: ['<artifact id>', null] }`), as two files may have
+ *   the same name.
  * @throws {ServiceError} `STORAGE_UNAVAILABLE` or `PAYLOAD_TOO_LARGE`
  */
 export async function keepInputOriginals({
@@ -85,13 +87,17 @@ export async function keepInputOriginals({
 }) {
   const start = (workflow?.steps || []).find(step => step?.kind === 'start');
   const keeps = workflowUsesSkills(workflow);
-  const next = { ...data };
+  // Only the server says which files it kept.
+  const { _originals: _claimed, ...next } = data || {};
+  const originals = {};
   for (const [name, input] of Object.entries(start?.inputs || {})) {
     if (input?.type !== 'files' || !data?.[name]) continue;
     const isList = Array.isArray(data[name]);
     const entries = isList ? data[name] : [data[name]];
     const texts = [];
-    for (const entry of entries) {
+    const ids = [];
+    for (const [position, entry] of entries.entries()) {
+      ids[position] = null;
       if (!entry || typeof entry !== 'object') {
         texts.push(entry);
         continue;
@@ -99,17 +105,27 @@ export async function keepInputOriginals({
       const { original: _original, ...text } = entry;
       texts.push(text);
       const mimeType = keeps ? skillFileTypeOf(nameOf(entry)) : null;
-      if (mimeType)
-        await keepOriginal({ entry, mimeType, executionId, chatId, store, readChatFile });
+      if (mimeType) {
+        ids[position] = await keepOriginal({
+          entry,
+          mimeType,
+          executionId,
+          chatId,
+          store,
+          readChatFile
+        });
+      }
     }
     next[name] = isList ? texts : texts[0];
+    if (ids.some(Boolean)) originals[name] = ids;
   }
-  return next;
+  return Object.keys(originals).length > 0 ? { ...next, _originals: originals } : next;
 }
 
+/** Keep one original; its artifact id, or null when the file has none. */
 async function keepOriginal({ entry, mimeType, executionId, chatId, store, readChatFile }) {
   const bytes = await originalOf(entry, chatId, readChatFile);
-  if (!bytes?.length) return;
+  if (!bytes?.length) return null;
   if (bytes.length > MAX_ORIGINAL_BYTES) {
     throw new ServiceError('PAYLOAD_TOO_LARGE', 'A file of this workflow is larger than 50 MB');
   }
@@ -128,6 +144,7 @@ async function keepOriginal({ entry, mimeType, executionId, chatId, store, readC
       'The files of this workflow cannot be stored on this installation'
     );
   }
+  return kept.id;
 }
 
 /**

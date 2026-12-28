@@ -625,6 +625,19 @@ describe('Start', () => {
     });
   });
 
+  it('takes structured data: an object, a list, or a text of JSON', async () => {
+    const data = { id: 'start', kind: 'start', inputs: { event: { type: 'data' } } };
+    const eventOf = async event =>
+      (await runStartStep({ step: data, startData: { event } })).output;
+    const event = { action: 'opened', labels: ['a'] };
+    assert.deepEqual(await eventOf(event), { event });
+    assert.deepEqual(await eventOf(JSON.stringify(event)), { event });
+    assert.deepEqual(await eventOf([1, 2]), { event: [1, 2] });
+    for (const wrong of ['not json', '"text"', 7]) {
+      await assert.rejects(eventOf(wrong), { code: 'STEP_INPUT_INVALID' });
+    }
+  });
+
   it('fails on a value of the wrong type', async () => {
     for (const startData of [
       { count: 'many' },

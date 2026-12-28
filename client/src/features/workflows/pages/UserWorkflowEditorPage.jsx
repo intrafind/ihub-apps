@@ -173,7 +173,8 @@ function PersonalWorkflowEditor({ workflowId }) {
     language: i18n.language,
     keepLanguages: !isNew
   });
-  const { changeByHand, drafting, reset: resetConversation } = conversation;
+  const { changeByHand, drafting, reset: resetConversation, usedChat, chatSaved } = conversation;
+  const builtBy = usedChat ? 'chat' : 'list';
   const editedTriggers = triggersDraft ?? savedTriggers;
   const triggerStates = useMemo(
     () => Object.fromEntries((savedTriggers || []).map(item => [item.id, item])),
@@ -230,14 +231,16 @@ function PersonalWorkflowEditor({ workflowId }) {
     setProblems({});
     try {
       if (isNew) {
-        const created = await createUserWorkflow(body);
+        const created = await createUserWorkflow(body, builtBy);
+        chatSaved();
         markSaved();
         announce(t('workflows.personal.editor.created', 'Workflow created'));
         navigate(`/workflows/mine/${encodeURIComponent(created.id)}`, { replace: true });
         return;
       }
       if (draft) {
-        const saved = await updateUserWorkflow(workflowId, body, record?.revision);
+        const saved = await updateUserWorkflow(workflowId, body, record?.revision, builtBy);
+        chatSaved();
         setRecord(saved);
         setLoaded(edited);
         setDraft(null);
@@ -267,6 +270,8 @@ function PersonalWorkflowEditor({ workflowId }) {
     isNew,
     workflowId,
     record,
+    builtBy,
+    chatSaved,
     markSaved,
     announce,
     navigate,

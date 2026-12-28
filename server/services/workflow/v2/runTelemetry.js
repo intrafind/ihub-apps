@@ -15,6 +15,13 @@ import { enclosingStart } from '../../../telemetry/traces.js';
 import { principalTypeOf } from '../../run/principalTypes.js';
 import { STEP_STATUS } from './plan.js';
 
+/**
+ * What starts a run with nobody present: a trigger's schedule, webhook or new
+ * mail. The trigger manager reads the same set, so a new kind of trigger
+ * cannot start runs the engine takes for a person's.
+ */
+export const UNATTENDED_STARTS = new Set(['schedule', 'webhook', 'mail']);
+
 /** Clients a person sits in front of, although they sign in with an OAuth token. */
 const PERSON_CHANNELS = new Set(['office', 'browser_extension', 'teams', 'nextcloud']);
 

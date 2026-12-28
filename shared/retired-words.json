@@ -1,5 +1,26 @@
 {
-  "about": "Words iHub does not use in UI text and in user and admin docs. docs/glossary.md, section 'Words iHub does not use', shows this list; tests/unit/client/retired-words.test.jsx checks the locale files, the feature list and the docs against it and keeps list and page identical. Fields: word (as the glossary shows it), lang (en, de, or * for both locale files), match (optional regular expression, matched without regard to case and only at word boundaries; without it the word itself and its plural with s), use (what to write instead), scopes (ui: shared/i18n and the feature list; docs: prose of docs/*.md), allowKeys (keys where the word has another meaning).",
+  "about": "Words iHub does not use in UI text and in user and admin docs. docs/glossary.md, section 'Words iHub does not use', shows this list; tests/unit/client/retired-words.test.jsx checks the locale files, the feature list and the docs against it and keeps list and page identical. Fields: word (as the glossary shows it), lang (en, de, or * for both locale files), match (optional regular expression, matched without regard to case and only at word boundaries; without it the word itself and its plural with s), use (what to write instead), scopes (ui: shared/i18n and the feature list; docs: prose of docs/*.md), allowKeys (keys where the word has another meaning), area (optional: the word is retired only in the UI texts of this area, a name in areas).",
+  "areas": {
+    "workflows": {
+      "label": "UI text about workflows and runs",
+      "keys": [
+        "workflow.",
+        "workflows.",
+        "agentsAndWorkflows.",
+        "activity.",
+        "runState.",
+        "admin.workflows.",
+        "admin.workflowExecutions.",
+        "admin.workflowTriggers.",
+        "admin.runs.",
+        "admin.logging.components.WorkflowEngine.",
+        "admin.marketplace.workflowUses.",
+        "chatMessage.answerBasis.",
+        "apiErrors.EXECUTION_",
+        "apiErrors.WORKFLOW_"
+      ]
+    }
+  },
   "words": [
     {
       "word": "thread",
@@ -97,6 +118,37 @@
       "match": "geplante[mnrs]? agent(?:en|s)?",
       "use": "Geplante Aufgabe",
       "scopes": ["ui", "docs"]
+    },
+    {
+      "word": "execution",
+      "lang": "en",
+      "match": "executions?",
+      "use": "run",
+      "scopes": ["ui"],
+      "area": "workflows"
+    },
+    {
+      "word": "Ausführung",
+      "lang": "de",
+      "match": "(?:[\\p{L}]+-?)?ausführung(?:en|s-id)?",
+      "use": "Lauf",
+      "scopes": ["ui"],
+      "area": "workflows"
+    },
+    {
+      "word": "node",
+      "lang": "en",
+      "use": "step",
+      "scopes": ["ui"],
+      "area": "workflows"
+    },
+    {
+      "word": "Knoten",
+      "lang": "de",
+      "match": "knoten[\\p{L}]*",
+      "use": "Schritt",
+      "scopes": ["ui"],
+      "area": "workflows"
     }
   ]
 }

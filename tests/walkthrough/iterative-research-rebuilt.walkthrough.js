@@ -15,8 +15,8 @@ import { defineWalkthrough } from './kit.js';
  */
 
 const NAME = {
-  en: 'Research with review: one topic at a time',
-  de: 'Recherche mit Prüfung: ein Thema nach dem anderen'
+  en: 'Web research with your review',
+  de: 'Web-Recherche mit Ihrer Prüfung'
 };
 
 const TASK = {

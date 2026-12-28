@@ -44,6 +44,38 @@ export function isRefValue(value, plain = false) {
   return plain ? typeof value === 'string' : !!value && typeof value === 'object' && 'ref' in value;
 }
 
+/** The shape of a value, as deep as its fields are offered. */
+function schemaOfValue(value, depth = MAX_FIELD_DEPTH + 1) {
+  if (Array.isArray(value)) {
+    return listOfSchema(value.length ? schemaOfValue(value[0], depth) : null);
+  }
+  if (value && typeof value === 'object') {
+    return objectOf(
+      depth > 0
+        ? Object.fromEntries(
+            Object.entries(value).map(([name, field]) => [name, schemaOfValue(field, depth - 1)])
+          )
+        : {}
+    );
+  }
+  return ['string', 'number', 'boolean'].includes(typeof value) ? { type: typeof value } : null;
+}
+
+/** The parsed example of a structured input, or undefined when it is not JSON. */
+export function parsedExample(example) {
+  try {
+    return JSON.parse(example);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The shape of a structured input, taken from its example. */
+function schemaOfExample(example) {
+  const value = example ? parsedExample(example) : undefined;
+  return value && typeof value === 'object' ? schemaOfValue(value) : null;
+}
+
 /** What a Start input gives, or null when its shape is not known here. */
 function inputSchema(input) {
   switch (input?.type) {
@@ -59,6 +91,8 @@ function inputSchema(input) {
       return listOfSchema(TEXT);
     case 'files':
       return listOfSchema(null);
+    case 'data':
+      return schemaOfExample(input.example);
     default:
       return null;
   }

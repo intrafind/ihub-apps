@@ -17,8 +17,8 @@ import { defineWalkthrough } from './kit.js';
  */
 
 const NAME = {
-  en: 'Corpus analysis: answer a question across iFinder',
-  de: 'Korpusanalyse: eine Frage über iFinder beantworten'
+  en: 'Report from all matching iFinder documents',
+  de: 'Bericht aus allen passenden iFinder-Dokumenten'
 };
 
 const QUESTION = {

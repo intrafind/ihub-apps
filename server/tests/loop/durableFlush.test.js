@@ -426,6 +426,26 @@ test('a call that may change something is on disk before it runs, and its result
   assert.deepEqual(keys, [`${RUN_ID}:call_1`], 'the idempotency key is <runId>:<callId>');
 });
 
+test('two calls with the same id do not share an idempotency key', async t => {
+  const { runLog } = await ledger(t);
+  // Some models count their calls from the start in every answer.
+  const turns = ['ACME-1', 'ACME-2'].map(key => toolTurn('close_ticket', { key }, 'call_0'));
+  const { loop } = loopWith([...turns, textTurn('Closed.')], { runLog });
+  const keys = [];
+  await loop.run({
+    runId: RUN_ID,
+    kind: 'chat',
+    model: MODELS.openai,
+    messages: baseMessages,
+    tools: [WRITE_TOOL],
+    executeTool: async (_call, { idempotencyKey }) => {
+      keys.push(idempotencyKey);
+      return { closed: true };
+    }
+  });
+  assert.deepEqual(keys, [`${RUN_ID}:call_0`, `${RUN_ID}:call_0#1`]);
+});
+
 test('a trusted read keeps the batching: nothing is written for it', async t => {
   const { runLog, onDisk } = await ledger(t);
   let duringCall = null;

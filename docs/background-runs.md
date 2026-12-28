@@ -224,7 +224,7 @@ not, the new answer ends with `RUN_AGAIN_NOT_AVAILABLE` before anything ran, and
 offered again.
 
 For a version 2 workflow run, the card's button reads **Continue the run…**: it runs the step again in the same run. `Location` names
-the same run, and the workflow's execution page shows its progress.
+the same run, and the workflow's run page shows its progress.
 
 The run's summary records the choice as `attention.resolution`: `left`, `rerun` (with the new run
 as `rerunRunId`) or `continued` (a message was written instead).
@@ -273,6 +273,9 @@ instructions, memory or chats.
 | **Reserved until** | Until when the run is reserved for that process. A process that is alive renews it; if it stops renewing, another process takes the run over after this time |
 | **Times started** | How often a server process picked the run up; more than once means it was continued after a restart or taken over |
 | **What went wrong** | For a failed workflow run: a file, project or search could not be read, the AI model failed, a tool or connected system failed, a limit was reached, the server stopped, or a step failed |
+| **Failed step** | For a failed workflow run: the title and the kind of the step. For an agent's plan only the kind, because the agent wrote the titles |
+| **Error code** | The code of the failure, such as `RATE_LIMITED` |
+| **Request ID** | The request that started the run. Search the server log for it: the line of the failure has it as `startRequestId` |
 | **Workflow** | For a workflow run: the workflow, linked to its page |
 
 A workflow run or a sub-agent has no server process of its own, so its panel leaves out **Picked up by**,
@@ -299,7 +302,7 @@ stored state, so it says the same after a reload, after a restart, and when anot
 paused. While the pause is on, a scheduled run that waits to start shows as **Paused**.
 
 Workflow runs of the new engine are listed with the kind **Workflow**. Workflow runs of the legacy
-engine are not on this page: the link **Workflow executions (legacy)**
+engine are not on this page: the link **Workflow runs (old engine)**
 opens their page (shown while the Workflows feature and its admin page are on).
 
 ### Stop
@@ -349,7 +352,7 @@ is on, the server says so in its log at every start, the list of runs reports it
 | Route | What |
 | ----- | ---- |
 | `GET /api/admin/runs` | Every run of the run service: state, the server process that runs it, when it picked it up, until when it is reserved for that process, how often it was started, whom it runs as, the model and its last sign of life; no message text. After them the workflow runs (`kind: workflow`, with `workflowId`, `workflowName` and, when failed, `failureCategory`). `{ items, nextCursor, unattendedPause }`; filters `kind`, `user`, `workflow`, `state`, `needsAttention`, `failedOrStuck`, `from`, `to`; `limit` (at most 200) and `cursor` |
-| `GET /api/admin/workflow-health` | Per workflow that ran in the last 30 days: `runs`, `failed`, `failedShare`, `medianDurationSeconds`, `lastFailure` (`category`, `at`). `{ items, days }` |
+| `GET /api/admin/workflow-health` | Per workflow that ran in the last 30 days: `runs`, `failed`, `failedShare`, `medianDurationSeconds`, `lastFailure` (`category`, `at`). `use` counts all workflows together: `workflows`, `people` (who started a run themselves), `runs`, `ended`, `finished`, `finishedShare` and `medianWaitSeconds` (for an answer). `{ items, use, days }` |
 | `GET /api/admin/follow-ups` | The follow-ups that wait for their time (`scheduled`) or are being started (`starting`), the earliest due first: chat, owner, due time, generation and `tainted`; never the prompt. `{ items, nextCursor }`; filters `state` and `user`; `limit` (at most 200) and `cursor` |
 | `POST /api/admin/runs/{runId}/_cancel` | Stop a run and the runs it started; `409 RUN_NOT_ACTIVE` when all of them have ended |
 | `POST /api/admin/runs/_pause-unattended` `{ drainMinutes }` | Pause unattended runs; `drainMinutes` from 0 to 1440. Sent again while paused, it keeps the start of the pause and sets a new drain time from now |

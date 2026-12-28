@@ -104,7 +104,7 @@ describe('AdminWorkflowEditPage save bar', () => {
 
   it('counts an edit of a nested setting as a change: it can be saved and discarded', async () => {
     renderPage('/admin/workflows/wf1');
-    const seconds = await screen.findByLabelText('Max execution time (seconds)');
+    const seconds = await screen.findByLabelText('Longest time a run may take (seconds)');
     await settle();
     expect(bar()).toBeNull();
 
@@ -123,13 +123,13 @@ describe('AdminWorkflowEditPage save bar', () => {
 
   it('discards an edit of a nested setting', async () => {
     renderPage('/admin/workflows/wf1');
-    const seconds = await screen.findByLabelText('Max execution time (seconds)');
+    const seconds = await screen.findByLabelText('Longest time a run may take (seconds)');
     await settle();
 
     fireEvent.change(seconds, { target: { value: '600' } });
     fireEvent.click(within(bar()).getByRole('button', { name: en.admin.ui.saveBar.discard }));
 
-    expect(screen.getByLabelText('Max execution time (seconds)')).toHaveValue(300);
+    expect(screen.getByLabelText('Longest time a run may take (seconds)')).toHaveValue(300);
     expect(bar()).toBeNull();
   });
 

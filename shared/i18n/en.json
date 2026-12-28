@@ -3945,11 +3945,11 @@
       },
       "workflowUses": {
         "title": "What this workflow uses",
-        "legacy": "This workflow uses the old node types and does not start in this version. After you install it, Convert to steps gives you a draft you can finish.",
+        "legacy": "This workflow uses the old format and does not start in this version. After you install it, Convert to steps gives you a draft you can finish.",
         "actions": "Actions and tools",
         "sources": "Searches in",
         "results": "Writes results",
-        "nodeTypes": "Old node types",
+        "nodeTypes": "Old step types",
         "noGrant": "Installing grants no integration. An action of an integration that is not installed here fails when its step runs."
       }
     },
@@ -8226,12 +8226,16 @@
         "notReserved": "Not reserved: the run is not running.",
         "timesStarted": "Times started",
         "whatWentWrong": "What went wrong",
-        "workflow": "Workflow"
+        "workflow": "Workflow",
+        "failedStep": "Failed step",
+        "errorCode": "Error code",
+        "requestId": "Request ID",
+        "requestIdHint": "Search the server log for this ID."
       },
       "title": "Runs",
       "intro": "Every run on the server that waits to start, runs, waits for an answer or has ended: workflow runs, the runs of scheduled tasks, and chat answers that continue on the server. Only what describes a run is shown, never what was written.",
       "legacyIntro": "Workflow runs of the old engine are not listed here.",
-      "legacyLink": "Workflow executions (legacy)",
+      "legacyLink": "Workflow runs (old engine)",
       "refresh": "Refresh",
       "loadError": "The runs could not be loaded",
       "paging": {
@@ -8549,7 +8553,7 @@
         "adminsOnly": "Admins only",
         "name": "Name",
         "version": "Version",
-        "nodes": "Nodes",
+        "nodes": "Steps",
         "status": "Status",
         "health": "Last 30 days"
       },
@@ -8568,11 +8572,11 @@
         "description": "Description"
       },
       "idReadOnly": "Workflow ID cannot be changed after creation",
-      "maxExecutionTime": "Max execution time (seconds)",
+      "maxExecutionTime": "Longest time a run may take (seconds)",
       "maxExecutionTimeHelp": "The workflow is cancelled if it runs longer than this. Default 300 s (5 min), max 3600 s (1 h).",
       "enabled": "Enabled",
       "disabled": "Disabled",
-      "jsonEditor": "JSON Editor",
+      "jsonEditor": "Workflow as JSON",
       "jsonEditorHelp": "Edit the complete workflow configuration as JSON. Changes here will override the metadata fields above.",
       "jsonValidationError": "JSON Validation Error:",
       "cloneExists": "A workflow with ID \"{{id}}\" already exists. Please rename it before cloning.",
@@ -8582,9 +8586,9 @@
       "download": "Download Config",
       "delete": "Delete",
       "loadError": "Error loading workflows",
-      "title": "Workflow Management",
+      "title": "Workflows",
       "subtitle": "Create, edit, and manage agentic workflows for your $t(product.name)",
-      "viewExecutions": "View Executions",
+      "viewExecutions": "Show runs",
       "uploading": "Uploading...",
       "uploadConfig": "Upload Config",
       "searchPlaceholder": "Search workflows...",
@@ -8600,16 +8604,16 @@
       "uploadError": "Failed to upload workflow config: {{error}}",
       "legacy": {
         "chip": "Legacy",
-        "chipTitle": "Uses the old node types and no longer starts",
-        "title_one": "{{count}} workflow uses the old node types",
-        "title_other": "{{count}} workflows use the old node types",
+        "chipTitle": "Uses the old format and no longer starts",
+        "title_one": "{{count}} workflow uses the old format",
+        "title_other": "{{count}} workflows use the old format",
         "body": "They no longer start, because the old workflow engine was removed. The files are still here. Build each one you need again with steps: Convert to steps in its menu gives you a draft.",
         "learnMore": "How to move a workflow",
         "show": "Show what uses them",
         "hide": "Hide the list",
         "colWorkflow": "Workflow",
         "colOrigin": "Origin",
-        "colNodeTypes": "Old node types",
+        "colNodeTypes": "Old step types",
         "colReferences": "Started by or used in",
         "originDefault": "Shipped with iHub",
         "originMarketplace": "From the marketplace",
@@ -8633,6 +8637,20 @@
         "failed": "{{count}} failed ({{percent}} %)",
         "median": "median {{duration}}",
         "lastFailure": "Last: {{reason}}"
+      },
+      "use": {
+        "title": "Use in the last {{days}} days",
+        "workflows": "Workflows that ran",
+        "runs_one": "{{runs}} run",
+        "runs_other": "{{runs}} runs",
+        "people": "People who ran one",
+        "peopleDetail": "without scheduled runs",
+        "finished": "Runs that finished",
+        "finishedDetail": "{{finished}} of {{ended}} ended runs",
+        "noneEnded": "No run has ended yet",
+        "wait": "Wait for an answer",
+        "waitDetail": "median",
+        "noWait": "No run waited for a person"
       },
       "convert": "Convert to steps",
       "convertFailed": "The workflow could not be converted",
@@ -8683,7 +8701,7 @@
         "endText": "Ended with the text \"{{text}}\": a Write result can write it.",
         "endStatus": "Ended with the status \"{{status}}\"; a run ends done.",
         "plannedMode": "Part of an agent that plans its own tasks: not converted.",
-        "unknownType": "A node of type \"{{type}}\": not converted.",
+        "unknownType": "A step of type \"{{type}}\": not converted.",
         "queryPlanUnused": "A query plan no corpus search reads: not converted.",
         "conditionalEdges": "Its edges have conditions, which are left out: the next steps always run.",
         "severalEnds": "One of several ends: the draft returns the results of all of them.",
@@ -10827,39 +10845,32 @@
       "error": "Error"
     },
     "workflowExecutions": {
-      "cancelTitle": "Cancel Execution",
-      "cancelConfirm": "Are you sure you want to cancel this execution?",
-      "cancelError": "Failed to cancel execution: {{message}}",
+      "cancelTitle": "Cancel run",
+      "cancelConfirm": "Do you want to cancel this run?",
+      "cancelError": "The run could not be cancelled: {{message}}",
       "backToWorkflows": "Back to Workflows",
-      "title": "Workflow Executions",
-      "subtitle": "Monitor and manage workflow executions across all users.",
+      "title": "Workflow runs",
+      "subtitle": "The workflow runs of all users.",
       "totalCount": "{{count}} total",
       "autoRefresh": "Auto-refresh",
       "refresh": "Refresh",
       "searchPlaceholder": "Search by user or workflow name...",
-      "filterAll": "All Statuses",
-      "status": {
-        "running": "Running",
-        "paused": "Paused",
-        "completed": "Completed",
-        "failed": "Failed",
-        "cancelled": "Cancelled"
-      },
+      "filterAll": "All states",
       "table": {
-        "executionId": "Execution ID",
+        "executionId": "Run ID",
         "workflow": "Workflow",
         "user": "User",
-        "status": "Status",
-        "startedAt": "Started At",
+        "status": "State",
+        "startedAt": "Started at",
         "duration": "Duration",
-        "currentNode": "Current Node",
+        "currentNode": "Current step",
         "actions": "Actions"
       },
-      "inspect": "View / Inspect",
-      "cancel": "Cancel Execution",
-      "noExecutions": "No executions found",
-      "noExecutionsFiltered": "No executions match the current filters. Try adjusting your search criteria.",
-      "noExecutionsYet": "No workflow executions have been recorded yet."
+      "inspect": "Open run",
+      "cancel": "Cancel run",
+      "noExecutions": "No runs found",
+      "noExecutionsFiltered": "No run matches the filters. Change the search or the state.",
+      "noExecutionsYet": "No workflow has run yet."
     },
     "breadcrumbLabel": "Breadcrumb",
     "breadcrumbs": {
@@ -13074,7 +13085,7 @@
       "detailsImage": "Image {{number}}",
       "openProject": "Open project",
       "openProjectNamed": "Open project {{name}}",
-      "openExecution": "Open workflow execution",
+      "openExecution": "Open workflow run",
       "knowledgeMode": "Knowledge mode: {{mode}}",
       "unavailable_one": "Project not available",
       "unavailable_other": "{{count}} projects not available",
@@ -13987,8 +13998,8 @@
     "generated": "Generated",
     "failed": "Failed",
     "cancelled": "Cancelled",
-    "viewExecution": "View execution details",
-    "waitingForInput": "Waiting for your input",
+    "viewExecution": "Open run",
+    "waitingForInput": "Waiting for an answer",
     "stepCount_one": "{{count}} step",
     "stepCount_other": "{{count}} steps",
     "statusVia": "{{status}} via",
@@ -14040,7 +14051,7 @@
       "toggleLabel": "Technical details",
       "show": "Show technical details",
       "hide": "Hide technical details",
-      "tooltip": "Show execution IDs, tokens, model info, and raw data"
+      "tooltip": "Show run IDs, tokens, model info, and raw data"
     },
     "confirmCancel": {
       "title": "Cancel this workflow?",
@@ -14060,7 +14071,6 @@
       "longValueShowLess": "Show less",
       "relevantData": "Relevant Data",
       "submitError": "Failed to submit response",
-      "title": "Action Required",
       "selectOption": "Select an option",
       "yourAnswer": "Your answer",
       "otherAnswer": "Other (type your own answer)",
@@ -14111,7 +14121,8 @@
       "advanced": "Advanced: Raw JSON",
       "advancedHelp": "Edit raw JSON data directly. Changes here override form fields.",
       "starting": "Starting...",
-      "start": "Start Workflow"
+      "start": "Start Workflow",
+      "invalidJson": "Enter valid JSON: an object or a list."
     },
     "fileSources": {
       "add": "Add files",
@@ -14171,13 +14182,13 @@
       "archived": "Archived",
       "download": "Download result",
       "downloadDisabled": "Available when finished",
-      "delete": "Delete execution",
+      "delete": "Delete run",
       "deleteDisabled": "Cancel the workflow before deleting",
       "archive": "Archive",
       "unarchive": "Unarchive"
     },
     "confirmDelete": {
-      "title": "Delete this execution?",
+      "title": "Delete this run?",
       "message": "This permanently removes the run and its data. This can't be undone.",
       "confirm": "Delete",
       "deny": "Keep it"
@@ -14194,10 +14205,6 @@
       "unavailable": "The steps of this run cannot be shown.",
       "status": {
         "pending": "Not started",
-        "running": "Running",
-        "waiting": "Waiting for an answer",
-        "completed": "Done",
-        "failed": "Failed",
         "skipped": "Skipped",
         "unknown": "Outcome unknown"
       },
@@ -14265,7 +14272,6 @@
       "cancelFailed": "The test could not be cancelled. Please try again.",
       "outdated": "You changed the workflow after this test started. Test again to see the change."
     },
-    "checkpointNeedsInput": "This workflow needs your input",
     "live": "Live",
     "reconnecting": "Reconnecting…",
     "editor": {
@@ -14285,7 +14291,6 @@
       "oldFormatTitle": "This workflow can no longer be edited here",
       "oldFormatBody": "It was built for the old workflow engine, which was removed, so it no longer starts. Convert it to get a draft of steps. This workflow stays as it is until you delete it."
     },
-    "checkpointAwaiting": "Awaiting your input",
     "join": "Follow",
     "view": "View",
     "progress": {
@@ -14295,7 +14300,7 @@
       "decisionResult": "Decision Result",
       "humanResponse": "Human Response",
       "rawOutput": "Output",
-      "title": "Execution Progress",
+      "title": "Progress of the run",
       "collapseAll": "Collapse All",
       "expandAll": "Expand All",
       "iterations": "iterations",
@@ -14318,17 +14323,17 @@
     "filter": {
       "all": "All",
       "running": "Running",
-      "paused": "Waiting for you",
+      "paused": "Waiting for an answer",
       "completed": "Done",
       "failed": "Failed"
     },
-    "loadingExecutions": "Loading executions...",
+    "loadingExecutions": "Loading runs…",
     "showMoreChars": "Show {{count}} more",
     "fileCount": "{{count}} file(s)",
-    "loadingExecution": "Loading execution...",
+    "loadingExecution": "Loading run…",
     "executionNotFound": {
-      "title": "Execution Not Found",
-      "description": "This execution could not be found."
+      "title": "Run not found",
+      "description": "This run could not be found."
     },
     "backToWorkflows": "Back to Workflows",
     "output": {
@@ -14346,9 +14351,8 @@
     },
     "startedAt": "Started",
     "completedAt": "Completed",
-    "executionId": "Execution",
     "editWorkflow": "Edit Workflow",
-    "exportState": "Export execution state for debugging",
+    "exportState": "Export the data of this run for debugging",
     "export": "Export",
     "cancel": "Cancel",
     "status": "Status",
@@ -14369,19 +14373,9 @@
     "downloadAllJson": "Download all output as JSON",
     "downloadJson": "Download JSON",
     "loading": "Loading workflows...",
-    "statusLabel": {
-      "pending": "Pending",
-      "running": "Running",
-      "paused": "Paused",
-      "completed": "Completed",
-      "approved": "Approved",
-      "rejected": "Rejected",
-      "failed": "Failed",
-      "cancelled": "Cancelled"
-    },
     "outline": {
       "label": "Steps of the workflow",
-      "body": "For every item",
+      "body": "For each item",
       "show": "Show the steps"
     },
     "forEachRun": {
@@ -14503,7 +14497,7 @@
       "noResult": "This workflow gives no result yet. Add a “{{step}}” step at the end, so a run has something to show and keep.",
       "addStep": "Add step",
       "addInside": "Add a step inside “{{step}}”",
-      "forEachBody": "For each entry, run:",
+      "forEachBody": "For each item, run:",
       "emptyBody": "No steps inside yet.",
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -14539,12 +14533,12 @@
       "picker": {
         "choose": "Use result of step…",
         "inputs": "Inputs of the workflow",
-        "item": "This For each",
+        "item": "Current item",
         "steps": "Results of earlier steps",
         "stepOutput": "{{step}}: {{field}}",
         "chat": "The chat it starts from",
-        "number": "The number of the entry",
-        "total": "How many entries there are",
+        "number": "The number of the item",
+        "total": "How many items there are",
         "previous": "Results of the round before",
         "inside": "Results of the steps inside",
         "round": "The number of the round"
@@ -14553,7 +14547,7 @@
         "text": "answer",
         "documents": "documents",
         "records": "records",
-        "items": "results per entry",
+        "items": "results per item",
         "verdict": "verdict",
         "value": "checked result",
         "answer": "answer",
@@ -14565,7 +14559,7 @@
         "agentStep": "A model works on a task, with the tools you allow.",
         "findDocuments": "Searches a source and returns the documents it finds.",
         "extract": "Reads each document and takes out the same fields from each.",
-        "forEach": "Runs the steps inside it once for each entry of a list.",
+        "forEach": "Runs the steps inside it once for each item of a list.",
         "check": "Grades a result against criteria and can ask for a revision.",
         "askPerson": "Pauses and asks the person running it a question.",
         "branch": "Runs one set of the steps below it or another, by a condition.",
@@ -14589,7 +14583,7 @@
         "source": "Where to search",
         "queries": "What to search for",
         "limitDocuments": "At most this many documents",
-        "limitEntries": "At most this many entries",
+        "limitEntries": "At most this many items",
         "content": "What to read of each document",
         "documents": "Documents to read",
         "schema": "Fields of each document",
@@ -14641,8 +14635,8 @@
         "inputMaxSize": "Largest file, in MB",
         "whenMode": "The condition holds when",
         "draft": "Text to approve",
-        "collect": "Collect from each entry",
-        "repeat": "Repeat the steps inside for each entry",
+        "collect": "Collect from each item",
+        "repeat": "Repeat the steps inside for each item",
         "maxRounds": "At most this many rounds",
         "until": "Stop after a round when",
         "profile": "Search profile",
@@ -14650,7 +14644,8 @@
         "judge": "What the model looks for",
         "timeoutSeconds": "Stop after this many seconds",
         "maxTokens": "Longest answer, in tokens",
-        "progress": "Text shown while it runs"
+        "progress": "Text shown while it runs",
+        "inputExample": "Example, as JSON"
       },
       "hints": {
         "contentOnDemand": "For many or long documents. Each text is loaded when a For each or an Extract data step comes to the document, and is not kept with the run. Other steps see only the title and the link.",
@@ -14658,7 +14653,7 @@
         "title": "Empty: the name of the kind.",
         "schema": "What each document gives, such as a summary and a date.",
         "quotes": "Each quote in this field is looked up in the document, word for word. Those not found are counted.",
-        "items": "The steps inside run once for each entry of this list.",
+        "items": "The steps inside run once for each item of this list.",
         "template": "Write the text, and insert the results of earlier steps where they belong.",
         "inputName": "The name steps, webhooks and the API use. It follows the label of a new input.",
         "whenComplex": "This condition nests several comparisons and is edited as JSON.",
@@ -14671,7 +14666,7 @@
         "outputSchema": "Without fields the step returns a text. With fields, later steps can use each one.",
         "noActions": "Your administrator has not allowed any action for personal workflows, or you may not use the connected systems.",
         "with": "Each value goes to the input of the action with this name.",
-        "emptyLoop": "Add a step inside first. Then choose here what is collected from each entry, and whether the steps repeat.",
+        "emptyLoop": "Add a step inside first. Then choose here what is collected from each item, and whether the steps repeat.",
         "collect": "What the steps below get. Lists are joined into one list.",
         "repeat": "Round by round, until a condition holds. A step inside can use the results of the round before.",
         "repeatInUse": "A step inside uses the round or a result of the round before. Change that step first.",
@@ -14680,7 +14675,9 @@
         "refine": "After the searches, the model reads the titles found and adds searches until it has enough.",
         "timeoutSeconds": "The step fails when it takes longer. Empty: the limit of the installation.",
         "maxTokens": "1,000 tokens are about 750 English words. Empty: the limit of the model.",
-        "progress": "On the page of the run, below the step. For example: “This can take a few minutes.”"
+        "progress": "On the page of the run, below the step. For example: “This can take a few minutes.”",
+        "inputExample": "Paste what the other system sends. Insert a value then offers its fields.",
+        "exampleInvalid": "This is not valid JSON."
       },
       "fieldNames": {
         "choices": "choices",
@@ -14712,7 +14709,8 @@
         "select": "Choice",
         "files": "Files",
         "search": "iFinder search",
-        "project": "Project"
+        "project": "Project",
+        "data": "Structured data (JSON)"
       },
       "valueKinds": {
         "text": "Text",
@@ -14903,13 +14901,13 @@
       "kinds": {
         "start": "Start",
         "find": "Find documents",
-        "forEach": "For each result",
-        "assistant": "Ask the assistant",
+        "forEach": "For each",
+        "assistant": "Agent step",
         "report": "Write a report"
       },
       "help": {
         "find": "Searches for documents about what you describe.",
-        "forEach": "Runs the steps inside it once for each result of the step above.",
+        "forEach": "Runs the steps inside it once for each item the step above found.",
         "assistant": "The assistant does what you write. It sees the results of the steps above.",
         "report": "The assistant writes a report from everything above. It is the result of the run."
       },
@@ -14930,7 +14928,7 @@
       },
       "reads": {
         "input": "what is entered for “{{name}}”",
-        "entry": "the current entry",
+        "entry": "the current item",
         "step": "“{{name}}”",
         "list": "Uses: {{list}}.",
         "none": "Uses the answers of the steps above, if any."
@@ -15010,6 +15008,7 @@
       "downloadFailed": "The file could not be downloaded. Reload the page and try again.",
       "listCount": "{{title}} ({{count}})",
       "missing": "This result leaves out {{failed}} of {{total}} items: they failed.",
+      "overLimit": "This result leaves out {{overLimit}} of {{total}} items: the workflow stops at its limit.",
       "none": "This run finished without a result to show. Its steps are below."
     },
     "myRuns": {
@@ -15059,7 +15058,7 @@
       "newSecret": "New secret",
       "createSecret": "Create secret",
       "saveFirst": "Save the workflow first.",
-      "webhookHint": "The other system sends a POST with a JSON body to this address and signs it: the header X-Hub-Signature-256 holds sha256= and the HMAC-SHA256 of the body with the secret. The body becomes the input of the run.",
+      "webhookHint": "The other system sends a POST with a JSON body to this address and signs it with the secret. It gets the run back. The same call sent twice starts one run.",
       "notAllowed": "You cannot let workflows run by themselves. Ask your administrator if you need it.",
       "presets": {
         "hourly": "Every hour",
@@ -15103,7 +15102,65 @@
         "not_connected": "iHub cannot look into the mailbox: the person it runs as has to connect Outlook Mail again.",
         "no_access": "iHub cannot look into the mailbox: the person it runs as has no access to it.",
         "unavailable": "The mailbox could not be reached last time. iHub tries again."
-      }
+      },
+      "webhookExample": "Show an example call",
+      "webhookExampleHint": "Put the secret into SECRET. A sender that can sign only the body, such as GitHub, sends the header X-Hub-Signature-256 instead."
+    },
+    "failure": {
+      "modelBusy": "The AI model has too many requests at the moment. Wait a few minutes, then resume the run.",
+      "modelUnreachable": "The AI model could not be reached. Try again in a few minutes. If it happens again, tell your administrator.",
+      "modelSignIn": "iHub could not sign in to the AI model. Your administrator can fix this.",
+      "modelMissing": "The AI model of this step does not exist any more. Choose another model in the workflow, or tell your administrator.",
+      "tooLong": "The text was too long for the AI model. Use fewer or shorter documents, or a model that takes longer texts.",
+      "refused": "The AI model refused the request because of its content rules.",
+      "guardrail": "A safety rule of your organization stopped this step.",
+      "quota": "Your usage limit is used up. Resume the run when it is available again.",
+      "timedOut": "The step took too long and was stopped. Resume the run, or use fewer documents.",
+      "badAnswer": "The AI model did not answer in the form this step needs. Resume the run to ask it again.",
+      "emptyAnswer": "The AI model gave no answer. Resume the run to ask it again.",
+      "inputMissing": "Something this step needs was empty: an input of the run, or the result of an earlier step.",
+      "sourceForbidden": "You may not read one of the sources of this step.",
+      "sourceGone": "A source of this step does not exist any more.",
+      "notApproved": "The action was not approved, so the run stopped.",
+      "notConnected": "This step needs your sign-in to another system. Sign in under Settings → Integrations, then resume the run.",
+      "actionMissing": "The action of this step is not installed, or you may not use it. Your administrator can help.",
+      "tooMany": "There were more items than this workflow may work through in one run.",
+      "definitionMissing": "The steps of this run are no longer stored. Start the workflow again.",
+      "category": {
+        "input": "A file, project or search this step needs could not be read.",
+        "modelUnavailable": "The AI model was busy or could not be reached. Try again in a few minutes.",
+        "model": "The AI model could not finish this step. Resume the run to try again.",
+        "noAccess": "You do not have a right or a sign-in this step needs. Your administrator can help.",
+        "tool": "Another system or a tool reported a problem.",
+        "limit": "A limit or a time limit was reached.",
+        "server": "The server stopped while this run was working. Resume the run to go on.",
+        "step": "This step could not be finished. The message from the server says more."
+      },
+      "title": "The run stopped at the step “{{step}}”",
+      "titleItem": "The run stopped at the step “{{step}}” (item {{item}})",
+      "details": "Message from the server",
+      "code": "Error code",
+      "resume": "Resume from this step",
+      "runAgain": "Run again with the same inputs",
+      "modelRequest": "The AI model did not accept the request of this step. Try another model in the workflow, or tell your administrator."
+    },
+    "startFailure": {
+      "forbidden": "You may not run this workflow. Ask your administrator for access.",
+      "notFound": "This workflow does not exist any more, or it was switched off.",
+      "format": "This workflow was built for an earlier version and has to be rebuilt first.",
+      "queue": "Too many of your runs are waiting. Wait until one is finished, then start again.",
+      "tooFast": "You started many runs in a short time. Wait a moment, then try again.",
+      "tooLarge": "The files are too large. Use fewer or smaller files.",
+      "unavailable": "The server cannot start runs at the moment. Try again in a few minutes.",
+      "offline": "The server could not be reached. Check your connection and try again.",
+      "generic": "The workflow could not be started. Try again. If it happens again, tell your administrator.",
+      "again": "The run could not be started again. Try again. If it happens again, tell your administrator."
+    },
+    "requirements": {
+      "webSearch": "Uses web search",
+      "webSearchMissing": "Web search is not set up",
+      "ifinder": "Uses iFinder",
+      "ifinderMissing": "iFinder is not set up"
     }
   },
   "documentTitle": {
@@ -18262,7 +18319,7 @@
     "DOCUMENT_DETAILS_UNAVAILABLE": "This integration has no details for its documents.",
     "SKILL_NAME_TAKEN": "A global skill with this name already exists. Choose another name.",
     "SKILL_NAME_RESERVED": "This name is reserved for a system skill. Choose another name.",
-    "EXECUTION_NOT_FINISHED": "The workflow execution has not finished yet.",
+    "EXECUTION_NOT_FINISHED": "The workflow run has not finished yet.",
     "EXECUTION_ACTIVE": "Cancel the workflow before deleting it.",
     "WORKFLOW_FORMAT_UNSUPPORTED": "This workflow uses a format or a step this server cannot run.",
     "WORKFLOW_DEFINITION_MISSING": "The definition this workflow run started with is missing. Start the workflow again.",
@@ -18686,6 +18743,7 @@
     "waiting": "Waiting for an answer",
     "scheduled": "Scheduled",
     "done": "Done",
+    "partial": "Partly done",
     "noChange": "No change",
     "blocked": "Blocked",
     "needsAttention": "Needs attention",

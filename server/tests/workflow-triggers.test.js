@@ -34,6 +34,9 @@ import assert from 'node:assert/strict';
 const baseDir = fsSync.mkdtempSync(path.join(os.tmpdir(), 'ihub-workflow-triggers-'));
 process.env.CONTENTS_DIR = path.join(baseDir, 'contents');
 
+const { default: tokenStorageService } = await import('../services/TokenStorageService.js');
+tokenStorageService.encryptionKey = 'ab'.repeat(32);
+
 const { default: configCache } = await import('../configCache.js');
 const { bootstrapStorage, shutdownStorageBootstrap } = await import('../storage/bootstrap.js');
 const { resolveGroupInheritance } = await import('../utils/authorization.js');
@@ -53,7 +56,8 @@ const { sealTriggerOwner, setOwnerSealKeyForTests } =
   await import('../services/workflow/triggers/ownerSeal.js');
 const { forgetAdminTriggerOwner, syncSavedTriggers } =
   await import('../services/workflow/triggers/adminTriggers.js');
-const { withoutReservedKeys } = await import('../routes/workflow/triggerRoutes.js');
+const { withoutReservedKeys } = await import('../services/workflow/triggers/webhookCalls.js');
+const { openWebhookSecret } = await import('../services/workflow/triggers/webhookSecrets.js');
 const { getUserWorkflowRepository } =
   await import('../services/userWorkflows/UserWorkflowRepository.js');
 const { triggerRowOf } = await import('../routes/admin/workflowTriggers.js');
@@ -599,7 +603,8 @@ describe('the triggers of an admin workflow', () => {
       admin,
       'report'
     );
-    assert.equal(saved[0].secret, 'a'.repeat(32), 'the stored secret stays');
+    assert.notEqual(saved[0].secret, 'a'.repeat(32), 'a clear secret is encrypted by a save');
+    assert.equal(openWebhookSecret(saved[0].secret), 'a'.repeat(32), 'the stored secret stays');
     assert.equal(saved[0].owner.userId, 'old-admin', 'an unchanged trigger keeps its owner');
     assert.equal(saved[0].hasSecret, undefined);
     assert.equal(saved[1].owner.userId, ROOT.id, 'a changed trigger runs as the saving admin');
@@ -631,7 +636,7 @@ describe('the triggers of an admin workflow', () => {
       'report'
     );
     assert.equal(saved.owner.userId, editor.id, 'the steps the editor changed run as the editor');
-    assert.equal(saved.secret, 'a'.repeat(32), 'the secret stays');
+    assert.equal(openWebhookSecret(saved.secret), 'a'.repeat(32), 'the secret stays');
   });
 
   it('take a new snapshot of the same admin on a save, and trust no unsealed owner', () => {

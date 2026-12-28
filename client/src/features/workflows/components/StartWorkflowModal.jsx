@@ -24,6 +24,7 @@ import {
   sameEntry
 } from './WorkflowFileSources';
 import {
+  invalidFieldsOf,
   isStepWorkflow,
   missingFieldsOf,
   offersModelChoice,
@@ -31,6 +32,7 @@ import {
   startFieldsOf,
   startValuesOf
 } from '../utils/workflowStart';
+import { startFailureMessage } from '../utils/runFailure';
 import { withOriginals } from '../utils/workflowOriginals';
 
 /** The files of a file field's value: one file or a list. */
@@ -443,17 +445,24 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted, startRequest
 
   const handleStart = async () => {
     // Validate required fields with inline per-field errors
-    if (missingRequired.length > 0) {
+    const invalid = invalidFieldsOf(inputVariables, startDataOf(workflow, initialData));
+    if (missingRequired.length > 0 || invalid.length > 0) {
       const requiredMessage = t('workflows.startModal.fieldRequired', 'This field is required');
       const errors = {};
       missingRequired.forEach(v => {
         errors[v.name] = requiredMessage;
       });
+      invalid.forEach(v => {
+        errors[v.name] = t(
+          'workflows.startModal.invalidJson',
+          'Enter valid JSON: an object or a list.'
+        );
+      });
       setFieldErrors(errors);
       setError(null);
 
       // Scroll the first invalid field into view and focus it
-      const first = missingRequired[0];
+      const first = inputVariables.find(v => errors[v.name]);
       const node = fieldElementsRef.current[first.name];
       if (node) {
         node.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -492,11 +501,7 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted, startRequest
       onStarted(response.data);
     } catch (err) {
       console.error('Failed to start workflow:', err);
-      setError(
-        err.response?.data?.detail ||
-          err.message ||
-          t('workflows.startError', 'Failed to start workflow')
-      );
+      setError(startFailureMessage(err, t));
     } finally {
       setSubmitting(false);
     }

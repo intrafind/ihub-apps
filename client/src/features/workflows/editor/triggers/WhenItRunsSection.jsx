@@ -16,7 +16,8 @@ import {
   cronOf,
   newTrigger,
   presetOf,
-  timezoneOptions
+  timezoneOptions,
+  webhookExample
 } from './triggerModel';
 
 const PRESET_LABELS = Object.freeze({
@@ -335,9 +336,28 @@ function WebhookFields({ trigger, workflowId, saved, hasSecret, onNewSecret, rea
       <p className="text-xs text-fg-muted">
         {t(
           'workflows.triggers.webhookHint',
-          'The other system sends a POST with a JSON body to this address and signs it: the header X-Hub-Signature-256 holds sha256= and the HMAC-SHA256 of the body with the secret. The body becomes the input of the run.'
+          'The other system sends a POST with a JSON body to this address and signs it with the secret. It gets the run back. The same call sent twice starts one run.'
         )}
       </p>
+      {address && (
+        <details
+          className="text-xs text-fg-secondary"
+          data-testid={`webhook-example-${trigger.id}`}
+        >
+          <summary className="cursor-pointer">
+            {t('workflows.triggers.webhookExample', 'Show an example call')}
+          </summary>
+          <p className="mt-1">
+            {t(
+              'workflows.triggers.webhookExampleHint',
+              'Put the secret into SECRET. A sender that can sign only the body, such as GitHub, sends the header X-Hub-Signature-256 instead.'
+            )}
+          </p>
+          <pre className="mt-1 overflow-x-auto rounded-control border border-line bg-surface-muted p-2 font-mono">
+            {webhookExample(address)}
+          </pre>
+        </details>
+      )}
     </div>
   );
 }

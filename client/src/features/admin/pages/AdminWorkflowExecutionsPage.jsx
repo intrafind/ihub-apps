@@ -25,6 +25,7 @@ import {
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import StatusBadge from '../../workflows/components/StatusBadge';
 import AdminLoadError from '../components/AdminLoadError';
+import { runStateFromStatus, runStateLabel } from '../../../shared/components/RunStateBadge';
 import LegacyChip from '../../workflows/components/LegacyChip';
 
 /**
@@ -32,6 +33,10 @@ import LegacyChip from '../../workflows/components/LegacyChip';
  * @constant {number}
  */
 const POLL_INTERVAL_MS = 5000;
+
+/** The words of a status, as the badge of each run says them. */
+const statusLabel = (t, status) =>
+  runStateLabel(t, runStateFromStatus('workflowRun', status)) || status;
 
 /**
  * Maps execution status values to display badge styles.
@@ -50,18 +55,13 @@ function getStatusBadgeClasses(status) {
       return { bg: 'bg-blue-100 dark:bg-blue-900/30', text: 'text-blue-800 dark:text-blue-300' };
     case 'paused':
       return {
-        bg: 'bg-yellow-100 dark:bg-yellow-900/30',
-        text: 'text-yellow-800 dark:text-yellow-300'
+        bg: 'bg-amber-100 dark:bg-amber-900/30', // palette-ok: the amber of the badge in the rows below
+        text: 'text-amber-800 dark:text-amber-300' // palette-ok: as the badge
       };
     case 'failed':
       return { bg: 'bg-red-100 dark:bg-red-900/30', text: 'text-red-800 dark:text-red-300' };
     case 'cancelled':
       return { bg: 'bg-gray-100 dark:bg-gray-700', text: 'text-gray-800 dark:text-gray-300' };
-    case 'pending':
-      return {
-        bg: 'bg-purple-100 dark:bg-purple-900/30',
-        text: 'text-purple-800 dark:text-purple-300'
-      };
     default:
       return { bg: 'bg-gray-100 dark:bg-gray-700', text: 'text-gray-600 dark:text-gray-300' };
   }
@@ -232,11 +232,8 @@ function AdminWorkflowExecutionsPage() {
   const handleCancel = (e, executionId) => {
     e.stopPropagation();
     setConfirmDialog({
-      title: t('admin.workflowExecutions.cancelTitle', 'Cancel Execution'),
-      message: t(
-        'admin.workflowExecutions.cancelConfirm',
-        'Are you sure you want to cancel this execution?'
-      ),
+      title: t('admin.workflowExecutions.cancelTitle', 'Cancel run'),
+      message: t('admin.workflowExecutions.cancelConfirm', 'Do you want to cancel this run?'),
       danger: true,
       onConfirm: async () => {
         setConfirmDialog(null);
@@ -247,9 +244,13 @@ function AdminWorkflowExecutionsPage() {
         } catch (err) {
           console.error('Error cancelling execution:', err);
           setError(
-            t('admin.workflowExecutions.cancelError', 'Failed to cancel execution: {{message}}', {
-              message: err.message
-            })
+            t(
+              'admin.workflowExecutions.cancelError',
+              'The run could not be cancelled: {{message}}',
+              {
+                message: err.message
+              }
+            )
           );
         } finally {
           setCancellingId(null);
@@ -329,13 +330,10 @@ function AdminWorkflowExecutionsPage() {
               </button>
             </div>
             <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
-              {t('admin.workflowExecutions.title', 'Workflow Executions')}
+              {t('admin.workflowExecutions.title', 'Workflow runs')}
             </h1>
             <p className="mt-2 text-sm text-gray-700 dark:text-gray-300">
-              {t(
-                'admin.workflowExecutions.subtitle',
-                'Monitor and manage workflow executions across all users.'
-              )}
+              {t('admin.workflowExecutions.subtitle', 'The workflow runs of all users.')}
             </p>
           </div>
 
@@ -402,8 +400,8 @@ function AdminWorkflowExecutionsPage() {
                   } ${badgeClasses.bg}`}
                 >
                   <div className={`text-2xl font-bold ${badgeClasses.text}`}>{count}</div>
-                  <div className={`text-xs font-medium capitalize ${badgeClasses.text}`}>
-                    {t(`admin.workflowExecutions.status.${status}`, status)}
+                  <div className={`text-xs font-medium ${badgeClasses.text}`}>
+                    {statusLabel(t, status)}
                   </div>
                 </button>
               );
@@ -436,22 +434,12 @@ function AdminWorkflowExecutionsPage() {
               onChange={e => setStatusFilter(e.target.value)}
               className="block w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-hidden focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
             >
-              <option value="all">{t('admin.workflowExecutions.filterAll', 'All Statuses')}</option>
-              <option value="running">
-                {t('admin.workflowExecutions.status.running', 'Running')}
-              </option>
-              <option value="paused">
-                {t('admin.workflowExecutions.status.paused', 'Paused')}
-              </option>
-              <option value="completed">
-                {t('admin.workflowExecutions.status.completed', 'Completed')}
-              </option>
-              <option value="failed">
-                {t('admin.workflowExecutions.status.failed', 'Failed')}
-              </option>
-              <option value="cancelled">
-                {t('admin.workflowExecutions.status.cancelled', 'Cancelled')}
-              </option>
+              <option value="all">{t('admin.workflowExecutions.filterAll', 'All states')}</option>
+              {['running', 'paused', 'completed', 'failed', 'cancelled'].map(status => (
+                <option key={status} value={status}>
+                  {statusLabel(t, status)}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -468,7 +456,7 @@ function AdminWorkflowExecutionsPage() {
                         scope="col"
                         className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                       >
-                        {t('admin.workflowExecutions.table.executionId', 'Execution ID')}
+                        {t('admin.workflowExecutions.table.executionId', 'Run ID')}
                       </th>
                       <th
                         scope="col"
@@ -486,13 +474,13 @@ function AdminWorkflowExecutionsPage() {
                         scope="col"
                         className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                       >
-                        {t('admin.workflowExecutions.table.status', 'Status')}
+                        {t('admin.workflowExecutions.table.status', 'State')}
                       </th>
                       <th
                         scope="col"
                         className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                       >
-                        {t('admin.workflowExecutions.table.startedAt', 'Started At')}
+                        {t('admin.workflowExecutions.table.startedAt', 'Started at')}
                       </th>
                       <th
                         scope="col"
@@ -504,7 +492,7 @@ function AdminWorkflowExecutionsPage() {
                         scope="col"
                         className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                       >
-                        {t('admin.workflowExecutions.table.currentNode', 'Current Node')}
+                        {t('admin.workflowExecutions.table.currentNode', 'Current step')}
                       </th>
                       <th scope="col" className="relative px-4 py-3">
                         <span className="sr-only">
@@ -547,7 +535,7 @@ function AdminWorkflowExecutionsPage() {
                             </div>
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
-                            <StatusBadge status={execution.status} />
+                            <StatusBadge status={execution.status} leftOut={execution.leftOut} />
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                             {formatDateTime(execution.startedAt)}
@@ -575,7 +563,7 @@ function AdminWorkflowExecutionsPage() {
                                   handleInspect(execution.executionId);
                                 }}
                                 className="p-2 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 rounded-full"
-                                title={t('admin.workflowExecutions.inspect', 'View / Inspect')}
+                                title={t('admin.workflowExecutions.inspect', 'Open run')}
                               >
                                 <Icon name="eye" className="h-4 w-4" />
                               </button>
@@ -584,7 +572,7 @@ function AdminWorkflowExecutionsPage() {
                                   onClick={e => handleCancel(e, execution.executionId)}
                                   disabled={cancellingId === execution.executionId}
                                   className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-full disabled:opacity-50 disabled:cursor-not-allowed"
-                                  title={t('admin.workflowExecutions.cancel', 'Cancel Execution')}
+                                  title={t('admin.workflowExecutions.cancel', 'Cancel run')}
                                 >
                                   {cancellingId === execution.executionId ? (
                                     <Icon name="refresh" className="h-4 w-4 animate-spin" />
@@ -604,18 +592,15 @@ function AdminWorkflowExecutionsPage() {
                   <div className="text-center py-12 bg-gray-50 dark:bg-gray-800">
                     <Icon name="play" className="mx-auto h-12 w-12 text-gray-500" />
                     <h3 className="mt-2 text-sm font-medium text-gray-900 dark:text-white">
-                      {t('admin.workflowExecutions.noExecutions', 'No executions found')}
+                      {t('admin.workflowExecutions.noExecutions', 'No runs found')}
                     </h3>
                     <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                       {statusFilter !== 'all'
                         ? t(
                             'admin.workflowExecutions.noExecutionsFiltered',
-                            'No executions match the current filters. Try adjusting your search criteria.'
+                            'No run matches the filters. Change the search or the state.'
                           )
-                        : t(
-                            'admin.workflowExecutions.noExecutionsYet',
-                            'No workflow executions have been recorded yet.'
-                          )}
+                        : t('admin.workflowExecutions.noExecutionsYet', 'No workflow has run yet.')}
                     </p>
                   </div>
                 )}

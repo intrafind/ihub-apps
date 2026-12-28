@@ -40,7 +40,7 @@ export default function MarketplaceWorkflowUses({ uses }) {
         <p className="mb-2 rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning">
           {t(
             'admin.marketplace.workflowUses.legacy',
-            'This workflow uses the old node types and does not start in this version. After you install it, Convert to steps gives you a draft you can finish.'
+            'This workflow uses the old format and does not start in this version. After you install it, Convert to steps gives you a draft you can finish.'
           )}
         </p>
       )}
@@ -67,7 +67,7 @@ export default function MarketplaceWorkflowUses({ uses }) {
         {legacy && (
           <UsesRow
             id="node-types"
-            label={t('admin.marketplace.workflowUses.nodeTypes', 'Old node types')}
+            label={t('admin.marketplace.workflowUses.nodeTypes', 'Old step types')}
             values={uses.nodeTypes || []}
           />
         )}

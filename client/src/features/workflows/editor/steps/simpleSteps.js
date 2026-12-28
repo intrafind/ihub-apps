@@ -10,13 +10,13 @@
  * - A **For each** goes through the nearest list above it: the documents a
  *   Find documents step found, the entries of a For each, the records of an
  *   Extract, or a Start input of type list or files.
- * - An **Ask the assistant** step reads every result above it as named values,
+ * - An **Agent step** reads every result above it as named values,
  *   which the model gets as data: the Start inputs, the documents found, the
  *   answers a For each collected. The answers of the Agent steps above it are
  *   already in its conversation, so they are not repeated. Inside a For each it
  *   also reads the current entry (`entry`) and the answers of the steps above
  *   it in the same entry.
- * - A **Write a report** step is an Ask the assistant step whose answer is a
+ * - A **Write a report** step is an Agent step whose answer is a
  *   result of the run (`results.<name>` = `steps.<id>.output.text`).
  * - A For each whose last step is an Agent step collects that step's answers,
  *   so the step after it reads one answer per entry.

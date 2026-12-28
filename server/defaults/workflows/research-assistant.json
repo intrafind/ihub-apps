@@ -1,13 +1,15 @@
 {
   "id": "research-assistant",
   "name": {
-    "en": "Research assistant: plan, search, answer",
-    "de": "Forschungsassistent: planen, suchen, antworten"
+    "en": "Quick web research",
+    "de": "Kurzrecherche im Web"
   },
   "description": {
-    "en": "Plans two or three web searches for your question, runs them, and writes an answer with its sources.",
-    "de": "Plant zwei oder drei Websuchen zu Ihrer Frage, führt sie aus und schreibt eine Antwort mit ihren Quellen."
+    "en": "Answers a question from two or three web searches, with its sources.",
+    "de": "Beantwortet eine Frage aus zwei oder drei Websuchen, mit Quellen."
   },
+  "icon": "globe",
+  "color": "#2563EB",
   "version": "1.0.0",
   "enabled": true,
   "schemaVersion": 2,

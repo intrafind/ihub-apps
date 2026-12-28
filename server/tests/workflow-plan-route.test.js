@@ -117,6 +117,7 @@ describe('GET /api/runs/:runId/plan', () => {
       revision: 1,
       definitionHash: 'sha256:abc',
       locked: true,
+      leftOut: null,
       steps: [
         {
           id: 'start',

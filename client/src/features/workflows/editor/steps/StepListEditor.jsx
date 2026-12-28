@@ -39,7 +39,7 @@ const KIND_HELP = Object.freeze({
   'agent-step': 'A model works on a task, with the tools you allow.',
   'find-documents': 'Searches a source and returns the documents it finds.',
   extract: 'Reads each document and takes out the same fields from each.',
-  'for-each': 'Runs the steps inside it once for each entry of a list.',
+  'for-each': 'Runs the steps inside it once for each item of a list.',
   check: 'Grades a result against criteria and can ask for a revision.',
   'ask-person': 'Pauses and asks the person running it a question.',
   branch: 'Runs one set of the steps below it or another, by a condition.',
@@ -51,13 +51,13 @@ const KIND_HELP = Object.freeze({
 const SIMPLE_NAMES = Object.freeze({
   start: 'Start',
   find: 'Find documents',
-  forEach: 'For each result',
-  assistant: 'Ask the assistant',
+  forEach: 'For each',
+  assistant: 'Agent step',
   report: 'Write a report'
 });
 const SIMPLE_HELP = Object.freeze({
   find: 'Searches for documents about what you describe.',
-  forEach: 'Runs the steps inside it once for each result of the step above.',
+  forEach: 'Runs the steps inside it once for each item the step above found.',
   assistant: 'The assistant does what you write. It sees the results of the steps above.',
   report: 'The assistant writes a report from everything above. It is the result of the run.'
 });
@@ -524,7 +524,7 @@ function StepListEditor({
         {step.kind === 'for-each' && (
           <div className="border-t border-line py-2 pl-8 pr-2">
             <p className="text-xs font-medium text-fg-secondary">
-              {t('workflows.stepEditor.forEachBody', 'For each entry, run:')}
+              {t('workflows.stepEditor.forEachBody', 'For each item, run:')}
             </p>
             {renderList(step.id, `${number}.`)}
             <AddStepMenu

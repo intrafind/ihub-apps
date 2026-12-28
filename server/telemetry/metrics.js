@@ -97,6 +97,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.workflow.outcome',
   // what started a workflow run: closed set, see WORKFLOW_STARTS
   'ihub.workflow.started_by',
+  // a workflow somebody saved: closed sets, see WORKFLOW_SCOPES / WORKFLOW_SAVES / WORKFLOW_BUILDERS
+  'ihub.workflow.scope',
+  'ihub.workflow.save',
+  'ihub.workflow.built_by',
   'ihub.workflow.node.type',
   'server.address',
   'ihub.dependency.kind',
@@ -427,6 +431,9 @@ let ifinderAddedFiltersCounter = null;
 let projectItemsLinkedCounter = null;
 let projectItemsUnreadableCounter = null;
 let workflowInputSourcesCounter = null;
+let workflowSavesCounter = null;
+let workflowStartsCounter = null;
+let workflowAbandonedCounter = null;
 let workflowTriggerFiresCounter = null;
 let workflowMailCheckHistogram = null;
 let workflowWebhookRejectionsCounter = null;
@@ -1746,6 +1753,30 @@ export const WORKFLOW_STARTS = Object.freeze([
 ]);
 const WORKFLOW_START_SET = new Set(WORKFLOW_STARTS);
 
+/** Whose workflow was saved (`ihub.workflow.scope`): a person's own, or one an admin offers. */
+export const WORKFLOW_SCOPES = Object.freeze(['personal', 'admin']);
+const WORKFLOW_SCOPE_SET = new Set(WORKFLOW_SCOPES);
+
+/** What a save did (`ihub.workflow.save`). */
+export const WORKFLOW_SAVES = Object.freeze(['created', 'changed']);
+const WORKFLOW_SAVE_SET = new Set(WORKFLOW_SAVES);
+
+/**
+ * How a saved workflow was built (`ihub.workflow.built_by`): `chat` = with the
+ * conversation in the editor, `list` = by hand, `converted` = from an old
+ * workflow, `plan` = from an agent's plan, `copy` = a duplicate; `other` = not
+ * said (an upload, a program).
+ */
+export const WORKFLOW_BUILDERS = Object.freeze([
+  'chat',
+  'list',
+  'converted',
+  'plan',
+  'copy',
+  'other'
+]);
+const WORKFLOW_BUILDER_SET = new Set(WORKFLOW_BUILDERS);
+
 /** How a cleanup after a deleted user ended, and what started it. */
 export const USER_CLEANUP_OUTCOMES = Object.freeze(['completed', 'failed', 'skipped']);
 export const USER_CLEANUP_TRIGGERS = Object.freeze(['delete', 'retry']);
@@ -2291,6 +2322,21 @@ function initializeOperationsInstruments(meter) {
     description:
       'Files of workflow file inputs read from a source at the start of a run, by source and outcome (per process: sum across workers)',
     unit: '{source}'
+  });
+  workflowSavesCounter = meter.createCounter('ihub.workflow.saves', {
+    description:
+      'Workflows created or changed, by scope and by how they were built (per process: sum across workers)',
+    unit: '{workflow}'
+  });
+  workflowStartsCounter = meter.createCounter('ihub.workflow.starts', {
+    description:
+      'Workflow runs started, by what started them; a test run counts as test (per process: sum across workers)',
+    unit: '{run}'
+  });
+  workflowAbandonedCounter = meter.createCounter('ihub.workflow.abandoned', {
+    description:
+      'Workflow runs that ended while they waited for a person, by what started them (per process: sum across workers)',
+    unit: '{run}'
   });
   workflowTriggerFiresCounter = meter.createCounter('ihub.workflow.trigger.fires', {
     description:
@@ -3544,13 +3590,66 @@ export function recordWorkflowMailCheck({ outcome, seconds } = {}) {
 export const WEBHOOK_REJECTION_REASONS = Object.freeze([
   'not_found',
   'no_secret',
+  'malformed',
+  'stale',
   'bad_signature',
   'bad_body',
+  'too_large',
+  'replayed',
+  'busy',
   'rate_limited',
   'paused',
   'other'
 ]);
 const WEBHOOK_REJECTION_SET = new Set(WEBHOOK_REJECTION_REASONS);
+
+/**
+ * One workflow somebody created or changed (`ihub.workflow.saves`). No
+ * workflow, name or person.
+ *
+ * @param {{scope: string, save: string, builtBy: string}} saved - One of
+ *   {@link WORKFLOW_SCOPES}, {@link WORKFLOW_SAVES} and {@link WORKFLOW_BUILDERS}
+ */
+export function recordWorkflowSave({ scope, save, builtBy } = {}) {
+  if (!workflowSavesCounter) return;
+  safely('workflow save', () =>
+    workflowSavesCounter.add(1, {
+      'ihub.workflow.scope': inSet(scope, WORKFLOW_SCOPE_SET),
+      'ihub.workflow.save': inSet(save, WORKFLOW_SAVE_SET),
+      'ihub.workflow.built_by': inSet(builtBy, WORKFLOW_BUILDER_SET)
+    })
+  );
+}
+
+/**
+ * One workflow run that started (`ihub.workflow.starts`), counted once however
+ * often it pauses and goes on.
+ *
+ * @param {string} startedBy - One of {@link WORKFLOW_STARTS}
+ */
+export function recordWorkflowStart(startedBy) {
+  if (!workflowStartsCounter) return;
+  safely('workflow start', () =>
+    workflowStartsCounter.add(1, {
+      'ihub.workflow.started_by': inSet(startedBy, WORKFLOW_START_SET)
+    })
+  );
+}
+
+/**
+ * One workflow run that ended while it waited for a person
+ * (`ihub.workflow.abandoned`): nobody answered before it was stopped or gave up.
+ *
+ * @param {string} startedBy - One of {@link WORKFLOW_STARTS}
+ */
+export function recordWorkflowAbandoned(startedBy) {
+  if (!workflowAbandonedCounter) return;
+  safely('workflow abandoned', () =>
+    workflowAbandonedCounter.add(1, {
+      'ihub.workflow.started_by': inSet(startedBy, WORKFLOW_START_SET)
+    })
+  );
+}
 
 /**
  * One trigger of a workflow that came due or was called

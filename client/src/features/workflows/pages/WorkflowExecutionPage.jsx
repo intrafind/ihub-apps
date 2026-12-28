@@ -22,6 +22,7 @@ import {
   TechnicalDetailsToggle
 } from '../components';
 import RunResult from '../components/RunResult';
+import RunFailureCard from '../components/RunFailureCard';
 import RunStateBadge, { runStateLabel } from '../../../shared/components/RunStateBadge';
 import ActionMenu from '../../../shared/components/ActionMenu';
 import Badge from '../../../shared/components/Badge';
@@ -29,7 +30,7 @@ import Button from '../../../shared/components/Button';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { readableResultName, runResultsOf, workflowRunState } from '../utils/runResults';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
-import RunPlan, { planSummaryOf } from '../components/RunPlan';
+import RunPlan from '../components/RunPlan';
 import LegacyChip from '../components/LegacyChip';
 import NeedsAttentionCard from '../../chat/components/NeedsAttentionCard';
 import Icon from '../../../shared/components/Icon';
@@ -40,6 +41,7 @@ import { apiClient } from '../../../api/client';
 import { invalidateChatsCache } from '../../../shared/hooks/useChats';
 import { getDisplayableOutput } from '../utils/filterInternalFields';
 import { ProjectInputValue } from '../components/ProjectInputField';
+import { startFailureMessage } from '../utils/runFailure';
 import { UNSAVED_WORKFLOW_ID, isTestExecution } from '../utils/workflowTest';
 import { PROJECT_INPUT_TYPE } from '../utils/projectOptions';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
@@ -279,14 +281,24 @@ function WorkflowExecutionPage() {
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState(null);
+  const [runningAgain, setRunningAgain] = useState(false);
   const [chatWithResultsError, setChatWithResultsError] = useState(null);
   // { key, name, content } when a markdown field is opened in the viewer modal
   const [viewerField, setViewerField] = useState(null);
   // Items of a For each that failed: the result leaves them out, and says so.
-  const [itemsMissing, setItemsMissing] = useState(null);
+  // What the For each steps left out, as the plan says it: it moves on while the run runs.
+  const [leftOut, setLeftOut] = useState(null);
 
-  const { state, loading, connected, error, respondToCheckpoint, cancelExecution, refetch } =
-    useWorkflowExecution(executionId);
+  const {
+    state,
+    loading,
+    connected,
+    error,
+    respondToCheckpoint,
+    cancelExecution,
+    refetch,
+    refetchResumed
+  } = useWorkflowExecution(executionId);
   // The waiting steps the page last read the run again for (see RunPlan's onPlan).
   const askedForWaitingRef = useRef(null);
   const isPersonalWorkflow = /^uwf_[0-9a-f]+$/.test(state?.workflowId || '');
@@ -300,12 +312,32 @@ function WorkflowExecutionPage() {
       const done = acknowledgement
         ? await acknowledgement.runWithAcknowledgement(restart)
         : await restart();
-      if (done) await refetch();
+      if (done) await refetchResumed();
     } catch (err) {
-      const msg = err.response?.data?.detail || err.message || 'Failed to restart workflow';
-      setRestartError(msg);
+      setRestartError(startFailureMessage(err, t, { again: true }));
     } finally {
       setRestarting(false);
+    }
+  };
+
+  // A new run of the workflow with the inputs of this one.
+  const handleRunAgain = async () => {
+    setRestartError(null);
+    setRunningAgain(true);
+    try {
+      const start = () => apiClient.post(`/workflows/executions/${executionId}/_run-again`);
+      const response = acknowledgement
+        ? await acknowledgement.runWithAcknowledgement(start)
+        : await start();
+      if (response) {
+        navigate(`/workflows/runs/${encodeURIComponent(response.data.executionId)}`, {
+          state: location.state
+        });
+      }
+    } catch (err) {
+      setRestartError(startFailureMessage(err, t, { again: true }));
+    } finally {
+      setRunningAgain(false);
     }
   };
 
@@ -465,7 +497,7 @@ function WorkflowExecutionPage() {
   if (loading) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
-        <LoadingSpinner message={t('workflows.loadingExecution', 'Loading execution...')} />
+        <LoadingSpinner message={t('workflows.loadingExecution', 'Loading run…')} />
       </div>
     );
   }
@@ -476,11 +508,10 @@ function WorkflowExecutionPage() {
         <div className="text-center py-12">
           <Icon name="exclamation-triangle" className="w-16 h-16 mx-auto text-red-400 mb-4" />
           <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-            {t('workflows.executionNotFound.title', 'Execution Not Found')}
+            {t('workflows.executionNotFound.title', 'Run not found')}
           </h2>
           <p className="text-gray-500 dark:text-gray-400 mb-4">
-            {error ||
-              t('workflows.executionNotFound.description', 'This execution could not be found.')}
+            {error || t('workflows.executionNotFound.description', 'This run could not be found.')}
           </p>
           <button
             onClick={() => navigate(backTo)}
@@ -506,7 +537,9 @@ function WorkflowExecutionPage() {
   // A run whose question waits for this person says so, even while its other
   // items go on (a For each asks for one item and keeps running the rest).
   const runState =
-    state.pendingCheckpoint && state.status === 'running' ? 'waiting' : workflowRunState(state);
+    state.pendingCheckpoint && state.status === 'running'
+      ? 'waiting'
+      : workflowRunState({ ...state, leftOut: leftOut ?? state.leftOut });
 
   // Short, stable identifier for filenames. Execution IDs are prefixed
   // `wf-exec-`, so slicing the raw ID yields the same suffix for every run.
@@ -642,7 +675,7 @@ function WorkflowExecutionPage() {
     },
     showTechnical && {
       id: 'export',
-      label: t('workflows.exportState', 'Export execution state for debugging'),
+      label: t('workflows.exportState', 'Export the data of this run for debugging'),
       icon: 'download',
       onSelect: handleExportState
     }
@@ -787,38 +820,25 @@ function WorkflowExecutionPage() {
 
         {/* How a run ended that did not end well: why, and what can be done. */}
         {state.status === 'failed' && !state.needsAttention && (
-          <section
-            className="rounded-xl border border-line bg-danger-subtle p-4"
-            data-testid="run-failed"
-          >
-            <p className="flex items-center gap-2 font-medium text-danger-strong">
-              <Icon name="x-circle" className="w-5 h-5" aria-hidden="true" />
-              {t('workflows.run.failed', 'The run stopped with an error.')}
-            </p>
-            {state.errors && state.errors.length > 0 && (
-              <p className="mt-2 text-sm text-fg-secondary">
-                {state.errors[state.errors.length - 1]?.message ||
-                  state.errors[state.errors.length - 1]}
-              </p>
-            )}
-            {!isTest &&
+          <RunFailureCard
+            failure={state.failure}
+            message={
+              state.errors?.length > 0
+                ? state.errors.at(-1)?.message || String(state.errors.at(-1)?.code || '')
+                : null
+            }
+            onResume={
+              !isTest &&
               state.mayRestart !== false &&
-              ((state.currentNodes || []).length > 0 || (state.failedNodes || []).length > 0) && (
-                <Button
-                  className="mt-3"
-                  variant="secondary"
-                  size="sm"
-                  loading={restarting}
-                  onClick={handleRestart}
-                >
-                  <Icon name="play" className="w-4 h-4" aria-hidden="true" />
-                  {restarting
-                    ? t('workflows.resuming', 'Resuming…')
-                    : t('workflows.resume', 'Resume from last step')}
-                </Button>
-              )}
-            {restartError && <p className="mt-2 text-sm text-danger">{restartError}</p>}
-          </section>
+              ((state.currentNodes || []).length > 0 || (state.failedNodes || []).length > 0)
+                ? handleRestart
+                : null
+            }
+            resuming={restarting}
+            onRunAgain={state.mayRunAgain ? handleRunAgain : null}
+            runningAgain={runningAgain}
+            error={restartError}
+          />
         )}
         {(state.status === 'cancelled' || state.status === 'rejected') && (
           <section
@@ -871,7 +891,7 @@ function WorkflowExecutionPage() {
             executionId={executionId}
             fileBase={fileBase}
             partial={partial}
-            missing={itemsMissing}
+            leftOut={leftOut}
             showTechnical={showTechnical}
             onAsk={isDone ? () => setShowAppSelection(true) : undefined}
           />
@@ -896,8 +916,7 @@ function WorkflowExecutionPage() {
             runId={executionId}
             folded={foldSteps}
             onPlan={plan => {
-              const { itemsFailed, itemsTotal } = planSummaryOf(plan);
-              setItemsMissing(itemsFailed > 0 ? { failed: itemsFailed, total: itemsTotal } : null);
+              setLeftOut(plan?.leftOut ?? null);
               // A step waits for an answer the page has not heard of: the
               // pause came before the stream was connected. Read the run
               // again, once per waiting step, so its question shows.

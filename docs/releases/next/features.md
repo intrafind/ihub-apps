@@ -669,13 +669,14 @@ The shipped sample texts are made up, and your own are stored encrypted. Nothing
 A workflow can now start without anyone clicking **Run**.
 
 - Under **When it runs** in the workflow editor, add a schedule, such as every weekday at 08:00, or a webhook that another system calls. A webhook's secret is shown once.
+- A webhook call returns the run it started, and the same call sent twice starts one run. A Start input of the type **Structured data (JSON)** takes the whole call.
 - Each run acts as the trigger's owner, with their rights, and shows in their **Workflow runs**.
 - Owners of personal workflows can do the same if a group grants **Personal workflows that run by themselves**.
 - **Admin → Workflows → Runs by themselves** lists every trigger and pauses one.
 
 ![When it runs with a schedule and a webhook](../../assets/screenshots/releases/workflow-triggers.png)
 
-**Learn more:** [Workflows → When a workflow runs by itself](../../workflows.md#when-a-workflow-runs-by-itself)
+**Learn more:** [Workflows → When a workflow runs by itself](../../workflows.md#when-a-workflow-runs-by-itself) · [Start a workflow from another system](../../workflow-webhooks.md)
 
 ## Your Workflow Runs, with What Needs You on Top (Preview)
 
@@ -765,6 +766,22 @@ You can now move a legacy workflow to steps without building it again from nothi
 
 **Learn more:** [Workflows → Converting a legacy workflow to steps](../../workflows.md#converting-a-legacy-workflow-to-steps)
 
+## A Failed Workflow Run Says Where It Stopped and What to Do (Preview)
+
+**For:** users and admins · **Available:** with **Admin → Features → Workflows** switched on
+
+When a workflow run fails, you now see which step failed and why, in your language.
+
+- **Resume from this step** goes on where the run stopped.
+- **Run again with the same inputs** starts a new run, so you do not have to enter everything again.
+- The technical message is still there, under **Message from the server**.
+- When a workflow does not start, the start dialog says why in plain words.
+- For admins, the run's details on **Observability → Runs** name the failed step, the error code and the request ID for the server log.
+
+![A failed run that names its step](../../assets/screenshots/releases/workflow-run-failed.png)
+
+**Learn more:** [Workflows → When a run failed](../../workflows.md#when-a-run-failed)
+
 ## A Finished Workflow Run Opens on Its Result (Preview)
 
 **For:** users · **Available:** with **Admin → Features → Workflows** switched on
@@ -776,6 +793,35 @@ A finished workflow run now shows its result first, right under its name.
 - The run's state shows once, and the steps fold to one line you can open.
 
 **Learn more:** [Workflows → The result of a run](../../workflows.md#the-result-of-a-run)
+
+## Workflow Pages Use One Word for One Thing (Preview)
+
+**For:** users and admins · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow run that left something out no longer looks like a complete one.
+
+- **Partly done** is a new state, in amber. A run shows it when items of a **For each** failed or were over its limit. The result says how many of how many items are missing, and the progress bar is not full.
+- A run is called **run** everywhere, and its parts are **steps**. "Execution" and "node" are gone, also under **Admin → Workflows**.
+- **Waiting for an answer** has one name and one colour, on the page of the run, in its steps and in the lists.
+- Your own workflows and the ones in **Admin → Workflows** use the same names for steps: **Ask the assistant** is now **Agent step**, and **For each result** is **For each**.
+
+![A finished workflow run marked Partly done, with a note that the result leaves out two of four items](../../assets/screenshots/releases/workflow-partly-done.png)
+
+**Learn more:** [Workflows → The result of a run](../../workflows.md#the-result-of-a-run)
+
+## Admin → Workflows: See Whether Workflows Are Used (Preview)
+
+**For:** admins and operators · **Available:** with **Admin → Features → Workflows** switched on
+
+You can now see at a glance whether people use workflows and get to the end of them.
+
+- Above the list, **Admin → Workflows** shows four numbers for the last 30 days: the workflows that ran, the people who ran one, the share of runs that finished, and how long runs waited for an answer. Tests from the editor do not count.
+- With telemetry on, three new metrics count workflows saved (by chat, by hand or converted), runs started, and runs given up at a question. No name of a person or workflow is in them.
+- The documentation says what good looks like three months after you switch workflows on.
+
+![Four numbers above the workflow list: workflows that ran, people who ran one, runs that finished and the wait for an answer](../../assets/screenshots/releases/workflow-use.png)
+
+**Learn more:** [Telemetry → Are workflows used?](../../telemetry.md#are-workflows-used)
 
 ## Navigation: agents and workflows on one page (Preview)
 
@@ -1035,7 +1081,7 @@ the API.
 - The **Runs** button of a task under **Admin → Scheduled Tasks** now opens this page, filtered to
   the runs of all scheduled tasks of the task's owner, instead of a window with the task's run
   history. Skipped and missed runs of a task are no longer shown there.
-- Workflow runs of the legacy engine keep their page, linked as **Workflow executions (legacy)**.
+- Workflow runs of the legacy engine keep their page, linked as **Workflow runs (old engine)**.
 
 See [Background Runs](../../background-runs.md#the-runs-page).
 
@@ -1737,3 +1783,20 @@ Everyone in these groups sees the question and the text.
 For mail, the marketplace has a ready-made workflow: **Answer a mailbox: sort, draft, approve, save**.
 
 **Learn more:** [A text to approve](../../workflow-steps.md#a-text-to-approve) · [The ready-made mail workflow](../../outlook-mail-integration.md#use-the-ready-made-workflow)
+
+## A Shorter, Clearer List of Workflows (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Workflows** switched on
+
+The workflows that come with iHub have short names, and their descriptions say what you get.
+
+- **Summary and draft reply** reads a letter or mail and drafts the answer.
+- **Meeting minutes** turns notes or a transcript into minutes. You check the text before it is saved.
+- Each kind of work has its own icon and colour.
+- A card says if a workflow uses web search or iFinder, and warns if that is not set up.
+
+A name or description you changed stays as it is.
+
+![Three workflow cards: one uses web search, one says that iFinder is not set up, one needs only the uploaded statements](../../assets/screenshots/releases/workflow-catalogue.png)
+
+**Learn more:** [Workflows → Shipped workflows](../../workflows.md#shipped-workflows)

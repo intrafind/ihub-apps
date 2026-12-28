@@ -40,7 +40,7 @@ describe('WebhookTrigger.verifyRawSignature', () => {
   test('rejects a signature computed over a re-stringified body', () => {
     const trigger = new WebhookTrigger({ id: 'test', secret });
     // External sender: signs the raw bytes they actually sent.
-    const rawBody = Buffer.from('{"b":2,"a":1}', 'utf8'); // arbitrary key order
+    const rawBody = Buffer.from('{"b": 2, "a": 1}', 'utf8'); // spaces a re-serialised body loses
     const sig = `sha256=${sign(secret, rawBody)}`;
 
     // Old buggy code re-stringified the parsed body, which reorders keys

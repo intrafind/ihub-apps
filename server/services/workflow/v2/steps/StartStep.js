@@ -17,6 +17,7 @@
  * - `lines`: a list of non-empty trimmed lines; a text is split at line breaks.
  * - `search`: an iFinder search, `{query, searchProfile?, filters?, sort?, name?}`; a text is
  *   its query. Its filters are compiled for the reader when Find documents runs it.
+ * - `data`: an object or a list, such as the payload of a webhook; a text is read as JSON.
  *
  * @module services/workflow/v2/steps/StartStep
  */
@@ -81,9 +82,25 @@ function typed(name, input, value) {
       return searchValueOf(value, invalid);
     case 'project':
       return projectValueOf(value, invalid);
+    case 'data':
+      return structuredValueOf(value, invalid);
     default:
       return value;
   }
+}
+
+/** An object or a list; a text is read as JSON. */
+function structuredValueOf(value, invalid) {
+  let data = value;
+  if (typeof value === 'string') {
+    try {
+      data = JSON.parse(value);
+    } catch {
+      throw invalid('valid JSON');
+    }
+  }
+  if (!data || typeof data !== 'object') throw invalid('an object or a list');
+  return data;
 }
 
 /**

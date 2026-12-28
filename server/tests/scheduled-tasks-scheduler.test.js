@@ -357,6 +357,18 @@ function freshId() {
 }
 
 describe('ScheduledTaskSource', () => {
+  it('sweeps the taken webhook calls also while scheduled tasks are off', async () => {
+    const swept = [];
+    const src = new ScheduledTaskSource({
+      policy: () => ({ configured: false, settings: SETTINGS, platform: {} }),
+      sweepNonces: async now => swept.push(now)
+    });
+    await src.runDue({ now: T0 });
+    await src.runDue({ now: T0 + 60_000 });
+    await src.runDue({ now: T0 + HOUR });
+    assert.deepEqual(swept, [T0, T0 + HOUR]);
+  });
+
   it('claims a due slot exactly once, even when two ticks race', async () => {
     const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
     await repository.createTask(t);

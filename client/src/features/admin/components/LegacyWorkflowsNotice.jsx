@@ -161,7 +161,7 @@ export default function LegacyWorkflowsNotice({ legacyCount }) {
                       {t('admin.workflows.legacy.colOrigin', 'Origin')}
                     </th>
                     <th scope="col" className="px-3 py-2 font-medium">
-                      {t('admin.workflows.legacy.colNodeTypes', 'Old node types')}
+                      {t('admin.workflows.legacy.colNodeTypes', 'Old step types')}
                     </th>
                     <th scope="col" className="px-3 py-2 font-medium">
                       {t('admin.workflows.legacy.colReferences', 'Started by or used in')}

@@ -553,7 +553,7 @@ describe('the step list editor', () => {
     await mockI18n.changeLanguage('de');
     render(<Harness initial={threeSteps()} />);
     expect(screen.getByRole('button', { name: 'Schritt hinzufügen' })).toBeInTheDocument();
-    expect(screen.getByText('Für jeden Eintrag ausführen:')).toBeInTheDocument();
+    expect(screen.getByText('Für jedes Element ausführen:')).toBeInTheDocument();
   });
 });
 

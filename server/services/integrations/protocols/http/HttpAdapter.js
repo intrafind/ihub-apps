@@ -32,6 +32,7 @@ import { safeFetch, assertSafeHost } from '../../../mcp/safeFetch.js';
 import { httpFetch, describeProxyRouting } from '../../../../utils/httpConfig.js';
 import logger from '../../../../utils/logger.js';
 import { effectiveValues, localized } from '../../definitions/installedValues.js';
+import { idempotencyKeyFor, withIdempotencyHeader } from '../../idempotency.js';
 import { fillTemplate } from '../../definitions/valuePaths.js';
 import { actionRequirementsMet, applyActionDefaults } from '../enforcement.js';
 import { toolIdFor, actionEnabled, testResult } from '../common.js';
@@ -206,6 +207,7 @@ export async function run({
   instance,
   action,
   args = {},
+  context = {},
   security,
   resolveSecret = storedSecret
 }) {
@@ -246,7 +248,10 @@ export async function run({
     url.toString(),
     {
       method: built.method,
-      headers: { Accept: 'application/json', ...built.headers, ...auth.headers },
+      headers: withIdempotencyHeader(
+        { Accept: 'application/json', ...built.headers, ...auth.headers },
+        idempotencyKeyFor(action, context.options)
+      ),
       ...(built.body !== undefined ? { body: built.body } : {}),
       signal: AbortSignal.timeout(timeoutMs)
     },

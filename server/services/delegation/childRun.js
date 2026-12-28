@@ -205,12 +205,13 @@ function remember(childRunId, result) {
 
 /**
  * The run id and call id of the current call: the tool runner's
- * idempotency key is `<runId>:<callId>`.
+ * idempotency key is `<runId>:<callId>`, with `#<n>` behind an id the model
+ * used before (`AgentLoop`).
  */
 function callOf(run, idempotencyKey) {
   const key = typeof idempotencyKey === 'string' ? idempotencyKey : '';
   const prefix = `${run.runId}:`;
-  return key.startsWith(prefix) ? key.slice(prefix.length) : key || null;
+  return key.startsWith(prefix) ? key.slice(prefix.length).replace(/#\d+$/, '') : key || null;
 }
 
 /**

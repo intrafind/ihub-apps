@@ -129,6 +129,7 @@ defineWalkthrough({
     // The header says the state once, and follows the run to its end.
     await expect(
       page
+        .locator('header')
         .getByTestId('run-state-badge')
         .filter({ hasText: t('runState.done') })
         .first()
@@ -155,9 +156,7 @@ defineWalkthrough({
     // 3b · The steps open on a click.
     const toggle = plan.getByRole('button', { name: t('workflows.plan.title'), exact: true });
     if ((await toggle.getAttribute('aria-expanded')) === 'false') await d.click(toggle);
-    await expect(plan.getByText(t('workflows.plan.status.completed'), { exact: true })).toHaveCount(
-      2
-    );
+    await expect(plan.getByText(t('runState.done'), { exact: true })).toHaveCount(2);
     await plan.evaluate(element => element.scrollIntoView({ block: 'center' }));
     await d.point(plan);
     await d.pause();

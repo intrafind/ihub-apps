@@ -237,20 +237,22 @@ export function loopOutputOf(step, body, items, entries, { scope, cut = 0 }) {
 
 /**
  * The For each entry of an execution taken up after its server stopped: an
- * item whose body step was running starts that step again when it changes
- * nothing; when it may have changed something the item's outcome is unknown,
+ * item whose body step was running starts that step again when that changes
+ * nothing (`repeat.js`); when it may have changed something the item's outcome is unknown,
  * and so is the For each's. Finished items stay as they are.
  *
  * @param {Object} entry - The For each's step entry, `running`.
  * @param {Object[]} body - {@link bodyOf}.
- * @param {(kind: string) => boolean} isReadOnly
+ * @param {(step: Object|undefined) => boolean} isRepeatable
  * @param {string} loopId
- * @returns {{entry: Object, unknown: Array<{index: number, stepId: string, callId: string, kind: string}>}}
+ * @returns {{entry: Object, unknown: Array<{index: number, stepId: string, callId: string, kind: string}>, repeated: Array<{stepId: string, callId: string, startedAt?: string}>}}
+ *   `repeated`: the recorded calls that were cut off and run again
  */
-export function recoverLoopEntry(entry, body, isReadOnly, loopId) {
-  const kinds = new Map(body.map(step => [step.id, step.kind]));
+export function recoverLoopEntry(entry, body, isRepeatable, loopId) {
+  const byId = new Map(body.map(step => [step.id, step]));
   const items = {};
   const unknown = [];
+  const repeated = [];
   for (const [key, item] of Object.entries(entry.items || {})) {
     if (item?.status !== ITEM_STATUS.RUNNING) {
       items[key] = item;
@@ -261,7 +263,10 @@ export function recoverLoopEntry(entry, body, isReadOnly, loopId) {
     for (const [id, stepEntry] of Object.entries(item.steps || {})) {
       if (stepEntry?.status !== STEP_STATUS.RUNNING) {
         steps[id] = stepEntry;
-      } else if (isReadOnly(kinds.get(id))) {
+      } else if (isRepeatable(byId.get(id))) {
+        if (stepEntry.callId) {
+          repeated.push({ stepId: id, callId: stepEntry.callId, startedAt: stepEntry.startedAt });
+        }
         steps[id] = {
           status: STEP_STATUS.PENDING,
           ...(stepEntry.attempt ? { attempt: stepEntry.attempt } : {})
@@ -273,7 +278,7 @@ export function recoverLoopEntry(entry, body, isReadOnly, loopId) {
         unknown.push({
           index: Number(key),
           stepId: id,
-          kind: kinds.get(id) || 'unknown',
+          kind: byId.get(id)?.kind || 'unknown',
           callId:
             stepEntry.callId || itemCallIdOf(loopId, Number(key), id, attempt, item.round ?? 1)
         });
@@ -288,7 +293,8 @@ export function recoverLoopEntry(entry, body, isReadOnly, loopId) {
       status: unknown.length > 0 ? STEP_STATUS.UNKNOWN : STEP_STATUS.PENDING,
       items
     },
-    unknown
+    unknown,
+    repeated
   };
 }
 
@@ -317,15 +323,35 @@ export function unknownItemSteps(entry, loopId) {
 }
 
 /**
+ * How often each body step of an item was tried, over its rounds. Each try has
+ * its own number, so none sends another system the key of an earlier one.
+ * @param {Object} item
+ * @returns {Object<string, number>} By step id; empty for steps that change nothing.
+ */
+export function triesOf(item) {
+  const tried = { ...item?.tried };
+  for (const [id, entry] of Object.entries(item?.steps || {})) {
+    if (entry?.attempt) tried[id] = Math.max(tried[id] || 0, entry.attempt);
+  }
+  return tried;
+}
+
+/**
  * The For each entry kept when a failed or ended run is restarted: the items
- * that finished stay, so they never run again; the others start over.
+ * that finished stay, so they never run again; the others start over, with new
+ * attempts (`attemptsBefore`), as a restarted plain step does.
  * @param {Object} entry
- * @returns {Object} The entry, pending, with only its finished items.
+ * @returns {Object} The entry, pending, with its finished items and what was tried of the others.
  */
 export function restartLoopEntry(entry) {
   const items = {};
   for (const [key, item] of Object.entries(entry?.items || {})) {
-    if (item?.status === ITEM_STATUS.COMPLETED) items[key] = item;
+    if (item?.status === ITEM_STATUS.COMPLETED) {
+      items[key] = item;
+      continue;
+    }
+    const tried = triesOf(item);
+    if (Object.keys(tried).length > 0) items[key] = { tried, attemptsBefore: tried };
   }
   return {
     status: STEP_STATUS.PENDING,
@@ -360,7 +386,12 @@ export function rerunLoopEntry(entry, callId) {
             status: ITEM_STATUS.RUNNING,
             steps: {
               ...item.steps,
-              [id]: { status: STEP_STATUS.PENDING, attempt: stepEntry.attempt || 1 }
+              [id]: {
+                status: STEP_STATUS.PENDING,
+                attempt: stepEntry.attempt || 1,
+                // The same change once more: the other system sees the first call's key.
+                keyCallId: stepEntry.keyCallId || callId
+              }
             }
           }
         }

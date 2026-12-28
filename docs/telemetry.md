@@ -451,6 +451,16 @@ Workflows:
   program with its own credentials, `test` = a test from the workflow editor, `other`; only for
   step-based workflows). Every end of a run counts once. A run that ends while it waits counts
   without a duration. Per process: sum across workers
+- `ihub.workflow.starts` - runs that started, by `ihub.workflow.started_by`. A run counts once,
+  however often it pauses. Tests from the editor are `test`
+- `ihub.workflow.saves` - workflows created or changed, by `ihub.workflow.scope` (`personal`,
+  `admin`), `ihub.workflow.save` (`created`, `changed`) and `ihub.workflow.built_by`: `chat` (with
+  the conversation in the editor), `list` (by hand), `converted` (from an old workflow), `plan`
+  (from an agent's plan), `copy` (a duplicate) or `other` (an upload, a program). No workflow or
+  person is a label
+- `ihub.workflow.abandoned` - runs that ended while they waited for a person, by
+  `ihub.workflow.started_by`. An answer that declines a plan is an answer, so it does not count.
+  How long runs wait for an answer is `ihub.hitl.wait.duration`
 - `ihub.workflow.node.duration` - per node or step attempt, by `ihub.workflow.node.type` (the step
   kind, such as `agent-step` or `for-each`) and `ihub.workflow.outcome` (`ok`, `error`,
   `cancelled` = the run was stopped while it ran). A step that asks a person ends as `ok` once it
@@ -467,8 +477,9 @@ Workflows:
   `ihub.workflow.mail_check_outcome` (`ok`, `skipped` = paused, `not_connected` = the owner has to
   connect Outlook mail again, `no_access`, `unavailable`). No mailbox, workflow or owner is a label.
 - `ihub.workflow.webhook.rejections` - webhook calls that started nothing, by
-  `ihub.workflow.webhook_rejection` (`not_found`, `no_secret`, `bad_signature`, `bad_body`,
-  `rate_limited`, `paused`, `other`)
+  `ihub.workflow.webhook_rejection` (`not_found`, `no_secret`, `malformed`, `stale` = too old,
+  `bad_signature`, `bad_body`, `too_large`, `replayed` = taken before, `busy`, `rate_limited`,
+  `paused`, `other`)
 - `ihub.task.webhook.calls` - calls of the webhook of a scheduled task that runs as an agent with
   its own identity, by `ihub.task_webhook.outcome`: `accepted` (a run was queued), `completed` (a
   delivery that stopped half-way was finished), or why nothing started (`malformed`,
@@ -1066,6 +1077,27 @@ Process / runtime gauges (registered automatically when telemetry is enabled):
 - `ihub.workers.count` - 1 per worker process (`cluster.role=worker`); `sum` across workers is
   the number of live workers
 
+### Are workflows used?
+
+**Admin → Workflows** shows four numbers for the last 30 days, without a metrics backend: the
+workflows that ran, the people who ran one, the share of runs that finished, and the median wait
+for an answer. The metrics add how workflows are built, how often they are tested, and how many
+runs are abandoned at a question.
+
+What good looks like three months after you switch workflows on:
+
+| Question | Number | Good | Look closer |
+| --- | --- | --- | --- |
+| Are they found? | People who ran one in 30 days, of the people active in iHub | 1 in 10 or more | fewer than 1 in 30 |
+| Are they built? | Workflows that ran in 30 days and that iHub does not ship | 5 or more | none |
+| Does building by chat help? | Created workflows with `built_by` = `chat` | a third or more | fewer than 1 in 10 |
+| Do they finish? | Share of ended runs that finished | 90 % or more | below 75 % |
+| Do people answer? | Median wait for an answer | one working day or less | more than three days |
+| Are runs given up? | Abandoned runs, of the pauses for a person | 1 in 10 or fewer | more than 1 in 4 |
+
+These are starting values, not measurements. Replace them with your own numbers after the first
+three months.
+
 ### Telemetry self-monitoring
 
 - `ihub.telemetry.export.failures` - counter of failed exports, labelled by `telemetry.signal`
@@ -1178,6 +1210,14 @@ topk(10, sum by (app_id) (rate(ihub_app_usage_total[1h])))
 # Follow-up message ratio
 sum(rate(ihub_conversations_total{conversation_is_follow_up="true"}[1h])) /
 sum(rate(ihub_conversations_total[1h]))
+
+# Workflows built in 30 days, by chat or by hand
+sum by (ihub_workflow_scope, ihub_workflow_built_by) (
+  increase(ihub_workflow_saves_total{ihub_workflow_save="created"}[30d]))
+
+# Share of runs that waited for a person and were abandoned
+sum(increase(ihub_workflow_abandoned_total[30d])) /
+sum(increase(ihub_workflow_executions_total{ihub_workflow_outcome="paused"}[30d]))
 
 # Concurrent user/chat count
 ihub_active_users

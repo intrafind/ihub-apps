@@ -1874,6 +1874,7 @@ export class AgentLoop {
     }
 
     const callId = call.id || `${call.index}`;
+    const callKey = callKeyOf(ctx, callId, iteration);
     // A `delegate` call: its sub-agent, kept so a chat rebuilt from the log
     // shows the row the live stream did (`delegation/childRows.js`).
     const startedChild = startedChildOf(ctx.runId, info);
@@ -2005,7 +2006,7 @@ export class AgentLoop {
                     signal: ctx.signal,
                     // The same for every attempt of this call, so a tool can
                     // tell a repeat from a new call.
-                    ...(ctx.runId ? { idempotencyKey: `${ctx.runId}:${callId}` } : {})
+                    ...(ctx.runId ? { idempotencyKey: `${ctx.runId}:${callKey}` } : {})
                   }),
                 ctx.toolTurn,
                 places
@@ -3253,6 +3254,30 @@ function toolDefinitionTokens(tools) {
   } catch {
     return 0;
   }
+}
+
+/**
+ * What names a call in its idempotency key: its id, with `#<n>` behind it when
+ * an earlier call of the transcript had the same one. Some models give no id,
+ * or count from zero in every answer; without the number, two writes would
+ * share a key, and the other system would drop the second. Counted in the
+ * transcript, so a run that goes on after a restart gets the same number, and
+ * kept with the run, so a shortened transcript does not start over.
+ */
+function callKeyOf(ctx, callId, iteration) {
+  ctx.callKeys ??= new Map();
+  const known = ctx.callKeys.get(callId);
+  if (known?.iteration === iteration) return known.key;
+  const turns = (ctx.messages || []).filter(
+    message => message?.role === 'assistant' && message.tool_calls?.length > 0
+  );
+  const sameId = call => (call?.id || `${call?.index}`) === callId;
+  // The last turn is the one the call belongs to.
+  const before = turns.slice(0, -1).filter(turn => turn.tool_calls.some(sameId)).length;
+  const count = Math.max(before, known ? known.count + 1 : 0);
+  const key = count > 0 ? `${callId}#${count}` : callId;
+  ctx.callKeys.set(callId, { iteration, count, key });
+  return key;
 }
 
 function bump(map, key) {

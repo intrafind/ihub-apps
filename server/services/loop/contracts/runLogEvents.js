@@ -201,6 +201,15 @@ export const runEndData = z.object({
   cause: abortCauseSchema.optional(),
   /** What the run needs from its owner: a call whose outcome is unknown. */
   attention: attentionData.optional(),
+  /** Where a workflow run failed: its step and the request that started it, no values. */
+  failure: z
+    .object({
+      stepKind: z.string().max(64).optional(),
+      stepId: z.string().max(200).optional(),
+      stepTitle: z.record(z.string(), z.string()).optional(),
+      requestId: z.string().max(100).optional()
+    })
+    .optional(),
   /**
    * The answer of a completed run that runs as a job, as the chat stores it:
    * every step's text (with its citation markers), the stored sources and the

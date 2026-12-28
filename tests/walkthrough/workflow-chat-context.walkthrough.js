@@ -6,7 +6,7 @@ import { defineWalkthrough } from './kit.js';
 
 /**
  * A workflow started from a chat reads the chat: a personal workflow of one
- * Ask the assistant step, "Summarise this conversation", gets the turns above
+ * Agent step, "Summarise this conversation", gets the turns above
  * the mention as data. The assistant is the e2e model stub, which repeats
  * what it was given, so the answer shows the conversation the step read.
  * In the step editor, "Use result of step…" offers the chat's parts too.

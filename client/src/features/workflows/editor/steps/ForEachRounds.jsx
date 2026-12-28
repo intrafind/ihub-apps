@@ -31,7 +31,7 @@ function ForEachRounds({ step, workflow, stepsById, onChange }) {
       <p className="text-xs text-fg-muted">
         {t(
           'workflows.stepEditor.hints.emptyLoop',
-          'Add a step inside first. Then choose here what is collected from each entry, and whether the steps repeat.'
+          'Add a step inside first. Then choose here what is collected from each item, and whether the steps repeat.'
         )}
       </p>
     );
@@ -53,7 +53,7 @@ function ForEachRounds({ step, workflow, stepsById, onChange }) {
   return (
     <>
       <StepResultPicker
-        label={t('workflows.stepEditor.fields.collect', 'Collect from each entry')}
+        label={t('workflows.stepEditor.fields.collect', 'Collect from each item')}
         value={step.collect || ''}
         onChange={value => onChange(setField(step, 'collect', value))}
         choices={bodyChoicesFor(workflow, step)}
@@ -66,7 +66,7 @@ function ForEachRounds({ step, workflow, stepsById, onChange }) {
         )}
       />
       <CheckboxField
-        label={t('workflows.stepEditor.fields.repeat', 'Repeat the steps inside for each entry')}
+        label={t('workflows.stepEditor.fields.repeat', 'Repeat the steps inside for each item')}
         value={repeat}
         // The steps inside would read a round that no longer exists.
         disabled={inUse}

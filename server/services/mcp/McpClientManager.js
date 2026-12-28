@@ -974,8 +974,10 @@ class McpClientManager {
    * @param {Function} [options.onRawResult] - Receives the raw CallToolResult
    *   of a tool of a server with MCP Apps enabled: a tool that declares a view,
    *   or one whose result may embed a view page (see `findEmbeddedView`)
+   * @param {string|null} [options.idempotencyKey] - Sent in the call's `_meta`, the same for
+   *   every attempt of one call
    */
-  async callTool(prefixedName, params, { onRawResult, signal } = {}) {
+  async callTool(prefixedName, params, { onRawResult, signal, idempotencyKey } = {}) {
     const found = await this.findTool(prefixedName);
     if (!found) throw new Error(`MCP tool not found: ${prefixedName}`);
     const { conn, tool } = found;
@@ -987,7 +989,8 @@ class McpClientManager {
         chatId: typeof params?.chatId === 'string' ? params.chatId : undefined,
         user: params?.user,
         toolId: prefixedName,
-        signal
+        signal,
+        ...(idempotencyKey ? { idempotencyKey } : {})
       }
     };
     if (!isUserOAuthServer(conn.config)) {

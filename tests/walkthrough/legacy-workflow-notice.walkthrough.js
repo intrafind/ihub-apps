@@ -84,7 +84,7 @@ defineWalkthrough({
 
     // 4 · The page people start workflows from offers none of them.
     await page.goto('/workflows');
-    await expect(page.getByText(/^(Knowledge Q&A: answer|Wissens-Q&A: aus)/).first()).toBeVisible();
+    await expect(page.getByText(/^(Questions about iHub|Fragen zu iHub)/).first()).toBeVisible();
     await expect(
       page.getByText(/^(Research with Approval|Recherche mit Genehmigung)$/)
     ).toHaveCount(0);

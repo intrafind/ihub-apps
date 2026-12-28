@@ -7,7 +7,7 @@ import { defineWalkthrough } from './kit.js';
 /**
  * A workflow of one's own that works through a project: the Start step asks
  * for a project, Find documents goes through every document of it, and an
- * Ask the assistant step writes a report from them. The person picks the
+ * Agent step writes a report from them. The person picks the
  * project when starting; the start checks that they may use it. The
  * assistant is the e2e model stub.
  */
@@ -155,6 +155,7 @@ defineWalkthrough({
     await expect(page).toHaveURL(/\/workflows\/runs\/[^/]+$/);
     await expect(
       page
+        .locator('header')
         .getByTestId('run-state-badge')
         .filter({ hasText: t('runState.done') })
         .first()

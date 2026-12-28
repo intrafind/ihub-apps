@@ -212,7 +212,8 @@ const HOLDS_NO_PERSON = {
   announcements: 'what an admin wrote for everyone or some groups; no author, no reader',
   'guardrail-eval-runs': 'numbers and detector settings of evaluation runs on shipped sets',
   'guardrail-eval-sets': 'sample texts an admin wrote or uploaded, filed under no person',
-  'trigger-nonces': 'nonce hashes of webhook calls with webhook, task and run ids, swept in minutes'
+  'trigger-nonces':
+    'nonce hashes of webhook calls with webhook, task and run ids, swept when they expire'
 };
 
 /**

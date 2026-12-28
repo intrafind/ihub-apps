@@ -24,6 +24,7 @@ export const RUN_STATES = Object.freeze([
   'waiting_for_model',
   'scheduled',
   'done',
+  'partial',
   'no_change',
   'blocked',
   'needs_attention',
@@ -104,6 +105,7 @@ const LOOK = {
   waiting_for_model: { tone: 'neutral', icon: 'clock' },
   scheduled: { tone: 'accent', icon: 'calendar' },
   done: { tone: 'success', icon: 'check-circle' },
+  partial: { tone: 'warning', icon: 'exclamation-triangle' },
   no_change: { tone: 'neutral', variant: 'outline', icon: 'minus-circle' },
   blocked: { tone: 'warning', icon: 'lock-closed' },
   needs_attention: { tone: 'warning', icon: 'exclamation-triangle' },
@@ -139,6 +141,8 @@ export function runStateLabel(t, state, { since } = {}) {
       return t('runState.scheduled', 'Scheduled');
     case 'done':
       return t('runState.done', 'Done');
+    case 'partial':
+      return t('runState.partial', 'Partly done');
     case 'no_change':
       return t('runState.noChange', 'No change');
     case 'blocked':

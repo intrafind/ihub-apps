@@ -14,15 +14,25 @@ import {
   TextField
 } from './stepFields';
 import { freeName, localText, setField, withLocalText } from './stepText';
-import { nameFromText, uniqueName } from './stepValues';
+import { nameFromText, parsedExample, uniqueName } from './stepValues';
 
-const INPUT_TYPES = ['text', 'lines', 'number', 'boolean', 'select', 'files', 'search', 'project'];
+const INPUT_TYPES = [
+  'text',
+  'lines',
+  'number',
+  'boolean',
+  'select',
+  'files',
+  'search',
+  'project',
+  'data'
+];
 
 /** The file types offered for a files input; others stay when a workflow names them. */
 const FILE_TYPES = ['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'txt', 'md', 'html'];
 
 /** The settings only some types have: another type drops them. */
-const TYPE_SETTINGS = ['options', 'default', 'accept', 'maxFiles', 'maxSizeMB'];
+const TYPE_SETTINGS = ['options', 'default', 'accept', 'maxFiles', 'maxSizeMB', 'example'];
 
 /** An input with another type, without the settings of the old one. */
 function withType(input, type) {
@@ -218,6 +228,27 @@ function StartInputs({ step, onChange }) {
               />
             </div>
             {input.type === 'files' && <FileSettings input={input} onChange={update} />}
+            {input.type === 'data' && (
+              <div className="sm:col-span-2">
+                <TextField
+                  rows={6}
+                  mono
+                  invalid={Boolean(input.example) && parsedExample(input.example) === undefined}
+                  label={t('workflows.stepEditor.fields.inputExample', 'Example, as JSON')}
+                  hint={t(
+                    'workflows.stepEditor.hints.inputExample',
+                    'Paste what the other system sends. Insert a value then offers its fields.'
+                  )}
+                  value={input.example}
+                  onChange={example => update(setField(input, 'example', example || undefined))}
+                />
+                {input.example && parsedExample(input.example) === undefined && (
+                  <p className="mt-1 text-xs text-danger">
+                    {t('workflows.stepEditor.hints.exampleInvalid', 'This is not valid JSON.')}
+                  </p>
+                )}
+              </div>
+            )}
             <DefaultField
               input={input}
               onChange={value => update(setField(input, 'default', value))}
