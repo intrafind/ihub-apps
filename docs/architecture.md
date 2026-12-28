@@ -626,7 +626,7 @@ graph TB
 
 ### Node Types
 
-A workflow on the new engine (`schemaVersion: 2`) is a list of the ten steps of `server/services/workflow/v2/steps/` (start, agent-step, find-documents, extract, for-each, check, ask-person, branch, action, write-result), edited in the step list editor (`client/src/features/workflows/editor/steps/`); see [Workflow steps](workflow-steps.md). The node types below belong to legacy workflows: their nodes can be changed and removed, but the admin save routes refuse a save that adds one (`WORKFLOW_LEGACY_NODE_ADD`).
+A workflow on the new engine (`schemaVersion: 2`) is a list of the ten steps of `server/services/workflow/v2/steps/` (start, agent-step, find-documents, extract, for-each, check, ask-person, branch, action, write-result), edited in the step list editor (`client/src/features/workflows/editor/steps/`); see [Workflow steps](workflow-steps.md). The node types below belong to legacy workflows: these no longer start; their nodes can be changed and removed, but the admin save routes refuse a save that adds one (`WORKFLOW_LEGACY_NODE_ADD`).
 
 | Type | Purpose |
 |------|---------|

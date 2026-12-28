@@ -60,6 +60,8 @@ beforeEach(() => {
   workflows = [
     {
       id: 'wf-report',
+      schemaVersion: 2,
+      steps: [],
       triggers: [
         { id: 'nightly', type: 'schedule', cron: '0 2 * * *' },
         { id: 'weekly', type: 'schedule', cron: '0 3 * * 1' }
@@ -67,6 +69,8 @@ beforeEach(() => {
     },
     {
       id: 'wf-hook',
+      schemaVersion: 2,
+      steps: [],
       triggers: [{ id: 'b', type: 'webhook', secret: 'a-secret-of-sixteen' }]
     }
   ];
@@ -80,7 +84,7 @@ after(() => {
   fs.rmSync(lockDir, { recursive: true, force: true });
 });
 
-describe('legacy triggers while unattended runs are paused', () => {
+describe('workflow triggers while unattended runs are paused', () => {
   it('holds a schedule trigger once and fires it at the resume', async () => {
     const trigger = { id: 'nightly', type: 'schedule' };
     assert.equal((await manager.fireTrigger('wf-report', trigger)).held, true);
@@ -149,7 +153,12 @@ describe('legacy triggers while unattended runs are paused', () => {
     assert.equal(manager.heldTriggers.size, 2);
     // The admin removes the nightly trigger during the pause.
     workflows = [
-      { id: 'wf-report', triggers: [{ id: 'weekly', type: 'schedule', cron: '0 3 * * 1' }] }
+      {
+        id: 'wf-report',
+        schemaVersion: 2,
+        steps: [],
+        triggers: [{ id: 'weekly', type: 'schedule', cron: '0 3 * * 1' }]
+      }
     ];
     paused = false;
     const data = [];

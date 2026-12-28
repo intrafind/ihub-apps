@@ -2,23 +2,17 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The dispatch seam between the two workflow engines (#3788 PR 0, #3784).
+ * How a workflow is started (#3788 PR 0, #3784).
  *
- * - **At start**, {@link startWorkflow} picks the engine from the stored
- *   workflow definition: `schemaVersion: 2` runs on the new engine
- *   (`v2/engine.js`), anything else on the frozen legacy engine
- *   (`WorkflowEngine.js`). Every start site calls it; nothing else calls an
- *   engine's `start` (a guard test holds that).
- * - **Afterwards** (answer, restart, cancel, boot recovery, stop, user
- *   deletion), {@link engineForState} and {@link engineForExecution} pick the
- *   engine from the `engine` field of the execution state: `'v2'` is the new
- *   engine, a state without the field is legacy.
- *
- * The choice never comes from a request body or from model output: only an
- * author who saved a workflow as version 2 puts an execution on the new
- * engine, and only an author who saved one without a version on the legacy one.
- * A definition that comes from a request (the test of a draft) therefore goes
- * through {@link startUnsavedWorkflow}, which knows the new engine only.
+ * - **At start**, {@link startWorkflow} runs a workflow of steps
+ *   (`schemaVersion: 2`) on the engine (`v2/engine.js`). A workflow of nodes and
+ *   edges is refused: the engine it was written for no longer runs anything.
+ *   Every start site calls it; nothing else calls an engine's `start` (a guard
+ *   test holds that).
+ * - **Afterwards** (cancel, stop, delete, user deletion),
+ *   {@link engineForState} and {@link engineForExecution} pick the engine from
+ *   the `engine` field of the execution state. A state without the field is a
+ *   run of the old engine: it can be read, cancelled and deleted, never continued.
  *
  * @module services/workflow/startWorkflow
  */
@@ -51,15 +45,30 @@ export function engineKindOf(workflow) {
 }
 
 /**
+ * Refuse a workflow of nodes and edges: no engine runs it any more.
+ *
+ * @param {Object} workflow - The stored workflow definition.
+ * @throws {ServiceError} `WORKFLOW_FORMAT_UNSUPPORTED`
+ */
+export function assertRunnableFormat(workflow) {
+  if (isV2Workflow(workflow)) return;
+  throw new ServiceError(
+    'WORKFLOW_FORMAT_UNSUPPORTED',
+    'This workflow was built for the old workflow engine, which was removed. Build it again with steps.'
+  );
+}
+
+/**
  * The engine that runs a workflow definition.
  *
  * @param {Object} workflow - The stored workflow definition.
- * @param {Engines} [engines]
+ * @param {Engines} [engines] - Only `v2` is used.
  * @returns {Object}
+ * @throws {ServiceError} `WORKFLOW_FORMAT_UNSUPPORTED` for a workflow of nodes and edges
  */
-export function engineForWorkflow(workflow, engines) {
-  const { legacy, v2 } = enginesOf(engines);
-  return isV2Workflow(workflow) ? v2 : legacy;
+export function engineForWorkflow(workflow, engines = {}) {
+  assertRunnableFormat(workflow);
+  return engines.v2 || getWorkflowEngineV2();
 }
 
 /**
@@ -98,8 +107,9 @@ export async function engineForExecution(executionId, engines) {
  * @param {Object} [options] - Start options, as the engine's `start` takes them.
  * @param {Engines} [engines]
  * @returns {Promise<Object>} The started execution state.
+ * @throws {ServiceError} `WORKFLOW_FORMAT_UNSUPPORTED` for a workflow of nodes and edges
  */
-export function startWorkflow(workflow, initialData = {}, options = {}, engines = {}) {
+export async function startWorkflow(workflow, initialData = {}, options = {}, engines = {}) {
   return engineForWorkflow(workflow, engines).start(workflow, initialData, options);
 }
 

@@ -298,7 +298,10 @@ async function main() {
 
   // Test 4: Load research-assistant.json from file (needs LLM key + Brave search API)
   if (hasLLMKey && hasBraveKey) {
-    const workflowPath = path.join(projectRoot, 'contents/workflows/research-assistant.json');
+    const workflowPath = path.join(
+      projectRoot,
+      'server/tests/fixtures/legacy-workflows/research-assistant.json'
+    );
     const researchWorkflow = JSON.parse(fs.readFileSync(workflowPath, 'utf-8'));
     results.push(
       await runTest(

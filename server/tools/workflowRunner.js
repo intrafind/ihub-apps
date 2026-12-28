@@ -14,7 +14,11 @@
  * @module tools/workflowRunner
  */
 
-import { engineForWorkflow, startWorkflow } from '../services/workflow/startWorkflow.js';
+import {
+  assertRunnableFormat,
+  engineForWorkflow,
+  startWorkflow
+} from '../services/workflow/startWorkflow.js';
 import { runnerAccess } from '../services/workflow/workflowAccess.js';
 import { PROJECT_INPUT_TYPE } from '../services/workflow/projectNodes.js';
 import { reservedProjectInputNames } from '../../shared/workflowProjectInputs.js';
@@ -298,6 +302,7 @@ export default async function workflowRunner(params = {}) {
   if (workflow.enabled === false) {
     throw new Error(`Workflow '${workflowId}' is disabled`);
   }
+  assertRunnableFormat(workflow);
 
   const workflowName = resolveLocalized(workflow.name, language);
 

@@ -5101,26 +5101,16 @@
     "status": 200,
     "shape": [
       {
-        "allowedGroups?": ["string"],
-        "canvas?": {
-          "offsetX": "number",
-          "offsetY": "number",
-          "zoom": "number"
-        },
+        "allowedGroups?": [],
         "chatIntegration?": {
           "enabled": "boolean",
-          "outputFormat": "string"
+          "outputFormat?": "string"
         },
         "config?": {
           "allowCycles?": "boolean",
           "defaultModelId?": "string",
-          "errorHandling?": "string",
-          "humanInLoop?": "string",
           "maxExecutionTime?": "number",
-          "maxIterations?": "number",
-          "maxNodes?": "number",
-          "observability?": "string",
-          "persistence?": "string"
+          "maxIterations?": "number"
         },
         "delegation?": "string",
         "description": {
@@ -5136,7 +5126,6 @@
           "en": "string"
         },
         "nodes?": ["object"],
-        "projects?": ["object"],
         "results?": {
           "answer?": "string",
           "report?": "string",
@@ -5693,19 +5682,23 @@
     "shape": {
       "answers": {
         "inputTokens": "number",
-        "outputTokens": "number"
+        "outputTokens": "number",
+        "toolCalls": "number"
       },
       "helpers": {
         "inputTokens": "number",
-        "outputTokens": "number"
+        "outputTokens": "number",
+        "toolCalls": "number"
       },
       "inputTokens": "number",
       "outputTokens": "number",
       "subAgents": {
         "count": "number",
         "inputTokens": "number",
-        "outputTokens": "number"
-      }
+        "outputTokens": "number",
+        "toolCalls": "number"
+      },
+      "toolCalls": "number"
     }
   },
   "GET /api/configs/mimetypes": {
@@ -8173,22 +8166,17 @@
     "shape": {
       "items": [
         {
-          "allowedGroups?": "[]|array",
-          "canvas?": "object",
           "chatIntegration?": "object",
           "config?": "object",
           "delegation?": "string",
           "description": "object",
-          "edges?": "array",
           "enabled": "boolean",
           "id": "string",
           "name": "object",
-          "nodes?": "array",
-          "projects?": "array",
           "results?": "object",
-          "schemaVersion?": "number",
+          "schemaVersion": "number",
           "status?": "string",
-          "steps?": "array",
+          "steps": "array",
           "version": "string"
         }
       ]

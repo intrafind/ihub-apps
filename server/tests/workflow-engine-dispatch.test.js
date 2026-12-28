@@ -166,13 +166,16 @@ function legacyState(executionId, status, overrides = {}) {
 const runNow = fn => fn();
 
 describe('which engine runs a workflow', () => {
-  it('runs schemaVersion 2 on the new engine and everything else on the legacy engine', () => {
+  it('runs schemaVersion 2 and nothing else', () => {
     assert.equal(engineKindOf(V2_WORKFLOW), 'v2');
     assert.equal(engineKindOf(LEGACY_WORKFLOW), 'legacy');
     assert.equal(engineKindOf({ ...LEGACY_WORKFLOW, schemaVersion: '2' }), 'legacy');
     assert.equal(engineKindOf({ ...LEGACY_WORKFLOW, schemaVersion: 1 }), 'legacy');
     assert.equal(engineKindOf(null), 'legacy');
     assert.equal(isV2Workflow(V2_WORKFLOW), true);
+    assert.throws(() => engineForWorkflow(LEGACY_WORKFLOW, { v2: fakeEngine('v2') }), {
+      code: 'WORKFLOW_FORMAT_UNSUPPORTED'
+    });
   });
 
   it('picks the engine of an execution from the engine field of its state', () => {
@@ -185,23 +188,23 @@ describe('which engine runs a workflow', () => {
     assert.equal(isV2State({ engine: ENGINE_V2 }), true);
   });
 
-  it('starts each workflow on its engine; options and start data do not choose', async () => {
+  it('starts a workflow of steps and refuses one of nodes and edges; options and start data do not choose', async () => {
     const engines = { legacy: fakeEngine('legacy'), v2: fakeEngine('v2') };
     await startWorkflow(V2_WORKFLOW, { input: 'x' }, { user: { id: OWNER } }, engines);
-    await startWorkflow(
-      LEGACY_WORKFLOW,
-      { schemaVersion: 2, engine: ENGINE_V2 },
-      { engine: ENGINE_V2, schemaVersion: 2 },
-      engines
+    await assert.rejects(
+      startWorkflow(
+        LEGACY_WORKFLOW,
+        { schemaVersion: 2, engine: ENGINE_V2 },
+        { engine: ENGINE_V2, schemaVersion: 2 },
+        engines
+      ),
+      { code: 'WORKFLOW_FORMAT_UNSUPPORTED' }
     );
     assert.deepEqual(
       engines.v2.calls.map(c => c.workflow.id),
       [V2_WORKFLOW.id]
     );
-    assert.deepEqual(
-      engines.legacy.calls.map(c => c.workflow.id),
-      [LEGACY_WORKFLOW.id]
-    );
+    assert.deepEqual(engines.legacy.calls, []);
   });
 
   it('asks the stored state which engine an execution belongs to', async () => {
@@ -769,7 +772,7 @@ describe('executions of both engines coexist', () => {
     });
   });
 
-  it('boot recovery resumes each interrupted execution on its own engine', async () => {
+  it('boot recovery resumes a run of the new engine and never one of the old', async () => {
     await withStore(async ({ repository, stateManager, definitions, stepStates }) => {
       await repository.write('wf-exec-old', legacyState('wf-exec-old', WorkflowStatus.RUNNING), {
         ownerId: OWNER
@@ -783,16 +786,6 @@ describe('executions of both engines coexist', () => {
         { ownerId: OWNER }
       );
       await definitions.create('wf-exec-new', V2_WORKFLOW, { ownerId: OWNER });
-      await repository.write(
-        'wf-exec-replaced',
-        legacyState('wf-exec-replaced', WorkflowStatus.RUNNING, { workflowId: 'replaced' }),
-        { ownerId: OWNER }
-      );
-      const resumedOnLegacy = [];
-      const legacy = {
-        getState: id => stateManager.get(id),
-        resumeFromCheckpoint: async (_definition, id) => resumedOnLegacy.push(id)
-      };
       const v2 = new WorkflowEngineV2({
         stateManager,
         definitions,
@@ -800,18 +793,7 @@ describe('executions of both engines coexist', () => {
         ...recorders().deps,
         defer: runNow
       });
-      // As `startup/worker.js` wires it. The file of `replaced` became a
-      // version 2 workflow while its legacy run was interrupted.
-      const files = [LEGACY_WORKFLOW, { ...V2_WORKFLOW, id: 'replaced' }];
-      let fileReads = 0;
-      const { resolveDefinition, resumingEngine } = createBootResume({
-        legacy,
-        v2,
-        loadWorkflows: async () => {
-          fileReads += 1;
-          return files;
-        }
-      });
+      const { resolveDefinition, resumingEngine } = createBootResume({ v2 });
       const result = await resumeInterruptedRuns({
         engine: resumingEngine,
         resolveDefinition,
@@ -819,12 +801,10 @@ describe('executions of both engines coexist', () => {
         repository,
         heldByAnotherWorker: () => false
       });
-      assert.deepEqual([...result.resumed].sort(), ['wf-exec-new', 'wf-exec-old']);
-      assert.deepEqual(result.skipped, ['wf-exec-replaced'], 'a replaced file is not resumed');
-      assert.deepEqual(resumedOnLegacy, ['wf-exec-old']);
+      assert.deepEqual(result.resumed, ['wf-exec-new']);
+      assert.deepEqual(result.skipped, ['wf-exec-old']);
       await v2.settled('wf-exec-new');
       assert.equal((await repository.read('wf-exec-new')).status, WorkflowStatus.COMPLETED);
-      assert.equal(fileReads, 2, 'only the legacy runs read the file');
       const marker = await resolveDefinition(await stateManager.get('wf-exec-new'));
       assert.deepEqual(marker.definition, { id: V2_WORKFLOW.id, schemaVersion: 2 });
     });

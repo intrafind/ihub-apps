@@ -17,17 +17,16 @@ import { getExecutor } from '../services/workflow/executors/index.js';
 import { TransformNodeExecutor } from '../services/workflow/executors/TransformNodeExecutor.js';
 import { workflowConfigSchema } from '../validators/workflowConfigSchema.js';
 
-const defaultsDir = path.join(
+const legacyDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
-  '..',
-  'defaults',
-  'workflows'
+  'fixtures',
+  'legacy-workflows'
 );
-const shippedWorkflows = readdirSync(defaultsDir)
+const legacyWorkflows = readdirSync(legacyDir)
   .filter(file => file.endsWith('.json'))
   .map(file => ({
     file,
-    workflow: JSON.parse(readFileSync(path.join(defaultsDir, file), 'utf8'))
+    workflow: JSON.parse(readFileSync(path.join(legacyDir, file), 'utf8'))
   }));
 
 const allNodes = nodes => (nodes || []).flatMap(node => [node, ...allNodes(node?.config?.body)]);
@@ -39,7 +38,7 @@ describe('workflow code node', () => {
 
   it('is rejected by the workflow schema', () => {
     const workflow = structuredClone(
-      shippedWorkflows.find(({ file }) => file === 'corpus-analysis-decomposed.json').workflow
+      legacyWorkflows.find(({ file }) => file === 'corpus-analysis-decomposed.json').workflow
     );
     workflow.nodes.find(node => node.id === 'accumulate-corpus').type = 'code';
     const result = workflowConfigSchema.safeParse(workflow);
@@ -47,8 +46,8 @@ describe('workflow code node', () => {
     assert.ok(result.error.issues.some(issue => issue.path.includes('type')));
   });
 
-  it('is not used by any shipped workflow', () => {
-    for (const { file, workflow } of shippedWorkflows) {
+  it('is not used by any of the old default workflows', () => {
+    for (const { file, workflow } of legacyWorkflows) {
       assert.deepEqual(
         allNodes(workflow.nodes).filter(node => node.type === 'code'),
         [],
@@ -59,7 +58,7 @@ describe('workflow code node', () => {
 
   it('leaves the corpus-analysis workflows valid, collecting documents with append', () => {
     for (const file of ['corpus-analysis-decomposed.json', 'corpus-analysis-decomposed-v2.json']) {
-      const { workflow } = shippedWorkflows.find(entry => entry.file === file);
+      const { workflow } = legacyWorkflows.find(entry => entry.file === file);
       const result = workflowConfigSchema.safeParse(workflow);
       assert.ok(result.success, `${file}: ${JSON.stringify(result.error?.issues?.slice(0, 3))}`);
 

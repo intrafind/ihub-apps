@@ -670,6 +670,7 @@
       "helpers": "Titles, summaries, checks",
       "total": "Total",
       "note": "Every message sends the conversation again, so the total grows faster than the context.",
+      "toolCalls": "Tool calls",
       "section": "Tokens",
       "inOut": "{{input}} in · {{output}} out"
     },
@@ -3956,7 +3957,7 @@
       },
       "workflowUses": {
         "title": "What this workflow uses",
-        "legacy": "This workflow uses the old node types. It runs for now and stops running when the old workflow engine is removed.",
+        "legacy": "This workflow uses the old node types and does not start in this version. After you install it, Convert to steps gives you a draft you can finish.",
         "actions": "Actions and tools",
         "sources": "Searches in",
         "results": "Writes results",
@@ -6357,7 +6358,7 @@
         "sidebarAppsCount": "Apps in the sidebar",
         "appsCountHelp": "Between 0 and {{max}} each. Set 0 to hide a list.",
         "sidebarChatsCount": "Recent chats in the sidebar",
-        "sidebarChatsCountHelp": "Between 0 and {{max}}. With 0 the Recents section shows only the \"All chats\" link. Applies when chat history is switched on.",
+        "sidebarChatsCountHelp": "Between 0 and {{max}}. With 0 the Recents section shows only its heading with the \"All\" link. Applies when chat history is switched on.",
         "featuredApps": "Default apps",
         "featuredAppsEmpty": "No default apps yet — both lists follow the order above.",
         "featuredAppsHelp": "Shown in this order, right after each user’s favorites. Users who cannot access an app never see it. Drag a row or use the arrows to reorder.",
@@ -8405,10 +8406,10 @@
       "uploadError": "Failed to upload workflow config: {{error}}",
       "legacy": {
         "chip": "Legacy",
-        "chipTitle": "Uses the old node types and stops running when the old workflow engine is removed",
+        "chipTitle": "Uses the old node types and no longer starts",
         "title_one": "{{count}} workflow uses the old node types",
         "title_other": "{{count}} workflows use the old node types",
-        "body": "They run as before for now. A later release removes the old workflow engine, and then they stop running. Rebuild each one with steps before that.",
+        "body": "They no longer start, because the old workflow engine was removed. The files are still here. Build each one you need again with steps: Convert to steps in its menu gives you a draft.",
         "learnMore": "How to move a workflow",
         "show": "Show what uses them",
         "hide": "Hide the list",
@@ -11889,7 +11890,7 @@
         },
         "filters": {
           "label": "Filters",
-          "search": "Name or owner",
+          "search": "Agent or owner ID",
           "kind": "Kind",
           "allKinds": "All kinds",
           "show": "Show",
@@ -14250,7 +14251,7 @@
       "deleteNodeTitle": "Delete node \"{{name}}\"?",
       "deleteNodeConsequence": "The node, the steps nested in it and their connections are removed. The workflow keeps its saved version until you save.",
       "legacyNoteTitle": "Older workflow",
-      "legacyNoteText": "You can change and remove the steps of this workflow, but not add new ones. Build new workflows from the new steps: Admin → Workflows → New workflow."
+      "legacyNoteText": "This workflow no longer starts. To use it again, choose Convert to steps in its menu under Admin → Workflows, or build a new one."
     },
     "checkpointAwaiting": "Awaiting your input",
     "join": "Follow",
@@ -15430,6 +15431,10 @@
     "recents": "Recents",
     "allApps": "All apps",
     "allChats": "All chats",
+    "all": "All",
+    "allCount": "All {{count}}",
+    "allAppsCount": "All {{count}} apps",
+    "moreLinks": "More links",
     "search": "Search",
     "searchPlaceholder": "Search chats & apps",
     "searchChatsApps": "Search chats & apps",
@@ -20171,6 +20176,12 @@
       "failed": "The agent could not be handed over.",
       "done": "“{{agent}}” belongs to {{name}} now."
     }
+  },
+  "runUsage": {
+    "tokens": "{{tokens}} tokens",
+    "toolCalls_one": "{{number}} tool call",
+    "toolCalls_other": "{{number}} tool calls",
+    "split": "Tokens: {{input}} input, {{output}} output"
   },
   "plan": {
     "title": "Plan",

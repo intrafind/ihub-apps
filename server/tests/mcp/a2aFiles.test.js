@@ -20,7 +20,13 @@ const scratch = await scratchDocuments();
 
 const apps = [{ id: 'chat', name: { en: 'Chat' }, description: { en: 'General chat' } }];
 const workflows = [
-  { id: 'wf1', name: { en: 'Report' }, chatIntegration: { enabled: true, toolDescription: 'x' } }
+  {
+    id: 'wf1',
+    schemaVersion: 2,
+    steps: [],
+    name: { en: 'Report' },
+    chatIntegration: { enabled: true, toolDescription: 'x' }
+  }
 ];
 
 let platform;

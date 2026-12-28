@@ -45,6 +45,7 @@ import {
   modelRoutingConfigSchema,
   describeRoutingIssue
 } from './validators/modelRoutingConfigSchema.js';
+import { isRunnableWorkflow } from './services/workflow/legacyInventory.js';
 import { crossCheckExamples } from './services/routing/routePatterns.js';
 import { isGuardrailsUpdatePending } from './utils/setupUtils.js';
 
@@ -1102,11 +1103,13 @@ class ConfigCache {
 
   /**
    * Get all workflow definitions
-   * @param {boolean} includeDisabled - Include disabled workflows
+   * @param {boolean} includeDisabled - Include disabled workflows, and files in a
+   *   format this server does not run (nodes and edges)
    * @returns {{ data: Array, etag: string }} Workflows with ETag
    */
   getWorkflows(includeDisabled = false) {
-    return this._enabledList('config/workflows.json', includeDisabled, 'Workflows');
+    const { data, etag } = this._enabledList('config/workflows.json', includeDisabled, 'Workflows');
+    return { data: includeDisabled ? data : data.filter(isRunnableWorkflow), etag };
   }
 
   /**

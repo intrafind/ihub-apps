@@ -185,15 +185,14 @@ describe('starting a workflow', () => {
     expect(options.chatContext).toBeUndefined();
   });
 
-  it('starts a legacy workflow on the legacy engine with its definition, as before', async () => {
-    await request(app)
+  it('refuses a workflow of nodes and edges and says why', async () => {
+    const res = await request(app)
       .post('/api/workflows/legacy-wf/execute')
       .send({ initialData: { input: 'x' }, options: { schemaVersion: 2, engine: 'v2' } })
-      .expect(200);
+      .expect(400);
+    expect(res.body.code).toBe('WORKFLOW_FORMAT_UNSUPPORTED');
     expect(v2.start).not.toHaveBeenCalled();
-    const [workflow, data] = legacy.start.mock.calls[0];
-    expect(workflow.id).toBe('legacy-wf');
-    expect(data._workflowDefinition.id).toBe('legacy-wf');
+    expect(legacy.start).not.toHaveBeenCalled();
   });
 });
 
@@ -234,10 +233,11 @@ describe('acting on an execution', () => {
     expect(v2.cancelAnywhere.mock.calls.map(c => c[0])).toEqual(['new']);
   });
 
-  it('restarts on the engine that started the execution', async () => {
-    await request(app).post('/api/workflows/executions/old/_restart').expect(200);
+  it('restarts a run of steps and refuses one of the old engine', async () => {
+    const res = await request(app).post('/api/workflows/executions/old/_restart').expect(409);
+    expect(res.body.details.reason).toBe('WORKFLOW_FORMAT_REMOVED');
     await request(app).post('/api/workflows/executions/new/_restart').expect(200);
-    expect(legacy.resumeFromTerminated.mock.calls.map(c => c[0])).toEqual(['old']);
+    expect(legacy.resumeFromTerminated).not.toHaveBeenCalled();
     expect(v2.resumeFromTerminated.mock.calls.map(c => c[0])).toEqual(['new']);
   });
 

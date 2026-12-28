@@ -6,7 +6,7 @@
 /**
  * Validates the shipped Claude-style workflow (a legacy default, kept disabled
  * since the Agent Factory and its default profiles were removed):
- *   - server/defaults/workflows/claude-style-agent.json passes workflowConfigSchema
+ *   - server/tests/fixtures/legacy-workflows/claude-style-agent.json passes workflowConfigSchema
  *     and wires the adversarial self-correction loop (agent → verify → {pass:
  *     end | retry: agent}) with a tool-enabled adversarial verifier.
  *   - it wires the inbox lifecycle and stays hidden from the Workflows UI.
@@ -34,7 +34,7 @@ function readJson(rel) {
 }
 
 async function run() {
-  const workflow = readJson('server/defaults/workflows/claude-style-agent.json');
+  const workflow = readJson('server/tests/fixtures/legacy-workflows/claude-style-agent.json');
 
   console.log('🧪 workflow passes the schema\n');
   {

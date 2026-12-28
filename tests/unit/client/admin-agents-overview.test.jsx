@@ -45,7 +45,7 @@ const agent = (extra = {}) => ({
   id: ID,
   name: 'Ticket helper',
   kind: 'shared',
-  owner: { id: 'ada', name: 'Ada Lovelace', state: 'active' },
+  owner: { id: 'ada', state: 'active' },
   paused: null,
   model: { id: 'm', name: 'Main model', available: true },
   reach: {
@@ -68,7 +68,7 @@ const agent = (extra = {}) => ({
 const page = (extra = {}) => ({
   ...agent(),
   starts: { activeTasks: 1, pausedTasks: 0, webhooks: 0, nextRunAt: null },
-  consent: { givenAt: '2026-12-02T08:00:00.000Z', givenBy: 'Ada Lovelace', current: true },
+  consent: { givenAt: '2026-12-02T08:00:00.000Z', givenBy: 'ada', current: true },
   problems: [],
   versions: [{ version: 3, savedAt: '2026-12-02T08:00:00.000Z', savedBy: 'Ada', restoredFrom: 1 }],
   ...extra
@@ -171,7 +171,7 @@ test('lists every agent with its owner, state and reach', async () => {
       agent({
         id: `${ID}a`,
         name: 'Left behind',
-        owner: { id: 'x', name: 'Greta', state: 'gone' }
+        owner: { id: 'x', state: 'gone' }
       }),
       agent()
     ],
@@ -189,9 +189,11 @@ test('lists every agent with its owner, state and reach', async () => {
     `/admin/agents/${ID}`
   );
 
-  await act(async () => fireEvent.click(screen.getByTestId('agents-card-withoutAsking')));
-  expect(mockApi.fetchAllAgents).toHaveBeenLastCalledWith(
-    expect.objectContaining({ filter: 'withoutAsking' })
+  fireEvent.click(screen.getByTestId('agents-card-withoutAsking'));
+  await waitFor(() =>
+    expect(mockApi.fetchAllAgents).toHaveBeenLastCalledWith(
+      expect.objectContaining({ filter: 'withoutAsking' })
+    )
   );
   expect(screen.getByTestId('agents-card-withoutAsking').getAttribute('aria-pressed')).toBe('true');
 });
@@ -210,15 +212,13 @@ test('withdraws the permission to act without asking after a confirmation', asyn
     .mockResolvedValue(page({ consent: null }));
   mockApi.withdrawAgentConsent.mockResolvedValue();
   await open(`/admin/agents/${ID}`);
-  expect(screen.getByText(/Acts without asking, allowed by Ada Lovelace/)).toBeTruthy();
+  expect(screen.getByText(/Acts without asking, allowed by ada/)).toBeTruthy();
   fireEvent.click(screen.getByTestId('withdraw-consent'));
   expect(screen.getByText('Only its owner can allow it again.')).toBeTruthy();
   expect(mockApi.withdrawAgentConsent).not.toHaveBeenCalled();
-  await act(async () =>
-    fireEvent.click(screen.getByRole('button', { name: 'Withdraw permission' }))
-  );
-  expect(mockApi.withdrawAgentConsent).toHaveBeenCalledWith(ID);
-  await waitFor(() => expect(screen.getByText(/^Asks a person before a step/)).toBeTruthy());
+  fireEvent.click(screen.getByRole('button', { name: 'Withdraw permission' }));
+  await waitFor(() => expect(mockApi.withdrawAgentConsent).toHaveBeenCalledWith(ID));
+  expect(await screen.findByText(/^Asks a person before a step/)).toBeTruthy();
 });
 
 test('says so when the state after a change could not be read, and reads it again', async () => {
@@ -229,12 +229,10 @@ test('says so when the state after a change could not be read, and reads it agai
   mockApi.withdrawAgentConsent.mockResolvedValue();
   await open(`/admin/agents/${ID}`);
   fireEvent.click(screen.getByTestId('withdraw-consent'));
-  await act(async () =>
-    fireEvent.click(screen.getByRole('button', { name: 'Withdraw permission' }))
-  );
+  fireEvent.click(screen.getByRole('button', { name: 'Withdraw permission' }));
   expect(await screen.findByText('The page may show an older state.')).toBeTruthy();
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
-  expect(screen.getByText(/^Asks a person before a step/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText(/^Asks a person before a step/)).toBeTruthy();
   expect(screen.queryByText('The page may show an older state.')).toBeNull();
 });
 
@@ -275,7 +273,7 @@ test('says which agents need attention, why, and who can solve it', async () => 
   const list = within(screen.getByTestId('agents-attention'));
   expect(list.getByText('Failing repeatedly')).toBeTruthy();
   expect(list.getByText('3 failed runs in a row. The model or its provider failed.')).toBeTruthy();
-  expect(list.getByText('Owner: Ada Lovelace')).toBeTruthy();
+  expect(list.getByText('Owner: ada')).toBeTruthy();
   expect(list.getByText('The person who was asked')).toBeTruthy();
   expect(
     list.getByText(
@@ -311,15 +309,15 @@ test('shows a model outage and starts its runs again after a confirmation', asyn
   const panel = screen.getByTestId('model-outages');
   expect(within(panel).getByText('4 runs failed · 1 run waits and starts by itself')).toBeTruthy();
   expect(within(panel).getByText('1 may have changed something. Its owner decides.')).toBeTruthy();
-  await act(async () => fireEvent.click(within(panel).getByText('Start 2 runs again')));
-  expect(mockApi.restartModelOutage).not.toHaveBeenCalled();
+  fireEvent.click(within(panel).getByText('Start 2 runs again'));
+  await waitFor(() => expect(mockApi.restartModelOutage).not.toHaveBeenCalled());
   expect(screen.getByText('Start 2 runs on Main model again?')).toBeTruthy();
   mockApi.fetchModelOutages.mockResolvedValue({
     items: [{ ...outage, restartable: 0, leftOut: { already_restarted: 2 } }],
     nextCursor: null
   });
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start again' })));
-  expect(mockApi.restartModelOutage).toHaveBeenCalledWith('out-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+  await waitFor(() => expect(mockApi.restartModelOutage).toHaveBeenCalledWith('out-1'));
   expect(within(panel).getByText('2 runs start when the model answers.')).toBeTruthy();
   expect(within(panel).getByText('Nothing to start')).toBeTruthy();
 });
@@ -381,7 +379,7 @@ test('shows the last 30 days on the page of one agent', async () => {
 describe('an agent without an owner', () => {
   const deletesAt = new Date(Date.now() + 12 * 86_400_000 - 1000).toISOString();
   const left = extra => ({
-    owner: { id: '', name: '', state: 'gone' },
+    owner: { id: '', state: 'gone' },
     paused: {
       pausedAt: '2026-12-02T08:00:00.000Z',
       reason: '',
@@ -424,10 +422,8 @@ describe('an agent without an owner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hand over to Grace Hopper' }));
     expect(mockApi.transferAgentAsAdmin).not.toHaveBeenCalled();
     mockApi.fetchAgentOverview.mockResolvedValue(page({ canGetNewOwner: false }));
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Hand over to Grace Hopper' }));
-    });
-    expect(mockApi.transferAgentAsAdmin).toHaveBeenCalledWith(ID, 'grace');
+    fireEvent.click(screen.getByRole('button', { name: 'Hand over to Grace Hopper' }));
+    await waitFor(() => expect(mockApi.transferAgentAsAdmin).toHaveBeenCalledWith(ID, 'grace'));
     await waitFor(() => expect(screen.queryByTestId('ownerless-agent')).toBeNull());
   });
 
@@ -438,10 +434,8 @@ describe('an agent without an owner', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Make it a provided agent' }));
     const dialog = screen.getByRole('alertdialog');
     expect(within(dialog).getByText(/People it was shared with by name lose it/)).toBeTruthy();
-    await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Make it a provided agent' }));
-    });
-    expect(mockApi.provideAgent).toHaveBeenCalledWith(ID);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Make it a provided agent' }));
+    await waitFor(() => expect(mockApi.provideAgent).toHaveBeenCalledWith(ID));
   });
 
   it('offers nothing while somebody is responsible', async () => {

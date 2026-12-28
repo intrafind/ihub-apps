@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '../../..');
-const workflowsDir = path.join(projectRoot, 'contents/workflows');
+const workflowsDir = path.join(projectRoot, 'server/tests/fixtures/legacy-workflows');
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 

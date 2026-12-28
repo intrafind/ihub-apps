@@ -30,10 +30,10 @@ changed something is never repeated ([below](#a-run-that-stopped-during-a-write)
 | An answer with `platform.runs.chatJobs: false`, or with `platform.runs.chatOnRunService: false` | ends as interrupted, as in v5.7.2: "The server stopped while this answer was being written, and it could not be continued." |
 | An answer in a temporary chat, in a guest's or an anonymous visitor's chat, or while the chat history is off | ends as interrupted |
 | An answer to a message with pictures or sound, with the item an add-in shows, or with a prompt template other than the app's own | ends as interrupted |
-| An answer in an app that offers a legacy workflow as a tool | ends as interrupted |
+| An answer in an app that offers a workflow as a tool | ends as interrupted |
 | The rest of an answer after a person answered its approval or question in the chat | ends as interrupted; an approval or question that is still open stays open after a restart |
 | A call through the OpenAI-compatible API (`/v1`), an app called by an MCP client or an A2A agent, a program with an API key | not continued: the caller's connection ended with the server, and the caller asks again |
-| A legacy workflow | does not continue as a run; a workflow that waits for a person still waits |
+| A [legacy workflow](workflows.md#legacy-workflows) that was not finished at the update to 6.0 | ends as failed, also when it waited for a person |
 | A version 2 workflow that a signed-in person started | continues at the step it was at, also on another server ([Workflows](workflows.md#when-the-server-stops-during-a-run)) |
 | A version 2 workflow started by a schedule, a webhook or an anonymous visitor | continues at the step it was at when the server starts again |
 

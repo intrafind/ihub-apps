@@ -81,7 +81,10 @@ hasSynthDiscipline(serializerSrc, 'DEFAULT_SYNTHESIZER_SYSTEM (serializer)');
 
 // 2. Tracked phased workflow's inline synthesize node prompt (what runs live).
 const phased = JSON.parse(
-  readFileSync(path.join(root, 'server/defaults/workflows/claude-style-agent-phased.json'), 'utf8')
+  readFileSync(
+    path.join(root, 'server/tests/fixtures/legacy-workflows/claude-style-agent-phased.json'),
+    'utf8'
+  )
 );
 const nodes = phased.nodes || phased.workflow?.nodes || [];
 const synth = nodes.find(n => n.id === 'synthesize');

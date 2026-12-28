@@ -3,18 +3,14 @@
 
 /**
  * The corpus analysis rebuilt on the new steps (#3774, slice F PR 70):
- * `corpus-analysis`, shipped next to the four legacy workflows it rebuilds.
+ * `corpus-analysis`, which replaces four legacy workflows.
  *
- * - It is a version 2 workflow of the step kinds only, and the legacy files
- *   stay as they are.
+ * - It is a version 2 workflow of the step kinds only.
  * - It runs to its report on the new engine over the synthetic iFinder
  *   result set, with a scripted model: Find documents with a judge round,
  *   Extract data per document with the quotes checked, an Agent step for the
  *   summary, a Check that sends it back once, and Write result.
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { workflowConfigSchema } from '../validators/workflowConfigSchema.js';
@@ -29,17 +25,6 @@ import {
   scriptedJudge,
   shippedWorkflow
 } from './golden/surfaces/lawConsultationRebuilt.js';
-
-const DEFAULTS = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../defaults/workflows'
-);
-const LEGACY = [
-  'corpus-analysis-direct',
-  'corpus-analysis-direct-v2',
-  'corpus-analysis-decomposed',
-  'corpus-analysis-decomposed-v2'
-];
 
 const QUESTION = 'Wie bewerten die Verbände die Bezugsdauer und die Meldefrist?';
 const TOPICS = ['Bezugsdauer § 12 MLNG', 'Meldefrist § 14 MLNG'];
@@ -143,14 +128,6 @@ describe('the rebuilt corpus analysis as shipped', () => {
     assert.deepEqual(workflow.results, { report: 'steps.report.output.artifact' });
     // Callable from a chat, as the legacy workflows are.
     assert.equal(workflow.chatIntegration.enabled, true);
-  });
-
-  it('ships next to the four legacy workflows, which keep their nodes', () => {
-    for (const id of LEGACY) {
-      const legacy = JSON.parse(fs.readFileSync(path.join(DEFAULTS, `${id}.json`), 'utf8'));
-      assert.equal(legacy.schemaVersion, undefined, id);
-      assert.ok(legacy.nodes.length > 0, id);
-    }
   });
 });
 

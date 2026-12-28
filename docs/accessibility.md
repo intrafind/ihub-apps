@@ -50,7 +50,7 @@ The link is the `SkipLink` component (`client/src/shared/components/SkipLink.jsx
 
 The chat's workspace pane (files and sources next to the chat, see
 [Artifacts → The workspace pane](artifacts.md#the-workspace-pane)) is a labelled region
-("Workspace: <name>") inside `<main>`, not a dialog, while it is docked or full screen; below
+("Workspace: \<name>") inside `<main>`, not a dialog, while it is docked or full screen; below
 1024px and on embedded surfaces it is a modal sheet with a focus trap. While it is open a second
 skip link, **Skip to workspace**, leads to its heading. **F6 / Shift+F6** cycle sidebar → chat
 messages → composer → pane, **Ctrl/Cmd+.** opens and closes it, and **Esc** closes the innermost

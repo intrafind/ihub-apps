@@ -39,7 +39,7 @@ Memory writes used to be silently dropped on Gemini grounded steps. iHub now wri
 
 Agent runs now surface the parts of the lifecycle that used to be invisible.
 
-- **Review loop, memory composer, and memory finalize** appear as timeline rows with their structured verdicts (e.g. "Round 2: more work needed — 3 gaps", "Composer chose to skip — <summary>", "Memory written / skipped — <reason>"). Loop nodes emit per-iteration start/complete events and record iteration counts and timings.
+- **Review loop, memory composer, and memory finalize** appear as timeline rows with their structured verdicts (e.g. "Round 2: more work needed — 3 gaps", "Composer chose to skip — \<summary>", "Memory written / skipped — \<reason>"). Loop nodes emit per-iteration start/complete events and record iteration counts and timings.
 - **Planner failures are recorded.** A failed planner call (parse error, truncation, 4xx/5xx, validation) now writes a `planner` step log with the error, goal preview, model id, and token usage instead of leaving no trace.
 - **Gemini structured output is now actually enforced** — the Google adapter was sending the schema under `response_schema` (snake_case) which Gemini silently drops; it now uses `responseSchema`, so every `outputSchema` node runs in true structured-output mode.
 

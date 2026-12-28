@@ -7,14 +7,14 @@
  * A workflow file is in one of three formats:
  *
  * - `steps`: a `schemaVersion: 2` file. It runs on the new engine.
- * - `legacy`: a file of nodes and edges. It runs on the old engine as before,
- *   and that engine will be removed in a later release.
+ * - `legacy`: a file of nodes and edges. The engine it ran on was removed, so
+ *   it no longer starts. The file stays where it is until an admin acts.
  * - `broken`: a file this server cannot run at all (not an object, an unknown
  *   format version, steps mixed with nodes). It is listed so an admin can fix
  *   or delete it.
  *
  * The inventory lists every legacy and broken file with what an admin needs to
- * plan the move: its id and name, where it came from (shipped with iHub,
+ * replace it: its id and name, where it came from (shipped with iHub,
  * installed from the marketplace, or built on this installation), the old node
  * types it uses, and what starts it or points at it (schedules, webhooks, the
  * chat tool, apps that list it). It is admin information only: nothing here
@@ -63,7 +63,7 @@ export function workflowFormatOf(data) {
 }
 
 /**
- * Whether a workflow runs on the old engine.
+ * Whether a workflow is written for the removed engine.
  *
  * @param {unknown} data
  * @returns {boolean}
@@ -73,8 +73,20 @@ export function isLegacyWorkflow(data) {
 }
 
 /**
+ * Whether a workflow can be offered and started: switched on, and in the
+ * format this server runs. A legacy file counts as switched off everywhere a
+ * workflow is offered, scheduled or started.
+ *
+ * @param {unknown} data
+ * @returns {boolean}
+ */
+export function isRunnableWorkflow(data) {
+  return data?.enabled !== false && workflowFormatOf(data) === WORKFLOW_FORMATS.STEPS;
+}
+
+/**
  * The workflows of a list, each with the label the admin pages show:
- * `legacy: true` for one that runs on the old engine. A copy: the definitions
+ * `legacy: true` for one written for the removed engine. A copy: the definitions
  * are not changed.
  *
  * @param {Object[]} workflows
@@ -88,7 +100,7 @@ export function withLegacyLabel(workflows) {
 }
 
 /**
- * Whether an execution ran (or runs) on the old engine.
+ * Whether an execution ran on the old engine.
  *
  * An execution the new engine started names the definition it runs
  * (`engine: 'v2'` on the registry record, from the run's definition hash).

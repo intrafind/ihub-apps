@@ -9,7 +9,7 @@ import {
   collectUpstreamVariables
 } from '../../../client/src/features/workflows/editor/workflowEditorUtils.js';
 
-const DIR = path.resolve(process.cwd(), 'server/defaults/workflows');
+const DIR = path.resolve(process.cwd(), 'server/tests/fixtures/legacy-workflows');
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.json'));
 const load = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf-8'));
 

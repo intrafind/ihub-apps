@@ -3,11 +3,9 @@
 
 /**
  * The law consultation rebuilt on the new steps (#3774, slice F PR 65):
- * `law-consultation-upload` and `law-consultation-ifinder`, shipped next to
- * the legacy workflows they rebuild.
+ * `law-consultation-upload` and `law-consultation-ifinder`.
  *
- * - Both are version 2 workflows of the step kinds only, and the legacy ones
- *   stay as they are.
+ * - Both are version 2 workflows of the step kinds only.
  * - Both run to their report on the new engine, on the synthetic statements
  *   and the synthetic iFinder result set of the legacy goldens, with the
  *   answers those goldens script.
@@ -17,9 +15,6 @@
  * - A document without text reaches no model; one that cannot be loaded does
  *   not fail the search.
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { workflowConfigSchema } from '../validators/workflowConfigSchema.js';
@@ -40,12 +35,7 @@ import {
   uploadedStatements
 } from './golden/surfaces/lawConsultationRebuilt.js';
 
-const DEFAULTS = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../defaults/workflows'
-);
 const REBUILT = ['law-consultation-upload', 'law-consultation-ifinder'];
-const LEGACY = ['stellungnahmen-review-v2', 'stellungnahmen-review-ifinder-v2'];
 
 describe('the rebuilt law consultation as shipped', () => {
   for (const id of REBUILT) {
@@ -59,14 +49,6 @@ describe('the rebuilt law consultation as shipped', () => {
       assert.deepEqual(workflow.results, { report: 'steps.report.output.artifact' });
     });
   }
-
-  it('ships next to the legacy workflows, which keep their nodes', () => {
-    for (const id of LEGACY) {
-      const legacy = JSON.parse(fs.readFileSync(path.join(DEFAULTS, `${id}.json`), 'utf8'));
-      assert.equal(legacy.schemaVersion, undefined);
-      assert.ok(legacy.nodes.length > 0);
-    }
-  });
 });
 
 describe('law-consultation-upload', () => {
