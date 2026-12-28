@@ -540,7 +540,13 @@ export function answeredEntry(waiting, answer, interactionId, completedAt) {
       // The items a loop finished before it asked: they never run again.
       ...(waiting.startedAt && waiting.gate ? { startedAt: waiting.startedAt } : {}),
       ...(waiting.items ? { items: waiting.items } : {}),
-      approval: { answer, interactionId, answeredAt: completedAt }
+      approval: {
+        answer,
+        interactionId,
+        answeredAt: completedAt,
+        // The defaults the card showed (an Action step): the approved call keeps them.
+        ...(waiting.wait.filled ? { filled: waiting.wait.filled } : {})
+      }
     };
   }
   return {
@@ -2142,7 +2148,11 @@ export class WorkflowEngineV2 {
             prompt: wait.prompt,
             ...(wait.policy ? { policy: wait.policy } : {})
           });
-          wait = { kind: wait.kind || 'question', interactionId: question.id };
+          wait = {
+            kind: wait.kind || 'question',
+            interactionId: question.id,
+            ...(wait.filled ? { filled: wait.filled } : {})
+          };
           this._emit('workflow.human.asked', { executionId, interaction: question });
         } catch (error) {
           await this._fail(
@@ -2769,7 +2779,10 @@ export class WorkflowEngineV2 {
     if (result?.wait) {
       if (!this._openInMemory(executionId)) return { stopped: true };
       if (!readOnly) this._ledgerResult(executionId, bodyStep, callId, startedAt, null);
-      const wait = { kind: result.wait.kind || 'question' };
+      const wait = {
+        kind: result.wait.kind || 'question',
+        ...(result.wait.filled ? { filled: result.wait.filled } : {})
+      };
       if (result.wait.prompt) {
         try {
           const question = await raiseQuestion({

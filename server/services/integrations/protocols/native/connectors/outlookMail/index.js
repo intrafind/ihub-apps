@@ -9,7 +9,9 @@
  *
  * The `mailbox` argument lists exactly the mailboxes the installation offers,
  * so a form shows them as a choice and a model cannot name another one (the
- * service refuses it too). With one mailbox there is no argument.
+ * service refuses it too). With one mailbox, reading has no such argument. A
+ * write always has it: an approval then names the mailbox, and the approved call
+ * goes to that one, also when the admin changes the list meanwhile.
  */
 import credentialService from '../../../../../CredentialService.js';
 import { httpFetch } from '../../../../../../utils/httpConfig.js';
@@ -72,10 +74,10 @@ const ADDRESSES = {
   items: { type: 'string' }
 };
 
-/** The `mailbox` argument of an installation, or nothing when there is no choice. */
-function mailboxParameter({ instance, values }) {
+/** The `mailbox` argument of an installation; a read has none when there is no choice. */
+function mailboxParameter({ instance, values }, writes) {
   const offered = mailboxesOf(outlookMailConfigFromInstance(instance, values));
-  if (offered.length < 2) return {};
+  if (offered.length < (writes ? 1 : 2)) return {};
   return {
     mailbox: {
       type: 'string',
@@ -114,11 +116,11 @@ function failureResult(error, installationId) {
   throw error;
 }
 
-function action(method, properties, required = []) {
+function action(method, properties, required = [], { writes = false } = {}) {
   return {
     parameters: ctx => ({
       type: 'object',
-      properties: { ...mailboxParameter(ctx), ...properties },
+      properties: { ...mailboxParameter(ctx, writes), ...properties },
       required
     }),
     async run(args, ctx) {
@@ -216,7 +218,8 @@ const actions = {
         }
       }
     },
-    ['messageId', 'categories']
+    ['messageId', 'categories'],
+    { writes: true }
   ),
   create_reply_draft: action(
     'createReplyDraft',
@@ -233,7 +236,8 @@ const actions = {
         }
       }
     },
-    ['messageId', 'text']
+    ['messageId', 'text'],
+    { writes: true }
   ),
   create_draft: action(
     'createDraft',
@@ -255,7 +259,8 @@ const actions = {
       },
       text: TEXT
     },
-    ['subject', 'text']
+    ['subject', 'text'],
+    { writes: true }
   )
 };
 

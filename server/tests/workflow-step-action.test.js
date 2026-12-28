@@ -53,6 +53,7 @@ const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 /** A run service whose actions answer by a script, and that records each call. */
 function actionService({
   needsApproval = false,
+  filled,
   result = { key: 'k', count: 1 },
   fail = null
 } = {}) {
@@ -61,7 +62,7 @@ function actionService({
     calls,
     async runAction(runId, params) {
       if (needsApproval && !params.approved) {
-        return { status: 'approval', title: 'Count', toolId: 'e2e-counter__write' };
+        return { status: 'approval', title: 'Count', toolId: 'e2e-counter__write', filled };
       }
       calls.push({ runId, ...params });
       if (fail) return { status: 'error', error: fail };
@@ -468,6 +469,28 @@ describe('an Action that needs approval in a run', () => {
     });
   }
 
+  it('calls the action with the defaults the person saw, whatever they are by then', async () => {
+    await withStorage(async provider => {
+      const service = actionService({ needsApproval: true, filled: { box: 'a@x.org' } });
+      const { engine, repository, interactions, unregister } = processOver(provider, {
+        executors: { action: createActionStep({ runService: service }) }
+      });
+      try {
+        const workflow = workflowOf([ACTION, REPORT], {
+          report: 'steps.report.output.artifact.text'
+        });
+        const started = await engine.start(workflow, { topic: 'rivers' }, { user: USER });
+        await settledAt(engine, repository, started.executionId, 'paused');
+        assert.match(interactions.raised[0].prompt.message, /"box": "a@x.org"/);
+        interactions.answer(interactions.raised[0].id, 'yes');
+        await settledAt(engine, repository, started.executionId, 'completed');
+        assert.deepEqual(service.calls[0].args, { key: 'rivers', value: 'fixed', box: 'a@x.org' });
+      } finally {
+        unregister();
+      }
+    });
+  });
+
   it('asks per item inside a For each, and a yes calls that item once', async () => {
     await withStorage(async provider => {
       const service = actionService({ needsApproval: true });
@@ -585,6 +608,21 @@ describe('RunService.runAction', () => {
       title: 'Count',
       toolId: 'e2e-counter__e2e_counter_write'
     });
+  });
+
+  it('names the defaults of the arguments the step left out', async () => {
+    const parameters = {
+      type: 'object',
+      properties: { box: { type: 'string', default: 'a@x.org' }, key: { default: 'k' } }
+    };
+    const { service } = serviceWith([{ ...TOOL, approval: 'always', parameters }]);
+    const answer = await service.runAction('wf-exec-1', {
+      stepId: 'count',
+      principal: USER,
+      action: 'e2e-counter:e2e_counter_write',
+      args: { key: 'mine' }
+    });
+    assert.deepEqual(answer.filled, { box: 'a@x.org' });
   });
 
   it('asks before a write that needs no approval when the caller wants writes confirmed', async () => {

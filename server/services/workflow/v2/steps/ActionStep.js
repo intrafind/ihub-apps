@@ -130,7 +130,8 @@ export function createActionStep({ runService = null, memory = null } = {}) {
     signal
   }) {
     if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
-    const args = valuesOf(step.with, scope);
+    // The defaults the person saw on the card stay those of the approved call.
+    const args = { ...valuesOf(step.with, scope), ...approval?.filled };
     const failed = error => {
       if (step.onError !== 'empty') throw error;
       return {
@@ -174,7 +175,14 @@ export function createActionStep({ runService = null, memory = null } = {}) {
       );
     }
     if (answer?.status === 'approval') {
-      return { wait: { kind: 'approval', prompt: approvalPrompt(answer.title, args, language) } };
+      const { title, filled } = answer;
+      return {
+        wait: {
+          kind: 'approval',
+          prompt: approvalPrompt(title, { ...args, ...filled }, language),
+          ...(filled ? { filled } : {})
+        }
+      };
     }
     if (answer?.status !== 'ok') {
       return failed(
