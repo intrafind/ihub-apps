@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
@@ -19,6 +19,7 @@ import { formatDeletionDate, upcomingDeletion } from '../../../utils/chatDeletio
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { START_PAGE_PATH } from '../../../utils/homePage';
 import ChatTitleEditor from '../components/ChatTitleEditor';
+import OwnChatExportDialog from '../components/OwnChatExportDialog';
 import { useMyProjects } from '../../projects/hooks/useProjects';
 import { projectDisplayName } from '../../projects/utils/projectView';
 import { storedChatPath } from '../../agents/utils/chatPath.js';
@@ -350,6 +351,22 @@ export default function ChatHistoryPage() {
   const { platformConfig } = usePlatformConfig();
   const sharingEnabled = platformConfig?.chats?.sharing?.enabled === true;
 
+  // The dialog has an address: the notification about a finished export leads to it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const exportAllowed = platformConfig?.chats?.ownExport?.enabled === true;
+  const showExport = useCallback(
+    open =>
+      setSearchParams(
+        params => {
+          if (open) params.set('export', '1');
+          else params.delete('export');
+          return params;
+        },
+        { replace: true }
+      ),
+    [setSearchParams]
+  );
+
   // 'mine' is the stored chats; 'shared' the `users`-mode shares addressed to
   // the viewer. The second tab only exists while sharing is on.
   const [view, setView] = useState('mine');
@@ -653,13 +670,24 @@ export default function ChatHistoryPage() {
                     })}
             </p>
           </div>
-          <button
-            onClick={() => navigate(START_PAGE_PATH)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors"
-          >
-            <Icon name="plus" size="sm" />
-            {t('sidebar.newChat', 'New chat')}
-          </button>
+          <div className="flex flex-wrap gap-3">
+            {exportAllowed && (
+              <button
+                onClick={() => showExport(true)}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-line bg-surface text-fg hover:border-line-control text-sm font-semibold transition-colors"
+              >
+                <Icon name="download" size="sm" />
+                {t('chatHistory.export.open')}
+              </button>
+            )}
+            <button
+              onClick={() => navigate(START_PAGE_PATH)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors"
+            >
+              <Icon name="plus" size="sm" />
+              {t('sidebar.newChat', 'New chat')}
+            </button>
+          </div>
         </div>
 
         {/* Mine / shared with me */}
@@ -915,6 +943,10 @@ export default function ChatHistoryPage() {
           </div>
         )}
       </div>
+
+      {exportAllowed && searchParams.has('export') && (
+        <OwnChatExportDialog onClose={() => showExport(false)} />
+      )}
 
       <ConfirmDialog
         isOpen={!!confirmDialog}

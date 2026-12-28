@@ -42,19 +42,20 @@ export async function* chatsOfOwners(documents, ownerIds) {
  * The chats of an export in a fixed order, so a job that goes on knows where it was.
  *
  * @param {Object} documents - The document store
- * @param {{scope: 'all'|'person', userId?: string, from?: string, to?: string}} what
- * @returns {Promise<Array<{id: string, ownerId: string|null, messages: number}>>}
+ * @param {{scope: 'all'|'person'|'own', userId?: string, from?: string, to?: string}} what
+ * @returns {Promise<Array<{id: string, ownerId: string|null, messages: number, appId?: string}>>}
  */
 export async function selectChats(documents, what) {
   // A person's chats can be filed under the id and, after a change of the setting, under the
   // pseudonym.
-  const owners =
-    what.scope === 'person' ? [what.userId, await pseudonymOf(what.userId)] : [undefined];
+  // Only the scope `all` means everybody: an export without a person must not.
+  if (what.scope !== 'all' && !what.userId) throw new Error('An export names no person');
+  const owners = what.scope === 'all' ? [undefined] : [what.userId, await pseudonymOf(what.userId)];
   const chats = new Map();
   for await (const chat of chatsOfOwners(documents, owners)) {
     if (!isInPeriod(chat, what)) continue;
-    const { id, ownerId = null, messageCount } = chat;
-    chats.set(id, { id, ownerId, messages: messageCount || 0 });
+    const { id, ownerId = null, appId, messageCount } = chat;
+    chats.set(id, { id, ownerId, appId, messages: messageCount || 0 });
   }
   return [...chats.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 }

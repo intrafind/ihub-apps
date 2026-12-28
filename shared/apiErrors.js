@@ -914,7 +914,9 @@ export const CHAT_EXPORT_ERROR_CODES = Object.freeze({
   /** The person's earlier export is not finished yet. */
   CHAT_EXPORT_RUNNING: 409,
   /** Only the person who started an export can download it. */
-  CHAT_EXPORT_NOT_YOURS: 403
+  CHAT_EXPORT_NOT_YOURS: 403,
+  /** People may not export the chats of their own here. */
+  CHAT_EXPORT_NOT_ALLOWED: 403
 });
 
 /** Codes of the accesses of members of Governance (`server/services/governance`). */

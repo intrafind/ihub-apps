@@ -22,8 +22,12 @@ const { GOVERNANCE_GROUP_ID } = await import('../../shared/governance.js');
 const { bootstrapStorage, shutdownStorageBootstrap } = await import('../storage/bootstrap.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { default: registerGovernanceRoutes } = await import('../routes/admin/governance.js');
-const { default: chatExports, sweepChatExports } =
-  await import('../services/chatExport/ChatExportService.js');
+const { default: registerChatExportRoutes } = await import('../routes/chatExports.js');
+const {
+  default: chatExports,
+  ownChatExports,
+  sweepChatExports
+} = await import('../services/chatExport/ChatExportService.js');
 const { chatExportJobEnded, executeChatExportJob } =
   await import('../services/chatExport/chatExportJob.js');
 const { getChatExportRepository } = await import('../services/chatExport/ChatExportRepository.js');
@@ -34,6 +38,8 @@ const { default: tokenStorageService } = await import('../services/TokenStorageS
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXPORTS = '/api/admin/governance/exports';
+const OWN = '/api/chat-exports';
+const SETTINGS = '/api/admin/governance/settings';
 const usersFile = path.join(contents, 'config', 'users.json');
 
 const member = (name, internalGroups = [GOVERNANCE_GROUP_ID]) => ({
@@ -64,6 +70,7 @@ app.use((req, _res, next) => {
   next();
 });
 registerGovernanceRoutes(app);
+registerChatExportRoutes(app);
 app.use(errorHandler);
 const as = (id, method, url) => request(app)[method](url).set('x-user', id);
 
@@ -129,6 +136,7 @@ describe('an export of chats', () => {
     });
     chats = getChatRepository();
     chatExports.deps.executor = executor;
+    ownChatExports.deps.executor = executor;
   });
   after(async () => {
     await shutdownStorageBootstrap();
@@ -456,5 +464,163 @@ describe('an export of chats', () => {
     assert.ok(!text.includes('secret'));
     const record = await as('gwen', 'get', '/api/admin/governance/record?kind=exports');
     assert.ok(record.body.items.some(({ resourceId }) => resourceId === started.id));
+  });
+
+  describe('of the own chats', () => {
+    const platform = (enabled, apps = []) => {
+      configCache.setCacheEntry('config/platform.json', { chats: { ownExport: { enabled } } });
+      configCache.setCacheEntry('config/apps.json', apps);
+    };
+    beforeEach(() => platform(true));
+    after(() => platform(false));
+
+    const startOwn = async (user = 'ada', what = {}) => {
+      const response = await as(user, 'post', OWN).send(what);
+      assert.equal(response.status, 201, JSON.stringify(response.body));
+      await executor.jobs.at(-1).ended;
+      return response.body;
+    };
+    const download = (user, id) =>
+      as(user, 'get', `${OWN}/${id}/files/1`).buffer(true).parse(binary);
+    /** The files of a ZIP file that has no password. */
+    const open = async data => {
+      const files = {};
+      for (const entry of await new ZipReader(new Uint8ArrayReader(data)).getEntries()) {
+        assert.equal(entry.encrypted, false, entry.filename);
+        files[entry.filename] = Buffer.from(await entry.getData(new Uint8ArrayWriter())).toString();
+      }
+      return files;
+    };
+    const chatIds = files =>
+      Object.keys(files)
+        .filter(name => name.endsWith('/chat.json'))
+        .map(name => JSON.parse(files[name]).id);
+
+    it('holds only these, without a password', async () => {
+      const pseudonym = (await resolvePrincipal({ id: 'ada' }, { mode: 'pseudonymized' })).id;
+      await addChat('chat-a', 'ada');
+      await addChat('chat-p', pseudonym);
+      await addChat('chat-b', 'bob');
+      // Naming somebody else changes nothing.
+      const started = await startOwn('ada', { userId: 'bob' });
+      assert.deepEqual([started.scope, started.person.id], ['own', 'ada']);
+      assert.ok(!('password' in started));
+      const files = await open((await download('ada', started.id)).body);
+      assert.deepEqual(chatIds(files), ['chat-a', 'chat-p']);
+      assert.deepEqual(
+        JSON.parse(files['people.json']).people.map(({ id }) => id),
+        ['ada']
+      );
+      assert.ok(!/password/.test(files['README.md']));
+      assert.ok(!Object.values(files).some(text => text.includes('bob')));
+    });
+
+    it('works for a person without a stored account', async () => {
+      await addChat('chat-s', 'sso-user');
+      const { id } = await startOwn('sso-user');
+      const files = await open((await download('sso-user', id)).body);
+      assert.deepEqual(chatIds(files), ['chat-s']);
+      assert.match(files[Object.keys(files).find(name => name.endsWith('chat.md'))], /sso-user/);
+    });
+
+    it('leaves out what iHub keeps for itself, and the chats of apps without exports', async () => {
+      platform(true, [{ id: 'closed', enabled: true, features: { export: false } }]);
+      await addChat('chat-a', 'ada');
+      await chats.appendMessage('chat-a', {
+        role: 'assistant',
+        content: 'Hi',
+        turn: { system: 'internal' }
+      });
+      await addChat('chat-c', 'ada', { appId: 'closed' });
+      const { id } = await startOwn();
+      const files = await open((await download('ada', id)).body);
+      assert.deepEqual(chatIds(files), ['chat-a']);
+      assert.ok(!Object.values(files).some(text => text.includes('internal')));
+      const { counts } = (await as('ada', 'get', `${OWN}/${id}`)).body;
+      assert.deepEqual([counts.chats, counts.leftOutChats], [1, 1]);
+      // Governance gets all of it.
+      const [zip] = await filesOf(await start({ userId: 'ada' }));
+      assert.deepEqual(Object.keys(zip).filter(name => name.endsWith('chat.json')).length, 2);
+    });
+
+    it('is seen by nobody else, not by Governance either', async () => {
+      await addChat('chat-a', 'ada');
+      const { id } = await startOwn();
+      for (const [user, path] of [
+        ['bob', OWN],
+        ['gwen', OWN],
+        ['gwen', EXPORTS]
+      ]) {
+        assert.deepEqual((await as(user, 'get', path)).body, { items: [] }, `${user} ${path}`);
+        for (const method of ['get', 'delete']) {
+          assert.equal((await as(user, method, `${path}/${id}`)).status, 404, `${user} ${path}`);
+        }
+        assert.equal((await as(user, 'get', `${path}/${id}/files/1`)).status, 404);
+      }
+      assert.equal((await download('ada', id)).status, 200);
+      assert.equal((await as('anonymous', 'get', OWN)).status, 401);
+    });
+
+    it('is replaced by the next one, and does not stand in the way of Governance', async () => {
+      await addChat('chat-g', 'gwen');
+      const governance = await start();
+      const first = await startOwn('gwen');
+      executor.isHeld = true;
+      const second = await startOwn('gwen');
+      assert.deepEqual(
+        (await as('gwen', 'get', OWN)).body.items.map(({ id }) => id),
+        [second.id]
+      );
+      assert.ok(!(await storedFiles()).some(key => key.startsWith(first.id)));
+      assert.equal((await as('gwen', 'post', OWN).send({})).body.code, 'CHAT_EXPORT_RUNNING');
+      assert.equal((await view(governance.id)).status, 'done');
+      await start();
+    });
+
+    it('is refused while it is switched off, also when it waits or is finished', async () => {
+      await addChat('chat-a', 'ada');
+      const done = await startOwn();
+      executor.isHeld = true;
+      const waiting = await startOwn('bob');
+      platform(false);
+      for (const response of [
+        await as('ada', 'post', OWN).send({}),
+        await as('ada', 'get', `${OWN}/${done.id}/files/1`)
+      ]) {
+        assert.deepEqual([response.status, response.body.code], [403, 'CHAT_EXPORT_NOT_ALLOWED']);
+      }
+      assert.equal((await executor.run(executor.jobs.at(-1))).code, 'EXPORT_RIGHT_LOST');
+      assert.equal((await as('bob', 'get', `${OWN}/${waiting.id}`)).body.status, 'failed');
+      assert.equal((await as('ada', 'delete', `${OWN}/${done.id}`)).status, 204);
+    });
+
+    it('is switched by admins and members, on record', async () => {
+      const file = path.join(contents, 'config', 'platform.json');
+      await fs.writeFile(file, JSON.stringify({ chats: { retentionDays: 30 } }));
+      await configCache.refreshCacheEntry('config/platform.json');
+      assert.deepEqual((await as('root', 'get', SETTINGS)).body, { ownChatExport: false });
+      assert.equal((await as('ada', 'get', SETTINGS)).status, 403);
+      const set = (user, ownChatExport) => as(user, 'patch', SETTINGS).send({ ownChatExport });
+      assert.equal((await set('ada', true)).status, 403);
+      assert.equal((await set('root', 'yes')).status, 400);
+      for (const user of ['gwen', 'root']) {
+        assert.deepEqual((await set(user, true)).body, { ownChatExport: true });
+      }
+      assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')).chats, {
+        retentionDays: 30,
+        ownExport: { enabled: true }
+      });
+      assert.deepEqual((await set('root', false)).body, { ownChatExport: false });
+      await flushAuditLog?.();
+      const { body } = await as('gwen', 'get', '/api/admin/governance/record?kind=changes');
+      // The second member changed nothing.
+      assert.deepEqual(
+        body.items.map(({ summary }) => summary),
+        [
+          'No longer allows people to export the chats of their own',
+          'Allowed people to export the chats of their own'
+        ]
+      );
+    });
   });
 });

@@ -705,8 +705,8 @@ iHub product counters & gauges:
   `ihub.case_file.content` (`none`, `masked`) and `ihub.case_file.reader` (`owner`, `admin`).
   A file counts when iHub builds it, also for the preview. Per process: sum across workers
 - `ihub.chat_export.duration` - histogram (seconds) of the runs of an [export of chats](chat-export.md),
-  by `ihub.chat_export.scope` (`all`, `person`) and `ihub.chat_export.outcome` (`done`, `failed`,
-  `cancelled`: stopped by a member). An export that goes on after a restart is one run more. The span
+  by `ihub.chat_export.scope` (`all`, `person`, `own`: people's own chats) and `ihub.chat_export.outcome` (`done`, `failed`,
+  `cancelled`: stopped by a person). An export that goes on after a restart is one run more. The span
   is `export_chats`, with the scope and, on a failure, `error.type`. Per process: sum across workers
 - `ihub.chat_export.downloads` - counter of downloaded files of such exports, by
   `ihub.chat_export.scope`. Per process: sum across workers

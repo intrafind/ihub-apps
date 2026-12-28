@@ -184,7 +184,7 @@ export function overviewJson({ record, counts, parts, retention, ihubVersion }) 
       createdAt: new Date().toISOString(),
       startedBy: record.ownerName,
       scope: record.scope,
-      person: record.scope === 'person' ? { id: record.userId, name: record.personName } : null,
+      person: record.scope === 'all' ? null : { id: record.userId, name: record.personName },
       period: compact({ from: record.from, to: record.to })
     }),
     zipFiles: parts,
@@ -193,10 +193,12 @@ export function overviewJson({ record, counts, parts, retention, ihubVersion }) 
   };
 }
 
-export const README = `# Export of chats from iHub
+/** The README of an export. */
+export const readmeOf = ({ scope }) => `# Export of chats from iHub
 
-This export is a set of ZIP files. Unpack all of them into the same folder. All have the same
-password.
+This export is a set of ZIP files. Unpack all of them into the same folder.${
+  scope === 'own' ? '' : ' All have the same\npassword.'
+}
 
 - \`overview.json\`: what the export holds, for which period, and how long iHub keeps chats and
   files. It is in the last ZIP file.
@@ -209,4 +211,8 @@ With a chosen period, each chat that began before its end and was last used afte
 here, always as a whole. iHub deletes chats and files after
 some time, so what was deleted before the export is not here. When only the text of an uploaded
 file is left, the export holds the text (\`.txt\`). \`chat.json\` names every file that is gone.
-`;
+${
+  scope === 'own'
+    ? '\nSome apps do not allow exports. Their chats are not here; `overview.json` counts them as\n`leftOutChats`.\n'
+    : ''
+}`;

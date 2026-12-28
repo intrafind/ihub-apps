@@ -9,7 +9,7 @@ import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
-import { periodOf } from '../components/GovernanceFormFields';
+import { periodOf } from '../components/ChatPeriodFields';
 import GovernanceNotice from '../components/GovernanceNotice';
 import useGovernanceAccess from '../hooks/useGovernanceAccess';
 
