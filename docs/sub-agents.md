@@ -50,8 +50,13 @@ The model is offered sub-agents only in a chat.
 
 ## Limits
 
-The limits are in `platform.runs.subAgents` and can be lowered per group (`runLimits.subAgents`). See
-[Usage Limits](usage-limits.md#all-run-limits) for the table.
+Set the limits under **Admin → Platform → Limits & retention → Runs → Edit**, in the block **Sub-agents**
+(`platform.runs.subAgents`). A change applies to the next answer, without a restart. A group can lower
+them in its JSON (`runLimits.subAgents`). See [Usage Limits](usage-limits.md#all-run-limits) for the
+table.
+
+**Sub-agents per answer** has no number at first. Then the level of the app or workflow decides: up to
+3 at **Normal**, up to 10 at **Extensive**. A number is the most any level allows, and 0 allows none.
 
 | Key                     | Default  | What it limits                                                         |
 | ----------------------- | -------- | ---------------------------------------------------------------------- |

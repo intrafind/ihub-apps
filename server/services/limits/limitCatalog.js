@@ -63,17 +63,23 @@ export const LIMIT_UNITS = Object.freeze([
  * How "no limit" is written for a field.
  *
  * - `kind`: what the page calls it: `noLimit`, `forever` (keep forever) or
- *   `withChat` (keep as long as the chat).
+ *   `withChat` (keep as long as the chat), or `byLevel` (the level of the app
+ *   or workflow decides).
  * - `stored`: the value written for it; `null` removes the key.
  * - `match`: which stored values read as it: `zeroOrLess`, `negative`,
  *   `absent` (the key is missing) or `absentOrZeroOrLess` (missing, or 0 or less).
  *
- * @typedef {{kind: 'noLimit'|'forever'|'withChat', stored: number|null, match: 'zeroOrLess'|'negative'|'absent'|'absentOrZeroOrLess'}} NoneRule
+ * @typedef {{kind: 'noLimit'|'forever'|'withChat'|'byLevel', stored: number|null, match: 'zeroOrLess'|'negative'|'absent'|'absentOrZeroOrLess'}} NoneRule
  */
 
 const NO_LIMIT_ZERO = Object.freeze({ kind: 'noLimit', stored: 0, match: 'zeroOrLess' });
 const FOREVER_ZERO = Object.freeze({ kind: 'forever', stored: 0, match: 'zeroOrLess' });
 const NO_LIMIT_ABSENT = Object.freeze({ kind: 'noLimit', stored: null, match: 'absent' });
+/**
+ * Sub-agents per answer without a saved number: the delegation level of the app
+ * or workflow decides (`services/delegation/delegationLevel.js`), which is not "no limit".
+ */
+const BY_LEVEL_ABSENT = Object.freeze({ kind: 'byLevel', stored: null, match: 'absent' });
 const NO_LIMIT_ABSENT_OR_ZERO = Object.freeze({
   kind: 'noLimit',
   stored: null,
@@ -430,11 +436,16 @@ const RUN_FIELDS = RUN_LIMIT_FIELDS.filter(
     category: 'runs',
     block: section,
     path: ['runs', section, name],
-    unit: /Minutes$/.test(name) ? 'minutes' : 'count',
+    unit: /Minutes$/.test(name) ? 'minutes' : /Tokens/.test(name) ? 'tokens' : 'count',
     default: field.default ?? null,
     min: field.range[0],
     max: field.range[1],
-    none: field.default === undefined ? NO_LIMIT_ABSENT : null,
+    none:
+      field.default !== undefined
+        ? null
+        : field.key === 'subAgents.maxPerRun'
+          ? BY_LEVEL_ABSENT
+          : NO_LIMIT_ABSENT,
     runLimitKey: field.key
   };
 });

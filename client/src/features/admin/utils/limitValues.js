@@ -180,6 +180,7 @@ export function formatLimit(item, value, t, locale) {
   if (value.mode === 'none' || value.value == null) {
     if (item.none === 'forever') return t('admin.limits.value.forever', 'Keep forever');
     if (item.none === 'withChat') return t('admin.limits.value.withChat', 'As long as the chat');
+    if (item.none === 'byLevel') return t('admin.limits.value.byLevel', 'As the level says');
     return t('admin.limits.value.noLimit', 'No limit');
   }
   const n = value.value;
