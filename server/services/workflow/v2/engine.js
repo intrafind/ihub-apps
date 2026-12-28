@@ -2146,12 +2146,14 @@ export class WorkflowEngineV2 {
             at: { stepId: step.id },
             title,
             prompt: wait.prompt,
-            ...(wait.policy ? { policy: wait.policy } : {})
+            ...(wait.policy ? { policy: wait.policy } : {}),
+            ...(wait.filled ? { filled: wait.filled } : {})
           });
+          const shown = question.source?.workflowStep?.filled;
           wait = {
             kind: wait.kind || 'question',
             interactionId: question.id,
-            ...(wait.filled ? { filled: wait.filled } : {})
+            ...(shown ? { filled: shown } : {})
           };
           this._emit('workflow.human.asked', { executionId, interaction: question });
         } catch (error) {
@@ -2779,10 +2781,7 @@ export class WorkflowEngineV2 {
     if (result?.wait) {
       if (!this._openInMemory(executionId)) return { stopped: true };
       if (!readOnly) this._ledgerResult(executionId, bodyStep, callId, startedAt, null);
-      const wait = {
-        kind: result.wait.kind || 'question',
-        ...(result.wait.filled ? { filled: result.wait.filled } : {})
-      };
+      const wait = { kind: result.wait.kind || 'question' };
       if (result.wait.prompt) {
         try {
           const question = await raiseQuestion({
@@ -2792,9 +2791,12 @@ export class WorkflowEngineV2 {
             at: { stepId: bodyStep.id, loopId: step.id, index, round },
             title: say.itemQuestion(stepTitleOf(bodyStep, language), index + 1, listing.total),
             prompt: result.wait.prompt,
-            ...(result.wait.policy ? { policy: result.wait.policy } : {})
+            ...(result.wait.policy ? { policy: result.wait.policy } : {}),
+            ...(result.wait.filled ? { filled: result.wait.filled } : {})
           });
           wait.interactionId = question.id;
+          const shown = question.source?.workflowStep?.filled;
+          if (shown) wait.filled = shown;
           this._emit('workflow.human.asked', { executionId, interaction: question });
         } catch (error) {
           const failed = codedError(

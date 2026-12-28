@@ -148,8 +148,8 @@ or rejects the answer. iHub saves an approved answer as a draft.
 
 - **In a chat**, iHub asks the person before it sets categories or saves a draft. To change this, set **Ask before an action runs** under **Admin → Integrations → Outlook Mail → Overview**, for all actions or for one.
 - **In a scheduled agent run**, setting categories runs by itself if the installation is set to **Never ask**. Saving a draft always waits for a person, because the run has read mail from outside.
-- **In a workflow**, put an **Ask a person** step before the action that saves the draft. Choose **A text to approve**, so the person can change the answer first. See [A text to approve](workflow-steps.md#a-text-to-approve).
-- **An approval names the mailbox.** If you remove that mailbox from the settings before the person approves, iHub saves nothing.
+- **In a workflow**, put an **Ask a person** step before the action that saves the draft. Choose **A text to approve**, so the person can change the answer first. See [A text to approve](workflow-steps.md#a-text-to-approve). This step approves the text only: choose the mailbox in the action that saves the draft, if iHub offers more than one.
+- **The approval of an action names the mailbox.** This is the question iHub asks before it sets categories or saves a draft. If you remove that mailbox from the settings before the person approves, iHub saves nothing.
 
 > [!NOTE]
 > A scheduled run uses the Microsoft sign-in of the person it acts for. For a workflow under

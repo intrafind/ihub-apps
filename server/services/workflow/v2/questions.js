@@ -185,7 +185,9 @@ export function checkpointOfQuestion(interaction) {
  * @param {string} params.title - The step's title (the item's number added inside a For each).
  * @param {Object} params.prompt - What the step asks (`AskPersonStep.promptOf`).
  * @param {{approverGroups?: string[]}} [params.policy] - Who answers, when not the run's person.
- * @returns {Promise<Object>} The interaction.
+ * @param {Object} [params.filled] - The defaults the prompt shows; an answer approves these.
+ * @returns {Promise<Object>} The interaction. A question found again keeps its own defaults
+ *   (`source.workflowStep.filled`): they are the ones its card shows.
  */
 export async function raiseQuestion({
   interactions,
@@ -194,7 +196,8 @@ export async function raiseQuestion({
   at,
   title,
   prompt,
-  policy = null
+  policy = null,
+  filled = null
 }) {
   // The question a step raised before (a restart while it waited) is asked
   // again only while it is open. One that was answered, cancelled with its
@@ -226,7 +229,8 @@ export async function raiseQuestion({
       workflowStep: {
         stepId: at.stepId,
         ...(at.loopId ? { loopId: at.loopId, index: at.index } : {}),
-        ...(at.round ? { round: at.round } : {})
+        ...(at.round ? { round: at.round } : {}),
+        ...(filled ? { filled } : {})
       },
       ...(meta?.principalId ? { principalId: String(meta.principalId) } : {}),
       ...(meta?.identityMode ? { identityMode: meta.identityMode } : {}),
