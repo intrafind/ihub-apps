@@ -98,8 +98,8 @@ export function checkView(lesson, { links = true, governance = null } = {}) {
                   taskText: entry.taskText || '',
                   reason: entry.reason || ''
                 }
-              : !links && entry.chatId && governance?.has(entry.chatId)
-                ? { verdict: entry.verdict, reason: entry.reason || '', viaGovernance: true }
+              : !links && entry.chatId && entry.reason && governance?.has(entry.chatId)
+                ? { verdict: entry.verdict, reason: entry.reason, viaGovernance: true }
                 : {
                     verdict: entry.verdict,
                     ...(links ? { reason: entry.reason || '' } : {}),

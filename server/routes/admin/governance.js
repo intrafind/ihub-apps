@@ -54,7 +54,7 @@ const RECORDS = Object.freeze({
   changes: { resource: 'governance' },
   reads: {
     action: 'read',
-    resource: ['chat', 'run', 'interaction', 'chatEvidence', 'runEvidence']
+    resource: ['chat', 'run', 'interaction', 'chatEvidence', 'runEvidence', 'chatLessonCheck']
   },
   exports: { resource: 'chatExport' }
 });

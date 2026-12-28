@@ -275,7 +275,7 @@ function LessonCheck({ agentId, lesson, draft, api, provided, onChecked, onRunni
                   {t(`agents.lessons.check.case.${entry.verdict}`)}
                 </span>
                 {entry.reason && <span> – {entry.reason}</span>}
-                {entry.viaGovernance && (
+                {entry.reason && entry.viaGovernance && (
                   <span className="text-fg-tertiary">
                     {' '}
                     ({t('agents.lessons.check.viaGovernance')})

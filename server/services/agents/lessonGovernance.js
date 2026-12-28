@@ -57,7 +57,7 @@ export async function governanceReasons(user, agent, lessons, deps = {}) {
       if (!chat || chatIsTainted(chat)) continue;
       if (chat.ownerId && chat.ownerId === (await identityOwner(agent, chat))) {
         // The agent's own run: no person's, read as an admin read of it.
-        await audit({ user, resource: 'chatLessonCheck', resourceId: chatId });
+        await audit({ user, resource: 'chatLessonCheck', resourceId: chatId, durable: true });
         readable.add(chatId);
         continue;
       }

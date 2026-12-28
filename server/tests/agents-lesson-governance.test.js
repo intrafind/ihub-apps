@@ -69,10 +69,25 @@ describe('lesson checks read by Governance', () => {
     const readable = await governanceReasons(MEMBER, AGENT, [LESSON], d);
     assert.deepEqual([...readable].sort(), ['chat-grace', 'chat-identity']);
     assert.deepEqual(
-      d.audits.map(({ resource, resourceId, accessId }) => ({ resource, resourceId, accessId })),
+      d.audits.map(({ resource, resourceId, accessId, durable }) => ({
+        resource,
+        resourceId,
+        accessId,
+        durable
+      })),
       [
-        { resource: 'chatLessonCheck', resourceId: 'chat-identity', accessId: undefined },
-        { resource: 'chatLessonCheck', resourceId: 'chat-grace', accessId: 'gac_grace' }
+        {
+          resource: 'chatLessonCheck',
+          resourceId: 'chat-identity',
+          accessId: undefined,
+          durable: true
+        },
+        {
+          resource: 'chatLessonCheck',
+          resourceId: 'chat-grace',
+          accessId: 'gac_grace',
+          durable: undefined
+        }
       ]
     );
     const view = checkView(LESSON, { links: false, governance: readable });
@@ -121,6 +136,17 @@ describe('lesson checks read by Governance', () => {
     assert.equal(readable.has('chat-grace'), false, 'a deleted chat is not read');
     assert.equal(readable.has('chat-identity'), false, 'a tainted chat is not read');
     assert.equal(gone.audits.length, 0);
+  });
+
+  it('marks no case without a reason, even when another lesson made its chat readable', () => {
+    const other = {
+      ...LESSON,
+      check: { ...LESSON.check, cases: [{ chatId: 'chat-identity', verdict: 'same' }] }
+    };
+    assert.deepEqual(
+      checkView(other, { links: false, governance: new Set(['chat-identity']) }).cases,
+      [{ verdict: 'same' }]
+    );
   });
 
   it('reads nothing for a check that is not done', async () => {
