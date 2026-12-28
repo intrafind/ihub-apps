@@ -40,6 +40,7 @@ select the person and give a reason in **Admin → Governance**.
 - An access ends after 1, 7 or 30 days. You can limit it to a period of chats.
 - The audit log records the person, the reason and each chat you open.
 - All members see the open accesses and can end them.
+- Members who also publish agents see why a lesson check of a provided agent found a run better or worse.
 - iHub does not tell the person. Agree on the rules with your works council first.
 
 ![A chat of another person, opened with a reason](../../assets/screenshots/releases/governance-chat.png)

@@ -37,7 +37,8 @@ const SUMMARIES = Object.freeze({
   run: 'Read a run of someone else',
   interaction: 'Read the open questions and approvals of other people',
   chatEvidence: "Read the evidence of an answer in another person's chat",
-  runEvidence: 'Read the evidence of a run of someone else'
+  runEvidence: 'Read the evidence of a run of someone else',
+  chatLessonCheck: "Read what a lesson check said about another person's chat"
 });
 
 /** The reads of the current clock hour, with the writing of their entry. */
@@ -58,7 +59,7 @@ export function resetAdminReadsForTests() {
  *
  * @param {Object} params
  * @param {Object} params.user - the reader (`req.user`)
- * @param {'chat'|'run'|'interaction'|'chatEvidence'|'runEvidence'} params.resource
+ * @param {'chat'|'run'|'interaction'|'chatEvidence'|'runEvidence'|'chatLessonCheck'} params.resource
  * @param {string} params.resourceId
  * @param {string} [params.accessId] - the access of the member of Governance it rests on
  * @param {() => Promise<boolean>} [params.alsoAllowed] - whether the reader could read it

@@ -47,6 +47,9 @@ A member opens an **access** to one person. It lets this member read, and it end
 - Temporary chats and the chats of sub-agents are in the list too.
 - You also see the person's runs, their open questions and the evidence of their answers through the
   API.
+- If you also publish agents, the lessons of a provided agent show why a check found a run of the
+  person better or worse. Runs of the agent's own identity belong to no person: you see their reasons
+  without an access. Each reason you see is recorded as a read.
 - Chats of visitors without an account belong to no person. You find them only in an
   [export](chat-export.md).
 - iHub does not tell the person. Your works council or data protection officer may ask for a notice, so
@@ -120,7 +123,7 @@ On **Admin → Governance**, the section **On record** shows the last year to ad
 
 - **Changes of the members:** who joined or left the group, who changed it and when.
 - **Accesses:** who opened or ended an access to the chats of whom, when and with which reason.
-- **Who read what:** who read a chat or run of another person.
+- **Who read what:** who read a chat or run of another person, or what a lesson check said about it.
 - **Exports:** who exported whose chats, and who downloaded or deleted an export.
 
 Administrators find more in **Admin → Audit Log**:
@@ -130,6 +133,7 @@ Administrators find more in **Admin → Audit Log**:
   period and the end.
 - **Action `read`:** who read a chat or run of another person. The entry names the reader, the id and
   the access, never the title, the text or the owner. One entry covers one hour per reader and chat.
+  The resource `chatLessonCheck` marks the reason of a lesson check.
 - **Resource `chatExport`:** who started, downloaded, stopped or deleted an export of chats.
 - **Resource `backup`:** who made or restored a backup, and which parts it held.
 

@@ -24,10 +24,16 @@ export const lessonApprovalSchema = z
  *
  * @param {Object} lesson
  * @param {{windowDays: number, minRuns: number}} learning
- * @param {{now?: number, links?: boolean}} [options]
+ * @param {{now?: number, links?: boolean, governance?: Set<string>}} [options] -
+ *   `governance`: the chats whose check reasons the reader may see as a member of
+ *   Governance ({@link module:services/agents/lessonGovernance}), read and audited.
  * @returns {Object}
  */
-export function lessonView(lesson, learning, { now = Date.now(), links = true } = {}) {
+export function lessonView(
+  lesson,
+  learning,
+  { now = Date.now(), links = true, governance = null } = {}
+) {
   const from = now - learning.windowDays * 24 * 60 * 60 * 1000;
   const recent = (lesson.evidence || []).filter(entry => Date.parse(entry.endedAt) >= from);
   return {
@@ -48,7 +54,7 @@ export function lessonView(lesson, learning, { now = Date.now(), links = true } 
     lastSeenAt: lesson.lastSeenAt || null,
     proposedAt: lesson.proposedAt || null,
     decidedAt: lesson.decidedAt || null,
-    check: checkView(lesson, { links }),
+    check: checkView(lesson, { links, governance }),
     ...(lesson.editedText ? { editedText: true } : {}),
     ...(lesson.appliedVersion ? { appliedVersion: lesson.appliedVersion } : {})
   };
@@ -60,10 +66,11 @@ export function lessonView(lesson, learning, { now = Date.now(), links = true } 
  * are linked only where the owner may open them.
  *
  * @param {Object} lesson
- * @param {{links?: boolean}} [options]
+ * @param {{links?: boolean, governance?: Set<string>}} [options] - `governance`: the
+ *   chats whose reason a member of Governance reads through an open access.
  * @returns {Object|null}
  */
-export function checkView(lesson, { links = true } = {}) {
+export function checkView(lesson, { links = true, governance = null } = {}) {
   const check = lesson?.check;
   if (!check || typeof check !== 'object') return null;
   return {
@@ -91,11 +98,13 @@ export function checkView(lesson, { links = true } = {}) {
                   taskText: entry.taskText || '',
                   reason: entry.reason || ''
                 }
-              : {
-                  verdict: entry.verdict,
-                  ...(links ? { reason: entry.reason || '' } : {}),
-                  ...(links && entry.chatId ? { chatId: entry.chatId } : {})
-                }
+              : !links && entry.chatId && governance?.has(entry.chatId)
+                ? { verdict: entry.verdict, reason: entry.reason || '', viaGovernance: true }
+                : {
+                    verdict: entry.verdict,
+                    ...(links ? { reason: entry.reason || '' } : {}),
+                    ...(links && entry.chatId ? { chatId: entry.chatId } : {})
+                  }
           )
         }
       : {})
