@@ -41,6 +41,8 @@ const {
   replyBody
 } = await import('../../services/integrations/OutlookMailService.js');
 const { eventWindow } = await import('../../services/integrations/outlookCalendar.js');
+const { MAX_KEPT_CHARS, forgetTexts, keepText, keptText } =
+  await import('../../services/integrations/outlookAttachmentTexts.js');
 const { mailScopeOf, outlookMailConfigFromInstance, resolveOutlookMailRedirectUri } =
   await import('../../services/integrations/outlookMailConfig.js');
 const { default: connector } =
@@ -273,7 +275,13 @@ describe('reading', () => {
       .mockResolvedValueOnce(
         answer(200, {
           value: [
-            { name: 'offer.pdf', contentType: 'application/pdf', size: 5, isInline: false },
+            {
+              id: 'file-1',
+              name: 'offer.pdf',
+              contentType: 'application/pdf',
+              size: 5,
+              isInline: false
+            },
             { name: 'logo.png', isInline: true }
           ]
         })
@@ -281,7 +289,7 @@ describe('reading', () => {
     const result = await run('read_message', { messageId: ID });
     expect(result.text).toBe('Hi');
     expect(result.attachments).toEqual([
-      { name: 'offer.pdf', contentType: 'application/pdf', size: 5 }
+      { id: 'file-1', name: 'offer.pdf', type: 'file', contentType: 'application/pdf', size: 5 }
     ]);
   });
 
@@ -289,6 +297,111 @@ describe('reading', () => {
     for (const messageId of ['../../../users/x', 'a?b', '', undefined, 'aaaaaaaaaaaa/send?x']) {
       expect(await run('read_message', { messageId })).toMatchObject({ code: 'INVALID_ARGUMENT' });
     }
+    expect(httpFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('reading an attachment', () => {
+  beforeEach(() => forgetTexts());
+
+  const FILE_ID = 'AAMkAGUzY5QKjAAA=-attachment';
+  const read = args =>
+    run('read_attachment', { messageId: ID, attachmentId: FILE_ID, mailbox: SHARED, ...args });
+  const file = (meta, content) => {
+    httpFetch.mockImplementation(async url =>
+      url.endsWith('/$value')
+        ? { ok: true, status: 200, arrayBuffer: async () => Uint8Array.from(content).buffer }
+        : answer(200, { '@odata.type': '#microsoft.graph.fileAttachment', size: 10, ...meta })
+    );
+  };
+
+  it('returns the text of a file, from the mailbox of the message', async () => {
+    file({ name: 'notes.txt', contentType: 'text/plain' }, Buffer.from('Offer until Friday'));
+    expect(await read()).toEqual({
+      mailbox: SHARED,
+      name: 'notes.txt',
+      type: 'file',
+      contentType: 'text/plain',
+      size: 10,
+      part: 1,
+      parts: 1,
+      text: 'Offer until Friday'
+    });
+    expect(sent().map(request => request.method)).toEqual(['GET', 'GET']);
+    expect(sent()[1].url).toBe(`/users/${SHARED}/messages/${ID}/attachments/${FILE_ID}/$value`);
+  });
+
+  it('returns a long text in parts, and loads the file once per person', async () => {
+    file({ name: 'long.txt', contentType: 'text/plain' }, Buffer.from('a'.repeat(50_000) + 'end'));
+    expect(await read()).toMatchObject({ part: 1, parts: 2 });
+    expect(await read({ part: 2 })).toMatchObject({ part: 2, text: 'end' });
+    expect(await read({ part: 3 })).toMatchObject({ code: 'INVALID_ARGUMENT' });
+    const loads = () => sent().filter(request => request.url.endsWith('/$value')).length;
+    expect(loads()).toBe(1);
+
+    const [instance] = installed;
+    const args = { messageId: ID, attachmentId: FILE_ID, mailbox: SHARED };
+    await connector.actions.read_attachment.run(args, {
+      instance,
+      values: instance.values,
+      user: { id: 'frank' }
+    });
+    expect(loads()).toBe(2);
+
+    // Outlook is still asked each time, so lost access counts at once.
+    httpFetch.mockResolvedValue(answer(404, {}));
+    expect(await read({ part: 2 })).toMatchObject({ error: true });
+  });
+
+  it('keeps a long text for five minutes, and no more than its limits', () => {
+    jest.useFakeTimers();
+    try {
+      keepText('a', { text: 'a' });
+      jest.advanceTimersByTime(5 * 60 * 1000);
+      expect(keptText('a')).toBeUndefined();
+      const half = 'b'.repeat(MAX_KEPT_CHARS / 2);
+      for (const key of ['b', 'c', 'd']) keepText(key, { text: half });
+      expect(['b', 'c', 'd'].filter(key => keptText(key))).toEqual(['c', 'd']);
+      keepText('e', { text: `${half}${half}!` });
+      expect(keptText('e')).toBeUndefined();
+      for (let i = 0; i < 21; i += 1) keepText(`k${i}`, { text: 'x' });
+      expect(keptText('k0')).toBeUndefined();
+      expect(keptText('k20')).toBeDefined();
+    } finally {
+      forgetTexts();
+      jest.useRealTimers();
+    }
+  });
+
+  it('reads a mail attached to the mail', async () => {
+    const mime =
+      'From: anna@example.org\r\nSubject: Offer\r\nContent-Type: text/plain\r\n\r\nThe price is 5.';
+    file(
+      { '@odata.type': '#microsoft.graph.itemAttachment', name: 'Offer', contentType: null },
+      Buffer.from(mime)
+    );
+    const result = await read();
+    expect(result).toMatchObject({ name: 'Offer', type: 'item' });
+    expect(result.text).toContain('The price is 5.');
+  });
+
+  it('says why it cannot read one, and does not load what is too large or a link', async () => {
+    file({ '@odata.type': '#microsoft.graph.referenceAttachment', name: 'Plan' }, []);
+    expect(await read()).toMatchObject({ code: 'ATTACHMENT_NOT_READABLE' });
+    file({ name: 'big.pdf', size: 26 * 1024 * 1024 }, []);
+    expect(await read()).toMatchObject({ code: 'ATTACHMENT_TOO_LARGE' });
+    expect(httpFetch).toHaveBeenCalledTimes(2);
+    file({ name: 'a.zip', contentType: 'application/zip' }, Buffer.from('PK\u0003\u0004zipped'));
+    expect(await read()).toMatchObject({
+      code: 'ATTACHMENT_NOT_READABLE',
+      message: 'iHub cannot read this type of file'
+    });
+  });
+
+  it('refuses an id that would change the path', async () => {
+    expect(await read({ attachmentId: '../../me/messages' })).toMatchObject({
+      code: 'INVALID_ARGUMENT'
+    });
     expect(httpFetch).not.toHaveBeenCalled();
   });
 });

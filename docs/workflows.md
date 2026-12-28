@@ -494,7 +494,7 @@ shows if your groups may use an [Outlook Mail](outlook-mail-integration.md) inte
    | --- | --- |
    | `mailSubject`, `mailFrom`, `mailReceivedAt` | Subject, sender and time |
    | `mailText` | The text of the mail |
-   | `mailAttachments` | The names of the attached files, not their content |
+   | `mailAttachments` | The names of the attached files. An **Action** step can [read their text](outlook-mail-integration.md#read-attachments) |
    | `mailbox`, `mailId` | Which mail it is, for an **Action** step that sets categories or saves a draft |
 
 3. Save the workflow, and connect Outlook Mail under **Settings → Integrations** if you have not yet.

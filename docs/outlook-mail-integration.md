@@ -21,7 +21,8 @@ open. You decide whether people may use their own mailbox, and which shared mail
 | --- | --- |
 | List mail | Lists the newest messages of a folder, for example only unread ones |
 | Search mail | Searches a whole mailbox |
-| Read a mail | Reads the text, up to 50,000 characters, and the names of the attachments, not their content. Open a longer mail in Outlook to read the rest |
+| Read a mail | Reads the text, up to 50,000 characters, and lists the attachments. Open a longer mail in Outlook to read the rest |
+| Read an attachment | Reads the text of an attached file or mail, up to 25 MB. See [Read attachments](#read-attachments) |
 | Set categories | Sets the Outlook categories of a message |
 | Save a reply draft | Saves an answer as a draft, with the original mail quoted below |
 | Save a new draft | Saves a new mail as a draft |
@@ -90,6 +91,22 @@ may use every integration, so narrow them if only some people should use mail.
 
 Then add the integration to an app, an agent or an **Action** step of a workflow. Each person
 connects their account once under **Settings → Integrations**, or from the **Connect** card in a chat.
+
+## Read attachments
+
+iHub reads the text of PDF, Word, Excel, PowerPoint, OpenDocument, text and HTML files, and of mails
+attached to a mail. A long text comes in parts of 50,000 characters.
+
+iHub does not read:
+
+- scans and pictures, because they hold no text
+- files with a password, and files over 25 MB
+- links to files in OneDrive or SharePoint that Outlook shows like attachments
+
+To go through all attachments in a workflow, add an **Action** step that reads the mail, a **For
+each** step over its attachments, and inside it an **Action** step that reads the attachment.
+Set **If it fails** of that inner step to **Go on without a result**. Otherwise one scan or locked file
+stops the whole run.
 
 ## Read the calendar
 

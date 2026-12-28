@@ -1616,7 +1616,7 @@ New installations have most of them in the **Personal data** guardrail. In an ex
 **For:** admins · **Available:** off by default; install it under **Admin → Integrations**
 
 Apps, agents and workflows can now work with Outlook mail in Microsoft 365. They read and search
-mail, set categories and save answers as drafts. iHub never sends mail: a person sends the draft
+mail and the text of attached files, set categories and save answers as drafts. iHub never sends mail: a person sends the draft
 from Outlook.
 
 - Each person signs in with their own Microsoft account.
