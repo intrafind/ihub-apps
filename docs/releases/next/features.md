@@ -1591,6 +1591,23 @@ The inbox of a Microsoft 365 group is not supported. Use a shared mailbox instea
 
 **Learn more:** [Outlook Mail Integration](../../outlook-mail-integration.md)
 
+## Ask about your calendar and prepare for meetings
+
+**For:** users · admins · **Available:** needs setup
+
+You can now ask an app about your own Outlook calendar, for example "What is on my calendar
+tomorrow?" or "Prepare me for my next meeting". For a meeting, the assistant reads the invitation,
+looks for related mail and tells you what is open and what to have ready.
+
+iHub reads only your own calendar and never changes it.
+
+Admins switch on **Read people's own calendars** in the Outlook Mail integration, and add the
+permission `Calendars.Read` to the app registration in Microsoft Entra.
+
+![The switch for people's own calendars in the settings of Outlook Mail](../../assets/screenshots/releases/integrations-outlook-calendar.png)
+
+**Learn more:** [Read the calendar](../../outlook-mail-integration.md#read-the-calendar)
+
 ## Workflows: start on new mail
 
 **For:** users · admins · **Available:** needs setup

@@ -3,7 +3,8 @@
 
 /**
  * Outlook mail through Microsoft Graph, as the signed-in user: list, search
- * and read messages, set categories, save drafts. It never sends: no method
+ * and read messages, set categories, save drafts. With the calendar switched
+ * on also the events of the person's own calendar, to read only. It never sends: no method
  * calls a send endpoint, and the sign-in never asks for `Mail.Send`.
  *
  * A mailbox is the person's own (`me`) or a shared mailbox the admin listed on
@@ -15,9 +16,9 @@
  *
  * @module services/integrations/OutlookMailService
  */
-import { htmlToText } from 'html-to-text';
 import { httpFetch } from '../../utils/httpConfig.js';
 import logger from '../../utils/logger.js';
+import { formatZonedIso } from '../scheduler/schedule.js';
 import credentialService from '../CredentialService.js';
 import { createFixedEndpointStrategy } from './auth/strategies/fixedEndpoint.js';
 import { getIntegrationConnectionService } from './auth/IntegrationConnectionService.js';
@@ -26,6 +27,7 @@ import {
   IntegrationAuthRequiredError
 } from './auth/integrationAuthRequired.js';
 import {
+  CALENDAR_SCOPE,
   OWN_MAILBOX,
   getOutlookMailInstallation,
   mailScopeOf,
@@ -33,6 +35,17 @@ import {
   outlookMailConfigFromInstance,
   outlookMailScopes
 } from './outlookMailConfig.js';
+import {
+  DEFAULT_EVENTS,
+  EVENT_FIELDS,
+  MAX_DAYS,
+  MAX_EVENTS,
+  eventOf,
+  eventWindow,
+  isInWindow,
+  timeZoneOf
+} from './outlookCalendar.js';
+import { bodyTextOf, personOf } from './outlookGraphText.js';
 
 const COMPONENT = 'OutlookMailService';
 const LOGIN_BASE = 'https://login.microsoftonline.com';
@@ -56,12 +69,14 @@ const LIST_FIELDS =
 const READ_FIELDS = `${LIST_FIELDS},ccRecipients,replyTo,body`;
 
 /** Outlook item ids are base64 with `+` and `/` written as `-` and `_`, ending in `=`. */
-const MESSAGE_ID = /^[A-Za-z0-9_\-+/=]{10,1024}$/;
+const ITEM_ID = /^[A-Za-z0-9_\-+/=]{10,1024}$/;
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 
 /** One look for new mail reads at most this many pages of this size. */
 const MAX_NEW_PAGES = 10;
 const NEW_PAGE_SIZE = 100;
+/** Events asked for beyond the limit. */
+const EXTRA_EVENTS = 25;
 
 /** A failure the person or the model can act on; the message is safe to show. */
 export class OutlookMailError extends Error {
@@ -73,13 +88,6 @@ export class OutlookMailError extends Error {
 }
 
 const invalid = message => new OutlookMailError('INVALID_ARGUMENT', message);
-
-/** `Name <address>`, or whichever of the two is there. */
-function personOf(recipient) {
-  const { name, address } = recipient?.emailAddress || {};
-  if (name && address && name !== address) return `${name} <${address}>`;
-  return address || name || '';
-}
 
 const peopleOf = list => (Array.isArray(list) ? list.map(personOf).filter(Boolean) : []);
 
@@ -99,19 +107,6 @@ function summaryOf(message) {
     preview: message.bodyPreview || '',
     webLink: message.webLink
   };
-}
-
-/** A body as plain text: Graph converts it when asked, an HTML one is converted here. */
-function bodyTextOf(body) {
-  const content = String(body?.content || '');
-  if (String(body?.contentType).toLowerCase() !== 'html') return content.trim();
-  return htmlToText(content, {
-    wordwrap: false,
-    selectors: [
-      { selector: 'img', format: 'skip' },
-      { selector: 'a', options: { ignoreHref: true } }
-    ]
-  }).trim();
 }
 
 /**
@@ -171,25 +166,35 @@ const normalScope = scope =>
  * @param {string} required
  * @returns {boolean}
  */
-export function coversMailScope(granted, required) {
+export function coversGraphScope(granted, required) {
   const have = new Set(granted.map(normalScope));
-  const [, access, shared] = normalScope(required).split('.');
+  const [area, access, shared] = normalScope(required).split('.');
   const accesses = access === 'read' ? ['read', 'readwrite'] : ['readwrite'];
   const suffixes = shared ? ['.shared'] : ['', '.shared'];
-  return accesses.some(a => suffixes.some(s => have.has(`mail.${a}${s}`)));
+  return accesses.some(a => suffixes.some(s => have.has(`${area}.${a}${s}`)));
 }
 
-function limitOf(value) {
-  if (value === undefined || value === null || value === '') return DEFAULT_MESSAGES;
-  const limit = Number(value);
-  if (!Number.isInteger(limit) || limit < 1) throw invalid('limit must be a whole number from 1');
-  return Math.min(limit, MAX_MESSAGES);
+function countOf(value, name, { fallback, max }) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const count = Number(value);
+  if (!Number.isInteger(count) || count < 1) throw invalid(`${name} must be a whole number from 1`);
+  return Math.min(count, max);
 }
 
-function messageIdOf(value) {
+const limitOf = value => countOf(value, 'limit', { fallback: DEFAULT_MESSAGES, max: MAX_MESSAGES });
+
+function itemIdOf(value, message) {
   const id = typeof value === 'string' ? value.trim() : '';
-  if (!MESSAGE_ID.test(id)) throw invalid('messageId is not the id of a message');
+  if (!ITEM_ID.test(id)) throw invalid(message);
   return encodeURIComponent(id);
+}
+
+const messageIdOf = value => itemIdOf(value, 'messageId is not the id of a message');
+
+function requiredTimeZone(wanted, own) {
+  const timeZone = timeZoneOf(wanted, own);
+  if (!timeZone) throw invalid('timeZone is no IANA time zone such as Europe/Berlin');
+  return timeZone;
 }
 
 function requiredText(value, name) {
@@ -211,7 +216,19 @@ function recipientsOf(value, name) {
 }
 
 /** What a failed Graph answer means to the caller. */
-function graphFailure(status, shared) {
+function graphFailure(status, { shared, calendar }) {
+  if (calendar && status === 403) {
+    return new OutlookMailError(
+      'CALENDAR_ACCESS_DENIED',
+      'Microsoft does not allow this account to read the calendar'
+    );
+  }
+  if (calendar && status === 404) {
+    return new OutlookMailError(
+      'EVENT_NOT_FOUND',
+      'The event was not found; it may have been deleted'
+    );
+  }
   if (status === 401) {
     return new OutlookMailError('SIGN_IN_REFUSED', 'Microsoft refused the sign-in');
   }
@@ -277,18 +294,17 @@ class OutlookMailService {
    * The user's usable connection, or the "connect first" error: not connected,
    * expired, or connected before the installation needed more rights.
    */
-  async _requireConnection(cfg, user) {
+  async _requireConnection(cfg, user, required = mailScopeOf(cfg)) {
     const service = getIntegrationConnectionService();
     const principal = { type: 'user', id: user?.id ? String(user.id) : 'anonymous' };
     const resolved = await service.resolve(principal, cfg.id);
     if (!resolved.ok) throw resolved.error;
     const granted = resolved.connection?.scopesGranted || [];
-    const required = mailScopeOf(cfg);
-    if (granted.length > 0 && !coversMailScope(granted, required)) {
+    if (granted.length > 0 && !coversGraphScope(granted, required)) {
       throw new IntegrationAuthRequiredError({
         integration: cfg.id,
         reason: INTEGRATION_AUTH_REASONS.INSUFFICIENT_SCOPE,
-        message: 'Outlook mail needs more permissions. Please reconnect your account.',
+        message: 'Outlook needs more permissions. Please reconnect your account.',
         scopes: outlookMailScopes(cfg)
       });
     }
@@ -307,7 +323,7 @@ class OutlookMailService {
     installationId,
     userId,
     path,
-    { method = 'GET', body, ifMatch, shared, signal } = {}
+    { method = 'GET', body, ifMatch, shared, calendar, signal } = {}
   ) {
     const stopped = () => new OutlookMailError('CANCELLED', 'The call was stopped');
     const reads = method === 'GET';
@@ -363,7 +379,7 @@ class OutlookMailService {
           message: 'Outlook mail authentication expired. Please reconnect your account.'
         });
       }
-      throw graphFailure(response.status, shared);
+      throw graphFailure(response.status, { shared, calendar });
     }
   }
 
@@ -594,6 +610,84 @@ class OutlookMailService {
     };
     const { mailbox, call } = await this._open({ ...where, write: true });
     return draftResult(mailbox, await call('/messages', { method: 'POST', body: message }));
+  }
+
+  /** The caller for the person's own calendar, the only one iHub reads. */
+  async _openCalendar({ installationId, user, signal }) {
+    const cfg = this._config(installationId);
+    if (!cfg.calendar) {
+      throw new OutlookMailError(
+        'CALENDAR_OFF',
+        'The administrator does not allow reading calendars with this integration'
+      );
+    }
+    const userId = await this._requireConnection(cfg, user, CALENDAR_SCOPE);
+    return path => this._graph(installationId, userId, `/me${path}`, { signal, calendar: true });
+  }
+
+  /**
+   * The events of the person's calendar on one or more days, each occurrence of
+   * a series by itself. Cancelled ones are left out.
+   *
+   * @param {Object} params
+   * @param {string} [params.date] - `today`, `tomorrow` or `YYYY-MM-DD`
+   * @param {number} [params.days]
+   * @param {boolean} [params.upcomingOnly] - Leave out what is over
+   * @param {string} [params.timeZone] - IANA; the person's by default
+   * @param {string} [params.clientTimezone] - The person's, when known
+   * @param {number} [params.limit]
+   * @returns {Promise<{timeZone: string, from: string, to: string, events: Object[], more: boolean}>}
+   */
+  async listEvents({ date, days, upcomingOnly, limit, timeZone, clientTimezone, ...where }) {
+    const zone = requiredTimeZone(timeZone, clientTimezone);
+    const window = eventWindow({
+      date,
+      days: countOf(days, 'days', { fallback: 1, max: MAX_DAYS }),
+      upcomingOnly: upcomingOnly === true,
+      timeZone: zone
+    });
+    if (!window) throw invalid('date must be today, tomorrow or a day such as 2026-12-01');
+    const max = countOf(limit, 'limit', { fallback: DEFAULT_EVENTS, max: MAX_EVENTS });
+    const from = formatZonedIso(window.start, zone);
+    const to = formatZonedIso(window.end, zone);
+    const call = await this._openCalendar(where);
+    if (window.start >= window.end) return { timeZone: zone, from, to, events: [], more: false };
+    const query = new URLSearchParams({
+      startDateTime: window.start.toISOString(),
+      endDateTime: window.end.toISOString(),
+      $orderby: 'start/dateTime',
+      $select: EVENT_FIELDS,
+      // One more tells whether there are more; the rest makes up for the
+      // cancelled events and neighbouring days that are left out.
+      $top: String(max + EXTRA_EVENTS)
+    });
+    const answer = await call(`/calendarView?${query}`);
+    const events = (answer?.value || [])
+      .map(event => eventOf(event, zone))
+      .filter(event => !event.cancelled && isInWindow(event, window));
+    return {
+      timeZone: zone,
+      from,
+      to,
+      events: events.slice(0, max),
+      more: events.length > max || Boolean(answer?.['@odata.nextLink'])
+    };
+  }
+
+  /** One event with the text of its invitation. */
+  async readEvent({ eventId, timeZone, clientTimezone, ...where }) {
+    const id = itemIdOf(eventId, 'eventId is not the id of an event');
+    const zone = requiredTimeZone(timeZone, clientTimezone);
+    const call = await this._openCalendar(where);
+    const event = await call(`/events/${id}?$select=${EVENT_FIELDS},body`);
+    const { preview: _preview, ...summary } = eventOf(event, zone);
+    const text = bodyTextOf(event.body);
+    return {
+      timeZone: zone,
+      ...summary,
+      text: text.slice(0, MAX_BODY_CHARS),
+      ...(text.length > MAX_BODY_CHARS ? { textCut: true } : {})
+    };
   }
 
   /** The Microsoft account a connection belongs to, for "Connected as …". */

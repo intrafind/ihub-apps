@@ -6,7 +6,7 @@ import { defineWalkthrough } from './kit.js';
 
 /**
  * An admin finds Outlook Mail in the catalog of Admin → Integrations, and sees
- * an installation of it with a shared mailbox: its settings and its tile. The
+ * an installation of it with a shared mailbox and the calendar switched on: its settings and its tile. The
  * installation and its client secret are stored over the API. No call goes to
  * Microsoft.
  */
@@ -82,25 +82,43 @@ defineWalkthrough({
       description:
         'The settings say whether people may use their own mailbox, list the shared mailboxes, and switch categories and drafts on or off.'
     });
+
+    // 3 · Switch the calendar on.
+    const calendar = page.getByRole('checkbox', {
+      name: /^(Read people's own calendars|Eigene Kalender lesen)/
+    });
+    await calendar.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await d.step(3, "Allow reading people's own calendars");
+    await d.click(calendar);
+    await expect(calendar).toBeChecked();
+    await d.pause();
+    await d.shot({
+      slug: '03-calendar',
+      title: 'The calendar switch',
+      description:
+        "Off by default. Switched on, apps can read each person's own calendar; the hint names the permission to add."
+    });
     await d.click(page.getByRole('button', { name: t('admin.ui.save'), exact: true }));
     await expect
       .poll(async () => {
         const body = await (await page.request.get(`${BASE}/${ID}`)).json();
-        return body.instance?.values?.sharedMailboxes;
+        const { sharedMailboxes, calendar: on } = body.instance?.values || {};
+        return { sharedMailboxes, calendar: on };
       })
-      .toEqual([MAILBOX]);
+      .toEqual({ sharedMailboxes: [MAILBOX], calendar: true });
 
-    // 3 · The tile names the mailboxes.
+    // 4 · The tile names the mailboxes.
     await page.goto('/admin/integrations');
     const tile = page.getByText(MAILBOX).first();
     await expect(tile).toBeVisible({ timeout: 20_000 });
     await tile.evaluate(el => el.scrollIntoView({ block: 'center' }));
-    await d.step(3, 'The installed integration');
+    await d.step(4, 'The installed integration');
     await d.point(tile);
     await d.shot({
-      slug: '03-installed',
+      slug: '04-installed',
       title: 'The installed integration',
-      description: 'The tile shows the shared mailbox, the tenant and whether the secret is set.'
+      description:
+        'The tile shows the shared mailbox, whether calendars are read, the tenant and whether the secret is set.'
     });
   }
 });
