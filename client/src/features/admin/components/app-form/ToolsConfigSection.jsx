@@ -155,7 +155,7 @@ function DelegationSelect({ delegation, onChange }) {
         <p className="mt-1 text-sm text-fg-muted" data-testid="app-delegation-numbers">
           {t(
             'admin.apps.edit.delegationNumbers',
-            'With the limits in force: up to {{agents}} sub-agents per answer, each with up to {{tokens}} tokens, so at most {{total}} tokens per answer for sub-agents. A group can lower this for its members.',
+            "With the installation's limits: up to {{agents}} sub-agents per answer, each with a budget of {{tokens}} tokens, so about {{total}} tokens per answer for sub-agents. A sub-agent can go over its budget with its last step. A group can set other limits for its members.",
             {
               agents: numbers.maxPerRun,
               tokens: numbers.maxTokens.toLocaleString(i18n.language),

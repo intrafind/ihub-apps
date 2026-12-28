@@ -85,7 +85,7 @@ describe('the delegation setting of an app', () => {
     renderSection({ delegation: undefined, onDelegationChange: jest.fn() });
     const numbers = await screen.findByTestId('app-delegation-numbers');
     expect(numbers).toHaveTextContent(
-      'up to 3 sub-agents per answer, each with up to 100,000 tokens, so at most 300,000 tokens per answer'
+      'up to 3 sub-agents per answer, each with a budget of 100,000 tokens, so about 300,000 tokens per answer'
     );
     expect(screen.getByRole('link', { name: 'Change the limits' })).toHaveAttribute(
       'href',
@@ -97,7 +97,7 @@ describe('the delegation setting of an app', () => {
     mockApi.mockResolvedValue(limitsOf(2, 200000));
     renderSection({ delegation: 'extensive', onDelegationChange: jest.fn() });
     expect(await screen.findByTestId('app-delegation-numbers')).toHaveTextContent(
-      'up to 2 sub-agents per answer, each with up to 200,000 tokens, so at most 400,000 tokens per answer'
+      'up to 2 sub-agents per answer, each with a budget of 200,000 tokens, so about 400,000 tokens per answer'
     );
   });
 

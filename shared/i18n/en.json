@@ -4560,7 +4560,7 @@
         "delegationNormal": "Normal: up to 3 sub-agents (default)",
         "delegationExtensive": "Extensive: up to the sub-agent limits",
         "delegationHelp": "A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits.",
-        "delegationNumbers": "With the limits in force: up to {{agents}} sub-agents per answer, each with up to {{tokens}} tokens, so at most {{total}} tokens per answer for sub-agents. A group can lower this for its members.",
+        "delegationNumbers": "With the installation's limits: up to {{agents}} sub-agents per answer, each with a budget of {{tokens}} tokens, so about {{total}} tokens per answer for sub-agents. A sub-agent can go over its budget with its last step. A group can set other limits for its members.",
         "delegationLimitsLink": "Change the limits",
         "redaction": {
           "title": "Redaction",
@@ -7035,7 +7035,7 @@
       },
       "subAgents": {
         "title": "Sub-agents",
-        "intro": "Lower the limits of sub-agents for the members. A number above the default changes nothing. If a person is in several groups that set a limit, the highest one counts.",
+        "intro": "Limits of sub-agents for the members. A number above the installation's limit changes nothing. Sub-agents per answer has no installation limit at first: a number there is then the most any level allows, also above the level's own number. An empty field takes the value of a parent group, else the installation's. If a person is in several groups that set a limit, the highest one counts.",
         "range": "Enter a whole number from {{min}} to {{max}}.",
         "fixErrors": "Enter a number in the allowed range for each sub-agent limit, or leave it empty."
       },

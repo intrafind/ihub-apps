@@ -14,8 +14,10 @@ import { limitFieldText } from './limits/limitLabels';
  * (`group.runLimits.subAgents`), on the group page. A field left empty is the
  * installation's value from Admin → Platform → Limits & retention.
  *
- * A group only lowers: a number above the installation's value changes
- * nothing. When a person is in several groups that set a limit, the most
+ * A number above the installation's value changes nothing. Where the
+ * installation sets none (sub-agents per answer at first), the group's number
+ * is the limit. A group without its own value uses the most generous one of
+ * its parents; when a person is in several groups that set a limit, the most
  * generous one counts (`server/services/run/limits.js`). The other parts of
  * `runLimits` are kept as they are.
  */
@@ -156,7 +158,7 @@ function GroupSubAgentLimitsEditor({ value, onChange, onValidityChange }) {
         <p className="mt-1 text-sm text-fg-muted">
           {t(
             'admin.groups.subAgents.intro',
-            'Lower the limits of sub-agents for the members. A number above the default changes nothing. If a person is in several groups that set a limit, the highest one counts.'
+            "Limits of sub-agents for the members. A number above the installation's limit changes nothing. Sub-agents per answer has no installation limit at first: a number there is then the most any level allows, also above the level's own number. An empty field takes the value of a parent group, else the installation's. If a person is in several groups that set a limit, the highest one counts."
           )}{' '}
           <Link to="/admin/limits" className="text-link underline">
             {t('admin.groups.retention.defaultsLink', 'Change the defaults')}

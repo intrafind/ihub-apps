@@ -55,12 +55,15 @@ Set the limits under **Admin → Platform → Limits & retention → Runs → Ed
 [Usage Limits](usage-limits.md#all-run-limits) for the table.
 
 A group can lower the limits for its members: **Admin → Groups → a group → Sub-agents**
-(`runLimits.subAgents`). An empty field keeps the installation's value, and a number above it changes
-nothing. If a person is in several groups that set a limit, the highest one counts.
+(`runLimits.subAgents`). A number above the installation's limit changes nothing. **Sub-agents per
+answer** has no installation limit at first: a group's number there is then the most any level allows,
+also above the level's own number. An empty field takes the value of a parent group, else the
+installation's. If a person is in several groups that set a limit, the highest one counts.
 
-The app editor names what a level means with the limits in force. Under **Delegation to sub-agents** it
-says how many sub-agents an answer may start, how many tokens each may use, and the most tokens the
-sub-agents of one answer can use together.
+The app editor names what a level means with the installation's limits. Under **Delegation to
+sub-agents** it says how many sub-agents an answer may start, the token budget of each, and about how
+many tokens the sub-agents of one answer use together at most. A sub-agent can go over its budget with
+its last step, and a group can set other limits for its members.
 
 **Sub-agents per answer** has no number at first. Then the level of the app or workflow decides: up to
 3 at **Normal**, up to 10 at **Extensive**. A number is the most any level allows, and 0 allows none.
