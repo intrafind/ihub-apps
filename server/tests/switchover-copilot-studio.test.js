@@ -748,3 +748,153 @@ describe('Copilot Studio workspaces', () => {
     );
   });
 });
+
+describe('Copilot Studio: lines an administrator can use', () => {
+  const upload = async contents => {
+    const files = await openExport(
+      Object.entries(contents).map(([name, content]) => ({ name, bytes: bytesOf(content) })),
+      { JSZip, yaml: yaml.default ?? yaml }
+    );
+    const ledger = new Ledger();
+    const assistants = copilotStudio.read(files, ledger);
+    const options = {
+      language: 'en',
+      parse: text => files.parseYaml(text),
+      appIds: new Set(),
+      integrationIds: new Set()
+    };
+    const results = assistants.map(assistant => toIhub(assistant, ledger, options));
+    assert.equal(ledger.totals().entered, ledger.totals().accounted);
+    return { results, lines: ledger.lines() };
+  };
+
+  it('says whose an unknown setting is, in the settings and in a part', async () => {
+    const { lines } = await convert({
+      ...solution(component('gpt.default', 15, `${GPT}moodRing: purple\n`)),
+      [`bots/${BOT}/configuration.json`]: configuration({ settings: { NewSwitch: true } })
+    });
+    assert.deepEqual(
+      lines.filter(row => row.unknown).map(({ assistant, what }) => [assistant, what]),
+      [
+        [BOT, 'settings › NewSwitch'],
+        [BOT, 'moodRing']
+      ]
+    );
+  });
+
+  it('takes a file the solution only names from beside it', async () => {
+    const parts = solution(
+      component('component.a', 14, null, {
+        name: 'Price list.pdf',
+        extra: '<filedata mimetype="application/pdf">Price%20list.pdf</filedata>'
+      })
+    );
+    const pdf = encoder.encode('%PDF-1.7 prices');
+    const { results, lines } = await upload({ ...parts, 'Price list (1).pdf': pdf });
+    assert.equal(results[0].project.files.length, 1);
+    const line = lines.find(row => row.what === 'File Price list.pdf');
+    assert.equal(line.outcome, 'changed');
+    assert.match(line.why, /only names this file/);
+    const unclear = await upload({ ...parts, 'a/Price list.pdf': pdf, 'b/Price list.pdf': pdf });
+    assert.equal(unclear.results[0].project, null);
+    assert.ok(unclear.lines.some(({ why }) => /several with this name/.test(why)));
+  });
+
+  it('says so when one agent is in the upload twice', async () => {
+    const { results, lines } = await upload({
+      ...Object.fromEntries(Object.entries(solution()).map(([k, v]) => [`solution/${k}`, v])),
+      'clone/settings.mcs.yml': `displayName: Help desk\nschemaName: ${BOT}\n`,
+      'clone/agent.mcs.yml': GPT
+    });
+    assert.equal(results.length, 2);
+    assert.equal(lines.filter(row => row.what === 'The same agent more than once').length, 2);
+  });
+
+  it('names the groups that may use an agent', async () => {
+    const { line } = await convert({
+      ...solution(),
+      [`bots/${BOT}/bot.xml`]: botXml().replace(
+        '</bot>',
+        '<accesscontrolpolicy>GroupMembership</accesscontrolpolicy><authorizedsecuritygroupids>aaaa-1</authorizedsecuritygroupids></bot>'
+      )
+    });
+    assert.match(line('Sign-in and access').why, /chosen groups, Microsoft Entra groups aaaa-1/);
+  });
+
+  it('does not say that a group of files has no content in the export', async () => {
+    const { line } = await convert(
+      solution(
+        component(
+          'knowledge.group',
+          16,
+          'kind: KnowledgeSourceConfiguration\nsource:\n  kind: FileGroupKnowledgeSource\n  instructions: Use for prices only.\n',
+          { name: 'Prices' }
+        )
+      )
+    );
+    assert.equal(
+      line('Knowledge "Prices": instructions for these files').preview,
+      'Use for prices only.'
+    );
+  });
+
+  it('lists the OAuth settings of a connector, for every agent that uses it', async () => {
+    const other = value =>
+      Object.fromEntries(
+        Object.entries(value).map(([key, content]) => [
+          key.replaceAll(BOT, 'cr_second'),
+          typeof content === 'string' ? content.replaceAll(BOT, 'cr_second') : content
+        ])
+      );
+    const tool = component(
+      'action.Ticket',
+      9,
+      `kind: TaskDialog\nmodelDisplayName: Tickets\naction:\n  kind: InvokeConnectorTaskAction\n  operationId: GetTicket\n  connectionReference: ref\n`
+    );
+    const { results, lines } = await convert({
+      ...solution(tool),
+      ...other(solution(tool)),
+      ...customizations(`<Connectors><Connector>
+        <connectorid>c-1</connectorid><displayname>Tickets</displayname><name>new_5Ftickets</name>
+        <openapidefinition>/Connector/t_openapidefinition.json</openapidefinition>
+        <connectionparameters>/Connector/t_connectionparameters.json</connectionparameters>
+      </Connector></Connectors>
+      <connectionreferences><connectionreference connectionreferencelogicalname="ref">
+        <customconnectorid><connectorid>{C-1}</connectorid></customconnectorid>
+      </connectionreference></connectionreferences>`),
+      'Connector/t_openapidefinition.json': JSON.stringify({
+        swagger: '2.0',
+        info: { title: 'Tickets', version: '1' },
+        host: 'api.example.com',
+        schemes: ['https'],
+        securityDefinitions: {
+          login: {
+            type: 'oauth2',
+            flow: 'accessCode',
+            authorizationUrl: 'https://login.example.com/authorize',
+            tokenUrl: 'https://login.example.com/token',
+            scopes: { 'tickets.read': 'Read tickets' }
+          }
+        },
+        paths: { '/tickets': { get: { operationId: 'GetTicket', responses: {} } } }
+      }),
+      'Connector/t_connectionparameters.json': JSON.stringify({
+        token: { type: 'oauthSetting', oAuthSettings: { clientId: 'app-1', scopes: ['openid'] } }
+      })
+    });
+    assert.equal(results.length, 2);
+    const settings = lines.filter(row => row.what === 'Sign-in of Tickets: OAuth settings');
+    assert.equal(settings.length, 2);
+    for (const part of [
+      'https://login.example.com/authorize',
+      'https://login.example.com/token',
+      'tickets.read',
+      'openid',
+      'app-1'
+    ]) {
+      assert.ok(settings[0].why.includes(part), `${part}: ${settings[0].why}`);
+    }
+    const owners = lines.filter(row => row.what === 'Sign-in of Tickets').map(row => row.assistant);
+    assert.deepEqual([...new Set(owners)].sort(), [BOT, 'cr_second'].sort());
+  });
+});

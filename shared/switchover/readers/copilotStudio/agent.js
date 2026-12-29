@@ -113,17 +113,20 @@ export function readRecord(context, assistant, bot) {
 
   const [mode, modeKey] = get('authenticationmode', 'authenticationMode');
   const [, triggerKey] = get('authenticationtrigger', 'authenticationTrigger');
-  const policy = value.accessControlPolicy;
+  const [policy, policyKey] = get('accesscontrolpolicy', 'accessControlPolicy');
+  const [groups, groupsKey] = get('authorizedsecuritygroupids', 'authorizedSecurityGroupIds');
   assistant.access = [
     SIGN_IN[mode] || (mode === undefined ? '' : `sign-in "${mode}"`),
-    POLICY[policy] || policy || 'the export does not say for whom'
+    POLICY[policy] || policy || 'the export does not say for whom',
+    !isEmpty(groups) && `Microsoft Entra groups ${[groups].flat().join(', ')}`
   ]
     .filter(Boolean)
     .join(', ');
   for (const [key, what] of [
     [modeKey, 'Sign-in and access'],
     [triggerKey, 'Sign-in and access'],
-    ['accessControlPolicy', 'Sign-in and access']
+    [policyKey, 'Sign-in and access'],
+    [groupsKey, 'Sign-in and access']
   ]) {
     ledger.claim(file, `${at}/${key}`, {
       assistant: assistant.key,
