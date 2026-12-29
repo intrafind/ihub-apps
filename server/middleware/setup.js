@@ -23,6 +23,7 @@ import activityTracker from '../telemetry/ActivityTracker.js';
 import { auditLogger } from './auditLogger.js';
 import { randomUUID } from 'node:crypto';
 import { ServiceError } from '../utils/ServiceError.js';
+import { SWITCH_OVER_LIMITS } from '../services/switchOver/limits.js';
 import { isAdminDocsPagePath } from '../routes/staticRoutes.js';
 import { normalizeOriginForMatch, processCorsOrigins } from '../utils/corsOrigins.js';
 
@@ -53,11 +54,37 @@ export function isWebhookCall(req) {
   return req.method === 'POST' && WEBHOOK_PATH.test(req.path || '');
 }
 
+/** The upload of an export on **Admin → Switch-over**, after the base path. */
+const SWITCH_OVER_UPLOAD_PATH = /\/api\/admin\/switch-overs\/?$/;
+
+/** What a multipart body holds besides its files: boundaries, headers and the text fields. */
+const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
+
+/**
+ * The size a request may declare. The upload of a switch-over has a limit of
+ * its own, above the installation's: its route takes the files only after it
+ * checked the admin, and counts their bytes itself. No parser of this file
+ * reads a multipart body, so nothing else gets larger by it.
+ *
+ * @param {import('express').Request} req
+ * @param {number} limit - The installation's limit in bytes
+ * @returns {number}
+ */
+function contentLengthLimit(req, limit) {
+  const isSwitchOverUpload =
+    req.method === 'POST' &&
+    SWITCH_OVER_UPLOAD_PATH.test(req.path || '') &&
+    /^multipart\/form-data\b/i.test(req.headers['content-type'] || '');
+  return isSwitchOverUpload
+    ? Math.max(limit, SWITCH_OVER_LIMITS.uploadBytes + MULTIPART_OVERHEAD_BYTES)
+    : limit;
+}
+
 export function checkContentLength(limit) {
   return (req, res, next) => {
     const lenHeader = req.headers['content-length'];
     const length = lenHeader ? Number.parseInt(lenHeader, 10) : Number.NaN;
-    if (!Number.isNaN(length) && length > limit) {
+    if (!Number.isNaN(length) && length > contentLengthLimit(req, limit)) {
       return next(new ServiceError('PAYLOAD_TOO_LARGE', 'Payload Too Large'));
     }
     next();

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * What a switch-over accepts. An installation's `requestBodyLimitMB` bounds an
- * upload before these do.
+ * What a switch-over accepts. The upload has this limit instead of the
+ * installation's `requestBodyLimitMB` (`contentLengthLimit` in `middleware/setup.js`).
  *
  * @module services/switchOver/limits
  */

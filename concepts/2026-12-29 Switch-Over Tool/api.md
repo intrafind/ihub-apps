@@ -41,7 +41,8 @@ An assistant's `key` is an opaque text: encode it in a path (`encodeURIComponent
 | `models` | optional; JSON text, old model name → iHub model ID: `{"gpt-4o":"claude-sonnet"}` |
 
 Limits: 20 files, 200 MB together; unpacked 5,000 files and 500 MB. The installation's own request limit
-(`requestBodyLimitMB`, 50 MB by default) applies first and answers `413 PAYLOAD_TOO_LARGE`.
+(`requestBodyLimitMB`, 50 MB by default) does not apply to this upload. A reverse proxy in front of the
+server can still refuse it first.
 
 `201`, `Location: /api/admin/switch-overs/{id}`:
 

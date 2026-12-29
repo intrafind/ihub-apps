@@ -258,7 +258,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       409:
    *         description: "`SWITCH_OVER_LIMIT`: too many are stored"
    *       413:
-   *         description: "`SWITCH_OVER_TOO_LARGE`, or `PAYLOAD_TOO_LARGE` of the installation's own request limit"
+   *         description: "`SWITCH_OVER_TOO_LARGE`, or `PAYLOAD_TOO_LARGE` for a request that states more than the limit"
    *       429:
    *         description: "`SWITCH_OVER_BUSY`: another export is being read; `Retry-After` is set"
    */
