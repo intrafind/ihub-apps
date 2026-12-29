@@ -234,6 +234,8 @@ Every key is below `platform.json → runs`. *Scope* says what a limit is counte
 | `maxWakesPerChatPerHour` | `10` | 0–100 | chat | no | How often per hour a chat may continue by itself, in all server processes together |
 | `subAgents.maxPerRun` | — | 0–50 | run | yes | Sub-agents one answer may start; the app's **Delegation** setting starts fewer (3 at **Normal**) |
 | `subAgents.maxConcurrentPerUser` | `5` | 0–50 | user | yes | Sub-agents of one user that work at once, in all server processes together; over it a new one is refused and the answer goes on without it |
+| `subAgents.maxConcurrent` | — | 1–1000 | installation | no | Sub-agents of all users that work at once, in all server processes together; unset: no limit |
+| `subAgents.maxConcurrentPerModel` | — | 1–1000 | installation | no | Sub-agents that work at once with one model; unset: no limit |
 | `subAgents.maxToolRounds` | `20` | 1–200 | run | yes | Tool rounds of one sub-agent |
 | `subAgents.maxWallClockMinutes` | `10` | 1–120 | run | yes | Minutes one sub-agent may take |
 | `subAgents.maxTokens` | `200000` | 1–10000000 | run | yes | Tokens one sub-agent may use; at **Normal** delegation half of it |

@@ -11,10 +11,16 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { FilesystemDocumentStore } from '../../storage/providers/filesystem/FilesystemDocumentStore.js';
-import { AdmissionStore, QUOTA_NAMESPACE } from '../../services/run/jobs/admission.js';
+import {
+  AdmissionStore,
+  POOL_NAMESPACE,
+  QUOTA_NAMESPACE
+} from '../../services/run/jobs/admission.js';
 import {
   DEFAULT_TTL_MS,
   GRACE_MS,
+  SUB_AGENT_POOL_SCOPE,
+  SubAgentPool,
   WorkingStore,
   ttlOf,
   workingScope
@@ -131,5 +137,65 @@ describe('the count without a shared store', () => {
     assert.equal(ttlOf(10), 10 * 60 * 1000 + GRACE_MS);
     assert.equal(ttlOf(undefined), DEFAULT_TTL_MS);
     assert.equal(ttlOf(0), DEFAULT_TTL_MS);
+  });
+});
+
+describe('the sub-agents of the installation and of one model', () => {
+  const pool = (options = {}) =>
+    new SubAgentPool({
+      store: new AdmissionStore({ documents, now }),
+      now,
+      shared: () => true,
+      ...options
+    });
+
+  it('holds the caps over two workers, and writes nothing while no cap is set', async () => {
+    const a = pool();
+    const b = pool();
+    assert.deepEqual(await a.take('free-1', { modelId: 'm1' }), { ok: true });
+    const store = new AdmissionStore({ documents, now });
+    assert.equal((await store.read(POOL_NAMESPACE, SUB_AGENT_POOL_SCOPE)).data, null);
+
+    const caps = { cap: 3, capPerModel: 2 };
+    assert.equal((await a.take('p-1', { modelId: 'm1', ...caps })).ok, true);
+    assert.equal((await b.take('p-2', { modelId: 'm1', ...caps })).ok, true);
+    assert.deepEqual(await a.take('p-3', { modelId: 'm1', ...caps }), {
+      ok: false,
+      reason: 'per_model'
+    });
+    assert.equal((await b.take('p-4', { modelId: 'm2', ...caps })).ok, true);
+    assert.deepEqual(await a.take('p-5', { modelId: 'm3', ...caps }), {
+      ok: false,
+      reason: 'installation'
+    });
+    // The same run takes its place once.
+    assert.equal((await a.take('p-1', { modelId: 'm1', ...caps })).ok, true);
+    await b.release('p-2');
+    assert.equal((await a.take('p-6', { modelId: 'm1', ...caps })).ok, true);
+    await Promise.all([a.release('p-1'), b.release('p-4'), a.release('p-6')]);
+  });
+
+  it('gives one of two takes at once the last place', async () => {
+    const results = await Promise.all([
+      pool().take('q-1', { modelId: 'm1', cap: 1 }),
+      pool().take('q-2', { modelId: 'm1', cap: 1 })
+    ]);
+    assert.equal(results.filter(result => result.ok).length, 1);
+    clock += DEFAULT_TTL_MS + 1;
+    // Entries of a worker that stopped end by themselves.
+    assert.equal((await pool().take('q-3', { modelId: 'm1', cap: 1 })).ok, true);
+    clock += DEFAULT_TTL_MS + 1;
+  });
+
+  it('counts in the process when the store fails', async () => {
+    const failing = pool({
+      store: {
+        transition: async () => {
+          throw new Error('storage is down');
+        }
+      }
+    });
+    assert.equal((await failing.take('r-1', { cap: 1 })).ok, true);
+    assert.deepEqual(await failing.take('r-2', { cap: 1 }), { ok: false, reason: 'installation' });
   });
 });

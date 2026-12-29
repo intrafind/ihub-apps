@@ -65,6 +65,8 @@ const ORIGIN_KEYS = Object.freeze({
   subAgent: Object.freeze({
     maxPerRun: 'subAgents.maxPerRun',
     maxConcurrentPerUser: 'subAgents.maxConcurrentPerUser',
+    maxConcurrent: 'subAgents.maxConcurrent',
+    maxConcurrentPerModel: 'subAgents.maxConcurrentPerModel',
     maxToolRounds: 'subAgents.maxToolRounds',
     maxWallClockMinutes: 'subAgents.maxWallClockMinutes',
     maxTokens: 'subAgents.maxTokens',

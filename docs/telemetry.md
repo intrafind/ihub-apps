@@ -555,7 +555,7 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
   `ihub.subagent.mode`: `wait` (the answer waits for the report) or `background` (it goes on after
   the answer).
 - `ihub.subagents.refused` - counter of the `delegate` calls that started no sub-agent, by
-  `ihub.subagent.refusal`: `per_answer`, `per_answer_tokens` and `per_user` (a limit was reached), `level_off` (the app
+  `ihub.subagent.refusal`: `per_answer`, `per_answer_tokens`, `per_user`, `per_model` and `installation` (a limit was reached), `level_off` (the app
   may not delegate), `background_not_allowed`, `task_rejected`, `duplicate_task`,
   `file_not_allowed`, `agent_paused`, `depth` (a sub-agent asked for one of its own) and
   `unavailable`. A high share of `per_user` means the limit per user is too low for the load, or a
