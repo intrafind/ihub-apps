@@ -34,6 +34,8 @@ import { isModelPermitted } from '../../services/inference/modelIdentifier.js';
 import {
   comparisonSummaryOf,
   comparisonWork,
+  comparedQuestions,
+  comparisonsOf,
   makeRoomForComparison,
   newComparison,
   questionsOf,
@@ -64,7 +66,7 @@ import {
 } from '../../services/switchOver/upload.js';
 import { isAdmin } from '../../utils/authorization.js';
 import { buildServerPath } from '../../utils/basePath.js';
-import { assertMayManageContent } from '../../utils/contentAdminScope.js';
+import { assertMayManageContent, mayManageContent } from '../../utils/contentAdminScope.js';
 import { lineIn, REPORT_LANGUAGES } from '../../../shared/switchover/messages.js';
 import { segment, sendWithLocation } from '../../utils/created.js';
 import { buildCsv } from '../../utils/csv.js';
@@ -544,7 +546,11 @@ export default function registerAdminSwitchOverRoutes(app) {
             sideEffect: sideEffect || null
           }))
         })),
-        pastAnswers: assistant.pastAnswers.map(({ question, answer }) => ({ question, answer }))
+        pastAnswers: assistant.pastAnswers.map(({ question, answer, variables }) => ({
+          question,
+          answer,
+          ...(variables && { variables })
+        }))
       });
     }
   );
@@ -761,7 +767,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    * /api/admin/switch-overs/{switchOverId}/_compare:
    *   post:
    *     summary: Compare the answers of both sides
-   *     description: "JSON `{ assistant, questions?: [{ question, oldAnswer?, variables? }], modelId?, judgeModelId? }`. The imported app answers in the background as the caller; without `questions` those of the export. With `judgeModelId` a model compares the answers without knowing which is which."
+   *     description: "JSON `{ assistant, questions?: [{ question, oldAnswer?, variables? }], skipCompared?, modelId?, judgeModelId? }`. The imported app answers in the background as the caller; without `questions` those of the export, the first 100. `skipCompared: true` leaves out what the app answered in earlier comparisons. With `judgeModelId` a model compares the answers without knowing which is which."
    *     tags: [Admin - Switch-over]
    *     security:
    *       - bearerAuth: []
@@ -770,13 +776,13 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       202:
    *         description: The comparison, with `Location`
    *       400:
-   *         description: "`VALIDATION_FAILED`: an unknown assistant or model, or no questions"
+   *         description: "`VALIDATION_FAILED`: an unknown assistant or model, a model that cannot run this app, or no questions"
    *       403:
    *         description: "`FORBIDDEN`: the caller's groups do not grant the app"
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND`"
    *       409:
-   *         description: "`SWITCH_OVER_STATE`: `details.reason` is `notImported`"
+   *         description: "`SWITCH_OVER_STATE`: `details.reason` is `notImported` or `allCompared`"
    *       429:
    *         description: "`SWITCH_OVER_BUSY`; `Retry-After` is set"
    */
@@ -791,7 +797,16 @@ export default function registerAdminSwitchOverRoutes(app) {
     if (!assistant.imported || !isInUse(assistant.imported.appId)) {
       throw stateError('notImported', 'Import this assistant first');
     }
-    assertMayManageContent(req.user, 'apps', assistant.imported.appId);
+    const { appId } = assistant.imported;
+    assertMayManageContent(req.user, 'apps', appId);
+    const chosen = body.modelId && knownModel(body.modelId);
+    const target = chosen && configCache.getAppForRequest(appId, req.user);
+    if (target && !modelFitsApp(chosen, target)) {
+      throw invalid(
+        ['modelId'],
+        `Model "${body.modelId}" cannot run this app: it lacks something the app needs, such as tools`
+      );
+    }
     const past = body.questions
       ? []
       : (await switchOverStore.content(run)).assistants.find(({ key }) => key === assistant.key)
@@ -799,15 +814,20 @@ export default function registerAdminSwitchOverRoutes(app) {
     const { fields, texts } = newComparison({
       run,
       assistant,
-      questions: questionsOf(body.questions, past),
+      questions: questionsOf(
+        body.questions,
+        past,
+        body.skipCompared ? await comparedQuestions(run, assistant) : undefined
+      ),
       modelId: body.modelId,
       judgeModelId: body.judgeModelId
     });
-    await makeRoomForComparison(run);
     const job = await withRetryAfter(res, () =>
-      switchOverJobs.start(fields, comparisonWork(run, texts, req.user), created =>
-        switchOverStore.putComparisonTexts(run, created.id, texts)
-      )
+      switchOverJobs.start(fields, comparisonWork(run, texts, req.user), async created => {
+        // Only one that is taken on may cost an old one.
+        await makeRoomForComparison(run);
+        await switchOverStore.putComparisonTexts(run, created.id, texts);
+      })
     );
     audit(req, 'execute', run, `Started a comparison of ${texts.length} questions`, {
       comparisonId: job.id,
@@ -821,7 +841,12 @@ export default function registerAdminSwitchOverRoutes(app) {
     );
   });
 
-  const findComparison = req => findJob(req, 'comparison', 'comparisonId');
+  /** A comparison holds answers of its app: it is for those who may manage the app. */
+  const findComparison = async req => {
+    const job = await findJob(req, 'comparison', 'comparisonId');
+    assertMayManageContent(req.user, 'apps', job.appId);
+    return job;
+  };
   /** With its texts, read after the job: a text is stored before the job says it is there. */
   const comparisonView = async (req, job) => {
     const run = await switchOverStore.get(req.params.switchOverId);
@@ -833,7 +858,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    * /api/admin/switch-overs/{switchOverId}/comparisons:
    *   get:
    *     summary: List the comparisons of a switch-over
-   *     description: "`{ items, nextCursor }`, newest first, with `limit` (default and at most 50) and `cursor`. Without questions and answers. The newest 50 are kept."
+   *     description: "`{ items, nextCursor }`, newest first, with `limit` (default and at most 50) and `cursor`. Without questions and answers. Only those with apps the caller may manage. The newest 50 are kept."
    *     tags: [Admin - Switch-over]
    *     security:
    *       - bearerAuth: []
@@ -847,7 +872,9 @@ export default function registerAdminSwitchOverRoutes(app) {
   app.get(route('/:switchOverId/comparisons'), featureOn, contentAdminAuth, async (req, res) => {
     await switchOverJobs.recoverStale();
     const run = await switchOverStore.get(req.params.switchOverId);
-    const comparisons = (await jobStore.list(run.id)).filter(job => job.kind === 'comparison');
+    const comparisons = (await comparisonsOf(run)).filter(job =>
+      mayManageContent(req.user, 'apps', job.appId)
+    );
     const page = pageOfList(comparisons, {
       limit: limitFrom(req.query.limit, { fallback: 50, max: 50 }),
       cursor: req.query.cursor
@@ -860,7 +887,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    * /api/admin/switch-overs/{switchOverId}/comparisons/{comparisonId}:
    *   get:
    *     summary: Get a comparison
-   *     description: "A question with two answers that nobody rated yet is `blind`: it has `answers.A` and `answers.B`, and nothing that says which is which."
+   *     description: "A question with two answers that nobody rated yet is `blind`: it has `answers.A` and `answers.B`, and nothing that says which is which. `counted` is `false` for a question without two whole answers; `incomplete` (`time` or `length`) says why, once it is not blind any more. The old answers of questions that are not answered yet are left out while it runs."
    *     tags: [Admin - Switch-over]
    *     security:
    *       - bearerAuth: []
@@ -868,6 +895,8 @@ export default function registerAdminSwitchOverRoutes(app) {
    *     responses:
    *       200:
    *         description: The comparison
+   *       403:
+   *         description: "`FORBIDDEN`: the caller's groups do not grant the app"
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND` or `SWITCH_OVER_JOB_NOT_FOUND`"
    */
@@ -892,6 +921,8 @@ export default function registerAdminSwitchOverRoutes(app) {
    *     responses:
    *       204:
    *         description: Deleted
+   *       403:
+   *         description: "`FORBIDDEN`: the caller's groups do not grant the app"
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND` or `SWITCH_OVER_JOB_NOT_FOUND`"
    *       409:
@@ -925,6 +956,8 @@ export default function registerAdminSwitchOverRoutes(app) {
    *     responses:
    *       200:
    *         description: The comparison
+   *       403:
+   *         description: "`FORBIDDEN`: the caller's groups do not grant the app"
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND` or `SWITCH_OVER_JOB_NOT_FOUND`"
    *       409:
@@ -955,6 +988,8 @@ export default function registerAdminSwitchOverRoutes(app) {
    *         description: The comparison
    *       400:
    *         description: "`VALIDATION_FAILED`"
+   *       403:
+   *         description: "`FORBIDDEN`: the caller's groups do not grant the app"
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND` or `SWITCH_OVER_JOB_NOT_FOUND`"
    *       409:
@@ -983,6 +1018,8 @@ export default function registerAdminSwitchOverRoutes(app) {
    *     responses:
    *       200:
    *         description: The comparison
+   *       403:
+   *         description: "`FORBIDDEN`: the caller's groups do not grant the app"
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND` or `SWITCH_OVER_JOB_NOT_FOUND`"
    */

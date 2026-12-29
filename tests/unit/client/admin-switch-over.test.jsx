@@ -61,16 +61,24 @@ jest.mock('../../../client/src/api/switchOversAdminApi', () => ({
   deleteSwitchOver: jest.fn(),
   startImport: jest.fn(),
   cancelImport: jest.fn(),
+  startComparison: jest.fn(),
   rateAnswers: jest.fn(),
   revealComparison: jest.fn(),
   cancelComparison: jest.fn(),
   deleteComparison: jest.fn()
 }));
 
+// It needs a data router, and nothing here is typed in.
+jest.mock('../../../client/src/features/admin/hooks/useUnsavedChanges', () => ({
+  useUnsavedChanges: () => ({ blocker: { state: 'unblocked' }, markSaved: jest.fn() })
+}));
+
 const api = require('../../../client/src/api/switchOversAdminApi');
 const { enT, deT } = require('./helpers/i18nMock');
 const ListPage = require('../../../client/src/features/admin/pages/AdminSwitchOversPage').default;
 const RunPage = require('../../../client/src/features/admin/pages/AdminSwitchOverPage').default;
+const ComparePage =
+  require('../../../client/src/features/admin/pages/AdminSwitchOverComparePage').default;
 const ComparisonPage =
   require('../../../client/src/features/admin/pages/AdminSwitchOverComparisonPage').default;
 const {
@@ -129,6 +137,7 @@ function open(path) {
       <Routes>
         <Route path="/admin/switch-over" element={<ListPage />} />
         <Route path="/admin/switch-over/:switchOverId" element={<RunPage />} />
+        <Route path="/admin/switch-over/:switchOverId/compare" element={<ComparePage />} />
         <Route
           path="/admin/switch-over/:switchOverId/comparisons/:comparisonId"
           element={<ComparisonPage />}
@@ -522,6 +531,7 @@ describe('blind rating', () => {
     n,
     question: `Question text ${n}`,
     state: 'answered',
+    counted: true,
     blind: true,
     answers: { A: `Left ${n}`, B: `Right ${n}` },
     sources: []
@@ -530,7 +540,9 @@ describe('blind rating', () => {
     n,
     question: `Question text ${n}`,
     state: 'answered',
+    counted: true,
     blind: false,
+    model: 'local-model',
     oldAnswer: `Right ${n}`,
     newAnswer: `Left ${n}`,
     newSide: 'A',
@@ -554,7 +566,7 @@ describe('blind rating', () => {
     ...more
   });
   const PATH = '/admin/switch-over/run-1/comparisons/c1';
-  const SIDES = /Old answer|Answer of iHub|Both are fine/;
+  const SIDES = /Old answer|Answer of iHub|Both are fine|local-model/;
 
   test('a rated question keeps its sides to itself until the last one is rated', async () => {
     api.fetchComparison.mockResolvedValue(comparison([blindQuestion(1), blindQuestion(2)]));
@@ -588,6 +600,7 @@ describe('blind rating', () => {
     expect(screen.getByTestId('switch-over-result')).toBeInTheDocument();
     expect(first).toHaveTextContent('Answer of iHub · was A');
     expect(first).toHaveTextContent('Both are fine.');
+    expect(first).toHaveTextContent('Model that answered: local-model');
   });
 
   test('showing the sides early asks first and says what is given up', async () => {
@@ -607,5 +620,62 @@ describe('blind rating', () => {
       expect(screen.getByTestId('switch-over-question-1')).toHaveTextContent('Not rated')
     );
     expect(screen.getByText('Nobody rated an answer.')).toBeInTheDocument();
+  });
+
+  test('a question with an incomplete answer is read, not rated', async () => {
+    const counts = { questions: 2, rated: 0, failed: 0, incomplete: 1 };
+    const incomplete = { ...blindQuestion(1), counted: false };
+    api.fetchComparison.mockResolvedValue(comparison([incomplete, blindQuestion(2)], { counts }));
+    api.rateAnswers.mockResolvedValue(
+      comparison(
+        [
+          { ...openQuestion(1, null), counted: false, incomplete: 'time', judge: null },
+          openQuestion(2)
+        ],
+        {
+          counts: { ...counts, rated: 1 },
+          people: { better: 1, same: 0, worse: 0 }
+        }
+      )
+    );
+    open(PATH);
+    const first = await screen.findByTestId('switch-over-question-1');
+    expect(first).toHaveTextContent('Left 1');
+    expect(first).toHaveTextContent('At least one of these answers is not complete');
+    expect(within(first).queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByText('0 of 1 rated')).toBeInTheDocument();
+    expect(
+      screen.getByText('1 question does not count, because an answer is not complete.')
+    ).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'A is better' })));
+    expect(first).toHaveTextContent('The new app ran out of time');
+    expect(first).not.toHaveTextContent('Not rated');
+    expect(screen.queryByText(/was not rated/)).not.toBeInTheDocument();
+  });
+
+  test('a comparison can ask only what was not compared yet', async () => {
+    const imported = { appId: 'travel-desk', appExists: true };
+    api.fetchSwitchOver.mockResolvedValue({
+      ...RUN,
+      assistants: [{ ...RUN.assistants[0], imported }]
+    });
+    api.fetchSwitchOverAssistant.mockResolvedValue({
+      ...RUN.assistants[0],
+      app: {},
+      pastAnswers: [{ question: 'Q', answer: 'A' }]
+    });
+    api.startComparison.mockResolvedValue({ id: 'c1' });
+    api.fetchComparison.mockResolvedValue(comparison([blindQuestion(1)]));
+    open('/admin/switch-over/run-1/compare');
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: 'Only questions that were not compared yet' })
+    );
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Start the comparison' }))
+    );
+    expect(api.startComparison).toHaveBeenCalledWith('run-1', {
+      assistant: RUN.assistants[0].key,
+      skipCompared: true
+    });
   });
 });

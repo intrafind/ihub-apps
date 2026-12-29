@@ -1368,8 +1368,10 @@ function readTests({ ledger, records, assistants }) {
       const usable = isText(question) && isText(result.output) && result.status === 'COMPLETED';
       if (usable) {
         assistant.pastAnswers ??= [];
+        const variables = isText(result.input.promptText) ? null : formAnswers(result.input);
         assistant.pastAnswers.push({
           question,
+          ...(variables && { variables }),
           answer: result.output,
           at: result.completedAt || result.createdAt
         });
@@ -1431,14 +1433,21 @@ function questionOf(input, assistant) {
   if (isText(input.promptText)) return input.promptText;
   if (!isObject(input.fieldInputs)) return '';
   const labels = new Map(assistant.variables.map(({ name, label }) => [name, label]));
-  return Object.entries(input.fieldInputs)
-    .filter(([, value]) => !isEmpty(value))
-    .map(([slug, value]) => {
-      const text = Array.isArray(value) ? value.join(', ') : value;
-      return `${labels.get(slug) || slug}: ${isObject(text) ? JSON.stringify(text) : text}`;
-    })
+  return Object.entries(formAnswers(input))
+    .map(([slug, text]) => `${labels.get(slug) || slug}: ${text}`)
     .join('\n');
 }
+
+/** What was filled into the form of a test, by the name of the field. */
+const formAnswers = ({ fieldInputs }) =>
+  Object.fromEntries(
+    Object.entries(fieldInputs)
+      .filter(([, value]) => !isEmpty(value))
+      .map(([slug, value]) => {
+        const text = Array.isArray(value) ? value.join(', ') : value;
+        return [slug, isObject(text) ? JSON.stringify(text) : String(text)];
+      })
+  );
 
 // ---------------------------------------------------------------------------
 // Lists of agents

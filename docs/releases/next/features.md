@@ -1352,7 +1352,7 @@ iHub apps. You upload an export, and iHub lists what gets lost before you import
 
 ![An export with three assistants and the number of values that are lost, changed or moved](../../assets/screenshots/releases/switch-over-losses.png)
 
-- Imported apps are switched off until you publish them.
+- Imported apps and connections are switched off until you check them and switch them on.
 - The report is in English or German. You can open every value behind a line or download it as CSV.
 - You can compare old and new answers without knowing which is which. iHub does not promise equal answers.
 - It was not yet tested with the export of a real customer. Read the list of losses closely.

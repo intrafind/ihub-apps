@@ -71,6 +71,7 @@ export const compareSchema = z
       .min(1)
       .max(SWITCH_OVER_LIMITS.questions)
       .optional(),
+    skipCompared: z.boolean().optional(),
     modelId: id.optional(),
     judgeModelId: id.optional()
   })

@@ -5,9 +5,9 @@
 import {
   getMissingRequiredVariables,
   isStartFormEnabled,
-  renderStartFormPrompt,
   resolveVariableValues
 } from '../../../client/src/features/chat/utils/startForm';
+import { renderStartFormPrompt } from '../../../shared/startFormPrompt.js';
 
 const APP = {
   id: 'email',

@@ -13845,7 +13845,7 @@
         "fromExport_one": "{{count}} Frage mit ihrer alten Antwort aus dem Export",
         "fromExport_other": "{{count}} Fragen mit ihren alten Antworten aus dem Export",
         "own": "Eigene Fragen",
-        "onlyFirst": "Verwendet werden die ersten {{max}} von {{total}} Fragen.",
+        "onlyFirst": "Verwendet werden die ersten {{max}} von {{total}} Fragen. Starten Sie für die übrigen einen weiteren Vergleich und wählen Sie dabei die Option unten.",
         "questionNumber": "Frage {{n}}",
         "question": "Frage",
         "oldAnswer": "Antwort des alten Assistenten (ohne sie gibt es nichts zu bewerten)",
@@ -13859,7 +13859,8 @@
         "judgeHint": "Dieses Modell liest beide Antworten und weiß nicht, welche von wem ist. Seine Meinung ersetzt Ihre nicht.",
         "noJudge": "Nein, nur Menschen bewerten",
         "note": "Die Fragen zählen zu Ihren eigenen Nutzungslimits. Aktionen, die eine Freigabe brauchen, werden abgelehnt, weil niemand da ist, der sie freigibt. Solche Antworten können schlechter sein als im Chat.",
-        "submit": "Vergleich starten"
+        "submit": "Vergleich starten",
+        "skipCompared": "Nur Fragen, die noch nicht verglichen wurden"
       },
       "compare": {
         "title": "Vergleich: {{name}}",
@@ -13915,8 +13916,15 @@
         "model": "Modell:",
         "notRated": "Nicht bewertet",
         "noVerdict": "Keine Meinung",
-        "cut": "Eine sehr lange Antwort wurde gekürzt.",
-        "sources": "Quellen: {{names}}"
+        "sources": "Quellen: {{names}}",
+        "incompleteBlind": "Mindestens eine dieser Antworten ist nicht vollständig. Die Frage zählt deshalb nicht.",
+        "incomplete": {
+          "time": "Der neuen App ging die Zeit aus und sie hat ihre Antwort vorzeitig beendet. Die Frage zählt deshalb nicht.",
+          "length": "Mindestens eine Antwort hat ihre maximale Länge erreicht. Die Frage zählt deshalb nicht."
+        },
+        "incompleteCount_one": "{{count}} Frage zählt nicht, weil eine Antwort nicht vollständig ist.",
+        "incompleteCount_other": "{{count}} Fragen zählen nicht, weil eine Antwort nicht vollständig ist.",
+        "answeredBy": "Modell, das geantwortet hat: {{model}}"
       },
       "verdict": {
         "better": "Besser",
@@ -13932,10 +13940,11 @@
         "notImported": "Importieren Sie zuerst den Assistenten. Erst dann kann seine App Fragen beantworten.",
         "rated": "Diese Frage ist bereits bewertet.",
         "revealed": "Es wurde schon gezeigt, welche Antwort von wem ist. Eine blinde Bewertung ist nicht mehr möglich.",
-        "notRatable": "Zu dieser Frage gibt es keine zwei Antworten zum Bewerten.",
+        "notRatable": "Zu dieser Frage gibt es keine zwei vollständigen Antworten zum Bewerten.",
         "ended": "Das ist bereits zu Ende.",
         "tooDemanding": "Dieser Export ist zu viel, um ihn auf einmal zu lesen. Lassen Sie weg, was Sie nicht brauchen, zum Beispiel alte Chats, oder laden Sie die Assistenten in Teilen hoch.",
-        "leftovers": "Ein fehlgeschlagener Import hat etwas hinterlassen, das $t(product.nameShort) nicht entfernen konnte. Öffnen Sie den Export, um es zu sehen, löschen Sie es von Hand und dann den Export."
+        "leftovers": "Ein fehlgeschlagener Import hat etwas hinterlassen, das $t(product.nameShort) nicht entfernen konnte. Öffnen Sie den Export, um es zu sehen, löschen Sie es von Hand und dann den Export.",
+        "allCompared": "Alle diese Fragen wurden schon verglichen. Schalten Sie „Nur Fragen, die noch nicht verglichen wurden“ aus, um sie noch einmal zu stellen."
       },
       "part": {
         "app": "App",

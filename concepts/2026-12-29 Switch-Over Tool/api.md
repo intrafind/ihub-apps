@@ -165,7 +165,7 @@ Unknown ID: `404 SWITCH_OVER_NOT_FOUND`.
       "actions": [{ "name": "listRooms", "description": { "en": "All rooms" }, "sideEffect": "read" }]
     }
   ],
-  "pastAnswers": [{ "question": "What is the hotel limit?", "answer": "150 euros." }]
+  "pastAnswers": [{ "question": "What is the hotel limit?", "answer": "150 euros.", "variables": { "city": "Bonn" } }]
 }
 ```
 
@@ -317,6 +317,7 @@ connection without a host.
   "questions": [
     { "question": "What is the hotel limit?", "oldAnswer": "150 euros.", "variables": { "city": "Bonn" } }
   ],
+  "skipCompared": true,
   "modelId": "claude-sonnet",
   "judgeModelId": "gpt-5"
 }
@@ -324,9 +325,14 @@ connection without a host.
 
 - Only `assistant` is required, and it must be imported. The app may still be switched off.
 - Without `questions`, the export's past answers are used (the first 100). None there: `400`.
-- `oldAnswer` is optional; without it there is nothing to rate. `variables`: values for the app's input fields.
-- `modelId`: default is the app's. `judgeModelId`: no judge without it. At most 100 questions, 8,000 characters
-  each; answers are kept up to 40,000 characters (`answersCut`).
+- `skipCompared: true` leaves out the questions that this app has answered in earlier comparisons of the assistant
+  that are still kept (same text and same `variables`). None left: `409`, `reason` `allCompared`.
+- `oldAnswer` is optional; without it there is nothing to rate. `variables`: values for the app's input fields. An
+  app with a start form gets them as its form sends them. An app gets no prompt with fields that nobody filled in.
+- `modelId`: default is the app's. One that cannot run the app is refused with `400`. `judgeModelId`: no judge
+  without it. At most 100 questions, 8,000 characters each.
+- An answer has 10 minutes, and each call of a model the time of the chat (`REQUEST_TIMEOUT`). iHub keeps up to
+  40,000 characters of an answer. An answer that hits a limit does not count, see `incomplete` below.
 - The app runs with the caller's rights and quota. Nobody is there to approve a tool: tools that need an
   approval are refused in a comparison, so such answers can be worse than in the chat.
 
@@ -349,7 +355,7 @@ A question whose two answers nobody rated yet is **blind**:
   "endedAt": "2026-12-29T14:23:08.452Z",
   "cancelRequested": false,
   "revealed": false,
-  "counts": { "questions": 1, "failed": 0, "rated": 0, "unrated": 1 },
+  "counts": { "questions": 1, "failed": 0, "incomplete": 0, "rated": 0, "unrated": 1 },
   "people": null,
   "judge": null,
   "questions": [
@@ -358,6 +364,7 @@ A question whose two answers nobody rated yet is **blind**:
       "question": "What is the hotel limit?",
       "variables": {},
       "state": "answered",
+      "counted": true,
       "blind": true,
       "answers": { "A": "150 euros.", "B": "Up to 150 euros." }
     }
@@ -365,7 +372,12 @@ A question whose two answers nobody rated yet is **blind**:
 }
 ```
 
-`GET /{id}/comparisons` lists the same objects without `questions`. The newest 50 are kept.
+`GET /{id}/comparisons` lists the same objects without `questions`. The newest 50 are kept. A comparison is for
+those who may manage its app: others get `403`, and the list leaves it out. After the app was deleted, only a full
+admin and people whose groups still grant its ID can open it.
+
+While a comparison waits or runs, `oldAnswer` of a question that is not answered yet is `null`: whoever read it
+before would not rate blind.
 
 ### Rate and reveal
 
@@ -378,10 +390,11 @@ while the comparison still runs. It is final. The answer is the comparison; the 
   "question": "What is the hotel limit?",
   "variables": {},
   "state": "answered",
+  "counted": true,
   "blind": false,
   "oldAnswer": "150 euros.",
   "newAnswer": "Up to 150 euros.",
-  "answersCut": false,
+  "incomplete": null,
   "newSide": "B",
   "sources": [{ "title": "policy.txt", "url": null }],
   "error": null,
@@ -396,17 +409,22 @@ while the comparison still runs. It is final. The answer is the comparison; the 
   `failed` means the judge gave no usable verdict. The judge's `reason` uses the same sides A and B.
 - `state`: `waiting`, `answered`, `failed` (then `error: { code, message }`). Questions without an old answer,
   waiting and failed ones are never blind; `oldAnswer`, `newAnswer`, `newSide` are then `null` where there is none.
+- `counted` is `false` for a question that has no two whole answers. It cannot be rated, no model judges it, and it
+  is in no result. `incomplete` says why, when there are two: `time` (the app ran out of time) or `length` (an answer
+  reached its maximum length). A blind question has no `incomplete`, because it could give the sides away. It opens
+  when nothing is left to rate.
+- `model` is the model that answered.
 - `people` and `judge` of the comparison are `{ "verdict", "better", "same", "worse" }` (counts, and which of the two
-  is more frequent). Both stay `null` until no question is blind any more.
+  is more frequent). Both stay `null` until every question that counts is rated or revealed.
 
 `POST …/_reveal` (no body) opens all questions. What is not rated by then can no longer be rated.
 
 | Error | When |
 |---|---|
-| `400 VALIDATION_FAILED` | unknown assistant or model, no questions, a bad rating |
+| `400 VALIDATION_FAILED` | unknown assistant or model, a model that cannot run the app, no questions, a bad rating |
 | `403 FORBIDDEN` | the caller's groups do not grant the app |
 | `404 SWITCH_OVER_JOB_NOT_FOUND` | unknown comparison |
-| `409 SWITCH_OVER_STATE` | `reason`: `notImported`, `rated`, `notRatable`, `revealed`, `ended` (cancel), `jobActive` (delete) |
+| `409 SWITCH_OVER_STATE` | `reason`: `notImported`, `allCompared`, `rated`, `notRatable`, `revealed`, `ended` (cancel), `jobActive` (delete) |
 | `429 SWITCH_OVER_BUSY` | five jobs wait; `Retry-After` |
 
 ## What is stored

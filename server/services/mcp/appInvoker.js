@@ -75,6 +75,8 @@ export function resolveInvokableApp(appId, tester = null) {
  *   then carries them as `fileData`); `files` mint and use a chat of their own
  * @param {boolean} [params.includeUnpublished] - A content admin tries out an app that is not
  *   published yet (the switch-over comparison); the gateway callers never set it
+ * @param {boolean} [params.promptTemplate=true] - Put the message into the app's prompt; `false`
+ *   when it is complete as it is, like the message a start form renders
  * @returns {Promise<{text: string, result: Object}>} Assistant text ('' when none) and the raw
  *   result, which carries the `generatedFiles` and `images` the app produced
  * @throws {Error} Invalid input, unknown app, a refused caller, request preparation or provider
@@ -95,7 +97,8 @@ export async function invokeApp({
   files = [],
   origin = 'mcp',
   chatId: callerChatId,
-  includeUnpublished = false
+  includeUnpublished = false,
+  promptTemplate = true
 }) {
   const app = resolveInvokableApp(appId, includeUnpublished ? user : null);
   let list = Array.isArray(messages) ? messages : [];
@@ -149,7 +152,8 @@ export async function invokeApp({
       ...(chatId ? { chatId } : {}),
       signal: abortSignal,
       caller: origin === 'a2a' ? 'a2a' : 'mcp',
-      includeUnpublished
+      includeUnpublished,
+      promptTemplate
     }),
     new HeadlessHost({ onTextDelta })
   );

@@ -130,6 +130,8 @@ export class HeadlessHost {
       sources: storedSourceSet(result.sources),
       usage: result.usage,
       finishReason: result.finishReason,
+      // Why the loop had to end the answer early: `time`, `rounds`, `tokens` or `tools_dead`.
+      budgetReason: result.budgetReason ?? null,
       model: model.id,
       generatedFiles: this.generatedFiles,
       images: [...(result.images || []), ...this.generatedImages]

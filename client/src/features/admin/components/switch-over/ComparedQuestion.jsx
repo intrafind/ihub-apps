@@ -72,10 +72,17 @@ function OpenAnswers({ question, productName, judged }) {
           />
         )}
       </div>
-      {question.answersCut && (
-        <p className="text-sm text-fg-muted">{t('admin.switchOver.compare.cut')}</p>
+      {question.incomplete && (
+        <p className="text-sm text-fg-muted">
+          {t(`admin.switchOver.compare.incomplete.${question.incomplete}`)}
+        </p>
       )}
-      {newSide && (
+      {question.model && (
+        <p className="text-sm text-fg-muted wrap-anywhere">
+          {t('admin.switchOver.compare.answeredBy', { model: question.model })}
+        </p>
+      )}
+      {question.counted && (
         <div className="space-y-1 text-sm text-fg">
           <p>
             <Verdict
@@ -184,7 +191,9 @@ export default function ComparedQuestion({
               />
             ))}
           </div>
-          {question.blind ? (
+          {!question.counted ? (
+            <p className="text-sm text-fg-muted">{t('admin.switchOver.compare.incompleteBlind')}</p>
+          ) : question.blind ? (
             <div
               role="group"
               aria-label={t('admin.switchOver.compare.whichBetterFor', { n: question.n })}

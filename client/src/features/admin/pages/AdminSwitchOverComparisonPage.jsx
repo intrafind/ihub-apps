@@ -58,7 +58,7 @@ function Tally({ label, verdicts, note }) {
 function Result({ comparison }) {
   const { t } = useTranslation();
   const { counts, people, judge } = comparison;
-  const unrated = comparison.questions.filter(({ newSide, rating }) => newSide && !rating).length;
+  const unrated = comparison.questions.filter(({ counted, rating }) => counted && !rating).length;
   return (
     <section
       aria-labelledby="switch-over-result"
@@ -146,10 +146,11 @@ function Comparison() {
   }
 
   const { counts, questions } = comparison;
-  const blind = questions.filter(question => question.blind);
+  // Not every blind question can be rated: an answer may be incomplete.
+  const unrated = questions.filter(({ blind, counted }) => blind && counted);
   // While it runs, answers that are still to come may have to be rated blind too.
-  const isOpen = comparison.revealed || (blind.length === 0 && !active);
-  const ratable = questions.filter(({ blind: hidden, newSide }) => hidden || newSide).length;
+  const isOpen = comparison.revealed || (!active && !questions.some(({ blind }) => blind));
+  const ratable = questions.filter(({ counted }) => counted).length;
 
   const act = async work => {
     setBusy(true);
@@ -171,7 +172,7 @@ function Comparison() {
     act(async () => {
       const next = await rateAnswers(switchOverId, comparisonId, { question: n, better });
       replace(next);
-      const left = next.questions.filter(question => question.blind);
+      const left = next.questions.filter(({ blind, counted }) => blind && counted);
       announce(t('admin.switchOver.compare.ratedLeft', { count: left.length }));
       const following = left.find(question => question.n > n) || left[0];
       if (following) setFocusNext(following.n);
@@ -270,6 +271,12 @@ function Comparison() {
         </div>
       )}
 
+      {counts.incomplete > 0 && (
+        <div className={CALLOUT_CLASS.info}>
+          {t('admin.switchOver.compare.incompleteCount', { count: counts.incomplete })}
+        </div>
+      )}
+
       {isOpen && ratable > 0 && <Result comparison={comparison} />}
       {!isOpen && (
         <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -314,7 +321,7 @@ function Comparison() {
         isOpen={Boolean(dialog)}
         title={t(`admin.switchOver.compare.${dialog || 'reveal'}Title`)}
         message={t(`admin.switchOver.compare.${dialog || 'reveal'}Message`, {
-          count: blind.length
+          count: unrated.length
         })}
         irreversible={dialog === 'delete'}
         danger={dialog === 'delete'}

@@ -141,7 +141,8 @@ the answers without knowing which is which.
 
 1. Select **Compare answers** next to an imported assistant.
 2. Use the questions from the export, or select **My own questions** and enter up to 100. Without an
-   old answer, there is nothing to rate.
+   old answer, there is nothing to rate. iHub takes the first 100 questions of an export. For the
+   rest, start another comparison and select **Only questions that were not compared yet**.
 3. If you want a second opinion, choose a model under **A model rates too**. It does not know which
    answer is which either.
 4. Select **Start the comparison**. You can leave the page while it runs.
@@ -151,7 +152,8 @@ the answers without knowing which is which.
 ![Two answers named A and B, with three buttons to rate them](assets/screenshots/switch-over-rating.png)
 
 You see which answer is which after you have rated all questions. **Show which is which** shows it
-earlier, but then you can no longer rate the rest.
+earlier, but then you can no longer rate the rest. Below the answers you also see which model
+answered.
 
 ![The result: how often the answers of iHub were better, equal or worse](assets/screenshots/switch-over-result.png)
 
@@ -161,6 +163,14 @@ that are rated as worse, and change the app before you publish it.
 
 **Actions that need an approval are refused in a comparison**, because nobody is there to approve
 them. Such an answer can be worse than the same answer in the chat.
+
+**An answer that is cut short does not count.** You see it, but nobody rates it, and it is in no
+result. These limits apply to one answer:
+
+- **Time:** 10 minutes. One call of a model has the same time as in the chat.
+- **Length:** the maximum output of the model, and 40,000 characters.
+
+**Who can see a comparison:** full administrators, and content administrators who may manage its app.
 
 ## What iHub stores
 
@@ -185,4 +195,4 @@ Exports can hold personal data, such as old chats. Delete an export when you are
 | "Model … cannot run …" | The app needs something this model does not have, such as tools. Choose another model. |
 | "A failed import left something behind …" | Wait a minute and load the page again. If it is still there, delete it by hand with the link. |
 | "Only a full administrator can create connections." | Ask a full administrator to import, or import now and add the connections later. |
-| "The server stopped during the comparison." | The answers so far are kept. Start a new comparison for the rest. |
+| "The server stopped during the comparison." | The answers so far are kept. For the rest, start a new comparison and select **Only questions that were not compared yet**. |

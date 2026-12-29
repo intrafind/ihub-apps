@@ -15,6 +15,7 @@ import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import {
   CALLOUT_CLASS,
+  CHECKBOX_CLASS,
   INPUT_CLASS,
   LABEL_CLASS,
   PRIMARY_BUTTON_CLASS,
@@ -173,6 +174,7 @@ function CompareForm({ run, assistant, models }) {
   const past = Math.min(assistant.pastAnswers.length, MAX_QUESTIONS);
   const [source, setSource] = useState(past > 0 ? 'export' : 'own');
   const [questions, setQuestions] = useState(() => [emptyQuestion()]);
+  const [skipCompared, setSkipCompared] = useState(false);
   const [modelId, setModelId] = useState('');
   const [judgeModelId, setJudgeModelId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -195,6 +197,7 @@ function CompareForm({ run, assistant, models }) {
             variables: withoutEmpty(variables)
           }))
         }),
+        ...(source === 'export' && skipCompared && { skipCompared }),
         ...(modelId && { modelId }),
         ...(judgeModelId && { judgeModelId })
       });
@@ -239,6 +242,17 @@ function CompareForm({ run, assistant, models }) {
               total: assistant.pastAnswers.length
             })}
           </p>
+        )}
+        {source === 'export' && (
+          <label className="flex items-start gap-2 text-sm text-fg">
+            <input
+              type="checkbox"
+              className={`${CHECKBOX_CLASS} mt-0.5`}
+              checked={skipCompared}
+              onChange={event => setSkipCompared(event.target.checked)}
+            />
+            {t('admin.switchOver.start.skipCompared')}
+          </label>
         )}
         {source === 'own' && (
           <OwnQuestions

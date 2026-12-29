@@ -13021,7 +13021,7 @@
         "fromExport_one": "{{count}} question with its old answer from the export",
         "fromExport_other": "{{count}} questions with their old answers from the export",
         "own": "My own questions",
-        "onlyFirst": "The first {{max}} of {{total}} questions are used.",
+        "onlyFirst": "The first {{max}} of {{total}} questions are used. Start another comparison for the rest and select the option below.",
         "questionNumber": "Question {{n}}",
         "question": "Question",
         "oldAnswer": "Answer of the old assistant (without it there is nothing to rate)",
@@ -13035,7 +13035,8 @@
         "judgeHint": "This model reads both answers and does not know which is which. Its opinion does not replace yours.",
         "noJudge": "No, only people rate",
         "note": "The questions count towards your own usage limits. Actions that need an approval are refused, because nobody is there to approve them. Such answers can be worse than in the chat.",
-        "submit": "Start the comparison"
+        "submit": "Start the comparison",
+        "skipCompared": "Only questions that were not compared yet"
       },
       "compare": {
         "title": "Comparison: {{name}}",
@@ -13091,8 +13092,15 @@
         "model": "Model:",
         "notRated": "Not rated",
         "noVerdict": "No opinion",
-        "cut": "A very long answer was cut.",
-        "sources": "Sources: {{names}}"
+        "sources": "Sources: {{names}}",
+        "incompleteBlind": "At least one of these answers is not complete, so this question does not count.",
+        "incomplete": {
+          "time": "The new app ran out of time and ended its answer early, so this question does not count.",
+          "length": "At least one answer reached its maximum length, so this question does not count."
+        },
+        "incompleteCount_one": "{{count}} question does not count, because an answer is not complete.",
+        "incompleteCount_other": "{{count}} questions do not count, because an answer is not complete.",
+        "answeredBy": "Model that answered: {{model}}"
       },
       "verdict": {
         "better": "Better",
@@ -13108,10 +13116,11 @@
         "notImported": "Import the assistant first. Only then can its app answer questions.",
         "rated": "This question is rated already.",
         "revealed": "The sides were shown already, so this would not be a blind rating.",
-        "notRatable": "There are no two answers to rate for this question.",
+        "notRatable": "There are no two complete answers to rate for this question.",
         "ended": "It has ended already.",
         "tooDemanding": "This export is too much to read at once. Leave out what you do not need, such as old chats, or upload the assistants in parts.",
-        "leftovers": "A failed import left something behind that $t(product.nameShort) could not remove. Open the export to see it, delete it by hand, then delete the export."
+        "leftovers": "A failed import left something behind that $t(product.nameShort) could not remove. Open the export to see it, delete it by hand, then delete the export.",
+        "allCompared": "All of these questions were compared already. Clear \"Only questions that were not compared yet\" to ask them again."
       },
       "part": {
         "app": "App",

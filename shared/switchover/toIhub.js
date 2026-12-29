@@ -34,7 +34,7 @@ import { addressWithoutKey } from './secrets.js';
  * | `variables[]` `{ name, label, type, required, options?, placeholder?, description?, defaultValue? }` | `variable:<index>` |
  * | `helpers[]` `{ name, key? }` other assistants it hands work to | `helper:<index>` |
  * | `access` (text) who could use it | `access` |
- * | `pastAnswers[]` `{ question, answer, at? }` | not in the ledger; for the comparison |
+ * | `pastAnswers[]` `{ question, answer, at?, variables? }`; `variables`: what was filled into the form, by the `name` in `variables[]` | not in the ledger; for the comparison |
  *
  * `auth.type`: `none`, `basic`, `bearer`, `header` (with `header`), `query`
  * (with `header` as the parameter), `oauth-user`, `oauth-client`, `unknown`.
@@ -720,8 +720,25 @@ export function toIhub(assistant, ledger, options) {
     app,
     project: hasProject ? project : null,
     integrations,
-    pastAnswers: assistant.pastAnswers || []
+    pastAnswers: pastAnswersOf(assistant, app)
   };
+}
+
+/** The past answers, with what was filled into a form under the names the fields have in the app. */
+function pastAnswersOf({ pastAnswers = [], variables = [] }, app) {
+  const names = new Map(variables.map(({ name }, index) => [name, app.variables[index].name]));
+  return pastAnswers.map(past =>
+    past.variables
+      ? {
+          ...past,
+          variables: Object.fromEntries(
+            Object.entries(past.variables)
+              .filter(([name]) => names.has(name))
+              .map(([name, value]) => [names.get(name), value])
+          )
+        }
+      : past
+  );
 }
 
 /** The original form of an unchanged document, so that the ledger compares like with like. */

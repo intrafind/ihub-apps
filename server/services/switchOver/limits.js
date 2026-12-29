@@ -33,6 +33,8 @@ export const SWITCH_OVER_LIMITS = Object.freeze({
   /** One comparison. */
   questions: 100,
   questionChars: 8000,
-  /** An answer kept for a comparison; the rest is cut and said so. */
+  /** The time an app has for one answer; one call of a model has that of the chat. */
+  answerMs: 600_000,
+  /** An answer kept for a comparison; the rest is cut, and the question does not count. */
   answerChars: 40_000
 });

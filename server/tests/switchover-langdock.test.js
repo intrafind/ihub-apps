@@ -655,10 +655,10 @@ describe('Langdock: lists and tests', () => {
       }
     });
     assert.deepEqual(
-      first.pastAnswers.map(({ question, answer }) => [question, answer]),
+      first.pastAnswers.map(({ question, answer, variables }) => [question, answer, variables]),
       [
-        ['Hi?', 'Hello'],
-        ['City name: Ulm', 'A city']
+        ['Hi?', 'Hello', undefined],
+        ['City name: Ulm', 'A city', { city_name: 'Ulm' }]
       ]
     );
     assert.equal(totals.unknown, 0);
