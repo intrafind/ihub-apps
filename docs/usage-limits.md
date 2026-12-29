@@ -237,7 +237,7 @@ Every key is below `platform.json → runs`. *Scope* says what a limit is counte
 | `subAgents.maxToolRounds` | `20` | 1–200 | run | yes | Tool rounds of one sub-agent |
 | `subAgents.maxWallClockMinutes` | `10` | 1–120 | run | yes | Minutes one sub-agent may take |
 | `subAgents.maxTokens` | `200000` | 1–10000000 | run | yes | Tokens one sub-agent may use; at **Normal** delegation half of it |
-| `subAgents.maxTokensPerAnswer` | `2000000` | 1–100000000 | run | yes | Tokens all sub-agents of one answer may use together; a sub-agent gets what is left, and with fewer than 10,000 left no further one starts |
+| `subAgents.maxTokensPerAnswer` | `2000000` | 1–100000000 | run | yes | Tokens all sub-agents of one answer may use together; a sub-agent gets what is left, and with too little left no further one starts ([Sub-agents](sub-agents.md)) |
 | `subAgents.maxOutputChars` | `4000` | 100–1000000 | run | yes | Characters of the summary a sub-agent returns to the answer; its full report is kept |
 | `subAgents.background` | `false` | — | installation | no | Whether sub-agents may go on after the answer that started them ([Sub-agents in the background](sub-agents.md#sub-agents-in-the-background)) |
 
