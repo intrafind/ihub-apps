@@ -39,7 +39,7 @@ export default {
   'The export holds no configuration for this GPT, so it did not become an app.':
     'Der Export enthält keine Konfiguration für dieses GPT, deshalb wurde keine App daraus.',
   Sharing: 'Freigabe',
-  'ID in ChatGPT': 'ID in ChatGPT',
+  'ID in ChatGPT': 'Kennung in ChatGPT (ID)',
   Created: 'Erstellt',
   'Builder name': 'Name der Person, die es gebaut hat',
   'An iHub app does not show who built it.': 'Eine iHub-App zeigt nicht, wer sie gebaut hat.',

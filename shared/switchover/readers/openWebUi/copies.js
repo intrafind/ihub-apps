@@ -21,7 +21,8 @@ const COPIED = new Set([
   'skill',
   'knowledge',
   'group',
-  'person'
+  'person',
+  'note'
 ]);
 
 /**

@@ -7,7 +7,7 @@ import { pointer } from '../../ledger.js';
 import { ihubPlaceholder } from '../../placeholders.js';
 import { ACCESS_KEYS, describeAccess } from './access.js';
 import { promptName } from './records.js';
-import { cut, settleKeys, SWITCHED_OFF } from './values.js';
+import { count, cut, isText, settleKeys, SWITCHED_OFF } from './values.js';
 
 /**
  * Saved prompts, and placeholders in any text.
@@ -53,6 +53,67 @@ export function readPrompt(context, { path, value, at }) {
   }
 }
 
+const comesFrom = (version, { value }) =>
+  value.id === version.value.prompt_id ||
+  (!isText(value.id) && value.command === version.value.snapshot.command);
+
+/**
+ * The history of prompts. When the upload lacks the prompt itself, its newest
+ * version stands in for it. Every other version is one line of that prompt.
+ */
+export function readPromptVersions(context) {
+  const { ledger } = context;
+  const groups = new Map();
+  for (const version of context.of('promptVersion')) {
+    const id = version.value.prompt_id;
+    groups.set(id, [...(groups.get(id) || []), version]);
+  }
+  for (const versions of groups.values()) {
+    const [newest] = [...versions].sort(
+      (a, b) => count(b.value.created_at) - count(a.value.created_at)
+    );
+    let prompt = context.of('prompt').find(record => comesFrom(newest, record));
+    if (!prompt && isText(newest.value.snapshot.command) && isText(newest.value.snapshot.content)) {
+      prompt = {
+        kind: 'prompt',
+        path: newest.path,
+        at: `${newest.at}/snapshot`,
+        value: newest.value.snapshot
+      };
+      context.records.push(prompt);
+      settleKeys(ledger, newest.path, newest.at, null, say`Bookkeeping of Open WebUI`, [
+        'id',
+        'prompt_id',
+        'parent_id',
+        'user_id',
+        'user',
+        'commit_message',
+        'created_at'
+      ]);
+    }
+    const what = promptName(prompt?.value ?? newest.value.snapshot);
+    const isCurrent = ({ value }) => value.snapshot.content === prompt?.value.content;
+    const others = new Set(versions.filter(one => !isCurrent(one)).map(({ value }) => value.id));
+    for (const version of versions) {
+      if (prompt?.value === version.value.snapshot) continue;
+      ledger.settle(version.path, version.at, {
+        ...(isCurrent(version)
+          ? {
+              what: say`${what}: the current version in its history`,
+              outcome: 'info',
+              why: say`The same text as the prompt itself.`
+            }
+          : {
+              what: say`${what}: other versions`,
+              outcome: 'lost',
+              why: say`Only the current version matters for iHub. Other versions in this export: ${others.size}. Keep the export if you may need another text.`
+            }),
+        group: version.value.prompt_id
+      });
+    }
+  }
+}
+
 /** Placeholders Open WebUI fills in, and what iHub calls them. The dates look the same in both. */
 export const PLACEHOLDERS = {
   CURRENT_DATE: '{{date_iso}}',
@@ -92,7 +153,11 @@ export function notePlaceholders(ledger, text, { assistant, where, isPrompt = fa
     let advice;
     if (mine) advice = say`Change it to ${mine}.`;
     else if (isPrompt) {
-      advice = say`Change it to {{${name.replace(/[^\w-]+/g, '_')}}} and describe the field in the prompt.`;
+      const field = `{{${name.replace(/[^\w-]+/g, '_')}}}`;
+      advice =
+        field === placeholder
+          ? say`Keep it as it is and describe the field in the prompt.`
+          : say`Change it to ${field} and describe the field in the prompt.`;
     } else if (/^[A-Z_]+$/.test(name))
       advice = say`iHub has no such value. Remove it or reword it.`;
     else advice = say`Remove it, or make it an input field of the app.`;

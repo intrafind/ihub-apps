@@ -132,7 +132,9 @@ const PARAMS = {
   ],
   note_id: [
     say`Linked note`,
-    lost(say`Open WebUI notes are in no export. Copy the text into the instructions if it matters.`)
+    lost(
+      say`The export of the models leaves the text of a note out. Copy it from Open WebUI into the instructions if it matters.`
+    )
   ]
 };
 

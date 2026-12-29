@@ -6,6 +6,7 @@ import { pointer } from '../../ledger.js';
 import { ACCESS_KEYS, describeAccess } from './access.js';
 import { attach, filesOf, locate, NO_DESCRIPTION, settleFileRecord } from './knowledgeFiles.js';
 import { fileName, isCollection } from './knowledgeIndex.js';
+import { isNoteEntry, readNoteEntry } from './notes.js';
 import { inUnplacedList, isUnplaced, whyNoFile } from './otherFiles.js';
 import { count, firstText, isObject, isText, listOf, lost, settleKeys } from './values.js';
 
@@ -73,6 +74,8 @@ export function readModelKnowledge(context, assistant, { path, model, at }) {
       settleAccess(context, assistant.key, path, here, entry, what);
       for (const file of ['files', 'data'])
         settleListed(ledger, path, `${here}/${file}`, assistant);
+    } else if (isNoteEntry(entry)) {
+      readNoteEntry(context, assistant, entry, { path, here, nameAt, name, inPrompt });
     } else {
       const fileId = entry.id || nested.id;
       const known = context.of('file').find(({ value }) => value.id === fileId);
