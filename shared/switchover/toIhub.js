@@ -63,6 +63,13 @@ const MAX_TEXT_BYTES = 10_000_000;
 const TITLE_LENGTH = 60;
 
 /** For one line on the whole import: it holds for every app, whatever its export says. */
+/** For an export whose report tells an admin to add a skill. */
+export const SKILLS_ARE_OFF = {
+  what: say`Skills have to be switched on`,
+  outcome: 'manual',
+  why: say`iHub has skills only when Agent Skills is on, and it is off by default. An admin switches it on under Admin → Features. Do this before you add the skills of this export.`
+};
+
 export const OPEN_ONCE_ON = {
   what: say`Who can use the imported apps`,
   outcome: 'manual',
@@ -147,6 +154,21 @@ const short = text => {
 
 const extensionOf = name => /\.[^./\\]*$/.exec(name)?.[0].toLowerCase() ?? '';
 
+/** UTF-16 says so in its first two bytes. */
+const encodingOf = ([first, second]) =>
+  (first === 0xff && second === 0xfe && 'utf-16le') ||
+  (first === 0xfe && second === 0xff && 'utf-16be') ||
+  'utf-8';
+
+function isReadable(bytes, encoding) {
+  try {
+    new TextDecoder(encoding, { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Why iHub cannot use a file as knowledge, or `''`. The server checks the same bytes. */
 export function knowledgeProblem(name, bytes) {
   const extension = extensionOf(name);
@@ -166,14 +188,27 @@ export function knowledgeProblem(name, bytes) {
     return say`The file is damaged or not what its ending ${extension} says. Open it, save it again and add it to the project.`;
   }
   if (extension === '.pdf' || extension === '.msg' || PACKAGES.has(extension)) return '';
-  const encoding =
-    (starts(0xff, 0xfe) && 'utf-16le') || (starts(0xfe, 0xff) && 'utf-16be') || 'utf-8';
-  try {
-    new TextDecoder(encoding, { fatal: true }).decode(bytes);
-    return '';
-  } catch {
-    return say`The file is not saved as UTF-8, so iHub refuses it. Save it as UTF-8 and add it to the project.`;
-  }
+  return isReadable(bytes, encodingOf(bytes))
+    ? ''
+    : say`The file is not saved as UTF-8, so iHub refuses it. Save it as UTF-8 and add it to the project.`;
+}
+
+/** Bytes that stand for nothing in Windows-1252, or are no text: another encoding, or no text file. */
+const NOT_WINDOWS_TEXT = /[\u0000-\u0008\u000b\u000e-\u001f\u007f\u0081\u008d\u008f\u0090\u009d]/;
+
+/**
+ * A text file of an older Windows program, as UTF-8; `null` when the file is
+ * no such text or needs no help. iHub refuses any other encoding.
+ */
+function windowsText(name, bytes) {
+  const extension = extensionOf(name);
+  const isText =
+    KNOWLEDGE_EXTENSIONS.includes(extension) &&
+    !['.pdf', '.msg'].includes(extension) &&
+    !PACKAGES.has(extension);
+  if (!isText || encodingOf(bytes) !== 'utf-8' || isReadable(bytes, 'utf-8')) return null;
+  const text = new TextDecoder('windows-1252').decode(bytes);
+  return NOT_WINDOWS_TEXT.test(text) ? null : new TextEncoder().encode(text);
 }
 
 /**
@@ -410,12 +445,14 @@ export function toIhub(assistant, ledger, options) {
       });
       return;
     }
-    const problem = knowledgeProblem(fileName, file.bytes);
+    const reread = windowsText(fileName, file.bytes);
+    const bytes = reread || file.bytes;
+    const problem = knowledgeProblem(fileName, bytes);
     if (problem) {
       resolve(slot, { outcome: 'lost', why: problem });
       return;
     }
-    project.files.push({ name: fileName, bytes: file.bytes, slot });
+    project.files.push({ name: fileName, bytes, slot });
     const to = say`project › ${fileName}`;
     if (project.files.length > MAX_PROJECT_FILES) {
       resolve(slot, {
@@ -439,9 +476,11 @@ export function toIhub(assistant, ledger, options) {
     }
     const why = joined([
       file.why,
+      reread &&
+        say`The file was not saved as UTF-8. It was read as Windows-1252, the usual one in Western Europe, and is saved as UTF-8 now. Check umlauts and special characters.`,
       fileName !== original && say`The file is now called ${fileName}.`,
       !isPdf &&
-        file.bytes.length > MAX_TEXT_BYTES &&
+        bytes.length > MAX_TEXT_BYTES &&
         !PACKAGES.has(extensionOf(fileName)) &&
         say`iHub keeps the first 10 million characters of a file.`
     ]);
@@ -453,7 +492,7 @@ export function toIhub(assistant, ledger, options) {
         (isPdf
           ? say`iHub reads the text of a PDF. Scanned pages need text recognition, which an admin can switch on.`
           : ''),
-      proof: fingerprint(file.bytes)
+      proof: fingerprint(bytes)
     });
   });
   (assistant.links || []).forEach((link, index) => {

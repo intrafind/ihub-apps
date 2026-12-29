@@ -9,7 +9,7 @@ import { customGpt } from './readers/customGpt.js';
 import { langdock } from './readers/langdock.js';
 import { libreChat } from './readers/libreChat.js';
 import { openWebUi } from './readers/openWebUi.js';
-import { OPEN_ONCE_ON, toIhub } from './toIhub.js';
+import { OPEN_ONCE_ON, SKILLS_ARE_OFF, toIhub } from './toIhub.js';
 
 /**
  * Assistants of other AI products, turned into iHub apps with an account of
@@ -17,6 +17,13 @@ import { OPEN_ONCE_ON, toIhub } from './toIhub.js';
  *
  * @module shared/switchover
  */
+
+/** Their skills are the skills of iHub. Those of a custom GPT become apps, Copilot's are programs. */
+const WITH_SKILLS = new Set([openWebUi, libreChat, langdock]);
+
+/** Whether an admin has to add a skill in iHub. The document skills of iHub are optional. */
+const isAboutSkill = ({ outcome, why }) =>
+  ['lost', 'manual'].includes(outcome) && /(?<!document )\bskills?\b/i.test(why);
 
 /** In the order they are asked. */
 export const READERS = [copilotStudio, openWebUi, libreChat, langdock, customGpt];
@@ -104,6 +111,7 @@ export async function convertExport(uploads, options) {
   };
   const assistants = [];
   const report = [];
+  let saidSkills = false;
   let totals;
   for (const { reader, files: own } of parts) {
     const ledger = new Ledger();
@@ -119,6 +127,10 @@ export async function convertExport(uploads, options) {
     for (const assistant of read) {
       const made = toIhub(assistant, ledger, shared);
       assistants.push({ ...made, key: keys.get(made.key) });
+    }
+    if (!saidSkills && WITH_SKILLS.has(reader) && ledger.rows().some(isAboutSkill)) {
+      ledger.note(SKILLS_ARE_OFF);
+      saidSkills = true;
     }
     if (parts.length > 1) {
       ledger.note({

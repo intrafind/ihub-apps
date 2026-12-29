@@ -3,6 +3,11 @@
 
 /** German for the texts of the shared converter. See ../../messages.js. */
 export default {
+  'Skills have to be switched on': 'Skills müssen eingeschaltet sein',
+  'iHub has skills only when Agent Skills is on, and it is off by default. An admin switches it on under Admin → Features. Do this before you add the skills of this export.':
+    'iHub hat Skills nur, wenn „Agent Skills“ eingeschaltet ist. Ohne weitere Einstellung ist die Funktion aus. Ein Administrator schaltet sie unter „Admin → Funktionen“ ein. Tun Sie das, bevor Sie die Skills dieses Exports hinzufügen.',
+  'The file was not saved as UTF-8. It was read as Windows-1252, the usual one in Western Europe, and is saved as UTF-8 now. Check umlauts and special characters.':
+    'Die Datei war nicht als UTF-8 gespeichert. Sie wurde als Windows-1252 gelesen, wie in Westeuropa üblich, und ist jetzt als UTF-8 gespeichert. Prüfen Sie Umlaute und Sonderzeichen.',
   'iHub would fill this in with a setting of its own server, so it now has a space: {1}.':
     'iHub würde hier eine Einstellung des eigenen Servers einsetzen, deshalb steht dort jetzt ein Leerzeichen: {1}.',
   '"{1}"': '„{1}“',

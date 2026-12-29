@@ -8,6 +8,7 @@ import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
 import { ExportError, openExport, splitFrontMatter } from '../../shared/switchover/exportFiles.js';
 import { Ledger, NOT_WRITTEN, fingerprint } from '../../shared/switchover/ledger.js';
+import { convertExport } from '../../shared/switchover/index.js';
 import { actionName, prepareOpenApi } from '../../shared/switchover/openApi.js';
 import { KNOWLEDGE_EXTENSIONS, toIhub } from '../../shared/switchover/toIhub.js';
 import { appConfigSchema } from '../validators/appConfigSchema.js';
@@ -460,7 +461,7 @@ test('knowledge files: the same types as the server, and never "moved" when it r
     ['a.parquet', 'PAR1', 'lost'],
     ['README', 'text', 'lost'],
     ['empty.txt', '', 'lost'],
-    ['ansi.csv', new Uint8Array([0x47, 0x72, 0xfc, 0xdf]), 'lost'],
+    ['other-encoding.csv', new Uint8Array([0x47, 0x81, 0xfc, 0xdf]), 'lost'],
     ['../../x.txt', 'text', 'changed']
   ];
   for (const [name, content, outcome] of cases) {
@@ -636,4 +637,57 @@ test('no imported text names a variable of the server, and the report says what 
     assert.notEqual(row.outcome, 'moved');
     assert.match(row.why, /\$\{DB_PASSWORD\} → \$/);
   }
+});
+
+test('a text file of an older Windows program is saved as UTF-8 for iHub', () => {
+  const windows = Uint8Array.from([0x47, 0x72, 0xfc, 0xdf, 0x65, 0x20, 0x80]);
+  const convert = bytes => {
+    const ledger = new Ledger();
+    ledger.addFile('a.txt', bytes);
+    ledger.claim('a.txt', '', { assistant: 'a', slot: 'file:0', what: 'File' });
+    const made = toIhub(
+      { key: 'a', name: 'Desk', instructions: 'Be brief.', files: [{ name: 'a.txt', bytes }] },
+      ledger,
+      { language: 'en', parse: JSON.parse, appIds: new Set(), integrationIds: new Set() }
+    );
+    return { file: made.project?.files[0], row: ledger.rows()[0] };
+  };
+  const { file, row } = convert(windows);
+  assert.equal(new TextDecoder('utf-8', { fatal: true }).decode(file.bytes), 'Grüße €');
+  assert.equal(row.outcome, 'changed');
+  assert.match(row.why, /Windows-1252/);
+  // 0x81 is no character there: another encoding, such as Shift JIS.
+  assert.equal(convert(Uint8Array.from([0x81, 0x41, 0xfc])).row.outcome, 'lost');
+  assert.equal(convert(Uint8Array.from([0x00, 0x41, 0xfc])).row.outcome, 'lost');
+});
+
+test('an export with skills says once that skills have to be switched on', async () => {
+  const about = async files => {
+    const uploads = Object.entries(files).map(([name, value]) => ({
+      name,
+      bytes: new TextEncoder().encode(JSON.stringify(value))
+    }));
+    const { report } = await convertExport(uploads, { JSZip, yaml });
+    return report.filter(({ what }) => what === 'Skills have to be switched on');
+  };
+  const agent = skillIds => ({
+    'agent.json': {
+      status: 'success',
+      agent: {
+        id: '11111111-1111-4111-8111-111111111111',
+        name: 'Desk',
+        instruction: 'x',
+        model: 'm',
+        conversationStarters: [],
+        canvasEnabled: true,
+        actions: [],
+        skillIds
+      }
+    }
+  });
+  const [line, ...more] = await about(agent(['22222222-2222-4222-8222-222222222222']));
+  assert.equal(line.outcome, 'manual');
+  assert.match(line.why, /Admin → Features/);
+  assert.equal(more.length, 0);
+  assert.equal((await about(agent([]))).length, 0);
 });
