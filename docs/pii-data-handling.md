@@ -55,7 +55,9 @@ without reverse-engineering the codebase.
 
 The canonical user record is built in `server/utils/userManager.js` and contains
 `id`, `username`, `email`, `name`, `internalGroups`, `active`, `lastActiveDate`,
-plus per-provider authentication metadata. Source depends on the configured
+plus per-provider authentication metadata. The first sign-in of a day stores only the day, under
+`contents/data/user-activity/`; the last active day of a user is the later of that one and
+`lastActiveDate` in the record. Source depends on the configured
 auth mode:
 
 | Auth mode | Where the PII originates |
@@ -469,6 +471,7 @@ waiting to start or to continue, scheduled tasks), then what the user made.
 | `run-evidence` | Evidence of the user's runs without a chat | Until retention |
 | `user-prompts`, `user-prompt-versions`, `user-prompt-shares`, `prompt-preferences` | The user's prompts with their versions, favorites and recents; the user is taken off prompts others shared with them | Always |
 | `ai-acknowledgements` | The user's AI-use acknowledgements | Always |
+| `user-activity` | The last day the user was active | Always |
 | `integration-preferences` | What the user's new chats start with | Always |
 | `user-projects`, `user-project-shares`, `project-chats`, `project-files` | Projects the user owns, with their files; the user is taken off projects of others, and their chats are no longer listed there | Always |
 | `user-apps`, `user-app-shares`, `user-app-revisions` | Personal apps the user owns, with their stored versions; the user is taken off apps of others | Always |
