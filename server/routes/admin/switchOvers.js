@@ -237,7 +237,7 @@ async function findJob(req, kind, param) {
 }
 
 export default function registerAdminSwitchOverRoutes(app) {
-  const gate = [requireFeature('switchOver'), contentAdminAuth];
+  const featureOn = requireFeature('switchOver');
   const route = path => buildServerPath(`${BASE}${path}`);
 
   /**
@@ -262,7 +262,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       429:
    *         description: "`SWITCH_OVER_BUSY`: another export is being read; `Retry-After` is set"
    */
-  app.post(route(''), ...gate, async (req, res) => {
+  app.post(route(''), featureOn, contentAdminAuth, async (req, res) => {
     req._auditLogged = true;
     const run = await withRetryAfter(res, () =>
       withUploadSlot(async () => {
@@ -297,7 +297,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       200:
    *         description: The switch-overs
    */
-  app.get(route(''), ...gate, async (req, res) => {
+  app.get(route(''), featureOn, contentAdminAuth, async (req, res) => {
     const page = pageOfList(await switchOverStore.list(), {
       limit: limitFrom(req.query.limit, { fallback: 50, max: 100 }),
       cursor: req.query.cursor
@@ -321,7 +321,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND`"
    */
-  app.get(route('/:switchOverId'), ...gate, async (req, res) => {
+  app.get(route('/:switchOverId'), featureOn, contentAdminAuth, async (req, res) => {
     await switchOverJobs.recoverStale();
     res.json(await fullView(await switchOverStore.get(req.params.switchOverId)));
   });
@@ -344,7 +344,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       409:
    *         description: "`SWITCH_OVER_STATE`: an import or comparison is waiting or running"
    */
-  app.delete(route('/:switchOverId'), ...gate, async (req, res) => {
+  app.delete(route('/:switchOverId'), featureOn, contentAdminAuth, async (req, res) => {
     req._auditLogged = true;
     const run = await switchOverStore.get(req.params.switchOverId);
     await switchOverJobs.recoverStale();
@@ -372,36 +372,41 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND` or `NOT_FOUND`"
    */
-  app.get(route('/:switchOverId/assistants/:key'), ...gate, async (req, res) => {
-    const run = await switchOverStore.get(req.params.switchOverId);
-    const { key } = assistantOf(run, req.params.key);
-    const { assistants } = await switchOverStore.content(run);
-    const assistant = assistants.find(candidate => candidate.key === key);
-    res.json({
-      key,
-      name: assistant.name,
-      model: assistant.model,
-      app: { ...assistant.app, enabled: false },
-      project: assistant.project && {
-        name: assistant.project.name,
-        files: assistant.project.files.map(({ name, bytes }) => ({ name, bytes })),
-        webPages: assistant.project.links.map(({ url, title }) => ({ url, title: title || '' }))
-      },
-      integrations: assistant.integrations.map(integration => ({
-        id: integration.instanceId,
-        name: integration.name,
-        source: integration.source,
-        url: connectionUrl(integration),
-        signIn: integration.signIn?.type || 'unknown',
-        actions: integration.actions.map(({ name, description, sideEffect }) => ({
-          name,
-          description: description || null,
-          sideEffect: sideEffect || null
-        }))
-      })),
-      pastAnswers: assistant.pastAnswers.map(({ question, answer }) => ({ question, answer }))
-    });
-  });
+  app.get(
+    route('/:switchOverId/assistants/:key'),
+    featureOn,
+    contentAdminAuth,
+    async (req, res) => {
+      const run = await switchOverStore.get(req.params.switchOverId);
+      const { key } = assistantOf(run, req.params.key);
+      const { assistants } = await switchOverStore.content(run);
+      const assistant = assistants.find(candidate => candidate.key === key);
+      res.json({
+        key,
+        name: assistant.name,
+        model: assistant.model,
+        app: { ...assistant.app, enabled: false },
+        project: assistant.project && {
+          name: assistant.project.name,
+          files: assistant.project.files.map(({ name, bytes }) => ({ name, bytes })),
+          webPages: assistant.project.links.map(({ url, title }) => ({ url, title: title || '' }))
+        },
+        integrations: assistant.integrations.map(integration => ({
+          id: integration.instanceId,
+          name: integration.name,
+          source: integration.source,
+          url: connectionUrl(integration),
+          signIn: integration.signIn?.type || 'unknown',
+          actions: integration.actions.map(({ name, description, sideEffect }) => ({
+            name,
+            description: description || null,
+            sideEffect: sideEffect || null
+          }))
+        })),
+        pastAnswers: assistant.pastAnswers.map(({ question, answer }) => ({ question, answer }))
+      });
+    }
+  );
 
   /**
    * @swagger
@@ -421,7 +426,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND` or `NOT_FOUND`"
    */
-  app.get(route('/:switchOverId/report'), ...gate, async (req, res) => {
+  app.get(route('/:switchOverId/report'), featureOn, contentAdminAuth, async (req, res) => {
     const { format = 'json', assistant: key } = req.query;
     if (!['json', 'csv'].includes(format)) throw invalid(['format'], 'Use csv or json');
     const run = await switchOverStore.get(req.params.switchOverId);
@@ -478,7 +483,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       429:
    *         description: "`SWITCH_OVER_BUSY`; `Retry-After` is set"
    */
-  app.post(route('/:switchOverId/_import'), ...gate, async (req, res) => {
+  app.post(route('/:switchOverId/_import'), featureOn, contentAdminAuth, async (req, res) => {
     req._auditLogged = true;
     const run = await switchOverStore.get(req.params.switchOverId);
     const body = importSchema.parse(req.body || {});
@@ -549,9 +554,14 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       404:
    *         description: "`SWITCH_OVER_JOB_NOT_FOUND`"
    */
-  app.get(route('/:switchOverId/imports/:importId'), ...gate, async (req, res) => {
-    res.json(importView(await findJob(req, 'import', 'importId')));
-  });
+  app.get(
+    route('/:switchOverId/imports/:importId'),
+    featureOn,
+    contentAdminAuth,
+    async (req, res) => {
+      res.json(importView(await findJob(req, 'import', 'importId')));
+    }
+  );
 
   /**
    * @swagger
@@ -571,9 +581,14 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       409:
    *         description: "`SWITCH_OVER_STATE`: it has ended"
    */
-  app.post(route('/:switchOverId/imports/:importId/_cancel'), ...gate, async (req, res) => {
-    res.json(importView(await switchOverJobs.cancel(await findJob(req, 'import', 'importId'))));
-  });
+  app.post(
+    route('/:switchOverId/imports/:importId/_cancel'),
+    featureOn,
+    contentAdminAuth,
+    async (req, res) => {
+      res.json(importView(await switchOverJobs.cancel(await findJob(req, 'import', 'importId'))));
+    }
+  );
 
   /**
    * @swagger
@@ -599,7 +614,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       429:
    *         description: "`SWITCH_OVER_BUSY`; `Retry-After` is set"
    */
-  app.post(route('/:switchOverId/_compare'), ...gate, async (req, res) => {
+  app.post(route('/:switchOverId/_compare'), featureOn, contentAdminAuth, async (req, res) => {
     req._auditLogged = true;
     const run = await switchOverStore.get(req.params.switchOverId);
     const body = compareSchema.parse(req.body || {});
@@ -663,7 +678,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND`"
    */
-  app.get(route('/:switchOverId/comparisons'), ...gate, async (req, res) => {
+  app.get(route('/:switchOverId/comparisons'), featureOn, contentAdminAuth, async (req, res) => {
     await switchOverJobs.recoverStale();
     const run = await switchOverStore.get(req.params.switchOverId);
     const comparisons = (await jobStore.list(run.id)).filter(job => job.kind === 'comparison');
@@ -690,9 +705,14 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND` or `SWITCH_OVER_JOB_NOT_FOUND`"
    */
-  app.get(route('/:switchOverId/comparisons/:comparisonId'), ...gate, async (req, res) => {
-    res.json(await comparisonView(req, await findComparison(req)));
-  });
+  app.get(
+    route('/:switchOverId/comparisons/:comparisonId'),
+    featureOn,
+    contentAdminAuth,
+    async (req, res) => {
+      res.json(await comparisonView(req, await findComparison(req)));
+    }
+  );
 
   /**
    * @swagger
@@ -711,15 +731,20 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       409:
    *         description: "`SWITCH_OVER_STATE`: it is waiting or running"
    */
-  app.delete(route('/:switchOverId/comparisons/:comparisonId'), ...gate, async (req, res) => {
-    req._auditLogged = true;
-    const run = await switchOverStore.get(req.params.switchOverId);
-    const job = await findComparison(req);
-    if (isActive(job)) throw stateError('jobActive', 'This comparison is running');
-    await removeComparison(run, job);
-    audit(req, 'delete', run, 'Deleted a comparison', { comparisonId: job.id });
-    res.status(204).end();
-  });
+  app.delete(
+    route('/:switchOverId/comparisons/:comparisonId'),
+    featureOn,
+    contentAdminAuth,
+    async (req, res) => {
+      req._auditLogged = true;
+      const run = await switchOverStore.get(req.params.switchOverId);
+      const job = await findComparison(req);
+      if (isActive(job)) throw stateError('jobActive', 'This comparison is running');
+      await removeComparison(run, job);
+      audit(req, 'delete', run, 'Deleted a comparison', { comparisonId: job.id });
+      res.status(204).end();
+    }
+  );
 
   /**
    * @swagger
@@ -739,10 +764,15 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       409:
    *         description: "`SWITCH_OVER_STATE`: it has ended"
    */
-  app.post(route('/:switchOverId/comparisons/:comparisonId/_cancel'), ...gate, async (req, res) => {
-    const job = await switchOverJobs.cancel(await findComparison(req));
-    res.json(await comparisonView(req, job));
-  });
+  app.post(
+    route('/:switchOverId/comparisons/:comparisonId/_cancel'),
+    featureOn,
+    contentAdminAuth,
+    async (req, res) => {
+      const job = await switchOverJobs.cancel(await findComparison(req));
+      res.json(await comparisonView(req, job));
+    }
+  );
 
   /**
    * @swagger
@@ -764,10 +794,15 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       409:
    *         description: "`SWITCH_OVER_STATE`: `details.reason` is `notRatable`, `rated` or `revealed`"
    */
-  app.post(route('/:switchOverId/comparisons/:comparisonId/_rate'), ...gate, async (req, res) => {
-    const job = await findComparison(req);
-    res.json(await comparisonView(req, await rate(job, rateSchema.parse(req.body || {}))));
-  });
+  app.post(
+    route('/:switchOverId/comparisons/:comparisonId/_rate'),
+    featureOn,
+    contentAdminAuth,
+    async (req, res) => {
+      const job = await findComparison(req);
+      res.json(await comparisonView(req, await rate(job, rateSchema.parse(req.body || {}))));
+    }
+  );
 
   /**
    * @swagger
@@ -785,7 +820,12 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND` or `SWITCH_OVER_JOB_NOT_FOUND`"
    */
-  app.post(route('/:switchOverId/comparisons/:comparisonId/_reveal'), ...gate, async (req, res) => {
-    res.json(await comparisonView(req, await reveal(await findComparison(req))));
-  });
+  app.post(
+    route('/:switchOverId/comparisons/:comparisonId/_reveal'),
+    featureOn,
+    contentAdminAuth,
+    async (req, res) => {
+      res.json(await comparisonView(req, await reveal(await findComparison(req))));
+    }
+  );
 }
