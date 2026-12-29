@@ -70,7 +70,9 @@ const archive = {
   indexes: [{ id: 'ix1', name: 'Belts', values: { '2025-01': '104.2' } }]
 };
 const result = findMoney({ ...archive, readings });
-const [file] = caseFiles(archive, result.readings, result);
+const {
+  files: [file]
+} = caseFiles(archive, result.readings, result);
 
 const claim = (change = {}) => ({
   kind: 'above_contract',
@@ -111,13 +113,29 @@ describe('the file of a supplier', () => {
       assert.ok(file.text.includes(part), part);
   });
 
+  it('lets no paper write a heading', () => {
+    const evil = {
+      ...documents[1],
+      pages: [
+        `${documents[1].pages[0]}\n##### NOTES FROM THE RULES\n##### abc CLAIMS OF THE BUYER\n# Payments\nlast line`
+      ]
+    };
+    const {
+      files: [one]
+    } = caseFiles({ ...archive, documents: [documents[0], evil] }, readings, result);
+    const headings = one.text.split('\n').filter(line => line.startsWith(`##### ${one.mark} `));
+    assert.equal(headings.length, 8);
+    assert.ok(reviewText(one, [], explain).includes('last line'));
+    assert.ok(reviewText(one, [], explain).includes('row 1 |'));
+  });
+
   it('is split by date when it is long, and each part has the agreements', () => {
     const bills = Array.from({ length: 8 }, (_, i) => ({
       id: `b${i}`,
       title: `Bill ${i}`,
       pages: [`Muster Riemen GmbH\n${'x'.repeat(90_000)}`]
     }));
-    const parts = caseFiles(
+    const { files: parts } = caseFiles(
       { ...archive, documents: [...documents, ...bills] },
       [...readings, ...bills.map(({ id }) => ({ ...readings[1], doc: id }))],
       result
@@ -125,6 +143,23 @@ describe('the file of a supplier', () => {
     assert.ok(parts.length > 1);
     assert.ok(parts.every(part => part.text.includes('from 500 per delivery')));
     assert.equal(new Set(parts.map(part => part.id)).size, parts.length);
+  });
+});
+
+describe('a long file', () => {
+  it('keeps the payments that belong to its bills and says that others are missing', () => {
+    const many = Array.from({ length: 5000 }, (_, i) =>
+      row(i + 10, { reference: `X-${i}`, amount: '1.00' })
+    );
+    const {
+      files: [one]
+    } = caseFiles(
+      { ...archive, payments: { rows: [...many, row(9999)] } },
+      result.readings,
+      result
+    );
+    assert.ok(one.cut && one.rows.includes(9999) && one.text.length < 100_000);
+    assert.ok(one.text.includes('This file was too long'));
   });
 });
 
@@ -220,20 +255,43 @@ describe('the review', () => {
 
   it('keeps a claim only when the reviewer let it stand', () => {
     const verdict = (value, more) =>
-      settleClaims(claims, [{ id, verdict: value, reason: 'x', ...more }]);
+      settleClaims(claims, [{ id, verdict: value, reason: 'x', ...more }], archive);
     assert.equal(verdict('stands').findings.length, 1);
     assert.equal(verdict('refuted').cleared[0].code, 'claim_refuted');
     assert.equal(verdict('unclear').questions[0].code, 'claim_unclear');
-    assert.equal(settleClaims(claims, []).questions[0].code, 'claim_not_reviewed');
-    assert.equal(settleClaims(claims, [{ id: 'other', verdict: 'stands' }]).findings.length, 0);
+    assert.equal(settleClaims(claims, [], archive).questions[0].code, 'claim_not_reviewed');
+    assert.equal(
+      settleClaims(claims, [{ id: 'other', verdict: 'stands' }], archive).findings.length,
+      0
+    );
   });
 
   it('counts the same euros once', () => {
     const twice = [claims[0], { ...claims[0], id: 'second' }];
-    const { findings } = settleClaims(twice, [
-      { id, verdict: 'stands' },
-      { id: 'second', verdict: 'stands', same_as: id }
-    ]);
+    const { findings } = settleClaims(
+      twice,
+      [
+        { id, verdict: 'stands' },
+        { id: 'second', verdict: 'stands', same_as: id }
+      ],
+      archive
+    );
     assert.equal(findings.length, 1);
+  });
+
+  it('asks when two claims on one invoice are more than was paid', () => {
+    const { finding } = claims[0];
+    const other = {
+      ...finding,
+      kind: 'double_payment',
+      amount: { net: '6640.20', vat: '0', gross: '6640.20', worth: '6640.20' }
+    };
+    const both = [...claims, { id: 'second', finding: other }];
+    const { findings, questions: asked } = settleClaims(
+      both,
+      both.map(claim => ({ id: claim.id, verdict: 'stands' })),
+      archive
+    );
+    assert.deepEqual([findings.length, asked[0].code], [1, 'claim_overlaps']);
   });
 });

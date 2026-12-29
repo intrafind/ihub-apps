@@ -160,6 +160,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.workflow.webhook_rejection',
   // what a look into a mailbox for new mail came to: closed set, see WORKFLOW_MAIL_CHECK_OUTCOMES
   'ihub.workflow.mail_check_outcome',
+  // a calculation of the money finder on its own thread: closed set, see MONEY_ACTIONS
+  'ihub.money_finder.action',
   // what came of a call of a scheduled task's webhook: closed set, see TASK_WEBHOOK_OUTCOMES
   'ihub.task_webhook.outcome',
   // what a pass of an agent's learning job came to, and what started it: closed sets,
@@ -331,6 +333,7 @@ let pendingStepActivityCacheProvider = null;
 let indexBuildDurationHistogram = null;
 let extractionDurationHistogram = null;
 let extractionQueueHistogram = null;
+let moneyCalculationHistogram = null;
 let pendingIndexCacheProvider = null;
 let runsActiveGauge = null;
 let pendingRunsProvider = null;
@@ -725,6 +728,12 @@ export function initializeMetrics(meterSource) {
     advice: { explicitBucketBoundaries: WORK_DURATION_BUCKETS }
   });
 
+  moneyCalculationHistogram = meter.createHistogram('ihub.money_finder.calculation.duration', {
+    description: 'Time a calculation of the money finder took on its thread, by action',
+    unit: 's',
+    advice: { explicitBucketBoundaries: WORK_DURATION_BUCKETS }
+  });
+
   telemetryExportFailuresCounter = meter.createCounter('ihub.telemetry.export.failures', {
     description:
       'Telemetry exports that failed, by signal and reason (per process: sum across workers)',
@@ -962,6 +971,23 @@ export function recordIndexBuildDuration(durationSeconds) {
 export function recordExtractionDuration(format, durationSeconds) {
   if (extractionDurationHistogram && Number.isFinite(durationSeconds)) {
     extractionDurationHistogram.record(durationSeconds, { format });
+  }
+}
+
+/**
+ * @param {string} action - One of `MONEY_ACTIONS`
+ * @param {number} durationSeconds
+ * @param {string} [errorType] - Only when it failed: `timeout`, `out_of_memory` or `error`
+ */
+export function recordMoneyCalculation(action, durationSeconds, errorType) {
+  if (moneyCalculationHistogram && Number.isFinite(durationSeconds)) {
+    moneyCalculationHistogram.record(
+      durationSeconds,
+      filterMetricLabels({
+        'ihub.money_finder.action': action,
+        ...(errorType && { 'error.type': errorType })
+      })
+    );
   }
 }
 

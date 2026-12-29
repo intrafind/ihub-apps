@@ -75,7 +75,14 @@ export function findMoney({
   for (const reading of readings) {
     const document = byId.get(reading.doc);
     if (!document) continue;
-    const result = checkReading(document, reading);
+    let result;
+    try {
+      result = checkReading(document, reading);
+    } catch {
+      // One paper that was read as nonsense does not end the run.
+      problems.push({ doc: document.id, field: 'reading', code: 'not_readable' });
+      continue;
+    }
     problems.push(...result.problems);
     checked.push(result.reading);
   }
@@ -291,19 +298,27 @@ class SupplierCheck {
     return calc.times(price, this.quantity(calc, line, at), label, params);
   }
 
-  /** Steps from a net sum to what the letter asks for. */
-  withVat(calc, netStep, invoice, evidence) {
-    const rate = invoice.vatRate?.value ?? '0';
-    const at =
-      evidence.push(
-        evidenceOf('vat_rate', invoice, invoice.vatRate ?? invoice.gross ?? invoice.number)
-      ) - 1;
-    const rateStep = calc.input(
-      rate,
-      'vat_rate',
-      invoice.vatRate ? { evidence: at } : { rule: 'no_vat' }
-    );
-    const vat = calc.percent(netStep, rateStep, 'vat');
+  /**
+   * Steps from a net sum to what the letter asks for.
+   *
+   * @param {Array<[string | null, Object]>} parts the net step of each invoice, null when the
+   *   sum is not made of one amount per invoice
+   */
+  withVat(calc, netStep, parts, evidence) {
+    const groups = [...Map.groupBy(parts, ([, invoice]) => rateOf(invoice)).values()];
+    // A bonus is on all invoices together. With several rates, its tax is for the supplier to say.
+    const split = groups.length === 1 || parts.every(([step]) => step);
+    const vats = (split ? groups : []).map(group => {
+      const steps = group.map(([step]) => step);
+      const base = groups.length === 1 ? netStep : calc.sum(steps, 'claim_net');
+      const [, invoice] = group[0];
+      const fact = invoice.vatRate ?? invoice.gross ?? invoice.number;
+      const at = evidence.push(evidenceOf('vat_rate', invoice, fact)) - 1;
+      const source = invoice.vatRate ? { evidence: at } : { rule: 'no_vat' };
+      return calc.percent(base, calc.input(rateOf(invoice), 'vat_rate', source), 'vat');
+    });
+    if (!vats.length) vats.push(calc.input('0', 'vat_rate', { rule: 'no_vat' }));
+    const vat = vats.length === 1 ? vats[0] : calc.sum(vats, 'vat');
     const gross = calc.sum([netStep, vat], 'claim_gross');
     return {
       net: calc.value(netStep),
@@ -420,6 +435,7 @@ class SupplierCheck {
       if (
         same.length === 1 &&
         !payment.strange?.length &&
+        namesSame(payment, first.payment, twin.invoice) &&
         near &&
         twin.out.length === 1 &&
         !positive(twin.excess)
@@ -598,18 +614,25 @@ class SupplierCheck {
         const note = numberKey(line.deliveryNote ?? later.deliveryNote?.value);
         if (note.length < 3 || !line.net || !positive(line.net)) continue;
         const key = [note, str(line.quantity ?? 1), str(line.net)].join('|');
-        const first = (seen.get(key) ?? []).find(one => !one.taken);
+        const first = (seen.get(key) ?? []).find(
+          one => !one.taken && !otherArticle(one.line, line)
+        );
         if (first) {
           first.taken = true;
           const id = `${first.invoice.doc}|${later.doc}`;
           if (!pairs.has(id)) pairs.set(id, { first: first.invoice, later, rows: [] });
-          pairs.get(id).rows.push({ line, before: first.line });
+          const pair = pairs.get(id);
+          pair.rows.push({ line, before: first.line });
+          // Another name can be another article of the same price: a person looks at it.
+          pair.sure = (pair.sure ?? true) && sameArticle(first.line, line);
         } else mine.push([key, { invoice: later, line }]);
       }
       for (const [key, entry] of mine) seen.set(key, [...(seen.get(key) ?? []), entry]);
     }
-    for (const { first, later, rows } of pairs.values()) {
-      if (rows.length === later.lines.length && later.complete) this.twin(first, later, 'same');
+    for (const { first, later, rows, sure } of pairs.values()) {
+      if (!sure) this.twin(first, later, 'unknown');
+      else if (rows.length === later.lines.length && later.complete)
+        this.twin(first, later, 'same');
       else this.twin(first, later, 'same', rows);
     }
   }
@@ -665,7 +688,7 @@ class SupplierCheck {
       net = calc.input(later.net.value, 'second_invoice_net', { evidence: at });
       this.whole.set(later, 'double_invoice');
     }
-    const amount = this.withVat(calc, net, later, evidence);
+    const amount = this.withVat(calc, net, [[net, later]], evidence);
     this.finding('double_invoice', {
       calc,
       ...amount,
@@ -825,7 +848,12 @@ class SupplierCheck {
       return share;
     });
     const total = calc.sum(nets, 'claim_net');
-    const amount = this.withVat(calc, total, rows[0].invoice, evidence);
+    const amount = this.withVat(
+      calc,
+      total,
+      rows.map(({ invoice }, i) => [nets[i], invoice]),
+      evidence
+    );
     this.finding('after_termination', {
       calc,
       ...amount,
@@ -1166,7 +1194,12 @@ class SupplierCheck {
     }
     if (!claimed.length || (credited && claimed.length === 0)) return;
     const total = calc.sum(claimed, 'claim_net');
-    const amount = this.withVat(calc, total, invoices[0], evidence);
+    const amount = this.withVat(
+      calc,
+      total,
+      invoices.map((invoice, i) => [claimed[i], invoice]),
+      evidence
+    );
     const notAgreed = paid.find(row => row.notAgreed)?.notAgreed;
     if (notAgreed)
       evidence.push(
@@ -1283,7 +1316,8 @@ class SupplierCheck {
           continue;
         }
       }
-      const key = discount.reading === invoice ? 'invoice' : discount.reading.doc;
+      const from = discount.reading === invoice ? 'invoice' : discount.reading.doc;
+      const key = `${from}|${rateOf(invoice)}`;
       groups.set(key, [...(groups.get(key) ?? []), { invoice, account, discount }]);
     }
     if (this.lateDiscounts?.length) {
@@ -1505,7 +1539,12 @@ class SupplierCheck {
         return;
       }
     }
-    const amount = this.withVat(calc, net, counted[0], evidence);
+    const amount = this.withVat(
+      calc,
+      net,
+      counted.map(invoice => [null, invoice]),
+      evidence
+    );
     this.finding('missed_rebate', {
       calc,
       ...amount,
@@ -1521,6 +1560,23 @@ class SupplierCheck {
       }
     });
   }
+}
+
+const otherArticle = (a, b) => Boolean(a.sku && b.sku) && numberKey(a.sku) !== numberKey(b.sku);
+const sameArticle = (a, b) =>
+  Boolean(a.sku && b.sku) ||
+  itemKey(a.item) === itemKey(b.item) ||
+  (a.agreedItems ?? []).some(name => (b.agreedItems ?? []).includes(name));
+
+const rateOf = invoice => invoice.vatRate?.value ?? '0';
+
+/** A second payment is for the same invoice when its text says so, or says the same as the first. */
+function namesSame(payment, first, invoice) {
+  const text = numberKey(payment.reference);
+  if (text.length >= 3 && text === numberKey(first.reference)) return true;
+  const tail = /\d+$/.exec(numberKey(invoice.number?.value))?.[0] ?? '';
+  const groups = String(payment.reference ?? '').match(/\d{3,}/g) ?? [];
+  return groups.some(group => tail === group || (group.length >= 4 && tail.endsWith(group)));
 }
 
 const startOf = reading => reading.effectiveFrom?.value ?? documentDate(reading);

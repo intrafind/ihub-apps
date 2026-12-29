@@ -12,6 +12,18 @@ import { companyKey, mentions, numberKey } from './names.js';
 
 const ZERO = dec(0);
 
+/** Suppliers whose name is this name with words more or less: perhaps the same company. */
+export function similarNames(supplier, suppliers) {
+  const wordsOf = one => companyKey(one.name).split(' ').filter(Boolean);
+  const holds = (long, short) =>
+    short.some(word => word.length >= 6) && short.every(word => long.includes(word));
+  const mine = wordsOf(supplier);
+  return suppliers.filter(other => {
+    const all = wordsOf(other);
+    return other !== supplier && (holds(all, mine) || holds(mine, all));
+  });
+}
+
 /** Suppliers are the same when the VAT id is, and otherwise when the name is. */
 export function buildSuppliers(readings) {
   const byVat = new Map();
@@ -40,21 +52,33 @@ export function buildSuppliers(readings) {
 }
 
 /**
- * A letter head can hold only the first word of a name. Such a supplier has
- * no VAT id of its own, and all its words are in the name of exactly one other.
+ * A letter head can hold only the first word of a name. The papers belong to
+ * the longer name only when a contract number says so too: "Schneider" and
+ * "Schneider Elektrotechnik" can be two companies.
  */
 function joinShortNames(suppliers, byName) {
   const wordsOf = supplier => companyKey(supplier.name).split(' ').filter(Boolean);
+  const contractsOf = supplier =>
+    new Set(
+      supplier.readings.map(r => numberKey(r.contractNumber?.value)).filter(key => key.length >= 4)
+    );
+  const joins = [];
   for (const short of suppliers.filter(supplier => !supplier.vatId)) {
     const words = wordsOf(short);
     if (!words.some(word => word.length >= 6)) continue;
+    const numbers = contractsOf(short);
     const full = suppliers.filter(other => {
       const all = wordsOf(other);
       return other !== short && all.length > words.length && words.every(w => all.includes(w));
     });
-    if (full.length !== 1) continue;
-    full[0].readings.push(...short.readings);
-    for (const [key, supplier] of byName) if (supplier === short) byName.set(key, full[0]);
+    if (full.length === 1 && [...contractsOf(full[0])].some(number => numbers.has(number)))
+      joins.push([short, full[0]]);
+  }
+  for (const [short, full] of joins) {
+    // The longer name can itself be joined to a still longer one: then this one stays.
+    if (joins.some(([other]) => other === full)) continue;
+    full.readings.push(...short.readings);
+    for (const [key, supplier] of byName) if (supplier === short) byName.set(key, full);
     suppliers.splice(suppliers.indexOf(short), 1);
   }
 }

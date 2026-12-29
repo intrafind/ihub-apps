@@ -86,7 +86,7 @@ The report says how many documents were found, read and left out. It also names 
 ## Your data
 
 - The documents are read with your own rights. Their text goes to the model that your administrator has chosen for workflows.
-- iHub keeps the run with your files and the report. They are deleted with the run, at the latest when the storage time your administrator set is over.
+- iHub keeps the run with your payment files, the text of the contracts and invoices it read, and the report. They are deleted with the run, at the latest when the storage time your administrator set is over.
 - The report is a draft for your finance team. It is no legal advice. Check deadlines and claims with your legal team before you send a letter.
 
 ## Related pages

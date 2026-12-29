@@ -32,7 +32,11 @@ const oneLine = text =>
   String(text ?? '')
     .replace(/\s+/g, ' ')
     .trim();
-const escape = text => oneLine(text).replace(/[\\`*_[\]{}<>#|~!&]/g, '\\$&');
+/** Text of a document in the report: no mark-up, and no address that turns into a link. */
+const escape = text =>
+  oneLine(text)
+    .replace(/[\\`*_[\]{}<>#|~!&]/g, '\\$&')
+    .replace(/:(?=\/\/)|(?<=www)\.|@/gi, sign => `&#${sign.charCodeAt(0)};`);
 const count = (value, lang) => Number(value).toLocaleString(lang === 'de' ? 'de-DE' : 'en-US');
 
 /** The quotes of an entry with the title and the link of their documents. */
@@ -171,6 +175,16 @@ export function gapsOf(coverage, lang) {
     `Nicht geprüfte Zahlungen, deren Empfänger in keinem gelesenen Dokument vorkommt: ${n(payments.withoutSupplier)}.`
   );
   say(
+    coverage.notInvestigated,
+    `Suppliers that only the fixed rules checked, because their papers were too many or the model gave no answer: ${n(coverage.notInvestigated)}. Start a run for one of them alone.`,
+    `Lieferanten, die nur die festen Regeln geprüft haben, weil es zu viele Unterlagen waren oder das Modell nicht geantwortet hat: ${n(coverage.notInvestigated)}. Starten Sie für einen davon einen eigenen Lauf.`
+  );
+  say(
+    coverage.cutFiles,
+    `Suppliers whose papers or payments did not all fit into one question to the model: ${n(coverage.cutFiles)}.`,
+    `Lieferanten, deren Unterlagen oder Zahlungen nicht alle in eine Frage an das Modell passten: ${n(coverage.cutFiles)}.`
+  );
+  say(
     coverage.dropped,
     `Possible claims that did not pass the second calculation and were dropped: ${n(coverage.dropped)}.`,
     `Mögliche Forderungen, die die zweite Berechnung nicht bestanden und verworfen wurden: ${n(coverage.dropped)}.`
@@ -184,6 +198,8 @@ export const isPartial = coverage =>
     name => coverage[name].leftOut || coverage[name].notRead.length || coverage[name].cut.length
   ) ||
   coverage.unclear.length > 0 ||
+  coverage.notInvestigated > 0 ||
+  coverage.cutFiles > 0 ||
   coverage.problemDocuments.length > 0 ||
   coverage.payments.unreadable.length > 0;
 

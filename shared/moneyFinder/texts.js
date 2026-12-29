@@ -11,6 +11,12 @@
  */
 import { cents, cmp } from './decimal.js';
 
+/** Text of a document in a letter: a line break in it could look like the start of another letter. */
+const oneLine = text =>
+  String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
 export function money(value, lang = 'en') {
   const [whole, part] = cents(value).replace('-', '').split('.');
   const sign = String(value).startsWith('-') ? '-' : '';
@@ -305,6 +311,10 @@ const QUESTIONS = {
   claim_not_reviewed: [
     'A possible claim of {amount} ({kind}) could not be reviewed.',
     'Eine mögliche Forderung über {amount} ({kind}) konnte nicht geprüft werden.'
+  ],
+  claim_overlaps: [
+    'A possible claim of {amount} ({kind}) is on the same invoice as another claim, and together they are more than was paid. Please check which one is right.',
+    'Eine mögliche Forderung über {amount} ({kind}) betrifft dieselbe Rechnung wie eine andere Forderung, und zusammen sind sie höher als die Zahlung. Bitte prüfen Sie, welche stimmt.'
   ],
   open_point: ['{reason}', '{reason}'],
   rebate_on_part: [
@@ -613,8 +623,8 @@ function proof(finding, lang) {
   );
   return wanted.map(e =>
     lang === 'de'
-      ? `- ${names[e.role]}, ${e.title}: „${e.quote.replace(/\s+/g, ' ')}“`
-      : `- ${names[e.role]}, ${e.title}: "${e.quote.replace(/\s+/g, ' ')}"`
+      ? `- ${names[e.role]}, ${oneLine(e.title)}: „${oneLine(e.quote)}“`
+      : `- ${names[e.role]}, ${oneLine(e.title)}: "${oneLine(e.quote)}"`
   );
 }
 
@@ -627,18 +637,20 @@ function proof(finding, lang) {
  */
 export function draftLetter(finding, { company, lang = 'en' }) {
   const { amount, invoices } = finding;
+  const supplier = oneLine(finding.supplier);
+  const contract = oneLine(finding.contract);
   const m = value => money(value, lang);
-  const list = invoices.map(i => `- ${i.number}, ${day(i.date, lang)}`);
+  const list = invoices.map(i => `- ${oneLine(i.number)}, ${day(i.date, lang)}`);
   const withVat = cmp(amount.vat, 0) > 0;
   const refund = ['double_payment', 'open_credit'].includes(finding.kind);
   // A model described a proposed claim: its words stay with the person who approves it.
-  const facts = finding.proposed ? PROPOSED[lang][finding.kind] : explain(finding, lang);
+  const facts = finding.proposed ? PROPOSED[lang][finding.kind] : oneLine(explain(finding, lang));
   const lines = proof(finding, lang);
   if (lang === 'de') {
     return [
-      finding.supplier,
+      supplier,
       '',
-      `Betreff: ${refund ? 'Bitte um Rückzahlung' : 'Bitte um Gutschrift'} über ${m(amount.gross)}${finding.contract ? `, Vertrag ${finding.contract}` : ''}`,
+      `Betreff: ${refund ? 'Bitte um Rückzahlung' : 'Bitte um Gutschrift'} über ${m(amount.gross)}${contract ? `, Vertrag ${contract}` : ''}`,
       '',
       'Guten Tag,',
       '',
@@ -664,9 +676,9 @@ export function draftLetter(finding, { company, lang = 'en' }) {
     ].join('\n');
   }
   return [
-    finding.supplier,
+    supplier,
     '',
-    `Subject: ${refund ? 'Request for a refund' : 'Request for a credit note'} of ${m(amount.gross)}${finding.contract ? `, agreement ${finding.contract}` : ''}`,
+    `Subject: ${refund ? 'Request for a refund' : 'Request for a credit note'} of ${m(amount.gross)}${contract ? `, agreement ${contract}` : ''}`,
     '',
     'Hello,',
     '',

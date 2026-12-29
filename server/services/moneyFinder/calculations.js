@@ -16,6 +16,7 @@ import { readIndexes } from '../../../shared/moneyFinder/indexFile.js';
 import {
   caseFiles,
   claimsOf,
+  investigateText,
   reviewText,
   settleClaims
 } from '../../../shared/moneyFinder/investigate.js';
@@ -166,15 +167,15 @@ function calculate(args, documents) {
     archive,
     result,
     unproven: found - result.findings.length,
-    files: caseFiles(archive, result.readings, result)
+    ...caseFiles(archive, result.readings, result)
   };
 }
 
 const openCases = (args, documents) => ({
-  tasks: calculate(args, documents).files.map(({ id, supplier, text }) => ({
-    id,
-    title: supplier ?? id,
-    text
+  tasks: calculate(args, documents).files.map(file => ({
+    id: file.id,
+    title: file.supplier ?? file.id,
+    text: investigateText(file)
   }))
 });
 
@@ -211,8 +212,13 @@ function find(args, documents) {
 
   const { claims, questions, dropped } = claimsIn(work, args);
   const reviews = recordsOf(args.reviews).flatMap(({ reviews: list }) => listOf(list));
-  const settled = settleClaims(claims, reviews);
+  const settled = settleClaims(claims, reviews, { payments });
   const answers = recordsOf(args.matches);
+  const looked = new Set(recordsOf(args.proposals).map(({ id }) => id));
+  const notInvestigated = new Set([
+    ...work.leftOut,
+    ...work.files.filter(({ id }) => !looked.has(id)).map(({ supplier }) => supplier)
+  ]);
   const known = {
     company,
     lang: language,
@@ -237,6 +243,8 @@ function find(args, documents) {
       billing: billing.coverage,
       unclear,
       dropped: work.unproven + dropped.length,
+      notInvestigated: notInvestigated.size,
+      cutFiles: new Set(work.files.filter(file => file.cut).map(file => file.supplier)).size,
       notMatched: (args.matches?.coverage?.documents ?? 0) - answers.length,
       problemDocuments: [...problems].map(([id, count]) => ({
         ...nameOf(byId, id),

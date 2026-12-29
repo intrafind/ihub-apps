@@ -138,14 +138,19 @@ describe('money finder: payments without a clean number', () => {
     assert.deepEqual([claims, asks], [[], []]);
   });
 
-  it('claims a second payment without a number only for a sum no other invoice has', () => {
+  it('claims a second payment only when its text means the same invoice', () => {
     const paid = () =>
       archive()
         .invoice('RE-25-0531', '2025-05-31', '28701.13', period('2025-05-01', '2025-05-31'))
         .pay('2025-06-18', '28701.13', 'RE-25-0531');
-    assert.deepEqual(paid().pay('2025-07-03', '28701.13', 'Mai').run().claims, [
+    assert.deepEqual(paid().pay('2025-07-03', '28701.13', 'Rg. 0531').run().claims, [
       ['double_payment', '28701.13']
     ]);
+    // It can be for an invoice that is missing in the archive.
+    for (const text of ['Mai', 'Miete Juni 2025', 'RG 2025-632', '']) {
+      const { claims, asks } = paid().pay('2025-07-03', '28701.13', text).run();
+      assert.deepEqual([claims, asks], [[], ['payment_without_invoice']], text);
+    }
     // Another invoice number of this supplier: perhaps an invoice that is missing.
     const other = paid().pay('2025-07-03', '28701.13', 'RE-25-0630').run();
     assert.deepEqual(other.claims, []);
@@ -190,9 +195,9 @@ describe('money finder: the same supply twice', () => {
       deliveryNote
     }))
   });
-  it('finds one delivery again on a collective invoice, under another name', () => {
+  it('finds one delivery again on a collective invoice', () => {
     const { claims } = archive()
-      .invoice('RE-3560', '2025-03-01', '900.00', lines(['Notebook', '900.00', 'LS 91204']))
+      .invoice('RE-3560', '2025-03-01', '900.00', lines(['Business Laptop', '900.00', 'LS 91204']))
       .invoice(
         'RE-3633',
         '2025-03-31',
@@ -203,6 +208,27 @@ describe('money finder: the same supply twice', () => {
       .pay('2025-04-10', '1300.00', 'RE-3633')
       .run();
     assert.deepEqual(claims, [['double_invoice', '900.00']]);
+  });
+
+  it('asks when two articles of one price stand on one delivery note', () => {
+    const run = (first, second) => {
+      const line = extra => ({
+        lines: [
+          { quantity: '1', price: '500.00', net: '500.00', deliveryNote: 'LS 4711', ...extra }
+        ]
+      });
+      const { claims, asks } = archive()
+        .invoice('RE-1', '2025-03-01', '500.00', line(first))
+        .invoice('RE-2', '2025-03-05', '500.00', line(second))
+        .pay('2025-03-10', '500.00', 'RE-1')
+        .pay('2025-03-10', '500.00', 'RE-2')
+        .run();
+      return [claims, asks];
+    };
+    const left = { item: 'Hinge left' };
+    const right = { item: 'Hinge right' };
+    assert.deepEqual(run(left, right), [[], ['maybe_same_supply']]);
+    assert.deepEqual(run({ ...left, sku: 'SL-1' }, { ...right, sku: 'SR-2' })[0], []);
   });
 
   it('leaves the same service at two sites alone', () => {

@@ -23,6 +23,8 @@
  * @module services/moneyFinder/moneyActions
  */
 import { Worker } from 'node:worker_threads';
+import { recordMoneyCalculation } from '../../telemetry/metrics.js';
+import { withSpan } from '../../telemetry/spans.js';
 import { threadResourceLimits } from '../../utils/workerSizing.js';
 import { CALCULATIONS, NEEDS_DOCUMENTS, readArchive } from './calculations.js';
 
@@ -36,7 +38,8 @@ const PARALLEL_LOADS = 8;
 const ON_A_THREAD = new Set(['money.check-files', ...NEEDS_DOCUMENTS]);
 const THREAD = { memoryMb: 1024, timeoutMs: 10 * 60 * 1000 };
 
-const stopped = () => Object.assign(new Error('The run was stopped'), { code: 'STEP_CANCELLED' });
+const stopped = () =>
+  Object.assign(new Error('The run was stopped'), { name: 'AbortError', code: 'STEP_CANCELLED' });
 
 /** Load the text of each document; one that cannot be loaded is missing in the result. */
 async function loadAll(documents, loadText, context) {
@@ -72,9 +75,13 @@ function onThread(workerData, signal) {
       settle();
       worker.terminate();
     };
-    const fail = message => end(() => reject(new Error(message)));
+    const fail = (message, type = 'error') =>
+      end(() => reject(Object.assign(new Error(message), { type })));
     const onAbort = () => end(() => reject(stopped()));
-    const timer = setTimeout(() => fail('The calculation took too long.'), THREAD.timeoutMs);
+    const timer = setTimeout(
+      () => fail('The calculation took too long.', 'timeout'),
+      THREAD.timeoutMs
+    );
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) onAbort();
     worker.on('message', ({ result, error }) =>
@@ -85,14 +92,30 @@ function onThread(workerData, signal) {
       )
     );
     worker.on('error', error =>
-      fail(
-        error?.code === 'ERR_WORKER_OUT_OF_MEMORY'
-          ? 'The calculation needs too much memory. Search for fewer documents, or for one supplier.'
-          : 'The calculation stopped unexpectedly.'
-      )
+      error?.code === 'ERR_WORKER_OUT_OF_MEMORY'
+        ? fail(
+            'The calculation needs too much memory. Search for fewer documents, or for one supplier.',
+            'out_of_memory'
+          )
+        : fail('The calculation stopped unexpectedly.')
     );
     worker.on('exit', () => fail('The calculation stopped unexpectedly.'));
   });
+}
+
+/** The thread as an operator sees it: a span, and a duration with what went wrong. */
+async function measured(action, work) {
+  const start = performance.now();
+  let errorType;
+  try {
+    return await withSpan(`money_finder ${action}`, {}, work);
+  } catch (error) {
+    // A person who stops the run is no error.
+    if (error.name !== 'AbortError') errorType = error.type ?? 'error';
+    throw error;
+  } finally {
+    recordMoneyCalculation(action, (performance.now() - start) / 1000, errorType);
+  }
 }
 
 /**
@@ -112,6 +135,6 @@ export async function runMoneyAction(action, args, { loadText, ...context }) {
     ? await loadAll(readArchive(args).documents, loadText, context)
     : [];
   return ON_A_THREAD.has(action)
-    ? onThread({ action, args, documents }, context.signal)
+    ? measured(action, () => onThread({ action, args, documents }, context.signal))
     : CALCULATIONS[action](args, documents);
 }

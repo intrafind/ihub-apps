@@ -23,7 +23,7 @@ const PLAIN = /^([+-]?)(\d+)(?:\.(\d+))?$/;
 export function dec(value) {
   if (value && typeof value === 'object' && typeof value.n === 'bigint') return value;
   const match = PLAIN.exec(String(value).trim());
-  if (!match) throw new Error(`Not a plain decimal number: ${value}`);
+  if (!match) throw new Error('Not a plain decimal number');
   const n = BigInt(match[2] + (match[3] ?? ''));
   return { n: match[1] === '-' ? -n : n, s: match[3]?.length ?? 0 };
 }

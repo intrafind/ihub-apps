@@ -33,6 +33,11 @@ function collapse(text) {
   return { out, at };
 }
 
+/** `50.00` is no quote of `1,250.00`: the words next to it go on with the same number. */
+const cutsNumber = (text, start, end) =>
+  (/^\d/.test(text.slice(start)) && /\d[.,'’]?$/.test(text.slice(0, start))) ||
+  (/\d$/.test(text.slice(0, end)) && /^[.,'’]?\d/.test(text.slice(end)));
+
 /**
  * Find a quote in a document.
  *
@@ -47,7 +52,9 @@ export function locate(document, { quote, page }) {
   if (page) order.sort((a, b) => Number(b === page) - Number(a === page));
   for (const number of order) {
     const { out, at } = collapse(document.pages[number - 1] ?? '');
-    const index = out.indexOf(wanted);
+    let index = out.indexOf(wanted);
+    while (index >= 0 && cutsNumber(out, index, index + wanted.length))
+      index = out.indexOf(wanted, index + 1);
     if (index >= 0) {
       return { page: number, start: at[index], end: at[index + wanted.length - 1] + 1 };
     }

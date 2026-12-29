@@ -312,7 +312,7 @@ An Action calls one action of an installed integration, without a model. Name it
 
 `memory.read-section` needs no integration. It reads the section of the person's notes whose heading is `with.section`, up to the next heading of the same level. It returns empty text when there are no notes or no such section. Personal workflows cannot use it.
 
-`money.check-files`, `money.match-tasks`, `money.find` and `money.report` need no integration either. They are the calculations of the shipped workflow [`money-finder`](money-finder.md) and only read. Personal workflows cannot use them.
+`money.check-files`, `money.match-tasks`, `money.open-cases`, `money.open-reviews`, `money.find` and `money.report` need no integration either. They are the calculations of the shipped workflow [`money-finder`](money-finder.md) and only read. Personal workflows cannot use them.
 
 A workflow cannot call a free URL. Call a system through an integration instead.
 

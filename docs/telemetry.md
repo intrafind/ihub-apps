@@ -315,6 +315,7 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog), `facet_values` (the values of one terms facet of the iFinder browser), `facet_entries` (the children of one folder of a folder facet, read from iFinder's internal searchbar API `getfacetentries`); `access_probe` is reserved for a later browser call; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
 | `projects.items.add_batch` | a batch add of iFinder documents to a project (`POST …/items` with `{ items }`, user or admin route). Its existence checks are `retrieval ifinder` children; a refused batch sets `error.type` (for example `http_413`) | `ihub.item.origin` (`batch`, `admin`), `ihub.item.count` (entries sent), `ihub.item.added`, `ihub.item.already_member`, `ihub.item.skipped` |
 | `s3 {method}` (CLIENT) | one request to the S3 blob storage (`GetObject`, `PutObject`, `HeadObject`, `DeleteObject`, `ListObjectsV2`, `HeadBucket`); no bucket, key or file name | `rpc.system` (`aws-api`), `rpc.service` (`S3`), `rpc.method`, `server.address` |
+| `money_finder {action}` | a calculation of the workflow `money-finder` on its own thread | none |
 | `extraction {format}` | text extraction from a file; the extraction thread's work is timed from the calling thread | `ihub.extraction.format`, `ihub.input.bytes` |
 
 A failure sets `error.type` and status `ERROR`; a user stop sets `ihub.aborted=true` and leaves
@@ -993,6 +994,9 @@ iHub product counters & gauges:
   `ihub.pdf_conversion.wait_outcome`: `started`, `refused` (no place in time, or too many files
   waited) or `cancelled` (the user left the file). Many `refused` mean that **Conversions at the
   same time** is too low for the demand
+- `ihub.money_finder.calculation.duration` - histogram (seconds) of a calculation of the workflow
+  `money-finder` on its own thread, by `ihub.money_finder.action`. A failed one has `error.type`:
+  `timeout`, `out_of_memory` or `error`.
 - `ihub.extraction.queue.duration` - histogram (seconds) of the time a file waited for a
   free extraction thread; rising values mean a server process gets more files than one thread reads; add `WORKERS`
 - `ihub.stream.outcome` - streaming chat outcomes (`completed`, `aborted`, `error`)

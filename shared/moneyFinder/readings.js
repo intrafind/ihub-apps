@@ -14,6 +14,7 @@
  */
 import { cmp, cents, div, isDecimal, mul, str, sub, add } from './decimal.js';
 import { isDate } from './dates.js';
+import { companyKey, numberKey } from './names.js';
 import { datesIn, datesInYear, holdsNumber, locate } from './quotes.js';
 
 /** Documents that say what was agreed. */
@@ -55,6 +56,25 @@ const DATE_FACTS = new Set([
   'periodTo'
 ]);
 
+/** Numbers that say which paper or article is meant. */
+const NAME_FACTS = new Set([
+  'number',
+  'contractNumber',
+  'creditFor',
+  'replaces',
+  'orderNumber',
+  'deliveryNote',
+  'supplierVatId',
+  'sku'
+]);
+const holdsName = (quote, value) => numberKey(quote).includes(numberKey(value));
+const holdsCompany = (quote, value) => {
+  const words = companyKey(quote).split(' ');
+  return companyKey(value)
+    .split(' ')
+    .every(word => words.includes(word));
+};
+
 /** Facts whose value may differ from the words of the quote, such as yes/no. */
 const isFact = value => value && typeof value === 'object' && 'value' in value && 'quote' in value;
 
@@ -64,6 +84,8 @@ function factProblem(document, name, fact) {
     if (!isDecimal(fact.value)) return 'not_a_number';
     if (!holdsNumber(fact.quote, fact.value)) return 'number_not_in_quote';
   }
+  if (NAME_FACTS.has(name) && !holdsName(fact.quote, fact.value)) return 'name_not_in_quote';
+  if (name === 'supplier' && !holdsCompany(fact.quote, fact.value)) return 'name_not_in_quote';
   if (DATE_FACTS.has(name)) {
     if (!isDate(fact.value)) return 'not_a_date';
     if (!datesIn(fact.quote).includes(fact.value)) return 'date_not_in_quote';
@@ -71,10 +93,12 @@ function factProblem(document, name, fact) {
   return null;
 }
 
+const isPositive = value => isDecimal(value) && cmp(value, 0) > 0;
+
 /** A price in cents is a price for 100 units in euros: `5.80 ct` is `5.80` per 100. */
 function inEuros(group, quote) {
   const cents = /(?:\bct\b|\bcents?\b|¢)/i.test(quote);
-  if (!cents || !group.price) return group;
+  if (!cents || !group.price || !isPositive(group.per ?? 1)) return group;
   // Some readers write the 100 themselves.
   if (group.currency !== 'ct' && String(group.per) === '100') return { ...group, cents: true };
   if (group.currency !== 'ct') return group;
@@ -87,6 +111,7 @@ const lineTotal = ({ price, quantity, times, per }) =>
 /** "3 months at 4,850.00 each" shows no total: it is worked out, and the invoice total proves it. */
 function withTotal(line) {
   const { price, quantity, net, quote } = line;
+  if (![line.per ?? 1, line.times ?? 1].every(isPositive)) return line;
   if (![price, quantity, net].every(isDecimal) || holdsNumber(quote ?? '', net)) return line;
   const expected = lineTotal(line);
   return cmp(expected, net) === 0 ? { ...line, netWorkedOut: true } : line;
@@ -97,6 +122,7 @@ function groupProblem(document, group, year) {
   if (!locate(document, group)) return 'quote_not_found';
   for (const [name, value] of Object.entries(group)) {
     if (value === null || value === undefined || name === 'quote' || name === 'page') continue;
+    if (['per', 'times'].includes(name) && !isPositive(value)) return 'not_a_number';
     // "per 1 piece" and "from 1 piece" are what a price means when it says nothing.
     if (name === 'per' && group.cents) continue;
     if (name === 'net' && group.netWorkedOut) continue;
@@ -139,6 +165,15 @@ export function checkReading(document, reading) {
           const problem = groupProblem(document, group);
           if (problem) report(`${name}.${i + 1}`, problem, group.quote);
           return !problem;
+        })
+        // An article number from another line is left out, the line itself is right.
+        .map((group, i) => {
+          const wrong = ['sku', 'deliveryNote'].filter(
+            field => group[field] && !holdsName(group.quote, group[field])
+          );
+          if (!wrong.length) return group;
+          report(`${name}.${i + 1}`, 'name_not_in_quote', group.quote);
+          return Object.fromEntries(Object.entries(group).filter(([key]) => !wrong.includes(key)));
         })
         // "2 passes of 8,400 m²" is one quantity for everything that follows.
         .map(group => {

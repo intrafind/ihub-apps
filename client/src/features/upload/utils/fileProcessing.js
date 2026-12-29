@@ -1115,11 +1115,11 @@ const decodeText = buffer => {
   const bytes = new Uint8Array(buffer);
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder('windows-1252').decode(bytes);
-  }
+  const text = new TextDecoder('utf-8').decode(bytes);
+  const broken = text.split('\uFFFD').length - 1;
+  // A UTF-8 file with one damaged letter still has its other umlauts.
+  const good = (text.match(/[^\u0000-\u007F\uFFFD]/g) ?? []).length;
+  return broken > good ? new TextDecoder('windows-1252').decode(bytes) : text;
 };
 
 /**
