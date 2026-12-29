@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { plainText } from './ledger.js';
+import { withoutKeys } from './secrets.js';
 
 /**
  * The API description of an assistant's tool, made ready for iHub's
@@ -202,8 +203,9 @@ function limitsOf(document, item, operation, label) {
 /**
  * @param {string|object} raw - JSON or YAML text, or the parsed document.
  * @param {(text: string) => unknown} parse
- * @returns {{document: object|null, actions: object[], groups: {url: string, baseUrl?: string, actions: object[]}[], changes: string[], problem: string, baseUrl?: string}}
+ * @returns {{document: object|null, actions: object[], groups: {url: string, baseUrl?: string, actions: object[]}[], changes: string[], problem: string, hadKey?: boolean, baseUrl?: string}}
  *   `groups` has the operations of each server address, at least one group;
+ *   `hadKey`: an admin has to enter a key again that stood in the description;
  *   `baseUrl` is there only when iHub would not find the address in the document.
  */
 export function prepareOpenApi(raw, parse) {
@@ -228,8 +230,13 @@ export function prepareOpenApi(raw, parse) {
   }
   // A plain copy: YAML references would leave one object in two places, and
   // renaming an operation here would rename it there.
-  const document = JSON.parse(JSON.stringify(source));
+  const { document, addresses, values } = withoutKeys(JSON.parse(JSON.stringify(source)));
   const changes = [];
+  if (addresses || values) {
+    changes.push(
+      `${addresses ? 'An address in the API description' : 'The API description'} held a key or a password. iHub has the description without it, so an admin has to enter it again in the integration`
+    );
+  }
   const actions = [];
   const { broken, rounded } = inspect(document);
   if (rounded) changes.push('Very large numbers in it are rounded');
@@ -302,6 +309,7 @@ export function prepareOpenApi(raw, parse) {
     actions: groups.flatMap(group => group.actions),
     changes: [...new Set(changes)],
     problem: '',
+    hadKey: addresses || values,
     ...(groups[0].baseUrl && { baseUrl: groups[0].baseUrl })
   };
 }

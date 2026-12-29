@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { asText, pointer } from '../../ledger.js';
+import { asText, canonical, pointer } from '../../ledger.js';
+import { isSecretName, maskValue } from '../../secrets.js';
 import { isObject, listOf, lost, SWITCHED_OFF } from './values.js';
 
 /**
@@ -186,11 +187,18 @@ export function readParams(model, settle) {
     );
   }
   for (const [key, value] of Object.entries(params.custom_params || {})) {
+    const secret = /key|token|secret|password|auth/i.test(key) || isObject(value);
+    const holdsKey = canonical(maskValue(value, isSecretName(key))) !== canonical(value);
     settle(
       `/params/custom_params${pointer(key)}`,
       `Own parameter ${key}`,
-      lost('Sent to the model as it is. iHub sends no parameters of an app to a model.'),
-      { secret: /key|token|secret|password|auth/i.test(key) || isObject(value) }
+      holdsKey
+        ? {
+            outcome: 'manual',
+            why: 'It held a key or a password, so its value is not shown in full. iHub sends no parameters of an app to a model: if the model needs the key, an admin has to enter it again with the model in iHub.'
+          }
+        : lost('Sent to the model as it is. iHub sends no parameters of an app to a model.'),
+      { secret }
     );
   }
 }

@@ -157,7 +157,7 @@ function actionAuth(auth) {
   if (!isObject(auth)) return { type: 'unknown' };
   if (auth.type === 'none') return { type: 'none' };
   if (auth.type === 'oauth') {
-    return { type: 'oauth-user', detail: auth.authorization_url || auth.client_url || '' };
+    return { type: 'oauth-user' };
   }
   if (auth.type === 'service_http') {
     if (auth.authorization_type === 'custom') {

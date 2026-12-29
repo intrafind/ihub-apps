@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { HIDDEN, isPresetSecret, isSecretName, maskText, maskValue } from './secrets.js';
+
 /**
  * The account of an import: every value of an export is entered first, and
  * leaves only with a stated fate. What nobody claims is a loss, so a field a
@@ -39,25 +41,13 @@ const PREVIEW_LENGTH = 160;
 /** One value in `parts` of a line. A list is never cut, a single long text is. */
 const PART_LENGTH = 2000;
 
-/** Names of fields whose text never belongs in a report. */
-const SECRET_NAME =
-  /(^key|secret|passw(or)?d|passphrase|token|credential|authorization|cookie|(api|private|access)[-_]?key)s?$/i;
-
 const escapeKey = key => String(key).replace(/~/g, '~0').replace(/\//g, '~1');
 
 /** A JSON pointer from path segments: `pointer('a', 0)` → `/a/0`. */
 export const pointer = (...segments) => segments.map(s => `/${escapeKey(s)}`).join('');
 
 /** Whether a value at this place is a secret: any part of the way to it can say so. */
-export const isSecretPath = path => segmentsOf(path).some(name => SECRET_NAME.test(name));
-
-/** An address without the password in it: `user:password@`, `?key=…`. */
-const maskedAddress = text =>
-  text
-    .replace(/^(\w+:\/\/)[^/@\s]*@/, `$1${HIDDEN}@`)
-    .replace(/([?&]([^=&#\s]+)=)[^&#\s]+/g, (all, start, name) =>
-      SECRET_NAME.test(name) || /^(sig|signature|auth|code)$/i.test(name) ? start + HIDDEN : all
-    );
+export const isSecretPath = path => segmentsOf(path).some(isSecretName);
 
 const isContainer = value => value !== null && typeof value === 'object';
 
@@ -125,33 +115,11 @@ export function fingerprint(bytes) {
   return `${bytes.length} bytes, checksum ${(hash >>> 0).toString(16).padStart(8, '0')}`;
 }
 
-const HIDDEN = '••••';
-
 const segmentsOf = path =>
   path
     .split('/')
     .slice(1)
     .map(raw => raw.replace(/~1/g, '/').replace(/~0/g, '~'));
-
-/** `{ name: 'api_key', value: 'x' }`: a secret under the name of its neighbour. */
-const isNamedSecret = (owner, key) =>
-  key === 'value' && [owner?.name, owner?.key].some(name => SECRET_NAME.test(plainText(name)));
-
-/** A value with every text below a secret name hidden, however deep it stands. */
-function masked(value, hidden) {
-  if (!isContainer(value)) {
-    if (typeof value !== 'string' || value === '') return value;
-    if (hidden) return HIDDEN;
-    return /^\w+:\/\//.test(value) ? maskedAddress(value) : value;
-  }
-  if (Array.isArray(value)) return value.map(child => masked(child, hidden));
-  return Object.fromEntries(
-    Object.entries(value).map(([key, child]) => [
-      key,
-      masked(child, hidden || SECRET_NAME.test(key) || isNamedSecret(value, key))
-    ])
-  );
-}
 
 function cutText(text, length) {
   if (text.length <= length) return text;
@@ -160,7 +128,7 @@ function cutText(text, length) {
 
 /** A value on one line; a list or object with a single value in it as that value. */
 function preview(value, hidden, length = PREVIEW_LENGTH) {
-  let shown = masked(value, hidden);
+  let shown = maskValue(value, hidden);
   if (isContainer(shown)) {
     const filled = leavesOf(shown).filter(([, leaf]) => !isEmpty(leaf));
     shown = filled.length === 1 ? filled[0][1] : shown;
@@ -258,10 +226,7 @@ export class Ledger {
 
   /** Whether a value stands below a name that says it is a secret. */
   #isSecret(file, path) {
-    const segments = segmentsOf(path);
-    if (isSecretPath(path)) return true;
-    if (segments.at(-1) !== 'value') return false;
-    return isNamedSecret(this.valueAt(file, path.slice(0, path.lastIndexOf('/'))), 'value');
+    return isSecretPath(path) || isPresetSecret(this.valueAt(file), segmentsOf(path));
   }
 
   /**
@@ -311,10 +276,17 @@ export class Ledger {
     return entry;
   }
 
-  /** A value whose fate the reader knows already. `secret` keeps the value out of the report. */
+  /**
+   * A value whose fate the reader knows already. `secret` keeps the value out
+   * of the report. An empty secret is none: there was nothing to take over.
+   */
   settle(file, path, { assistant = null, what, outcome, why = '', to = '', secret = false }) {
     if (!OUTCOMES.includes(outcome)) throw new Error(`Unknown outcome: ${outcome}`);
-    return this.#take(file, path, { assistant, what, outcome, why, to, secret });
+    const fate =
+      secret && isBlank(this.valueAt(file, path))
+        ? { outcome: 'info', why: EMPTY, to: '', secret: false }
+        : { outcome, why, to, secret };
+    return this.#take(file, path, { assistant, what, ...fate });
   }
 
   /**
@@ -372,7 +344,18 @@ export class Ledger {
     return this.#rows().map(({ parts: _parts, ...row }) => row);
   }
 
+  /** The rows, with no key in the texts of a reader either: it can quote a value. */
   #rows() {
+    return this.#allRows().map(row => ({
+      ...row,
+      what: maskText(row.what),
+      why: maskText(row.why),
+      to: maskText(row.to),
+      record: maskText(row.record)
+    }));
+  }
+
+  #allRows() {
     const rows = this.#entries.map(({ value, reference: _r, expect: _e, taken, ...entry }) => {
       const outcome = entry.outcome || (isEmpty(value) ? 'info' : 'lost');
       return {

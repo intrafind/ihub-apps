@@ -1,0 +1,286 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * A key or a password that stands inside a text of an export (an API
+ * description, an address, a header typed into a field) is in no line of the
+ * report and in no part of the import, and the report says that it was there.
+ * Every secret here is invented and holds the word `s3cret`.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import JSZip from 'jszip';
+import * as yaml from 'js-yaml';
+import { convertExport } from '../../shared/switchover/index.js';
+import { Ledger } from '../../shared/switchover/ledger.js';
+import { maskText, withoutKeys } from '../../shared/switchover/secrets.js';
+
+const encode = value =>
+  new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value));
+
+const convert = contents =>
+  convertExport(
+    Object.entries(contents).map(([name, value]) => ({ name, bytes: encode(value) })),
+    { JSZip, yaml }
+  );
+
+/** Nothing of an import names a secret: not the report, not what is created. */
+const assertHidden = ({ report, assistants }) =>
+  assert.doesNotMatch(JSON.stringify([report, assistants]), /s3cret/);
+
+const description = {
+  openapi: '3.1.0',
+  info: { title: 'Rooms', description: 'Try https://rooms.example.com/all?api_key=s3cret1.' },
+  servers: [
+    { url: 'https://robin:s3cret2@rooms.example.com/v1?subscription-key=s3cret3&api-version=2' },
+    { url: 'https://spare.example.com?k=s3cret4' }
+  ],
+  components: {
+    securitySchemes: {
+      oauth: {
+        type: 'oauth2',
+        flows: {
+          authorizationCode: {
+            authorizationUrl: 'https://login.example.com/start?client_secret=s3cret5',
+            tokenUrl: 'https://app:s3cret6@login.example.com/token',
+            scopes: { read: 'Read rooms' }
+          }
+        }
+      }
+    }
+  },
+  paths: {
+    '/rooms': {
+      get: {
+        operationId: 'listRooms',
+        description: 'Send Authorization: Bearer s3cret7abcdef12345',
+        parameters: [
+          { name: 'X-API-Key', in: 'header', schema: { type: 'string', default: 's3cret8' } },
+          { name: 'floor', in: 'query', schema: { type: 'string', default: 'second' } }
+        ]
+      }
+    },
+    '/plans?code=s3cret9': {
+      servers: [{ url: 'https://robin:s3cret10@plans.example.com' }],
+      get: { operationId: 'listPlans' }
+    }
+  }
+};
+
+const openWebUi = more => ({
+  'models.json': [
+    {
+      id: 'desk',
+      base_model_id: 'm-1',
+      name: 'Desk',
+      params: { system: 'Be brief.' },
+      meta: { toolIds: ['server:rooms'] },
+      ...more?.model
+    }
+  ],
+  'config.json': {
+    TOOL_SERVER_CONNECTIONS: [
+      {
+        url: 'https://rooms.example.com',
+        auth_type: 'none',
+        info: { id: 'rooms', name: 'Rooms' },
+        config: { enable: true },
+        ...more?.connection
+      }
+    ]
+  }
+});
+
+const custom = (format, more) => ({
+  'agents.json': [
+    {
+      _id: 'a1',
+      id: 'agent_aaaaaaaaaaaaaaaaaaaaa',
+      name: 'Desk',
+      instructions: 'Be brief.',
+      provider: 'openAI',
+      model: 'm-1',
+      actions: ['rooms.example.com_action_act1']
+    }
+  ],
+  'actions.json': [
+    {
+      action_id: 'act1',
+      agent_id: 'agent_aaaaaaaaaaaaaaaaaaaaa',
+      metadata: {
+        domain: 'rooms.example.com',
+        raw_spec: format(description),
+        auth: { type: 'none' },
+        ...more
+      }
+    }
+  ]
+});
+
+test('keys inside a text are masked, and the text around them stays', () => {
+  for (const [text, expected] of [
+    ['https://robin:s3cret1@example.com/a', 'https://••••@example.com/a'],
+    [
+      'see https://example.com/a?api_key=s3cret1&page=2.',
+      'see https://example.com/a?api_key=••••&page=2.'
+    ],
+    ['curl -H "Authorization: Bearer s3cret1abc"', 'curl -H "Authorization: ••••"'],
+    ['X-API-Key: s3cret1', 'X-API-Key: ••••'],
+    ["authorization = 'Basic s3cret1aGk='", "authorization = '••••'"],
+    ['use Bearer s3cret1abcdef', 'use Bearer ••••'],
+    ['{"Authorization":"s3cret1","page":2}', '{"Authorization":"••••","page":2}'],
+    ['{"deep":"{\\"api_key\\":\\"s3cret1\\"}"}', '{"deep":"{\\"api_key\\":\\"••••\\"}"}'],
+    [`sk-${'s3cret1x'.repeat(4)}`, '••••']
+  ]) {
+    assert.equal(maskText(text), expected);
+  }
+});
+
+test('texts without a key are left as they are', () => {
+  for (const text of [
+    'Basic information about bearer bonds and tokens',
+    'mail robin@example.com about https://example.com/a?page=2',
+    '{"max_tokens": 5, "name": "Desk" }',
+    'The key: read the manual. Tokens: 12',
+    'https://example.com/a@b?x=1'
+  ]) {
+    assert.equal(maskText(text), text);
+  }
+});
+
+test('an API description loses its keys, not its meaning', () => {
+  const { document, addresses, values } = withoutKeys(description);
+  assert.doesNotMatch(JSON.stringify(document), /s3cret/);
+  assert.equal(document.servers[0].url, 'https://rooms.example.com/v1?api-version=2');
+  assert.deepEqual(Object.keys(document.paths), ['/rooms', '/plans']);
+  const [key, floor] = document.paths['/rooms'].get.parameters;
+  assert.deepEqual(key.schema, { type: 'string' });
+  assert.equal(floor.schema.default, 'second');
+  assert.ok(addresses && values);
+  const plain = { openapi: '3.1.0', servers: [{ url: 'https://a.example.com' }], paths: {} };
+  assert.deepEqual(withoutKeys(plain), { document: plain, addresses: false, values: false });
+});
+
+for (const [name, format] of [
+  ['JSON', value => JSON.stringify(value)],
+  ['YAML', value => yaml.dump(value)]
+]) {
+  test(`LibreChat: an API description as ${name} text brings no key along`, async () => {
+    const result = await convert(custom(format));
+    assertHidden(result);
+    const [line] = result.report.filter(({ slot }) => slot === 'action:0');
+    assert.equal(line.outcome, 'manual');
+    assert.match(line.why, /held a key or a password/);
+    assert.match(line.why, /enter it again/);
+  });
+
+  test(`Open WebUI: an API description as ${name} text brings no key along`, async () => {
+    const result = await convert(
+      openWebUi({ connection: { url: '', spec_type: 'json', spec: format(description) } })
+    );
+    assertHidden(result);
+    assert.ok(
+      result.report.some(
+        ({ slot, outcome, why }) =>
+          slot === 'action:0' && outcome === 'manual' && /held a key or a password/.test(why)
+      )
+    );
+  });
+}
+
+test('LibreChat: a key in a sign-in address is in no line and in no integration', async () => {
+  const result = await convert(
+    custom(JSON.stringify, {
+      auth: {
+        type: 'oauth',
+        authorization_url: 'https://login.example.com/start?client_secret=s3cret1',
+        client_url: 'https://robin:s3cret2@login.example.com/token',
+        scope: 'read'
+      }
+    })
+  );
+  assertHidden(result);
+  assert.match(
+    result.report.find(({ what }) => /authorization_url/.test(what)).why,
+    /may hold a key/
+  );
+});
+
+test('Open WebUI: a sign-in typed into an own parameter is not shown', async () => {
+  const result = await convert(
+    openWebUi({
+      model: {
+        params: {
+          system: 'Be brief.',
+          custom_params: {
+            extra_headers: '{"Authorization": "Bearer s3cret1"}',
+            more: 'X-API-Key: s3cret2',
+            list: ['Authorization: Basic s3cret3'],
+            user: 'desk'
+          }
+        }
+      }
+    })
+  );
+  assertHidden(result);
+  const line = key => result.report.find(({ what }) => what === `Own parameter ${key}`);
+  for (const key of ['extra_headers', 'more', 'list']) {
+    assert.equal(line(key).outcome, 'manual');
+    assert.match(line(key).why, /a key or a password.*enter it again/i);
+  }
+  assert.equal(line('user').preview, 'desk');
+});
+
+test('Langdock: a key in the address of an MCP server stays behind', async () => {
+  const id = n => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
+  const result = await convert({
+    'agent.json': {
+      status: 'success',
+      agent: {
+        id: id(1),
+        name: 'Desk',
+        instruction: 'Be brief.',
+        model: 'm-1',
+        inputType: 'PROMPT',
+        inputFields: [],
+        conversationStarters: [],
+        actions: [{ actionId: id(2), requiresConfirmation: true }]
+      }
+    },
+    'integrations.json': {
+      status: 'success',
+      integrations: [
+        {
+          id: id(3),
+          name: 'Wiki',
+          integrationType: 'MCP',
+          serverUrl: 'https://robin:s3cret1@wiki.example.com/mcp?key=s3cret2',
+          authType: 'NONE',
+          actions: [{ id: id(2), name: 'find' }]
+        }
+      ]
+    }
+  });
+  assertHidden(result);
+  const [server] = result.assistants[0].integrations;
+  assert.equal(server.mcp.url, 'https://wiki.example.com/mcp');
+  assert.ok(result.report.some(({ slot, why }) => slot === 'mcp:0' && /may be a key/.test(why)));
+});
+
+test('an empty secret is empty, not a secret', () => {
+  const ledger = new Ledger();
+  ledger.addDocument('a.json', { key: '', headers: null, bio: '  ', token: 's3cret' });
+  for (const key of ['key', 'headers', 'bio', 'token']) {
+    ledger.settle('a.json', `/${key}`, {
+      what: key,
+      outcome: 'manual',
+      why: 'Enter it.',
+      secret: true
+    });
+  }
+  for (const line of ledger.lines().slice(0, 3)) {
+    assert.deepEqual([line.outcome, line.why, line.parts], ['info', 'Empty in the export.', []]);
+    assert.doesNotMatch(line.preview, /•/);
+  }
+  assert.equal(ledger.lines()[3].preview, '••••');
+});

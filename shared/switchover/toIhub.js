@@ -5,6 +5,7 @@ import { slugifyAppId, uniqueAppId } from '../appId.js';
 import { fingerprint, plainText } from './ledger.js';
 import { prepareOpenApi } from './openApi.js';
 import { convertPlaceholders, placeholdersIn } from './placeholders.js';
+import { addressWithoutKey } from './secrets.js';
 
 /**
  * An assistant of another product, as every reader hands it over. A reader
@@ -26,7 +27,7 @@ import { convertPlaceholders, placeholdersIn } from './placeholders.js';
  * | `capabilities` `{ webSearch, codeInterpreter, imageGeneration, canvas, fileUpload, imageUpload }` (booleans; `imageUpload: false`: no pictures in a question) | `capability:<name>` |
  * | `files[]` `{ name, bytes?, why? }`; without `bytes` the export only names the file; `inPrompt`: it was sent in full with every request | `file:<index>` |
  * | `links[]` `{ url, title? }` web pages used as knowledge | `link:<index>` |
- * | `actions[]` `{ name, openapi, auth: { type, scheme?, header?, detail? }, asksFirst? }`; `asksFirst: false` when writing calls ran without a confirmation, `why` when the reader rewrote it | `action:<index>`, `action:<index>:auth` |
+ * | `actions[]` `{ name, openapi, auth: { type, scheme?, header? }, asksFirst? }`; `asksFirst: false` when writing calls ran without a confirmation, `why` when the reader rewrote it | `action:<index>`, `action:<index>:auth` |
  * | `mcpServers[]` `{ name, url, auth?, transport?, why? }`; `why`: what an admin has to know when connecting it | `mcp:<index>` |
  * | `variables[]` `{ name, label, type, required, options?, placeholder?, description?, defaultValue? }` | `variable:<index>` |
  * | `helpers[]` `{ name, key? }` other assistants it hands work to | `helper:<index>` |
@@ -545,7 +546,7 @@ export function toIhub(assistant, ledger, options) {
       slot,
       changes.length > 0
         ? {
-            outcome: 'changed',
+            outcome: prepared.hadKey ? 'manual' : 'changed',
             to: `integration › ${integrationId}`,
             why: `${changes.join('. ')}.`
           }
@@ -560,13 +561,16 @@ export function toIhub(assistant, ledger, options) {
 
   (assistant.mcpServers || []).forEach((server, index) => {
     const integrationId = instanceId(server.name || `${id}-tools`, integrationIds);
+    // A reader that knows of the key has a line of its own for it.
+    const stated = plainText(server.url);
+    const address = addressWithoutKey(stated);
     integrations.push({
       instanceId: integrationId,
       name: localized(language, server.name || integrationId),
       slot: `mcp:${index}`,
       source: 'mcp',
       auth: { mode: 'none' },
-      mcp: { transport: server.transport || 'streamableHttp', url: server.url },
+      mcp: { transport: server.transport || 'streamableHttp', url: address },
       actions: [],
       signIn: server.auth || { type: 'unknown' }
     });
@@ -576,6 +580,8 @@ export function toIhub(assistant, ledger, options) {
       to: `integration › ${integrationId}`,
       why: [
         'The server address moved. An admin has to connect it once, sign in and pick its actions.',
+        address !== stated &&
+          'The address held more than the server and path, which may be a key. The connection has it without that part, so an admin has to enter it again.',
         server.why
       ]
         .filter(Boolean)
