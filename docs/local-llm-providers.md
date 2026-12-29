@@ -713,23 +713,10 @@ services:
               capabilities: [gpu]
 ```
 
-### Load Balancing Multiple Providers
+### One Model on Several Servers
 
-```json
-// contents/models/load-balanced-local.json
-{
-  "id": "local-cluster",
-  "modelId": "distributed-model",
-  "name": { "en": "Load Balanced Local Models" },
-  "description": { "en": "Multiple local providers for high availability" },
-  "url": "http://localhost:8080/v1/chat/completions",
-  "provider": "openai",
-  "contextWindow": 8192,
-  "maxOutputTokens": 4096,
-  "supportsTools": "auto",
-  "enabled": true
-}
-```
+List every server in the model, and iHub spreads the chats over them. See
+[Run One Model on Several Servers](models.md#run-one-model-on-several-servers).
 
 ### Monitoring and Logging
 

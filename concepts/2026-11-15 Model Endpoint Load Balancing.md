@@ -1,6 +1,19 @@
 # Model Endpoint Load Balancing
 
-Status: proposal (2026-11-15). Related: sizing guide (`docs/sizing.md`), #3631.
+Status: steps 1 and 2 of the plan are implemented (#3692, 2026-12-29); step 3, the load test with
+two GPUs, is open. Related: sizing guide (`docs/sizing.md`), #3631.
+
+Where the code differs from the text below, and why:
+
+- **"Full" counts running answers, not throttle slots.** A slot is free again when the response
+  headers arrive, and vLLM sends those before it starts on the answer. The primary process counts
+  each call to the end of its answer (`server/services/loop/endpointLoad.js`).
+- **A chat that moved stays where it moved.** The primary remembers it next to the counters (the last
+  10,000 moved chats). Several pods do not share this; they only agree on a chat's first choice.
+- **A sub-agent uses the server of the chat that started it** (`currentRootChat()` in
+  `server/utils/runScope.js`).
+
+Start reading at `server/services/loop/endpointRoute.js`; its header explains one call.
 
 ## Why
 

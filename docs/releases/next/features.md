@@ -1833,3 +1833,20 @@ Nobody gets more rights than their own Jira account has.
 ![The Projects card of the Jira integration, with access and content for three projects](../../assets/screenshots/releases/jira-projects.png)
 
 **Learn more:** [Settings per project](../../JIRA_INTEGRATION.md#settings-per-project)
+
+## Admin: Run One Model on Several Servers
+
+**For:** admins · operators · **Available:** for chat models with their own address, except AWS Bedrock
+
+You can now add several servers to one model, for example one per graphics card. iHub spreads the chats over them, so you need no load balancer in between. In **Admin → Models**, open a model and select **Add another server**.
+
+- Each chat stays on one server, which keeps its history in the cache.
+- A full server passes new calls on to the next one.
+- iHub skips a server that fails. If no word of the answer was written yet, the next server takes over.
+- **Test** checks every server.
+
+Models with one API URL work as before.
+
+![The servers of a model: two addresses, the second with its own limit](../../assets/screenshots/releases/model-several-servers.png)
+
+**Learn more:** [Run One Model on Several Servers](../../models.md#run-one-model-on-several-servers)

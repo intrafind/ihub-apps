@@ -200,6 +200,7 @@ files, then restart the server.
 | `providerId`                   | String  | -        | Provider entry (Admin → Models → Providers) the model takes its API key from, when it is not the one named after `provider`. Set for models of a [custom LLM provider](#custom-llm-providers); `provider` is then kept equal to that provider's API type |
 | `modelType`                    | String  | `chat`   | `chat` (routed through the LLM adapter pipeline), `transcription` (speech-to-text, routed through the transcription provider registry) `tts` (text-to-speech for read aloud) or `entities` (an entity model that content guardrails use to find names and addresses; provider `onnx`, `ner-service` or `presidio`, settings under `entities`). See [Transcription Models](#transcription-models), [Text-to-Speech Models](#text-to-speech-models) and [Content Guardrails](guardrails.md#find-names-and-addresses-with-an-entity-model) |
 | `url`                          | String  | -        | API endpoint URL for the model. Supports environment variable references like `${MY_URL}`. Transcription models use a `ws://` / `wss://` realtime URL |
+| `endpoints`                    | Array   | -        | The servers of a chat model that runs on several, instead of `url`: 1 to 64 entries with `url` and, optional, `concurrency` and `apiKey`. See [Run One Model on Several Servers](#run-one-model-on-several-servers) |
 | `contextWindow`                | Number  | -        | Total input+output token capacity of the model's context window (nullable). Used for fitting documents, the [project](projects.md) load-all budget and showing the user how much capacity is left |
 | `maxOutputTokens`              | Number  | -        | Maximum tokens the model may generate in a response, sent to the provider as `max_tokens` / `maxOutputTokens` (nullable). Defaults to 16384 at runtime if unset (never more than half the context window). Reasoning models spend their thinking tokens from this limit, so keep it well above the longest answer you expect |
 | `default`                      | Boolean | `false`  | Mark this model as the system-wide default. Only one model should have this set to `true`. See [Model Selection in Apps](#model-selection-in-apps) |
@@ -227,6 +228,58 @@ files, then restart the server.
 | `promptCaching`                | Object  | provider default | `{ "enabled": true \| false }` — whether iHub marks prompts for the provider's prompt cache. See [Prompt Caching](#prompt-caching) below |
 | `contentMarking`               | Object  | `{ "text": { "by": "none" } }` | How the model's output (text, image, audio) is marked as AI generated. See [Output Marking](#output-marking-contentmarking) below |
 | `hint`                         | Object  | -        | Message displayed when this model is selected. See [Model Hints](#model-hints) for full documentation |
+
+## Run One Model on Several Servers
+
+When one graphics card cannot serve all your users, run the same model on several servers. iHub
+spreads the chats over them. You need no load balancer in between.
+
+1. Open the model in **Admin → Models**.
+2. Below **API URL**, select **Add another server**. The API URL becomes **Server 1**.
+3. Enter the address of the second server. Add more servers the same way.
+4. Set **Concurrency** to the number of answers one server can write at the same time. Without a
+   value, iHub uses the limit of the installation (`requestConcurrency`, 25 by default). A server can have its own value.
+5. Save, then select **Test**. The test asks every server and reports the first one that fails.
+
+Every server must run the same model under the same model name.
+
+```json
+{
+  "id": "qwen3-6-35b",
+  "provider": "openai",
+  "modelId": "Qwen3.6-35B-A3B",
+  "concurrency": 30,
+  "endpoints": [
+    { "url": "https://gpu-01.example.com/v1/chat/completions" },
+    { "url": "https://gpu-02.example.com/v1/chat/completions", "concurrency": 20 }
+  ]
+}
+```
+
+What iHub does with the servers:
+
+- **A chat stays on one server.** The server keeps the chat's history in its cache, so the next
+  answer starts sooner. Tool calls and sub-agents of the chat use the same server.
+- **A full server passes new calls on.** The chat then stays on the server it moved to, because its
+  history is now there.
+- **A server that fails is skipped** for 30 seconds, and for up to 5 minutes while it keeps failing.
+  This applies to connection errors, timeouts, server errors (5xx) and rate limits (429).
+- **The person notices no failure before the first word.** iHub sends the call to the next server.
+  An answer that breaks off later fails as with one server.
+
+Good to know:
+
+- **Keys:** a server without its own API key gets the key of the model. iHub stores the keys
+  encrypted and never shows them. When you add a server that uses the model's key, enter that key
+  again.
+- **A server that does not respond at all** delays a call by the connect timeout, 30 seconds by
+  default. Lower **Connect Timeout (ms)** (`connectTimeoutMs`) for servers in your own network.
+- **Several iHub pods** count their calls separately. Divide **Concurrency** by the number of pods.
+- **Not available** for AWS Bedrock and for models that are not chat models. They keep one address.
+
+To see which server answered, open the [evidence record](chat-evidence.md) (`calls[].endpoint`). The
+metrics `ihub.model.endpoint.calls` and `ihub.model.endpoint.down_marks` show the load and the
+failures of each server ([Telemetry](telemetry.md)).
 
 ## Output Marking (`contentMarking`)
 

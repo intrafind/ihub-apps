@@ -62,6 +62,7 @@ Answers stored before the release, or while the switch was off, have no record. 
   "calls": [ {                                 // one per model call, auxiliary calls included
     "step": 0, "segment": "…", "purpose": "…", "requestId": "req-…", "attempt": 2,
     "retries": [ { "attempt": 1, "code": "RATE_LIMITED", "status": 429 } ],
+    "endpoint": { "index": 1, "host": "…" },   // only for a model with several servers: the one that answered
     "model": "…", "provider": "…", "messagesHash": "…", "messageCount": 4,
     "messages": {                              // as the journal records it
       "from": 0,                               // the call this list continues, null for a full list

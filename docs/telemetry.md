@@ -341,7 +341,9 @@ leave `sampleRate` at 1 and sample in the collector (tail sampling, see
 Each LLM call produces one span named `<operation> <model>` (e.g. `chat gpt-4o`). It is active
 while the provider request runs, so the HTTP client span is its child. A retried attempt adds an
 `ihub.llm.retry` event (`ihub.retry.attempt`, `error.type`), a provider `pause_turn` an
-`ihub.llm.pause_turn` event. A stream that is dropped without being read ends its span with
+`ihub.llm.pause_turn` event. A call that moves to another
+server of its model adds an `ihub.llm.endpoint_switch` event (`ihub.model.endpoint`), and
+`server.address` names the last one. A stream that is dropped without being read ends its span with
 `ihub.stream.abandoned=true`.
 Required and conditionally required attributes follow the gen-ai conventions:
 
@@ -909,6 +911,16 @@ iHub product counters & gauges:
   worker processes share every failure over the cluster bus and so skip the same models: aggregate
   with max across workers per model, not sum. Alert rule `IHubModelFailingOver` and the panels
   beside the model metrics in `ihub-llm.json` show both signals
+- `ihub.model.endpoint.calls` - counter of the calls to each server of a model that runs on several
+  (`endpoints`), by `gen_ai.request.model`, `model.endpoint` (the server's position in the list,
+  from `0`) and `endpoint.outcome`: `answered`, `failed` (the server is in trouble, and the call
+  went on at another one if there was one) or `other` (stopped, or refused for a reason that is
+  not the server's). Counted per process: aggregate with sum. A server with far fewer calls than
+  the others is down or too small
+- `ihub.model.endpoint.down_marks` - counter of the times a server of such a model was marked as down
+  and skipped for a while, by `gen_ai.request.model`, `model.endpoint` and `failover.reason`
+  (`rate_limit`, `overloaded`, `unavailable`, `timeout`). Each worker process marks for itself:
+  aggregate with sum. Alert rule `IHubModelEndpointDown`
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,
