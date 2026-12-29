@@ -16,3 +16,16 @@ The run stops after 10 minutes (`--minutes`) and sends at most 8 requests at onc
 All answers go to `tests/load/results/answer-quality/answers.jsonl`, one JSON object per line: `id`, `question`, `knownAnswer`, `version` and `text`. The script does not judge them. Hide `version` from whoever does.
 
 The questions come from the training split of [GermanQuAD](https://huggingface.co/datasets/deepset/germanquad) and the validation dialogues of [MultiDoc2Dial](https://doc2dial.github.io/multidoc2dial/). They are for development; keep a test split you never tuned on for a final check.
+
+## Judge the answers
+
+The rules are in [judging.md](judging.md): two passes by separate readers, who do not know the versions, and a margin that was fixed before the first answer.
+
+```bash
+cd tests/load/answer-quality; R=../results/answer-quality
+node pairs.mjs ../../.. $R/pairs.jsonl
+node judge.mjs pack $R/packed.json $R/answers.jsonl
+node judge.mjs sheets $R/packed.json $R/pairs.jsonl $R/sheets
+# Give each sheet to one reader. Save the lines it writes as <sheet>.verdict.txt.
+node judge.mjs score $R/packed.json $R/pairs.jsonl $R/sheets
+```
