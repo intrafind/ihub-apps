@@ -84,6 +84,29 @@ export const PRESET_RULES = {
     )
 };
 
+/** The instructions: one of three fields holds them, and two can hold different texts. */
+export function readTexts(context, assistant, main, texts) {
+  const preset = main.value;
+  texts.forEach((key, index) => {
+    if (index === 0)
+      claim(context, assistant, main, pointer(key), 'instructions', say`Instructions`);
+    else {
+      settle(
+        context,
+        assistant,
+        main,
+        pointer(key),
+        preset[key] === assistant.instructions
+          ? info(say`Second copy of the instructions`, say`The same text as the one that was used.`)
+          : manual(
+              say`Second text of instructions (${key})`,
+              say`The preset holds two different texts. The first was used; add this one if it belongs to it.`
+            )
+      );
+    }
+  });
+}
+
 export function readPreset(context, id, { main, copies }) {
   const { ledger } = context;
   const preset = main.value;
@@ -114,24 +137,7 @@ export function readPreset(context, id, { main, copies }) {
         : lost(say`Name above the answers`, say`iHub shows the name of the app.`)
     );
   }
-  texts.forEach((key, index) => {
-    if (index === 0)
-      claim(context, assistant, main, pointer(key), 'instructions', say`Instructions`);
-    else {
-      settle(
-        context,
-        assistant,
-        main,
-        pointer(key),
-        preset[key] === assistant.instructions
-          ? info(say`Second copy of the instructions`, say`The same text as the one that was used.`)
-          : manual(
-              say`Second text of instructions (${key})`,
-              say`The preset holds two different texts. The first was used; add this one if it belongs to it.`
-            )
-      );
-    }
-  });
+  readTexts(context, assistant, main, texts);
   notePlaceholders(ledger, assistant);
   claim(context, assistant, main, '/greeting', 'greeting', say`Greeting`);
   readModel(context, assistant, main, 'endpoint');
@@ -150,9 +156,11 @@ export function readPreset(context, id, { main, copies }) {
     '/spec',
     lost(
       say`Model specification ${inWords('', preset.spec ?? '')}`,
-      specification
-        ? say`An admin had tied this preset to settings in librechat.yaml. See the lines "${specification}".`
-        : say`An admin had tied this preset to settings in librechat.yaml. They are not in the export.`
+      specification?.isApp
+        ? say`An admin had tied this preset to an entry of the model menu, which became the app "${specification.name}".`
+        : specification
+          ? say`An admin had tied this preset to settings in librechat.yaml. See the lines "${specification.what}".`
+          : say`An admin had tied this preset to settings in librechat.yaml. They are not in the export.`
     )
   );
   settleByRules(context, main, PRESET_RULES, assistant);

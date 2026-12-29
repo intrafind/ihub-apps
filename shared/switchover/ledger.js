@@ -367,12 +367,16 @@ export class Ledger {
     const filled = whole ? [] : taken.filter(([, leaf]) => !isEmpty(leaf));
     return (filled.length > 0 ? filled : [[path, value]]).map(([at, leaf]) => ({
       path: at,
-      value: preview(leaf, {
-        hidden: secret || this.#isSecret(file, at),
-        name: segmentsOf(at).findLast(key => !/^\d+$/.test(key)),
-        contact,
-        length: PART_LENGTH
-      })
+      value:
+        // A password can be a number. The mask of a name keeps numbers: `max_tokens`.
+        secret && typeof leaf === 'number'
+          ? HIDDEN
+          : preview(leaf, {
+              hidden: secret || this.#isSecret(file, at),
+              name: segmentsOf(at).findLast(key => !/^\d+$/.test(key)),
+              contact,
+              length: PART_LENGTH
+            })
     }));
   }
 

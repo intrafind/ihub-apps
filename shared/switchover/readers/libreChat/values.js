@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { isHollow } from '../support.js';
+
 /**
  * Small helpers for values of a damaged or unknown kind.
  *
@@ -13,11 +15,8 @@ export const isObject = value =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 export const isText = value => typeof value === 'string' && value.trim() !== '';
 export const listOf = value => (Array.isArray(value) ? value : []);
-export const isEmpty = value =>
-  value === null ||
-  value === undefined ||
-  value === '' ||
-  (typeof value === 'object' && Object.keys(value).length === 0);
+/** `{ "name": "", "email": "" }` holds nothing either. */
+export const isEmpty = isHollow;
 /** A text, or `''` for anything a damaged export holds in its place. */
 export const textOf = value => (isText(value) ? value : '');
 export const baseName = path => path.slice(path.lastIndexOf('/') + 1);

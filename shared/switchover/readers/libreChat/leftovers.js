@@ -7,6 +7,7 @@ import { info, lost, nobody, PICTURE_WHY, settle, settleByRules } from './fates.
 import { FILE_METADATA_RULES, FILE_RULES } from './files.js';
 import { mcpName } from './mcp.js';
 import { settlePrompts } from './prompts.js';
+import { settleSettings } from './settings.js';
 import { settleSkills, skillOfFile } from './skills.js';
 import { settleSecrets, withoutScheme } from './tools.js';
 import { baseName, textOf } from './values.js';
@@ -100,14 +101,17 @@ export function readLeftovers(context) {
       )
     );
   }
-  for (const { path, at, value } of of.mcp.filter(({ used }) => !used)) {
-    ledger.settle(path, at, {
-      ...lost(
-        say`MCP server ${mcpName({ value, at })}`,
+  for (const record of of.mcp.filter(({ used }) => !used)) {
+    settleSettings(
+      context,
+      null,
+      record,
+      '',
+      lost(
+        say`MCP server ${mcpName(record)}`,
         say`${nobody(context, say`uses this server`)} Connect it in iHub by hand if you need it.`
-      ),
-      secret: true
-    });
+      )
+    );
   }
   whole(of.accessRole, () =>
     info(say`Roles of LibreChat`, say`Names of its access levels. iHub has groups of its own.`)

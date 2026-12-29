@@ -172,6 +172,9 @@ const isRemote = ({ url, type }) => isText(url) && !/^wss?:/i.test(url) && type 
 function addMcpServer(context, assistant, server) {
   const { of, ledger } = context;
   const records = of.mcp.filter(isServerNamed(server));
+  if (records.length === 0 && context.hasServerFile) {
+    return say`The upload only names this server: its address is not in librechat.yaml, so it may have been set up in LibreChat itself. Add the "mcpservers" collection and import again, or connect the server in iHub by hand.`;
+  }
   if (records.length === 0) {
     return say`The export names this server but does not hold its address. Add librechat.yaml or the "mcpservers" collection and import again, or connect the server in iHub by hand.`;
   }
