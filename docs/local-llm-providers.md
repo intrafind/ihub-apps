@@ -769,6 +769,30 @@ services:
 List every server in the model, and iHub spreads the chats over them. See
 [Run One Model on Several Servers](models.md#run-one-model-on-several-servers).
 
+### Load Balancing Multiple Providers
+
+If you already run a load balancer in front of your model servers, keep it. Enter its address as the
+only **API URL** of the model:
+
+```json
+// contents/models/load-balanced-local.json
+{
+  "id": "local-cluster",
+  "modelId": "distributed-model",
+  "name": { "en": "Load Balanced Local Models" },
+  "description": { "en": "Multiple local providers for high availability" },
+  "url": "http://localhost:8080/v1/chat/completions",
+  "provider": "openai",
+  "contextWindow": 8192,
+  "maxOutputTokens": 4096,
+  "supportsTools": "auto",
+  "enabled": true
+}
+```
+
+A load balancer usually sends the next question of a chat to any server, which then reads the whole
+chat again. The server list in iHub keeps each chat on one server.
+
 ### Monitoring and Logging
 
 ```bash

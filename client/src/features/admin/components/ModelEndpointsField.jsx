@@ -34,7 +34,7 @@ function EndpointInput({ field, label, required = false, error, onChange, classN
 
 /**
  * The servers of a chat model that runs on several (`endpoints`): the address
- * of each, and its own concurrency and API key where they differ from the
+ * of each, and its own model name, concurrency and API key where they differ from the
  * model's. For a model with one `url` it only offers to add a second server.
  *
  * @param {Object} props
@@ -60,7 +60,7 @@ function ModelEndpointsField({ model, errors, onChange }) {
     const left = endpoints.filter((_, i) => i !== index);
     const [last] = left;
     // One server without settings of its own is a plain API URL again.
-    if (left.length === 1 && !last.apiKey && !last.concurrency) {
+    if (left.length === 1 && !last.apiKey && !last.concurrency && !last.modelId) {
       const { endpoints: _list, ...rest } = model;
       onChange({ ...rest, url: last.url });
     } else {
@@ -95,7 +95,7 @@ function ModelEndpointsField({ model, errors, onChange }) {
       <p className={HELP_CLASS}>
         {t(
           'admin.models.endpoints.hint',
-          'Each server runs the same model. iHub spreads the chats over them, keeps each chat on one server and skips a server that does not answer.'
+          'Normally each server runs the same model. iHub spreads the chats over them, keeps each chat on one server and skips a server that does not answer. If a server knows the model under another name, enter that name as its API Model ID.'
         )}
       </p>
       <ol className="mt-3 space-y-3">
@@ -133,6 +133,16 @@ function ModelEndpointsField({ model, errors, onChange }) {
               onChange={value => change(index, 'url', value)}
               placeholder="https://gpu-01.example.com/v1/chat/completions"
               error={errors[`endpoints.${index}.url`]}
+            />
+            <EndpointInput
+              className="sm:col-span-6"
+              field={`endpoints.${index}.modelId`}
+              label={t('admin.models.fields.modelId')}
+              type="text"
+              value={endpoint.modelId || ''}
+              onChange={value => change(index, 'modelId', value)}
+              placeholder={t('admin.models.endpoints.likeModel', 'As the model')}
+              error={errors[`endpoints.${index}.modelId`]}
             />
             <EndpointInput
               className="sm:col-span-2"

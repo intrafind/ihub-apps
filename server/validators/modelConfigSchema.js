@@ -264,8 +264,9 @@ const ttsSchema = z
   })
   .strict();
 
-// One of several servers with the same weights behind one model (one vLLM per
-// GPU). `concurrency` and `apiKey` fall back to the model's own.
+// One of several servers behind one model (one vLLM per GPU). `modelId` (a server
+// may serve the model under another name), `concurrency` and `apiKey` fall back to
+// the model's own.
 const modelEndpointSchema = z
   .object({
     url: z
@@ -274,6 +275,7 @@ const modelEndpointSchema = z
         val => val.includes('${') || val.startsWith('http://') || val.startsWith('https://'),
         'Endpoint URL must be an http(s) URL or an environment variable reference'
       ),
+    modelId: z.string().min(1, 'Model ID cannot be empty').optional(),
     concurrency: z
       .number()
       .int()

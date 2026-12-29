@@ -72,12 +72,22 @@ describe('saving the servers', () => {
       ...model,
       url: '',
       endpoints: [
-        { url: ` ${ONE} `, apiKey: '', concurrency: undefined },
-        { url: TWO, apiKey: 'k', concurrency: 8, apiKeySet: true, apiKeyMasked: '••••' }
+        { url: ` ${ONE} `, modelId: ' ', apiKey: '', concurrency: undefined },
+        {
+          url: TWO,
+          modelId: ' b ',
+          apiKey: 'k',
+          concurrency: 8,
+          apiKeySet: true,
+          apiKeyMasked: '••••'
+        }
       ]
     });
     expect(saved).not.toHaveProperty('url');
-    expect(saved.endpoints).toEqual([{ url: ONE }, { url: TWO, apiKey: 'k', concurrency: 8 }]);
+    expect(saved.endpoints).toEqual([
+      { url: ONE },
+      { url: TWO, modelId: 'b', apiKey: 'k', concurrency: 8 }
+    ]);
   });
 
   test('leaves a model with one URL as it is', () => {
@@ -112,6 +122,16 @@ describe('the list of servers', () => {
     render(<Form start={{ ...model, endpoints: [{ url: ONE, concurrency: 4 }, { url: TWO }] }} />);
     click('admin.models.endpoints.remove2');
     expect(current.endpoints).toEqual([{ url: ONE, concurrency: 4 }]);
+  });
+
+  test('takes a model name for one server', () => {
+    const { container } = render(
+      <Form start={{ ...model, endpoints: [{ url: ONE }, { url: TWO }] }} />
+    );
+    fireEvent.change(container.querySelector('[id="endpoints.1.modelId"]'), {
+      target: { value: 'served-name' }
+    });
+    expect(current.endpoints).toEqual([{ url: ONE }, { url: TWO, modelId: 'served-name' }]);
   });
 });
 

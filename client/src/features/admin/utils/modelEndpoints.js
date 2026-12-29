@@ -18,12 +18,13 @@ export function canHaveEndpoints(model) {
  * fields the server adds for display. Undefined when the model has none.
  *
  * @param {Object} model - The model as the form holds it
- * @returns {Array<{url: string, concurrency?: number, apiKey?: string}>|undefined}
+ * @returns {Array<{url: string, modelId?: string, concurrency?: number, apiKey?: string}>|undefined}
  */
 export function endpointsPayload(model) {
   if (!hasEndpoints(model) || !canHaveEndpoints(model)) return undefined;
-  return model.endpoints.map(({ url, concurrency, apiKey }) => ({
+  return model.endpoints.map(({ url, modelId, concurrency, apiKey }) => ({
     url: (url || '').trim(),
+    ...(modelId?.trim() ? { modelId: modelId.trim() } : {}),
     ...(concurrency === undefined ? {} : { concurrency }),
     ...(apiKey ? { apiKey } : {})
   }));
@@ -62,7 +63,7 @@ export function endpointLabels(endpoints = [], t) {
   const labels = {};
   endpoints.forEach((_, index) => {
     const server = t('admin.models.endpoints.server', 'Server {{number}}', { number: index + 1 });
-    for (const field of ['url', 'concurrency', 'apiKey']) {
+    for (const field of ['url', 'modelId', 'concurrency', 'apiKey']) {
       labels[`endpoints.${index}.${field}`] = `${server}: ${t(`admin.models.fields.${field}`)}`;
     }
   });

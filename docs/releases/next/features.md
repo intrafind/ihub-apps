@@ -1844,10 +1844,11 @@ You can now add several servers to one model, for example one per graphics card.
 - A full server passes new calls on to the next one.
 - iHub skips a server that fails. If no word of the answer was written yet, the next server takes over.
 - **Test** checks every server.
+- A server can serve the model under a name of its own.
 
 This works for chat models, except on AWS Bedrock. Models with one API URL work as before.
 
-![The servers of a model: two addresses, the second with its own limit](../../assets/screenshots/releases/model-several-servers.png)
+![The servers of a model: two addresses, the second with its own model name and limit](../../assets/screenshots/releases/model-several-servers.png)
 
 **Learn more:** [Run One Model on Several Servers](../../models.md#run-one-model-on-several-servers)
 

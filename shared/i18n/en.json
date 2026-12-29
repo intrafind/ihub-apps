@@ -1976,7 +1976,7 @@
       },
       "endpoints": {
         "title": "Servers",
-        "hint": "Each server runs the same model. iHub spreads the chats over them, keeps each chat on one server and skips a server that does not answer.",
+        "hint": "Normally each server runs the same model. iHub spreads the chats over them, keeps each chat on one server and skips a server that does not answer. If a server knows the model under another name, enter that name as its API Model ID.",
         "add": "Add another server",
         "addHint": "For a model you run on several servers, for example one per graphics card.",
         "server": "Server {{number}}",

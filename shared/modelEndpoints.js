@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * A model that runs on several servers (`endpoints`): the same weights behind
- * more than one address, e.g. one vLLM per GPU. A model has either `url` or
+ * A model that runs on several servers (`endpoints`): usually the same weights
+ * behind more than one address, e.g. one vLLM per GPU. A model has either `url` or
  * `endpoints`. Everything that talks to one server gets a view of the model
  * with that server's `url` and key, so it needs no knowledge of the list.
  *
@@ -24,8 +24,8 @@ export function hasEndpoints(model) {
 }
 
 /**
- * The model as it is reached at one of its endpoints: `url`, and the key and
- * concurrency where the endpoint sets its own. `endpoint.index` says which one.
+ * The model as it is reached at one of its endpoints: `url`, and the
+ * model name, key and concurrency where the endpoint sets its own. `endpoint.index` says which one.
  *
  * @param {Object} model - A model with `endpoints`
  * @param {number} index - Position in `model.endpoints`
@@ -36,10 +36,11 @@ export function hasEndpoints(model) {
  */
 export function endpointModel(model, index) {
   const { endpoints, ...rest } = model;
-  const { url, apiKey, concurrency } = endpoints[index];
+  const { url, modelId, apiKey, concurrency } = endpoints[index];
   return {
     ...rest,
     url,
+    ...(modelId ? { modelId } : {}),
     ...(apiKey ? { apiKey } : {}),
     ...(concurrency ? { concurrency } : {}),
     endpoint: { index, ownKey: Boolean(apiKey) }

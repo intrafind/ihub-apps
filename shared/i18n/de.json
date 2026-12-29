@@ -2774,7 +2774,7 @@
       },
       "endpoints": {
         "title": "Server",
-        "hint": "Auf jedem Server läuft dasselbe Modell. iHub verteilt die Chats auf die Server, hält jeden Chat auf einem Server und überspringt einen Server, der nicht antwortet.",
+        "hint": "Normalerweise läuft auf jedem Server dasselbe Modell. iHub verteilt die Chats auf die Server, hält jeden Chat auf einem Server und überspringt einen Server, der nicht antwortet. Kennt ein Server das Modell unter einem anderen Namen, tragen Sie diesen dort als API-Modell-ID ein.",
         "add": "Weiteren Server hinzufügen",
         "addHint": "Für ein Modell, das Sie auf mehreren Servern betreiben, zum Beispiel einem pro Grafikkarte.",
         "server": "Server {{number}}",

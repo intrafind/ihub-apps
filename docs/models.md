@@ -243,7 +243,8 @@ spreads the chats over them. You need no load balancer in between.
    value, iHub uses the limit of the installation (`requestConcurrency`, 25 by default). A server can have its own value.
 5. Save, then select **Test**. The test asks every server and reports the first one that fails.
 
-Every server must run the same model under the same model name.
+If a server serves the model under another name, enter that name as **API Model ID** of the server
+(`modelId`). Without it, iHub uses the name of the model.
 
 ```json
 {
@@ -253,7 +254,11 @@ Every server must run the same model under the same model name.
   "concurrency": 30,
   "endpoints": [
     { "url": "https://gpu-01.example.com/v1/chat/completions" },
-    { "url": "https://gpu-02.example.com/v1/chat/completions", "concurrency": 20 }
+    {
+      "url": "https://gpu-02.example.com/v1/chat/completions",
+      "modelId": "qwen3.6-35b-fp8",
+      "concurrency": 20
+    }
   ]
 }
 ```
@@ -271,6 +276,9 @@ What iHub does with the servers:
 
 Good to know:
 
+- **Two different models side by side** also work, for example the same model in two sizes of its
+  weights during a change. Each chat stays on one of them, but the person does not see which one
+  answered. All servers share the other settings of the model, such as tools and context window.
 - **Keys:** a server without its own API key gets the key of the model. iHub stores the keys
   encrypted and never shows them. When you add a server that uses the model's key, enter that key
   again.

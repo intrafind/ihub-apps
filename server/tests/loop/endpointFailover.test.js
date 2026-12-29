@@ -305,6 +305,24 @@ describe('a model on two servers', () => {
     assert.equal(gpus[1].requests[0].headers.authorization, 'Bearer model-key');
   });
 
+  it('asks each server for the model name of its own, else that of the model', async () => {
+    const own = useModel([{ ...model.endpoints[0], modelId: 'served-name' }, model.endpoints[1]], {
+      provider: 'local'
+    });
+    await ask(own, 'c', { endpointIndex: 0 });
+    await ask(own, 'c', { endpointIndex: 1 });
+    assert.deepEqual(
+      gpus.map(gpu => JSON.parse(gpu.requests[0].body).model),
+      ['served-name', 'qwen']
+    );
+    // Also when a call moves from one to the other.
+    gpus[0].behaviour = 'reset';
+    gpus[1].requests = [];
+    for (const chat of ['a', 'b', 'd', 'e']) await ask(own, chat);
+    assert.ok(gpus[1].requests.every(({ body }) => JSON.parse(body).model === 'qwen'));
+    assert.ok(gpus[0].requests.length > 1);
+  });
+
   it('a pinned call (the admin test) reports its server instead of moving on', async () => {
     gpus[0].behaviour = 'reset';
     await assert.rejects(ask(model, 'c', { endpointIndex: 0, retries: 0 }));

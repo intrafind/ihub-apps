@@ -31,6 +31,7 @@ defineWalkthrough({
   journey: async ({ page, d, t }) => {
     savedModel = fs.readFileSync(MODEL_FILE, 'utf8');
     const { url } = JSON.parse(savedModel);
+    const secondName = 'my-model-fp8';
     const second = url.replace('127.0.0.1', 'localhost');
 
     // 1 · A model has one API URL.
@@ -54,6 +55,7 @@ defineWalkthrough({
     const list = page.getByTestId('model-endpoints');
     await expect(list.getByRole('listitem')).toHaveCount(2);
     await d.type(page.locator('[id="endpoints.1.url"]'), second);
+    await d.type(page.locator('[id="endpoints.1.modelId"]'), secondName);
     await d.type(page.locator('[id="endpoints.1.concurrency"]'), '8');
     await list.evaluate(element => element.scrollIntoView({ block: 'center' }));
     await d.pause();
@@ -61,7 +63,7 @@ defineWalkthrough({
       slug: '02-two-servers',
       title: 'Two servers',
       description:
-        'The API URL is now the first server. A server can have its own limit and API key; an empty field takes the setting of the model.'
+        'The API URL is now the first server. A server can have its own model name, limit and API key; an empty field takes the setting of the model.'
     });
 
     // 3 · Saved, and shown again.
@@ -74,7 +76,7 @@ defineWalkthrough({
     await d.click(page.getByRole('button', { name: t('admin.ui.save') }));
     expect((await saved).ok()).toBe(true);
     expect(JSON.parse(fs.readFileSync(MODEL_FILE, 'utf8'))).toMatchObject({
-      endpoints: [{ url }, { url: second, concurrency: 8 }]
+      endpoints: [{ url }, { url: second, modelId: secondName, concurrency: 8 }]
     });
     // The save returns to the list of models.
     await expect(page).toHaveURL(/\/admin\/models$/);
