@@ -101,7 +101,8 @@ its last step, and a group can set other limits for its members.
 
 `maxTokensPerAnswer` holds for the sub-agents of one answer together. Each sub-agent gets its own
 limit or what is left for the answer, whichever is less, and what it does not use goes back to the
-answer. With fewer than 10,000 tokens left no further sub-agent starts; the answer is told so and
+answer. With fewer than 10,000 tokens left (or fewer than a sub-agent's own limit or this limit, when one
+of them is below 10,000) no further sub-agent starts; the answer is told so and
 goes on by itself. The default is what ten sub-agents with the default `maxTokens` could use.
 
 The sub-agents of one user are counted in storage, so `maxConcurrentPerUser` holds for all server

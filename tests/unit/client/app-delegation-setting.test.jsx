@@ -113,6 +113,14 @@ describe('the delegation setting of an app', () => {
     );
   });
 
+  it('names no budget of a sub-agent above what all of them may use together', async () => {
+    mockApi.mockResolvedValue(limitsOf(null, 200000, 50000));
+    renderSection({ delegation: 'normal', onDelegationChange: jest.fn() });
+    expect(await screen.findByTestId('app-delegation-numbers')).toHaveTextContent(
+      'up to 3 sub-agents per answer, each with a budget of 50,000 tokens, so about 50,000 tokens per answer'
+    );
+  });
+
   it('names no numbers when the app does not delegate or the limits cannot be read', async () => {
     renderSection({ delegation: 'off', onDelegationChange: jest.fn() });
     await screen.findByLabelText('Delegation to sub-agents');
