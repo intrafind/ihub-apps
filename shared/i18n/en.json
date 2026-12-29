@@ -855,8 +855,6 @@
       "app": "App",
       "actsAsLabel": "Acts as",
       "actsAsUser": "You, with your rights",
-      "depthLabel": "Level",
-      "depth": "Sub-agent of this answer (level {{depth}})",
       "writtenByQuestion": "Written by the sub-agent",
       "stackLabel": "Waiting for you: sub-agents",
       "waitingApprovals_one": "{{count}} approval waiting",
@@ -944,7 +942,18 @@
       "stop": "Stop",
       "stopNamed": "Stop sub-agent {{title}}",
       "backgroundList": "Sub-agents working in the background",
-      "backgroundShowAll": "{{count}} sub-agents · Show all"
+      "backgroundShowAll": "{{count}} sub-agents · Show all",
+      "mayLabel": "May",
+      "readsOnly": "Read only. It changes nothing.",
+      "hasReadLabel": "Has read",
+      "readOutside": "Content from outside, such as web pages. Check what it asks for.",
+      "timeLeft_one": "The sub-agent waits {{count}} more minute, then goes on without you.",
+      "timeLeft_other": "The sub-agent waits {{count}} more minutes, then goes on without you.",
+      "expiredQuestion": "Not answered in time. The sub-agent went on without your answer.",
+      "expiredApproval": "Not answered in time. The sub-agent went on without this call.",
+      "stackLabelDone": "Questions of the sub-agents",
+      "unanswered_one": "{{count}} question not answered in time",
+      "unanswered_other": "{{count}} questions not answered in time"
     },
     "followUp": {
       "chip": "Follow-up {{when}}",

@@ -312,7 +312,9 @@ export const runResumedData = z.object({
    * The client discards what it showed of the attempt before.
    */
   attempt: z.number().int().positive().optional(),
-  reason: z.enum(['pickup', 'takeover']).optional()
+  reason: z.enum(['pickup', 'takeover']).optional(),
+  /** A sub-agent went on without the person: its card ran out of time and stays, as expired. */
+  unanswered: z.literal(true).optional()
 });
 
 export const stepDeltaData = z.object({

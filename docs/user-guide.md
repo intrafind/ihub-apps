@@ -420,9 +420,11 @@ The badge under the answer names **Sub-agents** when the answer used their repor
 reports as you check any source: a sub-agent can miss something or be wrong.
 
 **Answer a sub-agent.** A sub-agent can ask you a short question, or ask you to approve a search or
-a read. Its card shows under the answer and says that it comes from a sub-agent. You have 15
-minutes; after that the sub-agent goes on without your answer and says so in its report. Never type
-a password into a question from a sub-agent.
+a read. Its card shows under the answer and says that it comes from a sub-agent. The card says what
+the sub-agent may do and counts down how long it still waits. You have 15 minutes. After that the
+card says **Not answered in time**, and the sub-agent goes on without your answer and says so in its
+report. A sub-agent never asks for a password or a code, and iHub does not show such a question.
+Never type a password into a question from a sub-agent.
 
 **Stop them.** While sub-agents work, the stop button says how many it stops with the answer, for
 example **Stop answer and 2 sub-agents**.

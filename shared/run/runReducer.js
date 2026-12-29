@@ -438,6 +438,9 @@ function childOf(child) {
     ...(textOrNull(child.reason) ? { reason: textOrNull(child.reason) } : {}),
     ...(report ? { report } : {}),
     ...(Number.isInteger(child.openQuestions) ? { openQuestions: child.openQuestions } : {}),
+    ...(Number.isInteger(child.unanswered) && child.unanswered > 0
+      ? { unanswered: child.unanswered }
+      : {}),
     ...(refusal ? { refusal } : {}),
     ...(tokens ? { tokens } : {})
   };
@@ -929,7 +932,11 @@ export function reduceRunEvent(state, envelope) {
       const interactions = { ...run.interactions };
       const id = data.interactionId || run.pendingInteractionId;
       if (id && interactions[id] && interactions[id].status === 'pending') {
-        interactions[id] = { ...interactions[id], status: 'answered' };
+        // A sub-agent that went on without the person: its card ran out of time.
+        interactions[id] = {
+          ...interactions[id],
+          status: data.unanswered === true ? 'expired' : 'answered'
+        };
       }
       run = {
         ...run,
