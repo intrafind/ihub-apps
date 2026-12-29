@@ -21,6 +21,8 @@ import { matchesModelFilter, modelSupportsTools } from '../../../shared/modelCap
 import { applyHistoryFileBudget } from '../../../shared/historyFileBudget.js';
 import { copyKnownTokenParts } from '../../../shared/tokenEstimator.js';
 import { chatContextInventory } from './chatContextTools.js';
+import { isChatStorageAvailable, offersContextToolsFromFirstTurn } from './chatPersistence.js';
+import { isPersistableChatId } from './ChatRepository.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { isClearedFor, isRouterId } from '../../../shared/routing/levels.js';
 import { applyProjectTestScope } from '../knowledge/projectTestScope.js';
@@ -803,6 +805,18 @@ class RequestBuilder {
         chatContext = inventory.handoff
           ? { handoff: true, ...(inventory.files ? { files: true } : {}) }
           : null;
+      }
+      // The same tools on every turn, whether or not there is something to look
+      // up yet: the start of the prompt never changes (`chats.contextTools`).
+      if (
+        app.sendChatHistory !== false &&
+        user &&
+        modelSupportsTools(model) &&
+        isPersistableChatId(chatId) &&
+        isChatStorageAvailable() &&
+        offersContextToolsFromFirstTurn(configCache.getPlatform())
+      ) {
+        chatContext = { ...chatContext, sources: true, files: true, artifacts: true };
       }
       // The files of earlier turns stay inline within a share of the context
       // window; an older one is a stub the model reads with `chat_files_read`,

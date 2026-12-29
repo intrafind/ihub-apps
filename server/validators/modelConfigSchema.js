@@ -78,7 +78,11 @@ const thinkingSchema = z
     // vLLM only: the budget as a number, instead of the level's. Setting it
     // turns `tokenBudget` on. Capped at 75% of `max_tokens` either way, so an
     // answer has room.
-    budgetTokens: z.number().int().positive().optional()
+    budgetTokens: z.number().int().positive().optional(),
+    // vLLM (provider "local") only: with thinking off, send
+    // `preserve_thinking: true`, so Qwen3.6's chat template writes an earlier
+    // answer the way it was generated and vLLM's prefix cache covers it.
+    preserveThinking: z.boolean().optional()
   })
   .strict();
 

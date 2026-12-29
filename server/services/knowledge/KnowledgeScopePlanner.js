@@ -62,6 +62,7 @@
  * @module services/knowledge/KnowledgeScopePlanner
  */
 import { estimateTokens, estimateTokensMemo } from '../../../shared/tokenEstimator.js';
+import { recordExcerptTurn } from '../../telemetry/metrics.js';
 import { modelSupportsTools } from '../../../shared/modelCapabilities.js';
 import { selectContent } from '../../sources/documentRetrieval.js';
 import logger from '../../utils/logger.js';
@@ -335,6 +336,16 @@ async function hitsPerQuestion(
   }
 }
 
+/** What the question of this turn, the last one, brought: the label of `ihub.knowledge.excerpt.turns`. */
+function excerptOutcome(selected, questions) {
+  const last = questions.findLastIndex(Boolean);
+  const entry = selected.messages[last];
+  // Seen on the turn the reset happens on; later turns find the same reset in the history.
+  if (selected.lastReset !== null && selected.lastReset === last) return 'reset';
+  if (entry?.fresh.length) return 'new';
+  return entry?.repeated.length ? 'repeated' : 'none';
+}
+
 /**
  * Fill in the excerpts that go next to the questions, once everything else of
  * the prompt is planned: they take what the hard limit leaves.
@@ -371,6 +382,7 @@ async function planMessageExcerpts(pending, { questions, ctx, roomTokens, excerp
       });
     planned.tokens += planned.messageExcerpts.tokens;
   });
+  recordExcerptTurn(excerptOutcome(selected, questions));
   return selected;
 }
 

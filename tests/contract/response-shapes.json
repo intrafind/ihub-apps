@@ -3326,6 +3326,11 @@
     "status": 200,
     "shape": {
       "defaultAppId": "string",
+      "excerpts": {
+        "maxSections": "number",
+        "minRelativeScore": "number",
+        "placement": "string"
+      },
       "indexCache": {
         "maxEntries": "number",
         "maxHeapShare": "null"

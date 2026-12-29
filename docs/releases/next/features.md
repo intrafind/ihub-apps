@@ -1850,3 +1850,20 @@ Models with one API URL work as before.
 ![The servers of a model: two addresses, the second with its own limit](../../assets/screenshots/releases/model-several-servers.png)
 
 **Learn more:** [Run One Model on Several Servers](../../models.md#run-one-model-on-several-servers)
+
+## Project chats: serve more users with your own model server
+
+**For:** admins · operators · **Available:** off by default
+
+If you run your own models, chats with large projects can now cost your model server much less work.
+Until now, every question changed the start of the prompt, so the server read almost the whole prompt
+again. With the new setting the sections found for a question stand next to that question, and
+the server reads only what is new.
+
+- A minimum match leaves out sections that fit the question poorly.
+- Two more settings keep the start of the prompt the same: one for the tools of a chat, one for
+  earlier answers of Qwen3.6 on vLLM.
+
+**Set it up:** **Admin → Projects → Project settings → Sections of searched projects in the prompt**.
+**Learn more:** [Projects](../../projects.md#excerpts-next-to-the-question) ·
+[Local LLM providers](../../local-llm-providers.md#keep-the-prompt-cache-of-your-model-server)

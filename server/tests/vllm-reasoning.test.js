@@ -85,6 +85,41 @@ describe('vLLM reasoning — request side', () => {
     });
   });
 
+  test('preserveThinking keeps the empty block of earlier answers, only with thinking off', async () => {
+    const kwargsOf = async (thinking, options) =>
+      (
+        await VLLMAdapter.createCompletionRequest(
+          { ...baseModel, thinking: { enabled: true, ...thinking } },
+          messages,
+          'key',
+          options
+        )
+      ).body.chat_template_kwargs;
+    const off = { thinkingEnabled: false };
+    expect(await kwargsOf({ preserveThinking: true }, off)).toEqual({
+      enable_thinking: false,
+      preserve_thinking: true
+    });
+    expect(await kwargsOf({ preserveThinking: true }, {})).toEqual({ enable_thinking: true });
+    expect(await kwargsOf({}, off)).toEqual({ enable_thinking: false });
+    // An explicit value and a multi-key override that keeps thinking on win.
+    expect(
+      await kwargsOf(
+        {
+          preserveThinking: true,
+          chatTemplateKwargs: { enable_thinking: false, preserve_thinking: false }
+        },
+        off
+      )
+    ).toEqual({ enable_thinking: false, preserve_thinking: false });
+    expect(
+      await kwargsOf(
+        { preserveThinking: true, chatTemplateKwargs: { enable_thinking: true, other: 'x' } },
+        off
+      )
+    ).toEqual({ enable_thinking: true, other: 'x' });
+  });
+
   test('level present → reasoning_effort also sent', async () => {
     const model = { ...baseModel, thinking: { enabled: true, level: 'high' } };
     const req = await VLLMAdapter.createCompletionRequest(model, messages, 'key', {});

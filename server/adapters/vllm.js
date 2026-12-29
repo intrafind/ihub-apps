@@ -85,6 +85,35 @@ export function resolveThinkingTokenBudget(model, level, maxTokens) {
   return Math.min(wanted, ceiling);
 }
 
+/**
+ * Whether a request asks the chat template to keep the (empty) thinking block
+ * of earlier answers, `preserve_thinking: true`.
+ *
+ * With thinking off, Qwen3.6's template starts the answer with an empty
+ * `<think></think>` and leaves it out when the same answer is part of the
+ * history. The next turn's prompt then differs from what vLLM has cached from
+ * the start of the last answer on, and that part is read again. Opt-in
+ * (`thinking.preserveThinking`): another model's template may not know the
+ * argument, or may mean something else by it. With thinking on nothing is
+ * sent: iHub does not send the reasoning of earlier answers back, so an empty
+ * block would not match either.
+ *
+ * @param {Object} model - Model config
+ * @param {Object} kwargs - `chat_template_kwargs` of the request so far
+ * @returns {boolean}
+ */
+function keepsEmptyThinking(model, kwargs) {
+  if (model.thinking?.preserveThinking !== true || kwargs.preserve_thinking !== undefined) {
+    return false;
+  }
+  const values = Object.values(kwargs);
+  return (
+    kwargs.enable_thinking === false ||
+    kwargs.thinking === false ||
+    (values.length === 1 && values[0] === false)
+  );
+}
+
 class VLLMAdapterClass extends BaseAdapter {
   /**
    * Format messages for vLLM API (same as OpenAI, including audio support —
@@ -148,6 +177,9 @@ class VLLMAdapterClass extends BaseAdapter {
         }
       } else {
         chatTemplateKwargs = { enable_thinking: thinkingEnabled };
+      }
+      if (keepsEmptyThinking(model, chatTemplateKwargs)) {
+        chatTemplateKwargs.preserve_thinking = true;
       }
       if (Object.keys(chatTemplateKwargs).length > 0) {
         body.chat_template_kwargs = chatTemplateKwargs;

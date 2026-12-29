@@ -1863,6 +1863,7 @@
         "thinkingThoughts": "Show reasoning",
         "thinkingBudgetTokens": "Reasoning budget",
         "thinkingBudgetTokensPlaceholder": "From reasoning effort",
+        "thinkingPreserve": "Reuse earlier answers from the prompt cache",
         "thinkingTokenBudget": "Limit reasoning in tokens",
         "samplingTemperature": "Temperature",
         "markingBy": "Marking",
@@ -1905,6 +1906,7 @@
         "thinkingEnabled": "Ask the model to think before answering. The reasoning is returned separately from the answer; leave off and a reasoning model writes its thinking into the answer text instead.",
         "thinkingLevel": "Sent as reasoning_effort (OpenAI, vLLM) or thinkingLevel (Gemini). Servers that do not support it ignore the value. On vLLM with \"Limit reasoning in tokens\" it also sets the reasoning budget.",
         "thinkingThoughts": "Surface the reasoning to users behind the \"Show thinking\" toggle. Turn off to keep it hidden.",
+        "thinkingPreserve": "For Qwen3.6 on vLLM. When thinking is off, sends preserve_thinking, so the last answer reads in the next turn as it was generated and vLLM does not process it again. Leave it off for models whose chat template does not know this argument.",
         "thinkingTokenBudget": "Sends thinking_token_budget, so the model stops thinking and answers once the budget is spent. The vLLM server needs a reasoning parser with start and end markers (for example qwen3) or --reasoning-config; otherwise every request fails.",
         "thinkingBudgetTokens": "Empty uses the reasoning effort: minimal 512, low 1,024, medium 2,048, high 8,192, extra high 16,384 tokens (none set: medium). Never more than half of the output limit.",
         "maxOutputTokens": "Empty means the default ({{value}}), not unlimited. Reasoning models spend their thinking tokens from this limit, so keep it well above the longest answer you expect.",
@@ -9061,6 +9063,23 @@
       "fetchConcurrency": {
         "label": "Files and web pages checked at once",
         "help": "Per server process. Checking whether a file or page changed takes little memory; what changed is then read into text one file at a time per server process."
+      },
+      "excerpts": {
+        "legend": "Sections of searched projects in the prompt",
+        "placement": {
+          "label": "Where the sections go",
+          "system": "In the system prompt",
+          "message": "Next to the question",
+          "help": "When a project is too large to load in full, each question brings its best matching sections. Next to the question: the start of the prompt stays the same from turn to turn, so a model server with a prompt cache reads only what is new and serves more users. In the system prompt: every question changes the start of the prompt."
+        },
+        "maxSections": {
+          "label": "Most sections per question",
+          "help": "Per project. Fewer sections make a question cheaper, but a low number loses answers: prefer the minimum match below."
+        },
+        "minScore": {
+          "label": "Minimum match (% of the best section)",
+          "help": "A section that matches the question less well than this share of the best one is left out. A higher number sends less text when one section clearly matches best."
+        }
       },
       "loadAllCap": {
         "label": "Most tokens loaded in full per request",

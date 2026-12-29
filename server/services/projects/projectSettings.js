@@ -46,10 +46,13 @@ import {
 } from './refreshTtl.js';
 import v8 from 'node:v8';
 import {
+  DEFAULT_EXCERPT_SETTINGS,
   DEFAULT_EXTRACTION_MEMORY_MB,
   DEFAULT_EXTRACTION_TIMEOUT_MS,
   DEFAULT_INDEX_CACHE_ENTRIES,
   DEFAULT_SEARCH_THREADS,
+  EXCERPT_PLACEMENTS,
+  MAX_EXCERPT_SECTIONS,
   MAX_EXTRACTION_MEMORY_MB,
   MAX_EXTRACTION_TIMEOUT_MS,
   MIN_EXTRACTION_MEMORY_MB,
@@ -67,20 +70,7 @@ import {
 
 export { MAX_FILES_CEILING, MAX_MEMBERS, PROJECT_TIERS, TIER_POLICIES };
 
-export { DEFAULT_INDEX_CACHE_ENTRIES };
-
-/** Where the excerpts of a searched project go: the system prompt, or the question they were found for. */
-export const EXCERPT_PLACEMENTS = Object.freeze(['system', 'message']);
-
-/** Most excerpt sections per question an admin may set. */
-export const MAX_EXCERPT_SECTIONS = 50;
-
-/** Built-in `platform.projects.excerpts` values. */
-export const DEFAULT_EXCERPT_SETTINGS = Object.freeze({
-  placement: 'system',
-  maxSections: 12,
-  minRelativeScore: 0.2
-});
+export { DEFAULT_EXCERPT_SETTINGS, DEFAULT_INDEX_CACHE_ENTRIES };
 
 /** Built-in `platform.projects` values. */
 export const DEFAULT_PROJECT_SETTINGS = Object.freeze({

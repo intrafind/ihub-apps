@@ -313,6 +313,35 @@ describe('project sharing settings', () => {
     }
   });
 
+  it('reads and writes the excerpt settings, one value at a time', async () => {
+    assert.deepEqual((await drive(route.get, { user: ROOT })).body.excerpts, {
+      placement: 'system',
+      maxSections: 12,
+      minRelativeScore: 0.2
+    });
+    await drive(route.put, { user: ROOT, body: { excerpts: { placement: 'message' } } });
+    const set = await drive(route.put, {
+      user: ROOT,
+      body: { excerpts: { minRelativeScore: 0.4 } }
+    });
+    assert.equal(set.statusCode, 200, JSON.stringify(set.body));
+    assert.deepEqual(set.body.excerpts, {
+      placement: 'message',
+      maxSections: 12,
+      minRelativeScore: 0.4
+    });
+    for (const excerpts of [
+      { placement: 'elsewhere' },
+      { maxSections: 0 },
+      { maxSections: 51 },
+      { minRelativeScore: 1.1 },
+      { other: 1 }
+    ]) {
+      const res = await drive(route.put, { user: ROOT, body: { excerpts } });
+      assert.equal(res.statusCode, 400, JSON.stringify(excerpts));
+    }
+  });
+
   it('refuses cache settings out of range or unknown (#3650)', async () => {
     for (const body of [
       { indexCache: { maxEntries: 0 } },

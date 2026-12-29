@@ -42,6 +42,10 @@ import {
   countIndexCacheMiss,
   setIndexCacheSizeProbe
 } from './indexCacheStats.js';
+import {
+  recordExcerptCacheLookup,
+  registerExcerptCacheObservers
+} from '../../telemetry/metrics.js';
 import { createExcerptCache } from './excerptCache.js';
 import { evictSearchIndexes, searchCacheSize, searchProjectIndex } from './searchPool.js';
 
@@ -67,6 +71,7 @@ setIndexCacheSizeProbe(() => ({ ...searchCacheSize(), ...indexCacheLimits() }));
 
 /** What questions asked before found, for the excerpts next to them. */
 const excerptCache = createExcerptCache();
+registerExcerptCacheObservers({ getStats: () => excerptCache.size() });
 
 /** Test and cascade hook: forget every cached index of a project (or all). */
 export function evictProjectIndex(projectId) {
@@ -445,6 +450,7 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
         continue;
       }
       let hits = excerptCache.get(`${key}:${settings}:${query}`);
+      recordExcerptCacheLookup(hits ? 'hit' : 'miss');
       if (!hits) {
         const ranked = await this._rankEntries(project, ctx, entries, { ...options, query });
         entries = { texts: ranked.texts, unavailable: ranked.unavailable };

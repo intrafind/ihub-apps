@@ -82,12 +82,11 @@ function textItem(id, name, text) {
   };
 }
 
-function setPlatform(projects = {}, extra = {}) {
+function setPlatform(projects = {}, { chats = {} } = {}) {
   configCache.setCacheEntry('config/platform.json', {
-    chats: { enabled: true },
+    chats: { enabled: true, ...chats },
     // Search on the event loop: the pool's threads would outlive the test.
-    projects: { search: { threads: 0 }, ...projects },
-    ...extra
+    projects: { search: { threads: 0 }, ...projects }
   });
 }
 
@@ -283,6 +282,63 @@ describe('a chat with a file', () => {
       steps.slice(1).map(step => step.appendOnly),
       [true, true]
     );
+  });
+});
+
+describe('a chat whose first answer found sources', () => {
+  const sources = [
+    {
+      id: 'url:example.com/rome',
+      provider: 'web',
+      kind: 'page',
+      title: 'Rome',
+      url: 'https://example.com/rome',
+      snippet: 'Rome was founded in 753 BC.'
+    }
+  ];
+  const turns = [
+    ask('Tell me about Rome', 'Rome is old.', { sources }),
+    ask('Tell me more'),
+    ask('Why?'),
+    ask('Thanks')
+  ];
+
+  it('changes once by default, when the tools that read sources appear', async t => {
+    const steps = compareAll(await runTurns(turns));
+    report(t, 'sources', steps);
+    assert.equal(steps[0].brokenBy, 'tools');
+    assert.deepEqual(
+      steps.slice(1).map(step => step.appendOnly),
+      [true, true]
+    );
+  });
+
+  it('never changes with the tools offered from the first turn', async t => {
+    setPlatform({}, { chats: { contextTools: { fromFirstTurn: true } } });
+    const bodies = await runTurns(turns);
+    const steps = compareAll(bodies);
+    report(t, 'sources, tools from the first turn', steps);
+    assert.deepEqual(
+      steps.map(step => step.appendOnly),
+      [true, true, true]
+    );
+    assert.deepEqual(
+      bodies[0].tools.map(tool => tool.function.name),
+      [
+        'chat_sources_list',
+        'chat_sources_read',
+        'chat_files_list',
+        'chat_files_read',
+        'chat_artifacts_list',
+        'chat_artifacts_read'
+      ]
+    );
+  });
+
+  it('offers a model without tools none of them', async () => {
+    setPlatform({}, { chats: { contextTools: { fromFirstTurn: true } } });
+    const [body] = await runTurns(turns.slice(0, 1), { model: { supportsTools: 'none' } });
+    assert.equal(body.tools, undefined);
   });
 });
 

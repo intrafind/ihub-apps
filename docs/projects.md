@@ -768,11 +768,59 @@ that `knowledge_search` uses, the text kept **verbatim**, and no model call.
   `focus`, and a document that fits in one result is returned in full. The sections appear as
   passages of the document's source in the sources panel; a citation points to the document.
 
-Excerpts depend on the question, so the system prompt of a project that does not fit changes from
-turn to turn. A model provider's prompt cache then misses on those turns, and the first call of a
-turn can carry up to half of the budget in excerpts. Set `projects.loadAllMaxTokens` (Admin →
-Projects → Project settings, **Most tokens loaded in full per request**) to spend less per turn.
-There is no setting to switch excerpts off.
+By default the excerpts stand in the system prompt, so the system prompt of a project that does not
+fit changes from turn to turn. A model provider's prompt cache then misses on those turns, and the
+first call of a turn can carry up to half of the budget in excerpts. Two settings change that:
+[Excerpts next to the question](#excerpts-next-to-the-question), and `projects.loadAllMaxTokens`
+(Admin → Projects → Project settings, **Most tokens loaded in full per request**), which lowers the
+budget. There is no setting to switch excerpts off.
+
+### Excerpts next to the question
+
+If you run your own model server, this setting lets one graphics card serve more people who chat
+with large projects. A model server such as vLLM keeps the prompts it has read. It reads only what
+follows the first changed character. With the excerpts in the system prompt that is almost
+everything, on every turn.
+
+**Admin → Projects → Project settings → Sections of searched projects in the prompt → Where the
+sections go → Next to the question** (`projects.excerpts.placement: "message"`) puts the excerpts of
+each question in front of that question. The next turn then only adds to the prompt.
+
+```json
+{
+  "projects": {
+    "excerpts": { "placement": "message", "maxSections": 12, "minRelativeScore": 0.2 }
+  }
+}
+```
+
+- **Every turn finds the excerpts of all questions of the chat again.** Nothing is stored with the
+  chat, and access to the project is checked on every turn: a user who loses access loses the
+  excerpts of earlier questions as well. A question that was asked before is answered from memory.
+- **A section is sent once.** When a later question finds a section that an earlier message shows,
+  the message only names it. When a question finds nothing new, one line says that the earlier
+  excerpts still apply.
+- **The room is the same as before:** half of the load-all budget for all excerpts together, and
+  never past the 75 % limit. When a new question does not fit any more, all older excerpts are left
+  out at once. The model server reads the chat again on that turn, and then the prompt only grows
+  again.
+- **What stays in the system prompt:** the pinned documents, the document list and projects that
+  are loaded in full. So do the excerpts of a project that holds a saved iFinder search without
+  a search text of its own, because that search runs with the user's question. iAssistant
+  models also keep the old behaviour.
+- **iFinder documents** are read once per turn, as before, however many questions the chat has.
+- **When a document of the project changes,** the excerpts of older questions can change too, and
+  the model server reads the chat again once.
+
+Two settings limit how much a question brings. They apply to both places:
+
+- **Minimum match** (`minRelativeScore`) leaves out the sections that match much less well than the
+  best one. Try this one first.
+- **Most sections per question** (`maxSections`). A low number costs answers: in our tests, 4
+  sections instead of 12 lost the answer noticeably more often.
+
+Other things also change the start of the prompt and make a model server read a chat again; see
+[Keep the prompt cache of your model server](local-llm-providers.md#keep-the-prompt-cache-of-your-model-server).
 
 ### The knowledge tools
 
@@ -1644,6 +1692,9 @@ would go past it.
 | `sharing.allowCatalog`      | `false`             | Owners and editors may publish projects to the catalog. Off hides published projects again.              |
 | `retentionDays`             | `0`                 | Days without activity after which a user project is deleted; 0 keeps them.                               |
 | `loadAllMaxTokens`          | none                | Upper bound of the load-all budget, in tokens. Absent or empty: no limit, the budget is 40 % of the model's context window (50,000 tokens for a model without a known window). Set it, for example to `50000`, to cap the tokens a request loads in full with every model. **Admin → Projects → Project settings** (empty removes it). |
+| `excerpts.placement`        | `system`            | Where the [excerpts](#excerpts-next-to-the-question) of a searched project go: `system` (the system prompt) or `message` (next to the question they were found for). **Admin → Projects → Project settings**. |
+| `excerpts.maxSections`      | `12`                | Most sections one question brings from a project, 1 to 50. **Admin → Projects → Project settings**. |
+| `excerpts.minRelativeScore` | `0.2`               | A section that scores below this share of the best match is left out, 0 to 1. **Admin → Projects → Project settings**, there in percent. |
 | `knowledgeModes`            | all five            | The [knowledge modes](#knowledge-modes) users may choose for a project: a list of `auto`, `context`, `relevant`, `tools`, `pinned`; `auto` is always offered. **Admin → Projects → Project settings**. |
 | `refreshTtl`                | `604800` (7 days)   | How long a file from a website is kept before it is downloaded again, and how long a web page's read is cached: seconds (900 to 31536000) or `"never"`. Projects and items may set their own (see [Refresh](#refresh)). **Admin → Projects → Project settings**. |
 | `refreshMode`               | `auto`              | When an outdated file or page is refreshed: `always`, `auto` or `onDemand` (see [Refresh](#refresh)). Projects and items may set their own. **Admin → Projects → Project settings**. |
@@ -1917,7 +1968,7 @@ Content admins, behind the `projects` flag. User projects are reachable by full 
 | `GET`    | `/api/admin/projects/_kinds`                | Every item kind with whether it is enabled.                                                 |
 | `GET`    | `/api/admin/projects/_config`               | Upload availability and accepted types, scan provider, limits, `loadAllMaxTokens` (`null`: no limit). |
 | `GET`    | `/api/admin/projects/_settings`             | The sharing audiences of user projects (full admins).                                       |
-| `PUT`    | `/api/admin/projects/_settings`             | Change them: `{ sharing: { allowUsers?, allowGroups?, allowEveryone?, allowCatalog? } }`, also `tierPolicy`, `defaultAppId`, `limits`, `refreshTtl` and `loadAllMaxTokens` (`null` removes the limit) (full admins). |
+| `PUT`    | `/api/admin/projects/_settings`             | Change them: `{ sharing: { allowUsers?, allowGroups?, allowEveryone?, allowCatalog? } }`, also `tierPolicy`, `defaultAppId`, `limits`, `refreshTtl`, `excerpts` and `loadAllMaxTokens` (`null` removes the limit) (full admins). |
 | `GET`    | `/api/admin/projects/_tokens`               | Size of each admin project and the budgets, for the app editor. `loadAllBudgetTokens` is the load-all budget of the platform's default model. |
 | `GET`    | `/api/admin/projects/_dependencies/:id`     | Apps, workflows and agents that link the project.                                           |
 | `POST`   | `/api/admin/projects/:id/estimate`          | Tokens of every item and the recommendation (prompt or search) per item and for the project. |

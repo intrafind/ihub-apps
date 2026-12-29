@@ -2228,6 +2228,39 @@ function ModelFormEditor({
                                   </p>
                                 </div>
                               </div>
+                              <div className="flex items-start">
+                                <div className="flex items-center h-5">
+                                  <input
+                                    id="thinking.preserveThinking"
+                                    type="checkbox"
+                                    checked={data.thinking?.preserveThinking === true}
+                                    onChange={e =>
+                                      handleThinkingChange(
+                                        'preserveThinking',
+                                        e.target.checked || undefined
+                                      )
+                                    }
+                                    className={CHECKBOX_CLASS}
+                                  />
+                                </div>
+                                <div className="ml-3 text-sm">
+                                  <label
+                                    htmlFor="thinking.preserveThinking"
+                                    className="font-medium text-gray-700 dark:text-gray-300"
+                                  >
+                                    {t(
+                                      'admin.models.fields.thinkingPreserve',
+                                      'Reuse earlier answers from the prompt cache'
+                                    )}
+                                  </label>
+                                  <p className="text-gray-500 dark:text-gray-400">
+                                    {t(
+                                      'admin.models.hints.thinkingPreserve',
+                                      'For Qwen3.6 on vLLM. When thinking is off, sends preserve_thinking, so the last answer reads in the next turn as it was generated and vLLM does not process it again. Leave it off for models whose chat template does not know this argument.'
+                                    )}
+                                  </p>
+                                </div>
+                              </div>
                               {tokenBudgetOn && (
                                 <div className="max-w-xs ml-7">
                                   <label

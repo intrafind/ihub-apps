@@ -266,6 +266,19 @@ export function chatCompactionSettings(platformConfig) {
 }
 
 /**
+ * Whether a kept chat offers its context tools (`chatContextTools.js`) from the
+ * first turn on (`chats.contextTools.fromFirstTurn`). By default a pair of tools
+ * appears once the chat has something to look up, which changes the start of
+ * the prompt and costs a model server its whole prompt cache for that chat. Read live.
+ *
+ * @param {Object} platformConfig - Platform configuration.
+ * @returns {boolean}
+ */
+export function offersContextToolsFromFirstTurn(platformConfig) {
+  return platformConfig?.chats?.contextTools?.fromFirstTurn === true;
+}
+
+/**
  * Whether people may export the chats of their own (`chats.ownExport`, switched on
  * **Admin → Governance**). Read live. Off unless switched on.
  *

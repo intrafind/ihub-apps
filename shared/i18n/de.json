@@ -2661,6 +2661,7 @@
         "thinkingThoughts": "Reasoning anzeigen",
         "thinkingBudgetTokens": "Reasoning-Budget",
         "thinkingBudgetTokensPlaceholder": "Aus dem Reasoning-Aufwand",
+        "thinkingPreserve": "Frühere Antworten aus dem Prompt-Cache wiederverwenden",
         "thinkingTokenBudget": "Reasoning in Tokens begrenzen",
         "samplingTemperature": "Temperatur",
         "markingBy": "Kennzeichnung",
@@ -2703,6 +2704,7 @@
         "thinkingEnabled": "Das Modell vor der Antwort nachdenken lassen. Das Reasoning wird getrennt von der Antwort zurückgegeben; ohne diese Option schreibt ein Reasoning-Modell seine Gedanken stattdessen in den Antworttext.",
         "thinkingLevel": "Wird als reasoning_effort (OpenAI, vLLM) bzw. thinkingLevel (Gemini) gesendet. Server ohne Unterstützung ignorieren den Wert. Auf vLLM mit „Reasoning in Tokens begrenzen“ legt er auch das Reasoning-Budget fest.",
         "thinkingThoughts": "Das Reasoning Benutzern hinter dem Umschalter „Denkprozess anzeigen“ zugänglich machen. Zum Verbergen deaktivieren.",
+        "thinkingPreserve": "Für Qwen3.6 auf vLLM. Ist das Nachdenken aus, wird preserve_thinking gesendet: Die letzte Antwort steht im nächsten Prompt so, wie sie erzeugt wurde, und vLLM verarbeitet sie nicht noch einmal. Aus lassen bei Modellen, deren Chat-Vorlage dieses Argument nicht kennt.",
         "thinkingTokenBudget": "Sendet thinking_token_budget: Ist das Budget aufgebraucht, hört das Modell auf zu denken und antwortet. Der vLLM-Server braucht einen Reasoning-Parser mit Start- und Endmarke (zum Beispiel qwen3) oder --reasoning-config, sonst schlägt jede Anfrage fehl.",
         "thinkingBudgetTokens": "Leer nimmt den Reasoning-Aufwand: minimal 512, niedrig 1.024, mittel 2.048, hoch 8.192, sehr hoch 16.384 Tokens (keiner gesetzt: mittel). Nie mehr als die Hälfte des Ausgabelimits.",
         "maxOutputTokens": "Leer bedeutet der Standardwert ({{value}}), nicht unbegrenzt. Reasoning-Modelle verbrauchen ihre Denk-Tokens aus diesem Limit – halten Sie es deutlich über der längsten erwarteten Antwort.",
@@ -9885,6 +9887,23 @@
       "fetchConcurrency": {
         "label": "Gleichzeitig geprüfte Dateien und Webseiten",
         "help": "Pro Serverprozess. Die Prüfung, ob sich eine Datei oder Seite geändert hat, braucht wenig Speicher; was sich geändert hat, wird danach pro Serverprozess eine Datei nach der anderen in Text umgewandelt."
+      },
+      "excerpts": {
+        "legend": "Abschnitte durchsuchter Projekte im Prompt",
+        "placement": {
+          "label": "Wo die Abschnitte stehen",
+          "system": "Im System-Prompt",
+          "message": "Neben der Frage",
+          "help": "Ist ein Projekt zu groß, um vollständig geladen zu werden, bringt jede Frage ihre am besten passenden Abschnitte mit. Neben der Frage: Der Anfang des Prompts bleibt von Nachricht zu Nachricht gleich; ein Modellserver mit Prompt-Cache liest dann nur das Neue und bedient mehr Benutzer. Im System-Prompt: Jede Frage ändert den Anfang des Prompts."
+        },
+        "maxSections": {
+          "label": "Höchstens so viele Abschnitte pro Frage",
+          "help": "Je Projekt. Weniger Abschnitte machen eine Frage günstiger, aber bei einer niedrigen Zahl gehen Antworten verloren: Nutzen Sie lieber die Mindestübereinstimmung darunter."
+        },
+        "minScore": {
+          "label": "Mindestübereinstimmung (% des besten Abschnitts)",
+          "help": "Ein Abschnitt, der schlechter zur Frage passt als dieser Anteil des besten, wird weggelassen. Eine höhere Zahl sendet weniger Text, wenn ein Abschnitt klar am besten passt."
+        }
       },
       "loadAllCap": {
         "label": "Höchstens vollständig geladene Tokens pro Anfrage",

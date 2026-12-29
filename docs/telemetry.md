@@ -988,6 +988,14 @@ iHub product counters & gauges:
   invalidated because a project changed). Sum over workers for the pod total, or
   keep the per-worker series
 - `ihub.knowledge.index.cache.entries` / `.chars` - gauges of what the cache holds now
+- `ihub.knowledge.excerpt.turns` - counter of the chat turns whose project excerpts stand
+  [next to the questions](projects.md#excerpts-next-to-the-question), by `excerpt.outcome`: `new`
+  (the question brought new sections), `repeated` (earlier excerpts cover it), `reset` (older
+  excerpts were left out to make room, so a model server's prompt cache is lost once) or `none`.
+  Many resets mean that the models' context windows are small for these chats
+- `ihub.knowledge.excerpt.cache.lookups` - counter of the lookups of what an earlier question found,
+  by `excerpt.outcome` `hit` or `miss` (a miss is one search)
+- `ihub.knowledge.excerpt.cache.entries` / `.chars` - gauges of what this per-process cache holds now
 - `ihub.workflow.step_activity.cache.hits` / `.misses` / `.evictions` - counters of the
   per-process cache behind the steps of a running plan, without labels. A miss reads the ledgers
   of the run. Many misses with few hits mean that open plan pages load the disk

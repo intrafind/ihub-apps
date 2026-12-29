@@ -480,6 +480,26 @@ support reasoning — iHub reads `reasoning` (current vLLM) or `reasoning_conten
 > `--reasoning-parser`. Without it, vLLM inlines the chain-of-thought into the normal
 > content and no separate thinking stream is shown.
 
+### Keep the Prompt Cache of Your Model Server
+
+vLLM keeps the prompts it has read and reads only what follows the first change. The more of a chat
+stays the same from turn to turn, the more users one card serves. These settings keep the start of
+the prompt the same. All of them are off by default:
+
+| Setting | What it keeps the same |
+| ------- | ---------------------- |
+| **Admin → Projects → Project settings → Where the sections go: Next to the question** (`projects.excerpts.placement: "message"` in `platform.json`) | The system prompt of a chat with a large project. See [Projects](projects.md#excerpts-next-to-the-question). |
+| `chats.contextTools.fromFirstTurn: true` in `platform.json` | The list of tools. By default the tools that look up earlier sources, files and created files appear once a chat has some, usually on the second turn. With the setting every chat has all six from the start (about 1,100 tokens, the same for every chat of an app). |
+| **Admin → Models → Reuse earlier answers from the prompt cache** (`thinking.preserveThinking: true` in the model) | The last answer, when thinking is off. For Qwen3.6: its chat template writes an empty thinking block before a new answer and leaves it out of older ones. The setting sends `preserve_thinking: true` in `chat_template_kwargs`. Leave it off for models whose template does not know this argument. |
+
+Some changes always make the server read a chat again: a new day (the prompt holds the date), another
+language, model or tool selection, a skill that becomes active, and a file of an earlier turn that no
+longer fits. An app prompt that uses `{{time}}` changes the prompt on every turn; use `{{date}}` instead.
+
+To check the effect, compare `gen_ai.client.inference.usage.cache_read.input_tokens` with the input
+tokens (see [Telemetry](telemetry.md)). vLLM reports cached tokens when it is started with
+`--enable-prompt-tokens-details`.
+
 ### Limiting Reasoning on Your Own vLLM Server
 
 Reasoning models such as Qwen3 can think for thousands of tokens before they answer, which can

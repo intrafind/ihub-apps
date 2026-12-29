@@ -74,6 +74,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // website searches of the project URL picker: SITE_CRAWL_OUTCOMES
   'crawl.outcome',
   'crawl.continued',
+  // project excerpts next to the questions: EXCERPT_OUTCOMES
+  'excerpt.outcome',
   'source.type',
   'config.file',
   'feedback.rating',
@@ -335,6 +337,11 @@ let pendingStepActivityCacheProvider = null;
 let indexBuildDurationHistogram = null;
 let extractionDurationHistogram = null;
 let extractionQueueHistogram = null;
+let excerptTurnsCounter = null;
+let excerptCacheLookupsCounter = null;
+let excerptCacheEntriesGauge = null;
+let excerptCacheCharsGauge = null;
+let pendingExcerptCacheProvider = null;
 let pendingIndexCacheProvider = null;
 let runsActiveGauge = null;
 let pendingRunsProvider = null;
@@ -686,6 +693,30 @@ export function initializeMetrics(meterSource) {
     unit: '{character}'
   });
 
+  // ---- Project excerpts next to the questions ----
+
+  excerptTurnsCounter = meter.createCounter('ihub.knowledge.excerpt.turns', {
+    description:
+      'Chat turns whose project excerpts stand next to the questions, by outcome: new, repeated (the earlier excerpts cover the question), reset (older excerpts were dropped to make room, so the prompt cache is lost once) or none',
+    unit: '{turn}'
+  });
+
+  excerptCacheLookupsCounter = meter.createCounter('ihub.knowledge.excerpt.cache.lookups', {
+    description:
+      'Lookups of what an earlier question found, by outcome: hit or miss, each miss one search (per process)',
+    unit: '{lookup}'
+  });
+
+  excerptCacheEntriesGauge = meter.createObservableGauge('ihub.knowledge.excerpt.cache.entries', {
+    description: 'Questions whose excerpts are currently cached (per process)',
+    unit: '{question}'
+  });
+
+  excerptCacheCharsGauge = meter.createObservableGauge('ihub.knowledge.excerpt.cache.chars', {
+    description: 'Characters of document text the excerpt cache holds (per process)',
+    unit: '{character}'
+  });
+
   stepActivityCacheHitsCounter = meter.createCounter('ihub.workflow.step_activity.cache.hits', {
     description: 'Lookups of what the steps of a run did, served from the cache (per process)',
     unit: '{lookup}'
@@ -759,6 +790,7 @@ export function initializeMetrics(meterSource) {
 
   attachStepActivityCacheObserver();
   attachIndexCacheObservers();
+  attachExcerptCacheObservers();
   attachRunsObserver();
   attachTelemetryStatusObservers();
   attachFilesystemObservers();
@@ -871,6 +903,46 @@ function attachIndexCacheObservers() {
   pendingIndexCacheProvider = null;
   indexCacheEntriesGauge.addCallback(result => result.observe(provider.getStats().entries));
   indexCacheCharsGauge.addCallback(result => result.observe(provider.getStats().chars));
+}
+
+/**
+ * Register what the excerpt-cache gauges read, like the index-cache provider.
+ *
+ * @param {{getStats: () => {entries: number, chars: number}}} provider
+ */
+export function registerExcerptCacheObservers(provider) {
+  if (!provider) return;
+  pendingExcerptCacheProvider = provider;
+  attachExcerptCacheObservers();
+}
+
+function attachExcerptCacheObservers() {
+  const provider = pendingExcerptCacheProvider;
+  if (!provider || !excerptCacheEntriesGauge || !excerptCacheCharsGauge) return;
+  pendingExcerptCacheProvider = null;
+  excerptCacheEntriesGauge.addCallback(result => result.observe(provider.getStats().entries));
+  excerptCacheCharsGauge.addCallback(result => result.observe(provider.getStats().chars));
+}
+
+/** What the excerpts of a turn's question were (`ihub.knowledge.excerpt.turns`). */
+export const EXCERPT_OUTCOMES = Object.freeze(['new', 'repeated', 'reset', 'none']);
+
+/**
+ * Count a chat turn whose project excerpts stand next to the questions.
+ * @param {'new'|'repeated'|'reset'|'none'} outcome
+ */
+export function recordExcerptTurn(outcome) {
+  if (!EXCERPT_OUTCOMES.includes(outcome)) return;
+  excerptTurnsCounter?.add(1, filterMetricLabels({ 'excerpt.outcome': outcome }));
+}
+
+/**
+ * Count a lookup of what an earlier question found.
+ * @param {'hit'|'miss'} outcome
+ */
+export function recordExcerptCacheLookup(outcome) {
+  if (outcome !== 'hit' && outcome !== 'miss') return;
+  excerptCacheLookupsCounter?.add(1, filterMetricLabels({ 'excerpt.outcome': outcome }));
 }
 
 /**

@@ -341,6 +341,14 @@ notes** (Admin → Chat History → Long research turns, or
   chat's user and count toward usage limits; the call is not a ledger run of
   its own.
 
+### Tools that look up earlier turns
+
+The tools for the sources, files and created files of a chat appear once the chat has some. That
+changes the start of the prompt, so a model server with a prompt cache reads the chat again on that
+turn. `chats.contextTools.fromFirstTurn: true` in `platform.json` offers all six from the first turn
+on. It is off by default, applies without a restart and has no switch in the admin UI. See
+[Keep the prompt cache of your model server](local-llm-providers.md#keep-the-prompt-cache-of-your-model-server).
+
 ### In the Outlook add-in
 
 The Outlook task pane reads the same list with its own sign-in token, and it

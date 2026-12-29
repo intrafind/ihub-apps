@@ -38,6 +38,12 @@ import {
   loadAllCapText,
   parseLoadAllCap
 } from '../utils/loadAllCap';
+import {
+  EXCERPT_PLACEMENTS,
+  EXCERPT_SCORE_PERCENT_RANGE,
+  EXCERPT_SECTIONS_RANGE,
+  excerptsPatch
+} from '../utils/excerptSettings';
 import { useSaveSection } from './SaveSections';
 
 const NUMBER_INPUT_CLASS =
@@ -254,6 +260,14 @@ function ProjectSharingSettingsForm({ initial }) {
     setDraft(previous => ({ ...previous, refreshWaitSeconds: seconds }));
     setSaved(false);
   };
+  const updateExcerpts = patch => {
+    setDraft(previous => ({ ...previous, excerpts: { ...previous.excerpts, ...patch } }));
+    setSaved(false);
+  };
+  const updateExcerptNumber = (range, value, patchOf) => {
+    const number = parseWholeNumber(value, range.min, range.max);
+    if (number !== null) updateExcerpts(patchOf(number));
+  };
   const updateCapInput = text => {
     setCapInput(text);
     setSaved(false);
@@ -326,6 +340,7 @@ function ProjectSharingSettingsForm({ initial }) {
         ...cacheSettingsPatch({ draftIndex: indexCache, stored, indexShare, textShare }),
         // An emptied field sends null: the server removes the key, it never stores 0.
         ...loadAllCapPatch(cap, stored.loadAllMaxTokens),
+        ...excerptsPatch(draft.excerpts, stored.excerpts),
         ...(limitsChanged ? { limits: limits.values } : {})
       });
       // The default app and the limits reach the project pages through the platform config.
@@ -666,6 +681,71 @@ function ProjectSharingSettingsForm({ initial }) {
               )}
             </p>
           </div>
+        )}
+        {draft.excerpts && (
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-medium text-fg-secondary mb-1">
+              {t('admin.projects.excerpts.legend', 'Sections of searched projects in the prompt')}
+            </legend>
+            <div className="space-y-1">
+              <label
+                htmlFor="project-settings-excerpt-placement"
+                className="block text-sm font-medium text-fg-secondary"
+              >
+                {t('admin.projects.excerpts.placement.label', 'Where the sections go')}
+              </label>
+              <select
+                id="project-settings-excerpt-placement"
+                value={draft.excerpts.placement}
+                onChange={e => updateExcerpts({ placement: e.target.value })}
+                aria-describedby="project-settings-excerpt-placement-help"
+                className="block w-full max-w-md rounded-md border border-admin-control-border dark:border-admin-control-border-dark bg-control text-sm text-fg px-3 py-2"
+              >
+                {EXCERPT_PLACEMENTS.map(({ value, label }) => (
+                  <option key={value} value={value}>
+                    {t(`admin.projects.excerpts.placement.${value}`, label)}
+                  </option>
+                ))}
+              </select>
+              <p id="project-settings-excerpt-placement-help" className="text-xs text-fg-muted">
+                {t(
+                  'admin.projects.excerpts.placement.help',
+                  'When a project is too large to load in full, each question brings its best matching sections. Next to the question: the start of the prompt stays the same from turn to turn, so a model server with a prompt cache reads only what is new and serves more users. In the system prompt: every question changes the start of the prompt.'
+                )}
+              </p>
+            </div>
+            <NumberSetting
+              id="project-settings-excerpt-sections"
+              label={t('admin.projects.excerpts.maxSections.label', 'Most sections per question')}
+              help={t(
+                'admin.projects.excerpts.maxSections.help',
+                'Per project. Fewer sections make a question cheaper, but a low number loses answers: prefer the minimum match below.'
+              )}
+              value={draft.excerpts.maxSections}
+              range={EXCERPT_SECTIONS_RANGE}
+              onChange={value =>
+                updateExcerptNumber(EXCERPT_SECTIONS_RANGE, value, maxSections => ({ maxSections }))
+              }
+            />
+            <NumberSetting
+              id="project-settings-excerpt-score"
+              label={t(
+                'admin.projects.excerpts.minScore.label',
+                'Minimum match (% of the best section)'
+              )}
+              help={t(
+                'admin.projects.excerpts.minScore.help',
+                'A section that matches the question less well than this share of the best one is left out. A higher number sends less text when one section clearly matches best.'
+              )}
+              value={Math.round(draft.excerpts.minRelativeScore * 100)}
+              range={EXCERPT_SCORE_PERCENT_RANGE}
+              onChange={value =>
+                updateExcerptNumber(EXCERPT_SCORE_PERCENT_RANGE, value, percent => ({
+                  minRelativeScore: percent / 100
+                }))
+              }
+            />
+          </fieldset>
         )}
         {Array.isArray(draft.knowledgeModes) && (
           <fieldset className="space-y-2">

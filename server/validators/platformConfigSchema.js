@@ -15,6 +15,8 @@ import {
   MAX_CACHE_HEAP_SHARE,
   MAX_CRAWL_PAGES_CEILING,
   MAX_FILES_CEILING,
+  EXCERPT_PLACEMENTS,
+  MAX_EXCERPT_SECTIONS,
   MAX_INDEX_CACHE_ENTRIES,
   MAX_SEARCH_THREADS,
   MIN_CACHE_HEAP_SHARE
@@ -672,6 +674,16 @@ export const platformConfigSchema = z
           })
           .passthrough()
           .prefault({}),
+        // Offer the tools that read a chat's earlier sources, files and created
+        // files from the first turn on, so the tools at the start of the prompt
+        // stay the same and a model server's prompt cache holds. Absent: a pair
+        // appears once the chat has something of its kind.
+        contextTools: z
+          .object({
+            fromFirstTurn: z.boolean().optional()
+          })
+          .passthrough()
+          .optional(),
         // Chat evidence record (#3687): per stored answer, what went into
         // every model call and tool call. `maxContentBytes` caps one item (a
         // tool result, a message); a larger one keeps only its hash and size.
@@ -1180,6 +1192,19 @@ export const platformConfigSchema = z
         // The admin's upper bound of the load-all budget (tokens). Absent: no cap,
         // the budget is 40 % of the model's context window (`loadAllBudget`).
         loadAllMaxTokens: z.number().int().positive().optional(),
+        // The sections of a searched project a question brings into the prompt:
+        // in the system prompt (`system`) or next to the question (`message`,
+        // which keeps the start of the prompt the same from turn to turn), how
+        // many at most, and the share of the best match's score they need.
+        // Absent: system, 12, 0.2.
+        excerpts: z
+          .object({
+            placement: z.enum(EXCERPT_PLACEMENTS).optional(),
+            maxSections: z.number().int().min(1).max(MAX_EXCERPT_SECTIONS).optional(),
+            minRelativeScore: z.number().min(0).max(1).optional()
+          })
+          .passthrough()
+          .optional(),
         // The knowledge modes users may choose for a project or a chat (#3538);
         // absent offers all. `auto` is always offered.
         knowledgeModes: z.array(z.enum(KNOWLEDGE_MODES)).min(1).optional(),
