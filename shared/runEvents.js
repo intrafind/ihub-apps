@@ -116,6 +116,28 @@ export const CHILD_END_REASONS = Object.freeze([
 ]);
 
 /**
+ * Why a `delegate` call started no sub-agent (`child.refusal.reason`): the
+ * text its row shows. The same set as the label of `ihub.subagents.refused`
+ * (`server/telemetry/metrics.js`).
+ */
+export const CHILD_REFUSAL_REASONS = Object.freeze([
+  'unavailable',
+  'depth',
+  'task_rejected',
+  'duplicate_task',
+  'agent_paused',
+  'level_off',
+  'per_answer',
+  'per_answer_tokens',
+  'per_user',
+  'per_model',
+  'installation',
+  'background_not_allowed',
+  'background_outside_content',
+  'file_not_allowed'
+]);
+
+/**
  * How a sub-agent ended, as `tool/completed.child.state` says it: the end
  * states of its report (`server/services/delegation/report.js`), `refused`
  * for a call that started no sub-agent (a limit, a rejected task), and

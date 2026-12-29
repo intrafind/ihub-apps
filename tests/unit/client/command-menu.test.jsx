@@ -148,6 +148,20 @@ const filter = () => screen.getByRole('combobox', { name: 'Filter commands' });
 const activeOption = () => document.getElementById(filter().getAttribute('aria-activedescendant'));
 
 describe('buildCommandMenuSections', () => {
+  it('offers the switch for sub-agents where the chat has one', () => {
+    const onChange = jest.fn();
+    const rowsOf = tools =>
+      buildCommandMenuSections({ t, tools }).find(section => section.id === 'tools')?.rows || [];
+    const [row] = rowsOf({ subAgents: { available: true, enabled: true, onChange } }).filter(
+      entry => entry.id === 'tool-sub-agents'
+    );
+    expect(row.kind).toBe('toggle');
+    expect(row.checked).toBe(true);
+    row.run();
+    expect(onChange).toHaveBeenCalledWith(false);
+    expect(rowsOf({ subAgents: null }).some(entry => entry.id === 'tool-sub-agents')).toBe(false);
+  });
+
   it('lists the sections in order, five prompts and a drill-in to the rest', () => {
     const sections = buildCommandMenuSections({
       t,

@@ -135,8 +135,23 @@ The activity list above the answer says what the sub-agents came to under one li
   points the report lists.
 - A sub-agent that ended early says why: it ran out of time, used all its steps or its tokens, was
   stopped by you or together with the answer, or failed.
-- A call that started no sub-agent (a limit was reached, the task was too short) says why, instead of
-  a task.
+- A call that started no sub-agent says why in one line, instead of a task: for example "Not started:
+  as many sub-agents are working for you as you may have at once", or "Not started in the background:
+  this answer read content from outside iHub".
+
+### Switch sub-agents off for a chat
+
+In a chat of an app that uses sub-agents, the **+** menu of the message box has the switch
+**Sub-agents**. It is on: iHub decides whether a task needs sub-agents.
+
+- **Off** means no sub-agent starts in this chat, from your next message on. A chip under the message
+  box says **No sub-agents**; click it to switch them on again. The chat remembers the switch.
+- **To ask for sub-agents**, say so in your message, for example "use sub-agents for this". iHub then
+  uses them where the task allows and the limits permit.
+
+For developers: the chat request takes `subAgentsEnabled` (boolean). `false` is stored with the chat
+and holds until a request sends `true`. The server then does not offer the `delegate` tool to the
+answer, whatever the app allows.
 
 While sub-agents work, the Stop button says how many it stops with the answer: **Stop answer and 2
 sub-agents**. Sub-agents started in the same step work side by side when **Admin → Features → Read-only tool

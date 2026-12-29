@@ -401,6 +401,8 @@ const CHAT_SETTING_TYPES = Object.freeze({
   thinkingThoughts: 'boolean',
   enabledTools: 'stringArray',
   websearchEnabled: 'boolean',
+  // `false`: the person wants no sub-agents in this chat (#4668).
+  subAgentsEnabled: 'boolean',
   imageAspectRatio: 'string',
   imageQuality: 'string',
   integrationScopes: 'scopeMap',

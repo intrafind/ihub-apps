@@ -591,6 +591,7 @@ function AppChat({
     thinkingThoughts,
     enabledTools,
     websearchEnabled,
+    subAgentsEnabled,
     imageAspectRatio,
     imageQuality,
     integrationScopes: selectedIntegrationScopes,
@@ -607,6 +608,7 @@ function AppChat({
     setThinkingThoughts,
     setEnabledTools,
     setWebsearchEnabled,
+    setSubAgentsEnabled,
     setImageAspectRatio,
     setImageQuality,
     setIntegrationScopes,
@@ -687,6 +689,10 @@ function AppChat({
 
   // When tools feature is disabled platform-wide, hide tool UI entirely
   const toolsFeatureEnabled = featureFlags.isEnabled('tools', true);
+  // The app may hand work to sub-agents: the person can switch them off for the chat (#4668).
+  const subAgentsOffered =
+    featureFlags.isEnabled('subAgents', false) &&
+    (app?.delegation === 'normal' || app?.delegation === 'extensive');
   const effectiveEnabledTools = toolsFeatureEnabled ? enabledTools : null;
 
   // Apply settings and variables from URL parameters once app data is loaded
@@ -1974,6 +1980,7 @@ function AppChat({
             ? { enabledTools: effectiveEnabledTools }
             : {}),
           ...(app?.websearch?.enabled ? { websearchEnabled } : {}),
+          ...(subAgentsOffered ? { subAgentsEnabled } : {}),
           ...(imageAspectRatio ? { imageAspectRatio } : {}),
           ...(imageQuality ? { imageQuality } : {}),
           ...(Object.keys(integrationScopes).length > 0 ? { integrationScopes } : {}),
@@ -3127,6 +3134,7 @@ function AppChat({
         ? { enabledTools: effectiveEnabledTools }
         : {}),
       ...(app?.websearch?.enabled ? { websearchEnabled } : {}),
+      ...(subAgentsOffered ? { subAgentsEnabled } : {}),
       ...(imageAspectRatio ? { imageAspectRatio } : {}),
       ...(imageQuality ? { imageQuality } : {}),
       ...(documentIds?.length ? { documentIds } : {}),
@@ -3684,6 +3692,8 @@ function AppChat({
       onEnabledToolsChange: toolsFeatureEnabled ? setEnabledTools : undefined,
       websearchEnabled,
       onWebsearchEnabledChange: app?.websearch?.enabled ? setWebsearchEnabled : undefined,
+      subAgentsEnabled,
+      onSubAgentsEnabledChange: subAgentsOffered ? setSubAgentsEnabled : undefined,
       integrationScopes: composerScopeOptions,
       onIntegrationScopeChange: setIntegrationScope,
       attachedSearches: attachedSearchChips,

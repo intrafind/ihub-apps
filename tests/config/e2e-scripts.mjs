@@ -210,6 +210,12 @@ export const E2E_SCRIPTS = {
     }),
     say('E2E script delegate-ask: done')
   ],
+  // tests/walkthrough/sub-agents-switch.walkthrough.js: a task too short for a
+  // sub-agent, so the call starts none and its row says why.
+  'delegate-short': [
+    callTools({ name: 'delegate', args: { task: 'Find the policy.' } }),
+    say('E2E script delegate-short: done')
+  ],
   // tests/e2e-agents/delegate.spec.js: two sub-agents in one step that both report.
   'delegate-two': [
     callTools(
