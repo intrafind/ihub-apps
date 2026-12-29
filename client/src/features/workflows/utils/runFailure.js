@@ -87,6 +87,11 @@ function messageOfCode(t, code) {
       return t('workflows.failure.sourceGone', 'A source of this step does not exist any more.');
     case 'STEP_ACTION_NOT_APPROVED':
       return t('workflows.failure.notApproved', 'The action was not approved, so the run stopped.');
+    case 'STEP_PAUSE_LOST':
+      return t(
+        'workflows.failure.pauseLost',
+        'What this step had done before it asked is no longer stored, so the approved action was not run. Resume the run to start the step again.'
+      );
     case 'STEP_ACTION_NOT_CONNECTED':
       return t(
         'workflows.failure.notConnected',

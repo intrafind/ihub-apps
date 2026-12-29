@@ -21,7 +21,7 @@
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { after, before, beforeEach, describe, it } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 // The environment first: it isolates the contents directory before the server loads.
 import { startAppRunEnv, toolRuns } from './helpers/appRunEnv.js';
@@ -623,35 +623,136 @@ describe('model steps on the run service', () => {
     );
   });
 
-  it('an Agent step of a run a webhook or a mail started changes nothing in another system', async t => {
-    // The admin says that `lookup` writes to another system.
-    const installed = installedIntegrationById('lookup');
-    const { overrides } = installed.actions;
-    t.after(() => (installed.actions.overrides = overrides));
-    installed.actions.overrides = { lookup: { sideEffect: 'write', dataFlow: 'external' } };
-    for (const [origin, calls] of [
-      ['webhook', 0],
-      ['schedule', 1],
-      ['person', 1]
-    ]) {
-      env.reset();
-      const model = env.script(t, [
-        turn.toolCalls([{ name: 'lookup', args: { key: 'claims-2024' } }]),
-        turn.text('Done.')
-      ]);
-      const { output } = await createAgentStep({ runService: service })({
-        step: { id: 'look', kind: 'agent-step', instructions: 'Look it up.', tools: ['lookup'] },
-        scope: {},
-        user,
-        executionId: await controllingRun(),
-        origin,
-        definition: { delegation: 'off', steps: [] }
-      });
-      assert.equal(output.text, 'Done.', `${origin}: the step goes on`);
-      assert.equal(toolRuns.lookup.length, calls, origin);
-      const told = JSON.stringify(model.requests[1].body.messages.at(-1));
-      assert.equal(told.includes('TOOL_PARKED'), calls === 0, origin);
+  describe('a call of an Agent step that needs a person', () => {
+    let installed;
+    let original;
+    beforeEach(() => {
+      installed = installedIntegrationById('lookup');
+      original = { overrides: installed.actions.overrides, approval: installed.approval };
+    });
+    afterEach(() => {
+      installed.actions.overrides = original.overrides;
+      installed.approval = original.approval;
+    });
+    /** The admin says what `lookup` does; it goes back to what it was after the test. */
+    function lookupIs(override, approval) {
+      installed.actions.overrides = { lookup: { dataFlow: 'external', ...override } };
+      if (approval) installed.approval = { ...original.approval, default: approval };
     }
+    const LOOK = { id: 'look', kind: 'agent-step', instructions: 'Look.', tools: ['lookup'] };
+    const params = async over => ({
+      step: LOOK,
+      scope: {},
+      user,
+      executionId: await controllingRun(),
+      definition: { delegation: 'off', steps: [] },
+      ...over
+    });
+    const call = () => turn.toolCalls([{ name: 'lookup', args: { key: 'claims-2024' } }]);
+    /** The state as it is stored: plain JSON. */
+    const stored = wait => JSON.parse(JSON.stringify(wait.state));
+
+    for (const freshContext of [false, true]) {
+      it(`waits, then runs exactly that call once (fresh context: ${freshContext})`, async t => {
+        lookupIs({ sideEffect: 'write' });
+        env.reset();
+        const model = env.script(t, [call(), turn.text('The ticket is there.')]);
+        const step = createAgentStep({ runService: service });
+        const given = await params({ origin: 'webhook', step: { ...LOOK, freshContext } });
+        const { wait, output } = await step(given);
+        assert.equal(output, undefined, 'the step has no answer yet');
+        assert.equal(wait.kind, 'approval');
+        assert.match(wait.prompt.message, /content from outside/);
+        assert.match(wait.prompt.message, /claims-2024/);
+        assert.equal(toolRuns.lookup.length, 0, 'nothing was called');
+        assert.equal(model.requests.length, 1, 'the model did not go on');
+
+        const done = await step({ ...given, approval: { answer: 'yes', state: stored(wait) } });
+        assert.equal(done.output.text, 'The ticket is there.');
+        assert.deepEqual(
+          toolRuns.lookup.map(run => run.key),
+          ['claims-2024']
+        );
+        assert.equal(done.evidence.tainted, true, 'what it read before still counts');
+      });
+    }
+
+    it('a no is told to the model, and nothing is called', async t => {
+      lookupIs({ sideEffect: 'write' });
+      env.reset();
+      const model = env.script(t, [call(), turn.text('Not created.')]);
+      const step = createAgentStep({ runService: service });
+      const given = await params({ origin: 'webhook' });
+      const { wait } = await step(given);
+      const done = await step({ ...given, approval: { answer: 'no', state: stored(wait) } });
+      assert.equal(done.output.text, 'Not created.');
+      assert.equal(toolRuns.lookup.length, 0);
+      const told = JSON.stringify(model.requests[1].body.messages.at(-1));
+      assert.match(told, /USER_REJECTED/);
+    });
+
+    it('a second call asks again: an approval covers one call', async t => {
+      lookupIs({ sideEffect: 'write' });
+      env.reset();
+      env.script(t, [
+        call(),
+        turn.toolCalls([{ name: 'lookup', args: { key: 'other' } }]),
+        turn.text('Both.')
+      ]);
+      const step = createAgentStep({ runService: service });
+      const given = await params({ origin: 'webhook' });
+      const first = await step(given);
+      const second = await step({
+        ...given,
+        approval: { answer: 'yes', state: stored(first.wait) }
+      });
+      assert.match(second.wait.prompt.message, /other/);
+      assert.equal(toolRuns.lookup.length, 1);
+      const done = await step({
+        ...given,
+        approval: { answer: 'yes', state: stored(second.wait) }
+      });
+      assert.equal(done.output.text, 'Both.');
+      assert.equal(toolRuns.lookup.length, 2);
+    });
+
+    it('asks in a run a person started too, when the approval mode asks', async t => {
+      lookupIs({ sideEffect: 'write' }, 'writes');
+      env.reset();
+      env.script(t, [call()]);
+      const { wait } = await createAgentStep({ runService: service })(await params({}));
+      assert.equal(wait.kind, 'approval');
+      assert.doesNotMatch(wait.prompt.message, /content from outside/);
+      assert.equal(toolRuns.lookup.length, 0);
+    });
+
+    it('does not ask when the person waived it, except before it deletes', async t => {
+      for (const [sideEffect, waits] of [
+        ['write', false],
+        ['unknown', false],
+        ['destructive', true]
+      ]) {
+        lookupIs({ sideEffect }, 'always');
+        env.reset();
+        env.script(t, waits ? [call()] : [call(), turn.text('Done.')]);
+        const result = await createAgentStep({ runService: service })(
+          await params({ origin: 'webhook', withoutAsking: true })
+        );
+        assert.equal(Boolean(result.wait), waits, sideEffect);
+        assert.equal(toolRuns.lookup.length, waits ? 0 : 1, sideEffect);
+      }
+    });
+
+    it('a schedule without an approval mode that asks goes on', async t => {
+      lookupIs({ sideEffect: 'write' });
+      env.reset();
+      env.script(t, [call(), turn.text('Done.')]);
+      const { output } = await createAgentStep({ runService: service })(
+        await params({ origin: 'schedule' })
+      );
+      assert.equal(output.text, 'Done.');
+      assert.equal(toolRuns.lookup.length, 1);
+    });
   });
 
   it('a workflow that delegates offers delegate to a segment, never to a fresh context', async t => {

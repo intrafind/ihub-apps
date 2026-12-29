@@ -570,6 +570,19 @@ export const E2E_SCRIPTS = {
     }),
     say('E2E script approval-edit: done')
   ],
+  // An Agent step of a run that another system started creates a ticket.
+  // tests/walkthrough/workflow-agent-approval.walkthrough.js.
+  'ticket-from-report': [
+    callTools({
+      name: 'walkthrough-tickets__create_ticket',
+      args: {
+        title: 'Printer on the 3rd floor does not print',
+        priority: 'high',
+        description: 'Reported by Kim Berger. The display shows "Paper jam", but there is no paper.'
+      }
+    }),
+    say('Ticket SUP-1042 is created: Printer on the 3rd floor does not print.')
+  ],
   'delegate-ask-child': [
     callTools({
       name: 'ask_user',

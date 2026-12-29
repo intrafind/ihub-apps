@@ -556,8 +556,8 @@ to connect again, or lost access to the mailbox, the editor and **Runs by themse
 > [!IMPORTANT]
 > Anyone can write to a mailbox, so a mail can try to give your workflow instructions. Give an
 > **Agent** step in such a workflow only the tools it needs. Put an **Ask a person** step before an
-> action that changes something. In such a run, the tools of an
-> **Agent** step cannot change an external system: see [Whom a run acts as](#whom-a-run-acts-as).
+> action that changes something, or let the run ask you: see
+> [When a run asks before it changes something](#when-a-run-asks-before-it-changes-something).
 
 ### Whom a run acts as
 
@@ -571,14 +571,6 @@ current groups. For an account that signs in through an identity provider, it us
 the start of the run. If a local account was deleted or deactivated meanwhile, the run fails and
 says so.
 
-A webhook call or a mail brings text that somebody outside wrote. In a run it starts, an **Agent**
-step cannot call a tool with the data flow **External** that writes or whose effect iHub does not know,
-and no tool that deletes or overwrites ([all cases](tool-approval.md#runs-nobody-started)). The call is refused, the step goes on without it, and the refusal is in the
-audit log. To change something in such a run, use an **Action** step: there you decide what is
-called, not the model. For an action that only reads, an admin can set **Side effect override** to **read** on its page
-under **Admin → Integrations**.
-Runs of a schedule are not affected.
-
 - In a workflow file, the owner is the admin who last saved the trigger. An unchanged trigger keeps
   its owner when another full admin saves the workflow. When a content admin saves it, they become
   the owner of every trigger, so the steps they changed run with their own rights. Each sign-in or request of the owner keeps their
@@ -591,6 +583,35 @@ A trigger of a workflow file runs as the non-privileged `system` principal until
 workflow in iHub if it was set before triggers had owners, or if it came another way: a marketplace
 item, a copied or restored file, a hand edit. Such a file can never make a run act as a person.
 A marketplace item never brings a webhook secret either.
+
+### When a run asks before it changes something
+
+A run never leaves a change out because nobody approved it. It waits and asks the person it acts for.
+The question is on the run's page and under **Notifications**. **Run it** makes exactly the call that is
+shown, once, and the step goes on. After **Don't run it**, an **Agent** step goes on and its model knows
+that you said no. An **Action** step stops the run.
+
+A run asks:
+
+- when the approval mode of the action asks, in an **Action** step and in an **Agent** step
+  ([Tool approval](tool-approval.md));
+- in a run that a webhook or a new mail started, before an **Agent** step uses a tool that changes an
+  external system, or that deletes or overwrites something. Such a run read text that somebody outside
+  wrote, and that text can try to give the model instructions. An action whose effect iHub does not know
+  counts as a change. If it only reads, an admin can set **Side effect override** to **read** on its page
+  under **Admin → Integrations**.
+
+To let a workflow work without you, for example to create a ticket for each mail, select **Change other
+systems without asking** at its schedule, webhook or mail under **When it runs**. It is off by default.
+
+![A webhook with Change other systems without asking selected](assets/screenshots/workflows/without-asking.png)
+
+- It counts only for the runs of that trigger. Runs that a person starts by hand still ask.
+- The run still asks before it deletes or overwrites something, when a rule or hook of your
+  administrator asks, and for an action that is new or changed since an administrator checked it.
+- An admin who changes this setting becomes the owner of the trigger. In a personal workflow only the
+  owner can change it. The audit log records it.
+- In a workflow file it is `triggers[].withoutAsking`.
 
 ### When a trigger is paused
 

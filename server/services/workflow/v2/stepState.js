@@ -30,10 +30,15 @@
  *   "updatedAt": "…" }
  * ```
  *
+ * A step whose model waits for a person's approval keeps where it stands
+ * (its transcript) in a document of its own, key `<executionId>__p<16 hex>`,
+ * so the state of the steps stays small. It is deleted once the step is done.
+ *
  * Documents are filed under the execution's owner and deleted with its state.
  *
  * @module services/workflow/v2/stepState
  */
+import crypto from 'node:crypto';
 import { getStorage } from '../../../storage/bootstrap.js';
 import { EtagMismatchError } from '../../../storage/errors.js';
 import { RUNTIME_NAMESPACES } from '../../../storage/namespaces.js';
@@ -52,6 +57,10 @@ function codedError(code, message) {
   error.code = code;
   return error;
 }
+
+/** The key of what a waiting step keeps. */
+const pauseKey = (executionId, id) => `${executionId}__p${id}`;
+const PAUSE_ID = /^[0-9a-f]{16}$/;
 
 function isRecord(data) {
   return Boolean(data) && data.v === 1 && data.steps && typeof data.steps === 'object';
@@ -260,7 +269,65 @@ export class StepStateStore {
   }
 
   /**
-   * Delete every epoch document of an execution.
+   * Keep where a step stands that waits for a person's approval.
+   *
+   * @param {string} executionId
+   * @param {Object} state - Plain JSON.
+   * @param {Object} [options]
+   * @param {string|null} [options.ownerId]
+   * @returns {Promise<string>} The id to read it by.
+   */
+  async keepPause(executionId, state, { ownerId = null } = {}) {
+    this._assertId(executionId);
+    const id = crypto.randomBytes(8).toString('hex');
+    await this._documents().put(
+      WORKFLOW_STEP_STATES_NAMESPACE,
+      pauseKey(executionId, id),
+      { v: 1, executionId, pause: state, updatedAt: new Date(this._now()).toISOString() },
+      { etag: null, ownerId }
+    );
+    return id;
+  }
+
+  /** What {@link StepStateStore#keepPause} kept, or null. */
+  async readPause(executionId, id) {
+    this._assertId(executionId);
+    if (!PAUSE_ID.test(String(id))) return null;
+    const doc = await this._documents().get(
+      WORKFLOW_STEP_STATES_NAMESPACE,
+      pauseKey(executionId, id)
+    );
+    return doc?.data?.executionId === executionId ? (doc.data.pause ?? null) : null;
+  }
+
+  /** Delete what {@link StepStateStore#keepPause} kept. */
+  async dropPause(executionId, id) {
+    this._assertId(executionId);
+    if (!PAUSE_ID.test(String(id))) return false;
+    return this._documents().delete(WORKFLOW_STEP_STATES_NAMESPACE, pauseKey(executionId, id));
+  }
+
+  /** The keys of everything the waiting steps of an execution keep. @private */
+  async _pauseKeys(executionId) {
+    const prefix = `${executionId}__p`;
+    const keys = [];
+    let cursor = null;
+    do {
+      const page = await this._documents().list(WORKFLOW_STEP_STATES_NAMESPACE, {
+        prefix,
+        limit: 1000,
+        ...(cursor ? { cursor } : {})
+      });
+      keys.push(
+        ...page.items.map(doc => doc.key).filter(key => PAUSE_ID.test(key.slice(prefix.length)))
+      );
+      cursor = page.nextCursor;
+    } while (cursor);
+    return keys;
+  }
+
+  /**
+   * Delete every document of an execution.
    *
    * @param {string} executionId
    * @returns {Promise<number>} How many were deleted.
@@ -270,6 +337,9 @@ export class StepStateStore {
     const documents = this._resolve();
     if (!documents) return 0;
     let removed = 0;
+    for (const key of await this._pauseKeys(executionId)) {
+      if (await documents.delete(WORKFLOW_STEP_STATES_NAMESPACE, key)) removed += 1;
+    }
     for (const { epoch } of await this._list(executionId)) {
       if (await documents.delete(WORKFLOW_STEP_STATES_NAMESPACE, epochKey(executionId, epoch))) {
         removed += 1;
@@ -286,7 +356,7 @@ export class StepStateStore {
  * @returns {string|null}
  */
 export function executionIdOfKey(key) {
-  const match = /^(.+)__\d{8}$/.exec(String(key));
+  const match = /^(.+)__(?:\d{8}|p[0-9a-f]{16})$/.exec(String(key));
   return match ? match[1] : null;
 }
 

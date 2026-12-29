@@ -333,8 +333,10 @@ same signature, time window, body size and 60 calls a minute. Three things diffe
   instead, so someone who records the call cannot start a second run with it in that time. Use the
   three headers where the sender can.
 - **What the run may do.** The run acts as the trigger's owner, never with admin rights. The body and
-  a mail are text from outside: the tools of an **Agent** step cannot change an external system in such a run
-  (`TOOL_PARKED`). An **Action** step runs as its author set it up.
+  a mail are text from outside: before a tool of an **Agent** step changes an external system or
+  deletes something, the run waits and asks the owner. The owner can switch this off per trigger
+  (**Change other systems without asking**); deleting still asks. The audit log records both the
+  setting and each held call. An **Action** step runs as its author set it up.
 - **Secret.** It is in the workflow file, encrypted at rest with the installation key.
 
 Details: [Scheduled → Start a run from another system](scheduled-tasks.md#start-a-run-from-another-system).

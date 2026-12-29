@@ -23,6 +23,8 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { stepContract } from './steps/contract.js';
+import { interactionSchema } from '../services/loop/contracts/interaction.js';
+import { createAgentStep } from '../services/workflow/v2/steps/AgentStep.js';
 import { FilesystemStorageProvider } from '../storage/providers/filesystem/index.js';
 import { WorkflowStateRepository } from '../services/workflow/WorkflowStateRepository.js';
 import { StateManager } from '../services/workflow/StateManager.js';
@@ -320,7 +322,12 @@ class FakeInteractions extends EventEmitter {
   }
 
   async raise(params) {
-    const interaction = { ...params, status: 'pending', createdAt: new Date().toISOString() };
+    // Through the contract of the real store: it drops what the contract does not name.
+    const interaction = interactionSchema.parse({
+      ...params,
+      status: 'pending',
+      createdAt: new Date().toISOString()
+    });
     this.byId.set(params.id, interaction);
     this.raised.push(interaction);
     return interaction;
@@ -373,14 +380,15 @@ function processOver(provider, { executors = {} } = {}) {
       flushRun: async () => null,
       resumeRun: async () => null,
       resumeAfterRestart: async () => null,
-      getRunMeta: () => ({ principalId: 'ada', identityMode: 'clear' })
+      getRunMeta: () => ({ principalId: 'ada', identityMode: 'full' })
     },
     registry: () => ({ updateStatus: () => {} }),
     controller: async () => ({ startControllerRun }),
     executorFor: kind => (Object.hasOwn(executors, kind) ? executors[kind] : executorFor(kind)),
     evidence: async () => null,
     interactions: async () => interactions,
-    artifacts: () => null
+    artifacts: () => null,
+    resolveActor: () => ({ ok: true, user: USER })
   });
   const unregister = registerStepAnswers(interactions, () => engine, { settleMs: 3000 });
   return { engine, repository, interactions, unregister, appended };
@@ -426,6 +434,194 @@ const REPORT = {
   variables: { count: 'steps.count.output.result.count' },
   after: ['count']
 };
+
+/**
+ * An Agent step whose model asks for one call per run: the run service answers
+ * `approval` until the step comes back with the answer.
+ */
+function ticketService({ fresh = false } = {}) {
+  const made = [];
+  const asked = [];
+  return {
+    made,
+    asked,
+    async runSegment(_runId, { resume, values, mode }) {
+      if (fresh) assert.equal(mode, 'fresh');
+      if (!resume) {
+        const args = { title: values.subject };
+        asked.push(args);
+        return {
+          status: 'approval',
+          title: 'Jira: Create ticket',
+          args,
+          parked: true,
+          state: { call: { id: 'c1', name: 'create', args }, messages: [{ role: 'user' }] },
+          generatedFiles: []
+        };
+      }
+      if (resume.approved) made.push(resume.state.call.args.title);
+      return {
+        status: 'ok',
+        runId: 'r',
+        text: resume.approved ? 'Created.' : 'Not created.',
+        sources: []
+      };
+    }
+  };
+}
+
+const TICKET = {
+  id: 'ticket',
+  kind: 'agent-step',
+  instructions: 'Create a ticket for {{subject}}.',
+  tools: ['lookup'],
+  variables: { subject: { ref: 'input.topic' } }
+};
+
+/** The keys of what waiting steps keep. */
+async function keptPauses(provider) {
+  const { items } = await provider.documents.list('workflow-step-states', { limit: 1000 });
+  return items.map(doc => doc.key).filter(key => /__p[0-9a-f]{16}$/.test(key));
+}
+
+describe('an Agent step whose call needs approval in a run', () => {
+  for (const [answer, made] of [
+    ['yes', ['rivers']],
+    ['no', []]
+  ]) {
+    it(`a mail's run waits for its owner; after "${answer}" it goes on, also after a restart`, async () => {
+      await withStorage(async provider => {
+        const service = ticketService();
+        const executors = { 'agent-step': createAgentStep({ runService: service }) };
+        const first = processOver(provider, { executors });
+        const workflow = workflowOf([TICKET], { answer: 'steps.ticket.output.text' });
+        const { executionId } = await first.engine.start(
+          workflow,
+          { topic: 'rivers' },
+          { user: USER, triggeredBy: 'mail' }
+        );
+        const paused = await settledAt(first.engine, first.repository, executionId, 'paused');
+        first.unregister();
+        assert.equal(paused.steps.ticket.wait.kind, 'approval');
+        assert.equal(service.made.length, 0, 'nothing was made while it waits');
+        assert.equal((await keptPauses(provider)).length, 1);
+        const [question] = first.interactions.raised;
+        assert.match(question.prompt.message, /Jira: Create ticket/);
+        assert.match(question.prompt.message, /rivers/);
+
+        // The answer comes to another process, which knows only the storage.
+        const second = processOver(provider, { executors });
+        try {
+          second.interactions.byId.set(question.id, question);
+          second.interactions.answer(question.id, answer);
+          const done = await settledAt(second.engine, second.repository, executionId, 'completed');
+          assert.deepEqual(service.made, made);
+          assert.equal(service.asked.length, 1, 'the step did not start over');
+          assert.equal(done.results.answer, answer === 'yes' ? 'Created.' : 'Not created.');
+          assert.deepEqual(await keptPauses(provider), [], 'what it kept is gone');
+        } finally {
+          second.unregister();
+        }
+      });
+    });
+  }
+
+  it('asks once per item of a For each, and each answer goes to its item', async () => {
+    await withStorage(async provider => {
+      const service = ticketService({ fresh: true });
+      const run = createAgentStep({ runService: service });
+      const list = { output: { text: '', data: { items: ['rivers', 'lakes'] } } };
+      const { engine, repository, interactions, unregister } = processOver(provider, {
+        executors: {
+          'agent-step': async params => (params.step.id === 'list' ? list : run(params))
+        }
+      });
+      try {
+        const workflow = workflowOf(
+          [
+            {
+              id: 'list',
+              kind: 'agent-step',
+              instructions: 'List them.',
+              outputSchema: { type: 'object', properties: { items: { type: 'array' } } }
+            },
+            { id: 'each', kind: 'for-each', items: 'steps.list.output.data.items', parallel: 2 },
+            { ...TICKET, parent: 'each', variables: { subject: { ref: 'item' } } }
+          ],
+          { all: 'steps.each.output' }
+        );
+        const { executionId } = await engine.start(
+          workflow,
+          { topic: 'water' },
+          { user: USER, triggeredBy: 'webhook' }
+        );
+        await settledAt(engine, repository, executionId, 'paused');
+        assert.equal(interactions.raised.length, 2);
+        const of = title => interactions.raised.find(q => q.prompt.message.includes(title));
+        interactions.answer(of('lakes').id, 'yes');
+        interactions.answer(of('rivers').id, 'no');
+        await settledAt(engine, repository, executionId, 'completed');
+        assert.deepEqual(service.made, ['lakes']);
+        assert.equal(service.asked.length, 2);
+        assert.deepEqual(await keptPauses(provider), []);
+      } finally {
+        unregister();
+      }
+    });
+  });
+
+  it('fails, and calls nothing, when what it kept is gone', async () => {
+    await withStorage(async provider => {
+      const service = ticketService();
+      const { engine, repository, interactions, unregister } = processOver(provider, {
+        executors: { 'agent-step': createAgentStep({ runService: service }) }
+      });
+      try {
+        const { executionId } = await engine.start(
+          workflowOf([TICKET]),
+          { topic: 'rivers' },
+          { user: USER, triggeredBy: 'mail' }
+        );
+        await settledAt(engine, repository, executionId, 'paused');
+        const [key] = await keptPauses(provider);
+        await provider.documents.delete('workflow-step-states', key);
+        interactions.answer(interactions.raised[0].id, 'yes');
+        const failed = await settledAt(engine, repository, executionId, 'failed');
+        assert.equal(failed.errors.at(-1).code, 'STEP_PAUSE_LOST', JSON.stringify(failed));
+        assert.deepEqual(service.made, []);
+      } finally {
+        unregister();
+      }
+    });
+  });
+
+  it('tells its steps that the owner waived the question, only in a triggered run', async () => {
+    await withStorage(async provider => {
+      const seen = [];
+      const { engine, repository, unregister } = processOver(provider, {
+        executors: {
+          'agent-step': async ({ withoutAsking = false }) => {
+            seen.push(withoutAsking);
+            return { output: { text: 'ok', sources: [] } };
+          }
+        }
+      });
+      try {
+        for (const triggeredBy of ['mail', undefined]) {
+          const { executionId } = await engine.start(
+            workflowOf([TICKET]),
+            { topic: 'rivers' },
+            { user: USER, withoutAsking: true, ...(triggeredBy ? { triggeredBy } : {}) }
+          );
+          await settledAt(engine, repository, executionId, 'completed');
+        }
+        assert.deepEqual(seen, [true, false]);
+      } finally {
+        unregister();
+      }
+    });
+  });
+});
 
 describe('an Action that needs approval in a run', () => {
   for (const [answer, calls, status] of [

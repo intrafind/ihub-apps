@@ -595,7 +595,9 @@ export function answeredEntry(waiting, answer, interactionId, completedAt) {
         interactionId,
         answeredAt: completedAt,
         // The defaults the card showed (an Action step): the approved call keeps them.
-        ...(waiting.wait.filled ? { filled: waiting.wait.filled } : {})
+        ...(waiting.wait.filled ? { filled: waiting.wait.filled } : {}),
+        // Where an Agent step stood when it asked: it goes on from there.
+        ...(waiting.wait.paused ? { paused: waiting.wait.paused } : {})
       }
     };
   }
@@ -894,6 +896,8 @@ export class WorkflowEngineV2 {
    *   (`agents/planMode.js`), kept with the definition.
    * @param {boolean} [options.test] - A test run from the workflow editor
    *   ({@link isTestRun}). The server sets it, never a caller's data.
+   * @param {boolean} [options.withoutAsking] - The owner of the trigger lets the run change
+   *   other systems without asking. Counts only with `triggeredBy`.
    * @returns {Promise<Object>} The started state.
    */
   async start(workflow, initialData = {}, givenOptions = {}) {
@@ -1001,6 +1005,7 @@ export class WorkflowEngineV2 {
           actor: actorSnapshot(options.user),
           // Kept for a run that goes on after a pause or a restart.
           ...(unattendedStart ? { triggeredBy: unattendedStart } : {}),
+          ...(unattendedStart && options.withoutAsking === true ? { withoutAsking: true } : {}),
           // For the metrics of every segment, in whichever process it runs.
           origin: startedByOf({ ...options, triggeredBy: unattendedStart }),
           ...(options.test === true ? { test: true } : {}),
@@ -2386,7 +2391,7 @@ export class WorkflowEngineV2 {
         language,
         note: message => this._stepActivity(executionId, step, title, { message })
       };
-      const work = () =>
+      const work = async () =>
         executor({
           step,
           startData: startDataOf(state),
@@ -2408,7 +2413,8 @@ export class WorkflowEngineV2 {
           user: ctx.principal ?? this.principals.get(executionId) ?? null,
           ...(isTestRun(state) ? { test: true } : {}),
           activity: note => this._stepActivity(executionId, step, title, note),
-          ...(approval ? { approval } : {}),
+          ...(approval ? { approval: await this._approvalWithState(executionId, approval) } : {}),
+          ...(state.data?._workflow?.withoutAsking === true ? { withoutAsking: true } : {}),
           ...(callId ? { callId } : {}),
           ...(keyCallId ? { keyCallId } : {}),
           ...(ctx.signal ? { signal: ctx.signal } : {})
@@ -2432,29 +2438,15 @@ export class WorkflowEngineV2 {
     const current = await this.stateManager.get(executionId);
     if (current?.status !== WorkflowStatus.RUNNING) return 'stopped';
 
+    // Its answer was used: a step that asks again keeps where it stands now.
+    await this._dropPause(executionId, approval?.paused);
     if (result?.wait) {
       // Nothing was called: the step's call ends here and starts again after the answer.
       if (!readOnly) this._ledgerResult(executionId, step, callId, startedAt, null);
       let wait = result.wait;
       if (wait.prompt) {
         try {
-          const question = await raiseQuestion({
-            interactions: await this.interactions(),
-            ledger: this.ledger,
-            executionId,
-            at: { stepId: step.id },
-            title,
-            prompt: wait.prompt,
-            ...(wait.policy ? { policy: wait.policy } : {}),
-            ...(wait.filled ? { filled: wait.filled } : {})
-          });
-          const shown = question.source?.workflowStep?.filled;
-          wait = {
-            kind: wait.kind || 'question',
-            interactionId: question.id,
-            ...(shown ? { filled: shown } : {})
-          };
-          this._emit('workflow.human.asked', { executionId, interaction: question });
+          wait = await this._ask(current, { at: { stepId: step.id }, title, wait });
         } catch (error) {
           await this._fail(
             ctx,
@@ -3067,7 +3059,7 @@ export class WorkflowEngineV2 {
         loop,
         note: message => this._stepActivity(executionId, step, loop.title, { message })
       };
-      const work = () =>
+      const work = async () =>
         executor({
           step: bodyStep,
           startData: startDataOf(state),
@@ -3081,7 +3073,8 @@ export class WorkflowEngineV2 {
           user: principal,
           ...(isTestRun(state) ? { test: true } : {}),
           activity: () => {},
-          ...(approval ? { approval } : {}),
+          ...(approval ? { approval: await this._approvalWithState(executionId, approval) } : {}),
+          ...(state.data?._workflow?.withoutAsking === true ? { withoutAsking: true } : {}),
           ...(callId ? { callId } : {}),
           ...(keyCallId ? { keyCallId } : {}),
           ...(ctx.signal ? { signal: ctx.signal } : {})
@@ -3104,26 +3097,19 @@ export class WorkflowEngineV2 {
       await loop.save();
       return { error };
     }
+    // Its answer was used: a step that asks again keeps where it stands now.
+    await this._dropPause(executionId, approval?.paused);
     if (result?.wait) {
       if (!this._openInMemory(executionId)) return { stopped: true };
       if (!readOnly) this._ledgerResult(executionId, bodyStep, callId, startedAt, null);
-      const wait = { kind: result.wait.kind || 'question' };
+      let wait = { kind: result.wait.kind || 'question' };
       if (result.wait.prompt) {
         try {
-          const question = await raiseQuestion({
-            interactions: await this.interactions(),
-            ledger: this.ledger,
-            executionId,
+          wait = await this._ask(state, {
             at: { stepId: bodyStep.id, loopId: step.id, index, round },
             title: say.itemQuestion(stepTitleOf(bodyStep, language), index + 1, listing.total),
-            prompt: result.wait.prompt,
-            ...(result.wait.policy ? { policy: result.wait.policy } : {}),
-            ...(result.wait.filled ? { filled: result.wait.filled } : {})
+            wait: result.wait
           });
-          wait.interactionId = question.id;
-          const shown = question.source?.workflowStep?.filled;
-          if (shown) wait.filled = shown;
-          this._emit('workflow.human.asked', { executionId, interaction: question });
         } catch (error) {
           const failed = codedError(
             'STEP_QUESTION_NOT_RAISED',
@@ -3191,6 +3177,70 @@ export class WorkflowEngineV2 {
       status: 'running',
       message: note.message
     });
+  }
+
+  /**
+   * Raise the question of a step that waits. What an Agent step kept of its
+   * work (`wait.state`) is stored first. A question found again (a restart
+   * while it was asked) keeps its own: its card shows that call, not a new one.
+   * @private
+   * @returns {Promise<{kind: string, interactionId: string, filled?: Object, paused?: string}>}
+   */
+  async _ask(state, { at, title, wait }) {
+    const { executionId } = state;
+    const kept = wait.state
+      ? await this.stepStates.keepPause(executionId, wait.state, { ownerId: ownerOf(state) })
+      : null;
+    const question = await raiseQuestion({
+      interactions: await this.interactions(),
+      ledger: this.ledger,
+      executionId,
+      at,
+      title,
+      prompt: wait.prompt,
+      ...(wait.policy ? { policy: wait.policy } : {}),
+      ...(wait.filled ? { filled: wait.filled } : {}),
+      ...(kept ? { paused: kept } : {})
+    });
+    const { filled, paused } = question.source?.workflowStep ?? {};
+    if (kept && paused !== kept) await this._dropPause(executionId, kept);
+    this._emit('workflow.human.asked', { executionId, interaction: question });
+    return {
+      kind: wait.kind || 'question',
+      interactionId: question.id,
+      ...(filled ? { filled } : {}),
+      ...(paused ? { paused } : {})
+    };
+  }
+
+  /**
+   * An approval as the step gets it, with what an Agent step kept of its work.
+   * @private
+   */
+  async _approvalWithState(executionId, approval) {
+    if (!approval?.paused) return approval;
+    const state = await this.stepStates.readPause(executionId, approval.paused);
+    if (!state) {
+      throw codedError(
+        'STEP_PAUSE_LOST',
+        'What the step did before it asked is no longer stored, so the approved action was not run'
+      );
+    }
+    return { ...approval, state };
+  }
+
+  /** The step is done: what it kept while it waited goes. Best effort. @private */
+  async _dropPause(executionId, id) {
+    if (!id) return;
+    try {
+      await this.stepStates.dropPause(executionId, id);
+    } catch (error) {
+      logger.warn('What a waiting workflow step kept could not be deleted', {
+        component: COMPONENT,
+        executionId,
+        error: error.message
+      });
+    }
   }
 
   /**

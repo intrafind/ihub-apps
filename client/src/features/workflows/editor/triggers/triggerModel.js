@@ -139,7 +139,8 @@ const SAVED_KEYS = Object.freeze([
   'initialData',
   'path',
   'integration',
-  'mailbox'
+  'mailbox',
+  'withoutAsking'
 ]);
 
 /**

@@ -50,8 +50,9 @@ export function startedByOf({ triggeredBy, test, user } = {}) {
 
 /**
  * The origin the model work of a run's steps gets (`run/RunContext.js`). A mail
- * or a webhook call brings text from outside, so its steps start tainted: an
- * Agent step's tools then make no change outside iHub (`seams/taintGate.js`).
+ * or a webhook call brings text from outside, so its steps start tainted: before
+ * an Agent step's tool changes something outside iHub, the run asks its owner
+ * (`seams/taintGate.js`), unless the trigger is set to change things without asking.
  *
  * @param {string} startedBy - {@link startedByOf}
  * @returns {'person'|'schedule'|'webhook'}

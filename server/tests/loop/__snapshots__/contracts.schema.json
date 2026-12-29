@@ -1990,6 +1990,10 @@
                               "type": "string"
                             },
                             "additionalProperties": {}
+                          },
+                          "paused": {
+                            "type": "string",
+                            "maxLength": 64
                           }
                         },
                         "required": ["stepId"],
@@ -3995,6 +3999,10 @@
                   "type": "string"
                 },
                 "additionalProperties": {}
+              },
+              "paused": {
+                "type": "string",
+                "maxLength": 64
               }
             },
             "required": ["stepId"],
@@ -5386,6 +5394,10 @@
                       "type": "string"
                     },
                     "additionalProperties": {}
+                  },
+                  "paused": {
+                    "type": "string",
+                    "maxLength": 64
                   }
                 },
                 "required": ["stepId"],
@@ -8562,6 +8574,10 @@
                               "type": "string"
                             },
                             "additionalProperties": {}
+                          },
+                          "paused": {
+                            "type": "string",
+                            "maxLength": 64
                           }
                         },
                         "required": ["stepId"],

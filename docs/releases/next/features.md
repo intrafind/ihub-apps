@@ -1800,3 +1800,19 @@ A name or description you changed stays as it is.
 ![Three workflow cards: one uses web search, one says that iFinder is not set up, one needs only the uploaded statements](../../assets/screenshots/releases/workflow-catalogue.png)
 
 **Learn more:** [Workflows → Shipped workflows](../../workflows.md#shipped-workflows)
+
+## Workflows Ask You Before an Agent Step Changes Something (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Workflows** switched on
+
+An **Agent** step can now create a ticket, save a draft or change a record in a connected system. When
+the call needs your approval, the run waits and shows you what it would send. Before, the step went
+on without the call.
+
+- **Run it** makes exactly this call, once. After **Don't run it**, the step goes on without it.
+- To let a workflow work without you, for example to create a ticket for each mail, select **Change
+  other systems without asking** under **When it runs**. Deleting still asks.
+
+![A run asks whether an Agent step may call an action, with Run it and Don't run it](../../assets/screenshots/releases/workflow-agent-approval.png)
+
+**Learn more:** [When a run asks before it changes something](../../workflows.md#when-a-run-asks-before-it-changes-something)

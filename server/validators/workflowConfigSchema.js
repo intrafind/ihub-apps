@@ -639,6 +639,11 @@ const baseWorkflowConfigSchema = z.object({
           /** Default initial data passed to the workflow on trigger */
           initialData: z.record(z.any()).optional(),
           /**
+           * The runs of this trigger may change other systems without asking
+           * its owner. Deleting, and what an admin's rule asks for, still asks.
+           */
+          withoutAsking: z.boolean().optional(),
+          /**
            * Whom a run of this trigger acts as: a snapshot of the admin who
            * last set it, stamped by the server on save. A trigger without one
            * (set before triggers had owners) runs as the `system` principal.
