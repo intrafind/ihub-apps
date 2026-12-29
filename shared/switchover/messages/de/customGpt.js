@@ -245,5 +245,61 @@ export default {
   'People used this GPT. No configuration in this upload has its ID; a plugin does not say which GPT it was made from.':
     'Dieses GPT wurde verwendet. Keine Konfiguration in diesem Upload hat seine ID; ein Plugin sagt nicht, aus welchem GPT es entstand.',
   'People used this GPT, but no configuration in this upload has its ID.':
-    'Dieses GPT wurde verwendet, aber keine Konfiguration in diesem Upload hat seine ID.'
+    'Dieses GPT wurde verwendet, aber keine Konfiguration in diesem Upload hat seine ID.',
+  'No text file with instructions lies beside the API description.':
+    'Neben der API-Beschreibung liegt keine Textdatei mit Anweisungen.',
+  'Nothing says what this file is: {1}.': 'Nichts sagt, was diese Datei ist: {1}.',
+  'There are {1} API descriptions.': 'Es gibt {1} API-Beschreibungen.',
+  'Each of these may be the instructions: {1}, {2}.':
+    'Jede dieser Dateien kann die Anweisungen enthalten: {1}, {2}.',
+  'Nothing says that {1} holds the instructions of a GPT.':
+    'Nichts sagt, dass {1} die Anweisungen eines GPT enthält.',
+  '{1} is empty.': '{1} ist leer.',
+  'A custom GPT can be uploaded as the JSON answers of the Compliance API, as the plugin ZIP that OpenAI creates, or as the GPT record of the ChatGPT web app.':
+    'Einen Custom GPT können Sie als JSON-Antworten der Compliance API hochladen, als Plugin-ZIP, das OpenAI erstellt, oder als GPT-Datensatz der Web-App von ChatGPT.',
+  'If it exists only as files, put its instructions into one text file called "instructions.txt" (.md and .toml work too), add at most one OpenAPI file (.json or .yaml) and its documents, and upload one GPT at a time.':
+    'Gibt es ihn nur als Dateien, legen Sie seine Anweisungen in eine Textdatei namens „instructions.txt“ (.md und .toml gehen auch). Fügen Sie höchstens eine OpenAPI-Datei (.json oder .yaml) und seine Dokumente hinzu, und laden Sie immer nur einen GPT hoch.',
+  'Instructions are not in the record': 'Anweisungen stehen nicht im Datensatz',
+  'ChatGPT leaves them out for people who may not edit the GPT. If this GPT has instructions, let its owner save the record again, or copy them from the editor of the GPT.':
+    'ChatGPT lässt sie bei Personen weg, die den GPT nicht bearbeiten dürfen. Hat dieser GPT Anweisungen, lassen Sie den Datensatz von seinem Besitzer neu speichern, oder kopieren Sie sie aus dem Editor des GPT.',
+  'Not in this record of the web app: {1}, older versions and changes nobody published':
+    'Nicht in diesem Datensatz der Web-App: {1}, ältere Versionen und unveröffentlichte Änderungen',
+  'The record does not say whether this GPT had them. Check in ChatGPT.':
+    'Der Datensatz sagt nicht, ob dieser GPT sie hatte. Prüfen Sie es in ChatGPT.',
+  '{1}: client ID and client secret': '{1}: Client-ID und Client-Secret',
+  'The record of the web app does not hold them. Whoever connects this service gets them from its operator.':
+    'Der Datensatz der Web-App enthält sie nicht. Wer diesen Dienst anbindet, bekommt sie von dessen Betreiber.',
+  'authorization URL {1}': 'Autorisierungs-URL {1}',
+  'token URL {1}': 'Token-URL {1}',
+  'OpenID Connect address {1}': 'OpenID-Connect-Adresse {1}',
+  'scope {1}': 'Scope {1}',
+  'client secret': 'Client-Secret',
+  'authorization URL': 'Autorisierungs-URL',
+  'token URL': 'Token-URL',
+  'The API description of the action names: {1}. ChatGPT may have used other values, so compare them with the editor of the GPT. Missing in the export: {2}. Copy them from there if you want to connect this service.':
+    'Die API-Beschreibung der Aktion nennt: {1}. ChatGPT kann andere Werte verwendet haben, vergleichen Sie sie daher mit dem Editor des GPT. Im Export fehlen: {2}. Kopieren Sie diese von dort, wenn Sie den Dienst anbinden wollen.',
+  'API description: {1}': 'API-Beschreibung: {1}',
+  'knowledge: {1}': 'Wissen: {1}',
+  'Read as one custom GPT, which is an assumption':
+    'Als ein Custom GPT gelesen, das ist eine Annahme',
+  'The upload is no export of ChatGPT, only loose files. Read as instructions: {1}.':
+    'Der Upload ist kein Export von ChatGPT, sondern besteht nur aus losen Dateien. Als Anweisungen gelesen: {1}.',
+  'Read as {1}.': 'Gelesen als {1}.',
+  'Check that they belong together.': 'Prüfen Sie, ob sie zusammengehören.',
+  'The whole file became the instructions': 'Die ganze Datei wurde zu den Anweisungen',
+  'No field with instructions was found in this TOML file. Remove from the instructions of the app what does not belong there.':
+    'In dieser TOML-Datei wurde kein Feld mit Anweisungen gefunden. Entfernen Sie aus den Anweisungen der App, was nicht dorthin gehört.',
+  'Name "{1}" is an assumption': 'Der Name „{1}“ ist eine Annahme',
+  'The files do not say what the GPT was called. The name comes from the file name. Change it in the app if it is wrong.':
+    'Die Dateien sagen nicht, wie der GPT hieß. Der Name stammt aus dem Dateinamen. Ändern Sie ihn in der App, wenn er falsch ist.',
+  'The files do not say what the GPT was called. The name comes from the folder. Change it in the app if it is wrong.':
+    'Die Dateien sagen nicht, wie der GPT hieß. Der Name stammt vom Ordner. Ändern Sie ihn in der App, wenn er falsch ist.',
+  'The files do not say what the GPT was called, and neither the file name nor a folder tells it. Give the app its name.':
+    'Die Dateien sagen nicht, wie der GPT hieß, und weder der Dateiname noch ein Ordner verrät es. Geben Sie der App ihren Namen.',
+  'conversation starters': 'Einstiegsfragen',
+  capabilities: 'Fähigkeiten',
+  actions: 'Aktionen',
+  'Settings not known: {1}': 'Nicht bekannte Einstellungen: {1}',
+  'Loose files do not hold them, so nobody can tell from the upload whether this GPT had them. Look them up in ChatGPT and add them by hand.':
+    'Lose Dateien enthalten sie nicht, daher lässt sich am Upload nicht erkennen, ob dieser GPT sie hatte. Sehen Sie in ChatGPT nach, und tragen Sie sie von Hand ein.'
 };

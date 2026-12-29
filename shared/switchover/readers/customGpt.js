@@ -4,6 +4,13 @@
 import { inLanguage, joined, say } from '../messages.js';
 import { splitFrontMatter } from '../exportFiles.js';
 import { canonical, fingerprint, leavesOf, plainText, pointer } from '../ledger.js';
+import { addressWithoutKey } from '../secrets.js';
+import {
+  howToUploadLooseFiles,
+  nameOfLooseFiles,
+  readInstructions,
+  sortLooseFiles
+} from './customGpt/looseFiles.js';
 import {
   foldersOf,
   holdsId,
@@ -24,6 +31,8 @@ import {
  *    files. OpenAI drops actions and the model on the way.
  * 3. **GPT record** of the ChatGPT web app (`gizmo`), as an owner's exporter
  *    saves it: sign-in details of actions, canvas, icon; files by name only.
+ * 4. **Loose files** somebody keeps: a text with the instructions, an API
+ *    description, documents. Read only when nothing else is in the upload.
  *
  * A chat export (`conversations.json`) adds questions people asked a GPT and
  * the answers they got. It never holds a configuration.
@@ -141,8 +150,12 @@ export const customGpt = {
   detect(files) {
     if (manifestPaths(files).length > 0) return true;
     if (files.paths.some(isSkill)) return true;
-    return files.paths.some(path => hasRecords(files, path));
+    if (files.paths.some(path => hasRecords(files, path))) return true;
+    return Boolean(sortLooseFiles(files).instructions);
   },
+
+  /** What to do when an upload is no export of any product. */
+  help: howToUploadLooseFiles,
 
   /**
    * Among files another product left over, a skill is no sign of a custom GPT:
@@ -197,6 +210,8 @@ export const customGpt = {
     for (const assistant of context.assistants) {
       if (context.fromApi.has(assistant) && !context.fromWeb.has(assistant)) {
         noteApiGaps(ledger, assistant);
+      } else if (!context.fromApi.has(assistant) && context.fromWeb.has(assistant)) {
+        noteWebGaps(ledger, assistant, context.fromWeb.get(assistant));
       }
     }
     for (const { path, root } of documents) readSharedUsers(context, path, root);
@@ -204,6 +219,7 @@ export const customGpt = {
     for (const { path, root } of records) claimListFields(ledger, path, root);
 
     readPlugins(context);
+    if (context.used.size === 0 && chats.length === 0) readLooseFiles(context);
     for (const { path, root } of chats) readChats(context, path, root);
 
     for (const [path, at, assistant, part] of context.owned) {
@@ -577,6 +593,23 @@ function noteApiGaps(ledger, assistant) {
   });
 }
 
+/** What the record of the web app does not hold, whatever the GPT had. */
+function noteWebGaps(ledger, assistant, value) {
+  const manual = (what, why) =>
+    ledger.note({ assistant: assistant.key, what, outcome: 'manual', why });
+  if (!assistant.instructions.trim() && !plainText(gizmoOf(value).instructions)) {
+    manual(
+      say`Instructions are not in the record`,
+      say`ChatGPT leaves them out for people who may not edit the GPT. If this GPT has instructions, let its owner save the record again, or copy them from the editor of the GPT.`
+    );
+  }
+  const gaps = [!assistant.model && say`recommended model`, say`connected apps`].filter(Boolean);
+  manual(
+    say`Not in this record of the web app: ${joined(gaps, ', ')}, older versions and changes nobody published`,
+    say`The record does not say whether this GPT had them. Check in ChatGPT.`
+  );
+}
+
 /**
  * An answer of `/gpts/{id}/shared_users`: the people a GPT was shared with.
  * The list does not say which GPT it is of; the name of the file may.
@@ -942,6 +975,16 @@ function claimAuth(context, path, at, assistant, slot, domain) {
     why: say`It proved to the service that a request came from ChatGPT. iHub does not need it.`,
     secret: true
   });
+  const auth = ledger.valueAt(path, `${at}/auth`);
+  if (auth?.type === 'oauth' && !Object.keys(auth).some(key => /client_(id|secret)/.test(key))) {
+    ledger.note({
+      assistant: assistant.key,
+      what: say`${what}: client ID and client secret`,
+      outcome: 'manual',
+      file: path,
+      why: say`The record of the web app does not hold them. Whoever connects this service gets them from its operator.`
+    });
+  }
   // Without the record of the web app, nothing says more than "an API key".
   const type = plainText(ledger.valueAt(path, `${at}/auth_type`)).toLowerCase();
   const more = !context.webIds.has(assistant.key) && API_SIGN_IN[type];
@@ -954,7 +997,7 @@ function claimAuth(context, path, at, assistant, slot, domain) {
       what: say`${what}: its settings`,
       outcome: 'manual',
       file: path,
-      why: more.why
+      why: oauthInDescription(context, ledger.valueAt(path, `${at}/action_openapi_raw`)) || more.why
     });
   }
   if (!isSet('auth_type') && !isSet('auth/type')) {
@@ -980,6 +1023,51 @@ function claimAuth(context, path, at, assistant, slot, domain) {
       reference: true
     });
   }
+}
+
+/**
+ * What the description of an API says about signing in with OAuth, and what is
+ * still missing then. `''` when it says nothing.
+ */
+function oauthInDescription({ files }, raw) {
+  let root;
+  try {
+    root = typeof raw === 'string' ? files.parseYaml(raw) : raw;
+  } catch {
+    return '';
+  }
+  if (!isObject(root)) return '';
+  // Swagger 2.0 has the addresses in the scheme itself.
+  const schemes = [root.components?.securitySchemes, root.securityDefinitions]
+    .filter(isObject)
+    .flatMap(Object.values)
+    .filter(isObject);
+  const flows = schemes.flatMap(scheme => [
+    scheme,
+    ...(isObject(scheme.flows) ? Object.values(scheme.flows).filter(isObject) : [])
+  ]);
+  const all = key => [
+    ...new Set(flows.map(flow => addressWithoutKey(plainText(flow[key]).trim())).filter(Boolean))
+  ];
+  const [signIn, token, discovery] = ['authorizationUrl', 'tokenUrl', 'openIdConnectUrl'].map(all);
+  const scopes = [
+    ...new Set(flows.flatMap(({ scopes: own }) => (isObject(own) ? Object.keys(own) : [])))
+  ];
+  const found = [
+    signIn.length > 0 && say`authorization URL ${listed(signIn)}`,
+    token.length > 0 && say`token URL ${listed(token)}`,
+    discovery.length > 0 && say`OpenID Connect address ${listed(discovery)}`,
+    scopes.length > 0 && say`scope ${listed(scopes)}`
+  ].filter(Boolean);
+  if (found.length === 0) return '';
+  const missing = [
+    say`client ID`,
+    say`client secret`,
+    signIn.length + discovery.length === 0 && say`authorization URL`,
+    token.length + discovery.length === 0 && say`token URL`,
+    scopes.length === 0 && 'scope'
+  ].filter(Boolean);
+  return say`The API description of the action names: ${joined(found, '; ')}. ChatGPT may have used other values, so compare them with the editor of the GPT. Missing in the export: ${joined(missing, ', ')}. Copy them from there if you want to connect this service.`;
 }
 
 /** What the Compliance API leaves out about a sign-in, by the type it states. */
@@ -1300,6 +1388,117 @@ function enrichFromGizmo(context, assistant, { path, value, at }) {
       );
     } else readGizmoFile(context, assistant, path, fileAt, file);
   }
+}
+
+// ---------------------------------------------------------------------------
+// 4. Loose files
+
+/** One GPT from files that do not say what they are; the report tells what was assumed. */
+function readLooseFiles(context) {
+  const { files, ledger, used } = context;
+  const { instructions: path, api, knowledge } = sortLooseFiles(files);
+  if (!path) return;
+  const { fields, textKey, isWhole } = readInstructions(files, path);
+  const guess = nameOfLooseFiles(files, path);
+  const stated = plainText(fields.name).trim();
+  const assistant = newAssistant(context, path, {
+    name: stated || guess.name,
+    description: plainText(fields.description),
+    instructions: fields[textKey],
+    model: plainText(fields.model) || undefined
+  });
+  const note = (what, why, more) =>
+    ledger.note({ assistant: assistant.key, what, outcome: 'manual', why, ...more });
+  ledger.addDocument(path, fields);
+  used.add(path);
+  context.owned.push([path, '', assistant]);
+  for (const [key, slot, what] of [
+    [textKey, 'instructions', say`Instructions`],
+    ['name', 'name', say`Name`],
+    ['description', 'description', say`Description`],
+    ['model', 'model', say`Recommended model`]
+  ]) {
+    ledger.claim(path, pointer(key), { assistant: assistant.key, slot, what });
+  }
+  const others = [
+    api && say`API description: ${api}`,
+    knowledge.length > 0 && say`knowledge: ${listed(knowledge)}`
+  ].filter(Boolean);
+  note(
+    say`Read as one custom GPT, which is an assumption`,
+    joined([
+      say`The upload is no export of ChatGPT, only loose files. Read as instructions: ${path}.`,
+      others.length > 0 && say`Read as ${joined(others, '; ')}.`,
+      say`Check that they belong together.`
+    ]),
+    { file: path }
+  );
+  if (isWhole) {
+    note(
+      say`The whole file became the instructions`,
+      say`No field with instructions was found in this TOML file. Remove from the instructions of the app what does not belong there.`,
+      { file: path }
+    );
+  }
+  if (!stated) {
+    note(
+      say`Name "${assistant.name}" is an assumption`,
+      guess.from === 'file'
+        ? say`The files do not say what the GPT was called. The name comes from the file name. Change it in the app if it is wrong.`
+        : guess.from === 'folder'
+          ? say`The files do not say what the GPT was called. The name comes from the folder. Change it in the app if it is wrong.`
+          : say`The files do not say what the GPT was called, and neither the file name nor a folder tells it. Give the app its name.`,
+      { file: path }
+    );
+  }
+  const unknown = [
+    !assistant.description && say`description`,
+    say`conversation starters`,
+    !assistant.model && say`recommended model`,
+    say`capabilities`,
+    !api && say`actions`,
+    say`picture`
+  ].filter(Boolean);
+  note(
+    say`Settings not known: ${joined(unknown, ', ')}`,
+    say`Loose files do not hold them, so nobody can tell from the upload whether this GPT had them. Look them up in ChatGPT and add them by hand.`
+  );
+  if (api) readLooseApi(context, assistant, api);
+  for (const file of knowledge) {
+    ledger.addFile(file, files.bytes(file));
+    used.add(file);
+    ledger.claim(file, '', {
+      assistant: assistant.key,
+      slot: `file:${assistant.files.length}`,
+      what: say`File ${file}`
+    });
+    assistant.files.push({ name: files.nameOf(file), bytes: files.bytes(file) });
+  }
+  noteUnknownSharing(context, assistant);
+}
+
+function readLooseApi(context, assistant, path) {
+  const { files, ledger, used } = context;
+  const root = /\.json$/i.test(path) ? files.json(path) : files.yaml(path);
+  const name = plainText(root.info?.title) || files.nameOf(path);
+  ledger.addFile(path, files.bytes(path));
+  used.add(path);
+  assistant.actions.push({ name, openapi: files.text(path), auth: { type: 'unknown' } });
+  ledger.claim(path, '', {
+    assistant: assistant.key,
+    slot: 'action:0',
+    what: say`Action ${name}`
+  });
+  const oauth = oauthInDescription(context, root);
+  ledger.note({
+    assistant: assistant.key,
+    what: say`Sign-in of ${name}`,
+    outcome: 'manual',
+    file: path,
+    why:
+      oauth ||
+      say`The export does not say how this action signed in. Look it up in the editor of the GPT.`
+  });
 }
 
 // ---------------------------------------------------------------------------
