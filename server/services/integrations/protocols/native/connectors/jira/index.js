@@ -3,7 +3,7 @@
 
 /**
  * Built-in connector of the `jira` installation (`com.intrafind/jira`): the
- * six Jira Cloud tools of `tools/jira.js` under their old ids
+ * Jira Cloud tools of `tools/jira.js` under their old ids
  * (`jira_searchTickets`, …), every call as the signed-in user with the
  * Atlassian account they connected through `POST /api/integrations/jira/_connect`.
  */
@@ -26,17 +26,37 @@ import {
   refreshJiraConnectionCount,
   setJiraConnectionCount
 } from '../../../../jiraConnectionCount.js';
+import { INTEGRATION_AUTH_REQUIRED } from '../../../../auth/integrationAuthRequired.js';
 import { getIntegrationConnectionService } from '../../../../auth/IntegrationConnectionService.js';
 
 const PARAMETERS = JSON.parse(
   readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'parameters.json'), 'utf8')
 );
 
+/**
+ * A failure in the shape every integration returns it, `{ error: true, code }`:
+ * without it a workflow step that could not change an issue goes on as if it
+ * had. A missing connection keeps its own shape, which offers to connect.
+ */
+function withFailureFlag(result) {
+  if (typeof result?.error !== 'string' || result.error === INTEGRATION_AUTH_REQUIRED) {
+    return result;
+  }
+  return { ...result, error: true, code: result.error };
+}
+
 /** The tool call as `tools/jira.js` expects it: the arguments plus the user. */
 function action(name) {
   return {
     parameters: PARAMETERS[name],
-    run: (args, ctx) => jiraTool[name]({ ...args, user: ctx.user ?? ctx.params?.user })
+    run: async (args, ctx) =>
+      withFailureFlag(
+        await jiraTool[name]({
+          ...args,
+          user: ctx.user ?? ctx.params?.user,
+          reportContent: ctx.reportContent
+        })
+      )
   };
 }
 
@@ -151,8 +171,10 @@ async function test({ instance, values, user, req }) {
 const connector = {
   id: 'jira',
   actions: {
+    listProjects: action('listProjects'),
     searchTickets: action('searchTickets'),
     getTicket: action('getTicket'),
+    createTicket: action('createTicket'),
     addComment: action('addComment'),
     getTransitions: action('getTransitions'),
     transitionTicket: action('transitionTicket'),

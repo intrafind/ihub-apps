@@ -47,6 +47,10 @@ import {
   auditArgs,
   testAction
 } from '../../services/integrations/tester/ActionTester.js';
+import {
+  listInstallationProjects,
+  requireJiraInstallation
+} from '../../services/integrations/jiraProjectsAdmin.js';
 import { closeRequestsFor } from './integrationRequests.js';
 import { sendCreated, segment } from '../../utils/created.js';
 
@@ -719,6 +723,98 @@ export default function registerAdminIntegrationsRoutes(app) {
         resource: 'integration',
         resourceId: id,
         summary: `Updated the tool approval of integration "${id}"`
+      });
+      res.json(instance);
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/admin/integrations/installed/{id}/projects:
+   *   get:
+   *     summary: The projects of a Jira installation the admin's own account can see
+   *     description: |
+   *       Everybody signs in to Jira with their own account, so the list is the admin's.
+   *       What is set per project is `projectSettings` of the installation.
+   *     tags:
+   *       - Admin
+   *       - Integrations
+   *     security:
+   *       - adminAuth: []
+   *     parameters:
+   *       - in: path
+   *         name: id
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: "`{ items: [{ key, name, type }], nextCursor, truncated }`"
+   *       404:
+   *         description: "`INTEGRATION_NOT_FOUND`"
+   *       409:
+   *         description: "`PROJECTS_NOT_SUPPORTED` (not Jira), `INTEGRATION_AUTH_REQUIRED` (the admin is not connected)"
+   *       502:
+   *         description: "`UPSTREAM_ERROR`: Jira could not be asked"
+   */
+  app.get(
+    buildServerPath('/api/admin/integrations/installed/:id/projects'),
+    adminAuth,
+    async (req, res) => {
+      const id = req.params.id;
+      assertValidId(id, 'integration');
+      res.json(await listInstallationProjects(id, req.user));
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/admin/integrations/installed/{id}/project-settings:
+   *   put:
+   *     summary: Set what iHub may do per Jira project
+   *     description: |
+   *       `{ settings: { defaultAccess?, projects?: { <KEY>: { name?, access?, content? } } } | null }`.
+   *       `access` is `write`, `read` or `none`; `content` is `company` or `outside`.
+   *       Changes only this field; `null` removes every setting.
+   *     tags:
+   *       - Admin
+   *       - Integrations
+   *     security:
+   *       - adminAuth: []
+   *     parameters:
+   *       - in: path
+   *         name: id
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: The stored installation
+   *       400:
+   *         description: "`INVALID_PROJECT_SETTINGS`"
+   *       409:
+   *         description: "`PROJECTS_NOT_SUPPORTED`: not a Jira installation"
+   */
+  app.put(
+    buildServerPath('/api/admin/integrations/installed/:id/project-settings'),
+    adminAuth,
+    async (req, res) => {
+      const id = req.params.id;
+      assertValidId(id, 'integration');
+      if (!req.body || typeof req.body !== 'object' || !Object.hasOwn(req.body, 'settings')) {
+        throw new ServiceError(
+          'INVALID_PROJECT_SETTINGS',
+          'The body needs "settings": { defaultAccess?, projects? } or null'
+        );
+      }
+      requireJiraInstallation(id);
+      const instance = await installedIntegrationService.setProjectSettings(id, req.body.settings);
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'integration',
+        resourceId: id,
+        summary: `Updated the project settings of integration "${id}"`
       });
       res.json(instance);
     }

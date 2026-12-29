@@ -151,7 +151,7 @@ export function ToolEffectSelect({ kind, label, value, onChange, help }) {
  * @param {string} content - `company` | `outside`
  * @returns {string}
  */
-function contentTrustLabel(t, content) {
+export function contentTrustLabel(t, content) {
   return content === 'company'
     ? t('admin.toolApproval.contentCompany', 'Trusted (company content)')
     : t('admin.toolApproval.contentOutside', 'From outside');

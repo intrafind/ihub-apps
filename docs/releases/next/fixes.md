@@ -407,3 +407,10 @@ every click counts, and the question stays open until you answer it.
 With many features on, the collapsed sidebar was taller than the window and did not scroll. You could
 not reach your account menu. Now the icons scroll, and the language, theme and account buttons stay
 at the bottom. **Prompts** also appeared twice there and now appears once.
+
+## Workflows: a Jira action that fails stops its step
+
+**For:** admins · users
+
+An **Action** step that could not comment on a Jira issue or change its status counted as done, and the
+workflow went on. The step now fails and shows the reason, or follows its setting for errors.

@@ -180,6 +180,7 @@
         }
       },
       "expectedToolIds": [
+        "jira_listProjects",
         "jira_searchTickets",
         "jira_getTicket",
         "jira_addComment",
@@ -333,6 +334,7 @@
         "ask_user",
         "iFinder_getContent",
         "iassistant__ask",
+        "jira_listProjects",
         "jira_searchTickets",
         "jira_getTicket",
         "jira_addComment",

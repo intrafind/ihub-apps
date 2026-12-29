@@ -187,11 +187,19 @@ export function isTaintedWake(run, toolDef) {
  *
  * @param {Object} toolDef
  * @returns {Promise<{untrustedInput: boolean, sideEffect: string, dataFlow: string,
- *   neverAsk?: true}>} `neverAsk`: an admin chose "Never ask" for the tool
+ *   neverAsk?: true, untrustedByContent?: true}>} `neverAsk`: an admin chose "Never ask" for
+ *   the tool; `untrustedByContent`: only the integration's content setting makes it untrusted
  */
 export async function trustOfTool(toolDef) {
   const [
-    { adminNeverAsks, resolveUntrustedInput, resolveSideEffect, resolveDataFlow },
+    {
+      adminNeverAsks,
+      contentOf,
+      isMarkedUntrusted,
+      resolveUntrustedInput,
+      resolveSideEffect,
+      resolveDataFlow
+    },
     { installedIntegrationById },
     { default: configCache }
   ] = await Promise.all([
@@ -210,6 +218,11 @@ export async function trustOfTool(toolDef) {
   const { sideEffect, sideEffectSource } = resolveSideEffect(toolDef, installation);
   return {
     untrustedInput,
+    ...(untrustedInput &&
+    !isMarkedUntrusted(toolDef, installation) &&
+    contentOf(toolDef, installation) === 'outside'
+      ? { untrustedByContent: true }
+      : {}),
     sideEffect: sideEffect === 'read' && sideEffectSource === 'annotation' ? 'unknown' : sideEffect,
     dataFlow: resolveDataFlow(toolDef, installation),
     ...(adminNeverAsks(toolDef, installation, configCache.getPlatform()) ? { neverAsk: true } : {})

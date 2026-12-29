@@ -409,6 +409,79 @@ describe('installed instances', () => {
     expect(state.integrations.installed[0].approval).toBeUndefined();
   });
 
+  it('refuses project settings on an integration without projects, and a body without them', async () => {
+    await admin(request(app).post('/api/admin/integrations/installed').send(payload)).expect(201);
+    const base = '/api/admin/integrations/installed/ckan-demo';
+    const listed = await admin(request(app).get(`${base}/projects`)).expect(409);
+    expect(listed.body.code).toBe('PROJECTS_NOT_SUPPORTED');
+    const put = await admin(
+      request(app).put(`${base}/project-settings`).send({ settings: null })
+    ).expect(409);
+    expect(put.body.code).toBe('PROJECTS_NOT_SUPPORTED');
+    const empty = await admin(request(app).put(`${base}/project-settings`).send({})).expect(400);
+    expect(empty.body.code).toBe('INVALID_PROJECT_SETTINGS');
+    await admin(request(app).get('/api/admin/integrations/installed/nothing/projects')).expect(404);
+  });
+
+  it('stores what an admin sets per Jira project, keeps it on a save, and removes it on null', async () => {
+    state.integrations = {
+      installed: [
+        {
+          id: 'jira',
+          definition: 'com.intrafind/jira',
+          version: '1.2.0',
+          enabled: true,
+          values: {}
+        }
+      ]
+    };
+    const path = '/api/admin/integrations/installed/jira/project-settings';
+    const settings = {
+      defaultAccess: 'read',
+      projects: { DEMO: { name: 'Demo', access: 'write' } }
+    };
+    await admin(request(app).put(path).send({ settings })).expect(200);
+    expect(state.integrations.installed[0].projectSettings).toEqual(settings);
+    expect(audits.at(-1)).toMatchObject({ resource: 'integration', resourceId: 'jira' });
+
+    const bad = await admin(
+      request(app)
+        .put(path)
+        .send({ settings: { projects: { DEMO: { access: 'admin' } } } })
+    ).expect(400);
+    expect(bad.body.code).toBe('INVALID_PROJECT_SETTINGS');
+    expect(state.integrations.installed[0].projectSettings).toEqual(settings);
+
+    await admin(request(app).put(path).send({ settings: null })).expect(200);
+    expect(state.integrations.installed[0].projectSettings).toBeUndefined();
+    await request(app).put(path).send({ settings: null }).expect(401);
+  });
+
+  it('a save keeps project settings another process stored after it read the installation', async () => {
+    await admin(request(app).post('/api/admin/integrations/installed').send(payload)).expect(201);
+    const { default: service } =
+      await import('../../services/integrations/InstalledIntegrationService.js');
+    const prepare = service._prepare.bind(service);
+    const meanwhile = settings =>
+      jest.spyOn(service, '_prepare').mockImplementationOnce(async (...args) => {
+        const prepared = await prepare(...args);
+        if (settings) state.integrations.installed[0].projectSettings = settings;
+        else delete state.integrations.installed[0].projectSettings;
+        return prepared;
+      });
+    const saveIt = () =>
+      admin(request(app).put('/api/admin/integrations/installed/ckan-demo').send(payload)).expect(
+        200
+      );
+
+    meanwhile({ defaultAccess: 'none' });
+    await saveIt();
+    expect(state.integrations.installed[0].projectSettings).toEqual({ defaultAccess: 'none' });
+    meanwhile(null);
+    await saveIt();
+    expect(state.integrations.installed[0].projectSettings).toBeUndefined();
+  });
+
   it('rejects duplicates, unknown definitions, bad values and reserved ids', async () => {
     await admin(request(app).post('/api/admin/integrations/installed').send(payload)).expect(201);
     const dup = await admin(

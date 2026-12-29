@@ -11,6 +11,7 @@ import {
   actionOverrideSchema,
   boundedLocalizedSchema,
   installedApprovalSchema,
+  projectSettingsSchema,
   SKILL_NAME_PATTERN,
   skillApprovalSchema,
   validateIntegrationsConfig,
@@ -181,6 +182,15 @@ function keepSkillApprovals(instance, stored) {
   else delete instance.skills;
 }
 
+/**
+ * Keep the settings per project of the installation as it is stored now: they
+ * are saved on their own, maybe since this save read the installation.
+ */
+function keepProjectSettings(instance, stored) {
+  if (stored?.projectSettings) instance.projectSettings = stored.projectSettings;
+  else delete instance.projectSettings;
+}
+
 function keepActionReview(instance, stored) {
   const { fingerprints, reviewedAt } = stored?.actions || {};
   if (!fingerprints && !reviewedAt) return;
@@ -222,6 +232,8 @@ function parseInstancePayload(fields, existing) {
   // The approved skills of an MCP server are the skills tab's alone
   // (`setSkillApproval`): a save never sets or drops them.
   delete fields.skills;
+  // The settings per project are saved on their own (`setProjectSettings`).
+  delete fields.projectSettings;
   // The accepted action fingerprints (#2916) are the server's: a baseline
   // or "Mark reviewed" writes them, a save keeps the stored ones (`update`).
   if (fields.actions && typeof fields.actions === 'object') {
@@ -236,6 +248,7 @@ function parseInstancePayload(fields, existing) {
     ...(keepsApproval ? { approval: existing.approval } : {}),
     ...(keepsElicitation ? { elicitation: existing.elicitation } : {}),
     ...(keepsApps ? { apps: existing.apps } : {}),
+    ...(existing?.projectSettings ? { projectSettings: existing.projectSettings } : {}),
     ...(existing?.skills ? { skills: existing.skills } : {})
   });
   if (!parsed.success) {
@@ -798,6 +811,7 @@ export class InstalledIntegrationService {
         keepActionReview(instance, config.installed[index]);
         keepGuidance(instance, config.installed[index], payload);
         keepSkillApprovals(instance, config.installed[index]);
+        keepProjectSettings(instance, config.installed[index]);
         config.installed[index] = instance;
       });
       // Only once the file points elsewhere: a failed write must leave the
@@ -845,6 +859,51 @@ export class InstalledIntegrationService {
         const before = { ...instance };
         if (cleaned) instance.approval = cleaned;
         else delete instance.approval;
+        instance.updatedAt = nowIso();
+        return { instance, before };
+      });
+      await this._afterChange(instance.id, { before, after: instance });
+      return instance;
+    });
+  }
+
+  /**
+   * Set what the Jira actions may do per project, or null to remove it. Only
+   * this field changes. Entries that say nothing are left out.
+   *
+   * @param {string} id
+   * @param {{defaultAccess?: string, projects?: Object<string, Object>}|null} settings - See
+   *   `projectSettingsSchema`
+   * @returns {Promise<Object>} the stored installation
+   * @throws {IntegrationError} 404 `NOT_FOUND`; 400 `INVALID_PROJECT_SETTINGS`
+   */
+  setProjectSettings(id, settings) {
+    return this._serialize(async () => {
+      let cleaned = null;
+      if (settings !== null) {
+        const parsed = projectSettingsSchema.safeParse(settings);
+        if (!parsed.success) {
+          throw new IntegrationError('Invalid project settings', {
+            code: 'INVALID_PROJECT_SETTINGS',
+            details: parsed.error.issues
+          });
+        }
+        const { defaultAccess, projects = {} } = parsed.data;
+        const kept = Object.entries(projects).filter(([, entry]) => entry.access || entry.content);
+        if (defaultAccess || kept.length > 0) {
+          cleaned = {
+            ...(defaultAccess ? { defaultAccess } : {}),
+            ...(kept.length > 0 ? { projects: Object.fromEntries(kept) } : {})
+          };
+        }
+      }
+      const { instance, before } = await this._updateConfig(config => {
+        const instance = config.installed.find(inst => inst.id === id);
+        if (!instance)
+          throw new IntegrationError('Integration not found', { status: 404, code: 'NOT_FOUND' });
+        const before = structuredClone(instance);
+        if (cleaned) instance.projectSettings = cleaned;
+        else delete instance.projectSettings;
         instance.updatedAt = nowIso();
         return { instance, before };
       });

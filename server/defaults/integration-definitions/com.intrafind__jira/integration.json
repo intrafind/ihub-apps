@@ -1,10 +1,21 @@
 {
   "id": "com.intrafind/jira",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "compatibility": {
     "ihub": ">=5.6.0"
   },
   "releases": [
+    {
+      "version": "1.2.0",
+      "date": "2026-12-29",
+      "summary": {
+        "en": "Settings per project, a list of projects, and a new action that creates issues (off until an admin switches it on).",
+        "de": "Einstellungen je Projekt, eine Projektliste und eine neue Aktion zum Anlegen von Vorgängen (aus, bis ein Admin sie einschaltet)."
+      },
+      "notes": {
+        "features": "releases/1.2.0/features.md"
+      }
+    },
     {
       "version": "1.1.0",
       "date": "2026-11-02",
@@ -118,6 +129,31 @@
   },
   "actions": [
     {
+      "name": "listProjects",
+      "toolId": "jira_listProjects",
+      "title": {
+        "en": "List projects",
+        "de": "Projekte auflisten"
+      },
+      "description": {
+        "en": "List the Jira projects the user can see, with their keys.",
+        "de": "Die Jira-Projekte, die der Benutzer sehen kann, mit ihren Schlüsseln auflisten."
+      },
+      "sideEffect": "read",
+      "dataFlow": "external",
+      "connection": "user",
+      "guidance": {
+        "en": "List the projects when the user names a project whose key you do not know.",
+        "de": "Liste die Projekte auf, wenn der Benutzer ein Projekt nennt, dessen Schlüssel du nicht kennst."
+      },
+      "examples": [
+        {
+          "en": "Which Jira projects can I use?",
+          "de": "Welche Jira-Projekte kann ich nutzen?"
+        }
+      ]
+    },
+    {
       "name": "searchTickets",
       "toolId": "jira_searchTickets",
       "title": {
@@ -168,6 +204,32 @@
         {
           "en": "Summarise DEMO-42 and its comments.",
           "de": "Fasse DEMO-42 und seine Kommentare zusammen."
+        }
+      ]
+    },
+    {
+      "name": "createTicket",
+      "toolId": "jira_createTicket",
+      "title": {
+        "en": "Create an issue",
+        "de": "Vorgang anlegen"
+      },
+      "description": {
+        "en": "Create an issue in a project.",
+        "de": "Einen Vorgang in einem Projekt anlegen."
+      },
+      "sideEffect": "write",
+      "dataFlow": "external",
+      "enabledByDefault": false,
+      "connection": "user",
+      "guidance": {
+        "en": "Search for an existing issue first. Create one only when the task asks for it, and name the key of the new issue.",
+        "de": "Suche zuerst nach einem vorhandenen Vorgang. Lege nur einen an, wenn die Aufgabe es verlangt, und nenne den Schlüssel des neuen Vorgangs."
+      },
+      "examples": [
+        {
+          "en": "Create a bug in DEMO for the broken login.",
+          "de": "Lege in DEMO einen Bug für die defekte Anmeldung an."
         }
       ]
     },
