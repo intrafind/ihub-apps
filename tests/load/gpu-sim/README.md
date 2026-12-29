@@ -4,15 +4,16 @@ A model of one vLLM server with Qwen3.6-35B-A3B on one 48 GB card. Use it to com
 vLLM settings before you book time on a real card. **Its user numbers are estimates.** Only a run of
 the load test on the card itself shows how many users it serves.
 
-| File                          | Purpose                                                                                                           |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `record.mjs`, `recorder.mjs`  | Start a real iHub server and record the exact prompts it sends for each load test scenario                        |
-| `prepare.py`, `qwen.py`       | Count the tokens with the real tokenizer and chat template                                                        |
-| `replay.mjs`                  | Replay the recording with any number of users in virtual time, in seconds; the columns are those of the load test |
-| `serve.mjs`                   | The same card as an OpenAI-compatible server in real time, for `LT_LLM_URL`                                       |
-| `engine.mjs`, `blockPool.mjs` | The card: batching, prefix cache, waiting, preemption, speculative decoding, cache in main memory                 |
-| `calibrate.mjs`               | Step times fitted to the direct probe of the card                                                                 |
-| `cards.mjs`                   | Named card configurations                                                                                         |
+| File                          | Purpose                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `record.mjs`, `recorder.mjs`  | Start a real iHub server and record the exact prompts it sends for each load test scenario                                      |
+| `prepare.py`, `qwen.py`       | Count the tokens with the real tokenizer and chat template                                                                      |
+| `replay.mjs`                  | Replay the recording with any number of users in virtual time, in seconds; the columns are those of the load test               |
+| `serve.mjs`                   | The same card as an OpenAI-compatible server in real time, for `LT_LLM_URL`                                                     |
+| `engine.mjs`, `blockPool.mjs` | The card: batching, prefix cache, waiting, preemption, speculative decoding, cache in main memory                               |
+| `calibrate.mjs`               | Step times fitted to the direct probe of the card                                                                               |
+| `fit-metrics.mjs`             | Fits reading speed and step times to the card's `/metrics` before and after a real run, and checks them against its first words |
+| `cards.mjs`                   | Named card configurations                                                                                                       |
 
 ## Use it
 
@@ -32,6 +33,15 @@ node tests/load/gpu-sim/replay.mjs --traces /tmp/traces/mine --mix capacity-gpu 
 # Or run the real load test against the simulated card.
 node tests/load/gpu-sim/serve.mjs --qwen /path/to/qwen --card today --port 8100
 ```
+
+After a real run, fit the times the probe never measured. Save the card's `/metrics` before and after:
+
+```bash
+node tests/load/gpu-sim/fit-metrics.mjs --before before.txt --after after.txt --traces /tmp/traces/mine \
+  --mix capacity-gpu --users 20,40,60 --card c3-slow --set poolBlocks=289 --results results/shard-0.json
+```
+
+It prints the `--set` values for `replay.mjs`. First words are only compared, never fitted.
 
 ## Where the numbers come from
 

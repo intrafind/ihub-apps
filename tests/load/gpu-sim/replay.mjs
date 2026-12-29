@@ -307,6 +307,8 @@ export function simulate({ traces, mix, params, users, seed = 1, times = {} }) {
     turns: done,
     firstWordsSec,
     refused,
+    /** Of the whole run, ramp included, like the difference of two /metrics files. */
+    engine: { times: engine.times, totals: engine.totals },
     turnsPerMin: done.length / (t.holdSec / 60),
     firstP50: percentile(firstWordsSec, 50),
     firstP95: percentile(firstWordsSec, 95),

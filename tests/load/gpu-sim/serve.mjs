@@ -23,7 +23,7 @@ import http from 'node:http';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Engine } from './engine.mjs';
+import { Engine, STEP_BUCKETS } from './engine.mjs';
 import { answerText } from './recorder.mjs';
 import { cardParams } from './replay.mjs';
 
@@ -106,7 +106,7 @@ export function createClock(engine) {
   };
 }
 
-function metricsText(engine, model) {
+export function metricsText(engine, model) {
   const { totals } = engine;
   const { running, waiting, kvUsage } = engine.gauges();
   const values = {
@@ -116,15 +116,31 @@ function metricsText(engine, model) {
     prompt_tokens_total: ['counter', totals.promptTokens],
     generation_tokens_total: ['counter', totals.generatedTokens],
     num_preemptions_total: ['counter', totals.preemptions],
+    prompt_tokens_cached_total: ['counter', totals.hitTokens],
     prefix_cache_queries_total: ['counter', totals.promptTokens],
     prefix_cache_hits_total: ['counter', totals.hitTokens]
   };
-  return Object.entries(values)
+  const { times } = engine;
+  const labels = `engine="0",model_name="${model}"`;
+  let below = 0;
+  const steps = 'vllm:inter_token_latency_seconds';
+  const histogram = [...STEP_BUCKETS, '+Inf'].map((le, i) => {
+    below += times.steps[i];
+    return `${steps}_bucket{${labels},le="${le}"} ${below}\n`;
+  });
+  const sums = {
+    [`${steps}_sum`]: times.stepSum,
+    [`${steps}_count`]: times.stepCount,
+    'vllm:request_prefill_time_seconds_sum': times.prefillSum,
+    'vllm:request_prefill_time_seconds_count': times.prefillCount
+  };
+  for (const [name, value] of Object.entries(sums)) histogram.push(`${name}{${labels}} ${value}\n`);
+  const counters = Object.entries(values)
     .map(
-      ([name, [type, value]]) =>
-        `# TYPE vllm:${name} ${type}\nvllm:${name}{engine="0",model_name="${model}"} ${value}\n`
+      ([name, [type, value]]) => `# TYPE vllm:${name} ${type}\nvllm:${name}{${labels}} ${value}\n`
     )
     .join('');
+  return counters + histogram.join('');
 }
 
 /**

@@ -82,6 +82,11 @@ export const DEFAULT_PARAMS = Object.freeze({
   cpuLoadMsPerBlock: 1.8 // guess
 });
 
+/** Seconds; vLLM's buckets of `inter_token_latency_seconds`. */
+export const STEP_BUCKETS = [
+  0.01, 0.025, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1, 2.5, 5, 7.5, 10, 20, 40, 80
+];
+
 export class Engine {
   constructor(params = {}) {
     this.params = { ...DEFAULT_PARAMS, ...params };
@@ -94,6 +99,15 @@ export class Engine {
     this.loading = [];
     /** State key → key of the state of the turn before (null: none, EXTENDED: used). */
     this.lineage = new Map();
+    /** What vLLM measures per request: the times `fit-metrics.mjs` compares. */
+    this.times = {
+      stepCount: 0,
+      stepSum: 0,
+      /** Steps up to each of STEP_BUCKETS, not cumulative; the last is everything above. */
+      steps: new Array(STEP_BUCKETS.length + 1).fill(0),
+      prefillCount: 0,
+      prefillSum: 0
+    };
     this.totals = {
       requests: 0,
       promptTokens: 0,
@@ -246,7 +260,10 @@ export class Engine {
       this.totals.loadedBlocks += loaded;
     }
     if (loaded) this.loading.push({ request, readyAt: now + loaded * cpuLoadMsPerBlock });
-    else this.running.push(request);
+    else {
+      request.scheduledAt ??= now;
+      this.running.push(request);
+    }
     return true;
   }
 
@@ -390,6 +407,7 @@ export class Engine {
     this.loading = this.loading.filter(({ request, readyAt }) => {
       if (readyAt > now) return true;
       this.arrived(request);
+      request.scheduledAt ??= readyAt;
       this.running.push(request);
       return false;
     });
@@ -463,6 +481,22 @@ export class Engine {
     return { computed: hit, target, junction: shared };
   }
 
+  /** Time since the request's last token (one per step, as vLLM counts), or its reading time. */
+  measure(request, end) {
+    const { times } = this;
+    if (request.lastTokenAt === undefined) {
+      times.prefillCount += 1;
+      times.prefillSum += (end - request.scheduledAt) / 1000;
+    } else {
+      const seconds = (end - request.lastTokenAt) / 1000;
+      const bucket = STEP_BUCKETS.findIndex(most => seconds <= most);
+      times.steps[bucket < 0 ? STEP_BUCKETS.length : bucket] += 1;
+      times.stepCount += 1;
+      times.stepSum += seconds;
+    }
+    request.lastTokenAt = end;
+  }
+
   /** Answer tokens of one step: 1, plus the right guesses at their average rate. */
   tokensOfStep(request) {
     const { draftTokens, draftAcceptance } = this.params;
@@ -504,6 +538,7 @@ export class Engine {
       request.generated += tokens;
       request.target = request.computed;
       this.totals.generatedTokens += tokens;
+      this.measure(request, end);
       const at = end + this.params.requestOverheadMs;
       if (request.firstTokenAt === null) request.firstTokenAt = at;
       for (let i = 0; i < tokens; i++) request.onToken?.(at);
