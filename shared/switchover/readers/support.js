@@ -1,0 +1,91 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { plainText } from '../ledger.js';
+
+/**
+ * What readers share: naming the owner of a value nobody knows, and telling
+ * which file of an upload an export means.
+ *
+ * @module shared/switchover/readers/support
+ */
+
+/**
+ * Give a record to its assistant: every line about a value in it names the
+ * assistant, and what no reader claims there is a loss of this assistant.
+ */
+export function nameLeftovers(ledger, file, at, { key, name }, part = '') {
+  ledger.record(file, at, {
+    assistant: key,
+    name: plainText(part) || plainText(name) || key,
+    part: plainText(part) !== ''
+  });
+}
+
+/** A file nothing in the export asked for. It stays "not recognised", with a reason that helps. */
+export function nameSpareFile(files, ledger, path, why, assistant = null) {
+  ledger.addFile(path, files.bytes(path));
+  const isYaml = /\.ya?ml$/i.test(path);
+  const isData = isYaml || /\.json$/i.test(path);
+  const root = isData ? (isYaml ? files.yaml(path) : files.json(path)) : undefined;
+  let reason = why;
+  if (isData && root === undefined) {
+    reason = 'This file is damaged or cut off, so nothing in it was read. Export it again.';
+  } else if (root !== null && typeof root === 'object') {
+    reason = 'This importer does not know what this file holds, so nothing in it was used.';
+  }
+  const entry = ledger.settle(path, '', {
+    assistant,
+    what: `File ${path}`,
+    outcome: 'lost',
+    why: reason
+  });
+  entry.unknown = true;
+}
+
+const isWordCharacter = text => /[\p{L}\p{N}]/u.test(text);
+
+/** Whether a name holds an ID as a word of its own: `a_file-1.pdf` has `file-1`, `file-12.pdf` has not. */
+export function holdsId(name, id) {
+  if (!id) return false;
+  for (let at = name.indexOf(id); at >= 0; at = name.indexOf(id, at + 1)) {
+    const before = name.slice(Math.max(0, at - 1), at);
+    const after = name.slice(at + id.length, at + id.length + 1);
+    if (!isWordCharacter(before) && !isWordCharacter(after)) return true;
+  }
+  return false;
+}
+
+/** The folders a path lies in. */
+export const foldersOf = path => path.split('/').slice(0, -1);
+
+/** A name as people type it: whatever the case, and however an umlaut is stored. */
+export const spoken = text => plainText(text).normalize('NFC').trim().toLowerCase();
+
+/**
+ * A file name without what saving it changes: `Price%20list (1).pdf`,
+ * `price_list.pdf` and `Price list.pdf` are one.
+ */
+export function savedName(name) {
+  let text = plainText(name);
+  try {
+    text = decodeURIComponent(text);
+  } catch {
+    // Not encoded.
+  }
+  text = spoken(text);
+  const dot = text.lastIndexOf('.');
+  const [stem, ending] = dot > 0 ? [text.slice(0, dot), text.slice(dot)] : [text, ''];
+  return (
+    stem
+      .replace(/\s*(\(\d+\)|- (copy|kopie)( \(\d+\))?)$/, '')
+      .replace(/[\s_+-]+/g, ' ')
+      .trim() + ending
+  );
+}
+
+/** A list of names for a sentence: the first ones, and how many more there are. */
+export function listed(names, most = 40) {
+  const shown = names.slice(0, most).join(', ');
+  return names.length > most ? `${shown} and ${names.length - most} more` : shown;
+}

@@ -42,6 +42,7 @@ import {
   stepsOf,
   triggerOf
 } from './copilotStudio/topics.js';
+import { listed, nameLeftovers, nameSpareFile, savedName } from './support.js';
 
 /**
  * Microsoft Copilot Studio agents, from a solution (ZIP) or a workspace
@@ -87,9 +88,12 @@ export const copilotStudio = {
       }
       readPrompts(context, root, (key, value) => newAssistant(context, key, value));
     }
+    noteTwins(context, roots);
     for (const root of roots) readRoot(context, root);
 
-    for (const path of files.paths) if (!ledger.has(path)) ledger.addFile(path, files.bytes(path));
+    for (const path of files.paths) {
+      if (!ledger.has(path)) nameSpareFile(files, ledger, path, SPARE_FILE);
+    }
     noteLimits(context, roots);
     for (const assistant of context.assistants) delete assistant.connectorActions;
     return context.assistants;
@@ -115,6 +119,32 @@ function newAssistant(context, key, value) {
   };
   context.assistants.push(assistant);
   return assistant;
+}
+
+const SPARE_FILE =
+  'Nothing in the export names this file, so no app got it. If it belongs to an agent, add it to the project of that app by hand.';
+
+/** One agent in two exports, such as a solution and a workspace folder, becomes two apps. */
+function noteTwins({ ledger }, roots) {
+  const bySchema = new Map();
+  for (const root of roots) {
+    for (const bot of root.bots) {
+      if (bot.schema)
+        bySchema.set(bot.schema, [...(bySchema.get(bot.schema) || []), { root, bot }]);
+    }
+  }
+  for (const twins of bySchema.values()) {
+    if (twins.length < 2) continue;
+    const places = listed(twins.map(({ root }) => root.prefix || 'the top folder'));
+    for (const { bot } of twins) {
+      ledger.note({
+        assistant: bot.assistant.key,
+        what: 'The same agent more than once',
+        outcome: 'manual',
+        why: `The upload holds it ${twins.length} times (${places}). Each became an app of its own. Keep one of them.`
+      });
+    }
+  }
 }
 
 /** What Microsoft leaves out of every export, so that no file can show it. */
@@ -197,7 +227,23 @@ function readRoot(context, root) {
   else readSolutionRest(context, root);
   settleUnusedConnectors(context, root);
   readFlows(context, root);
+  for (const { record, config, assistant } of root.bots) {
+    for (const place of [record, config]) {
+      if (place) nameLeftovers(context.ledger, place.file, place.at, assistant);
+    }
+  }
+  for (const { part, assistant } of parts) {
+    for (const file of [part.data?.file, part.meta?.file]) {
+      if (!file) continue;
+      if (assistant) nameLeftovers(context.ledger, file, '', assistant, ownName(part));
+      else if (part.name) context.ledger.record(file, '', { name: part.name });
+    }
+  }
 }
+
+/** What people call a part of an agent. The part with the instructions is the agent itself. */
+const ownName = ({ data, name, base }) =>
+  data?.value.kind === 'GptComponentMetadata' || name === base ? '' : name;
 
 const isTopic = part => part.data?.value.kind === 'AdaptiveDialog';
 
@@ -219,6 +265,10 @@ function attachCollections(context, root, byBot) {
   for (const collection of root.collections) {
     const used = users.get(collection.schema) || [];
     info(context, null, [collection.file, ''], `Component collection "${collection.name}"`);
+    if (collection.config) {
+      const what = `Component collection "${collection.name}": its settings`;
+      info(context, null, [collection.config, ''], what);
+    }
     if (used.length > 1) {
       context.ledger.note({
         what: `Component collection "${collection.name}"`,
@@ -461,7 +511,9 @@ function readPart(context, root, { part, assistant }) {
 function readAttachment(context, assistant, part) {
   const { files, ledger } = context;
   const { meta } = part;
-  const [path] = part.attachments;
+  const beside =
+    part.attachments.length === 0 && !part.off && assistant ? findBeside(context, part) : {};
+  const path = part.attachments[0] ?? beside.path;
   if (path && !ledger.has(path)) ledger.addFile(path, files.bytes(path));
   const what = `File ${part.name}`;
   if (part.off || !assistant) {
@@ -483,15 +535,36 @@ function readAttachment(context, assistant, part) {
   };
   assistant.files.push({
     name: fileName(part, meta.value.filedata),
-    ...(path && { bytes: files.bytes(path) }),
+    ...(path && { bytes: files.bytes(path), ...(beside.why && { why: beside.why }) }),
     ...(!path && {
-      why: 'The solution names this file but does not contain it. Download it from Copilot Studio or take your own copy, and add it to the project of the app.'
+      why:
+        beside.why ||
+        'The solution names this file but does not contain it. Download it from Copilot Studio or take your own copy, and add it to the project of the app.'
     })
   });
   if (path) ledger.claim(path, '', claim);
   ledger.claim(...part.nameAt, { ...claim, reference: true });
   ledger.claim(meta.file, '/botcomponent/filedata', { ...claim, reference: true });
   settleRoutingHint(context, assistant, part, what);
+}
+
+/** A file the solution only names, uploaded beside it under its own name. */
+function findBeside({ files, ledger }, part) {
+  const name = savedName(fileName(part, part.meta.value.filedata));
+  const found = files.paths.filter(
+    path => !ledger.has(path) && savedName(files.nameOf(path)) === name
+  );
+  if (found.length > 1) {
+    return {
+      why: `The solution names this file but does not contain it, and the upload holds several with this name (${listed(found)}). Add the right one by hand.`
+    };
+  }
+  return found.length === 0
+    ? {}
+    : {
+        path: found[0],
+        why: `The solution only names this file. The one uploaded beside it (${found[0]}) was taken; check that it is the right one.`
+      };
 }
 
 /** The name people gave a file, with the ending of the stored one if theirs has none. */
@@ -548,8 +621,7 @@ const LOST_SOURCES = {
   CustomKnowledgeSource: 'A topic delivered its content',
   EmailSearchSource: 'It searched e-mails',
   MeetingSearchSource: 'It searched meetings',
-  TeamsMessageSearchSource: 'It searched Teams messages',
-  FileGroupKnowledgeSource: 'It groups uploaded files and says when to use them'
+  TeamsMessageSearchSource: 'It searched Teams messages'
 };
 
 /** @returns {boolean} Whether this kind of source is known. */
@@ -621,6 +693,23 @@ function readKnowledge(context, root, assistant, part) {
       `Dataverse tables: ${tables.join(', ') || part.name}`,
       'lost',
       'It looked up rows in these tables. The export holds only their names, and iHub has no access to Dataverse.'
+    );
+  } else if (source.kind === 'FileGroupKnowledgeSource') {
+    fate(
+      context,
+      assistant,
+      [file, '/source/instructions'],
+      `${what}: instructions for these files`,
+      'lost',
+      'They told the agent how to use this group of files. Add them to the instructions of the app if they still matter.'
+    );
+    fate(
+      context,
+      assistant,
+      whole,
+      what,
+      'lost',
+      'It put uploaded files into a group. The files have lines of their own; an iHub project has no groups.'
     );
   } else if (LOST_SOURCES[source.kind]) {
     fate(

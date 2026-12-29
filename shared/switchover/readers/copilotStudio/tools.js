@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { pointer } from '../../ledger.js';
+import { leavesOf, plainText, pointer } from '../../ledger.js';
+import { listed, nameLeftovers } from '../support.js';
 import { fate, info } from './agent.js';
 import { each, enter, findPath, idOf, isObject, textOf } from './load.js';
 import { baseUrlOf, connectorToOpenApi, operationsOf } from './swagger.js';
@@ -625,6 +626,23 @@ function connectorAuth({ document, parameters }, { ledger }) {
   return { type: scheme ? 'unknown' : 'none' };
 }
 
+/** Addresses, scopes and IDs of a sign-in with OAuth, wherever a connector keeps them. */
+function oauthSettings(values) {
+  const known =
+    /^(authorizationUrl|tokenUrl|refreshUrl|openIdConnectUrl|scopes?|clientId|identityProvider|redirectUrl|redirectMode|resourceUri|tenantId)$/i;
+  const found = values.flatMap(value =>
+    leavesOf(value ?? null).flatMap(([below, leaf]) => {
+      const keys = below.split('/').slice(1);
+      const at = keys.findIndex(key => known.test(key));
+      // In `scopes` of OpenAPI the keys are what counts, the values only describe them.
+      const isName = at >= 0 && /^scopes?$/i.test(keys[at]) && !/^\d*$/.test(keys[at + 1] ?? '');
+      const text = isName ? keys[at + 1].replace(/~1/g, '/').replace(/~0/g, '~') : plainText(leaf);
+      return at >= 0 && text !== '' ? [`${keys[at]}: ${text}`] : [];
+    })
+  );
+  return [...new Set(found)];
+}
+
 function readConnectorSignIn(context, assistant, connector, slot, what) {
   const { ledger } = context;
   const places = [
@@ -633,6 +651,26 @@ function readConnectorSignIn(context, assistant, connector, slot, what) {
     [connector.definition, '/components/securitySchemes'],
     ...(connector.parameters ? [[connector.parameters, '']] : [])
   ];
+  const settings = oauthSettings(places.map(([file, at]) => ledger.valueAt(file, at)));
+  if (settings.length > 0) {
+    ledger.note({
+      assistant: assistant?.key ?? null,
+      what: `Sign-in of ${connector.name}: OAuth settings`,
+      outcome: 'manual',
+      file: connector.definition,
+      why: `Whoever connects this service needs them again: ${listed(settings)}. The client secret is in no export.`
+    });
+  }
+  if (connector.signedIn && slot && connectorAuth(connector, context).type !== 'none') {
+    ledger.note({
+      assistant: assistant.key,
+      what: `Sign-in of ${connector.name}`,
+      outcome: 'manual',
+      file: connector.definition,
+      why: 'Another agent of this export uses the same connector. Each app has a connection of its own, so an administrator enters the sign-in for this one too.'
+    });
+  }
+  connector.signedIn = true;
   for (const [file, at] of places) {
     const value = ledger.valueAt(file, at);
     if (value === undefined || value === null || Object.keys(value).length === 0) continue;
@@ -725,6 +763,10 @@ const fieldName = (text, index) =>
     .replace(/[^A-Za-z0-9_-]+/g, '_')
     .replace(/^[^A-Za-z_]+/, '') || `field_${index + 1}`;
 
+/** Fields of a model and its versions that say nothing about what the prompt does. */
+const AI_BUILDER_FACTS =
+  /^(msdyn_(\w+id|name|(major|minor)iterationnumber|modelrundataspecification|modeldata|type|templateversion|trainedmodelaiconfigurationpareid)|statecode|statuscode|iscustomizable|@.*)$/i;
+
 /** Every AI Builder prompt becomes an assistant: a form with its inputs, and its text. */
 export function readPrompts(context, root, newAssistant) {
   for (const [id, prompt] of root.prompts) {
@@ -779,13 +821,14 @@ export function readPrompts(context, root, newAssistant) {
       );
     }
     for (const key of Object.keys(chosen[0])) {
-      if (key === 'msdyn_customconfiguration') continue;
+      if (key === 'msdyn_customconfiguration' || !AI_BUILDER_FACTS.test(key)) continue;
       info(context, assistant, [file, `${chosen[1]}${pointer(key)}`], 'Bookkeeping of AI Builder');
     }
     for (const key of Object.keys(prompt.value)) {
-      if (key === 'AIConfigurations' || key === 'msdyn_name') continue;
+      if (!AI_BUILDER_FACTS.test(key)) continue;
       info(context, assistant, [file, `${at}${pointer(key)}`], 'Bookkeeping of AI Builder');
     }
+    nameLeftovers(context.ledger, file, at, assistant);
   }
 }
 

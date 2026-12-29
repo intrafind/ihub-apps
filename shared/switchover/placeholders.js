@@ -1,0 +1,73 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { BUILTIN_AUTO_VARIABLES, extractVariableNames } from '../promptVariables.js';
+
+/**
+ * Placeholders of another product (`{{CURRENT_DATE}}`), written the way iHub
+ * writes them (`{{date_iso}}`). A reader passes the map of its product as
+ * `placeholders`: the name between the braces → the text for iHub. A name in
+ * lower case fits however the author wrote it (`{{Current_Date}}`); any other
+ * name fits exactly. Spaces inside the braces do not count.
+ *
+ * @module shared/switchover/placeholders
+ */
+
+const PLACEHOLDER = /\{\{[ \t]*([^{}\n]*?)[ \t]*\}\}/g;
+
+/** The placeholders iHub fills in an app's prompt and in what a person sends. */
+const FILLED = new Set([...BUILTIN_AUTO_VARIABLES, 'tone', 'projects']);
+
+/** What iHub calls a placeholder, or `''` when it has none for it. */
+export function ihubPlaceholder(name, map = {}) {
+  const key = [name, name.toLowerCase()].find(candidate => Object.hasOwn(map, candidate));
+  return key === undefined ? '' : map[key];
+}
+
+/** @returns {{ text: string, changes: Map<string, string> }} `changes`: before → after. */
+function convert(original, map) {
+  const changes = new Map();
+  const text = original.replace(PLACEHOLDER, (before, name) => {
+    const after = ihubPlaceholder(name, map);
+    if (!after || after === before) return before;
+    changes.set(before, after);
+    return after;
+  });
+  return { text, changes };
+}
+
+const inWords = changes => [...changes].map(([before, after]) => `${before} → ${after}`).join(', ');
+
+/**
+ * A text the model gets, for iHub.
+ *
+ * @param {string} original
+ * @param {Record<string, string>} [map] - The placeholders of the product.
+ * @returns {{ text: string, fate: object|null }} `fate` is what the report says
+ *   when iHub holds another text or fills in what the old product left alone.
+ */
+export function convertPlaceholders(original, map = {}) {
+  const { text, changes } = convert(original, map);
+  const known = name => changes.has(`{{${name}}}`);
+  const filled = extractVariableNames(original).filter(name => FILLED.has(name) && !known(name));
+  const why = [];
+  if (changes.size > 0) {
+    why.push(`Placeholders now have the names iHub fills in: ${inWords(changes)}.`);
+    if ([...changes.values()].some(after => after.includes('{{location}}'))) {
+      why.push('iHub fills in the location only for people whose profile has one.');
+    }
+    why.push('All other text moved word for word.');
+  }
+  if (filled.length > 0) {
+    const names = filled.map(name => `{{${name}}}`).join(', ');
+    why.push(
+      changes.size > 0
+        ? `iHub also puts a value of its own in place of ${names}.`
+        : `The text moved word for word, but iHub puts a value of its own in place of ${names}.`
+    );
+  }
+  return { text, fate: why.length > 0 ? { outcome: 'changed', why: why.join(' ') } : null };
+}
+
+/** The placeholders of a text that iHub only shows, and so never fills in. */
+export const placeholdersIn = (original, map = {}) => [...convert(original, map).changes.keys()];

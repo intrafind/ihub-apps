@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { BUILTIN_AUTO_VARIABLES, extractVariableNames } from '../../promptVariables.js';
-import { asText, canonical, pointer } from '../ledger.js';
+import { asText, canonical, fingerprint, leavesOf, plainText, pointer } from '../ledger.js';
+import { holdsId, listed as inWords, nameLeftovers, nameSpareFile, savedName } from './support.js';
 
 /**
  * Langdock agents, from the answers of Langdock's API saved as JSON files.
@@ -82,6 +83,21 @@ const RECORD_KINDS = [
   ['run', v => 'evalId' in v && 'runMode' in v]
 ];
 
+/** What the report calls them. An agent goes by its own name. */
+const RECORD_NAME = {
+  governance: 'Agent',
+  listed: 'Agent',
+  agent: 'Agent',
+  integration: 'Integration',
+  skill: 'Skill',
+  skillFile: 'File of a skill',
+  folder: 'Knowledge folder',
+  file: 'File',
+  workflow: 'Workflow',
+  eval: 'Test',
+  run: 'Test run'
+};
+
 /** Every record of a parsed file, wherever it stands, with the pointer of what holds it. */
 function findRecords(root) {
   const found = [];
@@ -139,11 +155,17 @@ export const langdock = {
         continue;
       }
       ledger.addDocument(path, root);
-      for (const record of records) context.records[record.kind].push({ ...record, path });
+      for (const record of records) {
+        const { kind, value, at } = record;
+        context.records[kind].push({ ...record, path });
+        const name = [value.name, value.path].find(isText);
+        if (name) ledger.record(path, at, { name: `${RECORD_NAME[kind] || 'Record'} ${name}` });
+      }
       settleEnvelopes(ledger, path, records);
     }
 
     context.names = namesOf(context);
+    context.people = peopleOf(context);
     readAgents(context);
     readKnowledge(context);
     readAttachments(context);
@@ -152,8 +174,12 @@ export const langdock = {
     settleWorkflows(context);
     readTests(context);
     settleLists(context);
-    settleLooseFiles(context);
     noteUnseen(context);
+    for (const assistant of context.assistants) {
+      const { path, at } = assistant.record;
+      nameLeftovers(ledger, path, at, assistant);
+    }
+    settleLooseFiles(context);
     return context.assistants.map(({ record: _record, ...assistant }) => assistant);
   }
 };
@@ -294,7 +320,12 @@ function readAgent(context, assistant) {
   const { record } = assistant;
   const { value, path, at } = record;
   const claim = (key, slot, what, more) =>
-    ledger.claim(path, at + pointer(key), { assistant: assistant.key, slot, what, ...more });
+    ledger.claim(path, at + pointer(...key.split('/')), {
+      assistant: assistant.key,
+      slot,
+      what,
+      ...more
+    });
   const say = (key, what, outcome, why, more) =>
     settle(ledger, record, key, { assistant: assistant.key, what, outcome, why, ...more });
 
@@ -372,8 +403,10 @@ function readAgent(context, assistant) {
   }
   say('owner', 'Owner', 'lost', 'An iHub app has no owner. The administrators look after it.');
   if (isObject(value.access)) {
-    assistant.access = describeAccess(value.access);
-    claim('access', 'access', 'Sharing');
+    assistant.access = describeAccess(context, value.access);
+    for (const key of ['users', 'groups', 'workspace', 'sharingManagedByAdmin']) {
+      claim(`access/${key}`, 'access', 'Sharing');
+    }
   }
   settleFacts(ledger, record, ['id', 'createdAt', 'updatedAt'], assistant.key);
 }
@@ -566,13 +599,40 @@ function readHelpers(context, assistant) {
   });
 }
 
-function describeAccess({ users, groups, workspace }) {
+/** Who could use an agent. Langdock gives numbers; names are used where the upload has them. */
+function describeAccess({ people }, { users, groups, workspace, sharingManagedByAdmin }) {
+  const nameOf = entry => {
+    if (!isObject(entry)) return asText(entry);
+    const name = [entry.email, entry.name, people.get(entry.id), entry.id].find(isText);
+    return `${name || 'without a name'}${isText(entry.role) ? ` as ${entry.role}` : ''}`;
+  };
+  const line = (list, one, many) =>
+    listOf(list).length > 0 && `${plural(list.length, one, many)} (${inWords(list.map(nameOf))})`;
   const parts = [
-    workspace && `everyone in the workspace (${workspace})`,
-    listOf(users).length > 0 && plural(users.length, 'person', 'people'),
-    listOf(groups).length > 0 && plural(groups.length, 'group')
+    workspace && `everyone in the workspace (${asText(workspace)})`,
+    line(users, 'person', 'people'),
+    line(groups, 'group')
   ].filter(Boolean);
-  return parts.join(', ') || 'only the owner';
+  const numbers = [...listOf(users), ...listOf(groups)].some(
+    entry => isObject(entry) && ![entry.email, entry.name, people.get(entry.id)].some(isText)
+  );
+  return [
+    parts.join(', ') || 'only the owner',
+    numbers && 'Langdock gives out numbers only here; its sharing page shows the names',
+    sharingManagedByAdmin === true && 'an administrator managed the sharing'
+  ]
+    .filter(Boolean)
+    .join('. ');
+}
+
+/** ID → email or name of people, from every owner the upload names. */
+function peopleOf({ records }) {
+  const people = new Map();
+  for (const { value } of Object.values(records).flat()) {
+    const { owner } = value;
+    if (isObject(owner) && isText(owner.id)) people.set(owner.id, owner.email || owner.name);
+  }
+  return people;
 }
 
 /** Placeholders iHub does not fill in. For those it does, the line of the instructions says so. */
@@ -599,17 +659,54 @@ const normal = text => asText(text).normalize('NFC').trim().toLowerCase();
 const baseOf = path => path.slice(path.lastIndexOf('/') + 1);
 const foldersOf = path => path.split('/').slice(0, -1).map(normal);
 
-/** A downloaded file for an entry of a list: by ID, by folder and name, by name. */
+/**
+ * A downloaded file for an entry of a list: by ID, by folder and name, by
+ * name. `why` is what to check, or why none was taken.
+ *
+ * @returns {{path?: string, why?: string}}
+ */
 function findLoose(context, { id, name }, folder) {
   const free = [...context.loose]
     .filter(([, by]) => by === null || by === id)
     .map(([path]) => path);
-  const named = free.filter(path => normal(baseOf(path)) === normal(name));
-  return (
-    free.find(path => isText(id) && path.includes(id)) ||
-    named.find(path => foldersOf(path).some(part => part === folder.id || part === folder.name)) ||
-    named[0]
+  const byId = free.find(path => isText(id) && path.includes(id));
+  if (byId) return { path: byId };
+  const exact = free.filter(path => normal(baseOf(path)) === normal(name));
+  const isOther = path => context.records.file.some(({ value }) => value.name === baseOf(path));
+  const named =
+    exact.length > 0
+      ? exact
+      : free.filter(path => savedName(baseOf(path)) === savedName(name) && !isOther(path));
+  const inFolder = path => foldersOf(path).some(part => part === folder.id || part === folder.name);
+  const own = named.filter(inFolder);
+  // In the folder of another knowledge base it is a file of that one.
+  const nobodys = named.filter(
+    path => !foldersOf(path).some(part => context.folderNames.has(part))
   );
+  const candidates = own.length > 0 ? own : nobodys;
+  const print = path => fingerprint(context.files.bytes(path));
+  if (candidates.some(path => print(path) !== print(candidates[0]))) {
+    return {
+      why: `The upload holds different files with this name (${inWords(candidates)}), and nothing says which one is meant. Put each into a folder named like its knowledge base, or add the right one by hand.`
+    };
+  }
+  const [path] = candidates;
+  if (!path) {
+    return named.length === 0
+      ? {}
+      : {
+          why: `The upload holds a file with this name only in the folder of another knowledge base (${named[0]}). If it is the same file, add it by hand.`
+        };
+  }
+  const sameName = context.records.file.filter(({ value }) => value.name === name).length > 1;
+  const check = [
+    exact.length === 0 && `The upload holds it as ${baseOf(path)}`,
+    own.length === 0 && sameName && 'Several knowledge bases list a file with this name'
+  ].filter(Boolean);
+  return {
+    path,
+    ...(check.length > 0 && { why: `${check.join('. ')}. Check that it is the right file.` })
+  };
 }
 
 /** Put a downloaded file into an assistant. */
@@ -635,11 +732,18 @@ function groupFiles({ records, assistants, names }) {
   );
   const known = new Set([...inUse, ...records.folder.map(({ value }) => value.id)]);
   const byFolder = new Map();
+  const words = text => savedName(text).replace(/[^\p{L}\p{N}]+/gu, ' ');
   for (const file of records.file) {
-    const path = normal(file.path);
-    let folder = [...known].find(id => path.includes(normal(id)));
-    folder ??= [...known].find(id => names.has(id) && path.includes(normal(names.get(id))));
-    if (!folder && known.size === 1) [folder] = known;
+    const path = words(file.path);
+    let folder = [...known].find(id => holdsId(path, words(id)));
+    // "HR" is in "HR policies.json" too: only the longest name counts, and only if one has it.
+    const named = [...known]
+      .filter(id => names.has(id) && holdsId(path, words(names.get(id)).trim()))
+      .sort((a, b) => names.get(b).length - names.get(a).length);
+    const isClear = named[0] && names.get(named[0]).length !== names.get(named[1])?.length;
+    if (isClear) folder ??= named[0];
+    const hasOtherId = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i.test(file.path);
+    if (!folder && known.size === 1 && !hasOtherId) [folder] = known;
     byFolder.set(folder, [...(byFolder.get(folder) || []), file]);
   }
   return byFolder;
@@ -649,6 +753,15 @@ function readKnowledge(context) {
   const { ledger, records, assistants, names, loose } = context;
   const byFolder = groupFiles(context);
   const used = new Set();
+  const unclear = [...new Set((byFolder.get(undefined) || []).map(file => file.path))];
+  context.folderNames = new Set(
+    [
+      ...assistants.flatMap(({ record }) => listOf(record.value.knowledgeFolderIds)),
+      ...records.folder.map(({ value }) => value.id)
+    ]
+      .filter(isText)
+      .flatMap(id => [normal(id), ...(names.has(id) ? [normal(names.get(id))] : [])])
+  );
 
   for (const assistant of assistants) {
     const { value, path, at } = assistant.record;
@@ -659,13 +772,13 @@ function readKnowledge(context) {
       const listed = byFolder.get(id) || [];
       const missing = [];
       for (const file of listed) {
-        const found = findLoose(context, file.value, folder);
+        const { path: found, why } = findLoose(context, file.value, folder);
         const slot = `file:${assistant.files.length}`;
-        if (found)
-          giveFile(context, assistant, found, { name: file.value.name, by: file.value.id });
-        else {
+        if (found) {
+          giveFile(context, assistant, found, { name: file.value.name, by: file.value.id, why });
+        } else {
           missing.push(file.value.name);
-          assistant.files.push({ name: file.value.name, why: NOT_DOWNLOADED });
+          assistant.files.push({ name: file.value.name, why: why || NOT_DOWNLOADED });
         }
         ledger.claim(file.path, `${file.at}/name`, {
           assistant: assistant.key,
@@ -706,7 +819,9 @@ function readKnowledge(context) {
       } else {
         say(
           'lost',
-          'The export only has the number of this knowledge base. Save its list of files too and download the files.'
+          unclear.length > 0
+            ? `Nothing says which files are in it. A list of files is in the upload (${inWords(unclear)}), but not which knowledge base it is of. Put the number or name of the knowledge base into the name of that file.`
+            : 'The export only has the number of this knowledge base. Save its list of files too and download the files.'
         );
       }
     });
@@ -838,13 +953,20 @@ function settleLooseFiles({ files, ledger, loose, assistants }) {
     if (by !== null || ledger.has(path)) continue;
     const root = parseFile(files, path);
     if (root !== undefined) ledger.addDocument(path, root);
-    else ledger.addFile(path, files.bytes(path));
-    if (root === undefined && waiting && assistants.length > 1) {
+    else if (waiting && assistants.length > 1 && !STRUCTURED.test(path)) {
+      ledger.addFile(path, files.bytes(path));
       ledger.settle(path, '', {
         what: `File ${baseOf(path)}`,
         outcome: 'lost',
         why: 'Nothing says which agent this file belongs to. Put it into a folder named like the agent and import again.'
       });
+    } else {
+      nameSpareFile(
+        files,
+        ledger,
+        path,
+        'No agent and no list of files in this upload names this file, so no app got it. If it belongs to an agent, add it to the project of that app by hand.'
+      );
     }
   }
 }
@@ -972,6 +1094,28 @@ const ACTION_FIELDS = [
   'inputFields'
 ];
 
+/** Addresses, scopes and other settings of an OAuth client that are no secret. */
+function describeOauth(client) {
+  const shown = leavesOf(client)
+    .map(([below, value]) => [below.split('/').slice(1), plainText(value)])
+    .filter(
+      ([keys, value]) =>
+        value !== '' &&
+        keys.some(key => /scope|url|endpoint|method|pkce/i.test(key)) &&
+        !keys.some(key => /value|secret|token$|password|clientid/i.test(key))
+    )
+    .map(([keys, value]) => `${keys.join(' › ')}: ${value}`);
+  return shown.length > 0 ? `${inWords(shown)}. ` : '';
+}
+
+/** What a person has to enter for a sign-in, by the names of the fields. */
+const fieldNames = fields =>
+  inWords(
+    listOf(fields)
+      .map(field => [field?.name, field?.label, field?.slug].find(isText))
+      .filter(Boolean)
+  );
+
 function settleIntegration(ledger, record, taken) {
   const { value, path, at } = record;
   const what = `Integration ${value.name}`;
@@ -987,8 +1131,13 @@ function settleIntegration(ledger, record, taken) {
       secret: true
     });
   settleFacts(ledger, record, ['id', 'iconUrl', 'buildByLangdock', 'createdAt', 'updatedAt']);
-  secret('oauthClient', 'sign-in');
-  secret('authTestCode', 'sign-in');
+  settle(ledger, record, 'oauthClient', {
+    what: `${what}: OAuth settings`,
+    outcome: 'manual',
+    why: `${describeOauth(value.oauthClient)}Client ID and secret stay out of this report. Whoever connects this service enters them again.`,
+    secret: true
+  });
+  secret('authTestCode', 'code that tests the sign-in');
   settle(ledger, record, 'access', {
     what: `${what}: sharing`,
     outcome: 'manual',
@@ -1038,7 +1187,8 @@ function settleIntegration(ledger, record, taken) {
       outcome: 'lost',
       why: 'Write one when you connect the server in iHub.'
     });
-    secret('authFields', 'sign-in');
+    const fields = fieldNames(value.authFields);
+    secret('authFields', `sign-in fields${fields ? ` (${fields})` : ''}`);
     return;
   }
   for (const key of [
@@ -1313,7 +1463,7 @@ function settleLists({ ledger, records, assistants }) {
       if (typeof value.sharedInWorkspace === 'boolean') {
         assistant.access ||= value.sharedInWorkspace
           ? 'everyone in the workspace'
-          : 'only some people or groups';
+          : 'only some people or groups. The export does not name them; look them up in Langdock';
         ledger.claim(path, `${at}/sharedInWorkspace`, {
           assistant: assistant.key,
           slot: 'access',
@@ -1321,13 +1471,14 @@ function settleLists({ ledger, records, assistants }) {
           reference: true
         });
       }
+      if (value.disabled === true) assistant.enabled = false;
       for (const key of ['disabled', 'disabledAt', 'disabledReason']) {
         settle(ledger, record, key, {
           assistant: assistant.key,
-          what: 'Disabled',
+          what: key === 'disabledReason' ? 'Reason why it was disabled' : 'Disabled',
           outcome: value.disabled ? 'manual' : 'info',
           why: value.disabled
-            ? 'This agent was disabled in Langdock, so nobody could use it. The app is switched on; disable it if that should stay.'
+            ? 'This agent was disabled in Langdock, so nobody could use it. An imported app starts switched off. Leave it off if that should stay.'
             : 'Switched off'
         });
       }
@@ -1352,7 +1503,7 @@ function settleLists({ ledger, records, assistants }) {
  * from the export whether an agent had them, so they are always named: what
  * changes the answers for each agent, what only concerns running it once.
  */
-function noteUnseen({ ledger, assistants }) {
+function noteUnseen({ ledger, records, assistants }) {
   for (const assistant of assistants) {
     const note = (what, why) =>
       ledger.note({ assistant: assistant.key, what, outcome: 'manual', why });
@@ -1362,7 +1513,7 @@ function noteUnseen({ ledger, assistants }) {
     );
     note(
       'Not visible to us: more abilities',
-      'Langdock does not say whether the agent could search meetings, edit documents or analyse data, or which image model it used. Check in the editor.'
+      `Langdock does not say whether the agent could search meetings${typeof assistant.record.value.dataAnalyst === 'boolean' ? ' or edit documents' : ', edit documents or analyse data'}, or which image model it used. Check in the editor.`
     );
     note(
       'Not visible to us: how the model was set',
@@ -1388,7 +1539,7 @@ function noteUnseen({ ledger, assistants }) {
   ledger.note({
     what: 'Not visible to us: running the agents',
     outcome: 'manual',
-    why: 'Langdock does not hand over schedules, budgets, what happens when a limit is reached, labels, verification, tracing and older versions. Check in the editor and the workspace settings.'
+    why: `Langdock does not hand over schedules, budgets, what happens when a limit is reached, labels, ${records.governance.length > 0 ? '' : 'verification, '}tracing and older versions. Check in the editor and the workspace settings.`
   });
   ledger.note({
     what: 'Chats of the past',

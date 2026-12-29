@@ -113,17 +113,20 @@ export function readRecord(context, assistant, bot) {
 
   const [mode, modeKey] = get('authenticationmode', 'authenticationMode');
   const [, triggerKey] = get('authenticationtrigger', 'authenticationTrigger');
-  const policy = value.accessControlPolicy;
+  const [policy, policyKey] = get('accesscontrolpolicy', 'accessControlPolicy');
+  const [groups, groupsKey] = get('authorizedsecuritygroupids', 'authorizedSecurityGroupIds');
   assistant.access = [
     SIGN_IN[mode] || (mode === undefined ? '' : `sign-in "${mode}"`),
-    POLICY[policy] || policy || 'the export does not say for whom'
+    POLICY[policy] || policy || 'the export does not say for whom',
+    !isEmpty(groups) && `Microsoft Entra groups ${[groups].flat().join(', ')}`
   ]
     .filter(Boolean)
     .join(', ');
   for (const [key, what] of [
     [modeKey, 'Sign-in and access'],
     [triggerKey, 'Sign-in and access'],
-    ['accessControlPolicy', 'Sign-in and access']
+    [policyKey, 'Sign-in and access'],
+    [groupsKey, 'Sign-in and access']
   ]) {
     ledger.claim(file, `${at}/${key}`, {
       assistant: assistant.key,
@@ -561,19 +564,21 @@ function readSourceChoice(context, assistant, place, choice) {
   }
 }
 
-/** What iHub fills in by itself, for the placeholders that have a counterpart. */
+/** What iHub fills in by itself, and what differs, for the placeholders with a counterpart. */
 const COUNTERPART = [
-  [/^System\.User\.Language$/i, '{{locale}} (a language code such as "de")'],
-  [/^System\.User\.(DisplayName|FirstName)$/i, '{{user_name}}'],
+  [/^System\.User\.Language$/i, '{{locale}}', 'It is a language code such as "de".'],
+  [/^System\.User\.DisplayName$/i, '{{user_name}}'],
+  [/^System\.User\.FirstName$/i, '{{user_name}}', 'It is the full name.'],
   [/^System\.User\.(Email|PrincipalName)$/i, '{{user_email}}'],
-  [/^(Text\()?\s*(Now|Today)\(\)/i, '{{date}} or {{time}}']
+  [/^(Today\(\)|Text\(\s*Today\(\)\s*(,[^()]*)?\))$/i, '{{date}}'],
+  [/^(Now\(\)|Text\(\s*Now\(\)\s*(,[^()]*)?\))$/i, '{{date}} {{time}}']
 ];
 
 /**
  * Power Fx in a text: `{System.User.Language}`, `{Topic.Components.Actions.'…'.DisplayName}`,
  * `{Text(Today())}`. The name of a part never changes from chat to chat, so it
  * is written into the text, as Copilot Studio does before the model reads it.
- * Every other one stays as it is and gets a line on what to do.
+ * One that iHub fills in as well gets the name it has in iHub. Every other one stays as it is and gets a line on what to do.
  */
 export function readPlaceholders(context, assistant, nameOf) {
   const seen = new Set();
@@ -583,7 +588,7 @@ export function readPlaceholders(context, assistant, nameOf) {
     if (seen.has(whole)) continue;
     seen.add(whole);
     const reference = /^Topic\.Components\.(\w+)\.'([^']+)'/.exec(inner);
-    const counterpart = COUNTERPART.find(([test]) => test.test(inner.trim()))?.[1];
+    const [, filled, differs] = COUNTERPART.find(([test]) => test.test(inner.trim())) ?? [];
     const name = reference && /\.DisplayName$/i.test(inner.trim()) && nameOf(reference[2]);
     if (name) {
       assistant.instructions = assistant.instructions.replaceAll(whole, () => name);
@@ -595,6 +600,18 @@ export function readPlaceholders(context, assistant, nameOf) {
       });
       continue;
     }
+    if (filled) {
+      assistant.instructions = assistant.instructions.replaceAll(whole, () => filled);
+      context.ledger.note({
+        assistant: assistant.key,
+        what: `Placeholder ${whole}`,
+        outcome: 'changed',
+        why: [`Now ${filled}, which iHub fills in for each chat.`, differs]
+          .filter(Boolean)
+          .join(' ')
+      });
+      continue;
+    }
     let why;
     if (reference) {
       why =
@@ -602,9 +619,8 @@ export function readPlaceholders(context, assistant, nameOf) {
     } else if (/^System\.Bot\.Name$/i.test(inner.trim())) {
       why = `Copilot Studio puts the name of the agent here. iHub does not. Write "${assistant.name}" instead.`;
     } else {
-      why = counterpart
-        ? `Copilot Studio fills this in for each chat. iHub does not know it: change it to ${counterpart}.`
-        : 'Copilot Studio fills this in for each chat. iHub has no counterpart and leaves it as it is. Write out what it meant.';
+      why =
+        'Copilot Studio fills this in for each chat. iHub has no counterpart and leaves it as it is. Write out what it meant.';
     }
     ledgerNote(context, assistant, `Placeholder ${whole}`, why);
   }

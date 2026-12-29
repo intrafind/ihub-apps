@@ -179,6 +179,17 @@ export class ExportFiles {
     return this.#names.get(path);
   }
 
+  /** The same files, but only some of them. */
+  only(paths) {
+    const files = new ExportFiles(this.#yaml);
+    files.#json = this.#json;
+    for (const path of paths) {
+      files.#files.set(path, this.#files.get(path));
+      files.#names.set(path, this.#names.get(path));
+    }
+    return files;
+  }
+
   get paths() {
     return [...this.#files.keys()];
   }

@@ -1,0 +1,123 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { settleOtherSharing } from './access.js';
+import { info, lost, nobody, settle, settleByRules } from './fates.js';
+import { FILE_METADATA_RULES, FILE_RULES } from './files.js';
+import { mcpName } from './mcp.js';
+import { settlePrompts } from './prompts.js';
+import { settleSkills, skillOfFile } from './skills.js';
+import { settleSecrets, withoutScheme } from './tools.js';
+import { baseName } from './values.js';
+
+/**
+ * Everything in the upload no assistant took.
+ *
+ * @module shared/switchover/readers/libreChat/leftovers
+ */
+
+export function readLeftovers(context) {
+  const { files, ledger, of } = context;
+  settlePrompts(context);
+  settleSkills(context);
+  settleOtherSharing(context);
+
+  const whole = (records, fate) => {
+    for (const { path, at, value } of records) ledger.settle(path, at, fate(value));
+  };
+  for (const record of of.file) {
+    if (!record.used) {
+      const skill = skillOfFile(context, record.value.file_id);
+      if (skill) {
+        settle(
+          context,
+          null,
+          record,
+          '/filename',
+          info(`File ${record.value.filename}`, `It belongs to the skill ${skill}. See its lines.`)
+        );
+        settle(
+          context,
+          null,
+          record,
+          '/text',
+          info('Text of a file as LibreChat read it', 'The skill has the file itself.')
+        );
+        settleByRules(context, record, FILE_RULES, null);
+        settleByRules(context, record, FILE_METADATA_RULES, null, { at: '/metadata' });
+      } else {
+        ledger.settle(
+          record.path,
+          record.at,
+          lost(
+            `File ${record.value.filename}`,
+            `${nobody(context, 'uses this file')} People attached it to a chat, or it is left over.`
+          )
+        );
+      }
+      continue;
+    }
+    settle(
+      context,
+      null,
+      record,
+      '/text',
+      info(
+        'Text of a file as LibreChat read it',
+        'The original file or a copy of this text was used.'
+      )
+    );
+    settleByRules(context, record, FILE_RULES, null);
+    settleByRules(context, record, FILE_METADATA_RULES, null, { at: '/metadata' });
+  }
+  for (const record of of.action.filter(({ used }) => !used)) {
+    const name = withoutScheme(record.value.metadata.domain) || record.value.action_id;
+    settleSecrets(context, null, record, name);
+    ledger.settle(
+      record.path,
+      record.at,
+      lost(
+        `Action ${name}`,
+        context.names.has(record.value.agent_id)
+          ? `It was made for "${context.names.get(record.value.agent_id)}", which does not use it any more. It was not moved.`
+          : `${nobody(context, 'uses this tool')} It was not moved.`
+      )
+    );
+  }
+  for (const { path, at, value } of of.mcp.filter(({ used }) => !used)) {
+    ledger.settle(path, at, {
+      ...lost(
+        `MCP server ${mcpName({ value, at })}`,
+        `${nobody(context, 'uses this server')} Connect it in iHub by hand if you need it.`
+      ),
+      secret: true
+    });
+  }
+  whole(of.accessRole, () =>
+    info('Roles of LibreChat', 'Names of its access levels. iHub has groups of its own.')
+  );
+  whole(of.chat, () => ({
+    ...lost(
+      'Old chats',
+      `The export holds ${of.chat.length} chats or messages. iHub does not take over old chats.`
+    ),
+    secret: true
+  }));
+
+  for (const path of context.contents) {
+    if (ledger.has(path)) continue;
+    ledger.addFile(path, files.bytes(path));
+    if (/\.bson(\.gz)?$/i.test(path)) {
+      ledger.settle(
+        path,
+        '',
+        lost(
+          `Database file ${baseName(path)}`,
+          'This importer cannot read the BSON files of mongodump. Export the collection with mongoexport as JSON.'
+        )
+      );
+    } else if (of.file.some(({ value }) => baseName(path).startsWith(value.file_id))) {
+      ledger.settle(path, '', lost(`File ${baseName(path)}`, nobody(context, 'uses this file')));
+    }
+  }
+}

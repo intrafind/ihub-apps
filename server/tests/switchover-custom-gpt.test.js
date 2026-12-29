@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
 import { customGpt } from '../../shared/switchover/readers/customGpt.js';
+import { assertFindableIn } from './support/switchoverFindable.js';
 import {
   assertDamageAccounted,
   assertMoved,
@@ -20,7 +21,13 @@ import {
   run as runReader
 } from './support/switchoverFuzz.js';
 
-const run = contents => runReader(customGpt, contents);
+const run = async contents => {
+  const result = await runReader(customGpt, contents);
+  // Old chats are not taken over. The report counts them and names none.
+  const skip = (field, fields, file) => file.endsWith('conversations.json');
+  if (result) assertFindableIn(result.files, result, { skip });
+  return result;
+};
 
 const byWhat = (rows, what) => rows.filter(row => row.what === what);
 
@@ -510,4 +517,247 @@ test('old chats: the shown branch, no attachments, and every chat counted', asyn
   ]) {
     assert.ok(notes.includes(what), what);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Lines an admin can use: whose, which setting, and true
+
+const OAUTH = {
+  type: 'oauth',
+  client_url: 'https://login.example.com/authorize',
+  authorization_url: 'https://login.example.com/token',
+  scope: 'rooms.read',
+  authorization_content_type: 'application/x-www-form-urlencoded',
+  pkce_required: false,
+  token_exchange_method: 'default_post',
+  verification_tokens: { openai: 'hidden-1' }
+};
+const HEADER_KEY = {
+  type: 'service_http',
+  authorization_type: 'custom',
+  custom_auth_header: 'X-Room-Key'
+};
+const action = (domain, auth) => ({
+  type: 'plugins_prototype',
+  metadata: {
+    domain,
+    json_schema: { ...openapi, servers: [{ url: `https://${domain}` }] },
+    auth
+  }
+});
+const web = (more = {}) => ({ ...gizmo(), files: [], ...more });
+const text = file => new TextDecoder().decode(file.bytes);
+const only = (rows, what) => {
+  const found = byWhat(rows, what);
+  assert.equal(found.length, 1, `one line called ${what}, not ${found.length}`);
+  return found[0];
+};
+
+test('an unknown field says whose it is, and names entries of lists', async () => {
+  const value = gpt({ mood: 'calm' });
+  value.latest_config.data[0].tools.data[1].retries = 3;
+  const { rows } = await run({ 'gpts.json': list(value) });
+  const unknown = rows.filter(row => row.unknown);
+  assert.deepEqual(
+    unknown.map(({ assistant, what }) => [assistant, what.split(' › ').slice(-2).join(' › ')]),
+    [
+      ['g-1', 'api.example.com › retries'],
+      ['g-1', 'mood']
+    ]
+  );
+});
+
+test('people a GPT was shared with are named with their rights', async () => {
+  const sharing = {
+    visibility: 'invite-only',
+    permissions: { can_read: true },
+    recipients: [
+      { id: 'user-2', email: 'b@example.com', permissions: { can_read: true, can_write: true } },
+      { id: 'user-3', email: 'c@example.com', permissions: { can_read: true } }
+    ]
+  };
+  const { rows } = await run({ 'gpts.json': list(gpt({ sharing })) });
+  const line = byWhat(rows, 'Sharing')[0];
+  assert.match(line.why, /only people it was shared with/);
+  assert.match(line.why, /b@example\.com \(may edit\), c@example\.com \(may use it\)/);
+  const inWeb = web();
+  inWeb.gizmo.share_recipient = 'private';
+  inWeb.gizmo.sharing_targets = [{ type: 'group', display_name: 'Legal' }];
+  const record = await run({ 'g-1.json': inWeb });
+  assert.match(byWhat(record.rows, 'Sharing')[0].why, /only its owner .*shared with Legal/);
+});
+
+test('the list of shared users goes to its GPT, or says that nobody can tell', async () => {
+  const users = list({
+    object: 'compliance.workspace.gpt.shared_user',
+    id: 'user-2',
+    email: 'b@example.com',
+    permissions: { can_read: true }
+  });
+  const both = list(gpt(), gpt({ id: 'g-2' }, { id: 'gzm_cnf_2', name: 'Other' }));
+  const joined = await run({ 'gpts.json': both, 'g-2_shared_users.json': users });
+  const line = byWhat(joined.rows, 'Sharing').find(({ assistant }) => assistant === 'g-2');
+  assert.match(line.why, /b@example\.com/);
+  const unclear = await run({ 'gpts.json': both, 'shared_users.json': users });
+  const orphan = only(unclear.rows, 'People a GPT was shared with: b@example.com (may use it)');
+  assert.match(orphan.why, /which GPT/);
+});
+
+test('a GPT whose sharing is not in the export says so', async () => {
+  const { rows } = await run({ 'versions.json': list(config()) });
+  assert.equal(only(rows, 'Sharing').outcome, 'manual');
+});
+
+test('several actions keep their own sign-in, and OAuth is listed setting by setting', async () => {
+  const { assistants, rows } = await run({
+    'g-1.json': web({
+      tools: [
+        action('rooms.example.com', OAUTH),
+        action('mail.example.com', HEADER_KEY),
+        action('time.example.com', { type: 'none' }),
+        action('maps.example.com', undefined)
+      ]
+    })
+  });
+  assert.deepEqual(
+    assistants[0].integrations.map(({ auth }) => auth.header ?? auth.mode),
+    ['none', 'X-Room-Key', 'none', 'none']
+  );
+  const why = part => rows.find(({ what }) => what.includes(part)).why;
+  assert.match(why('rooms.example.com: client_url'), /login\.example\.com\/authorize/);
+  assert.match(why('rooms.example.com: authorization_url'), /login\.example\.com\/token/);
+  assert.match(why('rooms.example.com: scope'), /rooms\.read/);
+  assert.match(why('rooms.example.com: token_exchange_method'), /default_post/);
+  assert.match(only(rows, 'Sign-in of maps.example.com').why, /does not say how/);
+  assert.doesNotMatch(JSON.stringify(rows), /hidden-1/);
+});
+
+test('the Compliance API: what it says of a sign-in and what it leaves out', async () => {
+  const tool = (domain, auth) => ({
+    type: 'custom_action',
+    action_domain: domain,
+    action_openapi_raw: JSON.stringify(openapi),
+    auth_type: auth
+  });
+  const { rows } = await run({
+    'gpts.json': list(
+      gpt({}, { tools: [tool('a.example.com', 'service_http'), tool('b.example.com', 'oauth')] })
+    )
+  });
+  assert.match(only(rows, 'Sign-in of a.example.com').why, /API key/);
+  assert.match(only(rows, 'Sign-in of b.example.com: its settings').why, /client ID/);
+});
+
+test('the line about gaps names nothing the export has', async () => {
+  const { rows } = await run({ 'gpts.json': list(gpt({}, { tools: [{ type: 'canvas' }] })) });
+  const gaps = rows.find(({ why }) => why.startsWith('The Compliance API does not return them'));
+  assert.doesNotMatch(gaps.what, /canvas/i);
+});
+
+test('owner and builder are named, not only their number', async () => {
+  const { ledger } = await run({ 'gpts.json': list(gpt()) });
+  const owner = ledger.lines().find(({ what }) => what === 'Owner');
+  assert.equal(owner.preview, 'a@example.com');
+});
+
+const entry = (id, name) => ({ id, name });
+const twoWithPolicy = () =>
+  list(
+    gpt({}, { files: [entry('file-aa', 'policy.txt')] }),
+    gpt(
+      { id: 'g-2' },
+      { id: 'gzm_cnf_2', name: 'HR desk', files: [entry('file-bb', 'policy.txt')] }
+    )
+  );
+
+test('a file in the folder or with the ID of one GPT never goes to another', async () => {
+  for (const [name, expected] of [
+    ['g-1/policy.txt', [1, 0]],
+    ['HR desk/policy.txt', [0, 1]],
+    ['HR desk.zip/policy.txt', [0, 1]],
+    ['file-bb/policy.txt', [0, 1]],
+    ['policy_file-aa.txt', [1, 0]]
+  ]) {
+    const { assistants, rows } = await run({ 'gpts.json': twoWithPolicy(), [name]: 'x' });
+    assert.deepEqual(
+      assistants.map(({ project }) => project?.files.length ?? 0),
+      expected,
+      name
+    );
+    assert.ok(
+      byWhat(rows, 'File policy.txt').some(({ outcome }) => outcome === 'lost'),
+      name
+    );
+  }
+  const { assistants } = await run({
+    'gpts.json': twoWithPolicy(),
+    'Travel desk/policy.txt': 'travel',
+    'HR desk/policy.txt': 'people'
+  });
+  assert.deepEqual(
+    assistants.map(({ project }) => text(project.files[0])),
+    ['travel', 'people']
+  );
+});
+
+test('a renamed copy is found and says so', async () => {
+  const files = [entry('file-aa', 'Prüf Liste.txt'), entry('file-bb', 'rates.csv')];
+  for (const saved of [
+    'Prüf Liste (1).txt',
+    'pr\u0075\u0308f_liste.txt',
+    'Pr%C3%BCf%20Liste.txt'
+  ]) {
+    const { assistants, rows } = await run({ 'gpts.json': list(gpt({}, { files })), [saved]: 'x' });
+    assert.equal(assistants[0].project?.files.length, 1, saved);
+    const line = rows.find(({ file }) => file === saved);
+    assert.equal(line.outcome, 'changed');
+    assert.match(line.why, /Check that it is the right file/);
+  }
+});
+
+test('a file nobody names, and a cut-off file, have a reason', async () => {
+  const { rows } = await run({
+    'gpts.json': list(gpt()),
+    'handbook.pdf': '%PDF-1.7',
+    'more-gpts.json': '{"data": [{"id": "g-',
+    'other-product.json': { agent: 'x' }
+  });
+  assert.match(only(rows, 'File handbook.pdf').why, /No GPT in this upload names this file/);
+  assert.match(only(rows, 'File more-gpts.json').why, /damaged or cut off/);
+  assert.match(only(rows, 'File other-product.json').why, /does not know what this file holds/);
+});
+
+test('versions saved under the ID of their GPT belong to it, also newer ones', async () => {
+  const { assistants, rows } = await run({
+    'gpts.json': list(gpt()),
+    'g-1/configs.json': list(config({ id: 'gzm_cnf_9', created_at: 1800000000 }))
+  });
+  assert.equal(assistants.length, 1);
+  assert.match(only(rows, 'Newer version gzm_cnf_9').why, /newer than the one/);
+});
+
+test('a record and a plugin of one GPT: both apps say so, and no file gets lost', async () => {
+  const { assistants, rows } = await run({
+    'gpts.json': list(gpt({}, { files: [entry('file-aa', 'policy.txt')] })),
+    'plugin.zip/plugin.json': manifest(),
+    'plugin.zip/skills/travel/SKILL.md': skill(),
+    'plugin.zip/skills/travel/references/policy.txt': 'one',
+    'plugin.zip/assets/logo.png': 'x',
+    'plugin.zip/hooks/start.sh': 'x'
+  });
+  assert.deepEqual(
+    assistants.map(({ project }) => project?.files.length),
+    [1, 1]
+  );
+  assert.match(only(rows, 'Second app for the same GPT').why, /twice/);
+  assert.equal(only(rows, 'File references/policy.txt').outcome, 'info');
+  assert.ok(!rows.some(({ why }) => why.startsWith("OpenAI's migration")));
+  assert.ok(!rows.some(({ unknown }) => unknown), JSON.stringify(rows.filter(r => r.unknown)));
+});
+
+test('settings of the web record have lines of their own', async () => {
+  const record = web();
+  record.gizmo.training_disabled = true;
+  const { rows } = await run({ 'g-1.json': record });
+  assert.equal(only(rows, 'Use of its chats for training (training_disabled)').outcome, 'manual');
 });

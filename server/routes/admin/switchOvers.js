@@ -63,7 +63,32 @@ import { limitFrom, pageOfList } from '../../utils/pagination.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 
 const BASE = '/api/admin/switch-overs';
-const REPORT_COLUMNS = ['assistant', 'what', 'outcome', 'why', 'to', 'file', 'path', 'preview'];
+const REPORT_COLUMNS = [
+  'assistant',
+  'what',
+  'outcome',
+  'why',
+  'to',
+  'file',
+  'path',
+  'preview',
+  'record',
+  'count',
+  'parts'
+];
+/** The most a spreadsheet cell takes is 32,767 characters. */
+const CELL_LENGTH = 32000;
+
+/** The values of a line, one per row of a spreadsheet cell. */
+function partsCell(parts) {
+  const text = parts
+    .map(({ path, value, record, file }) =>
+      [[record, file, path].filter(Boolean).join(' '), value].join(': ')
+    )
+    .join('\n');
+  if (text.length <= CELL_LENGTH) return text;
+  return `${text.slice(0, CELL_LENGTH)}\n… (all values: format=json)`;
+}
 
 /** Keeps the files of an upload in memory, up to one size for all of them together. */
 const uploadStorage = {
@@ -413,7 +438,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    * /api/admin/switch-overs/{switchOverId}/report:
    *   get:
    *     summary: Get the report of a switch-over
-   *     description: "Every value of the export with its outcome (`moved`, `changed`, `manual`, `lost`, `info`). `format=json` (default) answers `{ totals, items }`, `format=csv` a file. After an import the lines say what really happened. `assistant` limits it to one assistant's key."
+   *     description: "Every value of the export with its outcome (`moved`, `changed`, `manual`, `lost`, `info`). `format=json` (default) answers `{ totals, items }`, `format=csv` a file. After an import the lines say what really happened. `record` names what a line is about, `count` how many entries it stands for, `parts` every value behind it (`{ path, value }`, with `record` and `file` when they come from several; empty when `preview` shows all). `assistant` limits it to one assistant's key."
    *     tags: [Admin - Switch-over]
    *     security:
    *       - bearerAuth: []
@@ -444,7 +469,11 @@ export default function registerAdminSwitchOverRoutes(app) {
         file: line.file,
         path: line.path,
         preview: line.preview,
-        values: line.leaves
+        record: line.record || '',
+        values: line.leaves,
+        // A report from before these fields has none of them.
+        count: line.count ?? 1,
+        parts: line.parts ?? []
       }));
     if (format === 'json') return res.json({ totals: run.totals, items });
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -454,7 +483,9 @@ export default function registerAdminSwitchOverRoutes(app) {
     res.send(
       `\uFEFF${buildCsv(
         REPORT_COLUMNS,
-        items.map(item => REPORT_COLUMNS.map(column => item[column]))
+        items.map(item =>
+          REPORT_COLUMNS.map(column => (column === 'parts' ? partsCell(item.parts) : item[column]))
+        )
       )}`
     );
   });

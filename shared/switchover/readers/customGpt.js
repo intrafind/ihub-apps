@@ -3,6 +3,15 @@
 
 import { splitFrontMatter } from '../exportFiles.js';
 import { canonical, fingerprint, leavesOf, plainText, pointer } from '../ledger.js';
+import {
+  foldersOf,
+  holdsId,
+  listed,
+  nameLeftovers,
+  nameSpareFile,
+  savedName,
+  spoken
+} from './support.js';
 
 /**
  * Custom GPTs, from the three places their configuration can come from:
@@ -53,7 +62,13 @@ const isComplianceConfig = value =>
   isObject(value) &&
   (value.object === 'compliance.workspace.gpt.configuration' ||
     plainText(value.id).startsWith('gzm_cnf_'));
-const isGizmo = value => isObject(value) && isObject(value.gizmo) && isObject(value.gizmo.display);
+/** Some exporters save the record without the `gizmo` around it. */
+const isBareGizmo = value =>
+  isObject(value) && plainText(value.id).startsWith('g-') && isObject(value.display);
+const isGizmo = value =>
+  (isObject(value) && isObject(value.gizmo) && isObject(value.gizmo.display)) || isBareGizmo(value);
+const gizmoOf = value => value.gizmo ?? (isBareGizmo(value) ? value : undefined);
+const gizmoAt = (value, at) => (value.gizmo ? `${at}/gizmo` : at);
 
 /**
  * The objects of a list, whether it is `{ data: [...] }` or a bare array, with
@@ -112,6 +127,12 @@ function manifestPaths(files) {
   });
 }
 
+function hasRecords(files, path) {
+  if (!/\.json$/i.test(path)) return false;
+  const root = files.json(path);
+  return root !== undefined && (isConversations(root) || findRecords(root).length > 0);
+}
+
 export const customGpt = {
   id: PRODUCT,
   label: 'Custom GPT',
@@ -119,11 +140,15 @@ export const customGpt = {
   detect(files) {
     if (manifestPaths(files).length > 0) return true;
     if (files.paths.some(isSkill)) return true;
-    return files.paths.some(path => {
-      if (!/\.json$/i.test(path)) return false;
-      const root = files.json(path);
-      return root !== undefined && (isConversations(root) || findRecords(root).length > 0);
-    });
+    return files.paths.some(path => hasRecords(files, path));
+  },
+
+  /**
+   * Among files another product left over, a skill is no sign of a custom GPT:
+   * the others export skills too.
+   */
+  detectSpare(files) {
+    return manifestPaths(files).length > 0 || files.paths.some(path => hasRecords(files, path));
   },
 
   read(files, ledger) {
@@ -134,7 +159,13 @@ export const customGpt = {
       used: new Set(),
       knowledge: new Map(),
       fromApi: new Map(),
-      fromWeb: new Map()
+      fromWeb: new Map(),
+      /** Where the record of each assistant stands: `[path, pointer, assistant]`. */
+      owned: [],
+      /** What the files of the upload can be named after. */
+      gpts: [],
+      entries: [],
+      webIds: new Set()
     };
     const documents = files.paths
       .filter(path => /\.json$/i.test(path))
@@ -154,6 +185,7 @@ export const customGpt = {
     const all = records.flatMap(({ path, records: list }) =>
       list.map(record => ({ ...record, path }))
     );
+    noteNames(context, all);
     // The Compliance API first: the other sources add to what it says.
     for (const record of all) if (record.kind === 'compliance') readCompliance(context, record);
     for (const record of all) if (record.kind === 'gizmo') readGizmo(context, record);
@@ -166,18 +198,55 @@ export const customGpt = {
         noteApiGaps(ledger, assistant);
       }
     }
+    for (const { path, root } of documents) readSharedUsers(context, path, root);
+    for (const assistant of context.assistants) noteUnknownSharing(context, assistant);
     for (const { path, root } of records) claimListFields(ledger, path, root);
 
     readPlugins(context);
     for (const { path, root } of chats) readChats(context, path, root);
 
+    for (const [path, at, assistant, part] of context.owned) {
+      nameLeftovers(ledger, path, at, assistant, part);
+    }
     for (const path of files.paths) {
-      if (context.used.has(path)) continue;
-      ledger.addFile(path, files.bytes(path));
+      if (!context.used.has(path)) nameSpareFile(files, ledger, path, SPARE_FILE);
     }
     return context.assistants;
   }
 };
+
+const SPARE_FILE =
+  'No GPT in this upload names this file, so no app got it. If it belongs to one, add it to the project of that app by hand.';
+
+/** The GPTs and knowledge files the records name, before anything is matched to them. */
+function noteNames(context, records) {
+  for (const { kind, value, at, path } of records) {
+    const gizmo = gizmoOf(value);
+    const configs =
+      kind === 'config'
+        ? [value]
+        : kind === 'compliance'
+          ? [
+              ...itemsOf(value.latest_config, '').map(([config]) => config),
+              ...(isObject(value.latest_config) ? [value.latest_config] : [])
+            ]
+          : [];
+    const id = plainText(gizmo ? gizmo.id : value.id) || `${path}${at}`;
+    if (gizmo) context.webIds.add(id);
+    const names = [gizmo?.display.name, ...configs.map(({ name }) => name)];
+    context.gpts.push({
+      ids: [id, ...configs.map(config => plainText(config.id))].filter(Boolean),
+      names: names.map(spoken).filter(Boolean)
+    });
+    const files = [value.files, ...configs.map(config => config.files)];
+    for (const [file] of files.flatMap(list => itemsOf(list, ''))) {
+      context.entries.push({
+        id: plainText(file.file_id) || plainText(file.id),
+        name: plainText(file.name)
+      });
+    }
+  }
+}
 
 /** Paging fields around the records. */
 function claimListFields(ledger, path, root) {
@@ -294,44 +363,68 @@ function claimTexts(ledger, path, at, assistant, starterKey) {
 
 const textsOf = list => (Array.isArray(list) ? list : []).map(text => ({ text: plainText(text) }));
 
-/** Whether a file name begins with an ID: `file-1_a.pdf` has `file-1`, `file-12.pdf` has not. */
-const startsWithId = (name, id) =>
-  name.startsWith(id) && !/[\p{L}\p{N}]/u.test(name.slice(id.length, id.length + 1));
+/** Whether a file lies in a folder named after one of these GPTs, by ID or by name. */
+const liesWith = (path, { ids, names }) =>
+  foldersOf(path).some(
+    folder =>
+      ids.some(id => holdsId(folder, id)) || names.includes(spoken(folder).replace(/\.zip$/, ''))
+  );
 
 /**
  * The knowledge file an export entry means: by ID in the path, then by its
- * own name. Files of one name but different content are told apart by the
- * folder of the GPT, or not at all: a wrong file is worse than none.
+ * own name, then by the name a browser or a person gave the copy. Files of
+ * one name but different content are told apart by the folder of the GPT, or
+ * not at all: a wrong file is worse than none.
  *
- * @returns {{path?: string, byName?: boolean, why?: string}}
+ * @returns {{path?: string, byName?: boolean, why?: string}} `why` with a
+ *   path: what to check.
  */
-function findFile(context, { id, name }, owners) {
-  const { files, used, knowledge } = context;
+function findFile(context, { id, name }, owner) {
+  const { files, used, knowledge, entries, gpts } = context;
   const free = files.paths.filter(path => !used.has(path) || knowledge.has(path));
-  if (id) {
-    const path =
-      free.find(candidate => startsWithId(files.nameOf(candidate), id)) ||
-      free.find(candidate => candidate.split('/').slice(0, -1).includes(id));
-    if (path) return { path };
-  }
+  const path =
+    free.find(candidate => holdsId(files.nameOf(candidate), id)) ||
+    free.find(candidate =>
+      foldersOf(candidate).some(folder => holdsId(folder, id) && !/\.zip$/i.test(folder))
+    );
+  if (path) return { path };
   if (!name) return {};
-  const named = free.filter(path => files.nameOf(path) === name);
-  const own = named.filter(path =>
-    path
-      .split('/')
-      .slice(0, -1)
-      .some(folder => owners.some(owner => folder === owner || startsWithId(folder, owner)))
+  // A path with the ID of another entry holds that file, whatever its name.
+  const open = free.filter(
+    candidate => !entries.some(other => other.id !== id && holdsId(candidate, other.id))
   );
-  const candidates = own.length > 0 ? own : named;
+  const exact = open.filter(candidate => spoken(files.nameOf(candidate)) === spoken(name));
+  const similar = open.filter(
+    candidate =>
+      savedName(files.nameOf(candidate)) === savedName(name) &&
+      !entries.some(other => other.name === files.nameOf(candidate))
+  );
+  const named = exact.length > 0 ? exact : similar;
+  const own = named.filter(candidate => liesWith(candidate, owner));
+  // In the folder of another GPT it is the file of that one.
+  const nobodys = named.filter(candidate => !gpts.some(gpt => liesWith(candidate, gpt)));
+  const candidates = own.length > 0 ? own : nobodys;
   const [first, ...others] = candidates;
-  if (!first) return {};
-  const print = path => fingerprint(files.bytes(path));
-  if (others.some(path => print(path) !== print(first))) {
+  if (!first) {
+    return named.length === 0
+      ? {}
+      : {
+          why: `The upload holds a file with this name only in the folder of another GPT (${named[0]}). If it is the same file, add it by hand.`
+        };
+  }
+  const print = candidate => fingerprint(files.bytes(candidate));
+  if (others.some(candidate => print(candidate) !== print(first))) {
     return {
-      why: `The export holds ${candidates.length} different files called ${name} and does not say which one is meant. Add the right one by hand.`
+      why: `The export holds ${candidates.length} different files called ${name} and does not say which one is meant: ${listed(candidates)}. Add the right one by hand.`
     };
   }
-  return { path: first, byName: own.length === 0 };
+  return {
+    path: first,
+    byName: true,
+    ...(exact.length === 0 && {
+      why: `The upload holds it as ${files.nameOf(first)}. Check that it is the right file.`
+    })
+  };
 }
 
 /** The files of a knowledge archive: opening the upload unpacked it. */
@@ -342,14 +435,12 @@ function unpackedArchive(context, { id, name }) {
       path
         .split('/')
         .slice(0, -1)
-        .some(
-          folder => /\.zip$/i.test(folder) && (folder === name || (id && startsWithId(folder, id)))
-        )
+        .some(folder => /\.zip$/i.test(folder) && (folder === name || holdsId(folder, id)))
   );
 }
 
 const SAME_NAME =
-  'Found by its name only, and another GPT names a file with the same name. Check that it is the right one.';
+  'Found by its name only, and the export names more than one file with this name. Check that it is the right one.';
 
 function takeFile(context, assistant, entry, path, at) {
   const { files, ledger, knowledge } = context;
@@ -359,18 +450,19 @@ function takeFile(context, assistant, entry, path, at) {
   const claim = { assistant: assistant.key, slot: `file:${index}`, what: `File ${name}` };
   const found = findFile(
     context,
-    { id, name },
-    [assistant.key, assistant.configId].filter(Boolean)
+    { id, name: plainText(entry.name) },
+    { ids: [assistant.key, assistant.configId].filter(Boolean), names: [spoken(assistant.name)] }
   );
   const file = { name };
   assistant.files.push(file);
   if (found.path) {
     file.bytes = files.bytes(found.path);
+    if (found.why) file.why = found.why;
     context.used.add(found.path);
     if (!ledger.has(found.path)) ledger.addFile(found.path, file.bytes);
     ledger.claim(found.path, '', claim);
     const before = knowledge.get(found.path) || [];
-    knowledge.set(found.path, [...before, { file, id, byName: found.byName }]);
+    knowledge.set(found.path, [...before, { file, id, byName: found.byName, assistant, name }]);
     // One file for two different entries: at most one of them can be right.
     if (found.byName && before.some(other => other.byName && other.id !== id)) {
       for (const user of knowledge.get(found.path)) if (user.byName) user.file.why = SAME_NAME;
@@ -391,8 +483,7 @@ function takeFile(context, assistant, entry, path, at) {
       file.why = 'An archive. iHub reads no archives as knowledge; add the files in it by hand.';
     } else if (found.why) file.why = found.why;
     else if (entry.expired) {
-      file.why =
-        'ChatGPT no longer has this file (it expired), so the export cannot hold it. Add your own copy by hand.';
+      file.why = 'ChatGPT no longer has this file (it expired). Add your own copy by hand.';
     }
   }
   const named =
@@ -429,12 +520,13 @@ function readCompliance(context, { path, value, at }) {
     ledger.settle(path, at, {
       what: `GPT ${id}`,
       outcome: 'lost',
-      why: 'The export holds no configuration for this GPT.'
+      why: 'The export holds no configuration for this GPT, so it did not become an app.'
     });
     return;
   }
   const assistant = readConfig(context, path, current, id);
   context.fromApi.set(assistant, value);
+  context.owned.push([path, at, assistant]);
   assistant.access = describeSharing(value.sharing);
   for (const key of ['visibility', 'recipients', 'permissions', 'object']) {
     ledger.claim(path, `${at}/sharing/${key}`, {
@@ -447,15 +539,22 @@ function readCompliance(context, { path, value, at }) {
   settleFacts(ledger, path, at, assistant, [
     ['object', 'Kind of record'],
     ['id', 'ID in ChatGPT'],
-    ['created_at', 'Created'],
-    ['builder_name', 'Builder name']
+    ['created_at', 'Created']
   ]);
-  for (const key of ['owner_id', 'owner_email']) {
+  ledger.settle(path, `${at}/builder_name`, {
+    assistant: assistant.key,
+    what: 'Builder name',
+    outcome: 'lost',
+    why: 'An iHub app does not show who built it.'
+  });
+  for (const key of ['owner_email', 'owner_id']) {
+    // The number tells nobody anything when the address is there.
+    const isSpare = key === 'owner_id' && Boolean(value.owner_email);
     ledger.settle(path, at + pointer(key), {
       assistant: assistant.key,
-      what: 'Owner',
-      outcome: 'lost',
-      why: 'An iHub app has no owner. The administrators look after it.'
+      what: isSpare ? 'ID of the owner in ChatGPT' : 'Owner',
+      outcome: isSpare ? 'info' : 'lost',
+      why: isSpare ? '' : 'An iHub app has no owner. The administrators look after it.'
     });
   }
   if (Array.isArray(value.latest_config?.data)) {
@@ -465,22 +564,93 @@ function readCompliance(context, { path, value, at }) {
 
 /** What the documented Compliance API does not return, whatever the GPT had. */
 function noteApiGaps(ledger, assistant) {
+  const gaps = [
+    !assistant.model && 'recommended model',
+    'picture',
+    !assistant.capabilities.canvas && 'canvas',
+    'connected apps',
+    'changes nobody published'
+  ].filter(Boolean);
+  const what = listed(gaps).replace(/, ([^,]*)$/, ' and $1');
   ledger.note({
     assistant: assistant.key,
-    what: 'Recommended model, picture, canvas and connected apps',
+    what: what[0].toUpperCase() + what.slice(1),
     outcome: 'manual',
     why: 'The Compliance API does not return them, so nobody can tell from the export whether this GPT had them. Check in ChatGPT.'
   });
 }
 
+/**
+ * An answer of `/gpts/{id}/shared_users`: the people a GPT was shared with.
+ * The list does not say which GPT it is of; the name of the file may.
+ */
+function readSharedUsers(context, path, root) {
+  const { ledger, used, assistants } = context;
+  if (used.has(path)) return;
+  const people = itemsOf(root, '');
+  const isPerson = ([value]) =>
+    typeof value.email === 'string' && ('permissions' in value || /user/.test(value.object));
+  if (people.length === 0 || !people.every(isPerson)) return;
+  ledger.addDocument(path, root);
+  used.add(path);
+  settleFacts(ledger, path, '', { key: null }, PAGING);
+  const fits = assistants.filter(
+    ({ key, name }) =>
+      holdsId(path, key) || liesWith(path, { ids: [], names: [spoken(name)].filter(Boolean) })
+  );
+  const only = assistants.length === 1 ? assistants : [];
+  const [assistant, ...others] = fits.length > 0 ? fits : only;
+  const names = listed(people.map(([person]) => describePerson(person)));
+  if (!assistant || others.length > 0) {
+    ledger.settle(path, '', {
+      what: `People a GPT was shared with: ${names}`,
+      outcome: 'manual',
+      why: 'Nothing says which GPT this list is of. Put the ID of the GPT into the name of the file, or compare with ChatGPT.'
+    });
+    return;
+  }
+  addAccess(assistant, `shared with ${names}`);
+  for (const [, at] of people) {
+    for (const key of ['email', 'name', 'permissions']) {
+      ledger.claim(path, at + pointer(key), {
+        assistant: assistant.key,
+        slot: 'access',
+        what: 'Sharing'
+      });
+    }
+    settleFacts(ledger, path, at, assistant, [
+      ['id', 'ID of a person in ChatGPT'],
+      ['object', 'Kind of record']
+    ]);
+  }
+  context.owned.push([path, '', assistant]);
+}
+
+/** Say so when nothing in the upload tells who could use a GPT. */
+function noteUnknownSharing({ ledger }, assistant) {
+  if (assistant.access) return;
+  ledger.note({
+    assistant: assistant.key,
+    what: 'Sharing',
+    outcome: 'manual',
+    why: 'The export does not say who could use this GPT. Look it up in ChatGPT before you switch the app on.'
+  });
+}
+
+const isNewer = (config, used) =>
+  typeof config.created_at === 'number' &&
+  typeof used?.created_at === 'number' &&
+  config.created_at > used.created_at;
+
 function settleOlder(ledger, path, at, assistant, config) {
   const name = plainText(config.name);
   ledger.settle(path, at, {
     assistant: assistant.key,
-    what: `Older version ${plainText(config.id)}`.trim(),
+    what: `${isNewer(config, assistant.config) ? 'Newer' : 'Older'} version ${plainText(config.id)}`.trim(),
     outcome: 'lost',
-    why:
-      name && name !== assistant.name
+    why: isNewer(config, assistant.config)
+      ? 'This version is newer than the one that was imported. Export the list of GPTs again to get it.'
+      : name && name !== assistant.name
         ? `Only the newest version is imported. This one is called "${name}": if it is another GPT, upload its file separately.`
         : 'Only the newest version is imported.'
   });
@@ -490,14 +660,18 @@ function settleOlder(ledger, path, at, assistant, config) {
 function readLooseConfigs(context, path, records) {
   const { ledger, assistants } = context;
   const entries = newestFirst(records.map(({ value, at }) => [value, at]));
-  const known = assistants.find(
-    ({ configId }) => configId && entries.some(([value]) => plainText(value.id) === configId)
-  );
+  // The answer does not name its GPT; whoever saved it may have, in the name of the file.
+  const id = /(?:^|[^\p{L}\p{N}])(g-(?!p-)[A-Za-z0-9]+)/u.exec(path)?.[1] ?? '';
+  const known =
+    assistants.find(
+      ({ configId }) => configId && entries.some(([value]) => plainText(value.id) === configId)
+    ) || assistants.find(({ key }) => key === id);
   let assistant = known;
   if (!assistant) {
     const [first] = entries.splice(0, 1);
-    assistant = readConfig(context, path, first, plainText(first[0].id));
+    assistant = readConfig(context, path, first, id || plainText(first[0].id));
     context.fromApi.set(assistant, first[0]);
+    context.owned.push([path, first[1], assistant]);
   }
   for (const [value, at] of entries) {
     if (known && plainText(value.id) === known.configId) {
@@ -534,9 +708,13 @@ function readConfig(context, path, [config, at], id) {
     settleFacts(ledger, path, fileAt, assistant, [
       ['object', 'Kind of record'],
       ['id', 'File ID in ChatGPT'],
-      ['created_at', 'File added'],
-      ['download_url', 'Download address (valid for one hour)']
+      ['created_at', 'File added']
     ]);
+    // Whoever has the address can fetch the file with it.
+    ledger.settle(path, `${fileAt}/download_url`, {
+      ...fact(assistant, 'Download address (valid for one hour)'),
+      secret: Boolean(file.download_url)
+    });
   }
 
   for (const [tool, toolAt] of itemsOf(config.tools, `${at}/tools`)) {
@@ -572,10 +750,57 @@ function settleCategories(ledger, path, at, assistant) {
   });
 }
 
+const VISIBILITY = {
+  'invite-only': 'only people it was shared with',
+  private: 'only its owner',
+  'workspace-with-link': 'everyone in the workspace who has the link',
+  workspace: 'everyone in the workspace',
+  'anyone-with-link': 'anyone with the link, also outside',
+  link: 'anyone with the link',
+  'gpt-store': 'everyone, in the GPT store',
+  marketplace: 'everyone, in the GPT store'
+};
+
+const visibilityOf = value => {
+  const text = plainText(value);
+  return Object.hasOwn(VISIBILITY, text) ? `${VISIBILITY[text]} ("${text}")` : text;
+};
+
+/** The highest right somebody had, in words. */
+function rightOf(permissions) {
+  if (!isObject(permissions)) return '';
+  if (permissions.can_write) return 'may edit';
+  if (permissions.can_view_config) return 'may use it and see its settings';
+  return permissions.can_read ? 'may use it' : 'no rights';
+}
+
+/** One person or group a GPT was shared with, by the best name there is. */
+function describePerson(person) {
+  if (!isObject(person)) return plainText(person);
+  const name = ['email', 'display_name', 'name', 'id', 'user_id']
+    .map(key => plainText(person[key]))
+    .find(Boolean);
+  const right = rightOf(person.permissions);
+  return `${name || 'someone without a name'}${right ? ` (${right})` : ''}`;
+}
+
 function describeSharing(sharing) {
   if (!isObject(sharing)) return '';
-  const people = Array.isArray(sharing.recipients) ? sharing.recipients.length : 0;
-  return `${plainText(sharing.visibility) || 'not stated'}${people ? `, shared with ${people} people` : ''}`;
+  const people = (Array.isArray(sharing.recipients) ? sharing.recipients : []).map(describePerson);
+  const right = rightOf(sharing.permissions);
+  return [
+    visibilityOf(sharing.visibility) || 'not stated',
+    sharing.visibility !== 'invite-only' && right && `people there: ${right}`,
+    people.length > 0 && `shared with ${listed(people)}`
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
+/** Add what a second source says about who could use a GPT. */
+function addAccess(assistant, text) {
+  if (!text || assistant.access?.includes(text)) return;
+  assistant.access = [assistant.access, text].filter(Boolean).join('; ');
 }
 
 /** One tool of either JSON format. */
@@ -654,7 +879,7 @@ function readAction(context, assistant, path, at, tool) {
     });
   }
   if (metadata) claim('domain', { reference: true });
-  claimAuth(ledger, path, base, assistant, slot, domain);
+  claimAuth(context, path, base, assistant, slot, domain);
   for (const name of ['privacy_policy_url', 'action_privacy_policy_url']) {
     ledger.settle(path, base + pointer(name), {
       assistant: assistant.key,
@@ -676,29 +901,98 @@ function sameDescription(context, a, b) {
   }
 }
 
-/** Each known part of a sign-in; a part nobody knows stays unclaimed. */
-function claimAuth(ledger, path, at, assistant, slot, domain) {
+/** Settings of a sign-in with OAuth. ChatGPT stores two of them under names that mislead. */
+const OAUTH_SETTINGS = [
+  ['client_url', 'authorization URL, where people sign in'],
+  ['authorization_url', 'token URL, where ChatGPT got its key'],
+  ['scope', 'scope'],
+  ['token_exchange_method', 'token exchange method'],
+  ['authorization_content_type', 'content type of the token request'],
+  ['pkce_required', 'PKCE']
+];
+
+/** Each known part of a sign-in; a part nobody knows is named as such. */
+function claimAuth(context, path, at, assistant, slot, domain) {
+  const { ledger } = context;
+  const what = `Sign-in of ${domain}`;
+  const isSet = where => {
+    const value = ledger.valueAt(path, `${at}/${where}`);
+    return value !== undefined && value !== null && value !== '';
+  };
+  const say = (where, more) =>
+    isSet(where) && ledger.settle(path, `${at}/${where}`, { assistant: assistant.key, ...more });
+  for (const [key, name] of OAUTH_SETTINGS) {
+    const value = ledger.valueAt(path, `${at}/auth/${key}`);
+    say(`auth/${key}`, {
+      what: `${what}: ${key} (${name})`,
+      outcome: value === false ? 'info' : 'manual',
+      why:
+        value === false
+          ? 'Switched off.'
+          : `It was ${plainText(value) || 'not a text'}. Whoever connects this service needs it again.`
+    });
+  }
+  say('auth/instructions', {
+    what: `${what}: note for people who sign in`,
+    outcome: 'lost',
+    why: 'iHub has no place for it.'
+  });
+  say('auth/verification_tokens', {
+    what: `${what}: verification token of ChatGPT`,
+    outcome: 'info',
+    why: 'It proved to the service that a request came from ChatGPT. iHub does not need it.',
+    secret: true
+  });
+  // Without the record of the web app, nothing says more than "an API key".
+  const type = plainText(ledger.valueAt(path, `${at}/auth_type`)).toLowerCase();
+  const more = !context.webIds.has(assistant.key) && API_SIGN_IN[type];
+  if (more?.outcome) {
+    const entry = say('auth_type', { what, ...more });
+    if (entry) entry.slot = `${slot}:auth`;
+  } else if (more) {
+    ledger.note({
+      assistant: assistant.key,
+      what: `${what}: its settings`,
+      outcome: 'manual',
+      file: path,
+      why: more.why
+    });
+  }
+  if (!isSet('auth_type') && !isSet('auth/type')) {
+    ledger.note({
+      assistant: assistant.key,
+      what,
+      outcome: 'manual',
+      file: path,
+      why: 'The export does not say how this action signed in. Look it up in the editor of the GPT.'
+    });
+  }
   for (const where of [
     'auth_type',
     'auth/type',
     'auth/authorization_type',
-    'auth/custom_auth_header',
-    'auth/client_url',
-    'auth/authorization_url',
-    'auth/scope',
-    'auth/authorization_content_type',
-    'auth/pkce_required',
-    'auth/token_exchange_method'
+    'auth/custom_auth_header'
   ]) {
-    if (ledger.valueAt(path, `${at}/${where}`) === '') continue;
+    if (!isSet(where)) continue;
     ledger.claim(path, `${at}/${where}`, {
       assistant: assistant.key,
       slot: `${slot}:auth`,
-      what: `Sign-in of ${domain}`,
+      what,
       reference: true
     });
   }
 }
+
+/** What the Compliance API leaves out about a sign-in, by the type it states. */
+const API_SIGN_IN = {
+  service_http: {
+    outcome: 'manual',
+    why: 'It signs in with an API key. The Compliance API does not say how the key is sent (Basic, Bearer or a header of its own), and no export holds the key. Look it up in the editor of the GPT and enter it in iHub.'
+  },
+  oauth: {
+    why: 'The Compliance API does not return the client ID, the addresses for signing in, the scope or the client secret. Copy them from the editor of the GPT if you want to connect this service.'
+  }
+};
 
 function complianceAuth(type) {
   switch (plainText(type).toLowerCase()) {
@@ -737,7 +1031,7 @@ function gizmoAuth(auth) {
 
 function readGizmo(context, { path, value, at }) {
   const { ledger } = context;
-  const { gizmo } = value;
+  const gizmo = gizmoOf(value);
   const display = gizmo.display;
   const id = plainText(gizmo.id);
   const known = id && context.assistants.find(assistant => assistant.key === id);
@@ -754,7 +1048,8 @@ function readGizmo(context, { path, value, at }) {
     model: plainText(gizmo.model) || plainText(gizmo.default_model) || undefined
   });
   context.fromWeb.set(assistant, value);
-  const inGizmo = `${at}/gizmo`;
+  context.owned.push([path, at, assistant]);
+  const inGizmo = gizmoAt(value, at);
   const inDisplay = `${inGizmo}/display`;
   claimTexts(ledger, path, inDisplay, assistant, 'prompt_starters');
   ledger.claim(path, `${inGizmo}/instructions`, {
@@ -769,7 +1064,7 @@ function readGizmo(context, { path, value, at }) {
   for (const [file, fileAt] of itemsOf(value.files, `${at}/files`)) {
     readGizmoFile(context, assistant, path, fileAt, file);
   }
-  settleGizmo(ledger, path, at, assistant, gizmo);
+  settleGizmo(ledger, path, at, assistant, value);
 }
 
 function claimGreeting(ledger, path, inDisplay, assistant) {
@@ -790,13 +1085,14 @@ function readGizmoFile(context, assistant, path, at, file) {
     assistant,
     ['id', 'file_id', 'type', 'size', 'location', 'file_size_tokens', 'last_modified'].map(key => [
       key,
-      'Bookkeeping of the file'
+      `Bookkeeping of the file ${plainText(file.name)}`.trim()
     ])
   );
 }
 
-function settleGizmo(ledger, path, at, assistant, gizmo) {
-  const inGizmo = `${at}/gizmo`;
+function settleGizmo(ledger, path, at, assistant, value) {
+  const gizmo = gizmoOf(value);
+  const inGizmo = gizmoAt(value, at);
   for (const key of ['model', 'default_model']) {
     ledger.claim(path, `${inGizmo}/${key}`, {
       assistant: assistant.key,
@@ -813,7 +1109,7 @@ function settleGizmo(ledger, path, at, assistant, gizmo) {
     });
   }
   settleCategories(ledger, path, `${inGizmo}/display/categories`, assistant);
-  assistant.access ||= plainText(gizmo.share_recipient);
+  addAccess(assistant, describeRecipients(gizmo, assistant.access));
   for (const key of ['share_recipient', 'sharing', 'sharing_targets']) {
     ledger.claim(path, `${inGizmo}/${key}`, {
       assistant: assistant.key,
@@ -842,6 +1138,14 @@ function settleGizmo(ledger, path, at, assistant, gizmo) {
       ? [...gizmo.tags.keys()].filter(index => typeof gizmo.tags[index] === 'string')
       : []
   };
+  ledger.settle(path, `${inGizmo}/training_disabled`, {
+    assistant: assistant.key,
+    what: 'Use of its chats for training (training_disabled)',
+    outcome: gizmo.training_disabled ? 'manual' : 'info',
+    why: gizmo.training_disabled
+      ? 'Its chats were kept out of the training of OpenAI. An iHub app has no such switch; what a provider may do with chats is part of your contract with it.'
+      : 'iHub trains no models.'
+  });
   const bookkeeping = [
     'id',
     'short_url',
@@ -860,7 +1164,6 @@ function settleGizmo(ledger, path, at, assistant, gizmo) {
     'vanity_metrics',
     'current_user_permission',
     'context_stuffing_budget',
-    'training_disabled',
     'tags',
     'is_unified_connector'
   ];
@@ -869,7 +1172,7 @@ function settleGizmo(ledger, path, at, assistant, gizmo) {
     path,
     inGizmo,
     assistant,
-    bookkeeping.map(key => [key, 'Bookkeeping of ChatGPT', parts[key]])
+    bookkeeping.map(key => [key, `Bookkeeping of ChatGPT: ${key}`, parts[key]])
   );
   settleFacts(ledger, path, `${at}/product_features`, assistant, [
     [
@@ -880,6 +1183,18 @@ function settleGizmo(ledger, path, at, assistant, gizmo) {
   ]);
 }
 
+/** Who the web app shared a GPT with: a word for everyone, and people or groups one by one. */
+function describeRecipients({ share_recipient: recipient, sharing_targets: targets }, known) {
+  const people = (Array.isArray(targets) ? targets : []).map(describePerson);
+  return [
+    // The Compliance API uses other words for the same thing.
+    !known && visibilityOf(recipient),
+    people.length > 0 && `shared with ${listed(people)}`
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
 /** The web record of a GPT that is imported already: what only it knows. */
 function enrichFromGizmo(context, assistant, { path, value, at }) {
   const { ledger, fromWeb } = context;
@@ -888,8 +1203,9 @@ function enrichFromGizmo(context, assistant, { path, value, at }) {
     return;
   }
   fromWeb.set(assistant, value);
-  const { gizmo } = value;
-  const inGizmo = `${at}/gizmo`;
+  context.owned.push([path, at, assistant]);
+  const gizmo = gizmoOf(value);
+  const inGizmo = gizmoAt(value, at);
   assistant.model ||= plainText(gizmo.model) || plainText(gizmo.default_model) || undefined;
   if (!assistant.greeting) {
     assistant.greeting = plainText(gizmo.display.welcome_message);
@@ -909,8 +1225,10 @@ function enrichFromGizmo(context, assistant, { path, value, at }) {
     }
     matched.add(index);
     const action = assistant.actions[index];
-    if (action.auth.type === 'unknown') action.auth = gizmoAuth(metadata.auth);
-    claimAuth(ledger, path, `${toolAt}/metadata`, assistant, `action:${index}`, domain);
+    const auth = gizmoAuth(metadata.auth);
+    // The web app tells more than the bare type of the Compliance API.
+    if (auth.type !== 'unknown') action.auth = auth;
+    claimAuth(context, path, `${toolAt}/metadata`, assistant, `action:${index}`, domain);
     for (const key of ['raw_spec', 'json_schema']) {
       if (!metadata[key]) continue;
       const same = sameDescription(context, action.openapi, metadata[key]);
@@ -936,7 +1254,7 @@ function enrichFromGizmo(context, assistant, { path, value, at }) {
       why: 'An iHub integration has no field for it. Keep the address in your own records.'
     });
   }
-  settleGizmo(ledger, path, at, assistant, gizmo);
+  settleGizmo(ledger, path, at, assistant, value);
   // Texts and files that are the same in both records are one value; others are reported.
   const settleSecond = (where, what, same) =>
     ledger.settle(path, where, {
@@ -959,12 +1277,12 @@ function enrichFromGizmo(context, assistant, { path, value, at }) {
   textsOf(gizmo.display.prompt_starters).forEach(({ text }, index) =>
     settleSecond(
       `${inGizmo}/display/prompt_starters/${index}`,
-      'conversation starter',
+      `conversation starter ${index + 1}`,
       starters.includes(text)
     )
   );
   for (const [file, fileAt] of itemsOf(value.files, `${at}/files`)) {
-    if (assistant.files.some(({ name }) => name === file.name)) {
+    if (file.name && assistant.files.some(({ name }) => name === file.name)) {
       settleFacts(
         ledger,
         path,
@@ -1069,6 +1387,7 @@ function readSkill(context, skillPath, plugin, onlySkill, folders) {
   while (Object.hasOwn(data, textKey)) textKey = `(${textKey})`;
   ledger.addDocument(skillPath, { ...data, [textKey]: body });
   used.add(skillPath);
+  context.owned.push([skillPath, '', assistant]);
   ledger.claim(skillPath, pointer(textKey), {
     assistant: assistant.key,
     slot: 'instructions',
@@ -1085,7 +1404,8 @@ function readSkill(context, skillPath, plugin, onlySkill, folders) {
   const folder = dirOf(skillPath);
   for (const path of files.paths) {
     // A skill inside the folder of another one keeps its own files.
-    if (used.has(path) || isSkill(path) || nearest(folders, path) !== folder) continue;
+    const taken = context.knowledge.get(path);
+    if ((used.has(path) && !taken) || isSkill(path) || nearest(folders, path) !== folder) continue;
     const inside = path.slice(folder.length);
     if (/^(agents|\.codex-plugin|\.claude-plugin)\//.test(inside)) continue;
     // A plugin's own folder can hold a skill and the parts of the plugin.
@@ -1096,6 +1416,17 @@ function readSkill(context, skillPath, plugin, onlySkill, folders) {
     )
       continue;
     const index = assistant.files.length;
+    if (taken) {
+      assistant.files.push({ name: files.nameOf(path), bytes: files.bytes(path) });
+      ledger.note({
+        assistant: assistant.key,
+        what: `File ${inside}`,
+        outcome: 'info',
+        file: path,
+        why: `The GPT "${taken[0].assistant.name}" has the same file. Its line there says what became of it.`
+      });
+      continue;
+    }
     ledger.addFile(path, files.bytes(path));
     used.add(path);
     if (/^scripts\//.test(inside)) {
@@ -1123,12 +1454,26 @@ function readSkill(context, skillPath, plugin, onlySkill, folders) {
       settleSecondManifest(ledger, assistant, other, files.json(other), manifest);
     }
   }
-  ledger.note({
-    assistant: assistant.key,
-    what: 'Actions, recommended model, capabilities and sharing',
-    outcome: 'lost',
-    why: "OpenAI's migration does not put them into the plugin. If this GPT had them, look them up in ChatGPT before 28 February 2027 and add them by hand."
-  });
+  const twin = context.assistants.find(
+    other =>
+      other !== assistant && !isSkill(other.key) && spoken(other.name) === spoken(assistant.name)
+  );
+  if (twin) {
+    ledger.note({
+      assistant: assistant.key,
+      what: 'Second app for the same GPT',
+      outcome: 'manual',
+      file: skillPath,
+      why: `The upload holds "${twin.name}" twice: as a plugin and as a record of the GPT with more settings. Each became an app. If both are the same GPT, keep the one from the record.`
+    });
+  } else {
+    ledger.note({
+      assistant: assistant.key,
+      what: `Actions, recommended model, capabilities${assistant.starters.length > 0 ? '' : ', conversation starters'} and sharing`,
+      outcome: 'lost',
+      why: "OpenAI's migration does not put them into the plugin. If this GPT had them, look them up in ChatGPT before 28 February 2027 and add them by hand."
+    });
+  }
   return assistant;
 }
 
@@ -1139,7 +1484,44 @@ const PLUGIN_FACTS = ['$schema', 'name', 'version', 'skills'].map(key => [
   'Bookkeeping of the plugin'
 ]);
 
+/** Texts for the list of plugins in ChatGPT, and where they stand in a manifest. */
+const LISTING = [
+  ['shortDescription', 'short description'],
+  ['longDescription', 'long description'],
+  ['category', 'category'],
+  ['capabilities', 'list of what it can do'],
+  ['developerName', 'developer'],
+  ['websiteURL', 'website'],
+  ['privacyPolicyURL', 'privacy policy'],
+  ['termsOfServiceURL', 'terms of service']
+];
+
+function settleListing(ledger, path, faceAt, assistant) {
+  const places = [
+    ...LISTING.map(([key, what]) => [`${faceAt}/${key}`, what]),
+    ['/homepage', 'website'],
+    ['/repository', 'source code'],
+    ['/license', 'licence'],
+    ['/keywords', 'keywords']
+  ];
+  for (const [where, what] of places) {
+    ledger.settle(path, where, {
+      assistant: assistant?.key,
+      what: `Listing of the plugin: ${what}`,
+      outcome: 'lost',
+      why: 'ChatGPT showed it in the list of plugins. An iHub app shows its name and description only.'
+    });
+  }
+  ledger.settle(path, '/extensions/com.openai/onboardingSkill', {
+    assistant: assistant?.key,
+    what: 'Skill that ChatGPT showed first',
+    outcome: 'lost',
+    why: 'Every skill is an app of its own in iHub. None of them opens first.'
+  });
+}
+
 function settleAuthorAndPictures(ledger, path, faceAt, assistant) {
+  settleListing(ledger, path, faceAt, assistant);
   ledger.settle(path, '/author', {
     assistant: assistant?.key,
     what: 'Author',
@@ -1165,6 +1547,7 @@ function claimLook(context, assistant, { path, root, face }, { prompts, displayN
   const { ledger, used } = context;
   ledger.addDocument(path, root);
   used.add(path);
+  context.owned.push([path, '', assistant]);
   const second = (key, what, same) =>
     ledger.settle(path, `/interface/${key}`, {
       assistant: assistant.key,
@@ -1308,11 +1691,13 @@ function readMcpServer(context, assistants, path, at, name, config) {
     }
   }
   for (const key of MCP_SECRETS) {
+    // The names of headers and variables are no secret, and an admin needs them.
+    const names = isObject(config[key]) ? Object.keys(config[key]) : [];
     ledger.settle(path, `${at}/${key}`, {
       assistant: first.key,
-      what: `Sign-in and settings of ${what}`,
+      what: `Sign-in and settings of ${what}: ${key}`,
       outcome: 'manual',
-      why: 'May hold keys, so the report hides it. An admin has to enter them in iHub.',
+      why: `${names.length > 0 ? `It sets ${listed(names)}. ` : ''}The values may be keys, so the report hides them. An admin has to enter them in iHub.`,
       secret: true
     });
   }
@@ -1325,7 +1710,7 @@ function readMcpServer(context, assistants, path, at, name, config) {
   for (const key of ['enabled_tools', 'disabled_tools']) {
     ledger.settle(path, `${at}/${key}`, {
       assistant: first.key,
-      what: `Choice of tools of ${what}`,
+      what: `${key === 'enabled_tools' ? 'Tools it could use' : 'Tools it could not use'} of ${what}: ${listed([ledger.valueAt(path, `${at}/${key}`)].flat().map(plainText).filter(Boolean))}`,
       outcome: 'manual',
       why: 'An admin picks the actions when connecting the server.'
     });
@@ -1386,6 +1771,38 @@ function readPluginParts(context, root, manifests, assistants) {
   };
   for (const path of servers) enter(path, 'mcpServers', readServers);
   for (const path of apps) enter(path, 'apps', readApps);
+  if (assistants.length === 1) {
+    for (const path of [...servers, ...apps, ...manifests]) {
+      if (!ledger.has(path)) continue;
+      const name = manifests.includes(path) && plainText(ledger.valueAt(path, '/name'));
+      context.owned.push([path, '', first, name ? `Plugin ${name}` : '']);
+    }
+  }
+  settlePluginFiles(context, root, assistants.length === 1 ? first : null);
+}
+
+/** Pictures and hooks of a plugin; its other files stay without an owner. */
+function settlePluginFiles({ files, ledger, used }, root, assistant) {
+  for (const path of files.paths) {
+    if (used.has(path) || !path.startsWith(root)) continue;
+    const inside = path.slice(root.length);
+    const isPicture = /^assets\/.*\.(png|jpe?g|svg|webp|gif|ico)$/i.test(inside);
+    if (!isPicture && !/^hooks\//.test(inside)) continue;
+    ledger.addFile(path, files.bytes(path));
+    used.add(path);
+    ledger.settle(
+      path,
+      '',
+      isPicture
+        ? pictureFate(assistant)
+        : {
+            assistant: assistant?.key,
+            what: `Program ${inside} that ran by itself (hook)`,
+            outcome: 'lost',
+            why: 'iHub runs no programs for an app.'
+          }
+    );
+  }
 }
 
 const pictureFate = assistant => ({
@@ -1570,7 +1987,9 @@ function readChats(context, path, conversations) {
       file: path,
       what: `GPT ${gpt} (${count} chats)`,
       outcome: 'lost',
-      why: 'People used this GPT, but its configuration is not in the export.'
+      why: context.assistants.some(({ key }) => isSkill(key))
+        ? 'People used this GPT. No configuration in this upload has its ID; a plugin does not say which GPT it was made from.'
+        : 'People used this GPT, but no configuration in this upload has its ID.'
     });
   }
 }

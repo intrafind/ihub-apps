@@ -80,6 +80,9 @@ server can still refuse it first.
 ```
 
 - `product`: `custom-gpt`, `copilot-studio`, `langdock`, `open-webui`, `librechat`.
+- One upload can hold exports of several products. Each is read on its own and no file is read twice. `product` is
+  then the first of them, `productName` names all (`Open WebUI + LibreChat`), and the report has one `info` line per
+  product with its files.
 - `totals.entered` and `accounted` count **values** of the export and are equal: nothing is missing from the
   report. `byOutcome` and `outcomes` count **lines** of the report (one line can stand for several values).
 - `totals.byOutcome` can be larger than the sum of the assistants: some lines belong to no assistant.
@@ -171,8 +174,14 @@ Unknown ID: `404 SWITCH_OVER_NOT_FOUND`.
       "to": "project › policy.txt",
       "file": "policy.txt",
       "path": "",
-      "preview": "10 bytes, checksum 16e93e67",
-      "values": 2
+      "preview": "policy.txt, 10 bytes, checksum 16e93e67",
+      "record": "",
+      "values": 2,
+      "count": 2,
+      "parts": [
+        { "path": "/files/0/name", "value": "policy.txt" },
+        { "path": "", "value": "10 bytes, checksum 16e93e67" }
+      ]
     }
   ]
 }
@@ -181,12 +190,22 @@ Unknown ID: `404 SWITCH_OVER_NOT_FOUND`.
 - `outcome`: `moved` (the same value is in iHub), `changed` (in another form, `why` says how), `manual` (a
   person has to finish it), `lost` (iHub does not have it), `info` (not part of what the assistant does).
 - `assistantKey` is `null` for lines of no assistant. `why`, `to`, `path` and `preview` can be empty.
+- `record`: what the line is about, by name, e.g. `Tool Calculator` or `Base model GPT-4o`. For a line of an
+  assistant often its name again. Empty when the importer does not know it.
+- A line can stand for several values of one thing with the same fate, such as three tags. `count` is how many
+  entries were put together, `values` how many single values of the export they hold (empty ones included).
+  `preview` lists them in one line of at most 160 characters. **`parts` holds all of them**, each with its place in
+  the file. It is `[]` when `preview` already shows all there is. A single text is cut after 2,000 characters
+  (with `…`); the list is never cut. When the values come from several things or files, each entry also has
+  `record` and `file`, and `record` of the line is empty. Show the first few and offer the rest, e.g. "HR, internal and 12 more".
+- Values of secrets show as `••••` in `preview` and `parts`.
 - **Before the import the lines are a plan, afterwards what really happened:** a file iHub refused turns
   `lost` with iHub's reason, a web page says whether it was read, a connection says what is left to do.
 - `why` and `what` are English.
 
 `format=csv` answers a file (`Content-Disposition: attachment`), UTF-8 with a byte order mark, with the columns
-`assistant, what, outcome, why, to, file, path, preview`. A value that would start a formula gets a leading `'`.
+`assistant, what, outcome, why, to, file, path, preview, record, count, parts` (`parts`: one value per line in
+the cell, cut after 32,000 characters because a spreadsheet cell takes no more). A value that would start a formula gets a leading `'`.
 Use a plain link for the download. Another `format`: `400 VALIDATION_FAILED`.
 
 ## 5. Import

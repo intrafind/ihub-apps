@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
+import { assertFindableIn } from './support/switchoverFindable.js';
 import { openExport } from '../../shared/switchover/exportFiles.js';
 import { Ledger } from '../../shared/switchover/ledger.js';
 import { langdock } from '../../shared/switchover/readers/langdock.js';
@@ -112,6 +113,7 @@ async function convert(uploads) {
     const checked = appConfigSchema.safeParse(app);
     assert.ok(checked.success, JSON.stringify(checked.error?.issues));
   }
+  assertFindableIn(files, { ledger, read, assistants: results });
   const totals = ledger.totals();
   assert.equal(totals.entered, totals.accounted, 'every value is accounted for');
   const rows = ledger.rows();
@@ -587,7 +589,10 @@ describe('Langdock: lists and tests', () => {
       })
     });
     assert.equal(find('Sharing').outcome, 'manual');
-    assert.match(find('Sharing').why, /1 person, 2 groups/);
+    assert.match(
+      find('Sharing').why,
+      /1 person \(u as user\), 2 groups \(g as user, h as editor\)/
+    );
   });
 
   it('keeps old answers of a test run for the comparison', async () => {
@@ -713,5 +718,140 @@ describe('Langdock: the undocumented ZIP and other products', () => {
       await detects({ 'gpt.json': { gizmo: { id: 'g-1', display: { name: 'x' } }, tools: [] } }),
       false
     );
+  });
+});
+
+describe('Langdock: lines an admin can use', () => {
+  const OTHER = '33333333-3333-4333-8333-333333333334';
+  const folder = (id, name) => ({ id, name, fileCount: 1, role: 'USER' });
+  const listOfFiles = (...files) => ({ status: 'success', result: files });
+  const two = {
+    'one.json': got({ knowledgeFolderIds: [FOLDER] }),
+    'two.json': got({ id: HELPER, name: 'Second', knowledgeFolderIds: [OTHER] }),
+    'folders.json': { result: { folders: [folder(FOLDER, 'HR'), folder(OTHER, 'HR rates')] } }
+  };
+  const textOf = ({ project }) => project && new TextDecoder().decode(project.files[0].bytes);
+
+  it('says whose an unknown field is', async () => {
+    const { rows } = await convertFiles({
+      'agent.json': got({ actions: [{ actionId: MCP_ACTION, retries: 3 }], zodiacSign: 'Leo' })
+    });
+    const unknown = rows.filter(row => row.unknown);
+    assert.deepEqual(
+      unknown.map(({ assistant, what }) => [assistant, what]),
+      [
+        [AGENT, 'actions › no. 1 › retries'],
+        [AGENT, 'zodiacSign']
+      ]
+    );
+  });
+
+  it('names people it knows and says where to find the others', async () => {
+    const access = {
+      users: [
+        { id: 'u-1', role: 'editor' },
+        { id: 'u-2', role: 'user' }
+      ],
+      groups: [],
+      workspace: null,
+      sharingManagedByAdmin: true
+    };
+    const owner = { id: 'u-1', name: 'A', email: 'a@example.com' };
+    const { rows } = await convertFiles({ 'agent.json': got({ access, owner }) });
+    const { why } = rows.find(row => row.what === 'Sharing' && row.why);
+    assert.match(why, /a@example\.com as editor, u-2 as user/);
+    assert.match(why, /numbers only/);
+    assert.match(why, /administrator managed/);
+  });
+
+  it('joins a list of files by the longest name of a knowledge base', async () => {
+    const { results } = await convertFiles({
+      ...two,
+      'HR_rates files.json': listOfFiles(knowledgeFile(FILE_B, 'b.txt')),
+      'hr.json': listOfFiles(knowledgeFile(FILE_A, 'a.txt')),
+      'a.txt': 'first',
+      'b.txt': 'second'
+    });
+    assert.deepEqual(results.map(textOf), ['first', 'second']);
+  });
+
+  it('says that a list is there when it cannot tell whose it is', async () => {
+    const { rows } = await convertFiles({
+      ...two,
+      'chris.json': listOfFiles(knowledgeFile(FILE_A, 'a.txt'))
+    });
+    const line = rows.find(row => row.path === '/agent/knowledgeFolderIds/0');
+    assert.match(line.why, /chris\.json/);
+    assert.doesNotMatch(line.why, /only has the number/);
+  });
+
+  it('takes no file of another knowledge base and none of two different ones', async () => {
+    const lists = {
+      [`${FOLDER}.json`]: listOfFiles(knowledgeFile(FILE_A, 'a.txt')),
+      [`${OTHER}.json`]: listOfFiles(knowledgeFile(FILE_B, 'a.txt'))
+    };
+    const one = await convertFiles({ ...two, ...lists, 'HR rates/a.txt': 'second' });
+    assert.deepEqual(one.results.map(textOf), [null, 'second']);
+    assert.match(one.find('File a.txt').why, /another knowledge base/);
+    const unclear = await convertFiles({ ...two, ...lists, 'x/a.txt': '1', 'y/a.txt': '2' });
+    assert.deepEqual(unclear.results.map(textOf), [null, null]);
+    assert.match(unclear.find('File a.txt').why, /different files/);
+  });
+
+  it('finds a renamed copy and says so', async () => {
+    const { first, rows } = await convertFiles({
+      'agent.json': got({ knowledgeFolderIds: [FOLDER] }),
+      [`${FOLDER}.json`]: listOfFiles(knowledgeFile(FILE_A, 'Price list.txt')),
+      'Price_list (1).txt': 'A costs 1'
+    });
+    assert.equal(first.project.files.length, 1);
+    const line = rows.find(row => row.file === 'Price_list (1).txt');
+    assert.equal(line.outcome, 'changed');
+    assert.match(line.why, /Check that it is the right file/);
+  });
+
+  it('keeps a disabled agent off', async () => {
+    const disabled = {
+      id: AGENT,
+      name: 'Support intake',
+      inputType: 'PROMPT',
+      sharedInWorkspace: false,
+      disabled: true
+    };
+    const { first, find } = await convertFiles({
+      'agent.json': got(),
+      'list.json': { agents: [disabled] }
+    });
+    assert.equal(first.app.enabled, false);
+    assert.match(find('Disabled').why, /starts switched off/);
+  });
+
+  it('lists the OAuth settings of an integration without its keys', async () => {
+    const { rows, find } = await convertFiles({
+      'agent.json': got(),
+      'integration.json': {
+        integration: {
+          id: 'i-1',
+          name: 'Rooms',
+          authType: 'OAUTH',
+          integrationType: 'API',
+          oauthClient: {
+            scopes: ['rooms.read'],
+            authorizationUrl: 'https://login.example.com/authorize',
+            clientId: 'SECRET-1',
+            authFieldValues: { url: 'SECRET-2' }
+          }
+        }
+      }
+    });
+    const { why } = find('Integration Rooms: OAuth settings');
+    assert.match(why, /rooms\.read/);
+    assert.match(why, /login\.example\.com/);
+    assert.doesNotMatch(JSON.stringify(rows), /SECRET/);
+  });
+
+  it('calls a cut-off file damaged', async () => {
+    const { find } = await convertFiles({ 'agent.json': got(), 'more.json': '{"agent": {' });
+    assert.match(find('File more.json').why, /damaged or cut off/);
   });
 });
