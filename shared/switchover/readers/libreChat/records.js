@@ -142,9 +142,15 @@ export function findRecords(root) {
   return found;
 }
 
-/** `{"$oid": x}`, `{"$date": x}` and the number forms of a database export as plain values. */
+/**
+ * `{"$oid": x}`, `{"$date": x}` and the number forms of a database export as plain values. What
+ * has none of them is not copied.
+ */
 function plain(value) {
-  if (Array.isArray(value)) return value.map(plain);
+  if (Array.isArray(value)) {
+    const items = value.map(plain);
+    return items.some((item, index) => item !== value[index]) ? items : value;
+  }
   if (!isObject(value)) return value;
   const keys = Object.keys(value);
   if (keys.length === 1) {
@@ -155,7 +161,8 @@ function plain(value) {
       return Number(value[key]);
     }
   }
-  return Object.fromEntries(keys.map(key => [key, plain(value[key])]));
+  const entries = keys.map(key => [key, plain(value[key])]);
+  return entries.some(([key, entry]) => entry !== value[key]) ? Object.fromEntries(entries) : value;
 }
 
 /** A JSON file, or one JSON document per line, which is what `mongoexport` writes by default. */

@@ -45,8 +45,15 @@ const UNREADABLE = say`Some characters could not be read and show as \uFFFD. The
 
 const PREVIEW_LENGTH = 160;
 
-/** One value in `parts` of a line. A list is never cut, a single long text is. */
+/** The longest text of one value in `parts` of a line. */
 const PART_LENGTH = 2000;
+
+/**
+ * The most values a line keeps in `parts`; `moreParts` counts the rest. The
+ * settings of an assistant stay far below it. A database export of a whole
+ * product has millions of values nobody will read one by one.
+ */
+export const PARTS_KEPT = 5000;
 
 const escapeKey = key => String(key).replace(/~/g, '~0').replace(/\//g, '~1');
 
@@ -81,13 +88,18 @@ export function plainText(value) {
   return typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
 }
 
-/** Every leaf of a JSON value as `[pointer, value]`; an empty object or list is a leaf. */
-export function leavesOf(value) {
+/**
+ * Every leaf of a JSON value as `[pointer, value]`; an empty object or list is a leaf.
+ *
+ * @param {unknown} value
+ * @param {Set<string>} [whole] - Pointers whose value is one leaf, whatever is in it
+ */
+export function leavesOf(value, whole, from = '') {
   const leaves = [];
   const stack = [['', value]];
   while (stack.length > 0) {
     const [path, current] = stack.pop();
-    if (isContainer(current) && Object.keys(current).length > 0) {
+    if (isContainer(current) && Object.keys(current).length > 0 && !whole?.has(from + path)) {
       const entries = Object.entries(current);
       for (let i = entries.length - 1; i >= 0; i -= 1) {
         stack.push([`${path}/${escapeKey(entries[i][0])}`, entries[i][1]]);
@@ -178,7 +190,7 @@ const inWordsOf = (texts, language) =>
   );
 
 export class Ledger {
-  /** file → { root, leaves: Map<pointer, { value, entry }> } */
+  /** file → { root, whole, leaves: Map<pointer, { value, entry }> } */
   #documents = new Map();
   /** The documents that are files, known by size and checksum. */
   #files = new Set();
@@ -188,11 +200,19 @@ export class Ledger {
   /** `file` + newline + pointer → { assistant, name } */
   #records = new Map();
 
-  /** Enter a parsed document (JSON, YAML, XML as an object). */
-  addDocument(file, root) {
+  /**
+   * Enter a parsed document (JSON, YAML, XML as an object).
+   *
+   * @param {Iterable<string>} [whole] - Pointers of records that count as one value each, such
+   *   as the messages of a chat: nobody has to decide about their single fields.
+   */
+  addDocument(file, root, whole = []) {
     if (this.#documents.has(file)) throw new Error(`Entered twice: ${file}`);
-    const leaves = new Map(leavesOf(root).map(([path, value]) => [path, { value, entry: null }]));
-    this.#documents.set(file, { root, leaves });
+    const kept = new Set(whole);
+    const leaves = new Map(
+      leavesOf(root, kept).map(([path, value]) => [path, { value, entry: null }])
+    );
+    this.#documents.set(file, { root, whole: kept, leaves });
   }
 
   /** Enter a file as one value, known by its size and a checksum of its bytes. */
@@ -272,7 +292,7 @@ export class Ledger {
     const document = this.#documents.get(file);
     if (!document) throw new Error(`Not entered: ${file}`);
     const value = this.valueAt(file, path);
-    const taken = leavesOf(value)
+    const taken = leavesOf(value, document.whole, path)
       .map(([below]) => [path + below, document.leaves.get(path + below)])
       .filter(([, leaf]) => leaf && !leaf.entry);
     if (taken.length === 0) return null;
@@ -371,13 +391,15 @@ export class Ledger {
   }
 
   /**
-   * The values behind an entry, one by one. What the writer took over as a
-   * whole (an API description, a file) stays one value.
+   * The values behind an entry, one by one: the first of them, and how many
+   * there are. What the writer took over as a whole (an API description, a
+   * file) stays one value.
    */
-  #partsOf({ file, path, value, taken, slot, secret, contact, outcome }) {
+  #partsOf({ file, path, value, taken, slot, secret, contact, outcome }, most = PARTS_KEPT) {
     const whole = slot && ['moved', 'changed'].includes(outcome);
     const filled = whole ? [] : taken.filter(([, leaf]) => !isEmpty(leaf));
-    return (filled.length > 0 ? filled : [[path, value]]).map(([at, leaf]) => ({
+    const all = filled.length > 0 ? filled : [[path, value]];
+    const first = all.slice(0, most).map(([at, leaf]) => ({
       path: at,
       value: preview(leaf, {
         hidden: secret || this.#isSecret(file, at),
@@ -386,6 +408,7 @@ export class Ledger {
         length: PART_LENGTH
       })
     }));
+    return { first, count: all.length };
   }
 
   /** Every line of the report. Nothing entered is missing from it. */
@@ -424,7 +447,7 @@ export class Ledger {
           to: entry.to || '',
           preview: entry.secret ? HIDDEN : this.#preview(entry.file, entry.path, value, contact),
           record: this.#recordAt(entry.file, entry.path)?.name ?? '',
-          parts: () => this.#partsOf({ ...entry, value, taken, contact, outcome })
+          parts: most => this.#partsOf({ ...entry, value, taken, contact, outcome }, most)
         };
       }
     );
@@ -450,19 +473,21 @@ export class Ledger {
           to: '',
           preview: this.#preview(file, path, value),
           record: record?.name ?? '',
-          parts: () => this.#partsOf({ file, path, value, taken: [[path, value]] }),
+          parts: most => this.#partsOf({ file, path, value, taken: [[path, value]] }, most),
           unknown: !empty
         });
       }
     }
-    return [...rows, ...this.#notes.map(row => ({ ...row, preview: '', parts: () => [] }))];
+    const none = () => ({ first: [], count: 0 });
+    return [...rows, ...this.#notes.map(row => ({ ...row, preview: '', parts: none }))];
   }
 
   /**
    * The rows as people read them: values of one thing (the name and the bytes
    * of a file, the parts of a tool) with the same fate are one line. `count`
-   * says how many rows it stands for, and `parts` holds every value behind it
-   * (empty when `preview` shows all there is). When they come from several
+   * says how many rows it stands for, and `parts` holds the values behind it
+   * (empty when `preview` shows all there is), at most {@link PARTS_KEPT} of
+   * them; `moreParts` says how many more there are. When they come from several
    * records or files, each value says from which, and the line names no record.
    */
   lines() {
@@ -480,18 +505,22 @@ export class Ledger {
       ]);
       const line = lines.get(key);
       const shown = { preview: row.preview, file: row.file, path: row.path };
+      const { first, count } = parts(PARTS_KEPT - (line?.parts.length ?? 0));
       if (line) {
         line.leaves += row.leaves;
         line.count += 1;
-        line.previews.push(shown);
-        line.parts.push(...from(row, parts()));
+        // Thousands of records show the same dots.
+        if (row.preview !== line.previews.at(-1).preview || !row.path) line.previews.push(shown);
+        for (const part of from(row, first)) line.parts.push(part);
+        line.moreParts += count - first.length;
       } else {
         lines.set(key, {
           slot: slot || null,
           ...row,
           count: 1,
           previews: [shown],
-          parts: from(row, parts())
+          parts: from(row, first),
+          moreParts: count - first.length
         });
       }
     }
@@ -528,7 +557,10 @@ export class Ledger {
     const [first] = parts;
     const saysAll =
       parts.length === 0 ||
-      (parts.length === 1 && first.path === line.path && first.value === preview);
+      (line.moreParts === 0 &&
+        parts.length === 1 &&
+        first.path === line.path &&
+        first.value === preview);
     const mixed = {
       record: parts.some(part => part.record !== words.record),
       file: parts.some(part => part.file !== line.file)

@@ -54,7 +54,12 @@ export function openDocuments(context) {
       context.contents.push(path);
       continue;
     }
-    ledger.addDocument(path, root);
+    // A message is one value: its fields do not matter to anyone, and there can be millions.
+    ledger.addDocument(
+      path,
+      root,
+      records.filter(({ kind }) => kind === 'chat').map(({ at }) => at)
+    );
     settleListFields(ledger, path, root);
     for (const record of records) {
       of[record.kind].push({ ...record, path });
