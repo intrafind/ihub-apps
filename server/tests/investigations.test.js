@@ -168,9 +168,9 @@ describe('the investigation workspace', () => {
   async function wordText(data) {
     const zip = await JSZip.loadAsync(data);
     const textOf = xml =>
-      xml
-        .replace(/<\/w:p>/g, '\n')
-        .replace(/<[^>]+>/g, '')
+      [...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<\/w:p>/g)]
+        .map(([, words]) => words ?? '\n')
+        .join('')
         .replaceAll('&quot;', '"')
         .replaceAll('&amp;', '&');
     const headers = Object.keys(zip.files).filter(name => /^word\/header\d*\.xml$/.test(name));
