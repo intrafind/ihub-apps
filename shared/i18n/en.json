@@ -4597,7 +4597,8 @@
           "cloudWarning": "{{model}} may run outside your organisation. The whole text of every document users redact is sent to it. Pick a model on your own servers, or set its hosting to internal (`dataHandling.hosting`) in Admin → Models if it runs there.",
           "ocr": "Read scanned pages with text recognition",
           "ocrHelp": "Pages without text are read on this server, in English and German. This takes a few seconds per page, and the user should check those pages carefully."
-        }
+        },
+        "typeAccessibilityRepair": "PDF accessibility repair"
       },
       "reorder": "Reorder",
       "reorderHelp": "Drag a row or use the arrows to set the order apps appear in for users — in the apps browser, on the start page and in the sidebar. Every app is listed, so search and filters do not apply here. Nothing is saved until you save the new order at the bottom of the page.",
@@ -11222,7 +11223,8 @@
         "autonomous": "Agents working until done",
         "subAgents": "Sub-agents",
         "documentTranslation": "Document translation",
-        "groups": "Groups"
+        "groups": "Groups",
+        "pdfAccessibility": "PDF accessibility repair"
       },
       "fields": {
         "allModelsDay": "Per day",
@@ -11302,7 +11304,19 @@
         "groupMax": "Longest a group may keep",
         "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever.",
         "agentChanges": "What agents changed",
-        "agentChangesHint": "Which agent changed something in a connected system, when, for whom and who allowed it. It stays when the chat or the agent is deleted."
+        "agentChangesHint": "Which agent changed something in a connected system, when, for whom and who allowed it. It stays when the chat or the agent is deleted.",
+        "pdfRepairs": "Repaired PDF files",
+        "pdfRepairsHint": "The originals and the repaired copies, counted from the last change.",
+        "pdfRepairJobs": "Repairs at once",
+        "pdfRepairJobsHint": "In the whole installation. Each person has one at a time; more wait.",
+        "pdfRepairFilesAtOnce": "Files at once per repair",
+        "pdfRepairFilesAtOnceHint": "Each keeps one processor busy. Leave some for the server itself.",
+        "pdfRepairMaxFiles": "Files per repair",
+        "pdfRepairMaxFilesHint": "All files of an upload, those in ZIP archives included.",
+        "pdfRepairMaxPages": "Pages per PDF file",
+        "pdfRepairMaxPagesHint": "A longer file is handed back unchanged and listed.",
+        "pdfRepairMaxMinutes": "Longest repair of one file",
+        "pdfRepairMaxMinutesHint": "Then the next file is worked on. Waiting for a model does not count."
       },
       "cleanupOff": {
         "turnsOn": "Cleanup is off on this installation, so nothing is deleted yet. Saving a period turns it on.",
@@ -13660,6 +13674,218 @@
       "noPictures": "Open the download to see the pages.",
       "pictures": "Pictures of the page",
       "otherProgram": "In a PDF, text cannot move to the next page. The translated PDF looks similar, not the same, and uses similar fonts."
+    }
+  },
+  "accessibilityRepair": {
+    "failed": "That did not work. Try again.",
+    "files_one": "{{count}} file",
+    "files_other": "{{count}} files",
+    "pages_one": "{{count}} page",
+    "pages_other": "{{count}} pages",
+    "start": {
+      "intro": "Get copies of your PDF files that look the same and that screen readers can follow. iHub lists the pages somebody has to look at.",
+      "drop": "Drop PDF files or a ZIP archive here, or choose them",
+      "choose": "Choose files",
+      "uploading": "Uploading… {{percent}} %",
+      "unpacking": "Reading the files…",
+      "hint": "PDF or ZIP. The repair starts right after the upload.",
+      "language": "Language of the files",
+      "detect": "Take it from each file",
+      "describe": "Let an AI model describe pictures",
+      "describeHint": "Pictures without a description go to a model of this installation. Where it is not sure, you write the description.",
+      "wrongType": "Only PDF files and ZIP archives can be repaired."
+    },
+    "list": {
+      "title": "Your repairs",
+      "empty": "Your repairs appear here until they are deleted.",
+      "until": "kept until {{date}}",
+      "open": "Open {{name}}",
+      "toCheck_one": "{{count}} file to look at",
+      "toCheck_other": "{{count}} files to look at"
+    },
+    "status": {
+      "queued": "Waiting",
+      "running": "Running",
+      "done": "Finished",
+      "failed": "Stopped by an error",
+      "cancelled": "Stopped"
+    },
+    "fileStatus": {
+      "waiting": "Waiting",
+      "running": "In progress",
+      "done": "Repaired",
+      "needsPerson": "Repaired, please look at it",
+      "refused": "Not repaired",
+      "failed": "Failed",
+      "skipped": "Not a PDF"
+    },
+    "fileReasons": {
+      "not-a-pdf": "The file is not a PDF.",
+      "damaged": "The file is damaged and cannot be read.",
+      "password": "The file opens only with a password. Remove the password and upload it again.",
+      "signed": "The file is signed. A change would break the signature. Repair the file first and sign it afterwards.",
+      "dynamic-form": "The file is a dynamic XFA form without pages of its own.",
+      "too-large": "The file is larger than this installation allows.",
+      "too-many-pages": "The file has more pages than this installation allows.",
+      "timed-out": "The repair of this file took too long.",
+      "crashed": "The repair of this file ended with an error.",
+      "other-type": "No PDF. The file is handed back as it is.",
+      "nested-archive": "An archive inside the archive is not opened. It is handed back as it is.",
+      "unsafe-name": "The archive holds a link instead of a file here.",
+      "other": "The file could not be repaired."
+    },
+    "reasons": {
+      "unsure-order": "The reading order is not certain",
+      "unsure-table": "A table may be read wrongly",
+      "unsure-heading": "A heading may have the wrong level",
+      "scanned": "The page is a picture without text",
+      "read-from-scan": "The text was read from a scan and may contain errors",
+      "picture-text": "A picture needs a description",
+      "form-label": "A form field has no clear name",
+      "link-text": "A link does not say where it leads",
+      "unreadable-text": "A text may be read out with wrong letters",
+      "looks-different": "The page may look different from the original",
+      "other": "iHub is not sure about this page"
+    },
+    "check": {
+      "passed": "Passes the automatic check",
+      "failed": "The automatic check found problems",
+      "notChecked": "Not checked automatically",
+      "unavailable": "The automatic check did not answer",
+      "meaning": "The automatic check (veraPDF, PDF/UA-1) finds technical errors. It does not know whether the reading order and the picture descriptions are right.",
+      "rules": "What the automatic check found",
+      "rule": "Rule {{clause}}: {{description}} ({{count}}×)"
+    },
+    "progress": {
+      "waiting": "Waiting for its turn",
+      "files": "{{done}} of {{total}} files are finished",
+      "leave": "You can leave this page. The repair goes on, and you find it in the list of this app.",
+      "now": "In progress now",
+      "page": "page {{page}} of {{pages}}"
+    },
+    "steps": {
+      "read": "Reading",
+      "structure": "Finding headings, lists and tables",
+      "recognise": "Reading scanned pages",
+      "figures": "Describing pictures",
+      "write": "Writing the copy",
+      "compare": "Comparing the pages with the original",
+      "check": "Checking the copy"
+    },
+    "stop": "Stop",
+    "stopHint": "Finished files are kept.",
+    "resume": "Continue",
+    "retry": "Try failed files again",
+    "another": "Repair other files",
+    "result": {
+      "title": "The repair is finished",
+      "stopped": "The repair is stopped",
+      "error": "The repair did not finish",
+      "fine_one": "{{count}} file is repaired without open points",
+      "fine_other": "{{count}} files are repaired without open points",
+      "look_one": "{{count}} file is repaired and has pages to look at",
+      "look_other": "{{count}} files are repaired and have pages to look at",
+      "not_one": "{{count}} file could not be repaired",
+      "not_other": "{{count}} files could not be repaired",
+      "skipped_one": "{{count}} other file is handed back as it is",
+      "skipped_other": "{{count}} other files are handed back as they are",
+      "pagesToCheck_one": "{{count}} page to look at",
+      "pagesToCheck_other": "{{count}} pages to look at",
+      "byMachine": "A program made these copies. Look at the listed pages before you publish the files."
+    },
+    "download": "Download",
+    "downloadAll": "Download all as ZIP",
+    "downloadReport": "Report (CSV)",
+    "downloadFailed": "The file could not be downloaded. Try again.",
+    "delete": "Delete now",
+    "deleteTitle": "Delete this repair?",
+    "deleteText": "The originals and the repaired copies are deleted from iHub.",
+    "table": {
+      "title": "Files",
+      "name": "File",
+      "status": "State",
+      "pages": "Pages",
+      "check": "Automatic check",
+      "filter": "Show",
+      "all": "All files",
+      "more": "Show more files",
+      "open": "Look at it: {{name}}",
+      "downloadNamed": "Download {{name}}",
+      "look": "Look at it",
+      "actions": "Actions",
+      "none": "No file has this state."
+    },
+    "file": {
+      "toCheck": "Pages to look at",
+      "nothing": "No page is open. Take a look at the reading order all the same before you publish the file.",
+      "page": "Page {{page}}",
+      "pageOf": "Page {{page}} of {{pages}}",
+      "previous": "Previous page",
+      "next": "Next page",
+      "goTo": "Go to page",
+      "looked": "I have looked at this page",
+      "views": "What the page shows",
+      "compare": "Before and after",
+      "order": "Reading order",
+      "before": "Original",
+      "after": "Repaired copy",
+      "beforeAlt": "Page {{page}} of the original",
+      "afterAlt": "Page {{page}} of the repaired copy",
+      "orderAlt": "Page {{page}} with numbers in the order in which it is read. The list beside it says the same.",
+      "pictureFailed": "The page cannot be shown.",
+      "writing": "The copy is written again…"
+    },
+    "speech": {
+      "title": "What a screen reader says",
+      "empty": "A screen reader says nothing on this page.",
+      "heading": "Heading level {{level}}",
+      "formula": "Formula",
+      "contents": "Entry of the table of contents",
+      "entry": "List entry",
+      "table": "Table with {{rows}} rows and {{columns}} columns",
+      "caption": "Caption",
+      "picture": "Picture",
+      "noPictureText": "has no description yet",
+      "link": "Link",
+      "field": "Form field",
+      "note": "Note",
+      "paragraph": "Text",
+      "emptyCell": "empty"
+    },
+    "pictures": {
+      "title": "Pictures",
+      "onPage": "Picture {{number}}",
+      "alt": "Description",
+      "hint": "Say what the picture tells the reader, in one or two sentences.",
+      "decorative": "Decoration: a screen reader passes over it",
+      "save": "Save",
+      "confirm": "This is right",
+      "missing": "Write a description, or mark the picture as decoration.",
+      "saved": "Saved. The copy is written again.",
+      "by": {
+        "model": "Written by an AI model",
+        "person": "Written by you",
+        "file": "From the original file"
+      },
+      "open": "Needs you"
+    },
+    "details": {
+      "title": "Title and language",
+      "name": "Title",
+      "nameHint": "A screen reader says it when the file is opened.",
+      "language": "Language",
+      "save": "Save title and language",
+      "saved": "Saved. The copy is written again."
+    },
+    "report": {
+      "file": "File",
+      "status": "State",
+      "reason": "Why not",
+      "pages": "Pages",
+      "pagesToCheck": "Pages to look at",
+      "details": "What to look at",
+      "check": "Automatic check (PDF/UA-1)",
+      "page": "Page"
     }
   },
   "disclaimer": {
@@ -18661,7 +18887,17 @@
     "CHAT_EXPORT_NOT_ALLOWED": "Exports of your own chats are switched off.",
     "GOVERNANCE_ACCESS_REQUIRED": "Open an access to this person on the Governance page first.",
     "GOVERNANCE_ACCESS_NOT_FOUND": "This access has ended or does not exist.",
-    "GOVERNANCE_ACCESS_NOT_YOURS": "Only the person who opened this access can read the chats."
+    "GOVERNANCE_ACCESS_NOT_YOURS": "Only the person who opened this access can read the chats.",
+    "REPAIR_NOT_FOUND": "This repair does not exist any more.",
+    "REPAIR_FILE_NOT_FOUND": "This file does not exist any more.",
+    "REPAIR_TOO_LARGE": "The files are too large. At most {{maxMB}} MB are possible at once. Split them.",
+    "REPAIR_TOO_MANY_FILES": "These are too many files. At most {{maxFiles}} are possible at once. Split them.",
+    "REPAIR_NOTHING_TO_REPAIR": "The upload holds no PDF file.",
+    "REPAIR_ARCHIVE_UNREADABLE": "The ZIP archive cannot be read. Pack it again and try once more.",
+    "REPAIR_LIMIT_REACHED": "You keep {{max}} repairs already. Delete one that you do not need any more.",
+    "REPAIR_ALREADY_STARTED": "The repair is running already, or nothing is left to do.",
+    "REPAIR_FILE_NOT_READY": "There is no repaired copy of this file yet.",
+    "REPAIR_FILE_FAILED": "The copy could not be written again. Your changes are kept. Try again later."
   },
   "workspace": {
     "backTo": "Back to {{name}}",

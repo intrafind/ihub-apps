@@ -464,6 +464,7 @@ waiting to start or to continue, scheduled tasks), then what the user made.
 | `user-notification-state` | Which notifications and announcements the user read, removed or hid, and the tasks, chats or projects they muted | Deleted with the user |
 | `announcements` | Announcements an admin wrote: text, link, level, groups and times; no author (the audit log records who changed one) and no reader (admins see counts from 5 people up, never who) | 30 days after the end |
 | `translations`, `translation-files` | The user's translated files: the original, its texts with their translations, and the result | 7 days after the last change (`documentTranslation.retentionHours`) |
+| `accessibility-repairs`, `accessibility-repair-files`, `accessibility-repair-contents` | The user's repaired PDF files: the original, the copy, its structure with the descriptions of pictures, and what a person has to look at | 7 days after the last change (`pdfAccessibility.retentionHours`) |
 | `website-corpora`, `website-corpus-domains` | The user's Website Corpus crawls, and their requests for websites | 14 days; requests until decided |
 | `provenance-records` | Who produced an output, when `provenance.recordUser` names a user (the id, or its hash): taken off the user's records; the record itself stays and names nobody | Until `provenance.retentionDays` |
 | `run-evidence` | Evidence of the user's runs without a chat | Until retention |

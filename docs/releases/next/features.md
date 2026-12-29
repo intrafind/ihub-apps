@@ -263,6 +263,25 @@ Add the skill `translate-document` to the apps that should offer it. A person ha
 
 **Learn more:** [Document Translation](../../document-translation.md)
 
+## Repair archives of PDF files for screen readers (Preview)
+
+**For:** admins · users · **Available:** with **Admin → Features → PDF accessibility repair** switched on
+
+Upload PDF files or a ZIP archive and get copies that look the same and that screen readers can follow.
+iHub adds headings, lists, tables, a reading order and names of form fields.
+
+![A page with numbers in the reading order, and the picture that needs a description](../../assets/screenshots/releases/pdf-accessibility-order.png)
+
+- iHub lists the pages a person has to look at, with the reason.
+- iHub reads the text of scanned pages in German and English. A person checks these pages.
+- A model can describe pictures, if you set up one that reads images. People correct the descriptions in the app.
+- Signed and damaged files stay as they are. The report names them.
+- Connect veraPDF to check each copy automatically. A pass does not replace a person.
+
+Publish the new app **Repair PDFs for accessibility** to offer it.
+
+**Learn more:** [PDF Accessibility](../../pdf-accessibility.md)
+
 ## Test Presentations Built From Scripts
 
 **For:** admins · **Available:** off by default (Preview)

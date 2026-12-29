@@ -1709,6 +1709,218 @@
       "otherProgram": "In einem PDF kann Text nicht auf die nächste Seite rücken. Das übersetzte PDF sieht ähnlich aus, nicht gleich, und nutzt ähnliche Schriften."
     }
   },
+  "accessibilityRepair": {
+    "failed": "Das hat nicht geklappt. Versuchen Sie es noch einmal.",
+    "files_one": "{{count}} Datei",
+    "files_other": "{{count}} Dateien",
+    "pages_one": "{{count}} Seite",
+    "pages_other": "{{count}} Seiten",
+    "start": {
+      "intro": "Erhalten Sie Kopien Ihrer PDF-Dateien, die gleich aussehen und denen Screenreader folgen können. iHub listet die Seiten auf, die jemand ansehen muss.",
+      "drop": "PDF-Dateien oder ein ZIP-Archiv hier ablegen oder auswählen",
+      "choose": "Dateien auswählen",
+      "uploading": "Wird hochgeladen … {{percent}} %",
+      "unpacking": "Die Dateien werden gelesen …",
+      "hint": "PDF oder ZIP. Die Aufbereitung beginnt gleich nach dem Hochladen.",
+      "language": "Sprache der Dateien",
+      "detect": "Aus jeder Datei übernehmen",
+      "describe": "Bilder von einem KI-Modell beschreiben lassen",
+      "describeHint": "Bilder ohne Beschreibung gehen an ein Modell dieser Installation. Wo es unsicher ist, schreiben Sie die Beschreibung.",
+      "wrongType": "Nur PDF-Dateien und ZIP-Archive können aufbereitet werden."
+    },
+    "list": {
+      "title": "Ihre Aufbereitungen",
+      "empty": "Ihre Aufbereitungen erscheinen hier, bis sie gelöscht werden.",
+      "until": "aufbewahrt bis {{date}}",
+      "open": "{{name}} öffnen",
+      "toCheck_one": "{{count}} Datei ansehen",
+      "toCheck_other": "{{count}} Dateien ansehen"
+    },
+    "status": {
+      "queued": "Wartet",
+      "running": "Läuft",
+      "done": "Fertig",
+      "failed": "Durch einen Fehler beendet",
+      "cancelled": "Gestoppt"
+    },
+    "fileStatus": {
+      "waiting": "Wartet",
+      "running": "In Arbeit",
+      "done": "Aufbereitet",
+      "needsPerson": "Aufbereitet, bitte ansehen",
+      "refused": "Nicht aufbereitet",
+      "failed": "Fehlgeschlagen",
+      "skipped": "Keine PDF-Datei"
+    },
+    "fileReasons": {
+      "not-a-pdf": "Die Datei ist kein PDF.",
+      "damaged": "Die Datei ist beschädigt und kann nicht gelesen werden.",
+      "password": "Die Datei lässt sich nur mit einem Passwort öffnen. Entfernen Sie das Passwort und laden Sie sie noch einmal hoch.",
+      "signed": "Die Datei ist signiert. Eine Änderung würde die Signatur ungültig machen. Bereiten Sie die Datei vor dem Signieren auf.",
+      "dynamic-form": "Die Datei ist ein dynamisches XFA-Formular ohne eigene Seiten.",
+      "too-large": "Die Datei ist größer, als diese Installation erlaubt.",
+      "too-many-pages": "Die Datei hat mehr Seiten, als diese Installation erlaubt.",
+      "timed-out": "Die Aufbereitung dieser Datei hat zu lange gedauert.",
+      "crashed": "Die Aufbereitung dieser Datei ist mit einem Fehler abgebrochen.",
+      "other-type": "Kein PDF. Sie bekommen die Datei zurück, wie sie ist.",
+      "nested-archive": "Ein Archiv im Archiv wird nicht geöffnet. Sie bekommen es zurück, wie es ist.",
+      "unsafe-name": "Das Archiv enthält hier einen Verweis statt einer Datei.",
+      "other": "Die Datei konnte nicht aufbereitet werden."
+    },
+    "reasons": {
+      "unsure-order": "Die Lesereihenfolge ist nicht sicher",
+      "unsure-table": "Eine Tabelle wird vielleicht falsch vorgelesen",
+      "unsure-heading": "Eine Überschrift hat vielleicht die falsche Ebene",
+      "scanned": "Die Seite ist ein Bild ohne Text",
+      "read-from-scan": "Der Text wurde aus einem Scan gelesen und kann Fehler enthalten",
+      "picture-text": "Ein Bild braucht eine Beschreibung",
+      "form-label": "Ein Formularfeld hat keinen eindeutigen Namen",
+      "link-text": "Ein Link sagt nicht, wohin er führt",
+      "unreadable-text": "Ein Text wird vielleicht mit falschen Buchstaben vorgelesen",
+      "looks-different": "Die Seite sieht vielleicht anders aus als im Original",
+      "other": "iHub ist sich bei dieser Seite nicht sicher"
+    },
+    "check": {
+      "passed": "Besteht die automatische Prüfung",
+      "failed": "Die automatische Prüfung hat Probleme gefunden",
+      "notChecked": "Nicht automatisch geprüft",
+      "unavailable": "Die automatische Prüfung hat nicht geantwortet",
+      "meaning": "Die automatische Prüfung (veraPDF, PDF/UA-1) findet technische Fehler. Sie weiß nicht, ob Lesereihenfolge und Bildbeschreibungen stimmen.",
+      "rules": "Was die automatische Prüfung gefunden hat",
+      "rule": "Regel {{clause}}: {{description}} ({{count}}×)"
+    },
+    "progress": {
+      "waiting": "Wartet, bis es an der Reihe ist",
+      "files": "{{done}} von {{total}} Dateien sind fertig",
+      "leave": "Sie können diese Seite verlassen. Die Aufbereitung läuft weiter und steht in der Liste dieser App.",
+      "now": "Gerade in Arbeit",
+      "page": "Seite {{page}} von {{pages}}"
+    },
+    "steps": {
+      "read": "Wird gelesen",
+      "structure": "Überschriften, Listen und Tabellen werden erkannt",
+      "recognise": "Gescannte Seiten werden gelesen",
+      "figures": "Bilder werden beschrieben",
+      "write": "Die Kopie wird geschrieben",
+      "compare": "Die Seiten werden mit dem Original verglichen",
+      "check": "Die Kopie wird geprüft"
+    },
+    "stop": "Stoppen",
+    "stopHint": "Fertige Dateien bleiben erhalten.",
+    "resume": "Fortsetzen",
+    "retry": "Fehlgeschlagene Dateien noch einmal versuchen",
+    "another": "Andere Dateien aufbereiten",
+    "result": {
+      "title": "Die Aufbereitung ist fertig",
+      "stopped": "Die Aufbereitung ist gestoppt",
+      "error": "Die Aufbereitung wurde nicht fertig",
+      "fine_one": "{{count}} Datei ist ohne offene Punkte aufbereitet",
+      "fine_other": "{{count}} Dateien sind ohne offene Punkte aufbereitet",
+      "look_one": "{{count}} Datei ist aufbereitet und hat Seiten zum Ansehen",
+      "look_other": "{{count}} Dateien sind aufbereitet und haben Seiten zum Ansehen",
+      "not_one": "{{count}} Datei konnte nicht aufbereitet werden",
+      "not_other": "{{count}} Dateien konnten nicht aufbereitet werden",
+      "skipped_one": "{{count}} andere Datei bekommen Sie zurück, wie sie ist",
+      "skipped_other": "{{count}} andere Dateien bekommen Sie zurück, wie sie sind",
+      "pagesToCheck_one": "{{count}} Seite zum Ansehen",
+      "pagesToCheck_other": "{{count}} Seiten zum Ansehen",
+      "byMachine": "Ein Programm hat diese Kopien gemacht. Sehen Sie die genannten Seiten an, bevor Sie die Dateien veröffentlichen."
+    },
+    "download": "Herunterladen",
+    "downloadAll": "Alle als ZIP herunterladen",
+    "downloadReport": "Bericht (CSV)",
+    "downloadFailed": "Die Datei konnte nicht heruntergeladen werden. Versuchen Sie es noch einmal.",
+    "delete": "Jetzt löschen",
+    "deleteTitle": "Diese Aufbereitung löschen?",
+    "deleteText": "Die Originale und die aufbereiteten Kopien werden aus iHub gelöscht.",
+    "table": {
+      "title": "Dateien",
+      "name": "Datei",
+      "status": "Status",
+      "pages": "Seiten",
+      "check": "Automatische Prüfung",
+      "filter": "Anzeigen",
+      "all": "Alle Dateien",
+      "more": "Weitere Dateien anzeigen",
+      "open": "Ansehen: {{name}}",
+      "downloadNamed": "{{name}} herunterladen",
+      "look": "Ansehen",
+      "actions": "Aktionen",
+      "none": "Keine Datei hat diesen Status."
+    },
+    "file": {
+      "toCheck": "Seiten zum Ansehen",
+      "nothing": "Keine Seite ist offen. Sehen Sie sich die Lesereihenfolge trotzdem an, bevor Sie die Datei veröffentlichen.",
+      "page": "Seite {{page}}",
+      "pageOf": "Seite {{page}} von {{pages}}",
+      "previous": "Vorige Seite",
+      "next": "Nächste Seite",
+      "goTo": "Zu Seite gehen",
+      "looked": "Ich habe diese Seite angesehen",
+      "views": "Was die Seite zeigt",
+      "compare": "Vorher und nachher",
+      "order": "Lesereihenfolge",
+      "before": "Original",
+      "after": "Aufbereitete Kopie",
+      "beforeAlt": "Seite {{page}} des Originals",
+      "afterAlt": "Seite {{page}} der aufbereiteten Kopie",
+      "orderAlt": "Seite {{page}} mit Nummern in der Reihenfolge, in der vorgelesen wird. Die Liste daneben sagt dasselbe.",
+      "pictureFailed": "Die Seite kann nicht gezeigt werden.",
+      "writing": "Die Kopie wird neu geschrieben …"
+    },
+    "speech": {
+      "title": "Was ein Screenreader sagt",
+      "empty": "Auf dieser Seite sagt ein Screenreader nichts.",
+      "heading": "Überschrift Ebene {{level}}",
+      "formula": "Formel",
+      "contents": "Eintrag im Inhaltsverzeichnis",
+      "entry": "Listeneintrag",
+      "table": "Tabelle mit {{rows}} Zeilen und {{columns}} Spalten",
+      "caption": "Beschriftung",
+      "picture": "Bild",
+      "noPictureText": "hat noch keine Beschreibung",
+      "link": "Link",
+      "field": "Formularfeld",
+      "note": "Fußnote",
+      "paragraph": "Text",
+      "emptyCell": "leer"
+    },
+    "pictures": {
+      "title": "Bilder",
+      "onPage": "Bild {{number}}",
+      "alt": "Beschreibung",
+      "hint": "Sagen Sie in ein oder zwei Sätzen, was das Bild mitteilt.",
+      "decorative": "Schmuck: ein Screenreader übergeht es",
+      "save": "Speichern",
+      "confirm": "Das stimmt so",
+      "missing": "Schreiben Sie eine Beschreibung oder kennzeichnen Sie das Bild als Schmuck.",
+      "saved": "Gespeichert. Die Kopie wird neu geschrieben.",
+      "by": {
+        "model": "Von einem KI-Modell geschrieben",
+        "person": "Von Ihnen geschrieben",
+        "file": "Aus der Originaldatei"
+      },
+      "open": "Wartet auf Sie"
+    },
+    "details": {
+      "title": "Titel und Sprache",
+      "name": "Titel",
+      "nameHint": "Ein Screenreader sagt ihn, wenn die Datei geöffnet wird.",
+      "language": "Sprache",
+      "save": "Titel und Sprache speichern",
+      "saved": "Gespeichert. Die Kopie wird neu geschrieben."
+    },
+    "report": {
+      "file": "Datei",
+      "status": "Status",
+      "reason": "Warum nicht",
+      "pages": "Seiten",
+      "pagesToCheck": "Seiten zum Ansehen",
+      "details": "Was anzusehen ist",
+      "check": "Automatische Prüfung (PDF/UA-1)",
+      "page": "Seite"
+    }
+  },
   "disclaimer": {
     "title": "Haftungsausschluss",
     "accept": "Ich verstehe",
@@ -5421,7 +5633,8 @@
           "cloudWarning": "{{model}} läuft möglicherweise außerhalb Ihrer Organisation. Der ganze Text jedes Dokuments, das Benutzer schwärzen, wird daran gesendet. Wählen Sie ein Modell auf Ihren eigenen Servern, oder setzen Sie unter Admin → Modelle sein Hosting auf intern (`dataHandling.hosting`), wenn es dort läuft.",
           "ocr": "Gescannte Seiten mit Texterkennung lesen",
           "ocrHelp": "Seiten ohne Text werden auf diesem Server gelesen, auf Englisch und Deutsch. Das dauert einige Sekunden pro Seite, und der Benutzer sollte diese Seiten genau prüfen."
-        }
+        },
+        "typeAccessibilityRepair": "PDF-Dateien für Screenreader aufbereiten"
       },
       "reorder": "Reihenfolge",
       "reorderHelp": "Ziehen Sie eine Zeile oder nutzen Sie die Pfeile, um die Reihenfolge festzulegen, in der Apps für Benutzer erscheinen – in der App-Übersicht, auf der Startseite und in der Seitenleiste. Es werden immer alle Apps aufgelistet, Suche und Filter gelten hier nicht. Gespeichert wird erst, wenn Sie die neue Reihenfolge unten auf der Seite speichern.",
@@ -12046,7 +12259,8 @@
         "autonomous": "Agenten, die bis zum Ziel arbeiten",
         "subAgents": "Sub-Agenten",
         "documentTranslation": "Dokumente übersetzen",
-        "groups": "Gruppen"
+        "groups": "Gruppen",
+        "pdfAccessibility": "PDF-Dateien für Screenreader aufbereiten"
       },
       "fields": {
         "allModelsDay": "Pro Tag",
@@ -12126,7 +12340,19 @@
         "groupMax": "Längste Aufbewahrung durch eine Gruppe",
         "groupMaxHint": "Eine Gruppe kann Chats und Originaldateien ihrer Mitglieder länger aufbewahren als oben eingestellt, höchstens so lange. Kein Limit: auch unbegrenzt.",
         "agentChanges": "Änderungen durch Agenten",
-        "agentChangesHint": "Welcher Agent wann, für wen und mit wessen Erlaubnis etwas in einem verbundenen System geändert hat. Der Nachweis bleibt, wenn der Chat oder der Agent gelöscht wird."
+        "agentChangesHint": "Welcher Agent wann, für wen und mit wessen Erlaubnis etwas in einem verbundenen System geändert hat. Der Nachweis bleibt, wenn der Chat oder der Agent gelöscht wird.",
+        "pdfRepairs": "Aufbereitete PDF-Dateien",
+        "pdfRepairsHint": "Die Originale und die aufbereiteten Kopien, gezählt ab der letzten Änderung.",
+        "pdfRepairJobs": "Aufbereitungen gleichzeitig",
+        "pdfRepairJobsHint": "In der ganzen Installation. Jede Person hat eine zur selben Zeit; weitere warten.",
+        "pdfRepairFilesAtOnce": "Dateien gleichzeitig pro Aufbereitung",
+        "pdfRepairFilesAtOnceHint": "Jede lastet einen Prozessorkern aus. Lassen Sie einige für den Server selbst frei.",
+        "pdfRepairMaxFiles": "Dateien pro Aufbereitung",
+        "pdfRepairMaxFilesHint": "Alle Dateien eines Uploads, auch die in ZIP-Archiven.",
+        "pdfRepairMaxPages": "Seiten pro PDF-Datei",
+        "pdfRepairMaxPagesHint": "Eine längere Datei wird unverändert zurückgegeben und aufgelistet.",
+        "pdfRepairMaxMinutes": "Längste Aufbereitung einer Datei",
+        "pdfRepairMaxMinutesHint": "Danach kommt die nächste Datei an die Reihe. Das Warten auf ein Modell zählt nicht mit."
       },
       "cleanupOff": {
         "turnsOn": "Die Bereinigung ist in dieser Installation ausgeschaltet, daher wird noch nichts gelöscht. Wenn Sie einen Zeitraum speichern, wird sie eingeschaltet.",
@@ -18660,7 +18886,17 @@
     "CHAT_EXPORT_NOT_ALLOWED": "Exporte der eigenen Chats sind ausgeschaltet.",
     "GOVERNANCE_ACCESS_REQUIRED": "Öffnen Sie zuerst auf der Seite „Governance“ einen Zugriff auf diese Person.",
     "GOVERNANCE_ACCESS_NOT_FOUND": "Dieser Zugriff ist beendet oder existiert nicht.",
-    "GOVERNANCE_ACCESS_NOT_YOURS": "Nur die Person, die diesen Zugriff geöffnet hat, kann die Chats lesen."
+    "GOVERNANCE_ACCESS_NOT_YOURS": "Nur die Person, die diesen Zugriff geöffnet hat, kann die Chats lesen.",
+    "REPAIR_NOT_FOUND": "Diese Aufbereitung gibt es nicht mehr.",
+    "REPAIR_FILE_NOT_FOUND": "Diese Datei gibt es nicht mehr.",
+    "REPAIR_TOO_LARGE": "Die Dateien sind zu groß. Möglich sind höchstens {{maxMB}} MB auf einmal. Teilen Sie sie auf.",
+    "REPAIR_TOO_MANY_FILES": "Das sind zu viele Dateien. Möglich sind höchstens {{maxFiles}} auf einmal. Teilen Sie sie auf.",
+    "REPAIR_NOTHING_TO_REPAIR": "Es ist keine PDF-Datei dabei.",
+    "REPAIR_ARCHIVE_UNREADABLE": "Das ZIP-Archiv kann nicht gelesen werden. Packen Sie es neu und versuchen Sie es noch einmal.",
+    "REPAIR_LIMIT_REACHED": "Sie haben schon {{max}} Aufbereitungen. Löschen Sie eine, die Sie nicht mehr brauchen.",
+    "REPAIR_ALREADY_STARTED": "Die Aufbereitung läuft schon, oder es ist nichts mehr zu tun.",
+    "REPAIR_FILE_NOT_READY": "Von dieser Datei gibt es noch keine aufbereitete Kopie.",
+    "REPAIR_FILE_FAILED": "Die Kopie konnte nicht neu geschrieben werden. Ihre Änderungen bleiben erhalten. Versuchen Sie es später noch einmal."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",

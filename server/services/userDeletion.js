@@ -639,6 +639,30 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // The PDFs the user had repaired, with their originals and all their texts.
+    name: 'accessibilityRepairs',
+    kind: 'content',
+    run: async userId => {
+      const { getAccessibilityRepairRepository } =
+        await import('./documents/accessibility/service/AccessibilityRepairRepository.js');
+      const repairs = getAccessibilityRepairRepository();
+      if (!repairs.isAvailable()) return { removed: 0 };
+      // Also the files of an upload that never became a repair.
+      const ids = new Set([
+        ...(await keysFiledUnder(RUNTIME_NAMESPACES.accessibilityRepairs, [userId])),
+        ...(await keysFiledUnder(RUNTIME_NAMESPACES.accessibilityRepairFiles, [userId])).map(
+          key => key.split('__')[0]
+        )
+      ]);
+      const removed = await forEachSettled(
+        [...ids],
+        id => repairs.remove(id),
+        'PDF repair deletions'
+      );
+      return { removed };
+    }
+  },
+  {
     // The exports of chats the user started, as a member of Governance.
     name: 'chatExports',
     kind: 'content',

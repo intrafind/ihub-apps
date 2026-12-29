@@ -44,6 +44,7 @@ import { DEFAULT_RETENTION_DAYS as DEFAULT_WORKFLOW_RETENTION_DAYS } from '../wo
 import { DEFAULT_SCHEDULED_TASK_SETTINGS } from '../scheduler/tasks/taskPolicy.js';
 import { DEFAULT_AGENT_SETTINGS } from '../agents/agentSettings.js';
 import { DEFAULT_TRANSLATION_SETTINGS } from '../translation/translationSettings.js';
+import { DEFAULT_REPAIR_SETTINGS } from '../documents/accessibility/service/repairSettings.js';
 
 /** The categories, in page order. */
 export const LIMIT_CATEGORIES = Object.freeze(['usage', 'storage', 'retention', 'runs']);
@@ -303,6 +304,18 @@ const PLATFORM_FIELDS = [
     none: null
   },
   {
+    id: 'retention.pdfRepairs',
+    category: 'retention',
+    block: 'files',
+    path: ['pdfAccessibility', 'retentionHours'],
+    unit: 'hours',
+    default: DEFAULT_REPAIR_SETTINGS.retentionHours,
+    min: 1,
+    max: 8760,
+    // The files are copies of what people have: they always expire.
+    none: null
+  },
+  {
     // A group may keep its members' chats and original files longer than the
     // values above (Admin → Groups → Retention); this caps that. No limit:
     // a group may keep them forever.
@@ -420,6 +433,24 @@ const PLATFORM_FIELDS = [
     path: ['documentTranslation', name],
     unit,
     default: DEFAULT_TRANSLATION_SETTINGS[name],
+    min,
+    max,
+    none: null
+  })),
+  // ── PDF accessibility repair: archives that keep processors busy for hours ──
+  ...[
+    ['maxConcurrentJobs', 'count', 1, 50],
+    ['filesAtOnce', 'count', 1, 16],
+    ['maxFiles', 'count', 1, 100000],
+    ['maxPagesPerFile', 'count', 1, 20000],
+    ['maxMinutesPerFile', 'minutes', 1, 240]
+  ].map(([name, unit, min, max]) => ({
+    id: `runs.pdfAccessibility.${name}`,
+    category: 'runs',
+    block: 'pdfAccessibility',
+    path: ['pdfAccessibility', name],
+    unit,
+    default: DEFAULT_REPAIR_SETTINGS[name],
     min,
     max,
     none: null

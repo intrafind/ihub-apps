@@ -1,0 +1,88 @@
+# PDF accessibility repair
+
+Upload one PDF or an archive of PDFs, get copies that look the same and that a screen reader can
+follow, plus a list of the pages a person must check.
+
+Status: in development, 2026-12-29. This page is the decision record.
+
+## Decisions
+
+| # | Question | Decision | Why |
+| --- | --- | --- | --- |
+| 1 | App or service? | Both, on one engine: service `/api/services/documents/accessibility-repairs`, an app on top for one or a few PDFs, a background job for archives | Same shape as the document translation |
+| 2 | What may change in the file? | Marks around drawing instructions, the structure tree, metadata, font programs and their tables, annotation descriptions. Never a drawing instruction itself | Pages must look identical |
+| 3 | Who decides the structure? | Rules on geometry and fonts first. A model only describes pictures and decides unsure places, and never writes page text | Works without a model, cheap per page, no invented words |
+| 4 | What does "done" mean? | PDF/UA-1 in veraPDF, page pictures equal, no letter lost, and unsure pages named. Passing the machine check is never called "accessible" | The check does not see a wrong reading order or a wrong picture description |
+| 5 | Pictures without a description | The file is not reported as finished. The page is on the list for a person. No placeholder text | A placeholder passes the check and helps nobody |
+| 6 | Signed, encrypted, damaged files | Refused with a reason | A change breaks a signature |
+| 7 | Where does the engine run? | Pure ES modules without Node built-ins, so it runs on the server, in a worker and in the browser | The try-it page repairs files without an upload |
+
+## Engine contract
+
+Folder `server/services/documents/accessibility/engine/`. Rules: no `node:` imports, no file system;
+fonts and pictures come in through functions. `repairPdf(bytes, options)` in `repairPdf.js`:
+
+```js
+/**
+ * options: {
+ *   fontProgram(name) => Promise<Uint8Array|null>,  // free font with the metrics of a font not embedded
+ *   describeFigures?(figures) => Promise<Map<id, { alt, decorative, confidence }>>,
+ *   readScan?({ page, bytes, width, height, language }) => Promise<{ lines, turn?, confidence }|null>,
+ *   language?, title?, fileName?, onProgress?
+ * }
+ * returns { bytes, plan, report: { refused, pages, needsPerson: [{ page, reasons: [code] }], fixes, problems } }
+ */
+```
+
+Steps: `openPdf` → `readPages` (from `translation/engine/pdfPages.js`) → scans, see below →
+`planStructure(pages, doc)` →
+`describeFigures` → `writeTags(doc, plan)` → `repairFonts(doc)` → `writeMetadata(doc, plan)` → save.
+
+### The plan
+
+Plain JSON. `planStructure` makes it, a person or model can change it, `writeTags` writes it.
+
+```js
+plan = {
+  language: 'de-DE', title: '…',
+  pages: [{ width, height, rotation, reasons: ['unsure-order', …] }],
+  children: [Node]           // reading order of the whole document
+}
+Node = {
+  id,                        // number, unique
+  role,                      // H1..H6 P L LI Lbl LBody Table THead TBody TR TH TD Figure Caption
+                             // TOC TOCI Link Form Note Span Quote Sect
+  children?: [Node],
+  content?: [{ page, keys: ['12', '0/4', 'p7', 'i2'] } | { page, annotation: 3 }],
+  text?,                     // what a screen reader says, for the report only
+  alt?, lang?, actualText?,
+  scope?: 'Column'|'Row', colSpan?, rowSpan?,   // cells
+  numbering?: 'Disc'|'Decimal'|…,               // L
+  box?: [l, b, r, t], confidence?: 0..1
+}
+```
+
+A **key** is the address of one drawn object: a prefix for forms in forms (`0/` = first form drawn by
+the page, `0/2/` = third form drawn by that form), then a kind and a number, counted in the order of the
+instructions: none = text object (one per instruction that shows at least one character), `p` = painted
+path, `i` = picture (image XObject or inline image), `s` = shading. A bare `0/` means the whole form.
+What no node names becomes an artifact. A key stands in one node only. `readPages` already gives keys to
+texts and paths; pictures and shadings get theirs in the same walk.
+
+### Scanned pages
+
+`planStructure` names pages without text `scanned`: one picture, or letters drawn as outlines. For these
+the engine asks `readScan` for the words, each with its box in points of the page. `engine/textLayer.js`
+writes them onto the page as text that is not drawn, one text per word and fitted to its box, and the
+document is read again. The structure is then found from the words as if they were printed; the picture
+they came from becomes an artifact.
+
+- The page gets the reason `read-from-scan` instead of `scanned`: a person has to compare it. Pictures
+  that are part of a scan are not found.
+- The words are kept in `plan.scans`. Writing the copy again from the plan needs no second reading, and the
+  keys of the plan stay right.
+- On the server `scanReader.js` reads with tesseract.js, which runs in the process: no page leaves the
+  machine. One recognition reads all pages of a file, for at most 60 % of the time a file may take.
+- German and English data are used one at a time. With both at once, umlauts came out wrong.
+- The size of the letters is measured from the boxes and evened out. Bold letters are not known, so
+  headings that differ only in weight are missed.

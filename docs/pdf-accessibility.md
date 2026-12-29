@@ -1,0 +1,189 @@
+---
+description: "Repair whole archives of PDF files for screen readers: same look, with headings, tables, reading order and picture descriptions."
+audience: admin
+type: how-to
+adminPage: /admin/features
+---
+
+# PDF Accessibility
+
+People upload one PDF, a few, or a ZIP archive with thousands. They get copies that look the same and
+that a screen reader can follow: with headings, lists, tables, a reading order, a language, names of
+form fields and descriptions of pictures. iHub lists the pages a person has to look at.
+
+**A program cannot decide alone whether a document is accessible.** iHub repairs what it can find out,
+and names what it is not sure about. A person checks these pages before the files are published.
+
+PDF accessibility repair is a preview feature and off by default.
+
+## Switch It On
+
+1. Go to **Admin → Features** and switch on **PDF accessibility repair** (`pdfAccessibility`).
+2. Open **Admin → Apps → Repair PDFs for accessibility** and publish the app. It is shipped unpublished.
+3. If you want descriptions of pictures, set up a model that reads images. See
+   [Descriptions of Pictures](#descriptions-of-pictures).
+4. If you want the automatic check, connect veraPDF. See [The Automatic Check](#the-automatic-check).
+
+The repair needs no other service. It runs on your iHub server and keeps processors busy, so start with
+a small archive. To switch it off, switch off the feature. Files that are still kept are deleted when
+their time is over.
+
+## Use the App
+
+1. Open **Repair PDFs for accessibility**.
+2. Choose the language of the files, or let iHub take it from each file.
+3. Drop PDF files or a ZIP archive on the page, or select **Choose files**. The repair starts right after
+   the upload. You can leave the page.
+4. Look at the list of files. **Repaired, please look at it** means that pages wait for you.
+5. Select **Download all as ZIP**. The archive has the same folders as yours, and a report.
+
+![The files of an archive: two are repaired and have pages to look at, one is damaged, and one is not a PDF](assets/screenshots/pdf-accessibility-result.png)
+
+Every file of your archive is in the download. Files that could not be repaired are in it as they came.
+The report says which ones, and why. Files over the size limit are only named in the report.
+
+### Look at a Page
+
+Select **Look at it** beside a file. **Pages to look at** lists the pages with the reason.
+
+- **Before and after** shows the original page beside the copy.
+- **Reading order** draws numbers on the page. The list beside it shows what a screen reader says.
+- **Pictures** has the description of each picture on the page. Write or correct it, or mark the picture
+  as decoration. iHub then writes the copy again from the original.
+- **Title and language** is what a screen reader says and uses first.
+- **I have looked at this page** takes the page off the list.
+
+![The page of a file with numbers in the reading order, and the picture that needs a description](assets/screenshots/pdf-accessibility-order.png)
+
+| Reason | What to do |
+| --- | --- |
+| The reading order is not certain | Compare the numbers with the page |
+| A table may be read wrongly | Check the header cells and the order of the cells in the list |
+| The page is a picture without text | The page is a scan, and iHub found no text on it. A person has to check it or replace it |
+| The text was read from a scan and may contain errors | Compare the list with the page. Look at names, numbers and stamps first |
+| A picture needs a description | Write one, or mark the picture as decoration |
+| A form field has no clear name | Give the field a name in the program that made the form |
+| A link does not say where it leads | Change the words of the link in the source document |
+| A text may be read out with wrong letters | Compare the list with the page. The font of the file does not say which letters it shows |
+| The page may look different from the original | Compare the two pictures |
+
+iHub can only change the title, the language and the descriptions of pictures here. For a wrong order or
+table, correct the source document or use a PDF editor.
+
+## Scanned Pages
+
+iHub reads the text of scanned pages and puts it invisibly behind the picture of the page. A screen
+reader can then read the page, and people can search it. The text recognition runs on your server; no
+page leaves it.
+
+- It reads German and English. It can misread letters, so every page it read stays on the list for a person.
+- One page takes several seconds. Reading stops after 60 % of the time for one file, about 60 pages with
+  the default. The other pages stay pictures and are on the list. For longer scans, raise **Longest repair of one file**.
+- Pictures and signatures on a scanned page are not described.
+
+To switch the reading off, set `pdfAccessibility.readScans` to `false` in `platform.json`.
+
+## What Is Not Repaired
+
+- **Signed files.** Every change breaks the signature. Repair the file first, and sign the copy.
+- **Files with a password** to open them, damaged files, and dynamic XFA forms.
+- **Files over the limits** for size, pages or time.
+- **Everything that is not a PDF,** and archives inside an archive.
+
+One bad file never stops the others.
+
+## Descriptions of Pictures
+
+A picture without a description goes to a model only when both are true:
+
+- The person leaves **Let an AI model describe pictures** selected.
+- There is a model that reads images and that the person may use.
+
+The model gets the picture and the words close to it, not the whole file. It describes only what it sees.
+When it is not sure, the picture stays on the list for a person. [Guardrails](guardrails.md) and usage
+limits apply as in a chat. Without such a model, a person writes all descriptions.
+
+iHub takes the model named in the app's configuration (`preferredModel`). Without one, it takes
+`pdfAccessibility.modelId` in `platform.json`, and then the first model that reads images.
+
+## The Automatic Check
+
+iHub can send each copy to a [veraPDF](https://verapdf.org) service that you run. It checks the technical
+rules of the standard PDF/UA-1.
+
+1. Run the REST service of veraPDF in your network.
+2. Enter its address in `platform.json`, and restart the server:
+
+   ```json
+   { "pdfAccessibility": { "veraPdfUrl": "http://verapdf.example.com:8080" } }
+   ```
+
+The list then says **Passes the automatic check** or **The automatic check found problems**. The service
+gets the content of the file, but not its name or the person. If the service does not answer, the
+repair goes on and the list says so. For a certificate of your own, add the host to the
+[SSL settings](ssl-certificates.md).
+
+**A pass is not a verdict.** The check does not know whether the reading order makes sense or a description
+is right. Look at the listed pages in any case.
+
+## Settings of the Installation
+
+| Setting | Where | Default |
+| --- | --- | --- |
+| Days a repair is kept after its last change | **Admin → Platform → Limits & retention** (`pdfAccessibility.retentionHours`) | 7 days |
+| Repairs at the same time | the same page (`pdfAccessibility.maxConcurrentJobs`) | 2 |
+| Files at the same time per repair | the same page (`pdfAccessibility.filesAtOnce`) | 2 |
+| Files per repair | the same page (`pdfAccessibility.maxFiles`) | 2,000 |
+| Pages per file | the same page (`pdfAccessibility.maxPagesPerFile`) | 2,000 |
+| Longest repair of one file | the same page (`pdfAccessibility.maxMinutesPerFile`) | 10 minutes |
+| Reading of scanned pages | `pdfAccessibility.readScans` in `platform.json` | On |
+| Largest upload | `pdfAccessibility.maxUploadMB` in `platform.json` | 500 MB |
+| Largest archive when unpacked | `pdfAccessibility.maxUnpackedMB` in `platform.json` | 2,048 MB |
+| Largest file | `pdfAccessibility.maxFileMB` in `platform.json` | 100 MB |
+| Memory for one file | `pdfAccessibility.workerMemoryMB` in `platform.json` | 1,024 MB |
+
+One person runs one repair at a time and keeps up to 20. A proxy in front of iHub has a limit for
+uploads of its own. Raise it to the size of your archives.
+
+The storage holds each file twice, original and copy, until the repair is deleted.
+
+After a restart of the server, a repair goes on with the first file that is not finished.
+
+## Who Can See a Repair
+
+Only the person who started it. Administrators cannot open the files of others. File names and texts do
+not appear in the server log or telemetry. The audit log records who uploaded, downloaded, changed and
+deleted a repair. An [export of the configuration](admin-ui.md#backup-restore) leaves repairs out.
+
+All repairs of a person are deleted with their account.
+
+## Use the API
+
+The endpoints need a signed-in user. Every endpoint returns `404` for a repair of another person.
+
+```bash
+curl -b cookies.txt -F "files=@archive.zip" -F "language=de" \
+  https://ihub.example.com/api/services/documents/accessibility-repairs
+```
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/services/documents/accessibility-repairs` | Uploads PDF files or ZIP archives and starts (`multipart/form-data` with `files`, optional `language`, `describePictures`, `appId`). Returns `202` |
+| `GET /api/services/documents/accessibility-repairs` | Lists your repairs, with `limit` and `cursor` |
+| `GET /api/services/documents/accessibility-repairs/{id}` | Status, counts, and where it is now |
+| `POST /api/services/documents/accessibility-repairs/{id}/_cancel` | Stops it and keeps the finished files |
+| `POST /api/services/documents/accessibility-repairs/{id}/_resume` | Goes on, and tries failed files again |
+| `GET /api/services/documents/accessibility-repairs/{id}/report?format=…` | The report as `json` or `csv` |
+| `GET /api/services/documents/accessibility-repairs/{id}/archive` | All files as a ZIP archive with the report |
+| `GET /api/services/documents/accessibility-repairs/{id}/files` | The files, with `limit`, `cursor` and `status` |
+| `GET /api/services/documents/accessibility-repairs/{id}/files/{fileId}` | Pages to look at, pictures, and what the automatic check found |
+| `PATCH /api/services/documents/accessibility-repairs/{id}/files/{fileId}` | Changes `title`, `language`, `pictures` or `checkedPages` |
+| `GET /api/services/documents/accessibility-repairs/{id}/files/{fileId}/reading-list` | What a screen reader says, in its order. `page` limits it to one page |
+| `GET /api/services/documents/accessibility-repairs/{id}/files/{fileId}/result` | The copy. The path `original` returns the upload |
+| `DELETE /api/services/documents/accessibility-repairs/{id}` | Deletes the repair and its files. Returns `204` |
+
+## Check That It Works
+
+The metric `ihub.pdf_accessibility.file.duration` counts files by what became of them.
+`ihub.pdf_accessibility.pages_to_check` counts the pages for a person. See
+[Telemetry](telemetry.md#metrics).

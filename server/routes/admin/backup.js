@@ -153,6 +153,9 @@ async function getAllFiles(dirPath, arrayOfFiles = [], skipPaths = new Set()) {
  */
 const EXPIRING_DIRS = [
   path.join('data', 'translations'),
+  path.join('data', 'accessibility-repairs'),
+  path.join('data', 'accessibility-repair-files'),
+  path.join('data', 'blobs', 'accessibility-repair-contents'),
   path.join('data', 'blobs', 'translation-files'),
   path.join('data', 'chat-exports'),
   path.join('data', 'blobs', 'chat-export-files'),

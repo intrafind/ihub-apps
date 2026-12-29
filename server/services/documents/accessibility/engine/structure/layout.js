@@ -1,0 +1,553 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The order in which a page is read, and its paragraphs.
+ *
+ * The page is cut where nothing stands: level gaps part what is above from what
+ * is below, upright gaps part columns. Where both cuts are possible the order in
+ * which the file draws its text decides, because most programs write a text in
+ * the order it was written.
+ *
+ * An item is a line of text `{ box, order, line }` or something that is not cut
+ * `{ box, order, atom }`: a table, a figure, a box with text of its own.
+ *
+ * @module services/documents/accessibility/engine/structure/layout
+ */
+import { isBold, last, lineOf, median, shareBefore, sharesColor } from './glyphs.js';
+import { textTableOf } from './textTable.js';
+
+const DEEPEST = 12;
+const LEADERS = /(?:[.·…_]\s?){4,}\s?(?:\d{1,4}|[ivxl]{1,6})$/;
+const sizeOf = items => median(items.flatMap(({ line }) => (line ? [line.size] : []))) || 10;
+
+/** Items that stand beside each other, from the top. */
+function bandsOf(items) {
+  const measured = items
+    .map(item => {
+      const room = 0.12 * Math.min(item.box[3] - item.box[1], 20);
+      return { item, top: item.box[3] - room, low: item.box[1] + room };
+    })
+    .sort((a, b) => b.top - a.top);
+  const bands = [];
+  for (const { item, top, low } of measured) {
+    const band = last(bands);
+    if (band && top > band.low) {
+      band.items.push(item);
+      band.low = Math.min(band.low, low);
+    } else bands.push({ items: [item], top, low });
+  }
+  for (const band of bands) band.spans = spansOf(band.items);
+  return bands;
+}
+
+/** Where along the line something stands, as stretches that do not touch. */
+const spansOf = items => mergedSpans(items.map(({ box }) => [box[0], box[2]]));
+
+function mergedSpans(spans) {
+  const sorted = [...spans].sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [from, to] of sorted) {
+    const span = last(merged);
+    if (span && from <= span[1]) span[1] = Math.max(span[1], to);
+    else merged.push([from, to]);
+  }
+  return merged;
+}
+
+const guttersOf = (spans, room) => {
+  const gutters = [];
+  for (let index = 1; index < spans.length; index += 1) {
+    if (spans[index][0] - spans[index - 1][1] >= room) {
+      gutters.push([spans[index - 1][1], spans[index][0]]);
+    }
+  }
+  return gutters;
+};
+
+/** Neighbouring bands that have a gutter in common, and those between that have none. */
+function groupsOf(bands, room, size, level) {
+  const groups = [];
+  let group = null;
+  for (const band of bands) {
+    const own = guttersOf(band.spans, room);
+    if (group) {
+      const spans = mergedSpans([...group.spans, ...band.spans]);
+      const gutters = guttersOf(spans, room);
+      if (group.isWide ? gutters.length > 0 : !own.length) {
+        group.bands.push(band);
+        group.spans = spans;
+        continue;
+      }
+    }
+    const next = { bands: [band], spans: band.spans, isWide: own.length > 0 };
+    if (group && next.isWide && !group.isWide) {
+      // A right column that starts higher than the left one.
+      while (group.bands.length) {
+        const before = last(group.bands);
+        const spans = mergedSpans([...next.spans, ...before.spans]);
+        const gutters = guttersOf(spans, room);
+        const isRight = gutters.length && before.spans[0][0] >= gutters[0][1] - 0.1;
+        const isNear = before.low - next.bands[0].top < 2 * size;
+        if (!isRight || !isNear) break;
+        group.bands.pop();
+        next.bands.unshift(before);
+        next.spans = spans;
+      }
+      if (!group.bands.length) groups.pop();
+      else group.spans = mergedSpans(group.bands.flatMap(({ spans }) => spans));
+    }
+    if (group?.isWide && !next.isWide) moveTail(group, next, room, size, level);
+    group = next;
+    groups.push(group);
+  }
+  return groups;
+}
+
+/** Whether a line is drawn across a gutter between two bands. */
+const isRuledOff = (level, high, low, gutter, size) =>
+  level.some(
+    ({ at, from, to, isEdge }) =>
+      !isEdge &&
+      at < high + 2 &&
+      at > low - 2 &&
+      from < gutter[0] - 2 * size &&
+      to > gutter[1] + 2 * size
+  );
+
+/** A heading below two columns belongs to what comes after them, not to the left column. */
+function moveTail(group, next, room, size, level) {
+  while (group.bands.length > 1) {
+    const tail = last(group.bands);
+    const before = group.bands[group.bands.length - 2];
+    const gutter = guttersOf(group.spans, room)[0];
+    const isLeft = gutter && last(tail.spans)[1] <= gutter[0] + 0.1;
+    if (!isLeft) return;
+    const above = group.bands.slice(0, -1).flatMap(({ items }) => items);
+    const right = above.filter(({ box }) => box[0] >= gutter[1] - 0.1);
+    const share = shareBefore(right, tail.items);
+    const gap = before.low - tail.top;
+    const isApart = gap > 2.4 * size || isRuledOff(level, before.low, tail.top, gutter, size);
+    const isAfter = isApart || (share === null ? gap > 1.2 * size : share > 0.95);
+    if (!isAfter || gap < 0.4 * size) return;
+    group.bands.pop();
+    next.bands.unshift(tail);
+    group.spans = mergedSpans(group.bands.flatMap(({ spans }) => spans));
+    next.spans = mergedSpans([...next.spans, ...tail.spans]);
+  }
+}
+
+/** Items of a group by the columns its gutters make. */
+function columnsOf(items, gutters) {
+  const columns = Array.from({ length: gutters.length + 1 }, () => []);
+  for (const item of items) {
+    let at = 0;
+    while (at < gutters.length && item.box[0] >= gutters[at][1] - 0.1) at += 1;
+    columns[at].push(item);
+  }
+  return columns;
+}
+
+/** Lines that fill their column and go on in the next: a text, not a list of entries. */
+export function isProse(items) {
+  const lines = items.flatMap(({ line }) => (line ? [line] : []));
+  if (lines.length < 4) return false;
+  const u0 = Math.min(...lines.map(line => line.u0));
+  const u1 = Math.max(...lines.map(line => line.u1));
+  const full = lines.filter(line => line.u1 - line.u0 > 0.75 * (u1 - u0));
+  return (
+    full.length >= 0.5 * lines.length &&
+    median(lines.map(({ text }) => text.length)) >= 22 &&
+    lines.filter(({ text }) => /^\p{Ll}/u.test(text)).length >= 0.25 * lines.length
+  );
+}
+
+/** Whether two columns are read line by line: names and values, labels and fields. */
+function isRowwise(columns, notes) {
+  if (columns.some(isProse)) return false;
+  const [first, ...others] = columns;
+  const rest = others.flat();
+  const all = columns.flat();
+  if (all.some(({ atom }) => atom)) return false;
+  const share = columns
+    .slice(1)
+    .map((column, index) => shareBefore(columns.slice(0, index + 1).flat(), column))
+    .filter(value => value !== null);
+  const before = share.length ? Math.min(...share) : null;
+  const bases = first.map(({ line }) => line);
+  const isBeside = ({ line }) =>
+    bases.some(base => Math.abs(base.base - line.base) < 0.35 * Math.max(base.size, line.size));
+  const beside = rest.filter(isBeside).length / rest.length;
+  const labels = bases.filter(({ text }) => /[:?]$/.test(text)).length / bases.length;
+  const numbers = rest.filter(({ line }) => /^[\p{N}\p{P}\p{S}\s]+$/u.test(line.text)).length;
+  if (first.length < 2 && rest.length < 2) return true;
+  const isInterleaved = before !== null && before < 0.9 && before > 0.1;
+  if (beside >= 0.6 && (labels > 0.5 || numbers > 0.6 * rest.length)) return true;
+  if (isInterleaved && beside < 0.4) notes.doubt += 0.15;
+  return isInterleaved && beside >= 0.6;
+}
+
+/** Names and their numbers in a page of several columns stay together. */
+function joinPairs(columns, notes) {
+  if (columns.length < 3) return columns;
+  const result = [];
+  for (const column of columns) {
+    const before = last(result);
+    const isNumbers =
+      column.length > 1 &&
+      column.every(({ line }) => line && /^[\p{N}\p{P}\p{S}\s]+$/u.test(line.text));
+    if (before && isNumbers && isRowwise([before, column], notes)) before.push(...column);
+    else result.push([...column]);
+  }
+  return result;
+}
+
+/** Level gaps in a group of columns at which the file goes on below only after all columns above. */
+function splitByOrder(group, room, size, level) {
+  const { bands } = group;
+  if (bands.length < 2) return [group];
+  const gutters = guttersOf(group.spans, room);
+  const items = bands.flatMap(band => band.items);
+  const columns = columnsOf(items, gutters);
+  const upright = columns
+    .slice(1)
+    .map((column, index) => shareBefore(columns.slice(0, index + 1).flat(), column) ?? 1);
+  const isUpright = Math.min(...upright) > 0.97;
+  const gaps = bands.slice(1).map((band, index) => bands[index].low - band.top);
+  const usual = median(gaps);
+  for (let at = 0; at < gaps.length; at += 1) {
+    const isRuled = isRuledOff(level, bands[at].low, bands[at + 1].top, gutters[0], size);
+    if (!isRuled && (isUpright || gaps[at] < Math.max(1.4 * usual, 0.45 * size))) continue;
+    const above = bands.slice(0, at + 1);
+    const below = bands.slice(at + 1);
+    const isWide = part =>
+      columnsOf(
+        part.flatMap(band => band.items),
+        gutters
+      ).filter(column => column.length).length > 1;
+    if (!isWide(above) || !isWide(below)) continue;
+    const share = shareBefore(
+      above.flatMap(band => band.items),
+      below.flatMap(band => band.items)
+    );
+    if (!(isRuled && !isUpright) && (share === null || share < 0.985)) continue;
+    const part = own => ({
+      bands: own,
+      spans: mergedSpans(own.flatMap(({ spans }) => spans)),
+      isWide: true
+    });
+    return [part(above), ...splitByOrder(part(below), room, size, level)];
+  }
+  return [group];
+}
+
+/** Segments that are read as one line. */
+function rowLine(items) {
+  const sorted = [...items].sort((a, b) => a.box[0] - b.box[0]);
+  const glyphs = sorted.flatMap(({ line }, index) => {
+    if (index > 0) line.drawn[0].isWord = true;
+    return line.glyphs;
+  });
+  return { ...lineOf(glyphs), isRow: true };
+}
+
+/**
+ * @param {Object[]} items
+ * @param {{ level: Object[] }} context - Rules that part paragraphs and rows.
+ * @param {{ doubt: number }} notes - Grows with every decision that was not clear.
+ * @returns {Object[]} Lines and atoms in reading order, in groups that are read as one column.
+ */
+export function readingOrder(items, context, notes, depth = 0) {
+  if (!items.length) return [];
+  const size = sizeOf(items);
+  const room = Math.max(5, 0.85 * size);
+  const bands = bandsOf(items);
+  const result = [];
+  const tableIn = group => {
+    const own = group.bands.flatMap(band => band.items);
+    const table = textTableOf(own, columnsOf(own, guttersOf(group.spans, room)), context);
+    return table && { ...group, table };
+  };
+  const groups = groupsOf(bands, room, size, context.level).flatMap(group =>
+    group.isWide
+      ? tableIn(group) ||
+        splitByOrder(group, room, size, context.level).map(own => tableIn(own) || own)
+      : [group]
+  );
+  for (const group of groups) {
+    const own = group.bands.flatMap(band => band.items);
+    const gutters = guttersOf(group.spans, room);
+    if (!group.isWide || !gutters.length || depth > DEEPEST) {
+      result.push(group.bands.flatMap(band => bandInOrder(band.items)));
+      continue;
+    }
+    const columns = joinPairs(columnsOf(own, gutters), notes);
+    if (group.table) {
+      result.push([group.table]);
+      continue;
+    }
+    if (columns.length === 1 || isRowwise(columns, notes)) {
+      result.push(group.bands.flatMap(band => rowsIn(band.items)));
+      continue;
+    }
+    for (let index = 1; index < columns.length; index += 1) {
+      const share = shareBefore(columns.slice(0, index).flat(), columns[index]);
+      const gutter = [
+        Math.max(...columns[index - 1].map(({ box }) => box[2])),
+        Math.min(...columns[index].map(({ box }) => box[0]))
+      ];
+      const weight = own.length / Math.max(1, context.count || own.length);
+      if (share !== null && share < 0.85) notes.doubt += (0.85 - share) * weight;
+      if (gutter[1] - gutter[0] < 1.1 * size) notes.doubt += 0.1 * weight;
+    }
+    for (const column of columns) result.push(...readingOrder(column, context, notes, depth + 1));
+  }
+  return result;
+}
+
+const bandInOrder = items =>
+  items.length === 1
+    ? items
+    : [...items].sort(
+        (a, b) =>
+          (b.line && a.line ? b.line.base - a.line.base : 0) ||
+          b.box[3] - a.box[3] ||
+          a.box[0] - b.box[0]
+      );
+
+/** The lines of a band of names and values, each read from left to right. */
+function rowsIn(items) {
+  const rows = [];
+  for (const item of bandInOrder(items)) {
+    const row = last(rows);
+    if (row && Math.abs(row[0].line.base - item.line.base) < 0.35 * item.line.size) row.push(item);
+    else rows.push([item]);
+  }
+  return rows.map(row => {
+    if (row.length === 1) return row[0];
+    const line = rowLine(row);
+    return { box: [line.u0, line.v0, line.u1, line.v1], order: line.order, line };
+  });
+}
+
+/** How wide the first word of a line is. */
+function firstWord({ drawn }) {
+  const end = drawn.findIndex((glyph, index) => index > 0 && glyph.isWord);
+  return (end === -1 ? last(drawn) : drawn[end - 1]).u1 - drawn[0].u0;
+}
+
+/** The mark of a list entry at the start of a line, and where its text starts. */
+export function markOf(line) {
+  const { drawn } = line;
+  if (line.bullet) return line.bullet;
+  if (drawn[0].form && drawn[1] && !drawn[1].form && drawn[0].u1 - drawn[0].u0 < 2.5 * line.size) {
+    return { kind: 'form', mark: '', count: 1, u0: drawn[0].u0, textAt: drawn[1].u0 };
+  }
+  // `- 3 -` is a number between two dashes.
+  if (/^[-–—].*\s[-–—]$/.test(line.text)) return null;
+  const end = drawn.findIndex((glyph, index) => index > 0 && glyph.isWord);
+  if (end < 1 || end > 7) return null;
+  const mark = drawn
+    .slice(0, end)
+    .map(({ char }) => char)
+    .join('');
+  const text = { mark, count: end, textAt: drawn[end].u0, u0: drawn[0].u0 };
+  const gap = drawn[end].u0 - drawn[end - 1].u1;
+  const [{ char }] = drawn;
+  if (end === 1 && /[•◦▪▫‣●○■□◾◽▶►▸▹➢➤➔→⇒❖◆◇♦✓✔✗✘☐☑☒★☆⁃»›\uE000-\uF8FF\uFFFD]/u.test(char)) {
+    return { ...text, kind: char };
+  }
+  if (end === 1 && /[·∙\-–—*o]/.test(char) && gap > (char === 'o' ? 0.4 : 0.1) * line.size) {
+    return { ...text, kind: char, isDash: true };
+  }
+  if (/^\(?\d{1,3}[.)]$/.test(mark))
+    return { ...text, kind: 'number', value: parseInt(mark.replace('(', ''), 10) };
+  if (
+    /^\(?[a-z][.)]$/i.test(mark) &&
+    !(gap < 0.4 * line.size && mark.endsWith('.') && /[A-Z]/.test(mark))
+  ) {
+    return {
+      ...text,
+      kind: /[a-z]/.test(mark) ? 'letter' : 'capital',
+      value: mark.replace(/\W/g, '').toLowerCase().charCodeAt(0) - 96
+    };
+  }
+  if (/^\(?[ivx]{2,5}[.)]$/i.test(mark)) return { ...text, kind: 'roman' };
+  return null;
+}
+
+const isCut = (level, upper, lower) =>
+  level.some(
+    ({ at, from, to }) =>
+      // A line close below the words and no longer than they are underlines them.
+      !(
+        at > upper.base - 0.32 * upper.size &&
+        from > upper.u0 - 0.6 * upper.size &&
+        to < upper.u1 + 0.6 * upper.size
+      ) &&
+      at < upper.base - 0.05 * upper.size &&
+      at > lower.base + 0.6 * lower.size &&
+      Math.min(to, upper.u1) - Math.max(from, upper.u0) >
+        0.5 * Math.min(upper.u1 - upper.u0, lower.u1 - lower.u0)
+  );
+
+const ENDED = /[.!?:;…]["“”»)]?$/;
+const OPEN = /[,;&/(\-–]$/;
+
+/** The usual step from line to line for each size of letters. */
+function stepsOf(lines) {
+  const steps = [];
+  for (let index = 1; index < lines.length; index += 1) {
+    const [a, b] = [lines[index - 1], lines[index]];
+    const step = a.base - b.base;
+    if (Math.abs(a.size - b.size) < 0.1 * a.size && step > 0.8 * a.size && step < 2 * a.size) {
+      steps.push(step / a.size);
+    }
+  }
+  return steps.length >= 3 ? median(steps) : 1.25;
+}
+
+/** Whether the line `next` belongs to the same paragraph as the lines before it. */
+function goesOn(paragraph, next, column, context) {
+  const { lines } = paragraph;
+  const line = last(lines);
+  const { size } = line;
+  const step = line.base - next.base;
+  const ratio = next.size / size;
+  if (line.turn !== next.turn) return false;
+  if (ratio > 1.16 || ratio < 0.86) return false;
+  if (step < 0.4 * size || step > 2.3 * size) return false;
+  if (next.isRow || line.isRow) return false;
+  // An entry of a table of contents ends with its page.
+  if (LEADERS.test(line.text)) return false;
+  const mark = markOf(next);
+  const goesOnSmall = /^\p{Ll}/u.test(next.text) && !mark;
+  const hasHyphen = /\p{L}-$/u.test(line.text);
+  if (mark && !(mark.isDash && !ENDED.test(line.text) && !paragraph.mark && mark.kind !== '*')) {
+    const isWrapped =
+      mark.kind === 'number' &&
+      paragraph.mark?.kind !== 'number' &&
+      !ENDED.test(line.text) &&
+      line.u1 > column.u1 - 2 * size &&
+      Math.abs(next.u0 - line.u0) < 0.3 * size;
+    // `GV. NRW. | S. 442`: a letter with a point at the start of a full line.
+    const isInside =
+      mark.kind === 'capital' &&
+      lines.length > 1 &&
+      line.u1 > column.u1 - 0.5 * size &&
+      Math.abs(next.u0 - line.u0) < 0.3 * size;
+    if (!isWrapped && !isInside) return false;
+  }
+  if (
+    /^(\d+(\.\d+)+\.?|§§?\s?\d+|(Artikel|Art\.|Anlage|Abschnitt|Kapitel)\s\d+)\s/.test(next.text) &&
+    !OPEN.test(line.text) &&
+    !(line.u1 > column.u1 - 3 * size && !isBold(next))
+  )
+    return false;
+  if (isCut(context.level, line, next)) return false;
+  const usual = Math.max(context.step * size, 1.1 * size);
+  const own = lines.length > 1 ? lines[lines.length - 2].base - line.base : 0;
+  const pitch = own || usual;
+  if (step > 1.28 * pitch && step > usual * 1.12) return false;
+  if (own && step < 0.8 * own && own > 1.3 * size) return false;
+  const nextBold = isBold(next);
+  const lineBold = isBold(line);
+  const isWide = column.u1 - column.u0 > 24 * size;
+  const isFull =
+    line.u1 >
+    column.u1 -
+      Math.max(firstWord(next) + 0.4 * size, (isWide && !ENDED.test(line.text) ? 4 : 0.6) * size);
+  if (lineBold !== nextBold) {
+    const partly = isFull && (goesOnSmall || hasHyphen);
+    if (!partly && (isBold(lines[0]) !== nextBold || lines.length === 1)) return false;
+  }
+  if (!sharesColor(line, next) && !(isFull && lines.some(other => sharesColor(other, next)))) {
+    return false;
+  }
+  if (hasHyphen && goesOnSmall) return true;
+  // The lines of a title are broken where it looks good, not where they are full.
+  const isTitle =
+    size > 1.3 * context.body &&
+    step < 1.45 * size &&
+    Math.abs(ratio - 1) < 0.03 &&
+    lines.length < 5 &&
+    !ENDED.test(line.text) &&
+    Math.abs(next.u0 - line.u0) < 0.3 * size;
+  if (isTitle) return true;
+  if (
+    paragraph.mark &&
+    next.u0 < paragraph.mark.u0 + 0.3 * size &&
+    paragraph.mark.textAt - paragraph.mark.u0 > 0.8 * size
+  ) {
+    // Text that starts below the sign, not below the text of the entry.
+    const isHung = lines.length > 1 && line.u0 > next.u0 + 0.3 * size;
+    if (isHung || !isFull) return false;
+  }
+  // Below the text of an entry, not below its sign.
+  const isHanging =
+    paragraph.mark &&
+    paragraph.mark.textAt - paragraph.mark.u0 > 0.6 * size &&
+    Math.abs(next.u0 - paragraph.mark.textAt) < 0.35 * size;
+  if (isHanging && step < 1.12 * usual) return true;
+  const middle = ({ u0, u1 }) => (u0 + u1) / 2;
+  const isLeft = Math.abs(next.u0 - line.u0) < 0.5 * size;
+  const isCentred = !isLeft && Math.abs(middle(next) - middle(line)) < 0.6 * size;
+  if (isCentred) return true;
+  if (!isLeft) {
+    const isFirst = lines.length === 1;
+    const isIndentedBelow = isFirst && next.u0 > line.u0 && next.u0 - line.u0 < 9 * size;
+    const hasInitial = lines.some(other => other.hasInitial) && lines.length < 6;
+    const isIndented = (isFirst || hasInitial) && next.u0 < line.u0 && line.u0 - next.u0 < 6 * size;
+    const isRight = Math.abs(next.u1 - line.u1) < 0.3 * size;
+    if (!isIndentedBelow && !isIndented && !isRight) return false;
+    if (isIndentedBelow && !paragraph.mark && !isFull && !goesOnSmall) return false;
+  }
+  if (goesOnSmall && !ENDED.test(line.text)) return true;
+  return isFull;
+}
+
+/**
+ * Lines of one column as paragraphs, with the atoms between them.
+ *
+ * @returns {Object[]} `{ kind: 'text', lines, mark }` or the atoms as they are.
+ */
+export function paragraphsOf(group, context) {
+  const lines = group.flatMap(({ line }) => (line ? [line] : []));
+  const step = stepsOf(lines);
+  const own = { ...context, step };
+  const result = [];
+  let current = null;
+  lines.forEach(line => {
+    // The edge of lines with the same size around it: narrow and wide texts can follow each other.
+    line.near = null;
+  });
+  const edgeOf = line => {
+    if (line.near) return line.near;
+    const near = lines.filter(
+      other =>
+        Math.abs(other.base - line.base) < 14 * line.size &&
+        Math.abs(other.size / line.size - 1) < 0.2 &&
+        other.u0 < line.u1 &&
+        other.u1 > line.u0
+    );
+    line.near = {
+      u0: Math.min(...near.map(({ u0 }) => u0)),
+      u1: Math.max(...near.map(({ u1 }) => u1))
+    };
+    return line.near;
+  };
+  for (const { line, atom } of group) {
+    if (atom) {
+      result.push(atom);
+      current = null;
+      continue;
+    }
+    if (current && goesOn(current, line, edgeOf(last(current.lines)), own)) {
+      current.lines.push(line);
+      continue;
+    }
+    current = { kind: 'text', lines: [line], mark: markOf(line), column: edgeOf(line) };
+    result.push(current);
+  }
+  return result;
+}

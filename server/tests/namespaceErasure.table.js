@@ -184,6 +184,8 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
       'what; deleting that admin does not take their name off the decision.'
   },
   translations: { filedUnder: 'user', step: 'translations' },
+  'accessibility-repairs': { filedUnder: 'user', step: 'accessibilityRepairs' },
+  'accessibility-repair-files': { filedUnder: 'user', step: 'accessibilityRepairs' },
   'chat-exports': {
     filedUnder: 'user',
     step: 'chatExports',
@@ -236,6 +238,10 @@ export const BLOB_ERASURE_TABLE = Object.freeze({
   'run-evidence-content': { filedUnder: 'run-evidence', step: 'runEvidence' },
   'redaction-files': { filedUnder: 'redaction-jobs', step: 'redactionJobs' },
   'translation-files': { filedUnder: 'translations', step: 'translations' },
+  'accessibility-repair-contents': {
+    filedUnder: 'accessibility-repairs',
+    step: 'accessibilityRepairs'
+  },
   'chat-export-files': { filedUnder: 'chat-exports', step: 'chatExports' },
   'font-files': {
     filedUnder: 'system',

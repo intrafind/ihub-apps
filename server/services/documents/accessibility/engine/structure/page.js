@@ -1,0 +1,1283 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * One page as blocks in reading order: texts, tables, figures, form fields.
+ *
+ * @module services/documents/accessibility/engine/structure/page
+ */
+import {
+  areaOf,
+  around,
+  boxAlong,
+  glyphsOf,
+  heightOf,
+  isInside,
+  last,
+  lineOf,
+  linesOf,
+  median,
+  NO_ORDER,
+  shareInside,
+  widthOf
+} from './glyphs.js';
+import { cellFinder, cellsOf, compact } from './grid.js';
+import { paragraphsOf, readingOrder } from './layout.js';
+import { isNumeric, textTableOf } from './textTable.js';
+import {
+  besideText,
+  clustersOf,
+  figuresOf,
+  gridRules,
+  gridsOf,
+  onOneGround,
+  shapesOf,
+  visibleRules
+} from './shapes.js';
+
+const BOX = /[☐☑☒□■◻◯○●\uE000-\uF8FF\uFFFD]/u;
+const CAPTIONED = /^(abb|tab|bild|foto|grafik|quelle|figure|fig|table|source)\b/i;
+/** Lines made of letters, and signs that stand alone: fold marks, ends of lists. */
+const BLANK = /^[_.…·\s]{4,}$/;
+const LONE = /^(?:[_.…·\s=–—-]{2,}|[•●○■□▪▫|\-–—_.·\uE000-\uF8FF\uFFFD\s]{1,4})$/u;
+const LETTERS = /[\p{L}\p{N}]/u;
+/** From here on a picture is the page itself or its background. */
+
+/** Where a glyph stands on the page. */
+export const centreOf = ({ place, u0, u1, base, size }) =>
+  place
+    ? [(place[0] + place[2]) / 2, (place[1] + place[3]) / 2]
+    : [(u0 + u1) / 2, base + 0.3 * size];
+
+/** Form fields as letters of the text around them. */
+function addForms(glyphs, forms, turn) {
+  const drawn = glyphs.filter(({ isSpace }) => !isSpace);
+  const usual = median(drawn.map(({ size }) => size)) || 10;
+  const tall = [];
+  for (const form of forms) {
+    const box = boxAlong(turn, form.box);
+    if (areaOf(box) <= 0) continue;
+    const high = heightOf(box);
+    if (high > 3.2 * usual) {
+      tall.push({ kind: 'form', form, box, order: NO_ORDER });
+      continue;
+    }
+    const middle = box[1] + 0.5 * high - 0.35 * usual;
+    let base = middle;
+    let nearest = Math.max(0.6 * usual, 0.4 * high);
+    for (const glyph of drawn) {
+      if (glyph.turn !== 0) continue;
+      const away = Math.abs(glyph.base - middle);
+      const beside = glyph.u0 > box[2] ? glyph.u0 - box[2] : box[0] - glyph.u1;
+      if (away < nearest && beside < 40 * usual) {
+        nearest = away;
+        ({ base } = glyph);
+      }
+    }
+    // The box somebody drew as a letter below the field.
+    for (const glyph of drawn) {
+      if (
+        BOX.test(glyph.char) &&
+        isInside(box, (glyph.u0 + glyph.u1) / 2, glyph.base + 0.35 * glyph.size, 2)
+      ) {
+        glyph.isExtra = true;
+      }
+    }
+    glyphs.push({
+      char: '\uFFFC',
+      isSpace: false,
+      u0: box[0],
+      u1: box[2],
+      base,
+      low: Math.max(box[1], base - 0.4 * usual),
+      size: usual,
+      box: form.box,
+      place: box,
+      form,
+      order: NO_ORDER,
+      turn: 0,
+      text: null
+    });
+  }
+  return tall;
+}
+
+/** Links by the letters below them; those without letters are items of their own. */
+function addLinks(glyphs, links, turn) {
+  const alone = [];
+  for (const link of links) {
+    const [l, b, r, t] = link.box;
+    if (r - l <= 0 || t - b <= 0) continue;
+    let count = 0;
+    for (const glyph of glyphs) {
+      if (glyph.form || glyph.link) continue;
+      const x = (glyph.box[0] + glyph.box[2]) / 2;
+      const y = (glyph.box[1] + glyph.box[3]) / 2;
+      if (x < l - 0.5 || x > r + 0.5 || y < b - 1 || y > t + 1) continue;
+      glyph.link = link;
+      if (!glyph.isSpace) count += 1;
+    }
+    if (!count) alone.push({ kind: 'link', link, box: boxAlong(turn, link.box), order: NO_ORDER });
+  }
+  return alone;
+}
+
+const isWhite = color => Boolean(color) && color.every(value => value > 246);
+
+/** White letters on white: nobody sees them. What was drawn last below a letter is its ground. */
+function dropWhite(glyphs, { all }) {
+  const white = glyphs.filter(({ text }) => !text.isInvisible && isWhite(text.color));
+  if (!white.length) return;
+  const grounds = all.filter(
+    ({ isFilled, hasCurves, box }) =>
+      isFilled !== false && !(hasCurves && Math.min(widthOf(box), heightOf(box)) < 12)
+  );
+  for (const glyph of white) {
+    const u = (glyph.u0 + glyph.u1) / 2;
+    const v = glyph.base + 0.3 * glyph.size;
+    let ground = null;
+    for (const shape of grounds) {
+      if (shape.order > (glyph.text.order ?? Infinity)) continue;
+      if (isInside(shape.box, u, v, 1) && (!ground || shape.order > ground.order)) ground = shape;
+    }
+    const isPlain = ground && !ground.isPicture && !ground.isShading && isWhite(ground.color);
+    if (!ground || (isPlain && !ground.hasCurves)) glyph.isExtra = true;
+  }
+}
+
+const toneOf = color => (color ? color.map(value => Math.round(value / 6)).join() : '');
+const isGrey = color => Math.max(...color) - Math.min(...color) < 12;
+
+/** Lines behind a small mark in a colour of the chart: its legend. */
+function legendOf(figure, free, { all }) {
+  const tones = new Set();
+  for (const { color, lineColor, isLine, isFilled, box } of figure.shapes) {
+    if (Math.max(widthOf(box), heightOf(box)) < 8) continue;
+    if (color && isFilled !== false && !isGrey(color)) tones.add(toneOf(color));
+    if (lineColor && isLine && !isGrey(lineColor)) tones.add(toneOf(lineColor));
+  }
+  if (!tones.size) return new Set();
+  const small = all.filter(
+    ({ box, isPicture }) =>
+      !isPicture && widthOf(box) > 2 && widthOf(box) < 45 && heightOf(box) < 15
+  );
+  const known = small.filter(
+    ({ color, lineColor }) => tones.has(toneOf(color)) || tones.has(toneOf(lineColor))
+  );
+  // Marks in line with these belong to the same legend.
+  const marks = small.filter(
+    mark =>
+      known.includes(mark) ||
+      known.filter(
+        ({ box }) =>
+          Math.abs(box[0] - mark.box[0]) < 1 && Math.abs(widthOf(box) - widthOf(mark.box)) < 1
+      ).length > 1
+  );
+  const lines = [...free].filter(
+    ({ turn, u0, base, size, text }) =>
+      turn === 0 &&
+      text.length < 90 &&
+      marks.some(({ box }) => {
+        const middle = (box[1] + box[3]) / 2;
+        const isBefore = box[2] < u0 + 1 && box[2] > u0 - 2.5 * size;
+        return isBefore && middle > base - 0.3 * size && middle < base + size;
+      })
+  );
+  return new Set(lines);
+}
+
+/** The names and numbers around a chart are part of it. */
+function withLabels(figure, words, free, usual, parts) {
+  const own = new Set(words);
+  const legend = legendOf(figure, free, parts);
+  let { box } = figure;
+  for (let round = 0; round < 3; round += 1) {
+    const [l, b, r, t] = box;
+    const room = 1.6 * usual;
+    const beside = [...free].filter(line => {
+      if (own.has(line) || line.turn !== 0 || line.size > 1.25 * usual) return false;
+      if (legend.has(line)) {
+        return Math.max(b - line.v1, line.v0 - t, l - line.u1, line.u0 - r) < 5 * usual;
+      }
+      const isShort = line.u1 - line.u0 < 0.3 * (r - l) || line.drawn.length < 8;
+      if (!isShort || line.drawn.length > 26 || CAPTIONED.test(line.text)) return false;
+      const middle = (line.u0 + line.u1) / 2;
+      const high = (line.v0 + line.v1) / 2;
+      const isAbove = middle > l && middle < r && line.v0 < t + room && line.v1 > b - room;
+      // The numbers of an axis stand further away than names.
+      const side = /^[-–+]?[\d.,\s]+%?$/.test(line.text) ? 3 * usual : room;
+      const isBeside = high > b && high < t + usual && line.u0 < r + side && line.u1 > l - side;
+      return isAbove || isBeside;
+    });
+    if (!beside.length) break;
+    for (const line of beside) own.add(line);
+    box = around([box, ...beside.map(line => [line.u0, line.v0, line.u1, line.v1])]);
+  }
+  figure.box = box;
+  return [...own];
+}
+
+/** Lines of running text: long ones that stand under each other from one edge. */
+function proseOf(lines) {
+  const long = lines
+    .filter(({ turn, text }) => turn === 0 && text.length > 24 && /\p{Ll}{3,} \p{L}/u.test(text))
+    .sort((a, b) => b.base - a.base);
+  const prose = new Set();
+  long.forEach((line, index) => {
+    const own = [line];
+    for (const next of long.slice(index + 1)) {
+      const before = last(own);
+      const step = before.base - next.base;
+      if (step > 2.2 * line.size) break;
+      const isBelow = step > 0.8 * line.size && Math.abs(next.size - line.size) < 0.1 * line.size;
+      if (isBelow && Math.abs(next.u0 - before.u0) < 1.5 * line.size) own.push(next);
+    }
+    if (own.length > 2) for (const each of own) prose.add(each);
+  });
+  return prose;
+}
+
+const lettersIn = line => (line.text.match(/\p{L}/gu) || []).length;
+
+/** Short lines under each other that say something together, unlike the names in a map or a chart. */
+function blocksOf(lines) {
+  const read = new Set();
+  const open = lines.filter(({ turn }) => turn === 0).sort((a, b) => b.base - a.base);
+  const used = new Set();
+  for (const first of open) {
+    if (used.has(first)) continue;
+    const own = [first];
+    for (const next of open) {
+      const before = last(own);
+      if (used.has(next) || own.includes(next)) continue;
+      const step = before.base - next.base;
+      if (step < 0.7 * before.size || step > 1.7 * before.size) continue;
+      const shared = Math.min(before.u1, next.u1) - Math.max(before.u0, next.u0);
+      const isLike = Math.abs(next.size - before.size) < 0.1 * before.size;
+      if (isLike && shared > 0.5 * Math.min(before.u1 - before.u0, next.u1 - next.u0))
+        own.push(next);
+    }
+    for (const line of own) used.add(line);
+    const letters = own.reduce((sum, line) => sum + lettersIn(line), 0);
+    if (own.length > 1 && letters > 40 && letters > 10 * own.length)
+      for (const line of own) read.add(line);
+  }
+  return read;
+}
+
+/** Shapes as small as the sign of a list entry. */
+const marksOf = ({ all }) =>
+  all.filter(
+    ({ box }) =>
+      widthOf(box) > 1.5 && widthOf(box) < 15 && heightOf(box) > 1.5 && heightOf(box) < 15
+  );
+
+/** Everything about a page that does not need the other pages. */
+export function readPage(page, index) {
+  const { pageBox, annotations = [] } = page;
+  const read = glyphsOf(page, pageBox);
+  const { turn, glyphs } = read;
+  const parts = shapesOf(page, turn);
+  dropWhite(glyphs, parts);
+  const visible = annotations.filter(({ isHidden }) => !isHidden);
+  const links = addLinks(
+    glyphs,
+    visible.filter(({ subtype }) => subtype === 'Link'),
+    turn
+  );
+  const forms = addForms(
+    glyphs,
+    visible.filter(({ subtype }) => subtype === 'Widget'),
+    turn
+  );
+  const wall = page.shapes.filter(
+    ({ isPicture, box }) => isPicture && shareInside(pageBox, box) > 0.5
+  );
+  const letters = glyphs.filter(({ isSpace, form }) => !isSpace && !form).length;
+  // Several pictures can make up a scanned page.
+  const covered =
+    parts.pictures.reduce((sum, { box }) => sum + areaOf(box), 0) / areaOf(parts.sheet);
+  // Letters drawn as shapes can only be read by text recognition, like a scanned page.
+  const outlines = parts.drawn.filter(
+    ({ box, hasCurves, isFilled }) =>
+      hasCurves && isFilled !== false && heightOf(box) < 25 && widthOf(box) < 25
+  ).length;
+  return {
+    index,
+    page,
+    ...read,
+    parts: { ...parts, marks: marksOf(parts) },
+    links,
+    forms,
+    letters,
+    isScan: letters < 20 && (wall.length > 0 || covered > 0.6 || outlines > 250),
+    isRecognised: read.recognised > 20 && read.recognised > 0.5 * letters
+  };
+}
+
+/** Signs of a list that are drawn, not written: `line.bullet`. */
+function markBullets(lines, marks) {
+  if (!marks.length || marks.length > 400) return;
+  const found = [];
+  for (const line of lines) {
+    if (line.turn !== 0) continue;
+    const { u0, base, size } = line;
+    const mark = marks.find(
+      ({ box }) =>
+        box[2] < u0 &&
+        box[2] > u0 - 2.6 * size &&
+        box[3] - box[1] < 1.2 * size &&
+        (box[1] + box[3]) / 2 > base - 0.1 * size &&
+        (box[1] + box[3]) / 2 < base + 0.8 * size
+    );
+    if (mark) found.push({ line, mark });
+  }
+  for (const { line, mark } of found) {
+    const isAlone = !found.some(
+      other =>
+        other.mark !== mark &&
+        Math.abs(other.mark.box[0] - mark.box[0]) < 1.5 &&
+        Math.abs(widthOf(other.mark.box) - widthOf(mark.box)) < 0.6 &&
+        Math.abs(heightOf(other.mark.box) - heightOf(mark.box)) < 0.6
+    );
+    if (isAlone) continue;
+    line.bullet = { mark: '', kind: 'drawn', count: 0, u0: mark.box[0], textAt: line.u0 };
+  }
+}
+
+const itemOf = (line, turn) => {
+  const box =
+    line.turn === 0
+      ? [line.u0, line.v0, line.u1, line.v1]
+      : boxAlong(turn, around(line.drawn.map(glyph => glyph.box)));
+  return { box, order: line.order, line };
+};
+
+const atomItem = atom => ({ box: atom.box, order: atom.order ?? NO_ORDER, atom });
+
+const isCrossing = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+
+/** Tables whose rows are only told apart by coloured stripes of one width. */
+function stripedTablesOf(glyphs, { areas, sheet }, walls, state) {
+  // A stripe can be drawn cell by cell.
+  const joined = [];
+  const flat = areas.filter(
+    ({ isBlank, box }) => !isBlank && heightOf(box) > 7 && heightOf(box) < 60 && widthOf(box) > 7
+  );
+  if (flat.length > 3000) return [];
+  for (const { box } of [...flat].sort((a, b) => a.box[0] - b.box[0])) {
+    const stripe = joined.find(
+      ({ box: own }) =>
+        Math.abs(own[1] - box[1]) < 1 && Math.abs(own[3] - box[3]) < 1 && box[0] < own[2] + 2
+    );
+    if (stripe) stripe.box = around([stripe.box, box]);
+    else joined.push({ box });
+  }
+  const stripes = joined
+    .filter(({ box }) => widthOf(box) > 0.3 * widthOf(sheet))
+    .sort((a, b) => b.box[3] - a.box[3]);
+  if (stripes.length < 2 || stripes.length > 300) return [];
+  const regions = [];
+  for (const { box } of stripes) {
+    const region = regions.find(
+      ({ box: own, height }) =>
+        Math.abs(own[0] - box[0]) < 3 &&
+        Math.abs(own[2] - box[2]) < 3 &&
+        own[1] - box[3] < 2.7 * height
+    );
+    if (region) region.box = around([region.box, box]);
+    else regions.push({ box, height: heightOf(box) });
+  }
+  const found = [];
+  for (const { box, height } of regions) {
+    const within = area =>
+      glyphs.filter(({ turn, form, u0, base }) => !turn && !form && isInside(area, u0, base, 1));
+    const own = within(box);
+    const { lines } = linesOf(own, walls);
+    // The last row can be one without a colour: numbers right below.
+    const after = linesOf(within([box[0], box[1] - 1.1 * height, box[2], box[1] - 2]), walls).lines;
+    const lowest = after.filter(({ text }) => isNumeric(text)).map(({ base }) => base);
+    if (lowest.length > 1) {
+      const row = after.filter(({ base, size }) => Math.abs(base - lowest[0]) < 0.4 * size);
+      lines.push(...row);
+      own.push(...row.flatMap(line => line.glyphs));
+    }
+    const isAlone = line =>
+      !lines.some(other => other !== line && Math.abs(other.base - line.base) < 0.4 * line.size);
+    const spans = [];
+    const beside = lines.filter(line => !isAlone(line)).sort((a, b) => a.u0 - b.u0);
+    for (const { u0, u1 } of beside) {
+      const span = last(spans);
+      if (span && u0 < span[1] + 3) span[1] = Math.max(span[1], u1);
+      else spans.push([u0, u1]);
+    }
+    const numbers = beside.filter(({ text }) => isNumeric(text)).length;
+    if (spans.length < 3 || numbers < 0.5 * beside.length || lines.length > 4000) continue;
+    const columns = spans.map(() => []);
+    for (const line of lines) {
+      const at = spans.findIndex(([, to]) => line.u0 < to);
+      columns[Math.max(0, at)].push(itemOf(line, state.turn));
+    }
+    const table = textTableOf(columns.flat(), columns, { level: [], isSure: true, fewest: 2 });
+    if (table) found.push({ ...table.atom, order: table.order, glyphs: own });
+  }
+  return found;
+}
+
+/** Whether a grid has lines on all sides and text in its cells, unlike the lines behind a chart. */
+function isFull({ level, upright, box }, glyphs) {
+  const long = (rules, length) =>
+    rules.filter(({ from, to, isEdge }) => !isEdge && to - from > 0.7 * length).length;
+  const [rows, columns] = [long(level, widthOf(box)), long(upright, heightOf(box))];
+  if (rows < 4 || columns < 3) return false;
+  const inside = glyphs.filter(({ isSpace, u0, base }) => !isSpace && isInside(box, u0, base));
+  if (inside.length > rows * columns) return true;
+  // A form to fill in has little text, but a number or name in nearly every row.
+  const steps = level
+    .filter(({ from, to }) => to - from > 0.7 * widthOf(box))
+    .map(({ at }) => at)
+    .sort((a, b) => a - b);
+  const used = steps.filter(
+    (at, index) => index > 0 && inside.some(({ base }) => base < at && base > steps[index - 1])
+  );
+  return columns > 3 && used.length > 0.8 * (steps.length - 1);
+}
+
+/**
+ * Tables with nothing but level lines: one above and one below the head, one at
+ * the end. The head tells where the columns are.
+ */
+function openTablesOf(glyphs, rules, walls, state) {
+  const long = rules.level
+    .filter(({ from, to, isEdge }) => !isEdge && to - from > 0.25 * widthOf(state.parts.sheet))
+    .sort((a, b) => b.at - a.at);
+  if (long.length < 3 || long.length > 300) return [];
+  const isLike = (a, b) => Math.abs(a.from - b.from) < 5 && Math.abs(a.to - b.to) < 5;
+  const found = [];
+  let end = Infinity;
+  for (const [index, top] of long.entries()) {
+    if (top.at >= end) continue;
+    const below = long.slice(index + 1).filter(rule => isLike(rule, top));
+    const [head] = below;
+    if (!head || top.at - head.at < 8 || top.at - head.at > 70) continue;
+    // The last line that still has text of the table above it.
+    const inside = (from, to) =>
+      glyphs.filter(
+        ({ turn, form, u0, base }) =>
+          !turn && !form && base < from && base > to && u0 > top.from - 3 && u0 < top.to + 3
+      );
+    const heads = linesOf(inside(top.at, head.at), walls).lines;
+    if (heads.length < 3) continue;
+    const spans = [];
+    for (const { u0, u1 } of [...heads].sort((a, b) => a.u0 - b.u0)) {
+      const span = last(spans);
+      if (span && u0 < span[1] + 4) span[1] = Math.max(span[1], u1);
+      else spans.push([u0, u1]);
+    }
+    if (spans.length < 3) continue;
+    const lowest = last(below).at;
+    // The names of the rows can stand without a head.
+    const left = inside(head.at, lowest).filter(({ u1 }) => u1 < spans[0][0] - 12);
+    if (left.length > 2) spans.unshift([Math.min(...left.map(({ u0 }) => u0)), spans[0][0] - 12]);
+    const parted = spans
+      .slice(1)
+      .map(([from]) => ({ u: from - 3, v0: lowest, v1: top.at }))
+      .concat(walls);
+    for (const low of below.slice(1).reverse()) {
+      const own = inside(top.at, low.at);
+      const { lines } = linesOf(own, parted);
+      const columns = spans.map(() => []);
+      const isFit = lines.every(line => {
+        const at = spans.findIndex(
+          (span, no) => line.u0 > span[0] - 12 && line.u1 < (spans[no + 1]?.[0] ?? top.to + 6)
+        );
+        if (at < 0) return false;
+        columns[at].push(itemOf(line, state.turn));
+        return true;
+      });
+      const isFilled = columns.every(column => column.length > 1);
+      if (!isFit || !isFilled || lines.length < 3 * spans.length) continue;
+      const items = columns.flat();
+      const table = textTableOf(items, columns, { level: rules.level, isSure: true });
+      if (!table) continue;
+      found.push({ ...table.atom, order: table.order, glyphs: own });
+      end = low.at;
+      break;
+    }
+  }
+  return found;
+}
+
+/** Letters that follow each other without a gap. */
+function wordsOf(glyphs) {
+  const words = [];
+  for (const glyph of glyphs) {
+    const word = last(words);
+    const before = word && last(word);
+    const isNext =
+      before &&
+      !glyph.isSpace &&
+      !before.isSpace &&
+      !glyph.form &&
+      !before.form &&
+      glyph.turn === 0 &&
+      before.turn === 0 &&
+      Math.abs(glyph.base - before.base) < 0.1 * glyph.size &&
+      Math.abs(glyph.u0 - before.u1) < 0.12 * glyph.size;
+    if (isNext) word.push(glyph);
+    else words.push([glyph]);
+  }
+  return words;
+}
+
+/** A cell over several rows with one line in each of them is as many cells: only a line is missing. */
+function splitSpans(table, walls) {
+  const { cells } = table;
+  const rows = new Map();
+  for (const { row, rowSpan, box } of cells) {
+    if (rowSpan > 1) continue;
+    const range = rows.get(row) || [Infinity, -Infinity];
+    rows.set(row, [Math.min(range[0], box[1]), Math.max(range[1], box[3])]);
+  }
+  const split = cells.flatMap(cell => {
+    if (cell.rowSpan < 2 || !cell.glyphs.length) return [cell];
+    const { lines } = linesOf(cell.glyphs, walls);
+    if (lines.length !== cell.rowSpan) return [cell];
+    const own = lines.map(line => {
+      const middle = line.base + 0.3 * line.size;
+      for (let row = cell.row; row < cell.row + cell.rowSpan; row += 1) {
+        const range = rows.get(row);
+        if (range && middle > range[0] && middle < range[1]) return row;
+      }
+      return -1;
+    });
+    if (own.includes(-1) || new Set(own).size < own.length) return [cell];
+    return lines.map((line, index) => {
+      const [low, high] = rows.get(own[index]);
+      const box = [cell.box[0], low, cell.box[2], high];
+      return { ...cell, row: own[index], rowSpan: 1, glyphs: line.glyphs, box };
+    });
+  });
+  return { ...table, cells: split };
+}
+
+/** Rows without upright lines get the columns of the rows above: a line of numbers, one for each. */
+function splitColumns(table) {
+  const { xs } = table.found;
+  const cells = [];
+  let isSplit = false;
+  for (const cell of table.cells) {
+    const own = cell.glyphs.filter(({ isSpace }) => !isSpace);
+    if (cell.colSpan < 3 || own.length < 4 || cell.rowSpan > 1) {
+      cells.push(cell);
+      continue;
+    }
+    const sorted = [...own].sort((a, b) => a.u0 - b.u0);
+    const words = [];
+    sorted.forEach((glyph, index) => {
+      if (!index || glyph.u0 - sorted[index - 1].u1 > 0.25 * glyph.size) words.push([]);
+      last(words).push(glyph);
+    });
+    const isLevel = own.every(({ base, size }) => Math.abs(base - own[0].base) < 0.4 * size);
+    const numbers = words.filter(word =>
+      /^(?:[-–+]?[\d.,]+%?|[-–.xX*]|n\.?a\.?)$/.test(word.map(({ char }) => char).join(''))
+    ).length;
+    const edges = table.starts.filter(
+      ({ at }) => at >= cell.column && at < cell.column + cell.colSpan
+    );
+    const place = word => {
+      const middle = (word[0].u0 + last(word).u1) / 2;
+      let found = edges[0];
+      for (const edge of edges) if (middle >= edge.u) found = edge;
+      return found.at;
+    };
+    const taken = words.map(place);
+    const isFit =
+      isLevel &&
+      numbers >= 0.8 * words.length &&
+      words.length >= 0.6 * cell.colSpan &&
+      new Set(taken).size >= 0.8 * words.length;
+    if (!isFit) {
+      cells.push(cell);
+      continue;
+    }
+    isSplit = true;
+    edges.forEach(({ at, u }, index) => {
+      const glyphs = words.filter((_, no) => taken[no] === at).flat();
+      const right = edges[index + 1]?.u ?? cell.box[2];
+      cells.push({
+        ...cell,
+        column: at,
+        colSpan: 1,
+        glyphs,
+        box: [u, cell.box[1], right, cell.box[3]]
+      });
+    });
+  }
+  return isSplit && xs ? { ...table, cells } : table;
+}
+
+/** A grid without the lines through or right below words: struck out or underlined. */
+function withoutStrikes(grid, glyphs) {
+  const level = grid.level.filter(({ at, from, to }) => {
+    if (to - from > 0.3 * widthOf(grid.box)) return true;
+    const own = glyphs.filter(
+      ({ isSpace, turn, u0, u1, base, size }) =>
+        !isSpace &&
+        !turn &&
+        u0 > from - 2 &&
+        u1 < to + 2 &&
+        at > base - 0.2 * size &&
+        at < base + 0.5 * size
+    );
+    if (own.length < 2) return true;
+    const covered = own.reduce((sum, { u0, u1 }) => sum + u1 - u0, 0);
+    return covered < 0.75 * (to - from);
+  });
+  return level.length === grid.level.length ? grid : { ...grid, level };
+}
+
+/** A grid without the ends of bars and grounds in its cells: only its lines part it. */
+function withoutEdges(grid, glyphs) {
+  if (grid.upright.filter(({ isEdge }) => !isEdge).length < 4) return grid;
+  const usual = median(glyphs.map(({ size }) => size)) || 10;
+  const lines = grid.upright.filter(({ isEdge }) => !isEdge);
+  const upright = grid.upright.filter(
+    ({ isEdge, at, from, to }) =>
+      !isEdge || to - from > 3 * usual || lines.some(line => Math.abs(line.at - at) < 2)
+  );
+  return { ...grid, upright };
+}
+
+/** A grid as a table with its glyphs, or null when it only frames or parts text. */
+function tableIn(all, glyphs) {
+  const grid = withoutEdges(withoutStrikes(all, glyphs), glyphs);
+  const found = cellsOf(grid);
+  if (!found) return null;
+  // Lines that go through words belong to a drawing.
+  const crossed = glyphs.filter(({ isSpace, form, turn, u0, u1, base, size }) => {
+    if (isSpace || form || turn !== 0) return false;
+    const room = 0.2 * (u1 - u0);
+    return (
+      grid.upright.some(
+        ({ at, from, to }) =>
+          at > u0 + room && at < u1 - room && from < base && to > base + 0.4 * size
+      ) ||
+      grid.level.some(
+        ({ at, from, to }) =>
+          at > base + 0.12 * size && at < base + 0.4 * size && from < u0 && to > u1
+      )
+    );
+  }).length;
+  if (
+    crossed > 3 &&
+    crossed > 0.007 * glyphs.filter(({ u0, base }) => isInside(grid.box, u0, base)).length
+  ) {
+    return null;
+  }
+  const { cells } = found;
+  if (cells.length < 2) return { cells, isTable: false, found };
+  const finder = cellFinder(found);
+  for (const cell of cells) cell.glyphs = [];
+  let inside = 0;
+  for (const word of wordsOf(glyphs)) {
+    const places = word.map(glyph => finder(...centreOf(glyph)));
+    // A word that reaches over a line stays in one cell.
+    const count = cell => places.filter(place => place === cell).length;
+    const main = places.reduce(
+      (best, cell) => (count(cell) > count(best) ? cell : best),
+      places[0]
+    );
+    if (!main) continue;
+    for (const glyph of word) {
+      main.glyphs.push(glyph);
+      if (!glyph.isSpace) inside += 1;
+    }
+  }
+  if (!inside) return null;
+  // Lines that part the words of a sentence are the edges of pictures and grounds.
+  const place = new Map(cells.flatMap(cell => cell.glyphs.map(glyph => [glyph, cell])));
+  let torn = 0;
+  glyphs.forEach((glyph, index) => {
+    const before = glyphs[index - 1]?.isSpace ? glyphs[index - 2] : glyphs[index - 1];
+    if (!before || !/\p{L}/u.test(glyph.char) || !/\p{L}/u.test(before.char)) return;
+    if (Math.abs(before.base - glyph.base) > 0.1 * glyph.size) return;
+    const gap = glyph.u0 - before.u1;
+    const [a, b] = [place.get(before), place.get(glyph)];
+    if (gap >= 0 && gap < 0.35 * glyph.size && a && b && a !== b) torn += 1;
+  });
+  if (torn > 2 && torn > 0.05 * cells.length) return null;
+  const hasText = cell => cell.glyphs.some(({ isSpace }) => !isSpace);
+  const kept = cells.filter(
+    cell => hasText(cell) || (widthOf(cell.box) > 7 && heightOf(cell.box) > 5)
+  );
+  // Rows and columns without any text are gaps, or lines nobody has written on.
+  for (const [at, span] of [
+    ['row', 'rowSpan'],
+    ['column', 'colSpan']
+  ]) {
+    const used = new Set(kept.filter(hasText).map(cell => cell[at]));
+    for (const cell of [...kept]) {
+      if (used.has(cell[at]) || hasText(cell)) continue;
+      if (cell[span] === 1) kept.splice(kept.indexOf(cell), 1);
+    }
+  }
+  compact(kept);
+  const full = kept.filter(hasText);
+  const rows = Math.max(...kept.map(({ row, rowSpan }) => row + rowSpan));
+  const columns = Math.max(...kept.map(({ column, colSpan }) => column + colSpan));
+  const rowsUsed = new Set(full.map(({ row }) => row)).size;
+  const columnsUsed = new Set(full.map(({ column }) => column)).size;
+  // Rows with one text over all columns are lines on a coloured ground.
+  const byRow = new Map();
+  for (const cell of full) byRow.set(cell.row, [...(byRow.get(cell.row) || []), cell]);
+  const single = [...byRow.values()].filter(
+    own => own.length === 1 && own[0].colSpan > 1 && own[0].colSpan >= 0.5 * columns
+  ).length;
+  const longest = Math.max(
+    ...full.map(cell => cell.glyphs.filter(({ isSpace }) => !isSpace).length)
+  );
+  const named = full.filter(
+    cell =>
+      cell.glyphs.some(({ form }) => form && form.fieldType !== 'Btn') &&
+      cell.glyphs.some(({ isSpace, form }) => !isSpace && !form)
+  ).length;
+  // A list to fill in: only its head and the names of its rows are printed.
+  const isToFill =
+    kept.filter(({ row }) => row === 0).every(hasText) &&
+    kept.filter(({ column }) => column === 0).every(hasText);
+  // Nearly all the text in one column: the others are margins.
+  const perColumn = new Map();
+  for (const { column, glyphs: own } of full) {
+    const letters = own.filter(({ isSpace }) => !isSpace).length;
+    perColumn.set(column, (perColumn.get(column) || 0) + letters);
+  }
+  const isMargin = inside > 300 && Math.max(...perColumn.values()) > 0.9 * inside;
+  const isLayout =
+    isMargin ||
+    (longest > 900 && full.length <= 6) ||
+    (longest > 0.5 * inside && inside > 300 && full.length <= 6) ||
+    (longest > 0.85 * inside && inside > 300);
+  const isTable =
+    rows >= 2 &&
+    columns >= 2 &&
+    rowsUsed >= 2 &&
+    columnsUsed >= 2 &&
+    full.length >= 4 &&
+    (full.length >= 0.25 * kept.length || isToFill) &&
+    single <= 0.5 * byRow.size &&
+    !(rows === 2 && kept.filter(({ row }) => row === 0).length === 1) &&
+    // Boxes to fill in, each with its name inside.
+    named < 0.4 * full.length &&
+    !isLayout;
+  // Where each column starts, by the cells that are one column wide.
+  const starts = [];
+  for (let at = 0; at < columns; at += 1) {
+    const own = kept.filter(({ column }) => column === at);
+    if (own.length) starts.push({ at, u: median(own.map(({ box }) => box[0])) });
+  }
+  return { cells: kept, rows, columns, isTable, inside, found, starts };
+}
+
+/** Rows without a line between them: the texts of all columns stand beside each other. */
+function splitRows(table, walls) {
+  const rows = [];
+  for (let row = 0; row < table.rows; row += 1) {
+    rows.push(table.cells.filter(cell => cell.row === row));
+  }
+  let added = 0;
+  const cells = [];
+  for (const row of rows) {
+    const lined = row.map(cell => ({
+      cell,
+      lines: cell.glyphs.length ? linesOf(cell.glyphs, walls).lines : []
+    }));
+    const start = added;
+    for (const { cell } of lined) cell.row += start;
+    const bases = [];
+    const isPlain = row.every(({ rowSpan }) => rowSpan === 1);
+    const filled = lined.filter(({ lines }) => lines.length);
+    if (isPlain && filled.length >= 2 && filled.length >= 0.6 * lined.length) {
+      const all = filled.flatMap(({ lines }) => lines).sort((a, b) => b.base - a.base);
+      for (const { base, size } of all) {
+        if (!bases.length || last(bases).base - base > 0.4 * size)
+          bases.push({ base, size, count: 1 });
+        else last(bases).count += 1;
+      }
+    }
+    // Every line of text has something in nearly every column, and numbers beside words.
+    const wide = bases.filter(({ count }) => count >= Math.max(2, 0.7 * filled.length)).length;
+    const numbers = filled.filter(
+      ({ lines }) =>
+        lines.length >= 3 &&
+        lines.filter(({ text }) => /^[\d\s.,%€+\-–/()x]+$/.test(text)).length > 0.7 * lines.length
+    ).length;
+    if (bases.length >= 3 && wide >= 0.8 * bases.length && numbers >= 1) {
+      bases.forEach(({ base, size }, at) => {
+        for (const { cell, lines } of lined) {
+          const own = lines.filter(line => Math.abs(line.base - base) <= 0.4 * size);
+          cells.push({
+            ...cell,
+            row: cell.row + at,
+            box: [cell.box[0], base - 0.3 * size, cell.box[2], base + size],
+            glyphs: own.flatMap(({ glyphs }) => glyphs)
+          });
+        }
+      });
+      added += bases.length - 1;
+    } else cells.push(...row);
+  }
+  return { ...table, cells, rows: table.rows + added };
+}
+
+/** A text turned to the side, as one item. */
+function turnedAtoms(lines, state, context) {
+  const atoms = [];
+  for (const turn of [1, 2, 3]) {
+    const own = lines.filter(line => line.turn === turn).map(line => itemOf(line, state.turn));
+    if (!own.length) continue;
+    const size = median(own.map(({ line }) => line.size));
+    for (const group of clustersOf(own, 1.1 * size)) {
+      group.sort((a, b) => b.line.base - a.line.base || a.line.u0 - b.line.u0);
+      const box = around(group.map(item => item.box));
+      atoms.push({
+        kind: 'group',
+        box,
+        isTurned: true,
+        order: Math.min(...group.map(({ order }) => order)),
+        blocks: paragraphsOf(group, { ...context, level: [] }).map(block => ({
+          ...block,
+          isTurned: true
+        }))
+      });
+    }
+  }
+  return atoms;
+}
+
+/**
+ * Lines and atoms of a part of the page as blocks in reading order.
+ *
+ * @param {Object[]} glyphs
+ * @param {Object[]} atoms
+ * @param {Object[]} boxes - Frames and grounds, with text that is read in one go.
+ */
+function layRegion(glyphs, atoms, boxes, state, context, notes) {
+  const { lines, doubles } = linesOf(glyphs, context.walls);
+  for (const { drawn } of doubles) for (const glyph of drawn) glyph.isExtra = true;
+  const isSign = line => (context.isCell ? BLANK : LONE).test(line.text);
+  for (const line of lines) {
+    if (isSign(line)) for (const glyph of line.drawn) glyph.isExtra = true;
+  }
+  if (!context.isCell) markBullets(lines, state.parts.marks);
+  const items = lines
+    .filter(line => line.turn === 0 && !isSign(line))
+    .map(line => itemOf(line, state.turn));
+  const turned = turnedAtoms(
+    lines.filter(line => !isSign(line)),
+    state,
+    context
+  );
+  const all = [...items, ...[...atoms, ...turned].map(atomItem)];
+  return layItems(all, boxes, state, context, notes);
+}
+
+function layItems(all, boxes, state, context, notes) {
+  let open = all;
+  // The smallest boxes first: a box in a box is part of it.
+  for (const box of [...boxes].sort((a, b) => areaOf(a) - areaOf(b))) {
+    const inside = open.filter(item => shareInside(item.box, box) > 0.75);
+    if (inside.length < 2 || inside.length === open.length) continue;
+    const crossing = open.some(
+      item => !inside.includes(item) && shareInside(item.box, box) > 0.25 && item.line
+    );
+    if (crossing) continue;
+    const blocks = inOrder(inside, state, context, notes);
+    const group = atomItem({
+      kind: 'group',
+      box,
+      order: Math.min(...inside.map(({ order }) => order)),
+      blocks
+    });
+    open = [...open.filter(item => !inside.includes(item)), group];
+  }
+  return inOrder(open, state, context, notes);
+}
+
+function inOrder(items, state, context, notes) {
+  // What lies behind or over text has no place of its own: it comes before the text.
+  const lines = items.filter(({ line }) => line);
+  const behind = [];
+  const placed = items.filter(item => {
+    if (!item.atom || !['figure', 'link', 'form'].includes(item.atom.kind)) return true;
+    const on = lines.filter(line => shareInside(line.box, item.box) > 0.5);
+    const share = on.length ? 1 : 0;
+    if (share) behind.push({ atom: item.atom, on });
+    return !share;
+  });
+  const own = { ...context, count: placed.length };
+  const blocks = readingOrder(placed, own, notes).flatMap(group => paragraphsOf(group, own));
+  for (const { atom, on } of behind) {
+    const drawn = new Set(on.map(({ line }) => line));
+    const at = blocks.findIndex(
+      block => block.kind === 'text' && block.lines.some(line => drawn.has(line))
+    );
+    blocks.splice(Math.max(0, at), 0, atom);
+  }
+  finishTables(blocks, state, context);
+  return blocks.flatMap(block => (block.kind === 'group' ? block.blocks : [block]));
+}
+
+/** Frames around text: sidebars, notes, cells of a grid that is no table. */
+function boxesOf(parts, tables, grids, sheet) {
+  const boxes = [
+    ...parts.areas.filter(({ isBlank }) => !isBlank).map(({ box }) => box),
+    ...parts.areas.filter(({ isBlank, isLine }) => isBlank && isLine).map(({ box }) => box),
+    ...parts.drawn.map(({ box }) => box),
+    ...grids
+  ];
+  const unique = [];
+  for (const box of boxes) {
+    if (areaOf(box) > 0.75 * areaOf(sheet) || heightOf(box) < 20 || widthOf(box) < 40) continue;
+    if (tables.some(table => shareInside(box, table) > 0.8)) continue;
+    if (unique.some(other => other.every((value, at) => Math.abs(value - box[at]) < 3))) continue;
+    unique.push(box);
+    if (unique.length > 60) break;
+  }
+  return unique;
+}
+
+/**
+ * The blocks of a page.
+ *
+ * @param {Object} state - From `readPage`; glyphs with `isRunning` are left out.
+ * @returns {{ blocks: Object[], doubt: number }}
+ */
+export function layPage(state) {
+  const { parts, turn } = state;
+  const { sheet } = parts;
+  let glyphs = state.glyphs.filter(({ isRunning, isExtra }) => !isRunning && !isExtra);
+  const notes = { doubt: 0, unsureTable: false };
+  const rules = gridRules(parts);
+  const letters = glyphs.filter(({ isSpace, form, turn: own }) => !isSpace && !form && own === 0);
+  const words = wordsOf(glyphs)
+    .filter(word => word.length > 1 && word[0].turn === 0)
+    .map(word => ({ ...word[0], u1: last(word).u1 }));
+  const walls = rules.upright
+    .filter(({ from, to }) => to - from > 16)
+    .filter(
+      ({ at, from, to }) =>
+        // The edge of a picture between two letters of a word parts nothing.
+        !words.some(
+          ({ u0, u1, base, size }) =>
+            at > u0 + 0.1 * size && at < u1 - 0.1 * size && from < base && to > base + 0.4 * size
+        ) &&
+        !letters.some(
+          ({ u0, u1, base, size }) =>
+            at > u0 + 0.25 * (u1 - u0) &&
+            at < u1 - 0.25 * (u1 - u0) &&
+            from < base &&
+            to > base + 0.4 * size
+        )
+    )
+    .map(({ at, from, to }) => ({ u: at, v0: from, v1: to }));
+  const body = median(letters.map(({ size }) => size)) || 10;
+  const context = { level: visibleRules(parts), walls, body };
+
+  const atoms = [];
+  const tables = [];
+  const frames = [];
+  const taken = new Set();
+  const charts = state.isScan
+    ? []
+    : figuresOf(parts, [], glyphs).filter(({ isChart, isRich }) => isChart || isRich);
+  for (const grid of gridsOf(rules).sort((a, b) => areaOf(b.box) - areaOf(a.box))) {
+    if (grid.level.length + grid.upright.length < 4) continue;
+    if (tables.some(box => shareInside(grid.box, box) > 0.8)) continue;
+    if (
+      charts.some(
+        ({ box, isChart }) =>
+          ((shareInside(box, grid.box) > 0.6 && areaOf(box) > 0.25 * areaOf(grid.box)) ||
+            shareInside(grid.box, box) > 0.6) &&
+          (isChart || !isFull(grid, glyphs))
+      )
+    )
+      continue;
+    const free = glyphs.filter(glyph => !taken.has(glyph));
+    let table = tableIn(grid, free);
+    if (!table) continue;
+    if (!table.isTable) {
+      if (table.cells.length > 1 || areaOf(grid.box) < 0.75 * areaOf(sheet)) {
+        for (const { box } of table.cells) frames.push(box);
+      }
+      continue;
+    }
+    table = splitColumns(splitRows(splitSpans(table, walls), walls));
+    for (const cell of table.cells) {
+      for (const glyph of cell.glyphs) taken.add(glyph);
+      cell.blocks = cell.glyphs.some(({ isSpace }) => !isSpace)
+        ? layRegion(cell.glyphs, [], [], state, { ...context, isCell: true }, { doubt: 0 })
+        : [];
+    }
+    tables.push(grid.box);
+    atoms.push({
+      kind: 'table',
+      box: grid.box,
+      cells: table.cells,
+      rows: table.rows,
+      columns: table.columns,
+      isDrawn: true,
+      order: Math.min(...table.cells.flatMap(cell => cell.glyphs.map(({ order }) => order)))
+    });
+  }
+  glyphs = glyphs.filter(glyph => !taken.has(glyph));
+  if (!state.isScan) {
+    const open = [
+      ...openTablesOf(glyphs, rules, walls, state),
+      ...stripedTablesOf(glyphs, parts, walls, state)
+    ];
+    for (const { glyphs: own, ...table } of open) {
+      const isInChart = charts.some(({ box, isChart }) => isChart && isCrossing(box, table.box));
+      if (isInChart || own.some(glyph => taken.has(glyph))) continue;
+      for (const glyph of own) taken.add(glyph);
+      tables.push(table.box);
+      atoms.push(table);
+    }
+    glyphs = glyphs.filter(glyph => !taken.has(glyph));
+  }
+
+  let figures = state.isScan ? [] : figuresOf(parts, tables, glyphs);
+  const inFigure = new Set();
+  const { lines: loose } = figures.length ? linesOf(glyphs, walls) : { lines: [] };
+  // Text a reader reads line by line is never part of a drawing.
+  const prose = figures.length ? proseOf(loose) : new Set();
+  figures = figures.flatMap(figure => {
+    if (figure.isPicture) return [figure];
+    const inside = loose.filter(line => shareInside(itemOf(line, turn).box, figure.box) > 0.5);
+    if (!figure.isChart) for (const line of blocksOf(inside)) prose.add(line);
+    const read = inside.filter(line => prose.has(line)).map(line => itemOf(line, turn).box);
+    return read.length ? besideText(figure, read) : [figure];
+  });
+  figures = onOneGround(figures, parts.grounds, glyphs);
+  const drawnFigures = [];
+  const usual = median(loose.flatMap(({ size, drawn }) => drawn.map(() => size))) || 10;
+  const free = new Set(
+    loose.filter(line => !prose.has(line) && !line.drawn.some(({ form }) => form))
+  );
+  const fields = [
+    ...glyphs.filter(({ form }) => form).map(({ place }) => place),
+    ...state.forms.map(({ box }) => box)
+  ];
+  for (const figure of figures) {
+    // Lines around fields are a form.
+    if (fields.filter(box => shareInside(box, figure.box) > 0.7).length >= 2) continue;
+    if (tables.some(box => shareInside(figure.box, box) > 0.8)) {
+      placeInCell(figure, atoms);
+      continue;
+    }
+    const inside = (figure.isPicture ? loose : [...free]).filter(
+      line => shareInside(itemOf(line, turn).box, figure.box) > 0.6
+    );
+    const count = own => own.reduce((sum, { drawn }) => sum + drawn.length, 0);
+    let words = [];
+    if (figure.isPicture) {
+      const read = inside.filter(({ drawn }) => drawn[0].text.isInvisible);
+      // A scanned text is read as text; its picture shows nothing more.
+      if (count(read) > 80) continue;
+      // A picture under a text is a background.
+      const over = parts.areas.filter(
+        ({ order, isFilled }) => isFilled !== false && order > figure.shapes[0].order
+      );
+      const text = inside.filter(
+        line =>
+          !line.drawn[0].text.isInvisible &&
+          !over.some(({ box }) => shareInside(itemOf(line, turn).box, box) > 0.9)
+      );
+      const covered = text.reduce((sum, line) => sum + areaOf(itemOf(line, turn).box), 0);
+      const isBehind = covered > 0.15 * areaOf(figure.box) || count(text) > 0.5 * state.letters;
+      if (count(text) > 250 && isBehind) continue;
+      const isName = line => free.has(line) && /^[\d.,%]{1,9}$/.test(line.text);
+      words = figure.hasDrawing ? inside.filter(line => read.includes(line) || isName(line)) : read;
+    } else {
+      const isHuge = areaOf(figure.box) > 0.3 * areaOf(sheet);
+      words = inside.filter(({ size }) => size < (isHuge ? 1.12 : 1.5) * usual);
+      if (isHuge && count(words) < 200) words = [];
+      if (count(words) > 500 && !isHuge) words = [];
+      if (figure.isChart || figure.shapes.length > 5) {
+        words = withLabels(figure, words, free, usual, parts);
+      }
+    }
+    for (const line of words) {
+      free.delete(line);
+      for (const glyph of line.glyphs) inFigure.add(glyph);
+    }
+    drawnFigures.push(figure);
+    atoms.push({
+      kind: 'figure',
+      box: figure.box,
+      shapes: figure.shapes,
+      isPicture: figure.isPicture,
+      glyphs: words.flatMap(line => line.glyphs),
+      order: NO_ORDER
+    });
+  }
+  glyphs = glyphs.filter(glyph => !inFigure.has(glyph));
+  if (state.isScan && parts.all.length) {
+    // Nobody has read this page yet: a reader must hear at least that something is there.
+    atoms.push({
+      kind: 'figure',
+      box: around(parts.all.map(({ box }) => box)),
+      shapes: [...parts.all],
+      isPicture: true,
+      isScan: true,
+      glyphs: [],
+      order: NO_ORDER
+    });
+  }
+  for (const extra of [...state.links, ...state.forms]) {
+    const host = atoms.find(
+      ({ kind, box }) => kind === 'figure' && shareInside(extra.box, box) > 0.5
+    );
+    if (extra.kind === 'link' && host) (host.links ??= []).push(extra.link);
+    else if (!placeInCell(extra, atoms)) atoms.push(extra);
+  }
+  const boxes = boxesOf(parts, tables, frames, sheet).filter(
+    box => !drawnFigures.some(figure => shareInside(box, figure.box) > 0.8)
+  );
+  const blocks = joinHeads(layRegion(glyphs, atoms, boxes, state, context, notes));
+
+  for (const lines of askewLines(state.askew)) {
+    blocks.push({ kind: 'text', lines, mark: null, isAskew: true });
+  }
+  return { blocks, doubt: notes.doubt };
+}
+
+/** Where the text of each column of a table starts and ends, by its cells of one column. */
+function columnsOf({ cells, columns }) {
+  return Array.from({ length: columns }, (_, column) => {
+    const boxes = cells
+      .filter(cell => cell.column === column && cell.colSpan === 1)
+      .flatMap(({ glyphs, lines }) => glyphs || (lines || []).flatMap(line => line.drawn))
+      .filter(({ isSpace }) => !isSpace)
+      .map(({ u0, u1, base, size }) => [u0, base, u1, base + size]);
+    return boxes.length ? around(boxes) : null;
+  });
+}
+
+/** A head with lines and the rows below it without any are one table. */
+function joinHeads(blocks) {
+  const result = [];
+  for (const block of blocks) {
+    const head = last(result);
+    const gap = head?.box && block.box ? head.box[1] - block.box[3] : NaN;
+    // Every group of rows in a frame of its own, right below each other.
+    const isSame =
+      head?.kind === 'table' &&
+      block.kind === 'table' &&
+      head.isDrawn &&
+      block.isDrawn &&
+      head.columns === block.columns &&
+      gap > -3 &&
+      gap < 3 &&
+      Math.abs(head.box[0] - block.box[0]) < 4 &&
+      Math.abs(head.box[2] - block.box[2]) < 4;
+    if (isSame) {
+      for (const cell of block.cells) head.cells.push({ ...cell, row: cell.row + head.rows });
+      head.rows += block.rows;
+      head.box = around([head.box, block.box]);
+      continue;
+    }
+    const isPair =
+      head?.kind === 'table' &&
+      block.kind === 'table' &&
+      head.isDrawn &&
+      !block.isDrawn &&
+      head.rows <= 6 &&
+      block.rows > head.rows &&
+      head.columns === block.columns &&
+      gap > -3 &&
+      gap < 40;
+    if (isPair) {
+      const [upper, lower] = [columnsOf(head), columnsOf(block)];
+      const isAligned = upper.every(
+        (box, at) =>
+          !box || !lower[at] || Math.min(box[2], lower[at][2]) > Math.max(box[0], lower[at][0])
+      );
+      const isWords = head.cells.every(({ glyphs }) => {
+        const text = glyphs
+          .map(({ char }) => char)
+          .join('')
+          .trim();
+        return !/^[\d.,]{4,}$/.test(text) || /^(19|20)\d\d$/.test(text);
+      });
+      if (isAligned && isWords) {
+        for (const cell of block.cells) head.cells.push({ ...cell, row: cell.row + head.rows });
+        head.rows += block.rows;
+        head.box = around([head.box, block.box]);
+        head.isDrawn = false;
+        head.isJoined = true;
+        continue;
+      }
+    }
+    result.push(block);
+  }
+  return result;
+}
+
+/** The cells of tables without drawn cells get their paragraphs as well. */
+function finishTables(blocks, state, context) {
+  for (const block of blocks) {
+    if (block.kind !== 'table' || block.isDrawn) continue;
+    for (const cell of block.cells) {
+      cell.blocks = cell.lines.length
+        ? paragraphsOf(
+            cell.lines.map(line => itemOf(line, state.turn)),
+            { ...context, isCell: true }
+          )
+        : [];
+      if (cell.extras) cell.blocks.push(...cell.extras);
+    }
+  }
+}
+
+/** Put a figure or a field into the cell it lies in. */
+function placeInCell(item, atoms) {
+  const table = atoms.find(({ kind, box }) => kind === 'table' && shareInside(item.box, box) > 0.6);
+  if (!table) return false;
+  const [u, v] = [(item.box[0] + item.box[2]) / 2, (item.box[1] + item.box[3]) / 2];
+  let cell = table.cells.find(({ box }) => box && isInside(box, u, v));
+  if (!cell && !table.isDrawn) {
+    // Without lines the nearest text tells the cell.
+    let nearest = Infinity;
+    for (const other of table.cells) {
+      for (const line of other.lines || []) {
+        const away = Math.abs(line.base - v) * 3 + Math.max(0, line.u0 - u, u - line.u1);
+        if (away < nearest) [nearest, cell] = [away, other];
+      }
+    }
+  }
+  if (!cell) return false;
+  const atom = item.kind ? item : { kind: 'figure', ...item, glyphs: [] };
+  if (cell.blocks) cell.blocks.push(atom);
+  else (cell.extras ??= []).push(atom);
+  return true;
+}
+
+/** Slanted text, one line for each run of text objects. */
+function askewLines(glyphs) {
+  const lines = [];
+  let before = null;
+  for (const glyph of glyphs) {
+    if (before && glyph.order - before.order <= 2) last(lines).push(glyph);
+    else lines.push([glyph]);
+    before = glyph;
+  }
+  return lines
+    .filter(line => line.some(({ char }) => LETTERS.test(char)))
+    .map(line => {
+      line.forEach((glyph, index) => {
+        glyph.isWord = index > 0 && (glyph.isAfterGap || line[index - 1].isSpace);
+      });
+      return [lineOf(line)];
+    });
+}

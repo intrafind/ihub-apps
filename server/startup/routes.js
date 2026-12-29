@@ -47,6 +47,7 @@ import registerShareEmbedPageRoutes from '../routes/shareEmbedPage.js';
 import registerArtifactLibraryRoutes from '../routes/artifactLibraries.js';
 import registerScheduledTaskRoutes from '../routes/scheduledTasks.js';
 import registerDocumentTranslationRoutes from '../routes/documentTranslations.js';
+import registerAccessibilityRepairRoutes from '../routes/accessibilityRepairs.js';
 import runLog from '../services/loop/RunLog.js';
 import { startChatRetentionSweep } from '../services/chat/chatRetention.js';
 import { startAgentLearningSchedule } from '../services/agents/learningJob.js';
@@ -55,6 +56,7 @@ import { startProvenanceRetentionSweep } from '../services/provenance/provenance
 import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corpusRetention.js';
 import { startOwnerlessAgentSweep } from '../services/agents/agentOwnership.js';
 import { startTranslationRetentionSweep } from '../services/translation/translationRetention.js';
+import { startRepairRetentionSweep } from '../services/documents/accessibility/service/repairRetention.js';
 import { startChatExportSweep } from '../services/chatExport/ChatExportService.js';
 import { startGovernanceAccessSweep } from '../services/governance/GovernanceAccessService.js';
 import { startNotificationRetentionSweep } from '../services/notifications/notificationRetention.js';
@@ -148,6 +150,7 @@ const ROUTE_STEPS = [
   app => registerWorkflowRoutes(app, { getLocalizedError }),
   app => registerUserWorkflowRoutes(app),
   app => registerDocumentTranslationRoutes(app),
+  app => registerAccessibilityRepairRoutes(app),
   app => registerAgentRoutes(app),
   app => registerTriggerRoutes(app),
   app => registerRunRoutes(app),
@@ -200,6 +203,8 @@ const ROUTE_STEPS = [
       startWebsiteCorpusRetentionSweep();
       // Translated files hold whole documents: removed when their time is over.
       startTranslationRetentionSweep();
+      // Repaired PDFs with their originals: removed when their time is over.
+      startRepairRetentionSweep();
       // Exports of chats hold what everybody wrote: removed a day after they ended.
       startChatExportSweep();
       // Accesses of members of Governance name a person and a reason: removed when they are over.

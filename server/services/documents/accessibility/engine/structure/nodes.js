@@ -1,0 +1,494 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The nodes of the plan: which part of the file each one draws.
+ *
+ * @module services/documents/accessibility/engine/structure/nodes
+ */
+import { around, isBold, last } from './glyphs.js';
+import { entryOf } from './flow.js';
+import { textOf } from './headings.js';
+import { ownLanguage } from './language.js';
+import { isNumeric } from './textTable.js';
+
+const isSameTarget = (a, b) =>
+  Boolean(a.target || a.uri) && (a.target || a.uri) === (b.target || b.uri);
+const DOTS = /[.·…_]/;
+
+/** Makes nodes and remembers which characters they own. */
+export function nodeMaker(states, language) {
+  let id = 0;
+  const owned = [];
+
+  const node = (role, rest = {}) => {
+    id += 1;
+    return { id, role, ...rest };
+  };
+
+  /** A node with letters of its own. */
+  const drawing = (role, parts, rest = {}) => {
+    const own = node(role, rest);
+    owned.push({ node: own, parts });
+    return own;
+  };
+
+  /** Lines cut into plain text, links and form fields. */
+  function piecesOf(lines, from = 0, isDropped = () => false, isOneLink = false) {
+    const pieces = [];
+    let count = 0;
+    for (const line of lines) {
+      const { page } = line;
+      for (const glyph of line.glyphs) {
+        if (!glyph.isSpace) count += 1;
+        if (count <= from || isDropped(glyph)) continue;
+        const { form, link } = glyph;
+        const key = form || link || null;
+        const before = last(pieces);
+        if (glyph.isSpace && before) before.glyphs.push({ glyph, page });
+        else if (before && before.key === key && !form) before.glyphs.push({ glyph, page });
+        else if (before && link && before.link && (isOneLink || isSameTarget(before.link, link))) {
+          before.links.add(link);
+          before.glyphs.push({ glyph, page });
+          before.key = key;
+        } else {
+          pieces.push({
+            key,
+            form,
+            link,
+            links: new Set(link ? [link] : []),
+            glyphs: [{ glyph, page }]
+          });
+        }
+      }
+    }
+    return pieces;
+  }
+
+  const textIn = glyphs =>
+    glyphs
+      .map(({ glyph }) => (glyph.isSpace ? '' : `${glyph.isWord ? ' ' : ''}${glyph.char}`))
+      .join('')
+      .trim();
+
+  function pieceNode(piece, role = 'Span') {
+    const { form, links, glyphs } = piece;
+    const [{ page }] = glyphs;
+    if (form) {
+      usedAnnotations.add(form);
+      return formNode(form, page);
+    }
+    if (links.size) {
+      const own = drawing('Link', glyphs, { text: textIn(glyphs) });
+      own.content = [];
+      for (const link of links) {
+        if (usedAnnotations.has(link)) continue;
+        usedAnnotations.add(link);
+        own.content.push({
+          page: glyphs.find(({ glyph }) => glyph.link === link)?.page ?? page,
+          annotation: link.index
+        });
+      }
+      return own;
+    }
+    return drawing(role, glyphs, { text: textIn(glyphs) });
+  }
+  const usedAnnotations = new Set();
+
+  const formNode = (form, page) =>
+    node('Form', {
+      ...(form.label ? { label: form.label } : {}),
+      content: [{ page, annotation: form.index }]
+    });
+
+  /** A node of some lines, with links and fields as children. */
+  function textNode(role, lines, { from = 0, rest = {}, isDropped, isOneLink } = {}) {
+    const pieces = piecesOf(lines, from, isDropped, isOneLink).filter(
+      ({ glyphs, form }) => form || glyphs.some(({ glyph }) => !glyph.isSpace)
+    );
+    const text =
+      from || isDropped ? pieces.map(({ glyphs }) => textIn(glyphs)).join(' ') : textOf(lines);
+    const own = { text: text.replace(/\uFFFC/g, '').trim(), ...rest };
+    const lang = role === 'Lbl' ? null : ownLanguage(own.text, language);
+    if (lang) own.lang = lang;
+    if (pieces.length === 1 && !pieces[0].form && !pieces[0].link) {
+      return drawing(role, pieces[0].glyphs, own);
+    }
+    const result = node(role, own);
+    result.children = pieces.map(piece => pieceNode(piece));
+    return result;
+  }
+
+  const boxOf = lines => {
+    const { page } = lines[0];
+    return around(
+      lines.filter(line => line.page === page).flatMap(({ drawn }) => drawn.map(({ box }) => box))
+    ).map(value => Math.round(value * 100) / 100);
+  };
+
+  function textBlock(block, role = 'P') {
+    const { lines } = block;
+    const rest = { box: boxOf(lines) };
+    if (block.level) return textNode(`H${block.level}`, lines, { rest });
+    if (block.isCaption) return textNode('Caption', lines, { rest });
+    if (block.isNote && block.noteMark) {
+      const own = node('Note', { text: textOf(lines), ...rest });
+      own.children = [
+        markNode(lines, block.noteMark),
+        textNode('P', lines, { from: block.noteMark })
+      ];
+      return own;
+    }
+    return textNode(role, lines, { rest });
+  }
+
+  /** The first letters of a text, the sign of an entry or a note. */
+  function markNode(lines, count) {
+    const [line] = lines;
+    let seen = 0;
+    const glyphs = [];
+    for (const glyph of line.glyphs) {
+      if (!glyph.isSpace) seen += 1;
+      if (seen > count) break;
+      glyphs.push({ glyph, page: line.page });
+    }
+    return drawing('Lbl', glyphs, { text: textIn(glyphs) });
+  }
+
+  function listNode({ items, mark }) {
+    const list = node('L', { numbering: numberingOf(mark), children: [] });
+    for (const { block, more } of items) {
+      const entry = node('LI', {
+        children: block.mark.count ? [markNode(block.lines, block.mark.count)] : []
+      });
+      const body = { from: block.mark.count };
+      if (!more.length) entry.children.push(textNode('LBody', block.lines, body));
+      else {
+        entry.children.push(
+          node('LBody', {
+            children: [textNode('P', block.lines, body), ...more.map(inner => blockNode(inner))]
+          })
+        );
+      }
+      list.children.push(entry);
+    }
+    const boxed = items
+      .map(({ block }) => block)
+      .filter(({ page }) => page === items[0].block.page);
+    list.box = around(boxed.map(({ lines }) => boxOf(lines)));
+    return list;
+  }
+
+  function contentsNode(blocks) {
+    const contents = node('TOC', { children: [] });
+    for (const { lines } of blocks) {
+      const dropped = new Set();
+      for (const line of lines) {
+        if (!entryOf(line, false)) continue;
+        // The dots between title and page are for the eye.
+        const { drawn } = line;
+        let run = [];
+        for (const glyph of [...drawn, { char: '' }]) {
+          if (DOTS.test(glyph.char)) run.push(glyph);
+          else {
+            if (run.length >= 3) for (const dot of run) dropped.add(dot);
+            run = [];
+          }
+        }
+      }
+      for (const { drawn } of lines) {
+        drawn.forEach((glyph, at) => {
+          if (dropped.has(glyph)) glyph.isExtra = true;
+          else if (at > 0 && dropped.has(drawn[at - 1])) glyph.isWord = true;
+        });
+      }
+      contents.children.push(
+        textNode('TOCI', lines, {
+          rest: { box: boxOf(lines) },
+          isDropped: glyph => dropped.has(glyph),
+          isOneLink: true
+        })
+      );
+    }
+    return contents;
+  }
+
+  function figureNode({ page, pageBox, shapes, glyphs = [], links = [], isPicture }) {
+    const text = glyphs.length ? textIn(glyphs.map(glyph => ({ glyph }))) : '';
+    const own = drawing(
+      'Figure',
+      glyphs.map(glyph => ({ glyph, page })),
+      {
+        alt: '',
+        box: pageBox || around(shapes.map(shape => shape.pageBox)),
+        isPicture,
+        ...(text ? { text } : {})
+      }
+    );
+    own.content = [{ page, keys: [...new Set(shapes.map(({ key }) => key).filter(Boolean))] }];
+    if (!links.length) return own;
+    for (const link of links) usedAnnotations.add(link);
+    return node('Link', {
+      text,
+      children: [own],
+      content: links.map(link => ({ page, annotation: link.index }))
+    });
+  }
+
+  function tableNode(table) {
+    const { cells, rows, columns } = table;
+    const head = headOf(table);
+    const table_ = node('Table', { box: table.pageBox, children: [] });
+    const groups = [];
+    const taken = new Set();
+    const byRow = new Map();
+    for (const cell of cells) {
+      if (!byRow.has(cell.row)) byRow.set(cell.row, []);
+      byRow.get(cell.row).push(cell);
+    }
+    for (let row = 0; row < rows; row += 1) {
+      const line = node('TR', { children: [] });
+      const own = byRow.get(row) || [];
+      for (let column = 0; column < columns; column += 1) {
+        if (taken.has(`${row}/${column}`)) continue;
+        const cell = own.find(other => other.column === column) || {
+          row,
+          column,
+          rowSpan: 1,
+          colSpan: 1,
+          blocks: []
+        };
+        // A cell reaches no further than the table and the next cell.
+        const rowSpan = Math.min(cell.rowSpan, rows - row);
+        const colSpan = Math.min(cell.colSpan, columns - column);
+        for (let y = 0; y < rowSpan; y += 1) {
+          for (let x = 0; x < colSpan; x += 1) taken.add(`${row + y}/${column + x}`);
+        }
+        const isHead = row < head.rows;
+        const isRowHead = !isHead && column < head.columns && cell.blocks.length > 0;
+        line.children.push(
+          cellNode(cell, {
+            role: isHead || isRowHead ? 'TH' : 'TD',
+            ...(isHead ? { scope: 'Column' } : isRowHead ? { scope: 'Row' } : {}),
+            ...(rowSpan > 1 ? { rowSpan } : {}),
+            ...(colSpan > 1 ? { colSpan } : {})
+          })
+        );
+      }
+      const isHead = row < head.rows;
+      if (!groups.length || last(groups).isHead !== isHead) groups.push({ isHead, lines: [] });
+      last(groups).lines.push(line);
+    }
+    table_.children = groups.map(({ isHead, lines }) =>
+      node(isHead ? 'THead' : 'TBody', { children: lines })
+    );
+    return table_;
+  }
+
+  function cellNode({ blocks }, { role, ...rest }) {
+    if (!blocks.length) return node(role, rest);
+    if (blocks.length === 1 && blocks[0].kind === 'text') {
+      return textNode(role, blocks[0].lines, { rest });
+    }
+    return node(role, { ...rest, children: blocks.map(block => blockNode(block)) });
+  }
+
+  function blockNode(block) {
+    switch (block.kind) {
+      case 'list':
+        return listNode(block);
+      case 'table':
+        return tableNode(block);
+      case 'figure':
+        return figureNode(block);
+      case 'form':
+        usedAnnotations.add(block.form);
+        return formNode(block.form, block.page);
+      case 'link':
+        usedAnnotations.add(block.link);
+        return node('Link', {
+          text: '',
+          content: [{ page: block.page, annotation: block.link.index }]
+        });
+      case 'contents':
+        return contentsNode(block.blocks);
+      default:
+        return textBlock(block);
+    }
+  }
+
+  return { blockNode, node, usedAnnotations, finish: () => addContent(owned, states) };
+}
+
+const numberingOf = ({ kind, mark }) => {
+  if (kind === 'number') return 'Decimal';
+  if (kind === 'letter') return 'LowerAlpha';
+  if (kind === 'capital') return 'UpperAlpha';
+  if (kind === 'roman') return mark === mark.toUpperCase() ? 'UpperRoman' : 'LowerRoman';
+  if (/[○◦o]/.test(kind)) return 'Circle';
+  if (/[■□▪▫◾◽\uF0A7]/.test(kind)) return 'Square';
+  return 'Disc';
+};
+
+/** How many rows and columns of a table name the others. */
+export function headOf({ cells, rows, columns }) {
+  const linesOf = cell => cell.blocks.flatMap(({ lines = [] }) => lines);
+  const textIn = cell => textOf(linesOf(cell));
+  const isStrong = own => {
+    const lines = own.flatMap(linesOf);
+    return lines.length > 0 && lines.every(isBold);
+  };
+  const row = at => cells.filter(cell => cell.row === at);
+  const column = at => cells.filter(cell => cell.column === at && cell.colSpan === 1);
+  const first = row(0);
+  const filled = first.filter(cell => textIn(cell));
+  const rest = cells.filter(cell => cell.row > 0);
+  const numbers = first.filter(
+    cell => isNumeric(textIn(cell)) && !/^(19|20)\d\d$/.test(textIn(cell))
+  ).length;
+  const isBoldRest = isStrong(rest);
+  let head = 0;
+  const reach = Math.max(
+    1,
+    ...first.filter(({ colSpan }) => colSpan < columns).map(({ rowSpan }) => rowSpan)
+  );
+  if (isStrong(first) && !isBoldRest && filled.length) {
+    head = reach;
+    while (
+      head < Math.min(rows - 1, 4) &&
+      isStrong(row(head)) &&
+      row(head).filter(cell => textIn(cell)).length > 1
+    ) {
+      head += 1;
+    }
+  }
+  const names = column(0).filter(cell => textIn(cell) && cell.row >= head);
+  const others = cells.filter(
+    cell => cell.column > 0 && cell.row >= Math.max(1, head) && textIn(cell)
+  );
+  const isNamed =
+    names.length >= 2 && names.filter(cell => isNumeric(textIn(cell))).length <= 0.2 * names.length;
+  const isStrongColumn = isNamed && isStrong(names) && !isStrong(others);
+  const isLabel = names.filter(cell => /:$/.test(textIn(cell))).length > 0.5 * names.length;
+  if (!head) {
+    const isOnlyNames = columns === 2 && (isStrongColumn || isLabel);
+    const looksSo =
+      filled.length >= 0.7 * first.filter(cell => cell.column > 0 || textIn(cell)).length &&
+      numbers <= 0.2 * filled.length &&
+      filled.every(cell => textIn(cell).length < 80);
+    if (looksSo && !isOnlyNames) head = Math.min(reach, rows - 1);
+  }
+  const numeric = others.filter(cell => isNumeric(textIn(cell))).length;
+  const isShort = names.every(cell => textIn(cell).length < 120);
+  const hasNames =
+    isStrongColumn ||
+    (isNamed && isLabel) ||
+    (isNamed && isShort && numeric >= 0.6 * others.length);
+  // Columns below the same head, or below none, tell the rows apart as well: a number and a name.
+  let named = hasNames ? 1 : 0;
+  if (named && head) {
+    const headAt = at =>
+      cells.find(
+        cell =>
+          cell.row < head && cell.column <= at && cell.column + cell.colSpan > at && textIn(cell)
+      );
+    const corner = headAt(0);
+    while (named < Math.min(4, columns - 1)) {
+      const own = headAt(named);
+      const isOpen = !own || (own === corner && own.colSpan < 0.5 * columns);
+      if (!isOpen || !column(named).some(cell => cell.row >= head && textIn(cell))) break;
+      named += 1;
+    }
+  }
+  return { rows: Math.min(head, rows), columns: named };
+}
+
+/**
+ * Gives every node the addresses of what it draws. A text object that belongs
+ * to one node is named whole, otherwise by the range of its characters.
+ */
+function addContent(owned, states) {
+  const stats = { objects: 0, split: 0, ranges: 0, lost: 0 };
+  const owners = states.map(() => new Map());
+  const cellsFor = (page, key) => {
+    const own = owners[page];
+    if (!own.has(key)) own.set(key, new Array(states[page].sizes.get(key) || 0).fill(undefined));
+    return own.get(key);
+  };
+  for (const entry of owned) {
+    for (const { glyph, page } of entry.parts) {
+      if (glyph.text) cellsFor(page, glyph.text.key)[glyph.at] = entry;
+    }
+  }
+  // Spaces go with the letters before them, and what is not read stays out.
+  states.forEach((state, page) => {
+    let before = null;
+    for (const glyph of state.glyphs) {
+      if (!glyph.text) continue;
+      const list = cellsFor(page, glyph.text.key);
+      if (list[glyph.at] !== undefined) {
+        before = { glyph, entry: list[glyph.at] };
+        continue;
+      }
+      if (!glyph.isSpace) {
+        list[glyph.at] = null;
+        if (!glyph.isRunning && !glyph.isExtra) stats.lost += 1;
+        before = { glyph, entry: null };
+        continue;
+      }
+      const isSame = before && before.glyph.text === glyph.text;
+      const isNear =
+        before &&
+        Math.abs(before.glyph.base - glyph.base) < 0.6 * glyph.size &&
+        Math.abs(glyph.u0 - before.glyph.u1) < 2 * glyph.size;
+      if (before && (isSame || isNear)) {
+        list[glyph.at] = before.entry;
+        if (before.entry && !isSame) before.entry.parts.push({ glyph, page });
+      }
+    }
+  });
+  const runs = new Map();
+  const runOf = (page, key, at) => {
+    const id = `${page}|${key}`;
+    if (!runs.has(id)) {
+      const list = owners[page].get(key);
+      // What nobody owns goes with what stands before it.
+      for (let index = 1; index < list.length; index += 1) {
+        if (list[index] === undefined) list[index] = list[index - 1];
+      }
+      for (let index = list.length - 2; index >= 0; index -= 1) {
+        if (list[index] === undefined) list[index] = list[index + 1];
+      }
+      const found = [];
+      list.forEach((entry, index) => {
+        const run = last(found);
+        if (run && run.entry === entry) run.to = index + 1;
+        else found.push({ entry, from: index, to: index + 1 });
+      });
+      runs.set(id, found);
+      if (found.length > 1) stats.split += 1;
+    }
+    return runs.get(id).find(({ from, to }) => at >= from && at < to);
+  };
+  for (const entry of owned) {
+    const content = [];
+    const seen = new Set();
+    for (const { glyph, page } of entry.parts) {
+      if (!glyph.text) continue;
+      const { key } = glyph.text;
+      const run = runOf(page, key, glyph.at);
+      if (!run || run.entry !== entry || seen.has(run)) continue;
+      seen.add(run);
+      const isWhole = run.from === 0 && run.to === states[page].sizes.get(key);
+      const item = last(content);
+      if (!isWhole) {
+        stats.ranges += 1;
+        content.push({ page, keys: [key], from: run.from, to: run.to });
+      } else if (item && item.page === page && item.from === undefined) item.keys.push(key);
+      else content.push({ page, keys: [key] });
+    }
+    entry.node.content = [...content, ...(entry.node.content || [])];
+  }
+  for (const state of states) stats.objects += state.page.texts.length;
+  return stats;
+}

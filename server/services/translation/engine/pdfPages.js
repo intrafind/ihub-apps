@@ -18,6 +18,7 @@ import { TranslationError } from '../errors.js';
 const TEXT = 1;
 const PATH = 2;
 const PICTURE = 3;
+const SHADING = 4;
 const FORM = 5;
 /** Text that is not drawn, as text recognition puts it behind the picture of a page. */
 const INVISIBLE = 3;
@@ -82,6 +83,8 @@ export const multiply = (inner, outer) => [
   inner[4] * outer[1] + inner[5] * outer[3] + outer[5]
 ];
 const IDENTITY = [1, 0, 0, 1, 0, 0];
+const CURVE = 1;
+const MOVE = 2;
 
 function boxIn(matrix, [left, bottom, right, top]) {
   const xs = [];
@@ -148,18 +151,92 @@ function lineBox(module, memory, object, matrix) {
     : [box[0], box[1] - half, box[2], box[3] + half];
 }
 
+/** What can be seen of an object at most: the box all its clip paths share. */
+function clipOf(module, memory, object, matrix) {
+  const clip = module._FPDFPageObj_GetClipPath(object);
+  const count = clip ? module._FPDFClipPath_CountPaths(clip) : 0;
+  let seen = null;
+  for (let path = 0; path < Math.min(count, FEW_POINTS); path += 1) {
+    const points = module._FPDFClipPath_CountPathSegments(clip, path);
+    if (points < 1 || points > 16 * FEW_POINTS) continue;
+    const xs = [];
+    const ys = [];
+    for (let index = 0; index < points; index += 1) {
+      const segment = module._FPDFClipPath_GetPathSegment(clip, path, index);
+      const point = memory.floats(2, at => module._FPDFPathSegment_GetPoint(segment, at, at + 4));
+      if (!point) continue;
+      xs.push(point[0]);
+      ys.push(point[1]);
+    }
+    if (!xs.length) continue;
+    const box = boxIn(matrix, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+    seen = seen
+      ? [
+          Math.max(seen[0], box[0]),
+          Math.max(seen[1], box[1]),
+          Math.min(seen[2], box[2]),
+          Math.min(seen[3], box[3])
+        ]
+      : box;
+  }
+  return seen;
+}
+
+/** Whether a drawn path is round somewhere; the start of a long one is enough to tell. */
+function hasCurves(module, object, points) {
+  for (let index = 0; index < Math.min(points, 4 * FEW_POINTS); index += 1) {
+    const segment = module._FPDFPath_GetPathSegment(object, index);
+    if (module._FPDFPathSegment_GetType(segment) === CURVE) return true;
+  }
+  return false;
+}
+
+/**
+ * The box of every part of a filled path. Office programs draw all borders of a table row, or all
+ * bars of a chart, as one path; the box around all of them says nothing.
+ */
+function partsOf(module, memory, object, points, matrix) {
+  const parts = [];
+  let xs = [];
+  let ys = [];
+  const close = () => {
+    if (xs.length > 1) {
+      parts.push(
+        boxIn(matrix, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)])
+      );
+    }
+    xs = [];
+    ys = [];
+  };
+  for (let index = 0; index < points; index += 1) {
+    const segment = module._FPDFPath_GetPathSegment(object, index);
+    if (module._FPDFPathSegment_GetType(segment) === MOVE) close();
+    const point = memory.floats(2, at => module._FPDFPathSegment_GetPoint(segment, at, at + 4));
+    if (!point) continue;
+    xs.push(point[0]);
+    ys.push(point[1]);
+  }
+  close();
+  return parts;
+}
+
 /** Every object of a page: the texts by address, and where lines and pictures are. */
 function objectsOf(module, memory, page, fonts) {
   const texts = new Map();
   const shapes = [];
   const counts = new Map();
+  // What is drawn later lies above what was drawn before.
+  let order = 0;
   const walk = (count, get, matrix, key, depth) => {
     let textAt = 0;
     let formAt = 0;
     let pathAt = 0;
+    let pictureAt = 0;
+    let shadingAt = 0;
     for (let index = 0; index < count; index += 1) {
       const object = get(index);
       const type = module._FPDFPageObj_GetType(object);
+      order += 1;
       if (type === TEXT) {
         const mode = module._FPDFTextObj_GetTextRenderMode(object);
         const size = memory.floats(1, at => module._FPDFTextObj_GetFontSize(object, at));
@@ -168,6 +245,7 @@ function objectsOf(module, memory, page, fonts) {
         const font = fontOf(module, memory, object, fonts);
         texts.set(object, {
           key: `${key}${textAt}`,
+          order,
           mcid: key ? -1 : module._FPDFPageObj_GetMarkedContentID(object),
           isInvisible: mode === INVISIBLE,
           isClipping: mode >= CLIPPING,
@@ -196,7 +274,16 @@ function objectsOf(module, memory, page, fonts) {
       const box = memory.floats(4, at =>
         module._FPDFPageObj_GetBounds(object, at, at + 4, at + 8, at + 12)
       );
-      const shape = { isPicture: type === PICTURE };
+      const shape = { isPicture: type === PICTURE, order };
+      if (type === PICTURE) {
+        shape.key = `${key}i${pictureAt}`;
+        pictureAt += 1;
+      }
+      if (type === SHADING) {
+        shape.key = `${key}s${shadingAt}`;
+        shape.isShading = true;
+        shadingAt += 1;
+      }
       if (type === PATH) {
         shape.key = `${key}p${pathAt}`;
         pathAt += 1;
@@ -208,11 +295,34 @@ function objectsOf(module, memory, page, fonts) {
           ?.slice(0, 3);
         const drawn = memory.numbers(2, (...at) => module._FPDFPath_GetDrawMode(object, ...at));
         shape.isLine = drawn?.[1] === 1;
+        shape.isFilled = Boolean(drawn?.[0]);
+        shape.points = module._FPDFPath_CountSegments(object);
+        shape.hasCurves = hasCurves(module, object, shape.points);
+        if (shape.isFilled && !shape.hasCurves && shape.points <= 16 * FEW_POINTS) {
+          // The points of a path are in its own space; the bounds of the object are not.
+          const own = memory.floats(6, at => module._FPDFPageObj_GetMatrix(object, at));
+          const parts = partsOf(
+            module,
+            memory,
+            object,
+            shape.points,
+            own ? multiply(own, matrix) : matrix
+          );
+          if (parts.length > 1) shape.rects = parts;
+        }
       }
       const drawnBox = shape.isLine ? lineBox(module, memory, object, matrix) : null;
-      if (box) shapes.push({ ...shape, box: drawnBox || boxIn(matrix, box) });
+      if (!box) continue;
+      const clip = clipOf(module, memory, object, matrix);
+      shapes.push({ ...shape, box: drawnBox || boxIn(matrix, box), ...(clip ? { clip } : {}) });
     }
-    counts.set(key, { texts: textAt, forms: formAt, paths: pathAt });
+    counts.set(key, {
+      texts: textAt,
+      forms: formAt,
+      paths: pathAt,
+      pictures: pictureAt,
+      shadings: shadingAt
+    });
   };
   walk(
     module._FPDFPage_CountObjects(page),

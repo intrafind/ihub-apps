@@ -1,0 +1,17 @@
+{
+  "id": "repair-pdfs",
+  "enabled": false,
+  "order": 5,
+  "type": "accessibility-repair",
+  "name": {
+    "en": "Repair PDFs for accessibility",
+    "de": "PDF-Dateien für Screenreader aufbereiten"
+  },
+  "description": {
+    "en": "Get copies of your PDF files that look the same and that screen readers can follow",
+    "de": "Kopien Ihrer PDF-Dateien, die gleich aussehen und denen Screenreader folgen können"
+  },
+  "color": "#0F766E",
+  "icon": "document-text",
+  "requiredFeatures": ["pdfAccessibility"]
+}

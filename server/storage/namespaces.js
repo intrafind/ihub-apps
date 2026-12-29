@@ -645,6 +645,16 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   translations: 'translations',
   /**
+   * Accessibility repairs of PDFs (`services/documents/accessibility/service/`), one document
+   * per upload, filed under the person who uploaded it: its name, its state and counts.
+   */
+  accessibilityRepairs: 'accessibility-repairs',
+  /**
+   * The files of a repair, one document each, filed under the same person: its path in the
+   * upload, its state and page numbers. Keyed `<repairId>__<number>`.
+   */
+  accessibilityRepairFiles: 'accessibility-repair-files',
+  /**
    * Exports of chats (`services/chatExport/`), one document each, filed under the member of
    * Governance who started it: whose chats, the period, how far it is, and while it is written
    * the password, encrypted. Removed a day after the export ended.
@@ -713,6 +723,11 @@ export const BLOB_NAMESPACES = Object.freeze({
    * texts, their translations and the result. Keyed `<id>__<name>`.
    */
   translationFiles: 'translation-files',
+  /**
+   * What belongs to a file of a repair (`accessibility-repair-files`): the uploaded PDF, the
+   * repaired one, and its structure with all its texts. Keyed `<repairId>__<number>__<name>`.
+   */
+  accessibilityRepairContents: 'accessibility-repair-contents',
   /**
    * The ZIP files of an export of chats (`chat-exports`), encrypted with its password and cut
    * into pieces: `<exportId>__<file>__<number>`. Deleted with the export.
@@ -785,6 +800,8 @@ export const KEY_PREFIX_SEGMENTS = Object.freeze({
   /** `<chatId>__r<n>`: the originals of one chat's compaction checkpoints. */
   'chat-checkpoint-results': 1,
   'translation-files': 1,
+  'accessibility-repair-files': 1,
+  'accessibility-repair-contents': 1,
   'chat-export-files': 1,
   /** `<runId>__<epoch>` and `<runId>__stop`: the claims of one job. */
   'run-claims': 1,

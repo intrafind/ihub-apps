@@ -48,7 +48,10 @@ describe('backup export hygiene', () => {
     // What a translation leaves in the storage: the record and its files.
     for (const dir of [
       ['data', 'translations'],
-      ['data', 'blobs', 'translation-files']
+      ['data', 'blobs', 'translation-files'],
+      ['data', 'accessibility-repairs'],
+      ['data', 'accessibility-repair-files'],
+      ['data', 'blobs', 'accessibility-repair-contents']
     ]) {
       fs.mkdirSync(path.join(contentsDir, ...dir), { recursive: true });
       fs.writeFileSync(path.join(contentsDir, ...dir, 'tr_marker'), 'a translated letter');

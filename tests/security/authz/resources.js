@@ -1454,6 +1454,30 @@ export const FIXED_IDS = {
  * its parameter, or exercising it needs an external system.
  */
 export const EXEMPT_ROUTES = {
+  'GET /api/services/documents/accessibility-repairs/:id':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
+  'DELETE /api/services/documents/accessibility-repairs/:id':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
+  'POST /api/services/documents/accessibility-repairs/:id/_cancel':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
+  'POST /api/services/documents/accessibility-repairs/:id/_resume':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
+  'GET /api/services/documents/accessibility-repairs/:id/report':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
+  'GET /api/services/documents/accessibility-repairs/:id/archive':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
+  'GET /api/services/documents/accessibility-repairs/:id/files':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
+  'GET /api/services/documents/accessibility-repairs/:id/files/:fileId':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
+  'PATCH /api/services/documents/accessibility-repairs/:id/files/:fileId':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
+  'GET /api/services/documents/accessibility-repairs/:id/files/:fileId/reading-list':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
+  'GET /api/services/documents/accessibility-repairs/:id/files/:fileId/result':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
+  'GET /api/services/documents/accessibility-repairs/:id/files/:fileId/original':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
   'POST /api/services/documents/translations/:id/_start':
     "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
   'POST /api/services/documents/translations/:id/_duplicate':

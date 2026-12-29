@@ -1,0 +1,600 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * PDF accessibility repair: upload PDFs or a ZIP archive, get copies that look
+ * the same and that a screen reader can follow, and the pages a person has to
+ * look at.
+ *
+ *   POST   /api/services/documents/accessibility-repairs                              upload (`files`); the repair starts by itself
+ *   GET    /api/services/documents/accessibility-repairs                              the caller's repairs, newest first
+ *   GET    /api/services/documents/accessibility-repairs/{id}                         one of them, with its progress
+ *   DELETE /api/services/documents/accessibility-repairs/{id}                         remove it with all its files
+ *   POST   /api/services/documents/accessibility-repairs/{id}/_cancel                 stop it; what is repaired is kept
+ *   POST   /api/services/documents/accessibility-repairs/{id}/_resume                 go on, and try failed files again
+ *   GET    /api/services/documents/accessibility-repairs/{id}/report                  what became of each file (`format=json|csv`)
+ *   GET    /api/services/documents/accessibility-repairs/{id}/archive                 every file at its old place, as ZIP with the report
+ *   GET    /api/services/documents/accessibility-repairs/{id}/files                   the files
+ *   GET    /api/services/documents/accessibility-repairs/{id}/files/{fileId}          one file with its open pages and pictures
+ *   PATCH  /api/services/documents/accessibility-repairs/{id}/files/{fileId}          words for pictures, title, language, pages looked at
+ *   GET    /api/services/documents/accessibility-repairs/{id}/files/{fileId}/reading-list  what a screen reader meets, in order
+ *   GET    /api/services/documents/accessibility-repairs/{id}/files/{fileId}/result   the repaired PDF
+ *   GET    /api/services/documents/accessibility-repairs/{id}/files/{fileId}/original the uploaded PDF
+ *
+ * Signed-in people and programs that act for one, behind the feature
+ * `pdfAccessibility`. A repair belongs to one person: for everybody else,
+ * admins included, it does not exist (404).
+ *
+ * @module routes/accessibilityRepairs
+ */
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import multer from 'multer';
+import { z } from 'zod';
+import {
+  FILE_STATUSES,
+  isRepaired,
+  LANGUAGE_TAG,
+  MAX_ALT_LENGTH,
+  MAX_TITLE_LENGTH,
+  PDF_ACCESSIBILITY_FEATURE
+} from '../../shared/pdfAccessibility/repair.js';
+import configCache from '../configCache.js';
+import { requireFeature } from '../featureRegistry.js';
+import { aiAcknowledgementRequired } from '../middleware/aiAcknowledgementRequired.js';
+import { authenticatedOnly } from '../middleware/authRequired.js';
+import { logAudit } from '../services/AuditLogService.js';
+import { getAccessibilityRepairRepository } from '../services/documents/accessibility/service/AccessibilityRepairRepository.js';
+import { getAccessibilityRepairService } from '../services/documents/accessibility/service/AccessibilityRepairService.js';
+import { picturesOf } from '../services/documents/accessibility/service/pictures.js';
+import { openPagesOf } from '../services/documents/accessibility/service/repairOneFile.js';
+import { reportCsv } from '../services/documents/accessibility/service/repairReport.js';
+import { repairSettings } from '../services/documents/accessibility/service/repairSettings.js';
+import { sendArchive } from '../services/documents/accessibility/service/sendArchive.js';
+import { usableAppFor } from '../services/userApps/usableApp.js';
+import { recordUpload } from '../telemetry/metrics.js';
+import { buildServerPath } from '../utils/basePath.js';
+import { segment, sendWithLocation } from '../utils/created.js';
+import logger from '../utils/logger.js';
+import { limitFrom, pageOfList } from '../utils/pagination.js';
+import { buildContentDisposition } from '../utils/safeContentDisposition.js';
+import { ServiceError } from '../utils/ServiceError.js';
+
+const MB = 1024 * 1024;
+const APP_TYPE = 'accessibility-repair';
+/** Single files of one upload; more come as an archive. */
+const MAX_PARTS = 100;
+const AUDIT_RESOURCE = 'pdfAccessibilityRepair';
+const RESOURCE = '/api/services/documents/accessibility-repairs';
+
+const languageSchema = z.string().regex(LANGUAGE_TAG, 'Use a language code such as "de"');
+
+const uploadSchema = z
+  .object({
+    appId: z.string().max(200).optional(),
+    language: z.union([z.literal(''), languageSchema]).optional(),
+    describePictures: z.enum(['true', 'false']).optional()
+  })
+  .strict();
+
+const editSchema = z
+  .object({
+    title: z.string().trim().min(1).max(MAX_TITLE_LENGTH).optional(),
+    language: languageSchema.optional(),
+    pictures: z
+      .array(
+        z
+          .object({
+            id: z.number().int().min(0),
+            alt: z.string().max(MAX_ALT_LENGTH).optional(),
+            isDecorative: z.boolean().optional()
+          })
+          .strict()
+          .refine(({ alt, isDecorative }) => isDecorative || alt?.trim(), {
+            message: 'Describe the picture, or mark it as decoration'
+          })
+      )
+      .max(1000)
+      .optional(),
+    checkedPages: z.array(z.number().int().min(1)).max(100_000).optional()
+  })
+  .strict()
+  .refine(body => Object.keys(body).length > 0, { message: 'Send at least one change' });
+
+const reportSchema = z
+  .object({
+    format: z.enum(['json', 'csv']).default('json'),
+    language: languageSchema.optional()
+  })
+  .strict();
+
+const filesSchema = z.object({ status: z.enum(FILE_STATUSES).optional() });
+
+function parsed(schema, body) {
+  const result = schema.safeParse(body ?? {});
+  if (result.success) return result.data;
+  throw new ServiceError('VALIDATION_FAILED', 'The request is not valid', {
+    details: result.error.issues.map(({ path: at, message }) => ({ field: at.join('.'), message }))
+  });
+}
+
+/** What the owner sees of a repair. */
+function viewOf(record) {
+  const { id, appId, name, uploads, status, counts, current, error, createdAt, updatedAt } = record;
+  const { retentionHours } = repairSettings(configCache.getPlatform());
+  return {
+    id,
+    appId,
+    name,
+    uploads,
+    status,
+    counts,
+    current: current || [],
+    error: error ?? null,
+    language: record.language,
+    createdAt,
+    updatedAt,
+    finishedAt: record.finishedAt ?? null,
+    // When it is removed, if nothing changes any more.
+    expiresAt: new Date(Date.parse(updatedAt) + retentionHours * 3_600_000).toISOString()
+  };
+}
+
+function fileViewOf(file) {
+  return {
+    id: file.id,
+    path: file.path,
+    bytes: file.bytes,
+    status: file.status,
+    reason: file.reason ?? null,
+    pages: file.pages,
+    pagesToCheck: file.pagesToCheck,
+    check: file.check ?? 'notChecked',
+    resultBytes: file.resultBytes ?? null,
+    hasOriginal: !file.isMissing,
+    ...(isRepaired(file.status)
+      ? {
+          // Counts the changes of a person; the copy lags behind until it is written again.
+          revision: file.revision,
+          isBuilt: file.builtRevision === file.revision
+        }
+      : {})
+  };
+}
+
+function detailsOf({ file, content }) {
+  const { report, title, language, checkedPages, plan } = content;
+  return {
+    ...fileViewOf(file),
+    title,
+    language,
+    openPages: openPagesOf(content),
+    notedPages: report.needsPerson,
+    checkedPages,
+    checkRules: report.check.rules || [],
+    pictures: picturesOf(content),
+    // Width, height and rotation, to draw places on the pages.
+    pageSizes: (plan.pages || []).map(({ width, height, rotation }) => ({
+      width,
+      height,
+      rotation: rotation || 0
+    }))
+  };
+}
+
+const removeUploads = dir =>
+  rm(dir, { recursive: true, force: true }).catch(error =>
+    logger.warn('The files of an upload could not be removed', {
+      component: 'PdfAccessibility',
+      errorType: error?.code
+    })
+  );
+
+/** The files of the request, on disk: an archive can be larger than the memory. */
+function receiveFiles(req, res, next) {
+  const { maxUploadMB } = repairSettings(configCache.getPlatform());
+  const refuse = () => {
+    recordUpload('pdf_accessibility', 'rejected_size');
+    next(
+      new ServiceError('REPAIR_TOO_LARGE', `The upload is larger than ${maxUploadMB} MB`, {
+        details: { maxMB: maxUploadMB }
+      })
+    );
+  };
+  if (Number(req.headers['content-length']) > maxUploadMB * MB + MB) return refuse();
+  mkdtemp(path.join(os.tmpdir(), 'ihub-pdf-repair-')).then(dir => {
+    req.repairUploadDir = dir;
+    // Whatever happens next, also when the person leaves during the upload.
+    res.once('close', () => removeUploads(dir));
+    let number = 0;
+    multer({
+      storage: multer.diskStorage({
+        destination: dir,
+        filename: (_req, _file, done) => done(null, `upload-${(number += 1)}`)
+      }),
+      // Browsers send file names as UTF-8.
+      defParamCharset: 'utf8',
+      limits: { fileSize: maxUploadMB * MB, files: MAX_PARTS, fields: 5, fieldSize: 1000 }
+    }).array('files', MAX_PARTS)(req, res, error => {
+      if (error?.code === 'LIMIT_FILE_SIZE') return refuse();
+      if (error instanceof multer.MulterError) {
+        return next(
+          new ServiceError('BAD_REQUEST', `Send 1 to ${MAX_PARTS} files in the "files" field`)
+        );
+      }
+      if (error) return next(error);
+      const total = (req.files || []).reduce((sum, { size }) => sum + size, 0);
+      return total > maxUploadMB * MB ? refuse() : next();
+    });
+  }, next);
+  return undefined;
+}
+
+function needsStorage(req, res, next) {
+  if (getAccessibilityRepairRepository().isAvailable()) return next();
+  throw new ServiceError('STORAGE_UNAVAILABLE', 'Files cannot be stored on this installation');
+}
+
+function sendFile(res, { name, data, type }) {
+  res.setHeader('Content-Type', type);
+  res.setHeader('Content-Disposition', buildContentDisposition(name));
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.send(data);
+}
+
+const audit = (req, action, { id, counts }, summary) =>
+  logAudit({ req, action, resource: AUDIT_RESOURCE, resourceId: id, summary, details: counts });
+
+/**
+ * @param {import('express').Express} app
+ * @param {Object} [deps] - For tests.
+ */
+export default function registerAccessibilityRepairRoutes(
+  app,
+  { service = getAccessibilityRepairService() } = {}
+) {
+  const guards = [authenticatedOnly, requireFeature(PDF_ACCESSIBILITY_FEATURE), needsStorage];
+  const at = suffix => buildServerPath(`${RESOURCE}${suffix}`);
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs:
+   *   post:
+   *     summary: Upload PDF files or ZIP archives to repair for accessibility
+   *     description: The repair starts by itself. Files of an archive that are no PDFs are handed back as they are.
+   *     tags: [PDF accessibility repairs]
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         multipart/form-data:
+   *           schema:
+   *             type: object
+   *             required: [files]
+   *             properties:
+   *               files: { type: array, items: { type: string, format: binary } }
+   *               language: { type: string, example: de-DE, description: "Of all files. Without it, each file is looked at." }
+   *               describePictures: { type: boolean, default: true, description: "Let a model of this installation describe pictures that have no description" }
+   *               appId: { type: string }
+   *     responses:
+   *       202: { description: The repair waits for its turn or runs }
+   *       400: { description: "`REPAIR_NOTHING_TO_REPAIR` or `REPAIR_ARCHIVE_UNREADABLE`" }
+   *       409: { description: "`REPAIR_LIMIT_REACHED`: remove an older repair first" }
+   *       413: { description: "`REPAIR_TOO_LARGE` or `REPAIR_TOO_MANY_FILES`" }
+   */
+  app.post(at(''), guards, aiAcknowledgementRequired, receiveFiles, async (req, res) => {
+    if (!req.files?.length)
+      throw new ServiceError('BAD_REQUEST', 'Send files in the "files" field');
+    const { appId, language, describePictures } = parsed(uploadSchema, req.body);
+    const repairApp = appId ? await usableAppFor(req.user, appId) : null;
+    if (repairApp && repairApp.type !== APP_TYPE) {
+      throw new ServiceError('BAD_REQUEST', 'This app does not repair PDFs');
+    }
+    const record = await service.create(req.user, {
+      uploads: req.files,
+      app: repairApp,
+      language: language || null,
+      describePictures: describePictures !== 'false'
+    });
+    recordUpload(
+      'pdf_accessibility',
+      'success',
+      req.files.reduce((sum, { size }) => sum + size, 0)
+    );
+    audit(req, 'create', record, `Started the repair of ${record.counts.files} file(s)`);
+    return sendWithLocation(res, 202, `${RESOURCE}/${segment(record.id)}`, viewOf(record));
+  });
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs:
+   *   get:
+   *     summary: The caller's repairs, the newest first
+   *     tags: [PDF accessibility repairs]
+   *     parameters:
+   *       - { in: query, name: appId, schema: { type: string } }
+   *       - { in: query, name: limit, schema: { type: integer, default: 20, maximum: 100 } }
+   *       - { in: query, name: cursor, schema: { type: string } }
+   *     responses:
+   *       200: { description: "`{ items, nextCursor }`" }
+   */
+  app.get(at(''), guards, async (req, res) => {
+    const { appId, cursor } = req.query;
+    const page = pageOfList(
+      (await service.list(req.user)).filter(record => !appId || record.appId === appId),
+      { limit: limitFrom(req.query.limit, { fallback: 20, max: 100 }), cursor }
+    );
+    return res.json({ ...page, items: page.items.map(viewOf) });
+  });
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs/{id}:
+   *   get:
+   *     summary: One repair with its progress
+   *     description: "`counts` holds the files per state; `current` the files that are worked on."
+   *     tags: [PDF accessibility repairs]
+   *     responses:
+   *       200: { description: The repair }
+   *       404: { description: It does not exist, or belongs to somebody else }
+   *   delete:
+   *     summary: Remove a repair with all its files
+   *     tags: [PDF accessibility repairs]
+   *     responses:
+   *       204: { description: Removed }
+   */
+  app.get(at('/:id'), guards, async (req, res) =>
+    res.json(viewOf(await service.get(req.user, req.params.id)))
+  );
+
+  app.delete(at('/:id'), guards, async (req, res) => {
+    const record = await service.get(req.user, req.params.id);
+    await service.remove(req.user, req.params.id);
+    audit(req, 'delete', record, `Removed a repair of ${record.counts.files} file(s)`);
+    return res.status(204).end();
+  });
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs/{id}/_cancel:
+   *   post:
+   *     summary: Stop a repair
+   *     description: Repaired files are kept; `_resume` goes on with the others.
+   *     tags: [PDF accessibility repairs]
+   *     responses:
+   *       200: { description: The repair }
+   */
+  app.post(at('/:id/_cancel'), guards, async (req, res) => {
+    const record = await service.cancel(req.user, req.params.id);
+    audit(req, 'update', record, 'Stopped a repair of PDFs');
+    return res.json(viewOf(record));
+  });
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs/{id}/_resume:
+   *   post:
+   *     summary: Go on with a stopped repair, and try failed files again
+   *     tags: [PDF accessibility repairs]
+   *     responses:
+   *       202: { description: The repair waits for its turn or runs }
+   *       409: { description: "`REPAIR_ALREADY_STARTED`: it runs, or nothing is left to do" }
+   */
+  app.post(at('/:id/_resume'), guards, aiAcknowledgementRequired, async (req, res) => {
+    const record = await service.resume(req.user, req.params.id);
+    audit(req, 'update', record, 'Continued a repair of PDFs');
+    return sendWithLocation(res, 202, `${RESOURCE}/${segment(record.id)}`, viewOf(record));
+  });
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs/{id}/report:
+   *   get:
+   *     summary: What became of each file, and which pages a person has to look at
+   *     tags: [PDF accessibility repairs]
+   *     parameters:
+   *       - { in: query, name: format, schema: { type: string, enum: [json, csv], default: json } }
+   *       - { in: query, name: language, description: Of the words in a CSV file, schema: { type: string, example: de } }
+   *     responses:
+   *       200: { description: The report }
+   */
+  app.get(at('/:id/report'), guards, async (req, res) => {
+    const { format, language } = parsed(reportSchema, req.query);
+    const report = await service.report(req.user, req.params.id);
+    if (format === 'json') return res.json(report);
+    return sendFile(res, {
+      name: 'report.csv',
+      type: 'text/csv; charset=utf-8',
+      data: reportCsv(report, language)
+    });
+  });
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs/{id}/archive:
+   *   get:
+   *     summary: All files as a ZIP archive, with the report
+   *     description: "Every file at its old place: the repaired copy, or the original where there is none. The report says which."
+   *     tags: [PDF accessibility repairs]
+   *     parameters:
+   *       - { in: query, name: language, description: Of the words in report.csv, schema: { type: string, example: de } }
+   *     responses:
+   *       200: { description: The archive }
+   */
+  app.get(at('/:id/archive'), guards, async (req, res) => {
+    const { language } = parsed(reportSchema, req.query);
+    const { id } = req.params;
+    const record = await service.get(req.user, id);
+    const files = service.archive(req.user, id);
+    // The first file before the first byte: until then an error is answered as one.
+    const first = await files.next();
+    const { name } = path.parse(record.name);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', buildContentDisposition(`${name}.repaired.zip`));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    async function* entries() {
+      if (!first.done) yield first.value;
+      yield* files;
+      // Last: a file that was written again on the way counts as it is now.
+      const report = await service.report(req.user, id);
+      yield { path: 'accessibility-report/report.csv', data: reportCsv(report, language) };
+      yield { path: 'accessibility-report/report.json', data: JSON.stringify(report, null, 2) };
+    }
+    try {
+      await sendArchive(entries(), res);
+    } catch (error) {
+      logger.error('The archive of a PDF repair could not be written', {
+        component: 'PdfAccessibility',
+        repairId: id,
+        errorType: error?.code || error?.name
+      });
+      // A half archive must not look like a whole one.
+      res.destroy();
+    }
+  });
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs/{id}/files:
+   *   get:
+   *     summary: The files of a repair
+   *     tags: [PDF accessibility repairs]
+   *     parameters:
+   *       - { in: query, name: status, schema: { type: string, enum: [waiting, running, done, needsPerson, refused, failed, skipped] } }
+   *       - { in: query, name: limit, schema: { type: integer, default: 50, maximum: 200 } }
+   *       - { in: query, name: cursor, schema: { type: string } }
+   *     responses:
+   *       200: { description: "`{ items, nextCursor }`" }
+   */
+  app.get(at('/:id/files'), guards, async (req, res) => {
+    const { status } = parsed(filesSchema, req.query);
+    const { limit, cursor } = req.query;
+    const page = await service.files(req.user, req.params.id, { status, limit, cursor });
+    return res.json({ ...page, items: page.items.map(fileViewOf) });
+  });
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs/{id}/files/{fileId}:
+   *   get:
+   *     summary: One file
+   *     description: Of a repaired file also its title, its language, the pages to look at with the reasons, and its pictures.
+   *     tags: [PDF accessibility repairs]
+   *     responses:
+   *       200: { description: The file }
+   *       404: { description: The repair has no such file }
+   *   patch:
+   *     summary: Describe pictures, change title or language, or mark pages as looked at
+   *     description: Saved at once. The repaired copy is written again in the background.
+   *     tags: [PDF accessibility repairs]
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             properties:
+   *               title: { type: string }
+   *               language: { type: string, example: de-DE }
+   *               pictures:
+   *                 type: array
+   *                 items:
+   *                   type: object
+   *                   required: [id]
+   *                   properties:
+   *                     id: { type: integer }
+   *                     alt: { type: string }
+   *                     isDecorative: { type: boolean, description: "Tells the reader nothing: a screen reader passes over it" }
+   *               checkedPages: { type: array, items: { type: integer }, description: "All pages somebody has looked at, from 1" }
+   *     responses:
+   *       200: { description: The file }
+   *       409: { description: "`REPAIR_FILE_NOT_READY`" }
+   */
+  app.get(at('/:id/files/:fileId'), guards, async (req, res) => {
+    const { id, fileId } = req.params;
+    const file = await service.file(req.user, id, fileId);
+    if (!isRepaired(file.status)) return res.json(fileViewOf(file));
+    return res.json(detailsOf(await service.content(req.user, id, fileId)));
+  });
+
+  app.patch(at('/:id/files/:fileId'), guards, async (req, res) => {
+    const change = parsed(editSchema, req.body);
+    const { id, fileId } = req.params;
+    const file = await service.edit(req.user, id, fileId, change);
+    // The next download waits for this; a failure shows there.
+    if (file.revision !== file.builtRevision) {
+      service.ensureBuilt(req.user, id, fileId).catch(() => {});
+    }
+    logAudit({
+      req,
+      action: 'update',
+      resource: AUDIT_RESOURCE,
+      resourceId: id,
+      summary: 'Corrected a repaired PDF',
+      details: { fileId, pictures: change.pictures?.length || 0 }
+    });
+    return res.json(detailsOf(await service.content(req.user, id, fileId)));
+  });
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs/{id}/files/{fileId}/reading-list:
+   *   get:
+   *     summary: What a screen reader meets in a repaired file, in this order
+   *     tags: [PDF accessibility repairs]
+   *     parameters:
+   *       - { in: query, name: page, description: "From 1", schema: { type: integer } }
+   *       - { in: query, name: limit, schema: { type: integer, default: 200, maximum: 1000 } }
+   *       - { in: query, name: cursor, schema: { type: string } }
+   *     responses:
+   *       200: { description: "`{ items, nextCursor }`; `role` is the PDF structure type, `box` its place in points" }
+   */
+  app.get(at('/:id/files/:fileId/reading-list'), guards, async (req, res) => {
+    const { id, fileId } = req.params;
+    // api-guidelines-ignore: a page of the PDF, not of the list
+    const page = limitFrom(req.query.page, { fallback: undefined, max: Number.MAX_SAFE_INTEGER });
+    return res.json(
+      pageOfList(await service.readingList(req.user, id, fileId, page), {
+        limit: limitFrom(req.query.limit, { fallback: 200, max: 1000 }),
+        cursor: req.query.cursor
+      })
+    );
+  });
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs/{id}/files/{fileId}/result:
+   *   get:
+   *     summary: The repaired PDF
+   *     tags: [PDF accessibility repairs]
+   *     responses:
+   *       200: { description: The PDF }
+   *       409: { description: "`REPAIR_FILE_NOT_READY`" }
+   */
+  app.get(at('/:id/files/:fileId/result'), guards, async (req, res) =>
+    sendFile(res, {
+      ...(await service.result(req.user, req.params.id, req.params.fileId)),
+      type: 'application/pdf'
+    })
+  );
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs/{id}/files/{fileId}/original:
+   *   get:
+   *     summary: The file as it was uploaded
+   *     tags: [PDF accessibility repairs]
+   *     responses:
+   *       200: { description: The file }
+   */
+  app.get(at('/:id/files/:fileId/original'), guards, async (req, res) => {
+    const { name, data } = await service.original(req.user, req.params.id, req.params.fileId);
+    return sendFile(res, {
+      name,
+      data,
+      type: /\.pdf$/i.test(name) ? 'application/pdf' : 'application/octet-stream'
+    });
+  });
+}

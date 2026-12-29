@@ -3,7 +3,7 @@
 
 import { z } from 'zod';
 import { LANGUAGE_CODE_PATTERN } from '../../shared/validationPatterns.js';
-import { usageLimitBucketSchema } from './common.js';
+import { usageLimitBucketSchema, zHttpUrl } from './common.js';
 import { runsConfigSchema } from './runLimitsSchema.js';
 import { PLAN_LIMIT_CEILINGS } from '../services/workflow/v2/planLimitValues.js';
 import {
@@ -1125,6 +1125,28 @@ export const platformConfigSchema = z
         maxJobMinutes: z.number().int().min(5).max(1440).optional(),
         maxConcurrentJobs: z.number().int().min(1).max(100).optional(),
         callsPerJob: z.number().int().min(1).max(16).optional()
+      })
+      .passthrough()
+      .optional(),
+    // PDF accessibility repair (features.pdfAccessibility). Absent means the defaults of
+    // `services/documents/accessibility/service/repairSettings.js`. `modelId`: describes pictures;
+    // `readScans`: read scanned pages with text recognition (default true);
+    // `veraPdfUrl`: the address of a veraPDF REST service that checks each repaired file.
+    pdfAccessibility: z
+      .object({
+        retentionHours: z.number().int().min(1).max(8760).optional(),
+        maxConcurrentJobs: z.number().int().min(1).max(50).optional(),
+        filesAtOnce: z.number().int().min(1).max(16).optional(),
+        maxFiles: z.number().int().min(1).max(100000).optional(),
+        maxUploadMB: z.number().int().min(1).max(10240).optional(),
+        maxUnpackedMB: z.number().int().min(1).max(102400).optional(),
+        maxFileMB: z.number().int().min(1).max(1024).optional(),
+        maxPagesPerFile: z.number().int().min(1).max(20000).optional(),
+        maxMinutesPerFile: z.number().int().min(1).max(240).optional(),
+        workerMemoryMB: z.number().int().min(256).max(16384).optional(),
+        readScans: z.boolean().optional(),
+        modelId: z.string().max(200).optional(),
+        veraPdfUrl: z.union([z.literal(''), zHttpUrl('veraPDF address')]).optional()
       })
       .passthrough()
       .optional(),

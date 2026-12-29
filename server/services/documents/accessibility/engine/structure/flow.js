@@ -1,0 +1,409 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * What belongs together beyond one page or one paragraph: a text that goes on
+ * in the next column, a table that goes on on the next page, lists, tables of
+ * contents, footnotes and captions.
+ *
+ * @module services/documents/accessibility/engine/structure/flow
+ */
+import { isBold, last } from './glyphs.js';
+import { textOf } from './headings.js';
+
+const ENDED = /[.!?:;…]["“”»)\]]*\d{0,3}$/;
+const CAPTION =
+  /^(abb(ildung|\.)?|tab(elle|\.)?|bild|grafik|foto|fotos|karte|schaubild|übersicht|figure|fig\.|table|chart|©|quelle)\s*[\d:©.]/i;
+const CONTENTS =
+  /^(inhalt|inhaltsverzeichnis|inhaltsübersicht|contents|table of contents|table des matières|sommaire|indice|índice|spis treści|içindekiler|abbildungsverzeichnis|tabellenverzeichnis|verzeichnis .{3,40})$/i;
+const WITH_LEADERS =
+  /^(.*?[\p{L}\p{N}).:“"?!%]) ?[.·…_\s]{3,}\s?(\d{1,4}|[ivxl]{1,6}|[A-Z]?-?\d{1,3})$/u;
+const WITH_NUMBER = /^(.*\p{L}.*?)\s(\d{1,4}|[ivxl]{1,6})$/u;
+
+/** The page and the leaders of an entry of a table of contents. */
+export function entryOf(line, isLoose) {
+  if (WITH_LEADERS.test(line.text) && /[.·…_\s]{3,}/.test(line.text)) {
+    const dots = line.drawn.filter(({ char }) => /[.·…_]/.test(char)).length;
+    if (dots >= 3) return { page: WITH_LEADERS.exec(line.text)[2] };
+  }
+  if (!isLoose) return null;
+  const found = WITH_NUMBER.exec(line.text);
+  if (!found) return null;
+  // The number stands apart from the words.
+  const count = found[2].length;
+  const { drawn, size } = line;
+  const gap = drawn[drawn.length - count].u0 - (drawn[drawn.length - count - 1]?.u1 ?? 0);
+  return gap > 0.9 * size || line.isRow ? { page: found[2] } : null;
+}
+
+/** Marks runs of entries of a table of contents: `block.isEntry`. */
+export function markContents(blocks) {
+  let start = 0;
+  const isEntry = (block, isLoose) =>
+    block.kind === 'text' && Boolean(entryOf(last(block.lines), isLoose));
+  while (start < blocks.length) {
+    const isTitled =
+      start > 0 &&
+      blocks[start - 1].kind === 'text' &&
+      CONTENTS.test(textOf(blocks[start - 1].lines));
+    if (!isEntry(blocks[start], true)) {
+      start += 1;
+      continue;
+    }
+    let end = start;
+    let entries = 0;
+    let firm = 0;
+    let misses = 0;
+    let previous = 0;
+    let falls = 0;
+    for (let at = start; at < blocks.length; at += 1) {
+      const block = blocks[at];
+      if (block.kind !== 'text') break;
+      if (isEntry(block, true)) {
+        const { page } = entryOf(last(block.lines), true);
+        const value = parseInt(page, 10);
+        if (Number.isFinite(value)) {
+          if (value < previous) falls += 1;
+          previous = value;
+        }
+        entries += 1;
+        if (isEntry(block, false)) firm += 1;
+        misses = 0;
+        end = at + 1;
+      } else {
+        misses += 1;
+        // A part of the table of contents can have a title without a page.
+        if (misses > 1 || textOf(block.lines).length > 120) break;
+      }
+    }
+    const isToc =
+      entries >= 3 &&
+      falls <= 0.1 * entries &&
+      (firm >= 0.5 * entries ||
+        isTitled ||
+        blocks.slice(start, end).filter(hasLink).length > 0.5 * entries);
+    if (isToc) for (let at = start; at < end; at += 1) blocks[at].isEntry = true;
+    start = Math.max(end, start + 1);
+  }
+}
+
+const hasLink = ({ lines }) => lines.some(({ drawn }) => drawn.some(({ link }) => link));
+
+/** The sign of a footnote at the start of a text. */
+export function noteMark({ lines: [line] }) {
+  const { drawn } = line;
+  let end = 0;
+  while (end < drawn.length && end < 5 && drawn[end].isRaised > 0) end += 1;
+  const sign = drawn
+    .slice(0, end)
+    .map(({ char }) => char)
+    .join('');
+  if (end && end < drawn.length && /^(\d{1,3}|\*{1,3}|[a-z†‡])\)?$/.test(sign))
+    return { count: end, sign };
+  return null;
+}
+
+/** Marks footnotes: small texts with a sign at the end of their page. */
+export function markNotes(blocks, bodySize) {
+  const byPage = new Map();
+  for (const block of blocks) {
+    if (!byPage.has(block.page)) byPage.set(block.page, []);
+    byPage.get(block.page).push(block);
+  }
+  for (const own of byPage.values()) {
+    let isOpen = true;
+    for (let at = own.length - 1; at >= 0; at -= 1) {
+      const block = own[at];
+      if (block.kind !== 'text') continue;
+      if (block.lines[0].size > 0.94 * bodySize) {
+        // Text beside or after the notes in another column.
+        if (isOpen && own.slice(at + 1).some(({ isNote }) => isNote)) isOpen = false;
+        if (!isOpen) break;
+        continue;
+      }
+      const sign = noteMark(block);
+      const plain = /^(\d{1,3})\s+\S/.exec(block.lines[0].text);
+      if (sign) {
+        block.isNote = true;
+        block.noteMark = sign.count;
+      } else if (plain && own.some(other => other.isNote || other === own[at + 1])) {
+        const next = own[at + 1];
+        const follows =
+          next?.isNote && parseInt(textOf(next.lines), 10) === parseInt(plain[1], 10) + 1;
+        if (follows) {
+          block.isNote = true;
+          block.noteMark = plain[1].length;
+        }
+      }
+    }
+  }
+}
+
+/** Marks captions beside figures and tables. */
+export function markCaptions(blocks) {
+  blocks.forEach((block, at) => {
+    if (block.kind !== 'figure' && block.kind !== 'table') return;
+    for (const other of [blocks[at + 1], blocks[at - 1]]) {
+      if (other?.kind !== 'text' || other.isCaption || other.level || other.lines.length > 5)
+        continue;
+      const text = textOf(other.lines);
+      if (!CAPTION.test(text) || text.length > 400) continue;
+      if (other.page !== block.page) continue;
+      other.isCaption = true;
+      other.captionOf = block;
+      break;
+    }
+  });
+}
+
+/** Whether a text ends at the edge of its column without an end. */
+function isOpenEnd(block) {
+  const line = last(block.lines);
+  const text = line.text.trim();
+  if (/\p{L}-$/u.test(text)) return true;
+  if (ENDED.test(text)) return false;
+  const { u1 } = block.column || line;
+  return line.u1 > u1 - 4 * line.size;
+}
+
+/** Texts that go on in the next column or on the next page become one. */
+export function joinBroken(blocks) {
+  const result = [];
+  for (const block of blocks) {
+    const before = findOpen(result, block);
+    if (before) {
+      before.lines.push(...block.lines);
+      before.column = block.column;
+      before.isJoined = true;
+    } else result.push(block);
+  }
+  return result;
+}
+
+const isFlow = block =>
+  block.kind === 'text' && !block.isNote && !block.isAskew && !block.isTurned && !block.isEntry;
+
+function findOpen(result, block) {
+  if (
+    !result.length ||
+    !isFlow(block) ||
+    (block.mark && block.mark.kind !== 'form') ||
+    block.level ||
+    block.isCaption
+  )
+    return null;
+  let at = result.length - 1;
+  // Notes at the end of a page and figures at its top stand between.
+  let steps = 0;
+  while (at >= 0 && steps < 12 && (!isFlow(result[at]) || result[at].isCaption)) {
+    if (result[at].kind === 'table' && result[at].isDrawn === false) return null;
+    at -= 1;
+    steps += 1;
+  }
+  const before = result[at];
+  if (!before || !isFlow(before) || before.level) return null;
+  const line = last(before.lines);
+  const [next] = block.lines;
+  if (Math.abs(line.size / next.size - 1) > 0.06 || isBold(line) !== isBold(next)) return null;
+  const isElsewhere = next.page !== line.page || next.base > line.base;
+  const isBelow =
+    !isElsewhere && line.base - next.base < 2 * line.size && /^\p{Ll}/u.test(next.text);
+  if (next.page - line.page > 1 || !(isElsewhere || isBelow)) return null;
+  if (next.isRow || line.isRow) return null;
+  if (!isOpenEnd(before)) return null;
+  const isSmall = /^[\p{Ll}(,;–]/u.test(next.text);
+  if (/\p{L}-$/u.test(line.text)) return /^\p{L}/u.test(next.text) ? before : null;
+  if (isSmall) return before;
+  const isLong = before.lines.length >= 2 && line.text.length > 30 && block.lines.length >= 2;
+  return isLong && /^[\p{Lu}\d„"“»]/u.test(next.text) ? before : null;
+}
+
+const cellText = cell =>
+  cell.blocks.flatMap(block => (block.lines ? [textOf(block.lines)] : [])).join(' ');
+const rowTexts = (table, row) =>
+  table.cells
+    .filter(cell => cell.row === row)
+    .sort((a, b) => a.column - b.column)
+    .map(cellText);
+
+/** A table that goes on on the next page is one table; its repeated head is read once. */
+export function joinTables(blocks, onRepeated) {
+  const result = [];
+  for (const block of blocks) {
+    let at = result.length - 1;
+    while (at >= 0 && result[at].isNote) at -= 1;
+    const before = result[at];
+    if (block.kind !== 'table' || before?.kind !== 'table' || !continues(before, block)) {
+      result.push(block);
+      continue;
+    }
+    let head = 0;
+    while (
+      head < Math.min(block.rows - 1, 4) &&
+      head < before.rows &&
+      rowTexts(block, head).join('|') === rowTexts(before, head).join('|') &&
+      rowTexts(block, head).some(Boolean)
+    ) {
+      head += 1;
+    }
+    for (const cell of block.cells) {
+      if (cell.row < head) {
+        onRepeated(cell);
+        continue;
+      }
+      before.cells.push({ ...cell, row: cell.row - head + before.rows });
+    }
+    before.rows += block.rows - head;
+    before.endPage = block.page;
+    before.lastBox = block.box;
+  }
+  return result;
+}
+
+function continues(before, block) {
+  if (before.columns !== block.columns || before.isDrawn !== block.isDrawn) return false;
+  if (block.page !== (before.endPage ?? before.page) + 1) return false;
+  const a = before.lastBox || before.box;
+  const b = block.box;
+  if (Math.abs(a[0] - b[0]) > 12 || Math.abs(a[2] - b[2]) > 12) return false;
+  const placesOf = ({ cells }) =>
+    Array.from({ length: before.columns }, (_, column) =>
+      Math.min(...cells.filter(cell => cell.column === column && cell.box).map(({ box }) => box[0]))
+    );
+  if (!block.isDrawn) return true;
+  const [x, y] = [placesOf(before), placesOf(block)];
+  return x.every(
+    (value, at) => !Number.isFinite(value) || !Number.isFinite(y[at]) || Math.abs(value - y[at]) < 8
+  );
+}
+
+/** Whether the mark of an entry can follow another one. */
+function follows(a, b) {
+  if (a.kind !== b.kind) return false;
+  if (a.value === undefined || b.value === undefined) return true;
+  return b.value === a.value + 1 || b.value === a.value;
+}
+
+/**
+ * Runs of marked texts as lists.
+ *
+ * @returns {Object[]} The blocks, with `{ kind: 'list', items: [{ block, more: [] }] }` in place of the entries.
+ */
+export function gatherLists(blocks) {
+  const result = [];
+  let open = [];
+  const close = () => {
+    open = [];
+  };
+  blocks.forEach((block, index) => {
+    const isEntry =
+      block.kind === 'text' &&
+      block.mark &&
+      block.mark.kind !== 'form' &&
+      !block.level &&
+      !block.isNote &&
+      !block.isEntry &&
+      !block.isCaption &&
+      isListed(blocks, index, open);
+    if (isEntry) {
+      const place = block.mark.u0 - (block.column?.u0 ?? 0);
+      const item = { block, more: [] };
+      const samePage = open.length && last(open).page === block.page;
+      while (open.length) {
+        const list = last(open);
+        const isSame = follows(list.mark, block.mark);
+        const shift = samePage ? block.mark.u0 - list.u0 : place - list.place;
+        const { size } = block.lines[0];
+        if (Math.abs(shift) < 0.7 * size && (isSame || list.mark.kind === block.mark.kind)) break;
+        if (isSame && !samePage && Math.abs(shift) < 3 * size) break;
+        if (shift > 0.5 * size) {
+          // Deeper than the entry before it.
+          const inner = {
+            kind: 'list',
+            items: [],
+            page: block.page,
+            mark: block.mark,
+            u0: block.mark.u0,
+            place
+          };
+          last(list.items).more.push(inner);
+          open.push(inner);
+          break;
+        }
+        if (open.length === 1 && Math.abs(shift) < 0.7 * size) {
+          open.pop();
+          break;
+        }
+        open.pop();
+      }
+      if (!open.length) {
+        const list = {
+          kind: 'list',
+          items: [],
+          page: block.page,
+          mark: block.mark,
+          u0: block.mark.u0,
+          place
+        };
+        result.push(list);
+        open.push(list);
+      }
+      const list = last(open);
+      list.items.push(item);
+      list.mark = block.mark;
+      list.u0 = block.mark.u0;
+      list.place = place;
+      list.page = last(block.lines).page;
+      return;
+    }
+    if (open.length && belongs(block, open, blocks[index + 1])) {
+      last(last(open).items).more.push(block);
+      return;
+    }
+    if (block.isNote || (block.kind === 'figure' && block.isSmall)) {
+      result.push(block);
+      return;
+    }
+    close();
+    result.push(block);
+  });
+  return result;
+}
+
+/** A text below an entry that starts where the text of the entry starts. */
+function belongs(block, open, next) {
+  if (block.kind !== 'text' || block.level || block.isNote || block.isCaption || block.isAskew)
+    return false;
+  const list = last(open);
+  const { block: entry } = last(list.items);
+  const line = last(entry.lines);
+  const [first] = block.lines;
+  if (first.page !== line.page || first.base > line.base) return false;
+  const near = Math.abs(first.u0 - entry.mark.textAt) < 0.6 * first.size;
+  const isIndented = entry.mark.textAt - entry.mark.u0 > 0.6 * first.size;
+  const isClose = line.base - first.base < 3 * first.size || Boolean(next?.mark);
+  return near && isIndented && isClose && Math.abs(first.size / line.size - 1) < 0.1;
+}
+
+function isListed(blocks, index, open) {
+  const { mark } = blocks[index];
+  if (['roman', 'letter', 'capital', 'number'].includes(mark.kind) || mark.isDash) {
+    if (open.some(list => follows(list.mark, mark))) return true;
+    for (let at = index + 1; at < Math.min(blocks.length, index + 12); at += 1) {
+      const other = blocks[at];
+      if (other.kind !== 'text' || other.level) {
+        if (other.level) return false;
+        continue;
+      }
+      if (other.mark && follows(mark, other.mark) && other.mark.value !== mark.value) return true;
+      if (other.mark && mark.value === undefined && follows(mark, other.mark)) return true;
+    }
+    // A sign alone, with its text set apart, is still an entry.
+    return (
+      Boolean(mark.isDash) &&
+      mark.kind !== 'o' &&
+      mark.textAt - mark.u0 > 0.9 * blocks[index].lines[0].size
+    );
+  }
+  return true;
+}

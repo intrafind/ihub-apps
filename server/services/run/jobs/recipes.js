@@ -28,6 +28,8 @@
  * new workflow engine (`workflow`, `services/workflow/v2/engine.js`).
  * A fifth translates an uploaded file (`translation`, `services/translation/translationJob.js`).
  * A sixth writes an export of chats (`chatExport`, `services/chatExport/chatExportJob.js`).
+ * A seventh repairs PDFs for screen readers (`pdfAccessibility`,
+ * `services/documents/accessibility/service/repairJob.js`).
  * Sub-agents follow.
  *
  * @module services/run/jobs/recipes
@@ -36,6 +38,7 @@ import logger from '../../../utils/logger.js';
 import runLog from '../../loop/RunLog.js';
 import { jobRunIdOf } from '../../scheduler/tasks/taskModel.js';
 import { CHAT_EXPORT_SOURCE } from '../../chatExport/chatExportSettings.js';
+import { REPAIR_SOURCE } from '../../documents/accessibility/service/repairSettings.js';
 
 const COMPONENT = 'RunRecipes';
 
@@ -345,6 +348,27 @@ export const chatExportHost = Object.freeze({
 });
 
 registerRecipe(CHAT_EXPORT_SOURCE, chatExportHost);
+
+const repairJob = () => import('../../documents/accessibility/service/repairJob.js');
+
+/** The host of a PDF accessibility repair: `{ source: 'pdfAccessibility', repairId, appId? }`. */
+export const pdfAccessibilityHost = Object.freeze({
+  async execute(params) {
+    return (await repairJob()).executeRepairJob(params);
+  },
+
+  async onEnded(head, end) {
+    await (await repairJob()).repairJobEnded(head, end);
+  },
+
+  async onPaused(head, { code }, executor) {
+    // The person starts it again after signing in; what is repaired is kept.
+    await executor.cancel(head.runId, { by: 'system', code });
+    await (await repairJob()).repairJobEnded(head, { state: 'cancelled', code });
+  }
+});
+
+registerRecipe(REPAIR_SOURCE, pdfAccessibilityHost);
 
 /**
  * The job of a scheduled run: one per run document, under an id derived from

@@ -477,7 +477,7 @@ function alignSingles(paragraphs, shapes, pageBox) {
 /** Lines drawn under or through words belong to these words. */
 function addUnderlines(letters, shapes) {
   for (const shape of shapes) {
-    if (!shape.key) continue;
+    if (!shape.key || !/(^|\/)p\d+$/.test(shape.key)) continue;
     for (let turn = 0; turn < 4; turn += 1) {
       const [u0, v0, u1, v1] = boxAlong(turn, shape.box);
       if (u1 - u0 < 3 || v1 - v0 > 12 || u1 - u0 < 2 * (v1 - v0)) continue;

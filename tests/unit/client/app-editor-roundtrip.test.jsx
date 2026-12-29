@@ -390,8 +390,8 @@ const germanOnlyApp = {
 
 describe('app editor round trip, pure level', () => {
   describe('the fixtures', () => {
-    test('the shipped apps are the 30 files of server/defaults/apps', () => {
-      expect(shippedApps).toHaveLength(30);
+    test('the shipped apps are the 31 files of server/defaults/apps', () => {
+      expect(shippedApps).toHaveLength(31);
     });
 
     test('the app with every field sets every key of the app schema, and the schema accepts it', () => {

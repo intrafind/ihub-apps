@@ -1,0 +1,374 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Scanned pages in the PDF accessibility repair: the words somebody read lie
+ * on the page as text that is not drawn, the page looks the same, and a person
+ * is told to check it.
+ */
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { degrees, PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
+import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
+import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
+import { usePdfium } from '../services/documents/accessibility/engine/readDocument.js';
+import {
+  createScanReader,
+  goodWords,
+  turned,
+  turnedBack
+} from '../services/documents/accessibility/scanReader.js';
+import { repairSettings } from '../services/documents/accessibility/service/repairSettings.js';
+import { renderPreviewPage } from '../services/guardrails/redaction/pdfPages.js';
+import { readPages } from '../services/translation/engine/pdfPages.js';
+
+const LINES = [
+  ['Bekanntmachung', 22],
+  ['Die Gemeinde gibt bekannt, dass der Weg am Bach', 11],
+  ['bis zum Ende der Arbeiten für alle gesperrt bleibt.', 11],
+  ['Fragen beantwortet das Bauamt gern am Telefon.', 11]
+];
+
+/** The page a scan is made of, and where its words stand. */
+async function original() {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const page = doc.addPage([595, 842]);
+  const lines = LINES.map(([text, size], index) => {
+    const y = 760 - index * 14 - (index ? 20 : 0);
+    page.drawText(text, { x: 60, y, size, font });
+    let x = 60;
+    const words = text.split(' ').map(word => {
+      const width = font.widthOfTextAtSize(word, size);
+      const low = /[gjpqy,]/.test(word) ? -0.21 : 0;
+      const box = [x, y + low * size, x + width, y + 0.72 * size];
+      x += width + font.widthOfTextAtSize(' ', size);
+      return { text: word, box };
+    });
+    return { words };
+  });
+  const { png } = await renderPreviewPage(await doc.save(), { page: 0, width: 1240 });
+  return { png, lines };
+}
+const { png, lines } = await original();
+
+/** A PDF whose page is only the picture. `draw` can place it in another way. */
+async function scan({ size = [595, 842], prepare = () => {}, before = '', after = '' } = {}) {
+  const doc = await PDFDocument.create();
+  const picture = await doc.embedPng(png);
+  const page = doc.addPage(size);
+  page.node.setXObject(PDFName.of('Scan'), picture.ref);
+  const content = `${before} q 595 0 0 842 0 0 cm /Scan Do Q ${after}`;
+  page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(content)));
+  prepare(page);
+  return doc.save();
+}
+
+const pageOf = async (bytes, index = 0) => {
+  const pages = [];
+  await readPages(bytes, page => pages.push(page));
+  return pages[index];
+};
+const written = ({ characters }) =>
+  characters.map(({ code }) => String.fromCodePoint(code)).join('');
+
+async function pictureOf(bytes) {
+  const document = await (await usePdfium()).loadDocument(new Uint8Array(bytes));
+  try {
+    const { data } = await document.getPage(0).render({ scale: 2, render: 'bitmap' });
+    return Buffer.from(data);
+  } finally {
+    document.destroy();
+  }
+}
+const looksSame = async (one, other) =>
+  assert.ok((await pictureOf(one)).equals(await pictureOf(other)), 'no pixel changes');
+
+const textOf = nodes =>
+  nodes.flatMap(node => (node.text ? [node.text] : textOf(node.children || [])));
+const rolesOf = nodes => nodes.flatMap(({ role, children = [] }) => [role, ...rolesOf(children)]);
+const WHOLE = LINES.map(([text]) => text).join(' ');
+const reader = (extra = {}) => {
+  const calls = [];
+  const readScan = async request => {
+    calls.push(request);
+    return { lines: structuredClone(lines), confidence: 95, ...extra };
+  };
+  return { calls, readScan };
+};
+
+describe('text on a scanned page', () => {
+  it('is written as words that nobody sees, in reading order', async () => {
+    const bytes = await scan();
+    const { readScan, calls } = reader();
+    const result = await repairPdf(bytes, { fontProgram, readScan });
+    assert.equal(calls.length, 1);
+    assert.deepEqual([calls[0].page, calls[0].width, calls[0].height], [0, 595, 842]);
+    await looksSame(bytes, result.bytes);
+    const page = await pageOf(result.bytes);
+    assert.equal(written(page).replace(/\s+/g, ' ').trim(), WHOLE);
+    assert.ok(page.texts.every(({ isInvisible }) => isInvisible));
+    assert.equal(result.report.readFromScan, 1);
+    assert.deepEqual(result.report.needsPerson, [{ page: 1, reasons: ['read-from-scan'] }]);
+    assert.equal(result.report.marks.missing, 0);
+    assert.deepEqual(result.report.problems, []);
+    assert.equal(textOf(result.plan.children).join(' '), WHOLE);
+    assert.equal(rolesOf(result.plan.children)[0], 'H1');
+    assert.ok(!rolesOf(result.plan.children).includes('Figure'), 'the picture is an artifact');
+  });
+
+  it('covers the box of each word', async () => {
+    const { bytes } = await repairPdf(await scan(), { fontProgram, ...reader() });
+    const { characters } = await pageOf(bytes);
+    const words = lines.flatMap(line => line.words);
+    const byText = new Map();
+    for (const { text, code, box } of characters) {
+      if (code <= 32) continue;
+      const own = byText.get(text) || [Infinity, Infinity, -Infinity, -Infinity];
+      byText.set(text, [
+        Math.min(own[0], box[0]),
+        Math.min(own[1], box[1]),
+        Math.max(own[2], box[2]),
+        Math.max(own[3], box[3])
+      ]);
+    }
+    assert.equal(byText.size, words.length);
+    [...byText.values()].forEach((box, index) => {
+      const { box: wanted, text } = words[index];
+      assert.ok(Math.abs(box[0] - wanted[0]) < 1.5, `${text} starts at ${box[0]}`);
+      assert.ok(Math.abs(box[2] - wanted[2]) < 1.5, `${text} ends at ${box[2]}`);
+      assert.ok(box[1] <= wanted[1] + 1 && box[3] >= wanted[3] - 1, `${text} is as high`);
+    });
+  });
+
+  it('stands right whatever the drawing of the page leaves behind', async () => {
+    const cases = {
+      'a changed place and an open q': {
+        before: '1 0 0 1 0 0 cm q',
+        after: 'q .5 0 0 .5 90 90 cm'
+      },
+      'a Q without its q': { before: 'Q Q', after: '2 0 0 2 7 7 cm' }
+    };
+    const usual = await pageOf((await repairPdf(await scan(), { fontProgram, ...reader() })).bytes);
+    for (const [name, options] of Object.entries(cases)) {
+      const bytes = await scan(options);
+      const result = await repairPdf(bytes, { fontProgram, ...reader() });
+      await looksSame(bytes, result.bytes);
+      const page = await pageOf(result.bytes);
+      assert.deepEqual(page.characters[0].box, usual.characters[0].box, name);
+    }
+  });
+
+  it('follows a page that is turned or cut', async () => {
+    const turnedPage = await scan({
+      before: '0 1 -1 0 842 0 cm',
+      size: [842, 595],
+      prepare: page => page.setRotation(degrees(90))
+    });
+    const onTurned = lines.map(line => ({
+      words: line.words.map(({ text, box: [l, b, r, t] }) => ({
+        text,
+        box: [842 - t, l, 842 - b, r]
+      }))
+    }));
+    const cutPage = await scan({ prepare: page => page.setCropBox(40, 300, 540, 520) });
+    for (const [bytes, own] of [
+      [turnedPage, { lines: onTurned }],
+      [cutPage, {}]
+    ]) {
+      const result = await repairPdf(bytes, { fontProgram, ...reader(own) });
+      await looksSame(bytes, result.bytes);
+      assert.equal(textOf(result.plan.children).join(' '), WHOLE);
+    }
+  });
+
+  it('is written again from the plan without a second reading', async () => {
+    const bytes = await scan();
+    const first = await repairPdf(bytes, { fontProgram, ...reader() });
+    const { readScan, calls } = reader();
+    const plan = JSON.parse(JSON.stringify(first.plan));
+    const again = await repairPdf(bytes, { fontProgram, readScan, plan });
+    assert.equal(calls.length, 0);
+    assert.equal(again.report.marks.missing, 0);
+    assert.deepEqual(again.report.needsPerson, first.report.needsPerson);
+    assert.equal(written(await pageOf(again.bytes)), written(await pageOf(first.bytes)));
+  });
+
+  it('keeps letters no font has, and drops signs that are none', async () => {
+    const own = structuredClone(lines);
+    own[1].words[0].text = '漢\u0000字\u200B';
+    const { bytes, report } = await repairPdf(await scan(), {
+      fontProgram,
+      ...reader({ lines: own })
+    });
+    assert.match(written(await pageOf(bytes)), /漢字 Gemeinde/);
+    assert.deepEqual(report.problems, []);
+  });
+
+  it('does not read again what the page has as text', async () => {
+    const bytes = await scan({
+      after: 'BT /F1 11 Tf 60 726 Td (Die) Tj ET',
+      prepare: page => {
+        const font = page.doc.context.obj({
+          Type: 'Font',
+          Subtype: 'Type1',
+          BaseFont: 'Helvetica',
+          Encoding: 'WinAnsiEncoding'
+        });
+        page.node.setFontDictionary(PDFName.of('F1'), page.doc.context.register(font));
+      }
+    });
+    const result = await repairPdf(bytes, { fontProgram, ...reader() });
+    assert.equal(written(await pageOf(result.bytes)).match(/Die/g).length, 1);
+  });
+
+  it('leaves the page a picture when nothing could be read', async () => {
+    for (const readScan of [undefined, async () => null, async () => ({ lines: [] })]) {
+      const { plan, report } = await repairPdf(await scan(), { fontProgram, readScan });
+      assert.deepEqual(textOf(plan.children), []);
+      assert.ok(report.needsPerson[0].reasons.includes('scanned'));
+      assert.equal(report.readFromScan, 0);
+    }
+  });
+});
+
+const word = (text, confidence = 95, x0 = 0) => ({
+  text,
+  confidence,
+  bbox: { x0, y0: 0, x1: x0 + 100, y1: 30 }
+});
+const said = result => result?.lines.map(({ words }) => words.map(({ text }) => text).join(' '));
+
+describe('what recognition found', () => {
+  const good = { words: ['Die', 'Gemeinde', 'gibt', 'bekannt,', 'dass'].map(text => word(text)) };
+
+  it('is kept where it is sure or looks like a word, without lines and dots', () => {
+    const line = {
+      words: [
+        word('|', 90),
+        word('Der'),
+        word('angefochtene'),
+        word('Bescheld', 40),
+        word('gilt.'),
+        word('x7#', 30)
+      ]
+    };
+    const entry = { words: [word('Stoffe..........ooen', 0), word('Seite'), word('zwölf')] };
+    const result = goodWords([good, line, entry]);
+    assert.deepEqual(said(result), [
+      'Die Gemeinde gibt bekannt, dass',
+      'Der angefochtene Bescheld gilt.',
+      'Stoffe Seite zwölf'
+    ]);
+    assert.ok(result.lines[2].words[0].bbox.x1 < 100, 'the box ends before the dots');
+  });
+
+  it('is nothing for a photo', () => {
+    const noise = ['&', '=', 'a', 'KO', '2', 'L', 'J', 'en', 'A', '5', 'Fe'];
+    assert.equal(goodWords([{ words: noise.map(text => word(text, 70)) }]), null);
+    assert.equal(
+      goodWords([good, { words: Array.from({ length: 40 }, () => word('qwrtz', 12)) }]),
+      null
+    );
+  });
+
+  it('gets back the sign for a paragraph of a law, and only there', () => {
+    const line = text => ({ words: text.split(' ').map(each => word(each)) });
+    const result = goodWords([
+      good,
+      line('nach 8 100 Abs. 1 und den 88 33, 25 WHG'),
+      line('gegeben (8 41 VwGO)'),
+      line('um 8 30 Personen')
+    ]);
+    assert.deepEqual(said(result).slice(1), [
+      'nach § 100 Abs. 1 und den §§ 33, 25 WHG',
+      'gegeben (§ 41 VwGO)',
+      'um 8 30 Personen'
+    ]);
+  });
+
+  it('is not made higher by a speck of dirt', () => {
+    const symbols = [
+      { text: 'W', bbox: { x0: 0, y0: 10, x1: 20, y1: 30 } },
+      { text: 'e', bbox: { x0: 20, y0: 0, x1: 40, y1: 50 } }
+    ];
+    const dirty = { ...word('Weser'), bbox: { x0: 0, y0: 0, x1: 99, y1: 50 }, symbols };
+    const result = goodWords([good, { words: [dirty], rowAttributes: { rowHeight: 30 } }]);
+    assert.deepEqual(result.lines[1].words[0].bbox, { x0: 0, y0: 10, x1: 99, y1: 30 });
+  });
+});
+
+describe('the reader of the server', () => {
+  const picture = { width: 3, height: 2, data: Buffer.from([1, 2, 3, 4, 5, 6]) };
+
+  it('turns pictures and finds the way back', () => {
+    assert.deepEqual([...turned(picture, 1).data], [4, 1, 5, 2, 6, 3]);
+    assert.deepEqual([...turned(picture, 2).data], [6, 5, 4, 3, 2, 1]);
+    assert.deepEqual([...turned(picture, 3).data], [3, 6, 2, 5, 1, 4]);
+    // The pixel with 6 is at 2,1 of the picture.
+    const at = { 1: [0, 2], 2: [0, 0], 3: [1, 0] };
+    for (const [quarters, [x, y]] of Object.entries(at)) {
+      const box = turnedBack({ x0: x, y0: y, x1: x + 1, y1: y + 1 }, Number(quarters), picture);
+      assert.deepEqual(box, { x0: 2, y0: 1, x1: 3, y1: 2 }, `${quarters} quarters`);
+    }
+  });
+
+  it('uses one recognition for all pages, and stops when its time is over', async () => {
+    const started = [];
+    let closed = 0;
+    const start = async ({ languages }) => {
+      started.push(languages);
+      const words = 'die Gemeinde und der Ort sind für alle nicht weit von hier'.split(' ');
+      return {
+        read: async () => ({ lines: [{ words: words.map(text => word(text)) }], confidence: 90 }),
+        close: async () => {
+          closed += 1;
+        }
+      };
+    };
+    const bytes = await scan();
+    const scans = createScanReader({ start });
+    for (let page = 0; page < 3; page += 1) assert.ok(await scans.readScan({ page: 0, bytes }));
+    await scans.close();
+    assert.deepEqual([started, closed, scans.stats.read], [[['deu']], 1, 3]);
+
+    const late = createScanReader({ start, budgetMs: 0 });
+    assert.equal(await late.readScan({ page: 0, bytes }), null);
+    assert.equal(late.stats.skipped, 1);
+
+    const broken = createScanReader({
+      start: async () => {
+        throw new TypeError('no data');
+      }
+    });
+    assert.equal(await broken.readScan({ page: 0, bytes }), null);
+    await broken.close();
+    assert.deepEqual([broken.stats.failed, broken.stats.error], [1, 'TypeError']);
+  });
+
+  it('is on unless an administrator switches it off', () => {
+    assert.equal(repairSettings({}).readScans, true);
+    assert.equal(repairSettings({ pdfAccessibility: { readScans: false } }).readScans, false);
+  });
+
+  it('reads a drawn page with the recognition that ships with iHub, also lying on its side', async () => {
+    const upright = await scan();
+    const lying = await scan({ before: '0 1 -1 0 842 0 cm', size: [842, 595] });
+    for (const bytes of [upright, lying]) {
+      const scans = createScanReader();
+      try {
+        const result = await repairPdf(bytes, { fontProgram, readScan: scans.readScan });
+        assert.equal(scans.stats.error, null);
+        await looksSame(bytes, result.bytes);
+        assert.equal(textOf(result.plan.children).join(' '), WHOLE);
+        const { characters } = await pageOf(result.bytes);
+        const [left, bottom] = characters[0].box;
+        const [x, y] = bytes === upright ? [left, bottom] : [bottom, 842 - left];
+        assert.ok(Math.abs(x - 60) < 4, `starts at ${x}`);
+        assert.ok(bytes === lying || Math.abs(y - 756) < 6, `stands at ${y}`);
+      } finally {
+        await scans.close();
+      }
+    }
+  });
+});

@@ -1,0 +1,183 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * What a screen reader tells of a repaired file, in its order, and where each
+ * piece stands on its page. For people who check the result with their eyes.
+ *
+ * @module services/documents/accessibility/engine/readingView
+ */
+
+import { readableText } from './fonts/symbolFonts.js';
+
+const HYPHEN = /[-\u00AD\u0002\u2010]$/;
+const round = value => Math.round(value * 10) / 10;
+
+const join = (box, other) =>
+  box
+    ? [
+        Math.min(box[0], other[0]),
+        Math.min(box[1], other[1]),
+        Math.max(box[2], other[2]),
+        Math.max(box[3], other[3])
+      ]
+    : [...other];
+
+/** Letters and shapes of the pages by the key of the object they belong to. */
+function indexOf(pages) {
+  return pages.map(({ characters, shapes }) => {
+    const index = new Map();
+    const at = key => {
+      if (!index.has(key)) index.set(key, { letters: [], box: null });
+      return index.get(key);
+    };
+    for (const letter of characters) at(letter.text.key).letters.push(letter);
+    for (const { key, box, clip } of shapes) if (key) at(key).box = clip || box;
+    return index;
+  });
+}
+
+/** A sign of a picture font has a private code; the repaired file says the real character. */
+function signOf({ code, text }) {
+  if (code === 2) return '-';
+  const char = String.fromCodePoint(code || 0xfffd);
+  return code >= 0xe000 && code <= 0xf8ff ? readableText(char, text.font.name) || char : char;
+}
+
+/** Letters as text: a space at each new line and gap, words put together again. */
+function spell(letters) {
+  let text = '';
+  let before = null;
+  for (const letter of letters) {
+    const char = signOf(letter);
+    const { fontSize, matrix } = letter.text;
+    const size = fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
+    if (before) {
+      // Along the text and across it, whichever way it runs.
+      const [dx, dy] = [letter.x - before.x, letter.y - before.y];
+      const length = Math.hypot(matrix[0], matrix[1]) || 1;
+      const [cos, sin] = [matrix[0] / length, matrix[1] / length];
+      const along = dx * cos + dy * sin;
+      const isNewLine = Math.abs(dy * cos - dx * sin) > 0.5 * size || along < -size;
+      const [width, height] = [before.box[2] - before.box[0], before.box[3] - before.box[1]];
+      const gap = along - (Math.abs(cos) * width + Math.abs(sin) * height);
+      if (isNewLine && HYPHEN.test(text) && /\p{Ll}/u.test(char)) text = text.slice(0, -1);
+      else if (isNewLine || gap > 0.2 * size) text += ' ';
+    }
+    text += char;
+    before = letter;
+  }
+  return text;
+}
+
+const tidy = text => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * @param {Object} plan
+ * @param {Object[]} pages - From `readDocument`.
+ * @returns {Object[]} `{ id, role, page, box, text, alt?, lang?, depth, rows? }`; a table is one entry
+ *   with `rows: [[{ role, text, scope }]]`.
+ */
+export function readingView(plan, pages) {
+  const index = indexOf(pages);
+  /** Text and places of a node with everything in it. */
+  const gather = node => {
+    const letters = [];
+    const boxes = new Map();
+    const words = [];
+    const visit = part => {
+      if (part.actualText) words.push(part.actualText);
+      for (const { page, keys = [], annotation, from = 0, to = Infinity } of part.content || []) {
+        if (annotation !== undefined) {
+          const place = pages[page]?.annotations.find(entry => entry.index === annotation);
+          if (place) boxes.set(page, join(boxes.get(page), place.box));
+        }
+        for (const key of keys) {
+          const found = index[page]?.get(key);
+          if (!found) continue;
+          const own = found.letters.slice(from, to);
+          letters.push(...own);
+          for (const { box } of own) boxes.set(page, join(boxes.get(page), box));
+          if (found.box) boxes.set(page, join(boxes.get(page), found.box));
+        }
+      }
+      part.children?.forEach(visit);
+    };
+    visit(node);
+    const [page, box] = [...boxes][0] || [];
+    return {
+      page,
+      box: box?.map(round),
+      text: tidy(node.text || words.join(' ') || spell(letters))
+    };
+  };
+  const entries = [];
+  const add = (node, role, depth, more = {}) => {
+    const found = gather(node);
+    if (found.page === undefined) return;
+    entries.push({
+      id: node.id,
+      role,
+      depth,
+      ...found,
+      ...(node.alt ? { alt: node.alt } : {}),
+      ...(node.lang ? { lang: node.lang } : {}),
+      ...more
+    });
+  };
+  const visit = (node, depth) => {
+    const { role, children = [] } = node;
+    if (role === 'Table') {
+      const rows = [];
+      const collect = part => {
+        if (part.role === 'TR') {
+          rows.push(
+            (part.children || []).map(cell => ({
+              role: cell.role,
+              text: gather(cell).text,
+              ...(cell.scope ? { scope: cell.scope } : {}),
+              ...(cell.colSpan > 1 ? { colSpan: cell.colSpan } : {}),
+              ...(cell.rowSpan > 1 ? { rowSpan: cell.rowSpan } : {})
+            }))
+          );
+        } else if (part.role !== 'Caption') part.children?.forEach(collect);
+        else visit(part, depth);
+      };
+      collect({ children });
+      add(node, role, depth, { rows });
+      return;
+    }
+    if (role === 'Sect' || role === 'BlockQuote' || role === 'TOC' || role === 'L') {
+      children.forEach(child => visit(child, depth + (role === 'L' ? 1 : 0)));
+      return;
+    }
+    if (role === 'LI') {
+      const inner = [];
+      const own = { ...node, children: [] };
+      for (const part of children) {
+        const lists = (part.children || []).filter(child => child.role === 'L');
+        inner.push(...lists);
+        own.children.push({
+          ...part,
+          children: part.children?.filter(child => child.role !== 'L')
+        });
+      }
+      add(own, role, depth);
+      inner.forEach(list => visit(list, depth));
+      return;
+    }
+    if (role === 'Form') {
+      add(node, role, depth, { text: node.label || '' });
+      return;
+    }
+    add(node, role || 'P', depth);
+    // Fields in a line of text are told after it.
+    const fields = part => {
+      if (part.role === 'Form') visit(part, depth);
+      else part.children?.forEach(fields);
+    };
+    children.forEach(fields);
+  };
+  plan.children.forEach(node => visit(node, 0));
+  return entries;
+}

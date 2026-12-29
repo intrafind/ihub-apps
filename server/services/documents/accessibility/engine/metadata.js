@@ -1,0 +1,131 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * What a PDF says about itself: title, language, that it is tagged, and the
+ * names of its layers and attachments.
+ *
+ * @module services/documents/accessibility/engine/metadata
+ */
+import { PDFDict, PDFHexString, PDFStream } from 'pdf-lib';
+import { contentOf, dictAt, listAt, name, textAt } from './pdfObjects.js';
+
+const escaped = text =>
+  text
+    // Characters XML does not allow at all.
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+/** `D:20240131120000+01'00'` as XMP writes it. */
+function dateOf(text) {
+  const parts = /^D:(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?(?:([+-])(\d\d)'?(\d\d)?|Z)?/.exec(
+    text
+  );
+  if (!parts) return '';
+  const [, year, month = '01', day = '01', hour = '00', minute = '00', second = '00'] = parts;
+  const [, , , , , , , sign, zoneHour, zoneMinute = '00'] = parts;
+  const zone = sign ? `${sign}${zoneHour}:${zoneMinute}` : 'Z';
+  return `${year}-${month}-${day}T${hour}:${minute}:${second}${zone}`;
+}
+
+/** The part of PDF/A the file says it follows; it stays true for a file that is only tagged. */
+export function archiveClaim(doc) {
+  const stream = doc.catalog.lookup(name('Metadata'));
+  if (!(stream instanceof PDFStream)) return null;
+  let xmp = '';
+  try {
+    xmp = new TextDecoder().decode(contentOf(stream));
+  } catch {
+    return null;
+  }
+  const valueOf = key =>
+    new RegExp(`pdfaid:${key}(?:>|=["'])\\s*([A-Za-z0-9]+)`).exec(xmp)?.[1] || '';
+  return valueOf('part') ? { part: valueOf('part'), conformance: valueOf('conformance') } : null;
+}
+
+/** PDF/A wants every property it does not know to be described. */
+const UA_SCHEMA = `<rdf:Description rdf:about="" xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/" xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#" xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#"><pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType="Resource"><pdfaSchema:schema>PDF/UA identification schema</pdfaSchema:schema><pdfaSchema:namespaceURI>http://www.aiim.org/pdfua/ns/id/</pdfaSchema:namespaceURI><pdfaSchema:prefix>pdfuaid</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq><rdf:li rdf:parseType="Resource"><pdfaProperty:name>part</pdfaProperty:name><pdfaProperty:valueType>Integer</pdfaProperty:valueType><pdfaProperty:category>internal</pdfaProperty:category><pdfaProperty:description>PDF/UA version identifier</pdfaProperty:description></rdf:li></rdf:Seq></pdfaSchema:property></rdf:li></rdf:Bag></pdfaExtension:schemas></rdf:Description>`;
+
+function packet({ title, language, claim, info }) {
+  const alt = (tag, text) =>
+    text
+      ? `<dc:${tag}><rdf:Alt><rdf:li xml:lang="x-default">${escaped(text)}</rdf:li></rdf:Alt></dc:${tag}>`
+      : '';
+  const plain = (tag, text) => (text ? `<${tag}>${escaped(text)}</${tag}>` : '');
+  const author = info('Author');
+  return `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/">
+<pdfuaid:part>1</pdfuaid:part>
+${alt('title', title)}${alt('description', info('Subject'))}${
+    author ? `<dc:creator><rdf:Seq><rdf:li>${escaped(author)}</rdf:li></rdf:Seq></dc:creator>` : ''
+  }${language ? `<dc:language><rdf:Bag><rdf:li>${escaped(language)}</rdf:li></rdf:Bag></dc:language>` : ''}
+${plain('pdf:Keywords', info('Keywords'))}${plain('pdf:Producer', info('Producer'))}${plain('xmp:CreatorTool', info('Creator'))}${plain('xmp:CreateDate', dateOf(info('CreationDate')))}${plain('xmp:ModifyDate', dateOf(info('ModDate')))}
+</rdf:Description>
+${
+  claim
+    ? `<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"><pdfaid:part>${claim.part}</pdfaid:part>${plain('pdfaid:conformance', claim.conformance)}</rdf:Description>\n${UA_SCHEMA}`
+    : ''
+}
+</rdf:RDF></x:xmpmeta>
+<?xpacket end="w"?>`;
+}
+
+/** Layers need a name, and must not switch by themselves. */
+function fixLayers(doc) {
+  const layers = dictAt(doc.catalog, 'OCProperties');
+  if (!layers) return;
+  const configs = [dictAt(layers, 'D'), ...(listAt(layers, 'Configs')?.asArray() || [])];
+  configs.forEach((ref, index) => {
+    const config = doc.context.lookup(ref);
+    if (!(config instanceof PDFDict)) return;
+    if (!textAt(config, 'Name')) {
+      config.set(name('Name'), PDFHexString.fromText(`Layers ${index + 1}`));
+    }
+    config.delete(name('AS'));
+  });
+}
+
+/** Attached files need their name in both spellings. */
+function fixAttachments(doc) {
+  for (const [, object] of doc.context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFDict) || !object.has(name('EF'))) continue;
+    const [plain, unicode] = [textAt(object, 'F'), textAt(object, 'UF')];
+    if (!plain) object.set(name('F'), PDFHexString.fromText(unicode || 'file'));
+    if (!unicode) object.set(name('UF'), PDFHexString.fromText(plain || 'file'));
+  }
+}
+
+/**
+ * @param {import('pdf-lib').PDFDocument} doc
+ * @param {{ title: string, language: string }} plan
+ * @param {Object[]} [fixes] - What was repaired in the fonts.
+ */
+export function writeMetadata(doc, { title, language }, fixes = []) {
+  const { catalog, context } = doc;
+  const archive = archiveClaim(doc);
+  // PDF/A-1 wants the list of glyphs that a font repair takes out when it is wrong.
+  const isBroken = archive?.part === '1' && fixes.some(({ code }) => code === 'list-of-glyphs');
+  const claim = isBroken ? null : archive;
+  catalog.set(name('Lang'), PDFHexString.fromText(language));
+  const preferences = dictAt(catalog, 'ViewerPreferences') || context.obj({});
+  preferences.set(name('DisplayDocTitle'), context.obj(true));
+  catalog.set(name('ViewerPreferences'), preferences);
+  let info = context.lookup(context.trailerInfo.Info);
+  if (!(info instanceof PDFDict)) {
+    info = context.obj({});
+    context.trailerInfo.Info = context.register(info);
+  }
+  info.set(name('Title'), PDFHexString.fromText(title));
+  const xmp = packet({ title, language, claim, info: key => textAt(info, key) });
+  catalog.set(
+    name('Metadata'),
+    context.register(
+      context.stream(new TextEncoder().encode(xmp), { Type: 'Metadata', Subtype: 'XML' })
+    )
+  );
+  fixLayers(doc);
+  fixAttachments(doc);
+}

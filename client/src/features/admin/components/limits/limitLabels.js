@@ -66,7 +66,8 @@ export function limitBlockTitle(t, block) {
     unattended: t('admin.limits.blocks.unattended', 'Scheduled tasks'),
     autonomous: t('admin.limits.blocks.autonomous', 'Agents working until done'),
     subAgents: t('admin.limits.blocks.subAgents', 'Sub-agents'),
-    documentTranslation: t('admin.limits.blocks.documentTranslation', 'Document translation')
+    documentTranslation: t('admin.limits.blocks.documentTranslation', 'Document translation'),
+    pdfAccessibility: t('admin.limits.blocks.pdfAccessibility', 'PDF accessibility repair')
   };
   return titles[block] || block;
 }
@@ -160,6 +161,48 @@ export function limitFieldText(t, id) {
       t(
         'admin.limits.fields.translationMinutesHint',
         'Then it stops. What is translated is kept, and the person can continue.'
+      )
+    ],
+    'retention.pdfRepairs': [
+      t('admin.limits.fields.pdfRepairs', 'Repaired PDF files'),
+      t(
+        'admin.limits.fields.pdfRepairsHint',
+        'The originals and the repaired copies, counted from the last change.'
+      )
+    ],
+    'runs.pdfAccessibility.maxConcurrentJobs': [
+      t('admin.limits.fields.pdfRepairJobs', 'Repairs at once'),
+      t(
+        'admin.limits.fields.pdfRepairJobsHint',
+        'In the whole installation. Each person has one at a time; more wait.'
+      )
+    ],
+    'runs.pdfAccessibility.filesAtOnce': [
+      t('admin.limits.fields.pdfRepairFilesAtOnce', 'Files at once per repair'),
+      t(
+        'admin.limits.fields.pdfRepairFilesAtOnceHint',
+        'Each keeps one processor busy. Leave some for the server itself.'
+      )
+    ],
+    'runs.pdfAccessibility.maxFiles': [
+      t('admin.limits.fields.pdfRepairMaxFiles', 'Files per repair'),
+      t(
+        'admin.limits.fields.pdfRepairMaxFilesHint',
+        'All files of an upload, those in ZIP archives included.'
+      )
+    ],
+    'runs.pdfAccessibility.maxPagesPerFile': [
+      t('admin.limits.fields.pdfRepairMaxPages', 'Pages per PDF file'),
+      t(
+        'admin.limits.fields.pdfRepairMaxPagesHint',
+        'A longer file is handed back unchanged and listed.'
+      )
+    ],
+    'runs.pdfAccessibility.maxMinutesPerFile': [
+      t('admin.limits.fields.pdfRepairMaxMinutes', 'Longest repair of one file'),
+      t(
+        'admin.limits.fields.pdfRepairMaxMinutesHint',
+        'Then the next file is worked on. Waiting for a model does not count.'
       )
     ],
     'retention.originalFiles': [

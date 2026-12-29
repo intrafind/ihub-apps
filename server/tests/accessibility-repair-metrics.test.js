@@ -1,0 +1,65 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/** What a PDF accessibility repair puts on its metrics, and what never gets there. */
+import { beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  initializeMetrics,
+  recordAccessibilityRepair,
+  recordRepairedFile,
+  recordScannedPages
+} from '../telemetry/metrics.js';
+
+let recorded;
+
+beforeEach(() => {
+  recorded = {};
+  const instrument = name => {
+    const keep = (value, labels) => (recorded[name] ??= []).push([value, labels]);
+    return { add: keep, record: keep };
+  };
+  initializeMetrics({
+    getMeter: () => ({
+      createHistogram: instrument,
+      createCounter: instrument,
+      createUpDownCounter: instrument,
+      createObservableGauge: () => ({ addCallback: () => {} })
+    })
+  });
+});
+
+describe('ihub.pdf_accessibility.*', () => {
+  const OUTCOME = 'ihub.pdf_accessibility.outcome';
+
+  it('a repair and its files record how they ended', () => {
+    recordAccessibilityRepair({ outcome: 'done', seconds: 90 });
+    recordRepairedFile({ outcome: 'needsPerson', seconds: 4, pages: 24, pagesToCheck: 3 });
+    assert.deepEqual(recorded['ihub.pdf_accessibility.duration'], [[90, { [OUTCOME]: 'done' }]]);
+    assert.deepEqual(recorded['ihub.pdf_accessibility.file.duration'], [
+      [4, { [OUTCOME]: 'needsPerson' }]
+    ]);
+    assert.equal(recorded['ihub.pdf_accessibility.pages'][0][0], 24);
+    assert.equal(recorded['ihub.pdf_accessibility.pages_to_check'][0][0], 3);
+  });
+
+  it('a file without a copy counts no pages', () => {
+    recordRepairedFile({ outcome: 'failed', seconds: 600, pages: 24 });
+    assert.equal(recorded['ihub.pdf_accessibility.file.duration'].length, 1);
+    assert.equal(recorded['ihub.pdf_accessibility.pages'], undefined);
+  });
+
+  it('scanned pages count by what recognition made of them', () => {
+    recordScannedPages({ read: 5, empty: 0, skipped: 2, failed: 0, error: 'TypeError' });
+    recordScannedPages(undefined);
+    assert.deepEqual(recorded['ihub.pdf_accessibility.scanned_pages'], [
+      [5, { [OUTCOME]: 'read' }],
+      [2, { [OUTCOME]: 'skipped' }]
+    ]);
+  });
+
+  it('a value outside the sets makes no series of its own', () => {
+    recordRepairedFile({ outcome: 'Layoffs 2027.pdf', seconds: 1 });
+    assert.ok(!JSON.stringify(recorded).includes('Layoffs'));
+  });
+});
