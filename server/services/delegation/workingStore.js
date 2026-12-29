@@ -24,6 +24,7 @@
 import { createHash } from 'node:crypto';
 import {
   AdmissionStore,
+  POOL_NAMESPACE,
   QUOTA_NAMESPACE,
   providerSupportsAdmission
 } from '../run/jobs/admission.js';
@@ -200,7 +201,148 @@ export class WorkingStore {
   }
 }
 
+/** The scope of the record of all working sub-agents. No run pool has this name. */
+export const SUB_AGENT_POOL_SCOPE = 'sub-agents';
+
+/** Why the pool has no place. */
+export const POOL_REFUSALS = Object.freeze({ INSTALLATION: 'installation', MODEL: 'per_model' });
+
+const sameModel = (entry, modelId) => Boolean(modelId) && entry.modelId === modelId;
+
+/**
+ * The sub-agents that work in the installation, for every server process: the
+ * caps for the installation and per model (#4666).
+ *
+ * One record beside the run pools (`run-pools`, scope
+ * {@link SUB_AGENT_POOL_SCOPE}): `{ subAgents: [{ runId, modelId, until }] }`,
+ * changed like a principal's record ({@link WorkingStore}) and with the same
+ * fallback. It holds run ids and model ids, nothing of a person. Nothing is
+ * read or written while neither cap is set.
+ */
+export class SubAgentPool {
+  /**
+   * @param {Object} [options]
+   * @param {AdmissionStore} [options.store] - Default: over the process-wide storage
+   * @param {() => number} [options.now]
+   * @param {() => boolean} [options.shared] - Whether the storage can hold the record
+   */
+  constructor({ store, now, shared } = {}) {
+    this._now = typeof now === 'function' ? now : Date.now;
+    this._store = store || new AdmissionStore({ now: this._now });
+    this._shared = typeof shared === 'function' ? shared : () => providerSupportsAdmission();
+    /** Run id to `{ modelId, until }`. The count of this process. */
+    this._local = new Map();
+  }
+
+  _localEntries() {
+    const now = this._now();
+    for (const [runId, entry] of this._local) if (entry.until <= now) this._local.delete(runId);
+    return [...this._local].map(([runId, entry]) => ({ runId, ...entry }));
+  }
+
+  async _transition(fn) {
+    let shared = false;
+    try {
+      shared = this._shared() === true;
+    } catch {
+      shared = false;
+    }
+    if (!shared) return null;
+    try {
+      const out = await this._store.transition(POOL_NAMESPACE, SUB_AGENT_POOL_SCOPE, fn);
+      if (out.ok) return out;
+      logger.warn('The record of all working sub-agents kept changing', { component: COMPONENT });
+    } catch (error) {
+      logger.warn('The record of all working sub-agents could not be written', {
+        component: COMPONENT,
+        error: error.message
+      });
+    }
+    return null;
+  }
+
+  /**
+   * Take a place for a sub-agent.
+   *
+   * @param {string} runId - The sub-agent's run
+   * @param {Object} [options]
+   * @param {string} [options.modelId] - The model it works with
+   * @param {number} [options.cap=Infinity] - Places of the installation
+   * @param {number} [options.capPerModel=Infinity] - Places of one model
+   * @param {number} [options.ttlMs] - How long the entry counts ({@link ttlOf})
+   * @param {boolean} [options.hold=false] - Take the place without a cap: a sub-agent that
+   *   held one goes on after it waited for a person
+   * @returns {Promise<{ok: true} | {ok: false, reason: string}>} `reason`: one of {@link POOL_REFUSALS}
+   */
+  async take(
+    runId,
+    {
+      modelId = null,
+      cap = Infinity,
+      capPerModel = Infinity,
+      ttlMs = DEFAULT_TTL_MS,
+      hold = false
+    } = {}
+  ) {
+    if (!hold && cap === Infinity && capPerModel === Infinity) return { ok: true };
+    const refusalOf = entries => {
+      const others = entries.filter(entry => entry.runId !== runId);
+      if (others.length >= cap) return POOL_REFUSALS.INSTALLATION;
+      if (modelId && others.filter(entry => sameModel(entry, modelId)).length >= capPerModel) {
+        return POOL_REFUSALS.MODEL;
+      }
+      return null;
+    };
+    // The places of this process are known at once: side-by-side calls see them.
+    const localRefusal = refusalOf(this._localEntries());
+    if (localRefusal) return { ok: false, reason: localRefusal };
+    const until = this._now() + ttlMs;
+    this._local.set(runId, { modelId, until });
+    const out = await this._transition(data => {
+      const entries = alive(data?.subAgents, this._now());
+      const reason = refusalOf(entries);
+      if (reason) return { result: { ok: false, reason } };
+      const next = entries.filter(entry => entry.runId !== runId);
+      next.push({ runId, modelId, until });
+      return { data: { subAgents: next }, result: { ok: true } };
+    });
+    if (!out) return { ok: true };
+    if (!out.result.ok) this._local.delete(runId);
+    return out.result;
+  }
+
+  /**
+   * Give a place back. Giving back a place that is not held changes nothing.
+   *
+   * @param {string} runId
+   * @returns {Promise<void>}
+   */
+  async release(runId) {
+    const held = this._local.delete(runId);
+    // A run that took no place wrote nothing: the record is left alone.
+    if (!held) return;
+    await this._transition(data => {
+      const before = Array.isArray(data?.subAgents) ? data.subAgents : [];
+      const entries = alive(before, this._now()).filter(entry => entry.runId !== runId);
+      if (entries.length === before.length) return {};
+      return { data: { subAgents: entries } };
+    });
+  }
+
+  /** Forget the count of this process. Tests only. */
+  _reset() {
+    this._local.clear();
+  }
+}
+
 let defaultStore = null;
+let defaultPool = null;
+
+/** The process-wide pool of all sub-agents. */
+export function getSubAgentPool() {
+  defaultPool ??= new SubAgentPool();
+  return defaultPool;
+}
 
 /** The process-wide store. */
 export function getWorkingStore() {

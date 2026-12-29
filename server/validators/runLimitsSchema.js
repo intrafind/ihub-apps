@@ -252,6 +252,26 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       editable: true
     },
     {
+      // All sub-agents of the installation, and those of one model (#4666).
+      // Unset: only the limit per user holds.
+      key: 'subAgents.maxConcurrent',
+      type: 'number',
+      range: [1, 1000],
+      scope: 'installation',
+      group: false,
+      enforced: true,
+      editable: true
+    },
+    {
+      key: 'subAgents.maxConcurrentPerModel',
+      type: 'number',
+      range: [1, 1000],
+      scope: 'installation',
+      group: false,
+      enforced: true,
+      editable: true
+    },
+    {
       key: 'subAgents.maxToolRounds',
       type: 'number',
       default: 20,
