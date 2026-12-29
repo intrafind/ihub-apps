@@ -68,7 +68,8 @@ defineWalkthrough({
     expect(switched.ok()).toBe(true);
     const text = (key, values) => t(`admin.switchOver.${key}`, values);
     // The lines of the report come from the server, in the language of the UI.
-    const line = texts => texts[d.look.language];
+    // The video has no look of its own: it plays in English.
+    const line = texts => texts[d.look?.language ?? 'en'];
 
     // 1 · Upload.
     await page.goto('/admin/switch-over');
