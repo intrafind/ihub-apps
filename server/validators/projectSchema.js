@@ -12,6 +12,7 @@ import {
   MAX_CRAWL_PAGES_CEILING,
   MAX_FILES_CEILING,
   EXCERPT_PLACEMENTS,
+  EXCERPT_UNITS,
   MAX_EXCERPT_SECTIONS,
   MAX_INDEX_CACHE_ENTRIES,
   MIN_CACHE_HEAP_SHARE,
@@ -670,6 +671,7 @@ export const projectSharingSettingsSchema = z
     excerpts: z
       .object({
         placement: z.enum(EXCERPT_PLACEMENTS),
+        unit: z.enum(EXCERPT_UNITS),
         maxSections: z.number().int().min(1).max(MAX_EXCERPT_SECTIONS),
         minRelativeScore: z.number().min(0).max(1)
       })

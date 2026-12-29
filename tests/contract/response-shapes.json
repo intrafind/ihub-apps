@@ -3329,7 +3329,8 @@
       "excerpts": {
         "maxSections": "number",
         "minRelativeScore": "number",
-        "placement": "string"
+        "placement": "string",
+        "unit": "string"
       },
       "indexCache": {
         "maxEntries": "number",

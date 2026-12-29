@@ -9896,6 +9896,12 @@
           "message": "Neben der Frage",
           "help": "Ist ein Projekt zu groß, um vollständig geladen zu werden, bringt jede Frage ihre am besten passenden Abschnitte mit. Neben der Frage: Der Anfang des Prompts bleibt von Nachricht zu Nachricht gleich; ein Modellserver mit Prompt-Cache liest dann nur das Neue und bedient mehr Benutzer. Im System-Prompt: Jede Frage ändert den Anfang des Prompts."
         },
+        "unit": {
+          "label": "Was von einem Abschnitt gesendet wird",
+          "section": "Ganze Abschnitte",
+          "passage": "Passende Absätze",
+          "help": "Ganze Abschnitte: Ein langer Abschnitt wird vollständig gesendet, in Teilen von höchstens 6.000 Zeichen. Passende Absätze: Nur die Absätze um die Fundstelle, eine Frage wird dadurch günstiger; die Zahlen darunter zählen dann Absatzgruppen von etwa 1.200 Zeichen. Tragen Sie dazu 24 und 40 % ein."
+        },
         "maxSections": {
           "label": "Höchstens so viele Abschnitte pro Frage",
           "help": "Je Projekt. Weniger Abschnitte machen eine Frage günstiger, aber bei einer niedrigen Zahl gehen Antworten verloren: Nutzen Sie lieber die Mindestübereinstimmung darunter."

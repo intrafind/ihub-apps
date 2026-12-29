@@ -79,6 +79,8 @@ import { renderExcerptSection } from './corpusSearch.js';
 import {
   MESSAGE_EXCERPTS_NOTE,
   MESSAGE_EXCERPTS_NOTE_TOOLS,
+  PARTIAL_SECTIONS_NOTE,
+  PARTIAL_SECTIONS_NOTE_TOOLS,
   renderMessageExcerpts,
   selectMessageExcerpts
 } from './messageExcerpts.js';
@@ -321,6 +323,7 @@ async function hitsPerQuestion(
     const hits = await provider.searchMany(project, ctx, questions, {
       limit: excerpts.maxSections,
       minRelativeScore: excerpts.minRelativeScore,
+      passages: excerpts.unit === 'passage',
       docIds,
       budgetChars: roomTokens * 4,
       sections: true
@@ -352,10 +355,11 @@ function excerptOutcome(selected, questions) {
  *
  * @param {Array<{planned: Object, provider: Object, project: Object, roomTokens: number,
  *   pinnedIds: string[]}>} pending - In scope order.
- * @param {{questions: Array<string|null>, ctx: Object, roomTokens: number, excerpts: Object}} options
+ * @param {{questions: Array<string|null>, asked: Array<string|Object|null>, ctx: Object,
+ *   roomTokens: number, excerpts: Object}} options - `asked`: what is searched for, per message
  * @returns {Promise<ReturnType<typeof selectMessageExcerpts>>}
  */
-async function planMessageExcerpts(pending, { questions, ctx, roomTokens, excerpts }) {
+async function planMessageExcerpts(pending, { questions, asked, ctx, roomTokens, excerpts }) {
   const sources = await Promise.all(
     pending.map(async ({ planned, provider, project, roomTokens: own, pinnedIds }) => {
       const room = Math.min(own, roomTokens);
@@ -366,7 +370,7 @@ async function planMessageExcerpts(pending, { questions, ctx, roomTokens, excerp
           provider,
           project,
           { ...ctx, query: questions.findLast(Boolean) },
-          { questions, roomTokens: room, pinnedIds, excerpts }
+          { questions: asked, roomTokens: room, pinnedIds, excerpts }
         )
       };
     })
@@ -405,7 +409,7 @@ async function excerptsFor(
   provider,
   project,
   ctx,
-  { question, roomTokens, loaded, pinnedIds, excerpts }
+  { question, focus, roomTokens, loaded, pinnedIds, excerpts }
 ) {
   if (roomTokens <= 0) return [];
   const docIds = excerptDocIds(project, pinnedIds);
@@ -416,9 +420,11 @@ async function excerptsFor(
       project,
       { ...ctx, query: question },
       {
-        query: question,
+        query: focus?.query || question,
+        context: focus?.context,
         limit: excerpts.maxSections,
         minRelativeScore: excerpts.minRelativeScore,
+        passages: excerpts.unit === 'passage',
         docIds,
         budgetChars: roomTokens * 4,
         sections: true
@@ -471,7 +477,7 @@ async function relevantExcerpts(
   provider,
   project,
   ctx,
-  { query, capabilities, injected, remaining, excerptRoom, loaded, pinnedIds, excerpts }
+  { query, focus, capabilities, injected, remaining, excerptRoom, loaded, pinnedIds, excerpts }
 ) {
   if (!query || !capabilities.search) return [];
   const pinnedTokens = injected.reduce(
@@ -480,6 +486,7 @@ async function relevantExcerpts(
   );
   return excerptsFor(provider, project, ctx, {
     question: query,
+    focus,
     roomTokens: Math.min(remaining - pinnedTokens, excerptRoom),
     loaded,
     pinnedIds,
@@ -530,6 +537,9 @@ async function fillCatalogs(pending, user) {
  *   (`focusQueriesFromMessages`), by message index. With `settings.excerpts.placement`
  *   `message` the excerpts of every question go into its message (`plan.messageExcerpts`,
  *   rendered by {@link renderExcerptsOfMessage}); without the list they stay in the system prompt
+ * @param {Array<{query: string, context: string[]}|null>} [options.focuses] - The same per
+ *   message with the user's questions before it apart (`focusesFromMessages`), for
+ *   `settings.excerpts.unit` `passage`
  * @param {number} [options.budgetTokens] - The load-all budget, instead of
  *   {@link loadAllBudget}: a caller that spends more or less on a turn (a research
  *   depth) says so here
@@ -539,7 +549,15 @@ async function fillCatalogs(pending, user) {
  */
 export async function planKnowledgeScope(
   scope,
-  { model, settings, ctx, question = null, questions = null, budgetTokens: budgetOverride }
+  {
+    model,
+    settings,
+    ctx,
+    question = null,
+    questions = null,
+    focuses = null,
+    budgetTokens: budgetOverride
+  }
 ) {
   const budgetTokens =
     Number.isFinite(budgetOverride) && budgetOverride > 0
@@ -547,6 +565,8 @@ export async function planKnowledgeScope(
       : loadAllBudget(model, settings);
   const query = typeof question === 'string' && question.trim() ? question.trim() : null;
   const excerpts = settings?.excerpts || DEFAULT_EXCERPT_SETTINGS;
+  const passages = excerpts.unit === 'passage' && Array.isArray(focuses);
+  const focus = passages ? focuses.findLast(Boolean) || null : null;
   const besideQuestions =
     excerpts.placement === 'message' && Array.isArray(questions) && takesUserMessages(model);
   let excerptRoom = Math.floor(budgetTokens * EXCERPT_SHARE);
@@ -657,6 +677,7 @@ export async function planKnowledgeScope(
           else {
             const found = await relevantExcerpts(provider, project, ctx, {
               query,
+              focus,
               capabilities,
               injected,
               remaining,
@@ -685,6 +706,7 @@ export async function planKnowledgeScope(
       else {
         const found = await relevantExcerpts(provider, project, ctx, {
           query,
+          focus,
           capabilities,
           injected,
           remaining,
@@ -784,6 +806,7 @@ export async function planKnowledgeScope(
   const messageExcerpts = pendingExcerpts.length
     ? await planMessageExcerpts(pendingExcerpts, {
         questions,
+        asked: passages ? focuses : questions,
         ctx,
         excerpts,
         roomTokens: Math.max(
@@ -796,6 +819,8 @@ export async function planKnowledgeScope(
   return {
     projects,
     messageExcerpts,
+    // Not by what was found: the system prompt must not change with the question.
+    partialSections: passages && projects.some(project => project.mode === 'searched'),
     budgetTokens,
     limitTokens,
     toolless,
@@ -993,6 +1018,10 @@ export function renderProjectsBlock(plan, knownParts = null) {
   if (plan.messageExcerpts) {
     lines.push(MESSAGE_EXCERPTS_NOTE);
     if (!plan.toolless) lines.push(MESSAGE_EXCERPTS_NOTE_TOOLS);
+  }
+  if (plan.partialSections) {
+    lines.push(PARTIAL_SECTIONS_NOTE);
+    if (!plan.toolless) lines.push(PARTIAL_SECTIONS_NOTE_TOOLS);
   }
   for (const project of plan.projects) {
     const attrs = [

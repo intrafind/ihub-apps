@@ -9072,6 +9072,12 @@
           "message": "Next to the question",
           "help": "When a project is too large to load in full, each question brings its best matching sections. Next to the question: the start of the prompt stays the same from turn to turn, so a model server with a prompt cache reads only what is new and serves more users. In the system prompt: every question changes the start of the prompt."
         },
+        "unit": {
+          "label": "What is sent of a section",
+          "section": "Whole sections",
+          "passage": "Matching paragraphs",
+          "help": "Whole sections: a long section is sent in full, up to 6,000 characters a part. Matching paragraphs: only the paragraphs around the match, so a question is cheaper; the numbers below then count paragraph groups of about 1,200 characters. Set 24 and 40 % with it."
+        },
         "maxSections": {
           "label": "Most sections per question",
           "help": "Per project. Fewer sections make a question cheaper, but a low number loses answers: prefer the minimum match below."

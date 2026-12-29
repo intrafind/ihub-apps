@@ -812,12 +812,17 @@ each question in front of that question. The next turn then only adds to the pro
 - **When a document of the project changes,** the excerpts of older questions can change too, and
   the model server reads the chat again once.
 
-Two settings limit how much a question brings. They apply to both places:
+Three settings limit how much a question brings. They apply to both places:
 
 - **Minimum match** (`minRelativeScore`) leaves out the sections that match much less well than the
   best one. Try this one first.
 - **Most sections per question** (`maxSections`). A low number costs answers: in our tests, 4
   sections instead of 12 lost the answer noticeably more often.
+- **What is sent of a section → Matching paragraphs** (`unit: "passage"`) sends only the paragraphs
+  around the match instead of the whole section. Each section that is not complete is marked, and a
+  model with tools can read the rest. The two numbers then count paragraph groups of about 1,200
+  characters: set `maxSections` to `24` and `minRelativeScore` to `0.4` together with it. Do not use
+  these numbers with whole sections.
 
 Other things also change the start of the prompt and make a model server read a chat again; see
 [Keep the prompt cache of your model server](local-llm-providers.md#keep-the-prompt-cache-of-your-model-server).
@@ -1693,6 +1698,7 @@ would go past it.
 | `retentionDays`             | `0`                 | Days without activity after which a user project is deleted; 0 keeps them.                               |
 | `loadAllMaxTokens`          | none                | Upper bound of the load-all budget, in tokens. Absent or empty: no limit, the budget is 40 % of the model's context window (50,000 tokens for a model without a known window). Set it, for example to `50000`, to cap the tokens a request loads in full with every model. **Admin → Projects → Project settings** (empty removes it). |
 | `excerpts.placement`        | `system`            | Where the [excerpts](#excerpts-next-to-the-question) of a searched project go: `system` (the system prompt) or `message` (next to the question they were found for). **Admin → Projects → Project settings**. |
+| `excerpts.unit`             | `section`           | What is sent of a matching section: `section` (all of it) or `passage` (the paragraphs around the match). **Admin → Projects → Project settings**. |
 | `excerpts.maxSections`      | `12`                | Most sections one question brings from a project, 1 to 50. **Admin → Projects → Project settings**. |
 | `excerpts.minRelativeScore` | `0.2`               | A section that scores below this share of the best match is left out, 0 to 1. **Admin → Projects → Project settings**, there in percent. |
 | `knowledgeModes`            | all five            | The [knowledge modes](#knowledge-modes) users may choose for a project: a list of `auto`, `context`, `relevant`, `tools`, `pinned`; `auto` is always offered. **Admin → Projects → Project settings**. |

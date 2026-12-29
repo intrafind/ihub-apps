@@ -316,6 +316,7 @@ describe('project sharing settings', () => {
   it('reads and writes the excerpt settings, one value at a time', async () => {
     assert.deepEqual((await drive(route.get, { user: ROOT })).body.excerpts, {
       placement: 'system',
+      unit: 'section',
       maxSections: 12,
       minRelativeScore: 0.2
     });
@@ -327,6 +328,7 @@ describe('project sharing settings', () => {
     assert.equal(set.statusCode, 200, JSON.stringify(set.body));
     assert.deepEqual(set.body.excerpts, {
       placement: 'message',
+      unit: 'section',
       maxSections: 12,
       minRelativeScore: 0.4
     });

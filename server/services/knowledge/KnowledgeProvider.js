@@ -118,15 +118,18 @@ export class KnowledgeProvider {
    *
    * @param {Object} project
    * @param {KnowledgeContext} ctx
-   * @param {Array<string|null>} queries
+   * @param {Array<string|{query: string, context: string[]}|null>} queries
    * @param {Object} options - As for {@link search}, without the query.
    * @returns {Promise<Array<KnowledgePassage[]|null>>} Per query; null where there is none.
    */
   async searchMany(project, ctx, queries, options) {
     const out = [];
-    for (const query of queries) {
+    for (const asked of queries) {
+      const { query, context } = typeof asked === 'string' ? { query: asked } : asked || {};
       out.push(
-        query ? (await this.search(project, { ...ctx, query }, { ...options, query })).hits : null
+        query
+          ? (await this.search(project, { ...ctx, query }, { ...options, query, context })).hits
+          : null
       );
     }
     return out;

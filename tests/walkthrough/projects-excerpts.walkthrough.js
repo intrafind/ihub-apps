@@ -9,7 +9,7 @@ import { defineWalkthrough } from './kit.js';
  * the admin moves them from the system prompt next to the question and saves.
  * The cleanup restores the defaults.
  */
-const DEFAULTS = { placement: 'system', maxSections: 12, minRelativeScore: 0.2 };
+const DEFAULTS = { placement: 'system', unit: 'section', maxSections: 12, minRelativeScore: 0.2 };
 
 const centre = locator => locator.evaluate(el => el.scrollIntoView({ block: 'center' }));
 

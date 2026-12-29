@@ -52,6 +52,7 @@ import {
   DEFAULT_INDEX_CACHE_ENTRIES,
   DEFAULT_SEARCH_THREADS,
   EXCERPT_PLACEMENTS,
+  EXCERPT_UNITS,
   MAX_EXCERPT_SECTIONS,
   MAX_EXTRACTION_MEMORY_MB,
   MAX_EXTRACTION_TIMEOUT_MS,
@@ -263,13 +264,14 @@ export function projectSettings(platformConfig) {
  * block existed.
  *
  * @param {Object} [block] - `platform.projects.excerpts`
- * @returns {{placement: 'system'|'message', maxSections: number, minRelativeScore: number}}
+ * @returns {{placement: 'system'|'message', unit: 'section'|'passage', maxSections: number, minRelativeScore: number}}
  */
 function excerptSettings(block) {
   const defaults = DEFAULT_EXCERPT_SETTINGS;
   const score = block?.minRelativeScore;
   return {
     placement: EXCERPT_PLACEMENTS.includes(block?.placement) ? block.placement : defaults.placement,
+    unit: EXCERPT_UNITS.includes(block?.unit) ? block.unit : defaults.unit,
     maxSections: Math.min(
       MAX_EXCERPT_SECTIONS,
       readPositive(block?.maxSections, defaults.maxSections)

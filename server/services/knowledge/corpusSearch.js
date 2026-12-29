@@ -10,7 +10,7 @@
  *
  * @module services/knowledge/corpusSearch
  */
-import { buildCorpusIndex, collectHits } from '../../sources/documentRetrieval.js';
+import { buildCorpusIndex, collectHits, collectPassages } from '../../sources/documentRetrieval.js';
 import { estimateTokens } from '../../../shared/tokenEstimator.js';
 
 /**
@@ -75,7 +75,8 @@ function escapeXmlAttribute(value) {
 /**
  * One hit as the text of an excerpt: its section, with the id the model reads it by.
  *
- * @param {{sectionId: string, path: string[], part: string, text: string}} hit - `part` as `"2/3"`
+ * @param {{sectionId: string, path: string[], part: string, text: string, partial?: boolean}} hit -
+ *   `part` as `"2/3"`; `partial`: only paragraphs of the section, which the model is told
  * @returns {string}
  */
 export function renderExcerptSection(hit) {
@@ -85,6 +86,7 @@ export function renderExcerptSection(hit) {
   ];
   const [part, partCount] = String(hit.part).split('/');
   if (Number(partCount) > 1) attributes.push(`part="${part}/${partCount}"`);
+  if (hit.partial) attributes.push('partial="true"');
   return `<section ${attributes.join(' ')}>\n${hit.text}\n</section>`;
 }
 
@@ -103,6 +105,10 @@ export function renderExcerptSection(hit) {
  * @param {string[]} [request.docIds]
  * @param {number} [request.minRelativeScore] - Leave out what scores below this share
  *   of the best match (the retrieval's own default without it)
+ * @param {boolean} [request.passages=false] - The paragraphs around each match instead
+ *   of whole sections (`collectPassages`)
+ * @param {string[]} [request.context] - With `passages`: the user's earlier questions,
+ *   latest first
  * @param {{maxEntries: number, maxChars: number}} request.limits
  * @param {boolean} [request.sections=false] - Add each hit's excerpt `section`
  *   and its `sectionTokens` (the planner's excerpts; counting them is the slow part)
@@ -121,7 +127,9 @@ export function searchIndex(cache, request) {
     docIds,
     limits,
     sections = false,
-    minRelativeScore
+    minRelativeScore,
+    passages = false,
+    context
   } = request;
   let index = cache.get(key);
   let buildSeconds = null;
@@ -133,25 +141,29 @@ export function searchIndex(cache, request) {
     buildSeconds = (performance.now() - started) / 1000;
     evicted = cache.set(key, index, limits);
   }
-  const hits = collectHits(index, query, { limit, budgetChars, docIds, minRelativeScore }).map(
-    hit => {
-      const found = {
-        docId: hit.docId,
-        sectionId: hit.sectionId,
-        title: hit.title,
-        path: hit.path,
-        part: `${hit.part}/${hit.partCount}`,
-        text: hit.text,
-        score: Math.round(hit.score * 100) / 100,
-        chars: hit.chars
-      };
-      if (sections) {
-        found.section = renderExcerptSection(found);
-        found.sectionTokens = estimateTokens(found.section);
-      }
-      return found;
+  const options = { limit, budgetChars, docIds, minRelativeScore };
+  const ranked = passages
+    ? collectPassages(index, query, { ...options, context })
+    : collectHits(index, query, options);
+  const hits = ranked.map(hit => {
+    const found = {
+      docId: hit.docId,
+      sectionId: hit.sectionId,
+      title: hit.title,
+      path: hit.path,
+      part: `${hit.part}/${hit.partCount}`,
+      text: hit.text,
+      score: Math.round(hit.score * 100) / 100,
+      chars: hit.chars
+    };
+    if (hit.partial) found.partial = true;
+    if (hit.passages?.length > 1) found.passages = hit.passages;
+    if (sections) {
+      found.section = renderExcerptSection(found);
+      found.sectionTokens = estimateTokens(found.section);
     }
-  );
+    return found;
+  });
   return {
     hits,
     totalSections: index.sections.length,

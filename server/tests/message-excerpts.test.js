@@ -113,6 +113,37 @@ describe('selectMessageExcerpts', () => {
   });
 });
 
+describe('hits of several passages', () => {
+  const run = (...passages) => ({
+    ...hit('s1'),
+    section: undefined,
+    sectionTokens: undefined,
+    text: passages.join('\n\n'),
+    passages
+  });
+  const texts = entry => entry.fresh.map(part => part.hit.text);
+
+  it('lose the passages an earlier message shows, and are repeated when all are shown', () => {
+    const { messages } = selectMessageExcerpts(
+      [
+        source([
+          [run('one one', 'two two')],
+          [run('two two', 'three three')],
+          [run('one one', 'three three')],
+          [run('zero zero', 'two two', 'four four')]
+        ])
+      ],
+      { roomTokens: 1000 }
+    );
+    assert.deepEqual(texts(messages[0]), ['one one\n\ntwo two']);
+    assert.deepEqual(texts(messages[1]), ['three three']);
+    assert.match(messages[1].fresh[0].section, /partial="true"[^]*three three/);
+    assert.deepEqual(texts(messages[2]), []);
+    assert.equal(messages[2].repeated.length, 1);
+    assert.deepEqual(texts(messages[3]), ['zero zero\n\n[…]\n\nfour four']);
+  });
+});
+
 describe('the block of a message', () => {
   const render = entry => renderMessageExcerpts(entry, neutralizeProjectText);
 
@@ -188,12 +219,18 @@ describe('focusQueriesFromMessages', () => {
 
 describe('the settings', () => {
   it('default to the behaviour so far and stay inside their bounds', () => {
-    const defaults = { placement: 'system', maxSections: 12, minRelativeScore: 0.2 };
+    const defaults = {
+      placement: 'system',
+      unit: 'section',
+      maxSections: 12,
+      minRelativeScore: 0.2
+    };
     const read = excerpts => projectSettings({ projects: { excerpts } }).excerpts;
     assert.deepEqual(read(undefined), defaults);
     assert.deepEqual(read({ placement: 'x', maxSections: -1, minRelativeScore: 2 }), defaults);
     assert.deepEqual(read({ placement: 'message', maxSections: 999, minRelativeScore: 0 }), {
       placement: 'message',
+      unit: 'section',
       maxSections: 50,
       minRelativeScore: 0
     });
@@ -275,6 +312,38 @@ describe('planning a searched project', () => {
     assert.equal(summary.excerpted, true);
     assert.ok(summary.tokens > 0);
     assert.equal(planned.usedTokens, planned.messageExcerpts.tokens);
+  });
+
+  it('sends the paragraphs around the match when the unit is a passage', async () => {
+    const long = `## Tenancy\n\n${'Nothing to see. '.repeat(150)}\n\nThe rule for deposit is three rents.\n\n${'Nothing else. '.repeat(150)}`;
+    const one = item('long', ['pets']);
+    TEXTS.long = long;
+    const focuses = [
+      { query: 'What about the deposit?', context: [] },
+      null,
+      { query: 'Say more', context: ['What about the deposit?'] }
+    ];
+    for (const placement of ['message', 'system']) {
+      const settings = projectSettings({
+        projects: {
+          search: { threads: 0 },
+          excerpts: { placement, unit: 'passage', maxSections: 1 }
+        }
+      });
+      const planned = await plan([one], { args: { settings, focuses } });
+      const text =
+        placement === 'message'
+          ? renderExcerptsOfMessage(planned, 0).text
+          : renderProjectsBlock(planned);
+      assert.match(text, /three rents/);
+      assert.ok(text.length < long.length, placement);
+      assert.match(text, /<section id="[^"]+"[^>]* partial="true">/);
+      assert.match(renderProjectsBlock(planned), /marked partial="true"/);
+      if (placement === 'message') {
+        // The follow-up finds the same passage through the question before it.
+        assert.match(renderExcerptsOfMessage(planned, 2).text, /earlier messages/);
+      }
+    }
   });
 
   it('does not point a model without tools to them', async () => {

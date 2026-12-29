@@ -371,7 +371,9 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
       docIds,
       budgetChars = RESULT_BUDGET_CHARS,
       sections = false,
-      minRelativeScore
+      minRelativeScore,
+      passages = false,
+      context
     } = {}
   ) {
     projectActivityTracker.recordProjectUse(project);
@@ -383,7 +385,9 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
       budgetChars,
       docIds: docIds ? [...docIds] : undefined,
       sections,
-      minRelativeScore
+      minRelativeScore,
+      passages,
+      context
     });
     const byId = new Map(texts.map(({ item }) => [item.id, item]));
     const hits = found.hits.map(hit => ({
@@ -427,8 +431,7 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
    */
   async searchMany(project, ctx, queries, options) {
     projectActivityTracker.recordProjectUse(project);
-    const asked = queries.some(Boolean);
-    if (!asked) return queries.map(() => null);
+    if (!queries.some(Boolean)) return queries.map(() => null);
     let entries = await this._keyEntries(project, undefined, ctx);
     let key = this._indexKey(project, ctx, entries.texts);
     const names = new Map((project.items || []).map(item => [item.id, item.name]));
@@ -438,25 +441,32 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
         options.budgetChars,
         options.sections === true,
         options.minRelativeScore ?? null,
+        options.passages === true,
         options.docIds || null
       ])
     );
     const out = [];
     // One after the other: a long chat must not queue all its questions on the
     // search thread at once, and only the first one finds the index missing.
-    for (const query of queries) {
-      if (!query) {
+    for (const asked of queries) {
+      if (!asked) {
         out.push(null);
         continue;
       }
-      let hits = excerptCache.get(`${key}:${settings}:${query}`);
+      const { query, context } = typeof asked === 'string' ? { query: asked } : asked;
+      const said = context?.length ? JSON.stringify([query, ...context]) : query;
+      let hits = excerptCache.get(`${key}:${settings}:${said}`);
       recordExcerptCacheLookup(hits ? 'hit' : 'miss');
       if (!hits) {
-        const ranked = await this._rankEntries(project, ctx, entries, { ...options, query });
+        const ranked = await this._rankEntries(project, ctx, entries, {
+          ...options,
+          query,
+          context
+        });
         entries = { texts: ranked.texts, unavailable: ranked.unavailable };
         key = ranked.key;
         hits = ranked.found.hits;
-        excerptCache.set(`${key}:${settings}:${query}`, hits);
+        excerptCache.set(`${key}:${settings}:${said}`, hits);
       }
       out.push(
         hits.map(hit => ({ ...hit, projectId: project.id, name: names.get(hit.docId) || '' }))

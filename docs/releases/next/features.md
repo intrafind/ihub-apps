@@ -1861,6 +1861,7 @@ again. With the new setting the sections found for a question stand next to that
 the server reads only what is new.
 
 - A minimum match leaves out sections that fit the question poorly.
+- You can send only the matching paragraphs of a section instead of all of it.
 - Two more settings keep the start of the prompt the same: one for the tools of a chat, one for
   earlier answers of Qwen3.6 on vLLM.
 

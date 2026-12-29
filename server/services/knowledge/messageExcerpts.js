@@ -44,6 +44,14 @@ export const MESSAGE_EXCERPTS_NOTE =
 export const MESSAGE_EXCERPTS_NOTE_TOOLS =
   'Read the rest of a document with knowledge_read (document id, section id), and read a section again that is no longer in the conversation.';
 
+/** Added with `platform.projects.excerpts.unit: "passage"`, wherever the excerpts stand. */
+export const PARTIAL_SECTIONS_NOTE =
+  'A section marked partial="true" shows only the paragraphs that match the question, not all of the section.';
+
+/** Added for a model with tools. */
+export const PARTIAL_SECTIONS_NOTE_TOOLS =
+  'When the answer may be in the rest of it, read the section with knowledge_read (document id, section id).';
+
 /** First line of every block with sections. */
 const BLOCK_NOTE = 'Sections of the project documents that best match this question:';
 
@@ -57,10 +65,40 @@ const BLOCK_NOTE = 'Sections of the project documents that best match this quest
  *   found, best first; null for a message without a question.
  */
 
-/** Everything already shown of one document, to tell whether a hit adds to it. */
-function shownIn(shown, source, hit) {
+/** Between two passages of a section with text left out. */
+const GAP = '\n\n[…]\n\n';
+
+/** The earlier excerpt of the same document that already shows a text, or null. */
+function shownIn(shown, source, hit, text = hit.text) {
   const parts = shown.get(`${source.projectId}\n${hit.docId}`) || [];
-  return parts.find(part => part.text.includes(hit.text)) || null;
+  return parts.find(part => part.text.includes(text)) || null;
+}
+
+/**
+ * What a hit adds to the earlier messages. A hit of several passages
+ * (`collectPassages`) loses those an earlier message shows.
+ *
+ * @returns {{hit: Object|null, before: Object|null}} `hit`: null when all of it is
+ *   shown already, in `before`.
+ */
+function unseenOf(shown, source, hit) {
+  const whole = shownIn(shown, source, hit);
+  if (whole) return { hit: null, before: whole };
+  if (!(hit.passages?.length > 1)) return { hit, before: null };
+  const seen = hit.passages.map(text => shownIn(shown, source, hit, text));
+  if (!seen.some(Boolean)) return { hit, before: null };
+  if (seen.every(Boolean)) return { hit: null, before: seen[0] };
+  let text = '';
+  let last = -1;
+  hit.passages.forEach((passage, at) => {
+    if (seen[at]) return;
+    if (text) text += last === at - 1 ? '\n\n' : GAP;
+    text += passage;
+    last = at;
+  });
+  // The stored section and its token count are those of the whole hit.
+  const { section: _section, sectionTokens: _tokens, ...rest } = hit;
+  return { hit: { ...rest, text, partial: true }, before: null };
 }
 
 /**
@@ -76,10 +114,15 @@ function chooseForQuestion(sources, index, shown, usedBySource, used, roomTokens
   let overflow = false;
   sources.forEach((source, at) => {
     let sourceTokens = 0;
-    for (const hit of source.hits[index] || []) {
-      const before = shownIn(shown, source, hit);
-      if (before) {
-        repeated.push({ source, docId: hit.docId, name: hit.name, sectionId: before.sectionId });
+    for (const found of source.hits[index] || []) {
+      const { hit, before } = unseenOf(shown, source, found);
+      if (!hit) {
+        repeated.push({
+          source,
+          docId: found.docId,
+          name: found.name,
+          sectionId: before.sectionId
+        });
         continue;
       }
       const section = hit.section ?? renderExcerptSection(hit);

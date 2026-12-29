@@ -43,7 +43,7 @@ const SETTINGS = {
   },
   loadAllMaxTokens: null,
   maxFilesCeiling: 200,
-  excerpts: { placement: 'system', maxSections: 12, minRelativeScore: 0.2 }
+  excerpts: { placement: 'system', unit: 'section', maxSections: 12, minRelativeScore: 0.2 }
 };
 
 test('shows the stored values and saves what changed', async () => {
@@ -65,11 +65,15 @@ test('shows the stored values and saves what changed', async () => {
   expect(score).toHaveValue(20);
 
   fireEvent.change(place, { target: { value: 'message' } });
+  fireEvent.change(screen.getByLabelText('What is sent of a section'), {
+    target: { value: 'passage' }
+  });
   fireEvent.change(score, { target: { value: '35' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
   await waitFor(() => expect(saveProjectSettings).toHaveBeenCalledTimes(1));
   expect(saveProjectSettings.mock.calls[0][0].excerpts).toEqual({
     placement: 'message',
+    unit: 'passage',
     minRelativeScore: 0.35
   });
 });

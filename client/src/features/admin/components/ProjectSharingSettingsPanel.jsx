@@ -42,6 +42,7 @@ import {
   EXCERPT_PLACEMENTS,
   EXCERPT_SCORE_PERCENT_RANGE,
   EXCERPT_SECTIONS_RANGE,
+  EXCERPT_UNITS,
   excerptsPatch
 } from '../utils/excerptSettings';
 import { useSaveSection } from './SaveSections';
@@ -711,6 +712,33 @@ function ProjectSharingSettingsForm({ initial }) {
                 {t(
                   'admin.projects.excerpts.placement.help',
                   'When a project is too large to load in full, each question brings its best matching sections. Next to the question: the start of the prompt stays the same from turn to turn, so a model server with a prompt cache reads only what is new and serves more users. In the system prompt: every question changes the start of the prompt.'
+                )}
+              </p>
+            </div>
+            <div className="space-y-1">
+              <label
+                htmlFor="project-settings-excerpt-unit"
+                className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+              >
+                {t('admin.projects.excerpts.unit.label', 'What is sent of a section')}
+              </label>
+              <select
+                id="project-settings-excerpt-unit"
+                value={draft.excerpts.unit}
+                onChange={e => updateExcerpts({ unit: e.target.value })}
+                aria-describedby="project-settings-excerpt-unit-help"
+                className="block w-full max-w-md rounded-md border border-admin-control-border dark:border-admin-control-border-dark bg-control text-sm text-fg px-3 py-2"
+              >
+                {EXCERPT_UNITS.map(({ value, label }) => (
+                  <option key={value} value={value}>
+                    {t(`admin.projects.excerpts.unit.${value}`, label)}
+                  </option>
+                ))}
+              </select>
+              <p id="project-settings-excerpt-unit-help" className="text-xs text-fg-muted">
+                {t(
+                  'admin.projects.excerpts.unit.help',
+                  'Whole sections: a long section is sent in full, up to 6,000 characters a part. Matching paragraphs: only the paragraphs around the match, so a question is cheaper; the numbers below then count paragraph groups of about 1,200 characters. Set 24 and 40 % with it.'
                 )}
               </p>
             </div>

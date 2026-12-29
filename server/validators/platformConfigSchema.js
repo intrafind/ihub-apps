@@ -16,6 +16,7 @@ import {
   MAX_CRAWL_PAGES_CEILING,
   MAX_FILES_CEILING,
   EXCERPT_PLACEMENTS,
+  EXCERPT_UNITS,
   MAX_EXCERPT_SECTIONS,
   MAX_INDEX_CACHE_ENTRIES,
   MAX_SEARCH_THREADS,
@@ -1200,6 +1201,7 @@ export const platformConfigSchema = z
         excerpts: z
           .object({
             placement: z.enum(EXCERPT_PLACEMENTS).optional(),
+            unit: z.enum(EXCERPT_UNITS).optional(),
             maxSections: z.number().int().min(1).max(MAX_EXCERPT_SECTIONS).optional(),
             minRelativeScore: z.number().min(0).max(1).optional()
           })

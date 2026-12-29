@@ -9,7 +9,11 @@ import configCache from '../configCache.js';
 import { isFeatureEnabled } from '../featureRegistry.js';
 import { describeSkillCatalog, prepareActiveSkills } from './skillAccess.js';
 import logger from '../utils/logger.js';
-import { focusQueriesFromMessages, focusQueryFromMessages } from './knowledge/focusQuery.js';
+import {
+  focusesFromMessages,
+  focusQueriesFromMessages,
+  focusQueryFromMessages
+} from './knowledge/focusQuery.js';
 import { resolveProjectScope } from './knowledge/ProjectScope.js';
 import {
   planKnowledgeScope,
@@ -279,7 +283,8 @@ class PromptService {
       settings,
       ctx: { user, chatId, language: lang, purpose: 'chat' },
       question,
-      questions: llmMessages ? focusQueriesFromMessages(messages) : null
+      questions: llmMessages ? focusQueriesFromMessages(messages) : null,
+      focuses: messages ? focusesFromMessages(messages) : null
     });
     if (plan.messageExcerpts) this._placeExcerpts(plan, llmMessages);
     const instructions = renderProjectInstructions(plan);

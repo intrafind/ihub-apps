@@ -92,3 +92,41 @@ export function focusQueriesFromMessages(messages) {
     return steered ? null : query;
   });
 }
+
+/** User messages before the latest one that still say what a follow-up is about. */
+const MAX_CONTEXT_MESSAGES = 3;
+
+/**
+ * The question of a turn and the user's questions before it, apart, for a search
+ * that weighs them (`collectPassages`). Unlike {@link focusQueryFromMessages}, a
+ * short question that stands on its own is not diluted, and a long follow-up
+ * ("What if I cannot come to the office in person?") still brings its topic.
+ *
+ * @param {Array<{role: string, content: unknown}>} [messages]
+ * @returns {{query: string, context: string[]}|null} `context` latest first.
+ */
+export function focusFromMessages(messages) {
+  if (!Array.isArray(messages)) return null;
+  const users = messages.filter(message => message?.role === 'user').map(userText);
+  const query = users.at(-1);
+  if (!query) return null;
+  return {
+    query,
+    context: users.slice(0, -1).filter(Boolean).slice(-MAX_CONTEXT_MESSAGES).reverse()
+  };
+}
+
+/**
+ * {@link focusFromMessages} for every user message of a chat, as on the turn it was
+ * the latest one: the entry of a message never depends on a later one.
+ *
+ * @param {Array<{role: string, content: unknown}>} [messages]
+ * @returns {Array<{query: string, context: string[]}|null>} By message index; null
+ *   where {@link focusQueriesFromMessages} has null.
+ */
+export function focusesFromMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+  return focusQueriesFromMessages(messages).map((query, index) =>
+    query ? focusFromMessages(messages.slice(0, index + 1)) : null
+  );
+}
