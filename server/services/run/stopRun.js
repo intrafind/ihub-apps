@@ -76,9 +76,10 @@ export async function stopRun(runId, meta, cause, { reason = 'user_stop', engine
     return 'chat_aborted';
   }
   if (meta?.kind === 'subagent') {
-    // A sub-agent that waits for nobody is stopped by itself (an admin's stop
-    // from Admin → Runs). One the answer waits for ends with that answer.
-    return (await stopBackgroundRun(runId)) ? 'sub_agent_stopped' : null;
+    // A sub-agent that waits for nobody is stopped by itself, and its record
+    // says who stopped it. One the answer waits for ends with that answer.
+    const admin = cause?.actor?.type === 'admin';
+    return (await stopBackgroundRun(runId, { admin })) ? 'sub_agent_stopped' : null;
   }
   // The registry read is async now that execution records live in the shared
   // `runs` namespace instead of a per-worker Map. Left inside the `||` chain

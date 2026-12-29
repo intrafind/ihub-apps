@@ -40,7 +40,7 @@ import {
   stopBackgroundOfChat,
   stopBackgroundRun
 } from '../../services/delegation/background.js';
-import { describeSubAgents } from '../../services/delegation/adminDelegates.js';
+import { adminSubAgentOf, describeSubAgents } from '../../services/delegation/adminDelegates.js';
 import { runSubAgentTool } from '../../services/delegation/subAgentTools.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import { getArtifactRepository } from '../../services/artifacts/ArtifactRepository.js';
@@ -289,7 +289,7 @@ describe('the report of a background sub-agent', () => {
       ['running', true, ['cancel']]
     );
 
-    assert.equal(await stopBackgroundRun(childRunId), true);
+    assert.equal(await stopBackgroundRun(childRunId, { admin: true }), true);
     await _backgroundEnded(childRunId);
     const hidden = await getChatRepository().getChat(childChatIdOf(childRunId));
     assert.equal(hidden.delegate.state, 'stopped');
@@ -313,6 +313,27 @@ describe('the report of a background sub-agent', () => {
       'tokens'
     ]);
     assert.equal(await stopBackgroundRun(childRunId), false, 'nothing runs any more');
+  });
+
+  it('stopped by its run id for the person it works for names the person', async t => {
+    const model = env.script(t, [turn.hang()]);
+    const parent = await parentTurn();
+    const childRunId = childRunIdOf(parent.runId, 'call-1');
+    await callDelegate(parent);
+    await model.waitForCall(1);
+    assert.equal(await stopBackgroundRun(childRunId), true);
+    await _backgroundEnded(childRunId);
+    const hidden = await getChatRepository().getChat(childChatIdOf(childRunId));
+    assert.equal(hidden.delegate.reason, 'stopped_by_user');
+  });
+
+  it('without a record on its chat stands where its run stands', () => {
+    const hidden = { id: 'sub-1', kind: 'delegate', parentChatId: 'chat-1' };
+    const of = status => adminSubAgentOf({ runId: 'r1', status }, hidden).state;
+    assert.deepEqual(
+      [of('completed'), of('error'), of('aborted'), of('running')],
+      ['completed', 'failed', 'stopped', 'running']
+    );
   });
 });
 

@@ -115,7 +115,7 @@ function useSubAgentLimits() {
 
 /**
  * How much a chat of the app may hand to sub-agents (the `subAgents` feature,
- * #3196). `normal` is the default and is stored by leaving the field out.
+ * #3196). `off` is the default and is stored by leaving the field out.
  */
 function DelegationSelect({ delegation, onChange }) {
   const { t, i18n } = useTranslation();
@@ -137,9 +137,9 @@ function DelegationSelect({ delegation, onChange }) {
         className={`${INPUT_CLASS} mt-1`}
         aria-describedby="app-delegation-help"
       >
-        <option value="off">{t('admin.apps.edit.delegationOff', 'Off')}</option>
+        <option value="off">{t('admin.apps.edit.delegationOff', 'Off (default)')}</option>
         <option value="normal">
-          {t('admin.apps.edit.delegationNormal', 'Normal: up to 3 sub-agents (default)')}
+          {t('admin.apps.edit.delegationNormal', 'Normal: up to 3 sub-agents')}
         </option>
         <option value="extensive">
           {t('admin.apps.edit.delegationExtensive', 'Extensive: up to the sub-agent limits')}
@@ -148,7 +148,7 @@ function DelegationSelect({ delegation, onChange }) {
       <p id="app-delegation-help" className="mt-1 text-sm text-fg-muted">
         {t(
           'admin.apps.edit.delegationHelp',
-          'A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits.'
+          'A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits. A model can lower the level for its chats (Admin → Models, Sub-agents).'
         )}
       </p>
       {numbers && (

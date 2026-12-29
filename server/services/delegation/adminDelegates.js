@@ -68,7 +68,10 @@ export function tokensOfUsage(usage) {
  *   background }`
  */
 export function adminSubAgentOf(summary, hidden) {
-  const recorded = hidden && isDelegateChat(hidden) ? delegateItemOf(hidden) : null;
+  // A chat without a record says nothing of its sub-agent: the run's status does.
+  const hasRecord =
+    hidden && isDelegateChat(hidden) && hidden.delegate && typeof hidden.delegate === 'object';
+  const recorded = hasRecord ? delegateItemOf(hidden) : null;
   // The record of a hidden chat that was used again names another run.
   const record =
     recorded && (!recorded.runId || recorded.runId === summary.runId) ? recorded : null;

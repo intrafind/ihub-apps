@@ -14,8 +14,15 @@
 /** The levels, from none to most. */
 export const DELEGATION_LEVELS = Object.freeze(['off', 'normal', 'extensive']);
 
-/** The level of a definition that sets none. */
-export const DEFAULT_DELEGATION_LEVEL = 'normal';
+/**
+ * The level of an app that sets none: no sub-agents. Switching the feature on
+ * changes the cost of no app; an admin sets the level of the apps that should
+ * hand work to sub-agents.
+ */
+export const DEFAULT_DELEGATION_LEVEL = 'off';
+
+/** The level of a workflow that sets none: its author placed the agent steps on purpose. */
+export const DEFAULT_WORKFLOW_DELEGATION_LEVEL = 'normal';
 
 /**
  * A definition's level: its own when it is a known one, else the default.
@@ -26,6 +33,47 @@ export const DEFAULT_DELEGATION_LEVEL = 'normal';
 export function delegationLevelOf(definition) {
   const level = definition?.delegation;
   return DELEGATION_LEVELS.includes(level) ? level : DEFAULT_DELEGATION_LEVEL;
+}
+
+/**
+ * What a model's setting **Sub-agents** (`subAgents` in its config) can be:
+ * `allowed` (the app's level counts), `normal` (never more than Normal) and
+ * `off` (no sub-agents on this model). A model that sets none is `allowed`.
+ */
+export const MODEL_SUB_AGENT_SETTINGS = Object.freeze(['allowed', 'normal', 'off']);
+
+/** The setting of a model that sets none. */
+export const DEFAULT_MODEL_SUB_AGENT_SETTING = 'allowed';
+
+/**
+ * A model's setting: its own when it is a known one, else `allowed`.
+ *
+ * @param {Object|null|undefined} model - A model config.
+ * @returns {'allowed'|'normal'|'off'}
+ */
+export function modelSubAgentSettingOf(model) {
+  const setting = model?.subAgents;
+  return MODEL_SUB_AGENT_SETTINGS.includes(setting) ? setting : DEFAULT_MODEL_SUB_AGENT_SETTING;
+}
+
+/** The highest level a model's setting lets through. */
+const MODEL_CEILING = Object.freeze({ allowed: 'extensive', normal: 'normal', off: 'off' });
+
+/**
+ * The level of a run: the lower of the definition's level and what the run's
+ * model lets through. The model decides whether to delegate and every
+ * sub-agent runs on it, so a model can lower the level of every app that uses
+ * it; it never raises one. The sub-agent limits of the installation and of the
+ * person's groups then cap the numbers ({@link delegationAllowance}).
+ *
+ * @param {'off'|'normal'|'extensive'} level - The level of the app, agent or workflow.
+ * @param {Object|null|undefined} [model] - The model the run uses; without one only `level` counts.
+ * @returns {'off'|'normal'|'extensive'}
+ */
+export function resolveDelegationLevel(level, model = null) {
+  const own = DELEGATION_LEVELS.includes(level) ? level : DEFAULT_DELEGATION_LEVEL;
+  const ceiling = MODEL_CEILING[modelSubAgentSettingOf(model)];
+  return DELEGATION_LEVELS.indexOf(own) <= DELEGATION_LEVELS.indexOf(ceiling) ? own : ceiling;
 }
 
 /** Sub-agents per run at the level `normal`. */

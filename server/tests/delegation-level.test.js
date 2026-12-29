@@ -3,11 +3,17 @@
 
 /**
  * The `delegation` setting of an app (#3196): its levels, its default, and
- * what each level allows under the sub-agent limits.
+ * what each level allows under the sub-agent limits. The level of a run
+ * (#4665): the app's level, lowered by the model's setting, as a table.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DELEGATION_LEVELS, delegationLevelOf } from '../../shared/delegationLevels.js';
+import {
+  DELEGATION_LEVELS,
+  MODEL_SUB_AGENT_SETTINGS,
+  delegationLevelOf,
+  resolveDelegationLevel
+} from '../../shared/delegationLevels.js';
 import {
   EXTENSIVE_MAX_PER_RUN,
   NORMAL_MAX_PER_RUN,
@@ -15,6 +21,7 @@ import {
   delegationAllowanceOfApp
 } from '../services/delegation/delegationLevel.js';
 import { appConfigSchema } from '../validators/appConfigSchema.js';
+import { modelConfigSchema } from '../validators/modelConfigSchema.js';
 import { featureRegistry } from '../featureRegistry.js';
 
 const APP = {
@@ -27,12 +34,13 @@ const APP = {
 };
 
 describe('the delegation setting of an app', () => {
-  it('is off, normal or extensive, and normal when unset or unknown', () => {
+  it('is off, normal or extensive, and off when unset or unknown', () => {
     assert.deepEqual([...DELEGATION_LEVELS], ['off', 'normal', 'extensive']);
-    assert.equal(delegationLevelOf({}), 'normal');
-    assert.equal(delegationLevelOf({ delegation: 'bogus' }), 'normal');
+    assert.equal(delegationLevelOf({}), 'off');
+    assert.equal(delegationLevelOf({ delegation: 'bogus' }), 'off');
+    assert.equal(delegationLevelOf({ delegation: 'normal' }), 'normal');
     assert.equal(delegationLevelOf({ delegation: 'off' }), 'off');
-    assert.equal(delegationLevelOf(null), 'normal');
+    assert.equal(delegationLevelOf(null), 'off');
   });
 
   it('is validated by the app schema and not written when unset', () => {
@@ -89,7 +97,74 @@ describe('what a level allows', () => {
 
   it('reads the level of an app', () => {
     assert.equal(delegationAllowanceOfApp({ delegation: 'off' }).offered, false);
-    assert.equal(delegationAllowanceOfApp({}).level, 'normal');
+    assert.equal(delegationAllowanceOfApp({}).level, 'off');
+    assert.equal(delegationAllowanceOfApp({ delegation: 'normal' }).level, 'normal');
+  });
+});
+
+describe('the level of a run', () => {
+  // App level, the model's setting, the level the run gets.
+  const TABLE = [
+    ['off', undefined, 'off'],
+    ['off', 'allowed', 'off'],
+    ['off', 'normal', 'off'],
+    ['off', 'off', 'off'],
+    ['normal', undefined, 'normal'],
+    ['normal', 'allowed', 'normal'],
+    ['normal', 'normal', 'normal'],
+    ['normal', 'off', 'off'],
+    ['extensive', undefined, 'extensive'],
+    ['extensive', 'allowed', 'extensive'],
+    ['extensive', 'normal', 'normal'],
+    ['extensive', 'off', 'off'],
+    // An app without a level is Off, whatever the model allows.
+    [undefined, 'allowed', 'off'],
+    // A setting the model config does not know counts as allowed.
+    ['extensive', 'bogus', 'extensive']
+  ];
+
+  it("is the lower of the app's level and what the model lets through", () => {
+    for (const [level, subAgents, expected] of TABLE) {
+      const model = subAgents === undefined ? null : { id: 'm', subAgents };
+      assert.equal(resolveDelegationLevel(level, model), expected, `${level} on ${subAgents}`);
+    }
+    assert.equal(resolveDelegationLevel('normal', {}), 'normal', 'a model that sets none');
+  });
+
+  it('then takes its numbers from the limits of the installation and the group', () => {
+    const limits = { maxPerRun: 2, maxTokens: 1000 };
+    const app = { delegation: 'extensive' };
+    assert.deepEqual(delegationAllowanceOfApp(app, limits), {
+      level: 'extensive',
+      offered: true,
+      maxPerRun: 2,
+      maxTokens: 1000
+    });
+    assert.deepEqual(delegationAllowanceOfApp(app, limits, { subAgents: 'normal' }), {
+      level: 'normal',
+      offered: true,
+      maxPerRun: 2,
+      maxTokens: 500
+    });
+    assert.equal(delegationAllowanceOfApp(app, limits, { subAgents: 'off' }).offered, false);
+    assert.equal(delegationAllowanceOfApp(app, { maxPerRun: 0 }).offered, false);
+  });
+
+  it('is validated by the model schema and not written when unset', () => {
+    const model = {
+      id: 'm1',
+      modelId: 'm1',
+      name: { en: 'M1' },
+      description: { en: 'A model' },
+      url: 'https://example.com/v1',
+      provider: 'openai'
+    };
+    assert.equal(modelConfigSchema.safeParse(model).success, true);
+    for (const subAgents of MODEL_SUB_AGENT_SETTINGS) {
+      assert.equal(modelConfigSchema.safeParse({ ...model, subAgents }).success, true, subAgents);
+    }
+    assert.equal(modelConfigSchema.safeParse({ ...model, subAgents: 'extensive' }).success, false);
+    assert.equal(Object.hasOwn(modelConfigSchema.parse(model), 'subAgents'), false);
   });
 });
 
