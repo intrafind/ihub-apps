@@ -33,6 +33,7 @@ import {
   focusQueriesFromMessages,
   focusQueryFromMessages
 } from '../services/knowledge/focusQuery.js';
+import { estimateTokens } from '../../shared/tokenEstimator.js';
 import { projectSettings } from '../services/projects/projectSettings.js';
 import { partsFromMessages } from '../services/guardrails/messageParts.js';
 import { pausedTurnQuestion } from '../services/chat/chatToolApproval.js';
@@ -51,6 +52,14 @@ const hit = (sectionId, tokens = 10, extra = {}) => ({
   ...extra
 });
 const source = (hits, roomTokens = 1000, projectId = 'prj') => ({ projectId, roomTokens, hits });
+/** What the blocks of a selection take in the prompt, with the stored counts of the sections. */
+const blockTokens = messages =>
+  messages.reduce((sum, entry) => {
+    if (!entry) return sum;
+    const bare = { ...entry, fresh: entry.fresh.map(part => ({ ...part, section: '' })) };
+    const sections = entry.fresh.reduce((total, part) => total + part.tokens, 0);
+    return sum + sections + estimateTokens(renderMessageExcerpts(bare, String).text);
+  }, 0);
 const fresh = entry => entry?.fresh.map(part => part.hit.sectionId) ?? null;
 
 describe('selectMessageExcerpts', () => {
@@ -64,7 +73,8 @@ describe('selectMessageExcerpts', () => {
       messages[2].repeated.map(part => part.sectionId),
       ['b']
     );
-    assert.equal(tokens, 30);
+    assert.equal(tokens, blockTokens(messages));
+    assert.ok(tokens > 30);
   });
 
   it('decides about a message without looking at later ones', () => {
@@ -72,8 +82,9 @@ describe('selectMessageExcerpts', () => {
     let before = null;
     let resets = 0;
     for (let length = 1; length <= hits.length; length++) {
-      const now = selectMessageExcerpts([source(hits.slice(0, length))], { roomTokens: 200 });
-      assert.ok(now.tokens <= 200, `${now.tokens} tokens`);
+      const now = selectMessageExcerpts([source(hits.slice(0, length))], { roomTokens: 700 });
+      assert.equal(now.tokens, blockTokens(now.messages));
+      assert.ok(now.tokens <= 700, `${now.tokens} tokens`);
       if (now.lastReset === length - 1) resets += 1;
       else if (before) {
         assert.deepEqual(now.messages.slice(0, -1).map(fresh), before.messages.map(fresh));
@@ -85,12 +96,38 @@ describe('selectMessageExcerpts', () => {
 
   it('drops every older excerpt at once when the room is full', () => {
     const { messages, lastReset, resets } = selectMessageExcerpts(
-      [source([[hit('a', 40)], [hit('b', 40)], [hit('a', 40), hit('c', 40)]])],
-      { roomTokens: 100 }
+      [source([[hit('a', 400)], [hit('b', 400)], [hit('a', 400), hit('c', 400)]])],
+      { roomTokens: 1000 }
     );
     assert.deepEqual(messages.map(fresh), [null, null, ['a', 'c']]);
     assert.equal(lastReset, 2);
     assert.equal(resets, 1);
+  });
+
+  it('counts the tags and references: a chat that finds the same section again resets too', () => {
+    const hits = Array.from({ length: 50 }, () => [hit('a', 20)]);
+    const { messages, tokens, resets } = selectMessageExcerpts([source(hits)], { roomTokens: 300 });
+    assert.ok(resets > 0);
+    assert.equal(tokens, blockTokens(messages));
+    assert.ok(tokens <= 300, `${tokens} tokens`);
+  });
+
+  it('leaves out the weakest sections when the block does not fit alone', () => {
+    const { messages, tokens } = selectMessageExcerpts([source([[hit('a', 100), hit('b', 95)]])], {
+      roomTokens: 200
+    });
+    assert.deepEqual(messages.map(fresh), [['a']]);
+    assert.ok(tokens <= 200);
+  });
+
+  it('keeps the same words of two sections apart', () => {
+    const text = 'Thirty days.';
+    const { messages } = selectMessageExcerpts(
+      [source([[hit('holiday', 10, { text })], [hit('holiday-2', 10, { text })]])],
+      { roomTokens: 1000 }
+    );
+    assert.deepEqual(messages.map(fresh), [['holiday'], ['holiday-2']]);
+    assert.deepEqual(messages[1].repeated, []);
   });
 
   it('keeps each project within its own room', () => {
@@ -227,6 +264,8 @@ describe('the settings', () => {
     };
     const read = excerpts => projectSettings({ projects: { excerpts } }).excerpts;
     assert.deepEqual(read(undefined), defaults);
+    assert.equal(read({ maxSections: 0.5 }).maxSections, 12);
+    assert.equal(read({ maxSections: 1.9 }).maxSections, 1);
     assert.deepEqual(read({ placement: 'x', maxSections: -1, minRelativeScore: 2 }), defaults);
     assert.deepEqual(read({ placement: 'message', maxSections: 999, minRelativeScore: 0 }), {
       placement: 'message',
@@ -398,5 +437,22 @@ describe('planning a searched project', () => {
       minRelativeScore: 1
     });
     assert.equal(strict[2].length, 1);
+  });
+
+  it('does not give a question typed like one with context the hits of that one', async () => {
+    const project = { id: 'prj_key', name: 'Key', items: [item('one', topics)] };
+    const options = { limit: 2, budgetChars: 50000, docIds: ['one'], passages: true };
+    const provider = new LocalKnowledgeProvider();
+    const search = async asked =>
+      (await provider.searchMany(project, { user: { id: 'u' } }, [asked], options))[0];
+    const typed = '["pets","heating"]';
+    const context = await search({ query: 'pets', context: ['heating'] });
+    evictProjectIndex();
+    const alone = await search(typed);
+    evictProjectIndex();
+    await search({ query: 'pets', context: ['heating'] });
+    const after = await search(typed);
+    assert.deepEqual(after, alone);
+    assert.notDeepEqual(after, context);
   });
 });

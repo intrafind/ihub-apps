@@ -772,13 +772,19 @@ export function collectPassages(
   }
   passages.sort((a, b) => b.score - a.score || a.partIndex - b.partIndex || a.at - b.at);
 
+  const joint = '\n\n';
   const chosen = new Map();
   let used = 0;
   let count = 0;
   for (const passage of passages) {
     if (count >= limit || passage.score < passages[0].score * minRelativeScore) break;
-    if (used + passage.text.length > budgetChars) continue;
-    used += passage.text.length;
+    // Neighbours come back as one text: what joins them counts as well.
+    const neighbours = (chosen.get(passage.partIndex) || []).filter(
+      ({ at }) => Math.abs(at - passage.at) === 1
+    ).length;
+    const chars = passage.text.length + neighbours * joint.length;
+    if (used + chars > budgetChars) continue;
+    used += chars;
     count++;
     if (!chosen.has(passage.partIndex)) chosen.set(passage.partIndex, []);
     chosen.get(passage.partIndex).push(passage);
@@ -796,7 +802,7 @@ export function collectPassages(
       else runs.push([passage]);
     }
     for (const run of runs) {
-      const text = run.map(passage => passage.text).join('\n\n');
+      const text = run.map(passage => passage.text).join(joint);
       hits.push({
         partIndex,
         docId: part.docId ?? null,

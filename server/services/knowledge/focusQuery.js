@@ -107,13 +107,20 @@ const MAX_CONTEXT_MESSAGES = 3;
  */
 export function focusFromMessages(messages) {
   if (!Array.isArray(messages)) return null;
-  const users = messages.filter(message => message?.role === 'user').map(userText);
-  const query = users.at(-1);
-  if (!query) return null;
-  return {
-    query,
-    context: users.slice(0, -1).filter(Boolean).slice(-MAX_CONTEXT_MESSAGES).reverse()
-  };
+  const last = messages.findLastIndex(message => message?.role === 'user');
+  return focusPerMessage(messages.slice(0, last + 1)).at(-1) ?? null;
+}
+
+/** The focus of every message in one pass: a long chat must not be read once per message. */
+function focusPerMessage(messages) {
+  let context = [];
+  return messages.map(message => {
+    const query = userText(message);
+    if (!query) return null;
+    const focus = { query, context };
+    context = [query, ...context].slice(0, MAX_CONTEXT_MESSAGES);
+    return focus;
+  });
 }
 
 /**
@@ -126,7 +133,6 @@ export function focusFromMessages(messages) {
  */
 export function focusesFromMessages(messages) {
   if (!Array.isArray(messages)) return [];
-  return focusQueriesFromMessages(messages).map((query, index) =>
-    query ? focusFromMessages(messages.slice(0, index + 1)) : null
-  );
+  const focuses = focusPerMessage(messages);
+  return focusQueriesFromMessages(messages).map((query, index) => (query ? focuses[index] : null));
 }

@@ -68,10 +68,14 @@ const BLOCK_NOTE = 'Sections of the project documents that best match this quest
 /** Between two passages of a section with text left out. */
 const GAP = '\n\n[…]\n\n';
 
-/** The earlier excerpt of the same document that already shows a text, or null. */
+/**
+ * The earlier excerpt that already shows a text of the same section, or null. Two
+ * sections can hold the same words under different headings ("Contractors › Holiday",
+ * "Employees › Holiday"): each is shown under its own.
+ */
 function shownIn(shown, source, hit, text = hit.text) {
   const parts = shown.get(`${source.projectId}\n${hit.docId}`) || [];
-  return parts.find(part => part.text.includes(text)) || null;
+  return parts.find(part => part.sectionId === hit.sectionId && part.text.includes(text)) || null;
 }
 
 /**
@@ -105,7 +109,7 @@ function unseenOf(shown, source, hit) {
  * Choose the excerpts of one question, given what earlier messages show.
  *
  * @returns {{fresh: Array, repeated: Array, tokens: number, overflow: boolean}}
- *   `overflow`: with the earlier excerpts it is more than the room.
+ *   `tokens`: of the whole block; `overflow`: with the earlier excerpts it is more than the room.
  */
 function chooseForQuestion(sources, index, shown, usedBySource, used, roomTokens) {
   const fresh = [];
@@ -135,7 +139,19 @@ function chooseForQuestion(sources, index, shown, usedBySource, used, roomTokens
     }
     if ((usedBySource[at] || 0) + sourceTokens > source.roomTokens) overflow = true;
   });
-  return { fresh, repeated, tokens, overflow: overflow || used + tokens > roomTokens };
+  let total = tokens + frameTokens({ fresh, repeated });
+  // The block has to fit even alone: the weakest sections go first.
+  while (fresh.length && total > roomTokens) {
+    tokens -= fresh.pop().tokens;
+    total = tokens + frameTokens({ fresh, repeated });
+  }
+  return { fresh, repeated, tokens: total, overflow: overflow || used + total > roomTokens };
+}
+
+/** What a block takes besides its sections: its tags, notes and the sections it names again. */
+function frameTokens({ fresh, repeated }) {
+  const bare = fresh.map(part => ({ ...part, section: '' }));
+  return estimateTokens(renderMessageExcerpts({ fresh: bare, repeated }, String).text);
 }
 
 /**

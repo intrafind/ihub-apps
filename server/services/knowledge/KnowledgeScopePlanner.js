@@ -66,7 +66,7 @@ import { recordExcerptTurn } from '../../telemetry/metrics.js';
 import { modelSupportsTools } from '../../../shared/modelCapabilities.js';
 import { selectContent } from '../../sources/documentRetrieval.js';
 import logger from '../../utils/logger.js';
-import { mayNameItems, projectReaderOnce } from '../projects/projectItemLinks.js';
+import { loadLinkedItem, mayNameItems, projectReaderOnce } from '../projects/projectItemLinks.js';
 import { neutralizeStructuralTags } from '../../../shared/promptContext.js';
 import { projectDescription, projectName } from '../projects/projectView.js';
 import { providerFor } from './registry.js';
@@ -297,10 +297,25 @@ function excerptDocIds(project, pinnedIds) {
  * Whether what a project holds depends on the question: a saved iFinder search
  * without a query of its own searches with the question. Its older questions
  * would each cost a search in iFinder, and its text changes with every turn, so
- * its excerpts stay in the system prompt.
+ * its excerpts stay in the system prompt. A link to such a search is one too.
+ *
+ * @param {Object} project
+ * @param {Object} user - The reader.
+ * @param {(projectId: string) => Promise<Object|null>} readProject - For the links.
+ * @returns {Promise<boolean>}
  */
-function heldByQuestion(project) {
-  return (project.items || []).some(item => item.kind === 'ifinder-query' && !item.ref?.query);
+async function heldByQuestion(project, user, readProject) {
+  const asks = item => item.kind === 'ifinder-query' && !item.ref?.query;
+  const items = project.items || [];
+  if (items.some(asks)) return true;
+  for (const item of items.filter(({ kind }) => kind === 'project-item')) {
+    try {
+      if (asks((await loadLinkedItem(project, item, user, { readProject })).item)) return true;
+    } catch {
+      // A link that cannot be read adds no text, whatever it points to.
+    }
+  }
+  return false;
 }
 
 /**
@@ -570,6 +585,7 @@ export async function planKnowledgeScope(
   const besideQuestions =
     excerpts.placement === 'message' && Array.isArray(questions) && takesUserMessages(model);
   let excerptRoom = Math.floor(budgetTokens * EXCERPT_SHARE);
+  const readLinkedProject = projectReaderOnce();
   const limitTokens = hardLimit(model, settings);
   // A model that cannot be given tools cannot call the knowledge tools either.
   // A model that does not say (a bare test double, an unknown model) is taken to have them.
@@ -656,7 +672,7 @@ export async function planKnowledgeScope(
       besideQuestions &&
       capabilities.search &&
       typeof provider.searchMany === 'function' &&
-      !heldByQuestion(project);
+      !(await heldByQuestion(project, ctx.user, readLinkedProject));
     let wantsExcerpts = false;
     let injected = [];
     let unavailable = [];

@@ -62,6 +62,24 @@ test('stays within its limits and its documents', () => {
   assert.deepEqual(collectPassages(index, ''), []);
 });
 
+test('counts what joins neighbouring passages against the budget', () => {
+  const paragraph = 'vienna '.repeat(108).trim();
+  const long = buildCorpusIndex([
+    { id: 'n', name: 'N', text: `# T\n\n${paragraph}\n\n${paragraph}\n\n${paragraph}` }
+  ]);
+  const all = collectPassages(long, 'vienna');
+  assert.equal(all.length, 1);
+  const { length } = all[0].passages;
+  assert.ok(length > 1);
+  assert.equal(
+    all[0].chars,
+    collectPassages(long, 'vienna', { budgetChars: all[0].chars })[0].chars
+  );
+  const [less] = collectPassages(long, 'vienna', { budgetChars: all[0].chars - 1 });
+  assert.equal(less.passages.length, length - 1);
+  assert.ok(less.chars < all[0].chars);
+});
+
 test('finds a compound by the words it is made of', () => {
   assert.equal(collectPassages(index, 'Personenbahnhof')[0]?.docId, 'b');
 });
@@ -81,6 +99,24 @@ test('weighs earlier questions below the latest one, never assistant text', () =
     focus
   ]);
   assert.equal(focusFromMessages([{ role: 'user', content: [] }]), null);
+});
+
+test('reads every message of a long chat once', () => {
+  let reads = 0;
+  const messages = Array.from({ length: 400 }, (_, i) => ({
+    role: i % 2 ? 'assistant' : 'user',
+    get content() {
+      reads += 1;
+      return i % 40 ? `question ${i} about hotels` : '';
+    }
+  }));
+  const focuses = focusesFromMessages(messages);
+  assert.ok(reads < messages.length * 10, `${reads} reads`);
+  assert.equal(focuses[1], null);
+  assert.deepEqual(focuses[42], {
+    query: 'question 42 about hotels',
+    context: [38, 36, 34].map(i => `question ${i} about hotels`)
+  });
 });
 
 test('searchIndex returns passages only when asked to', () => {

@@ -352,6 +352,35 @@ describe('a project chat that is searched', () => {
     assert.ok(bodies.every(body => !JSON.stringify(body).includes('project-excerpts')));
   });
 
+  it('keeps the excerpts in the system prompt for a link to a search by the question', async () => {
+    setPlatform({ excerpts: { placement: 'message', maxSections: 2 } });
+    const linkedTo = async ref => {
+      const source = await repo.createUser({ owner: ADA, content: { name: 'Searches' } });
+      const search = { ...textItem('itm_search', 'Search', handbook(['fees'])), ref };
+      await repo.mutate(source.id, stored => ({
+        ...stored,
+        items: [{ ...search, kind: 'ifinder-query' }]
+      }));
+      const holder = await repo.createUser({ owner: ADA, content: { name: 'Links' } });
+      const { text: _text, ...link } = textItem('itm_link', 'Search', '');
+      await repo.mutate(holder.id, stored => ({
+        ...stored,
+        items: [
+          ...project.items,
+          {
+            ...link,
+            kind: 'project-item',
+            storage: 'live',
+            ref: { projectId: source.id, itemId: 'itm_search' }
+          }
+        ]
+      }));
+      return (await runTurns(PROJECT_TURNS.slice(0, 1), { projectId: holder.id }))[0];
+    };
+    assert.ok(systemOf(await linkedTo({})).includes('excerpt="true"'));
+    assert.match(usersOf(await linkedTo({ query: 'fees' }))[0], /^<project-excerpts>/);
+  });
+
   it('with the excerpts next to the questions only appends', async t => {
     setPlatform({ excerpts: { placement: 'message', maxSections: 2 } });
     const bodies = await runTurns(PROJECT_TURNS, { projectId: project.id });

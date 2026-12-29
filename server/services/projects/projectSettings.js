@@ -130,7 +130,7 @@ function readNumber(value, fallback) {
 
 function readPositive(value, fallback) {
   const parsed = readNumber(value, fallback);
-  return parsed > 0 ? Math.floor(parsed) : fallback;
+  return parsed >= 1 ? Math.floor(parsed) : fallback;
 }
 
 /**

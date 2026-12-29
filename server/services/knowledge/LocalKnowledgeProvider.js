@@ -454,7 +454,8 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
         continue;
       }
       const { query, context } = typeof asked === 'string' ? { query: asked } : asked;
-      const said = context?.length ? JSON.stringify([query, ...context]) : query;
+      // One encoding for all: a question typed like one with context must not find its hits.
+      const said = JSON.stringify([query, ...(context || [])]);
       let hits = excerptCache.get(`${key}:${settings}:${said}`);
       recordExcerptCacheLookup(hits ? 'hit' : 'miss');
       if (!hits) {
