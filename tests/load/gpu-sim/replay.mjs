@@ -67,6 +67,7 @@ export function loadTraces(dir, { preserveThinking = false } = {}) {
   const suffix = preserveThinking ? '.preserve.trace.json' : '.trace.json';
   const traces = {};
   const owner = new Map();
+  const project = new Map();
   let serial = 0;
   for (const file of fs.readdirSync(dir).sort()) {
     if (!file.endsWith(suffix) || (!preserveThinking && file.includes('.preserve.'))) continue;
@@ -82,19 +83,29 @@ export function loadTraces(dir, { preserveThinking = false } = {}) {
           const seen = owner.get(hash);
           if (seen === undefined) owner.set(hash, serial);
           else if (seen !== serial) owner.set(hash, 0);
+          const place = session.project ?? trace.name;
+          const known = project.get(hash);
+          if (known === undefined) project.set(hash, place);
+          else if (known !== place) project.set(hash, null);
         }
       }
     }
     traces[trace.name] = trace;
   }
   if (!Object.keys(traces).length) throw new Error(`no *${suffix} in ${dir}`);
-  return { traces, isShared: hash => owner.get(hash) === 0, unit: 16 };
+  return {
+    traces,
+    isShared: hash => owner.get(hash) === 0,
+    /** Text of several projects: what a prompt starts with before its project comes. */
+    isCommon: hash => project.get(hash) === null,
+    unit: 16
+  };
 }
 
 const between = (rand, [min, max]) => min + rand() * (max - min);
 
 /** Draws sessions the way the scenarios of the load test pick them. */
-export function sessionSource({ traces, isShared, unit }, mix, rand) {
+export function sessionSource({ traces, isShared, isCommon, unit }, mix, rand) {
   const names = Object.keys(mix.weights).filter(name => mix.weights[name] > 0);
   const total = names.reduce((sum, name) => sum + mix.weights[name], 0);
   let draws = 0;
@@ -127,7 +138,8 @@ export function sessionSource({ traces, isShared, unit }, mix, rand) {
         output: call.output,
         key: tokens => {
           const hash = call.hashes[tokens / unit - 1];
-          return isShared(hash) ? `${hash}${owned}` : `${hash}#${draw}`;
+          if (!isShared(hash)) return `${hash}#${draw}`;
+          return owned && !isCommon(hash) ? `${hash}${owned}` : `${hash}`;
         }
       }))
     };
@@ -253,7 +265,8 @@ export function simulate({ traces, mix, params, users, seed = 1, times = {} }) {
         try {
           engine.submit({ ...call, onEnd }, sentAt + t.ihubMs);
         } catch {
-          refused += 1;
+          // Larger than the card: the person gets an error, which no first word makes good.
+          if (sentAt > from) refused += 1;
           pause(sentAt);
         }
       });
@@ -282,23 +295,21 @@ export function simulate({ traces, mix, params, users, seed = 1, times = {} }) {
   }
 
   const done = turns.filter(turn => turn.firstMs !== undefined);
+  // A refused message never got a first word: it counts as one that came too late.
+  const firstWordsSec = [
+    ...done.map(turn => turn.firstMs / 1000),
+    ...Array.from({ length: refused }, () => Infinity)
+  ];
   const mean = (list, of) => list.reduce((sum, item) => sum + of(item), 0) / (list.length || 1);
   const rate = name => (samples.at(-1).totals[name] - samples[0].totals[name]) / t.holdSec;
   return {
     users,
     turns: done,
+    firstWordsSec,
     refused,
     turnsPerMin: done.length / (t.holdSec / 60),
-    firstP50:
-      percentile(
-        done.map(d => d.firstMs),
-        50
-      ) / 1000,
-    firstP95:
-      percentile(
-        done.map(d => d.firstMs),
-        95
-      ) / 1000,
+    firstP50: percentile(firstWordsSec, 50),
+    firstP95: percentile(firstWordsSec, 95),
     turnP95:
       percentile(
         done.map(d => d.endMs),
@@ -327,7 +338,7 @@ export function simulate({ traces, mix, params, users, seed = 1, times = {} }) {
 export function level(options, seeds = 5) {
   const runs = Array.from({ length: seeds }, (_, i) => simulate({ ...options, seed: 1000 + i }));
   const single = runs.map(run => run.firstP95).sort((a, b) => a - b);
-  const first = runs.flatMap(run => run.turns.map(turn => turn.firstMs / 1000));
+  const first = runs.flatMap(run => run.firstWordsSec);
   const out = {};
   for (const name of Object.keys(runs[0])) {
     if (typeof runs[0][name] !== 'number') continue;
@@ -343,12 +354,12 @@ export function level(options, seeds = 5) {
 export function capacity(options, { limitSec = 6, seeds = 5, max = 320 } = {}) {
   const passes = users => level({ ...options, users }, seeds).p95 <= limitSec;
   let low = 0;
-  let high = 5;
-  while (high <= max && passes(high)) {
+  let high = Math.min(5, max);
+  while (passes(high)) {
+    if (high === max) return max;
     low = high;
-    high *= 2;
+    high = Math.min(high * 2, max);
   }
-  if (high > max) return low;
   const step = high <= 20 ? 1 : 5;
   while (high - low > step) {
     const middle = Math.round((low + high) / 2 / step) * step;
@@ -362,11 +373,13 @@ export function capacity(options, { limitSec = 6, seeds = 5, max = 320 } = {}) {
 /** Card name + `a=1,b=2` → engine parameters and the trace variant they need. */
 export function cardParams(name, extra = '') {
   if (!CARDS[name]) throw new Error(`unknown card ${name}: ${Object.keys(CARDS).join(', ')}`);
-  const { preserveThinking = false, ...params } = { ...CARDS[name] };
+  const all = { ...CARDS[name] };
   for (const part of extra.split(',').filter(Boolean)) {
     const [key, value] = part.split('=');
-    params[key] = Number.isNaN(Number(value)) ? value : Number(value);
+    if (value === 'true' || value === 'false') all[key] = value === 'true';
+    else all[key] = Number.isNaN(Number(value)) ? value : Number(value);
   }
+  const { preserveThinking = false, ...params } = all;
   return { params, preserveThinking };
 }
 

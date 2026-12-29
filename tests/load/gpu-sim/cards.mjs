@@ -17,20 +17,20 @@
  *   of 16; ranks 8 and 32 give 38 fewer and 75 more.
  *
  * How fast the card reads prompts with a large batch is not known, so every one
- * of these exists twice: `-slow` keeps the measured ceiling (about 8,000
+ * of these exists twice: `-slow` keeps the measured ceiling (about 9,000
  * tokens/s), `-fast` assumes 20,000 tokens/s, which is a guess.
  */
 
 /** The other end of what the probe allows: small steps, fitted to the same probe. */
 const SMALL_BATCH = {
   maxBatchTokens: 512,
-  stepBaseMs: 6.42,
-  decodeMsPerRequest: 0.486,
-  prefillMsPerToken: 0.0985
+  stepBaseMs: 6.04,
+  decodeMsPerRequest: 0.51,
+  prefillMsPerToken: 0.0961
 };
 
 /** A large batch, fitted to the same probe: no faster than measured. */
-const SLOW = { stepBaseMs: 5.75, decodeMsPerRequest: 0.486, prefillMsPerToken: 0.1241 };
+const SLOW = { stepBaseMs: 5.89, decodeMsPerRequest: 0.51, prefillMsPerToken: 0.1101 };
 const FAST = { ...SLOW, prefillMsPerToken: 0.05 };
 
 const plain = { blockTokens: 1088 };

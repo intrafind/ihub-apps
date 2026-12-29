@@ -232,3 +232,40 @@ test('with draft tokens the state at a block boundary inside an answer is still 
   const answer = [`answer-of-${JSON.stringify(first)}`, 200];
   assert.equal(run(engine, request([...first, answer, ['more', 100]])).firstHit, B);
 });
+
+test('a hit that leaves no room for the rest is shortened when nothing else runs', () => {
+  const engine = new Engine({ poolBlocks: 29 });
+  const start = [['shared', 16 * B + 10]];
+  run(engine, request(start, 5));
+  // 23 blocks and two state sets fill the card; the saved state would have to stay as well.
+  const next = run(engine, request([...start, ['more', 6 * B]], 5));
+  assert.equal(next.firstHit, 0);
+  assert.equal(engine.pool.used, 0);
+});
+
+test('a prefix on its way from main memory is not a free hit for others', () => {
+  const engine = new Engine({ poolBlocks: 60, cpuBlocks: 500, cpuLoadMsPerBlock: 100 });
+  const first = [['p', 5 * B + 300]];
+  const readyAt = run(engine, request(first)).end;
+  let now = run(engine, request([['other', 50 * B]]), readyAt).end;
+  const [one, two] = [1, 2].map(n => engine.submit(request([...first, [`more ${n}`, 50]]), now));
+  now += engine.step(now)?.ms ?? 1;
+  assert.equal(engine.loading.length, 2, 'both wait for their own copy');
+  drain(engine, now);
+  assert.equal(one.firstHit, 5 * B);
+  assert.equal(two.firstHit, 5 * B);
+  assert.ok(two.firstTokenAt - two.arrivedAt >= 8 * 100);
+  assert.equal(engine.pool.used, 0);
+});
+
+test('a request that is cancelled while it loads gives everything back', () => {
+  const engine = new Engine({ poolBlocks: 60, cpuBlocks: 500, cpuLoadMsPerBlock: 100 });
+  const first = [['p', 5 * B + 300]];
+  const end = run(engine, request([['other', 50 * B]]), run(engine, request(first)).end).end;
+  const entry = engine.submit(request([...first, ['more', 50]]), end);
+  engine.step(end);
+  assert.equal(engine.loading.length, 1);
+  engine.cancel(entry);
+  assert.ok(engine.idle);
+  assert.equal(engine.pool.used, 0);
+});

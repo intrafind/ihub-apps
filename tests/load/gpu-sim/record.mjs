@@ -104,7 +104,7 @@ function start(name, args, { cwd, env }) {
   return child;
 }
 async function stop(child) {
-  if (child.exitCode !== null) return;
+  if (child.exitCode !== null || child.signalCode !== null) return;
   child.expected = true;
   const ended = new Promise(resolve => child.once('exit', resolve));
   child.kill('SIGTERM');
@@ -273,7 +273,8 @@ async function main() {
         fs.readFileSync(path.join(out, 'results', run.name, 'shard-0.json'), 'utf8')
       );
       const failed = Object.entries(result.metrics.counts)
-        .filter(([name]) => name.endsWith('.turn.error'))
+        // `model.<id>.turn.error` counts the same turns once more.
+        .filter(([name]) => name.endsWith('.turn.error') && !name.startsWith('model.'))
         .flatMap(([, stages]) => Object.values(stages))
         .reduce((a, b) => a + b, 0);
       log(`${run.name}: ${recorder.count()} model calls, ${failed} failed turns`);

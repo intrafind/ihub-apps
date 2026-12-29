@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CARDS } from './cards.mjs';
 import { Engine } from './engine.mjs';
-import { capacity, cardParams, level, simulate } from './replay.mjs';
+import { capacity, cardParams, level, random, sessionSource, simulate } from './replay.mjs';
 
 const UNIT = 16;
 const UNITS = 200;
@@ -26,6 +26,7 @@ function chats(count) {
   return {
     traces: { chat: { name: 'chat', unit: UNIT, sessions } },
     isShared: hash => hash <= 100,
+    isCommon: hash => hash <= 100,
     unit: UNIT
   };
 }
@@ -79,5 +80,36 @@ test('every named card runs', () => {
 
 test('--set changes one parameter', () => {
   assert.equal(cardParams('today', 'poolBlocks=400').params.poolBlocks, 400);
+  assert.equal(cardParams('today', 'prefixCaching=false').params.prefixCaching, false);
+  assert.equal(cardParams('today', 'preserveThinking=true').preserveThinking, true);
   assert.throws(() => cardParams('none'));
+});
+
+test('a message that is too large for the card counts as one that came too late', () => {
+  const small = { ...options, params: { poolBlocks: 8 }, users: 5 };
+  const run = simulate(small);
+  assert.ok(run.refused > 0);
+  assert.equal(run.firstP95, Infinity);
+  assert.equal(capacity(small, { seeds: 2 }), 0);
+});
+
+test('the capacity search ends at its maximum', () => {
+  const free = { ...options, params: { prefillMsPerToken: 0.001 } };
+  assert.equal(capacity(free, { seeds: 1, max: 12 }), 12);
+  assert.equal(capacity(free, { seeds: 1, max: 3 }), 3);
+});
+
+test('users share the start of the prompt, not the text of their own projects', () => {
+  const hashes = Float64Array.from([1, 2]);
+  const call = { turn: 1, prompt: 30, output: 2, hashes };
+  const traces = {
+    traces: { chat: { sessions: [{ project: 'LT-chat own', calls: [call] }] } },
+    isShared: () => true,
+    isCommon: hash => hash === 1,
+    unit: UNIT
+  };
+  const draw = sessionSource(traces, mix, random(1));
+  const [a, b] = [draw(1), draw(2)].map(session => session.calls[0].key);
+  assert.equal(a(16), b(16));
+  assert.notEqual(a(32), b(32));
 });

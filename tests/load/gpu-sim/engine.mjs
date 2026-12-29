@@ -69,8 +69,8 @@ export const DEFAULT_PARAMS = Object.freeze({
    */
   draftStepFactor: 1.5, // guess
   draftRequestFactor: 2, // guess
-  stepBaseMs: 5.89, // fit
-  decodeMsPerRequest: 0.51, // fit
+  stepBaseMs: 5.62, // fit
+  decodeMsPerRequest: 0.498, // fit
   prefillMsPerToken: 0.1211, // fit
   /** Extra time of a step that reads prompt text, however little. */
   prefillStepMs: 0, // guess
@@ -166,12 +166,12 @@ export class Engine {
    * Longest prefix that can be continued (`hit`), and the longest one other
    * requests share without a saved state (`shared`), both in tokens.
    */
-  lookup(request, length) {
+  lookup(request, length, most = length) {
     if (!this.params.prefixCaching) return { hit: 0, shared: 0 };
     const { blockTokens } = this.params;
     const { pool, match } = this;
     const there = key => pool.has(key) || pool.cpu?.has(key);
-    const limit = Math.floor((length - 1) / match) * match;
+    const limit = Math.floor((Math.min(length, most + 1) - 1) / match) * match;
     let attention = 0;
     while (
       (attention + 1) * blockTokens <= limit &&
@@ -191,52 +191,78 @@ export class Engine {
     return request.prompt + request.generated;
   }
 
-  /** Start a request: take its cached prefix and the room for the rest of its prompt. */
+  /**
+   * Start a request: take its cached prefix and the room for the rest of its prompt.
+   * vLLM lets it wait when that does not fit. Only when nothing runs, so that waiting
+   * can never help, a shorter prefix is taken: the blocks it holds are then free.
+   */
   admit(request, now) {
+    const length = this.readLength(request);
+    let found = this.lookup(request, length);
+    while (!this.start(request, length, found, now)) {
+      if (found.hit === 0 || this.running.length || this.loading.length) return false;
+      found = { ...this.lookup(request, length, found.hit - 1), shared: found.shared };
+    }
+    return true;
+  }
+
+  start(request, length, { hit, shared }, now) {
     const { blockTokens, decodeStates, cpuLoadMsPerBlock } = this.params;
     const { pool } = this;
-    const length = this.readLength(request);
-    const { hit, shared } = this.lookup(request, length);
     const total = Math.ceil(length / blockTokens);
     const full = Math.floor(hit / blockTokens);
     const wanted = [];
     for (let i = 1; i <= full; i++) wanted.push([`a${request.key(i * blockTokens)}`, 1]);
     // The state and a partly filled block are copied: they only have to survive the start.
     const copied = hit > 0 ? this.resumeKeys(request, hit) : [];
-    const held = [];
-    const missing = [];
-    for (const [key, weight] of [...wanted, ...copied]) {
-      if (pool.has(key)) {
-        pool.ref(key);
-        held.push(key);
-      } else missing.push([key, weight]);
-    }
-    const loaded = missing.reduce((sum, [, weight]) => sum + weight, 0);
+    const there = ([key]) => pool.has(key);
+    const weightOf = list => list.reduce((sum, [, weight]) => sum + weight, 0);
+    const missing = wanted.filter(item => !there(item));
+    const missingCopies = copied.filter(item => !there(item));
+    const loaded = weightOf(missing) + weightOf(missingCopies);
+    const pinned = [...wanted, ...copied].filter(there).map(([key]) => key);
+    for (const key of pinned) pool.ref(key);
     if (!pool.allocate(total - full + (decodeStates + 1) * STATE_BLOCKS + loaded)) {
-      for (const key of held) pool.unref(key);
+      for (const key of pinned) pool.unref(key);
       return false;
     }
-    for (const [key, weight] of missing) pool.publish(key, weight);
     for (const [key] of [...wanted, ...copied]) if (pool.cpu?.has(key)) pool.cpu.touch(key);
-    for (const [key] of copied) pool.unref(key);
-    request.held = wanted.map(([key]) => key);
-    request.anonymous = total - full;
+    for (const [key] of copied.filter(there)) pool.unref(key);
+    request.held = wanted.filter(there).map(([key]) => key);
+    // What is on its way from main memory gets its name when it is there (`arrived`).
+    request.anonymous = total - full + missing.length;
+    request.arriving = { blocks: missing, copies: missingCopies };
     request.states = decodeStates + 1;
     request.blocks = total;
     request.computed = hit;
     request.target = length;
     request.published = full;
-    request.junction = shared;
+    request.junction = shared > hit ? shared : 0;
     request.hitState = hit > 0 ? copied[0][0] : null;
     request.tipState = null;
     if (request.firstHit === null) {
       request.firstHit = hit;
       this.totals.hitTokens += hit;
-      if (loaded) this.totals.loadedBlocks += loaded;
+      this.totals.loadedBlocks += loaded;
     }
     if (loaded) this.loading.push({ request, readyAt: now + loaded * cpuLoadMsPerBlock });
     else this.running.push(request);
     return true;
+  }
+
+  /** The prefix has come from main memory: from now on others can hit it as well. */
+  arrived(request) {
+    const { pool } = this;
+    for (const [key, weight] of request.arriving.blocks) {
+      if (!pool.publish(key, weight)) continue;
+      request.held.push(key);
+      request.anonymous -= weight;
+    }
+    for (const [key, weight] of request.arriving.copies) {
+      if (pool.publish(key, weight)) pool.unref(key);
+      else pool.release(weight);
+    }
+    request.arriving = null;
   }
 
   /** Attention blocks that are now complete can be hit by others. */
@@ -270,7 +296,10 @@ export class Engine {
   /** Give everything back; what is cached stays until its room is needed. */
   leave(request) {
     const { pool } = this;
-    pool.release(request.anonymous + request.states * STATE_BLOCKS);
+    const copies = request.arriving?.copies ?? [];
+    const arriving = copies.reduce((sum, [, weight]) => sum + weight, 0);
+    pool.release(request.anonymous + request.states * STATE_BLOCKS + arriving);
+    request.arriving = null;
     // The end of a chat goes before its beginning.
     for (let i = request.held.length - 1; i >= 0; i--) pool.unref(request.held[i]);
     request.held = [];
@@ -360,6 +389,7 @@ export class Engine {
     const { params } = this;
     this.loading = this.loading.filter(({ request, readyAt }) => {
       if (readyAt > now) return true;
+      this.arrived(request);
       this.running.push(request);
       return false;
     });

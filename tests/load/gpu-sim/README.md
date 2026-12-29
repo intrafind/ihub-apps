@@ -43,31 +43,32 @@ How well it matches the measured first word (95 of 100 messages, thinking off, t
 
 | Workload       | Users | Measured (s) | Simulated (s), range of 15 runs |
 | -------------- | ----: | -----------: | ------------------------------: |
-| `projects`     |    20 |          2.9 |                   4.6 (3.8–5.6) |
-| `projects`     |    30 |          5.1 |                  8.6 (6.8–10.6) |
-| `projects`     |    40 |         11.5 |                13.0 (11.3–15.0) |
-| `company`      |    30 |          2.4 |                 10.8 (2.7–20.6) |
-| `company`      |    40 |         17.5 |                 16.7 (5.3–25.9) |
-| `company`      |    60 |         28.2 |                23.3 (12.2–35.7) |
-| `capacity-gpu` |    10 |          3.3 |                  3.8 (1.8–16.1) |
-| `capacity-gpu` |    20 |         16.8 |                  8.5 (3.1–17.8) |
+| `projects`     |    20 |          2.9 |                   4.4 (3.8–6.0) |
+| `projects`     |    30 |          5.1 |                  8.5 (6.4–10.5) |
+| `projects`     |    40 |         11.5 |                13.3 (10.7–17.5) |
+| `company`      |    30 |          2.4 |                  7.9 (2.0–14.5) |
+| `company`      |    40 |         17.5 |                 11.6 (3.6–22.0) |
+| `company`      |    60 |         28.2 |                22.3 (10.6–32.8) |
+| `capacity-gpu` |    10 |          3.3 |                  3.6 (1.8–16.0) |
+| `capacity-gpu` |    20 |         16.8 |                  7.2 (3.1–18.9) |
 
 A few very long files decide the result of one five-minute level, so single runs differ a lot. Read
 the simulated user limit as right within about 10 users at this size.
 
 ## Guesses and open points
 
-The simulated limit of today's card is 19 users for `capacity-gpu` and 20 for `company`. Changing one
-guess at a time moves it as follows (other random seeds alone move it by a few users):
+The simulated limit of today's card is 16 users for `capacity-gpu` and 19 for `company` with today's
+iHub. Changing one guess at a time moves it as follows (other random seeds alone move it by a few
+users):
 
 | Guess                                                | `capacity-gpu` | `company` |
 | ---------------------------------------------------- | -------------: | --------: |
-| Tokens per step 512 or 8,192, fitted again           |          16–20 |     18–20 |
-| Reading 0.10 or 0.155 ms per token (standard 0.121)  |          12–19 |     16–30 |
-| Extra time per reading step 3 or 20 ms (0)           |             15 |        18 |
-| Time before the first token leaves 0 or 300 ms (100) |          15–16 |     17–18 |
-| Cost of speculative decoding, low or high            |          14–17 |        19 |
-| Saved states per running request 1 or 4 (3)          |          15–17 |     20–25 |
+| Tokens per step 512 or 8,192, fitted again           |             20 |     20–30 |
+| Reading 0.10 or 0.155 ms per token (standard 0.121)  |          15–20 |     15–30 |
+| Extra time per reading step 3 or 20 ms (0)           |          15–16 |     17–19 |
+| Time before the first token leaves 0 or 300 ms (100) |          15–17 |     17–19 |
+| Cost of speculative decoding, low or high            |          14–17 |     20–25 |
+| Saved states per running request 1 or 4 (3)          |          17–20 |        20 |
 
 - In the probe, project and file requests used more of the cache than this model gives them (17 %
   against 12 %, 28 % against 19 %). The reason is not known, and the model is not adjusted to hide it.

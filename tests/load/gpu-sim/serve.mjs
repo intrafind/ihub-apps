@@ -30,14 +30,18 @@ import { cardParams } from './replay.mjs';
 const UNIT = 16;
 
 /** Tokens from the real tokenizer, through one Python process that lives as long as the server. */
-export function createTokenizer({ python = 'python3', qwenDir }) {
+export function createTokenizer({ python = 'python3', qwenDir, quiet = false }) {
   const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'qwen.py');
   const child = spawn(python, [script], {
     env: { ...process.env, QWEN_DIR: qwenDir },
-    stdio: ['pipe', 'pipe', 'inherit']
+    stdio: ['pipe', 'pipe', quiet ? 'ignore' : 'inherit']
   });
   const pending = [];
-  const failAll = error => pending.splice(0).forEach(({ reject }) => reject(error));
+  let gone = null;
+  const failAll = error => {
+    gone = error;
+    pending.splice(0).forEach(({ reject }) => reject(error));
+  };
   child.on('error', failAll);
   child.on('exit', code => failAll(new Error(`the token counter ended (${code})`)));
   child.stdin.on('error', failAll);
@@ -49,6 +53,7 @@ export function createTokenizer({ python = 'python3', qwenDir }) {
   });
   const ask = value =>
     new Promise((resolve, reject) => {
+      if (gone) return reject(gone);
       pending.push({ resolve, reject });
       child.stdin.write(`${JSON.stringify(value)}\n`);
     });
@@ -83,11 +88,14 @@ export function createClock(engine) {
     timer = null;
     const now = performance.now();
     // A step starts when the one before has ended, even when this process wakes up late.
-    const start = now - end < 100 ? Math.max(end, 0) : now;
+    const start = now - end < 100 ? end : now;
     const step = engine.step(start);
     if (step) end = start + step.ms;
-    else if (engine.idle) return;
-    else end = now + 1;
+    else if (engine.idle) {
+      // The next request must not start before it arrives.
+      end = -Infinity;
+      return;
+    } else end = now + 1;
     timer = setTimeout(tick, Math.max(0, end - performance.now()));
   };
   return {

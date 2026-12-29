@@ -60,6 +60,8 @@ export function probe(type, parallel, params) {
   let tokens = 0;
   let kvMax = 0;
   const first = [];
+  /** When the next requests arrive: after the answer has reached its sender. */
+  const coming = [];
   const next = at => {
     const id = serial++;
     // Answers differ a little in length, so that the loop does not run in lockstep.
@@ -74,7 +76,7 @@ export function probe(type, parallel, params) {
         },
         onEnd: (when, request) => {
           if (when > from && when <= to) first.push(request.firstTokenAt - request.arrivedAt);
-          next(when);
+          coming.push(when);
         }
       },
       at
@@ -82,6 +84,7 @@ export function probe(type, parallel, params) {
   };
   for (let i = 0; i < parallel; i++) next(i);
   while (now < to) {
+    while (coming.length && coming[0] <= now) next(coming.shift());
     const step = engine.step(now);
     now += step ? step.ms : 1;
     kvMax = Math.max(kvMax, engine.gauges().kvUsage);

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { Engine } from './engine.mjs';
-import { createServer } from './serve.mjs';
+import { createServer, createTokenizer } from './serve.mjs';
 
 /** One token per character, so that no Python is needed. */
 const codes = text => [...text].map(letter => letter.codePointAt(0));
@@ -70,4 +70,11 @@ test('a client that hangs up frees the card', async () => {
   while (!engine.idle && performance.now() < until) await new Promise(r => setTimeout(r, 10));
   assert.ok(engine.idle);
   assert.equal(engine.pool.used, 0);
+});
+
+test('a request after the token counter has ended fails at once', async () => {
+  // `node` cannot run qwen.py: it ends right away.
+  const broken = createTokenizer({ python: process.execPath, qwenDir: '/nowhere', quiet: true });
+  await assert.rejects(broken.prompt({ messages: [] }));
+  await assert.rejects(broken.prompt({ messages: [] }), /token counter/);
 });
