@@ -133,24 +133,34 @@ export function fitCard(target, { params: card, ...workload }) {
   const errorOf = factors => distance(simulated({ ...workload, params: at(factors) }), target);
   let best = null;
   let error = Infinity;
-  // The shares of steps jump at a bucket's edge: a search from one point can get stuck there.
-  for (const reading of [0.3, 0.55, 1, 1.8]) {
-    for (const writing of [0.7, 1, 1.4]) {
-      const startError = errorOf({ reading, writing });
-      if (startError < error) [best, error] = [{ reading, writing }, startError];
-    }
-  }
-  for (let step = 0.3; step > 0.03; step /= 2) {
-    for (let moved = true; moved;) {
-      moved = false;
-      for (const name of ['reading', 'writing']) {
-        for (const factor of [1 + step, 1 / (1 + step)]) {
-          const next = { ...best, [name]: best[name] * factor };
-          const nextError = errorOf(next);
-          if (nextError < error - 1e-4) [best, error, moved] = [next, nextError, true];
+  const attempt = next => {
+    const nextError = errorOf(next);
+    if (nextError >= error - 1e-4) return false;
+    [best, error] = [next, nextError];
+    return true;
+  };
+  const descend = () => {
+    for (let step = 0.3; step > 0.03; step /= 2) {
+      for (let moved = true; moved;) {
+        moved = false;
+        for (const name of ['reading', 'writing']) {
+          for (const factor of [1 + step, 1 / (1 + step)]) {
+            if (attempt({ ...best, [name]: best[name] * factor })) moved = true;
+          }
         }
       }
     }
+  };
+  const factors = [0.4, 0.55, 0.7, 0.85, 1, 1.2, 1.45, 1.8, 2.3];
+  for (const reading of factors) attempt({ reading, writing: 1 });
+  descend();
+  // The shares of steps jump at a bucket's edge, where the descent gets stuck: look
+  // beyond it with the reading time found so far, as often as that helps.
+  for (let round = 0; round < 3; round++) {
+    const { reading, writing } = best;
+    const jumps = factors.map(factor => attempt({ reading, writing: writing * factor }));
+    if (!jumps.includes(true)) break;
+    descend();
   }
   return { params: at(best), error };
 }
@@ -208,6 +218,9 @@ function main() {
       `${Math.round(1000 / prefillMsPerToken)} tokens/s\n--set prefillMsPerToken=${prefillMsPerToken.toFixed(4)},` +
       `stepBaseMs=${stepBaseMs.toFixed(2)},decodeMsPerRequest=${decodeMsPerRequest.toFixed(3)}`
   );
+  if (fitted.error > 0.1) {
+    console.log('The fit is poor: start from another --card or --set, or the model does not match.');
+  }
   if (!option('results')) return;
   const real = firstWords(JSON.parse(read('results')));
   console.log(
