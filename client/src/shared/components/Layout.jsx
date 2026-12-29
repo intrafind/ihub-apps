@@ -115,8 +115,11 @@ function LayoutShell() {
     pathnameEquals(location.pathname, '/help') || pathnameStartsWith(location.pathname, '/help/');
   // The editor of a personal workflow: its steps and its test panel scroll side by side.
   const isWorkflowEditor = /^\/workflows\/mine\/[^/]+\/?$/.test(location.pathname);
+  // A case: its result and the cited page scroll side by side.
+  const isInvestigationPage = /^\/investigations\/[^/]+\/?$/.test(location.pathname);
   // Pages that fill the shell's height and scroll inside themselves.
-  const fillsShell = isAppPage || isAgentChatPage || isHelpPage || isWorkflowEditor;
+  const fillsShell =
+    isAppPage || isAgentChatPage || isHelpPage || isWorkflowEditor || isInvestigationPage;
   // Pages that bring their own full-height layout and padding; everything
   // else (prompts, CMS pages, workflows, settings) keeps the classic centered
   // container it had under the old header. All of them sit on the shell's
@@ -130,7 +133,8 @@ function LayoutShell() {
       pathnameEquals(location.pathname, '/apps/') ||
       pathnameStartsWith(location.pathname, '/chats') ||
       pathnameStartsWith(location.pathname, '/scheduled') ||
-      pathnameStartsWith(location.pathname, '/projects'),
+      pathnameStartsWith(location.pathname, '/projects') ||
+      pathnameStartsWith(location.pathname, '/investigations'),
     [fillsShell, location.pathname]
   );
 

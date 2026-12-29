@@ -63,6 +63,7 @@ disk, "no limit" and "keep forever" are `0` for most keys and a missing key for 
 | Runs | Document translations at the same time, model calls of one translation at the same time, longest translation | `documentTranslation.maxConcurrentJobs`, `callsPerJob`, `maxJobMinutes` | 4, 2, 120 minutes |
 
 The audit log and the provenance records are listed under **Retention → More** with their period.
+The cases of the [investigation workspace](investigations.md) are kept for 180 days after the last change. Set `investigations.retentionDays` in `platform.json` to change this.
 Change the provenance period on **EU AI Act**. The audit log period has no admin page yet: set
 `audit.retentionDays` in `platform.json` and restart the server.
 

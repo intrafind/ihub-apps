@@ -6977,6 +6977,29 @@
       "items": []
     }
   },
+  "GET /api/investigations": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/investigations/:id": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/investigations/:id/documents": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/investigations/:id/result": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/investigations/:id/review": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/mcp-apps/resource": {
     "status": 400,
     "shape": {

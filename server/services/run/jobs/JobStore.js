@@ -126,7 +126,8 @@ export const RECIPE_FIELDS = Object.freeze([
   'integrationIds',
   'agentProfileId',
   'translationId',
-  'exportId'
+  'exportId',
+  'investigationId'
 ]);
 
 const MAX_LIST = 50;

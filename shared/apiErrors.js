@@ -910,6 +910,32 @@ export const TRANSLATION_ERROR_CODES = Object.freeze({
   TRANSLATION_TIMED_OUT: 504
 });
 
+/** Codes of case files (`server/routes/investigations.js`, `server/services/investigation`). */
+export const INVESTIGATION_ERROR_CODES = Object.freeze({
+  /** Also for a case of another person. */
+  INVESTIGATION_NOT_FOUND: 404,
+  INVESTIGATION_DOCUMENT_NOT_FOUND: 404,
+  INVESTIGATION_FILE_UNSUPPORTED: 415,
+  INVESTIGATION_FILE_TOO_LARGE: 413,
+  INVESTIGATION_FILE_UNREADABLE: 400,
+  INVESTIGATION_NO_TEXT: 400,
+  /** A scan, and the set up text recognition runs outside the organisation. */
+  INVESTIGATION_SCAN_CLOUD_REFUSED: 400,
+  INVESTIGATION_LOAD_FILE_INVALID: 400,
+  INVESTIGATION_LIMIT_REACHED: 409,
+  INVESTIGATION_NO_DOCUMENTS: 409,
+  /** The case is being worked through: documents and settings stay as they are until it ends. */
+  INVESTIGATION_RUNNING: 409,
+  INVESTIGATION_NOT_READY: 409,
+  /** Someone saved the review meanwhile (another tab, a new run). */
+  INVESTIGATION_REVIEW_CONFLICT: 409,
+  INVESTIGATION_CLOUD_MODEL_REFUSED: 403,
+  INVESTIGATION_MODEL_UNAVAILABLE: 503,
+  INVESTIGATION_MODEL_FAILED: 502,
+  INVESTIGATION_BLOCKED: 400,
+  INVESTIGATION_TIMED_OUT: 504
+});
+
 /** Codes of the export of chats (`server/services/chatExport`). */
 export const CHAT_EXPORT_ERROR_CODES = Object.freeze({
   CHAT_EXPORT_NOT_FOUND: 404,
@@ -970,6 +996,7 @@ export const API_ERROR_CODES = Object.freeze({
   ...USER_WORKFLOW_ERROR_CODES,
   ...AGENT_ERROR_CODES,
   ...TRANSLATION_ERROR_CODES,
+  ...INVESTIGATION_ERROR_CODES,
   ...CHAT_EXPORT_ERROR_CODES,
   ...GOVERNANCE_ACCESS_ERROR_CODES
 });

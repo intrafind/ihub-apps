@@ -229,6 +229,7 @@ export async function pMap(items, fn, concurrency) {
  * @param {number} pageNum - 1-based page number (logging only)
  * @param {string} prompt - OCR instruction prompt
  * @param {string|null} [mimeType] - The image's type; guessed (PNG or JPEG) when not given
+ * @param {{confidential?: boolean}} [options] - `confidential`: the text goes to no ledger, log or span
  * @returns {Promise<string>} Extracted text ('' when the model returned none)
  */
 export async function extractTextFromPageImage(
@@ -237,7 +238,8 @@ export async function extractTextFromPageImage(
   apiKey,
   pageNum,
   prompt,
-  mimeType = null
+  mimeType = null,
+  { confidential = false } = {}
 ) {
   const messages = [
     {
@@ -258,7 +260,12 @@ export async function extractTextFromPageImage(
     apiKey,
     messages,
     options: { maxTokens: 8192 },
-    telemetry: { kind: 'utility', purpose: 'ocr', refs: {} }
+    telemetry: {
+      kind: 'utility',
+      purpose: 'ocr',
+      refs: {},
+      ...(confidential ? { confidential: true, autoRun: false } : {})
+    }
   });
 
   if (result.content) {

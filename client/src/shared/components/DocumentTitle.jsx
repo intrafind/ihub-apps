@@ -86,7 +86,8 @@ function DocumentTitle() {
       '/prompts': 'documentTitle.prompts',
       '/chats': 'documentTitle.chats',
       '/scheduled': 'documentTitle.tasks',
-      '/projects': 'documentTitle.projects'
+      '/projects': 'documentTitle.projects',
+      '/investigations': 'documentTitle.investigations'
     };
 
     // Determine page-specific prefix based on route

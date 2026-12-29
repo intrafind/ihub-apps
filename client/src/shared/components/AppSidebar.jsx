@@ -42,6 +42,7 @@ import {
   useCanCreateScheduledTasks,
   useScheduledTasksAvailable
 } from '../../features/tasks/hooks/useScheduledTasks';
+import { useInvestigationsAvailable } from '../../features/investigation/hooks/useInvestigationsAvailable';
 import { useProjectsAvailability } from '../../features/projects/hooks/useProjects';
 import NotificationBell from '../../features/notifications/components/NotificationBell';
 import { useNotificationsAvailable } from '../../features/notifications/hooks/useNotifications';
@@ -211,6 +212,8 @@ export default function AppSidebar({
   const notificationsEnabled = useNotificationsAvailable();
   // User projects (#1036): shown when the platform offers them to this viewer.
   const { userProjectsEnabled: projectsEnabled } = useProjectsAvailability();
+  // Cases: the preview `investigations`.
+  const investigationsEnabled = useInvestigationsAvailable();
   const { chats, loading: chatsLoading, error: chatsError } = useChats();
   // Render exactly one sidebar variant instead of mounting both and hiding one with CSS.
   const isDesktop = useMediaQuery('(min-width: 768px)');
@@ -628,6 +631,7 @@ export default function AppSidebar({
   const isOnChats = location.pathname.startsWith('/chats');
   const isOnTasks = location.pathname.startsWith(SCHEDULED_PATH);
   const isOnProjects = location.pathname.startsWith('/projects');
+  const isOnInvestigations = location.pathname.startsWith('/investigations');
   // Agents and workflows share one page and one entry, named after what is on.
   // It has no count: the bell counts what waits.
   const workflowsEnabled = featureFlags.isEnabled('workflows', true);
@@ -647,6 +651,7 @@ export default function AppSidebar({
     work = { to: AGENTS_PATH, icon: 'cpu-chip', label: t('sidebar.agents', 'Agents') };
   }
   const projectsLabel = t('sidebar.projects', 'Projects');
+  const investigationsLabel = t('sidebar.investigations', 'Cases');
   const tasksLabel = t('sidebar.tasks', 'Scheduled');
   const isOnApps = location.pathname === '/apps';
 
@@ -847,6 +852,18 @@ export default function AppSidebar({
             className={railItemClass(isOnProjects)}
           >
             <Icon name="folder" size="md" />
+          </Link>
+        )}
+
+        {investigationsEnabled && (
+          <Link
+            to="/investigations"
+            title={investigationsLabel}
+            aria-label={investigationsLabel}
+            aria-current={isOnInvestigations ? 'page' : undefined}
+            className={railItemClass(isOnInvestigations)}
+          >
+            <Icon name="briefcase" size="md" />
           </Link>
         )}
 
@@ -1079,6 +1096,15 @@ export default function AppSidebar({
               to="/projects"
               onClick={onMobileClose}
               active={isOnProjects}
+            />
+          )}
+          {investigationsEnabled && (
+            <NavItem
+              icon="briefcase"
+              label={investigationsLabel}
+              to="/investigations"
+              onClick={onMobileClose}
+              active={isOnInvestigations}
             />
           )}
           {libraryLinks.map(renderLinkItem)}

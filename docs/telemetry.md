@@ -311,6 +311,7 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `workflow.run` | one segment of a workflow execution. A run that resumes (after a human decision, a checkpoint, a restart) starts a **new trace with a span link** to the segment before. For a step-based workflow the link also survives a restart and a change of server process | `ihub.workflow.id`, `ihub.workflow.execution_id`, `ihub.workflow.resumed`, `ihub.workflow.started_by`, `ihub.workflow.status` |
 | `workflow.node {node.type}` | one node or step attempt; inside a **For each**, one per item and step | `ihub.workflow.node.type`, `ihub.workflow.node.id` (not for a plan an agent wrote itself), `ihub.retry.attempt`, `ihub.workflow.item` and `ihub.workflow.round` in a **For each** |
 | `translate_document` | one run of a document translation, always a new trace; its model calls are children | `ihub.translation.format`, `ihub.translation.outcome` |
+| `investigate_case` | one run over a case file, always a new trace; its model calls are children and never hold content, even with content capture on | `ihub.investigation.outcome` |
 | `scheduled_task.run` | a scheduled task run, always a new trace | `app.id`, `ihub.trigger.type` |
 | `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog), `facet_values` (the values of one terms facet of the iFinder browser), `facet_entries` (the children of one folder of a folder facet, read from iFinder's internal searchbar API `getfacetentries`); `access_probe` is reserved for a later browser call; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
 | `projects.items.add_batch` | a batch add of iFinder documents to a project (`POST …/items` with `{ items }`, user or admin route). Its existence checks are `retrieval ifinder` children; a refused batch sets `error.type` (for example `http_413`) | `ihub.item.origin` (`batch`, `admin`), `ihub.item.count` (entries sent), `ihub.item.added`, `ihub.item.already_member`, `ihub.item.skipped` |
@@ -604,6 +605,12 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
   (`POST /api/admin/runs/_pause-unattended`, see [Background runs](background-runs.md)), 0
   otherwise, as this process last read the pause. A 1 that stays after an upgrade means nothing
   scheduled runs. Who paused and resumed is in the audit log, never on a metric
+
+Investigation workspace (see [Investigation workspace](investigations.md)):
+
+- `ihub.investigation.duration` - histogram (seconds) of one run over a case, by
+  `ihub.investigation.outcome` (`done`, `failed`, `cancelled`, `paused`: a usage limit stopped it and it can go on)
+- `ihub.investigation.pages` - counter of the pages in finished runs
 
 Document translation (see [Document translation](document-translation.md)):
 

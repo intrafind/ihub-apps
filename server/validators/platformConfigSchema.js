@@ -1128,6 +1128,18 @@ export const platformConfigSchema = z
       })
       .passthrough()
       .optional(),
+    // Investigation workspace (features.investigations). Absent means the defaults of
+    // `services/investigation/investigationSettings.js`.
+    investigations: z
+      .object({
+        retentionDays: z.number().int().min(1).max(3650).optional(),
+        allowCloudModels: z.boolean().optional(),
+        maxJobMinutes: z.number().int().min(10).max(2880).optional(),
+        maxConcurrentJobs: z.number().int().min(1).max(100).optional(),
+        callsPerJob: z.number().int().min(1).max(32).optional()
+      })
+      .passthrough()
+      .optional(),
     // Follow-ups (#3197, features.followUps): a chat wakes itself once at a
     // later time. Absent means the defaults of `followUpSettings.js`
     // (maxPendingPerUser 20, maxDelayDays 30, minDelayMinutes 5,

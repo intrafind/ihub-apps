@@ -2079,7 +2079,7 @@ export class LLMClient {
    *
    * @param {Object} params - see execute(); plus `telemetry.kind`, `telemetry.user`,
    *   `telemetry.refs`, `telemetry.autoRun` (false disables the envelope),
-   *   `telemetry.confidential` (nothing of the request or of a refusal goes to disk or the log)
+   *   `telemetry.confidential` (nothing of the request or of a refusal goes to disk, the log or a span)
    * @returns {Promise<Object>} CompletionResult
    */
   async complete(params) {
@@ -2595,6 +2595,7 @@ export class LLMClient {
       const call = instrumentation.startCall({
         operation: resolveOperation(model.provider),
         surface: resolveSurface(telemetry, runMeta),
+        confidential: telemetry.confidential === true,
         model,
         provider: resolveProviderName(model.provider),
         appId: telemetry.appId,

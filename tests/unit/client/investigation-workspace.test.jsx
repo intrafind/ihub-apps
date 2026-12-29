@@ -1,0 +1,261 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useState } from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import i18next from 'i18next';
+import en from '../../../shared/i18n/en.json';
+import de from '../../../shared/i18n/de.json';
+import InvestigationWorkspace from '../../../client/src/features/investigation/InvestigationWorkspace';
+import {
+  citedSpans,
+  emptyReview,
+  filterEvents,
+  findQuote,
+  groupByDay,
+  pageSegments,
+  reviewProgress,
+  reviewReducer,
+  sectionLines
+} from '../../../client/src/features/investigation/logic';
+import { BOX, layoutLinks } from '../../../client/src/features/investigation/linkLayout';
+import { reportHtml } from '../../../client/src/features/investigation/reportHtml';
+
+const mockI18n = i18next.createInstance();
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: mockI18n.t.bind(mockI18n), i18n: mockI18n })
+}));
+beforeAll(async () => {
+  global.CSS ||= {};
+  global.CSS.escape ||= String;
+  await mockI18n.init({
+    lng: 'en',
+    resources: { en: { translation: en }, de: { translation: de } },
+    parseMissingKeyHandler: key => `MISSING:${key}`
+  });
+});
+
+const text = 'Heading\nThe van left at 21:40.\nIt was white.\n';
+const documents = [
+  {
+    id: 'D01',
+    title: 'Interview A',
+    pages: [
+      { page: 1, text },
+      { page: 2, text: 'Second page' }
+    ]
+  },
+  { id: 'D02', title: 'Interview B', pages: [{ page: 1, text: 'The van left at 22:10.' }] }
+];
+const s1 = { docId: 'D01', page: 1, quote: 'The van left at 21:40.', spans: [[8, 30]] };
+const s2 = { docId: 'D02', page: 1, quote: 'The van left at 22:10.', spans: [[0, 22]] };
+const conflict = {
+  id: 'W01',
+  topic: 'Departure',
+  kind: 'time',
+  text: 'c',
+  sides: [
+    { text: 'a', source: s1 },
+    { text: 'b', source: s2 }
+  ]
+};
+const result = {
+  documents: [
+    { id: 'D01', person: 'Ann Reed', role: 'Witness', date: '2025-01-02' },
+    { id: 'D02', person: 'Ben Cole', role: 'Suspect', date: '2025-01-05' }
+  ],
+  events: [
+    {
+      id: 'E1',
+      date: '2025-01-01',
+      time: '21:40',
+      kind: 'event',
+      text: 'The van of Ann Reed left.',
+      sources: [s1],
+      accounts: []
+    },
+    {
+      id: 'E2',
+      date: '2025-01',
+      kind: 'measure',
+      text: 'A search of Mr Readman.',
+      sources: [s2],
+      accounts: []
+    }
+  ],
+  contradictions: [conflict],
+  entities: [{ id: 'P1', type: 'person', value: 'Ann Reed' }],
+  links: [
+    {
+      id: 'L1',
+      a: { type: 'person', value: 'Ann Reed' },
+      b: { type: 'phone', value: '0171 1' },
+      relation: 'uses',
+      sources: [s1]
+    },
+    {
+      id: 'L2',
+      a: { type: 'person', value: 'Ms Reed' },
+      b: { type: 'company', value: 'Van Ltd' },
+      relation: 'owns',
+      sources: [s1]
+    }
+  ],
+  report: {
+    sections: [
+      {
+        id: 'course',
+        title: 'Course',
+        sentences: [
+          { id: 'R1', text: 'The van left at 21:40.', sources: [s1] },
+          { id: 'R2', text: 'Two times are given.', sources: [s1, s2], conflict: 'W01' }
+        ]
+      },
+      { id: 'conclusion', title: 'Conclusion', human: true, sentences: [] }
+    ]
+  }
+};
+const run = (...actions) =>
+  actions.reduce((r, a) => reviewReducer(r, a, result, () => 'NOW'), emptyReview());
+
+describe('review', () => {
+  test('counts decisions and stamps the time once everything is checked', () => {
+    const one = run({ type: 'sentence', id: 'R1', state: 'kept' });
+    expect(reviewProgress(result, one)).toEqual({ done: 1, total: 2 });
+    expect(one.checkedAt).toBeNull();
+    const all = reviewReducer(
+      one,
+      { type: 'conflict', id: 'W01', state: 'notAConflict' },
+      result,
+      () => 'NOW'
+    );
+    expect(all.checkedAt).toBe('NOW');
+    expect(
+      reviewReducer(all, { type: 'sentence', id: 'R1', state: null }, result).checkedAt
+    ).toBeNull();
+  });
+
+  test('an empty edit changes nothing', () => {
+    expect(run({ type: 'sentence', id: 'R1', state: 'edited', text: '  ' }).sentences).toEqual({});
+  });
+
+  test('a removed own sentence hands its place to the one after it, and none is lost', () => {
+    const add = (id, afterId) => ({ type: 'add', id, sectionId: 'course', afterId, text: id });
+    const review = run(add('H1', 'R1'), add('H2', 'H1'), add('H3', 'gone'), {
+      type: 'removeAdded',
+      id: 'H1'
+    });
+    expect(sectionLines(result.report.sections[0], review).map(l => l.id)).toEqual([
+      'R1',
+      'H2',
+      'R2',
+      'H3'
+    ]);
+    expect(review.added.every(a => a.author === 'human')).toBe(true);
+  });
+});
+
+describe('places on a page', () => {
+  test('finds a quote across line breaks and hyphens', () => {
+    const page = 'x The ware-\nhouse was\nclosed (today).';
+    const [[a, b]] = findQuote(page, 'The warehouse was closed (today).');
+    expect(page.slice(a, b)).toBe('The ware-\nhouse was\nclosed (today).');
+    expect(findQuote(page, 'not there')).toEqual([]);
+    expect(citedSpans({ quote: 'x', spans: [[1, 2]] }, page)).toEqual([[1, 2]]);
+  });
+
+  test('joins neighbouring lines and never carries masked text', () => {
+    expect(
+      pageSegments('one\ntwo end', [
+        [0, 3],
+        [4, 7]
+      ])
+    ).toEqual([
+      { kind: 'cited', text: 'one\ntwo' },
+      { kind: 'text', text: ' end' }
+    ]);
+    expect(JSON.stringify(pageSegments('a secret b', [[0, 10]], [[2, 8]]))).not.toContain('secret');
+  });
+});
+
+test('groups by day, marks different times and filters by whole surname', () => {
+  const days = groupByDay(result.events, result.contradictions);
+  expect(days.map(d => [d.date, d.timeConflicts.length])).toEqual([
+    ['2025-01', 1],
+    ['2025-01-01', 1]
+  ]);
+  expect(filterEvents(result.events, { person: 'Ann Reed' }).map(e => e.id)).toEqual(['E1']);
+  expect(filterEvents(result.events, { kind: 'measure', query: 'SEARCH' }).map(e => e.id)).toEqual([
+    'E2'
+  ]);
+});
+
+test('the link layout is stable, merges short names and never overlaps boxes', () => {
+  const g = layoutLinks(result.entities, result.links);
+  expect(g).toEqual(layoutLinks(result.entities, result.links));
+  expect(g.nodes.filter(n => n.type === 'person')).toHaveLength(1);
+  for (const a of g.nodes)
+    for (const b of g.nodes)
+      if (a !== b && a.x === b.x) expect(Math.abs(a.y - b.y)).toBeGreaterThanOrEqual(BOX.height);
+});
+
+test('the export escapes text, leaves out removed sentences and marks unchecked ones', () => {
+  const review = run(
+    { type: 'sentence', id: 'R2', state: 'removed' },
+    { type: 'add', id: 'H1', sectionId: 'course', text: '<b>mine</b>' }
+  );
+  const html = reportHtml({
+    caseInfo: { title: 'T' },
+    documents,
+    result,
+    review,
+    t: mockI18n.t,
+    language: 'en'
+  });
+  expect(html).toContain('&lt;b&gt;mine&lt;/b&gt;');
+  expect(html).not.toContain('Two times are given.');
+  expect(html).toContain('(not checked)');
+  expect(html).toContain('Not written yet.');
+  expect(html).not.toContain('MISSING');
+});
+
+function Host({ initialView, onReview }) {
+  const [review, setReview] = useState(null);
+  return (
+    <InvestigationWorkspace
+      caseInfo={{ caseId: 'c', title: 'Case', language: 'en' }}
+      {...{ documents, result, review, initialView }}
+      onReviewChange={r => {
+        setReview(r);
+        onReview?.(r);
+      }}
+    />
+  );
+}
+
+test('the report is checked with the keyboard and the source follows', () => {
+  let review;
+  const { container } = render(<Host initialView="report" onReview={r => (review = r)} />);
+  const line = id => container.querySelector(`[data-line="${id}"]`);
+  act(() => line('R1').focus());
+  expect(container.querySelector('mark')).toHaveTextContent('The van left at 21:40.');
+  fireEvent.keyDown(line('R1'), { key: 'Enter' });
+  expect(line('R2')).toHaveFocus();
+  fireEvent.keyDown(line('R2'), { key: 'Backspace' });
+  expect(review.sentences).toEqual({ R1: { state: 'kept' }, R2: { state: 'removed' } });
+  fireEvent.keyDown(line('R1'), { key: 'e' });
+  const field = screen.getByLabelText('Edit sentence');
+  fireEvent.change(field, { target: { value: 'New words' } });
+  fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+  expect(review.sentences.R1).toEqual({ state: 'edited', text: 'New words' });
+  expect(line('R1')).toHaveFocus();
+});
+
+test('each conflict passage shows who said it in which role', () => {
+  render(<Host initialView="conflicts" />);
+  const list = screen.getByRole('tabpanel');
+  expect(within(list).getByText(/Suspect/)).toBeInTheDocument();
+  fireEvent.click(within(list).getByText('Ben Cole'));
+  expect(document.querySelector('mark')).toHaveTextContent('22:10');
+});

@@ -63,7 +63,13 @@ export const POOL_NAMESPACE = RUNTIME_NAMESPACES.runPools;
 export const ADMISSION_RECORD_VERSION = 1;
 
 /** The pools runs execute in. */
-export const POOLS = Object.freeze(['interactive', 'unattended', 'translation', 'export']);
+export const POOLS = Object.freeze([
+  'interactive',
+  'unattended',
+  'translation',
+  'export',
+  'investigation'
+]);
 
 /** States of a quota entry. */
 export const ENTRY_STATES = Object.freeze(['reserved', 'queued', 'running', 'waiting']);

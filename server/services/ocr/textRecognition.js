@@ -382,7 +382,7 @@ async function modelEngine(settings) {
     record: { modelId: model.id },
     auditId: model.id,
     /** Recognize one page image; a refusal by the model (4xx) stops the document. */
-    async recognize(base64, mimeType, { pageNum }) {
+    async recognize(base64, mimeType, { pageNum, confidential }) {
       try {
         const text = await extractTextFromPageImage(
           base64,
@@ -390,7 +390,8 @@ async function modelEngine(settings) {
           apiKey,
           pageNum,
           DEFAULT_OCR_PROMPT,
-          mimeType
+          mimeType,
+          { confidential }
         );
         return { text: String(text || '').trim() };
       } catch (error) {
@@ -401,7 +402,9 @@ async function modelEngine(settings) {
             `The text recognition model refused the request (${status})`
           );
         }
-        return failedPage(pageNum, error, model.id);
+        // A provider's words can repeat the page.
+        const cause = confidential ? { message: error?.code } : error;
+        return failedPage(pageNum, cause, model.id);
       }
     }
   };
@@ -646,20 +649,35 @@ function recognizedPagesText(numPages, recognized) {
  * @param {Object} [options.platform]
  * @param {Object} [options.user]
  * @param {string} [options.name]
+ * @param {boolean} [options.confidential] - The text of the pages goes to no ledger, log or span
  * @returns {Promise<{text: string, recognition: {modelId?: string, integrationId?: string, pages: number, truncated?: boolean, failedPages?: number, at: string}}|null>}
  * @throws {TextRecognitionError}
  */
 export async function recognizeScannedPdf(
   bytes,
-  { extractedText = null, platform, user, name } = {}
+  { extractedText = null, platform, user, name, confidential = false } = {}
 ) {
   if (typeof extractedText !== 'string' || !extractedText) {
-    return recognizePdfPages(bytes, { wanted: null, extractedText: null, platform, user, name });
+    return recognizePdfPages(bytes, {
+      wanted: null,
+      extractedText: null,
+      platform,
+      user,
+      name,
+      confidential
+    });
   }
   const wanted = await pagesToRecognize(bytes, extractedText, ocrSettings(platform));
   if (wanted.length === 0) return null;
   try {
-    return await recognizePdfPages(bytes, { wanted, extractedText, platform, user, name });
+    return await recognizePdfPages(bytes, {
+      wanted,
+      extractedText,
+      platform,
+      user,
+      name,
+      confidential
+    });
   } catch (error) {
     logger.warn('Text recognition of the pages without text failed; the extracted text is kept', {
       component: COMPONENT,
@@ -720,7 +738,10 @@ function nextBatch(state, maxPages) {
  * Render and recognize pages batch by batch: `wanted` names them, or `null`
  * means every page of the document (its count known after the first batch).
  */
-async function recognizePdfPages(bytes, { wanted, extractedText, platform, user, name }) {
+async function recognizePdfPages(
+  bytes,
+  { wanted, extractedText, platform, user, name, confidential }
+) {
   const settings = ocrSettings(platform);
   const engine = await resolveEngine(settings);
   const { renderPdfPagesForRecognition } = await heavyParts();
@@ -748,7 +769,12 @@ async function recognizePdfPages(bytes, { wanted, extractedText, platform, user,
     // further batch is rendered or sent.
     await Promise.all(
       rendered.images.map(async ({ page, base64 }) => {
-        const result = await engine.recognize(base64, 'image/png', { pageNum: page, name, user });
+        const result = await engine.recognize(base64, 'image/png', {
+          pageNum: page,
+          name,
+          user,
+          confidential
+        });
         if (result.failed) failures += 1;
         else if (result.text) recognized.set(page, result.text);
       })

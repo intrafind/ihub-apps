@@ -129,6 +129,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.translation.format',
   'ihub.translation.outcome',
   'ihub.translation.finding',
+  // case files (`services/investigation/`): closed set
+  'ihub.investigation.outcome',
   // exports of chats (`services/chatExport/`): closed sets
   'ihub.chat_export.scope',
   'ihub.chat_export.outcome',
@@ -355,6 +357,8 @@ let userCleanupDurationHistogram = null;
 let runJobEventsCounter = null;
 let chatEventsCounter = null;
 let translationDurationHistogram = null;
+let investigationDurationHistogram = null;
+let investigationPagesCounter = null;
 let chatExportDurationHistogram = null;
 let chatExportDownloadsCounter = null;
 let governanceAccessesCounter = null;
@@ -1824,7 +1828,8 @@ export const RUN_JOB_KINDS = Object.freeze([
   'chat',
   'workflow',
   'translation',
-  'chatExport'
+  'chatExport',
+  'investigation'
 ]);
 const RUN_JOB_KIND_SET = new Set(RUN_JOB_KINDS);
 const SWEEP_OUTCOME_SET = new Set(['ok', 'failed']);
@@ -1963,6 +1968,17 @@ function initializeOperationsInstruments(meter) {
     description: 'How long one run of a document translation took, by file type and how it ended',
     unit: 's',
     advice: { explicitBucketBoundaries: [5, 15, 30, 60, 120, 300, 600, 1200, 2400, 4800, 7200] }
+  });
+  investigationDurationHistogram = meter.createHistogram('ihub.investigation.duration', {
+    description: 'How long one run over a case file took, by how it ended',
+    unit: 's',
+    advice: {
+      explicitBucketBoundaries: [60, 300, 600, 1200, 2400, 3600, 5400, 7200, 14400, 28800]
+    }
+  });
+  investigationPagesCounter = meter.createCounter('ihub.investigation.pages', {
+    description: 'Pages of the case files that were worked through to the end',
+    unit: '{page}'
   });
   chatExportDurationHistogram = meter.createHistogram('ihub.chat_export.duration', {
     description: 'How long an export of chats took, by what it holds and how it ended',
@@ -2699,6 +2715,25 @@ export function recordTranslation({ format, outcome, seconds, segments = 0, find
         'ihub.translation.finding': inSet(code, TRANSLATION_FINDING_SET)
       });
     }
+  });
+}
+
+const INVESTIGATION_OUTCOME_SET = new Set(['done', 'failed', 'cancelled', 'paused']);
+
+/**
+ * Count one run over a case file.
+ *
+ * @param {Object} run
+ * @param {'done'|'failed'|'cancelled'|'paused'} run.outcome
+ * @param {number} run.seconds
+ * @param {number} [run.pages] - Pages of the case.
+ */
+export function recordInvestigation({ outcome, seconds, pages = 0 }) {
+  safely('investigation', () => {
+    investigationDurationHistogram?.record(seconds, {
+      'ihub.investigation.outcome': inSet(outcome, INVESTIGATION_OUTCOME_SET)
+    });
+    if (outcome === 'done') investigationPagesCounter?.add(pages, {});
   });
 }
 

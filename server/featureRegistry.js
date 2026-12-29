@@ -328,6 +328,17 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'investigations',
+    name: { en: 'Investigation workspace', de: 'Ermittlungsakte' },
+    description: {
+      en: 'People can put the documents of a case together and get a timeline, conflicting statements, links and a draft report. Every sentence names the document and page it comes from. iHub rates neither people nor statements. Cases are encrypted, belong to one person and are kept for a limited time.',
+      de: 'Dokumente eines Falls zusammenstellen und daraus eine Zeitachse, widersprüchliche Angaben, Verbindungen und einen Berichtsentwurf erhalten. Jeder Satz nennt das Dokument und die Seite, von der er stammt. iHub bewertet weder Personen noch Aussagen. Fälle sind verschlüsselt, gehören einer Person und werden begrenzte Zeit aufbewahrt.'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'voiceMode',
     name: { en: 'Voice Mode', de: 'Sprachmodus' },
     description: {

@@ -38,6 +38,12 @@ const AgentEditorPage = lazyWithRetry(() => import('./features/agents/pages/Agen
 const TaskDetailPage = lazyWithRetry(() => import('./features/tasks/pages/TaskDetailPage'));
 const TaskEditorPage = lazyWithRetry(() => import('./features/tasks/pages/TaskEditorPage'));
 const ProjectsPage = lazyWithRetry(() => import('./features/projects/pages/ProjectsPage'));
+const InvestigationsPage = lazyWithRetry(
+  () => import('./features/investigation/pages/InvestigationsPage')
+);
+const InvestigationPage = lazyWithRetry(
+  () => import('./features/investigation/pages/InvestigationPage')
+);
 const ProjectPage = lazyWithRetry(() => import('./features/projects/pages/ProjectPage'));
 const HelpPage = lazyWithRetry(() => import('./features/help/pages/HelpPage'));
 // Lazy load workflow components
@@ -279,6 +285,7 @@ import useFeatureFlags from './shared/hooks/useFeatureFlags';
 import { useChatHistoryRouteState } from './shared/hooks/useChats';
 import { useScheduledTasksRouteState } from './features/tasks/hooks/useScheduledTasks';
 import { useProjectsRouteState } from './features/projects/hooks/useProjects';
+import { useInvestigationsRouteState } from './features/investigation/hooks/useInvestigationsAvailable';
 import { useNotificationsRouteState } from './features/notifications/hooks/useNotifications';
 
 // Lazy load Teams features (only needed in Microsoft Teams environment)
@@ -369,6 +376,18 @@ function AgentsRoute({ component: Component }) {
 // only resolve inside the providers.
 function ProjectsRoute({ component: Component }) {
   const state = useProjectsRouteState();
+  if (state === 'loading') return <AdminLoading />;
+  if (state === 'unavailable') return <NotFound />;
+  return (
+    <Suspense fallback={<AdminLoading />}>
+      <Component />
+    </Suspense>
+  );
+}
+
+// Cases (preview feature `investigations`). Gated inside the element, like ProjectsRoute.
+function InvestigationsRoute({ component: Component }) {
+  const state = useInvestigationsRouteState();
   if (state === 'loading') return <AdminLoading />;
   if (state === 'unavailable') return <NotFound />;
   return (
@@ -649,6 +668,15 @@ function App({ router = 'browser' } = {}) {
           {/* User projects — gated in the element (see ProjectsRoute). */}
           <Route path="projects" element={<ProjectsRoute component={ProjectsPage} />} />
           <Route path="projects/:projectId" element={<ProjectsRoute component={ProjectPage} />} />
+          {/* Cases — gated in the element (see InvestigationsRoute). */}
+          <Route
+            path="investigations"
+            element={<InvestigationsRoute component={InvestigationsPage} />}
+          />
+          <Route
+            path="investigations/:id"
+            element={<InvestigationsRoute component={InvestigationPage} />}
+          />
           {/* Help: the user pages of the documentation. The page itself shows the
               not-found page when Help is switched off (Admin → Features). */}
           <Route path="help/*" element={<LazyAdminRoute component={HelpPage} />} />

@@ -54,12 +54,14 @@ export class LLMCallTelemetry {
    * @param {number} [call.messageCount]
    * @param {boolean} [call.isFollowUp]
    * @param {string} [call.surface] - `chat`, `agent`, `workflow`, `task`, `api`, `magic`, `system`
+   * @param {boolean} [call.confidential] - Never capture its texts
    * @param {number} [call.startedAt] - ms timestamp; defaults to now
    * @param {Object} [call.run] - The run scope (`utils/runScope.js`) when the call runs
    *   on the run service: span attributes only, never metric labels
    */
   constructor(config, call) {
-    this.config = config || {};
+    // A confidential call never puts its texts on the span, whatever an admin captures.
+    this.config = call.confidential ? {} : config || {};
     this.startedAt = call.startedAt ?? Date.now();
     this.ended = false;
     const modelId = call.model?.modelId;
