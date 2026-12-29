@@ -65,7 +65,12 @@ import {
   reportPayload,
   reportResult
 } from './report.js';
-import { BACKGROUND_STOP_CODES, registerBackground } from './background.js';
+import {
+  BACKGROUND_STOP_CODES,
+  cancelBackgroundForShutdown,
+  registerBackground
+} from './background.js';
+import { getBackgroundRegistry } from './backgroundRegistry.js';
 import { logAudit } from '../AuditLogService.js';
 import {
   recordSubAgentEnded,
@@ -360,7 +365,7 @@ async function recordInParentList(hidden, delegate) {
 }
 
 /** Store the report as a Markdown artifact of the parent chat. */
-async function storeReport({ parentChatId, childRunId, title, report }) {
+export async function storeReport({ parentChatId, childRunId, title, report }) {
   try {
     const [{ getArtifactRepository }, { isPersistableChatId }] = await Promise.all([
       import('../artifacts/ArtifactRepository.js'),
@@ -760,8 +765,84 @@ async function backgroundCheck({ run, user, limits, chatId, deps = {} }) {
   }
 }
 
-/** Background children in progress, by run id: tests wait for them. */
+/** Background children in progress, by run id: the shutdown and tests wait for them. */
 const backgroundDone = new Map();
+
+/** How long a shutdown waits for its background sub-agents to write their reports. */
+export const SHUTDOWN_REPORT_GRACE_MS = 2000;
+
+/**
+ * The server shuts down: every background sub-agent of this process is told
+ * to end, and gets a short time to store what it found and to report to its
+ * chat (reason `restart`). One that does not make it stays in the registry,
+ * and the next start reports it as lost (`lostSubAgents.js`).
+ *
+ * @param {Object} [options]
+ * @param {number} [options.graceMs]
+ * @returns {Promise<{stopped: number, reported: number}>} `reported`: ended within the time
+ */
+export async function endBackgroundAtShutdown({ graceMs = SHUTDOWN_REPORT_GRACE_MS } = {}) {
+  const stopped = cancelBackgroundForShutdown();
+  if (stopped.length === 0) return { stopped: 0, reported: 0 };
+  let reported = 0;
+  const ended = stopped.map(runId =>
+    Promise.resolve(backgroundDone.get(runId)).then(() => {
+      reported += 1;
+    })
+  );
+  let timer;
+  await Promise.race([
+    Promise.all(ended),
+    new Promise(resolve => {
+      timer = setTimeout(resolve, graceMs);
+      timer.unref?.();
+    })
+  ]);
+  clearTimeout(timer);
+  logger.info('Background sub-agents were ended at the shutdown', {
+    component: COMPONENT,
+    stopped: stopped.length,
+    reported
+  });
+  return { stopped: stopped.length, reported };
+}
+
+/**
+ * Keep a background sub-agent in the registry while it works, so that a start
+ * after a restart can tell its chat that it was lost.
+ *
+ * @returns {Promise<boolean>} whether it was written
+ */
+async function keepInRegistry({ child, parentChat, user, startedAt, registry }) {
+  const { run, params, app, childRunId, limits } = child;
+  try {
+    const [{ personPrincipalRef }, { workerIdOf }] = await Promise.all([
+      import('../chat/chatTurnJob.js'),
+      import('../run/jobs/JobStore.js')
+    ]);
+    return await registry.add(String(parentChat.ownerId), {
+      runId: childRunId,
+      chatId: params.chatId,
+      parentRunId: run.runId,
+      generation: nextGenerationOf(run),
+      by: String(run.principal?.id ?? ''),
+      app: String(app.id),
+      owner: personPrincipalRef(user),
+      workerId: workerIdOf(),
+      startedAt,
+      until: Date.now() + ttlOf(limits.maxWallClockMinutes),
+      ...(typeof params.language === 'string' ? { language: params.language } : {}),
+      ...(Number.isFinite(limits.maxOutputChars) ? { maxChars: limits.maxOutputChars } : {})
+    });
+  } catch (error) {
+    logger.warn('A background sub-agent could not be kept for a restart', {
+      component: COMPONENT,
+      runId: childRunId,
+      error: error.message
+    });
+    return false;
+  }
+}
 
 /** Wait for a background child of this process to end. Tests only. */
 export async function _backgroundEnded(childRunId) {
@@ -780,14 +861,17 @@ function startBackground({ child, parentChat, user, release, deps }) {
   const { run, params, task, childRunId } = child;
   const title = titleOfTask(task);
   const controller = new AbortController();
+  const startedAt = new Date().toISOString();
   const forget = registerBackground(childRunId, {
     controller,
     chatId: params.chatId,
     ownerId: String(parentChat.ownerId),
     parentRunId: run.runId,
     title,
-    startedAt: new Date().toISOString()
+    startedAt
   });
+  const registry = deps.registry || getBackgroundRegistry();
+  const kept = keepInRegistry({ child, parentChat, user, startedAt, registry });
   recordOutcome(childRunId, { state: 'background' });
   const done = runChild({
     ...child,
@@ -801,9 +885,11 @@ function startBackground({ child, parentChat, user, release, deps }) {
         error: error.message
       });
     })
-    .finally(() => {
+    .finally(async () => {
       forget();
       release();
+      // After its own write: an entry written late would stay for good.
+      if (await kept) await registry.remove(String(parentChat.ownerId), childRunId);
       backgroundDone.delete(childRunId);
     });
   backgroundDone.set(childRunId, done);
@@ -1059,8 +1145,20 @@ async function finishChild({
       'depth'
     );
   }
-  const { state, text } = buildReport({ task, outcome, language: params.language });
-  const reason = endReasonOf(outcome, BACKGROUND_STOP_CODES.CANCELLED, BACKGROUND_STOP_CODES.ADMIN);
+  // The server shuts down: the sub-agent ends with what it has, and says why.
+  const atShutdown = Boolean(background) && outcome?.stopCode === BACKGROUND_STOP_CODES.SHUTDOWN;
+  const { state, text } = buildReport({
+    task,
+    outcome,
+    language: params.language,
+    restart: atShutdown
+  });
+  const reason = endReasonOf(
+    outcome,
+    BACKGROUND_STOP_CODES.CANCELLED,
+    BACKGROUND_STOP_CODES.ADMIN,
+    BACKGROUND_STOP_CODES.SHUTDOWN
+  );
   if (background && outcome?.stopCode === BACKGROUND_STOP_CODES.CHAT_DELETED) {
     // The parent chat is gone, and its sub-agent chats go with it: a report
     // stored now would outlive the chat that was deleted.
@@ -1126,8 +1224,9 @@ async function finishChild({
     durationMs: Date.now() - startedAt
   });
   if (background) {
-    // A stopped child brings nothing back: whoever stopped it knows.
-    if (!outcome?.aborted) {
+    // A stopped child brings nothing back: whoever stopped it knows. Nobody
+    // stopped one that the shutdown ended, so that one reports.
+    if (!outcome?.aborted || atShutdown) {
       await postReport({
         run,
         params,

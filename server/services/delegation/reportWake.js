@@ -125,6 +125,26 @@ export class ReportWakeSource extends EventWakeSource {
    */
   constructor(deps = {}) {
     super(REPORT_WAKE_SOURCE_ID, REPORT_EVENT_TYPE, deps);
+    this._lost = deps.lost || null;
+  }
+
+  /**
+   * The scheduler's rebuild (when this process takes the lock, and every 10
+   * minutes): first the sub-agents that a restart ended are reported to
+   * their chats (`lostSubAgents.js`), then the reports are listed again.
+   */
+  async rebuild(ctx) {
+    await super.rebuild(ctx);
+    if (!this.queue.available || !this.configured()) return;
+    try {
+      const lost = this._lost || (await import('./lostSubAgents.js')).reportLostSubAgents;
+      await lost({ queue: this.queue, chats: this.chats });
+    } catch (error) {
+      logger.warn('The sub-agents that a restart ended could not be looked at', {
+        component: COMPONENT,
+        error: error.code || error.message
+      });
+    }
   }
 
   defaultConfigured(features, platform) {

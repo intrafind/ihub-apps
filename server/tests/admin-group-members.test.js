@@ -393,7 +393,7 @@ describe('the members of the governance group', () => {
     ]);
     expect(state.queries[0]).toMatchObject({
       action: 'read',
-      resource: ['chat', 'run', 'interaction', 'chatEvidence', 'runEvidence'],
+      resource: ['chat', 'run', 'interaction', 'chatEvidence', 'runEvidence', 'chatLessonCheck'],
       limit: 1,
       offset: 0
     });

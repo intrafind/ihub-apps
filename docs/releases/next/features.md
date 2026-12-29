@@ -56,6 +56,7 @@ select the person and give a reason in **Admin → Governance**.
 - An access ends after 1, 7 or 30 days. You can limit it to a period of chats.
 - The audit log records the person, the reason and each chat you open.
 - All members see the open accesses and can end them.
+- Members who also publish agents see why a lesson check of a provided agent found a run better or worse.
 - iHub does not tell the person. Agree on the rules with your works council first.
 
 ![A chat of another person, opened with a reason](../../assets/screenshots/releases/governance-chat.png)
@@ -1816,3 +1817,19 @@ on without the call.
 ![A run asks whether an Agent step may call an action, with Run it and Don't run it](../../assets/screenshots/releases/workflow-agent-approval.png)
 
 **Learn more:** [When a run asks before it changes something](../../workflows.md#when-a-run-asks-before-it-changes-something)
+
+## Jira: Decide What iHub May Do in Each Project
+
+**For:** admins · **Available:** on by default, nothing changes until you set something
+
+You can now decide per Jira project what chats, agents and workflows may do. Open **Admin → Integrations → Atlassian Jira**. The **Projects** card lists the projects your own Jira account sees.
+
+- Choose **Read and change**, **Read only** or **Not used** for a project, and one default for all others.
+- Mark a project as **From outside**, such as a customer portal. An unwatched run then asks before it changes another system.
+- The new action **Create an issue** is off until you switch it on under **Settings → Actions**.
+
+Nobody gets more rights than their own Jira account has.
+
+![The Projects card of the Jira integration, with access and content for three projects](../../assets/screenshots/releases/jira-projects.png)
+
+**Learn more:** [Settings per project](../../JIRA_INTEGRATION.md#settings-per-project)

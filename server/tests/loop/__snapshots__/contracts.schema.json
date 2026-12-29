@@ -1577,6 +1577,7 @@
                       "stopped_by_user",
                       "stopped_by_admin",
                       "stopped_with_answer",
+                      "restart",
                       "error"
                     ]
                   },
@@ -7212,6 +7213,7 @@
                       "stopped_by_user",
                       "stopped_by_admin",
                       "stopped_with_answer",
+                      "restart",
                       "error"
                     ]
                   },

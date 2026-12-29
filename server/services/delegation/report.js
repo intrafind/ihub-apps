@@ -101,12 +101,14 @@ export function endStateOf(outcome) {
  * @param {Object} outcome - the child host's result
  * @param {string} [userStopCode] - the stop code of a Stop of this sub-agent alone
  * @param {string} [adminStopCode] - the stop code of an admin's stop of this sub-agent
+ * @param {string} [restartStopCode] - the stop code of the server's shutdown
  * @returns {string|null}
  */
-export function endReasonOf(outcome, userStopCode, adminStopCode) {
+export function endReasonOf(outcome, userStopCode, adminStopCode, restartStopCode) {
   const state = endStateOf(outcome);
   if (state === 'completed') return null;
   if (state === 'stopped') {
+    if (restartStopCode && outcome?.stopCode === restartStopCode) return 'restart';
     if (adminStopCode && outcome?.stopCode === adminStopCode) return 'stopped_by_admin';
     return userStopCode && outcome?.stopCode === userStopCode
       ? 'stopped_by_user'
@@ -132,14 +134,16 @@ function evidenceOf(toolCalls, words) {
  * @param {Object} params.outcome - the child host's result
  * @param {string} [params.language] - the language of the chat; what the server
  *   writes into the report is in it (`reportHeadings.js`)
+ * @param {boolean} [params.restart] - a restart of the server ended the child
  * @returns {{state: string, text: string}}
  */
-export function buildReport({ task, outcome, language }) {
+export function buildReport({ task, outcome, language, restart = false }) {
   const words = reportWordsOf(language);
   const state = endStateOf(outcome);
   const answer =
     typeof outcome?.finalMessage?.content === 'string' ? outcome.finalMessage.content.trim() : '';
-  const notDone = words.notDone[state];
+  // A restart of the server ended it: say that, not only that it was stopped.
+  const notDone = restart && state !== 'completed' ? words.restart : words.notDone[state];
   const title = `# ${words.title}\n\n**${words.task}:** ${String(task).trim()}`;
   if (state === 'completed' && hasAllSections(answer)) {
     return { state, text: `${title}\n\n${answer}\n` };

@@ -2498,6 +2498,17 @@
       "type": "string"
     }
   },
+  "GET /api/admin/integrations/installed/:id/projects": {
+    "status": 409,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/admin/integrations/installed/:id/skills": {
     "status": 502,
     "shape": {

@@ -187,6 +187,24 @@ words, and starts as a run that read content from outside: an external write wai
 the wake limits (`platform.runs.maxWakesPerChatPerHour`, 10). It never starts beside another answer of
 the chat: a report that arrives while the chat answers waits until that answer ends.
 
+### When the server restarts
+
+A background sub-agent does not continue after a restart, but its chat learns what happened:
+
+- **At a shutdown**, each background sub-agent is told to end and has two seconds to store what it
+  found. Its report comes back to the chat like any report.
+- **After the start**, iHub looks for background sub-agents that ended with the server without a
+  report. Each one gets a short report that says its work is lost, and the chat is woken once.
+
+In both cases the row says **Stopped** with the reason "The server restarted before it finished. Ask
+again if you still need it." The report counts against the wake limits like any report.
+
+iHub keeps a short record of each background sub-agent while it works, to find the lost ones: the
+chat, the runs, and the person the chat belongs to. It holds no task and no title, and it is deleted
+with the user. This needs a storage provider that supports conditional writes, which the built-in
+file storage does. Without it, a lost sub-agent brings no report back, and its row says **Stopped**
+once its time limit has passed.
+
 The model can also look after the chat's sub-agents with three tools, offered with background
 sub-agents: `list_sub_agents`, `check_sub_agent` and `cancel_sub_agent`.
 
@@ -311,6 +329,8 @@ API](chat-persistence.md#api)).
   state, start, end, reason and tokens, never the task, the report or the steps. An administrator
   can stop a sub-agent that works in the background there. See
   [Background runs → The Runs page](background-runs.md#the-runs-page).
+- **After a restart.** The log line "A sub-agent that a restart ended was reported to its chat"
+  names each lost sub-agent by its run. It counts in `ihub.subagents.ended` as `stopped`.
 - **Audit log.** **Admin → Audit Log** has an entry when a sub-agent starts, when a call starts
   none, and when someone stops a sub-agent in the background, the person it works for or an
   administrator. The entry names the person, the app
@@ -319,7 +339,7 @@ API](chat-persistence.md#api)).
 ## Not yet available
 
 - A sub-agent that is still working when the server restarts is not continued: the answer ends as
-  any answer does at a restart. A background sub-agent is lost too: it brings no report back, and its
-  row says **Stopped** once its time limit has passed.
+  any answer does at a restart. A background sub-agent is not continued either; its chat gets a
+  report that says so (see [When the server restarts](#when-the-server-restarts)).
 - The Notifications page lists only the sub-agents that work in the server that answers the page.
 - An app as a sub-agent comes in a later version.

@@ -35,7 +35,9 @@ export const BACKGROUND_STOP_CODES = Object.freeze({
   CANCELLED: 'SUB_AGENT_CANCELLED',
   // An admin stopped it from Admin → Runs.
   ADMIN: 'SUB_AGENT_STOPPED_BY_ADMIN',
-  CHAT_DELETED: 'SUB_AGENT_CHAT_DELETED'
+  CHAT_DELETED: 'SUB_AGENT_CHAT_DELETED',
+  // The server shuts down: the sub-agent ends with what it has (`childRun.js`).
+  SHUTDOWN: 'SUB_AGENT_SERVER_SHUTDOWN'
 });
 
 /** By the child's run id. */
@@ -101,6 +103,21 @@ export function cancelBackground(chatId, childRunId, code = BACKGROUND_STOP_CODE
     entry.controller.abort(Object.assign(new Error('The sub-agent was stopped'), { code }));
   }
   return true;
+}
+
+/**
+ * Stop every background sub-agent of this process: the server shuts down.
+ *
+ * @returns {string[]} the run ids of the ones that were told to stop
+ */
+export function cancelBackgroundForShutdown() {
+  const stopped = [];
+  for (const entry of [...running.values()]) {
+    if (cancelBackground(entry.chatId, entry.runId, BACKGROUND_STOP_CODES.SHUTDOWN)) {
+      stopped.push(entry.runId);
+    }
+  }
+  return stopped;
 }
 
 /**

@@ -110,6 +110,8 @@ export const CHILD_END_REASONS = Object.freeze([
   'stopped_by_user',
   'stopped_by_admin',
   'stopped_with_answer',
+  // The server restarted while it worked in the background.
+  'restart',
   'error'
 ]);
 

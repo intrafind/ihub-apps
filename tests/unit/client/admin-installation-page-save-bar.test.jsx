@@ -33,7 +33,9 @@ const mockApi = {
   installIntegration: jest.fn(),
   fetchIntegrationAction: jest.fn(),
   saveIntegrationInstructions: jest.fn(),
-  setInstalledIntegrationApproval: jest.fn()
+  setInstalledIntegrationApproval: jest.fn(),
+  fetchInstallationProjects: jest.fn(),
+  saveInstallationProjectSettings: jest.fn()
 };
 jest.mock('../../../client/src/api/integrationsAdminApi', () => ({
   fetchInstalledIntegration: (...args) => mockApi.fetchInstalledIntegration(...args),
@@ -51,7 +53,9 @@ jest.mock('../../../client/src/api/integrationsAdminApi', () => ({
   fetchIntegrationConnections: jest.fn().mockResolvedValue([]),
   fetchIntegrationAction: (...args) => mockApi.fetchIntegrationAction(...args),
   saveIntegrationInstructions: (...args) => mockApi.saveIntegrationInstructions(...args),
-  setInstalledIntegrationApproval: (...args) => mockApi.setInstalledIntegrationApproval(...args)
+  setInstalledIntegrationApproval: (...args) => mockApi.setInstalledIntegrationApproval(...args),
+  fetchInstallationProjects: (...args) => mockApi.fetchInstallationProjects(...args),
+  saveInstallationProjectSettings: (...args) => mockApi.saveInstallationProjectSettings(...args)
 }));
 jest.mock('../../../client/src/api/adminApi', () => ({
   fetchAdminApps: (...args) => mockApi.fetchAdminApps(...args),
@@ -423,6 +427,50 @@ describe('installation page: one save bar', () => {
     );
     await waitFor(() => expect(screen.queryByRole('button', SAVE)).not.toBeInTheDocument());
     expectNoMissingKeys();
+  });
+
+  test('one Save stores the Settings of Jira before its projects, whose save reloads the page', async () => {
+    let jira = {
+      ...CKAN_DETAIL,
+      instance: {
+        ...CKAN_DETAIL.instance,
+        id: 'jira',
+        definition: 'com.intrafind/jira',
+        protocol: 'native'
+      },
+      definition: { ...CKAN_DETAIL.definition, id: 'com.intrafind/jira', protocol: 'native' }
+    };
+    mockApi.fetchInstalledIntegration.mockImplementation(async () => structuredClone(jira));
+    mockApi.updateInstalledIntegration.mockImplementation(async (id, body) => {
+      jira = { ...jira, values: { ...jira.values, ...body.values } };
+      return { id, ...body };
+    });
+    mockApi.fetchInstallationProjects.mockResolvedValue({
+      items: [{ id: '2', key: 'HR', name: 'People' }]
+    });
+    mockApi.saveInstallationProjectSettings.mockImplementation(async (id, projectSettings) => {
+      jira = { ...jira, instance: { ...jira.instance, projectSettings } };
+    });
+    renderAt('/admin/integrations/jira?tab=settings');
+    fireEvent.change(await screen.findByLabelText(/Portal URL/), {
+      target: { value: 'https://edited.example.com' }
+    });
+    fireEvent.click(screen.getByRole('tab', { name: /Overview/ }));
+    fireEvent.change(await screen.findByLabelText('Access to People'), {
+      target: { value: 'none' }
+    });
+
+    fireEvent.click(await screen.findByRole('button', SAVE));
+
+    await waitFor(() => expect(mockApi.saveInstallationProjectSettings).toHaveBeenCalledTimes(1));
+    expect(mockApi.updateInstalledIntegration.mock.calls[0]?.[1].values.baseUrl).toBe(
+      'https://edited.example.com'
+    );
+    expect(mockApi.saveInstallationProjectSettings).toHaveBeenCalledWith('jira', {
+      projects: { HR: { id: '2', name: 'People', access: 'none' } }
+    });
+    await waitFor(() => expect(screen.queryByRole('button', SAVE)).not.toBeInTheDocument());
+    expect(screen.getByLabelText('Access to People')).toHaveValue('none');
   });
 
   test('a failed Settings save stops there: the approval is not sent, the bar stays and names the error', async () => {

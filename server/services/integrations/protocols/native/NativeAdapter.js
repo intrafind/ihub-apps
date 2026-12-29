@@ -259,7 +259,12 @@ export async function run({ definition, instance, action, args = {}, context = {
     // The caller's stop signal; the tool runner passes it as an option.
     ...(context.options?.signal ? { signal: context.options.signal } : {}),
     // `<runId>:<callId>` of the loop's call: the same for every attempt of it.
-    ...(context.options?.idempotencyKey ? { idempotencyKey: context.options.idempotencyKey } : {})
+    ...(context.options?.idempotencyKey ? { idempotencyKey: context.options.idempotencyKey } : {}),
+    // Told whose content the result holds, where the connector knows it better than the
+    // installation does (a Jira project an admin marked).
+    ...(typeof context.options?.reportContent === 'function'
+      ? { reportContent: context.options.reportContent }
+      : {})
   };
   if (definition.protocol.type === 'script') {
     // A custom script may call one of iHub's tool scripts (`server/tools/`):

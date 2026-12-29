@@ -28,6 +28,16 @@ export async function shutdown() {
   } catch {
     // The scheduler may not have started
   }
+  // Background sub-agents end with what they have and report to their chat,
+  // within their own budget and alongside the run executor's shutdown.
+  const subAgentsEnded = import('../services/delegation/childRun.js')
+    .then(({ endBackgroundAtShutdown }) => endBackgroundAtShutdown())
+    .catch(error => {
+      logger.error('Could not end the background sub-agents', {
+        component: 'Server',
+        error: error?.message
+      });
+    });
   // The run executor stops claiming, aborts the runs it holds and lets each
   // write its end once it has returned; a run that does not return within
   // the grace is settled after this process ended (RunExecutor.js).
@@ -37,6 +47,7 @@ export async function shutdown() {
   } catch (error) {
     logger.error('Could not stop the run executor', { component: 'Server', error: error?.message });
   }
+  await subAgentsEnded;
   // Stop all workflow triggers before shutdown
   try {
     const { resetTriggerManager } = await import('../services/workflow/triggers/TriggerManager.js');

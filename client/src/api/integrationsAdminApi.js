@@ -136,6 +136,22 @@ export const saveIntegrationInstructions = async (id, instructions) =>
     })
   ).data;
 
+/**
+ * The Jira projects the admin's own account can see: `{ items, truncated }`.
+ * `INTEGRATION_AUTH_REQUIRED` when the admin did not connect an account.
+ */
+export const fetchInstallationProjects = async id =>
+  (await makeAdminApiCall(`${instancePath(id)}/projects`)).data;
+
+/** Set what iHub may do per Jira project; null removes every setting. */
+export const saveInstallationProjectSettings = async (id, settings) =>
+  (
+    await makeAdminApiCall(`${instancePath(id)}/project-settings`, {
+      method: 'PUT',
+      ...json({ settings })
+    })
+  ).data;
+
 /** The skills an MCP server offers, with the approval of each: `{ items }`. */
 export const fetchInstallationSkills = async id =>
   (await makeAdminApiCall(`${instancePath(id)}/skills`)).data;
