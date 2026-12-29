@@ -25,8 +25,7 @@ This page is for admins and operators. What people see and do in the chat is in 
 A sub-agent does one part of a task for a chat on its own and reports back. The model of the chat
 decides when to hand work to one: for research that takes many steps or reads a lot, so that only the
 result comes back into the chat. It can start several sub-agents in the same step; they work side by
-side when read-only tool calls may run side by side (see below), and the answer waits for their
-reports.
+side, and the answer waits for their reports.
 
 ## What a sub-agent can do
 
@@ -169,8 +168,10 @@ and holds until a request sends `true`. The server then does not offer the `dele
 answer, whatever the app allows.
 
 While sub-agents work, the Stop button says how many it stops with the answer: **Stop answer and 2
-sub-agents**. Sub-agents started in the same step work side by side when **Admin → Features → Read-only tool
-calls side by side** (`parallelToolCalls`) is on; otherwise one after the other.
+sub-agents**. Sub-agents started in the same step work side by side: as many at once as may work for the person
+(**Sub-agents working at the same time per person**), ten at most. This needs no other feature. They
+work one after the other only on a model that opts out of calls side by side (`parallelToolCalls:
+false` in the model), or when the step also calls another tool.
 
 The **Notifications** page lists the sub-agents that work now under the answer that started them.
 
@@ -415,6 +416,19 @@ When sub-agents start but end badly, `ihub.subagents.ended` says how:
 
 To stop a sub-agent yourself, stop the answer under **Admin → Runs**. A sub-agent in the background
 has its own **Stop** there.
+
+### When the model is busy or down
+
+- **Every model call is tried again** a few times when the model returns an error that passes, as in
+  any chat.
+- **A backup model takes over** when the model stays busy or down and has a backup under
+  [Automatic Model Routing → When a model is busy or down](model-routing.md#when-a-model-is-busy-or-down).
+  A sub-agent can ask nobody, so it switches on its own, also where a chat would ask the person
+  first. The rules of a chat hold: never a model that is trusted less, and only one the person may use.
+- **Not where levels are enforced.** In an app whose model routing is **Enforce**, a sub-agent stays
+  on its model and ends as **Failed** when the model stays down.
+- `ihub.model.failovers` counts the switches, and the log line "A sub-agent moved to another model"
+  names the run and both models.
 
 ### Restarts and several server processes
 
