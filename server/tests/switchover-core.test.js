@@ -593,3 +593,47 @@ test('a PDF of pictures only is not called moved, one with text or fonts is', ()
   assert.equal(outcomeOf(`${image} /Type /ObjStm << /Length1 900 >>`), 'moved');
   assert.equal(outcomeOf('%PDF-1.7 no pictures'), 'moved');
 });
+
+test('no imported text names a variable of the server, and the report says what changed', () => {
+  const name = '${DB_PASSWORD}';
+  const ledger = new Ledger();
+  ledger.addDocument('a.json', { greeting: `Hi ${name}`, field: name, address: 'x' });
+  const claim = (path, slot) =>
+    ledger.claim('a.json', path, {
+      assistant: 'a',
+      slot,
+      what: slot,
+      reference: slot !== 'greeting'
+    });
+  claim('/greeting', 'greeting');
+  claim('/field', 'variable:0');
+  claim('/address', 'mcp:0');
+  const made = toIhub(
+    {
+      key: 'a',
+      name: `Desk ${name}`,
+      description: `About ${name}`,
+      instructions: `Use ${name}.`,
+      greeting: `Hi ${name}`,
+      starters: [{ title: name, text: `Tell ${name}` }],
+      variables: [
+        { name: 'f', label: name, description: name, defaultValue: name, options: [name] }
+      ],
+      startsWithForm: true,
+      links: [{ url: `https://example.com/${name}`, title: name }],
+      files: [{ name: `${name}.txt`, bytes: new Uint8Array([97]) }],
+      mcpServers: [{ name: `Tools ${name}`, url: `https://mcp.example.com/${name}/mcp` }]
+    },
+    ledger,
+    { language: 'en', parse: JSON.parse, appIds: new Set(), integrationIds: new Set() }
+  );
+  // `name` is only what the report and the page call it.
+  const { app, project, integrations } = made;
+  assert.doesNotMatch(JSON.stringify({ app, project, integrations }), /\$\{/);
+  assert.equal(made.app.greeting.en.subtitle, 'Hi $ {DB_PASSWORD}');
+  assert.equal(made.integrations[0].mcp.url, 'https://mcp.example.com/$%7BDB_PASSWORD%7D/mcp');
+  for (const row of ledger.rows()) {
+    assert.notEqual(row.outcome, 'moved');
+    assert.match(row.why, /\$\{DB_PASSWORD\} → \$/);
+  }
+});

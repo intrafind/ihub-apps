@@ -11,6 +11,7 @@
  */
 import configCache from '../../configCache.js';
 import { slugifyAppId, uniqueAppId } from '../../../shared/appId.js';
+import { withoutReferencesIn } from '../../../shared/switchover/environment.js';
 import { corrected, say } from '../../../shared/switchover/messages.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { isAdmin } from '../../utils/authorization.js';
@@ -110,7 +111,8 @@ class AssistantImport {
     this.parts = [];
     this.changes = [];
     this.app = {
-      ...relabelLanguage(assistant.app, run.language, job.language),
+      // The converter did this too, but an app reads the server's environment: once more is safe.
+      ...withoutReferencesIn(relabelLanguage(assistant.app, run.language, job.language)),
       enabled: false
     };
     delete this.app.projects;
@@ -306,7 +308,11 @@ class AssistantImport {
     const service = getProjectService();
     await this.make('project', id, () =>
       service.createAdminProject(
-        { id, name: { [this.job.language]: name.slice(0, NAME_LENGTH) }, items: [] },
+        {
+          id,
+          name: { [this.job.language]: withoutReferencesIn(name.slice(0, NAME_LENGTH)) },
+          items: []
+        },
         { actor: this.req.user }
       )
     );

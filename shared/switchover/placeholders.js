@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { referencesWhy, withoutReferences } from './environment.js';
 import { joined, say } from './messages.js';
 import { BUILTIN_AUTO_VARIABLES, extractVariableNames } from '../promptVariables.js';
 
@@ -67,7 +68,12 @@ export function convertPlaceholders(original, map = {}) {
         : say`The text moved word for word, but iHub puts a value of its own in place of ${names}.`
     );
   }
-  return { text, fate: why.length > 0 ? { outcome: 'changed', why: joined(why) } : null };
+  const references = referencesWhy(text);
+  if (references) why.push(references);
+  return {
+    text: withoutReferences(text),
+    fate: why.length > 0 ? { outcome: 'changed', why: joined(why) } : null
+  };
 }
 
 /** The placeholders of a text that iHub only shows, and so never fills in. */

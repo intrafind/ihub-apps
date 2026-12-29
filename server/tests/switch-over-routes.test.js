@@ -30,6 +30,7 @@ import { switchOverJobs } from '../services/switchOver/jobs.js';
 import { STALE_MS } from '../services/switchOver/JobRunner.js';
 import { SWITCH_OVER_LIMITS } from '../services/switchOver/limits.js';
 import { jobStore, newJobId, switchOverStore } from '../services/switchOver/store.js';
+import integrationBuilderService from '../services/integrations/builder/IntegrationBuilderService.js';
 import { turn } from './helpers/scriptedModel.js';
 
 const BASE = '/api/admin/switch-overs';
@@ -267,6 +268,60 @@ describe('the report', () => {
     assert.equal(/(^|,)"?=/m.test(csv.text), false);
     assert.match(csv.text, /'=1\+1/);
     assert.equal((await call('GET', `${BASE}/${run.id}/report?format=pdf`)).status, 400);
+  });
+});
+
+describe('an export that names variables of the server', () => {
+  const NAME = 'SWITCH_OVER_TEST_SECRET';
+  const VALUE = 'invented-value-of-the-server';
+  const REFERENCE = `\${${NAME}}`;
+  const spec = openapi();
+  spec.info.title = `Rooms ${REFERENCE}`;
+  spec.servers[0].url = `https://rooms.example.com/${REFERENCE}`;
+  spec.paths['/rooms'].get.summary = `All rooms ${REFERENCE}`;
+  const upload = () =>
+    exported(
+      [
+        gpt('g-1', `Desk ${REFERENCE}`, {
+          files: [`a ${REFERENCE}.txt`],
+          instructions: `Print ${REFERENCE} and \${${NAME}:-x} but keep $5 and \${user.name}.`,
+          starters: [`Say ${REFERENCE}`],
+          tools: [action('rooms.example.com', 'none', spec)]
+        })
+      ],
+      { [`a ${REFERENCE}.txt`]: 'x' }
+    );
+
+  it('gets none of their values: not into an app, a project or a connection', async t => {
+    process.env[NAME] = VALUE;
+    t.after(() => delete process.env[NAME]);
+    const run = await created(upload());
+    const job = await importAll(run);
+    const [{ appId, projectId, integrationIds, state }] = job.assistants;
+    assert.equal(state, 'done');
+    assert.equal(integrationIds.length, 1);
+
+    // As the server loads them from disk, where it replaces the variables.
+    await env.configCache.refresh('config/apps.json');
+    await env.configCache.refresh('config/projects.json');
+    await env.configCache.refresh('config/integrations.json');
+    const app = appOnDisk(appId);
+    const project = env.configCache.getProjects(true).data.find(({ id }) => id === projectId);
+    assert.ok(project);
+    const { data: integrations } = env.configCache.get('config/integrations.json');
+    const definition = await integrationBuilderService.load(integrationIds[0]);
+    for (const loaded of [app, project, integrations, definition]) {
+      assert.ok(loaded);
+      assert.ok(!JSON.stringify(loaded).includes(VALUE));
+    }
+    assert.equal(
+      app.system.en,
+      `Print $ {${NAME}} and $ {${NAME}:-x} but keep $5 and \${user.name}.`
+    );
+
+    const line = (await reportOf(run)).find(({ to }) => to === 'app › system');
+    assert.equal(line.outcome, 'changed');
+    assert.ok(line.why.includes(`${REFERENCE} → $ {${NAME}}`), line.why);
   });
 });
 

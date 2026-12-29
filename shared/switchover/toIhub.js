@@ -5,6 +5,7 @@ import { joined, say } from './messages.js';
 import { slugifyAppId, uniqueAppId } from '../appId.js';
 import { fingerprint, plainText } from './ledger.js';
 import { prepareOpenApi } from './openApi.js';
+import { referencesWhy, withoutReferences, withoutReferencesIn } from './environment.js';
 import { convertPlaceholders, placeholdersIn } from './placeholders.js';
 import { addressWithoutKey } from './secrets.js';
 
@@ -225,15 +226,18 @@ function instanceId(text, taken) {
 export function toIhub(assistant, ledger, options) {
   const { language, parse, appIds, integrationIds, models = {} } = options;
   const resolve = (slot, result) => ledger.resolve(assistant.key, slot, result);
-  const name = plainText(assistant.name).trim() || 'Imported assistant';
-  const description = plainText(assistant.description).trim();
+  const nameBefore = plainText(assistant.name).trim() || 'Imported assistant';
+  const name = withoutReferences(nameBefore);
+  const descriptionBefore = plainText(assistant.description).trim();
+  const description = withoutReferences(descriptionBefore);
   const placeholders = assistant.placeholders || {};
   const original = plainText(assistant.instructions);
   const { text: instructions, fate: instructionsFate } = convertPlaceholders(
     original,
     placeholders
   );
-  const greeting = plainText(assistant.greeting);
+  const greetingBefore = plainText(assistant.greeting);
+  const greeting = withoutReferences(greetingBefore);
   const id = uniqueAppId(slugifyAppId(name), appIds);
   appIds.add(id);
 
@@ -247,11 +251,17 @@ export function toIhub(assistant, ledger, options) {
     // An assistant that was switched off in the old product stays off.
     enabled: assistant.enabled !== false
   };
-  resolve('name', { outcome: 'moved', to: say`app › name`, proof: app.name[language] });
+  resolve('name', {
+    outcome: 'moved',
+    to: say`app › name`,
+    proof: app.name[language],
+    why: referencesWhy(nameBefore)
+  });
   resolve('description', {
     outcome: 'moved',
     to: say`app › description`,
-    proof: app.description[language]
+    proof: app.description[language],
+    why: referencesWhy(descriptionBefore)
   });
 
   if (instructions.trim()) {
@@ -272,7 +282,12 @@ export function toIhub(assistant, ledger, options) {
 
   if (greeting.trim()) {
     app.greeting = { [language]: { title: name, subtitle: greeting } };
-    resolve('greeting', { outcome: 'moved', to: say`app › greeting`, proof: greeting });
+    resolve('greeting', {
+      outcome: 'moved',
+      to: say`app › greeting`,
+      proof: greeting,
+      why: referencesWhy(greetingBefore)
+    });
     const shown = placeholdersIn(greeting, placeholders);
     if (shown.length > 0) {
       ledger.note({
@@ -286,7 +301,7 @@ export function toIhub(assistant, ledger, options) {
 
   const isStarter = starter => plainText(starter?.text).trim() !== '';
   const starters = (assistant.starters || []).filter(isStarter).map(({ title, text }) => ({
-    title: plainText(title),
+    title: withoutReferences(plainText(title)),
     text: convertPlaceholders(plainText(text), placeholders).text
   }));
   if (starters.length > 0) {
@@ -385,7 +400,7 @@ export function toIhub(assistant, ledger, options) {
   (assistant.files || []).forEach((file, index) => {
     const slot = `file:${index}`;
     const original = plainText(file.name) || 'file';
-    const fileName = safeFileName(original);
+    const fileName = safeFileName(withoutReferences(original));
     if (!file.bytes) {
       resolve(slot, {
         outcome: 'lost',
@@ -442,7 +457,7 @@ export function toIhub(assistant, ledger, options) {
     });
   });
   (assistant.links || []).forEach((link, index) => {
-    project.links.push({ ...link, slot: `link:${index}` });
+    project.links.push({ ...withoutReferencesIn(link), slot: `link:${index}` });
     resolve(`link:${index}`, {
       outcome: 'changed',
       to: say`project › web page`,
@@ -479,7 +494,7 @@ export function toIhub(assistant, ledger, options) {
       const own = position === 0 ? slot : `${slot}:host:${position}`;
       integrations.push({
         instanceId: integrationId,
-        name: localized(language, integrationName),
+        name: localized(language, withoutReferences(integrationName)),
         slot: own,
         source: 'openapi',
         auth: AUTH_KIND[auth.type]
@@ -566,10 +581,11 @@ export function toIhub(assistant, ledger, options) {
     const integrationId = instanceId(server.name || `${id}-tools`, integrationIds);
     // A reader that knows of the key has a line of its own for it.
     const stated = plainText(server.url);
-    const address = addressWithoutKey(stated);
+    const withoutKey = addressWithoutKey(stated);
+    const address = withoutReferences(withoutKey);
     integrations.push({
       instanceId: integrationId,
-      name: localized(language, server.name || integrationId),
+      name: localized(language, withoutReferences(server.name || integrationId)),
       slot: `mcp:${index}`,
       source: 'mcp',
       auth: { mode: 'none' },
@@ -583,8 +599,9 @@ export function toIhub(assistant, ledger, options) {
       to: say`integration › ${integrationId}`,
       why: joined([
         say`The server address moved. An admin has to connect it once, sign in and pick its actions.`,
-        address !== stated &&
+        withoutKey !== stated &&
           say`The address held more than the server and path, which may be a key. The connection has it without that part, so an admin has to enter it again.`,
+        referencesWhy(withoutKey),
         server.why
       ])
     });
@@ -592,7 +609,7 @@ export function toIhub(assistant, ledger, options) {
 
   if (assistant.variables?.length > 0) {
     const names = new Set();
-    app.variables = assistant.variables.map(variable => {
+    app.variables = withoutReferencesIn(assistant.variables).map(variable => {
       const base =
         plainText(variable.name)
           .replace(/[^A-Za-z0-9_-]+/g, '_')
@@ -637,7 +654,10 @@ export function toIhub(assistant, ledger, options) {
       resolve(`variable:${index}`, {
         outcome: 'changed',
         to: say`app › variables › ${app.variables[index].name}`,
-        why: variable.why || say`Now an input field of the app.`
+        why: joined([
+          variable.why || say`Now an input field of the app.`,
+          referencesWhy(JSON.stringify(variable))
+        ])
       })
     );
   }

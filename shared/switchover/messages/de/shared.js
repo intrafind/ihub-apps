@@ -3,6 +3,8 @@
 
 /** German for the texts of the shared converter. See ../../messages.js. */
 export default {
+  'iHub would fill this in with a setting of its own server, so it now has a space: {1}.':
+    'iHub würde hier eine Einstellung des eigenen Servers einsetzen, deshalb steht dort jetzt ein Leerzeichen: {1}.',
   '"{1}"': '„{1}“',
   'Export of {1}': 'Export aus {1}',
   'The upload holds exports of {1}. Each was read on its own. These files were read as {2}: {3}.':
