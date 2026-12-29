@@ -38,6 +38,7 @@ import { isFeatureEnabled } from '../../featureRegistry.js';
 import { readShippedToolDefinitions } from '../tools/shippedToolDefinitions.js';
 import { localizeTools, platformDefaultLanguage } from '../../utils/toolLocalization.js';
 import { startedStatusOf } from '../workflow/v2/planAmend.js';
+import { runReadOutsideContent } from '../workflow/v2/outsideContent.js';
 import {
   PLAN_CLOSE_STEP_TOOL_ID,
   PLAN_SET_TOOL_ID,
@@ -415,26 +416,6 @@ export function withoutStep(plan, stepId) {
       return step;
     });
   return { plan: { ...plan, steps } };
-}
-
-/**
- * Whether an earlier step of the run read content from outside: an Agent step
- * whose segment became tainted (its evidence), an Extract step (its records
- * are untrusted), or such a step of an item of a loop. Each step runs in a
- * context of its own, so the calling step's context does not know of them.
- *
- * @param {Object<string, Object>} stepStates
- * @returns {boolean}
- */
-export function runReadOutsideContent(stepStates = {}) {
-  const readOutside = entry => entry?.evidence?.tainted === true || entry?.output?.tainted === true;
-  for (const entry of Object.values(stepStates || {})) {
-    if (readOutside(entry)) return true;
-    for (const item of Object.values(entry?.items || {})) {
-      if (Object.values(item?.steps || {}).some(readOutside)) return true;
-    }
-  }
-  return false;
 }
 
 /**

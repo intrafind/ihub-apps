@@ -9,8 +9,9 @@
  * Which runs: a run is gated when it is unattended, tainted
  * (`RunContext.taint`), and its origin is one of {@link GATED_ORIGINS}: a
  * follow-up, a sub-agent's report, a handoff or a webhook call. A scheduled
- * run is gated when it belongs to an agent (`RunContext.agentId`); a scheduled
- * task without an agent keeps its "always allow" list.
+ * run is gated when it belongs to an agent (`RunContext.agentId`) or works for
+ * a step of a workflow (`RunContext.workflowStep`), whose owner is asked; a
+ * scheduled task without an agent keeps its "always allow" list.
  *
  * The consent (`agents/consent.js`): when the run's agent carries a consent
  * to run without approval that still covers it, a forced call passes the gate.
@@ -102,7 +103,8 @@ export function isLegacyWorkflowTool(toolDef) {
  */
 export function isGatedRun(run) {
   if (run?.unattended !== true || run.taint !== true) return false;
-  return GATED_ORIGINS.includes(run.origin) || (run.origin === 'schedule' && Boolean(run.agentId));
+  if (GATED_ORIGINS.includes(run.origin)) return true;
+  return run.origin === 'schedule' && (Boolean(run.agentId) || run.workflowStep === true);
 }
 
 /**

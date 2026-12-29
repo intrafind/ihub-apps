@@ -595,11 +595,16 @@ A run asks:
 
 - when the approval mode of the action asks, in an **Action** step and in an **Agent** step
   ([Tool approval](tool-approval.md));
-- in a run that a webhook or a new mail started, before an **Agent** step uses a tool that changes an
-  external system, or that deletes or overwrites something. Such a run read text that somebody outside
-  wrote, and that text can try to give the model instructions. An action whose effect iHub does not know
-  counts as a change. If it only reads, an admin can set **Side effect override** to **read** on its page
-  under **Admin → Integrations**.
+- in a run that nobody started and that read content from outside, before an **Agent** step uses a tool
+  that changes an external system, or that deletes or overwrites something. Such content can try to give
+  the model instructions. An action whose effect iHub does not know counts as a change. If it only
+  reads, an admin can set **Side effect override** to **read** on its page under
+  **Admin → Integrations**.
+
+A run that a webhook or a new mail started has read content from outside from the beginning. A
+scheduled run has read it as soon as one of its steps found a document, opened a web page, or got an
+answer from a connected system. A scheduled run that read nothing of this kind follows the approval mode
+alone.
 
 To let a workflow work without you, for example to create a ticket for each mail, select **Change other
 systems without asking** at its schedule, webhook or mail under **When it runs**. It is off by default.

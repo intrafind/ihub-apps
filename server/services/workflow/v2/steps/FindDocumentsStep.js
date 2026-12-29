@@ -760,7 +760,8 @@ export function createFindDocumentsStep({
           perQuery: perQuery.map(({ hits, total, added }) => ({ hits, total, added }))
         }
       },
-      evidence: { rounds }
+      // Documents are content from outside, their titles included.
+      evidence: { rounds, ...(documents.length > 0 ? { tainted: true } : {}) }
     };
   };
 }

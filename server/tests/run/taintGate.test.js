@@ -217,6 +217,16 @@ describe('which runs the gate holds', () => {
     }
   });
 
+  it('a step of a workflow on a schedule, once it read content from outside', () => {
+    const step = createRunContext({ principal, origin: 'schedule', workflowStep: true });
+    const run = withToolGrant(step, ['tool'], { runId: 'wf-exec-gate' });
+    assert.equal(isGatedRun(run), false, 'clean');
+    markRunTainted(run);
+    assert.equal(isGatedRun(run), true);
+    const byHand = createRunContext({ principal, workflowStep: true, taint: true });
+    assert.equal(isGatedRun(byHand), false, 'a person started it');
+  });
+
   /** A tainted scheduled run, of an agent or of a plain task. */
   const scheduledOf = agentId => {
     const run = withToolGrant(

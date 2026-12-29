@@ -131,6 +131,11 @@ import {
   skippedAmong,
   skippedSteps
 } from './scheduler.js';
+import {
+  itemReadOutsideContent,
+  runReadOutsideContent,
+  stepReadOutsideContent
+} from './outsideContent.js';
 import { UNATTENDED_STARTS, endOfStep, startedByOf, stepOriginOf } from './runTelemetry.js';
 import { sumWorkUsage, withWorkUsage } from '../../usage/workUsage.js';
 import { getStepStateStore } from './stepState.js';
@@ -2395,7 +2400,7 @@ export class WorkflowEngineV2 {
         executor({
           step,
           startData: startDataOf(state),
-          origin: stepOriginOf(originOf(state)),
+          ...stepOrigin(state, () => runReadOutsideContent(ctx.steps)),
           scope: scopeOf(record.definition, state, ctx.steps),
           // The definition the run executes: an Agent step reads the earlier
           // segments and the workflow's delegation level from it.
@@ -2701,7 +2706,11 @@ export class WorkflowEngineV2 {
           status: STEP_STATUS.COMPLETED,
           output,
           startedAt,
-          completedAt: new Date().toISOString()
+          completedAt: new Date().toISOString(),
+          // The items go; that one of them read content from outside stays.
+          ...(Object.values(entries).some(itemReadOutsideContent)
+            ? { evidence: { tainted: true } }
+            : {})
         }
       },
       {
@@ -3063,7 +3072,10 @@ export class WorkflowEngineV2 {
         executor({
           step: bodyStep,
           startData: startDataOf(state),
-          origin: stepOriginOf(originOf(state)),
+          ...stepOrigin(
+            state,
+            () => runReadOutsideContent(ctx.steps) || itemReadOutsideContent(entries[key])
+          ),
           scope: scopeOfItem(loop, index),
           definition: record.definition,
           // The item the step runs for: a model step names its segment after it.
@@ -3144,6 +3156,8 @@ export class WorkflowEngineV2 {
     if (!readOnly) killPoint('workflow-item-step-done');
     // A cancel that came while the step ran wins: its output is not kept.
     if (!this._openInMemory(executionId)) return { stopped: true };
+    // Kept for the item's next round, which starts without these steps.
+    if (stepReadOutsideContent(result)) entries[key].tainted = true;
     entries[key].steps = {
       ...entries[key].steps,
       [bodyStep.id]: {
@@ -4066,6 +4080,19 @@ function notifyRunEnded(state, executionId, failed, completedAt = new Date().toI
 /** What started an execution, for its metrics; a run stored before this was kept has none. */
 function originOf(state) {
   return state?.data?._workflow?.origin ?? 'other';
+}
+
+/**
+ * What a step's model work starts from: the origin of the run and, in a run
+ * nobody started, whether an earlier step read content from outside.
+ *
+ * @param {Object} state
+ * @param {() => boolean} readOutside
+ * @returns {{origin: string, readOutside?: true}}
+ */
+function stepOrigin(state, readOutside) {
+  const origin = stepOriginOf(originOf(state));
+  return { origin, ...(origin !== 'person' && readOutside() ? { readOutside: true } : {}) };
 }
 
 /** Whom an execution's records are filed under. */

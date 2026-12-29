@@ -237,7 +237,9 @@ export function createActionStep({ runService = null, memory = null } = {}) {
       output: { result: answer.result ?? null, text: textOfResult(answer.result) },
       evidence: {
         action: step.action,
-        ...(approval ? { approvedIn: approval.interactionId ?? null } : {})
+        ...(approval ? { approvedIn: approval.interactionId ?? null } : {}),
+        // What the action returned comes from outside: a later step is held to it.
+        ...(answer.tainted === true ? { tainted: true } : {})
       }
     };
   };
