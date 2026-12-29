@@ -1317,6 +1317,21 @@ When you add pages of a website to a project, the list now says how large the we
 
 **Learn more:** [Projects → Large websites](../../projects.md#large-websites)
 
+## Projects: a German search finds word forms and compounds
+
+**For:** users · **Available:** on by default
+
+Answers from German project documents miss less. A search for **Steuer** now also finds
+**Umsatzsteuer**, **Haus** finds **Häuser**, and **Buch** finds **Bücher** and **Kinderbuch**. Before,
+iHub mostly found the word only as you wrote it.
+
+- Passages with the word as written still come first.
+- Look-alikes such as **Reis** and **Reise** are kept apart.
+- Long web pages that iHub reads for your question are searched the same way.
+- English documents are searched as before.
+
+**Learn more:** [German word forms and compounds](../../projects.md#german-word-forms-and-compounds)
+
 ## Help for everyone who uses iHub, and a switch to turn it off
 
 **For:** admins · **Available:** on by default

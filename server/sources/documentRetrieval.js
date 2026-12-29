@@ -14,13 +14,15 @@
  * Content that fits {@link RESULT_BUDGET_CHARS} is still returned whole.
  * Larger content is split into sections at its Markdown headings, and the
  * tool returns what the model asks for: the sections that best match `query`
- * (BM25 keyword ranking), one `section` by id, or, with neither, an outline
+ * (BM25 keyword ranking, with German word forms and compounds, see
+ * `germanTerms.js`), one `section` by id, or, with neither, an outline
  * to choose from.
  *
  * @module sources/documentRetrieval
  */
 import crypto from 'node:crypto';
 import { estimateTokens } from '../../shared/tokenEstimator.js';
+import { GermanVocabulary, languageMark } from './germanTerms.js';
 
 /**
  * Most characters one tool result carries. Stays below the loop's 64 KB spill
@@ -53,12 +55,24 @@ const PATH_WEIGHT = 1;
 /** Weight of a document term that only starts with the query term. */
 const PREFIX_WEIGHT = 0.5;
 const MAX_PREFIX_EXPANSIONS = 30;
+// Weight of the German relatives of a query word, next to 1 for the word itself: the same
+// word in another form (Haus – Häuser), a compound that ends with it (Steuer – Umsatzsteuer),
+// one that has it elsewhere (Steuerberater), one whose first part the texts do not know, and
+// a part of a queried compound (Umsatzsteuer – Steuer). Set by hand and checked on the
+// GermanQuAD training questions, where the compound weights hardly matter between 0.25 and 0.8.
+const FORM_WEIGHT = 0.9;
+const COMPOUND_HEAD_WEIGHT = 0.5;
+const COMPOUND_MODIFIER_WEIGHT = 0.4;
+const COMPOUND_OPEN_WEIGHT = 0.3;
+const COMPOUND_PART_WEIGHT = 0.4;
+/** How much of a document says which language its parts without function words are in. */
+const LANGUAGE_SAMPLE_CHARS = 20000;
 
 const INDEX_CACHE_SIZE = 4;
 /**
  * Most characters the cached document indexes may stand for together. A
- * 10 MB text takes about 130 MB of heap with its index, so the cache is held to
- * a weight as well as a count.
+ * 10 MB text takes about 130 MB of heap with its index (German prose has more different
+ * words and takes more), so the cache is held to a weight as well as a count.
  */
 const INDEX_CACHE_MAX_CHARS = 30_000_000;
 const STATS_CACHE_SIZE = 64;
@@ -125,22 +139,70 @@ function stem(term) {
  * @returns {string[]}
  */
 export function tokenize(text) {
-  const terms = [];
+  return readWords(text).words.map(word => word.term);
+}
+
+/**
+ * What the search knows about one word: its index term (null for a stop word), its
+ * {@link languageMark}, and whether it is in the German vocabulary of the index yet.
+ */
+function describeWord(lower) {
+  const isIndexed = lower.length >= 2 && !STOPWORDS.has(lower);
+  return {
+    lower,
+    term: isIndexed ? stem(lower) : null,
+    mark: languageMark(lower),
+    // Set while an index is built.
+    isGerman: false,
+    entry: null
+  };
+}
+
+/** Words already read: `written` as in the text, `lower` the description of each word. */
+const newWordCache = () => ({ written: new Map(), lower: new Map() });
+
+/** The described words one written word stands for: itself, and its pieces if it has any. */
+function describeWritten(written, known) {
+  const found = [];
   const push = raw => {
     const lower = raw.toLowerCase();
-    if (lower.length < 2 || STOPWORDS.has(lower)) return;
-    terms.push(stem(lower));
+    let word = known.lower.get(lower);
+    if (!word) known.lower.set(lower, (word = describeWord(lower)));
+    found.push(word);
   };
-  for (const [word] of String(text ?? '').matchAll(WORD_RE)) {
-    const parts = word.split(/[._-]/);
-    if (parts.length > 1) push(word);
-    for (const part of parts) {
-      const pieces = part.split(CAMEL_SPLIT_RE);
-      if (pieces.length > 1) push(part);
-      for (const piece of pieces) push(piece);
+  const parts = written.split(/[._-]/);
+  if (parts.length > 1) push(written);
+  for (const part of parts) {
+    const pieces = part.split(CAMEL_SPLIT_RE);
+    if (pieces.length > 1) push(part);
+    for (const piece of pieces) push(piece);
+  }
+  return found;
+}
+
+/**
+ * The words behind {@link tokenize}, and which language they speak.
+ * @param {string} text
+ * @param {ReturnType<typeof newWordCache>} [known] - Words read before; a text repeats
+ *   most of its words, so an index build passes one cache for all of them
+ * @returns {{words: Array<{lower: string, term: string}>, language: number}} `language`
+ *   above zero reads as German, below as English, zero as neither
+ */
+function readWords(text, known = newWordCache()) {
+  const words = [];
+  let language = 0;
+  // NFC: a decomposed "ä" (common in text from PDF files) would end the word.
+  for (const written of String(text ?? '')
+    .normalize('NFC')
+    .match(WORD_RE) ?? []) {
+    let described = known.written.get(written);
+    if (!described) known.written.set(written, (described = describeWritten(written, known)));
+    for (const word of described) {
+      language += word.mark;
+      if (word.term !== null) words.push(word);
     }
   }
-  return terms;
+  return { words, language };
 }
 
 /**
@@ -374,6 +436,20 @@ function indexDocuments(docs) {
   let totalLength = 0;
   let characters = 0;
   let tokens = 0;
+  const known = newWordCache();
+  const german = new GermanVocabulary();
+  // One entry per term, with its count in the part being read: a text of millions of
+  // words then looks a word up once, in `known`, not once per map.
+  const entries = new Map();
+  const entryOf = term => {
+    let entry = entries.get(term);
+    if (!entry) {
+      entry = { list: [], partIndex: -1, weight: 0 };
+      entries.set(term, entry);
+      postings.set(term, entry.list);
+    }
+    return entry;
+  };
 
   for (const doc of docs) {
     const text = typeof doc?.text === 'string' ? doc.text : '';
@@ -389,22 +465,19 @@ function indexDocuments(docs) {
       chars: stats.characters,
       tokens: stats.tokens
     });
+    // For a part without a function word of either language: a table, a list, code.
+    const docLanguage = readWords(text.slice(0, LANGUAGE_SAMPLE_CHARS), known).language;
     for (const section of docSections) {
       const sectionIndex = sections.length;
       sections.push({ ...section, docId });
       const texts = splitIntoParts(section.text);
-      const titleTerms = tokenize(section.title);
-      const pathTerms = tokenize(section.path.join(' '));
+      const titleWords = readWords(section.title, known).words;
+      const pathWords = readWords(section.path.join(' '), known).words;
       texts.forEach((partText, i) => {
-        const bodyTerms = tokenize(partText);
-        const tf = new Map();
-        const add = (term, weight) => tf.set(term, (tf.get(term) || 0) + weight);
-        for (const term of bodyTerms) add(term, 1);
-        for (const term of titleTerms) add(term, TITLE_WEIGHT);
-        for (const term of pathTerms) add(term, PATH_WEIGHT);
-
+        const { words: bodyWords, language } = readWords(partText, known);
+        const isGerman = (language || docLanguage) >= 0;
         const partIndex = parts.length;
-        const length = bodyTerms.length + titleTerms.length;
+        const length = bodyWords.length + titleWords.length;
         totalLength += length;
         parts.push({
           sectionIndex,
@@ -412,13 +485,28 @@ function indexDocuments(docs) {
           part: i + 1,
           partCount: texts.length,
           text: partText,
-          length
+          length,
+          isGerman
         });
-        for (const [term, weight] of tf) {
-          let list = postings.get(term);
-          if (!list) postings.set(term, (list = []));
-          list.push(partIndex, weight);
-        }
+
+        const found = [];
+        const add = (word, weight) => {
+          if (isGerman && !word.isGerman) {
+            word.isGerman = true;
+            german.add(word.lower, word.term);
+          }
+          const entry = (word.entry ??= entryOf(word.term));
+          if (entry.partIndex !== partIndex) {
+            entry.partIndex = partIndex;
+            entry.weight = 0;
+            found.push(entry);
+          }
+          entry.weight += weight;
+        };
+        for (const word of bodyWords) add(word, 1);
+        for (const word of titleWords) add(word, TITLE_WEIGHT);
+        for (const word of pathWords) add(word, PATH_WEIGHT);
+        for (const { list, weight } of found) list.push(partIndex, weight);
       });
     }
   }
@@ -427,6 +515,7 @@ function indexDocuments(docs) {
     sections,
     parts,
     postings,
+    german: german.finish(),
     avgLength: parts.length ? totalLength / parts.length : 0,
     docs: summary,
     tokens,
@@ -477,30 +566,101 @@ function expandTerm(index, term) {
 }
 
 /**
+ * Whether a word of a query is to find its German relatives. A query of a few keywords
+ * does not tell its language, so the texts do: "Server" stays an English word in English
+ * documentation that quotes a German sentence or two.
+ * @param {ReturnType<typeof indexDocuments>} index
+ * @param {{term: string}} word
+ * @param {number} language - Of the query, see {@link readWords}
+ */
+function isGermanWord(index, { term }, language) {
+  // English parts add nothing to the vocabulary, so a search of English texts is as before.
+  if (language < 0 || !index.german.size) return false;
+  const list = index.postings.get(term);
+  if (language > 0 || !list) return true;
+  let german = 0;
+  for (let i = 0; i < list.length; i += 2) if (index.parts[list[i]].isGerman) german += 1;
+  return german >= list.length / 4;
+}
+
+/**
+ * What else a German query word finds: its other forms, compounds with it, its own parts
+ * when it is a compound, and what it is a prefix of. Each term with its best weight.
+ * @returns {Array<[string, number]>}
+ */
+function expandGermanWord(index, { lower, term }) {
+  const { german } = index;
+  const weights = new Map();
+  const add = (terms, weight) => {
+    for (const found of terms) {
+      if (found !== term && !(weights.get(found) >= weight)) weights.set(found, weight);
+    }
+  };
+  add(german.forms(lower), FORM_WEIGHT);
+  const { heads, modifiers, open } = german.compounds(lower);
+  add(heads, COMPOUND_HEAD_WEIGHT);
+  add(modifiers, COMPOUND_MODIFIER_WEIGHT);
+  add(open, COMPOUND_OPEN_WEIGHT);
+  for (const part of german.split(lower)) add(german.forms(part), COMPOUND_PART_WEIGHT);
+  add(
+    expandTerm(index, term).map(([found]) => found),
+    PREFIX_WEIGHT
+  );
+  return [...weights];
+}
+
+/**
  * Rank the document's parts for `query` with BM25; parts that match more of
- * the query's terms get up to twice their score.
+ * the query's terms get up to twice their score. A German query also finds other
+ * forms of its words and compounds with them (`germanTerms.js`), below the words as asked.
  * @returns {Array<{partIndex: number, score: number}>} best first
  */
 export function searchDocument(index, query) {
-  const terms = [...new Set(tokenize(query))];
-  if (!terms.length || !index.parts.length) return [];
+  const { words, language } = readWords(query);
+  const queryWords = [...new Map(words.map(word => [word.term, word])).values()];
+  if (!queryWords.length || !index.parts.length) return [];
 
   const count = index.parts.length;
   const scores = new Float64Array(count);
   const matchedTerms = new Uint16Array(count);
 
-  for (const term of terms) {
+  const idfOf = docTerm => {
+    const df = index.postings.get(docTerm).length / 2;
+    return Math.log(1 + (count - df + 0.5) / (df + 0.5));
+  };
+  /** Call `visit(partIndex, score)` for each part that holds `docTerm`. */
+  const scoreTerm = (docTerm, weight, idf, visit) => {
+    const list = index.postings.get(docTerm);
+    for (let i = 0; i < list.length; i += 2) {
+      const partIndex = list[i];
+      const tf = list[i + 1];
+      const norm = 1 - B + (B * index.parts[partIndex].length) / (index.avgLength || 1);
+      visit(partIndex, (weight * idf * tf * (K1 + 1)) / (tf + K1 * norm));
+    }
+  };
+
+  for (const word of queryWords) {
     const hit = new Set();
-    for (const [docTerm, weight] of expandTerm(index, term)) {
-      const list = index.postings.get(docTerm);
-      const df = list.length / 2;
-      const idf = Math.log(1 + (count - df + 0.5) / (df + 0.5));
-      for (let i = 0; i < list.length; i += 2) {
-        const partIndex = list[i];
-        const tf = list[i + 1];
-        const norm = 1 - B + (B * index.parts[partIndex].length) / (index.avgLength || 1);
-        scores[partIndex] += (weight * idf * tf * (K1 + 1)) / (tf + K1 * norm);
-        hit.add(partIndex);
+    const addScore = (partIndex, score) => {
+      scores[partIndex] += score;
+      hit.add(partIndex);
+    };
+    if (isGermanWord(index, word, language)) {
+      const isKnown = index.postings.has(word.term);
+      const ownIdf = isKnown ? idfOf(word.term) : Infinity;
+      if (isKnown) scoreTerm(word.term, 1, ownIdf, addScore);
+      // A rare compound must not outrank the word itself, nor many of them add up to
+      // more: no relative counts as rarer than the word, and only a part's best one counts.
+      const best = new Map();
+      for (const [docTerm, weight] of expandGermanWord(index, word)) {
+        scoreTerm(docTerm, weight, Math.min(idfOf(docTerm), ownIdf), (partIndex, score) => {
+          if (!(best.get(partIndex) >= score)) best.set(partIndex, score);
+        });
+      }
+      for (const [partIndex, score] of best) addScore(partIndex, score);
+    } else {
+      for (const [docTerm, weight] of expandTerm(index, word.term)) {
+        scoreTerm(docTerm, weight, idfOf(docTerm), addScore);
       }
     }
     for (const partIndex of hit) matchedTerms[partIndex]++;
@@ -509,7 +669,7 @@ export function searchDocument(index, query) {
   const results = [];
   for (let i = 0; i < count; i++) {
     if (scores[i] > 0) {
-      results.push({ partIndex: i, score: scores[i] * (1 + matchedTerms[i] / terms.length) });
+      results.push({ partIndex: i, score: scores[i] * (1 + matchedTerms[i] / queryWords.length) });
     }
   }
   return results.sort((a, b) => b.score - a.score || a.partIndex - b.partIndex);

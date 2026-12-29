@@ -279,8 +279,9 @@ images, and no question pays for reading it again.
   of the model, or the service the OCR integration calls. Pick an engine your data may go to.
 
 A large text costs memory and time. The first search after a start, or after any document of the
-project changed, builds the search index of the project: about 1.5 seconds per 10,000,000
+project changed, builds the search index of the project: about 2 seconds per 10,000,000
 characters, during which that worker does nothing else. A 10 MB text needs about 130 MB of heap
+(up to 200 MB for German text, which has more different words)
 while it is searched (its index, the decrypted text and, for `knowledge_read`, a second index of
 that one document). The indexes are kept for at most 30,000,000 characters per worker; past that
 the oldest are dropped and built again when needed. A search of an unchanged project with a warm
@@ -791,6 +792,27 @@ integration and cannot be switched off. The definition ships with iHub
 Each tool's description names the projects in scope and whether each one is loaded in full, so
 the model knows which ids it may pass. A tool call can never reach a project the request did not
 bring. Search is keyword search (BM25) over the stored text; there are no embeddings.
+
+#### German word forms and compounds
+
+A German search word also finds its other forms and the compounds it is part of. This holds for
+`knowledge_search`, for the excerpts of long documents and for `read_url` with `focus`. It is always
+on and needs no setting.
+
+| You search for   | It also finds                              |
+| ---------------- | ------------------------------------------ |
+| `Haus`           | Häuser, Hauses, Haeuser, Krankenhaus       |
+| `Buch`           | Bücher, Kinderbuch                         |
+| `Steuer`         | Umsatzsteuer, Steuerberater                |
+| `Arbeitsvertrag` | Vertrag, Arbeit                            |
+
+- **Order:** the word as written counts most, then its other forms, then compounds.
+- **Compounds** are split with the words of the project's own documents; iHub ships no dictionary.
+  In a small project a compound can stay whole because its parts appear nowhere else. Its last part
+  is then still found when it has six letters or more, such as `Steuer` in Umsatzsteuer.
+- **Look-alikes** such as Reis and Reise, or Rat and Heirat, are kept apart. Some wrong matches
+  remain, mostly in names and foreign words. They rank below the word as written.
+- **English** documents and questions are searched as before.
 
 #### What the model knows about a searched project
 
