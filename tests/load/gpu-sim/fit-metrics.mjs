@@ -219,7 +219,9 @@ function main() {
       `stepBaseMs=${stepBaseMs.toFixed(2)},decodeMsPerRequest=${decodeMsPerRequest.toFixed(3)}`
   );
   if (fitted.error > 0.1) {
-    console.log('The fit is poor: start from another --card or --set, or the model does not match.');
+    console.log(
+      'The fit is poor: start from another --card or --set, or the model does not match.'
+    );
   }
   if (!option('results')) return;
   const real = firstWords(JSON.parse(read('results')));
