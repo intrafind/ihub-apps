@@ -44,6 +44,7 @@
   "categories": ["directory", "ldap", "admin"],
   "docsUrl": "https://github.com/intrafind/ihub-apps/blob/main/docs/people-directory-search.md#ldap-browser-for-admins",
   "builtIn": true,
+  "content": "company",
   "protocol": {
     "type": "native",
     "module": "ldapBrowser"

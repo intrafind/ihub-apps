@@ -60,6 +60,7 @@ import { isRunContext } from '../services/run/RunContext.js';
 import { principalTypeOf } from '../services/run/principalTypes.js';
 import {
   APPROVAL_MODES,
+  CONTENT_TRUST,
   DATA_FLOWS,
   SIDE_EFFECTS,
   isApprovalMode,
@@ -308,13 +309,20 @@ export function isTrustedReadOnly(toolDef, installation = null) {
  * answer of another system.
  *
  * True for a tool that declares it (`untrustedInput: true`, also set by an
- * admin on the action: `actions.overrides[action].untrustedInput`), for every
- * tool whose data flow is `external`, for every tool of a remote MCP server
- * or A2A agent, and for every search and every read of a page, a document or
- * a file (the tool's declared activity, `services/tools/toolCategory`).
+ * admin on the action: `actions.overrides[action].untrustedInput`).
  *
- * The flag can only be added: `untrustedInput: false` on a tool or in an
- * override never clears what the rules above set.
+ * Else the integration decides, when it says whose content it holds
+ * ({@link contentOf}): a system of the company (iFinder, Jira, a file share)
+ * is `company` and trusted; the web, a mailbox or open data is `outside`.
+ *
+ * Without such a statement: true for every tool whose data flow is
+ * `external`, for every tool of a remote MCP server or A2A agent, and for
+ * every search and every read of a page, a document or a file (the tool's
+ * declared activity, `services/tools/toolCategory`), except the documents of
+ * a project and of iFinder.
+ *
+ * `untrustedInput: false` on a tool or in an override never clears what the
+ * rules above set.
  *
  * @param {Object|null|undefined} toolDef
  * @param {Object|null} [installation] - the tool's installed integration (its admin overrides)
@@ -328,10 +336,30 @@ export function resolveUntrustedInput(toolDef, installation = null) {
   if (toolDef.untrustedInput === true) return true;
   const action = actionNameOf(toolDef);
   if (action && installation?.actions?.overrides?.[action]?.untrustedInput === true) return true;
+  const content = contentOf(toolDef, installation);
+  if (content) return content === 'outside';
   if (toolDef._mcp || toolDef._a2a) return true;
   if (resolveDataFlow(toolDef, installation) === 'external') return true;
-  const { kind } = categoryOf(toolDef);
-  return kind === 'search' || kind === 'fetch';
+  const { kind, origin } = categoryOf(toolDef);
+  return (kind === 'search' || kind === 'fetch') && !COMPANY_ORIGINS.has(origin);
+}
+
+/** Where a search or a read finds the company's own documents (`services/tools/toolCategory`). */
+const COMPANY_ORIGINS = new Set(['project', 'ifinder', 'iassistant']);
+
+/**
+ * Whose content an integration holds: what an admin set on the installation
+ * (`approval.content`), else what its definition says (`content`), else null.
+ *
+ * @param {Object|null|undefined} toolDef
+ * @param {Object|null} [installation] - the tool's installed integration
+ * @returns {'company'|'outside'|null}
+ */
+export function contentOf(toolDef, installation = null) {
+  for (const content of [installation?.approval?.content, toolDef?._integration?.content]) {
+    if (CONTENT_TRUST.includes(content)) return content;
+  }
+  return null;
 }
 
 /**
@@ -484,6 +512,31 @@ export function mayWaiveApproval(policy) {
   if (!policy || policy.sideEffect === 'destructive') return false;
   if (policy.denied || policy.pendingReview || policy.noGrant) return false;
   return !['rule', 'hook'].includes(policy.approvalSource);
+}
+
+/**
+ * Whether an admin chose "Never ask" for this very tool, on its installation
+ * or its action. A tool that asks for nothing only because nobody set a mode
+ * does not count, nor does a rule that allows it (a pattern can match tools
+ * nobody thought of), nor a tool a stricter layer still asks for, one that is new or changed since the last
+ * review, or one that deletes or overwrites.
+ *
+ * @param {Object|null|undefined} toolDef
+ * @param {Object|null} [installation] - the tool's installed integration
+ * @param {Object|null} [platform] - platform config
+ * @returns {boolean}
+ * @example
+ * adminNeverAsks(createIssue, { id: 'jira', approval: { default: 'never' } }, platform) // true
+ * adminNeverAsks(createIssue, { id: 'jira' }, platform) // false: nobody chose it
+ */
+export function adminNeverAsks(toolDef, installation = null, platform = null) {
+  if (!toolDef || typeof toolDef !== 'object') return false;
+  const policy = resolveToolApproval(toolDef, null, platform, { installation });
+  if (policy.approval !== 'never' || policy.pendingReview || policy.denied) return false;
+  if (policy.sideEffect === 'destructive') return false;
+  const action = actionNameOf(toolDef);
+  const modes = installation?.approval;
+  return modes?.default === 'never' || (Boolean(action) && modes?.actions?.[action] === 'never');
 }
 
 /**

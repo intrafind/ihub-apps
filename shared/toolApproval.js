@@ -33,6 +33,12 @@ export const SIDE_EFFECTS = Object.freeze(['read', 'write', 'destructive', 'unkn
 /** Where the data of a tool call goes: iHub's own systems, or outside. */
 export const DATA_FLOWS = Object.freeze(['internal', 'external']);
 
+/**
+ * Whose content a connected system holds: the company's own, which runs trust,
+ * or content anybody outside can write (the web, a mailbox, open data).
+ */
+export const CONTENT_TRUST = Object.freeze(['company', 'outside']);
+
 /** What a person may answer on an approval card. */
 export const APPROVAL_DECISIONS = Object.freeze(['approve', 'reject']);
 

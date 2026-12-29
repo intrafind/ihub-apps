@@ -204,6 +204,8 @@ function catalogEntryView(entry, language, instances, updates) {
     !(def.install || []).some(field => field?.key === 'appsEnabled')
       ? { appsDefault: def.protocol.apps?.enabled !== false }
       : {}),
+    /** Whose content the system holds when the installation does not say, or null. */
+    contentDefault: def.content || null,
     /** Installed at all times (iHub's own tools): no enable switch, no remove. */
     alwaysInstalled: def.alwaysInstalled === true,
     /**
@@ -696,7 +698,7 @@ export default function registerAdminIntegrationsRoutes(app) {
       if (!req.body || typeof req.body !== 'object' || !Object.hasOwn(req.body, 'approval')) {
         throw new ServiceError(
           'APPROVAL_REQUIRED_FIELD',
-          'The body needs "approval": { default?, actions?, newOrChanged? } or null'
+          'The body needs "approval": { default?, actions?, newOrChanged?, content? } or null'
         );
       }
       let instance = await installedIntegrationService.setApproval(id, req.body.approval);

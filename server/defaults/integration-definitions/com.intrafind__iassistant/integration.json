@@ -52,6 +52,7 @@
   "singleton": {
     "instanceId": "iassistant"
   },
+  "content": "company",
   "protocol": {
     "type": "native",
     "module": "iassistant"

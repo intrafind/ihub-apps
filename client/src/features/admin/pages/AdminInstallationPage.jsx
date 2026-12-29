@@ -53,13 +53,14 @@ import {
   setInstalledIntegrationEnabled,
   testInstalledIntegration
 } from '../../../api/integrationsAdminApi';
-import { ApprovalModeSelect } from '../components/ToolApprovalFields';
+import { ApprovalModeSelect, ContentTrustSelect } from '../components/ToolApprovalFields';
 import {
   actionsPendingReview,
   approvalPayload,
   normalizeApproval,
   withActionMode,
   withDefaultMode,
+  withContentTrust,
   withNewOrChangedMode
 } from '../components/integrations/installationApproval';
 import ActionReviewBadge from '../components/integrations/ActionReviewBadge';
@@ -840,6 +841,16 @@ function InstallationPageContent({ instanceId }) {
                           'admin.toolApproval.newOrChangedHelp',
                           'An action added since the last review, or whose side effect or input changed, asks at least this way until you mark it reviewed. Applies once approval is set on this integration.'
                         )}
+                      />
+                    </div>
+                    <div className="min-w-[240px]">
+                      <ContentTrustSelect
+                        value={approvalDraft.content}
+                        definitionDefault={definition?.contentDefault}
+                        disabled={busy}
+                        onChange={content =>
+                          setApprovalDraft(draft => withContentTrust(draft, content))
+                        }
                       />
                     </div>
                   </div>

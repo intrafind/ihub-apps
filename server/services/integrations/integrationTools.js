@@ -118,6 +118,8 @@ export function toolFromAction(resolved, rawAction, language, fingerprint = null
       // The action's own title ("Search people"), which the chat shows beside the label.
       actionTitle: title,
       definition: definition.id,
+      // Whose content the system holds (`utils/toolApproval.js` `contentOf`).
+      ...(definition.content ? { content: definition.content } : {}),
       // A built-in that kept the tool id it had before (`iFinder_search`).
       fixedToolId: action.toolId !== `${instance.id}__${action.name}`,
       // Bound only when a binding names the action (`bindExplicitly` in the definition).
@@ -238,13 +240,14 @@ export function isBoundToolEnabled(app, tool, enabledTools) {
  * instructions; plus its fingerprint (#2916). The fingerprint is taken before
  * and never covers the description.
  * @param {Object} tool - an adapter's `discoverTools` result
- * @param {Object} instance
+ * @param {{instance: Object, definition: Object}} resolved - the installation
  * @param {string} language
  * @param {string|null} fingerprint
  * @param {string} instructions - the installation's model guidance
  * @returns {Object}
  */
-function withToolOverrides(tool, instance, language, fingerprint, instructions) {
+function withToolOverrides(tool, resolved, language, fingerprint, instructions) {
+  const { instance, definition } = resolved;
   const actionName = tool._integration?.action;
   const shaped = actionName
     ? withActionOverrides(
@@ -263,6 +266,7 @@ function withToolOverrides(tool, instance, language, fingerprint, instructions) 
     ...(shaped?.examples.length ? { examples: shaped.examples } : {}),
     _integration: {
       ...tool._integration,
+      ...(definition?.content ? { content: definition.content } : {}),
       ...(fingerprint ? { fingerprint } : {}),
       ...(shaped?.guidance ? { guidance: shaped.guidance } : {})
     }
@@ -302,7 +306,7 @@ export async function discoverIntegrationTools(language = null) {
           if (fingerprint && tool._integration?.action) {
             fingerprints[tool._integration.action] = fingerprint;
           }
-          tools.push(withToolOverrides(tool, resolved.instance, lang, fingerprint, instructions));
+          tools.push(withToolOverrides(tool, resolved, lang, fingerprint, instructions));
         }
         // Only the actions switched on are listed here: compared, never a baseline.
         observeInBackground(resolved.instance.id, fingerprints, { complete: false });

@@ -22,6 +22,8 @@
  * call, and a call with data flow `external` whose side effect is `write`,
  * `destructive` or `unknown`. A legacy workflow tool counts as side effect
  * `unknown` and data flow `external`: what it does depends on its steps.
+ * A call an admin set to "Never ask" ({@link adminNeverAsks} of
+ * `utils/toolApproval.js`) is not forced, unless it is destructive.
  *
  * What happens: the gate is a seam of its own, registered before the
  * approval seam (`seamProfiles.js`), so a per-chat grant ("allow for this
@@ -129,12 +131,17 @@ async function consentOfRun(run) {
  * gated run: any destructive call; an external call that writes, or whose
  * effect is unknown.
  *
- * @param {{sideEffect?: string, dataFlow?: string}} trust - the call's resolved side effect and data flow
+ * An admin's "Never ask" for the tool (`neverAsk`) counts here too, except for
+ * a destructive call.
+ *
+ * @param {{sideEffect?: string, dataFlow?: string, neverAsk?: boolean}} trust - the call's
+ *   resolved side effect and data flow, and whether an admin chose "Never ask" for it
  * @returns {boolean}
  */
 export function forcedApproval(trust) {
   const sideEffect = trust?.sideEffect || 'unknown';
   if (sideEffect === 'destructive') return true;
+  if (trust?.neverAsk === true) return false;
   return trust?.dataFlow === 'external' && EXTERNAL_FORCED_EFFECTS.has(sideEffect);
 }
 
@@ -179,15 +186,18 @@ export function isTaintedWake(run, toolDef) {
  * modules read the configuration.
  *
  * @param {Object} toolDef
- * @returns {Promise<{untrustedInput: boolean, sideEffect: string, dataFlow: string}>}
+ * @returns {Promise<{untrustedInput: boolean, sideEffect: string, dataFlow: string,
+ *   neverAsk?: true}>} `neverAsk`: an admin chose "Never ask" for the tool
  */
 export async function trustOfTool(toolDef) {
   const [
-    { resolveUntrustedInput, resolveSideEffect, resolveDataFlow },
-    { installedIntegrationById }
+    { adminNeverAsks, resolveUntrustedInput, resolveSideEffect, resolveDataFlow },
+    { installedIntegrationById },
+    { default: configCache }
   ] = await Promise.all([
     import('../../../utils/toolApproval.js'),
-    import('../../integrations/installedRefs.js')
+    import('../../integrations/installedRefs.js'),
+    import('../../../configCache.js')
   ]);
   const installation = installedIntegrationById(toolDef?._integration?.instanceId);
   const untrustedInput = resolveUntrustedInput(toolDef, installation);
@@ -201,7 +211,8 @@ export async function trustOfTool(toolDef) {
   return {
     untrustedInput,
     sideEffect: sideEffect === 'read' && sideEffectSource === 'annotation' ? 'unknown' : sideEffect,
-    dataFlow: resolveDataFlow(toolDef, installation)
+    dataFlow: resolveDataFlow(toolDef, installation),
+    ...(adminNeverAsks(toolDef, installation, configCache.getPlatform()) ? { neverAsk: true } : {})
   };
 }
 

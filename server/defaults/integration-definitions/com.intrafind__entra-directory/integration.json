@@ -48,6 +48,7 @@
   "singleton": {
     "instanceId": "entra"
   },
+  "content": "company",
   "protocol": {
     "type": "native",
     "module": "entra"

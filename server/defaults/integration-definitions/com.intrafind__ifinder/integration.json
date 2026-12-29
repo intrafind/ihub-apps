@@ -96,6 +96,7 @@
   "singleton": {
     "instanceId": "ifinder"
   },
+  "content": "company",
   "protocol": {
     "type": "native",
     "module": "ifinder"

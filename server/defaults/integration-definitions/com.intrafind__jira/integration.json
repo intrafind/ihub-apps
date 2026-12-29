@@ -47,6 +47,7 @@
   "singleton": {
     "instanceId": "jira"
   },
+  "content": "company",
   "protocol": {
     "type": "native",
     "module": "jira"

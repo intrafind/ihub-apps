@@ -35,6 +35,7 @@
   "singleton": {
     "instanceId": "website-corpus"
   },
+  "content": "outside",
   "protocol": {
     "type": "native",
     "module": "websiteCorpus"

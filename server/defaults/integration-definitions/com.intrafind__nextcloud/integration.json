@@ -34,6 +34,7 @@
   "type": "storage",
   "docsUrl": "https://github.com/intrafind/ihub-apps/blob/main/docs/nextcloud-integration.md",
   "builtIn": true,
+  "content": "company",
   "protocol": {
     "type": "native",
     "module": "nextcloud"

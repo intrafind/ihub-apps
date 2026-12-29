@@ -7,10 +7,16 @@
  * newOrChanged?: mode }`, keyed by the action's own name (an MCP tool's name,
  * never the prefixed tool id). `newOrChanged` is the mode a new or changed
  * action resolves to at least until an admin reviews it (absent: `always`).
+ * `content` (`company` or `outside`) says whose content the system holds
+ * (absent: what its definition says).
  *
  * @module features/admin/components/integrations/installationApproval
  */
-import { compareCodeUnits, isApprovalMode } from '../../../../../../shared/toolApproval.js';
+import {
+  CONTENT_TRUST,
+  compareCodeUnits,
+  isApprovalMode
+} from '../../../../../../shared/toolApproval.js';
 
 /**
  * A clean copy: only known modes, actions sorted by name.
@@ -22,6 +28,7 @@ export function normalizeApproval(approval) {
   const out = { actions: {} };
   if (isApprovalMode(approval?.default)) out.default = approval.default;
   if (isApprovalMode(approval?.newOrChanged)) out.newOrChanged = approval.newOrChanged;
+  if (CONTENT_TRUST.includes(approval?.content)) out.content = approval.content;
   const actions = approval?.actions && typeof approval.actions === 'object' ? approval.actions : {};
   // Code-unit order: only needs to be stable, so a draft compares equal to
   // what is stored whatever order the keys came in.
@@ -71,6 +78,18 @@ export function withNewOrChangedMode(draft, mode) {
 }
 
 /**
+ * The draft with whose content the system holds set, or removed (`undefined`:
+ * what the integration's definition says).
+ *
+ * @param {Object} draft
+ * @param {'company'|'outside'|undefined} content
+ * @returns {Object}
+ */
+export function withContentTrust(draft, content) {
+  return normalizeApproval({ ...draft, content });
+}
+
+/**
  * The body for `PUT …/installed/:id/approval`: null when nothing is set.
  *
  * @param {{default?: string, actions: Object}} draft
@@ -82,6 +101,7 @@ export function approvalPayload(draft) {
   if (clean.default) out.default = clean.default;
   if (Object.keys(clean.actions).length) out.actions = clean.actions;
   if (clean.newOrChanged) out.newOrChanged = clean.newOrChanged;
+  if (clean.content) out.content = clean.content;
   return Object.keys(out).length ? out : null;
 }
 

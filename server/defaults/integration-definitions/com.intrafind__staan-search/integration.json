@@ -48,6 +48,7 @@
   "singleton": {
     "instanceId": "staan"
   },
+  "content": "outside",
   "protocol": {
     "type": "native",
     "module": "staanSearch"

@@ -42,6 +42,7 @@
  */
 import { resolveValue } from '../references.js';
 import { finalizeSourceFrame } from '../../../sources/index.js';
+import { sourceIsOutside } from '../outsideContent.js';
 import { recordStepCall } from '../../../run/stepCall.js';
 import { DEFAULT_FULL_CHARS, MAX_FULL_CHARS } from '../../../../validators/workflowStepSchemaV2.js';
 import { MAX_PLACE_NAME } from '../../../../../shared/run/places.js';
@@ -760,8 +761,11 @@ export function createFindDocumentsStep({
           perQuery: perQuery.map(({ hits, total, added }) => ({ hits, total, added }))
         }
       },
-      // Documents are content from outside, their titles included.
-      evidence: { rounds, ...(documents.length > 0 ? { tainted: true } : {}) }
+      // Documents of a source from outside taint the run, their titles included.
+      evidence: {
+        rounds,
+        ...(documents.length > 0 && sourceIsOutside(step.source) ? { tainted: true } : {})
+      }
     };
   };
 }

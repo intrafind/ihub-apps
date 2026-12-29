@@ -596,15 +596,19 @@ A run asks:
 - when the approval mode of the action asks, in an **Action** step and in an **Agent** step
   ([Tool approval](tool-approval.md));
 - in a run that nobody started and that read content from outside, before an **Agent** step uses a tool
-  that changes an external system, or that deletes or overwrites something. Such content can try to give
-  the model instructions. An action whose effect iHub does not know counts as a change. If it only
-  reads, an admin can set **Side effect override** to **read** on its page under
-  **Admin → Integrations**.
+  that changes an external system. Such content can try to give the model instructions. An action whose
+  effect iHub does not know counts as a change. If it only reads, an admin can set **Side effect
+  override** to **read** on its page under **Admin → Integrations**. An action that an admin set to
+  **Never ask** runs without asking;
+- in such a run, always before an **Agent** step deletes or overwrites something.
+
+**What counts as content from outside:** web pages, web search, mail, open data, the text of a webhook
+call, and remote servers that no admin has marked as trusted. The company's own content does not count:
+documents in iFinder and in projects, and systems such as Jira or your file shares. An admin decides this
+per system with **Content of this system** under **Admin → Integrations**.
 
 A run that a webhook or a new mail started has read content from outside from the beginning. A
-scheduled run has read it as soon as one of its steps found a document, opened a web page, or got an
-answer from a connected system. A scheduled run that read nothing of this kind follows the approval mode
-alone.
+scheduled run has read it as soon as one of its steps did.
 
 To let a workflow work without you, for example to create a ticket for each mail, select **Change other
 systems without asking** at its schedule, webhook or mail under **When it runs**. It is off by default.

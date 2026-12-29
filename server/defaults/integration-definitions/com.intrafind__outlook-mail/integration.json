@@ -32,6 +32,7 @@
   "categories": ["mail", "calendar", "microsoft", "productivity"],
   "docsUrl": "https://github.com/intrafind/ihub-apps/blob/main/docs/outlook-mail-integration.md",
   "builtIn": true,
+  "content": "outside",
   "protocol": {
     "type": "native",
     "module": "outlookMail"

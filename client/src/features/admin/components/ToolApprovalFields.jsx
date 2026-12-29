@@ -3,7 +3,12 @@
 
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { APPROVAL_MODES, DATA_FLOWS, SIDE_EFFECTS } from '../../../../../shared/toolApproval.js';
+import {
+  APPROVAL_MODES,
+  CONTENT_TRUST,
+  DATA_FLOWS,
+  SIDE_EFFECTS
+} from '../../../../../shared/toolApproval.js';
 
 const SELECT_CLASS =
   'w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs focus:outline-hidden focus:ring-indigo-500 focus:border-indigo-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm';
@@ -135,6 +140,78 @@ export function ToolEffectSelect({ kind, label, value, onChange, help }) {
           {help}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * Whose content a connected system holds, translated.
+ *
+ * @param {Function} t - translation function
+ * @param {string} content - `company` | `outside`
+ * @returns {string}
+ */
+function contentTrustLabel(t, content) {
+  return content === 'company'
+    ? t('admin.toolApproval.contentCompany', 'Trusted (company content)')
+    : t('admin.toolApproval.contentOutside', 'From outside');
+}
+
+/**
+ * Whether the content of a connected system is trusted. The empty value keeps
+ * what the integration's definition says.
+ *
+ * @param {Object} props
+ * @param {string} [props.value] - `company` | `outside`, or undefined for not set
+ * @param {string|null} [props.definitionDefault] - what the definition says, or null
+ * @param {(content: string|undefined) => void} props.onChange
+ * @param {boolean} [props.disabled]
+ * @returns {JSX.Element}
+ */
+export function ContentTrustSelect({
+  value,
+  definitionDefault = null,
+  onChange,
+  disabled = false
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const helpId = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium mb-1">
+        {t('admin.toolApproval.content', 'Content of this system')}
+      </label>
+      <select
+        id={id}
+        value={value || ''}
+        disabled={disabled}
+        aria-describedby={helpId}
+        onChange={e => onChange(e.target.value || undefined)}
+        className={SELECT_CLASS}
+      >
+        <option value="">
+          {definitionDefault
+            ? t('admin.toolApproval.contentDefault', 'Default: {{content}}', {
+                content: contentTrustLabel(t, definitionDefault)
+              })
+            : t(
+                'admin.toolApproval.contentDefaultUnset',
+                'Default: from outside for a remote server'
+              )}
+        </option>
+        {CONTENT_TRUST.map(content => (
+          <option key={content} value={content}>
+            {contentTrustLabel(t, content)}
+          </option>
+        ))}
+      </select>
+      <p id={helpId} className="mt-1 text-xs text-fg-muted">
+        {t(
+          'admin.toolApproval.contentHelp',
+          'After a run nobody watches has read content from outside, it asks before it changes another system, unless the action is set to Never ask. Trust a system when only your people write in it.'
+        )}
+      </p>
     </div>
   );
 }
