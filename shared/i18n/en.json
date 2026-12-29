@@ -11256,6 +11256,8 @@
         "subAgentsMaxWallClockMinutesHint": "Shortly before the limit the sub-agent is told to write its report with what it has.",
         "subAgentsMaxTokens": "Tokens per sub-agent",
         "subAgentsMaxTokensHint": "At the level Normal a sub-agent gets half of this.",
+        "subAgentsMaxTokensPerAnswer": "Tokens of all sub-agents of one answer",
+        "subAgentsMaxTokensPerAnswerHint": "A sub-agent gets what is left of this. When too little is left, no further sub-agent starts and the answer goes on without it.",
         "subAgentsMaxOutputChars": "Characters of a report the answer reads",
         "subAgentsMaxOutputCharsHint": "The answer reads a summary of this length. The full report is kept with the chat.",
         "subAgentsBackground": "Sub-agents may work on after the answer",

@@ -100,7 +100,8 @@ function useSubAgentLimits() {
         };
         setLimits({
           maxPerRun: valueOf('runs.subAgents.maxPerRun'),
-          maxTokens: valueOf('runs.subAgents.maxTokens')
+          maxTokens: valueOf('runs.subAgents.maxTokens'),
+          maxTokensPerAnswer: valueOf('runs.subAgents.maxTokensPerAnswer')
         });
       })
       .catch(() => {
@@ -159,7 +160,11 @@ function DelegationSelect({ delegation, onChange }) {
             {
               agents: numbers.maxPerRun,
               tokens: numbers.maxTokens.toLocaleString(i18n.language),
-              total: (numbers.maxPerRun * numbers.maxTokens).toLocaleString(i18n.language)
+              // Never more than all sub-agents of one answer may use together.
+              total: Math.min(
+                numbers.maxPerRun * numbers.maxTokens,
+                limits.maxTokensPerAnswer ?? Infinity
+              ).toLocaleString(i18n.language)
             }
           )}{' '}
           <Link to="/admin/limits" className="text-link underline">

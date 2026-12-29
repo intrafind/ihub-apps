@@ -12080,6 +12080,8 @@
         "subAgentsMaxWallClockMinutesHint": "Kurz vor dem Limit wird der Sub-Agent aufgefordert, seinen Bericht mit dem zu schreiben, was er hat.",
         "subAgentsMaxTokens": "Tokens pro Sub-Agent",
         "subAgentsMaxTokensHint": "Bei der Stufe Normal bekommt ein Sub-Agent die Hälfte davon.",
+        "subAgentsMaxTokensPerAnswer": "Tokens aller Sub-Agenten einer Antwort",
+        "subAgentsMaxTokensPerAnswerHint": "Ein Sub-Agent bekommt, was davon übrig ist. Ist zu wenig übrig, startet kein weiterer Sub-Agent, und die Antwort geht ohne ihn weiter.",
         "subAgentsMaxOutputChars": "Zeichen eines Berichts, die die Antwort liest",
         "subAgentsMaxOutputCharsHint": "Die Antwort liest eine Zusammenfassung dieser Länge. Der ganze Bericht bleibt beim Chat.",
         "subAgentsBackground": "Sub-Agenten dürfen nach der Antwort weiterarbeiten",

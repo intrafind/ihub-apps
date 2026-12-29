@@ -158,7 +158,7 @@ defineWalkthrough({
       slug: '05-background-switch',
       title: 'Sub-agents may work on after the answer',
       description:
-        'The Runs editor under Admin → Platform → Limits & retention has the switch below the sub-agent limits. It applies to the next answer.'
+        'The Runs editor under Admin → Platform → Limits & retention has the sub-agent limits, with the tokens all sub-agents of one answer may use together, and the switch below them. It applies to the next answer.'
     });
 
     // 6 · A group lowers the limits for its members.

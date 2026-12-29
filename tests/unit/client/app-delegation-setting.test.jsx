@@ -38,14 +38,17 @@ const renderSection = props =>
 
 const limit = (id, effective) => ({ id, effective });
 /** The installation's sub-agent limits as `GET /admin/limits` gives them. */
-const limitsOf = (maxPerRun, maxTokens) => ({
+const limitsOf = (maxPerRun, maxTokens, maxTokensPerAnswer) => ({
   data: {
     items: [
       limit(
         'runs.subAgents.maxPerRun',
         maxPerRun === null ? { mode: 'none', value: null } : { mode: 'set', value: maxPerRun }
       ),
-      limit('runs.subAgents.maxTokens', { mode: 'set', value: maxTokens })
+      limit('runs.subAgents.maxTokens', { mode: 'set', value: maxTokens }),
+      ...(maxTokensPerAnswer
+        ? [limit('runs.subAgents.maxTokensPerAnswer', { mode: 'set', value: maxTokensPerAnswer })]
+        : [])
     ]
   }
 });
@@ -99,6 +102,14 @@ describe('the delegation setting of an app', () => {
     renderSection({ delegation: 'extensive', onDelegationChange: jest.fn() });
     expect(await screen.findByTestId('app-delegation-numbers')).toHaveTextContent(
       'up to 2 sub-agents per answer, each with a budget of 200,000 tokens, so about 400,000 tokens per answer'
+    );
+  });
+
+  it('names at most the tokens all sub-agents of one answer may use together', async () => {
+    mockApi.mockResolvedValue(limitsOf(null, 200000, 500000));
+    renderSection({ delegation: 'extensive', onDelegationChange: jest.fn() });
+    expect(await screen.findByTestId('app-delegation-numbers')).toHaveTextContent(
+      'up to 10 sub-agents per answer, each with a budget of 200,000 tokens, so about 500,000 tokens per answer'
     );
   });
 

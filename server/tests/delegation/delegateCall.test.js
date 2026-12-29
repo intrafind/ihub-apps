@@ -190,6 +190,46 @@ describe('a delegate call that is refused', () => {
     assert.equal(runService.calls, 1);
   });
 
+  it('gives a sub-agent what is left of the tokens of the answer, and refuses when too little is left', async () => {
+    // Normal: a sub-agent has half of maxTokens, 100,000.
+    platform.runs.subAgents.maxTokensPerAnswer = 150000;
+    const budgets = [];
+    const ends = [];
+    const runService = {
+      spawnChild(parent, params) {
+        budgets.push(params.budget.maxTokensPerRun);
+        return new Promise(resolve => {
+          ends.push(() =>
+            resolve({ status: 'ok', finalMessage: { content: 'done' }, toolCalls: [] })
+          );
+        });
+      }
+    };
+    const first = call({}, { runService });
+    await until(() => ends.length === 1);
+    const second = call({ task: OTHER_TASK }, { key: 'chat-parent-1:call-2', runService });
+    await until(() => ends.length === 2);
+    assert.deepEqual(budgets, [100000, 50000]);
+    const third = await call(
+      { task: `${OTHER_TASK} A third part.` },
+      { key: 'chat-parent-1:call-3', runService }
+    );
+    assert.equal(third.code, 'DELEGATION_LIMIT_REACHED');
+    assert.equal(third.reason, 'per_answer_tokens');
+    // What a sub-agent did not use goes back to the answer.
+    ends[0]();
+    ends[1]();
+    await Promise.all([first, second]);
+    const fourth = call(
+      { task: `${OTHER_TASK} A fourth part.` },
+      { key: 'chat-parent-1:call-4', runService }
+    );
+    await until(() => ends.length === 3);
+    assert.equal(budgets[2], 100000);
+    ends[2]();
+    await fourth;
+  });
+
   it('refuses a file that is not a readable file of the chat', async () => {
     const runService = stubService();
     const result = await call({ files: ['file_elsewhere'] }, { runService });

@@ -96,7 +96,13 @@ its last step, and a group can set other limits for its members.
 | `maxToolRounds`         | `20`     | Tool rounds of one sub-agent                                           |
 | `maxWallClockMinutes`   | `10`     | Minutes one sub-agent may take                                         |
 | `maxTokens`             | `200000` | Tokens one sub-agent may use                                           |
+| `maxTokensPerAnswer`    | `2000000` | Tokens all sub-agents of one answer may use together                  |
 | `maxOutputChars`        | `4000`   | Characters of the summary the answer reads; the full report is kept    |
+
+`maxTokensPerAnswer` holds for the sub-agents of one answer together. Each sub-agent gets its own
+limit or what is left for the answer, whichever is less, and what it does not use goes back to the
+answer. With fewer than 10,000 tokens left no further sub-agent starts; the answer is told so and
+goes on by itself. The default is what ten sub-agents with the default `maxTokens` could use.
 
 The sub-agents of one user are counted in storage, so `maxConcurrentPerUser` holds for all server
 processes together. If a server process stops, its sub-agents stop counting after their time limit
