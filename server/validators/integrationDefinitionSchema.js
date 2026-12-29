@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { z } from 'zod';
+import { CONTENT_TRUST } from '../../shared/toolApproval.js';
 import semver from 'semver';
 import { sourceDeclarationSchema } from '../services/sources/producers/declared.js';
 import { activityDeclarationSchema } from '../services/tools/toolCategory.js';
@@ -1044,6 +1045,13 @@ export const integrationDefinitionSchema = z
     license: z.string().max(128).optional(),
     runs: z.enum(['cloud', 'on-prem', 'local']).optional(),
     dataResidency: z.array(z.string().max(16)).optional(),
+    /**
+     * Whose content the system holds: `company` (its own documents, tickets,
+     * people) or `outside` (the web, a mailbox, open data). An admin can change
+     * it on the installation. Absent: decided per action
+     * (`utils/toolApproval.js` `resolveUntrustedInput`).
+     */
+    content: z.enum(CONTENT_TRUST).optional(),
     trusted: z.boolean().prefault(false),
     /** Ships with iHub: always in the catalog, never uninstalled from a registry. */
     builtIn: z.boolean().prefault(false),

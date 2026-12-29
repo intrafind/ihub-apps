@@ -1008,6 +1008,7 @@ export class RunService {
    * @param {string} params.stepId
    * @param {Object} params.principal
    * @param {'person'|'schedule'|'webhook'} [params.origin='person'] - What started the workflow run
+   * @param {boolean} [params.taint=false] - An earlier step of the run read content from outside
    * @param {string} [params.mode='segment'] - {@link STEP_MODES}
    * @param {string} params.instructions
    * @param {string} [params.system]
@@ -1039,6 +1040,7 @@ export class RunService {
       stepId,
       principal,
       origin = 'person',
+      taint = false,
       mode = STEP_MODES.SEGMENT,
       instructions,
       system,
@@ -1092,8 +1094,9 @@ export class RunService {
         origin,
         runId,
         ...(fresh ? { parentRunId: controllerRunId, depth: 1 } : {}),
-        // What the segment read before it waited still counts.
-        ...(resume?.state?.tainted === true ? { taint: true } : {}),
+        workflowStep: true,
+        // What the run read before this step, and the step before it waited, still counts.
+        ...(taint || resume?.state?.tainted === true ? { taint: true } : {}),
         approvalRoute: 'owner',
         budget
       });
@@ -1288,7 +1291,7 @@ export class RunService {
    * @param {string} [params.idempotencyKey] - The same for every attempt of the call.
    * @param {AbortSignal} [params.signal]
    * @returns {Promise<
-   *   {status: 'ok', result: unknown, title: string} |
+   *   {status: 'ok', result: unknown, title: string, tainted?: true} |
    *   {status: 'approval', title: string, toolId: string, filled?: Object} |
    *   {status: 'error', error: {code: string, message: string}}
    * >}
@@ -1387,7 +1390,7 @@ export class RunService {
         ...extractToolOutcome(found),
         sources: extractToolSources(found)?.items
       });
-      return { status: 'ok', result, title };
+      return { status: 'ok', result, title, ...(run.taint === true ? { tainted: true } : {}) };
     } catch (error) {
       if (error instanceof ToolCallRefusedError) change = 'refused';
       else if (change === 'unknown' && !isAbortError(error) && !isTimeout(error)) {

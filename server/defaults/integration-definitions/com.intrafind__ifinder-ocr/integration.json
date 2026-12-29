@@ -36,6 +36,7 @@
   "singleton": {
     "instanceId": "ifinder-ocr"
   },
+  "content": "company",
   "protocol": {
     "type": "native",
     "module": "ifinderOcr"

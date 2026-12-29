@@ -518,7 +518,7 @@ describe('resolveUntrustedInput', () => {
       { id: 'read_url', dataFlow: 'external', sideEffect: 'read' },
       { id: 'remote__x', _mcp: { serverId: 'remote', originalName: 'x' } },
       { id: 'agent__x', _a2a: { agentId: 'agent' } },
-      { id: 'knowledge_search', activity: { kind: 'search', origin: 'project' } },
+      { id: 'web_search', activity: { kind: 'search', origin: 'web' } },
       { id: 'chat_files_read', activity: { kind: 'fetch', origin: 'documents' } }
     ];
     for (const tool of outside) assert.equal(resolveUntrustedInput(tool), true, tool.id);
@@ -533,6 +533,52 @@ describe('resolveUntrustedInput', () => {
       assert.equal(resolveUntrustedInput(tool), false, tool.id);
     }
     assert.equal(resolveUntrustedInput(null), false);
+  });
+
+  it('trusts a company system, and the admin decides over the definition', () => {
+    const remote = content => ({
+      id: 'wiki__read',
+      dataFlow: 'external',
+      _mcp: { serverId: 'wiki', originalName: 'read' },
+      _integration: { instanceId: 'wiki', action: 'read', ...(content ? { content } : {}) }
+    });
+    const adminSays = (content, overrides = {}) => ({
+      id: 'wiki',
+      approval: { content },
+      actions: { overrides }
+    });
+    assert.equal(resolveUntrustedInput(remote()), true, 'an unknown remote server is outside');
+    assert.equal(resolveUntrustedInput(remote('company')), false);
+    assert.equal(resolveUntrustedInput(remote(), adminSays('company')), false);
+    assert.equal(resolveUntrustedInput(remote('company'), adminSays('outside')), true);
+    assert.equal(resolveUntrustedInput(remote('outside'), adminSays('company')), false);
+    // One action an admin marked stays untrusted in a trusted system.
+    assert.equal(
+      resolveUntrustedInput(
+        remote('company'),
+        adminSays('company', { read: { untrustedInput: true } })
+      ),
+      true
+    );
+  });
+
+  it('every shipped integration but the generic connectors says whose content it holds', () => {
+    const root = new URL('../defaults/integration-definitions/', import.meta.url);
+    const contentById = Object.fromEntries(
+      readdirSync(root).map(folder => {
+        const { id, content } = JSON.parse(
+          readFileSync(new URL(`${folder}/integration.json`, root), 'utf8')
+        );
+        return [id, content];
+      })
+    );
+    for (const id of ['com.intrafind/ifinder', 'com.intrafind/jira', 'mcp/atlassian']) {
+      assert.equal(contentById[id], 'company', id);
+    }
+    for (const id of ['com.intrafind/outlook-mail', 'com.intrafind/brave-search']) {
+      assert.equal(contentById[id], 'outside', id);
+    }
+    assert.equal(contentById['com.intrafind/mcp-server'], undefined);
   });
 
   it('an admin can add the flag, and nobody can take it away', () => {
@@ -618,7 +664,7 @@ describe('resolveUntrustedInput', () => {
     const { tools } = shippedTools();
     const flagged = [...tools.values()].filter(tool => resolveUntrustedInput(tool));
     // The files, sources and created files of a chat hold what people uploaded
-    // and what earlier answers read; the project documents and a web page likewise.
+    // and what earlier answers read; a web page likewise.
     // A sub-agent's report was written by a model from what it read.
     // Earlier chats of an agent hold what other turns read and were told.
     assert.deepEqual(flagged.map(tool => tool.id).sort(byCodeUnit), [
@@ -630,16 +676,14 @@ describe('resolveUntrustedInput', () => {
       'chat_sources_list',
       'chat_sources_read',
       'delegate',
-      'knowledge_list',
-      'knowledge_read',
-      'knowledge_search',
       'read_chat',
       'read_url',
       'search_chats'
     ]);
     // The iFinder tools get their activity from the connector that builds them.
-    assert.equal(resolveUntrustedInput(builtInTool('iFinder_search')), true);
-    assert.equal(resolveUntrustedInput(builtInTool('iFinder_getContent')), true);
+    // They find the company's own documents.
+    assert.equal(resolveUntrustedInput(builtInTool('iFinder_search')), false);
+    assert.equal(resolveUntrustedInput(builtInTool('iFinder_getContent')), false);
     assert.equal(resolveUntrustedInput(builtInTool('braveSearch')), true);
   });
 });

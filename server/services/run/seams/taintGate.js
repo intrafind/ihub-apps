@@ -9,8 +9,9 @@
  * Which runs: a run is gated when it is unattended, tainted
  * (`RunContext.taint`), and its origin is one of {@link GATED_ORIGINS}: a
  * follow-up, a sub-agent's report, a handoff or a webhook call. A scheduled
- * run is gated when it belongs to an agent (`RunContext.agentId`); a scheduled
- * task without an agent keeps its "always allow" list.
+ * run is gated when it belongs to an agent (`RunContext.agentId`) or works for
+ * a step of a workflow (`RunContext.workflowStep`), whose owner is asked; a
+ * scheduled task without an agent keeps its "always allow" list.
  *
  * The consent (`agents/consent.js`): when the run's agent carries a consent
  * to run without approval that still covers it, a forced call passes the gate.
@@ -21,6 +22,8 @@
  * call, and a call with data flow `external` whose side effect is `write`,
  * `destructive` or `unknown`. A legacy workflow tool counts as side effect
  * `unknown` and data flow `external`: what it does depends on its steps.
+ * A call an admin set to "Never ask" ({@link adminNeverAsks} of
+ * `utils/toolApproval.js`) is not forced, unless it is destructive.
  *
  * What happens: the gate is a seam of its own, registered before the
  * approval seam (`seamProfiles.js`), so a per-chat grant ("allow for this
@@ -102,7 +105,8 @@ export function isLegacyWorkflowTool(toolDef) {
  */
 export function isGatedRun(run) {
   if (run?.unattended !== true || run.taint !== true) return false;
-  return GATED_ORIGINS.includes(run.origin) || (run.origin === 'schedule' && Boolean(run.agentId));
+  if (GATED_ORIGINS.includes(run.origin)) return true;
+  return run.origin === 'schedule' && (Boolean(run.agentId) || run.workflowStep === true);
 }
 
 /**
@@ -127,12 +131,17 @@ async function consentOfRun(run) {
  * gated run: any destructive call; an external call that writes, or whose
  * effect is unknown.
  *
- * @param {{sideEffect?: string, dataFlow?: string}} trust - the call's resolved side effect and data flow
+ * An admin's "Never ask" for the tool (`neverAsk`) counts here too, except for
+ * a destructive call.
+ *
+ * @param {{sideEffect?: string, dataFlow?: string, neverAsk?: boolean}} trust - the call's
+ *   resolved side effect and data flow, and whether an admin chose "Never ask" for it
  * @returns {boolean}
  */
 export function forcedApproval(trust) {
   const sideEffect = trust?.sideEffect || 'unknown';
   if (sideEffect === 'destructive') return true;
+  if (trust?.neverAsk === true) return false;
   return trust?.dataFlow === 'external' && EXTERNAL_FORCED_EFFECTS.has(sideEffect);
 }
 
@@ -177,15 +186,18 @@ export function isTaintedWake(run, toolDef) {
  * modules read the configuration.
  *
  * @param {Object} toolDef
- * @returns {Promise<{untrustedInput: boolean, sideEffect: string, dataFlow: string}>}
+ * @returns {Promise<{untrustedInput: boolean, sideEffect: string, dataFlow: string,
+ *   neverAsk?: true}>} `neverAsk`: an admin chose "Never ask" for the tool
  */
 export async function trustOfTool(toolDef) {
   const [
-    { resolveUntrustedInput, resolveSideEffect, resolveDataFlow },
-    { installedIntegrationById }
+    { adminNeverAsks, resolveUntrustedInput, resolveSideEffect, resolveDataFlow },
+    { installedIntegrationById },
+    { default: configCache }
   ] = await Promise.all([
     import('../../../utils/toolApproval.js'),
-    import('../../integrations/installedRefs.js')
+    import('../../integrations/installedRefs.js'),
+    import('../../../configCache.js')
   ]);
   const installation = installedIntegrationById(toolDef?._integration?.instanceId);
   const untrustedInput = resolveUntrustedInput(toolDef, installation);
@@ -199,7 +211,8 @@ export async function trustOfTool(toolDef) {
   return {
     untrustedInput,
     sideEffect: sideEffect === 'read' && sideEffectSource === 'annotation' ? 'unknown' : sideEffect,
-    dataFlow: resolveDataFlow(toolDef, installation)
+    dataFlow: resolveDataFlow(toolDef, installation),
+    ...(adminNeverAsks(toolDef, installation, configCache.getPlatform()) ? { neverAsk: true } : {})
   };
 }
 

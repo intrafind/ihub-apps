@@ -36,6 +36,7 @@
   "singleton": {
     "instanceId": "searxng"
   },
+  "content": "outside",
   "protocol": {
     "type": "native",
     "module": "searxngSearch"

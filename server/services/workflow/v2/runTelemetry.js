@@ -53,6 +53,7 @@ export function startedByOf({ triggeredBy, test, user } = {}) {
  * or a webhook call brings text from outside, so its steps start tainted: before
  * an Agent step's tool changes something outside iHub, the run asks its owner
  * (`seams/taintGate.js`), unless the trigger is set to change things without asking.
+ * On a schedule that holds from the moment the run read something from outside.
  *
  * @param {string} startedBy - {@link startedByOf}
  * @returns {'person'|'schedule'|'webhook'}

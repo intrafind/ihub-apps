@@ -570,6 +570,73 @@ describe('an Agent step whose call needs approval in a run', () => {
     });
   });
 
+  it('on a schedule it knows that an earlier step read content from outside', async () => {
+    const seen = [];
+    const agent = createAgentStep({
+      runService: {
+        async runSegment(_runId, { taint, origin }) {
+          seen.push([origin, taint === true]);
+          return { status: 'ok', runId: 'r', text: 'Done.', sources: [] };
+        }
+      }
+    });
+    const read = { id: 'read', kind: 'action', action: 'e2e-counter:read' };
+    const agentStep = id => ({ id, kind: 'agent-step', instructions: 'Go.' });
+    const run = async (steps, triggeredBy, tainted) => {
+      seen.length = 0;
+      await withStorage(async provider => {
+        const action = createActionStep({
+          runService: {
+            runAction: async () => ({ status: 'ok', result: 'x', ...(tainted ? { tainted } : {}) })
+          }
+        });
+        const { engine, repository, unregister } = processOver(provider, {
+          executors: {
+            action,
+            'agent-step': async params =>
+              params.step.id === 'list'
+                ? { output: { text: '', data: { items: ['a', 'b'] }, sources: [] } }
+                : agent(params)
+          }
+        });
+        try {
+          const { executionId } = await engine.start(
+            workflowOf(steps),
+            { topic: 'rivers' },
+            { user: USER, ...(triggeredBy ? { triggeredBy } : {}) }
+          );
+          await settledAt(engine, repository, executionId, 'completed');
+        } finally {
+          unregister();
+        }
+      });
+      return seen.map(([origin, taint]) => `${origin}:${taint}`);
+    };
+    const plain = [agentStep('before'), read, agentStep('after')].map((step, index, all) =>
+      index ? { ...step, after: [all[index - 1].id] } : step
+    );
+    assert.deepEqual(await run(plain, 'schedule', true), ['schedule:false', 'schedule:true']);
+    assert.deepEqual(await run(plain, 'schedule', false), ['schedule:false', 'schedule:false']);
+    assert.deepEqual(await run(plain, null, true), ['person:false', 'person:false']);
+
+    // Inside a For each, and after it.
+    const looped = [
+      {
+        ...agentStep('list'),
+        outputSchema: { type: 'object', properties: { items: { type: 'array' } } }
+      },
+      { id: 'each', kind: 'for-each', items: 'steps.list.output.data.items' },
+      { ...read, parent: 'each' },
+      { ...agentStep('inside'), parent: 'each', after: ['read'] },
+      { ...agentStep('end'), after: ['each'] }
+    ];
+    assert.deepEqual(await run(looped, 'schedule', true), [
+      'schedule:true',
+      'schedule:true',
+      'schedule:true'
+    ]);
+  });
+
   it('fails, and calls nothing, when what it kept is gone', async () => {
     await withStorage(async provider => {
       const service = ticketService();

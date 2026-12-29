@@ -743,15 +743,30 @@ describe('model steps on the run service', () => {
       }
     });
 
-    it('a schedule without an approval mode that asks goes on', async t => {
+    it('a schedule asks only once its run read content from outside', async t => {
       lookupIs({ sideEffect: 'write' });
       env.reset();
-      env.script(t, [call(), turn.text('Done.')]);
-      const { output } = await createAgentStep({ runService: service })(
+      // The first call goes through; what it returned comes from outside, so the second waits.
+      env.script(t, [call(), call()]);
+      const clean = await createAgentStep({ runService: service })(
         await params({ origin: 'schedule' })
       );
-      assert.equal(output.text, 'Done.');
       assert.equal(toolRuns.lookup.length, 1);
+      assert.match(clean.wait.prompt.message, /content from outside/);
+
+      // An earlier step read it: the first call waits already, unless the owner waived it.
+      for (const [withoutAsking, runs] of [
+        [false, 0],
+        [true, 1]
+      ]) {
+        env.reset();
+        env.script(t, withoutAsking ? [call(), turn.text('Done.')] : [call()]);
+        const { wait } = await createAgentStep({ runService: service })(
+          await params({ origin: 'schedule', readOutside: true, withoutAsking })
+        );
+        assert.equal(Boolean(wait), !withoutAsking);
+        assert.equal(toolRuns.lookup.length, runs);
+      }
     });
   });
 

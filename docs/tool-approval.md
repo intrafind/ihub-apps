@@ -434,7 +434,7 @@ the call) and admin tools such as building agent memory from a tool.
 
 ## Runs nobody started
 
-A run can be woken by something no person typed: a follow-up the assistant scheduled, a sub-agent's report, a handoff or a webhook call. Such a run can read content from outside iHub: a search, a web page, a document or a remote tool. Then it is **tainted**. Nobody is there to notice an instruction planted in that content. In such a run iHub forces an approval for the calls in the right column below, whatever the mode says. A run woken by a report, a handoff or a webhook call is tainted from the start. So is a run nobody watches in a chat that a tainted run wrote an answer into.
+A run can be woken by something no person typed: a follow-up the assistant scheduled, a sub-agent's report, a handoff or a webhook call. Such a run can read content from outside the company: a web page, a web search, a mail or a remote server nobody marked as trusted. Then it is **tainted**. Nobody is there to notice an instruction planted in that content. In such a run iHub forces an approval for the calls in the right column below, whatever the mode says. A run woken by a report, a handoff or a webhook call is tainted from the start. So is a run nobody watches in a chat that a tainted run wrote an answer into.
 
 | Mode | Read, internal | Read, external | Write, internal | External write or unknown effect; any destructive call |
 | --- | --- | --- | --- | --- |
@@ -442,13 +442,17 @@ A run can be woken by something no person typed: a follow-up the assistant sched
 | `writes` | runs | runs | asks, as configured | **forced approval** |
 | `always` | asks, as configured | asks, as configured | asks, as configured | **forced approval** |
 
+**What does not count as outside:** content of the company's own systems. iFinder, iAssistant, project documents, Jira, Nextcloud, Office 365, Google Drive, the people directories, and the Atlassian and Coda servers are trusted by default. Web search, the website corpus, Outlook Mail and open data portals are not, nor is any other remote server. An admin changes this per system: open **Admin → Integrations**, select the integration, and set **Content of this system** to **Trusted (company content)** or **From outside** (`approval.content`: `company` or `outside`). Set a system to **From outside** when people outside your company can write in it, such as a Jira project with a customer portal. What a sub-agent reports still counts as outside, whatever it read.
+
+**Never ask counts here too.** When an admin set **Never ask** on the integration or on the action, the call runs without a forced approval, also after the run read content from outside. An action where nobody set a mode, one that only a [rule](#rules-by-pattern) allows, a call that deletes or overwrites, and an action that is new or changed since the last review still wait.
+
 A forced approval ignores **Allow for this chat** and a task's **Always allow for this task**: those were given for a run somebody watched. The run waits for its owner. It is listed under **Needs you** with the reason "This run read content from outside and nobody was present". If nobody answers, the approval expires (`APPROVAL_EXPIRED`) as any other. Where nobody can be asked, the call is refused (`TOOL_PARKED`) and the run goes on without it. A legacy workflow offered as a tool counts as an external call of unknown effect. A read that only the remote tool's own hint claims counts as unknown effect too.
 
 When the owner approves, the call runs once with exactly the arguments shown. iHub checks the owner's rights again at that moment. If access to the tool or integration was removed while the call waited, the call is refused and nothing is sent.
 
 A follow-up (`schedule_followup`) asks first in every run that has read content from outside, also in a chat the person watches: the follow-up runs later without them. The card says "This chat read content from outside, and a follow-up runs later without you" and offers no **Allow for this chat**.
 
-Follow-ups and [background sub-agents](sub-agents.md#sub-agents-in-the-background) start such runs. A background sub-agent cannot be started from a run that read content from outside: the model is told to wait for its report instead. A scheduled task of an agent counts as such a run, and its **Always allow for this task** does not apply to the forced calls. An **Agent** step of a workflow that a webhook or a new mail started is such a run too: it waits and asks the trigger's owner, unless the owner lets the trigger [change other systems without asking](workflows.md#when-a-run-asks-before-it-changes-something). That setting also covers the approval modes above, but never a destructive action, a rule, a hook, or an action that is new or changed. A scheduled task without an agent and a workflow on a schedule are not affected. The owner of an agent, or an administrator for a provided agent, can let the agent act without asking when nobody is present; then these calls run without a forced approval, while the approval modes above still apply. See [Security → Prompt injection: what may wake or feed a run](security.md#prompt-injection-what-may-wake-or-feed-a-run).
+Follow-ups and [background sub-agents](sub-agents.md#sub-agents-in-the-background) start such runs. A background sub-agent cannot be started from a run that read content from outside: the model is told to wait for its report instead. A scheduled task of an agent counts as such a run, and its **Always allow for this task** does not apply to the forced calls. An **Agent** step of a workflow that a webhook, a new mail or a schedule started is such a run too, on a schedule once a step of the run read content from outside: it waits and asks the trigger's owner, unless the owner lets the trigger [change other systems without asking](workflows.md#when-a-run-asks-before-it-changes-something). That setting also covers the approval modes above, but never a destructive action, a rule, a hook, or an action that is new or changed. A scheduled task without an agent is not affected. The owner of an agent, or an administrator for a provided agent, can let the agent act without asking when nobody is present; then these calls run without a forced approval, while the approval modes above still apply. See [Security → Prompt injection: what may wake or feed a run](security.md#prompt-injection-what-may-wake-or-feed-a-run).
 
 ## MCP App views
 
@@ -485,7 +489,8 @@ identities (`identityMode: full`), `via` = `approverGroups` | `admin` | `owner`,
   planner of the [agent loop](agent-loop.md#policies) reads. Use this function, never
   `sideEffect === 'read'`, wherever a read is allowed to do more than a write.
   `resolveUntrustedInput(toolDef, installation)` answers whether a tool returns content from
-  outside iHub (an external data flow, a remote MCP server or A2A agent, a search, a page, a
+  outside the company: what the installation (`approval.content`) or its definition (`content`)
+  says; without either, an external data flow, a remote MCP server or A2A agent, a search, a page, a
   document or a file read, or a tool that says so with `untrustedInput: true`). An admin can add
   the mark to an action of an installation (`actions.overrides[<action>].untrustedInput: true`,
   `PUT /api/admin/integrations/installed/{id}/actions/{action}`; no control in the admin UI yet).

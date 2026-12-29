@@ -2137,6 +2137,7 @@
           "categories": "array",
           "compatibility": "object",
           "compatible": "boolean",
+          "contentDefault": "null|string",
           "defaultAuthMode": "string",
           "description": "string",
           "docsUrl": "string",
@@ -2199,6 +2200,7 @@
         "schema": "number"
       },
       "compatible": "boolean",
+      "contentDefault": "null",
       "defaultAuthMode": "string",
       "description": "string",
       "descriptionLocalized": {
@@ -2361,6 +2363,7 @@
           "schema": "number"
         },
         "compatible": "boolean",
+        "contentDefault": "null",
         "defaultAuthMode": "string",
         "description": "string",
         "descriptionLocalized": {

@@ -3,7 +3,7 @@
 
 import { z } from 'zod';
 import { zSafeId } from './common.js';
-import { APPROVAL_MODES, DATA_FLOWS } from '../../shared/toolApproval.js';
+import { APPROVAL_MODES, CONTENT_TRUST, DATA_FLOWS } from '../../shared/toolApproval.js';
 import { FINGERPRINT_PATTERN } from '../utils/actionFingerprint.js';
 import { activityDeclarationSchema } from '../services/tools/toolCategory.js';
 import {
@@ -141,7 +141,13 @@ export const installedApprovalSchema = z.object({
    * The mode an action resolves to at least while it is new or changed since
    * the last admin review (#2916). Absent means `always`.
    */
-  newOrChanged: z.enum(APPROVAL_MODES).optional()
+  newOrChanged: z.enum(APPROVAL_MODES).optional(),
+  /**
+   * Whose content the system holds: `company` is trusted, `outside` makes a run
+   * nobody watches ask before it changes something (`utils/toolApproval.js`
+   * `resolveUntrustedInput`). Absent: what the definition says.
+   */
+  content: z.enum(CONTENT_TRUST).optional()
 });
 
 const healthSchema = z.object({

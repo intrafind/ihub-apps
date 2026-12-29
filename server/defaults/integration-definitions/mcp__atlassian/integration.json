@@ -19,6 +19,7 @@
   "docsUrl": "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/configuring-authentication-via-api-token/",
   "runs": "cloud",
   "builtIn": true,
+  "content": "company",
   "protocol": {
     "type": "mcp",
     "transport": {

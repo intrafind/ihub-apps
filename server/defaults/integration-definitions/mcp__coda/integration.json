@@ -19,6 +19,7 @@
   "docsUrl": "https://help.coda.io/hc/en-us/articles/44722661982989-Connect-to-the-Coda-MCP",
   "runs": "cloud",
   "builtIn": true,
+  "content": "company",
   "protocol": {
     "type": "mcp",
     "transport": {

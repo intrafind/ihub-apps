@@ -41,6 +41,9 @@ import {
   taintGate,
   trustOfTool
 } from '../../services/run/seams/taintGate.js';
+import configCache from '../../configCache.js';
+import { sourceIsOutside } from '../../services/workflow/v2/outsideContent.js';
+import { adminNeverAsks } from '../../utils/toolApproval.js';
 import { auditParkedCall } from '../../services/run/runAudit.js';
 import { createRunContext, markRunTainted, withToolGrant } from '../../services/run/RunContext.js';
 import { TOOL_REFUSAL_CODES, ToolRunner } from '../../services/run/ToolRunner.js';
@@ -215,6 +218,16 @@ describe('which runs the gate holds', () => {
       const { seams } = seamsOf({ run, mode: 'never', kind: EXTERNAL_WRITE, granted: false });
       assert.equal(await decide(seams, infoOf()), null);
     }
+  });
+
+  it('a step of a workflow on a schedule, once it read content from outside', () => {
+    const step = createRunContext({ principal, origin: 'schedule', workflowStep: true });
+    const run = withToolGrant(step, ['tool'], { runId: 'wf-exec-gate' });
+    assert.equal(isGatedRun(run), false, 'clean');
+    markRunTainted(run);
+    assert.equal(isGatedRun(run), true);
+    const byHand = createRunContext({ principal, workflowStep: true, taint: true });
+    assert.equal(isGatedRun(byHand), false, 'a person started it');
   });
 
   /** A tainted scheduled run, of an agent or of a plain task. */
@@ -516,6 +529,17 @@ describe('forcedApproval', () => {
     assert.equal(forcedApproval({ sideEffect: 'unknown', dataFlow: 'external' }), true);
     assert.equal(forcedApproval({ sideEffect: 'unknown', dataFlow: 'internal' }), false);
     assert.equal(forcedApproval({ sideEffect: 'read', dataFlow: 'external' }), false);
+    const neverAsk = true;
+    assert.equal(
+      forcedApproval({ sideEffect: 'write', dataFlow: 'external', neverAsk }),
+      false,
+      'an admin chose Never ask'
+    );
+    assert.equal(
+      forcedApproval({ sideEffect: 'destructive', dataFlow: 'external', neverAsk }),
+      true,
+      'a deletion waits all the same'
+    );
     assert.equal(forcedApproval({}), false, 'an unknown internal effect is the mode’s to decide');
   });
 });
@@ -807,5 +831,58 @@ describe('a follow-up scheduled in a tainted run', () => {
     assert.equal(prompt.displayData.reason.code, TAINTED_WAKE);
     assert.equal(prompt.displayData.reason.labelKey, 'activity.reasons.taintedWake');
     assert.match(prompt.message, /follow-up runs later without you/);
+  });
+});
+
+describe('an admin’s Never ask', () => {
+  const tool = (extra = {}) => ({
+    id: 'jira__create',
+    sideEffect: 'write',
+    dataFlow: 'external',
+    _integration: { instanceId: 'jira', action: 'create' },
+    ...extra
+  });
+  const jira = approval => ({ id: 'jira', ...(approval ? { approval } : {}) });
+
+  it('counts only where somebody chose it', () => {
+    assert.equal(adminNeverAsks(tool(), jira()), false, 'no mode set is no choice');
+    assert.equal(adminNeverAsks(tool(), jira({ content: 'company' })), false);
+    assert.equal(adminNeverAsks(tool(), jira({ default: 'never' })), true);
+    assert.equal(adminNeverAsks(tool(), jira({ actions: { create: 'never' } })), true);
+    assert.equal(adminNeverAsks(tool(), jira({ actions: { other: 'never' } })), false);
+    const allow = {
+      toolApproval: { rules: { allow: ['integration:jira:**'] } }
+    };
+    assert.equal(adminNeverAsks(tool(), jira(), allow), false, 'a rule is no choice for this tool');
+  });
+
+  it('does not count where a stricter layer asks, nor for a deletion or an unreviewed action', () => {
+    const never = jira({ default: 'never' });
+    assert.equal(
+      adminNeverAsks(tool(), jira({ default: 'writes', actions: { create: 'never' } })),
+      false
+    );
+    assert.equal(
+      adminNeverAsks(tool(), never, { toolApproval: { defaults: { external: 'writes' } } }),
+      false
+    );
+    assert.equal(adminNeverAsks(tool({ sideEffect: 'destructive' }), never), false);
+    const changed = tool({
+      approval: 'never',
+      approvalSource: 'newOrChanged',
+      pendingReview: true
+    });
+    assert.equal(adminNeverAsks(changed, never), false);
+  });
+
+  it('reaches the gate from the stored installation, and so does whose documents iFinder holds', async t => {
+    let installed = [];
+    t.mock.method(configCache, 'getIntegrations', () => ({ data: { installed } }));
+    assert.equal(forcedApproval(await trustOfTool(tool())), true);
+    assert.equal(sourceIsOutside('ifinder'), false);
+    assert.equal(sourceIsOutside('project'), false);
+    installed = [jira({ default: 'never' }), { id: 'ifinder', approval: { content: 'outside' } }];
+    assert.equal(forcedApproval(await trustOfTool(tool())), false);
+    assert.equal(sourceIsOutside('ifinder'), true);
   });
 });

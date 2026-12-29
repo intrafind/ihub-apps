@@ -18,6 +18,7 @@
  * | `agentScopeHash` | what the agent could reach as the run was prepared (`agents/consent.js` `consentScopeHash`), so a consent covers the run only for that scope; `null` for a run that is not an agent's |
  * | `origin` | what started the run: `person` (a request of a person or of a program acting for one, inbound `/v1`, MCP and A2A included), `schedule`, or an event no person typed: `followup`, `child_report`, `handoff`, `webhook` |
  * | `schedule` | the scheduled task and its run, for a run with the origin `schedule`: `{ taskId, runId }`; `null` otherwise |
+ * | `workflowStep` | whether the run works for a step of a workflow (`RunService.runSegment`): the taint gate holds the calls of such a run on a schedule too |
  * | `unattended` | no person can answer: every origin other than `person`, and every principal other than `user` |
  * | `runId` | the run's own id, set by the run service when it starts the run (`withToolGrant`); `null` before |
  * | `parentRunId`, `depth` | the run or call that started this one (an MCP or A2A caller's id) and how deep it is nested; 0 for a top-level run |
@@ -223,6 +224,7 @@ const idList = (value, field) => {
  * @param {'person'|'schedule'|'followup'|'child_report'|'handoff'|'webhook'} [params.origin='person']
  * @param {{taskId: string, runId: string}|null} [params.schedule] - the scheduled task and its
  *   run; only with the origin `schedule`
+ * @param {boolean} [params.workflowStep=false] - the run works for a step of a workflow
  * @param {{kind: string, id: string}} [params.actor]
  * @param {string|null} [params.agentId]
  * @param {string|number|null} [params.agentVersion]
@@ -257,6 +259,7 @@ function buildContext(
     principalType,
     origin = 'person',
     schedule = null,
+    workflowStep = false,
     actor,
     agentId = null,
     agentVersion = null,
@@ -312,6 +315,7 @@ function buildContext(
     agentScopeHash: typeof agentScopeHash === 'string' ? agentScopeHash : null,
     origin,
     schedule: scheduled,
+    workflowStep: workflowStep === true,
     unattended,
     runId: runId ? String(runId) : null,
     parentRunId: parentRunId ? String(parentRunId) : null,

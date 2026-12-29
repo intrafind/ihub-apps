@@ -819,7 +819,8 @@ export class InstalledIntegrationService {
    * controls cannot touch the values or the secret.
    *
    * @param {string} id
-   * @param {{default?: string, actions?: Object<string,string>, newOrChanged?: string}|null} approval
+   * @param {{default?: string, actions?: Object<string,string>, newOrChanged?: string,
+   *   content?: 'company'|'outside'}|null} approval
    * @returns {Promise<Object>} the stored installation
    */
   setApproval(id, approval = null) {
@@ -835,7 +836,7 @@ export class InstalledIntegrationService {
         }
         cleaned = parsed.data;
         if (cleaned.actions && Object.keys(cleaned.actions).length === 0) delete cleaned.actions;
-        if (!cleaned.default && !cleaned.actions && !cleaned.newOrChanged) cleaned = null;
+        if (!Object.keys(cleaned).length) cleaned = null;
       }
       const { instance, before } = await this._updateConfig(config => {
         const instance = config.installed.find(inst => inst.id === id);

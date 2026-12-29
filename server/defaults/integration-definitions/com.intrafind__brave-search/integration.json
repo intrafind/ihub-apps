@@ -48,6 +48,7 @@
   "singleton": {
     "instanceId": "brave"
   },
+  "content": "outside",
   "protocol": {
     "type": "native",
     "module": "braveSearch"

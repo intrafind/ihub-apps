@@ -36,6 +36,7 @@
   "singleton": {
     "instanceId": "pdf-conversion"
   },
+  "content": "company",
   "protocol": {
     "type": "native",
     "module": "pdfConversion"

@@ -79,6 +79,7 @@ export function toolDefinitionOf(resolved, action, fingerprint = null) {
       instanceId: instance.id,
       action: action.name,
       definition: definition.id,
+      ...(definition.content ? { content: definition.content } : {}),
       ...(fingerprint ? { fingerprint } : {})
     }
   };

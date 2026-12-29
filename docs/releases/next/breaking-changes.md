@@ -1133,18 +1133,22 @@ nothing.
 
 **Learn more:** [Start a workflow from another system](../../workflow-webhooks.md)
 
-## Workflows Started by a Webhook or a Mail: Agent Steps Ask Before They Change Another System
+## Workflows That Run by Themselves: Agent Steps Ask Before They Change Another System
 
 **For:** admins · users with personal workflows · **Action:** decide which workflows may work without asking
 
-A webhook call or a mail can carry hidden instructions for the model. In a run it starts, an **Agent**
-step now waits before a tool changes an external system, and asks the person the run acts for.
+A mail, a webhook call or a web page can carry hidden instructions for the model. When a workflow that runs by itself has read such content, an **Agent** step now waits before a tool changes an
+external system. The run asks the person it acts for.
 
-**Affects you if:** a workflow starts by a webhook or a mail, and an **Agent** step in it uses a tool
-that writes to an external system, that deletes, or whose effect iHub does not know.
+**Affects you if:** a workflow starts by a webhook, a mail or a schedule, and an **Agent** step in it uses
+a tool that writes to an external system, that deletes, or whose effect iHub does not know. On a
+schedule, this counts only after a step has read something from outside. Documents in iFinder and
+projects, and company systems such as Jira, do not count as outside.
 
 **What to do:** open the workflow and go to **When it runs**. Select **Change other systems without
-asking** if its runs should make such changes on their own. Deleting still asks.
+asking** if its runs should make such changes on their own. Or set the action to **Never ask** under
+**Admin → Integrations**. For a remote server that only your people write in, set **Content of this
+system** to **Trusted (company content)** there. Deleting still asks.
 
 **If you do nothing:** each of these runs waits until its owner answers. The question is on the run's page and
 under **Notifications**.
