@@ -12,6 +12,7 @@ import logger from '../utils/logger.js';
 import { errorTypeOf } from './spans.js';
 import { SURFACES } from '../services/usage/callRecord.js';
 import { CLIENT_CHANNELS } from './channel.js';
+import { MAX_MODEL_ENDPOINTS } from '../../shared/modelEndpoints.js';
 import { NOTIFICATION_KINDS } from '../../shared/notifications/kinds.js';
 import {
   FACTS,
@@ -245,7 +246,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   'routing.review_outcome',
   'routing.decided_as',
   'failover.reason',
-  'failover.outcome'
+  'failover.outcome',
+  // endpoints of a model with several servers: the position in its list, ENDPOINT_CALL_OUTCOMES
+  'model.endpoint',
+  'endpoint.outcome'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -407,6 +411,8 @@ let pendingEntityQueueProvider = null;
 let routingDecisionsCounter = null;
 let modelFailoversCounter = null;
 let modelCircuitOpenGauge = null;
+let modelEndpointCallsCounter = null;
+let modelEndpointDownCounter = null;
 /** The models whose circuit is open now (`services/routing/modelCircuit.js`). */
 let circuitOpenSource = () => [];
 let routingDurationHistogram = null;
@@ -2211,6 +2217,16 @@ function initializeOperationsInstruments(meter) {
     description:
       'Model calls that failed for load or an outage and what came of it: switched to another model, offered to the person, or no model could take over (per process: sum across workers)',
     unit: '{failover}'
+  });
+  modelEndpointCallsCounter = meter.createCounter('ihub.model.endpoint.calls', {
+    description:
+      'Calls sent to each endpoint of a model with several, by whether the endpoint answered, failed, or neither, such as a stop or a bad request (per process: sum across workers)',
+    unit: '{call}'
+  });
+  modelEndpointDownCounter = meter.createCounter('ihub.model.endpoint.down_marks', {
+    description:
+      'Times a worker started to skip an endpoint of a model because it failed (per process: sum across workers)',
+    unit: '{mark}'
   });
   modelCircuitOpenGauge = meter.createObservableGauge('ihub.model.circuit_open', {
     description:
@@ -4549,6 +4565,55 @@ export function recordModelFailover({ modelId, reason, outcome }) {
       'gen_ai.request.model': String(modelId || 'unknown'),
       'failover.reason': inSet(reason, FAILOVER_REASON_SET),
       'failover.outcome': inSet(outcome, FAILOVER_OUTCOME_SET)
+    });
+  });
+}
+
+/** What came of one call to one endpoint (`ihub.model.endpoint.calls`). */
+export const ENDPOINT_CALL_OUTCOMES = Object.freeze(['answered', 'failed', 'other']);
+const ENDPOINT_OUTCOME_SET = new Set(ENDPOINT_CALL_OUTCOMES);
+
+/** The labels of an endpoint: its model and its position in the model's list, both from config. */
+function endpointLabels(modelId, index) {
+  const known = Number.isInteger(index) && index >= 0 && index < MAX_MODEL_ENDPOINTS;
+  return {
+    'gen_ai.request.model': configLabel(modelId),
+    'model.endpoint': known ? String(index) : 'unknown'
+  };
+}
+
+/**
+ * Record one call sent to an endpoint of a model with several (`ihub.model.endpoint.calls`).
+ *
+ * @param {Object} input
+ * @param {string} input.modelId
+ * @param {number} input.index - Position of the endpoint in the model's list
+ * @param {string} input.outcome - One of {@link ENDPOINT_CALL_OUTCOMES}
+ */
+export function recordEndpointCall({ modelId, index, outcome }) {
+  if (!modelEndpointCallsCounter) return;
+  safely('model endpoint call', () => {
+    modelEndpointCallsCounter.add(1, {
+      ...endpointLabels(modelId, index),
+      'endpoint.outcome': inSet(outcome, ENDPOINT_OUTCOME_SET)
+    });
+  });
+}
+
+/**
+ * Record that this worker skips an endpoint for a while (`ihub.model.endpoint.down_marks`).
+ *
+ * @param {Object} input
+ * @param {string} input.modelId
+ * @param {number} input.index - Position of the endpoint in the model's list
+ * @param {string} input.reason - One of {@link FAILOVER_METRIC_REASONS}
+ */
+export function recordEndpointDown({ modelId, index, reason }) {
+  if (!modelEndpointDownCounter) return;
+  safely('model endpoint down', () => {
+    modelEndpointDownCounter.add(1, {
+      ...endpointLabels(modelId, index),
+      'failover.reason': inSet(reason, FAILOVER_REASON_SET)
     });
   });
 }

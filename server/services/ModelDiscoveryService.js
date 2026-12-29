@@ -79,8 +79,11 @@ class ModelDiscoveryService {
    * @returns {Promise<string|null>} - Discovered model ID or null if discovery fails
    */
   async discoverModel(model, apiKey, cacheTtlMs = this.DEFAULT_CACHE_TTL_MS) {
+    // Each endpoint of a model is asked and remembered on its own: one that is
+    // down must not hide the name another one serves.
+    const cacheKey = this._cacheKey(model);
     // Return cached result if still valid
-    const cached = this.cache.get(model.id);
+    const cached = this.cache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < (cached.ttlMs ?? cacheTtlMs)) {
       logger.debug('Using cached model discovery result', {
         component: 'ModelDiscoveryService',
@@ -92,24 +95,24 @@ class ModelDiscoveryService {
     }
 
     // Check if there's already a pending request for this model
-    if (this.pendingRequests.has(model.id)) {
+    if (this.pendingRequests.has(cacheKey)) {
       logger.debug('Waiting for pending model discovery request', {
         component: 'ModelDiscoveryService',
         modelConfigId: model.id
       });
-      return await this.pendingRequests.get(model.id);
+      return await this.pendingRequests.get(cacheKey);
     }
 
     // Create and track the discovery request
     const discoveryPromise = this._performDiscovery(model, apiKey);
-    this.pendingRequests.set(model.id, discoveryPromise);
+    this.pendingRequests.set(cacheKey, discoveryPromise);
 
     try {
       const result = await discoveryPromise;
       return result;
     } finally {
       // Clean up pending request tracking
-      this.pendingRequests.delete(model.id);
+      this.pendingRequests.delete(cacheKey);
     }
   }
 
@@ -162,7 +165,7 @@ class ModelDiscoveryService {
           status: response.status,
           statusText: response.statusText
         });
-        return this._rememberFailure(model.id);
+        return this._rememberFailure(this._cacheKey(model));
       }
 
       const data = await response.json();
@@ -174,7 +177,7 @@ class ModelDiscoveryService {
           modelConfigId: model.id,
           responseKeys: Object.keys(data)
         });
-        return this._rememberFailure(model.id);
+        return this._rememberFailure(this._cacheKey(model));
       }
 
       // Get the first available model (vLLM typically serves one model at a time)
@@ -194,11 +197,14 @@ class ModelDiscoveryService {
       });
 
       // Cache the result
-      this.cache.set(model.id, {
+      const discovered = {
         modelId: discoveredModelId,
         maxModelLen: Number.isFinite(maxModelLen) && maxModelLen > 0 ? maxModelLen : null,
         timestamp: Date.now()
-      });
+      };
+      this.cache.set(this._cacheKey(model), discovered);
+      // Under the model's id too, for getDiscoveredContextWindow().
+      this.cache.set(model.id, discovered);
 
       return discoveredModelId;
     } catch (error) {
@@ -208,8 +214,13 @@ class ModelDiscoveryService {
         error: error.message,
         errorCode: error.code
       });
-      return this._rememberFailure(model.id);
+      return this._rememberFailure(this._cacheKey(model));
     }
+  }
+
+  /** @private */
+  _cacheKey(model) {
+    return model.endpoint ? `${model.id}@${model.endpoint.index}` : model.id;
   }
 
   /**

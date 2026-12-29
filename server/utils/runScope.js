@@ -21,6 +21,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 const storage = new AsyncLocalStorage();
 
+/** The chat of the outermost run, or that run's id when it has no chat. */
+const rootStorage = new AsyncLocalStorage();
+
 /** The fields a run scope carries, in the order a log line lists them. */
 export const RUN_SCOPE_FIELDS = Object.freeze([
   'runId',
@@ -57,7 +60,9 @@ function scopeOf(fields) {
  * @returns {T}
  */
 export function withRunScope(fields, fn) {
-  return storage.run(scopeOf(fields), fn);
+  const scope = scopeOf(fields);
+  const root = rootStorage.getStore() || scope.chatId || scope.runId;
+  return rootStorage.run(root, () => storage.run(scope, fn));
 }
 
 /**
@@ -67,6 +72,17 @@ export function withRunScope(fields, fn) {
  */
 export function currentRunScope() {
   return storage.getStore() || null;
+}
+
+/**
+ * What all runs started from one chat have in common: the chat of the
+ * outermost run (its run id when it has none). A sub-agent has a chat and a
+ * scope of its own, but the same root as the answer that started it.
+ *
+ * @returns {string|null}
+ */
+export function currentRootChat() {
+  return rootStorage.getStore() || null;
 }
 
 export default { withRunScope, currentRunScope, RUN_SCOPE_FIELDS };

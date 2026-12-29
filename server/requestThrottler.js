@@ -13,6 +13,7 @@
  */
 import cluster from 'node:cluster';
 import configCache from './configCache.js';
+import { endpointModel } from '../shared/modelEndpoints.js';
 import { httpFetch } from './utils/httpConfig.js';
 import { recordLlmQueued, recordRateLimitHit } from './telemetry/metrics.js';
 import { isClusterBusActive, request, respondInPrimary } from './clusterBus.js';
@@ -60,16 +61,23 @@ function normalizeLimit(value) {
  * @param {string} id - Model id, tool id or 'default'
  * @returns {number} The limit; Infinity for none
  */
-/** Whether a throttle id is a configured model (not a tool or 'default'). */
-function isModelId(id) {
+/**
+ * The model a throttle id stands for, or undefined for a tool or 'default'.
+ * `<model>@<n>` is endpoint n of a model with several (`shared/modelEndpoints.js`;
+ * a model id has no `@`): its slots are its own, with its own `concurrency` when it sets one.
+ */
+function modelOfThrottleId(id) {
   const { data: models = [] } = configCache.getModels() || {};
-  return models.some(m => m.id === id);
+  const model = models.find(m => m.id === id);
+  const endpoint = model ? null : /^(.+)@(\d+)$/.exec(id);
+  if (!endpoint) return model;
+  const owner = models.find(m => m.id === endpoint[1]);
+  return owner?.endpoints?.[endpoint[2]] ? endpointModel(owner, Number(endpoint[2])) : undefined;
 }
 
 export function getConcurrency(id = 'default') {
   const platform = configCache.getPlatform() || {};
-  const { data: models = [] } = configCache.getModels() || {};
-  const model = models.find(m => m.id === id);
+  const model = modelOfThrottleId(id);
   const hint = throttleHints.get(id);
   if (hint && typeof hint.concurrency === 'number') return normalizeLimit(hint.concurrency);
   if (model && typeof model.concurrency === 'number') return normalizeLimit(model.concurrency);
@@ -127,8 +135,7 @@ export function getSlowSlotWaits() {
 
 function getDelay(id = 'default') {
   const platform = configCache.getPlatform() || {};
-  const { data: models = [] } = configCache.getModels() || {};
-  const model = models.find(m => m.id === id);
+  const model = modelOfThrottleId(id);
   const hint = throttleHints.get(id);
   if (hint && typeof hint.requestDelayMs === 'number') return hint.requestDelayMs;
   if (model && typeof model.requestDelayMs === 'number') return model.requestDelayMs;
@@ -218,15 +225,15 @@ function localThrottledRun(
       // The request had to wait for a slot - that's a throttler hit. We use
       // the "llm" scope because all current callers are LLM/tool calls.
       // Pass id as the "route" so dashboards can group by model id.
-      recordRateLimitHit('llm', id);
+      const modelId = modelOfThrottleId(id)?.id;
+      recordRateLimitHit('llm', modelId ?? id);
       diag.queued += 1;
       // Saturation before the provider's 429s: a model call waiting for a slot.
-      const isModel = isModelId(id);
-      if (isModel) recordLlmQueued(1, id);
+      if (modelId) recordLlmQueued(1, modelId);
       queue.push(
-        isModel
+        modelId
           ? () => {
-              recordLlmQueued(-1, id);
+              recordLlmQueued(-1, modelId);
               return execute();
             }
           : execute
@@ -259,8 +266,8 @@ async function clusterThrottledRun(id, limit, delayMs, fn, concurrencyOf, delayO
   const askedAt = Date.now();
   // Waiting for the primary's slot counts as queued (the ask itself is a
   // round trip of about a millisecond).
-  const isModel = isModelId(id);
-  if (isModel) recordLlmQueued(1, id);
+  const modelId = modelOfThrottleId(id)?.id;
+  if (modelId) recordLlmQueued(1, modelId);
   let grant;
   try {
     grant = await request(
@@ -269,7 +276,7 @@ async function clusterThrottledRun(id, limit, delayMs, fn, concurrencyOf, delayO
       { timeoutMs: CLUSTER_ACQUIRE_TIMEOUT_MS, primaryOnly: true }
     );
   } finally {
-    if (isModel) recordLlmQueued(-1, id);
+    if (modelId) recordLlmQueued(-1, modelId);
   }
   if (!grant?.granted) {
     // No answer from the primary. Withdraw the ticket, in case a slot is
@@ -289,7 +296,7 @@ async function clusterThrottledRun(id, limit, delayMs, fn, concurrencyOf, delayO
   }
   diag.requests += 1;
   if (grant.queued) {
-    recordRateLimitHit('llm', id);
+    recordRateLimitHit('llm', modelId ?? id);
     diag.queued += 1;
   }
   noteSlotWait(id, Date.now() - askedAt);

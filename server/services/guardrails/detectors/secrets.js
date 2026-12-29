@@ -180,7 +180,10 @@ export function collectInstallationSecrets(sources = {}) {
       add(decryptIfEncrypted(profile[field]));
     }
   }
-  for (const entry of [...(models || []), ...(providers || [])]) add(entry?.apiKey);
+  for (const entry of [...(models || []), ...(providers || [])]) {
+    add(entry?.apiKey);
+    for (const endpoint of entry?.endpoints || []) add(endpoint?.apiKey);
+  }
   for (const value of keys || []) add(value);
   for (const [name, value] of Object.entries(env || {})) {
     if (ENV_SECRET_NAME.test(name)) add(value);

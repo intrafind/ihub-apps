@@ -10,6 +10,7 @@ import {
   MODEL_ID_PATTERN
 } from '../../shared/validationPatterns.js';
 import { TOOL_SUPPORT, TOOL_SUPPORT_VALUES } from '../../shared/modelCapabilities.js';
+import { hasEndpoints, MAX_MODEL_ENDPOINTS } from '../../shared/modelEndpoints.js';
 import { MODEL_SUB_AGENT_SETTINGS } from '../../shared/delegationLevels.js';
 import { usageLimitBucketSchema } from './common.js';
 import {
@@ -259,6 +260,35 @@ const ttsSchema = z
   })
   .strict();
 
+// One of several servers with the same weights behind one model (one vLLM per
+// GPU). `concurrency` and `apiKey` fall back to the model's own.
+const modelEndpointSchema = z
+  .object({
+    url: z
+      .string()
+      .refine(
+        val => val.includes('${') || val.startsWith('http://') || val.startsWith('https://'),
+        'Endpoint URL must be an http(s) URL or an environment variable reference'
+      ),
+    concurrency: z
+      .number()
+      .int()
+      .min(1, 'Concurrency must be at least 1')
+      .max(100, 'Concurrency cannot exceed 100')
+      .optional(),
+    apiKey: z.string().optional() // Encrypted like the model's key
+  })
+  .strict();
+
+/** The `endpoints` of a model: each address once. Instead of `url`, never beside it. */
+export const modelEndpointsSchema = z
+  .array(modelEndpointSchema)
+  .min(1)
+  .max(MAX_MODEL_ENDPOINTS)
+  .refine(list => new Set(list.map(({ url }) => url)).size === list.length, {
+    message: 'Each endpoint URL can be listed only once'
+  });
+
 const baseModelConfigSchema = z
   .object({
     // Required fields
@@ -286,6 +316,9 @@ const baseModelConfigSchema = z
         'URL must be a valid URI format or environment variable reference'
       )
       .optional(),
+    // Several servers with the same weights instead of one `url`: iHub spreads the
+    // chats over them and keeps each chat on one (services/loop/endpointRoute.js).
+    endpoints: modelEndpointsSchema.optional(),
     provider: z.enum(
       [
         'openai',
@@ -530,8 +563,25 @@ export const modelConfigSchema = baseModelConfigSchema.superRefine((data, ctx) =
       path: ['tts']
     });
   }
+  if (hasEndpoints(data)) {
+    const issue = endpointsIssue(data);
+    if (issue) ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue, path: ['endpoints'] });
+  }
   refineEntityModel(data, ctx);
 });
+
+/**
+ * Why a model cannot have the `endpoints` it lists, or null when it can.
+ *
+ * @param {Object} model - A model with `endpoints`
+ * @returns {string|null}
+ */
+export function endpointsIssue(model) {
+  if (model.url) return 'A model has either a "url" or "endpoints", not both';
+  if ((model.modelType || 'chat') !== 'chat') return 'Only a chat model can have "endpoints"';
+  if (model.provider === 'bedrock') return 'A Bedrock model has no "endpoints"';
+  return null;
+}
 
 /** An entity model needs an entity provider and its settings; no other model has either. */
 function refineEntityModel(data, ctx) {

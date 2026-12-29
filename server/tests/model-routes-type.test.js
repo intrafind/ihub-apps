@@ -15,7 +15,12 @@ import registerModelRoutes from '../routes/modelRoutes.js';
 import { getLocalizedError } from '../serverHelpers.js';
 
 const MODELS = [
-  { id: 'gemini-flash', provider: 'google', url: 'https://chat.example', apiKey: 'secret' },
+  {
+    id: 'gemini-flash',
+    provider: 'google',
+    endpoints: [{ url: 'https://chat.example', apiKey: 'secret' }],
+    apiKey: 'secret'
+  },
   {
     id: 'gemini-live',
     modelType: 'transcription',
@@ -84,6 +89,7 @@ describe('GET /api/models?type=', () => {
     assert.equal(byId['gemini-live'].url, undefined);
     assert.equal(byId['gemini-live'].apiKey, undefined);
     assert.equal(byId['gemini-flash'].apiKey, undefined);
+    assert.equal(byId['gemini-flash'].endpoints, undefined);
   });
 
   test('the list and the single type have distinct ETags', async () => {

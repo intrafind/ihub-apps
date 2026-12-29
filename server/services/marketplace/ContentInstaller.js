@@ -1539,6 +1539,13 @@ class ContentInstaller {
         const previous = previousPath ? await configStore.readJson(previousPath) : null;
         safeContent = { ...rest, default: previous?.default === true };
         if (previous?.apiKey) safeContent.apiKey = previous.apiKey;
+        if (Array.isArray(rest.endpoints)) {
+          // An endpoint keeps the key it was given here only at the same address.
+          safeContent.endpoints = rest.endpoints.map(({ apiKey: _key, ...endpoint }) => {
+            const kept = previous?.endpoints?.find(({ url }) => url === endpoint.url)?.apiKey;
+            return kept ? { ...endpoint, apiKey: kept } : endpoint;
+          });
+        }
         // Clearance for sensitive content is an approval made on this instance: a package
         // neither brings one nor removes the one an admin gave here.
         if (previous?.dataHandling) safeContent.dataHandling = previous.dataHandling;

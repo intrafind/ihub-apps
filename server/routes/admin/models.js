@@ -12,7 +12,6 @@ import { assertValidId, assertValidIds } from '../../utils/pathSecurity.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { isApiErrorCode } from '../../../shared/apiErrors.js';
 import { MODEL_ID_PATTERN } from '../../../shared/validationPatterns.js';
-import tokenStorageService from '../../services/TokenStorageService.js';
 import logger from '../../utils/logger.js';
 import { removeMarketplaceInstallation } from '../../utils/installationCleanup.js';
 import { logAudit } from '../../services/AuditLogService.js';
@@ -38,6 +37,13 @@ import {
 } from '../../services/llmProviders.js';
 import { inspectModelApiKey } from '../../utils.js';
 import { usageLimitBucketSchema } from '../../validators/common.js';
+import { endpointsIssue, modelEndpointsSchema } from '../../validators/modelConfigSchema.js';
+import {
+  maskModelSecrets,
+  prepareModelSecrets,
+  withoutModelSecrets
+} from '../../utils/modelSecrets.js';
+import { hasEndpoints, modelUrl } from '../../../shared/modelEndpoints.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { effectiveDefaultModelId, findModelDependants } from '../../utils/resourceDependants.js';
 import { getCompiledGuardrails } from '../../services/guardrails/guardrailConfig.js';
@@ -135,7 +141,7 @@ function withExistingModels(result) {
   const existing = new Map();
   for (const model of configured) {
     if (bedrock && model.provider !== BEDROCK_API_TYPE) continue;
-    existing.set(keyOf(model.modelId, model.url), model.id);
+    existing.set(keyOf(model.modelId, modelUrl(model)), model.id);
   }
   return {
     apiType: result.provider,
@@ -313,6 +319,50 @@ async function ensureStoredDefault(exceptId) {
  */
 export const DEFAULT_MODEL_ASSIGNED_HEADER = 'Default-Model-Assigned';
 
+/**
+ * Refuse a model whose `endpoints` could not be used, before it is stored. The
+ * read-only fields the editor sends back (`apiKeySet`) are not part of the check.
+ */
+function assertEndpoints(model) {
+  if (model.endpoints === undefined) return;
+  const endpoints = Array.isArray(model.endpoints)
+    ? model.endpoints.map(endpoint => {
+        const { apiKeySet: _set, apiKeyMasked: _masked, ...rest } = endpoint || {};
+        return rest;
+      })
+    : model.endpoints;
+  const issue = modelEndpointsSchema.safeParse(endpoints).error?.issues[0].message;
+  const problem = issue ?? endpointsIssue(model);
+  if (problem) throw new ServiceError('VALIDATION_FAILED', `endpoints: ${problem}`);
+}
+
+/**
+ * Send the test message to a model. One with several endpoints is asked at each
+ * of them, so a server that is down shows even while the others answer.
+ *
+ * @param {Object} model
+ * @param {Object} user - The admin who runs the test
+ * @returns {Promise<Object>} The (first) answer
+ * @throws The error of the first endpoint that failed
+ */
+async function completeModelTest(model, user) {
+  const ask = endpointIndex =>
+    llmClient.complete({
+      model,
+      messages: [{ role: 'user', content: MODEL_TEST_MESSAGE }],
+      retries: 0,
+      timeoutMs: MODEL_TEST_TIMEOUT_MS,
+      telemetry: { kind: 'diagnostic', purpose: 'model-test', user },
+      endpointIndex
+    });
+  const outcomes = await Promise.allSettled(
+    hasEndpoints(model) ? model.endpoints.map((_endpoint, index) => ask(index)) : [ask()]
+  );
+  const failed = outcomes.find(({ status }) => status === 'rejected');
+  if (failed) throw failed.reason;
+  return outcomes[0].value;
+}
+
 /** The model that answers when an app names none, as the config cache has it now. */
 function liveDefaultModelId() {
   const { data = [] } = configCache.getModels(true);
@@ -430,16 +480,7 @@ export default function registerAdminModelsRoutes(app) {
 
     // Mask API keys in the response for security
     const maskedModels = models.map(model => {
-      const maskedModel = { ...model };
-      if (maskedModel.apiKey) {
-        // Show masked value to indicate a key is set
-        maskedModel.apiKeyMasked = '••••••••';
-        maskedModel.apiKeySet = true;
-        // Remove the actual encrypted key from response
-        delete maskedModel.apiKey;
-      } else {
-        maskedModel.apiKeySet = false;
-      }
+      const maskedModel = maskModelSecrets(model);
       if (entityFiles.get(model.id)) maskedModel.entityFiles = entityFiles.get(model.id);
       return maskedModel;
     });
@@ -661,16 +702,7 @@ export default function registerAdminModelsRoutes(app) {
     }
 
     // Mask API key in the response for security
-    const maskedModel = { ...model };
-    if (maskedModel.apiKey) {
-      // Show masked value to indicate a key is set
-      maskedModel.apiKeyMasked = '••••••••';
-      maskedModel.apiKeySet = true;
-      // Remove the actual encrypted key from response
-      delete maskedModel.apiKey;
-    } else {
-      maskedModel.apiKeySet = false;
-    }
+    const maskedModel = maskModelSecrets(model);
 
     res.setHeader('ETag', responseEtag(modelsEtag));
     res.json(maskedModel);
@@ -700,42 +732,10 @@ export default function registerAdminModelsRoutes(app) {
       throw new ServiceError('BAD_REQUEST', providerLinkError);
     }
 
-    // Handle API key encryption
-    if (updatedModel.apiKey) {
-      // Check if this is a new key or unchanged masked value
-      if (updatedModel.apiKey !== '••••••••') {
-        // New key provided - encrypt it
-        updatedModel.apiKey = tokenStorageService.encryptString(updatedModel.apiKey);
-      } else {
-        // Masked value - need to preserve existing key
-        // CRITICAL FIX: Read the stored document, not the cache, to ensure we
-        // have the apiKey field. The cache might not have it due to TTL
-        // expiration or race conditions.
-        const storedModel = await configStore.readJson(await modelPath(modelId));
-        if (storedModel?.apiKey) {
-          // The key was given for one service: it does not follow the model to
-          // another address or provider unless the admin enters it again.
-          if (
-            (storedModel.url || '') !== (updatedModel.url || '') ||
-            storedModel.provider !== updatedModel.provider
-          ) {
-            throw new ServiceError(
-              'VALIDATION_FAILED',
-              'The address or provider changed: enter the API key again, or remove it'
-            );
-          }
-          // Preserve the existing encrypted API key
-          updatedModel.apiKey = storedModel.apiKey;
-        } else {
-          // Nothing stored to preserve, drop the masked placeholder
-          delete updatedModel.apiKey;
-        }
-      }
-    }
-
-    // Remove client-side helper fields
-    delete updatedModel.apiKeySet;
-    delete updatedModel.apiKeyMasked;
+    // Encrypt new keys, keep masked ones. The stored document is read, not the
+    // cache, which can lag behind and miss the key.
+    assertEndpoints(updatedModel);
+    prepareModelSecrets(updatedModel, await configStore.readJson(await modelPath(modelId)));
     normalizeEntityModel(updatedModel);
     assertEntityModelKept(modelId, updatedModel);
 
@@ -810,18 +810,9 @@ export default function registerAdminModelsRoutes(app) {
       throw new ServiceError('BAD_REQUEST', providerLinkError);
     }
 
-    // Handle API key encryption
-    if (newModel.apiKey && newModel.apiKey !== '••••••••') {
-      // New key provided - encrypt it
-      newModel.apiKey = tokenStorageService.encryptString(newModel.apiKey);
-    } else if (newModel.apiKey === '••••••••') {
-      // Remove masked placeholder if no real key
-      delete newModel.apiKey;
-    }
-
-    // Remove client-side helper fields
-    delete newModel.apiKeySet;
-    delete newModel.apiKeyMasked;
+    // Encrypt new keys; a mask has nothing stored behind it here.
+    assertEndpoints(newModel);
+    prepareModelSecrets(newModel);
     normalizeEntityModel(newModel);
 
     // The duplicate check stays ahead of the default-demotion below: a 409
@@ -1125,12 +1116,7 @@ export default function registerAdminModelsRoutes(app) {
         resourceId: modelId,
         summary: `Made model ${modelId} the default`
       });
-      const { apiKey, ...visible } = updated || { ...stored, default: true };
-      res.json(
-        apiKey
-          ? { ...visible, apiKeySet: true, apiKeyMasked: '••••••••' }
-          : { ...visible, apiKeySet: false }
-      );
+      res.json(maskModelSecrets(updated || { ...stored, default: true }));
     }
   );
 
@@ -1151,8 +1137,7 @@ export default function registerAdminModelsRoutes(app) {
    * audio length and voice instead of an answer.
    */
   async function testTtsModel(model, res) {
-    const safeModel = { ...model };
-    delete safeModel.apiKey;
+    const safeModel = withoutModelSecrets(model);
     const provider = getTtsProvider(model.provider);
     if (!provider) {
       throw new ServiceError(
@@ -1204,8 +1189,7 @@ export default function registerAdminModelsRoutes(app) {
    * chat model test; `response` lists what the model found.
    */
   async function testEntities(model, res) {
-    const safeModel = { ...model };
-    delete safeModel.apiKey;
+    const safeModel = withoutModelSecrets(model);
     let result;
     try {
       result = await testEntityModel(model);
@@ -1237,8 +1221,7 @@ export default function registerAdminModelsRoutes(app) {
    * model test; `response` says what the endpoint did.
    */
   async function testTranscription(model, res) {
-    const safeModel = { ...model };
-    delete safeModel.apiKey;
+    const safeModel = withoutModelSecrets(model);
     const result = await testTranscriptionModel(model);
     if (!result.ok) {
       logger.error('Transcription model test failed', {
@@ -1415,16 +1398,9 @@ export default function registerAdminModelsRoutes(app) {
       }
 
       try {
-        const result = await llmClient.complete({
-          model,
-          messages: [{ role: 'user', content: MODEL_TEST_MESSAGE }],
-          retries: 0,
-          timeoutMs: MODEL_TEST_TIMEOUT_MS,
-          telemetry: { kind: 'diagnostic', purpose: 'model-test', user: req.user }
-        });
+        const result = await completeModelTest(model, req.user);
         // Never echo stored credentials back to the browser (mirrors GET /admin/models).
-        const safeModel = { ...model };
-        delete safeModel.apiKey;
+        const safeModel = withoutModelSecrets(model);
         res.json({
           message: 'Model test successful',
           messageKey: 'testSuccessful',
@@ -1446,7 +1422,7 @@ export default function registerAdminModelsRoutes(app) {
         });
         const { userMessage, errorMessage, messageKey, upstreamStatus, host, errorCode } =
           describeLlmFailure(testError, {
-            url: model.url,
+            url: testError.endpointUrl ?? modelUrl(model),
             keyless: inspectModelApiKey(model, { quiet: true }).state === 'keyless'
           });
         const mappedStatus = llmErrorToHttpStatus(testError);

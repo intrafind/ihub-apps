@@ -293,6 +293,12 @@ export const segmentStartData = z.object({
   archiveRunIds: z.array(z.string()).max(16).optional()
 });
 
+/** The server a call of a model with several `endpoints` went to. */
+const modelEndpointData = z.object({
+  index: z.number().int().nonnegative(),
+  host: z.string().nullable()
+});
+
 export const requestHeaderData = z.object({
   step: z.number().int().nonnegative(),
   segment: z.string().optional(),
@@ -301,6 +307,8 @@ export const requestHeaderData = z.object({
   model: z.string(),
   provider: z.string(),
   modelId: z.string().optional(),
+  /** Only for a model with several endpoints; a later `request/retry` names a new one. */
+  endpoint: modelEndpointData.optional(),
   /** Hash of the exact provider request body (after adapter formatting). */
   requestHash: z.string(),
   /** SHA-256 over the model-visible messages array (pre-adapter). */
@@ -356,7 +364,9 @@ export const requestRetryData = z.object({
   attempt: z.number().int().positive(),
   code: z.string(),
   status: z.number().int().nullable().optional(),
-  delayMs: z.number().int().nonnegative()
+  delayMs: z.number().int().nonnegative(),
+  /** The call moved to this endpoint of its model. */
+  endpoint: modelEndpointData.optional()
 });
 
 export const messageUserData = z.object({
