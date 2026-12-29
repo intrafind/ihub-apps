@@ -1847,7 +1847,7 @@
       "skipped_other": "{{count}} andere Dateien bekommen Sie zurück, wie sie sind",
       "pagesToCheck_one": "{{count}} Seite zum Ansehen",
       "pagesToCheck_other": "{{count}} Seiten zum Ansehen",
-      "byMachine": "Ein Programm hat diese Kopien gemacht. Sehen Sie die genannten Seiten an, bevor Sie die Dateien veröffentlichen."
+      "byMachine": "Ein Programm hat diese Kopien gemacht, und es bemerkt nicht jeden Fehler. Sehen Sie die genannten Seiten und einige der übrigen an, bevor Sie die Dateien veröffentlichen."
     },
     "download": "Herunterladen",
     "downloadAll": "Alle als ZIP herunterladen",

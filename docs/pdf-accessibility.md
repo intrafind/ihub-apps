@@ -53,6 +53,9 @@ The column **Good to know** of the report names three more cases:
 
 Select **Look at it** beside a file. **Pages to look at** lists the pages with the reason.
 
+A page that is not on the list can still be read wrongly, most often where a page has side headings,
+prices or wide tables. Look at a few of these pages too before you publish a file.
+
 - **Before and after** shows the original page beside the copy.
 - **Reading order** draws numbers on the page. The list beside it shows what a screen reader says.
 - **Pictures** has the description of each picture on the page. Write or correct it, or mark the picture

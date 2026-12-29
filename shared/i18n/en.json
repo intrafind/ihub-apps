@@ -13814,7 +13814,7 @@
       "skipped_other": "{{count}} other files are handed back as they are",
       "pagesToCheck_one": "{{count}} page to look at",
       "pagesToCheck_other": "{{count}} pages to look at",
-      "byMachine": "A program made these copies. Look at the listed pages before you publish the files."
+      "byMachine": "A program made these copies, and it does not notice every mistake. Before you publish the files, look at the listed pages and at a few of the others."
     },
     "download": "Download",
     "downloadAll": "Download all as ZIP",
