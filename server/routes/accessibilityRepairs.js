@@ -30,6 +30,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
 import { z } from 'zod';
 import {
@@ -282,6 +283,15 @@ export default function registerAccessibilityRepairRoutes(
   { service = getAccessibilityRepairService() } = {}
 ) {
   const guards = [authenticatedOnly, requireFeature(PDF_ACCESSIBILITY_FEATURE), needsStorage];
+  // An upload writes whole archives to the disk. Counted per person, because an office
+  // often shares one address; the guards before it let only signed-in people through.
+  const uploadLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    keyGenerator: req => String(req.user.id),
+    standardHeaders: true,
+    legacyHeaders: false
+  });
   const at = suffix => buildServerPath(`${RESOURCE}${suffix}`);
 
   /**
@@ -309,28 +319,35 @@ export default function registerAccessibilityRepairRoutes(
    *       409: { description: "`REPAIR_LIMIT_REACHED`: remove an older repair first" }
    *       413: { description: "`REPAIR_TOO_LARGE` or `REPAIR_TOO_MANY_FILES`" }
    */
-  app.post(at(''), guards, aiAcknowledgementRequired, receiveFiles, async (req, res) => {
-    if (!req.files?.length)
-      throw new ServiceError('BAD_REQUEST', 'Send files in the "files" field');
-    const { appId, language, describePictures } = parsed(uploadSchema, req.body);
-    const repairApp = appId ? await usableAppFor(req.user, appId) : null;
-    if (repairApp && repairApp.type !== APP_TYPE) {
-      throw new ServiceError('BAD_REQUEST', 'This app does not repair PDFs');
+  app.post(
+    at(''),
+    guards,
+    uploadLimiter,
+    aiAcknowledgementRequired,
+    receiveFiles,
+    async (req, res) => {
+      if (!req.files?.length)
+        throw new ServiceError('BAD_REQUEST', 'Send files in the "files" field');
+      const { appId, language, describePictures } = parsed(uploadSchema, req.body);
+      const repairApp = appId ? await usableAppFor(req.user, appId) : null;
+      if (repairApp && repairApp.type !== APP_TYPE) {
+        throw new ServiceError('BAD_REQUEST', 'This app does not repair PDFs');
+      }
+      const record = await service.create(req.user, {
+        uploads: req.files,
+        app: repairApp,
+        language: language || null,
+        describePictures: describePictures !== 'false'
+      });
+      recordUpload(
+        'pdf_accessibility',
+        'success',
+        req.files.reduce((sum, { size }) => sum + size, 0)
+      );
+      audit(req, 'create', record, `Started the repair of ${record.counts.files} file(s)`);
+      return sendWithLocation(res, 202, `${RESOURCE}/${segment(record.id)}`, viewOf(record));
     }
-    const record = await service.create(req.user, {
-      uploads: req.files,
-      app: repairApp,
-      language: language || null,
-      describePictures: describePictures !== 'false'
-    });
-    recordUpload(
-      'pdf_accessibility',
-      'success',
-      req.files.reduce((sum, { size }) => sum + size, 0)
-    );
-    audit(req, 'create', record, `Started the repair of ${record.counts.files} file(s)`);
-    return sendWithLocation(res, 202, `${RESOURCE}/${segment(record.id)}`, viewOf(record));
-  });
+  );
 
   /**
    * @swagger
