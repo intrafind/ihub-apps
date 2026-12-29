@@ -814,7 +814,7 @@ export default function registerAdminRunRoutes(app) {
    *       Every row names the sub-agents its run started: `subAgentCount`, and `subAgents`
    *       (the newest 50) with `runId`, `state` (`running`, `completed`, `rounds`, `tokens`,
    *       `time`, `stopped`, `failed`), `reason` (why it ended without finishing: `time`,
-   *       `rounds`, `tokens`, `stopped_by_user`, `stopped_by_admin`, `stopped_with_answer`,
+   *       `rounds`, `tokens`, `stopped_by_user`, `stopped_by_admin`, `stopped_with_answer`, `restart`,
    *       `error`), `startedAt`, `endedAt`, `tokens` (input and output together; null when
    *       none were counted), `background` and `actions` (`['cancel']` for one that works in
    *       the background and runs: `POST /api/admin/runs/{runId}/_cancel` with its `runId`).

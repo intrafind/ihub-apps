@@ -899,6 +899,7 @@
         "stopped_by_user": "You stopped it.",
         "stopped_by_admin": "An administrator stopped it.",
         "stopped_with_answer": "Stopped together with the answer.",
+        "restart": "The server restarted before it finished. Ask again if you still need it.",
         "error": "Failed. Ask again, or with a smaller task."
       },
       "steps": {
@@ -8206,6 +8207,7 @@
           "stopped_by_user": "Its owner stopped it",
           "stopped_by_admin": "An administrator stopped it",
           "stopped_with_answer": "It was stopped together with the answer",
+          "restart": "The server restarted before it finished",
           "error": "It failed"
         }
       },
