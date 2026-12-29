@@ -12,7 +12,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { convertGenericToolsToVLLM, isGrammarSafe } from '../adapters/toolCalling/VLLMConverter.js';
 import { brokenJsonArguments } from '../services/loop/toolArgs.js';
-import { withoutTranscribed } from '../services/workflow/v2/steps/AgentStep.js';
+import { transcriptOf } from '../services/workflow/v2/steps/AgentStep.js';
+import { stepMessageText } from '../services/run/assemble/fromStep.js';
 
 const withProp = a => ({ type: 'object', properties: { a }, $defs: { x: { type: 'string' } } });
 
@@ -87,26 +88,39 @@ describe('brokenJsonArguments', () => {
   });
 });
 
-describe('withoutTranscribed', () => {
-  // s1 ran on its own; step_3 is part of the run's conversation, so s2 has its
-  // answer in the transcript already.
+describe('an answer a planned step reads as a value', () => {
   const definition = {
     steps: [
       { id: 'start', kind: 'start' },
-      { id: 's1', kind: 'agent-step', freshContext: true },
-      { id: 'step_3', kind: 'agent-step' },
-      { id: 's2', kind: 'agent-step' }
+      { id: 'research', kind: 'agent-step', instructions: 'Research.' },
+      { id: 'other', kind: 'agent-step', instructions: 'Other.' },
+      { id: 'report', kind: 'agent-step' }
     ]
   };
+  const long = `${'x'.repeat(3000)} MARKER`;
   const scope = {
-    steps: { s1: { output: { text: 'who' } }, step_3: { output: { text: 'more' } } }
+    steps: { research: { output: { text: long } }, other: { output: { text: 'o' } } }
   };
 
-  it('drop the answer of an earlier step of the conversation, keep the others', () => {
-    const values = { s1: 'who', step_3: 'more', currentPlan: {} };
-    assert.deepEqual(withoutTranscribed(values, definition, scope, definition.steps[3]), {
-      s1: 'who',
-      currentPlan: {}
+  it('is sent once, as the value; the transcript points to it', () => {
+    const transcript = transcriptOf(definition, scope, definition.steps[3], {
+      given: ['research']
     });
+    assert.match(transcript[0].text, /given in full below as «research»/);
+    assert.equal(transcript[1].text, 'o');
+    // without `given` (a workflow that is not a plan) the transcript is unchanged
+    assert.equal(transcriptOf(definition, scope, definition.steps[3])[0].text, long);
+  });
+
+  it('keeps its template binding and its full text', () => {
+    const text = stepMessageText(
+      {
+        instructions: '{{#if research}}Write a report from {{research}}.{{/if}}',
+        values: { research: long }
+      },
+      'D'
+    );
+    assert.match(text, /Write a report from «research»\./);
+    assert.match(text, /MARKER/);
   });
 });

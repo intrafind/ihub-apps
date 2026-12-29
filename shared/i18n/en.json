@@ -19701,7 +19701,7 @@
       "title": "Continue the run from \"{{action}}\"?",
       "message": "The run goes on from \"{{action}}\": this step runs once more, and the steps before it stay as they are. It started at {{time}} and may have taken effect already, so it may happen twice.",
       "confirm": "Continue the run",
-      "started": "The run continues from this step.",
+      "started": "Asked the run to continue from this step. Its progress is on the run page.",
       "resolution": "Continued from this step at {{time}}.",
       "resolutionNoTime": "Continued from this step."
     }

@@ -234,3 +234,18 @@ export function resolve(origin, principal = null, model = null, options = {}) {
 export function minutesToMs(minutes) {
   return Number.isFinite(minutes) && minutes > 0 ? minutes * 60_000 : null;
 }
+
+const REPORT_RESERVE_SHARE = 0.2;
+const REPORT_RESERVE_MAX_MS = 60_000;
+
+/**
+ * When a run with this time limit is told to stop reading and write its answer
+ * (#4661), so that the limit does not cut it off without one.
+ *
+ * @param {number} limitMs - its time limit
+ * @returns {number}
+ */
+export function wrapUpAfterMs(limitMs) {
+  const reserve = Math.min(REPORT_RESERVE_MAX_MS, Math.round(limitMs * REPORT_RESERVE_SHARE));
+  return Math.max(1, limitMs - reserve);
+}
