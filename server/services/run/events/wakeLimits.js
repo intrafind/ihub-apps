@@ -20,7 +20,12 @@
  *
  * @module services/run/events/wakeLimits
  */
+import { createHash } from 'node:crypto';
 import { runLimitSettings } from '../limits.js';
+import { AdmissionStore, QUOTA_NAMESPACE, providerSupportsAdmission } from '../jobs/admission.js';
+import logger from '../../../utils/logger.js';
+
+const COMPONENT = 'WakeLimits';
 
 /** Why a wake was refused. */
 export const WAKE_REFUSAL_CODES = Object.freeze({
@@ -119,11 +124,88 @@ export class WakeCounter {
   }
 }
 
+/** The scope of a chat's record of wakes. No quota record has this prefix. */
+export function wakeScope(chatId) {
+  return `w_${createHash('sha256').update(String(chatId)).digest('hex').slice(0, 40)}`;
+}
+
+/**
+ * The wakes of each chat in the last hour, for every server process (#4666).
+ *
+ * One record per chat beside its owner's run quota (`run-admission`, filed
+ * under the owner, scope {@link wakeScope}): `{ wakes: [time, …] }`. The
+ * scheduler lock moves between processes and a process restarts; the record
+ * keeps the count through both. A wake is never refused because the store
+ * failed: the count of this process decides then.
+ */
+export class SharedWakeCounter extends WakeCounter {
+  /**
+   * @param {Object} [options]
+   * @param {() => number} [options.now]
+   * @param {number} [options.maxChats]
+   * @param {AdmissionStore} [options.store] - Default: over the process-wide storage
+   * @param {() => boolean} [options.shared] - Whether the storage can hold the records
+   */
+  constructor({ store, shared, ...options } = {}) {
+    super(options);
+    this._store = store || new AdmissionStore({ now: this.now });
+    this._shared = typeof shared === 'function' ? shared : () => providerSupportsAdmission();
+  }
+
+  /**
+   * Admit a wake of a chat, counted in storage.
+   *
+   * @param {string} chatId
+   * @param {number} generation
+   * @param {{maxGenerations: number, maxWakesPerChatPerHour: number}} [limits]
+   * @param {Object} [options]
+   * @param {string} [options.ownerId] - The chat's owner: the record is filed under them
+   * @returns {Promise<{ok: true} | {ok: false, code: string}>}
+   */
+  async admit(chatId, generation, limits = wakeLimitsOf(), { ownerId } = {}) {
+    let shared = false;
+    try {
+      shared = Boolean(ownerId) && this._shared() === true;
+    } catch {
+      shared = false;
+    }
+    if (!shared) return super.admit(chatId, generation, limits);
+    try {
+      const out = await this._store.transition(
+        QUOTA_NAMESPACE,
+        wakeScope(chatId),
+        data => {
+          const now = this.now();
+          const wakes = (Array.isArray(data?.wakes) ? data.wakes : []).filter(
+            at => Number(at) > now - HOUR_MS
+          );
+          const decision = checkWake({ generation, recentWakes: wakes.length, limits });
+          if (!decision.ok) return { result: decision };
+          return { data: { wakes: [...wakes, now] }, result: decision };
+        },
+        { ownerId: String(ownerId) }
+      );
+      if (out.ok) {
+        // Kept here too, for the time the store cannot be reached.
+        if (out.result.ok) this.wakes.set(chatId, [...(this.wakes.get(chatId) || []), this.now()]);
+        return out.result;
+      }
+      logger.warn("The record of a chat's wakes kept changing", { component: COMPONENT });
+    } catch (error) {
+      logger.warn("The record of a chat's wakes could not be written", {
+        component: COMPONENT,
+        error: error.message
+      });
+    }
+    return super.admit(chatId, generation, limits);
+  }
+}
+
 let counter = null;
 
-/** The wake counter of this process. */
+/** The wake counter of the installation. */
 export function getWakeCounter() {
-  if (!counter) counter = new WakeCounter();
+  if (!counter) counter = new SharedWakeCounter();
   return counter;
 }
 

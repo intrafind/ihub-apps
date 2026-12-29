@@ -229,7 +229,9 @@ export class ReportWakeSource extends EventWakeSource {
     // The chat has a run: the reports wait for its end.
     if (!claimed.ok) return false;
     const generation = Math.max(...current.map(entry => entry.event.generation || 1));
-    const wake = this.wakes.admit(chatId, generation, wakeLimitsOf(platform));
+    const wake = await this.wakes.admit(chatId, generation, wakeLimitsOf(platform), {
+      ownerId: oldest.ownerId
+    });
     if (!wake.ok) {
       await this._cancelAll(current, wake.code);
       await this._endChatClaim(chatId, runId);

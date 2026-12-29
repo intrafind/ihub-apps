@@ -307,7 +307,9 @@ export class FollowUpSource extends EventWakeSource {
       await this._endChatClaim(event, runId);
       return false;
     }
-    const wake = this.wakes.admit(event.chatId, event.generation, wakeLimitsOf(platform));
+    const wake = await this.wakes.admit(event.chatId, event.generation, wakeLimitsOf(platform), {
+      ownerId: event.ownerId
+    });
     if (!wake.ok) {
       await this._endCancelled(event, fired.claim, wake.code, runId);
       return false;
