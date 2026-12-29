@@ -66,7 +66,7 @@ const CHAT_COMPACT_WINDOW_SHARE = 0.5;
 export function chatCompactThresholdTokens(model) {
   let window = Number(model?.contextWindow);
   if ((!Number.isFinite(window) || window <= 0) && model?.id) {
-    window = Number(modelDiscoveryService.getDiscoveredContextWindow(model.id));
+    window = Number(modelDiscoveryService.getSafeContextWindow(model));
   }
   if (!Number.isFinite(window) || window <= 0) return CHAT_COMPACT_MIN_TOKENS;
   return Math.max(CHAT_COMPACT_MIN_TOKENS, Math.floor(window * CHAT_COMPACT_WINDOW_SHARE));

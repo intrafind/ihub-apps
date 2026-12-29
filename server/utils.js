@@ -7,6 +7,7 @@ import tokenStorageService from './services/TokenStorageService.js';
 import logger from './utils/logger.js';
 import { userLogFields } from './telemetry/identity.js';
 import { findByIdCaseInsensitive } from './utils/resourceLookup.js';
+import { endpointModel, hasEndpoints } from '../shared/modelEndpoints.js';
 import {
   allowsMissingApiKey,
   BUILT_IN_LLM_PROVIDERS,
@@ -216,6 +217,25 @@ export function inspectModelApiKey(model, { quiet = false } = {}) {
     modelSpecificKeyName
   });
   return nothing('missing');
+}
+
+/** Key states from the one that stops a call to the one that does not. */
+const KEY_STATES_WORST_FIRST = ['missing', 'undecryptable', 'keyless', 'ok'];
+
+/**
+ * The key of a model at each of its endpoints, the worst first: an endpoint can
+ * have a key of its own. One entry for a model with a `url`.
+ *
+ * @param {Object} model - Model config
+ * @param {Object} [options] - See `inspectModelApiKey`
+ * @returns {ApiKeyResolution[]}
+ */
+export function inspectModelApiKeys(model, options) {
+  if (!hasEndpoints(model)) return [inspectModelApiKey(model, options)];
+  const rank = ({ state }) => KEY_STATES_WORST_FIRST.indexOf(state);
+  return model.endpoints
+    .map((_endpoint, index) => inspectModelApiKey(endpointModel(model, index), options))
+    .sort((a, b) => rank(a) - rank(b));
 }
 
 /**

@@ -647,6 +647,8 @@ function ModelFormEditor({
   const isEntities = data.modelType === 'entities';
   // Model files that run in iHub: no URL, no key, no remote model name.
   const runsInIhub = isEntities && data.provider === 'onnx';
+  // A model that cannot have several servers any more needs its one URL again.
+  const showsEndpoints = hasEndpoints(data) && canHaveEndpoints(data);
   // A Presidio analyzer serves no models by name.
   const isAnalyzer = isEntities && data.provider === 'presidio';
   // Chat-only settings (context window, reasoning, …) mean nothing to a model
@@ -1056,7 +1058,7 @@ function ModelFormEditor({
                 Bedrock builds its endpoint URL from `region` + `modelId` at request time, so
                 a URL field would only confuse admins. Hide the field entirely for Bedrock.
               */}
-                {data.provider !== 'bedrock' && !runsInIhub && !hasEndpoints(data) && (
+                {data.provider !== 'bedrock' && !runsInIhub && !showsEndpoints && (
                   <div className="col-span-6">
                     <label
                       htmlFor="url"

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { inspectModelApiKey, resolveModelApiKey } from '../utils.js';
+import { inspectModelApiKey, inspectModelApiKeys, resolveModelApiKey } from '../utils.js';
+import { hasEndpoints } from '../../shared/modelEndpoints.js';
 import ErrorHandler from './ErrorHandler.js';
 import configCache from '../configCache.js';
 import { providerEnvKeyName } from '../services/llmProviders.js';
@@ -34,9 +35,18 @@ class ApiKeyVerifier {
       // an unknown model and was reported as "API key not found".
       // The view of a model at one of its endpoints carries that endpoint's own
       // key, which a lookup by id would not find.
-      const resolution = model.endpoint
-        ? inspectModelApiKey(model)
-        : await resolveModelApiKey(model.id, { includeDisabled: true });
+      let resolution;
+      if (model.endpoint) {
+        resolution = inspectModelApiKey(model);
+      } else if (hasEndpoints(model)) {
+        // Not routed yet: one endpoint with a usable key is enough. The key
+        // itself is not returned, because it may be for that endpoint only;
+        // the call resolves it again for the endpoint it goes to.
+        resolution = inspectModelApiKeys(model).at(-1);
+        if (resolution.state === 'ok') return { success: true, apiKey: null };
+      } else {
+        resolution = await resolveModelApiKey(model.id, { includeDisabled: true });
+      }
 
       if (resolution.state === 'ok') {
         return { success: true, apiKey: resolution.apiKey };
@@ -143,7 +153,7 @@ class ApiKeyVerifier {
       // Skip providers that don't need API keys
       if (model.provider.toLowerCase() === 'iassistant-conversation') continue;
 
-      const { state, providerId } = inspectModelApiKey(model, { quiet: true });
+      const [{ state, providerId }] = inspectModelApiKeys(model, { quiet: true });
       if (state === 'undecryptable') {
         unreadable.push(model.id);
       } else if (state === 'missing') {

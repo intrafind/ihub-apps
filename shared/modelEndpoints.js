@@ -65,5 +65,15 @@ export function primaryEndpointModel(model) {
  * @returns {string|undefined}
  */
 export function modelUrl(model) {
-  return hasEndpoints(model) ? model.endpoints[0].url : model?.url;
+  return modelUrls(model)[0];
+}
+
+/**
+ * Every address of a model: those of its endpoints, or its one `url`.
+ *
+ * @param {Object} [model]
+ * @returns {Array<string|undefined>}
+ */
+export function modelUrls(model) {
+  return hasEndpoints(model) ? model.endpoints.map(({ url }) => url) : [model?.url];
 }

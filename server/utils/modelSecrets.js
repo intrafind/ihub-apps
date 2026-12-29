@@ -10,7 +10,8 @@
  */
 import tokenStorageService from '../services/TokenStorageService.js';
 import { ServiceError } from './ServiceError.js';
-import { hasEndpoints, modelUrl } from '../../shared/modelEndpoints.js';
+import { resolveEnvVars } from './envVars.js';
+import { hasEndpoints } from '../../shared/modelEndpoints.js';
 
 /** What an admin read shows for a stored key, and a save sends back to keep it. */
 export const KEY_MASK = '••••••••';
@@ -47,11 +48,13 @@ export function withoutModelSecrets(model) {
   return safe;
 }
 
+/** An address to compare: the stored one can hold `${ENV}`, the admin page shows its value. */
+const addressOf = url => resolveEnvVars(url || '');
+
 /** The addresses a model's own key is sent to. */
 function addressesOfModelKey(model) {
-  return hasEndpoints(model)
-    ? model.endpoints.filter(({ apiKey }) => !apiKey).map(({ url }) => url)
-    : [modelUrl(model) || ''];
+  const entries = hasEndpoints(model) ? model.endpoints.filter(({ apiKey }) => !apiKey) : [model];
+  return entries.map(({ url }) => addressOf(url));
 }
 
 /**
@@ -96,7 +99,9 @@ export function prepareModelSecrets(model, stored = null) {
   };
   for (const endpoint of hasEndpoints(model) ? model.endpoints : []) {
     settle(endpoint, () => {
-      const before = stored?.endpoints?.find(({ url }) => url === endpoint.url);
+      const before = stored?.endpoints?.find(
+        ({ url }) => addressOf(url) === addressOf(endpoint.url)
+      );
       // The mask at an address without a stored key is a key that was moved.
       if (!before?.apiKey && stored?.endpoints?.some(({ apiKey }) => apiKey)) refuseMovedKey();
       keepKey(endpoint, before?.apiKey, sameProvider);

@@ -15,6 +15,7 @@
  * - Falls back to configured modelId if discovery fails
  */
 
+import { hasEndpoints } from '../../shared/modelEndpoints.js';
 import logger from '../utils/logger.js';
 import { throttledFetch } from '../requestThrottler.js';
 
@@ -69,6 +70,13 @@ class ModelDiscoveryService {
      * @type {Map<string, Promise>}
      */
     this.pendingRequests = new Map();
+
+    /**
+     * Context length each endpoint of a model reported last, by its address.
+     * Without expiry: a chat may reach a server nobody asked for a while.
+     * @type {Map<string, number|null>}
+     */
+    this.endpointWindows = new Map();
   }
 
   /**
@@ -203,8 +211,7 @@ class ModelDiscoveryService {
         timestamp: Date.now()
       };
       this.cache.set(this._cacheKey(model), discovered);
-      // Under the model's id too, for getDiscoveredContextWindow().
-      this.cache.set(model.id, discovered);
+      if (model.endpoint) this.endpointWindows.set(model.url, discovered.maxModelLen);
 
       return discoveredModelId;
     } catch (error) {
@@ -309,6 +316,20 @@ class ModelDiscoveryService {
     if (!cached) return null;
     if (Date.now() - cached.timestamp >= (cached.ttlMs ?? cacheTtlMs)) return null;
     return cached.maxModelLen ?? null;
+  }
+
+  /**
+   * The context length a call of the model can rely on, wherever it goes: for a
+   * model with several endpoints the smallest they reported, and null while one
+   * of them has not reported any.
+   *
+   * @param {Object} model - Model configuration object
+   * @returns {number|null}
+   */
+  getSafeContextWindow(model) {
+    if (!hasEndpoints(model)) return this.getDiscoveredContextWindow(model.id);
+    const windows = model.endpoints.map(({ url }) => this.endpointWindows.get(url));
+    return windows.every(Boolean) ? Math.min(...windows) : null;
   }
 
   /**

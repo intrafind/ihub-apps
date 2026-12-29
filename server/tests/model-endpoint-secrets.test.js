@@ -107,6 +107,25 @@ describe('keys of the endpoints', () => {
   });
 });
 
+describe('an address from the environment', () => {
+  it('keeps its keys when the admin page sends back its value', () => {
+    process.env.TEST_GPU_URL = A;
+    try {
+      const reference = '${TEST_GPU_URL}';
+      const own = save(model([{ url: reference, apiKey: 'a' }]));
+      const kept = save(model([{ url: A, apiKey: KEY_MASK }]), own);
+      assert.equal(kept.endpoints[0].apiKey, own.endpoints[0].apiKey);
+      assert.throws(() => save(model([{ url: B, apiKey: KEY_MASK }]), own), {
+        code: 'VALIDATION_FAILED'
+      });
+      const shared = save(model([{ url: reference }], { apiKey: 'm' }));
+      assert.equal(save(model([{ url: A }], { apiKey: KEY_MASK }), shared).apiKey, shared.apiKey);
+    } finally {
+      delete process.env.TEST_GPU_URL;
+    }
+  });
+});
+
 describe('the endpoints of a model', () => {
   const problemsOf = config =>
     modelConfigSchema.safeParse(config).error?.issues.map(({ message }) => message) ?? [];

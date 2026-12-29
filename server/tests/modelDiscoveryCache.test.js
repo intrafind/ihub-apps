@@ -10,6 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import modelDiscoveryService from '../services/ModelDiscoveryService.js';
+import { chatCompactThresholdTokens } from '../services/chat/chatTurnPolicies.js';
 
 const model = {
   id: 'test-discovery-model',
@@ -92,6 +93,24 @@ test('a discovery reads max_model_len and serves it as the context window', asyn
   } finally {
     modelDiscoveryService.clearCache(served.id);
     await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('a model on several servers counts on the smallest context window of them', () => {
+  const [a, b] = ['http://gpu-a/v1', 'http://gpu-b/v1'];
+  const several = { id: 'several', endpoints: [{ url: a }, { url: b }] };
+  const windows = modelDiscoveryService.endpointWindows;
+  try {
+    windows.set(a, 131072);
+    // The other one is unknown: it may be smaller.
+    assert.equal(modelDiscoveryService.getSafeContextWindow(several), null);
+    windows.set(b, 32768);
+    assert.equal(modelDiscoveryService.getSafeContextWindow(several), 32768);
+    windows.set(a, 131072);
+    assert.equal(modelDiscoveryService.getSafeContextWindow(several), 32768);
+    assert.equal(chatCompactThresholdTokens(several), 16384);
+  } finally {
+    windows.clear();
   }
 });
 

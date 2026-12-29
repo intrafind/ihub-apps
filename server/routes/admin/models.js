@@ -35,7 +35,7 @@ import {
   linkedModelProvider,
   resolveProviderApiKey
 } from '../../services/llmProviders.js';
-import { inspectModelApiKey } from '../../utils.js';
+import { inspectModelApiKey, inspectModelApiKeys } from '../../utils.js';
 import { usageLimitBucketSchema } from '../../validators/common.js';
 import { endpointsIssue, modelEndpointsSchema } from '../../validators/modelConfigSchema.js';
 import {
@@ -43,7 +43,7 @@ import {
   prepareModelSecrets,
   withoutModelSecrets
 } from '../../utils/modelSecrets.js';
-import { hasEndpoints, modelUrl } from '../../../shared/modelEndpoints.js';
+import { endpointModel, hasEndpoints, modelUrls } from '../../../shared/modelEndpoints.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { effectiveDefaultModelId, findModelDependants } from '../../utils/resourceDependants.js';
 import { getCompiledGuardrails } from '../../services/guardrails/guardrailConfig.js';
@@ -141,7 +141,7 @@ function withExistingModels(result) {
   const existing = new Map();
   for (const model of configured) {
     if (bedrock && model.provider !== BEDROCK_API_TYPE) continue;
-    existing.set(keyOf(model.modelId, modelUrl(model)), model.id);
+    for (const url of modelUrls(model)) existing.set(keyOf(model.modelId, url), model.id);
   }
   return {
     apiType: result.provider,
@@ -358,8 +358,14 @@ async function completeModelTest(model, user) {
   const outcomes = await Promise.allSettled(
     hasEndpoints(model) ? model.endpoints.map((_endpoint, index) => ask(index)) : [ask()]
   );
-  const failed = outcomes.find(({ status }) => status === 'rejected');
-  if (failed) throw failed.reason;
+  const failed = outcomes.findIndex(({ status }) => status === 'rejected');
+  if (failed !== -1) {
+    const error = outcomes[failed].reason;
+    // Which server it was: its address and key explain the failure.
+    if (hasEndpoints(model))
+      Object.defineProperty(error, 'endpointIndex', { value: failed, configurable: true });
+    throw error;
+  }
   return outcomes[0].value;
 }
 
@@ -680,7 +686,7 @@ export default function registerAdminModelsRoutes(app) {
         items.push({ id: model.id, state: 'keyless', source: 'none', envVar: null, enabled });
         continue;
       }
-      const { state, source, envVar } = inspectModelApiKey(model, { quiet: true });
+      const [{ state, source, envVar }] = inspectModelApiKeys(model, { quiet: true });
       items.push({ id: model.id, state, source, envVar, enabled });
     }
     // Depends on providers and the environment as well as on the models, so
@@ -1420,10 +1426,13 @@ export default function registerAdminModelsRoutes(app) {
           upstreamStatus: testError.status,
           error: testError.message
         });
+        const tested = Number.isInteger(testError.endpointIndex)
+          ? endpointModel(model, testError.endpointIndex)
+          : model;
         const { userMessage, errorMessage, messageKey, upstreamStatus, host, errorCode } =
           describeLlmFailure(testError, {
-            url: testError.endpointUrl ?? modelUrl(model),
-            keyless: inspectModelApiKey(model, { quiet: true }).state === 'keyless'
+            url: tested.url,
+            keyless: inspectModelApiKey(tested, { quiet: true }).state === 'keyless'
           });
         const mappedStatus = llmErrorToHttpStatus(testError);
         const httpStatus = mappedStatus >= 400 ? mappedStatus : 502;

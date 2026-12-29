@@ -272,8 +272,12 @@ Good to know:
 - **Keys:** a server without its own API key gets the key of the model. iHub stores the keys
   encrypted and never shows them. When you add a server that uses the model's key, enter that key
   again.
-- **A server that does not respond at all** delays a call by the connect timeout, 30 seconds by
-  default. Lower **Connect Timeout (ms)** (`connectTimeoutMs`) for servers in your own network.
+- **A server that cannot be reached** delays a call by the connect timeout, 30 seconds by default.
+  Lower **Connect Timeout (ms)** (`connectTimeoutMs`) for servers in your own network. A server that
+  accepts the connection and then sends nothing is a different case: see
+  [Stream deadlines](llm-client.md#stream-deadlines).
+- **Set the context window** (`contextWindow`). Without it, iHub uses the smallest window the servers
+  report, and shortens long chats early until every server has reported one.
 - **Several iHub pods** count their calls separately. Divide **Concurrency** by the number of pods.
 - **Not available** for AWS Bedrock and for models that are not chat models. They keep one address.
 

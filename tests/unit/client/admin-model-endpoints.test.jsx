@@ -6,8 +6,10 @@
  * saves, and how one address becomes a list and back.
  */
 import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { modelFieldErrors } from '../../../client/src/features/admin/components/ModelFormEditor';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import ModelFormEditor, {
+  modelFieldErrors
+} from '../../../client/src/features/admin/components/ModelFormEditor';
 import ModelEndpointsField from '../../../client/src/features/admin/components/ModelEndpointsField';
 import { withoutDroppedParts } from '../../../client/src/features/admin/utils/modelPayload';
 
@@ -16,14 +18,19 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   getBasePath: () => '',
   buildPath: path => path
 }));
-jest.mock('../../../client/src/api/adminApi', () => ({ makeAdminApiCall: jest.fn() }));
+jest.mock('../../../client/src/api/adminApi', () => ({
+  makeAdminApiCall: jest.fn(async () => ({ data: {} }))
+}));
 jest.mock('../../../client/src/api', () => ({}));
 jest.mock('../../../client/src/shared/components/Icon', () => ({
   __esModule: true,
   default: () => null
 }));
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key, _fallback, values) => key + (values?.number ?? '') })
+  useTranslation: () => ({
+    t: (key, _fallback, values) => key + (values?.number ?? ''),
+    i18n: { language: 'en' }
+  })
 }));
 
 const ONE = 'http://gpu-1:8000/v1/chat/completions';
@@ -105,5 +112,24 @@ describe('the list of servers', () => {
     render(<Form start={{ ...model, endpoints: [{ url: ONE, concurrency: 4 }, { url: TWO }] }} />);
     click('admin.models.endpoints.remove2');
     expect(current.endpoints).toEqual([{ url: ONE, concurrency: 4 }]);
+  });
+});
+
+describe('the model form', () => {
+  test('shows the URL field again when the model type cannot have several servers', async () => {
+    const start = { ...model, modelType: 'chat', url: '', endpoints: [{ url: ONE }, { url: TWO }] };
+    function Form() {
+      const [value, setValue] = useState(start);
+      return <ModelFormEditor value={value} onChange={setValue} />;
+    }
+    const { container } = render(<Form />);
+    expect(container.querySelector('#url')).toBeNull();
+    await act(async () => {
+      fireEvent.change(container.querySelector('#modelType'), {
+        target: { value: 'transcription' }
+      });
+    });
+    expect(screen.queryByTestId('model-endpoints')).toBeNull();
+    expect(container.querySelector('#url')).not.toBeNull();
   });
 });

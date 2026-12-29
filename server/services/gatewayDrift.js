@@ -58,7 +58,7 @@ import {
   suggestModelId
 } from '../../shared/modelImportConfig.js';
 import { comparableUrl, stripTrailingSlashes } from './ModelEndpointDiscovery.js';
-import { hasEndpoints, modelUrl } from '../../shared/modelEndpoints.js';
+import { hasEndpoints, modelUrl, modelUrls } from '../../shared/modelEndpoints.js';
 import { providerMarkingFacts } from './provenance/providerMarking.js';
 
 /** Order the items are reported in. */
@@ -354,7 +354,9 @@ function addedItems({ provider, models, entries, modelsUrl, linked, byRemoteId, 
   // A model imported under an alias counts as importing the entry the alias resolves to.
   const linkedEntries = new Set(linked.map(model => byRemoteId.get(model.modelId)));
   const configured = new Set(
-    models.filter(scope.configures).map(m => scope.configuredKey(m.modelId, modelUrl(m)))
+    models
+      .filter(scope.configures)
+      .flatMap(m => modelUrls(m).map(url => scope.configuredKey(m.modelId, url)))
   );
   const taken = new Set(models.map(model => model.id));
   const items = [];
