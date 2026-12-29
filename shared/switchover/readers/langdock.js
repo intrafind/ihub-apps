@@ -157,7 +157,7 @@ export const langdock = {
     noteUnseen(context);
     for (const assistant of context.assistants) {
       const { path, at } = assistant.record;
-      nameLeftovers(ledger, path, at, assistant.key);
+      nameLeftovers(ledger, path, at, assistant);
     }
     settleLooseFiles(context);
     return context.assistants.map(({ record: _record, ...assistant }) => assistant);

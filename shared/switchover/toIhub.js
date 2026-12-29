@@ -170,6 +170,17 @@ export function knowledgeProblem(name, bytes) {
   }
 }
 
+/**
+ * Whether a PDF seems to hold pictures of pages only: it has pictures, and
+ * neither names a font nor carries one. In newer files the names can be in a
+ * packed part nobody can read here; the fonts themselves never are.
+ */
+export function isPictureOnlyPdf(bytes) {
+  const text = new TextDecoder('latin1').decode(bytes);
+  if (!/\/Subtype\s*\/Image\b/.test(text)) return false;
+  return !/\/Font(?![a-z])|\/Length1\b|\/(Type1C|CIDFontType0C|OpenType)\b/i.test(text);
+}
+
 /** The name of a file without folders and control characters. */
 const safeFileName = name =>
   name
@@ -395,6 +406,19 @@ export function toIhub(assistant, ledger, options) {
       return;
     }
     const isPdf = extensionOf(fileName) === '.pdf';
+    if (isPdf && isPictureOnlyPdf(file.bytes)) {
+      resolve(slot, {
+        outcome: 'manual',
+        to,
+        why: [
+          'This PDF seems to hold only pictures of pages, such as a scan, and no text. iHub finds nothing in it unless an admin switches on text recognition. Or replace it with a PDF that has text.',
+          file.why
+        ]
+          .filter(Boolean)
+          .join(' ')
+      });
+      return;
+    }
     const why = [
       file.why,
       fileName !== original && `The file is now called ${fileName}.`,
@@ -648,7 +672,7 @@ export function authResult(auth) {
     case 'oauth-user':
       return {
         outcome: 'lost',
-        why: 'Each person signed in to this service. iHub offers that for MCP servers only; here an admin can connect one shared account.'
+        why: 'Each person signed in to this service. iHub offers that for MCP servers only; here an admin can connect one shared account. If the export holds OAuth settings, they have lines of their own: enter them again.'
       };
     case 'unknown':
       return {

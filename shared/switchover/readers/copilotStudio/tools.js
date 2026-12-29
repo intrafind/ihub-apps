@@ -828,7 +828,7 @@ export function readPrompts(context, root, newAssistant) {
       if (!AI_BUILDER_FACTS.test(key)) continue;
       info(context, assistant, [file, `${at}${pointer(key)}`], 'Bookkeeping of AI Builder');
     }
-    nameLeftovers(context.ledger, file, at, assistant.key);
+    nameLeftovers(context.ledger, file, at, assistant);
   }
 }
 

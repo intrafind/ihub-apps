@@ -161,12 +161,15 @@ function preview(value, hidden, length = PREVIEW_LENGTH) {
   );
 }
 
+const ENTRY_NAMES =
+  'name title filename label command domain action_domain slug type kind id'.split(' ');
+
 /** What people call an entry of a list, or `''`. */
 function nameIn(value) {
   if (!isContainer(value) || Array.isArray(value)) return '';
-  const name = ['name', 'title', 'filename', 'label', 'command', 'id']
-    .map(key => value[key])
-    .find(text => typeof text === 'string' && text.trim());
+  const name = ENTRY_NAMES.map(key => value[key]).find(
+    text => typeof text === 'string' && text.trim()
+  );
   return name ? cutText(name.replace(/\s+/g, ' ').trim(), 80) : '';
 }
 
@@ -234,7 +237,7 @@ export class Ledger {
     for (const key of segmentsOf(path.slice(from.length))) {
       const isEntry = Array.isArray(current);
       current = current?.[key];
-      words.push(isEntry ? nameIn(current) || `entry ${Number(key) + 1}` : key);
+      words.push(isEntry ? nameIn(current) || `no. ${Number(key) + 1}` : key);
     }
     return words;
   }
@@ -379,7 +382,11 @@ export class Ledger {
           file,
           path,
           leaves: 1,
-          what: [record?.name, ...place].filter(Boolean).join(' › ') || file,
+          what:
+            // The name of an assistant stands on its lines already.
+            [record && !record.assistant ? record.name : '', ...place]
+              .filter(Boolean)
+              .join(' › ') || file,
           outcome: empty ? 'info' : 'lost',
           why: empty ? EMPTY : NOT_RECOGNISED,
           to: '',

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { NOT_RECOGNISED, leavesOf, plainText } from '../ledger.js';
+import { plainText } from '../ledger.js';
 
 /**
  * What readers share: naming the owner of a value nobody knows, and telling
@@ -10,48 +10,12 @@ import { NOT_RECOGNISED, leavesOf, plainText } from '../ledger.js';
  * @module shared/switchover/readers/support
  */
 
-const isEmpty = value =>
-  value === null ||
-  value === undefined ||
-  value === '' ||
-  (typeof value === 'object' && Object.keys(value).length === 0);
-
-/** What people call an entry of a list, instead of its position in the file. */
-const titleOf = (entry, index) => {
-  const named = ['name', 'label', 'domain', 'action_domain', 'title', 'type', 'slug', 'kind']
-    .map(key => (entry !== null && typeof entry === 'object' ? plainText(entry[key]).trim() : ''))
-    .find(Boolean);
-  return named || `no. ${Number(index) + 1}`;
-};
-
 /**
- * Give what is left of a record to its assistant. The values stay "not
- * recognised", but the report says whose they are, and entries of lists have
- * their name instead of a number. Call it last: it takes every value below
- * `at` that nothing claimed.
+ * Give a record to its assistant: every line about a value in it names the
+ * assistant, and what no reader claims there is a loss of this assistant.
  */
-export function nameLeftovers(ledger, file, at, assistant) {
-  const root = ledger.valueAt(file, at);
-  for (const [below, value] of leavesOf(root)) {
-    if (isEmpty(value)) continue;
-    let current = root;
-    const words = below
-      .split('/')
-      .slice(1)
-      .map(raw => {
-        const key = raw.replace(/~1/g, '/').replace(/~0/g, '~');
-        const inList = Array.isArray(current);
-        current = current[key];
-        return inList ? titleOf(current, key) : key;
-      });
-    const entry = ledger.settle(file, at + below, {
-      assistant,
-      what: words.join(' › ') || file,
-      outcome: 'lost',
-      why: NOT_RECOGNISED
-    });
-    if (entry) entry.unknown = true;
-  }
+export function nameLeftovers(ledger, file, at, { key, name }) {
+  ledger.record(file, at, { assistant: key, name: plainText(name) || key });
 }
 
 /** A file nothing in the export asked for. It stays "not recognised", with a reason that helps. */
@@ -64,8 +28,7 @@ export function nameSpareFile(files, ledger, path, why, assistant = null) {
   if (isData && root === undefined) {
     reason = 'This file is damaged or cut off, so nothing in it was read. Export it again.';
   } else if (root !== null && typeof root === 'object') {
-    reason =
-      'This importer does not know what this file holds, so nothing in it was used. If it comes from another product, upload it on its own: one import reads one product.';
+    reason = 'This importer does not know what this file holds, so nothing in it was used.';
   }
   const entry = ledger.settle(path, '', {
     assistant,

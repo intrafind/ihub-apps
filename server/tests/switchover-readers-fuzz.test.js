@@ -209,3 +209,83 @@ test('a plugin with MCP servers is a custom GPT, whatever the other readers look
   const { product } = await convertExport(uploads, { JSZip, yaml });
   assert.equal(product, 'custom-gpt');
 });
+
+/** The samples of several products as one upload; a sample file can come under another name. */
+async function convertTogether(contents) {
+  const uploads = Object.entries(contents).map(([name, content]) => ({
+    name,
+    bytes: new TextEncoder().encode(typeof content === 'string' ? content : JSON.stringify(content))
+  }));
+  const result = await convertExport(uploads, { JSZip, yaml });
+  assert.equal(result.totals.entered, result.totals.accounted);
+  return result;
+}
+const sampleOf = id => {
+  const [{ document, value, beside }] = SAMPLES[id];
+  return { [document]: value(), ...beside };
+};
+
+test('an upload with exports of all five products: each is read, and every value once', async () => {
+  const all = Object.assign({}, ...READERS.map(({ id }) => sampleOf(id)));
+  const together = await convertTogether(all);
+  const products = together.assistants.map(({ product }) => product);
+  assert.deepEqual([...products].sort(), READERS.map(({ id }) => id).sort());
+  assert.equal(new Set(together.assistants.map(({ key }) => key)).size, 5);
+  assert.equal(new Set(together.assistants.map(({ app }) => app.id)).size, 5);
+  assert.equal(together.label.split(' + ').length, 5);
+  assert.equal(together.totals.unknown, 0);
+  let entered = 0;
+  for (const { id } of READERS) entered += (await convertTogether(sampleOf(id))).totals.entered;
+  assert.equal(together.totals.entered, entered);
+  assert.equal(together.report.filter(({ what }) => what.startsWith('Export of ')).length, 5);
+});
+
+test('two products with one assistant key stay apart, in the report too', async () => {
+  const [agent] = sampleOf('librechat')['agents.json'].data;
+  const { assistants, report } = await convertTogether({
+    'models.json': sampleOf('open-webui')['models.json'].map(model => ({ ...model, id: agent.id })),
+    'agents.json': { data: [{ ...agent, name: 'Second' }] },
+    'letter.txt': 'Nobody asked for this.'
+  });
+  assert.deepEqual(
+    assistants.map(({ key }) => key),
+    [agent.id, `librechat:${agent.id}`]
+  );
+  const nameLines = report.filter(({ what }) => what === 'Name');
+  assert.deepEqual(
+    nameLines.map(({ assistant, assistantName }) => [assistant, assistantName]),
+    [
+      [agent.id, 'Desk'],
+      [`librechat:${agent.id}`, 'Second']
+    ]
+  );
+  assert.equal(report.filter(({ file }) => file === 'letter.txt').length, 1);
+});
+
+test('a skill in the export of another product is no custom GPT', async () => {
+  const { product, assistants } = await convertTogether({
+    ...sampleOf('open-webui'),
+    'tone/SKILL.md': '---\nname: tone\ndescription: House style\n---\nShort.'
+  });
+  assert.equal(product, 'open-webui');
+  assert.equal(assistants.length, 1);
+});
+
+test('GPT records in a `gpts` list are read', async () => {
+  const gizmo = {
+    id: 'g-abc',
+    instructions: 'Be brief.',
+    display: { name: 'Desk', description: 'Helps', prompt_starters: ['Hello'] }
+  };
+  for (const entry of [
+    { gizmo, tools: [], files: [] },
+    { ...gizmo, tools: [], files: [] }
+  ]) {
+    const { product, assistants, totals } = await convertTogether({
+      'export.json': { gpts: [entry] }
+    });
+    assert.equal(product, 'custom-gpt');
+    assert.equal(assistants[0].app.system.en, 'Be brief.');
+    assert.equal(totals.unknown, 0);
+  }
+});

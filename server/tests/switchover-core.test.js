@@ -166,7 +166,7 @@ test('values below a known record name it, and unclaimed ones belong to its assi
   const unknown = lines.find(({ path }) => path === '/1/tools/0/on');
   assert.deepEqual(
     [unknown.what, unknown.assistant, unknown.record],
-    ['Desk › tools › entry 1 › on', 'a', 'Desk']
+    ['tools › no. 1 › on', 'a', 'Desk']
   );
   const outside = lines.find(({ path }) => path === '/0/id');
   assert.deepEqual([outside.what, outside.assistant, outside.record], ['x › id', null, '']);
@@ -549,4 +549,21 @@ test('switched-off uploads and pictures stay off, whatever else the assistant co
   assert.equal(upload({ fileUpload: false, codeInterpreter: true }), undefined);
   assert.equal(upload({ codeInterpreter: true }).imageUpload.enabled, true);
   assert.equal(upload({ fileUpload: true, imageUpload: false }).imageUpload.enabled, false);
+});
+
+test('a PDF of pictures only is not called moved, one with text or fonts is', () => {
+  const outcomeOf = content => {
+    const { row, project } = convert(
+      { name: 'A', files: [{ name: 'a.pdf', bytes: bytesOf(content) }] },
+      [['/files/0/name', 'file:0', true]]
+    );
+    assert.equal(project.files.length, 1);
+    return row('file:0').outcome;
+  };
+  const image = '%PDF-1.7 << /Type /XObject /Subtype /Image /Width 9 >>';
+  assert.equal(outcomeOf(image), 'manual');
+  assert.equal(outcomeOf(`${image} /Type /ObjStm`), 'manual');
+  assert.equal(outcomeOf(`${image} << /Font << /F1 3 0 R >> >>`), 'moved');
+  assert.equal(outcomeOf(`${image} /Type /ObjStm << /Length1 900 >>`), 'moved');
+  assert.equal(outcomeOf('%PDF-1.7 no pictures'), 'moved');
 });

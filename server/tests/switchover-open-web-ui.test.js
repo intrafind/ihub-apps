@@ -765,9 +765,9 @@ describe('Open WebUI reader: every line names its assistant', () => {
     assert.deepEqual(
       unknown.map(({ what, assistantName }) => [what, assistantName]),
       [
-        ['Helper › meta › layout › panels › Side › name', 'Helper'],
-        ['Helper › meta › layout › panels › Side › width', 'Helper'],
-        ['Helper › meta › layout › panels › entry 2 › width', 'Helper']
+        ['meta › layout › panels › Side › name', 'Helper'],
+        ['meta › layout › panels › Side › width', 'Helper'],
+        ['meta › layout › panels › no. 2 › width', 'Helper']
       ]
     );
   });

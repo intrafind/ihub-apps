@@ -717,7 +717,7 @@ test('a file nobody names, and a cut-off file, have a reason', async () => {
   });
   assert.match(only(rows, 'File handbook.pdf').why, /No GPT in this upload names this file/);
   assert.match(only(rows, 'File more-gpts.json').why, /damaged or cut off/);
-  assert.match(only(rows, 'File other-product.json').why, /one import reads one product/);
+  assert.match(only(rows, 'File other-product.json').why, /does not know what this file holds/);
 });
 
 test('versions saved under the ID of their GPT belong to it, also newer ones', async () => {

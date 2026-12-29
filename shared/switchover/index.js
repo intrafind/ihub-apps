@@ -17,8 +17,60 @@ import { toIhub } from './toIhub.js';
  * @module shared/switchover
  */
 
-/** In the order they are asked; the first that knows the files reads them. */
+/** In the order they are asked. */
 export const READERS = [copilotStudio, openWebUi, libreChat, langdock, customGpt];
+
+/** Whether an export of this product is among files another reader left over. */
+const isAmong = (reader, files) => (reader.detectSpare || reader.detect).call(reader, files);
+
+/**
+ * The files a reader has no use for: it knows nothing in them, or takes them
+ * for a file no assistant uses.
+ */
+function leftBy(reader, files) {
+  const ledger = new Ledger();
+  reader.read(files, ledger);
+  const used = new Set(
+    ledger
+      .rows()
+      .filter(
+        ({ unknown, outcome, assistant, path, preview }) =>
+          !unknown && preview !== '' && (assistant || path || outcome !== 'lost')
+      )
+      .map(({ file }) => file)
+  );
+  return files.paths.filter(path => !used.has(path));
+}
+
+/**
+ * Which reader gets which files. An upload can hold exports of several
+ * products. The first reader that knows one takes what it can use, the next
+ * looks at what is left, and what nobody can use goes back to the first. So
+ * every file is read by one reader and counted once.
+ */
+function share(files) {
+  const [first, ...others] = READERS.filter(reader => reader.detect(files));
+  if (!first) return [];
+  if (!others.some(reader => isAmong(reader, files))) return [{ reader: first, files }];
+  const parts = [];
+  let left = files.paths;
+  for (const reader of [first, ...others]) {
+    const rest = files.only(left);
+    if (parts.length > 0 && !isAmong(reader, rest)) continue;
+    const spare = new Set(leftBy(reader, rest));
+    if (spare.size === left.length) continue;
+    parts.push({ reader, paths: left.filter(path => !spare.has(path)) });
+    left = [...spare];
+  }
+  if (parts.length < 2) return [{ reader: parts[0]?.reader ?? first, files }];
+  parts[0].paths.push(...left);
+  // In the order of the upload, as a reader on its own gets them.
+  const inOrder = own => files.paths.filter(path => own.includes(path));
+  return parts.map(({ reader, paths }) => ({ reader, files: files.only(inOrder(paths)) }));
+}
+
+const add = (one, other) =>
+  Object.fromEntries(Object.entries(one).map(([key, count]) => [key, count + other[key]]));
 
 /**
  * @param {{name: string, bytes: Uint8Array}[]} uploads
@@ -30,18 +82,18 @@ export const READERS = [copilotStudio, openWebUi, libreChat, langdock, customGpt
  * @param {Iterable<string>} [options.integrationIds] - Integration IDs in use.
  * @param {Record<string, string>} [options.models] - Old model name → iHub model ID.
  * @returns {Promise<{product: string, label: string, assistants: object[], report: object[], totals: object}>}
+ *   `product` is that of the first export in the upload, `label` names all;
+ *   each assistant has its own `product`.
  */
 export async function convertExport(uploads, options) {
   const files = await openExport(uploads, options);
-  const reader = READERS.find(candidate => candidate.detect(files));
-  if (!reader) {
+  const parts = share(files);
+  if (parts.length === 0) {
     throw new ExportError(
       'unknownFormat',
       `This is not an export this importer knows. It reads: ${READERS.map(r => r.label).join(', ')}.`
     );
   }
-  const ledger = new Ledger();
-  const read = reader.read(files, ledger);
   const shared = {
     language: options.language || 'en',
     parse: text => files.parseYaml(text),
@@ -49,13 +101,50 @@ export async function convertExport(uploads, options) {
     integrationIds: new Set(options.integrationIds || []),
     models: options.models || {}
   };
-  const assistants = read.map(assistant => toIhub(assistant, ledger, shared));
-  const names = new Map(read.map(assistant => [assistant.key, assistant.name]));
+  const assistants = [];
+  const report = [];
+  let totals;
+  for (const { reader, files: own } of parts) {
+    const ledger = new Ledger();
+    const read = reader.read(own, ledger);
+    const names = new Map(read.map(({ key, name }) => [key, name]));
+    // Two products can use one key. The report and the import tell assistants apart by it.
+    const keys = new Map();
+    for (const { key } of read) {
+      const taken = assistants.some(assistant => assistant.key === key);
+      keys.set(key, taken ? `${reader.id}:${key}` : key);
+    }
+    for (const assistant of read) {
+      const made = toIhub(assistant, ledger, shared);
+      assistants.push({ ...made, key: keys.get(made.key) });
+    }
+    if (parts.length > 1) {
+      ledger.note({
+        what: `Export of ${reader.label}`,
+        outcome: 'info',
+        why: `The upload holds exports of ${parts.map(part => part.reader.label).join(' and ')}. Each was read on its own. These files were read as ${reader.label}: ${own.paths.join(', ')}.`
+      });
+    }
+    for (const line of ledger.lines()) {
+      report.push({
+        ...line,
+        assistant: keys.get(line.assistant) ?? line.assistant,
+        assistantName: names.get(line.assistant) || ''
+      });
+    }
+    const sums = ledger.totals();
+    totals = totals
+      ? {
+          ...add({ ...totals, byOutcome: 0 }, { ...sums, byOutcome: 0 }),
+          byOutcome: add(totals.byOutcome, sums.byOutcome)
+        }
+      : sums;
+  }
   return {
-    product: reader.id,
-    label: reader.label,
+    product: parts[0].reader.id,
+    label: parts.map(({ reader }) => reader.label).join(' + '),
     assistants,
-    report: ledger.lines().map(row => ({ ...row, assistantName: names.get(row.assistant) || '' })),
-    totals: ledger.totals()
+    report,
+    totals
   };
 }

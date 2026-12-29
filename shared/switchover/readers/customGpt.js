@@ -62,7 +62,13 @@ const isComplianceConfig = value =>
   isObject(value) &&
   (value.object === 'compliance.workspace.gpt.configuration' ||
     plainText(value.id).startsWith('gzm_cnf_'));
-const isGizmo = value => isObject(value) && isObject(value.gizmo) && isObject(value.gizmo.display);
+/** Some exporters save the record without the `gizmo` around it. */
+const isBareGizmo = value =>
+  isObject(value) && plainText(value.id).startsWith('g-') && isObject(value.display);
+const isGizmo = value =>
+  (isObject(value) && isObject(value.gizmo) && isObject(value.gizmo.display)) || isBareGizmo(value);
+const gizmoOf = value => value.gizmo ?? (isBareGizmo(value) ? value : undefined);
+const gizmoAt = (value, at) => (value.gizmo ? `${at}/gizmo` : at);
 
 /**
  * The objects of a list, whether it is `{ data: [...] }` or a bare array, with
@@ -121,6 +127,12 @@ function manifestPaths(files) {
   });
 }
 
+function hasRecords(files, path) {
+  if (!/\.json$/i.test(path)) return false;
+  const root = files.json(path);
+  return root !== undefined && (isConversations(root) || findRecords(root).length > 0);
+}
+
 export const customGpt = {
   id: PRODUCT,
   label: 'Custom GPT',
@@ -128,11 +140,15 @@ export const customGpt = {
   detect(files) {
     if (manifestPaths(files).length > 0) return true;
     if (files.paths.some(isSkill)) return true;
-    return files.paths.some(path => {
-      if (!/\.json$/i.test(path)) return false;
-      const root = files.json(path);
-      return root !== undefined && (isConversations(root) || findRecords(root).length > 0);
-    });
+    return files.paths.some(path => hasRecords(files, path));
+  },
+
+  /**
+   * Among files another product left over, a skill is no sign of a custom GPT:
+   * the others export skills too.
+   */
+  detectSpare(files) {
+    return manifestPaths(files).length > 0 || files.paths.some(path => hasRecords(files, path));
   },
 
   read(files, ledger) {
@@ -190,7 +206,7 @@ export const customGpt = {
     for (const { path, root } of chats) readChats(context, path, root);
 
     for (const [path, at, assistant] of context.owned) {
-      nameLeftovers(ledger, path, at, assistant.key);
+      nameLeftovers(ledger, path, at, assistant);
     }
     for (const path of files.paths) {
       if (!context.used.has(path)) nameSpareFile(files, ledger, path, SPARE_FILE);
@@ -205,7 +221,7 @@ const SPARE_FILE =
 /** The GPTs and knowledge files the records name, before anything is matched to them. */
 function noteNames(context, records) {
   for (const { kind, value, at, path } of records) {
-    const { gizmo } = value;
+    const gizmo = gizmoOf(value);
     const configs =
       kind === 'config'
         ? [value]
@@ -1015,7 +1031,7 @@ function gizmoAuth(auth) {
 
 function readGizmo(context, { path, value, at }) {
   const { ledger } = context;
-  const { gizmo } = value;
+  const gizmo = gizmoOf(value);
   const display = gizmo.display;
   const id = plainText(gizmo.id);
   const known = id && context.assistants.find(assistant => assistant.key === id);
@@ -1033,7 +1049,7 @@ function readGizmo(context, { path, value, at }) {
   });
   context.fromWeb.set(assistant, value);
   context.owned.push([path, at, assistant]);
-  const inGizmo = `${at}/gizmo`;
+  const inGizmo = gizmoAt(value, at);
   const inDisplay = `${inGizmo}/display`;
   claimTexts(ledger, path, inDisplay, assistant, 'prompt_starters');
   ledger.claim(path, `${inGizmo}/instructions`, {
@@ -1048,7 +1064,7 @@ function readGizmo(context, { path, value, at }) {
   for (const [file, fileAt] of itemsOf(value.files, `${at}/files`)) {
     readGizmoFile(context, assistant, path, fileAt, file);
   }
-  settleGizmo(ledger, path, at, assistant, gizmo);
+  settleGizmo(ledger, path, at, assistant, value);
 }
 
 function claimGreeting(ledger, path, inDisplay, assistant) {
@@ -1074,8 +1090,9 @@ function readGizmoFile(context, assistant, path, at, file) {
   );
 }
 
-function settleGizmo(ledger, path, at, assistant, gizmo) {
-  const inGizmo = `${at}/gizmo`;
+function settleGizmo(ledger, path, at, assistant, value) {
+  const gizmo = gizmoOf(value);
+  const inGizmo = gizmoAt(value, at);
   for (const key of ['model', 'default_model']) {
     ledger.claim(path, `${inGizmo}/${key}`, {
       assistant: assistant.key,
@@ -1187,8 +1204,8 @@ function enrichFromGizmo(context, assistant, { path, value, at }) {
   }
   fromWeb.set(assistant, value);
   context.owned.push([path, at, assistant]);
-  const { gizmo } = value;
-  const inGizmo = `${at}/gizmo`;
+  const gizmo = gizmoOf(value);
+  const inGizmo = gizmoAt(value, at);
   assistant.model ||= plainText(gizmo.model) || plainText(gizmo.default_model) || undefined;
   if (!assistant.greeting) {
     assistant.greeting = plainText(gizmo.display.welcome_message);
@@ -1237,7 +1254,7 @@ function enrichFromGizmo(context, assistant, { path, value, at }) {
       why: 'An iHub integration has no field for it. Keep the address in your own records.'
     });
   }
-  settleGizmo(ledger, path, at, assistant, gizmo);
+  settleGizmo(ledger, path, at, assistant, value);
   // Texts and files that are the same in both records are one value; others are reported.
   const settleSecond = (where, what, same) =>
     ledger.settle(path, where, {

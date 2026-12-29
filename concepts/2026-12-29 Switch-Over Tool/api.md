@@ -79,6 +79,9 @@ Limits: 20 files, 200 MB together; unpacked 5,000 files and 500 MB. The installa
 ```
 
 - `product`: `custom-gpt`, `copilot-studio`, `langdock`, `open-webui`, `librechat`.
+- One upload can hold exports of several products. Each is read on its own and no file is read twice. `product` is
+  then the first of them, `productName` names all (`Open WebUI + LibreChat`), and the report has one `info` line per
+  product with its files.
 - `totals.entered` and `accounted` count **values** of the export and are equal: nothing is missing from the
   report. `byOutcome` and `outcomes` count **lines** of the report (one line can stand for several values).
 - `totals.byOutcome` can be larger than the sum of the assistants: some lines belong to no assistant.

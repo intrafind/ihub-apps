@@ -229,13 +229,13 @@ function readRoot(context, root) {
   readFlows(context, root);
   for (const { record, config, assistant } of root.bots) {
     for (const place of [record, config]) {
-      if (place) nameLeftovers(context.ledger, place.file, place.at, assistant.key);
+      if (place) nameLeftovers(context.ledger, place.file, place.at, assistant);
     }
   }
   for (const { part, assistant } of parts) {
     if (!assistant) continue;
     for (const file of [part.data?.file, part.meta?.file]) {
-      if (file) nameLeftovers(context.ledger, file, '', assistant.key);
+      if (file) nameLeftovers(context.ledger, file, '', assistant);
     }
   }
 }
