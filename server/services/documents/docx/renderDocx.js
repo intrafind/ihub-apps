@@ -1,11 +1,20 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { assertWellFormed, openPackage } from '../ooxml/opcPackage.js';
+import {
+  ContentTypes,
+  SOURCE_PART,
+  assertWellFormed,
+  openPackage,
+  readRels,
+  resolveTarget,
+  writePackage,
+  writeRels
+} from '../ooxml/opcPackage.js';
 import { buildDocx, labelsFor } from './buildDocx.js';
 import { normalizeForTemplate } from './restyleDocx.js';
 import { editDocxInPlace } from './editDocxInPlace.js';
-import { mergeIntoWordTemplate, readWordTemplateLayout } from './wordTemplate.js';
+import { mainPartOf, mergeIntoWordTemplate, readWordTemplateLayout } from './wordTemplate.js';
 
 /** The year in a date such as `2026-11-26` or `26 November 2026`; this year when there is none. */
 function yearOf(date) {
@@ -16,6 +25,28 @@ function yearOf(date) {
 function unfilledWarning(names) {
   const list = names.map(name => `{{${name}}}`).join(', ');
   return `The uploaded file has placeholders that are not built in and had no value, so they stay as written: ${list}. Ask the user for their values if you do not know them, then create the document again with "fields" set, for example {"${names[0]}": "…"}.`;
+}
+
+/**
+ * Check a changed document, and take the Markdown out that `create_docx` left
+ * in it: it no longer matches, so a later edit would bring the old text back.
+ */
+async function withoutSource(buffer) {
+  const zip = await openPackage(buffer);
+  await assertWellFormed(zip);
+  if (!zip.file(SOURCE_PART)) return buffer;
+  const mainPart = await mainPartOf(zip);
+  const rels = await readRels(zip, mainPart);
+  writeRels(
+    zip,
+    mainPart,
+    rels.filter(rel => rel.external || resolveTarget(mainPart, rel.target) !== SOURCE_PART)
+  );
+  const types = await ContentTypes.read(zip);
+  types.removeOverride(SOURCE_PART);
+  types.write(zip);
+  zip.remove(SOURCE_PART);
+  return writePackage(zip);
 }
 
 /**
@@ -166,8 +197,7 @@ export async function renderDocxRestyle(spec, assets = {}) {
     accent: primary,
     properties: { title, author: spec.author, language: spec.language }
   });
-  await assertWellFormed(await openPackage(buffer));
-  return { buffer, meta: content.meta, warnings: content.warnings };
+  return { buffer: await withoutSource(buffer), meta: content.meta, warnings: content.warnings };
 }
 
 /**
@@ -176,6 +206,5 @@ export async function renderDocxRestyle(spec, assets = {}) {
  */
 export async function renderDocxEdit(spec, assets) {
   const result = await editDocxInPlace(spec, assets);
-  await assertWellFormed(await openPackage(result.buffer));
-  return result;
+  return { ...result, buffer: await withoutSource(result.buffer) };
 }

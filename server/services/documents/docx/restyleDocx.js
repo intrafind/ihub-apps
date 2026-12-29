@@ -766,7 +766,18 @@ export async function normalizeForTemplate(source, options) {
     writeRels(zip, mainPart, rels);
   }
 
-  const { changes, comments } = acceptChanges(body);
+  let { changes, comments } = acceptChanges(body);
+  // Notes are parts of their own: deleted text in them must not travel along either.
+  for (const { type, target } of rels) {
+    if (type !== `${NS.r}/footnotes` && type !== `${NS.r}/endnotes`) continue;
+    const partPath = resolveTarget(mainPart, target);
+    const notes = await readXmlPart(zip, partPath);
+    if (!notes) continue;
+    const inNotes = acceptChanges(notes.documentElement);
+    changes += inNotes.changes;
+    comments += inNotes.comments;
+    writeXmlPart(zip, partPath, notes);
+  }
   if (changes) warnings.push('The document had tracked changes: they were accepted.');
   if (comments) warnings.push(`${comments} comment(s) were removed.`);
   const ownToc = tableOfContents(body);

@@ -260,6 +260,44 @@ describe('renderDocxRestyle', () => {
     assert.doesNotMatch(paragraph('LONG-FIRST'), /keepNext/);
   });
 
+  it('takes deleted text and its author out of footnotes too', async () => {
+    const document = await policy({
+      parts: {
+        'word/header1.xml': `<w:hdr xmlns:w="${W}"/>`,
+        'word/footnotes.xml': `<w:footnotes xmlns:w="${W}"><w:footnote w:id="2"><w:p><w:r><w:t>The note</w:t></w:r><w:del w:id="9" w:author="Reviewer Name"><w:r><w:delText>SECRET</w:delText></w:r></w:del></w:p></w:footnote></w:footnotes>`
+      }
+    });
+    const { buffer } = await renderDocxRestyle(
+      { title: 'x', colors: COLORS },
+      { document, wordTemplate: await company() }
+    );
+    const { zip, read } = await open(buffer);
+    assert.match(await read('word/footnotes.xml'), /The note/);
+    for (const name of Object.keys(zip.files)) {
+      assert.doesNotMatch((await read(name)) || '', /SECRET|Reviewer Name/, name);
+    }
+  });
+
+  it('copies a part once, however many relationships lead to it', async () => {
+    const ids = Array.from({ length: 40 }, (_, i) => i);
+    const restyle = async (type, target) => {
+      const document = await rawDocx({
+        body: ids.map(i => `<w:p><w:r><w:object r:id="rIdX${i}"/></w:r></w:p>`).join(''),
+        rels: ids
+          .map(i => `<Relationship Id="rIdX${i}" Type="${R}/${type}" Target="${target}"/>`)
+          .join(''),
+        parts: { [`word/${target}`]: 'x'.repeat(1000) }
+      });
+      const { buffer } = await renderDocxRestyle(
+        { title: 'x', colors: COLORS },
+        { document, wordTemplate: await company() }
+      );
+      return Object.keys((await open(buffer)).zip.files).filter(name => /ihub-/.test(name));
+    };
+    assert.equal((await restyle('image', 'media/a.png')).length, 1);
+    assert.equal((await restyle('oleObject', 'embeddings/a.bin')).length, 1);
+  });
+
   it("uses iHub's own design without a Word template", async () => {
     const { buffer } = await renderDocxRestyle(
       { title: 'x', colors: COLORS },
@@ -412,6 +450,10 @@ describe('the tools', () => {
     assert.equal(edited.success, true, edited.error);
     assert.equal(edited.file.name, 'own-changed.docx');
     assert.equal(await readSource(bytesOf(edited)), null);
+    const { zip, read } = await open(bytesOf(edited));
+    for (const name of Object.keys(zip.files)) {
+      assert.doesNotMatch((await read(name)) || '', /ihubSource/, name);
+    }
     assert.match(edited.message, /filename "own-changed\.docx"/);
   });
 

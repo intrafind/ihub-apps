@@ -679,11 +679,14 @@ async function mergeNumbering(ctx) {
 
 /**
  * Copy a part of the content (a chart, a diagram, an embedded workbook) and
- * everything it refers to into the template, under names of their own.
+ * everything it refers to into the template, under names of their own. Each
+ * part is copied once, however many relationships lead to it: the result can
+ * not grow beyond what `openPackage` allowed for the content.
  *
  * @returns {Promise<string>} The path of the copy.
  */
-async function copyPartTree(ctx, source, copied = new Map()) {
+async function copyPartTree(ctx, source) {
+  const { copied } = ctx;
   if (copied.has(source)) return copied.get(source);
   const { dir, name, ext } = path.posix.parse(source);
   let target;
@@ -701,7 +704,7 @@ async function copyPartTree(ctx, source, copied = new Map()) {
     const part = rel.external ? null : resolveTarget(source, rel.target);
     if (part && !ctx.gen.file(part)) continue;
     rels.push(
-      part ? { ...rel, target: relativeTarget(target, await copyPartTree(ctx, part, copied)) } : rel
+      part ? { ...rel, target: relativeTarget(target, await copyPartTree(ctx, part)) } : rel
     );
   }
   if (rels.length) writeRels(ctx.tpl, target, rels);
@@ -874,12 +877,15 @@ async function remapRelationships(ctx, nodes) {
         return id;
       }
       const ext = path.posix.extname(source).slice(1).toLowerCase();
-      let target;
-      do {
-        mediaCount += 1;
-        target = `word/media/ihub-${mediaCount}.${ext}`;
-      } while (ctx.tpl.file(target));
-      ctx.tpl.file(target, await file.async('nodebuffer'));
+      let target = ctx.copied.get(source);
+      if (!target) {
+        do {
+          mediaCount += 1;
+          target = `word/media/ihub-${mediaCount}.${ext}`;
+        } while (ctx.tpl.file(target));
+        ctx.copied.set(source, target);
+        ctx.tpl.file(target, await file.async('nodebuffer'));
+      }
       const imageType = IMAGE_CONTENT_TYPES[ext] || ctx.genTypes.typeOf(source);
       if (imageType) ctx.types.ensureDefault(ext, imageType);
       ctx.tplRels.push({ id, type: rel.type, target: relativeTarget(ctx.tplMain, target) });
@@ -963,6 +969,7 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
   const genMain = await mainPartOf(gen);
   const tplMain = await mainPartOf(tpl);
   const ctx = {
+    copied: new Map(),
     gen,
     tpl,
     genMain,

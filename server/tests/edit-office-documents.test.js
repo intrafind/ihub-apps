@@ -11,13 +11,13 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import {
-  SOURCE_PART,
   applySettings,
   applyTextEditsToStrings,
   embedSource,
   readSource,
   sourceViewOf
 } from '../services/documents/editableSource.js';
+import { SOURCE_PART } from '../services/documents/ooxml/opcPackage.js';
 import {
   DOCX_MIME,
   createDocx,

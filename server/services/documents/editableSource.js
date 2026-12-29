@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import JSZip from 'jszip';
+import { SOURCE_PART } from './ooxml/opcPackage.js';
 import { parseStructured } from './documentToolHelpers.js';
 import { parseJsonArgument } from './jsonArgument.js';
 import { chatArtifactCandidates, selectChatFiles } from './files/fileTools.js';
@@ -23,9 +24,6 @@ import { GeneratedFileError } from './generatedFiles.js';
  *
  * @module services/documents/editableSource
  */
-
-/** Path of the source part inside an Office package. */
-export const SOURCE_PART = 'customXml/ihubSource.xml';
 
 /** Namespace of the source part's root element. */
 export const SOURCE_NAMESPACE = 'urn:intrafind:ihub:document-source';
@@ -148,28 +146,6 @@ export async function readSource(buffer) {
   } catch {
     return null;
   }
-}
-
-/**
- * Take the source out of a file whose document no longer matches it (it was
- * changed in place): a later edit would otherwise bring the old text back.
- *
- * @param {Buffer} buffer
- * @param {'docx'|'pptx'|'xlsx'} format
- * @returns {Promise<Buffer>}
- */
-export async function withoutSource(buffer, format) {
-  const zip = await JSZip.loadAsync(buffer);
-  if (!zip.file(SOURCE_PART)) return buffer;
-  zip.remove(SOURCE_PART);
-  const relsPath = relsPathOf(MAIN_PARTS[format]);
-  const rels = await zip.file(relsPath)?.async('string');
-  if (rels) {
-    zip.file(relsPath, rels.replace(/<Relationship\b[^>]*ihubSource\.xml"[^>]*\/>/g, ''));
-  }
-  const types = await zip.file('[Content_Types].xml').async('string');
-  zip.file('[Content_Types].xml', types.replace(/<Override\b[^>]*ihubSource\.xml"[^>]*\/>/g, ''));
-  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
 /**

@@ -43,6 +43,9 @@ export const REL_TYPES = Object.freeze({
   package: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/package'
 });
 
+/** Path of the source part inside an Office package. */
+export const SOURCE_PART = 'customXml/ihubSource.xml';
+
 /** Limits for a package read from an upload. */
 export const PACKAGE_LIMITS = Object.freeze({
   maxEntries: 5000,

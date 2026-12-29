@@ -18,8 +18,7 @@ import {
   embedSource,
   readSource,
   textEditsOf,
-  toolArgsOf,
-  withoutSource
+  toolArgsOf
 } from '../editableSource.js';
 import { GeneratedFileError, holdGeneratedFile } from '../generatedFiles.js';
 import { DocumentGenerationError, renderInWorker } from '../renderService.js';
@@ -327,7 +326,7 @@ export async function runRestyleDocx(params) {
     const file = holdGeneratedFile({
       user: params.user,
       chatId: params.chatId,
-      data: await withoutSource(buffer, 'docx'),
+      data: buffer,
       mimeType: DOCX_MIME,
       name: params.filename || baseName
     });
@@ -416,7 +415,7 @@ async function editInPlace({ name, data }, edits, insert, params) {
   const file = holdGeneratedFile({
     user: params.user,
     chatId: params.chatId,
-    data: await withoutSource(buffer, 'docx'),
+    data: buffer,
     mimeType: DOCX_MIME,
     name: name.replace(/\.docx$/i, '')
   });
