@@ -11,7 +11,8 @@ import {
   claimsOf,
   claimsText,
   reviewText,
-  settleClaims
+  settleClaims,
+  stillOpen
 } from '../../../shared/moneyFinder/investigate.js';
 import { draftLetter, explain } from '../../../shared/moneyFinder/texts.js';
 import { verifyFinding } from '../../../shared/moneyFinder/verify.js';
@@ -293,5 +294,42 @@ describe('the review', () => {
       archive
     );
     assert.deepEqual([findings.length, asked[0].code], [1, 'claim_overlaps']);
+  });
+});
+
+describe('questions that a claim answers', () => {
+  const claim = (kind, number, date = '2024-05-02') => ({
+    kind,
+    supplier: 'A',
+    invoices: [{ number, date }]
+  });
+  const question = (code, params, supplier = 'A') => ({ code, supplier, params });
+  const open = (questions, findings) => stillOpen(questions, findings).length;
+
+  it('leaves out the question about a claimed credit note, discount or bonus', () => {
+    assert.equal(
+      open(
+        [
+          question('credit_not_used', { credit: 'C1' }),
+          question('discount_on_part', { invoice: 'R1' }),
+          question('rebate_on_part', { year: '2024' })
+        ],
+        [claim('open_credit', 'C1'), claim('missed_discount', 'R1'), claim('missed_rebate', 'R2')]
+      ),
+      0
+    );
+  });
+
+  it('keeps it for another number, kind, year, supplier or without a number', () => {
+    const findings = [claim('missed_discount', 'R1'), claim('missed_rebate', 'R1')];
+    const kept = [
+      question('discount_on_part', { invoice: 'R2' }),
+      question('maybe_set_off', { invoice: 'R1' }),
+      question('rebate_on_part', { year: '2025' }),
+      question('discount_on_part', { invoice: 'R1' }, 'B'),
+      question('discount_on_part', {}),
+      question('index_on_request', { item: 'x' })
+    ];
+    assert.equal(open(kept, findings), kept.length);
   });
 });

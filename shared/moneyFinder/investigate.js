@@ -677,3 +677,37 @@ export function settleClaims(claims, reviews, { payments, minimumClaim = '25.00'
   });
   return { findings, questions, cleared };
 }
+
+/** Which claims answer a question of the rules about the same invoice or credit note. */
+const ANSWERED_BY = {
+  credit_not_used: ['open_credit', 'double_payment'],
+  maybe_set_off: ['double_payment'],
+  maybe_refunded: ['double_payment'],
+  maybe_same_supply: ['double_invoice'],
+  discount_on_part: ['missed_discount'],
+  rebate_on_part: ['missed_rebate']
+};
+
+/**
+ * The questions of the rules that no claim answers. Without this a person is
+ * asked about money that the list already claims.
+ *
+ * @param {Object[]} questions questions of the rules
+ * @param {Object[]} findings the claims that stand
+ * @returns {Object[]}
+ */
+export function stillOpen(questions, findings) {
+  return questions.filter(({ code, supplier, params = {} }) => {
+    const number = params.invoice ?? params.credit;
+    const concerns = invoice =>
+      code === 'rebate_on_part'
+        ? String(invoice.date).slice(0, 4) === String(params.year)
+        : Boolean(number) && invoice.number === number;
+    return !findings.some(
+      finding =>
+        finding.supplier === supplier &&
+        ANSWERED_BY[code]?.includes(finding.kind) &&
+        finding.invoices.some(concerns)
+    );
+  });
+}

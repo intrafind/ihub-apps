@@ -18,7 +18,8 @@ import {
   claimsOf,
   investigateText,
   reviewText,
-  settleClaims
+  settleClaims,
+  stillOpen
 } from '../../../shared/moneyFinder/investigate.js';
 import { matchTasks } from '../../../shared/moneyFinder/match.js';
 import { readPayments } from '../../../shared/moneyFinder/paymentFile.js';
@@ -232,9 +233,11 @@ function find(args, documents) {
     language,
     company,
     findings,
-    questions: [...settled.questions, ...questions, ...result.questions].map(entry =>
-      describeCase(entry, known)
-    ),
+    questions: [
+      ...settled.questions,
+      ...questions,
+      ...stillOpen(result.questions, settled.findings)
+    ].map(entry => describeCase(entry, known)),
     cleared: [...settled.cleared, ...result.cleared].map(entry => describeCase(entry, known)),
     opportunities: result.opportunities.map(entry => describeCase(entry, known)),
     totals: { gross: sumOf(findings, 'gross'), worth: sumOf(findings, 'worth') },
