@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { joined, Message, say } from '../messages.js';
-import { plainText } from '../ledger.js';
+import { leavesOf, plainText } from '../ledger.js';
 
 /**
  * What readers share: naming the owner of a value nobody knows, and telling
@@ -45,6 +45,16 @@ export function nameSpareFile(files, ledger, path, why, assistant = null) {
   entry.unknown = true;
 }
 
+/** Whether nothing is in a value: `{ "name": "", "email": "" }` is as empty as `""`. */
+export const isHollow = value =>
+  leavesOf(value).every(
+    ([, leaf]) =>
+      leaf === null ||
+      leaf === undefined ||
+      leaf === '' ||
+      (typeof leaf === 'object' && Object.keys(leaf).length === 0)
+  );
+
 const isWordCharacter = text => /[\p{L}\p{N}]/u.test(text);
 
 /** Whether a name holds an ID as a word of its own: `a_file-1.pdf` has `file-1`, `file-12.pdf` has not. */
@@ -80,7 +90,7 @@ export function savedName(name) {
   const [stem, ending] = dot > 0 ? [text.slice(0, dot), text.slice(dot)] : [text, ''];
   return (
     stem
-      .replace(/\s*(\(\d+\)|- (copy|kopie)( \(\d+\))?)$/, '')
+      .replace(/(?<!\s)\s*(\(\d+\)|- (copy|kopie)( \(\d+\))?)$/, '')
       .replace(/[\s_+-]+/g, ' ')
       .trim() + ending
   );

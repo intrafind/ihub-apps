@@ -3,6 +3,7 @@
 
 import { joined, say } from '../../messages.js';
 import { asText, canonical, isSecretPath, leavesOf, pointer } from '../../ledger.js';
+import { withoutKeysInPaths } from '../../secrets.js';
 import { isEmpty, isObject, unescapeKey } from './values.js';
 
 /**
@@ -209,12 +210,13 @@ export const AGENT_RULES = {
 
 export const isSecret = (at, value) => typeof value === 'string' && isSecretPath(at);
 
-/** An address without a key: some servers take it as `?key=…` or `user:password@`. */
+/** An address without a key: some servers take it as `?key=…`, `user:password@` or in the path. */
 export function addressOf(url) {
   try {
     const parsed = new URL(url);
-    if (!parsed.search && !parsed.username && !parsed.password) return { url, hidden: false };
-    return { url: `${parsed.origin}${parsed.pathname}`, hidden: true };
+    const isBare = !parsed.search && !parsed.username && !parsed.password;
+    const clean = withoutKeysInPaths(isBare ? url : `${parsed.origin}${parsed.pathname}`, 'KEY');
+    return { url: clean, hidden: clean !== url };
   } catch {
     return { url, hidden: false };
   }

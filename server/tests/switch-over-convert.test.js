@@ -54,7 +54,7 @@ describe('an export read in a process of its own', () => {
   });
 
   it('ends at its memory limit, and this process goes on', async () => {
-    const bomb = gpts(`,"extra":[${'0,'.repeat(3_000_000)}0]`);
+    const bomb = gpts(`,"extra":[${'0,'.repeat(900_000)}0]`);
     await assert.rejects(convertInProcess([bomb], OPTIONS, { memoryMb: 256 }), {
       name: 'ExportError',
       code: 'memory'

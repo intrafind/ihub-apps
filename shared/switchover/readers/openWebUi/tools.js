@@ -69,7 +69,7 @@ function readServer(context, assistant, where, [, kind, id], settle, claim) {
       assistant: assistant.key,
       what: say`Address of ${name}`,
       outcome: 'manual',
-      why: say`It held parameters or a user name, which can be a password. They were left out: enter them in iHub if the server needs them.`
+      why: say`It held a part that can be a password, such as a user name, a parameter or a key in the path. That part was left out: enter it in iHub if the server needs it.`
     });
   }
   const headers = headersOf(context, server);
@@ -126,7 +126,7 @@ function readServer(context, assistant, where, [, kind, id], settle, claim) {
   }
   const place = /^https?:/i.test(asText(server.path ?? ''))
     ? bareAddress(server.path)
-    : [address.replace(/\/+$/, ''), bareAddress(server.path).replace(/^\/+/, '')]
+    : [address.replace(/(?<!\/)\/+$/, ''), bareAddress(server.path).replace(/^\/+/, '')]
         .filter(Boolean)
         .join('/');
   settle(where, say`${noun} ${name}`, {

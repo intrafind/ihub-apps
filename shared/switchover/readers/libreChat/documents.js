@@ -6,7 +6,7 @@ import { asText, pointer } from '../../ledger.js';
 import { nameLeftovers } from '../support.js';
 import { info } from './fates.js';
 import { KINDS, findRecords, parseFile } from './records.js';
-import { SERVER_FILE, readServerFile } from './server.js';
+import { readServerFile, serverFileOf } from './server.js';
 import { baseName, isEmpty, isObject, isText, textOf } from './values.js';
 
 /**
@@ -35,8 +35,9 @@ export function openDocuments(context) {
       });
       continue;
     }
-    if (SERVER_FILE.test(baseName(path)) && isObject(files.yaml(path))) {
-      readServerFile(context, path, files.yaml(path));
+    const server = serverFileOf(files, path);
+    if (server) {
+      readServerFile(context, path, server);
       continue;
     }
     const root = parseFile(files, path);

@@ -38,12 +38,27 @@ Then get the export from the other product:
 | Custom GPTs (ChatGPT) | The responses of the Compliance API as JSON files, with the knowledge files. The plugin ZIP that OpenAI creates works too. Add `conversations.json` to compare answers later. |
 | Microsoft Copilot Studio | An exported solution as a ZIP file, or a ZIP file of a workspace folder with `.mcs.yml` files. |
 | Langdock | The responses of the Langdock API as JSON files, with the knowledge files you downloaded. |
-| Open WebUI | The JSON files of the export buttons for models, tools, prompts and skills. Add the ZIP files of the knowledge bases. |
-| LibreChat | The agents as JSON, from the API or the database, with their files. Add `librechat.yaml` and exported chats if you have them. |
+| Open WebUI | The JSON files of the export buttons for models, tools, prompts and skills. Add the ZIP files of the knowledge bases and the notes you downloaded. |
+| LibreChat | The agents as JSON, from the API or the database, with their files. Add `librechat.yaml` and exported chats if you have them. `librechat.yaml` alone works too: each model spec with instructions becomes an app. |
 
 **Do not wait too long with custom GPTs.** OpenAI's FAQ says that the deferral for large customers
 ends on 28 February 2027. Look up details that the export lacks in ChatGPT before that date.
 Check with OpenAI which date applies to your contract.
+
+**A custom GPT that you have only as files** works too. Upload one GPT at a time:
+
+- one text file with the instructions, called `instructions.txt` (`.md`, `.toml` or no ending work
+  too)
+- if you have them, files called `name`, `description` and `conversation starters`
+- at most one OpenAPI file for its actions (`.json` or `.yaml`)
+- its documents, which become knowledge
+
+One single `.md` file is enough if it has headings such as **Name**, **Description**,
+**Instructions**, **Conversation starters** and **Capabilities**. A TOML, JSON or YAML file with
+these fields works in the same way. A README or a licence file is left out, and the report says so.
+
+The report says what iHub assumed, for example the name of the GPT, and which settings it did not
+find. Look those up in ChatGPT.
 
 ## Upload an export
 
@@ -189,6 +204,7 @@ Exports can hold personal data, such as old chats. Delete an export when you are
 | You see | What to do |
 | --- | --- |
 | "A reverse proxy in front of the server refused the upload because of its size." | Raise the size limit of the proxy, or upload fewer assistants at a time. |
+| "This export holds too much to read at once." | Leave out files you do not need, or upload the export in parts. |
 | iHub cannot read the export | Compare your files with the table under [Before you start](#before-you-start). Upload the files as the product created them. |
 | "This export is too much to read at once." | Leave out old chats, or upload the assistants in parts. In a small container, give iHub more memory. |
 | Another export is being read | Wait a moment and try again. |

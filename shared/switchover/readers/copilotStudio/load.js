@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { say } from '../../messages.js';
+import { plainText } from '../../ledger.js';
 import { parseXml } from '../../xml.js';
+import { glimpse, readYaml } from './yaml.js';
 
 /**
  * The two shapes a Copilot Studio agent leaves the product in, read into the
@@ -40,12 +42,21 @@ export function textOf(value) {
 }
 
 /** An ID as every file can be asked for it: `{A-B}` in one is `a-b` in the next. */
-export const idOf = value =>
-  String(value ?? '')
-    .replace(/[{}]/g, '')
-    .toLowerCase();
+export const idOf = value => plainText(value).replace(/[{}]/g, '').toLowerCase();
 
 const baseName = path => path.slice(path.lastIndexOf('/') + 1);
+
+/** How many elements and attributes an XML text has at most, counted before it is parsed. */
+function valuesInXml(text) {
+  let count = 0;
+  for (let at = text.indexOf('<'); at >= 0; at = text.indexOf('<', at + 1)) {
+    if (text[at + 1] !== '/') count += 1;
+  }
+  for (let at = text.indexOf('='); at >= 0; at = text.indexOf('=', at + 1)) {
+    if (text[at + 1] === '"' || text[at + 1] === "'") count += 1;
+  }
+  return count;
+}
 
 /**
  * Enter a file in the ledger, parsed by its kind. A file that should be
@@ -58,13 +69,20 @@ export function enter(context, path, prepare) {
   if (ledger.has(path)) return ledger.valueAt(path);
   let value;
   try {
-    if (/\.xml$/i.test(path)) value = parseXml(files.text(path));
-    else if (/\.json$/i.test(path)) {
+    if (/\.xml$/i.test(path)) {
+      const text = files.text(path);
+      files.spend(valuesInXml(text));
+      value = parseXml(text);
+    } else if (/\.json$/i.test(path)) {
       value = files.json(path);
       if (value === undefined) throw new Error('Not valid JSON.');
     } else value = parseYamlWithComments(files, files.text(path));
     value = prepare ? prepare(value) : value;
   } catch {
+    if (!/\.(xml|json)$/i.test(path)) {
+      enterUnread(context, path);
+      return undefined;
+    }
     ledger.addFile(path, files.bytes(path));
     ledger.settle(path, '', {
       what: say`File ${baseName(path)}`,
@@ -77,12 +95,54 @@ export function enter(context, path, prepare) {
   return value;
 }
 
-/** YAML, with the comment lines at its top (`# Name: …`) kept as `#comments`. */
+/**
+ * YAML, with the comment lines at its top (`# Name: …`) kept as `#comments`,
+ * and lines whose end the parser took for a remark as `#remarks`.
+ */
 function parseYamlWithComments(files, text) {
-  const value = files.parseYaml(text);
+  const { value, remarks } = readYaml(files, text);
+  if (!isObject(value)) return value;
   const comments = /^(?:#.*(?:\r?\n|$))+/.exec(text)?.[0].trim();
-  return comments && isObject(value) ? { '#comments': comments, ...value } : value;
+  return {
+    ...(comments && { '#comments': comments }),
+    ...value,
+    ...(remarks.length > 0 && { '#remarks': remarks })
+  };
 }
+
+/** A longer text in pieces: the report cuts a value that is too long. */
+const PIECE = 1800;
+
+function inPieces(text) {
+  if (text.length <= PIECE) return text;
+  const pieces = [''];
+  for (const line of text.split(/(?<=\n)/)) {
+    if (pieces.at(-1) && pieces.at(-1).length + line.length > PIECE) pieces.push('');
+    pieces[pieces.length - 1] += line;
+  }
+  return pieces.flatMap(piece => piece.match(new RegExp(`[^]{1,${PIECE}}`, 'g')) ?? []);
+}
+
+/** What an unread text can hold as the value of a field, away from the name that says so. */
+function mayHoldKey(text) {
+  if (/HttpRequestAction/i.test(text)) return true;
+  return text.split('\n').some(line => {
+    const at = line.search(/(name|key):/i);
+    return at >= 0 && /secret|passw|api[-_ ]?key|token|authorization/i.test(line.slice(at));
+  });
+}
+
+/** A YAML file nobody can parse is entered as its text; `settleUnread` gives it a line. */
+function enterUnread(context, path) {
+  const text = context.files.text(path);
+  context.ledger.addDocument(path, inPieces(text));
+  context.unread.set(path, { ...glimpse(text), secret: mayHoldKey(text) });
+}
+
+/** The kind of a part, also of one whose file could not be read. */
+export const kindOf = part => plainText(part.data?.value.kind ?? part.unread?.kind);
+
+const kindIn = text => glimpse(text).kind;
 
 /** Where solutions and workspaces start in an upload: `[{ prefix, workspace }]`. */
 export function findRoots(files) {
@@ -99,7 +159,7 @@ export function findRoots(files) {
   }
   // Without its settings file, a workspace starts where its agent file is.
   for (const path of files.paths) {
-    if (!/(^|\/)agent\.mcs\.ya?ml$/i.test(path) || files.yaml(path)?.kind === 'AgentDialog')
+    if (!/(^|\/)agent\.mcs\.ya?ml$/i.test(path) || kindIn(files.text(path)) === 'AgentDialog')
       continue;
     const prefix = path.slice(0, path.lastIndexOf('/') + 1);
     const inside = [...roots.values()].some(
@@ -169,7 +229,9 @@ export function loadSolution(context, root) {
       meta: { file: path, at: '/botcomponent', value: entry },
       nameAt: [path, '/botcomponent/name'],
       descriptionAt: [path, '/botcomponent/description'],
+      source: dataPath,
       data: dataPath ? dataOf(context, dataPath) : null,
+      unread: context.unread.get(dataPath),
       attachments: root.paths.filter(p => p.startsWith(folder) && /\/filedata\//i.test(p)),
       links
     });
@@ -219,8 +281,9 @@ export function loadWorkspace(context, root) {
   for (const path of parts) {
     const relative = path.slice(root.prefix.length);
     const value = enter(context, path);
-    if (!isObject(value)) continue;
+    const unread = context.unread.get(path);
     if (/^settings\.mcs\.ya?ml$/i.test(relative)) {
+      if (!isObject(value)) continue;
       Object.assign(bot, {
         schema: value.schemaName || '',
         name: value.displayName || '',
@@ -236,16 +299,17 @@ export function loadWorkspace(context, root) {
       root.connectionFile = path;
       continue;
     }
-    const metadata = isObject(value['mcs.metadata']) ? value['mcs.metadata'] : {};
+    if (!isObject(value) && !unread) continue;
+    const metadata = isObject(value?.['mcs.metadata']) ? value['mcs.metadata'] : {};
     const base = baseName(path).replace(WORKSPACE_FILE, '');
     const folder = relative.slice(0, relative.lastIndexOf('/') + 1);
-    const comment = /^#\s*Name:\s*(.+)$/im.exec(value['#comments'] || '')?.[1].trim();
+    const comment = /^#\s*Name:\s*(.+)$/im.exec(value?.['#comments'] || '')?.[1].trim();
     root.components.push({
       base,
       folder,
       schema: base,
-      name: metadata.componentName || comment || base,
-      description: metadata.description || '',
+      name: plainText(metadata.componentName) || comment || unread?.name || base,
+      description: plainText(metadata.description),
       bot: null,
       parent: '',
       collection: '',
@@ -253,20 +317,22 @@ export function loadWorkspace(context, root) {
       meta: null,
       nameAt: metadata.componentName ? [path, '/mcs.metadata/componentName'] : [path, '/#comments'],
       descriptionAt: [path, '/mcs.metadata/description'],
-      data: { file: path, value },
+      source: path,
+      data: unread ? null : { file: path, value },
+      unread,
       attachments: []
     });
   }
 
   // Tools of a child agent lie in its folder, beside its own file.
-  const children = root.components.filter(part => part.data.value.kind === 'AgentDialog');
+  const children = root.components.filter(part => kindOf(part) === 'AgentDialog');
   for (const part of root.components) {
     part.bot = bot.schema;
     const home = children.find(
       child => child !== part && child.folder && part.folder.startsWith(child.folder)
     );
     const kind = FOLDER_KIND[part.folder.split('/').filter(Boolean).at(-1)?.toLowerCase()];
-    if (part.data.value.kind === 'AgentDialog' && part.base.toLowerCase() === 'agent') {
+    if (kindOf(part) === 'AgentDialog' && part.base.toLowerCase() === 'agent') {
       part.schema = `${bot.schema}.agent.${part.folder.split('/').at(-2) || part.base}`;
       if (part.name === part.base) part.name = part.folder.split('/').at(-2) || part.name;
     } else if (kind && !part.base.startsWith(`${bot.schema}.`)) {

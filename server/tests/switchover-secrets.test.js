@@ -14,7 +14,14 @@ import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
 import { convertExport } from '../../shared/switchover/index.js';
 import { Ledger } from '../../shared/switchover/ledger.js';
-import { maskText, withoutKeys } from '../../shared/switchover/secrets.js';
+import {
+  addressWithoutKey,
+  isSecretUnknown,
+  maskText,
+  maskValue,
+  withoutKeys,
+  withoutKeysInPaths
+} from '../../shared/switchover/secrets.js';
 
 const encode = value =>
   new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value));
@@ -135,6 +142,64 @@ test('keys inside a text are masked, and the text around them stays', () => {
   ]) {
     assert.equal(maskText(text), expected);
   }
+});
+
+test('a long mix in the path of an address is a key, words and IDs are not', () => {
+  const mixed = 'a1b2c3d4e5f6a7b8';
+  for (const [text, expected] of [
+    [`https://a.example.com/s/${mixed}/sse`, 'https://a.example.com/s/••••/sse'],
+    [`Look at https://a.example.com/${mixed}, now`, 'Look at https://a.example.com/•••• now']
+  ]) {
+    assert.equal(withoutKeysInPaths(text), expected);
+  }
+  assert.equal(
+    addressWithoutKey(`https://a.example.com/${mixed}/mcp`),
+    'https://a.example.com/KEY/mcp'
+  );
+  for (const text of [
+    'https://a.example.com/annual-report-2025-final-version-3.pdf',
+    'https://a.example.com/tenants/11111111-2222-4333-8444-55555555abcd/mcp',
+    'https://a.example.com/api/v1beta2/openapi.json',
+    'https://a.example.com/Hinweise%20f%C3%BCr%20B%C3%BCros%20und%20G%C3%A4ste.docx',
+    `see ${mixed}`
+  ]) {
+    assert.equal(withoutKeysInPaths(text), text);
+  }
+});
+
+test('a field nobody knows is hidden by its name or by the look of its value', () => {
+  for (const [name, value] of [
+    ['licence', 's3cret'],
+    ['License', 12345678],
+    ['bearer', 's3cret'],
+    ['partnerKey', 's3cret'],
+    ['novelty', 'lic-9f8e7d6c5b4a']
+  ]) {
+    assert.equal(isSecretUnknown([name], value), true, name);
+  }
+  for (const [name, value] of [
+    ['license', 'MIT'],
+    ['license', 'Apache-2.0'],
+    ['max_tokens', 500],
+    ['licence', true],
+    ['novelty', 'two words'],
+    ['novelty', '2025-01-01T10:00:00Z'],
+    ['novelty', '11111111-2222-4333-8444-55555555abcd'],
+    ['buildId', '9f8e7d6c5b4a3f2e'],
+    ['novelty', 'getAllRoomsOfFloor2']
+  ]) {
+    assert.equal(isSecretUnknown([name], value), false, `${name} ${value}`);
+  }
+});
+
+test('what a person is asked for is shown, what is set for it is not', () => {
+  const asked = { title: 'Your key', description: 'From your page', value: 's3cret' };
+  assert.deepEqual(maskValue({ customUserVars: { API_KEY: asked, TOKEN: 's3cret' } }), {
+    customUserVars: { API_KEY: { ...asked, value: '••••' }, TOKEN: '••••' }
+  });
+  assert.deepEqual(maskValue({ token: { customUserVars: { A: { title: 's3cret' } } } }), {
+    token: { customUserVars: { A: { title: '••••' } } }
+  });
 });
 
 test('texts without a key are left as they are', () => {

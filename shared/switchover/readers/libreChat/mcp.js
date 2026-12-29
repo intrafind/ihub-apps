@@ -15,6 +15,7 @@ import {
   settleByRules,
   settleMany
 } from './fates.js';
+import { isHarmless } from './settings.js';
 import { settleSignIn } from './tools.js';
 import { isEmpty, isObject, isText, listNames, listOf, textOf, unescapeKey } from './values.js';
 
@@ -28,7 +29,7 @@ export const mcpName = ({ value, at }) =>
   textOf(value.serverName) || unescapeKey(at.slice(at.lastIndexOf('/') + 1));
 
 /** The form of a server's name in the name of a tool. */
-const normalizedName = name => name.replace(/[^a-zA-Z0-9_.-]/g, '_').replace(/^_+|_+$/g, '');
+const normalizedName = name => name.replace(/[^a-zA-Z0-9_.-]/g, '_').replace(/^_+|(?<!_)_+$/g, '');
 const isServerNamed = server => record =>
   [mcpName(record), record.value.normalizedServerName, normalizedName(mcpName(record))].includes(
     server
@@ -108,7 +109,6 @@ const HIDDEN_MCP_FIELDS = {
   requestHeaders: say`HTTP headers of a single request`,
   oauth_headers: say`HTTP headers of the sign-in`,
   env: say`environment variables`,
-  args: say`start arguments`,
   proxy: 'proxy'
 };
 const TECHNICAL_MCP_FIELDS = [
@@ -172,6 +172,9 @@ const isRemote = ({ url, type }) => isText(url) && !/^wss?:/i.test(url) && type 
 function addMcpServer(context, assistant, server) {
   const { of, ledger } = context;
   const records = of.mcp.filter(isServerNamed(server));
+  if (records.length === 0 && context.hasServerFile) {
+    return say`The upload only names this server: its address is not in librechat.yaml, so it may have been set up in LibreChat itself. Add the "mcpservers" collection and import again, or connect the server in iHub by hand.`;
+  }
   if (records.length === 0) {
     return say`The export names this server but does not hold its address. Add librechat.yaml or the "mcpservers" collection and import again, or connect the server in iHub by hand.`;
   }
@@ -202,7 +205,7 @@ function addMcpServer(context, assistant, server) {
       assistant: assistant.key,
       what: say`Key in the address of ${what}`,
       outcome: 'manual',
-      why: say`The address held more than the server and path, which may be a key. The app got it without that part. An admin has to add it in iHub.`
+      why: say`The address held a part that may be a key. The app got it without that part. An admin has to add it in iHub.`
     });
   }
   const users = [...context.mcpUsers.get(server).values()];
@@ -254,7 +257,9 @@ function settleSecondMcp(context, assistant, record, best, { what }) {
     if (canonical(used) === canonical(value)) {
       settle(context, assistant, record, second.base + at, {
         ...info(say`Second copy of ${what}`, say`The same is in ${best.path}.`),
-        secret: hidesKey(at, value) || HIDDEN_MCP_FIELDS[at.split('/')[1]] !== undefined
+        secret:
+          hidesKey(at, value) ||
+          [...Object.keys(HIDDEN_MCP_FIELDS), 'args'].includes(at.split('/')[1])
       });
     } else if (at === '/url' && isText(first.config.url)) {
       settle(context, assistant, record, `${second.base}/url`, {
@@ -290,6 +295,18 @@ function settleMcpSettings(context, assistant, record, base, about) {
       secret: true
     });
   }
+  // The name of a script tells which server it is; any other argument can be a key.
+  const argument = manual(
+    say`Settings of ${what}: start arguments`,
+    say`An argument can hold a key, so only the names of scripts are shown. An admin has to enter them in iHub.${more}`
+  );
+  listOf(config.args).forEach((value, index) =>
+    settle(context, assistant, record, `${base}/args/${index}`, {
+      ...argument,
+      secret: !isHarmless(`/args/${index}`, value)
+    })
+  );
+  one('args', { ...argument, secret: true });
   const personal = isObject(config.customUserVars)
     ? Object.entries(config.customUserVars).map(([key, entry]) => entry?.title || key)
     : [];

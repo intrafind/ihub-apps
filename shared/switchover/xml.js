@@ -122,9 +122,9 @@ export function parseXml(source) {
       if (!name) throw new Error('Not valid XML: a "<" without an element.');
       const element = { name, attributes: {}, children: {}, text: '' };
       at = open + 1 + name.length;
+      // Only up to the next tag: an attribute value holds no "<".
+      const next = text.indexOf('<', at);
       for (;;) {
-        // Only up to the next tag: an attribute value holds no "<".
-        const next = text.indexOf('<', at);
         const match = ATTRIBUTE.exec(text.slice(at, next < 0 ? undefined : next));
         if (!match) break;
         if (Object.hasOwn(element.attributes, match[1])) {

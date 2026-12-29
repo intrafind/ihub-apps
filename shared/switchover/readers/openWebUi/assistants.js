@@ -3,6 +3,7 @@
 
 import { say } from '../../messages.js';
 import { asText } from '../../ledger.js';
+import { listed } from '../support.js';
 import { ACCESS_KEYS, describeAccess } from './access.js';
 import { readModelFunctions } from './code.js';
 import { readModelKnowledge } from './knowledge.js';
@@ -61,11 +62,16 @@ export function readAssistant(context, entry) {
     ledger.claim(path, at + where, { assistant: key, slot, what, ...more });
   const settle = settler(context, entry, key, null);
   if (!model.base_model_id) {
+    const built = context
+      .of('model')
+      .map(({ value }) => value.info || value)
+      .filter(({ base_model_id: base }) => base === model.id)
+      .map(({ name, id }) => firstText(name, id));
     ledger.note({
       assistant: key,
       what: say`Not an assistant in Open WebUI`,
       outcome: 'changed',
-      why: say`These are the settings an admin put on the base model ${assistant.name} itself. They applied to everyone who picked that model. Because they hold ${ownContent(model)}, they became an app too. Do not switch it on if you do not need it.`
+      why: say`These are the settings an admin put on the base model ${assistant.name} itself. They applied to everyone who picked that model itself. Open WebUI does not pass them on to the assistants built on it${built.length > 0 ? say` (${listed(built)})` : ''}, so their apps lack nothing. Because they hold ${ownContent(model)}, they became an app too. Do not switch it on if you do not need it.`
     });
   }
 
@@ -148,8 +154,23 @@ export function readAssistant(context, entry) {
   readModelTools(context, assistant, entry, settle, claim);
   readModelFunctions(context, assistant, entry, settle);
   readModelSkills(context, entry, settle);
+  const handsOver = meta.subagents?.enabled;
+  if (typeof handsOver === 'boolean') {
+    const fate = lost(
+      say`The model could give parts of a task to other models by itself. This tool sets that up for no app: the app does the whole task alone.`
+    );
+    settle(
+      '/meta/subagents/enabled',
+      say`Handing parts of a task to helpers`,
+      handsOver ? fate : SWITCHED_OFF
+    );
+  }
   listOf(meta.subagents?.model_ids).forEach((id, index) => {
     const name = context.modelNames.get(id) || asText(id);
+    if (handsOver === false) {
+      settle(`/meta/subagents/model_ids/${index}`, say`Helper ${name}`, SWITCHED_OFF);
+      return;
+    }
     const helper = assistant.helpers.length;
     assistant.helpers.push({ name, ...(context.assistantIds.has(id) && { key: id }) });
     claim(`/meta/subagents/model_ids/${index}`, `helper:${helper}`, say`Helper ${name}`, {

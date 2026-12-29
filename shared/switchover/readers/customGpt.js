@@ -4,6 +4,16 @@
 import { inLanguage, joined, say } from '../messages.js';
 import { splitFrontMatter } from '../exportFiles.js';
 import { canonical, fingerprint, leavesOf, plainText, pointer } from '../ledger.js';
+import { addressWithoutKey } from '../secrets.js';
+import { capabilityIn, entriesOf, saysNone } from './customGpt/fields.js';
+import {
+  howToUploadLooseFiles,
+  knowledgeName,
+  nameOfLooseFiles,
+  readFieldFile,
+  readFields,
+  sortLooseFiles
+} from './customGpt/looseFiles.js';
 import {
   foldersOf,
   holdsId,
@@ -24,6 +34,8 @@ import {
  *    files. OpenAI drops actions and the model on the way.
  * 3. **GPT record** of the ChatGPT web app (`gizmo`), as an owner's exporter
  *    saves it: sign-in details of actions, canvas, icon; files by name only.
+ * 4. **Loose files** somebody keeps: a text with the instructions, an API
+ *    description, documents. Read only when nothing else is in the upload.
  *
  * A chat export (`conversations.json`) adds questions people asked a GPT and
  * the answers they got. It never holds a configuration.
@@ -141,8 +153,12 @@ export const customGpt = {
   detect(files) {
     if (manifestPaths(files).length > 0) return true;
     if (files.paths.some(isSkill)) return true;
-    return files.paths.some(path => hasRecords(files, path));
+    if (files.paths.some(path => hasRecords(files, path))) return true;
+    return Boolean(sortLooseFiles(files).instructions);
   },
+
+  /** What to do when an upload is no export of any product. */
+  help: howToUploadLooseFiles,
 
   /**
    * Among files another product left over, a skill is no sign of a custom GPT:
@@ -197,6 +213,8 @@ export const customGpt = {
     for (const assistant of context.assistants) {
       if (context.fromApi.has(assistant) && !context.fromWeb.has(assistant)) {
         noteApiGaps(ledger, assistant);
+      } else if (!context.fromApi.has(assistant) && context.fromWeb.has(assistant)) {
+        noteWebGaps(ledger, assistant, context.fromWeb.get(assistant));
       }
     }
     for (const { path, root } of documents) readSharedUsers(context, path, root);
@@ -204,6 +222,7 @@ export const customGpt = {
     for (const { path, root } of records) claimListFields(ledger, path, root);
 
     readPlugins(context);
+    if (context.used.size === 0 && chats.length === 0) readLooseFiles(context);
     for (const { path, root } of chats) readChats(context, path, root);
 
     for (const [path, at, assistant, part] of context.owned) {
@@ -577,6 +596,23 @@ function noteApiGaps(ledger, assistant) {
   });
 }
 
+/** What the record of the web app does not hold, whatever the GPT had. */
+function noteWebGaps(ledger, assistant, value) {
+  const manual = (what, why) =>
+    ledger.note({ assistant: assistant.key, what, outcome: 'manual', why });
+  if (!assistant.instructions.trim() && !plainText(gizmoOf(value).instructions)) {
+    manual(
+      say`Instructions are not in the record`,
+      say`ChatGPT leaves them out for people who may not edit the GPT. If this GPT has instructions, let its owner save the record again, or copy them from the editor of the GPT.`
+    );
+  }
+  const gaps = [!assistant.model && say`recommended model`, say`connected apps`].filter(Boolean);
+  manual(
+    say`Not in this record of the web app: ${joined(gaps, ', ')}, older versions and changes nobody published`,
+    say`The record does not say whether this GPT had them. Check in ChatGPT.`
+  );
+}
+
 /**
  * An answer of `/gpts/{id}/shared_users`: the people a GPT was shared with.
  * The list does not say which GPT it is of; the name of the file may.
@@ -942,6 +978,16 @@ function claimAuth(context, path, at, assistant, slot, domain) {
     why: say`It proved to the service that a request came from ChatGPT. iHub does not need it.`,
     secret: true
   });
+  const auth = ledger.valueAt(path, `${at}/auth`);
+  if (auth?.type === 'oauth' && !Object.keys(auth).some(key => /client_(id|secret)/.test(key))) {
+    ledger.note({
+      assistant: assistant.key,
+      what: say`${what}: client ID and client secret`,
+      outcome: 'manual',
+      file: path,
+      why: say`The record of the web app does not hold them. Whoever connects this service gets them from its operator.`
+    });
+  }
   // Without the record of the web app, nothing says more than "an API key".
   const type = plainText(ledger.valueAt(path, `${at}/auth_type`)).toLowerCase();
   const more = !context.webIds.has(assistant.key) && API_SIGN_IN[type];
@@ -954,7 +1000,7 @@ function claimAuth(context, path, at, assistant, slot, domain) {
       what: say`${what}: its settings`,
       outcome: 'manual',
       file: path,
-      why: more.why
+      why: oauthInDescription(context, ledger.valueAt(path, `${at}/action_openapi_raw`)) || more.why
     });
   }
   if (!isSet('auth_type') && !isSet('auth/type')) {
@@ -980,6 +1026,51 @@ function claimAuth(context, path, at, assistant, slot, domain) {
       reference: true
     });
   }
+}
+
+/**
+ * What the description of an API says about signing in with OAuth, and what is
+ * still missing then. `''` when it says nothing.
+ */
+function oauthInDescription({ files }, raw) {
+  let root;
+  try {
+    root = typeof raw === 'string' ? files.parseYaml(raw) : raw;
+  } catch {
+    return '';
+  }
+  if (!isObject(root)) return '';
+  // Swagger 2.0 has the addresses in the scheme itself.
+  const schemes = [root.components?.securitySchemes, root.securityDefinitions]
+    .filter(isObject)
+    .flatMap(Object.values)
+    .filter(isObject);
+  const flows = schemes.flatMap(scheme => [
+    scheme,
+    ...(isObject(scheme.flows) ? Object.values(scheme.flows).filter(isObject) : [])
+  ]);
+  const all = key => [
+    ...new Set(flows.map(flow => addressWithoutKey(plainText(flow[key]).trim())).filter(Boolean))
+  ];
+  const [signIn, token, discovery] = ['authorizationUrl', 'tokenUrl', 'openIdConnectUrl'].map(all);
+  const scopes = [
+    ...new Set(flows.flatMap(({ scopes: own }) => (isObject(own) ? Object.keys(own) : [])))
+  ];
+  const found = [
+    signIn.length > 0 && say`authorization URL ${listed(signIn)}`,
+    token.length > 0 && say`token URL ${listed(token)}`,
+    discovery.length > 0 && say`OpenID Connect address ${listed(discovery)}`,
+    scopes.length > 0 && say`scope ${listed(scopes)}`
+  ].filter(Boolean);
+  if (found.length === 0) return '';
+  const missing = [
+    say`client ID`,
+    say`client secret`,
+    signIn.length + discovery.length === 0 && say`authorization URL`,
+    token.length + discovery.length === 0 && say`token URL`,
+    scopes.length === 0 && 'scope'
+  ].filter(Boolean);
+  return say`The API description of the action names: ${joined(found, '; ')}. ChatGPT may have used other values, so compare them with the editor of the GPT. Missing in the export: ${joined(missing, ', ')}. Copy them from there if you want to connect this service.`;
 }
 
 /** What the Compliance API leaves out about a sign-in, by the type it states. */
@@ -1300,6 +1391,283 @@ function enrichFromGizmo(context, assistant, { path, value, at }) {
       );
     } else readGizmoFile(context, assistant, path, fileAt, file);
   }
+}
+
+// ---------------------------------------------------------------------------
+// 4. Loose files
+
+/** Fields of a file as claims: what the ledger calls each. */
+const LOOSE_FIELDS = {
+  instructions: say`Instructions`,
+  name: say`Name`,
+  description: say`Description`,
+  model: say`Recommended model`
+};
+
+/** One GPT from files that do not say what they are; the report tells what was assumed. */
+function readLooseFiles(context) {
+  const { files, ledger, used } = context;
+  const sorted = sortLooseFiles(files);
+  const { instructions: path, api, fields: fieldPaths, knowledge, skipped, empty } = sorted;
+  if (!path) return;
+  const main = readFields(files, path);
+  const sources = [
+    { path, ...main },
+    ...fieldPaths.map(own => ({ path: own, ...readFieldFile(files, own) }))
+  ];
+  /** The first file that states a field, and where. */
+  const placeOf = field => {
+    const source = sources.find(({ found }) => found[field]);
+    return source && { path: source.path, ...source.found[field] };
+  };
+  const textOf = field => plainText(placeOf(field)?.value).trim();
+  const guess = main.title
+    ? { name: main.title.trim(), from: 'heading' }
+    : nameOfLooseFiles(files, path);
+  const stated = textOf('name');
+  const assistant = newAssistant(context, path, {
+    name: stated || guess.name,
+    description: plainText(placeOf('description')?.value),
+    instructions: main.found.instructions.value,
+    model: textOf('model') || undefined
+  });
+  const note = (what, why, more) =>
+    ledger.note({ assistant: assistant.key, what, outcome: 'manual', why, ...more });
+  for (const source of sources) {
+    ledger.addDocument(source.path, source.root);
+    used.add(source.path);
+    context.owned.push([source.path, '', assistant]);
+  }
+  for (const [field, what] of Object.entries(LOOSE_FIELDS)) {
+    const place = placeOf(field);
+    if (place) {
+      ledger.claim(place.path, place.at, { assistant: assistant.key, slot: field, what });
+    }
+  }
+  if (!stated && guess.from === 'heading') {
+    ledger.claim(path, pointer('(title)'), {
+      assistant: assistant.key,
+      slot: 'name',
+      what: say`Name`
+    });
+  }
+  readLooseStarters(context, assistant, placeOf('starters'));
+  const known = readLooseCapabilities(context, assistant, placeOf('capabilities'));
+  settleLooseLists(context, assistant, placeOf);
+
+  const others = [
+    fieldPaths.length > 0 && say`more about the GPT: ${listed(fieldPaths)}`,
+    api && say`API description: ${api}`,
+    knowledge.length > 0 && say`knowledge: ${listed(knowledge)}`
+  ].filter(Boolean);
+  note(
+    say`Read as one custom GPT, which is an assumption`,
+    joined([
+      say`The upload is no export of ChatGPT, only loose files. Read as instructions: ${path}.`,
+      main.hasHeadings &&
+        say`This file has headings like the fields of a GPT, so the text below each heading was taken as that field.`,
+      others.length > 0 && say`Read as ${joined(others, '; ')}.`,
+      say`Check that they belong together.`
+    ]),
+    { file: path }
+  );
+  if (main.isWhole) {
+    note(
+      say`The whole file became the instructions`,
+      say`No field with instructions was found in this TOML file. Remove from the instructions of the app what does not belong there.`,
+      { file: path }
+    );
+  }
+  if (!stated) {
+    const why = {
+      heading: say`This importer found no field with the name of the GPT. The name comes from the first heading. Change it in the app if it is wrong.`,
+      file: say`This importer found no field with the name of the GPT. The name comes from the file name. Change it in the app if it is wrong.`,
+      folder: say`This importer found no field with the name of the GPT. The name comes from the folder. Change it in the app if it is wrong.`
+    }[guess.from];
+    note(
+      say`Name "${assistant.name}" is an assumption`,
+      why ||
+        say`This importer found no field with the name of the GPT, and neither the file name nor a folder tells it. Give the app its name.`,
+      { file: path }
+    );
+  }
+  const unknown = [
+    !assistant.description.trim() && say`description`,
+    assistant.starters.length === 0 && say`conversation starters`,
+    !assistant.model && say`recommended model`,
+    !known && say`capabilities`,
+    knowledge.length === 0 && say`knowledge files`,
+    api ? !placeOf('privacy') && say`privacy policy of the action` : say`actions`,
+    say`picture`
+  ].filter(Boolean);
+  note(
+    say`Settings not known: ${joined(unknown, ', ')}`,
+    say`This importer did not find them in the files. That does not mean that the GPT had none. Look them up in ChatGPT, and in your files, and add them by hand.`
+  );
+  if (api) readLooseApi(context, assistant, api);
+  for (const file of knowledge) {
+    ledger.addFile(file, files.bytes(file));
+    used.add(file);
+    ledger.claim(file, '', {
+      assistant: assistant.key,
+      slot: `file:${assistant.files.length}`,
+      what: say`File ${file}`
+    });
+    const name = knowledgeName(files, file);
+    assistant.files.push({
+      name,
+      bytes: files.bytes(file),
+      ...(name !== files.nameOf(file) && {
+        why: say`The file had no ending, so iHub could not tell how to read it. It holds text and is now called ${name}.`
+      })
+    });
+  }
+  for (const [list, outcome, why] of [
+    [
+      skipped,
+      'lost',
+      say`A file with this name is mostly about the folder, not about the GPT, so it was left out. If the GPT used it, add it to the project of the app by hand.`
+    ],
+    [empty, 'info', say`Empty in the export.`]
+  ]) {
+    for (const file of list) {
+      ledger.addFile(file, files.bytes(file));
+      used.add(file);
+      ledger.settle(file, '', { assistant: assistant.key, what: say`File ${file}`, outcome, why });
+    }
+  }
+  noteUnknownSharing(context, assistant);
+}
+
+/** Starters as a list, or as one text with a line for each. */
+function readLooseStarters({ ledger }, assistant, place) {
+  if (!place) return;
+  const claim = (at, text) => {
+    ledger.claim(place.path, at, {
+      assistant: assistant.key,
+      slot: `starter:${assistant.starters.length}`,
+      what: say`Conversation starter`,
+      // One value can hold several lines, and only one of them is this starter.
+      ...(typeof place.value === 'string' && { reference: true })
+    });
+    assistant.starters.push({ text });
+  };
+  if (typeof place.value === 'string') {
+    for (const text of entriesOf(place.value)) claim(place.at, text);
+    return;
+  }
+  place.value.forEach((entry, index) => {
+    const key = ['text', 'prompt', 'message', 'title'].find(
+      one => isObject(entry) && plainText(entry[one]).trim()
+    );
+    const text = key ? entry[key] : plainText(entry);
+    if (text.trim()) claim(`${place.at}${pointer(index, ...(key ? [key] : []))}`, text);
+  });
+}
+
+const SWITCH = { true: 'on', false: 'off' };
+
+/** @returns {boolean} Whether the file says which capabilities the GPT had. */
+function readLooseCapabilities({ ledger }, assistant, place) {
+  if (!place) return false;
+  const { value, at, path } = place;
+  const entries =
+    typeof value === 'string'
+      ? entriesOf(value).map(text => [text, at])
+      : Array.isArray(value)
+        ? value.map((entry, index) => [plainText(entry), at + pointer(index)])
+        : Object.entries(value).map(([key, entry]) => [
+            [key, typeof entry === 'boolean' ? SWITCH[entry] : plainText(entry)].join(': '),
+            at + pointer(key)
+          ]);
+  const settle = (place, outcome, why) =>
+    ledger.settle(path, place, {
+      assistant: assistant.key,
+      what: say`Capabilities`,
+      outcome,
+      why
+    });
+  let isKnown = false;
+  for (const [text, entryAt] of entries) {
+    const found = capabilityIn(text);
+    if (found) {
+      isKnown = true;
+      const { capability, isOn } = found;
+      assistant.capabilities[capability] = assistant.capabilities[capability] || isOn;
+      ledger.claim(path, entryAt, {
+        assistant: assistant.key,
+        slot: `capability:${capability}`,
+        what: CAPABILITY_NAME[capability],
+        reference: true
+      });
+    } else if (saysNone(text)) {
+      isKnown = true;
+      settle(entryAt, 'info', say`The file says that there are none.`);
+    } else {
+      settle(
+        entryAt,
+        'manual',
+        say`This importer cannot tell which capability this means. Set it in the app editor.`
+      );
+    }
+  }
+  return isKnown;
+}
+
+/** Fields that only name something: the files, the actions and the privacy policy. */
+function settleLooseLists({ ledger }, assistant, placeOf) {
+  for (const [field, what, why] of [
+    [
+      'knowledge',
+      say`Knowledge files the text names`,
+      say`Compare them with the files of the project, and add what is missing.`
+    ],
+    [
+      'actions',
+      say`Actions the text names`,
+      say`Compare them with the integrations of the app. An action moves only with its API description.`
+    ],
+    [
+      'privacy',
+      say`Privacy policy of the action`,
+      say`An iHub integration has no field for it. Keep the address in your own records.`
+    ]
+  ]) {
+    const place = placeOf(field);
+    if (!place) continue;
+    const isNone = typeof place.value === 'string' && saysNone(place.value);
+    ledger.settle(place.path, place.at, {
+      assistant: assistant.key,
+      what,
+      outcome: isNone ? 'info' : 'manual',
+      why: isNone ? say`The file says that there are none.` : why
+    });
+  }
+}
+
+function readLooseApi(context, assistant, path) {
+  const { files, ledger, used } = context;
+  const root = /\.json$/i.test(path) ? files.json(path) : files.yaml(path);
+  const name = plainText(root.info?.title) || files.nameOf(path);
+  // As its text: a description that only is written differently is still the same.
+  ledger.addDocument(path, files.text(path));
+  used.add(path);
+  assistant.actions.push({ name, openapi: files.text(path), auth: { type: 'unknown' } });
+  ledger.claim(path, '', {
+    assistant: assistant.key,
+    slot: 'action:0',
+    what: say`Action ${name}`
+  });
+  const oauth = oauthInDescription(context, root);
+  ledger.note({
+    assistant: assistant.key,
+    what: say`Sign-in of ${name}`,
+    outcome: 'manual',
+    file: path,
+    why:
+      oauth ||
+      say`The export does not say how this action signed in. Look it up in the editor of the GPT.`
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1673,7 +2041,7 @@ function readMcpServer(context, assistants, path, at, name, config) {
         assistant: first.key,
         what: say`Key in the address of ${what}`,
         outcome: 'manual',
-        why: say`The address held more than the server and path, which may be a key. The connection has it without that part. An admin has to add it.`
+        why: say`The address held a part that may be a key. The connection has it without that part. An admin has to add it.`
       });
     }
     settleFacts(ledger, path, at, first, [['type', say`Kind of connection`]]);

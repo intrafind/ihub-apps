@@ -64,7 +64,11 @@ function skillsOf(context) {
 
 /** The name of the skill a file belongs to, or `''`. */
 export function skillOfFile(context, id) {
-  const file = context.of.skillFile.find(({ value }) => [value.file_id, value.fileId].includes(id));
+  const files = context.of.skillFile.filter(({ value }) =>
+    [value.file_id, value.fileId].includes(id)
+  );
+  // The answer with the content does not say whose file it is; the list does.
+  const file = files.find(({ value }) => isText(value.skillId)) ?? files[0];
   return file ? skillName(context, file.value.skillId) : '';
 }
 const skillName = (context, id) =>
@@ -131,6 +135,44 @@ export function readSkills(context, assistant, main) {
         )
       : info(say`Skills`, OFF)
   );
+}
+
+/** Skills an entry of the model menu names, by their name, or all of them. */
+export function readNamedSkills(context, assistant, record, places, whose = '') {
+  const { ledger } = context;
+  const skills = [...skillsOf(context).values()];
+  const titled = what => (whose ? say`${whose}: ${what}` : what);
+  for (const at of places) {
+    const value = ledger.valueAt(record.path, record.at + at);
+    if (value === true) {
+      if (assistant) for (const skill of skills) skill.users.push(assistant);
+      const fate = manual(
+        titled(say`Skills switched on (${say`all`})`),
+        say`It could use every skill that the person in the chat could use. This file does not say which ones there are. Switch on Agent Skills under Admin → Features, then skills in the app editor.`
+      );
+      if (assistant) settle(context, assistant, record, at, fate);
+      else ledger.note({ ...fate, file: record.path, record: whose });
+    } else if (value === false && assistant) {
+      settle(context, assistant, record, at, info(say`Skills`, OFF));
+    }
+    listOf(value).forEach((name, index) => {
+      if (!isText(name)) return;
+      const skill = skills.find(one => one.name === name);
+      if (assistant) skill?.users.push(assistant);
+      const what = titled(say`Skill ${name}`);
+      const fate = skill?.text
+        ? manual(
+            what,
+            say`The assistant used this skill. Its text is in ${skill.text}. ${SKILL_IN_IHUB}`
+          )
+        : lost(
+            what,
+            say`The upload only names this skill; its text is not here. Copy it from LibreChat, or add the answer of /api/skills/{id} and import again. ${SKILL_IN_IHUB}`
+          );
+      if (assistant) settle(context, assistant, record, `${at}/${index}`, fate);
+      else ledger.note({ ...fate, file: record.path, record: whose });
+    });
+  }
 }
 
 const SKILL_RULES = Object.fromEntries(
@@ -271,35 +313,48 @@ const SKILL_FILE_RULES = Object.fromEntries(
   ].map(key => [key, () => info(say`Bookkeeping of the file of a skill`)])
 );
 
+/** The other records of the same file: by ID, else by the path when only one skill has it. */
+function twinsOf(context, { value }) {
+  const id = value.file_id || value.fileId;
+  const others = context.of.skillFile.filter(
+    other => other.value !== value && other.value.relativePath === value.relativePath
+  );
+  const byId = others.filter(
+    other => isText(id) && [other.value.file_id, other.value.fileId].includes(id)
+  );
+  if (byId.length > 0) return byId;
+  const isOpen = ({ file_id: one, fileId: other, skillId }) => !isText(skillId) && !one && !other;
+  const owners = new Set(others.map(other => other.value.skillId).filter(isText));
+  if (isOpen(value)) return owners.size === 1 ? others : [];
+  const open = others.filter(other => isOpen(other.value));
+  return owners.size === 0 || (owners.size === 1 && owners.has(value.skillId)) ? open : [];
+}
+
 function settleSkillFile(context, record) {
   const { files, ledger, contents } = context;
   const { value } = record;
   const id = value.file_id || value.fileId;
-  const known = skillsOf(context).get(value.skillId);
+  const twins = twinsOf(context, record);
+  const skillId = [record, ...twins].map(one => one.value.skillId).find(isText);
+  const known = skillsOf(context).get(skillId);
   const path =
     (isText(id) && contents.find(entry => baseName(entry).startsWith(id))) ||
     contents.find(entry => known && entry.endsWith(`${known.name}/${value.relativePath}`));
-  const elsewhere = context.of.skillFile.find(
-    other =>
-      other !== record &&
-      isText(other.value.content) &&
-      other.value.relativePath === value.relativePath &&
-      [other.value.file_id, other.value.fileId].includes(id)
-  );
-  const skill =
-    known || !isText(id)
-      ? skillName(context, value.skillId)
-      : skillOfFile(context, id) || skillName(context, value.skillId);
+  const holder = [record, ...twins].find(one => isText(one.value.content));
+  const skill = skillName(context, skillId);
   const what = say`File ${value.relativePath} of the skill ${skill}`;
   const add = say`Add it to the skill in iHub by hand. iHub takes text files and never runs scripts.`;
-  const place =
-    (isText(value.content) && say`the field "content" of this file`) || elsewhere?.path || path;
-  const fate = place
-    ? manual(what, say`Its content is in ${place}. ${add}`)
-    : lost(
-        what,
-        say`The export names this file but does not contain it. Download it from the skill in LibreChat. ${add}`
-      );
+  const place = holder ? say`the field "content" of ${holder.path}` : path;
+  const fate = {
+    ...(place
+      ? manual(what, say`Its content is in ${place}. ${add}`)
+      : lost(
+          what,
+          say`The export names this file but does not contain it. Download it from the skill in LibreChat. ${add}`
+        )),
+    // The list and the answer with the content are two records of one file.
+    group: `file ${skillId ?? ''} ${value.relativePath}`
+  };
   settle(context, null, record, '/content', fate);
   settle(context, null, record, '/relativePath', fate);
   settle(

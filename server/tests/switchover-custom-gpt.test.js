@@ -339,7 +339,7 @@ test('a custom header without a name is not made up', async () => {
   web.tools[1].metadata.auth.custom_auth_header = '';
   const { assistants, rows } = await run({ 'a.json': web });
   assert.equal(assistants[0].integrations[0].auth.mode, 'none');
-  assert.match(byWhat(rows, 'Sign-in of api.example.com')[0].why, /does not say how/);
+  assert.match(byWhat(rows, 'Sign-in of api.example.com')[0].why, /did not find how/);
 });
 
 // ---------------------------------------------------------------------------

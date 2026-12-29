@@ -3,6 +3,7 @@
 
 import { say } from '../../messages.js';
 import { asText, canonical, pointer } from '../../ledger.js';
+import { withoutKeysInPaths } from '../../secrets.js';
 import { ACCESS_KEYS, describeAccess } from './access.js';
 import { firstText, isObject, isText, listOf, lost, SWITCHED_OFF } from './values.js';
 
@@ -12,11 +13,14 @@ import { firstText, isObject, isText, listOf, lost, SWITCHED_OFF } from './value
  * @module shared/switchover/readers/openWebUi/connections
  */
 
-/** An address without what can be a password in it: its parameters and a user name. */
+/** An address without what can be a password in it: its parameters, a user name, a key in the path. */
 export const bareAddress = url =>
-  asText(url ?? '')
-    .replace(/[?#].*$/, '')
-    .replace(/^(\w+:\/\/)[^/@]*@/, '$1');
+  withoutKeysInPaths(
+    asText(url ?? '')
+      .replace(/[?#].*$/, '')
+      .replace(/^(\w+:\/\/)[^/@]*@/, '$1'),
+    'KEY'
+  );
 
 /** The connections of every configuration in the upload; `at` is where each stands. */
 export function indexServers(context) {
@@ -109,8 +113,13 @@ function readConnection(context, entry) {
     return;
   }
   const used = users > 0;
+  /** Nothing is to be done for a connection that is not moved. */
   const settle = (where, what, fate, more) =>
-    ledger.settle(path, at + where, { what: say`${about}: ${what}`, ...fate, ...more });
+    ledger.settle(path, at + where, {
+      what: say`${about}: ${what}`,
+      ...(off && fate.outcome === 'manual' ? unused : fate),
+      ...more
+    });
   const manual = why => ({ outcome: 'manual', why });
   const unused = lost(
     off
@@ -128,7 +137,7 @@ function readConnection(context, entry) {
       ? cleanUrl === asText(server.url ?? '')
         ? moved
         : manual(
-            say`Moved as ${cleanUrl}. It held parameters or a user name, which can be a password. Enter them in iHub if the server needs them.`
+            say`Moved as ${cleanUrl}. It held a part that can be a password, such as a user name, a parameter or a key in the path. Enter it in iHub if the server needs it.`
           )
       : unused,
     { secret: cleanUrl !== asText(server.url ?? '') }
@@ -211,7 +220,9 @@ function readConnection(context, entry) {
   settle(
     '/info/description',
     say`description`,
-    lost(say`The integration in iHub gets no description. Add it there if it helps people.`)
+    again
+      ? lost(say`The integration in iHub gets no description. Add it there if it helps people.`)
+      : unused
   );
   if (isObject(server.info)) {
     for (const key of Object.keys(server.info).filter(field => /oauth|client|scope/i.test(field))) {

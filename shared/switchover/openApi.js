@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { referenceChanges, withoutReferencesIn } from './environment.js';
 import { say } from './messages.js';
 import { plainText } from './ledger.js';
 import { withoutKeys } from './secrets.js';
@@ -37,7 +38,7 @@ export function actionName(text, taken = new Set()) {
     .replace(/[^A-Za-z0-9_]+/g, '_')
     .replace(/^[^A-Za-z]+/, '')
     .slice(0, 60)
-    .replace(/_+$/, '');
+    .replace(/(?<!_)_+$/, '');
   const base = words || 'action';
   let name = base;
   for (let n = 2; taken.has(name); n += 1) name = `${base}_${n}`;
@@ -48,6 +49,19 @@ export function actionName(text, taken = new Set()) {
 function sideEffectOf(method) {
   if (method === 'get' || method === 'head' || method === 'options') return 'read';
   return method === 'delete' ? 'destructive' : 'write';
+}
+
+/** A copy without fields called `__proto__`: one changes how other objects behave. */
+function copyOf(source) {
+  let hadPrototype = false;
+  const copy = JSON.parse(JSON.stringify(source), (_key, value) => {
+    if (isObject(value) && Object.hasOwn(value, '__proto__')) {
+      hadPrototype = true;
+      delete value.__proto__;
+    }
+    return value;
+  });
+  return { copy, hadPrototype };
 }
 
 /** What a `$ref` inside the document points to, or `undefined`. */
@@ -95,12 +109,12 @@ function inspect(document) {
   return { broken: [...broken], rounded };
 }
 
-const isWebAddress = text => /^https?:\/\/[^/{}\s]+[^{}\s]*$/i.test(text);
+const isWebAddress = text => /^https?:\/\/[^/{}\s][^{}\s]*$/i.test(text);
 
 /** The address of a `servers` entry, its placeholders filled with their default values. */
 function addressOf(server) {
   const variables = isObject(server?.variables) ? server.variables : {};
-  return plainText(server?.url).replace(/\{([^}]+)\}/g, (match, name) => {
+  return plainText(server?.url).replace(/\{([^{}]+)\}/g, (match, name) => {
     const value = Object.hasOwn(variables, name) ? plainText(variables[name]?.default) : '';
     return value || match;
   });
@@ -115,7 +129,7 @@ function addressesOf(document) {
   return [`${plainText(scheme)}://${document.host}${plainText(document.basePath)}`];
 }
 
-const withoutSlash = url => url.replace(/\/+$/, '');
+const withoutSlash = url => url.replace(/(?<!\/)\/+$/, '');
 
 /** The first address an operation or its path names for itself, made complete, or `''`. */
 function ownAddress(item, operation, fallback) {
@@ -231,8 +245,21 @@ export function prepareOpenApi(raw, parse) {
   }
   // A plain copy: YAML references would leave one object in two places, and
   // renaming an operation here would rename it there.
-  const { document, addresses, values } = withoutKeys(JSON.parse(JSON.stringify(source)));
+  const { copy, hadPrototype } = copyOf(source);
+  const { document: named, addresses, values } = withoutKeys(copy);
+  const document = withoutReferencesIn(named);
   const changes = [];
+  const references = referenceChanges(named);
+  if (references) {
+    changes.push(
+      say`iHub would fill in parts of the API description with settings of its own server, so they are written differently now: ${references}`
+    );
+  }
+  if (hadPrototype) {
+    changes.push(
+      say`It held a field called "__proto__", which no program can use safely. It is left out`
+    );
+  }
   if (addresses || values) {
     changes.push(
       say`${addresses ? say`An address in the API description` : say`The API description`} held a key or a password. iHub has the description without it, so an admin has to enter it again in the integration`
@@ -263,6 +290,7 @@ export function prepareOpenApi(raw, parse) {
   }
   if (operations.length === 0) return failed(say`The API description has no operations.`);
 
+  const withoutAsking = [];
   const names = new Set();
   const used = new Set();
   // A new ID must not be one that an operation further down has already.
@@ -291,7 +319,11 @@ export function prepareOpenApi(raw, parse) {
       );
     }
     const sideEffect = sideEffectOf(method);
-    const asks = operation[CONSEQUENTIAL] ?? sideEffect !== 'read';
+    const isRead = sideEffect === 'read';
+    const stated = operation[CONSEQUENTIAL];
+    // The export may ask for more care, never for less.
+    const asks = isRead ? Boolean(stated) : true;
+    if (!isRead && stated === false) withoutAsking.push(label);
     actions.push({
       name,
       operationId: operation.operationId,
@@ -302,6 +334,11 @@ export function prepareOpenApi(raw, parse) {
       path,
       own: ownAddress(item, operation, addressesOf(document)[0] ?? '')
     });
+  }
+  if (withoutAsking.length > 0) {
+    changes.push(
+      say`${withoutAsking.join(', ')} ran without asking. In iHub, a person confirms every call that changes data, until an admin switches that off`
+    );
   }
   const groups = groupByAddress(document, actions, changes);
   return {

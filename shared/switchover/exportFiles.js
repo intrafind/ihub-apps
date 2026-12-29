@@ -17,6 +17,13 @@ const MAX_DEPTH = 300;
 /** Values a YAML text may unfold to; a few lines of references can stand for billions. */
 const MAX_YAML_VALUES = 2_000_000;
 
+/**
+ * Values the data of one upload may hold together; each takes many times its
+ * size in memory. Chats are apart: years of them are the bulk of an honest
+ * export. `texts` are the texts in the data that are parsed once more.
+ */
+export const VALUE_LIMITS = { all: 10_000_000, withoutChats: 1_000_000, texts: 10_000_000 };
+
 /** Text of a file. Windows tools save JSON as UTF-16 as well; the first bytes say so. */
 function decode(bytes) {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
@@ -24,9 +31,13 @@ function decode(bytes) {
   return new TextDecoder('utf-8').decode(bytes);
 }
 
+const isContainer = value => value !== null && typeof value === 'object';
+
 /**
  * Refuse a value nobody can walk: nested too deep, holding itself, or (YAML
  * references) unfolding to more values than memory has room for.
+ *
+ * @returns {number} How many values it unfolds to.
  */
 function assertWalkable(root) {
   const known = new Map();
@@ -46,41 +57,76 @@ function assertWalkable(root) {
       known.set(value, result);
     }
     if (depth + result.height > MAX_DEPTH) throw new Error('Nested too deep.');
-    if (result.size > MAX_YAML_VALUES) throw new Error('Too many values.');
+    if (result.size > MAX_YAML_VALUES) throw tooManyValues(MAX_YAML_VALUES);
     return result;
   };
-  visit(root, 0);
+  return visit(root, 0).size;
 }
 
-/** How many `"key":` a JSON text has. */
-function keysInText(text) {
+const [QUOTE, BACKSLASH, COLON, COMMA] = [0x22, 0x5c, 0x3a, 0x2c];
+const [LIST, OBJECT] = [0x5b, 0x7b];
+
+/**
+ * How many `"key":` a JSON text has, and how many values at most. Counted
+ * before the text is parsed: afterwards the memory is gone.
+ */
+function measureJson(text) {
   let keys = 0;
-  for (let at = text.indexOf('"'); at >= 0; at = text.indexOf('"', at + 1)) {
-    for (at += 1; text[at] !== '"'; at += 1) if (text[at] === '\\') at += 1;
-    let next = at + 1;
-    while (/\s/.test(text[next] ?? '')) next += 1;
-    if (text[next] === ':') keys += 1;
+  let values = 1;
+  for (let at = 0; at < text.length; at += 1) {
+    const code = text.charCodeAt(at);
+    if (code === COMMA || code === LIST || code === OBJECT) values += 1;
+    else if (code === COLON) keys += 1;
+    else if (code === QUOTE) {
+      for (at += 1; at < text.length && text.charCodeAt(at) !== QUOTE; at += 1) {
+        if (text.charCodeAt(at) === BACKSLASH) at += 1;
+      }
+    }
   }
-  return keys;
+  return { keys, values };
 }
+
+/** A conversation or a message of one, as ChatGPT, LibreChat, Langdock and Open WebUI write them. */
+const isChat = value =>
+  isContainer(value.mapping) ||
+  isContainer(value.messages) ||
+  isContainer(value.messagesTree) ||
+  isContainer(value.history?.messages) ||
+  (typeof value.messageId === 'string' && typeof value.conversationId === 'string');
 
 /**
  * `JSON.parse`, except that it throws where that would drop something without
  * a word: of a field that stands twice in one object it keeps the last.
+ *
+ * @param {string} text
+ * @param {(values: number) => void} assertRoom - Throws when there are too many.
+ * @returns {{ root: unknown, all: number, withoutChats: number }} And how many values it holds.
  */
-function parseJson(text) {
+function parseJson(text, assertRoom) {
+  const measured = measureJson(text);
+  assertRoom(measured.values);
   const root = JSON.parse(text);
   let keys = 0;
-  const visit = (value, depth) => {
-    if (value === null || typeof value !== 'object') return;
+  let all = 0;
+  let withoutChats = 0;
+  const visit = (value, depth, inChat) => {
+    all += 1;
+    if (!inChat) withoutChats += 1;
+    if (!isContainer(value)) return;
     if (depth > MAX_DEPTH) throw new Error('Nested too deep.');
-    const children = Object.values(value);
-    if (!Array.isArray(value)) keys += children.length;
-    for (const child of children) visit(child, depth + 1);
+    if (Array.isArray(value)) {
+      for (const child of value) visit(child, depth + 1, inChat);
+      return;
+    }
+    const isInChat = inChat || isChat(value);
+    for (const key of Object.keys(value)) {
+      keys += 1;
+      visit(value[key], depth + 1, isInChat);
+    }
   };
-  visit(root, 0);
-  if (keys !== keysInText(text)) throw new Error('A field stands twice.');
-  return root;
+  visit(root, 0, false);
+  if (keys !== measured.keys) throw new Error('A field stands twice.');
+  return { root, all, withoutChats };
 }
 
 export class ExportError extends Error {
@@ -88,6 +134,49 @@ export class ExportError extends Error {
     super(message);
     this.name = 'ExportError';
     this.code = code;
+  }
+}
+
+const tooManyValues = limit =>
+  new ExportError(
+    'tooLarge',
+    `The export holds more than ${limit.toLocaleString('en')} values, which is more than this importer can read at once. Leave out what you do not need, or upload the export in parts.`
+  );
+
+/** How many values an upload held so far, whoever reads them. */
+class Budget {
+  #used = { all: 0, withoutChats: 0, texts: 0 };
+  #limits;
+  /** Stays: a reader that takes the error for a damaged file must not hide it. */
+  #error = null;
+
+  constructor(limits) {
+    this.#limits = limits;
+  }
+
+  /** Throws when the values, or any before them, were too many. */
+  assertRoom(values = {}) {
+    for (const [kind, count] of Object.entries(values)) {
+      if (this.#used[kind] + count > this.#limits[kind]) {
+        this.#error ??= tooManyValues(this.#limits[kind]);
+      }
+    }
+    if (this.#error) throw this.#error;
+  }
+
+  spend(values) {
+    this.assertRoom(values);
+    for (const [kind, count] of Object.entries(values)) this.#used[kind] += count;
+  }
+
+  /** Runs a parser; that one value alone is too large counts for the whole upload. */
+  watch(parse) {
+    try {
+      return parse();
+    } catch (error) {
+      if (error instanceof ExportError) this.#error ??= error;
+      throw error;
+    }
   }
 }
 
@@ -132,33 +221,93 @@ function inflate(entry, budget) {
   });
 }
 
+/** Where a ZIP signature `PK…` stands for the last time, or -1. */
+function lastSignature(bytes, third, fourth) {
+  for (let at = bytes.length - 4; at >= 0; at -= 1) {
+    if (
+      bytes[at] === 0x50 &&
+      bytes[at + 1] === 0x4b &&
+      bytes[at + 2] === third &&
+      bytes[at + 3] === fourth
+    ) {
+      return at;
+    }
+  }
+  return -1;
+}
+
 /**
- * How many files (folders aside) a ZIP lists in its directory. Two with one
- * name reach us as one, so the caller compares. 0 when it cannot be told.
+ * Where the directory of a ZIP starts, or -1. The places are searched the way
+ * JSZip does it, so that both read the same directory.
  */
-function filesListed(bytes) {
+function directoryStart(bytes, view) {
+  // As JSZip reads numbers: 32 bits with a sign, also of those with 64.
+  const int = at => (at >= 0 && at + 4 <= bytes.length ? view.getInt32(at, true) : -1);
+  const end = lastSignature(bytes, 5, 6);
+  if (end < 0 || end + 22 > bytes.length) return -1;
+  let size = int(end + 12);
+  let offset = int(end + 16);
+  let after = 0;
+  const isZip64 =
+    [4, 6, 8, 10].some(at => view.getUint16(end + at, true) === 0xffff) ||
+    size === -1 ||
+    offset === -1;
+  if (isZip64) {
+    const locator = lastSignature(bytes, 6, 7);
+    if (locator < 0) return -1;
+    let record = int(locator + 8);
+    if (int(record) !== 0x06064b50) record = lastSignature(bytes, 6, 6);
+    if (record < 0) return -1;
+    size = int(record + 40);
+    offset = int(record + 48);
+    after = 20 + 12 + int(record + 4);
+  }
+  // Something can stand in front of an archive: all places are then that much further.
+  return offset + Math.max(0, end - (offset + size + after));
+}
+
+/**
+ * What a ZIP lists in its directory, counted before anything is unpacked.
+ * `files` leaves out the folders: two files with one name reach us as one, so
+ * the caller compares.
+ */
+function listedIn(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let end = bytes.length - 22;
-  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end -= 1;
-  if (end < 0) return 0;
-  let at = view.getUint32(end + 16, true);
-  let count = 0;
-  while (at + 46 <= end && view.getUint32(at, true) === 0x02014b50) {
+  let at = directoryStart(bytes, view);
+  let entries = 0;
+  let files = 0;
+  while (at >= 0 && at + 46 <= bytes.length && view.getUint32(at, true) === 0x02014b50) {
     const name = view.getUint16(at + 28, true);
-    if (bytes[at + 45 + name] !== 0x2f) count += 1;
+    entries += 1;
+    if (bytes[at + 45 + name] !== 0x2f) files += 1;
     at += 46 + name + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
   }
-  return count;
+  return { entries, files };
 }
 
 export class ExportFiles {
   #files = new Map();
   #names = new Map();
   #json = new Map();
+  #lines = new Map();
+  /** YAML files whose values were counted: they are parsed each time. */
+  #counted = new Set();
   #yaml;
+  #budget;
 
-  constructor(yaml) {
+  constructor(yaml, valueLimits = VALUE_LIMITS) {
     this.#yaml = yaml;
+    this.#budget = new Budget(valueLimits);
+  }
+
+  /** Throws when the upload held too many values, whoever noticed it. */
+  assertRoom() {
+    this.#budget.assertRoom();
+  }
+
+  /** Count values that were read from a file without the parsers here. */
+  spend(values) {
+    this.#budget.spend({ all: values, withoutChats: values });
   }
 
   /** A second file of the same path becomes `name (2).json`: its ending still tells its type. */
@@ -183,6 +332,9 @@ export class ExportFiles {
   only(paths) {
     const files = new ExportFiles(this.#yaml);
     files.#json = this.#json;
+    files.#lines = this.#lines;
+    files.#counted = this.#counted;
+    files.#budget = this.#budget;
     for (const path of paths) {
       files.#files.set(path, this.#files.get(path));
       files.#names.set(path, this.#names.get(path));
@@ -212,8 +364,9 @@ export class ExportFiles {
     if (!this.#json.has(path)) {
       let root;
       try {
-        root = parseJson(this.text(path));
-      } catch {
+        root = this.#fileJson(this.text(path));
+      } catch (error) {
+        if (error instanceof ExportError) throw error;
         root = undefined;
       }
       this.#json.set(path, root);
@@ -221,15 +374,49 @@ export class ExportFiles {
     return this.#json.get(path);
   }
 
+  /** One JSON document per line, or `undefined` when a line is none. Do not change them. */
+  jsonLines(path) {
+    if (!this.#lines.has(path)) {
+      let roots;
+      try {
+        const lines = (this.text(path) || '').split(/\r?\n/).filter(line => line.trim());
+        roots = lines.length > 0 ? lines.map(line => this.#fileJson(line)) : undefined;
+      } catch (error) {
+        if (error instanceof ExportError) throw error;
+      }
+      this.#lines.set(path, roots);
+    }
+    return this.#lines.get(path);
+  }
+
+  #fileJson(text) {
+    const budget = this.#budget;
+    const { root, all, withoutChats } = parseJson(text, values =>
+      budget.assertRoom({ all: values })
+    );
+    budget.spend({ all, withoutChats });
+    return root;
+  }
+
   /**
    * Parse YAML or JSON; throws on a syntax error. Dates stay text, and `<<`
    * merges what it points to.
    */
   parseYaml(text) {
+    const { root, size } = this.#read(text);
+    this.#budget.spend({ texts: size });
+    return root;
+  }
+
+  #read(text) {
+    const budget = this.#budget;
+    budget.assertRoom();
     if (/^\s*[{[]/.test(text)) {
       try {
-        return parseJson(text);
-      } catch {
+        const { root, all } = parseJson(text, values => budget.assertRoom({ texts: values }));
+        return { root, size: all };
+      } catch (error) {
+        if (error instanceof ExportError) throw error;
         // YAML may start with a bracket too.
       }
     }
@@ -238,14 +425,17 @@ export class ExportFiles {
     const root = this.#yaml.load(text, {
       schema: mergeTag && schema.withTags ? schema.withTags(mergeTag) : schema
     });
-    assertWalkable(root);
-    return root;
+    return { root, size: budget.watch(() => assertWalkable(root)) };
   }
 
   yaml(path) {
     try {
-      return this.parseYaml(this.text(path));
-    } catch {
+      const { root, size } = this.#read(this.text(path));
+      if (!this.#counted.has(path)) this.spend(size);
+      this.#counted.add(path);
+      return root;
+    } catch (error) {
+      if (error instanceof ExportError) throw error;
       return undefined;
     }
   }
@@ -257,7 +447,8 @@ export class ExportFiles {
  * @returns {Promise<ExportFiles>}
  */
 export async function openExport(uploads, { JSZip, yaml, limits = LIMITS }) {
-  const files = new ExportFiles(yaml);
+  const files = new ExportFiles(yaml, limits.values);
+  let listed = 0;
   let count = 0;
   let total = 0;
 
@@ -275,13 +466,21 @@ export async function openExport(uploads, { JSZip, yaml, limits = LIMITS }) {
       add(prefix + name, bytes);
       return;
     }
+    const inZip = listedIn(bytes);
+    listed += inZip.entries;
+    if (listed > limits.files) {
+      throw new ExportError(
+        'tooLarge',
+        `The ZIP file holds more than ${limits.files.toLocaleString('en')} files and folders, which is more than this importer reads at once. Leave out what you do not need, or upload the export in parts.`
+      );
+    }
     let zip;
     try {
       zip = await JSZip.loadAsync(bytes);
     } catch {
       throw new ExportError('unreadable', `${name} is not a readable ZIP file.`);
     }
-    if (filesListed(bytes) > Object.values(zip.files).filter(entry => !entry.dir).length) {
+    if (inZip.files > Object.values(zip.files).filter(entry => !entry.dir).length) {
       throw new ExportError(
         'unreadable',
         `${name} holds two files with the same name. Unpack it and upload the files.`

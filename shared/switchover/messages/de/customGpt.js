@@ -39,7 +39,7 @@ export default {
   'The export holds no configuration for this GPT, so it did not become an app.':
     'Der Export enthält keine Konfiguration für dieses GPT, deshalb wurde keine App daraus.',
   Sharing: 'Freigabe',
-  'ID in ChatGPT': 'ID in ChatGPT',
+  'ID in ChatGPT': 'Kennung in ChatGPT (ID)',
   Created: 'Erstellt',
   'Builder name': 'Name der Person, die es gebaut hat',
   'An iHub app does not show who built it.': 'Eine iHub-App zeigt nicht, wer sie gebaut hat.',
@@ -192,8 +192,6 @@ export default {
   'The server belongs to the whole plugin, so this app has it too. An admin has to connect it once.':
     'Der Server gehört zum ganzen Plugin, deshalb hat auch diese App ihn. Ein Administrator muss ihn einmal verbinden.',
   'Key in the address of {1}': 'Schlüssel in der Adresse von {1}',
-  'The address held more than the server and path, which may be a key. The connection has it without that part. An admin has to add it.':
-    'Die Adresse enthielt mehr als Server und Pfad, möglicherweise einen Schlüssel. Die Verbindung hat sie ohne diesen Teil. Ein Administrator muss ihn ergänzen.',
   'It is a program on the computer of the person. An app in iHub connects to servers on the network only, unless an admin sets the program up on the iHub server.':
     'Es ist ein Programm auf dem Computer der Person. Eine App in iHub verbindet sich nur mit Servern im Netz, es sei denn, ein Administrator richtet das Programm auf dem iHub-Server ein.',
   'It has no complete web address, so an admin has to connect it by hand.':
@@ -245,5 +243,87 @@ export default {
   'People used this GPT. No configuration in this upload has its ID; a plugin does not say which GPT it was made from.':
     'Dieses GPT wurde verwendet. Keine Konfiguration in diesem Upload hat seine ID; ein Plugin sagt nicht, aus welchem GPT es entstand.',
   'People used this GPT, but no configuration in this upload has its ID.':
-    'Dieses GPT wurde verwendet, aber keine Konfiguration in diesem Upload hat seine ID.'
+    'Dieses GPT wurde verwendet, aber keine Konfiguration in diesem Upload hat seine ID.',
+  'No text file with instructions lies beside the API description.':
+    'Neben der API-Beschreibung liegt keine Textdatei mit Anweisungen.',
+  'Nothing says what this file is: {1}.': 'Nichts sagt, was diese Datei ist: {1}.',
+  'There are {1} API descriptions.': 'Es gibt {1} API-Beschreibungen.',
+  'Each of these may be the instructions: {1}, {2}.':
+    'Jede dieser Dateien kann die Anweisungen enthalten: {1}, {2}.',
+  'Nothing says that {1} holds the instructions of a GPT.':
+    'Nichts sagt, dass {1} die Anweisungen eines GPT enthält.',
+  '{1} is empty.': '{1} ist leer.',
+  'A custom GPT can be uploaded as the JSON answers of the Compliance API, as the plugin ZIP that OpenAI creates, or as the GPT record of the ChatGPT web app.':
+    'Einen Custom GPT können Sie als JSON-Antworten der Compliance API hochladen, als Plugin-ZIP, das OpenAI erstellt, oder als GPT-Datensatz der Web-App von ChatGPT.',
+  'If it exists only as files, put its instructions into one text file called "instructions.txt" (.md and .toml work too), add at most one OpenAPI file (.json or .yaml) and its documents, and upload one GPT at a time.':
+    'Gibt es ihn nur als Dateien, legen Sie seine Anweisungen in eine Textdatei namens „instructions.txt“ (.md und .toml gehen auch). Fügen Sie höchstens eine OpenAPI-Datei (.json oder .yaml) und seine Dokumente hinzu, und laden Sie immer nur einen GPT hoch.',
+  'Instructions are not in the record': 'Anweisungen stehen nicht im Datensatz',
+  'ChatGPT leaves them out for people who may not edit the GPT. If this GPT has instructions, let its owner save the record again, or copy them from the editor of the GPT.':
+    'ChatGPT lässt sie bei Personen weg, die den GPT nicht bearbeiten dürfen. Hat dieser GPT Anweisungen, lassen Sie den Datensatz von seinem Besitzer neu speichern, oder kopieren Sie sie aus dem Editor des GPT.',
+  'Not in this record of the web app: {1}, older versions and changes nobody published':
+    'Nicht in diesem Datensatz der Web-App: {1}, ältere Versionen und unveröffentlichte Änderungen',
+  'The record does not say whether this GPT had them. Check in ChatGPT.':
+    'Der Datensatz sagt nicht, ob dieser GPT sie hatte. Prüfen Sie es in ChatGPT.',
+  '{1}: client ID and client secret': '{1}: Client-ID und Client-Secret',
+  'The record of the web app does not hold them. Whoever connects this service gets them from its operator.':
+    'Der Datensatz der Web-App enthält sie nicht. Wer diesen Dienst anbindet, bekommt sie von dessen Betreiber.',
+  'authorization URL {1}': 'Autorisierungs-URL {1}',
+  'token URL {1}': 'Token-URL {1}',
+  'OpenID Connect address {1}': 'OpenID-Connect-Adresse {1}',
+  'scope {1}': 'Scope {1}',
+  'client secret': 'Client-Secret',
+  'authorization URL': 'Autorisierungs-URL',
+  'token URL': 'Token-URL',
+  'The API description of the action names: {1}. ChatGPT may have used other values, so compare them with the editor of the GPT. Missing in the export: {2}. Copy them from there if you want to connect this service.':
+    'Die API-Beschreibung der Aktion nennt: {1}. ChatGPT kann andere Werte verwendet haben, vergleichen Sie sie daher mit dem Editor des GPT. Im Export fehlen: {2}. Kopieren Sie diese von dort, wenn Sie den Dienst anbinden wollen.',
+  'API description: {1}': 'API-Beschreibung: {1}',
+  'knowledge: {1}': 'Wissen: {1}',
+  'Read as one custom GPT, which is an assumption':
+    'Als ein Custom GPT gelesen, das ist eine Annahme',
+  'The upload is no export of ChatGPT, only loose files. Read as instructions: {1}.':
+    'Der Upload ist kein Export von ChatGPT, sondern besteht nur aus losen Dateien. Als Anweisungen gelesen: {1}.',
+  'Read as {1}.': 'Gelesen als {1}.',
+  'Check that they belong together.': 'Prüfen Sie, ob sie zusammengehören.',
+  'The whole file became the instructions': 'Die ganze Datei wurde zu den Anweisungen',
+  'No field with instructions was found in this TOML file. Remove from the instructions of the app what does not belong there.':
+    'In dieser TOML-Datei wurde kein Feld mit Anweisungen gefunden. Entfernen Sie aus den Anweisungen der App, was nicht dorthin gehört.',
+  'Name "{1}" is an assumption': 'Der Name „{1}“ ist eine Annahme',
+  'conversation starters': 'Einstiegsfragen',
+  capabilities: 'Fähigkeiten',
+  actions: 'Aktionen',
+  'Settings not known: {1}': 'Nicht bekannte Einstellungen: {1}',
+  'more about the GPT: {1}': 'mehr über den GPT: {1}',
+  'This file has headings like the fields of a GPT, so the text below each heading was taken as that field.':
+    'Diese Datei hat Überschriften wie die Felder eines GPT. Deshalb wurde der Text unter jeder Überschrift als dieses Feld übernommen.',
+  'This importer found no field with the name of the GPT. The name comes from the first heading. Change it in the app if it is wrong.':
+    'Der Import hat kein Feld mit dem Namen des GPT gefunden. Der Name kommt aus der ersten Überschrift. Ändern Sie ihn in der App, wenn er falsch ist.',
+  'This importer found no field with the name of the GPT. The name comes from the file name. Change it in the app if it is wrong.':
+    'Der Import hat kein Feld mit dem Namen des GPT gefunden. Der Name kommt aus dem Dateinamen. Ändern Sie ihn in der App, wenn er falsch ist.',
+  'This importer found no field with the name of the GPT. The name comes from the folder. Change it in the app if it is wrong.':
+    'Der Import hat kein Feld mit dem Namen des GPT gefunden. Der Name kommt vom Ordner. Ändern Sie ihn in der App, wenn er falsch ist.',
+  'This importer found no field with the name of the GPT, and neither the file name nor a folder tells it. Give the app its name.':
+    'Der Import hat kein Feld mit dem Namen des GPT gefunden, und weder der Dateiname noch ein Ordner nennt ihn. Geben Sie der App ihren Namen.',
+  'knowledge files': 'Wissensdateien',
+  'privacy policy of the action': 'Datenschutzerklärung der Aktion',
+  'This importer did not find them in the files. That does not mean that the GPT had none. Look them up in ChatGPT, and in your files, and add them by hand.':
+    'Der Import hat sie in den Dateien nicht gefunden. Das heißt nicht, dass der GPT keine hatte. Sehen Sie in ChatGPT und in Ihren Dateien nach und fügen Sie sie von Hand hinzu.',
+  'The file had no ending, so iHub could not tell how to read it. It holds text and is now called {1}.':
+    'Die Datei hatte keine Endung, deshalb könnte iHub nicht erkennen, wie sie zu lesen ist. Sie enthält Text und heißt jetzt {1}.',
+  'A file with this name is mostly about the folder, not about the GPT, so it was left out. If the GPT used it, add it to the project of the app by hand.':
+    'Eine Datei mit diesem Namen beschreibt meist den Ordner und nicht den GPT, deshalb wurde sie weggelassen. Wenn der GPT sie verwendete, fügen Sie sie dem Projekt der App von Hand hinzu.',
+  Capabilities: 'Fähigkeiten',
+  'The file says that there are none.': 'Laut der Datei gibt es keine.',
+  'This importer cannot tell which capability this means. Set it in the app editor.':
+    'Der Import erkennt nicht, welche Fähigkeit gemeint ist. Stellen Sie sie im App-Editor ein.',
+  'Knowledge files the text names': 'Wissensdateien, die der Text nennt',
+  'Compare them with the files of the project, and add what is missing.':
+    'Vergleichen Sie sie mit den Dateien des Projekts und fügen Sie hinzu, was fehlt.',
+  'Actions the text names': 'Aktionen, die der Text nennt',
+  'Compare them with the integrations of the app. An action moves only with its API description.':
+    'Vergleichen Sie sie mit den Integrationen der App. Eine Aktion wird nur mit ihrer API-Beschreibung übernommen.',
+  'Privacy policy of the action': 'Datenschutzerklärung der Aktion',
+  'The address held a part that may be a key. The connection has it without that part. An admin has to add it.':
+    'Die Adresse enthielt einen Teil, der ein Schlüssel sein kann. Die Verbindung hat sie ohne diesen Teil. Ein Administrator muss ihn ergänzen.',
+  'This upload seems to hold several GPTs: {1}.':
+    'Dieser Upload enthält anscheinend mehrere GPTs: {1}.'
 };

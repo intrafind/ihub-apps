@@ -116,6 +116,10 @@ export function switchOverError(error, t, language = 'en') {
   ) {
     return t('admin.switchOver.errors.tooDemanding');
   }
+  // The upload arrived, but what it holds is too much to read.
+  if (data?.code === 'SWITCH_OVER_TOO_LARGE' && data.details?.reason === 'tooLarge') {
+    return t('admin.switchOver.errors.tooMuch');
+  }
   const tooLarge = requestTooLargeBy(error);
   if (tooLarge === 'proxy') return t('admin.switchOver.errors.proxyLimit');
   if (tooLarge === 'server' || data?.code === 'SWITCH_OVER_TOO_LARGE') {

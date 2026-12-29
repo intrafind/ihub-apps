@@ -13109,6 +13109,7 @@
       },
       "errors": {
         "tooLarge": "This export is too large. At most {{files}} files and {{size}} MB together.",
+        "tooMuch": "This export holds too much to read at once. At most 1 million values outside of chats, 10 million values in all, 5,000 files and folders and 500 MB unpacked. Leave out what you do not need, or upload the export in parts.",
         "proxyLimit": "A reverse proxy in front of the server refused the upload because of its size. Ask the people who run the server to raise its limit.",
         "alreadyImported": "One of these assistants is imported already. Load the page again.",
         "importActive": "An import of this export is running already.",

@@ -9,6 +9,8 @@
  * @module shared/switchover/readers/copilotStudio/swagger
  */
 
+import { plainText } from '../../ledger.js';
+
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch'];
 const TYPE_KEYS = [
   ...['type', 'format', 'items', 'enum', 'default', 'minimum', 'maximum', 'pattern'],
@@ -34,16 +36,23 @@ function moveReferences(value) {
 /** The object a `#/parameters/x` or `#/responses/x` reference means, else the value itself. */
 function resolved(document, value) {
   const match = /^#\/(parameters|responses)\/(.+)$/.exec(value?.$ref || '');
-  return (match && document[match[1]]?.[match[2]]) || value;
+  const list = match && document[match[1]];
+  return (isObject(list) && Object.hasOwn(list, match[2]) && list[match[2]]) || value;
 }
+
+/** The parameters of a path or an operation; what is no object is none. */
+export const parametersOf = owner =>
+  Array.isArray(owner?.parameters) ? owner.parameters.filter(isObject) : [];
 
 /** The address the paths start from, or `''`. */
 export function baseUrlOf(document) {
   if (typeof document?.servers?.[0]?.url === 'string') return document.servers[0].url;
-  if (!document?.host) return '';
+  const host = plainText(document?.host);
+  if (!host) return '';
   const schemes = Array.isArray(document.schemes) ? document.schemes : [];
-  const scheme = schemes.includes('https') || schemes.length === 0 ? 'https' : schemes[0];
-  return `${scheme}://${document.host}${String(document.basePath || '').replace(/\/+$/, '')}`;
+  const scheme =
+    schemes.includes('https') || schemes.length === 0 ? 'https' : plainText(schemes[0]);
+  return `${scheme}://${host}${plainText(document.basePath).replace(/(?<!\/)\/+$/, '')}`;
 }
 
 /** `[path, method, operation]` of every operation. */
@@ -60,11 +69,12 @@ export function operationsOf(document) {
 function parameterOf(parameter) {
   const { name, in: place, description, required, ...rest } = parameter;
   const schema = isObject(rest.schema) ? { ...rest.schema } : {};
-  const others = {};
-  for (const [key, value] of Object.entries(rest)) {
-    if (TYPE_KEYS.includes(key)) schema[key] = value;
-    else if (key !== 'schema' && key !== 'collectionFormat') others[key] = value;
-  }
+  const others = Object.fromEntries(
+    Object.entries(rest).filter(
+      ([key]) => ![...TYPE_KEYS, 'schema', 'collectionFormat'].includes(key)
+    )
+  );
+  for (const key of TYPE_KEYS) if (Object.hasOwn(rest, key)) schema[key] = rest[key];
   if (rest.collectionFormat === 'multi') Object.assign(others, { style: 'form', explode: true });
   if (rest.collectionFormat === 'csv') Object.assign(others, { style: 'form', explode: false });
   return {
@@ -97,18 +107,26 @@ function bodyOf(parameters) {
  *   send a form, which iHub's integrations cannot.
  */
 export function connectorToOpenApi(source, wanted) {
-  const paths = {};
+  // A map: the export chooses the paths, and `__proto__` would be one for every object.
+  const kept = new Map();
   const unusable = [];
   const swagger = !source.openapi;
   for (const [path, method, operation] of operationsOf(source)) {
     if (!wanted.has(operation.operationId)) continue;
-    const shared = source.paths[path].parameters;
+    const shared = parametersOf(source.paths[path]);
     let converted = operation;
     if (swagger) {
-      const { parameters, responses, consumes: _c, produces: _p, schemes: _s, ...rest } = operation;
-      const all = [...(Array.isArray(shared) ? shared : []), ...(parameters || [])].map(item =>
-        resolved(source, item)
-      );
+      const {
+        parameters: _own,
+        responses,
+        consumes: _c,
+        produces: _p,
+        schemes: _s,
+        ...rest
+      } = operation;
+      const all = [...shared, ...parametersOf(operation)]
+        .map(item => resolved(source, item))
+        .filter(isObject);
       if (all.some(parameter => parameter.in === 'formData')) {
         unusable.push(operation.operationId);
         continue;
@@ -119,8 +137,13 @@ export function connectorToOpenApi(source, wanted) {
         parameters: all.filter(parameter => parameter.in !== 'body').map(parameterOf),
         ...(body && { requestBody: body }),
         responses: Object.fromEntries(
-          Object.entries(responses || {}).map(([status, response]) => {
-            const { schema, headers: _h, examples: _e, ...others } = resolved(source, response);
+          Object.entries(isObject(responses) ? responses : {}).map(([status, response]) => {
+            const {
+              schema,
+              headers: _h,
+              examples: _e,
+              ...others
+            } = resolved(source, response) ?? {};
             return [
               status,
               {
@@ -132,11 +155,13 @@ export function connectorToOpenApi(source, wanted) {
           })
         )
       };
-    } else if (Array.isArray(shared)) {
-      converted = { ...operation, parameters: [...shared, ...(operation.parameters || [])] };
+    } else if (shared.length > 0) {
+      converted = { ...operation, parameters: [...shared, ...parametersOf(operation)] };
     }
-    (paths[path] ??= {})[method] = converted;
+    if (!kept.has(path)) kept.set(path, {});
+    kept.get(path)[method] = converted;
   }
+  const paths = Object.fromEntries(kept);
   if (!swagger) return { document: structuredClone({ ...source, paths }), unusable };
   const document = {
     openapi: '3.0.3',

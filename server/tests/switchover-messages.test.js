@@ -45,6 +45,8 @@ const NOT_REPORTED = new Map([
   ['Imported GPT', 'content of an app'],
   ['Imported assistant', 'content of an app'],
   ['{1} (copy for {2})', 'name of a file'],
+  ['{1} (around the block)', 'name of a part'],
+  ['{1} (front matter)', 'name of a part'],
   ['everyone on the LibreChat server', 'key of a map']
 ]);
 

@@ -4,7 +4,7 @@
 import { say } from '../../messages.js';
 import { knowledgeProblem } from '../../toIhub.js';
 import { fileName, namesOfExtract, STORED } from './knowledgeIndex.js';
-import { baseName, isText, settleKeys } from './values.js';
+import { baseName, inFileName, isText, settleKeys } from './values.js';
 
 /**
  * The files of a knowledge base: the original, or the text Open WebUI read from it.
@@ -23,7 +23,7 @@ function findOriginal(context, id, name, baseId) {
   if (byId) return byId;
   const elsewhere = new Set([...context.folders.values()].flat());
   const own = context.folders.get(baseId) || [];
-  const named = free.filter(path => baseName(path) === name);
+  const named = free.filter(path => [name, inFileName(name)].includes(baseName(path)));
   const loose = named.filter(path => !elsewhere.has(path) && !inUnplacedZip(context, path));
   const mine = named.filter(path => own.includes(path));
   // `notes.txt` in a ZIP is the text Open WebUI read; the same name outside is the file itself.

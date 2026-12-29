@@ -606,7 +606,7 @@ describe('LibreChat reader', () => {
         ].join('\n')
       )
     );
-    assert.equal(result.assistants.length, 1);
+    assert.equal(result.assistants.length, 2);
     assert.deepEqual(
       result.assistants[0].integrations.map(({ mcp }) => mcp),
       [
@@ -616,9 +616,7 @@ describe('LibreChat reader', () => {
     );
     assert.deepEqual(outcomes(result, 'Key in the address of MCP server wiki'), ['manual']);
     assert.deepEqual(outcomes(result, 'MCP server spare'), ['lost']);
-    const [specification] = rowsOf(result, 'Model specification Office helper: instructions');
-    assert.equal(specification.outcome, 'manual');
-    assert.match(specification.why, /a text of its own/);
+    assert.deepEqual(result.assistants[1].app.system, { en: 'Be kind.' });
     assert.deepEqual(
       result.rows.filter(row => row.unknown).map(row => row.path),
       ['/novelty']
@@ -1211,13 +1209,12 @@ describe('LibreChat reader', () => {
     assert.deepEqual(outcomes(result, 'Blocked in the marketplace'), ['lost']);
     assert.deepEqual(outcomes(result, 'Helpers (allowSelf)'), ['lost']);
     // The specification is in this upload, so the report must not say it is missing.
-    assert.match(rowsOf(result, 'Model specification helper')[0].why, /See the lines/);
-    const [text] = rowsOf(result, 'Model specification Helper: instructions');
-    assert.equal(text.preview, 'Be kind.');
-    assert.match(
-      result.rows.find(({ what }) => what === 'Model specification Helper').why,
-      /group = Office; preset › endpoint = openAI; preset › temperature = 0\.4/
-    );
+    assert.match(rowsOf(result, 'Model specification helper')[0].why, /became the app "Helper"/);
+    const menu = result.rows.filter(({ assistant }) => assistant === 'spec:helper');
+    const said = text => menu.find(({ what }) => what === text);
+    assert.equal(said('Instructions').outcome, 'moved');
+    assert.equal(said('Group in the model menu').preview, 'Office');
+    assert.equal(said('Temperature').outcome, 'lost');
     assert.deepEqual(outcomes(result, 'Setting "interface"'), ['manual']);
     assert.deepEqual(outcomes(result, 'Setting "registration"'), ['manual']);
     assert.equal(result.totals.unknown, 0);

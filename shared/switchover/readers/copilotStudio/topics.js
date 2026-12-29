@@ -19,14 +19,15 @@ const TEXT_KEYS = new Set([
   ...['activity', 'text', 'speak', 'prompt', 'title', 'displayName', 'triggerQueries']
 ]);
 
+/** Fields of a dialog that say nothing about what it does. */
+const NO_STEPS = new Set(['id', 'mcs.metadata', '#comments', '#remarks']);
+
 /** A dialog without what differs from agent to agent: step IDs, the agent's own name. */
 function comparable(value, withoutTexts, key) {
   if (withoutTexts && TEXT_KEYS.has(key) && !isObject(value)) return '';
   if (Array.isArray(value)) return value.map(item => comparable(item, withoutTexts));
   if (isObject(value)) {
-    const kept = Object.entries(value).filter(
-      ([name]) => name !== 'id' && name !== 'mcs.metadata' && name !== '#comments'
-    );
+    const kept = Object.entries(value).filter(([name]) => !NO_STEPS.has(name));
     // "None of these", the one text of a standard topic in a field called `value`.
     const label = withoutTexts && value.kind === 'SetTextVariable';
     return Object.fromEntries(
@@ -148,8 +149,8 @@ const TRIGGERS = {
   OnToolSelected: say`when the model picks it`
 };
 
-/** When a topic starts, in words. */
-export function triggerOf(topic) {
+/** When a topic starts, in words. `isCalled`: another topic starts it by its name. */
+export function triggerOf(topic, isCalled = false) {
   const begin = topic?.beginDialog;
   const phrases = [begin?.intent?.triggerQueries].flat().filter(text => typeof text === 'string');
   if (begin?.kind === 'OnRecognizedIntent') {
@@ -157,11 +158,15 @@ export function triggerOf(topic) {
       const more = phrases.length > 1 ? say` or ${phrases.length - 1} similar` : '';
       return say`when someone writes ${quote(phrases[0])}${more}`;
     }
+    if (isCalled && !topic.modelDescription) return say`when another topic calls it`;
     return topic.modelDescription
       ? say`when the model picks it: ${quote(topic.modelDescription)}`
       : say`when the model picks it`;
   }
-  return TRIGGERS[begin?.kind] || say`trigger ${begin?.kind || say`not stated`}`;
+  return (
+    TRIGGERS[begin?.kind] ||
+    (begin?.kind ? say`trigger ${begin.kind}` : say`this importer did not find when it starts`)
+  );
 }
 
 const DOES = [

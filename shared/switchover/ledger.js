@@ -4,11 +4,14 @@
 import { CATALOGUES, inLanguage, joined, Message, say } from './messages.js';
 import {
   HIDDEN,
+  isAboutField,
   isPresetSecret,
   isSecretName,
+  isSecretUnknown,
   maskText,
   maskValue,
-  withoutContacts
+  withoutContacts,
+  withoutKeysInPaths
 } from './secrets.js';
 
 /**
@@ -61,7 +64,10 @@ const escapeKey = key => String(key).replace(/~/g, '~0').replace(/\//g, '~1');
 export const pointer = (...segments) => segments.map(s => `/${escapeKey(s)}`).join('');
 
 /** Whether a value at this place is a secret: any part of the way to it can say so. */
-export const isSecretPath = path => segmentsOf(path).some(isSecretName);
+export function isSecretPath(path) {
+  const keys = segmentsOf(path);
+  return !isAboutField(keys) && keys.some(isSecretName);
+}
 
 const isContainer = value => value !== null && typeof value === 'object';
 
@@ -155,7 +161,7 @@ function preview(value, { hidden, name = '', contact, length = PREVIEW_LENGTH })
   }
   const text = typeof shown === 'string' ? shown : JSON.stringify(shown);
   return cutText(
-    String(text ?? '')
+    withoutKeysInPaths(String(text ?? ''))
       .replace(/\s+/g, ' ')
       .trim(),
     length
@@ -186,7 +192,10 @@ const withoutEmpty = (all, textOf) => {
 /** The texts of a line in a language, without a key in them. */
 const inWordsOf = (texts, language) =>
   Object.fromEntries(
-    Object.entries(texts).map(([key, text]) => [key, maskText(inLanguage(text, language))])
+    Object.entries(texts).map(([key, text]) => [
+      key,
+      withoutKeysInPaths(maskText(inLanguage(text, language)))
+    ])
   );
 
 export class Ledger {
@@ -401,12 +410,16 @@ export class Ledger {
     const all = filled.length > 0 ? filled : [[path, value]];
     const first = all.slice(0, most).map(([at, leaf]) => ({
       path: at,
-      value: preview(leaf, {
-        hidden: secret || this.#isSecret(file, at),
-        name: segmentsOf(at).findLast(key => !/^\d+$/.test(key)),
-        contact,
-        length: PART_LENGTH
-      })
+      value:
+        // A password can be a number. The mask of a name keeps numbers: `max_tokens`.
+        secret && typeof leaf === 'number'
+          ? HIDDEN
+          : preview(leaf, {
+              hidden: secret || this.#isSecret(file, at),
+              name: segmentsOf(at).findLast(key => !/^\d+$/.test(key)),
+              contact,
+              length: PART_LENGTH
+            })
     }));
     return { first, count: all.length };
   }
@@ -457,6 +470,7 @@ export class Ledger {
         const empty = isEmpty(value);
         const record = this.#recordAt(file, path);
         const place = this.#placeOf(file, path, record?.path);
+        const secret = isSecretUnknown(segmentsOf(path), value);
         rows.push({
           assistant: record?.assistant ?? null,
           file,
@@ -471,9 +485,9 @@ export class Ledger {
           outcome: empty ? 'info' : 'lost',
           why: empty ? EMPTY : NOT_RECOGNISED,
           to: '',
-          preview: this.#preview(file, path, value),
+          preview: secret ? HIDDEN : this.#preview(file, path, value),
           record: record?.name ?? '',
-          parts: most => this.#partsOf({ file, path, value, taken: [[path, value]] }, most),
+          parts: most => this.#partsOf({ file, path, value, secret, taken: [[path, value]] }, most),
           unknown: !empty
         });
       }
@@ -550,7 +564,7 @@ export class Ledger {
       ({ path, value, record, file }) => ({
         path,
         value: shown(file, path, value),
-        record: maskText(inLanguage(record, language)),
+        record: withoutKeysInPaths(maskText(inLanguage(record, language))),
         file
       })
     );

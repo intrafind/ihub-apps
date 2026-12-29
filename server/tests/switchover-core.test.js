@@ -218,7 +218,9 @@ test('values nested too deep are left as a file, not walked', async () => {
   assert.equal((await single('a.json', deep)).json('a.json'), undefined);
 });
 
-test('YAML: billion laughs and values that hold themselves are refused, dates stay text', () => {
+test('YAML: billion laughs and values that hold themselves are refused, dates stay text', async () => {
+  // Of its own: an upload that was too large once stays refused.
+  const other = await single('any.txt', 'x');
   const laughs = ['a0: &a0 [x, x, x, x, x, x, x, x, x, x]'];
   for (let i = 1; i < 12; i += 1) {
     laughs.push(
@@ -227,7 +229,7 @@ test('YAML: billion laughs and values that hold themselves are refused, dates st
         .join(', ')}]`
     );
   }
-  assert.throws(() => parse(laughs.join('\n')));
+  assert.throws(() => other.parseYaml(laughs.join('\n')), { code: 'tooLarge' });
   assert.throws(() => parse('a: &a [*a]'));
   assert.deepEqual(parse('v: 2024-01-02\nb: &b {x: 1}\nc:\n  <<: *b\n  y: 2'), {
     v: '2024-01-02',

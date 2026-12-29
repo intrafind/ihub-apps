@@ -6,7 +6,7 @@ import { leavesOf, plainText, pointer } from '../../ledger.js';
 import { listed, nameLeftovers } from '../support.js';
 import { fate, info } from './agent.js';
 import { each, enter, findPath, idOf, isObject, textOf } from './load.js';
-import { baseUrlOf, connectorToOpenApi, operationsOf } from './swagger.js';
+import { baseUrlOf, connectorToOpenApi, operationsOf, parametersOf } from './swagger.js';
 
 /**
  * Tools of an agent (`TaskDialog`) and what they need: custom connectors,
@@ -20,10 +20,11 @@ const SECRET_NAME = /secret|password|passwd|api[-_ ]?key|token|authorization/i;
 
 /** `/providers/Microsoft.PowerApps/apis/shared_msnweather` → `msnweather`. */
 const productOf = connectorId =>
-  String(connectorId || '')
+  plainText(connectorId)
     .split('/')
     .pop()
-    .replace(/^shared_/, '');
+    .replace(/^shared_/i, '')
+    .toLowerCase();
 
 /**
  * Connectors, connection references, flows and prompts of a root, as maps the
@@ -61,8 +62,10 @@ export function loadSurroundings(context, root) {
         parameters: file('connectionparameters'),
         policies: file('policytemplateinstances'),
         icon: file('iconblob'),
+        code: file('customcodeblobcontent'),
         used: new Set()
       };
+      entry.code ??= scriptOf(root, entry);
       if (entry.parameters) enter(context, entry.parameters);
       if (entry.policies) enter(context, entry.policies);
       root.connectors.set(idOf(connector.connectorid), entry);
@@ -115,6 +118,40 @@ export function loadSurroundings(context, root) {
   }
 }
 
+/** The name a file such as `Connector/new_tickets_script.csx` shares with the others of its connector. */
+export const connectorStem = path =>
+  path
+    .slice(path.lastIndexOf('/') + 1)
+    .replace(/(_(script|openapidefinition|connectionparameters))?\.\w+$/i, '')
+    .toLowerCase();
+
+const scriptOf = (root, { definition, parameters }) =>
+  root.paths.find(
+    path =>
+      /(^|\/)connectors?\/[^/]+\.csx?$/i.test(path) &&
+      [definition, parameters].some(file => file && connectorStem(file) === connectorStem(path))
+  );
+
+/** Hosts nobody can have: a connector has to name one, also when its code answers by itself. */
+const PLACEHOLDER_HOST =
+  /^(www\.|api\.)?(example|contoso)(\.\w+)?$|(^|\.)(invalid|test|local|localhost)$|placeholder|^127\./i;
+
+/**
+ * Whether the program code of a connector is the MCP server itself, not only
+ * something between the agent and a server elsewhere.
+ */
+function isServerCode(context, { code, document }) {
+  if (!code) return false;
+  if (/tools\/list|jsonrpc/i.test(context.files.text(code))) return true;
+  const [host] = baseUrlOf(document)
+    .replace(/^\w+:\/\//, '')
+    .split(/[/:]/);
+  return (
+    PLACEHOLDER_HOST.test(host) ||
+    /\b(inside|within|in) (the|this) connector\b/i.test(plainText(document.info?.description))
+  );
+}
+
 /** The configuration of an AI Builder prompt is JSON inside the XML. */
 function prepareCustomizations({ files }, value) {
   for (const [model] of each(value?.ImportExportXml?.AIModels?.AIModel, '')) {
@@ -132,27 +169,53 @@ function prepareCustomizations({ files }, value) {
   return value;
 }
 
-/** The custom connector a connection stands for, or `null` for one of Microsoft's. */
-function connectorOf(root, connectionReference) {
-  const reference = root.references.get(String(connectionReference || '').toLowerCase());
+/** `new_5Frooms`, `new_rooms` and `new-5frooms` are one name; `5F` is an escaped `_`. */
+const plain = text => String(text).toLowerCase().replace(/_/g, '-').replace(/-5f/g, '-');
+
+/**
+ * The custom connector a connection stands for, or `null` for one of
+ * Microsoft's. A tool names the connection, the connector, or both.
+ */
+export function connectorOf(root, connectionReference, connectorId = '') {
+  const name = plainText(connectionReference);
+  const product = productOf(connectorId) || /shared_([\w-]+)/i.exec(name)?.[1].toLowerCase() || '';
+  const reference =
+    root.references.get(name.toLowerCase()) || (product ? { product, custom: '' } : null);
   if (!reference) return { reference: null, connector: null };
+  // The longest name that fits: "tickets" is no "tickets-archive".
+  const [named] = [...root.connectors.values()]
+    .filter(
+      ({ internal }) => internal && `${plain(reference.product)}-`.startsWith(`${plain(internal)}-`)
+    )
+    .sort((a, b) => b.internal.length - a.internal.length);
   const connector =
-    root.connectors.get(reference.custom) ||
-    [...root.connectors.values()].find(
-      ({ internal }) =>
-        internal && reference.product.startsWith(internal.toLowerCase().replace(/_/g, '-'))
-    );
+    root.connectors.get(reference.custom) || root.connectors.get(idOf(connectorId)) || named;
   return { reference, connector: connector || null };
+}
+
+const isMcpOperation = ([, , operation]) => Boolean(operation[MCP_PROTOCOL]);
+
+/** The operation of a connector with this ID. */
+export function operationIn(connector, operationId) {
+  if (!connector || !isObject(connector.document) || !operationId) return undefined;
+  return operationsOf(connector.document).find(([, , entry]) => entry.operationId === operationId);
+}
+
+/** The operation that is the MCP server. A tool of a newer agent does not name it. */
+export function mcpOperationIn(connector, operationId) {
+  if (!connector || !isObject(connector.document)) return undefined;
+  const all = operationsOf(connector.document).filter(isMcpOperation);
+  return all.find(([, , entry]) => entry.operationId === operationId) ?? all[0];
 }
 
 /** The product a tool runs on, in words, when its definition is not in the export. */
 function describeConnection(reference, connectionReference) {
   if (reference?.product) return say`"${reference.product}"`;
-  const match = /shared_([a-z0-9-]+)/i.exec(connectionReference || '');
+  const match = /shared_([a-z0-9-]+)/i.exec(plainText(connectionReference));
   return match ? `"${match[1]}"` : say`an unknown service`;
 }
 
-const toolName = part => part.data.value.modelDisplayName || part.name || part.schema;
+export const toolName = part => part.data.value.modelDisplayName || part.name || part.schema;
 
 /**
  * One tool. `assistant` is the agent, or the child agent that owns it.
@@ -170,21 +233,19 @@ export function readTool(context, root, assistant, part) {
   }
   if (kind === 'InvokeExternalAgentTaskAction' || kind === 'InvokeConnectorTaskAction') {
     const { reference, connector } = connectorOf(root, action.connectionReference);
-    if (connector && isObject(connector.document)) {
-      const operationId = action.operationDetails?.operationId || action.operationId;
-      const operation = operationsOf(connector.document).find(
-        ([, , entry]) => entry.operationId === operationId
-      );
-      if (operation?.[2][MCP_PROTOCOL]) {
-        readMcpTool(context, assistant, part, connector, operation);
-        return true;
-      }
-      if (operation && kind === 'InvokeConnectorTaskAction') {
-        readConnectorTool(context, assistant, part, connector, operation);
-        return true;
-      }
+    const operation = operationIn(
+      connector,
+      action.operationDetails?.operationId || action.operationId
+    );
+    if (operation && isMcpOperation(operation)) {
+      readMcpTool(context, assistant, part, connector, operation);
+      return true;
     }
-    lose(context, assistant, part, whyNotReached(action, kind, reference, connector));
+    if (operation && kind === 'InvokeConnectorTaskAction') {
+      readConnectorTool(context, assistant, part, connector, operation);
+      return true;
+    }
+    lose(context, assistant, part, whyNotReached(action, reference, connector));
     return true;
   }
   if (kind === 'InvokeConnectedAgentTaskAction') {
@@ -239,16 +300,20 @@ function lose(context, assistant, part, why) {
   });
 }
 
-function whyNotReached(action, kind, reference, connector) {
+export function whyNotReached(action, reference, connector) {
   const product = describeConnection(reference, action.connectionReference);
   if (connector) {
     return say`It used the custom connector "${connector.name}", but the export holds no usable description of it.`;
+  }
+  // Names of custom connectors hold an escaped `_`, those of Microsoft never do.
+  if (/[-_]5f/i.test(reference?.product ?? '')) {
+    return say`It used the custom connector ${product}, which is not in this export. Export the solution that holds it as well.`;
   }
   const mcp = action.operationDetails?.kind === 'ModelContextProtocolMetadata';
   if (mcp) {
     return say`It used the MCP server ${product} of a Microsoft connector. The export does not hold its address. If you know it, add the server in iHub under Integrations.`;
   }
-  const operation = action.operationId || action.operationDetails?.operationId;
+  const operation = plainText(action.operationId || action.operationDetails?.operationId);
   return say`It used the Microsoft connector ${product}${operation ? ` (${operation})` : ''}. Such a connector runs only inside Power Platform. Look for an iHub integration for this service.`;
 }
 
@@ -346,11 +411,27 @@ function readToolExtras(context, assistant, part, what) {
 // ---------------------------------------------------------------------------
 // MCP servers
 
-function readMcpTool(context, assistant, part, connector, [path, method, operation]) {
+/** Where the tools of newer agents say what they run on. */
+const NEW_FIELDS = ['/displayName', '/connectorId', '/connectionReference', '/operationId'];
+
+/** @returns {boolean} Whether there is an integration for it now. */
+export function readMcpTool(context, assistant, part, connector, [path, method, operation]) {
   const { ledger } = context;
   const { file, value } = part.data;
   const { document, definition } = connector;
   const what = say`MCP server "${toolName(part)}"`;
+  if (isServerCode(context, connector)) {
+    connector.isServer = true;
+    const why = say`This MCP server is program code inside the connector "${connector.name}". The code runs only in Power Platform, and the address in the connector (${baseUrlOf(document) || say`none`}) may lead nowhere. So there is no integration for it. Ask the people who wrote the code to offer it as an MCP server that iHub can reach, then add that under Admin → Integrations.`;
+    fate(context, assistant, [file, ''], what, 'lost', why);
+    for (const own of [definition, connector.parameters]) {
+      if (!own) continue;
+      const name = say`Connector "${connector.name}"`;
+      fate(context, assistant, [own, ''], name, 'lost', why, { secret: true });
+    }
+    readConnectorRest(context, assistant, connector, what);
+    return false;
+  }
   const index = assistant.mcpServers.length;
   const slot = `mcp:${index}`;
   const auth = connectorAuth(connector, context);
@@ -364,7 +445,7 @@ function readMcpTool(context, assistant, part, connector, [path, method, operati
     ledger.claim(from, at, { assistant: assistant.key, slot, what, reference: true });
 
   readToolExtras(context, assistant, part, what);
-  const details = value.action.operationDetails;
+  const details = value.action?.operationDetails;
   if (details?.tools?.kind === 'UseSpecificTools') {
     fate(
       context,
@@ -391,17 +472,20 @@ function readMcpTool(context, assistant, part, connector, [path, method, operati
       say`iHub asks the server for them.`
     );
   }
-  fate(
-    context,
-    assistant,
-    [file, '/modelDescription'],
-    say`${what}: when to use it`,
-    'lost',
-    say`iHub shows the model the descriptions of the single tools of the server, not one for the server. Add the hint to the instructions if the model needs it.`
-  );
+  for (const at of ['/modelDescription', '/description']) {
+    fate(
+      context,
+      assistant,
+      [file, at],
+      say`${what}: when to use it`,
+      'lost',
+      say`iHub shows the model the descriptions of the single tools of the server, not one for the server. Add the hint to the instructions if the model needs it.`
+    );
+  }
   claim(file, '/modelDisplayName');
   claim(file, '/action/connectionReference');
   claim(file, '/action/operationDetails/operationId');
+  for (const at of NEW_FIELDS) claim(file, at);
   claim(file, '/action/operationId');
 
   const operationAt = `/paths${pointer(path, method)}`;
@@ -431,12 +515,20 @@ function readMcpTool(context, assistant, part, connector, [path, method, operati
   }
   readConnectorSignIn(context, assistant, connector, null, what);
   readConnectorRest(context, assistant, connector, what);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
 // Custom connectors: every tool is one operation of the connector's API
 
-function readConnectorTool(context, assistant, part, connector, [path, method, operation]) {
+export function readConnectorTool(
+  context,
+  assistant,
+  part,
+  connector,
+  [path, method, operation],
+  { asks = isObject(part.data.value.confirmation) } = {}
+) {
   const { ledger } = context;
   const { file, value } = part.data;
   let entry = assistant.connectorActions.find(item => item.connector === connector);
@@ -450,9 +542,10 @@ function readConnectorTool(context, assistant, part, connector, [path, method, o
     operationId: operation.operationId,
     path,
     method,
-    fixed: {},
-    hints: {},
-    asks: isObject(value.confirmation)
+    // The export chooses the names, `__proto__` among them.
+    fixed: Object.create(null),
+    hints: Object.create(null),
+    asks
   };
   entry.tools.push(tool);
   const what = say`Tool "${toolName(part)}"`;
@@ -465,9 +558,11 @@ function readConnectorTool(context, assistant, part, connector, [path, method, o
     });
 
   readToolExtras(context, assistant, part, what);
-  tool.description = value.modelDescription || part.description;
+  tool.description = value.modelDescription || value.description || part.description;
   claim('/modelDisplayName');
   claim('/modelDescription');
+  claim('/description');
+  for (const at of NEW_FIELDS) claim(at);
   claim('/action/connectionReference');
   claim('/action/operationId');
   for (const key of ['dynamicInputSchema', 'dynamicOutputSchema', 'aIPluginOperationExportKey']) {
@@ -521,8 +616,7 @@ function readConnectorTool(context, assistant, part, connector, [path, method, o
 
 /** Names of the inputs of an operation that iHub shows to the model one by one. */
 function inputsOf(document, operation, item) {
-  const shared = Array.isArray(item?.parameters) ? item.parameters : [];
-  const parameters = [...shared, ...(operation.parameters || [])];
+  const parameters = [...parametersOf(item), ...parametersOf(operation)];
   const body =
     parameters.find(parameter => parameter?.in === 'body')?.schema ||
     operation.requestBody?.content?.['application/json']?.schema;
@@ -580,16 +674,21 @@ export function finishConnectors(context, assistant) {
 
 /** The description, hints and fixed values of a tool, written into its operation. */
 function applyTool(document, tool) {
-  const operation = document.paths[tool.path]?.[tool.method];
+  const item = Object.hasOwn(document.paths, tool.path) && document.paths[tool.path];
+  const operation = item && item[tool.method];
   if (!operation) return;
   if (tool.description) operation.description = tool.description;
   const body = operation.requestBody?.content?.['application/json'];
   const patch = (name, change) => {
-    const parameter = (operation.parameters || []).find(item => item.name === name);
+    const parameter = parametersOf(operation).find(item => item.name === name);
     if (parameter) {
-      change((parameter.schema ??= {}), parameter);
-    } else if (isObject(body?.schema?.properties?.[name])) {
-      change(body.schema.properties[name]);
+      if (!isObject(parameter.schema)) parameter.schema = {};
+      change(parameter.schema, parameter);
+    } else {
+      const fields = body?.schema?.properties;
+      if (isObject(fields) && Object.hasOwn(fields, name) && isObject(fields[name])) {
+        change(fields[name]);
+      }
     }
   };
   for (const [name, hint] of Object.entries(tool.hints)) {
@@ -615,7 +714,7 @@ function connectorAuth({ document, parameters }, { ledger }) {
   }
   if (scheme?.type === 'basic') return { type: 'basic' };
   if (scheme?.type === 'http' && /^(basic|bearer)$/i.test(scheme.scheme)) {
-    return { type: scheme.scheme.toLowerCase() };
+    return { type: String(scheme.scheme).toLowerCase() };
   }
   if (scheme?.type === 'oauth2' || scheme?.type === 'openIdConnect') return { type: 'oauth-user' };
   const fields = parameters ? ledger.valueAt(parameters) : null;
@@ -698,6 +797,7 @@ function readConnectorSignIn(context, assistant, connector, slot, what) {
 
 function readConnectorRest(context, assistant, connector, what) {
   connector.taken = true;
+  connector.owner ||= assistant;
   const { ledger } = context;
   if (connector.policies) {
     fate(
@@ -714,19 +814,45 @@ function readConnectorRest(context, assistant, connector, what) {
     ledger.addFile(connector.icon, context.files.bytes(connector.icon));
     info(context, assistant, [connector.icon, ''], say`${what}: picture`);
   }
+  for (const key of ['consumes', 'produces']) {
+    info(
+      context,
+      assistant,
+      [connector.definition, `/${key}`],
+      say`Connector "${connector.name}": formats of its data`,
+      say`iHub sends and reads JSON.`
+    );
+  }
   info(context, assistant, connector.entry, say`${what}: entry in the solution`);
 }
 
-/** Connectors no tool took: the API is there, but no agent used it as a tool. */
+/** The first part of an agent that names a connector or one of its connections. */
+function userOf(context, root, connector) {
+  const names = [plain(connector.internal)];
+  for (const [name] of root.references) {
+    if (connectorOf(root, name).connector === connector) names.push(plain(name));
+  }
+  return root.components.find(part => {
+    if (!part.source || part.off) return false;
+    const text = plain(context.files.text(part.source));
+    return names.some(name => name && text.includes(name));
+  });
+}
+
+/** Connectors no tool took: the API is there, but no agent used it in a way iHub can take over. */
 export function settleUnusedConnectors(context, root) {
   for (const connector of root.connectors.values()) {
     if (connector.taken) continue;
     const what = say`Connector "${connector.name}"`;
-    const why = say`No agent of this export uses it as a tool; a topic or a flow may. It is not moved.`;
+    const user = userOf(context, root, connector);
+    const assistant = user?.assistant ?? null;
+    const why = user
+      ? say`"${user.name || user.schema}" uses it, but not in a way this importer can take over. It is not moved. If the app needs the service, add an integration under Admin → Integrations.`
+      : say`No agent of this export uses it as a tool; a topic or a flow may. It is not moved.`;
     for (const file of [connector.definition, connector.parameters]) {
-      if (file) fate(context, null, [file, ''], what, 'lost', why, { secret: true });
+      if (file) fate(context, assistant, [file, ''], what, 'lost', why, { secret: true });
     }
-    readConnectorRest(context, null, connector, what);
+    readConnectorRest(context, assistant, connector, what);
   }
 }
 

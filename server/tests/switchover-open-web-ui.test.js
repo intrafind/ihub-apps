@@ -730,13 +730,19 @@ describe('Open WebUI reader: connections to tool servers', () => {
   });
 
   it('gives no app a server that was off, and says who used none', async () => {
-    const { assistants, find } = await read(
+    const { assistants, find, report } = await read(
       ['server:shop'],
       connection({}, { enable: false }),
       connection({ url: 'https://idle.example.com', info: { id: 'idle', name: 'Idle' } })
     );
     assert.deepEqual(assistants[0].integrations, []);
     assert.match(find('Tool server Shop').why, /switched off/);
+    // Nothing is to be done for an integration that does not exist.
+    for (const { what, outcome, why } of report) {
+      if (!/^Tool server (Shop|Idle): /.test(what)) continue;
+      assert.doesNotMatch(why, /gets no description/, what);
+      if (what.startsWith('Tool server Shop')) assert.notEqual(outcome, 'manual', what);
+    }
     assert.match(find('Tool server Idle: address').why, /No assistant in this export uses/);
   });
 
