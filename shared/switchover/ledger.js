@@ -41,12 +41,23 @@ const PART_LENGTH = 2000;
 
 /** Names of fields whose text never belongs in a report. */
 const SECRET_NAME =
-  /(secret|passw(or)?d|passphrase|token|credential|authorization|(api|private|access)[-_]?key)s?$/i;
+  /(^key|secret|passw(or)?d|passphrase|token|credential|authorization|cookie|(api|private|access)[-_]?key)s?$/i;
 
 const escapeKey = key => String(key).replace(/~/g, '~0').replace(/\//g, '~1');
 
 /** A JSON pointer from path segments: `pointer('a', 0)` → `/a/0`. */
 export const pointer = (...segments) => segments.map(s => `/${escapeKey(s)}`).join('');
+
+/** Whether a value at this place is a secret: any part of the way to it can say so. */
+export const isSecretPath = path => segmentsOf(path).some(name => SECRET_NAME.test(name));
+
+/** An address without the password in it: `user:password@`, `?key=…`. */
+const maskedAddress = text =>
+  text
+    .replace(/^(\w+:\/\/)[^/@\s]*@/, `$1${HIDDEN}@`)
+    .replace(/([?&]([^=&#\s]+)=)[^&#\s]+/g, (all, start, name) =>
+      SECRET_NAME.test(name) || /^(sig|signature|auth|code)$/i.test(name) ? start + HIDDEN : all
+    );
 
 const isContainer = value => value !== null && typeof value === 'object';
 
@@ -129,7 +140,9 @@ const isNamedSecret = (owner, key) =>
 /** A value with every text below a secret name hidden, however deep it stands. */
 function masked(value, hidden) {
   if (!isContainer(value)) {
-    return hidden && typeof value === 'string' && value !== '' ? HIDDEN : value;
+    if (typeof value !== 'string' || value === '') return value;
+    if (hidden) return HIDDEN;
+    return /^\w+:\/\//.test(value) ? maskedAddress(value) : value;
   }
   if (Array.isArray(value)) return value.map(child => masked(child, hidden));
   return Object.fromEntries(
@@ -217,9 +230,10 @@ export class Ledger {
    *
    * @param {string|null} [about.assistant] - Key of the assistant it belongs to.
    * @param {string} about.name - What people call it, e.g. `Tool Calculator`.
+   * @param {boolean} [about.part] - The name is that of a part of the assistant.
    */
-  record(file, path, { assistant = null, name }) {
-    this.#records.set(`${file}\n${path}`, { assistant, name, path });
+  record(file, path, { assistant = null, name, part = false }) {
+    this.#records.set(`${file}\n${path}`, { assistant, name, part, path });
   }
 
   #recordAt(file, path) {
@@ -245,7 +259,7 @@ export class Ledger {
   /** Whether a value stands below a name that says it is a secret. */
   #isSecret(file, path) {
     const segments = segmentsOf(path);
-    if (segments.some(segment => SECRET_NAME.test(segment))) return true;
+    if (isSecretPath(path)) return true;
     if (segments.at(-1) !== 'value') return false;
     return isNamedSecret(this.valueAt(file, path.slice(0, path.lastIndexOf('/'))), 'value');
   }
@@ -384,7 +398,7 @@ export class Ledger {
           leaves: 1,
           what:
             // The name of an assistant stands on its lines already.
-            [record && !record.assistant ? record.name : '', ...place]
+            [record && (record.part || !record.assistant) ? record.name : '', ...place]
               .filter(Boolean)
               .join(' › ') || file,
           outcome: empty ? 'info' : 'lost',
@@ -404,10 +418,12 @@ export class Ledger {
    * The rows as people read them: values of one thing (the name and the bytes
    * of a file, the parts of a tool) with the same fate are one line. `count`
    * says how many rows it stands for, and `parts` holds every value behind it
-   * (empty when `preview` shows all there is).
+   * (empty when `preview` shows all there is). When they come from several
+   * records or files, each value says from which, and the line names no record.
    */
   lines() {
     const lines = new Map();
+    const from = ({ file, record }, parts) => parts.map(part => ({ ...part, record, file }));
     for (const { slot, parts, ...row } of this.#rows()) {
       const key = JSON.stringify([
         row.assistant,
@@ -422,14 +438,14 @@ export class Ledger {
         line.leaves += row.leaves;
         line.count += 1;
         line.previews.push(row.preview);
-        line.parts.push(...parts());
+        line.parts.push(...from(row, parts()));
       } else {
         lines.set(key, {
           slot: slot || null,
           ...row,
           count: 1,
           previews: [row.preview],
-          parts: parts()
+          parts: from(row, parts())
         });
       }
     }
@@ -439,7 +455,22 @@ export class Ledger {
       const saysAll =
         line.parts.length === 0 ||
         (line.parts.length === 1 && first.path === line.path && first.value === shown);
-      return { ...line, preview: shown, parts: saysAll ? [] : line.parts };
+      const mixed = {
+        record: line.parts.some(part => part.record !== line.record),
+        file: line.parts.some(part => part.file !== line.file)
+      };
+      const parts = line.parts.map(({ path, value, record, file }) => ({
+        path,
+        value,
+        ...(mixed.record && record && { record }),
+        ...(mixed.file && { file })
+      }));
+      return {
+        ...line,
+        record: mixed.record ? '' : line.record,
+        preview: shown,
+        parts: saysAll ? [] : parts
+      };
     });
   }
 

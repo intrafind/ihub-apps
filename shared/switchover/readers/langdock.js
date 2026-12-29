@@ -83,6 +83,21 @@ const RECORD_KINDS = [
   ['run', v => 'evalId' in v && 'runMode' in v]
 ];
 
+/** What the report calls them. An agent goes by its own name. */
+const RECORD_NAME = {
+  governance: 'Agent',
+  listed: 'Agent',
+  agent: 'Agent',
+  integration: 'Integration',
+  skill: 'Skill',
+  skillFile: 'File of a skill',
+  folder: 'Knowledge folder',
+  file: 'File',
+  workflow: 'Workflow',
+  eval: 'Test',
+  run: 'Test run'
+};
+
 /** Every record of a parsed file, wherever it stands, with the pointer of what holds it. */
 function findRecords(root) {
   const found = [];
@@ -140,7 +155,12 @@ export const langdock = {
         continue;
       }
       ledger.addDocument(path, root);
-      for (const record of records) context.records[record.kind].push({ ...record, path });
+      for (const record of records) {
+        const { kind, value, at } = record;
+        context.records[kind].push({ ...record, path });
+        const name = [value.name, value.path].find(isText);
+        if (name) ledger.record(path, at, { name: `${RECORD_NAME[kind] || 'Record'} ${name}` });
+      }
       settleEnvelopes(ledger, path, records);
     }
 

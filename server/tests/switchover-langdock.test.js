@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
+import { assertFindableIn } from './support/switchoverFindable.js';
 import { openExport } from '../../shared/switchover/exportFiles.js';
 import { Ledger } from '../../shared/switchover/ledger.js';
 import { langdock } from '../../shared/switchover/readers/langdock.js';
@@ -112,6 +113,7 @@ async function convert(uploads) {
     const checked = appConfigSchema.safeParse(app);
     assert.ok(checked.success, JSON.stringify(checked.error?.issues));
   }
+  assertFindableIn(files, { ledger, read, assistants: results });
   const totals = ledger.totals();
   assert.equal(totals.entered, totals.accounted, 'every value is accounted for');
   const rows = ledger.rows();

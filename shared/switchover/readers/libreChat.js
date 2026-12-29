@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { asText, canonical, leavesOf, NOT_RECOGNISED, plainText, pointer } from '../ledger.js';
+import { asText, canonical, isSecretPath, leavesOf, plainText, pointer } from '../ledger.js';
+import { ihubPlaceholder } from '../placeholders.js';
+import { isPictureOnlyPdf, OPEN_ONCE_ON } from '../toIhub.js';
+import { nameLeftovers } from './support.js';
 
 /**
  * LibreChat has no export of agents, so they come from one of three places:
@@ -250,7 +253,7 @@ export const libreChat = {
     for (const [id, group] of presets) readPreset(context, id, group);
     readChats(context);
     readLeftovers(context);
-    ownUnknown(context);
+    ownRecords(context);
     return context.assistants;
   }
 };
@@ -389,8 +392,35 @@ function openDocuments(context) {
     }
     ledger.addDocument(path, root);
     settleListFields(ledger, path, root);
-    for (const record of records) of[record.kind].push({ ...record, path });
+    for (const record of records) {
+      of[record.kind].push({ ...record, path });
+      const name = nameOfRecord(record);
+      if (name) ledger.record(path, record.at, { name });
+    }
   }
+}
+
+const NAMED_BY = 'name title displayTitle filename serverName command domain'.split(' ');
+const RECORD_NAME = {
+  agent: 'Assistant',
+  preset: 'Preset',
+  action: 'Action',
+  mcp: 'MCP server',
+  skill: 'Skill',
+  skillFile: 'File of a skill',
+  file: 'File',
+  chat: 'Conversation',
+  promptGroup: 'Prompt',
+  prompt: 'Prompt',
+  group: 'Group',
+  role: 'Role',
+  accessRole: 'Right'
+};
+
+/** `Skill ladder-check`, or `''` for a record without a name. */
+function nameOfRecord({ kind, value }) {
+  const name = NAMED_BY.map(key => textOf(value[key])).find(isText);
+  return name ? `${RECORD_NAME[kind] || 'Record'} ${name}` : '';
 }
 
 /** Paging fields around the records. */
@@ -658,11 +688,7 @@ const AGENT_RULES = {
   imageEdit: whenOn('Editing of images', 'Pick a model in iHub that creates images.')
 };
 
-/** Parts of a name that say the value is a key. */
-const SECRET_PART =
-  /(^key|secret|passw(or)?d|passphrase|token|credential|authorization|cookie|(api|private|access)[-_]?key)s?$/i;
-const isSecret = (at, value) =>
-  typeof value === 'string' && at.split('/').some(part => SECRET_PART.test(part));
+const isSecret = (at, value) => typeof value === 'string' && isSecretPath(at);
 
 /** An address without a key: some servers take it as `?key=…` or `user:password@`. */
 function addressOf(url) {
@@ -740,22 +766,13 @@ function settleByRules(context, record, rules, assistant, { at = '' } = {}) {
   }
 }
 
-/**
- * What nothing above knew, in a record of an assistant: the line says whose it
- * is, and never shows a key.
- */
-function ownUnknown(context) {
-  const { of } = context;
+/** Every line about a record of an assistant names it, also those on fields nobody knows. */
+function ownRecords({ of, ledger }) {
   for (const record of Object.values(of).flat()) {
-    if (!record.owner) continue;
-    for (const [at, value] of leavesOf(record.value)) {
-      if (isEmpty(value)) continue;
-      const entry = settle(context, record.owner, record, at, {
-        ...lost(unescapeKey(at.slice(1)).replace(/\//g, ' › '), NOT_RECOGNISED),
-        secret: hidesKey(at, value)
-      });
-      if (entry) entry.unknown = true;
-    }
+    const { owner, path, at, kind } = record;
+    if (!owner) continue;
+    const isAssistant = ['agent', 'preset'].includes(kind);
+    nameLeftovers(ledger, path, at, owner, isAssistant ? '' : nameOfRecord(record));
   }
 }
 
@@ -770,6 +787,7 @@ function newAssistant(context, key, value) {
     actions: [],
     mcpServers: [],
     helpers: [],
+    placeholders: PLACEHOLDERS,
     ...value
   };
   context.assistants.push(assistant);
@@ -917,10 +935,11 @@ function readInstructions(context, assistant, main) {
   notePlaceholders(ledger, assistant);
 }
 
-/** LibreChat's placeholders and what to write in iHub. The values look a little different there. */
-const PLACEHOLDER =
-  /{{\s*(current_date|current_datetime|iso_datetime|current_user|librechat_user_[a-z]+)\s*}}/gi;
-const PLACEHOLDER_IN_IHUB = {
+/**
+ * LibreChat's placeholders, in any case, and what iHub writes. The values look
+ * a little different there.
+ */
+const PLACEHOLDERS = {
   current_date: '{{date_iso}} ({{day_of_week}})',
   current_datetime: '{{date_iso}} {{time}} ({{day_of_week}})',
   iso_datetime: '{{date_iso}} {{time}}',
@@ -928,20 +947,20 @@ const PLACEHOLDER_IN_IHUB = {
   librechat_user_name: '{{user_name}}',
   librechat_user_email: '{{user_email}}'
 };
+const PLACEHOLDER = /{{\s*(librechat_user_[a-z]+)\s*}}/gi;
 
+/** `toIhub` replaces those iHub has. The others need a person. */
 function notePlaceholders(ledger, assistant) {
-  const found = new Map();
-  for (const [text, name] of plainText(assistant.instructions).matchAll(PLACEHOLDER)) {
-    found.set(text, PLACEHOLDER_IN_IHUB[name.toLowerCase()]);
-  }
-  for (const [text, replacement] of found) {
+  const texts = [assistant.instructions, ...assistant.starters.map(({ text }) => text)];
+  const found = texts.flatMap(text => [...plainText(text).matchAll(PLACEHOLDER)]);
+  for (const text of new Set(
+    found.filter(([, name]) => !ihubPlaceholder(name, PLACEHOLDERS)).map(([whole]) => whole)
+  )) {
     ledger.note({
       assistant: assistant.key,
       what: `Placeholder ${text}`,
       outcome: 'manual',
-      why: replacement
-        ? `iHub does not fill it in under this name. Change it to ${replacement} in the instructions.`
-        : 'iHub has no such value. Remove it from the instructions.'
+      why: 'iHub has no such value. Remove it from the app.'
     });
   }
 }
@@ -1100,17 +1119,6 @@ function findContent(context, id, record) {
   );
 }
 
-/**
- * A PDF of scanned pages: pictures, and no font to write a text with. Objects
- * in compressed streams can hide a font, so then nobody can tell from outside.
- */
-function isPicturePdf(bytes) {
-  if (bytes[0] !== 0x25 || bytes[1] !== 0x50 || bytes[2] !== 0x44 || bytes[3] !== 0x46)
-    return false;
-  const text = new TextDecoder('latin1').decode(bytes);
-  return /\/Subtype\s*\/Image\b/.test(text) && !/\/Font|\/ObjStm/.test(text);
-}
-
 function takeFile(context, assistant, owner, id, at, use) {
   const { files, ledger, of } = context;
   assistant.fileIds ??= new Map();
@@ -1141,7 +1149,7 @@ function takeFile(context, assistant, owner, id, at, use) {
     });
   }
   const withText = records.find(({ value }) => isText(value.text));
-  const pictures = path && isPicturePdf(files.bytes(path));
+  const pictures = path && isPictureOnlyPdf(files.bytes(path));
   if (path && !(pictures && withText)) {
     context.takenContents.add(path);
     if (!ledger.has(path)) ledger.addFile(path, files.bytes(path));
@@ -1151,8 +1159,6 @@ function takeFile(context, assistant, owner, id, at, use) {
     const differs = typeof size === 'number' && size !== entry.bytes.length;
     entry.why = [
       use.changed,
-      pictures &&
-        'Its pages are pictures without text, so iHub finds nothing in it. An admin has to switch on text recognition, or replace the file by one with text.',
       differs &&
         `The file has ${entry.bytes.length} bytes, but LibreChat recorded ${size}. Check that it is the right one.`
     ]
@@ -2504,13 +2510,6 @@ function readTeam(context, assistant, main) {
 // ---------------------------------------------------------------------------
 // Who may use it
 
-/**
- * After an import nobody has set a group yet, and a new iHub gives every group
- * all apps. A private assistant would be open to everybody.
- */
-const OPEN_TO_ALL =
-  'After the import, every group that may use all apps can open the app once it is switched on. By default that is everyone who is signed in';
-
 /** LibreChat adds up what somebody may do in one number. */
 function levelOf(bits) {
   if (typeof bits !== 'number') return 'the export does not say what they may do';
@@ -2715,8 +2714,7 @@ function readAccess(context, assistant, main, copies) {
     'Save the answer of /api/permissions/agent/{_id} to see the names, or look at the sharing window of the agent in LibreChat';
   assistant.access = [
     parts.join('; ') || (agent.isPublic === false ? 'not public' : 'the export does not say'),
-    ...(known ? [] : [missing]),
-    OPEN_TO_ALL
+    ...(known ? [] : [missing])
   ].join('. ');
   if (['isPublic', 'projectIds', 'isCollaborative'].some(has)) {
     for (const key of ['/isPublic', '/projectIds', '/isCollaborative']) {
@@ -2730,7 +2728,7 @@ function noteSharing({ ledger }, assistant) {
     assistant: assistant.key,
     what: 'Sharing',
     outcome: 'manual',
-    why: `Who may use it is set per group in iHub. Before: ${assistant.access}.`
+    why: `Who may use it is set per group in iHub. Before: ${assistant.access}. ${OPEN_ONCE_ON}`
   });
 }
 
@@ -3089,7 +3087,7 @@ function readPreset(context, id, { main, copies }) {
     )
   );
   settleByRules(context, main, PRESET_RULES, assistant);
-  assistant.access = `only the person who made it. ${OPEN_TO_ALL}`;
+  assistant.access = 'only the person who made it';
   noteSharing(context, assistant);
   for (const copy of copies) settleCopy(context, assistant, main, copy);
   noteUploads(ledger, assistant);

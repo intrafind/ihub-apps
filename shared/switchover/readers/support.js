@@ -14,8 +14,12 @@ import { plainText } from '../ledger.js';
  * Give a record to its assistant: every line about a value in it names the
  * assistant, and what no reader claims there is a loss of this assistant.
  */
-export function nameLeftovers(ledger, file, at, { key, name }) {
-  ledger.record(file, at, { assistant: key, name: plainText(name) || key });
+export function nameLeftovers(ledger, file, at, { key, name }, part = '') {
+  ledger.record(file, at, {
+    assistant: key,
+    name: plainText(part) || plainText(name) || key,
+    part: plainText(part) !== ''
+  });
 }
 
 /** A file nothing in the export asked for. It stays "not recognised", with a reason that helps. */

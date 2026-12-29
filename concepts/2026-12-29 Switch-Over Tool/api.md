@@ -195,7 +195,8 @@ Unknown ID: `404 SWITCH_OVER_NOT_FOUND`.
   entries were put together, `values` how many single values of the export they hold (empty ones included).
   `preview` lists them in one line of at most 160 characters. **`parts` holds all of them**, each with its place in
   the file. It is `[]` when `preview` already shows all there is. A single text is cut after 2,000 characters
-  (with `…`); the list is never cut. Show the first few and offer the rest, e.g. "HR, internal and 12 more".
+  (with `…`); the list is never cut. When the values come from several things or files, each entry also has
+  `record` and `file`, and `record` of the line is empty. Show the first few and offer the rest, e.g. "HR, internal and 12 more".
 - Values of secrets show as `••••` in `preview` and `parts`.
 - **Before the import the lines are a plan, afterwards what really happened:** a file iHub refused turns
   `lost` with iHub's reason, a web page says whether it was read, a connection says what is left to do.

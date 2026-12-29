@@ -233,12 +233,17 @@ function readRoot(context, root) {
     }
   }
   for (const { part, assistant } of parts) {
-    if (!assistant) continue;
     for (const file of [part.data?.file, part.meta?.file]) {
-      if (file) nameLeftovers(context.ledger, file, '', assistant);
+      if (!file) continue;
+      if (assistant) nameLeftovers(context.ledger, file, '', assistant, ownName(part));
+      else if (part.name) context.ledger.record(file, '', { name: part.name });
     }
   }
 }
+
+/** What people call a part of an agent. The part with the instructions is the agent itself. */
+const ownName = ({ data, name, base }) =>
+  data?.value.kind === 'GptComponentMetadata' || name === base ? '' : name;
 
 const isTopic = part => part.data?.value.kind === 'AdaptiveDialog';
 
@@ -260,6 +265,10 @@ function attachCollections(context, root, byBot) {
   for (const collection of root.collections) {
     const used = users.get(collection.schema) || [];
     info(context, null, [collection.file, ''], `Component collection "${collection.name}"`);
+    if (collection.config) {
+      const what = `Component collection "${collection.name}": its settings`;
+      info(context, null, [collection.config, ''], what);
+    }
     if (used.length > 1) {
       context.ledger.note({
         what: `Component collection "${collection.name}"`,

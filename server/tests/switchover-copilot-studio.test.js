@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
+import { assertFindableIn } from './support/switchoverFindable.js';
 import { openExport } from '../../shared/switchover/exportFiles.js';
 import { Ledger } from '../../shared/switchover/ledger.js';
 import { copilotStudio } from '../../shared/switchover/readers/copilotStudio.js';
@@ -33,6 +34,7 @@ async function convert(entries) {
     integrationIds: new Set()
   };
   const results = assistants.map(assistant => toIhub(assistant, ledger, options));
+  assertFindableIn(files, { ledger, read: assistants, assistants: results });
   const totals = ledger.totals();
   assert.equal(totals.entered, totals.accounted, 'every value has a fate');
   const lines = ledger.lines();

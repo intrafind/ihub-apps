@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
 import { customGpt } from '../../shared/switchover/readers/customGpt.js';
+import { assertFindableIn } from './support/switchoverFindable.js';
 import {
   assertDamageAccounted,
   assertMoved,
@@ -20,7 +21,13 @@ import {
   run as runReader
 } from './support/switchoverFuzz.js';
 
-const run = contents => runReader(customGpt, contents);
+const run = async contents => {
+  const result = await runReader(customGpt, contents);
+  // Old chats are not taken over. The report counts them and names none.
+  const skip = (field, fields, file) => file.endsWith('conversations.json');
+  if (result) assertFindableIn(result.files, result, { skip });
+  return result;
+};
 
 const byWhat = (rows, what) => rows.filter(row => row.what === what);
 

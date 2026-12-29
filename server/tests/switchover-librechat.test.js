@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import * as yaml from 'js-yaml';
 import JSZip from 'jszip';
+import { assertFindableIn } from './support/switchoverFindable.js';
 import { ExportError, openExport } from '../../shared/switchover/exportFiles.js';
 import { Ledger } from '../../shared/switchover/ledger.js';
 import { libreChat } from '../../shared/switchover/readers/libreChat.js';
@@ -29,6 +30,7 @@ async function convert(...uploads) {
     integrationIds: new Set()
   };
   const assistants = read.map(assistant => toIhub(assistant, ledger, options));
+  assertFindableIn(files, { ledger, read, assistants });
   const totals = ledger.totals();
   assert.equal(totals.entered, totals.accounted);
   return { read, assistants, totals, rows: ledger.rows() };
@@ -39,6 +41,9 @@ const outcomes = (result, text) => [...new Set(rowsOf(result, text).map(row => r
 const ID = 'agent_AAAAAAAAAAAAAAAAAAAAA';
 const OTHER = 'agent_BBBBBBBBBBBBBBBBBBBBB';
 const INSTRUCTIONS = '  Answer questions about ladders.\n\nToday is {{Current_Date}}.\n';
+
+/** As iHub gets them: the placeholder has the names iHub fills in. */
+const MOVED = INSTRUCTIONS.replace('{{Current_Date}}', '{{date_iso}} ({{day_of_week}})');
 
 const agent = more => ({
   _id: 'a1',
@@ -231,13 +236,17 @@ describe('LibreChat reader', () => {
   it('moves the texts of an agent word for word and names each placeholder', async () => {
     const result = await convert(file('agent.json', agent()));
     const [{ app }] = result.assistants;
-    assert.equal(app.system.en, INSTRUCTIONS);
+    assert.equal(app.system.en, MOVED);
     assert.equal(app.name.en, 'Ladder desk');
     assert.equal(app.starterPrompts[0].message.en, 'Which ladder for 3 m?');
-    assert.deepEqual(outcomes(result, 'Instructions'), ['moved']);
-    const [placeholder] = rowsOf(result, 'Placeholder {{Current_Date}}');
+    const [line] = rowsOf(result, 'Instructions');
+    assert.equal(line.outcome, 'changed');
+    assert.match(line.why, /\{\{Current_Date\}\} → \{\{date_iso\}\}/);
+    const role = agent({ instructions: 'For {{LIBRECHAT_USER_ROLE}} {{current_user}}' });
+    const [placeholder, ...others] = rowsOf(await convert(file('a.json', role)), 'Placeholder');
+    assert.equal(placeholder.what, 'Placeholder {{LIBRECHAT_USER_ROLE}}');
     assert.equal(placeholder.outcome, 'manual');
-    assert.match(placeholder.why, /\{\{date_iso\}\}/);
+    assert.deepEqual(others, []);
   });
 
   it('reports a field it does not know, and nothing else as unknown', async () => {
@@ -266,9 +275,10 @@ describe('LibreChat reader', () => {
       file('versions.json', history)
     );
     assert.equal(result.assistants.length, 1);
-    assert.equal(result.assistants[0].app.system.en, INSTRUCTIONS);
+    assert.equal(result.assistants[0].app.system.en, MOVED);
     assert.match(result.read[0].access, /^everyone on the LibreChat server\./);
-    assert.match(result.read[0].access, /everyone who is signed in$/);
+    const [shared] = rowsOf(result, 'Sharing').filter(({ why }) => why.startsWith('Who may'));
+    assert.equal(shared.why.match(/everyone who is signed in/g).length, 1);
     assert.deepEqual(outcomes(result, 'older version'), ['lost']);
     assert.deepEqual(outcomes(result, 'the current version'), ['info']);
     assert.deepEqual(outcomes(result, 'only editors see'), []);
@@ -281,7 +291,7 @@ describe('LibreChat reader', () => {
       file('old.json', agent({ updatedAt: '2025-01-01', model: 'gpt-4', instructions: 'Old' })),
       file('new.json', agent())
     );
-    assert.equal(result.assistants[0].app.system.en, INSTRUCTIONS);
+    assert.equal(result.assistants[0].app.system.en, MOVED);
     assert.deepEqual(outcomes(result, 'Differs in another file (model)'), ['lost']);
     assert.deepEqual(outcomes(result, 'Differs in another file (instructions)'), ['lost']);
   });
@@ -320,7 +330,7 @@ describe('LibreChat reader', () => {
     assert.deepEqual(outcomes(found, 'Prompt Ladders, older versions'), ['lost']);
 
     const missing = await convert(file('agents.json', agents));
-    assert.equal(missing.assistants[0].app.system.en, INSTRUCTIONS);
+    assert.equal(missing.assistants[0].app.system.en, MOVED);
     const [row] = rowsOf(missing, 'Instructions from a linked prompt');
     assert.equal(row.outcome, 'lost');
     assert.match(row.why, /did not use/);
@@ -871,7 +881,6 @@ describe('LibreChat reader', () => {
     assert.match(why('Group Sales'), /2 members\. It could use Paint, Ladder desk/);
     for (const { access } of result.read) {
       assert.doesNotMatch(access, /does not say/);
-      assert.match(access, /everyone who is signed in$/);
     }
     assert.equal(JSON.stringify(result.rows).includes('FAKE-HASH'), false);
     assert.equal(result.totals.unknown, 0);
@@ -886,7 +895,7 @@ describe('LibreChat reader', () => {
     assert.equal(lines.length, 2);
     for (const { outcome, why } of lines) {
       assert.equal(outcome, 'manual');
-      assert.match(why, /By default that is everyone who is signed in\.$/);
+      assert.match(why, /switch it on, .* by default everyone who is signed in\./);
     }
     assert.match(lines[0].why, /the export does not say/);
     assert.match(lines[1].why, /only the person who made it/);
@@ -1072,8 +1081,8 @@ describe('LibreChat reader', () => {
       file(`${plain}_plain.pdf`, '%PDF-1.4\n<</Font <</F1 2 0 R>>>> /Subtype /Image\n%%EOF')
     );
     const [first] = rowsOf(result, 'File scan.pdf');
-    assert.equal(first.outcome, 'changed');
-    assert.match(first.why, /pictures without text/);
+    assert.equal(first.outcome, 'manual');
+    assert.match(first.why, /only pictures of pages/);
     const [second] = rowsOf(result, 'File read.pdf');
     assert.match(second.why, /The app got the text LibreChat had read/);
     assert.deepEqual(

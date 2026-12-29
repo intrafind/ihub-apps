@@ -177,10 +177,14 @@ export function loadSolution(context, root) {
   for (const path of inRoot(/^botcomponentcollections\/[^/]+\/botcomponentcollection\.xml$/i)) {
     const entry = enter(context, path)?.botcomponentcollection;
     if (isObject(entry)) {
+      const settings = `${path.slice(0, path.lastIndexOf('/') + 1)}configuration.json`;
+      const config = root.paths.find(p => p.toLowerCase() === settings.toLowerCase());
+      if (config) enter(context, config);
       root.collections.push({
         schema: entry['@schemaname'] || path.split('/').at(-2),
         name: textOf(entry.name),
-        file: path
+        file: path,
+        config
       });
     }
   }

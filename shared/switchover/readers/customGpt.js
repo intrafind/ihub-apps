@@ -205,8 +205,8 @@ export const customGpt = {
     readPlugins(context);
     for (const { path, root } of chats) readChats(context, path, root);
 
-    for (const [path, at, assistant] of context.owned) {
-      nameLeftovers(ledger, path, at, assistant);
+    for (const [path, at, assistant, part] of context.owned) {
+      nameLeftovers(ledger, path, at, assistant, part);
     }
     for (const path of files.paths) {
       if (!context.used.has(path)) nameSpareFile(files, ledger, path, SPARE_FILE);
@@ -1085,7 +1085,7 @@ function readGizmoFile(context, assistant, path, at, file) {
     assistant,
     ['id', 'file_id', 'type', 'size', 'location', 'file_size_tokens', 'last_modified'].map(key => [
       key,
-      'Bookkeeping of the file'
+      `Bookkeeping of the file ${plainText(file.name)}`.trim()
     ])
   );
 }
@@ -1773,7 +1773,9 @@ function readPluginParts(context, root, manifests, assistants) {
   for (const path of apps) enter(path, 'apps', readApps);
   if (assistants.length === 1) {
     for (const path of [...servers, ...apps, ...manifests]) {
-      if (ledger.has(path)) context.owned.push([path, '', first]);
+      if (!ledger.has(path)) continue;
+      const name = manifests.includes(path) && plainText(ledger.valueAt(path, '/name'));
+      context.owned.push([path, '', first, name ? `Plugin ${name}` : '']);
     }
   }
   settlePluginFiles(context, root, assistants.length === 1 ? first : null);
