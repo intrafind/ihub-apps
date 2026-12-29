@@ -14,6 +14,9 @@
  * its throttle slot, which a streamed call gives back when the response headers
  * arrive: vLLM sends those at once and is busy with the answer afterwards.
  *
+ * A very long prompt that waits in iHub for its turn (`longPrompts.js`) takes no
+ * place on its server until it starts: other chats must not leave because of it.
+ *
  * A chat that had to leave its full endpoint stays on the new one, whose
  * cache now holds its history, instead of going back as soon as a place is
  * free. The primary remembers this next to the counts it holds anyway. Several
@@ -29,13 +32,14 @@ import { isClusterBusActive, request, respondInPrimary } from '../../clusterBus.
 import { registerGauge } from '../../telemetry/waitDiagnostics.js';
 
 const TAKE_CHANNEL = 'model-endpoint:take';
+const START_CHANNEL = 'model-endpoint:start';
 const RELEASE_CHANNEL = 'model-endpoint:release';
 const TIMEOUT_MS = 1500;
 
 /** How many moved chats are remembered; the longest unused one goes first. */
 const MAX_MOVED_CHATS = 10_000;
 
-/** Running calls: ticket → { endpoint, chat, pid }. */
+/** Running calls: ticket → { endpoint, chat, pid, waiting }. */
 const running = new Map();
 /** Chats away from their first choice: `model\nchat` → url. */
 const moved = new Map();
@@ -68,15 +72,17 @@ function rememberMove(chat, url, home) {
  *   call, in the chat's order; `limit` null for none
  * @param {string} ask.ticket
  * @param {number} ask.pid
+ * @param {boolean} [ask.waits] - The call waits in iHub before it uses its server
  * @returns {{url: string}}
  */
-function take({ modelId, key, home, candidates, ticket, pid }) {
+function take({ modelId, key, home, candidates, ticket, pid, waits = false }) {
   const chat = `${modelId}\n${key}`;
   const endpointOf = url => `${modelId}\n${url}`;
   const stayed = candidates.find(candidate => candidate.url === moved.get(chat));
   const order = stayed ? [stayed, ...candidates.filter(c => c !== stayed)] : candidates;
   const hasRoom = ({ url, limit }) =>
-    !(limit >= 1) || countRunning(call => call.endpoint === endpointOf(url)) < limit;
+    !(limit >= 1) ||
+    countRunning(call => !call.waiting && call.endpoint === endpointOf(url)) < limit;
   // Everything full: the chat's own endpoint, where its history is cached.
   const chosen = order.find(hasRoom) || order[0];
   // A second call beside a running one (a sub-agent) overflows without taking
@@ -85,12 +91,20 @@ function take({ modelId, key, home, candidates, ticket, pid }) {
     chosen !== order[0] &&
     countRunning(call => call.chat === chat && call.endpoint === endpointOf(order[0].url)) > 0;
   if (!overflow) rememberMove(chat, chosen.url, home);
-  running.set(ticket, { endpoint: endpointOf(chosen.url), chat, pid });
+  running.set(ticket, { endpoint: endpointOf(chosen.url), chat, pid, waiting: waits });
   return { url: chosen.url };
+}
+
+/** The call of a ticket no longer waits: it uses its server from now on. */
+function start(ticket) {
+  const call = running.get(ticket);
+  if (call) call.waiting = false;
+  return { started: Boolean(call) };
 }
 
 if (cluster.isPrimary) {
   respondInPrimary(TAKE_CHANNEL, ask => take(ask));
+  respondInPrimary(START_CHANNEL, ({ ticket } = {}) => start(ticket));
   respondInPrimary(RELEASE_CHANNEL, ({ ticket } = {}) => ({ released: running.delete(ticket) }));
   // A worker that died never releases its calls.
   cluster.on('exit', worker => {
@@ -101,10 +115,12 @@ if (cluster.isPrimary) {
 
 /**
  * Pick the endpoint for a call, see {@link take}. Call `release` when the
- * answer ended; calling it again does nothing.
+ * answer ended; calling it again does nothing. A call that `waits` calls
+ * `start` when it no longer does.
  *
- * @param {{modelId: string, key: string, home: string, candidates: Array<Object>}} ask
- * @returns {Promise<{url: string, release: () => void}>}
+ * @param {{modelId: string, key: string, home: string, candidates: Array<Object>,
+ *   waits?: boolean}} ask
+ * @returns {Promise<{url: string, start: () => void, release: () => void}>}
  */
 export async function takeEndpoint(ask) {
   const ticket = `${process.pid}:${nextTicket++}`;
@@ -114,10 +130,17 @@ export async function takeEndpoint(ask) {
     const answer = await request(TAKE_CHANNEL, call, options);
     // Also without an answer: a late one may have counted the call.
     const release = () => void request(RELEASE_CHANNEL, { ticket }, options);
-    if (answer?.url) return { url: answer.url, release };
+    if (answer?.url) {
+      const started = () => void request(START_CHANNEL, { ticket }, options);
+      return { url: answer.url, start: started, release };
+    }
     release();
   }
-  return { url: take(call).url, release: () => running.delete(ticket) };
+  return {
+    url: take(call).url,
+    start: () => void start(ticket),
+    release: () => running.delete(ticket)
+  };
 }
 
 /** Tests only: forget running calls and moved chats. */

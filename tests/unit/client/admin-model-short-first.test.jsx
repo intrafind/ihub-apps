@@ -150,8 +150,9 @@ describe('short questions first', () => {
     expect(body).not.toHaveProperty('shortPromptsFirst');
   });
 
-  test('is not offered for another provider', async () => {
+  test('only one file at a time is offered for another server with the OpenAI API', async () => {
     await loadModel({ ...MODEL, provider: 'openai' });
     expect(screen.queryByLabelText(LABEL)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(en.admin.models.fields.oneLongPromptAtATime)).toBeInTheDocument();
   });
 });

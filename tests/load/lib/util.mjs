@@ -25,6 +25,13 @@ export function withSeed(seed, fn) {
   }, fn);
 }
 
+/**
+ * The seed of one session of a user. Each has its own, so a failed turn, which
+ * skips the draws left in its session, does not change the sessions after it.
+ */
+export const sessionSeed = (seed, user, session) =>
+  Math.imul(Math.imul(seed * 7919 + user, 0x9e3779b1) + session, 0x85ebca6b);
+
 /** Integer in [min, max] from a [min, max] pair (or a plain number). */
 export function between(range) {
   if (!Array.isArray(range)) return range;

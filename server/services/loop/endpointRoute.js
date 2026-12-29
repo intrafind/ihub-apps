@@ -88,14 +88,18 @@ export class EndpointRoute {
   /**
    * @param {Object} model - A model with `endpoints`
    * @param {string} key - What keeps calls together: the chat, else the run
+   * @param {Object} [options]
+   * @param {boolean} [options.waits] - The call waits in iHub at each server until {@link started}
    */
-  constructor(model, key) {
+  constructor(model, key, { waits = false } = {}) {
+    this.waits = waits;
     this.model = model;
     this.key = key;
     this.ranking = rankEndpoints(model.endpoints, key);
     this.tried = new Set();
     /** The model as reached at the endpoint in use, or null between two. */
     this.current = null;
+    this._start = null;
     this._release = null;
     this._outcome = null;
   }
@@ -121,7 +125,8 @@ export class EndpointRoute {
       const limit = getConcurrency(`${this.model.id}@${index}`);
       return Number.isFinite(limit) ? limit : null;
     };
-    const { url, release } = await takeEndpoint({
+    const { url, start, release } = await takeEndpoint({
+      waits: this.waits,
       modelId: this.model.id,
       key: this.key,
       home: endpoints[this.ranking[0]].url,
@@ -129,10 +134,17 @@ export class EndpointRoute {
     });
     const index = open.find(candidate => endpoints[candidate].url === url);
     this.tried.add(index);
+    this._start = this.waits ? start : null;
     this._release = release;
     this._outcome = null;
     this.current = endpointModel(this.model, index);
     return this.current;
+  }
+
+  /** The call no longer waits in iHub: it takes a place at its endpoint. */
+  started() {
+    this._start?.();
+    this._start = null;
   }
 
   /** The endpoint in use started to answer: it is healthy. */
@@ -200,11 +212,12 @@ export class EndpointRoute {
  * @param {Object} model
  * @param {string} key - The chat or run the call belongs to
  * @param {number} [onlyIndex] - Call this endpoint and no other (the admin's model test)
+ * @param {{waits?: boolean}} [options] - See {@link EndpointRoute}
  * @returns {EndpointRoute|null}
  */
-export function openEndpointRoute(model, key, onlyIndex) {
+export function openEndpointRoute(model, key, onlyIndex, options) {
   if (!hasEndpoints(model)) return null;
-  const route = new EndpointRoute(model, key);
+  const route = new EndpointRoute(model, key, options);
   if (Number.isInteger(onlyIndex)) route.ranking = [onlyIndex];
   return route;
 }

@@ -16,6 +16,8 @@ const { default: tokenStorageService } = await import('../../services/TokenStora
 const { LLMClient } = await import('../../services/loop/LLMClient.js');
 const { isLongPrompt, LONG_PROMPT_TOKENS } = await import('../../services/loop/longPrompts.js');
 
+const { rankEndpoints } = await import('../../services/loop/endpointRoute.js');
+
 const LONG = 'one two three '.repeat(LONG_PROMPT_TOKENS / 2);
 const delta = content => `data: ${JSON.stringify({ choices: [{ index: 0, delta: content }] })}\n\n`;
 const DONE = `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`;
@@ -81,6 +83,10 @@ const params = (model, name, text, more = {}) => ({
   ...more
 });
 const ask = (...args) => client.complete(params(...args));
+
+async function until(ready) {
+  for (let i = 0; i < 200 && !ready(); i++) await new Promise(done => setTimeout(done, 10));
+}
 
 /** Wait until the server got these questions, and give others time to arrive too. */
 async function arrived(server, ...names) {
@@ -184,6 +190,30 @@ describe('one very long prompt at a time', () => {
     await arrived(server, 'A', 'C');
     for (const end of server.open.values()) end();
     await Promise.all([a, check]);
+  });
+
+  it('takes no place on its server while it waits, so other chats stay there', async () => {
+    const model = useModel({
+      concurrency: 2,
+      endpoints: [{ url: server.url }, { url: other.url }]
+    });
+    const home = rankEndpoints(model.endpoints, 'short-chat')[0];
+    const [own, beside] = home === 0 ? [server, other] : [other, server];
+    const sameHome = [];
+    for (let i = 0; sameHome.length < 3; i++) {
+      if (rankEndpoints(model.endpoints, `long-${i}`)[0] === home) sameHome.push(`long-${i}`);
+    }
+    const chat = chatId => ({ telemetry: { chatId } });
+    const long = ['A', 'B', 'D'].map((name, i) => ask(model, name, LONG, chat(sameHome[i])));
+    await arrived(own, 'A');
+    const short = ask(model, 'c', 'short', chat('short-chat'));
+    await arrived(own, 'A', 'c');
+    assert.deepEqual(beside.seen, []);
+    for (const name of ['c', 'A', 'B', 'D']) {
+      await until(() => own.open.has(name));
+      own.open.get(name)();
+    }
+    await Promise.all([...long, short]);
   });
 
   it('counts each server of a model on its own', async () => {

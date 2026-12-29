@@ -38,7 +38,8 @@ import {
   log,
   Semaphore,
   random,
-  withSeed
+  withSeed,
+  sessionSeed
 } from './lib/util.mjs';
 import chat from './scenarios/chat.mjs';
 import chatFile from './scenarios/chatFile.mjs';
@@ -208,8 +209,10 @@ async function runVu(vuIndex, isActive) {
     random,
     think: () => sleep(between(cfg.thinkTimeSec) * 1000)
   };
-  await sleep(random() * 3000);
-  while (isActive()) {
+  const seeded = (no, fn) =>
+    cfg.seed === null ? fn() : withSeed(sessionSeed(cfg.seed, vuIndex, no), fn);
+  await seeded(0, () => sleep(random() * 3000));
+  const oneSession = async () => {
     const name = pickWeighted(cfg.mix);
     const t0 = performance.now();
     try {
@@ -231,7 +234,8 @@ async function runVu(vuIndex, isActive) {
       await sleep(5000);
     }
     await sleep(between(cfg.sessionPauseSec) * 1000);
-  }
+  };
+  for (let no = 1; isActive(); no++) await seeded(no, oneSession);
 }
 
 let lastLog = 0;
@@ -264,10 +268,7 @@ const result = await runSchedule({
   shardIndex,
   shardCount,
   metrics,
-  runVu: (vuIndex, isActive) =>
-    cfg.seed === null
-      ? runVu(vuIndex, isActive)
-      : withSeed(cfg.seed * 7919 + vuIndex, () => runVu(vuIndex, isActive)),
+  runVu,
   gracefulStopSec: cfg.gracefulStopSec,
   onTick: ({ elapsed, target, stage, active }) => {
     if (elapsed - lastLog < 30_000) return;

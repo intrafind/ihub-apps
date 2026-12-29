@@ -346,6 +346,26 @@ describe('a model on two servers', () => {
     assert.deepEqual(retry.endpoint, endpointOf(second));
     assert.equal(retry.delayMs, 0);
   });
+
+  it('numbers moves and retries in one sequence', async () => {
+    const { runLog, events } = await captureRunLog();
+    for (const gpu of gpus) gpu.behaviour = 'reset';
+    const failing = ask(
+      model,
+      'c',
+      { retries: 1, telemetry: { chatId: 'c', runId: 'run-endpoints-0002' } },
+      makeClient({ runLog })
+    );
+    await assert.rejects(failing);
+    const retries = events.filter(event => event.type === 'request/retry').map(({ data }) => data);
+    assert.ok(
+      retries.some(({ endpoint }) => endpoint) && retries.some(({ endpoint }) => !endpoint)
+    );
+    assert.deepEqual(
+      retries.map(({ attempt }) => attempt),
+      retries.map((_retry, at) => at + 1)
+    );
+  });
 });
 
 describe('telemetry of a call that moved', () => {

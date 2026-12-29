@@ -1460,6 +1460,8 @@ export class LLMClient {
       throw err;
     };
 
+    // A guardrail's own model check needs no place: the call it checks may hold it.
+    const longPlace = params.guardrailCall ? null : longPromptPlace(model, messages);
     // A model with several endpoints: which server this call goes to
     // (`endpointRoute.js`). Null for a model with a `url`. `target` is the model
     // as it is reached there, and changes when another endpoint takes over.
@@ -1471,11 +1473,10 @@ export class LLMClient {
         telemetry.refs?.chatId ||
         telemetry.runId ||
         llmRequestId,
-      params.endpointIndex
+      params.endpointIndex,
+      { waits: longPlace !== null }
     );
     let target = route ? await route.pick() : model;
-    // A guardrail's own model check needs no place: the call it checks may hold it.
-    const longPlace = params.guardrailCall ? null : longPromptPlace(model, messages);
     const resolveTargetKey = () =>
       this.resolveApiKey(target, {
         language,
@@ -1586,7 +1587,8 @@ export class LLMClient {
       stream: effectiveStream
     });
 
-    let moves = 0;
+    // Moves and retries in one sequence: how many attempts were made before.
+    let failedAttempts = 0;
     let lastEndpointError = null;
     /** Send the request to the endpoint picked last instead of the one before. */
     const moveTo = async (next, err) => {
@@ -1607,7 +1609,7 @@ export class LLMClient {
       this._ledger(runId, RUN_LOG_EVENTS.REQUEST_RETRY, {
         step,
         requestId: llmRequestId,
-        attempt: ++moves,
+        attempt: ++failedAttempts,
         code: String(err?.code || 'NETWORK'),
         status: typeof err?.status === 'number' ? err.status : null,
         delayMs: 0,
@@ -1654,6 +1656,7 @@ export class LLMClient {
                 : (attempt?.signal ?? callSignal);
             try {
               await longPlace?.take(target, callSignal);
+              route?.started();
               // The LLM span is active around the request, so the HTTP client
               // span (auto-instrumentation) becomes its child.
               let res = await inCallContext(callTelemetry, () =>
@@ -1712,7 +1715,7 @@ export class LLMClient {
             this._ledger(runId, RUN_LOG_EVENTS.REQUEST_RETRY, {
               step,
               requestId: llmRequestId,
-              attempt: attempt + 1,
+              attempt: ++failedAttempts,
               code: String(err?.code || 'NETWORK'),
               status: typeof err?.status === 'number' ? err.status : null,
               delayMs

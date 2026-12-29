@@ -26,6 +26,7 @@ import {
   placeholderToken,
   restorePlaceholders
 } from '../../../shared/guardrails/placeholders.js';
+import { splitProjectExcerpts } from '../../../shared/projectExcerpts.js';
 
 /** The sentence the model gets when something was masked. */
 export const PLACEHOLDER_HINT =
@@ -669,7 +670,8 @@ export function maskToolArguments(args, guardrails, deps) {
  * Text of user, assistant and tool messages is always masked, so a value of
  * an earlier turn never reaches the model in a later one; the system prompt
  * only when a guardrail reads it. `providerContent` (signed thinking, server
- * tool blocks), images and files are left as they are.
+ * tool blocks), images and files are left as they are. The project excerpts a
+ * user message can start with count as system prompt (`messageParts.js`).
  *
  * A message that a `toolResult` guardrail marked (`guardrailMask`: guardrail
  * ids), a tool result or a text made from one, is also masked by those
@@ -706,6 +708,18 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
       .filter(guardrail => guardrail && !guardrails.includes(guardrail));
     return marked.length ? [...guardrails, ...marked] : guardrails;
   };
+  /** Map a message's text, each piece with the guardrails that read it. */
+  const mapText = (message, fn) => {
+    const own = forMessage(message);
+    let first = true;
+    return mapContent(message.content, raw => {
+      const { excerpts } = first ? splitProjectExcerpts(message, raw) : { excerpts: '' };
+      first = false;
+      if (!excerpts) return fn(raw, own);
+      const shown = systemGuardrails.length ? fn(excerpts, systemGuardrails) : excerpts;
+      return shown + fn(raw.slice(excerpts.length), own);
+    });
+  };
   const masks = message => message?.role !== 'system' || systemGuardrails.length > 0;
   // What the person typed, a tool returned, or a tool call's arguments may
   // hold a placeholder already: its number is not given out. The text of the
@@ -741,12 +755,12 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
     }
     const masked = {
       ...message,
-      content: mapContent(message.content, raw => {
+      content: mapText(message, (raw, readers) => {
         const text = canonicalJson(raw);
-        const out = maskText(text, own, map, deps);
+        const out = maskText(text, readers, map, deps);
         // Values JSON escapes are found decoded; the step below replaces
         // their escaped form in the text.
-        for (const decoded of escapedStrings(text)) maskText(decoded, own, map, deps);
+        for (const decoded of escapedStrings(text)) maskText(decoded, readers, map, deps);
         return out;
       })
     };
@@ -767,7 +781,7 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
     if (!message || !masks(message)) return message;
     const next = {
       ...message,
-      content: mapContent(message.content, text => map.markSent(map.replaceKnown(text)))
+      content: mapText(message, text => map.markSent(map.replaceKnown(text)))
     };
     if (Array.isArray(next.tool_calls)) {
       next.tool_calls = mapToolCalls(

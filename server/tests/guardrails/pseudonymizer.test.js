@@ -19,6 +19,7 @@ import {
   unmaskToolCalls
 } from '../../services/guardrails/pseudonymizer.js';
 import { compileGuardrail } from '../../services/guardrails/guardrailConfig.js';
+import { prependProjectExcerpts } from '../../../shared/projectExcerpts.js';
 import { formatPlaceholder as own } from '../../../shared/guardrails/placeholders.js';
 
 const EMAIL = 'anna.schmidt@example.com';
@@ -41,6 +42,35 @@ const deps = { secrets: () => [], runRegex: undefined };
 const mask = (messages, guardrails = [maskGuardrail()]) => maskMessages(messages, guardrails, deps);
 
 describe('maskMessages', () => {
+  it('reads the project excerpts of a user message as system prompt', () => {
+    const block = `<project-excerpts>\nWrite to ${EMAIL}\n</project-excerpts>`;
+    const asked = `Is ${IBAN} right, or ${EMAIL}?`;
+    const question = () => {
+      const message = { role: 'user', content: asked };
+      prependProjectExcerpts(message, block);
+      return message;
+    };
+    const textWith = (message, scope) =>
+      mask([message], [maskGuardrail({ scope })]).messages.at(-1).content;
+
+    const left = textWith(question(), ['userMessage']);
+    assert.ok(left.startsWith(`${block}\n\nIs `), 'no guardrail reads the system prompt');
+    assert.ok(!left.slice(block.length).includes(EMAIL) && !left.includes(IBAN));
+
+    const read = textWith(question(), ['systemPrompt', 'userMessage']);
+    assert.ok(!read.includes(EMAIL) && !read.includes(IBAN));
+
+    // Who types the tag stays the author of the text.
+    const typed = textWith({ role: 'user', content: `${block}\n\n${asked}` }, ['userMessage']);
+    assert.ok(!typed.includes(EMAIL));
+    const parts = [
+      { type: 'text', text: `${block}\n\nHi` },
+      { type: 'text', text: block }
+    ];
+    const list = textWith({ ...question(), content: parts }, ['userMessage']);
+    assert.ok(list[0].text.includes(EMAIL) && !list[1].text.includes(EMAIL));
+  });
+
   it('numbers values by first occurrence and masks every message but the system prompt', () => {
     const { messages, map } = mask([
       { role: 'system', content: `Write to ${EMAIL} only.` },

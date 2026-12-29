@@ -48,6 +48,18 @@ async function runPrimary() {
   // Chat 2 stays where it moved, also when the other worker takes its next call.
   assert.equal(await ask(one, 'take', { key: 'chat-2' }), 'http://b');
 
+  await ask(one, 'release');
+
+  // A call that waits in iHub takes no place until it starts.
+  assert.equal(await ask(one, 'take', { key: 'chat-1', waits: true }), 'http://a');
+  assert.equal(await ask(two, 'take', { key: 'chat-3' }), 'http://a');
+  await ask(two, 'release');
+  await ask(one, 'start');
+  assert.equal(await ask(two, 'take', { key: 'chat-3' }), 'http://b');
+  await ask(two, 'release');
+  await ask(one, 'release');
+  assert.equal(await ask(one, 'take', { key: 'chat-2' }), 'http://b');
+
   // A worker that dies gives its places back.
   const gone = new Promise(resolve => one.once('exit', resolve));
   one.kill();
@@ -64,17 +76,20 @@ async function runWorker() {
   initWorkerBus();
   const { takeEndpoint } = await import('../services/loop/endpointLoad.js');
   let release = () => {};
-  process.on('message', async ({ step, id, key } = {}) => {
+  let start = () => {};
+  process.on('message', async ({ step, id, key, waits } = {}) => {
     if (!step) return;
     let url;
     if (step === 'take') {
-      ({ url, release } = await takeEndpoint({
+      ({ url, start, release } = await takeEndpoint({
         modelId: 'm',
         key,
         home: candidates[0].url,
-        candidates
+        candidates,
+        waits
       }));
     }
+    if (step === 'start') start();
     if (step === 'release') release();
     process.send({ testReply: id, url });
   });

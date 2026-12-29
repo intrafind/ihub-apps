@@ -315,9 +315,10 @@ describe('the settings', () => {
 describe('the excerpt cache', () => {
   it('drops the oldest past its limits and all of one project', () => {
     const cache = createExcerptCache({ maxEntries: 2, maxChars: 100 });
-    cache.set('p:1', [{ text: 'a'.repeat(30) }]);
+    cache.set('p:1', [{ text: 'a'.repeat(30), section: 's'.repeat(40), sectionTokens: 9 }]);
     cache.set('p:2', [{ text: 'b'.repeat(30) }]);
-    assert.ok(cache.get('p:1'));
+    // The rendered section repeats the text: only its token count is kept.
+    assert.deepEqual(cache.get('p:1'), [{ text: 'a'.repeat(30), sectionTokens: 9 }]);
     cache.set('q:3', [{ text: 'c'.repeat(30) }]);
     assert.equal(cache.get('p:2'), null);
     cache.set('q:4', [{ text: 'd'.repeat(101) }]);

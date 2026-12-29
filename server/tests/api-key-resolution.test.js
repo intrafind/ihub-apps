@@ -593,8 +593,9 @@ describe('a model on several servers', () => {
     it('is found again when the models of any of its servers are listed', async () => {
       addModel({
         id: 'gpus',
+        modelId: 'another-name',
         provider: 'openai',
-        endpoints: urls.map(address => ({ url: address }))
+        endpoints: [{ url: urls[0] }, { url: urls[1], modelId: 'm' }]
       });
       const { body } = await request(app)
         .post('/api/admin/models/_discover')

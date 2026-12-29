@@ -15,15 +15,16 @@
  */
 
 /** Most questions kept per server process. */
-export const EXCERPT_CACHE_MAX_ENTRIES = 1000;
+export const EXCERPT_CACHE_MAX_ENTRIES = 2000;
 
-/** Most characters of document text kept per server process (about 40 MB). */
-export const EXCERPT_CACHE_MAX_CHARS = 20_000_000;
+/** Most characters of document text kept per server process (40 to 80 MB): with
+ * whole sections more than 300 questions, since every turn asks for all of its chat again. */
+export const EXCERPT_CACHE_MAX_CHARS = 40_000_000;
 
-/** The text of a hit is held twice: as it is, and as a rendered section. */
-function charsOf(hits) {
-  return hits.reduce((sum, hit) => sum + (hit.text?.length || 0) + (hit.section?.length || 0), 0);
-}
+/** Without the rendered `section`: it repeats the text, and rendering it again costs nothing. */
+const withoutSection = ({ section: _section, ...hit }) => hit;
+
+const charsOf = hits => hits.reduce((sum, hit) => sum + (hit.text?.length || 0), 0);
 
 /**
  * @param {{maxEntries?: number, maxChars?: number}} [limits]
@@ -52,7 +53,7 @@ export function createExcerptCache({
       drop(key);
       const weight = charsOf(hits);
       if (weight > maxChars) return;
-      entries.set(key, { hits, chars: weight });
+      entries.set(key, { hits: hits.map(withoutSection), chars: weight });
       chars += weight;
       while (entries.size > maxEntries || chars > maxChars) drop(entries.keys().next().value);
     },

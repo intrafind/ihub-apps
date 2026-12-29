@@ -43,7 +43,7 @@ import {
   prepareModelSecrets,
   withoutModelSecrets
 } from '../../utils/modelSecrets.js';
-import { endpointModel, hasEndpoints, modelUrls } from '../../../shared/modelEndpoints.js';
+import { endpointModel, hasEndpoints } from '../../../shared/modelEndpoints.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { effectiveDefaultModelId, findModelDependants } from '../../utils/resourceDependants.js';
 import { getCompiledGuardrails } from '../../services/guardrails/guardrailConfig.js';
@@ -141,7 +141,11 @@ function withExistingModels(result) {
   const existing = new Map();
   for (const model of configured) {
     if (bedrock && model.provider !== BEDROCK_API_TYPE) continue;
-    for (const url of modelUrls(model)) existing.set(keyOf(model.modelId, url), model.id);
+    // A server can have a model name of its own.
+    const servers = hasEndpoints(model) ? model.endpoints : [model];
+    for (const { url, modelId } of servers) {
+      existing.set(keyOf(modelId || model.modelId, url), model.id);
+    }
   }
   return {
     apiType: result.provider,
