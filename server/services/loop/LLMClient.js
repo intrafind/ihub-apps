@@ -132,6 +132,26 @@ function isAnswerStart(raw) {
   );
 }
 
+/**
+ * The error a stream reports in a chunk instead of an answer.
+ *
+ * @param {Object} chunk - A normalized chunk with `error`
+ * @param {Object} model
+ * @param {number} [status] - The HTTP status the frame names, where the caller acts on it
+ * @returns {LLMError}
+ */
+function streamErrorOf(chunk, model, status) {
+  const code = status ? mapProviderCode(null, status) : LLM_ERROR_CODES.PROVIDER_ERROR;
+  return new LLMError(chunk.errorMessage || 'Error processing LLM response', {
+    code: looksLikeOverflow(chunk.errorMessage) ? LLM_ERROR_CODES.CONTEXT_WINDOW_EXCEEDED : code,
+    providerCode: 'STREAM_ERROR',
+    status,
+    provider: model.provider,
+    modelId: model.id,
+    details: chunk.errorMessage
+  });
+}
+
 /** Providers whose adapters only speak a streaming protocol. */
 const STREAM_ONLY_PROVIDERS = new Set(['iassistant-conversation']);
 
@@ -1396,16 +1416,19 @@ export class LLMClient {
      * though we have stopped reading from it.
      *
      * Only used from the second read onwards — see the loop.
+     *
+     * With `attempt`, only that attempt ends: another endpoint can still answer the call.
      */
-    const raceStreamIdle = pending => {
+    const raceStreamIdle = (pending, attempt = null) => {
       if (!streamIdleEnabled) return pending;
       return new Promise((resolve, reject) => {
         clearStreamIdle();
         idleTimer = setTimeout(() => {
           idleTimer = null;
-          streamIdleTimedOut = true;
-          idleController.abort(STREAM_IDLE_REASON);
-          reject(toLLMError(new Error('LLM stream went idle'), errCtx()));
+          if (!attempt) streamIdleTimedOut = true;
+          (attempt || idleController).abort(STREAM_IDLE_REASON);
+          const idle = new Error('LLM stream went idle');
+          reject(toLLMError(idle, { ...errCtx(), streamIdleTimedOut: true }));
         }, streamIdleTimeoutMs);
         pending.then(
           value => {
@@ -1613,15 +1636,21 @@ export class LLMClient {
           // Every endpoint failed and the retry budget grants another round.
           if (route && !route.current) await moveTo(await route.pick(), lastEndpointError);
           for (;;) {
+            // Ends one endpoint's attempt without ending the call.
+            const attempt = route ? new AbortController() : null;
+            const attemptSignal =
+              attempt && callSignal
+                ? AbortSignal.any([callSignal, attempt.signal])
+                : (attempt?.signal ?? callSignal);
             try {
               // The LLM span is active around the request, so the HTTP client
               // span (auto-instrumentation) becomes its child.
               let res = await inCallContext(callTelemetry, () =>
-                this._connect(request, callSignal, target)
+                this._connect(request, attemptSignal, target)
               );
               if (isFailedResponse(res) && (await this._reviseAfterError(res, request, target))) {
                 res = await inCallContext(callTelemetry, () =>
-                  this._connect(request, callSignal, target)
+                  this._connect(request, attemptSignal, target)
                 );
               }
               if (isFailedResponse(res)) {
@@ -1635,12 +1664,14 @@ export class LLMClient {
                   request,
                   llmRequestId,
                   stream: effectiveStream,
-                  raceStreamIdle
+                  raceStreamIdle: pending => raceStreamIdle(pending, attempt)
                 });
                 route.answered();
               }
               return res;
             } catch (err) {
+              // Whatever this server still sends is not read any more.
+              attempt?.abort();
               if (!(await failOver(err))) throw err;
             }
           }
@@ -1831,7 +1862,14 @@ export class LLMClient {
       return processChunk(normalizeChunk({ content: [], complete: true }));
     };
     const client = this;
+    // A stream that is stopped before anyone reads it never gets to the
+    // `finally` below, and would hold its place at the endpoint.
+    const releaseUnread = () => {
+      route.release();
+      Promise.resolve(answerStart?.chunks?.return()).catch(() => {});
+    };
     const rawIterate = async function* () {
+      if (route) callSignal?.removeEventListener('abort', releaseUnread);
       let failure = null;
       // A provider can pause a server-tool turn (`stop_reason: pause_turn`,
       // e.g. a long Anthropic web search). The turn is continued on a fresh
@@ -1870,15 +1908,7 @@ export class LLMClient {
                 if (!raw) continue;
                 const chunk = normalizeChunk(raw);
                 if (chunk.error) {
-                  throw new LLMError(chunk.errorMessage || 'Error processing LLM response', {
-                    code: looksLikeOverflow(chunk.errorMessage)
-                      ? LLM_ERROR_CODES.CONTEXT_WINDOW_EXCEEDED
-                      : LLM_ERROR_CODES.PROVIDER_ERROR,
-                    providerCode: 'STREAM_ERROR',
-                    provider: model.provider,
-                    modelId: model.id,
-                    details: chunk.errorMessage
-                  });
+                  throw streamErrorOf(chunk, model);
                 }
                 const pausedBlocks = pausedTurnContent(chunk);
                 if (pausedBlocks && continuations < MAX_PAUSE_TURN_CONTINUATIONS) {
@@ -2172,7 +2202,11 @@ export class LLMClient {
     // A stream nobody iterates never reaches the `finally` above, and its span
     // would stay open forever. When it is collected, end the span as abandoned.
     if (callTelemetry) abandonedStreams.register(llmStream, callTelemetry, callTelemetry);
-    if (route) abandonedRoutes.register(llmStream, route);
+    if (route) {
+      abandonedRoutes.register(llmStream, route);
+      if (callSignal?.aborted) releaseUnread();
+      else callSignal?.addEventListener('abort', releaseUnread, { once: true });
+    }
     return llmStream;
   }
 
@@ -2399,10 +2433,17 @@ export class LLMClient {
       for (;;) {
         // As in the stream itself, only a pause after the first chunk is timed.
         const next = await (read.length ? raceStreamIdle(source.next()) : source.next());
+        if (!next.done && next.value?.error) {
+          // A server in trouble says so in the stream too, after an HTTP 200.
+          const err = streamErrorOf(normalizeChunk(next.value), model, next.value.errorStatus);
+          if (endpointFailureOf(err)) throw err;
+        }
         read.push(next);
         if (next.done || isAnswerStart(next.value)) break;
       }
     } catch (err) {
+      // Not awaited: a read that is still pending ends with the attempt's signal.
+      Promise.resolve(source.return?.()).catch(() => {});
       try {
         clearStreamingState(model.provider, llmRequestId);
       } catch {

@@ -204,6 +204,11 @@ export class LLMCallTelemetry {
     if (server['server.address']) {
       this.metricAttributes['server.address'] = server['server.address'];
     }
+    // A span attribute cannot be removed: without a port in the new address, the
+    // port of the server before would stay.
+    if (server['server.address'] && !server['server.port']) {
+      server['server.port'] = model.url.startsWith('https:') ? 443 : 80;
+    }
     this.span.setAttributes(server);
     this.span.addEvent('ihub.llm.endpoint_switch', {
       'ihub.model.endpoint': model.endpoint.index

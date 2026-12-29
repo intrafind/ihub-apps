@@ -52,6 +52,12 @@ async function startServer(name, tls) {
       res.write(delta({ role: 'assistant', content: '' }));
       setTimeout(() => {
         if (server.behaviour === 'dies-before-text') return req.socket.destroy();
+        if (server.behaviour === 'stalls') return undefined;
+        const frame = /^frame-(.+)$/.exec(server.behaviour)?.[1];
+        if (frame) {
+          const error = Number(frame) ? { code: Number(frame) } : { type: frame };
+          return res.end(`data: ${JSON.stringify({ error: { message: 'no', ...error } })}\n\n`);
+        }
         res.write(delta({ content: name }));
         setTimeout(() => {
           if (server.behaviour === 'dies-mid-answer') return req.socket.destroy();
@@ -142,7 +148,17 @@ describe('a model on two servers', () => {
     assert.equal(seen.size, 2);
   });
 
-  for (const behaviour of ['reset', 500, 503, 429, 'dies-before-text']) {
+  const inTrouble = [
+    'reset',
+    500,
+    503,
+    429,
+    'dies-before-text',
+    'frame-503',
+    'frame-429',
+    'frame-server_error'
+  ];
+  for (const behaviour of inTrouble) {
     it(`goes on at the other server, without waiting, on: ${behaviour}`, async () => {
       const [first, second] = serversOf('c');
       first.behaviour = behaviour;
@@ -153,6 +169,41 @@ describe('a model on two servers', () => {
       assert.equal(first.requests.length, 1);
     });
   }
+
+  it('moves on when a server stalls after its preamble', async () => {
+    const [first, second] = serversOf('c');
+    first.behaviour = 'stalls';
+    const client = makeClient({ streamIdleTimeoutMs: 100 });
+    assert.equal((await ask(model, 'c', { retries: 0 }, client)).content, second.name);
+    assert.equal((await ask(model, 'c')).content, second.name);
+    assert.equal(first.requests.length, 1);
+  });
+
+  it('ends with the idle timeout when every server stalls', async () => {
+    for (const gpu of gpus) gpu.behaviour = 'stalls';
+    const client = makeClient({ streamIdleTimeoutMs: 50 });
+    await assert.rejects(ask(model, 'c', { retries: 0 }, client), {
+      code: 'TIMEOUT',
+      providerCode: 'STREAM_IDLE_TIMEOUT'
+    });
+    assert.equal(gpus[0].requests.length + gpus[1].requests.length, 2);
+  });
+
+  it('does not move on when the caller stops or its deadline ends during a stall', async () => {
+    const [first, second] = serversOf('c');
+    first.behaviour = 'stalls';
+    const signal = AbortSignal.timeout(80);
+    await assert.rejects(ask(model, 'c', { signal, retries: 0 }), { code: 'ABORTED' });
+    await assert.rejects(ask(model, 'c', { timeoutMs: 80, retries: 0 }), { code: 'TIMEOUT' });
+    assert.equal(second.requests.length, 0);
+  });
+
+  it('does not fail over a request the server refused inside the stream', async () => {
+    const [first, second] = serversOf('c');
+    first.behaviour = 'frame-400';
+    await assert.rejects(ask(model, 'c'), { providerCode: 'STREAM_ERROR' });
+    assert.equal(second.requests.length, 0);
+  });
 
   it('fails over a call without streaming', async () => {
     const [first, second] = serversOf('c');
@@ -221,6 +272,27 @@ describe('a model on two servers', () => {
     assert.equal(first.requests.length, 3);
   });
 
+  it('gives the place back when a caller stops before it reads', async () => {
+    useModel(model.endpoints, { concurrency: 1 });
+    const limited = configCache.getModels().data[0];
+    const [first] = serversOf('c');
+    const held = [];
+    for (let i = 0; i < 3; i++) {
+      const stop = new AbortController();
+      const call = { model: limited, messages, telemetry: { chatId: 'c' }, signal: stop.signal };
+      held.push(await makeClient().execute(call));
+      stop.abort();
+    }
+    assert.equal(first.requests.length, 3);
+    // Read after all, a stopped stream says that it was stopped.
+    await assert.rejects(
+      async () => {
+        for await (const _chunk of held[0]);
+      },
+      { code: 'ABORTED' }
+    );
+  });
+
   it('sends each server its own key, else the key of the model', async () => {
     const encrypt = value => tokenStorageService.encryptString(value);
     const own = useModel(
@@ -275,6 +347,9 @@ describe('telemetry of a call that moved', () => {
     assert.equal(call.metricAttributes['server.address'], 'gpu-1');
     assert.deepEqual(attributes, { 'server.address': 'gpu-1', 'server.port': 9000 });
     assert.deepEqual(events, [['ihub.llm.endpoint_switch', { 'ihub.model.endpoint': 1 }]]);
+    // The port of the server before does not stay beside the new address.
+    call.movedTo({ url: 'https://gpu-2/v1', endpoint: { index: 2 } });
+    assert.deepEqual(attributes, { 'server.address': 'gpu-2', 'server.port': 443 });
   });
 });
 

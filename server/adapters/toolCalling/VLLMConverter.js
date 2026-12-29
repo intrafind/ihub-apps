@@ -12,6 +12,7 @@
 import {
   createGenericToolCall,
   createGenericStreamingResponse,
+  errorFrameStatus,
   normalizeFinishReason,
   cloneAndWalkSchema
 } from './GenericToolCalling.js';
@@ -285,6 +286,7 @@ export async function convertVLLMResponseToGeneric(data, streamId = 'default') {
     if (parsed.error) {
       result.error = true;
       result.errorMessage = parsed.error.message || 'Unknown error';
+      Object.assign(result, errorFrameStatus(parsed.error));
       result.complete = true;
       return result;
     }

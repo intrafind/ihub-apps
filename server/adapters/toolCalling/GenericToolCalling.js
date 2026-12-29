@@ -283,6 +283,20 @@ export function createGenericStreamingResponse(
 }
 
 /**
+ * The HTTP status an error frame of an OpenAI-compatible stream stands for: the
+ * server had answered 200 before it failed. vLLM names it in `code`, OpenAI
+ * names the kind of error in `type`.
+ *
+ * @param {{code?: number|string, type?: string}} error - The frame's `error`
+ * @returns {{errorStatus?: number}} To merge into the response; empty when the frame says nothing
+ */
+export function errorFrameStatus({ code, type }) {
+  const status = Number(code);
+  if (Number.isInteger(status) && status >= 400 && status <= 599) return { errorStatus: status };
+  return type === 'server_error' ? { errorStatus: 500 } : {};
+}
+
+/**
  * Raw provider finish reasons that mean the model FAILED to produce a usable
  * answer (as opposed to a normal `stop`/`length`/`content_filter`/`tool_calls`).
  *
