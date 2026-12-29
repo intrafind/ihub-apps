@@ -6,60 +6,71 @@
  *
  * @module services/switchOver/upload
  */
-import JSZip from 'jszip';
-import * as yaml from 'js-yaml';
+import { setTimeout } from 'node:timers/promises';
 import configCache from '../../configCache.js';
-import { convertExport } from '../../../shared/switchover/index.js';
-import { OUTCOMES } from '../../../shared/switchover/ledger.js';
 import { ExportError } from '../../../shared/switchover/exportFiles.js';
 import installedIntegrationService from '../integrations/InstalledIntegrationService.js';
 import { withSpan } from '../../telemetry/spans.js';
 import { recordSwitchOver } from '../../telemetry/metrics.js';
 import { ServiceError } from '../../utils/ServiceError.js';
+import { convertInProcess } from './convertProcess.js';
 import { SWITCH_OVER_LIMITS } from './limits.js';
-import { newSwitchOverId, switchOverStore } from './store.js';
+import { creatorMark, newSwitchOverId, switchOverStore } from './store.js';
 
-/** The report lines of each outcome: `{ moved: 12, …, info: 3 }`. */
-export function countOutcomes(lines) {
-  const counts = Object.fromEntries(OUTCOMES.map(outcome => [outcome, 0]));
-  for (const line of lines) counts[line.outcome] += 1;
-  return counts;
-}
+/** Codes of an `ExportError` that say: too much for one upload. */
+const TOO_LARGE = new Set(['tooLarge', 'memory', 'timeout']);
 
-/** What the document of a switch-over says about an assistant, without its texts. */
-function summaryOf(assistant, report) {
-  return {
-    key: assistant.key,
-    name: assistant.name,
-    model: assistant.model,
-    files: assistant.project?.files.length || 0,
-    webPages: assistant.project?.links.length || 0,
-    integrations: assistant.integrations.length,
-    pastAnswers: assistant.pastAnswers.length,
-    outcomes: countOutcomes(report.filter(line => line.assistant === assistant.key)),
-    imported: null
-  };
-}
+const busy = message =>
+  new ServiceError('SWITCH_OVER_BUSY', message, { details: { retryAfterSeconds: 30 } });
 
-let reading = false;
+let receiving = 0;
 
 /**
- * Hold the one place for reading an upload on this worker: an export is kept in
- * memory while it is read.
+ * Take in the files of an upload. Only a few at a time: they are kept in memory.
  *
  * @throws {ServiceError} `SWITCH_OVER_BUSY`
  */
-export async function withUploadSlot(work) {
-  if (reading) {
-    throw new ServiceError('SWITCH_OVER_BUSY', 'Another export is being read', {
-      details: { retryAfterSeconds: 30 }
-    });
+export async function whileReceiving(work) {
+  if (receiving >= SWITCH_OVER_LIMITS.receiving.uploads) {
+    throw busy('Too many exports are being uploaded');
   }
-  reading = true;
+  receiving += 1;
   try {
     return await work();
   } finally {
-    reading = false;
+    receiving -= 1;
+  }
+}
+
+let reading = null;
+
+/**
+ * Hold the one place for reading an export on this worker, once it is free. Taken only when the
+ * files are here: a slow upload keeps nobody waiting.
+ *
+ * @param {() => Promise<object>} work
+ * @param {number} [waitMs]
+ * @throws {ServiceError} `SWITCH_OVER_BUSY` when it stays taken
+ */
+export async function withReadingSlot(work, waitMs = SWITCH_OVER_LIMITS.readingWaitMs) {
+  const until = Date.now() + waitMs;
+  while (reading) {
+    const left = until - Date.now();
+    if (left <= 0) throw busy('Another export is being read');
+    const waiting = new AbortController();
+    await Promise.race([
+      reading,
+      setTimeout(left, null, { signal: waiting.signal }).catch(() => {})
+    ]);
+    waiting.abort();
+  }
+  const mine = Promise.withResolvers();
+  reading = mine.promise;
+  try {
+    return await work();
+  } finally {
+    reading = null;
+    mine.resolve();
   }
 }
 
@@ -75,19 +86,18 @@ export async function assertRoom() {
  * Convert an upload and store the result.
  *
  * @param {{name: string, bytes: Uint8Array}[]} uploads
- * @param {{language: string, models: Record<string, string>}} options
+ * @param {{language: string, models: Record<string, string>, userId: string}} options
  * @returns {Promise<object>} The document of the switch-over
  * @throws {ServiceError} `SWITCH_OVER_EXPORT_INVALID`, `SWITCH_OVER_TOO_LARGE`
  */
-export async function createSwitchOver(uploads, { language, models }) {
+export async function createSwitchOver(uploads, { language, models, userId }) {
   const started = performance.now();
   let outcome = 'failed';
   let product;
+  const sizes = uploads.map(({ name, bytes }) => ({ name, bytes: bytes.length }));
   try {
     return await withSpan('switch_over.convert', {}, async () => {
-      const converted = await convertExport(uploads, {
-        JSZip,
-        yaml,
+      const converted = await convertInProcess(uploads, {
         limits: SWITCH_OVER_LIMITS.unpacked,
         language,
         models,
@@ -95,42 +105,32 @@ export async function createSwitchOver(uploads, { language, models }) {
         integrationIds: installedIntegrationService.list().map(instance => instance.id)
       });
       product = converted.product;
-      const files = new Map();
-      const assistants = converted.assistants.map(assistant => ({
-        ...assistant,
-        project: assistant.project && {
-          ...assistant.project,
-          files: assistant.project.files.map(({ bytes, ...file }) => {
-            const blob = `file-${files.size}`;
-            files.set(blob, bytes);
-            return { ...file, bytes: bytes.length, blob };
-          })
-        }
-      }));
-      const { report } = converted;
       const createdAt = new Date().toISOString();
+      const id = newSwitchOverId();
       const run = await switchOverStore.create(
         {
-          id: newSwitchOverId(),
+          id,
           product,
           productName: converted.label,
           language,
           createdAt,
+          creator: creatorMark(id, userId),
           updatedAt: createdAt,
-          uploads: uploads.map(({ name, bytes }) => ({ name, bytes: bytes.length })),
-          assistants: assistants.map(assistant => summaryOf(assistant, report)),
-          totals: { ...converted.totals, byOutcome: countOutcomes(report) }
+          uploads: sizes,
+          assistants: converted.assistants,
+          totals: converted.totals
         },
-        { content: { assistants, report }, files }
+        { content: converted.content, files: converted.files }
       );
       outcome = 'done';
       return run;
     });
   } catch (error) {
     if (!(error instanceof ExportError)) throw error;
-    outcome = 'rejected';
+    const tooLarge = TOO_LARGE.has(error.code);
+    outcome = tooLarge ? 'too_large' : 'rejected';
     throw new ServiceError(
-      error.code === 'tooLarge' ? 'SWITCH_OVER_TOO_LARGE' : 'SWITCH_OVER_EXPORT_INVALID',
+      tooLarge ? 'SWITCH_OVER_TOO_LARGE' : 'SWITCH_OVER_EXPORT_INVALID',
       error.message,
       { details: { reason: error.code } }
     );

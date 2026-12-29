@@ -53,7 +53,12 @@ import {
   uploadFieldsSchema
 } from '../../services/switchOver/schemas.js';
 import { jobStore, switchOverStore } from '../../services/switchOver/store.js';
-import { assertRoom, createSwitchOver, withUploadSlot } from '../../services/switchOver/upload.js';
+import {
+  assertRoom,
+  createSwitchOver,
+  whileReceiving,
+  withReadingSlot
+} from '../../services/switchOver/upload.js';
 import { isAdmin } from '../../utils/authorization.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { assertMayManageContent } from '../../utils/contentAdminScope.js';
@@ -80,15 +85,19 @@ const REPORT_COLUMNS = [
 /** The most a spreadsheet cell takes is 32,767 characters. */
 const CELL_LENGTH = 32000;
 
+/** Lines of the report in one answer. */
+const REPORT_PAGE = { fallback: 200, max: 1000 };
+
 /** The values of a line, one per row of a spreadsheet cell. */
-function partsCell(parts) {
+function partsCell({ parts, moreParts }) {
   const text = parts
     .map(({ path, value, record, file }) =>
       [[record, file, path].filter(Boolean).join(' '), value].join(': ')
     )
     .join('\n');
-  if (text.length <= CELL_LENGTH) return text;
-  return `${text.slice(0, CELL_LENGTH)}\n… (all values: format=json)`;
+  const more = moreParts > 0 ? `\n… (${moreParts} more values are only counted)` : '';
+  if (text.length <= CELL_LENGTH) return `${text}${more}`;
+  return `${text.slice(0, CELL_LENGTH)}\n… (more values: format=json)${more}`;
 }
 
 /** The language of the report for a request: `en` when it asks for one there is no report in. */
@@ -136,7 +145,21 @@ const upload = multer({
 
 function receiveFiles(req, res) {
   return new Promise((resolve, reject) => {
+    // A sender that went silent must not keep its place.
+    let seen = req.socket.bytesRead;
+    const { idleMs } = SWITCH_OVER_LIMITS.receiving;
+    const watch = setInterval(() => {
+      if (req.socket.bytesRead !== seen) {
+        seen = req.socket.bytesRead;
+        return;
+      }
+      clearInterval(watch);
+      req.unpipe();
+      res.setHeader('Connection', 'close');
+      reject(new ServiceError('REQUEST_TIMEOUT', 'The upload stood still for too long'));
+    }, idleMs);
     upload.array('files')(req, res, error => {
+      clearInterval(watch);
       if (!error) return resolve();
       if (error.code === 'LIMIT_FILE_SIZE' || error.code === 'LIMIT_FILE_COUNT') {
         const { uploadBytes, uploadFiles } = SWITCH_OVER_LIMITS;
@@ -301,16 +324,26 @@ export default function registerAdminSwitchOverRoutes(app) {
   app.post(route(''), featureOn, contentAdminAuth, async (req, res) => {
     req._auditLogged = true;
     const run = await withRetryAfter(res, () =>
-      withUploadSlot(async () => {
+      whileReceiving(async () => {
         await assertRoom();
         await receiveFiles(req, res);
         const { language, models = {} } = uploadFieldsSchema.parse({ ...req.body });
         assertModels(models);
         if (!req.files?.length) throw invalid(['files'], 'Send at least one file');
-        return createSwitchOver(
-          req.files.map(file => ({ name: file.originalname, bytes: new Uint8Array(file.buffer) })),
-          { language: language || configCache.getPlatform()?.defaultLanguage || 'en', models }
-        );
+        return withReadingSlot(async () => {
+          await assertRoom();
+          return createSwitchOver(
+            req.files.map(file => ({
+              name: file.originalname,
+              bytes: new Uint8Array(file.buffer)
+            })),
+            {
+              language: language || configCache.getPlatform()?.defaultLanguage || 'en',
+              models,
+              userId: req.user.id
+            }
+          );
+        });
       })
     );
     audit(req, 'create', run, `Read an export with ${run.assistants.length} assistants`, {
@@ -449,7 +482,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    * /api/admin/switch-overs/{switchOverId}/report:
    *   get:
    *     summary: Get the report of a switch-over
-   *     description: "Every value of the export with its outcome (`moved`, `changed`, `manual`, `lost`, `info`). `format=json` (default) answers `{ totals, language, items }`, `format=csv` a file. `lang` (`en` or `de`, else the first language of `Accept-Language`) is the language of `what`, `why`, `to`, `record` and of the words of the importer in `preview` and `parts`; `language` says which one it is. A language there is no report in answers in English. Values of the export stay as they are. After an import the lines say what really happened. `record` names what a line is about, `count` how many entries it stands for, `parts` every value behind it (`{ path, value }`, with `record` and `file` when they come from several; empty when `preview` shows all). `assistant` limits it to one assistant's key."
+   *     description: "Every value of the export with its outcome (`moved`, `changed`, `manual`, `lost`, `info`). `format=json` (default) returns `{ totals, language, items, nextCursor }`, with `limit` (default 200, at most 1000) and `cursor`; `format=csv` a file with every line. `lang` (`en` or `de`, else the first language of `Accept-Language`) is the language of `what`, `why`, `to`, `record` and of the words of the importer in `preview` and `parts`; `language` says which one it is. A language there is no report in answers in English. Values of the export stay as they are. After an import the lines say what really happened. `record` names what a line is about, `count` how many entries it stands for, `parts` the values behind it (`{ path, value }`, with `record` and `file` when they come from several; empty when `preview` shows all), at most 5000; `moreParts` says how many more there are. `assistant` limits it to one assistant's key."
    *     tags: [Admin - Switch-over]
    *     security:
    *       - bearerAuth: []
@@ -458,19 +491,23 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       200:
    *         description: The report
    *       400:
-   *         description: "`VALIDATION_FAILED`: unknown format"
+   *         description: "`VALIDATION_FAILED`: unknown format; `INVALID_CURSOR`"
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND` or `NOT_FOUND`"
    */
   app.get(route('/:switchOverId/report'), featureOn, contentAdminAuth, async (req, res) => {
-    const { format = 'json', assistant: key } = req.query;
+    const { format = 'json', assistant: key, cursor } = req.query;
     if (!['json', 'csv'].includes(format)) throw invalid(['format'], 'Use csv or json');
     const run = await switchOverStore.get(req.params.switchOverId);
     if (key !== undefined) assistantOf(run, key);
     const { report } = await switchOverStore.content(run);
     const language = reportLanguage(req, report);
-    const items = report
-      .filter(line => key === undefined || line.assistant === key)
+    const lines = report.filter(line => key === undefined || line.assistant === key);
+    const page =
+      format === 'json'
+        ? pageOfList(lines, { limit: limitFrom(req.query.limit, REPORT_PAGE), cursor })
+        : { items: lines };
+    const items = page.items
       .map(line => lineIn(line, language))
       .map(line => ({
         assistantKey: line.assistant,
@@ -486,11 +523,14 @@ export default function registerAdminSwitchOverRoutes(app) {
         values: line.leaves,
         // A report from before these fields has none of them.
         count: line.count ?? 1,
-        parts: line.parts ?? []
+        parts: line.parts ?? [],
+        moreParts: line.moreParts ?? 0
       }));
     res.setHeader('Content-Language', language);
     res.vary('Accept-Language');
-    if (format === 'json') return res.json({ totals: run.totals, language, items });
+    if (format === 'json') {
+      return res.json({ totals: run.totals, language, items, nextCursor: page.nextCursor });
+    }
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="switch-over-${run.id}.csv"`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -499,8 +539,10 @@ export default function registerAdminSwitchOverRoutes(app) {
       `\uFEFF${buildCsv(
         REPORT_COLUMNS,
         items.map(item =>
-          REPORT_COLUMNS.map(column => (column === 'parts' ? partsCell(item.parts) : item[column]))
-        )
+          REPORT_COLUMNS.map(column => (column === 'parts' ? partsCell(item) : item[column]))
+        ),
+        // The values come from another product: no part of one may start a cell of its own.
+        { quoteAll: true }
       )}`
     );
   });

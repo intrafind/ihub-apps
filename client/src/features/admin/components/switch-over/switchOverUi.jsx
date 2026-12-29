@@ -73,6 +73,13 @@ export const assistantName = (assistant, t) =>
  */
 export function switchOverError(error, t, language = 'en') {
   const data = error?.response?.data;
+  // The upload arrived, but reading it took more memory or time than there is for one.
+  if (
+    data?.code === 'SWITCH_OVER_TOO_LARGE' &&
+    ['memory', 'timeout'].includes(data.details?.reason)
+  ) {
+    return t('admin.switchOver.errors.tooDemanding');
+  }
   const tooLarge = requestTooLargeBy(error);
   if (tooLarge === 'proxy') return t('admin.switchOver.errors.proxyLimit');
   if (tooLarge === 'server' || data?.code === 'SWITCH_OVER_TOO_LARGE') {

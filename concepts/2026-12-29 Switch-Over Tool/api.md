@@ -16,7 +16,7 @@ exists on the server; the examples are answers of a running server, shortened wh
 | `GET /{id}` | switch-over |
 | `DELETE /{id}` | `204` |
 | `GET /{id}/assistants/{key}` | one assistant as an iHub app |
-| `GET /{id}/report?format=json\|csv&assistant={key}` | report |
+| `GET /{id}/report?format=json\|csv&assistant={key}&limit&cursor` | report (default 200 lines, at most 1,000) |
 | `POST /{id}/_import` | `202` import |
 | `GET /{id}/imports/{importId}` | import |
 | `POST /{id}/imports/{importId}/_cancel` | import |
@@ -43,6 +43,10 @@ An assistant's `key` is an opaque text: encode it in a path (`encodeURIComponent
 Limits: 20 files, 200 MB together; unpacked 5,000 files and 500 MB. The installation's own request limit
 (`requestBodyLimitMB`, 50 MB by default) does not apply to this upload. A reverse proxy in front of the
 server can still refuse it first.
+
+An export is read in a process of its own with at most 1.5 GB of memory and 5 minutes; in a container it takes a
+third of the container's memory at most. Three uploads are taken in side by side, one is read at a time. An upload
+waits up to a minute for the one before it, and one that stands still for a minute ends with `408 REQUEST_TIMEOUT`.
 
 `201`, `Location: /api/admin/switch-overs/{id}`:
 
@@ -94,8 +98,9 @@ server can still refuse it first.
 | `400 VALIDATION_FAILED` | no file, bad `language` or `models`, unknown model |
 | `400 BAD_REQUEST` | the form is broken (for example a file in another field) |
 | `409 SWITCH_OVER_LIMIT` | 50 are stored (`details.max`): delete one |
-| `413 SWITCH_OVER_TOO_LARGE` | too large packed or unpacked |
-| `429 SWITCH_OVER_BUSY` | another export is being read; `Retry-After` |
+| `408 REQUEST_TIMEOUT` | the upload stood still for a minute |
+| `413 SWITCH_OVER_TOO_LARGE` | too large packed or unpacked; `details.reason` `memory` or `timeout`: too much to read at once |
+| `429 SWITCH_OVER_BUSY` | other exports are being uploaded or read; `Retry-After` |
 
 ## 2. List, get, delete
 
@@ -159,7 +164,8 @@ Unknown ID: `404 SWITCH_OVER_NOT_FOUND`.
 
 ## 4. Report
 
-`GET /{id}/report` (`format=json`): all lines at once, not paged.
+`GET /{id}/report` (`format=json`): the lines in pages, `limit` (default 200, at most 1,000) and `cursor`. The number of
+lines never changes, so a page that counts them reads all pages.
 
 **Language:** `?lang=de` or, without it, `Accept-Language`. There is English (`en`) and German (`de`); any other
 language gets English. The answer names the language it has in `language` and in the header `Content-Language`.
@@ -185,9 +191,11 @@ language gets English. The answer names the language it has in `language` and in
       "parts": [
         { "path": "/files/0/name", "value": "policy.txt" },
         { "path": "", "value": "10 bytes, checksum 16e93e67" }
-      ]
+      ],
+      "moreParts": 0
     }
-  ]
+  ],
+  "nextCursor": null
 }
 ```
 
@@ -200,7 +208,8 @@ language gets English. The answer names the language it has in `language` and in
   entries were put together, `values` how many single values of the export they hold (empty ones included).
   `preview` lists them in one line of at most 160 characters. **`parts` holds all of them**, each with its place in
   the file. It is `[]` when `preview` already shows all there is. A single text is cut after 2,000 characters
-  (with `…`); the list is never cut. When the values come from several things or files, each entry also has
+  (with `…`). A line lists at most 5,000 values, which only old chats and logs reach: `moreParts` says how many more
+  it stands for. A chat message counts as one value. When the values come from several things or files, each entry also has
   `record` and `file`, and `record` of the line is empty. Show the first few and offer the rest, e.g. "HR, internal and 12 more".
 - Values of secrets show as `••••` in `preview` and `parts`. So do e-mail addresses of people, except on lines about
   access, where a person has to grant it again.
@@ -214,7 +223,8 @@ language gets English. The answer names the language it has in `language` and in
 `format=csv` answers a file (`Content-Disposition: attachment`), UTF-8 with a byte order mark, with the columns
 `assistant, what, outcome, why, to, file, path, preview, record, count, parts` (`parts`: one value per line in
 the cell, cut after 32,000 characters because a spreadsheet cell takes no more). The names of the columns and of `outcome` are English in every language; `lang` works as above. A value that would start a formula gets a leading `'`.
-Use a plain link for the download. Another `format`: `400 VALIDATION_FAILED`.
+Every cell is in quotes, so a spreadsheet that splits at `;` does not cut a value in two. The file holds all lines;
+`limit` and `cursor` do not apply. Use a plain link for the download. Another `format`: `400 VALIDATION_FAILED`.
 
 ## 5. Import
 

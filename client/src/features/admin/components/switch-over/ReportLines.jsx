@@ -56,7 +56,8 @@ function Values({ line, describedBy }) {
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(STEP);
-  const { parts, file } = line;
+  const { parts, file, moreParts = 0 } = line;
+  const count = parts.length + moreParts;
   const hidden = parts.length - shown;
   return (
     <>
@@ -70,8 +71,8 @@ function Values({ line, describedBy }) {
       >
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="xs" />
         {open
-          ? t('admin.switchOver.report.hideValues', { count: parts.length })
-          : t('admin.switchOver.report.showValues', { count: parts.length })}
+          ? t('admin.switchOver.report.hideValues', { count })
+          : t('admin.switchOver.report.showValues', { count })}
       </button>
       <div id={listId} hidden={!open}>
         {open && (
@@ -109,6 +110,11 @@ function Values({ line, describedBy }) {
               >
                 {t('admin.switchOver.report.more', { count: hidden })}
               </button>
+            )}
+            {hidden <= 0 && moreParts > 0 && (
+              <p className="mt-1 text-xs text-fg-muted">
+                {t('admin.switchOver.report.notListed', { count: moreParts })}
+              </p>
             )}
           </>
         )}

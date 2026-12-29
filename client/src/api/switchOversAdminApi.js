@@ -63,14 +63,30 @@ export async function deleteSwitchOver(id) {
 export const fetchSwitchOverAssistant = (id, key) =>
   get(`${runPath(id)}/assistants/${pathSegment(key)}`);
 
+/** The most lines of a report the server sends at once. */
+const REPORT_PAGE = 1000;
+
 /**
  * @param {string} id
  * @param {string} language - Language of the UI. `language` of the answer says which one the
  *   texts are in.
- * @returns {Promise<{totals: Object, language: string, items: Object[]}>} Every line of the report
+ * @returns {Promise<{totals: Object, language: string, items: Object[]}>} Every line of the
+ *   report: the page counts them, so it reads all pages of it
  */
-export const fetchSwitchOverReport = (id, language) =>
-  get(`${runPath(id)}/report?lang=${encodeURIComponent(language)}`);
+export async function fetchSwitchOverReport(id, language) {
+  const query = `lang=${encodeURIComponent(language)}&limit=${REPORT_PAGE}`;
+  const items = [];
+  let cursor = null;
+  let report;
+  do {
+    report = await get(
+      `${runPath(id)}/report?${query}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
+    );
+    items.push(...report.items);
+    cursor = report.nextCursor;
+  } while (cursor);
+  return { totals: report.totals, language: report.language, items };
+}
 
 /** Save the report as a CSV file, in the language of the UI where there is one. */
 export async function downloadSwitchOverReport(id, language) {

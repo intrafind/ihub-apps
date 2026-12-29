@@ -23,6 +23,7 @@ test('a step is counted and timed by operation, product and outcome', () => {
   });
   recordSwitchOver('import_assistant', 'custom-gpt', 'done', 1.5);
   recordSwitchOver('convert', 'Secret GPT of Ada', 'rejected');
+  recordSwitchOver('convert', undefined, 'too_large');
   const labels = (operation, product, outcome) => ({
     'switch_over.operation': operation,
     'switch_over.product': product,
@@ -30,7 +31,8 @@ test('a step is counted and timed by operation, product and outcome', () => {
   });
   assert.deepEqual(seen['ihub.switch_over.operations'], [
     [1, labels('import_assistant', 'custom-gpt', 'done')],
-    [1, labels('convert', 'other', 'rejected')]
+    [1, labels('convert', 'other', 'rejected')],
+    [1, labels('convert', 'other', 'too_large')]
   ]);
   assert.deepEqual(seen['ihub.switch_over.duration'], [
     [1.5, labels('import_assistant', 'custom-gpt', 'done')]

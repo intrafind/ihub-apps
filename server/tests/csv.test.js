@@ -14,6 +14,14 @@ describe('escapeCsvField', () => {
     expect(escapeCsvField(null)).toBe('');
   });
 
+  test('quotes every value when asked to', () => {
+    const quoteAll = { quoteAll: true };
+    expect(escapeCsvField('x;=1+1', quoteAll)).toBe('"x;=1+1"');
+    expect(escapeCsvField('=1+1', quoteAll)).toBe('"\'=1+1"');
+    expect(escapeCsvField('', quoteAll)).toBe('""');
+    expect(buildCsv(['a', 'b'], [[1, 'c"d']], quoteAll)).toBe('"a","b"\n"1","c""d"\n');
+  });
+
   test('quotes values containing comma, quote, CR or newline', () => {
     expect(escapeCsvField('a,b')).toBe('"a,b"');
     expect(escapeCsvField('a"b')).toBe('"a""b"');

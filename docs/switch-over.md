@@ -59,6 +59,9 @@ own request limit (`requestBodyLimitMB`) for this upload. A reverse proxy in fro
 refuse the upload, so raise its limit if needed. See the
 [Reverse Proxy Guide](production-reverse-proxy-guide.md).
 
+iHub reads an export in a separate process with its own limits: up to 1.5 GB of memory and 5 minutes. In
+a container, it takes at most a third of the container's memory. Others can go on working meanwhile.
+
 iHub keeps up to 50 exports. Delete one to make room.
 
 ## Read what gets lost
@@ -79,7 +82,8 @@ there are many, the button says how many more there are.
 ![The lost lines of an export, grouped by reason](assets/screenshots/switch-over-report.png)
 
 A line can stand for many values, such as everything about who could use an assistant. A button such as
-**Show all 17 values** opens them, each with its place in the export.
+**Show all 17 values** opens them, each with its place in the export. The list holds up to 5,000 values
+of a line. The number always counts all of them.
 
 ![A line of the report with its values opened](assets/screenshots/switch-over-values.png)
 
@@ -168,6 +172,7 @@ Exports can hold personal data, such as old chats. Delete an export when you are
 | --- | --- |
 | "A reverse proxy in front of the server refused the upload because of its size." | Raise the size limit of the proxy, or upload fewer assistants at a time. |
 | iHub cannot read the export | Compare your files with the table under [Before you start](#before-you-start). Upload the files as the product created them. |
+| "This export is too much to read at once." | Leave out old chats, or upload the assistants in parts. In a small container, give iHub more memory. |
 | Another export is being read | Wait a moment and try again. |
 | "Only a full administrator can create connections." | Ask a full administrator to import, or import now and add the connections later. |
 | "The server stopped during the comparison." | The answers so far are kept. Start a new comparison for the rest. |

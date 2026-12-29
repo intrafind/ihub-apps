@@ -213,6 +213,17 @@ describe('upload', () => {
   });
 });
 
+test.each(['memory', 'timeout'])(
+  'an export that takes too much to read (%s) is not called too large',
+  async reason => {
+    api.fetchSwitchOvers.mockRejectedValue({
+      response: { status: 413, data: { code: 'SWITCH_OVER_TOO_LARGE', details: { reason } } }
+    });
+    open('/admin/switch-over');
+    expect(await screen.findByText(/too much to read at once/)).toBeInTheDocument();
+  }
+);
+
 describe('losses before the import', () => {
   test('are counted and listed above the import button', async () => {
     open('/admin/switch-over/run-1');
@@ -287,6 +298,12 @@ describe('losses before the import', () => {
       expect(first).toHaveTextContent('oneTool A · a.json · /0/x');
       expect(second).toHaveTextContent('(empty)Tool B · b.json · the whole file');
       expect(lost.queryByText(/From the file/)).not.toBeInTheDocument();
+    });
+
+    test('says how many values are counted but not listed', async () => {
+      const lost = await show(tags.slice(0, 2), { moreParts: 1200 });
+      fireEvent.click(lost.getByRole('button', { name: 'Show all 1,202 values' }));
+      expect(lost.getByText('1,200 more values are counted, but not listed.')).toBeInTheDocument();
     });
 
     test('offers nothing when the line shows it all', async () => {

@@ -858,7 +858,8 @@ iHub product counters & gauges:
   (`convert`: an export was read, `import`: one import job, `import_assistant`: one assistant of it,
   `compare`: one answer comparison), `switch_over.product` (`custom-gpt`, `copilot-studio`,
   `langdock`, `open-webui`, `librechat`, `other`) and `switch_over.outcome` (`done`, `rejected`: not
-  an export iHub reads, `failed`, `cancelled`, `interrupted`: the worker stopped while it ran).
+  an export iHub reads, `too_large`: an export that unpacks to too much, or takes too much memory or
+  time to read, `failed`, `cancelled`, `interrupted`: the worker stopped while it ran).
   Imports and comparisons have the root spans `switch_over.import` and `switch_over.compare`. No name
   of an assistant or file, no question and no answer is a label or an attribute. Sum across workers
 - `ihub.redaction.jobs` - counter of the jobs of the redaction app ([Redact a Document](redaction.md)),

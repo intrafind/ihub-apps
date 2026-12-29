@@ -12963,7 +12963,9 @@
         "moreSameReason_other": "Show {{count, number}} more with the same reason",
         "more_one": "Show {{count, number}} more",
         "more_other": "Show {{count, number}} more",
-        "less": "Show fewer"
+        "less": "Show fewer",
+        "notListed_one": "{{count, number}} more value is counted, but not listed.",
+        "notListed_other": "{{count, number}} more values are counted, but not listed."
       },
       "import": {
         "title": "Import",
@@ -13098,7 +13100,8 @@
         "rated": "This question is rated already.",
         "revealed": "The sides were shown already, so this would not be a blind rating.",
         "notRatable": "There are no two answers to rate for this question.",
-        "ended": "It has ended already."
+        "ended": "It has ended already.",
+        "tooDemanding": "This export is too much to read at once. Leave out what you do not need, such as old chats, or upload the assistants in parts."
       }
     }
   },

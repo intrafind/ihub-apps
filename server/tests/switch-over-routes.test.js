@@ -15,7 +15,9 @@
 import { startSwitchOverEnv } from './helpers/switchOverEnv.js';
 import { after, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import http from 'node:http';
+import net from 'node:net';
 import express from 'express';
 import * as yaml from 'js-yaml';
 import errorHandler from '../middleware/errorHandler.js';
@@ -31,6 +33,7 @@ import { STALE_MS } from '../services/switchOver/JobRunner.js';
 import { SWITCH_OVER_LIMITS } from '../services/switchOver/limits.js';
 import { jobStore, newJobId, switchOverStore } from '../services/switchOver/store.js';
 import integrationBuilderService from '../services/integrations/builder/IntegrationBuilderService.js';
+import { withReadingSlot } from '../services/switchOver/upload.js';
 import { turn } from './helpers/scriptedModel.js';
 
 const BASE = '/api/admin/switch-overs';
@@ -256,18 +259,116 @@ describe('reading an export', () => {
   });
 });
 
+describe('uploads side by side', () => {
+  /** A sender that stops in the middle of its file. */
+  const stall = async () => {
+    const socket = net.connect(new URL(base).port, '127.0.0.1');
+    await once(socket, 'connect');
+    let answer = '';
+    socket.on('data', chunk => (answer += chunk));
+    socket.on('error', () => {});
+    socket.write(
+      `POST ${BASE} HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=b\r\n` +
+        'Content-Length: 100000\r\n\r\n--b\r\nContent-Disposition: form-data; name="files"; ' +
+        'filename="a.json"\r\n\r\nabc'
+    );
+    await new Promise(resolve => setTimeout(resolve, 100));
+    return { socket, answer: () => answer };
+  };
+
+  it('a slow one keeps nobody waiting, and only so many are taken in at once', async () => {
+    const slow = [await stall()];
+    assert.equal((await upload(exported([gpt('g-1', 'Quick')]))).status, 201);
+    while (slow.length < SWITCH_OVER_LIMITS.receiving.uploads) slow.push(await stall());
+    const refused = await upload(exported([gpt('g-1', 'One too many')]));
+    assert.equal(refused.status, 429);
+    assert.equal(refused.body.code, 'SWITCH_OVER_BUSY');
+    assert.ok(Number(refused.headers.get('retry-after')) > 0);
+    for (const { socket } of slow) socket.destroy();
+    await new Promise(resolve => setTimeout(resolve, 200));
+    assert.equal((await upload(exported([gpt('g-1', 'After')]))).status, 201);
+  });
+
+  it('one that stands still for too long is ended', async () => {
+    mock.timers.enable({ apis: ['setInterval'] });
+    const { socket, answer } = await stall();
+    mock.timers.tick(SWITCH_OVER_LIMITS.receiving.idleMs);
+    mock.timers.reset();
+    await once(socket, 'close');
+    assert.match(answer(), /^HTTP\/1\.1 408 /);
+    assert.match(answer(), /REQUEST_TIMEOUT/);
+  });
+
+  it('waits for the one being read, for a while', async () => {
+    const held = Promise.withResolvers();
+    const first = withReadingSlot(() => held.promise);
+    await assert.rejects(
+      withReadingSlot(async () => {}, 20),
+      { code: 'SWITCH_OVER_BUSY' }
+    );
+    const second = withReadingSlot(async () => 'read', 5000);
+    held.resolve();
+    await first;
+    assert.equal(await second, 'read');
+  });
+});
+
 describe('the report', () => {
   it('as CSV starts no formula in a spreadsheet', async () => {
     const run = await created(
-      exported([gpt('g-1', '=HYPERLINK("https://evil.example")', { instructions: '=1+1' })])
+      exported([
+        gpt('g-1', '=HYPERLINK("https://evil.example")', {
+          instructions: '=1+1',
+          starters: ['x;=2+2']
+        })
+      ])
     );
     const csv = await call('GET', `${BASE}/${run.id}/report?format=csv`);
     assert.match(csv.headers.get('content-disposition'), /attachment; filename="switch-over-/);
     const lines = csv.text.split('\n');
-    assert.match(lines[0], /assistant,what,outcome,why,to,file,path,preview,record,count,parts$/);
+    assert.match(
+      lines[0],
+      /"assistant","what","outcome","why","to","file","path","preview","record","count","parts"$/
+    );
     assert.equal(/(^|,)"?=/m.test(csv.text), false);
     assert.match(csv.text, /'=1\+1/);
+    // A spreadsheet that splits at the semicolon keeps a quoted cell whole.
+    assert.match(csv.text, /"[^"]*x;=2\+2[^"]*"/);
+    assert.ok(lines.slice(0, 1).every(line => line.replace('\uFEFF', '').startsWith('"')));
     assert.equal((await call('GET', `${BASE}/${run.id}/report?format=pdf`)).status, 400);
+  });
+
+  it('comes in pages, whole when they are put together', async () => {
+    const run = await created(exported([gpt('g-1', 'Paged', { files: ['a.txt'] })]));
+    const path = `${BASE}/${run.id}/report`;
+    const all = (await call('GET', path)).body;
+    assert.equal(all.nextCursor, null);
+    const items = [];
+    let cursor = '';
+    do {
+      const page = (await call('GET', `${path}?limit=3${cursor && `&cursor=${cursor}`}`)).body;
+      assert.ok(page.items.length <= 3);
+      assert.deepEqual(page.totals, all.totals);
+      items.push(...page.items);
+      cursor = page.nextCursor;
+    } while (cursor);
+    assert.deepEqual(items, all.items);
+    assert.equal((await call('GET', `${path}?cursor=nope`)).body.code, 'INVALID_CURSOR');
+    const key = encodeURIComponent(run.assistants[0].key);
+    const own = (await call('GET', `${path}?assistant=${key}&limit=1000`)).body;
+    assert.ok(own.items.length > 0 && own.items.length < all.items.length);
+    assert.ok(own.items.every(({ assistantKey }) => assistantKey === run.assistants[0].key));
+  });
+
+  it('says how many values of a line are only counted', async () => {
+    const run = await created(exported([gpt('g-1', 'Many')]));
+    const stored = await switchOverStore.get(run.id);
+    const content = await switchOverStore.content(stored);
+    Object.assign(content.report[0], { parts: [{ path: '/a', value: 'one' }], moreParts: 41 });
+    await switchOverStore.putContent(stored, content);
+    assert.equal((await reportOf(run))[0].moreParts, 41);
+    const csv = (await call('GET', `${BASE}/${run.id}/report?format=csv`)).text;
+    assert.match(csv, /41 more values are only counted/);
   });
 
   it('comes in German when asked for, as JSON and as CSV', async () => {

@@ -4138,10 +4138,14 @@ export const SWITCH_OVER_PRODUCTS = Object.freeze([
 ]);
 const SWITCH_OVER_PRODUCT_SET = new Set(SWITCH_OVER_PRODUCTS);
 
-/** How a step ended; `rejected`: the upload was no export that can be read. */
+/**
+ * How a step ended; `rejected`: the upload was no export that can be read, `too_large`: it was
+ * above the limit of size, memory or time.
+ */
 export const SWITCH_OVER_OUTCOMES = Object.freeze([
   'done',
   'rejected',
+  'too_large',
   'failed',
   'cancelled',
   'interrupted'

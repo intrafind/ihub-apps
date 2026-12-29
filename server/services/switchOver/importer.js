@@ -27,7 +27,7 @@ import { getProjectRepository } from '../projects/ProjectRepository.js';
 import { getProjectService } from '../projects/ProjectService.js';
 import { SECRET_FIELD } from '../integrations/builder/builderPackage.js';
 import { jobStore, switchOverStore } from './store.js';
-import { countOutcomes } from './upload.js';
+import { countOutcomes } from './convert.js';
 
 const COMPONENT = 'SwitchOverImport';
 const PROJECT_ID_LENGTH = 50;

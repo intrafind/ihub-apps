@@ -10,11 +10,12 @@
  * upload itself is not kept. Imports and comparisons are documents of their own,
  * `<switchOverId>__<jobId>`.
  *
- * Nobody is recorded: who uploaded, imported or compared is in the audit log.
+ * No name and no ID of a person is stored: who uploaded, imported or compared is in the audit
+ * log. A switch-over only keeps a mark ({@link creatorMark}) to recognise who uploaded it.
  *
  * @module services/switchOver/store
  */
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import configCache from '../../configCache.js';
 import { getKeyProvider } from '../../crypto/KeyProvider.js';
 import { decrypt, encrypt, newDataKey } from '../../crypto/streamingAead.js';
@@ -39,6 +40,13 @@ const isId = (prefix, value) =>
 
 export const newSwitchOverId = () => newId('swo');
 export const newJobId = () => newId('job');
+
+/** Recognises who uploaded a switch-over without naming them: it says nothing on its own. */
+export const creatorMark = (switchOverId, userId) =>
+  createHash('sha256').update(`${switchOverId}\n${userId}`).digest('hex');
+
+export const isCreator = (run, user) =>
+  Boolean(user?.id) && run.creator === creatorMark(run.id, user.id);
 
 export const runNotFound = id =>
   new ServiceError('SWITCH_OVER_NOT_FOUND', 'No switch-over with this id', {
@@ -110,7 +118,8 @@ async function openBlob(run, name) {
   return decrypt(blob.data, await openKey(run), `ihub/switch-overs/${run.id}/${name}`);
 }
 
-const toBytes = content => Buffer.from(JSON.stringify(content), 'utf8');
+const toBytes = content =>
+  Buffer.from(content instanceof Uint8Array ? content : JSON.stringify(content));
 
 export const switchOverStore = {
   list: () => listAll(RUNS),
@@ -123,7 +132,7 @@ export const switchOverStore = {
 
   /**
    * @param {object} run - The document
-   * @param {{content: object, files: Map<string, Uint8Array>}} data
+   * @param {{content: object|Uint8Array, files: Map<string, Uint8Array>}} data
    */
   async create(run, { content, files }) {
     const { dataKey, stored } = await newContentKey(run.id);

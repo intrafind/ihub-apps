@@ -13787,7 +13787,9 @@
         "moreSameReason_other": "{{count, number}} weitere mit demselben Grund anzeigen",
         "more_one": "{{count, number}} weitere anzeigen",
         "more_other": "{{count, number}} weitere anzeigen",
-        "less": "Weniger anzeigen"
+        "less": "Weniger anzeigen",
+        "notListed_one": "{{count, number}} weiterer Wert ist gezählt, steht aber nicht in der Liste.",
+        "notListed_other": "{{count, number}} weitere Werte sind gezählt, stehen aber nicht in der Liste."
       },
       "import": {
         "title": "Importieren",
@@ -13922,7 +13924,8 @@
         "rated": "Diese Frage ist bereits bewertet.",
         "revealed": "Es wurde schon gezeigt, welche Antwort von wem ist. Eine blinde Bewertung ist nicht mehr möglich.",
         "notRatable": "Zu dieser Frage gibt es keine zwei Antworten zum Bewerten.",
-        "ended": "Das ist bereits zu Ende."
+        "ended": "Das ist bereits zu Ende.",
+        "tooDemanding": "Dieser Export ist zu viel, um ihn auf einmal zu lesen. Lassen Sie weg, was Sie nicht brauchen, zum Beispiel alte Chats, oder laden Sie die Assistenten in Teilen hoch."
       }
     }
   },
