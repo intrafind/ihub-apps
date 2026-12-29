@@ -1,0 +1,236 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { asText, canonical, pointer } from '../../ledger.js';
+import { ACCESS_KEYS, describeAccess } from './access.js';
+import { firstText, isObject, isText, listOf, lost, SWITCHED_OFF } from './values.js';
+
+/**
+ * The connections to tool servers in the server configuration.
+ *
+ * @module shared/switchover/readers/openWebUi/connections
+ */
+
+/** An address without what can be a password in it: its parameters and a user name. */
+export const bareAddress = url =>
+  asText(url ?? '')
+    .replace(/[?#].*$/, '')
+    .replace(/^(\w+:\/\/)[^/@]*@/, '$1');
+
+/** The connections of every configuration in the upload; `at` is where each stands. */
+export function indexServers(context) {
+  context.servers = [];
+  const known = new Map();
+  for (const { path, value, at } of context.of('config')) {
+    const [listAt, list] = [
+      ['/TOOL_SERVER_CONNECTIONS', value.TOOL_SERVER_CONNECTIONS],
+      [pointer('tool_server.connections'), value['tool_server.connections']],
+      ['/tool_server/connections', value.tool_server?.connections]
+    ].find(([, found]) => Array.isArray(found)) || ['', []];
+    list.forEach((server, index) => {
+      if (!isObject(server)) return;
+      const id = asText(server.info?.id || server.id || index);
+      const name = firstText(server.info?.name, server.name) || id;
+      const type = server.type === 'mcp' ? 'mcp' : 'openapi';
+      const entry = {
+        ...{ id, index, name, type, server, path, at: at + listAt + pointer(index) },
+        noun: type === 'mcp' ? 'MCP server' : 'Tool server',
+        off: server.config?.enable === false,
+        users: 0
+      };
+      const same = known.get(`${id}\n${canonical(server)}`);
+      if (same) entry.copyOf = same;
+      else known.set(`${id}\n${canonical(server)}`, entry);
+      context.servers.push(entry);
+      context.ledger.record(path, entry.at, { name: `${entry.noun} ${name}` });
+    });
+  }
+}
+
+/** After the assistants: what each connection held, setting by setting. */
+export function readConfigs(context) {
+  const { ledger } = context;
+  for (const entry of context.servers) readConnection(context, entry);
+  for (const { path, value, at } of context.of('config')) {
+    for (const key of Object.keys(value)) {
+      ledger.settle(path, at + pointer(key), {
+        what: `Server setting ${key}`,
+        outcome: 'lost',
+        why: 'A setting of the whole Open WebUI server, not of one assistant. This tool moves assistants only.',
+        secret: true
+      });
+    }
+  }
+}
+
+const HEADER_WHY =
+  'It was sent with every call. Its value can be a password, so it is not shown. If the server needs it, an admin has to set it up again in iHub.';
+
+/** The names of the headers a connection sends, whether they are stored as an object or as JSON. */
+export function headersOf(context, { headers }) {
+  let found = headers;
+  if (isText(found)) {
+    try {
+      found = context.files.parseYaml(found);
+    } catch {
+      return [];
+    }
+  }
+  return isObject(found) ? Object.keys(found) : [];
+}
+
+/** Which functions a connection offers: names, or `!name` for one it holds back. */
+export function allowListOf({ config }) {
+  const list = config?.function_name_filter_list;
+  return (isText(list) ? list.split(',') : listOf(list))
+    .map(name => asText(name).trim())
+    .filter(Boolean);
+}
+
+/** As Open WebUI compares them: by the end of the name. */
+export function isAllowed(name, list) {
+  const allowed = list.filter(entry => !entry.startsWith('!'));
+  const blocked = list.filter(entry => entry.startsWith('!')).map(entry => entry.slice(1).trim());
+  if (allowed.length > 0 && !allowed.some(end => name.endsWith(end))) return false;
+  return !blocked.some(end => end && name.endsWith(end));
+}
+
+function readConnection(context, entry) {
+  const { ledger } = context;
+  const { server, path, at, name, noun, users, off, copyOf } = entry;
+  const about = `${noun} ${name}`;
+  if (copyOf) {
+    ledger.settle(path, at, {
+      what: `${about}, second copy`,
+      outcome: 'info',
+      why: `The same as in ${copyOf.path}.`,
+      secret: true
+    });
+    return;
+  }
+  const used = users > 0;
+  const settle = (where, what, fate, more) =>
+    ledger.settle(path, at + where, { what: `${about}: ${what}`, ...fate, ...more });
+  const manual = why => ({ outcome: 'manual', why });
+  const unused = lost(
+    off
+      ? 'The connection was switched off, so no assistant could use it. It is not moved.'
+      : 'No assistant in this export uses this connection, so it is not moved. An admin can set it up in iHub as an integration.'
+  );
+  const moved = { outcome: 'info', why: 'See the assistants that use it.' };
+  const again = used && !off;
+
+  const cleanUrl = bareAddress(server.url);
+  settle(
+    '/url',
+    'address',
+    again
+      ? cleanUrl === asText(server.url ?? '')
+        ? moved
+        : manual(
+            `Moved as ${cleanUrl}. It held parameters or a user name, which can be a password. Enter them in iHub if the server needs them.`
+          )
+      : unused,
+    { secret: cleanUrl !== asText(server.url ?? '') }
+  );
+  const cleanPath = bareAddress(server.path);
+  settle('/path', 'place of the API description', again ? moved : unused, {
+    secret: cleanPath !== asText(server.path ?? '')
+  });
+  settle('/spec', 'API description', again ? moved : unused);
+  settle('/spec_type', 'where the API description comes from', { outcome: 'info', why: '' });
+  settle('/type', 'kind of server', { outcome: 'info', why: 'See the address.' });
+  settle(
+    '/auth_type',
+    `kind of sign-in (${asText(server.auth_type ?? '')})`,
+    again
+      ? { outcome: 'info', why: 'See the assistants that use it.' }
+      : manual('Choose the same kind if you set up this server in iHub.')
+  );
+  settle('/key', 'key', manual('Keys are not taken over. An admin enters it once in iHub.'), {
+    secret: true
+  });
+  if (isObject(server.headers)) {
+    for (const header of Object.keys(server.headers)) {
+      settle(`/headers${pointer(header)}`, `header ${header}`, manual(HEADER_WHY), {
+        secret: true
+      });
+    }
+  }
+  settle(
+    '/headers',
+    `headers ${headersOf(context, server).join(', ')}`.trim(),
+    manual(HEADER_WHY),
+    { secret: true }
+  );
+  settle(
+    '/forward_cookies',
+    'cookies of the person are passed on',
+    server.forward_cookies ? lost('iHub sends no cookies of a person to a server.') : SWITCHED_OFF
+  );
+  settle(
+    '/config/enable',
+    off ? 'switched off' : 'switched on',
+    off
+      ? { outcome: 'changed', why: 'No assistant could use it, so it was not added to any app.' }
+      : { outcome: 'info', why: 'It was on.' }
+  );
+  const allowed = allowListOf(server);
+  settle(
+    '/config/function_name_filter_list',
+    'allowed functions',
+    entry.filtered
+      ? { outcome: 'changed', why: `Only these were taken over: ${allowed.join(', ')}.` }
+      : manual(
+          `Only some functions were offered: ${allowed.join(', ')} ("!" means: not this one). Choose the same actions in iHub.`
+        )
+  );
+  for (const key of ACCESS_KEYS) {
+    for (const [where, holder] of [
+      ['/config', server.config],
+      ['', server]
+    ]) {
+      if (!isObject(holder) || !(key in holder)) continue;
+      settle(
+        where + pointer(key),
+        'who could use it',
+        manual(
+          `Before: ${describeAccess(context, { [key]: holder[key] })}. In iHub, set per group who may use the integration.`
+        )
+      );
+    }
+  }
+  settle('/info/id', 'ID', { outcome: 'info', why: '' });
+  settle('/id', 'ID', { outcome: 'info', why: '' });
+  settle('/info/name', 'name', again ? moved : unused);
+  settle('/name', 'name', again ? moved : unused);
+  settle(
+    '/info/description',
+    'description',
+    lost('The integration in iHub gets no description. Add it there if it helps people.')
+  );
+  if (isObject(server.info)) {
+    for (const key of Object.keys(server.info).filter(field => /oauth|client|scope/i.test(field))) {
+      settle(
+        `/info${pointer(key)}`,
+        `OAuth setting ${key}`,
+        manual('Not taken over. An admin has to enter it again when connecting the server.'),
+        { secret: true }
+      );
+    }
+  }
+  for (const key of Object.keys(server)) {
+    const inside = isObject(server[key]) ? Object.keys(server[key]) : [];
+    for (const child of ['config', 'info'].includes(key) ? inside : []) {
+      settle(`/${key}${pointer(child)}`, `setting ${key} › ${child}`, UNKNOWN_SETTING, {
+        secret: true
+      });
+    }
+    settle(pointer(key), `setting ${key}`, UNKNOWN_SETTING, { secret: true });
+  }
+}
+
+const UNKNOWN_SETTING = {
+  outcome: 'lost',
+  why: 'This importer does not know this setting. Its value is not shown, because it can be a password.'
+};
