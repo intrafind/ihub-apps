@@ -28,7 +28,17 @@ export const OUTCOMES = ['moved', 'changed', 'manual', 'lost', 'info'];
 export const NOT_RECOGNISED = 'This importer does not know this part of the export.';
 export const NOT_WRITTEN = 'This part was read, but nothing in iHub took it.';
 
+/** Fits an entry whose value turned out to be blank. */
+const EMPTY = 'Empty in the export.';
+
+const UNREADABLE =
+  'Some characters could not be read and show as \uFFFD. The export is damaged or not saved as UTF-8.';
+
 const PREVIEW_LENGTH = 160;
+
+/** Names of fields whose text never belongs in a report. */
+const SECRET_NAME =
+  /(secret|passw(or)?d|passphrase|token|credential|authorization|(api|private|access)[-_]?key)s?$/i;
 
 const escapeKey = key => String(key).replace(/~/g, '~0').replace(/\//g, '~1');
 
@@ -42,6 +52,22 @@ const isEmpty = value =>
   value === undefined ||
   value === '' ||
   (isContainer(value) && Object.keys(value).length === 0);
+
+/** Nothing but white space counts as empty too when a text was wanted. */
+const isBlank = value => isEmpty(value) || (typeof value === 'string' && value.trim() === '');
+
+/** Half an emoji or a replacement character: what a wrong encoding leaves behind. */
+const isUnreadable = value => typeof value === 'string' && /[\uFFFD\p{Surrogate}]/u.test(value);
+
+/**
+ * A value as text: numbers and switches in words, anything else that is no
+ * text as `''`. Exports of other products do not always hold the type their
+ * format promises.
+ */
+export function plainText(value) {
+  if (typeof value === 'string') return value;
+  return typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
+}
 
 /** Every leaf of a JSON value as `[pointer, value]`; an empty object or list is a leaf. */
 export function leavesOf(value) {
@@ -73,6 +99,9 @@ export function canonical(value) {
   return JSON.stringify(value) ?? 'null';
 }
 
+/** Any value as one text; a list or an object as JSON, whatever keys it has. */
+export const asText = value => (isContainer(value) ? JSON.stringify(value) : String(value));
+
 /** Size and FNV-1a checksum of a file, as one text: enough to see that a copy is the same. */
 export function fingerprint(bytes) {
   let hash = 0x811c9dc5;
@@ -82,12 +111,17 @@ export function fingerprint(bytes) {
   return `${bytes.length} bytes, checksum ${(hash >>> 0).toString(16).padStart(8, '0')}`;
 }
 
-function preview(value) {
-  const text = typeof value === 'string' ? value : JSON.stringify(value);
+const hideSecret = (key, value) =>
+  SECRET_NAME.test(key) && typeof value === 'string' && value !== '' ? '••••' : value;
+
+function preview(value, path = '') {
+  const shown = hideSecret(path.slice(path.lastIndexOf('/') + 1), value);
+  const text = typeof shown === 'string' ? shown : JSON.stringify(shown, hideSecret);
   const flat = String(text ?? '')
     .replace(/\s+/g, ' ')
     .trim();
-  return flat.length > PREVIEW_LENGTH ? `${flat.slice(0, PREVIEW_LENGTH - 1)}…` : flat;
+  if (flat.length <= PREVIEW_LENGTH) return flat;
+  return `${flat.slice(0, PREVIEW_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
 }
 
 export class Ledger {
@@ -118,8 +152,9 @@ export class Ledger {
     let current = this.#documents.get(file)?.root;
     if (path === '') return current;
     for (const raw of path.slice(1).split('/')) {
-      if (!isContainer(current)) return undefined;
-      current = current[raw.replace(/~1/g, '/').replace(/~0/g, '~')];
+      const key = raw.replace(/~1/g, '/').replace(/~0/g, '~');
+      if (!isContainer(current) || !Object.hasOwn(current, key)) return undefined;
+      current = current[key];
     }
     return current;
   }
@@ -133,18 +168,11 @@ export class Ledger {
   #take(file, path, fields) {
     const document = this.#documents.get(file);
     if (!document) throw new Error(`Not entered: ${file}`);
-    const taken = [];
-    const single = document.leaves.get(path);
-    if (single) {
-      if (!single.entry) taken.push(single);
-    } else {
-      const prefix = `${path}/`;
-      for (const [at, leaf] of document.leaves) {
-        if (!leaf.entry && at.startsWith(prefix)) taken.push(leaf);
-      }
-    }
-    if (taken.length === 0) return null;
     const value = this.valueAt(file, path);
+    const taken = leavesOf(value)
+      .map(([below]) => document.leaves.get(path + below))
+      .filter(leaf => leaf && !leaf.entry);
+    if (taken.length === 0) return null;
     const entry = { file, path, value, leaves: taken.length, ...fields };
     for (const leaf of taken) leaf.entry = entry;
     this.#entries.push(entry);
@@ -161,9 +189,10 @@ export class Ledger {
    *   of a file, a switch), so `resolve` has nothing to compare it with.
    * @param {unknown} [expect] - The part of the value iHub has to hold, when
    *   that is not the whole of it.
+   * @param {boolean} [secret] - Keeps the value out of the report.
    */
-  claim(file, path, { assistant, slot, what, reference = false, expect }) {
-    const entry = this.#take(file, path, { assistant, slot, what, reference, expect });
+  claim(file, path, { assistant, slot, what, reference = false, expect, secret = false }) {
+    const entry = this.#take(file, path, { assistant, slot, what, reference, expect, secret });
     if (!entry) return null;
     const key = `${assistant}\n${slot}`;
     this.#slots.set(key, [...(this.#slots.get(key) || []), entry]);
@@ -178,25 +207,36 @@ export class Ledger {
 
   /**
    * What became of a slot. `moved` needs `proof`, the value as iHub has it:
-   * when it is not what the export held, the entry says `changed`.
+   * when it is not what the export held, the entry says `changed`. A text the
+   * export left blank is `info`: nothing moved and nothing was lost.
    */
   resolve(assistant, slot, { outcome, to = '', why = '', proof }) {
     if (!OUTCOMES.includes(outcome)) throw new Error(`Unknown outcome: ${outcome}`);
     for (const entry of this.#slots.get(`${assistant}\n${slot}`) || []) {
       const wanted = entry.expect === undefined ? entry.value : entry.expect;
+      // A blank reference may still matter ("no sign-in stated"), but it never moved.
+      const settled = entry.reference ? ['moved'] : ['moved', 'changed', 'lost'];
+      if (settled.includes(outcome) && isBlank(wanted)) {
+        Object.assign(entry, { outcome: 'info', to: '', why: EMPTY });
+        continue;
+      }
       const same = outcome !== 'moved' || entry.reference || canonical(proof) === canonical(wanted);
-      entry.outcome = same ? outcome : 'changed';
+      const readable = outcome !== 'moved' || entry.reference || !isUnreadable(wanted);
+      entry.outcome = same && readable ? outcome : 'changed';
       entry.to = to;
-      entry.why = same ? why : why || 'The text in iHub is not identical to the original.';
+      if (!readable) entry.why = UNREADABLE;
+      else entry.why = same ? why : why || 'The text in iHub is not identical to the original.';
     }
   }
 
   /**
    * A loss the export itself cannot show: something the other product is
    * known to leave out, or a file the export names but does not contain.
+   * With a `slot`, the line follows what becomes of that part of the import.
    */
-  note({ assistant = null, what, outcome = 'lost', why, file = '' }) {
-    this.#notes.push({ assistant, what, outcome, why, file, path: '', to: '', leaves: 0 });
+  note({ assistant = null, what, outcome = 'lost', why, file = '', to = '', slot }) {
+    const row = { assistant, what, outcome, why, file, path: '', to, leaves: 0 };
+    this.#notes.push(slot ? { ...row, slot } : row);
   }
 
   /** Every line of the report. Nothing entered is missing from it. */
@@ -204,9 +244,9 @@ export class Ledger {
     const rows = this.#entries.map(({ value, reference: _r, expect: _e, ...entry }) => ({
       ...entry,
       outcome: entry.outcome || (isEmpty(value) ? 'info' : 'lost'),
-      why: entry.outcome ? entry.why : isEmpty(value) ? 'Empty in the export.' : NOT_WRITTEN,
+      why: entry.outcome ? entry.why : isEmpty(value) ? EMPTY : NOT_WRITTEN,
       to: entry.to || '',
-      preview: entry.secret ? '••••' : preview(value)
+      preview: entry.secret ? '••••' : preview(value, entry.path)
     }));
     for (const [file, { leaves }] of this.#documents) {
       for (const [path, { value, entry }] of leaves) {
@@ -219,9 +259,9 @@ export class Ledger {
           leaves: 1,
           what: path ? path.slice(1).replace(/\//g, ' › ') : file,
           outcome: empty ? 'info' : 'lost',
-          why: empty ? 'Empty in the export.' : NOT_RECOGNISED,
+          why: empty ? EMPTY : NOT_RECOGNISED,
           to: '',
-          preview: preview(value),
+          preview: preview(value, path),
           unknown: !empty
         });
       }
@@ -238,7 +278,7 @@ export class Ledger {
     for (const { slot, ...row } of this.rows()) {
       const key = JSON.stringify([
         row.assistant,
-        slot || row.path.replace(/\/[^/]*$/, ''),
+        slot || `${row.file} ${row.path.replace(/\/[^/]*$/, '')}`,
         row.what,
         row.outcome,
         row.why,
@@ -246,7 +286,7 @@ export class Ledger {
       ]);
       const line = lines.get(key);
       if (line) line.leaves += row.leaves;
-      else lines.set(key, { ...row });
+      else lines.set(key, { slot: slot || null, ...row });
     }
     return [...lines.values()];
   }

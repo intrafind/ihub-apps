@@ -11,7 +11,77 @@
 
 export const LIMITS = { files: 5000, bytes: 500 * 1024 * 1024, depth: 3 };
 
-const decoder = new TextDecoder('utf-8');
+/** Deeper than any export, and shallow enough for every function that walks a value. */
+const MAX_DEPTH = 300;
+
+/** Values a YAML text may unfold to; a few lines of references can stand for billions. */
+const MAX_YAML_VALUES = 2_000_000;
+
+/** Text of a file. Windows tools save JSON as UTF-16 as well; the first bytes say so. */
+function decode(bytes) {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+/**
+ * Refuse a value nobody can walk: nested too deep, holding itself, or (YAML
+ * references) unfolding to more values than memory has room for.
+ */
+function assertWalkable(root) {
+  const known = new Map();
+  const visit = (value, depth) => {
+    if (value === null || typeof value !== 'object') return { size: 1, height: 0 };
+    let result = known.get(value);
+    if (result === null) throw new Error('A value holds itself.');
+    if (!result) {
+      if (depth > MAX_DEPTH) throw new Error('Nested too deep.');
+      known.set(value, null);
+      result = { size: 1, height: 0 };
+      for (const child of Object.values(value)) {
+        const { size, height } = visit(child, depth + 1);
+        result.size += size;
+        result.height = Math.max(result.height, height + 1);
+      }
+      known.set(value, result);
+    }
+    if (depth + result.height > MAX_DEPTH) throw new Error('Nested too deep.');
+    if (result.size > MAX_YAML_VALUES) throw new Error('Too many values.');
+    return result;
+  };
+  visit(root, 0);
+}
+
+/** How many `"key":` a JSON text has. */
+function keysInText(text) {
+  let keys = 0;
+  for (let at = text.indexOf('"'); at >= 0; at = text.indexOf('"', at + 1)) {
+    for (at += 1; text[at] !== '"'; at += 1) if (text[at] === '\\') at += 1;
+    let next = at + 1;
+    while (/\s/.test(text[next] ?? '')) next += 1;
+    if (text[next] === ':') keys += 1;
+  }
+  return keys;
+}
+
+/**
+ * `JSON.parse`, except that it throws where that would drop something without
+ * a word: of a field that stands twice in one object it keeps the last.
+ */
+function parseJson(text) {
+  const root = JSON.parse(text);
+  let keys = 0;
+  const visit = (value, depth) => {
+    if (value === null || typeof value !== 'object') return;
+    if (depth > MAX_DEPTH) throw new Error('Nested too deep.');
+    const children = Object.values(value);
+    if (!Array.isArray(value)) keys += children.length;
+    for (const child of children) visit(child, depth + 1);
+  };
+  visit(root, 0);
+  if (keys !== keysInText(text)) throw new Error('A field stands twice.');
+  return root;
+}
 
 export class ExportError extends Error {
   constructor(code, message) {
@@ -46,7 +116,9 @@ function inflate(entry, budget) {
         }
         chunks.push(chunk);
       })
-      .on('error', reject)
+      .on('error', () =>
+        reject(new ExportError('unreadable', `${entry.name} in the ZIP file is damaged.`))
+      )
       .on('end', () => {
         const bytes = new Uint8Array(size);
         let at = 0;
@@ -60,18 +132,51 @@ function inflate(entry, budget) {
   });
 }
 
+/**
+ * How many files (folders aside) a ZIP lists in its directory. Two with one
+ * name reach us as one, so the caller compares. 0 when it cannot be told.
+ */
+function filesListed(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let end = bytes.length - 22;
+  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end -= 1;
+  if (end < 0) return 0;
+  let at = view.getUint32(end + 16, true);
+  let count = 0;
+  while (at + 46 <= end && view.getUint32(at, true) === 0x02014b50) {
+    const name = view.getUint16(at + 28, true);
+    if (bytes[at + 45 + name] !== 0x2f) count += 1;
+    at += 46 + name + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+  }
+  return count;
+}
+
 export class ExportFiles {
   #files = new Map();
+  #names = new Map();
+  #json = new Map();
   #yaml;
 
   constructor(yaml) {
     this.#yaml = yaml;
   }
 
+  /** A second file of the same path becomes `name (2).json`: its ending still tells its type. */
   add(path, bytes) {
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    const dot = name.lastIndexOf('.');
+    const cut = dot > 0 ? path.length - name.length + dot : path.length;
     let free = path;
-    for (let n = 2; this.#files.has(free); n += 1) free = `${path} (${n})`;
+    for (let n = 2; this.#files.has(free); n += 1) {
+      free = `${path.slice(0, cut)} (${n})${path.slice(cut)}`;
+    }
     this.#files.set(free, bytes);
+    this.#names.set(free, name);
+  }
+
+  /** The name a file had in the export, without its folder. */
+  nameOf(path) {
+    return this.#names.get(path);
   }
 
   get paths() {
@@ -88,21 +193,42 @@ export class ExportFiles {
 
   text(path) {
     const bytes = this.#files.get(path);
-    return bytes ? decoder.decode(bytes).replace(/^\uFEFF/, '') : undefined;
+    return bytes ? decode(bytes).replace(/^\uFEFF/, '') : undefined;
   }
 
-  /** The parsed file, or `undefined` when it is not valid JSON. */
+  /** The parsed file, or `undefined` when it is not valid JSON. Do not change it. */
   json(path) {
-    try {
-      return JSON.parse(this.text(path));
-    } catch {
-      return undefined;
+    if (!this.#json.has(path)) {
+      let root;
+      try {
+        root = parseJson(this.text(path));
+      } catch {
+        root = undefined;
+      }
+      this.#json.set(path, root);
     }
+    return this.#json.get(path);
   }
 
-  /** Parse YAML (JSON is YAML too); throws on a syntax error. Dates stay text. */
+  /**
+   * Parse YAML or JSON; throws on a syntax error. Dates stay text, and `<<`
+   * merges what it points to.
+   */
   parseYaml(text) {
-    return this.#yaml.load(text, { schema: this.#yaml.CORE_SCHEMA || this.#yaml.JSON_SCHEMA });
+    if (/^\s*[{[]/.test(text)) {
+      try {
+        return parseJson(text);
+      } catch {
+        // YAML may start with a bracket too.
+      }
+    }
+    const { CORE_SCHEMA, JSON_SCHEMA, mergeTag } = this.#yaml;
+    const schema = CORE_SCHEMA || JSON_SCHEMA;
+    const root = this.#yaml.load(text, {
+      schema: mergeTag && schema.withTags ? schema.withTags(mergeTag) : schema
+    });
+    assertWalkable(root);
+    return root;
   }
 
   yaml(path) {
@@ -144,18 +270,21 @@ export async function openExport(uploads, { JSZip, yaml, limits = LIMITS }) {
     } catch {
       throw new ExportError('unreadable', `${name} is not a readable ZIP file.`);
     }
+    if (filesListed(bytes) > Object.values(zip.files).filter(entry => !entry.dir).length) {
+      throw new ExportError(
+        'unreadable',
+        `${name} holds two files with the same name. Unpack it and upload the files.`
+      );
+    }
     // One archive needs no prefix; several keep their files apart by name.
     const inside = uploads.length === 1 && depth === 0 ? '' : `${prefix}${name}/`;
     for (const entry of Object.values(zip.files)) {
       if (entry.dir || JUNK.test(entry.name)) continue;
       const content = await inflate(entry, limits.bytes - total);
-      const slash = entry.name.lastIndexOf('/') + 1;
-      await unpack(
-        entry.name.slice(slash),
-        content,
-        inside + entry.name.slice(0, slash),
-        depth + 1
-      );
+      // Some Windows tools write folders with a backslash.
+      const path = entry.name.replace(/\\/g, '/');
+      const slash = path.lastIndexOf('/') + 1;
+      await unpack(path.slice(slash), content, inside + path.slice(0, slash), depth + 1);
     }
   };
 
@@ -172,7 +301,16 @@ export function splitFrontMatter(files, text) {
     const data = files.parseYaml(match[1]);
     if (data && typeof data === 'object') return { data, body: text.slice(match[0].length) };
   } catch {
-    // Not front matter: the text starts with a rule.
+    // Not YAML. Plain `key: value` lines are still meant as such: a colon in
+    // a description is the usual mistake.
+    const lines = match[1].split(/\r?\n/).filter(line => line.trim());
+    const pairs = lines.map(line => /^([\w-]+):[ \t]*(.*)$/.exec(line));
+    if (pairs.every(Boolean) && new Set(pairs.map(pair => pair[1])).size === pairs.length) {
+      return {
+        data: Object.fromEntries(pairs.map(([, key, value]) => [key, value.trim()])),
+        body: text.slice(match[0].length)
+      };
+    }
   }
   return { data: {}, body: text };
 }

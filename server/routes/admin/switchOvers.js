@@ -1,0 +1,791 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Admin → Switch-over (feature `switchOver`): assistants of another AI
+ * product become apps, with a report of everything the export held, and both
+ * sides answer the same questions.
+ *
+ *   POST   /api/admin/switch-overs                                   read an export
+ *   GET    /api/admin/switch-overs                                   newest first
+ *   GET    /api/admin/switch-overs/{switchOverId}                    assistants, counts, last import
+ *   DELETE /api/admin/switch-overs/{switchOverId}                    apps that were imported stay
+ *   GET    …/{switchOverId}/assistants/{key}                         one assistant as an iHub app
+ *   GET    …/{switchOverId}/report?format=csv|json                   what became of every value
+ *   POST   …/{switchOverId}/_import                                  202 + Location
+ *   GET    …/{switchOverId}/imports/{importId}
+ *   POST   …/{switchOverId}/imports/{importId}/_cancel
+ *   POST   …/{switchOverId}/_compare                                 202 + Location
+ *   GET    …/{switchOverId}/comparisons
+ *   GET    …/{switchOverId}/comparisons/{comparisonId}               blind until rated or revealed
+ *   DELETE …/{switchOverId}/comparisons/{comparisonId}
+ *   POST   …/{switchOverId}/comparisons/{comparisonId}/_cancel
+ *   POST   …/{switchOverId}/comparisons/{comparisonId}/_rate
+ *   POST   …/{switchOverId}/comparisons/{comparisonId}/_reveal
+ *
+ * Content admins; connections are created only when a full admin imports.
+ */
+import multer from 'multer';
+import configCache from '../../configCache.js';
+import { requireFeature } from '../../featureRegistry.js';
+import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
+import { logAudit } from '../../services/AuditLogService.js';
+import { isModelPermitted } from '../../services/inference/modelIdentifier.js';
+import {
+  comparisonSummaryOf,
+  comparisonWork,
+  makeRoomForComparison,
+  newComparison,
+  questionsOf,
+  rate,
+  removeComparison,
+  reveal,
+  viewOf
+} from '../../services/switchOver/comparison.js';
+import { importWork } from '../../services/switchOver/importer.js';
+import { isActive } from '../../services/switchOver/JobRunner.js';
+import { switchOverJobs } from '../../services/switchOver/jobs.js';
+import { SWITCH_OVER_LIMITS } from '../../services/switchOver/limits.js';
+import {
+  compareSchema,
+  importSchema,
+  rateSchema,
+  uploadFieldsSchema
+} from '../../services/switchOver/schemas.js';
+import { jobStore, switchOverStore } from '../../services/switchOver/store.js';
+import { assertRoom, createSwitchOver, withUploadSlot } from '../../services/switchOver/upload.js';
+import { isAdmin } from '../../utils/authorization.js';
+import { buildServerPath } from '../../utils/basePath.js';
+import { assertMayManageContent } from '../../utils/contentAdminScope.js';
+import { segment, sendWithLocation } from '../../utils/created.js';
+import { buildCsv } from '../../utils/csv.js';
+import { limitFrom, pageOfList } from '../../utils/pagination.js';
+import { ServiceError } from '../../utils/ServiceError.js';
+
+const BASE = '/api/admin/switch-overs';
+const REPORT_COLUMNS = ['assistant', 'what', 'outcome', 'why', 'to', 'file', 'path', 'preview'];
+
+/** Keeps the files of an upload in memory, up to one size for all of them together. */
+const uploadStorage = {
+  _handleFile(req, file, done) {
+    const chunks = [];
+    file.stream.on('data', chunk => {
+      req.switchOverBytes = (req.switchOverBytes || 0) + chunk.length;
+      if (req.switchOverBytes <= SWITCH_OVER_LIMITS.uploadBytes) chunks.push(chunk);
+      else chunks.length = 0;
+    });
+    file.stream.on('error', done);
+    file.stream.on('end', () => {
+      if (req.switchOverBytes > SWITCH_OVER_LIMITS.uploadBytes) {
+        done(new multer.MulterError('LIMIT_FILE_SIZE', file.fieldname));
+      } else done(null, { buffer: Buffer.concat(chunks) });
+    });
+  },
+  _removeFile(_req, file, done) {
+    delete file.buffer;
+    done(null);
+  }
+};
+
+const upload = multer({
+  storage: uploadStorage,
+  defParamCharset: 'utf8',
+  limits: {
+    fileSize: SWITCH_OVER_LIMITS.uploadBytes,
+    files: SWITCH_OVER_LIMITS.uploadFiles,
+    fields: 5,
+    fieldSize: 100_000
+  }
+});
+
+function receiveFiles(req, res) {
+  return new Promise((resolve, reject) => {
+    upload.array('files')(req, res, error => {
+      if (!error) return resolve();
+      if (error.code === 'LIMIT_FILE_SIZE' || error.code === 'LIMIT_FILE_COUNT') {
+        const { uploadBytes, uploadFiles } = SWITCH_OVER_LIMITS;
+        return reject(
+          new ServiceError('SWITCH_OVER_TOO_LARGE', 'The upload is too large', {
+            details: { maxBytes: uploadBytes, maxFiles: uploadFiles }
+          })
+        );
+      }
+      reject(new ServiceError('BAD_REQUEST', 'Invalid upload'));
+    });
+  });
+}
+
+const invalid = (path, message) =>
+  new ServiceError('VALIDATION_FAILED', message, { details: { issues: [{ path, message }] } });
+
+const stateError = (reason, message, details = {}) =>
+  new ServiceError('SWITCH_OVER_STATE', message, { details: { reason, ...details } });
+
+const knownModel = id => (configCache.getModels()?.data || []).find(model => model.id === id);
+
+function assertModels(models = {}) {
+  for (const [name, id] of Object.entries(models)) {
+    if (!knownModel(id)) throw invalid(['models', name], `Unknown model "${id}"`);
+  }
+}
+
+/** A model the caller lets answer or judge. */
+function assertMayUseModel(req, field) {
+  const id = req.body?.[field];
+  if (!id) return;
+  const model = knownModel(id);
+  if (!model || !isModelPermitted(req.user, model)) throw invalid([field], `Unknown model "${id}"`);
+}
+
+/** Credentials are the full admin's: a content admin neither sees nor uses them. */
+function assertCredentials(user, credentials = {}) {
+  const chosen = Object.entries(credentials);
+  if (chosen.length === 0) return;
+  if (!isAdmin(user)) {
+    throw new ServiceError('FORBIDDEN', 'Only a full administrator can use stored credentials');
+  }
+  const stored = configCache.getCredentials().credentials || {};
+  for (const [integration, id] of chosen) {
+    if (!Object.hasOwn(stored, id)) {
+      throw invalid(['credentials', integration], `Unknown credential "${id}"`);
+    }
+  }
+}
+
+const isInUse = appId => (configCache.getApps(true)?.data || []).some(app => app.id === appId);
+
+/** What a switch-over answers: without its key and the names of its blobs. */
+function summaryView(run) {
+  const { key: _key, blobs: _blobs, assistants, ...rest } = run;
+  return {
+    ...rest,
+    counts: {
+      assistants: assistants.length,
+      imported: assistants.filter(assistant => assistant.imported).length
+    }
+  };
+}
+
+async function fullView(run) {
+  const lastImport = (await jobStore.list(run.id)).find(job => job.kind === 'import');
+  return {
+    ...summaryView(run),
+    assistants: run.assistants.map(assistant => ({
+      ...assistant,
+      imported: assistant.imported && {
+        ...assistant.imported,
+        // Someone may have deleted the app since.
+        appExists: isInUse(assistant.imported.appId)
+      }
+    })),
+    lastImport: lastImport ? importView(lastImport) : null
+  };
+}
+
+const importView = job => ({
+  id: job.id,
+  switchOverId: job.switchOverId,
+  state: job.state,
+  progress: job.progress,
+  createdAt: job.createdAt,
+  startedAt: job.startedAt,
+  endedAt: job.endedAt,
+  cancelRequested: job.cancelRequested,
+  assistants: job.assistants
+});
+
+function connectionUrl({ mcp, openapi }) {
+  const server = openapi?.document?.servers?.[0]?.url;
+  return mcp?.url || openapi?.baseUrl || (typeof server === 'string' ? server : null);
+}
+
+function audit(req, action, run, summary, details = {}) {
+  req._auditLogged = true;
+  logAudit({
+    req,
+    action,
+    resource: 'switchOver',
+    resourceId: run.id,
+    summary,
+    details: { product: run.product, ...details }
+  });
+}
+
+function assistantOf(run, key) {
+  const assistant = run.assistants.find(candidate => candidate.key === key);
+  if (!assistant) {
+    throw new ServiceError('NOT_FOUND', 'This switch-over has no assistant with this key');
+  }
+  return assistant;
+}
+
+/** `429` with the time to wait. */
+async function withRetryAfter(res, work) {
+  try {
+    return await work();
+  } catch (error) {
+    if (error?.code === 'SWITCH_OVER_BUSY') {
+      res.setHeader('Retry-After', String(error.details?.retryAfterSeconds ?? 60));
+    }
+    throw error;
+  }
+}
+
+async function findJob(req, kind, param) {
+  await switchOverJobs.recoverStale();
+  return jobStore.get(req.params.switchOverId, kind, req.params[param]);
+}
+
+export default function registerAdminSwitchOverRoutes(app) {
+  const gate = [requireFeature('switchOver'), contentAdminAuth];
+  const route = path => buildServerPath(`${BASE}${path}`);
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs:
+   *   post:
+   *     summary: Read an export of another AI product
+   *     description: "`multipart/form-data`: `files` (one or more), optional `language` (the language the texts are stored under) and `models` (JSON, old model name to iHub model ID). Nothing is imported yet."
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       201:
+   *         description: The switch-over, with `Location`
+   *       400:
+   *         description: "`SWITCH_OVER_EXPORT_INVALID` (`details.reason`), `VALIDATION_FAILED` or `BAD_REQUEST`"
+   *       409:
+   *         description: "`SWITCH_OVER_LIMIT`: too many are stored"
+   *       413:
+   *         description: "`SWITCH_OVER_TOO_LARGE`, or `PAYLOAD_TOO_LARGE` of the installation's own request limit"
+   *       429:
+   *         description: "`SWITCH_OVER_BUSY`: another export is being read; `Retry-After` is set"
+   */
+  app.post(route(''), ...gate, async (req, res) => {
+    req._auditLogged = true;
+    const run = await withRetryAfter(res, () =>
+      withUploadSlot(async () => {
+        await assertRoom();
+        await receiveFiles(req, res);
+        const { language, models = {} } = uploadFieldsSchema.parse({ ...req.body });
+        assertModels(models);
+        if (!req.files?.length) throw invalid(['files'], 'Send at least one file');
+        return createSwitchOver(
+          req.files.map(file => ({ name: file.originalname, bytes: new Uint8Array(file.buffer) })),
+          { language: language || configCache.getPlatform()?.defaultLanguage || 'en', models }
+        );
+      })
+    );
+    audit(req, 'create', run, `Read an export with ${run.assistants.length} assistants`, {
+      assistants: run.assistants.length
+    });
+    sendWithLocation(res, 201, `${BASE}/${segment(run.id)}`, await fullView(run));
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs:
+   *   get:
+   *     summary: List the switch-overs
+   *     description: "`{ items, nextCursor }`, newest first, with `limit` (default 50, at most 100) and `cursor`. Without the assistants."
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The switch-overs
+   */
+  app.get(route(''), ...gate, async (req, res) => {
+    const page = pageOfList(await switchOverStore.list(), {
+      limit: limitFrom(req.query.limit, { fallback: 50, max: 100 }),
+      cursor: req.query.cursor
+    });
+    res.json({ ...page, items: page.items.map(summaryView) });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}:
+   *   get:
+   *     summary: Get a switch-over
+   *     description: Its assistants with the counts of their report lines, what was imported, and the last import.
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The switch-over
+   *       404:
+   *         description: "`SWITCH_OVER_NOT_FOUND`"
+   */
+  app.get(route('/:switchOverId'), ...gate, async (req, res) => {
+    await switchOverJobs.recoverStale();
+    res.json(await fullView(await switchOverStore.get(req.params.switchOverId)));
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}:
+   *   delete:
+   *     summary: Delete a switch-over
+   *     description: Removes the converted export, its files, the report and the comparisons. Apps, projects and connections that were imported stay.
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       204:
+   *         description: Deleted
+   *       404:
+   *         description: "`SWITCH_OVER_NOT_FOUND`"
+   *       409:
+   *         description: "`SWITCH_OVER_STATE`: an import or comparison is waiting or running"
+   */
+  app.delete(route('/:switchOverId'), ...gate, async (req, res) => {
+    req._auditLogged = true;
+    const run = await switchOverStore.get(req.params.switchOverId);
+    await switchOverJobs.recoverStale();
+    if ((await jobStore.list(run.id)).some(isActive)) {
+      throw stateError('jobActive', 'An import or comparison of this switch-over is running');
+    }
+    await switchOverStore.remove(run);
+    audit(req, 'delete', run, 'Deleted a switch-over');
+    res.status(204).end();
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}/assistants/{key}:
+   *   get:
+   *     summary: Get an assistant as an iHub app
+   *     description: "The app as it would be created, the files and web pages of its project, its connections and its past answers."
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The assistant
+   *       404:
+   *         description: "`SWITCH_OVER_NOT_FOUND` or `NOT_FOUND`"
+   */
+  app.get(route('/:switchOverId/assistants/:key'), ...gate, async (req, res) => {
+    const run = await switchOverStore.get(req.params.switchOverId);
+    const { key } = assistantOf(run, req.params.key);
+    const { assistants } = await switchOverStore.content(run);
+    const assistant = assistants.find(candidate => candidate.key === key);
+    res.json({
+      key,
+      name: assistant.name,
+      model: assistant.model,
+      app: { ...assistant.app, enabled: false },
+      project: assistant.project && {
+        name: assistant.project.name,
+        files: assistant.project.files.map(({ name, bytes }) => ({ name, bytes })),
+        webPages: assistant.project.links.map(({ url, title }) => ({ url, title: title || '' }))
+      },
+      integrations: assistant.integrations.map(integration => ({
+        id: integration.instanceId,
+        name: integration.name,
+        source: integration.source,
+        url: connectionUrl(integration),
+        signIn: integration.signIn?.type || 'unknown',
+        actions: integration.actions.map(({ name, description, sideEffect }) => ({
+          name,
+          description: description || null,
+          sideEffect: sideEffect || null
+        }))
+      })),
+      pastAnswers: assistant.pastAnswers.map(({ question, answer }) => ({ question, answer }))
+    });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}/report:
+   *   get:
+   *     summary: Get the report of a switch-over
+   *     description: "Every value of the export with its outcome (`moved`, `changed`, `manual`, `lost`, `info`). `format=json` (default) answers `{ totals, items }`, `format=csv` a file. After an import the lines say what really happened. `assistant` limits it to one assistant's key."
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The report
+   *       400:
+   *         description: "`VALIDATION_FAILED`: unknown format"
+   *       404:
+   *         description: "`SWITCH_OVER_NOT_FOUND` or `NOT_FOUND`"
+   */
+  app.get(route('/:switchOverId/report'), ...gate, async (req, res) => {
+    const { format = 'json', assistant: key } = req.query;
+    if (!['json', 'csv'].includes(format)) throw invalid(['format'], 'Use csv or json');
+    const run = await switchOverStore.get(req.params.switchOverId);
+    if (key !== undefined) assistantOf(run, key);
+    const { report } = await switchOverStore.content(run);
+    const items = report
+      .filter(line => key === undefined || line.assistant === key)
+      .map(line => ({
+        assistantKey: line.assistant,
+        assistant: line.assistantName,
+        what: line.what,
+        outcome: line.outcome,
+        why: line.why,
+        to: line.to,
+        file: line.file,
+        path: line.path,
+        preview: line.preview,
+        values: line.leaves
+      }));
+    if (format === 'json') return res.json({ totals: run.totals, items });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="switch-over-${run.id}.csv"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    // The byte order mark makes Excel read the file as UTF-8.
+    res.send(
+      `\uFEFF${buildCsv(
+        REPORT_COLUMNS,
+        items.map(item => REPORT_COLUMNS.map(column => item[column]))
+      )}`
+    );
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}/_import:
+   *   post:
+   *     summary: Import assistants as apps
+   *     description: "JSON `{ assistants: [key], language?, models?, credentials? }`. Runs in the background: for each assistant its connections, an admin project with its files and web pages, then the app, switched off. One that fails leaves nothing behind and does not stop the others. Connections are created only for a full administrator."
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       202:
+   *         description: The import, with `Location`
+   *       400:
+   *         description: "`VALIDATION_FAILED`: an unknown assistant, model or credential"
+   *       403:
+   *         description: "`FORBIDDEN`: `credentials` without being a full administrator"
+   *       404:
+   *         description: "`SWITCH_OVER_NOT_FOUND`"
+   *       409:
+   *         description: "`SWITCH_OVER_STATE`: `details.reason` is `importActive` or `alreadyImported`"
+   *       429:
+   *         description: "`SWITCH_OVER_BUSY`; `Retry-After` is set"
+   */
+  app.post(route('/:switchOverId/_import'), ...gate, async (req, res) => {
+    req._auditLogged = true;
+    const run = await switchOverStore.get(req.params.switchOverId);
+    const body = importSchema.parse(req.body || {});
+    const keys = [...new Set(body.assistants)];
+    for (const [index, key] of keys.entries()) {
+      if (!run.assistants.some(assistant => assistant.key === key)) {
+        throw invalid(['assistants', index], `Unknown assistant "${key}"`);
+      }
+    }
+    assertModels(body.models);
+    assertCredentials(req.user, body.credentials);
+    const present = run.assistants.filter(
+      ({ key, imported }) => keys.includes(key) && imported && isInUse(imported.appId)
+    );
+    if (present.length > 0) {
+      throw stateError('alreadyImported', 'Some of these assistants are imported already', {
+        assistants: present.map(({ key }) => key)
+      });
+    }
+    const job = await withRetryAfter(res, () =>
+      switchOverJobs.start(
+        {
+          kind: 'import',
+          switchOverId: run.id,
+          product: run.product,
+          language: body.language || run.language,
+          models: body.models || {},
+          credentials: body.credentials || {},
+          progress: { done: 0, total: keys.length },
+          parts: [],
+          assistants: keys.map(key => ({
+            key,
+            state: 'waiting',
+            appId: null,
+            projectId: null,
+            integrationIds: [],
+            error: null
+          }))
+        },
+        importWork(run, req)
+      )
+    );
+    audit(req, 'import', run, `Started the import of ${keys.length} assistants`, {
+      importId: job.id,
+      assistants: keys.length
+    });
+    sendWithLocation(
+      res,
+      202,
+      `${BASE}/${segment(run.id)}/imports/${segment(job.id)}`,
+      importView(job)
+    );
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}/imports/{importId}:
+   *   get:
+   *     summary: Get an import
+   *     description: State, progress, and what became of each assistant.
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The import
+   *       404:
+   *         description: "`SWITCH_OVER_JOB_NOT_FOUND`"
+   */
+  app.get(route('/:switchOverId/imports/:importId'), ...gate, async (req, res) => {
+    res.json(importView(await findJob(req, 'import', 'importId')));
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}/imports/{importId}/_cancel:
+   *   post:
+   *     summary: Cancel an import
+   *     description: The assistant being imported is finished first; what was imported stays.
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The import
+   *       404:
+   *         description: "`SWITCH_OVER_JOB_NOT_FOUND`"
+   *       409:
+   *         description: "`SWITCH_OVER_STATE`: it has ended"
+   */
+  app.post(route('/:switchOverId/imports/:importId/_cancel'), ...gate, async (req, res) => {
+    res.json(importView(await switchOverJobs.cancel(await findJob(req, 'import', 'importId'))));
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}/_compare:
+   *   post:
+   *     summary: Compare the answers of both sides
+   *     description: "JSON `{ assistant, questions?: [{ question, oldAnswer?, variables? }], modelId?, judgeModelId? }`. The imported app answers in the background as the caller; without `questions` those of the export. With `judgeModelId` a model compares the answers without knowing which is which."
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       202:
+   *         description: The comparison, with `Location`
+   *       400:
+   *         description: "`VALIDATION_FAILED`: an unknown assistant or model, or no questions"
+   *       403:
+   *         description: "`FORBIDDEN`: the caller's groups do not grant the app"
+   *       404:
+   *         description: "`SWITCH_OVER_NOT_FOUND`"
+   *       409:
+   *         description: "`SWITCH_OVER_STATE`: `details.reason` is `notImported`"
+   *       429:
+   *         description: "`SWITCH_OVER_BUSY`; `Retry-After` is set"
+   */
+  app.post(route('/:switchOverId/_compare'), ...gate, async (req, res) => {
+    req._auditLogged = true;
+    const run = await switchOverStore.get(req.params.switchOverId);
+    const body = compareSchema.parse(req.body || {});
+    const assistant = run.assistants.find(({ key }) => key === body.assistant);
+    if (!assistant) throw invalid(['assistant'], `Unknown assistant "${body.assistant}"`);
+    assertMayUseModel(req, 'modelId');
+    assertMayUseModel(req, 'judgeModelId');
+    if (!assistant.imported || !isInUse(assistant.imported.appId)) {
+      throw stateError('notImported', 'Import this assistant first');
+    }
+    assertMayManageContent(req.user, 'apps', assistant.imported.appId);
+    const past = body.questions
+      ? []
+      : (await switchOverStore.content(run)).assistants.find(({ key }) => key === assistant.key)
+          .pastAnswers;
+    const { fields, texts } = newComparison({
+      run,
+      assistant,
+      questions: questionsOf(body.questions, past),
+      modelId: body.modelId,
+      judgeModelId: body.judgeModelId
+    });
+    await makeRoomForComparison(run);
+    const job = await withRetryAfter(res, () =>
+      switchOverJobs.start(fields, comparisonWork(run, texts, req.user), created =>
+        switchOverStore.putComparisonTexts(run, created.id, texts)
+      )
+    );
+    audit(req, 'execute', run, `Started a comparison of ${texts.length} questions`, {
+      comparisonId: job.id,
+      questions: texts.length
+    });
+    sendWithLocation(
+      res,
+      202,
+      `${BASE}/${segment(run.id)}/comparisons/${segment(job.id)}`,
+      viewOf(job, texts)
+    );
+  });
+
+  const findComparison = req => findJob(req, 'comparison', 'comparisonId');
+  /** With its texts, read after the job: a text is stored before the job says it is there. */
+  const comparisonView = async (req, job) => {
+    const run = await switchOverStore.get(req.params.switchOverId);
+    return viewOf(job, await switchOverStore.comparisonTexts(run, job.id));
+  };
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}/comparisons:
+   *   get:
+   *     summary: List the comparisons of a switch-over
+   *     description: "`{ items, nextCursor }`, newest first, with `limit` (default and at most 50) and `cursor`. Without questions and answers. The newest 50 are kept."
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The comparisons
+   *       404:
+   *         description: "`SWITCH_OVER_NOT_FOUND`"
+   */
+  app.get(route('/:switchOverId/comparisons'), ...gate, async (req, res) => {
+    await switchOverJobs.recoverStale();
+    const run = await switchOverStore.get(req.params.switchOverId);
+    const comparisons = (await jobStore.list(run.id)).filter(job => job.kind === 'comparison');
+    const page = pageOfList(comparisons, {
+      limit: limitFrom(req.query.limit, { fallback: 50, max: 50 }),
+      cursor: req.query.cursor
+    });
+    res.json({ ...page, items: page.items.map(comparisonSummaryOf) });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}/comparisons/{comparisonId}:
+   *   get:
+   *     summary: Get a comparison
+   *     description: "A question with two answers that nobody rated yet is `blind`: it has `answers.A` and `answers.B`, and nothing that says which is which."
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The comparison
+   *       404:
+   *         description: "`SWITCH_OVER_NOT_FOUND` or `SWITCH_OVER_JOB_NOT_FOUND`"
+   */
+  app.get(route('/:switchOverId/comparisons/:comparisonId'), ...gate, async (req, res) => {
+    res.json(await comparisonView(req, await findComparison(req)));
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}/comparisons/{comparisonId}:
+   *   delete:
+   *     summary: Delete a comparison
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       204:
+   *         description: Deleted
+   *       404:
+   *         description: "`SWITCH_OVER_NOT_FOUND` or `SWITCH_OVER_JOB_NOT_FOUND`"
+   *       409:
+   *         description: "`SWITCH_OVER_STATE`: it is waiting or running"
+   */
+  app.delete(route('/:switchOverId/comparisons/:comparisonId'), ...gate, async (req, res) => {
+    req._auditLogged = true;
+    const run = await switchOverStore.get(req.params.switchOverId);
+    const job = await findComparison(req);
+    if (isActive(job)) throw stateError('jobActive', 'This comparison is running');
+    await removeComparison(run, job);
+    audit(req, 'delete', run, 'Deleted a comparison', { comparisonId: job.id });
+    res.status(204).end();
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}/comparisons/{comparisonId}/_cancel:
+   *   post:
+   *     summary: Cancel a comparison
+   *     description: The question being answered is finished first; the answers so far stay.
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The comparison
+   *       404:
+   *         description: "`SWITCH_OVER_NOT_FOUND` or `SWITCH_OVER_JOB_NOT_FOUND`"
+   *       409:
+   *         description: "`SWITCH_OVER_STATE`: it has ended"
+   */
+  app.post(route('/:switchOverId/comparisons/:comparisonId/_cancel'), ...gate, async (req, res) => {
+    const job = await switchOverJobs.cancel(await findComparison(req));
+    res.json(await comparisonView(req, job));
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}/comparisons/{comparisonId}/_rate:
+   *   post:
+   *     summary: Rate two answers without knowing which is which
+   *     description: "JSON `{ question: n, better: 'A' | 'B' | 'same' }`. The answer shows the sides of this question. A rating is final."
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The comparison
+   *       400:
+   *         description: "`VALIDATION_FAILED`"
+   *       404:
+   *         description: "`SWITCH_OVER_NOT_FOUND` or `SWITCH_OVER_JOB_NOT_FOUND`"
+   *       409:
+   *         description: "`SWITCH_OVER_STATE`: `details.reason` is `notRatable`, `rated` or `revealed`"
+   */
+  app.post(route('/:switchOverId/comparisons/:comparisonId/_rate'), ...gate, async (req, res) => {
+    const job = await findComparison(req);
+    res.json(await comparisonView(req, await rate(job, rateSchema.parse(req.body || {}))));
+  });
+
+  /**
+   * @swagger
+   * /api/admin/switch-overs/{switchOverId}/comparisons/{comparisonId}/_reveal:
+   *   post:
+   *     summary: Show which answer is which
+   *     description: For all questions. What nobody rated by then can no longer be rated.
+   *     tags: [Admin - Switch-over]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The comparison
+   *       404:
+   *         description: "`SWITCH_OVER_NOT_FOUND` or `SWITCH_OVER_JOB_NOT_FOUND`"
+   */
+  app.post(route('/:switchOverId/comparisons/:comparisonId/_reveal'), ...gate, async (req, res) => {
+    res.json(await comparisonView(req, await reveal(await findComparison(req))));
+  });
+}

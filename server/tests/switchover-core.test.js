@@ -1,0 +1,466 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import JSZip from 'jszip';
+import * as yaml from 'js-yaml';
+import { ExportError, openExport, splitFrontMatter } from '../../shared/switchover/exportFiles.js';
+import { Ledger, NOT_WRITTEN, fingerprint } from '../../shared/switchover/ledger.js';
+import { actionName, prepareOpenApi } from '../../shared/switchover/openApi.js';
+import { KNOWLEDGE_EXTENSIONS, toIhub } from '../../shared/switchover/toIhub.js';
+import { appConfigSchema } from '../validators/appConfigSchema.js';
+import { builderDraftSchema } from '../validators/integrationBuilderSchema.js';
+import { ACCEPTED_TYPES } from '../services/projects/extractText.js';
+
+const bytesOf = text => new TextEncoder().encode(text);
+const open = (uploads, more) => openExport(uploads, { JSZip, yaml, ...more });
+const single = (name, content) =>
+  open([{ name, bytes: typeof content === 'string' ? bytesOf(content) : content }]);
+const files = await single('any.txt', 'x');
+const parse = text => files.parseYaml(text);
+
+/** One assistant through the writer, with its values entered as the document `a.json`. */
+function convert(assistant, slots = [], options = {}) {
+  const ledger = new Ledger();
+  ledger.addDocument('a.json', JSON.parse(JSON.stringify(assistant)));
+  for (const [path, slot, reference] of slots) {
+    ledger.claim('a.json', path, { assistant: 'a', slot, what: slot, reference });
+  }
+  const result = toIhub({ key: 'a', product: 'custom-gpt', ...assistant }, ledger, {
+    language: 'en',
+    parse,
+    appIds: new Set(),
+    integrationIds: new Set(),
+    ...options
+  });
+  const app = appConfigSchema.safeParse(result.app);
+  assert.ok(app.success, JSON.stringify(app.error?.issues));
+  for (const { signIn: _s, slot: _slot, auth, ...draft } of result.integrations) {
+    const checked = builderDraftSchema.safeParse({
+      ...draft,
+      auth: auth.mode === 'service-account' ? { ...auth, credentialRef: 'x' } : auth
+    });
+    assert.ok(checked.success, JSON.stringify(checked.error?.issues));
+  }
+  return { ...result, ledger, row: slot => ledger.rows().find(row => row.slot === slot) };
+}
+
+const spec = (paths, more) => ({
+  openapi: '3.1.0',
+  servers: [{ url: 'https://api.example.com' }],
+  paths,
+  ...more
+});
+
+// ---------------------------------------------------------------------------
+// Ledger
+
+test('a value nobody claims, and a claim nobody resolves, are losses', () => {
+  const ledger = new Ledger();
+  ledger.addDocument('a.json', { known: 'x', surprise: { deep: [1, null] }, zero: 0 });
+  ledger.claim('a.json', '/known', { assistant: 'a', slot: 'name', what: 'Name' });
+  const rows = ledger.rows();
+  assert.equal(rows.find(row => row.path === '/known').why, NOT_WRITTEN);
+  assert.equal(rows.find(row => row.path === '/surprise/deep/0').outcome, 'lost');
+  assert.equal(rows.find(row => row.path === '/surprise/deep/1').outcome, 'info');
+  assert.equal(rows.find(row => row.path === '/zero').outcome, 'lost');
+  assert.equal(ledger.totals().entered, ledger.totals().accounted);
+});
+
+test('"moved" is refused when the text in iHub differs, is blank or was not readable', () => {
+  const ledger = new Ledger();
+  ledger.addDocument('a.json', { a: 'x ', b: '  ', c: 'caf\uFFFD', d: 'half \uD83D' });
+  for (const key of 'abcd') {
+    ledger.claim('a.json', `/${key}`, { assistant: 'a', slot: key, what: key });
+    const proof = ledger.valueAt('a.json', `/${key}`);
+    ledger.resolve('a', key, { outcome: 'moved', proof: key === 'a' ? proof.trim() : proof });
+  }
+  assert.deepEqual(
+    ledger.rows().map(row => row.outcome),
+    ['changed', 'info', 'changed', 'changed']
+  );
+});
+
+test('keys with special names are values like any other', () => {
+  const ledger = new Ledger();
+  ledger.addDocument(
+    'a.json',
+    JSON.parse('{"__proto__":{"x":1},"constructor":"y","a/b":{"~":2},"":3}')
+  );
+  assert.equal(ledger.totals().entered, 4);
+  assert.equal(ledger.totals().accounted, 4);
+  assert.equal(ledger.valueAt('a.json', '/a~1b/~0'), 2);
+  assert.equal(ledger.valueAt('a.json', '/toString'), undefined);
+  assert.ok(ledger.settle('a.json', '/__proto__', { what: 'x', outcome: 'lost' }));
+  assert.equal(ledger.settle('a.json', '/toString', { what: 'x', outcome: 'lost' }), null);
+});
+
+test('values of fields named like a secret stay out of the report', () => {
+  const ledger = new Ledger();
+  ledger.addDocument('a.json', { api_key: 'sk-1', auth: { clientSecret: 'sk-2', max_tokens: 5 } });
+  ledger.settle('a.json', '/auth', { what: 'Sign-in', outcome: 'lost' });
+  const text = JSON.stringify(ledger.lines());
+  assert.doesNotMatch(text, /sk-\d/);
+  assert.match(text, /max_tokens/);
+});
+
+test('lines of two files are not merged into one', () => {
+  const ledger = new Ledger();
+  for (const file of ['a.json', 'b.json']) {
+    ledger.addDocument(file, { picture: file });
+    ledger.settle(file, '/picture', { what: 'Picture', outcome: 'lost', why: 'x' });
+  }
+  assert.equal(ledger.lines().length, 2);
+});
+
+test('an export of a large organisation is accounted for in seconds', () => {
+  const ledger = new Ledger();
+  const list = Array.from({ length: 3000 }, (_, id) => ({ id, a: 1, b: 2, c: 3, d: 4 }));
+  ledger.addDocument('a.json', list);
+  const start = Date.now();
+  list.forEach((_, i) => ledger.settle('a.json', `/${i}`, { what: 'x', outcome: 'lost' }));
+  list.forEach((_, i) => ledger.settle('a.json', `/${i}/none`, { what: 'x', outcome: 'lost' }));
+  assert.ok(Date.now() - start < 2000);
+});
+
+// ---------------------------------------------------------------------------
+// Files of an upload
+
+test('JSON that would silently lose a field is not read as JSON', async () => {
+  assert.equal((await single('a.json', '{"a":1,"a":2}')).json('a.json'), undefined);
+  const fine = '{"a":"\\"b\\": {","c":[{"a" : 1}],"\\\\":"x"}';
+  assert.deepEqual((await single('a.json', fine)).json('a.json'), JSON.parse(fine));
+});
+
+test('JSON saved as UTF-16 by a Windows tool is read', async () => {
+  const utf16 = new Uint8Array(Buffer.from('\uFEFF{"name":"Grüße"}', 'utf16le'));
+  assert.deepEqual((await single('a.json', utf16)).json('a.json'), { name: 'Grüße' });
+});
+
+test('values nested too deep are left as a file, not walked', async () => {
+  const deep = '['.repeat(20000) + ']'.repeat(20000);
+  assert.equal((await single('a.json', deep)).json('a.json'), undefined);
+});
+
+test('YAML: billion laughs and values that hold themselves are refused, dates stay text', () => {
+  const laughs = ['a0: &a0 [x, x, x, x, x, x, x, x, x, x]'];
+  for (let i = 1; i < 12; i += 1) {
+    laughs.push(
+      `a${i}: &a${i} [${Array(10)
+        .fill(`*a${i - 1}`)
+        .join(', ')}]`
+    );
+  }
+  assert.throws(() => parse(laughs.join('\n')));
+  assert.throws(() => parse('a: &a [*a]'));
+  assert.deepEqual(parse('v: 2024-01-02\nb: &b {x: 1}\nc:\n  <<: *b\n  y: 2'), {
+    v: '2024-01-02',
+    b: { x: 1 },
+    c: { x: 1, y: 2 }
+  });
+  assert.deepEqual(parse('{\n\t"a": 1\n}'), { a: 1 });
+});
+
+test('front matter with a colon in a description keeps its fields', () => {
+  const text = '---\nname: x\ndescription: Use when: always\n---\n\nBody\n';
+  assert.deepEqual(splitFrontMatter(files, text), {
+    data: { name: 'x', description: 'Use when: always' },
+    body: '\nBody\n'
+  });
+  const rule = '---\nA text that starts with a rule.\n---\nBody';
+  assert.equal(splitFrontMatter(files, rule).body, rule);
+});
+
+test('two uploads of one name keep their ending and their name', async () => {
+  const opened = await open([
+    { name: 'gpts.json', bytes: bytesOf('[1]') },
+    { name: 'gpts.json', bytes: bytesOf('[2]') }
+  ]);
+  assert.deepEqual(opened.paths, ['gpts.json', 'gpts (2).json']);
+  assert.equal(opened.nameOf('gpts (2).json'), 'gpts.json');
+  assert.deepEqual(opened.json('gpts (2).json'), [2]);
+});
+
+test('ZIP files: path tricks, bombs, damage, twins and nesting', async () => {
+  const zipOf = async (entries, options) => {
+    const zip = new JSZip();
+    for (const [name, content] of entries) zip.file(name, content);
+    return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', ...options });
+  };
+  const slip = await single(
+    'a.zip',
+    await zipOf([
+      ['../../etc/passwd', 'x'],
+      ['dir\\in\\b.txt', 'y'],
+      ['empty.txt', '']
+    ])
+  );
+  assert.ok(slip.paths.every(path => !path.includes('..')));
+  assert.ok(slip.has('dir/in/b.txt'));
+  assert.equal(slip.bytes('empty.txt').length, 0);
+
+  const bomb = await zipOf([['big.txt', 'a'.repeat(5_000_000)]]);
+  const limits = { files: 10, bytes: 1_000_000, depth: 3 };
+  await assert.rejects(open([{ name: 'a.zip', bytes: bomb }], { limits }), { code: 'tooLarge' });
+
+  const damaged = await zipOf([['a.txt', 'hello '.repeat(500)]]);
+  damaged.fill(0xff, 36, 50);
+  await assert.rejects(single('a.zip', damaged), error => error instanceof ExportError);
+
+  const twins = Buffer.from(
+    await zipOf(
+      [
+        ['one.txt', '1'],
+        ['two.txt', '2']
+      ],
+      { compression: 'STORE' }
+    )
+  );
+  for (let at = twins.indexOf('two.txt'); at >= 0; at = twins.indexOf('two.txt', at)) {
+    twins.write('one.txt', at);
+  }
+  await assert.rejects(single('a.zip', new Uint8Array(twins)), /two files with the same name/);
+});
+
+// ---------------------------------------------------------------------------
+// OpenAPI
+
+const operations = prepared => prepared.actions.map(({ operationId }) => operationId);
+
+test('operations without a name, with a taken or an unusable one, stay apart', () => {
+  const { document, actions, changes } = prepareOpenApi(
+    spec({
+      '/a': { get: { operationId: 'run' }, post: { operationId: 'run' } },
+      '/b': { get: { operationId: 'run_2' }, delete: {} },
+      '/c': { get: { operationId: 'x'.repeat(300) }, put: { operationId: 7 } },
+      '/d': { get: { operationId: 'list-all.items' } }
+    }),
+    parse
+  );
+  assert.equal(actions.length, 7);
+  assert.equal(new Set(actions.map(({ name }) => name)).size, 7);
+  assert.equal(document.paths['/a'].get.operationId, 'run');
+  assert.equal(document.paths['/a'].post.operationId, 'run_3');
+  assert.equal(document.paths['/b'].get.operationId, 'run_2');
+  for (const { path, method, operationId } of actions) {
+    assert.equal(document.paths[path][method].operationId, operationId);
+  }
+  assert.ok(changes.some(change => change.includes('list_all_items')));
+});
+
+test('operations behind a $ref and behind a YAML reference are found and stay apart', () => {
+  const { document, actions, changes } = prepareOpenApi(
+    `openapi: 3.1.0
+servers: [{url: https://api.example.com}]
+paths:
+  /a: {$ref: '#/components/pathItems/shared'}
+  /b: {get: &op {operationId: same, summary: B}}
+  /c: {get: *op}
+  /d: {$ref: 'other.yaml#/x'}
+components: {pathItems: {shared: {get: {operationId: shared}}}}`,
+    parse
+  );
+  assert.deepEqual(operations({ actions }), ['shared', 'same', 'same_2']);
+  assert.equal(document.paths['/b'].get.operationId, 'same');
+  assert.ok(changes.some(change => change.includes('other.yaml#/x')));
+});
+
+test('what the runner does not carry out is said', () => {
+  const { changes } = prepareOpenApi(
+    spec({
+      '/a': {
+        trace: {},
+        post: {
+          operationId: 'send',
+          parameters: [{ name: 'sid', in: 'cookie' }],
+          requestBody: { content: { 'multipart/form-data': {} } },
+          description: 'd'.repeat(4001)
+        }
+      }
+    }),
+    parse
+  );
+  const text = changes.join('\n');
+  for (const part of ['TRACE', '"sid"', 'multipart', 'first 4000']) {
+    assert.ok(text.includes(part), part);
+  }
+});
+
+test('the server address is completed or missed out loud', () => {
+  const paths = { '/a': { get: { operationId: 'a' } } };
+  const swagger = { swagger: '2.0', host: 'api.example.com', basePath: '/v1', paths };
+  assert.equal(prepareOpenApi(swagger, parse).baseUrl, 'https://api.example.com/v1');
+  const servers = [{ url: 'https://{r}.example.com', variables: { r: { default: 'eu' } } }];
+  assert.equal(prepareOpenApi(spec(paths, { servers }), parse).baseUrl, 'https://eu.example.com');
+  assert.match(prepareOpenApi({ paths }, parse).changes.join(), /no complete server address/);
+  assert.deepEqual(prepareOpenApi(spec(paths), parse).changes, []);
+});
+
+test('operations that name another host get an integration of their own', () => {
+  const get = (operationId, url) => ({ operationId, ...(url && { servers: [{ url }] }) });
+  const openapi = spec(
+    {
+      '/plain': { get: get('plain') },
+      '/same': { get: get('same', 'https://api.example.com/') },
+      '/maps': { servers: [{ url: 'https://maps.example.com/v1' }], get: get('maps') },
+      '/mail': { get: get('mail', 'https://mail.example.com'), post: get('send', '/v2') }
+    },
+    {
+      servers: ['api', 'maps', 'old'].map(name => ({
+        url: `https://${name}.example.com${name === 'maps' ? '/v1' : ''}`
+      }))
+    }
+  );
+  const auth = { type: 'bearer' };
+  const { integrations, app, row, ledger } = convert(
+    { name: 'A', actions: [{ name: 'api.example.com', openapi, auth }] },
+    [['/actions/0/openapi', 'action:0']]
+  );
+  assert.deepEqual(
+    integrations.map(({ openapi: made, actions }) => [
+      made.baseUrl ?? made.document.servers[0].url,
+      actions.map(({ name }) => name)
+    ]),
+    [
+      ['https://api.example.com', ['plain', 'same']],
+      ['https://maps.example.com/v1', ['maps']],
+      ['https://mail.example.com', ['mail']],
+      ['https://api.example.com/v2', ['send']]
+    ]
+  );
+  assert.equal(new Set(integrations.map(({ slot }) => slot)).size, 4);
+  for (const { instanceId, actions } of integrations) {
+    assert.deepEqual(
+      app.integrations[instanceId].actions,
+      actions.map(({ name }) => name)
+    );
+  }
+  assert.equal(row('action:0').outcome, 'changed');
+  assert.match(row('action:0').why, /Not used: https:\/\/old\.example\.com\./);
+  assert.match(row('action:0').why, /4 server addresses/);
+  assert.equal(row('action:0:host:1').outcome, 'changed');
+  assert.equal(row('action:0:host:1:auth').outcome, 'manual');
+  assert.ok(ledger.lines().some(({ slot }) => slot === 'action:0:host:2'));
+});
+
+test('several hosts nobody names: all calls go to the first, and the report says so', () => {
+  const servers = [{ url: 'https://a.example.com' }, { url: 'https://b.example.com' }];
+  const { groups, changes } = prepareOpenApi(
+    spec({ '/x': { get: { operationId: 'x' } } }, { servers }),
+    parse
+  );
+  assert.equal(groups.length, 1);
+  assert.match(changes.join(), /call the first, https:\/\/a\..*Not used: https:\/\/b\./);
+});
+
+test('numbers JavaScript rounds are not "moved"', () => {
+  const raw = JSON.stringify(spec({ '/a': { get: { operationId: 'a' } } })).replace(
+    '"openapi"',
+    '"x-max":9223372036854775807,"openapi"'
+  );
+  const { row } = convert({ actions: [{ name: 'a', openapi: raw, auth: { type: 'none' } }] }, [
+    ['/actions/0/openapi', 'action:0']
+  ]);
+  assert.equal(row('action:0').outcome, 'changed');
+  assert.match(row('action:0').why, /rounded/);
+});
+
+test('a description that is no API description never throws', () => {
+  for (const raw of [null, '', 'x', '[]', '{', 5, [], { paths: 'x' }, { paths: { '/a': 'get' } }]) {
+    assert.notEqual(prepareOpenApi(raw, parse).problem, '');
+  }
+  assert.equal(actionName('予約'), 'action');
+});
+
+// ---------------------------------------------------------------------------
+// The writer
+
+test('knowledge files: the same types as the server, and never "moved" when it refuses them', () => {
+  assert.deepEqual([...KNOWLEDGE_EXTENSIONS].sort(), [...ACCEPTED_TYPES.extensions].sort());
+  const cases = [
+    ['a.md', 'text', 'moved'],
+    ['a.pdf', '%PDF-1.7', 'moved'],
+    ['a.pdf', '<html>', 'lost'],
+    ['a.docx', 'no package', 'lost'],
+    ['a.parquet', 'PAR1', 'lost'],
+    ['README', 'text', 'lost'],
+    ['empty.txt', '', 'lost'],
+    ['ansi.csv', new Uint8Array([0x47, 0x72, 0xfc, 0xdf]), 'lost'],
+    ['../../x.txt', 'text', 'changed']
+  ];
+  for (const [name, content, outcome] of cases) {
+    const bytes = typeof content === 'string' ? bytesOf(content) : content;
+    const ledger = new Ledger();
+    ledger.addFile('f', bytes);
+    ledger.claim('f', '', { assistant: 'a', slot: 'file:0', what: name });
+    const { project } = toIhub({ key: 'a', name: 'A', files: [{ name, bytes }] }, ledger, {
+      language: 'en',
+      parse,
+      appIds: new Set(),
+      integrationIds: new Set()
+    });
+    assert.equal(ledger.rows()[0].outcome, outcome, name);
+    assert.equal(Boolean(project), outcome !== 'lost', name);
+    if (project) {
+      assert.equal(fingerprint(project.files[0].bytes), fingerprint(bytes));
+      assert.doesNotMatch(project.files[0].name, /[/\\]/);
+    }
+  }
+});
+
+test('more files than a project takes are said to need an admin', () => {
+  const list = Array.from({ length: 101 }, (_, i) => ({ name: `${i}.txt`, bytes: bytesOf('x') }));
+  const { row } = convert({ name: 'A', files: list }, [['/files/100/name', 'file:100', true]]);
+  assert.equal(row('file:100').outcome, 'manual');
+});
+
+test('a text with a placeholder iHub fills is not called the same', () => {
+  const { row, app } = convert(
+    { name: 'A', instructions: 'Today is {{date}}. {{OTHER}}', starters: [{ text: 'Hi {{x}}' }] },
+    [
+      ['/instructions', 'instructions'],
+      ['/starters/0/text', 'starter:0']
+    ]
+  );
+  assert.equal(app.system.en, 'Today is {{date}}. {{OTHER}}');
+  assert.equal(row('instructions').outcome, 'changed');
+  assert.match(row('instructions').why, /\{\{date\}\}/);
+  assert.equal(row('starter:0').outcome, 'moved');
+});
+
+test('names in any script, very long or missing, give valid apps', () => {
+  const appIds = new Set();
+  const long = '👩‍🔬 مساعد 要約 '.repeat(80);
+  for (const name of [long, '', undefined, 42, { a: 1 }, 'new', 'constructor', 'A', 'a', '..']) {
+    convert({ name, description: '', starters: [{ text: long }, { text: 7 }, null] }, [], {
+      appIds
+    });
+  }
+  assert.equal(appIds.size, 10);
+  const { app, project } = convert({
+    name: long,
+    starters: [{ text: long }],
+    files: [{ name: 'a.txt', bytes: bytesOf('x') }]
+  });
+  assert.doesNotMatch(app.starterPrompts[0].title.en, /\p{Surrogate}/u);
+  assert.ok(project.name.length <= 200);
+});
+
+test('sign-in: what iHub can send is set up, the rest is not claimed', () => {
+  const openapi = spec({ '/a': { get: { operationId: 'a' } } });
+  const authOf = auth => convert({ actions: [{ name: 'x', openapi, auth }] }).integrations[0].auth;
+  assert.equal(authOf({ type: 'oauth-client' }).kind, 'credential');
+  assert.deepEqual(authOf({ type: 'header', header: 'X-Key' }).header, 'X-Key');
+  for (const header of ['', undefined, 'not a header', 'x'.repeat(129)]) {
+    assert.deepEqual(authOf({ type: 'header', header }), { mode: 'none' });
+  }
+  assert.deepEqual(authOf({ type: 'oauth-user' }), { mode: 'none' });
+});
+
+test('an app that takes files takes Excel and PowerPoint', () => {
+  const { app } = convert({ name: 'A', capabilities: { fileUpload: true } });
+  const formats = app.upload.fileUpload.supportedFormats.join();
+  assert.match(formats, /spreadsheetml/);
+  assert.match(formats, /presentationml/);
+});

@@ -661,6 +661,18 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * itself (family, style, weight, size). The file is a `font-files` blob.
    */
   fonts: 'fonts',
+  /**
+   * Exports of other AI products an admin uploaded (`services/switchOver/`): one document per
+   * export (names, counts, the wrapped key) and its blobs, encrypted with a key of the export
+   * (`<id>__content` and one per file, `<id>__file-<n>`). Filed under `system`; who uploaded it
+   * is in the audit log. Kept until an admin deletes it.
+   */
+  switchOvers: 'switch-overs',
+  /**
+   * Imports and answer comparisons of a switch-over, one document each, keyed
+   * `<switchOverId>__<jobId>`. Deleted with the switch-over.
+   */
+  switchOverJobs: 'switch-over-jobs',
   /** One-time import markers, shared by every runtime store that has one. */
   runtimeImports: 'runtime-imports'
 });
@@ -746,7 +758,8 @@ export const STORED_BLOB_NAMESPACES = Object.freeze([
   RUNTIME_NAMESPACES.artifacts,
   RUNTIME_NAMESPACES.websiteCorpora,
   RUNTIME_NAMESPACES.guardrailEvalRuns,
-  RUNTIME_NAMESPACES.guardrailEvalSets
+  RUNTIME_NAMESPACES.guardrailEvalSets,
+  RUNTIME_NAMESPACES.switchOvers
 ]);
 
 /**
@@ -786,6 +799,8 @@ export const KEY_PREFIX_SEGMENTS = Object.freeze({
   'chat-checkpoint-results': 1,
   'translation-files': 1,
   'chat-export-files': 1,
+  /** `<switchOverId>__<jobId>`: the jobs of one switch-over. */
+  'switch-over-jobs': 1,
   /** `<runId>__<epoch>` and `<runId>__stop`: the claims of one job. */
   'run-claims': 1,
   /** `<scope>__<seq>` (scope `q_<hash>`): the versions of one principal's quota record. */

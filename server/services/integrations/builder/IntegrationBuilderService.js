@@ -213,10 +213,11 @@ export class IntegrationBuilderService {
    * again, so nothing half-made stays behind.
    *
    * @param {unknown} payload - the builder draft
-   * @param {{ language?: string }} [options]
+   * @param {{ language?: string, enabled?: boolean }} [options] - `enabled: false` creates it
+   *   switched off (an import that still needs its sign-in)
    * @returns {Promise<{ instance: Object, definition: Object }>}
    */
-  async create(payload, { language = 'en' } = {}) {
+  async create(payload, { language = 'en', enabled = true } = {}) {
     const parsed = validateBuilderDraft(payload);
     if (!parsed.success) throw invalidDraft(parsed.errors);
     const draft = { ...parsed.data, definitionId: undefined };
@@ -237,13 +238,29 @@ export class IntegrationBuilderService {
     this._checkDefinition(pkg);
     await this.registry.writeInstalled(pkg.definitionId, pkg.files, { local: true });
     try {
-      const instance = await this.installations.create(pkg.installation, { language });
+      const instance = await this.installations.create(
+        { ...pkg.installation, enabled },
+        { language }
+      );
       await this._definitionsChanged(pkg.definitionId);
       return { instance, definition: pkg.definition };
     } catch (error) {
       await this.registry.removeInstalled(pkg.definitionId).catch(() => {});
       throw error;
     }
+  }
+
+  /**
+   * Remove a custom integration whole: its installation, then its definition
+   * folder. Undoes {@link IntegrationBuilderService#create}.
+   *
+   * @param {string} instanceId
+   */
+  async remove(instanceId) {
+    const { instance } = await this._customOf(instanceId);
+    await this.installations.remove(instanceId);
+    await this.registry.removeInstalled(instance.definition);
+    await this._definitionsChanged(instance.definition);
   }
 
   /**

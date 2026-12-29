@@ -1,0 +1,1103 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import {
+  fate,
+  info,
+  readPlaceholders,
+  readConfiguration,
+  readInstructions,
+  readRecord,
+  together
+} from './copilotStudio/agent.js';
+import {
+  each,
+  enter,
+  findRoots,
+  idOf,
+  isObject,
+  isSolutionFile,
+  isWorkspaceFile,
+  loadSolution,
+  loadWorkspace,
+  textOf
+} from './copilotStudio/load.js';
+import {
+  addHelper,
+  finishConnectors,
+  loadSurroundings,
+  readFlows,
+  readPrompts,
+  readTool,
+  settleUnusedConnectors
+} from './copilotStudio/tools.js';
+import {
+  calledTopics,
+  greetingOf,
+  hasStandardSteps,
+  instructionsIn,
+  isStandardTopic,
+  lossOf,
+  mayHoldFacts,
+  stepsOf,
+  triggerOf
+} from './copilotStudio/topics.js';
+
+/**
+ * Microsoft Copilot Studio agents, from a solution (ZIP) or a workspace
+ * folder of `*.mcs.yml` files. One export can hold several agents. Each agent,
+ * each of its child agents and each AI Builder prompt becomes an assistant.
+ *
+ * Topics, flows and Microsoft's own connectors run only inside Power
+ * Platform: they are listed as losses, each by name.
+ *
+ * @module shared/switchover/readers/copilotStudio
+ */
+
+const PRODUCT = 'copilot-studio';
+
+const FILE_ATTACHMENT = '14';
+const TRANSLATION = '10';
+const VARIABLE = '12';
+const TEST_CASE = '19';
+const METRIC = '20';
+
+export const copilotStudio = {
+  id: PRODUCT,
+  label: 'Microsoft Copilot Studio',
+
+  detect(files) {
+    return files.paths.some(path => isSolutionFile(path) || isWorkspaceFile(path));
+  },
+
+  read(files, ledger) {
+    const context = { files, ledger, assistants: [], agentKeys: new Map() };
+    const roots = findRoots(files);
+    for (const root of roots) {
+      if (root.workspace) loadWorkspace(context, root);
+      else loadSolution(context, root);
+      loadSurroundings(context, root);
+    }
+    // All agents first: one can hand work to another of a later solution.
+    for (const root of roots) {
+      for (const bot of root.bots) {
+        bot.assistant = newAssistant(context, bot.schema || 'agent', { name: bot.name });
+        if (!context.agentKeys.has(bot.schema))
+          context.agentKeys.set(bot.schema, bot.assistant.key);
+      }
+      readPrompts(context, root, (key, value) => newAssistant(context, key, value));
+    }
+    for (const root of roots) readRoot(context, root);
+
+    for (const path of files.paths) if (!ledger.has(path)) ledger.addFile(path, files.bytes(path));
+    noteLimits(context, roots);
+    for (const assistant of context.assistants) delete assistant.connectorActions;
+    return context.assistants;
+  }
+};
+
+function newAssistant(context, key, value) {
+  const taken = new Set(context.assistants.map(assistant => assistant.key));
+  let free = key;
+  for (let n = 2; taken.has(free); n += 1) free = `${key}#${n}`;
+  const assistant = {
+    key: free,
+    product: PRODUCT,
+    starters: [],
+    capabilities: {},
+    files: [],
+    links: [],
+    actions: [],
+    mcpServers: [],
+    helpers: [],
+    connectorActions: [],
+    ...value
+  };
+  context.assistants.push(assistant);
+  return assistant;
+}
+
+/** What Microsoft leaves out of every export, so that no file can show it. */
+function noteLimits(context, roots) {
+  const { ledger } = context;
+  ledger.note({
+    what: 'Past chats, statistics, and comments inside topics',
+    why: 'Microsoft puts none of these into an export.'
+  });
+  if (roots.some(root => !root.workspace)) {
+    ledger.note({
+      what: 'Parts that were added to the agent later',
+      outcome: 'manual',
+      why: 'A solution holds only what was put into it. If "Add required objects" was not used before the export, tools, flows or files can be missing. Compare the lists in Copilot Studio with this report.'
+    });
+  }
+  if (roots.some(root => root.workspace)) {
+    ledger.note({
+      what: 'Uploaded files and connectors',
+      outcome: 'manual',
+      why: 'A workspace folder holds an uploaded file only if someone downloaded it, and never the description of a custom connector. Export the agent as a solution to get both.'
+    });
+  }
+}
+
+function readRoot(context, root) {
+  const byBot = new Map(root.bots.map(bot => [bot.schema, bot]));
+  attachCollections(context, root, byBot);
+
+  // Child agents before the rest: their tools and sources belong to them.
+  const owners = new Map();
+  for (const part of root.components) {
+    if (part.data?.value.kind !== 'AgentDialog' || part.off) continue;
+    const bot = byBot.get(part.bot);
+    if (!bot) continue;
+    owners.set(part.schema, readChildAgent(context, bot.assistant, part));
+  }
+
+  const parts = root.components.map(part => ({
+    part,
+    bot: byBot.get(part.bot),
+    assistant: owners.get(part.parent) || byBot.get(part.bot)?.assistant || null
+  }));
+  const names = new Map(root.components.map(part => [part.schema, part]));
+  root.nameOf = schema => {
+    const part = names.get(schema);
+    return part && (part.data?.value.modelDisplayName || part.name || part.schema);
+  };
+
+  for (const bot of root.bots) {
+    const own = parts.filter(entry => entry.bot === bot);
+    readRecord(context, bot.assistant, bot);
+    readConfiguration(context, bot.assistant, bot, {
+      hasMicrosoftSources: own.some(({ part }) =>
+        MICROSOFT_SOURCES.has(part.data?.value.source?.kind)
+      )
+    });
+    readMainInstructions(context, bot, own);
+  }
+  for (const entry of parts) readPart(context, root, entry);
+  for (const bot of root.bots) {
+    readTopics(
+      context,
+      root,
+      bot,
+      parts.filter(({ part, bot: owner }) => owner === bot && isTopic(part)).map(({ part }) => part)
+    );
+  }
+  settleRecords(context, parts);
+
+  for (const [schema, child] of owners) {
+    // A child agent runs on the model of its agent.
+    child.model ||= byBot.get(names.get(schema).bot).assistant.model;
+  }
+  for (const assistant of [...root.bots.map(bot => bot.assistant), ...owners.values()]) {
+    finishConnectors(context, assistant);
+    readPlaceholders(context, assistant, root.nameOf);
+  }
+  if (root.workspace) readWorkspaceRest(context, root);
+  else readSolutionRest(context, root);
+  settleUnusedConnectors(context, root);
+  readFlows(context, root);
+}
+
+const isTopic = part => part.data?.value.kind === 'AdaptiveDialog';
+
+/** A component collection is shared by agents; its parts go to the first that uses it. */
+function attachCollections(context, root, byBot) {
+  const users = new Map();
+  const path = root.paths.find(p => /(^|\/)assets\/bot_botcomponentcollectionset\.xml$/i.test(p));
+  const links =
+    path && enter(context, path)?.bot_botcomponentcollectionset?.bot_botcomponentcollection;
+  for (const [link] of each(links, '')) {
+    const collection = link?.['@botcomponentcollectionid.schemaname'];
+    const bot = link?.['@botid.schemaname'];
+    if (collection && byBot.has(bot))
+      users.set(collection, [...(users.get(collection) || []), bot]);
+  }
+  for (const part of root.components) {
+    if (!part.bot && part.collection) part.bot = users.get(part.collection)?.[0] || '';
+  }
+  for (const collection of root.collections) {
+    const used = users.get(collection.schema) || [];
+    info(context, null, [collection.file, ''], `Component collection "${collection.name}"`);
+    if (used.length > 1) {
+      context.ledger.note({
+        what: `Component collection "${collection.name}"`,
+        outcome: 'manual',
+        file: collection.file,
+        why: `Several agents share it. Its files and tools went to ${byBot.get(used[0]).name} only; add them to ${used
+          .slice(1)
+          .map(name => byBot.get(name).name)
+          .join(', ')} too.`
+      });
+    }
+  }
+}
+
+function readChildAgent(context, parent, part) {
+  const { file, value } = part.data;
+  const child = newAssistant(context, `${parent.key}/${part.schema}`, {
+    name: part.name,
+    description: value.beginDialog?.description || part.description
+  });
+  const { ledger } = context;
+  addHelper(
+    context,
+    parent,
+    part.name,
+    child.key,
+    [file, '/beginDialog/kind'],
+    `Child agent "${part.name}"`
+  );
+  ledger.claim(...part.nameAt, { assistant: child.key, slot: 'name', what: 'Name' });
+  ledger.claim(file, '/beginDialog/description', {
+    assistant: child.key,
+    slot: 'description',
+    what: 'Description'
+  });
+  if (!value.beginDialog?.description) {
+    ledger.claim(...part.descriptionAt, {
+      assistant: child.key,
+      slot: 'description',
+      what: 'Description'
+    });
+  }
+  readInstructions(context, child, file, '/settings', value.settings);
+  for (const key of ['id', 'priority']) {
+    info(context, child, [file, `/beginDialog/${key}`], 'Bookkeeping of the dialog');
+  }
+  fate(
+    context,
+    child,
+    [file, '/beginDialog/condition'],
+    'When it may be used',
+    'lost',
+    'The main agent used it only under a condition. In iHub it is an app of its own that people open.'
+  );
+  for (const key of ['inputs', 'inputType', 'outputType']) {
+    fate(
+      context,
+      child,
+      [file, `/${key}`],
+      'Values it exchanged with the main agent',
+      'lost',
+      'As an app of its own it gets only what the person writes.'
+    );
+  }
+  info(context, child, [file, '/kind'], 'Kind of record');
+  return child;
+}
+
+/** The main instructions: the component the settings name, or the only one. */
+function readMainInstructions(context, bot, own) {
+  const { ledger } = context;
+  const { assistant } = bot;
+  const all = own.filter(({ part }) => part.data?.value.kind === 'GptComponentMetadata');
+  const wanted = bot.config?.value.gPTSettings?.defaultSchemaName;
+  const main = all.find(({ part }) => part.schema === wanted) || all[0];
+  for (const { part } of all) {
+    if (part === main?.part) continue;
+    fate(
+      context,
+      assistant,
+      [part.data.file, ''],
+      `Second set of instructions "${part.name}"`,
+      'lost',
+      'The agent does not use it by default. An iHub app has one set of instructions.'
+    );
+  }
+  if (!main) return;
+  const { part } = main;
+  const { file, value } = part.data;
+  // The workspace has the name of the agent in its settings, if they are there.
+  if (!assistant.name) {
+    assistant.name = value.displayName || (part.nameAt[1] === '/#comments' ? '' : part.name);
+    const at = value.displayName ? [file, '/displayName'] : part.nameAt;
+    ledger.claim(...at, { assistant: assistant.key, slot: 'name', what: 'Name' });
+  }
+  for (const place of [[file, '/displayName'], part.nameAt]) {
+    const other = ledger.valueAt(...place);
+    info(
+      context,
+      assistant,
+      place,
+      'Name in the instructions',
+      other === assistant.name ? '' : `The app is called "${assistant.name}", like the agent.`
+    );
+  }
+  assistant.description = part.description;
+  ledger.claim(...part.descriptionAt, {
+    assistant: assistant.key,
+    slot: 'description',
+    what: 'Description'
+  });
+  readInstructions(context, assistant, file, '', value);
+}
+
+// ---------------------------------------------------------------------------
+// Parts of an agent
+
+function readPart(context, root, { part, assistant }) {
+  part.known = true;
+  if (part.type === FILE_ATTACHMENT) {
+    readAttachment(context, assistant, part);
+    return;
+  }
+  const { data } = part;
+  if (!data) {
+    // A data file that cannot be read has its own line.
+    return;
+  }
+  const { file, value } = data;
+  const whole = [file, ''];
+  const name = part.name || part.schema;
+  const kind = String(value.kind || '');
+  if (kind === 'GptComponentMetadata' && assistant) return;
+  if (isTopic(part) && assistant) return;
+  if (!assistant) {
+    fate(
+      context,
+      null,
+      whole,
+      `"${name}" (${kind || 'part without a kind'})`,
+      'lost',
+      'It belongs to no agent of this export, so no app got it. Export it together with the agent that uses it.'
+    );
+    return;
+  }
+
+  if (kind === 'AgentDialog') {
+    if (part.off) info(context, assistant, whole, `Child agent "${name}"`, 'Switched off.');
+  } else if (kind === 'TaskDialog') {
+    part.known = readTool(context, root, assistant, part);
+  } else if (kind === 'KnowledgeSourceConfiguration') {
+    part.known = readKnowledge(context, root, assistant, part);
+  } else if (kind === 'ExternalTriggerConfiguration') {
+    readTrigger(context, root, assistant, part);
+  } else if (/Entity$/.test(kind)) {
+    fate(
+      context,
+      assistant,
+      whole,
+      `Entity "${name}"`,
+      'lost',
+      'It told topics how to recognise a value in a message. Topics are not moved.'
+    );
+  } else if (part.type === VARIABLE || kind === 'GlobalVariableComponent') {
+    fate(
+      context,
+      assistant,
+      whole,
+      `Variable "${name}"`,
+      'lost',
+      'It carried a value from topic to topic. Topics are not moved.'
+    );
+  } else if (kind === 'SkillDefinition') {
+    const actions = [value.actions].flat().filter(isObject);
+    fate(
+      context,
+      assistant,
+      whole,
+      `Skill "${name}"`,
+      'lost',
+      `An outside program (Bot Framework skill) with ${actions.length} actions. iHub cannot call it.`
+    );
+  } else if (kind === 'DefaultFeedbackCollection' || kind === 'NoFeedbackCollection') {
+    const off = kind === 'NoFeedbackCollection';
+    fate(
+      context,
+      assistant,
+      whole,
+      off ? 'Feedback buttons switched off' : 'Feedback buttons',
+      'changed',
+      off
+        ? 'iHub shows its own feedback buttons under every answer.'
+        : 'iHub has its own feedback buttons under every answer.'
+    );
+  } else if (kind === 'ContentModerationSettings') {
+    fate(
+      context,
+      assistant,
+      [file, '/moderatedCustomResponse'],
+      'Own text for blocked questions',
+      'lost',
+      'An app has no text of its own for this. iHub shows its standard message.'
+    );
+    info(context, assistant, [file, '/kind'], 'Kind of record');
+  } else if (/Voice|Ivr/.test(kind)) {
+    fate(
+      context,
+      assistant,
+      whole,
+      'Settings for phone calls',
+      'lost',
+      'An iHub app cannot be reached by phone.'
+    );
+  } else if (part.type === TRANSLATION) {
+    fate(
+      context,
+      assistant,
+      whole,
+      `Translation "${name}"`,
+      'lost',
+      'It translates the texts of topics, and topics are not moved. Translations of the app are entered in the app editor.'
+    );
+  } else if (part.type === TEST_CASE || part.type === METRIC) {
+    fate(
+      context,
+      assistant,
+      whole,
+      part.type === TEST_CASE ? `Test "${name}"` : `Own statistic "${name}"`,
+      'lost',
+      part.type === TEST_CASE
+        ? 'Its questions are not imported. Use them for the comparison of old and new answers.'
+        : 'iHub counts other things. An app cannot bring its own.'
+    );
+  } else {
+    // Another kind stays unclaimed, so that it shows as "not recognised".
+    part.known = false;
+  }
+}
+
+function readAttachment(context, assistant, part) {
+  const { files, ledger } = context;
+  const { meta } = part;
+  const [path] = part.attachments;
+  if (path && !ledger.has(path)) ledger.addFile(path, files.bytes(path));
+  const what = `File ${part.name}`;
+  if (part.off || !assistant) {
+    const [outcome, why] = part.off
+      ? ['info', 'Switched off.']
+      : ['lost', 'It belongs to no agent of this export.'];
+    const places = [
+      ...(path ? [[path, '']] : []),
+      part.nameAt,
+      [meta.file, '/botcomponent/filedata']
+    ];
+    for (const [file, at] of places) ledger.settle(file, at, { what, outcome, why });
+    return;
+  }
+  const claim = {
+    assistant: assistant.key,
+    slot: `file:${assistant.files.length}`,
+    what
+  };
+  assistant.files.push({
+    name: fileName(part, meta.value.filedata),
+    ...(path && { bytes: files.bytes(path) }),
+    ...(!path && {
+      why: 'The solution names this file but does not contain it. Download it from Copilot Studio or take your own copy, and add it to the project of the app.'
+    })
+  });
+  if (path) ledger.claim(path, '', claim);
+  ledger.claim(...part.nameAt, { ...claim, reference: true });
+  ledger.claim(meta.file, '/botcomponent/filedata', { ...claim, reference: true });
+  settleRoutingHint(context, assistant, part, what);
+}
+
+/** The name people gave a file, with the ending of the stored one if theirs has none. */
+function fileName(part, filedata) {
+  let stored = textOf(filedata);
+  try {
+    stored = decodeURIComponent(stored);
+  } catch {
+    // Not encoded.
+  }
+  const ending = /\.[a-z0-9]{1,8}$/i;
+  if (!part.name) return stored || 'file';
+  return ending.test(part.name) ? part.name : part.name + (ending.exec(stored)?.[0] || '');
+}
+
+/** The description of a source or file, which tells the model when to look there. */
+function settleRoutingHint(context, assistant, part, what) {
+  if (
+    /^This knowledge source (searches information|answers questions) .*(found|contained) in/i.test(
+      part.description
+    )
+  ) {
+    info(
+      context,
+      assistant,
+      part.descriptionAt,
+      `${what}: description`,
+      'The standard text of Copilot Studio.'
+    );
+    return;
+  }
+  fate(
+    context,
+    assistant,
+    part.descriptionAt,
+    `${what}: when to look there`,
+    'lost',
+    'It told the model when to use this source. iHub searches all files and pages of the project every time.'
+  );
+}
+
+const MICROSOFT_SOURCES = new Set([
+  ...['SharePointSearchSource', 'GraphConnectorSearchSource', 'EmailSearchSource'],
+  ...['MeetingSearchSource', 'TeamsMessageSearchSource', 'OneDriveSearchSource']
+]);
+
+const LOST_SOURCES = {
+  FederatedStructuredSearchSource: 'It searched a business system through a Microsoft connector',
+  GraphConnectorSearchSource: 'It searched content that a Microsoft 365 connector collects',
+  AzureAISearchSource: 'It searched an index in Azure AI Search',
+  AzureOpenAIOnYourDataKnowledgeSource: 'It searched data connected to Azure OpenAI',
+  FabricAISkillSource: 'It asked a data agent of Microsoft Fabric',
+  BingCustomSearchSource: 'It searched the web with a custom Bing search',
+  CustomKnowledgeSource: 'A topic delivered its content',
+  EmailSearchSource: 'It searched e-mails',
+  MeetingSearchSource: 'It searched meetings',
+  TeamsMessageSearchSource: 'It searched Teams messages',
+  FileGroupKnowledgeSource: 'It groups uploaded files and says when to use them'
+};
+
+/** @returns {boolean} Whether this kind of source is known. */
+function readKnowledge(context, root, assistant, part) {
+  const { file, value } = part.data;
+  const { ledger } = context;
+  const source = isObject(value.source) ? value.source : {};
+  const what = `Knowledge "${part.name}"`;
+  const whole = [file, ''];
+  if (part.off) {
+    info(context, assistant, whole, what, 'Switched off.');
+    return true;
+  }
+  const url = source.kind === 'PublicSiteSearchSource' ? source.site : source.siteUrl;
+  if (
+    (source.kind === 'PublicSiteSearchSource' || source.kind === 'WebsiteKnowledgeSource') &&
+    /^https?:\/\//i.test(url || '')
+  ) {
+    const slot = `link:${assistant.links.length}`;
+    assistant.links.push({ url, title: part.name || url });
+    for (const [from, at] of [[file, '/source/site'], [file, '/source/siteUrl'], part.nameAt]) {
+      ledger.claim(from, at, {
+        assistant: assistant.key,
+        slot,
+        what: `Web page ${url}`,
+        reference: true
+      });
+    }
+    // The kind of source is what says "the whole site".
+    for (const at of ['/source/kind', '/source/includeSubPages']) {
+      if (at.endsWith('SubPages') && source.includeSubPages === false) continue;
+      fate(
+        context,
+        assistant,
+        [file, at],
+        `Pages below ${url}`,
+        'manual',
+        'Copilot Studio searched the whole site below this address. iHub reads this one page. Add the pages that matter with the site search of the project.'
+      );
+    }
+    info(context, assistant, [file, '/source/includeSubPages'], 'Only this page');
+    fate(
+      context,
+      assistant,
+      [file, '/source/triggerCondition'],
+      `${what}: when it may be used`,
+      'changed',
+      'It was not used for every question. The iHub app always searches its whole project.'
+    );
+    info(context, assistant, [file, '/kind'], 'Kind of record');
+    settleRoutingHint(context, assistant, part, what);
+    return true;
+  }
+  if (source.kind === 'SharePointSearchSource') {
+    fate(
+      context,
+      assistant,
+      whole,
+      `SharePoint: ${source.site || part.name}`,
+      'lost',
+      'It searched this place with the rights of each person. The export holds only its address. Add the documents that matter to the project of the app.'
+    );
+  } else if (source.kind === 'DataverseStructuredSearchSource') {
+    const tables = tablesOf(context, root, source.skillConfiguration);
+    fate(
+      context,
+      assistant,
+      whole,
+      `Dataverse tables: ${tables.join(', ') || part.name}`,
+      'lost',
+      'It looked up rows in these tables. The export holds only their names, and iHub has no access to Dataverse.'
+    );
+  } else if (LOST_SOURCES[source.kind]) {
+    fate(
+      context,
+      assistant,
+      whole,
+      what,
+      'lost',
+      `${LOST_SOURCES[source.kind]}. The export does not hold the content, and iHub cannot reach it this way.`
+    );
+  } else {
+    return false;
+  }
+  settleRoutingHint(context, assistant, part, what);
+  return true;
+}
+
+/** The tables behind a Dataverse source: source → search → its entries. */
+function tablesOf(context, root, configuration) {
+  const read = pattern =>
+    root.paths.filter(path => pattern.test(path)).map(path => enter(context, path));
+  const search = read(/(^|\/)dvtablesearchs\/[^/]+\/[^/]+\.xml$/i)
+    .map(value => value?.dvtablesearch)
+    .find(entry => entry && textOf(entry.name) === configuration);
+  if (!search) return [];
+  return read(/(^|\/)dvtablesearchentities\/[^/]+\/[^/]+\.xml$/i)
+    .map(value => value?.dvtablesearchentity)
+    .filter(
+      entry =>
+        idOf(textOf(entry?.dvtablesearch?.dvtablesearchid)) === idOf(search['@dvtablesearchid'])
+    )
+    .map(entry => textOf(entry.entitylogicalname) || textOf(entry.name));
+}
+
+function readTrigger(context, root, assistant, part) {
+  const { file, value } = part.data;
+  const flow = root.flows.get(idOf(value.externalTriggerSource?.flowId));
+  if (flow) flow.owner ||= assistant.key;
+  const from = value.extensionData?.triggerConnectionType;
+  fate(
+    context,
+    assistant,
+    [file, ''],
+    `Trigger "${part.name}"${from ? ` (${from})` : ''}`,
+    part.off ? 'info' : 'lost',
+    part.off
+      ? 'Switched off.'
+      : 'The agent started by itself on this event. An iHub app starts when someone writes. For work without a person, iHub has workflows with a schedule or a webhook.'
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Topics
+
+function readTopics(context, root, bot, topics) {
+  const { ledger } = context;
+  const { assistant } = bot;
+  const english = String(bot.record?.value.language ?? '1033') === '1033';
+  const present = new Set(root.components.map(part => part.schema));
+  const missing = new Set();
+  const standard = [];
+  const translated = [];
+
+  for (const part of topics) {
+    const { file, value } = part.data;
+    const whole = [file, ''];
+    if (isStandardTopic(value)) {
+      standard.push(part);
+      continue;
+    }
+    const name = `Topic "${(part.name || part.schema).trim()}"`;
+    if (part.off) {
+      info(context, assistant, whole, name, 'Switched off.');
+      continue;
+    }
+    for (const called of calledTopics(value)) if (!present.has(called)) missing.add(called);
+    for (const [step] of stepsOf(value)) {
+      const flow = step.flowId && root.flows.get(idOf(step.flowId));
+      if (flow) flow.owner ||= assistant.key;
+    }
+    for (const [at] of instructionsIn(value)) {
+      fate(
+        context,
+        assistant,
+        [file, at],
+        `Instructions inside ${name.replace('Topic', 'topic')}`,
+        'lost',
+        'They counted only for answers of this topic, besides the instructions of the agent. Add them to the instructions of the app if they still matter.'
+      );
+    }
+    if (readGreeting(context, assistant, file, value)) {
+      fate(
+        context,
+        assistant,
+        whole,
+        `${name}, all but its text`,
+        'lost',
+        'Pictures, cards, further texts and steps at the start of a chat. The iHub app greets with one text.'
+      );
+      continue;
+    }
+    if (!english && hasStandardSteps(value, part.schema)) {
+      translated.push(part);
+      continue;
+    }
+    const secret = stepsOf(value).some(([step]) => step.kind === 'HttpRequestAction');
+    fate(context, assistant, whole, `${name} (${triggerOf(value)})`, 'lost', lossOf(value), {
+      secret
+    });
+  }
+
+  const list = parts => parts.map(part => (part.name || part.schema).trim()).join(', ');
+  const placesOf = parts => parts.map(part => [part.data.file, '']);
+  together(
+    context,
+    assistant,
+    'topics:standard',
+    placesOf(standard),
+    `Standard topics, unchanged: ${list(standard)}`,
+    'info',
+    'Every new agent has them. The app greets, thanks and asks back by itself.'
+  );
+  const toRead = translated.filter(part => mayHoldFacts(part.data.value));
+  const plain = translated.filter(part => !toRead.includes(part));
+  together(
+    context,
+    assistant,
+    'topics:translated',
+    placesOf(plain),
+    `Standard topics in the language of the agent: ${list(plain)}`,
+    'info',
+    'Their steps are the standard ones. Their texts could not be compared, but hold no number or address. The app greets, thanks and asks back by itself.'
+  );
+  together(
+    context,
+    assistant,
+    'topics:read',
+    placesOf(toRead),
+    `Standard topics whose text you should read: ${list(toRead)}`,
+    'manual',
+    'Their steps are the standard ones, but the text can hold facts of yours, such as whom to call. If so, add these to the instructions.'
+  );
+  for (const schema of missing) {
+    ledger.note({
+      assistant: assistant.key,
+      what: `Topic ${schema}`,
+      why: 'Another topic calls it, but the export does not hold it.'
+    });
+  }
+}
+
+/** A start topic that greets: its text is the greeting, its quick replies are starters. */
+function readGreeting(context, assistant, file, topic) {
+  const greeting = greetingOf(topic);
+  if (!greeting || assistant.greeting) return false;
+  const text = greeting.text.replace(/\{+\s*System\.Bot\.Name\s*\}+/gi, assistant.name || '');
+  // A formula in a greeting would stand there for everyone to see.
+  if (!text.trim() || /\{[^}]*\}/.test(text) || text.startsWith('=')) return false;
+  assistant.greeting = text;
+  const { ledger } = context;
+  ledger.claim(file, greeting.at, {
+    assistant: assistant.key,
+    slot: 'greeting',
+    what: 'Greeting'
+  });
+  for (const { text: reply, at } of greeting.replies) {
+    const slot = `starter:${assistant.starters.length}`;
+    assistant.starters.push({ text: reply });
+    ledger.claim(file, `${at}/text`, {
+      assistant: assistant.key,
+      slot,
+      what: 'Button at the start'
+    });
+    info(context, assistant, [file, `${at}/kind`], 'Kind of record');
+  }
+  for (const at of [
+    '/kind',
+    '/beginDialog/kind',
+    '/beginDialog/id',
+    '/beginDialog/actions/0/kind',
+    '/beginDialog/actions/0/id'
+  ]) {
+    info(context, assistant, [file, at], 'Kind of record');
+  }
+  info(
+    context,
+    assistant,
+    [file, '/beginDialog/actions/0/activity/speak'],
+    'Greeting for phone calls',
+    'Only spoken, never shown in a chat.'
+  );
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Everything around the agents
+
+const RECORD_FIELDS = [
+  ...['@schemaname', 'componenttype', 'iscustomizable', 'statecode', 'statuscode', 'parentbotid'],
+  ...['parentbotcomponentid', 'parentbotcomponentcollectionid', 'iconurl', 'language', 'helplink'],
+  ...['accentcolor', 'reusepolicy', 'timezoneruleversionnumber', 'overriddencreatedon']
+];
+
+/** What is left of each `botcomponent.xml`, or of the metadata in a workspace file. */
+function settleRecords(context, parts) {
+  for (const assistant of new Set(parts.map(entry => entry.assistant))) {
+    const own = parts.filter(entry => entry.assistant === assistant).map(({ part }) => part);
+    together(
+      context,
+      assistant,
+      'parts:names',
+      // The name of a part nobody recognised stays unclaimed, like the part.
+      own.filter(part => part.known).flatMap(part => [part.nameAt, part.descriptionAt]),
+      'Names and descriptions of its parts',
+      'info',
+      'Each part has a line of its own.'
+    );
+    together(
+      context,
+      assistant,
+      'parts:records',
+      own.flatMap(({ meta, links }) => [
+        ...(meta ? RECORD_FIELDS.map(field => [meta.file, `${meta.at}/${field}`]) : []),
+        ...(links ? [[links, '']] : [])
+      ]),
+      'Bookkeeping of Power Platform',
+      'info',
+      ''
+    );
+  }
+}
+
+/** Folders and sections of a solution that are never part of an agent. */
+const OTHER_FOLDERS = {
+  canvasapps: 'Canvas apps',
+  webresources: 'Web resources',
+  pluginassemblies: 'Plug-ins',
+  sdkmessageprocessingsteps: 'Plug-ins',
+  appactions: 'Buttons of Power Apps',
+  appsettings: 'Settings of Power Apps',
+  reports: 'Reports',
+  controls: 'Controls of Power Apps',
+  entities: 'Tables',
+  roles: 'Security roles',
+  dashboards: 'Dashboards',
+  formulas: 'Table formulas'
+};
+const OTHER_SECTIONS = {
+  Entities: 'Tables, their forms and views',
+  EntityRelationships: 'Relations between tables',
+  EntityMaps: 'Relations between tables',
+  Roles: 'Security roles',
+  FieldSecurityProfiles: 'Security roles',
+  AppModules: 'Model-driven apps',
+  AppModuleSiteMaps: 'Model-driven apps',
+  SiteMap: 'Model-driven apps',
+  Dashboards: 'Dashboards',
+  WebResources: 'Web resources',
+  CanvasApps: 'Canvas apps',
+  optionsets: 'Choice lists of tables',
+  Templates: 'Document templates',
+  CustomControls: 'Controls of Power Apps',
+  EntityDataProviders: 'Data providers',
+  OrganizationSettings: 'Settings of the environment',
+  SolutionPluginAssemblies: 'Plug-ins',
+  SdkMessageProcessingSteps: 'Plug-ins',
+  RibbonDiffXml: 'Buttons of Power Apps'
+};
+const NOT_AN_AGENT =
+  'Part of the Power Platform solution, not of an agent. iHub has no counterpart; keep the solution if you still need it.';
+
+function readSolutionRest(context, root) {
+  const { files, ledger } = context;
+  const relative = path => path.slice(root.prefix.length).toLowerCase();
+  const at = (path, pointer) => [path, pointer];
+
+  if (root.customizations) {
+    const { file, value } = root.customizations;
+    const top = '/ImportExportXml';
+    for (const [section, what] of Object.entries(OTHER_SECTIONS)) {
+      fate(context, null, at(file, `${top}/${section}`), what, 'lost', NOT_AN_AGENT);
+    }
+    for (const key of Object.keys(value)) {
+      if (key.startsWith('@'))
+        info(context, null, at(file, `${top}/${key}`), 'Version of Power Platform');
+    }
+    info(context, null, at(file, `${top}/Languages`), 'Languages of the environment');
+    info(
+      context,
+      null,
+      at(file, `${top}/connectionreferences`),
+      'Names of the connections',
+      'The sign-ins themselves are never in an export.'
+    );
+  }
+
+  for (const path of root.paths) {
+    const name = relative(path);
+    if (name === 'solution.xml' || name === 'other/solution.xml') readManifest(context, path);
+    else if (name === '[content_types].xml') {
+      if (enter(context, path) !== undefined)
+        info(context, null, at(path, ''), 'File list of the ZIP');
+    } else if (/^assets\/botcomponent_[^/]+\.xml$/.test(name)) {
+      if (enter(context, path) !== undefined) {
+        info(context, null, at(path, ''), 'Which tool uses which connection, flow or table');
+      }
+    } else if (/^assets\/bot_botcomponentcollectionset\.xml$/.test(name)) {
+      if (enter(context, path) !== undefined) {
+        info(context, null, at(path, ''), 'Which agent uses which component collection');
+      }
+    } else if (/^dvtablesearch(s|entities)\//.test(name)) {
+      if (enter(context, path) !== undefined) {
+        info(
+          context,
+          null,
+          at(path, ''),
+          'Tables a knowledge source searches',
+          'They are named at the knowledge source.'
+        );
+      }
+    } else if (/^environmentvariabledefinitions\//.test(name)) {
+      readEnvironmentVariable(context, path);
+    } else if (/^connectors?\//.test(name) && !ledger.has(path)) {
+      // A script of a connector, or a file the solution does not list.
+      ledger.addFile(path, files.bytes(path));
+      if (/\.csx?$/.test(name)) {
+        fate(
+          context,
+          null,
+          at(path, ''),
+          'Program code of a connector',
+          'lost',
+          'The connector changed requests or answers with code of its own. iHub does not run it; check whether the tool still works.'
+        );
+      }
+    } else if (!ledger.has(path) && OTHER_FOLDERS[name.split('/')[0]] && name.includes('/')) {
+      ledger.addFile(path, files.bytes(path));
+      fate(context, null, at(path, ''), OTHER_FOLDERS[name.split('/')[0]], 'lost', NOT_AN_AGENT);
+    }
+  }
+}
+
+function readManifest(context, path) {
+  const value = enter(context, path);
+  const manifest = value?.ImportExportXml?.SolutionManifest;
+  if (!isObject(manifest)) return;
+  const top = '/ImportExportXml';
+  const needed = each(manifest.MissingDependencies?.MissingDependency, '').map(
+    ([entry]) => entry?.Required?.['@displayName'] || entry?.Required?.['@schemaName'] || 'unnamed'
+  );
+  fate(
+    context,
+    null,
+    [path, `${top}/SolutionManifest/MissingDependencies`],
+    `Parts the solution needs but does not hold: ${[...new Set(needed)].join(', ')}`,
+    'lost',
+    'Microsoft lists them in the export itself. They come from other solutions.'
+  );
+  info(
+    context,
+    null,
+    [path, `${top}/SolutionManifest/RootComponents`],
+    'List of the parts of the solution'
+  );
+  for (const key of [
+    'UniqueName',
+    'LocalizedNames',
+    'Descriptions',
+    'Version',
+    'Managed',
+    'Publisher'
+  ]) {
+    info(
+      context,
+      null,
+      [path, `${top}/SolutionManifest/${key}`],
+      'Name, version and publisher of the solution'
+    );
+  }
+  for (const key of Object.keys(value.ImportExportXml)) {
+    if (key.startsWith('@'))
+      info(context, null, [path, `${top}/${key}`], 'Version of Power Platform');
+  }
+}
+
+function readEnvironmentVariable(context, path) {
+  const value = enter(context, path);
+  if (value === undefined) return;
+  if (/\.json$/i.test(path)) {
+    fate(
+      context,
+      null,
+      [path, ''],
+      'Current values of settings',
+      'lost',
+      'Settings that flows, connectors and skills read. Look them up when you set up an integration.',
+      { secret: true }
+    );
+    return;
+  }
+  const entry = value.environmentvariabledefinition;
+  if (!isObject(entry)) return;
+  const at = '/environmentvariabledefinition';
+  const name = textOf(entry.displayname) || entry['@schemaname'];
+  fate(
+    context,
+    null,
+    [path, `${at}/defaultvalue`],
+    `Setting "${name}"`,
+    'lost',
+    'A value that flows, connectors and skills read. Look it up when you set up an integration.',
+    { secret: true }
+  );
+  for (const key of [
+    ...['@schemaname', 'displayname', 'description', 'introducedversion', 'iscustomizable'],
+    ...['isrequired', 'secretstore', 'type', 'valueschema', 'hint', 'apiid']
+  ]) {
+    info(context, null, [path, `${at}/${key}`], `Setting "${name}": name and type`);
+  }
+}
+
+function readWorkspaceRest(context, root) {
+  const { files, ledger } = context;
+  const assistant = root.bots[0]?.assistant;
+  if (root.connectionFile) {
+    info(
+      context,
+      assistant,
+      [root.connectionFile, ''],
+      'Names of the connections',
+      'The sign-ins themselves are never in an export.'
+    );
+  }
+  for (const path of root.paths) {
+    if (ledger.has(path)) continue;
+    const name = path.slice(root.prefix.length);
+    if (/^\.mcs\//i.test(name)) {
+      ledger.addFile(path, files.bytes(path));
+      info(context, assistant, [path, ''], 'Working files of Visual Studio Code');
+    } else if (/^icon\.\w+$/i.test(name)) {
+      ledger.addFile(path, files.bytes(path));
+      fate(
+        context,
+        assistant,
+        [path, ''],
+        'Picture',
+        'lost',
+        'iHub apps use an icon and a colour. Choose them in the app editor.'
+      );
+    } else if (/^agent\.sync\.ya?ml$/i.test(name)) {
+      if (enter(context, path) !== undefined)
+        info(context, assistant, [path, ''], 'Version of the folder layout');
+    } else if (/(^|\/)workflows\/[^/]+\/workflow\.json$/i.test(name)) {
+      const flow = name.split('/').at(-2);
+      if (enter(context, path) === undefined) continue;
+      fate(
+        context,
+        assistant,
+        [path, ''],
+        `Flow "${flow}"`,
+        'lost',
+        'A Power Automate flow. iHub cannot run it. It keeps running in Power Automate as long as you have that.',
+        { secret: true }
+      );
+    } else if (/(^|\/)workflows\/[^/]+\/metadata\.ya?ml$/i.test(name)) {
+      if (enter(context, path) !== undefined) {
+        info(context, assistant, [path, ''], `Flow "${name.split('/').at(-2)}": name and ID`);
+      }
+    } else if (/(^|\/)knowledge\/files\/[^/]+$/i.test(name)) {
+      const title = name.slice(name.lastIndexOf('/') + 1);
+      ledger.addFile(path, files.bytes(path));
+      ledger.claim(path, '', {
+        assistant: assistant.key,
+        slot: `file:${assistant.files.length}`,
+        what: `File ${title}`
+      });
+      assistant.files.push({ name: title, bytes: files.bytes(path) });
+    }
+  }
+}

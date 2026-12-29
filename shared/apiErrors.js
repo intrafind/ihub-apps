@@ -126,6 +126,24 @@ export const GUARDRAIL_EVAL_ERROR_CODES = Object.freeze({
   GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED: 428
 });
 
+/** Codes of the switch-over from another AI product. */
+export const SWITCH_OVER_ERROR_CODES = Object.freeze({
+  /** No switch-over with this id. */
+  SWITCH_OVER_NOT_FOUND: 404,
+  /** No import or comparison with this id in the switch-over. */
+  SWITCH_OVER_JOB_NOT_FOUND: 404,
+  /** The upload is no export this server reads; `details.reason` says why. */
+  SWITCH_OVER_EXPORT_INVALID: 400,
+  /** The upload, or what it unpacks to, is too large. */
+  SWITCH_OVER_TOO_LARGE: 413,
+  /** The installation keeps no more switch-overs. */
+  SWITCH_OVER_LIMIT: 409,
+  /** Another upload is being read, or too many jobs wait. */
+  SWITCH_OVER_BUSY: 429,
+  /** The switch-over, an assistant or a comparison is in a state that does not allow it. */
+  SWITCH_OVER_STATE: 409
+});
+
 /** Codes of the redaction app (#4436). */
 export const REDACTION_ERROR_CODES = Object.freeze({
   /** A file type the app does not take (not plain text yet; PDF and Word follow). */
@@ -941,6 +959,7 @@ export const API_ERROR_CODES = Object.freeze({
   ...LLM_API_ERROR_CODES,
   ...GUARDRAIL_ERROR_CODES,
   ...GUARDRAIL_EVAL_ERROR_CODES,
+  ...SWITCH_OVER_ERROR_CODES,
   ...REDACTION_ERROR_CODES,
   ...ROUTING_ERROR_CODES,
   ...FEATURE_ERROR_CODES,

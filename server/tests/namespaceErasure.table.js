@@ -108,6 +108,19 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
       "An admin's own evaluation sets: sample texts, encrypted, filed under nobody; " +
       'who made or changed a set is in the audit log only.'
   },
+  'switch-overs': {
+    filedUnder: 'system',
+    exempt:
+      'What an admin exported from another AI product: assistants, their files and past ' +
+      'questions, encrypted, no iHub user recorded; an admin deletes it, and who uploaded it ' +
+      'is in the audit log only.'
+  },
+  'switch-over-jobs': {
+    filedUnder: 'system',
+    exempt:
+      'Imports and answer comparisons of a switch-over: no iHub user recorded; deleted with the ' +
+      'switch-over, and who started one is in the audit log only.'
+  },
   'provenance-meta': {
     filedUnder: 'system',
     exempt: 'One document: the installation id.'

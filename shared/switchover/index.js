@@ -3,7 +3,11 @@
 
 import { ExportError, openExport } from './exportFiles.js';
 import { Ledger } from './ledger.js';
+import { copilotStudio } from './readers/copilotStudio.js';
 import { customGpt } from './readers/customGpt.js';
+import { langdock } from './readers/langdock.js';
+import { libreChat } from './readers/libreChat.js';
+import { openWebUi } from './readers/openWebUi.js';
 import { toIhub } from './toIhub.js';
 
 /**
@@ -14,7 +18,7 @@ import { toIhub } from './toIhub.js';
  */
 
 /** In the order they are asked; the first that knows the files reads them. */
-export const READERS = [customGpt];
+export const READERS = [copilotStudio, openWebUi, libreChat, langdock, customGpt];
 
 /**
  * @param {{name: string, bytes: Uint8Array}[]} uploads

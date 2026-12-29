@@ -1,0 +1,359 @@
+# Switch-over: API contract
+
+For whoever builds the client (**Admin → Switch-over**). Everything below `/api/admin/switch-overs`
+exists on the server; the examples are answers of a running server, shortened where marked `…`.
+
+- **Feature:** `switchOver` (preview, off by default). Off: `403 FEATURE_DISABLED`.
+- **Who:** content admins and full admins; otherwise `401 AUTH_REQUIRED` or `403 FORBIDDEN`. Every content
+  admin sees every switch-over. Connections (integrations) are created only when a **full admin** imports.
+- **Errors:** `application/problem+json`; read `detail`, branch on `code` and `details.reason`.
+- **Order of work:** upload → look at assistants and report → import (background) → compare (background) → rate.
+
+| Method and path (below `/api/admin/switch-overs`) | Answers |
+|---|---|
+| `POST /` | `201` switch-over |
+| `GET /?limit&cursor` | list, newest first (default 50, at most 100) |
+| `GET /{id}` | switch-over |
+| `DELETE /{id}` | `204` |
+| `GET /{id}/assistants/{key}` | one assistant as an iHub app |
+| `GET /{id}/report?format=json\|csv&assistant={key}` | report |
+| `POST /{id}/_import` | `202` import |
+| `GET /{id}/imports/{importId}` | import |
+| `POST /{id}/imports/{importId}/_cancel` | import |
+| `POST /{id}/_compare` | `202` comparison |
+| `GET /{id}/comparisons?limit&cursor` | list, newest first (default and at most 50) |
+| `GET /{id}/comparisons/{comparisonId}` | comparison |
+| `DELETE /{id}/comparisons/{comparisonId}` | `204` |
+| `POST /{id}/comparisons/{comparisonId}/_cancel` | comparison |
+| `POST /{id}/comparisons/{comparisonId}/_rate` | comparison |
+| `POST /{id}/comparisons/{comparisonId}/_reveal` | comparison |
+
+An assistant's `key` is an opaque text: encode it in a path (`encodeURIComponent`).
+
+## 1. Upload an export
+
+`POST /api/admin/switch-overs`, `multipart/form-data`:
+
+| Field | |
+|---|---|
+| `files` | one or more files (repeat the field): a ZIP, or the single files of an export |
+| `language` | optional; the language the texts are stored under. Default: the installation's |
+| `models` | optional; JSON text, old model name → iHub model ID: `{"gpt-4o":"claude-sonnet"}` |
+
+Limits: 20 files, 200 MB together; unpacked 5,000 files and 500 MB. The installation's own request limit
+(`requestBodyLimitMB`, 50 MB by default) applies first and answers `413 PAYLOAD_TOO_LARGE`.
+
+`201`, `Location: /api/admin/switch-overs/{id}`:
+
+```json
+{
+  "id": "swo_0my8spykjdc731dd8",
+  "product": "custom-gpt",
+  "productName": "Custom GPT",
+  "language": "en",
+  "createdAt": "2026-12-29T14:22:59.395Z",
+  "updatedAt": "2026-12-29T14:22:59.395Z",
+  "uploads": [{ "name": "gpts.json", "bytes": 1021 }, { "name": "policy.txt", "bytes": 10 }],
+  "totals": {
+    "entered": 29,
+    "accounted": 29,
+    "byOutcome": { "moved": 6, "changed": 1, "manual": 3, "lost": 1, "info": 14 },
+    "unknown": 0
+  },
+  "counts": { "assistants": 1, "imported": 0 },
+  "assistants": [
+    {
+      "key": "g-1",
+      "name": "Travel desk",
+      "model": "",
+      "files": 1,
+      "webPages": 0,
+      "integrations": 1,
+      "pastAnswers": 0,
+      "outcomes": { "moved": 6, "changed": 1, "manual": 3, "lost": 1, "info": 13 },
+      "imported": null
+    }
+  ],
+  "lastImport": null
+}
+```
+
+- `product`: `custom-gpt`, `copilot-studio`, `langdock`, `open-webui`, `librechat`.
+- `totals.entered` and `accounted` count **values** of the export and are equal: nothing is missing from the
+  report. `byOutcome` and `outcomes` count **lines** of the report (one line can stand for several values).
+- `totals.byOutcome` can be larger than the sum of the assistants: some lines belong to no assistant.
+- `name` and `model` can be empty. Show a placeholder.
+
+| Error | When |
+|---|---|
+| `400 SWITCH_OVER_EXPORT_INVALID` | no export iHub reads; `detail` says why, `details.reason`: `unknownFormat`, … |
+| `400 VALIDATION_FAILED` | no file, bad `language` or `models`, unknown model |
+| `400 BAD_REQUEST` | the form is broken (for example a file in another field) |
+| `409 SWITCH_OVER_LIMIT` | 50 are stored (`details.max`): delete one |
+| `413 SWITCH_OVER_TOO_LARGE` | too large packed or unpacked |
+| `429 SWITCH_OVER_BUSY` | another export is being read; `Retry-After` |
+
+## 2. List, get, delete
+
+`GET /` answers `{ "items": [ … ], "nextCursor": null }`; an item is the object above without `assistants`
+and `lastImport`. `GET /{id}` answers it whole. After an import an assistant has:
+
+```json
+"imported": {
+  "at": "2026-12-29T14:23:08.330Z",
+  "language": "en",
+  "appId": "travel-desk",
+  "projectId": "travel-desk-files",
+  "integrationIds": ["api-example-com"],
+  "appExists": true
+}
+```
+
+`projectId` is `null` when no file or page was kept. `appExists: false`: someone deleted the app since; the
+assistant can be imported again. `lastImport` is the newest import (section 5) or `null`: use it to show a
+running import after a reload.
+
+`DELETE /{id}` removes the converted export, its files, the report and the comparisons. **Imported apps,
+projects and connections stay.** `409 SWITCH_OVER_STATE` (`reason: "jobActive"`) while something runs.
+
+Unknown ID: `404 SWITCH_OVER_NOT_FOUND`.
+
+## 3. One assistant
+
+`GET /{id}/assistants/{key}`: what will be created.
+
+```json
+{
+  "key": "g-1",
+  "name": "Travel desk",
+  "model": "",
+  "app": { "id": "travel-desk", "name": { "en": "Travel desk" }, "system": { "en": "Be brief." }, "enabled": false, "…": "the app configuration" },
+  "project": {
+    "name": "Travel desk (files)",
+    "files": [{ "name": "policy.txt", "bytes": 10 }],
+    "webPages": [{ "url": "https://example.com/travel", "title": "Travel" }]
+  },
+  "integrations": [
+    {
+      "id": "api-example-com",
+      "name": { "en": "api.example.com" },
+      "source": "openapi",
+      "url": "https://rooms.example.com",
+      "signIn": "bearer",
+      "actions": [{ "name": "listRooms", "description": { "en": "All rooms" }, "sideEffect": "read" }]
+    }
+  ],
+  "pastAnswers": [{ "question": "What is the hotel limit?", "answer": "150 euros." }]
+}
+```
+
+- `project` can be `null`. IDs are plans: the import picks a free one when an ID is taken.
+- `source`: `openapi` or `mcp` (an MCP server has no `actions` here). `url` can be `null`.
+- `signIn`: `none`, `basic`, `bearer`, `header`, `query`, `oauth-user`, `oauth-client`, `unknown`.
+- `integrations[].id` is the key for `credentials` of the import.
+- `404 NOT_FOUND` for an unknown key.
+
+## 4. Report
+
+`GET /{id}/report` (`format=json`): all lines at once, not paged.
+
+```json
+{
+  "totals": { "…": "as in section 1, always of the whole export" },
+  "items": [
+    {
+      "assistantKey": "g-1",
+      "assistant": "Travel desk",
+      "what": "File policy.txt",
+      "outcome": "moved",
+      "why": "",
+      "to": "project › policy.txt",
+      "file": "policy.txt",
+      "path": "",
+      "preview": "10 bytes, checksum 16e93e67",
+      "values": 2
+    }
+  ]
+}
+```
+
+- `outcome`: `moved` (the same value is in iHub), `changed` (in another form, `why` says how), `manual` (a
+  person has to finish it), `lost` (iHub does not have it), `info` (not part of what the assistant does).
+- `assistantKey` is `null` for lines of no assistant. `why`, `to`, `path` and `preview` can be empty.
+- **Before the import the lines are a plan, afterwards what really happened:** a file iHub refused turns
+  `lost` with iHub's reason, a web page says whether it was read, a connection says what is left to do.
+- `why` and `what` are English.
+
+`format=csv` answers a file (`Content-Disposition: attachment`), UTF-8 with a byte order mark, with the columns
+`assistant, what, outcome, why, to, file, path, preview`. A value that would start a formula gets a leading `'`.
+Use a plain link for the download. Another `format`: `400 VALIDATION_FAILED`.
+
+## 5. Import
+
+`POST /{id}/_import`:
+
+```json
+{
+  "assistants": ["g-1"],
+  "language": "de",
+  "models": { "gpt-4o": "claude-sonnet" },
+  "credentials": { "api-example-com": "rooms-key" }
+}
+```
+
+Only `assistants` is required. `language` relabels the texts (it does not translate them); default: the
+language of the upload. `credentials` maps a planned integration to a credential stored under
+**Admin → Credentials**; only for full admins.
+
+`202`, `Location: …/{id}/imports/{importId}`. Poll it (every 1 to 2 seconds) until `state` is none of
+`queued` and `running`:
+
+```json
+{
+  "id": "job_0my8sq5046efe997a",
+  "switchOverId": "swo_0my8sq4z9a3268243",
+  "state": "done",
+  "progress": { "done": 1, "total": 1 },
+  "createdAt": "2026-12-29T14:23:07.732Z",
+  "startedAt": "2026-12-29T14:23:07.739Z",
+  "endedAt": "2026-12-29T14:23:08.339Z",
+  "cancelRequested": false,
+  "assistants": [
+    {
+      "key": "g-1",
+      "state": "done",
+      "appId": "travel-desk",
+      "projectId": "travel-desk-files",
+      "integrationIds": ["api-example-com"],
+      "error": null
+    }
+  ]
+}
+```
+
+- Import `state`: `queued`, `running`, `done`, `failed`, `cancelled`, `interrupted` (the server stopped).
+  `done` means the job went through: single assistants can still have failed.
+- Assistant `state`: `waiting`, `running`, `done`, `failed` (`error` holds a sentence to show). A failed one
+  leaves nothing behind and can be imported again.
+- **Every app is created switched off.** Link to its edit page; the admin publishes it.
+- Connections: without a sign-in (OpenAPI) created and switched on; with a sign-in and no credential, and every
+  MCP server, created **switched off** with a `manual` line in the report; for a content admin, or with the
+  feature Integrations off, not created and `manual`.
+- With the feature Projects off, files and pages are `lost`; the app is still created.
+- `POST …/imports/{importId}/_cancel` (no body) finishes the current assistant first; what was imported stays.
+
+| Error | When |
+|---|---|
+| `400 VALIDATION_FAILED` | unknown assistant, model or credential; `details.issues[].path` |
+| `403 FORBIDDEN` | `credentials` without being a full admin |
+| `404 SWITCH_OVER_JOB_NOT_FOUND` | unknown import |
+| `409 SWITCH_OVER_STATE` | `reason`: `alreadyImported` (`details.assistants`: keys), `importActive`, `ended` (cancel) |
+| `429 SWITCH_OVER_BUSY` | five jobs wait; `Retry-After` |
+
+## 6. Compare
+
+`POST /{id}/_compare`:
+
+```json
+{
+  "assistant": "g-1",
+  "questions": [
+    { "question": "What is the hotel limit?", "oldAnswer": "150 euros.", "variables": { "city": "Bonn" } }
+  ],
+  "modelId": "claude-sonnet",
+  "judgeModelId": "gpt-5"
+}
+```
+
+- Only `assistant` is required, and it must be imported. The app may still be switched off.
+- Without `questions`, the export's past answers are used (the first 100). None there: `400`.
+- `oldAnswer` is optional; without it there is nothing to rate. `variables`: values for the app's input fields.
+- `modelId`: default is the app's. `judgeModelId`: no judge without it. At most 100 questions, 8,000 characters
+  each; answers are kept up to 40,000 characters (`answersCut`).
+- The app runs with the caller's rights and quota. Nobody is there to approve a tool: tools that need an
+  approval are refused in a comparison, so such answers can be worse than in the chat.
+
+`202`, `Location: …/{id}/comparisons/{comparisonId}`; poll like an import. States and `_cancel` are the same.
+A question whose two answers nobody rated yet is **blind**:
+
+```json
+{
+  "id": "job_0my8sq5h85109ccc6",
+  "switchOverId": "swo_0my8sq4z9a3268243",
+  "assistant": "g-1",
+  "assistantName": "Travel desk",
+  "appId": "travel-desk",
+  "modelId": null,
+  "judgeModelId": "gpt-5",
+  "state": "done",
+  "progress": { "done": 1, "total": 1 },
+  "createdAt": "2026-12-29T14:23:08.348Z",
+  "startedAt": "2026-12-29T14:23:08.355Z",
+  "endedAt": "2026-12-29T14:23:08.452Z",
+  "cancelRequested": false,
+  "revealed": false,
+  "counts": { "questions": 1, "failed": 0, "rated": 0, "unrated": 1 },
+  "people": null,
+  "judge": null,
+  "questions": [
+    {
+      "n": 1,
+      "question": "What is the hotel limit?",
+      "variables": {},
+      "state": "answered",
+      "blind": true,
+      "answers": { "A": "150 euros.", "B": "Up to 150 euros." }
+    }
+  ]
+}
+```
+
+`GET /{id}/comparisons` lists the same objects without `questions`. The newest 50 are kept.
+
+### Rate and reveal
+
+`POST …/_rate` with `{ "question": 1, "better": "A" }` (`A`, `B` or `same`; `question` is `n`). Rating is possible
+while the comparison still runs. It is final. The answer is the comparison; the question is now open:
+
+```json
+{
+  "n": 1,
+  "question": "What is the hotel limit?",
+  "variables": {},
+  "state": "answered",
+  "blind": false,
+  "oldAnswer": "150 euros.",
+  "newAnswer": "Up to 150 euros.",
+  "answersCut": false,
+  "newSide": "B",
+  "sources": [{ "title": "policy.txt", "url": null }],
+  "error": null,
+  "model": "claude-sonnet",
+  "durationMs": 5700,
+  "judge": { "verdict": "same", "reason": "Both give the limit." },
+  "rating": "worse"
+}
+```
+
+- `rating` and `judge.verdict` speak about **iHub's answer**: `better`, `worse`, `same`. A `judge.verdict` of
+  `failed` means the judge gave no usable verdict. The judge's `reason` uses the same sides A and B.
+- `state`: `waiting`, `answered`, `failed` (then `error: { code, message }`). Questions without an old answer,
+  waiting and failed ones are never blind; `oldAnswer`, `newAnswer`, `newSide` are then `null` where there is none.
+- `people` and `judge` of the comparison are `{ "verdict", "better", "same", "worse" }` (counts, and which of the two
+  is more frequent). Both stay `null` until no question is blind any more.
+
+`POST …/_reveal` (no body) opens all questions. What is not rated by then can no longer be rated.
+
+| Error | When |
+|---|---|
+| `400 VALIDATION_FAILED` | unknown assistant or model, no questions, a bad rating |
+| `403 FORBIDDEN` | the caller's groups do not grant the app |
+| `404 SWITCH_OVER_JOB_NOT_FOUND` | unknown comparison |
+| `409 SWITCH_OVER_STATE` | `reason`: `notImported`, `rated`, `notRatable`, `revealed`, `ended` (cancel), `jobActive` (delete) |
+| `429 SWITCH_OVER_BUSY` | five jobs wait; `Retry-After` |
+
+## What is stored
+
+The converted export, its files, the report and the texts of comparisons are encrypted in the storage of the
+installation until someone deletes the switch-over; the uploaded files themselves are not kept. Who uploaded,
+imported, compared or deleted is only in the audit log (resource `switchOver`); who rated is not recorded.

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { slugifyAppId, uniqueAppId } from '../appId.js';
-import { fingerprint } from './ledger.js';
+import { BUILTIN_AUTO_VARIABLES, extractVariableNames } from '../promptVariables.js';
+import { fingerprint, plainText } from './ledger.js';
 import { prepareOpenApi } from './openApi.js';
 
 /**
@@ -15,15 +16,17 @@ import { prepareOpenApi } from './openApi.js';
  * | `key` | the assistant's key in the ledger, unique in the export |
  * | `product` | `custom-gpt`, `copilot-studio`, `langdock`, `open-webui`, `librechat` |
  * | `name`, `description`, `instructions` | same names |
+ * | `enabled` (`false`: it was switched off) | none |
  * | `greeting` | `greeting` |
  * | `starters[]` `{ title?, text }` | `starter:<index>` |
  * | `model` | `model` |
  * | `temperature` | `temperature` |
+ * | `thinkingLevel` `minimal`, `low`, `medium`, `high`, `xhigh` | `thinkingLevel` |
  * | `capabilities` `{ webSearch, codeInterpreter, imageGeneration, canvas, fileUpload }` (booleans) | `capability:<name>` |
- * | `files[]` `{ name, bytes?, why? }`; without `bytes` the export only names the file | `file:<index>` |
+ * | `files[]` `{ name, bytes?, why? }`; without `bytes` the export only names the file; `inPrompt`: it was sent in full with every request | `file:<index>` |
  * | `links[]` `{ url, title? }` web pages used as knowledge | `link:<index>` |
- * | `actions[]` `{ name, openapi, auth: { type, scheme?, header?, detail? } }` | `action:<index>`, `action:<index>:auth` |
- * | `mcpServers[]` `{ name, url, auth? }` | `mcp:<index>` |
+ * | `actions[]` `{ name, openapi, auth: { type, scheme?, header?, detail? }, asksFirst? }`; `asksFirst: false` when writing calls ran without a confirmation, `why` when the reader rewrote it | `action:<index>`, `action:<index>:auth` |
+ * | `mcpServers[]` `{ name, url, auth?, transport? }` | `mcp:<index>` |
  * | `variables[]` `{ name, label, type, required, options?, placeholder?, description?, defaultValue? }` | `variable:<index>` |
  * | `helpers[]` `{ name, key? }` other assistants it hands work to | `helper:<index>` |
  * | `access` (text) who could use it | `access` |
@@ -35,11 +38,51 @@ import { prepareOpenApi } from './openApi.js';
  * @typedef {object} Assistant
  */
 
-/** What iHub's knowledge projects refuse, by extension (`services/projects/extractText.js`). */
-const REFUSED_FILE =
-  /\.(doc|xls|ppt|png|jpe?g|gif|webp|bmp|tiff?|svg|heic|mp3|wav|m4a|ogg|flac|mp4|mov|avi|webm|zip|gz|tar|7z|rar|exe|dll|jar|woff2?|ttf|otf)$/i;
+/**
+ * What iHub's knowledge projects read, by file ending: a copy of
+ * `ACCEPTED_TYPES.extensions` (`server/services/projects/extractText.js`),
+ * which `server/tests/switchover-core.test.js` compares.
+ */
+export const KNOWLEDGE_EXTENSIONS =
+  '.pdf .docx .pptx .xlsx .odt .ods .odp .msg .txt .text .log .md .markdown .csv .tsv .json .jsonl .ndjson .xml .yaml .yml .toml .html .htm .xhtml .eml .rst .tex .js .mjs .cjs .ts .tsx .jsx .py .java .kt .go .rs .rb .php .c .h .cpp .hpp .cs .swift .scala .sh .bash .ps1 .sql .css .scss .ini .cfg .conf .properties .env .rtf'.split(
+    ' '
+  );
+const PACKAGES = new Set(['.docx', '.pptx', '.xlsx', '.odt', '.ods', '.odp']);
+
+/** Defaults of `platform.projects.limits`, and the text iHub keeps of one file. */
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_PROJECT_FILES = 100;
+const MAX_TEXT_BYTES = 10_000_000;
 const TITLE_LENGTH = 60;
+
+/** The placeholders iHub fills in an app's prompt and in what a person sends. */
+const FILLED = new Set([...BUILTIN_AUTO_VARIABLES, 'tone', 'projects']);
+
+/**
+ * The files an app takes in a chat. Without a list iHub refuses Excel and
+ * PowerPoint, which the other products read.
+ */
+const UPLOAD_FORMATS = [
+  'text/plain',
+  'text/markdown',
+  'text/csv',
+  'text/vtt',
+  'application/json',
+  'text/html',
+  'text/css',
+  'text/javascript',
+  'application/javascript',
+  'text/xml',
+  'message/rfc822',
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.ms-outlook',
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.spreadsheet',
+  'application/vnd.oasis.opendocument.presentation'
+];
 
 const CAPABILITY_RESULT = {
   webSearch: {
@@ -58,16 +101,83 @@ const CAPABILITY_RESULT = {
   },
   canvas: {
     outcome: 'manual',
-    why: 'iHub has no canvas. Its document skills are the closest replacement and can be added to the app.'
+    why: 'The chat of an iHub app does not open a canvas by itself. Every app has a canvas page people can switch to, and document skills can be added to the app.'
   }
 };
 
-const AUTH_KIND = { basic: 'basic', bearer: 'bearer', header: 'header', query: 'credential' };
+/** `variables[].type` of the app schema. */
+const VARIABLE_TYPES = new Set(['string', 'text', 'number', 'boolean', 'date', 'select']);
+
+const THINKING_LEVELS = new Set(['minimal', 'low', 'medium', 'high', 'xhigh']);
+
+/** What HTTP and the integration builder take as the name of a header. */
+const HEADER_NAME = /^[\w!#$%&'*+.^`|~-]{1,128}$/;
+
+const AUTH_KIND = {
+  basic: 'basic',
+  bearer: 'bearer',
+  header: 'header',
+  query: 'credential',
+  'oauth-client': 'credential'
+};
+
+/** The first characters of a text, never half an emoji. */
+const cut = (text, length) => text.slice(0, length).replace(/[\uD800-\uDBFF]$/, '');
 
 const short = text => {
   const line = String(text).replace(/\s+/g, ' ').trim();
-  return line.length > TITLE_LENGTH ? `${line.slice(0, TITLE_LENGTH - 1).trimEnd()}…` : line;
+  return line.length > TITLE_LENGTH ? `${cut(line, TITLE_LENGTH - 1).trimEnd()}…` : line;
 };
+
+/** What happens to a text that holds placeholders iHub fills by itself; else nothing. */
+function filledPlaceholders(text) {
+  const names = extractVariableNames(text).filter(name => FILLED.has(name));
+  if (names.length === 0) return null;
+  return {
+    outcome: 'changed',
+    why: `The text moved word for word, but iHub puts a value of its own in place of ${names
+      .map(name => `{{${name}}}`)
+      .join(', ')}.`
+  };
+}
+
+const extensionOf = name => /\.[^./\\]*$/.exec(name)?.[0].toLowerCase() ?? '';
+
+/** Why iHub cannot use a file as knowledge, or `''`. The server checks the same bytes. */
+function knowledgeProblem(name, bytes) {
+  const extension = extensionOf(name);
+  if (bytes.length === 0) {
+    return 'The file is empty in the export. If it should not be, download it again.';
+  }
+  if (!KNOWLEDGE_EXTENSIONS.includes(extension)) {
+    return 'iHub does not read this file type as knowledge (pictures only with text recognition switched on). Save it as PDF, .docx, .xlsx, .pptx or text and add it to the project.';
+  }
+  if (bytes.length > MAX_FILE_BYTES) {
+    return 'Larger than 20 MB, the default limit for one file in an iHub project. Raise the limit or split the file.';
+  }
+  const starts = (...codes) => codes.every((code, index) => bytes[index] === code);
+  const isPdf = starts(0x25, 0x50, 0x44, 0x46, 0x2d);
+  const isPackage = starts(0x50, 0x4b);
+  if (extension === '.pdf' ? !isPdf : PACKAGES.has(extension) && !isPackage && !isPdf) {
+    return `The file is damaged or not what its ending ${extension} says. Open it, save it again and add it to the project.`;
+  }
+  if (extension === '.pdf' || extension === '.msg' || PACKAGES.has(extension)) return '';
+  const encoding =
+    (starts(0xff, 0xfe) && 'utf-16le') || (starts(0xfe, 0xff) && 'utf-16be') || 'utf-8';
+  try {
+    new TextDecoder(encoding, { fatal: true }).decode(bytes);
+    return '';
+  } catch {
+    return 'The file is not saved as UTF-8, so iHub refuses it. Save it as UTF-8 and add it to the project.';
+  }
+}
+
+/** The name of a file without folders and control characters. */
+const safeFileName = name =>
+  name
+    .slice(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1)
+    .replace(/\p{Cc}/gu, '')
+    .replace(/^\.+$/, '') || 'file';
 
 /** Leave out what iHub's app schema refuses: a localized text must not be empty. */
 const localized = (language, text) => ({ [language]: text });
@@ -101,18 +211,22 @@ function instanceId(text, taken) {
 export function toIhub(assistant, ledger, options) {
   const { language, parse, appIds, integrationIds, models = {} } = options;
   const resolve = (slot, result) => ledger.resolve(assistant.key, slot, result);
-  const name = assistant.name?.trim() || 'Imported assistant';
+  const name = plainText(assistant.name).trim() || 'Imported assistant';
+  const description = plainText(assistant.description).trim();
+  const instructions = plainText(assistant.instructions);
+  const greeting = plainText(assistant.greeting);
   const id = uniqueAppId(slugifyAppId(name), appIds);
   appIds.add(id);
 
   const app = {
     id,
     name: localized(language, name),
-    description: localized(language, assistant.description?.trim() || name),
+    description: localized(language, description || name),
     color: '#4F46E5',
     icon: 'chat-bubbles',
     type: 'chat',
-    enabled: true
+    // An assistant that was switched off in the old product stays off.
+    enabled: assistant.enabled !== false
   };
   resolve('name', { outcome: 'moved', to: 'app › name', proof: app.name[language] });
   resolve('description', {
@@ -121,12 +235,13 @@ export function toIhub(assistant, ledger, options) {
     proof: app.description[language]
   });
 
-  if (assistant.instructions?.trim()) {
-    app.system = localized(language, assistant.instructions);
+  if (instructions.trim()) {
+    app.system = localized(language, instructions);
     resolve('instructions', {
       outcome: 'moved',
       to: 'app › system',
-      proof: assistant.instructions
+      proof: instructions,
+      ...filledPlaceholders(instructions)
     });
   } else {
     ledger.note({
@@ -136,28 +251,38 @@ export function toIhub(assistant, ledger, options) {
     });
   }
 
-  if (assistant.greeting?.trim()) {
-    app.greeting = { [language]: { title: name, subtitle: assistant.greeting } };
-    resolve('greeting', { outcome: 'moved', to: 'app › greeting', proof: assistant.greeting });
+  if (greeting.trim()) {
+    app.greeting = { [language]: { title: name, subtitle: greeting } };
+    resolve('greeting', { outcome: 'moved', to: 'app › greeting', proof: greeting });
   }
 
-  const starters = (assistant.starters || []).filter(starter => starter.text?.trim());
+  const isStarter = starter => plainText(starter?.text).trim() !== '';
+  const starters = (assistant.starters || [])
+    .filter(isStarter)
+    .map(({ title, text }) => ({ title: plainText(title), text: plainText(text) }));
   if (starters.length > 0) {
     app.starterPrompts = starters.map(starter => ({
-      title: localized(language, starter.title?.trim() || short(starter.text)),
+      title: localized(language, starter.title.trim() || short(starter.text)),
       message: localized(language, starter.text)
     }));
   }
   (assistant.starters || []).forEach((starter, index) =>
-    resolve(`starter:${index}`, {
-      outcome: 'moved',
-      to: 'app › starterPrompts',
-      proof: starter.text
-    })
+    resolve(
+      `starter:${index}`,
+      isStarter(starter)
+        ? {
+            outcome: 'moved',
+            to: 'app › starterPrompts',
+            proof: plainText(starter.text),
+            ...filledPlaceholders(plainText(starter.text))
+          }
+        : { outcome: 'lost', why: 'It holds no text iHub could offer.' }
+    )
   );
 
-  if (assistant.model) {
-    const model = models[assistant.model];
+  const oldModel = plainText(assistant.model);
+  if (oldModel) {
+    const model = Object.hasOwn(models, oldModel) ? models[oldModel] : '';
     if (model) app.preferredModel = model;
     resolve(
       'model',
@@ -165,7 +290,7 @@ export function toIhub(assistant, ledger, options) {
         ? { outcome: 'changed', to: 'app › preferredModel', why: `Runs on ${model} in iHub.` }
         : {
             outcome: 'manual',
-            why: `It ran on ${assistant.model}. In iHub it uses the default model until someone picks one.`
+            why: `It ran on ${oldModel}. In iHub it uses the default model until someone picks one.`
           }
     );
   }
@@ -173,6 +298,20 @@ export function toIhub(assistant, ledger, options) {
     outcome: 'lost',
     why: 'An iHub app has no temperature; the model decides.'
   });
+
+  if (THINKING_LEVELS.has(assistant.thinkingLevel)) {
+    app.thinking = { enabled: true, level: assistant.thinkingLevel };
+    resolve('thinkingLevel', {
+      outcome: 'changed',
+      to: 'app › thinking',
+      why: 'Set to the same level. It works only with a model that can think.'
+    });
+  } else {
+    resolve('thinkingLevel', {
+      outcome: 'manual',
+      why: `It was "${plainText(assistant.thinkingLevel)}", which iHub does not have. Choose a level in the app editor.`
+    });
+  }
 
   const capabilities = assistant.capabilities || {};
   if (capabilities.webSearch) {
@@ -182,7 +321,7 @@ export function toIhub(assistant, ledger, options) {
     app.upload = {
       enabled: true,
       allowMultiple: true,
-      fileUpload: { enabled: true },
+      fileUpload: { enabled: true, supportedFormats: [...UPLOAD_FORMATS] },
       imageUpload: { enabled: true }
     };
   }
@@ -190,14 +329,20 @@ export function toIhub(assistant, ledger, options) {
     resolve(
       `capability:${capability}`,
       on
-        ? CAPABILITY_RESULT[capability] || { outcome: 'lost', why: 'iHub has no counterpart.' }
+        ? (Object.hasOwn(CAPABILITY_RESULT, capability) && CAPABILITY_RESULT[capability]) || {
+            outcome: 'lost',
+            why: 'iHub has no counterpart.'
+          }
         : { outcome: 'info', why: 'Switched off in the export, and off in iHub.' }
     );
   }
 
-  const project = { name: `${name} (files)`, files: [], links: [] };
+  // A project name has 200 characters at most.
+  const project = { name: `${cut(name, 190)} (files)`, files: [], links: [] };
   (assistant.files || []).forEach((file, index) => {
     const slot = `file:${index}`;
+    const original = plainText(file.name) || 'file';
+    const fileName = safeFileName(original);
     if (!file.bytes) {
       resolve(slot, {
         outcome: 'lost',
@@ -207,30 +352,45 @@ export function toIhub(assistant, ledger, options) {
       });
       return;
     }
-    if (REFUSED_FILE.test(file.name)) {
+    const problem = knowledgeProblem(fileName, file.bytes);
+    if (problem) {
+      resolve(slot, { outcome: 'lost', why: problem });
+      return;
+    }
+    project.files.push({ name: fileName, bytes: file.bytes, slot });
+    const to = `project › ${fileName}`;
+    if (project.files.length > MAX_PROJECT_FILES) {
       resolve(slot, {
-        outcome: 'lost',
-        why: 'iHub cannot read this file type as knowledge. Save it as PDF, .docx, .xlsx, .pptx or text and add it to the project.'
+        outcome: 'manual',
+        to,
+        why: `An iHub project takes ${MAX_PROJECT_FILES} files by default. An admin has to raise the limit first.`
       });
       return;
     }
-    if (file.bytes.length > MAX_FILE_BYTES) {
-      resolve(slot, {
-        outcome: 'lost',
-        why: 'Larger than 20 MB, the default limit for one file in an iHub project. Raise the limit or split the file.'
-      });
-      return;
-    }
-    project.files.push({ name: file.name, bytes: file.bytes });
+    const isPdf = extensionOf(fileName) === '.pdf';
+    const why = [
+      file.why,
+      fileName !== original && `The file is now called ${fileName}.`,
+      !isPdf &&
+        file.bytes.length > MAX_TEXT_BYTES &&
+        !PACKAGES.has(extensionOf(fileName)) &&
+        'iHub keeps the first 10 million characters of a file.'
+    ]
+      .filter(Boolean)
+      .join(' ');
     resolve(slot, {
-      outcome: file.why ? 'changed' : 'moved',
-      to: `project › ${file.name}`,
-      why: file.why || '',
+      outcome: why ? 'changed' : 'moved',
+      to,
+      why:
+        why ||
+        (isPdf
+          ? 'iHub reads the text of a PDF. Scanned pages need text recognition, which an admin can switch on.'
+          : ''),
       proof: fingerprint(file.bytes)
     });
   });
   (assistant.links || []).forEach((link, index) => {
-    project.links.push(link);
+    project.links.push({ ...link, slot: `link:${index}` });
     resolve(`link:${index}`, {
       outcome: 'changed',
       to: 'project › web page',
@@ -238,7 +398,11 @@ export function toIhub(assistant, ledger, options) {
     });
   });
   const hasProject = project.files.length > 0 || project.links.length > 0;
-  if (hasProject) app.projects = [{ id: `${id}-files`, mode: 'auto' }];
+  if (hasProject) {
+    // Files the old product put into every request in full stay that way.
+    const whole = assistant.files?.length > 0 && assistant.files.every(file => file.inPrompt);
+    app.projects = [{ id: `${id.slice(0, 44)}-files`, mode: whole ? 'context' : 'auto' }];
+  }
 
   const integrations = [];
   (assistant.actions || []).forEach((action, index) => {
@@ -249,38 +413,90 @@ export function toIhub(assistant, ledger, options) {
       resolve(`${slot}:auth`, { outcome: 'lost', why: 'The tool it belongs to was not moved.' });
       return;
     }
-    const auth = action.auth || { type: 'unknown' };
-    const integrationId = instanceId(action.name || `${id}-action`, integrationIds);
-    integrations.push({
-      instanceId: integrationId,
-      name: localized(language, action.name || integrationId),
-      source: 'openapi',
-      auth: AUTH_KIND[auth.type]
-        ? {
-            mode: 'service-account',
-            kind: AUTH_KIND[auth.type],
-            ...(auth.header && auth.type === 'header' && { header: auth.header })
-          }
-        : { mode: 'none' },
-      openapi: { document: prepared.document },
-      actions: prepared.actions.map(({ method: _method, path: _path, description, ...rest }) => ({
-        ...rest,
-        // The builder takes 4,000 characters; the full text stays in the API description.
-        ...(description && { description: localized(language, description.slice(0, 4000)) })
-      })),
-      signIn: auth
+    const stated = action.auth || { type: 'unknown' };
+    const auth =
+      stated.type === 'header' && !HEADER_NAME.test(plainText(stated.header))
+        ? { type: 'unknown' }
+        : stated;
+    const createdIds = prepared.groups.map((group, position) => {
+      const host = position === 0 ? '' : new URL(group.url).hostname;
+      const baseName = plainText(action.name) || `${id}-action`;
+      const integrationName = host && host !== baseName ? `${baseName} (${host})` : baseName;
+      const integrationId = instanceId(host || baseName, integrationIds);
+      // The first keeps the slot of the claim; each other one gets lines of its own.
+      const own = position === 0 ? slot : `${slot}:host:${position}`;
+      integrations.push({
+        instanceId: integrationId,
+        name: localized(language, integrationName),
+        slot: own,
+        source: 'openapi',
+        auth: AUTH_KIND[auth.type]
+          ? {
+              mode: 'service-account',
+              kind: AUTH_KIND[auth.type],
+              ...(auth.header && auth.type === 'header' && { header: auth.header })
+            }
+          : { mode: 'none' },
+        openapi: {
+          document: prepared.document,
+          ...(group.baseUrl && { baseUrl: group.baseUrl })
+        },
+        actions: group.actions.map(({ method: _method, path: _path, description, ...rest }) => ({
+          ...rest,
+          // The builder takes 4,000 characters; the full text stays in the API description.
+          ...(description && { description: localized(language, cut(description, 4000)) })
+        })),
+        signIn: auth
+      });
+      app.integrations = {
+        ...app.integrations,
+        [integrationId]: { actions: group.actions.map(({ name }) => name), required: false }
+      };
+      if (position > 0) {
+        const about = { assistant: assistant.key, slot: own };
+        const to = `integration › ${integrationId}`;
+        const actionNames = group.actions.map(({ operationId }) => operationId).join(', ');
+        ledger.note({
+          ...about,
+          what: `Action ${baseName} at ${host}`,
+          outcome: 'changed',
+          to,
+          why: `An integration in iHub has one server address. These actions name ${group.url}, so they are in an integration of their own: ${cut(actionNames, 1000)}.`
+        });
+        const signIn = authResult(auth);
+        if (auth.type !== 'none') {
+          ledger.note({
+            ...about,
+            slot: `${own}:auth`,
+            what: `Sign-in of ${baseName} at ${host}`,
+            ...signIn
+          });
+        }
+      }
+      return integrationId;
     });
-    app.integrations = {
-      ...app.integrations,
-      [integrationId]: { actions: prepared.actions.map(({ name }) => name), required: false }
-    };
+    const [integrationId] = createdIds;
+    const changes = [...prepared.changes, ...(action.why ? [action.why.replace(/\.$/, '')] : [])];
+    if (createdIds.length > 1) {
+      changes.push(
+        `Its actions name ${createdIds.length} server addresses, so it is now ${createdIds.length} integrations: ${createdIds.join(', ')}`
+      );
+    }
+    if (
+      action.asksFirst === false &&
+      prepared.actions.some(({ approval }) => approval !== 'never')
+    ) {
+      changes.push(
+        'It ran without asking. In iHub, a person confirms every call that changes data, until an admin switches that off'
+      );
+    }
     resolve(
       slot,
-      prepared.changes.length > 0
+      changes.length > 0
         ? {
             outcome: 'changed',
             to: `integration › ${integrationId}`,
-            why: `${prepared.changes.join('. ')}.`
+            why: `${changes.join('. ')}.`
           }
         : {
             outcome: 'moved',
@@ -296,9 +512,10 @@ export function toIhub(assistant, ledger, options) {
     integrations.push({
       instanceId: integrationId,
       name: localized(language, server.name || integrationId),
+      slot: `mcp:${index}`,
       source: 'mcp',
       auth: { mode: 'none' },
-      mcp: { transport: 'streamableHttp', url: server.url },
+      mcp: { transport: server.transport || 'streamableHttp', url: server.url },
       actions: [],
       signIn: server.auth || { type: 'unknown' }
     });
@@ -314,24 +531,32 @@ export function toIhub(assistant, ledger, options) {
     const names = new Set();
     app.variables = assistant.variables.map(variable => {
       const base =
-        String(variable.name)
+        plainText(variable.name)
           .replace(/[^A-Za-z0-9_-]+/g, '_')
           .replace(/^[^A-Za-z_]+/, '') || 'field';
       let safe = base;
       for (let n = 2; names.has(safe); n += 1) safe = `${base}_${n}`;
       names.add(safe);
+      const options = (variable.options || []).map(plainText).filter(Boolean);
+      const defaultValue = [variable.defaultValue].flat().map(plainText).filter(Boolean).join(', ');
       return {
         name: safe,
-        label: localized(language, variable.label || variable.name),
-        type: variable.options?.length ? 'select' : variable.type || 'string',
+        label: localized(language, plainText(variable.label) || plainText(variable.name) || safe),
+        type: options.length
+          ? 'select'
+          : VARIABLE_TYPES.has(variable.type)
+            ? variable.type
+            : 'string',
         required: Boolean(variable.required),
-        ...(variable.description && { description: localized(language, variable.description) }),
-        ...(variable.placeholder && { placeholder: localized(language, variable.placeholder) }),
-        ...(variable.defaultValue && {
-          defaultValue: localized(language, String(variable.defaultValue))
+        ...(plainText(variable.description) && {
+          description: localized(language, plainText(variable.description))
         }),
-        ...(variable.options?.length && {
-          predefinedValues: variable.options.map(value => ({
+        ...(plainText(variable.placeholder) && {
+          placeholder: localized(language, plainText(variable.placeholder))
+        }),
+        ...(defaultValue && { defaultValue: localized(language, defaultValue) }),
+        ...(options.length > 0 && {
+          predefinedValues: options.map(value => ({
             value: String(value),
             label: localized(language, String(value))
           }))
@@ -357,17 +582,19 @@ export function toIhub(assistant, ledger, options) {
   (assistant.helpers || []).forEach((helper, index) =>
     resolve(`helper:${index}`, {
       outcome: 'lost',
-      why: `An iHub app does not hand work to another app. "${helper.name}" is ${helper.key ? 'imported as an app of its own' : 'not in this export'}.`
+      why: `This tool does not connect the two in iHub. "${helper.name}" is ${helper.key ? 'imported as an app of its own' : 'not in this export'}.`
     })
   );
   resolve('access', {
     outcome: 'manual',
-    why: `Who may use it is set per group in iHub. Before: ${assistant.access || 'not stated'}.`
+    why: `Who may use it is set per group in iHub. Before: ${plainText(assistant.access) || 'not stated'}.`
   });
 
   return {
     key: assistant.key,
     product: assistant.product,
+    name: assistant.name || '',
+    model: assistant.model || '',
     app,
     project: hasProject ? project : null,
     integrations,

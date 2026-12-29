@@ -1,19 +1,31 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { plainText } from './ledger.js';
+
 /**
  * The API description of an assistant's tool, made ready for iHub's
  * integration builder. The builder binds operations by `operationId` and
  * reads OpenAPI only, so an operation without an ID gets one here. Every
- * change is named in `changes`.
+ * change, and every part iHub's OpenAPI runner
+ * (`server/services/tools/OpenApiToolRunner.js`) does not carry out, is named
+ * in `changes`.
  *
  * @module shared/switchover/openApi
  */
 
-const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+/** What the runner can call. */
+const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch'];
 
 /** The confirmation switch of GPT actions, per operation. */
 const CONSEQUENTIAL = 'x-openai-isConsequential';
+
+/** The most the integration builder takes (`validators/integrationBuilderSchema.js`). */
+const MAX_ACTIONS = 200;
+const MAX_ID_LENGTH = 200;
+const MAX_DESCRIPTION_LENGTH = 4000;
+
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** A name the model can call: letters, digits and `_`, a letter first, 64 at most. */
 export function actionName(text, taken = new Set()) {
@@ -22,8 +34,8 @@ export function actionName(text, taken = new Set()) {
     .replace(/\p{M}+/gu, '')
     .replace(/[^A-Za-z0-9_]+/g, '_')
     .replace(/^[^A-Za-z]+/, '')
-    .replace(/_+$/, '')
-    .slice(0, 60);
+    .slice(0, 60)
+    .replace(/_+$/, '');
   const base = words || 'action';
   let name = base;
   for (let n = 2; taken.has(name); n += 1) name = `${base}_${n}`;
@@ -36,58 +48,260 @@ function sideEffectOf(method) {
   return method === 'delete' ? 'destructive' : 'write';
 }
 
+/** What a `$ref` inside the document points to, or `undefined`. */
+function follow(document, ref) {
+  if (typeof ref !== 'string' || !ref.startsWith('#/')) return undefined;
+  let current = document;
+  for (const raw of ref.slice(2).split('/')) {
+    let key = raw.replace(/~1/g, '/').replace(/~0/g, '~');
+    try {
+      key = decodeURIComponent(key);
+    } catch {
+      // Not encoded.
+    }
+    if (current === null || typeof current !== 'object' || !Object.hasOwn(current, key)) {
+      return undefined;
+    }
+    current = current[key];
+  }
+  return current;
+}
+
+/** The value itself, or what its `$ref` points to. */
+function resolved(document, value) {
+  let current = value;
+  for (let step = 0; step < 10 && isObject(current) && '$ref' in current; step += 1) {
+    current = follow(document, current.$ref);
+  }
+  return current;
+}
+
+/** References that lead nowhere, and numbers no JavaScript program can hold. */
+function inspect(document) {
+  const broken = new Set();
+  let rounded = false;
+  const stack = [document];
+  while (stack.length > 0) {
+    const value = stack.pop();
+    if (Number.isInteger(value) && !Number.isSafeInteger(value)) rounded = true;
+    if (value === null || typeof value !== 'object') continue;
+    if (typeof value.$ref === 'string' && follow(document, value.$ref) === undefined) {
+      if (value.$ref !== '#') broken.add(value.$ref);
+    }
+    for (const child of Object.values(value)) stack.push(child);
+  }
+  return { broken: [...broken], rounded };
+}
+
+const isWebAddress = text => /^https?:\/\/[^/{}\s]+[^{}\s]*$/i.test(text);
+
+/** The address of a `servers` entry, its placeholders filled with their default values. */
+function addressOf(server) {
+  const variables = isObject(server?.variables) ? server.variables : {};
+  return plainText(server?.url).replace(/\{([^}]+)\}/g, (match, name) => {
+    const value = Object.hasOwn(variables, name) ? plainText(variables[name]?.default) : '';
+    return value || match;
+  });
+}
+
+/** The addresses the document lists for all its operations. Swagger 2.0 has three fields for one. */
+function addressesOf(document) {
+  const servers = Array.isArray(document.servers) ? document.servers : [];
+  if (servers.length > 0 || !plainText(document.host)) return servers.map(addressOf);
+  const schemes = Array.isArray(document.schemes) ? document.schemes : [];
+  const scheme = schemes.includes('https') || schemes.length === 0 ? 'https' : schemes[0];
+  return [`${plainText(scheme)}://${document.host}${plainText(document.basePath)}`];
+}
+
+const withoutSlash = url => url.replace(/\/+$/, '');
+
+/** The first address an operation or its path names for itself, made complete, or `''`. */
+function ownAddress(item, operation, fallback) {
+  const servers = [operation.servers, item.servers].find(
+    list => Array.isArray(list) && list.length > 0
+  );
+  if (!servers) return '';
+  const url = addressOf(servers[0]);
+  if (/^https?:/i.test(url) || !isWebAddress(fallback)) return url;
+  try {
+    return new URL(url, fallback).href;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * The operations by the address they are called at. iHub has one address for
+ * an integration, so every group becomes one. Operations that name no address
+ * go to the first the document lists.
+ */
+function groupByAddress(document, actions, changes) {
+  const listed = addressesOf(document);
+  const first = isWebAddress(listed[0] ?? '') ? listed[0] : '';
+  const groups = new Map();
+  for (const { own, ...action } of actions) {
+    let url = own || first;
+    if (own && !isWebAddress(own)) {
+      changes.push(
+        `${action.method.toUpperCase()} ${action.path} names a server address that is not complete (${own})`
+      );
+      url = first;
+    }
+    const key = withoutSlash(url);
+    if (!groups.has(key)) groups.set(key, { url, inherits: false, actions: [] });
+    const group = groups.get(key);
+    group.inherits ||= !own;
+    group.actions.push(action);
+  }
+  // What the operations without an address of their own use comes first.
+  const sorted = [...groups.values()].sort((a, b) => b.inherits - a.inherits);
+  const unused = listed.slice(1).filter(url => !groups.has(withoutSlash(url)));
+  if (sorted[0].inherits && unused.length > 0) {
+    changes.push(
+      `It lists several server addresses. Actions that do not name one call the first, ${listed[0]}. Not used: ${unused.join(', ')}. If an action belongs to one of these, an admin has to move it to a connection of its own`
+    );
+  }
+  return sorted.map(({ url, actions: list }) => {
+    if (list.length > MAX_ACTIONS) {
+      const left = list.splice(MAX_ACTIONS).map(({ operationId }) => operationId);
+      changes.push(
+        `iHub takes ${MAX_ACTIONS} operations for one integration. Left out: ${left.join(', ')}`
+      );
+    }
+    if (!url) changes.push('It names no complete server address, so an admin has to enter one');
+    // iHub reads the first `servers` entry by itself.
+    const stated = url === '' || url === plainText(document.servers?.[0]?.url);
+    if (!stated && sorted.length === 1) changes.push(`Calls go to ${url}`);
+    return { url, ...(!stated && { baseUrl: url }), actions: list };
+  });
+}
+
+/** What iHub leaves out when it calls an operation. */
+function limitsOf(document, item, operation, label) {
+  const limits = [];
+  const parameters = [item.parameters, operation.parameters]
+    .filter(Array.isArray)
+    .flat()
+    .map(parameter => resolved(document, parameter))
+    .filter(isObject);
+  for (const parameter of parameters) {
+    if (['cookie', 'body', 'formData'].includes(parameter.in)) {
+      limits.push(
+        `iHub does not send "${plainText(parameter.name)}" of ${label} (sent as ${parameter.in})`
+      );
+    }
+  }
+  const content = resolved(document, operation.requestBody)?.content;
+  if (isObject(content) && !Object.hasOwn(content, 'application/json')) {
+    const types = Object.keys(content).join(', ') || 'no stated type';
+    limits.push(`${label} wants its data as ${types}, but iHub sends JSON only`);
+  }
+  return limits;
+}
+
 /**
  * @param {string|object} raw - JSON or YAML text, or the parsed document.
  * @param {(text: string) => unknown} parse
- * @returns {{document: object|null, actions: object[], changes: string[], problem: string}}
+ * @returns {{document: object|null, actions: object[], groups: {url: string, baseUrl?: string, actions: object[]}[], changes: string[], problem: string, baseUrl?: string}}
+ *   `groups` has the operations of each server address, at least one group;
+ *   `baseUrl` is there only when iHub would not find the address in the document.
  */
 export function prepareOpenApi(raw, parse) {
-  const failed = problem => ({ document: null, actions: [], changes: [], problem });
+  const failed = problem => ({
+    document: null,
+    actions: [],
+    groups: [],
+    changes: [],
+    problem
+  });
+  if (raw === null || raw === undefined || raw === '') {
+    return failed('The export holds no API description for this tool.');
+  }
   let source;
   try {
     source = typeof raw === 'string' ? parse(raw) : raw;
   } catch {
     return failed('The API description is not valid JSON or YAML.');
   }
-  if (!source || typeof source !== 'object' || !source.paths) {
+  if (!isObject(source) || !isObject(source.paths)) {
     return failed('The API description has no paths.');
   }
-  const document = structuredClone(source);
+  // A plain copy: YAML references would leave one object in two places, and
+  // renaming an operation here would rename it there.
+  const document = JSON.parse(JSON.stringify(source));
   const changes = [];
   const actions = [];
-  const names = new Set();
-  const ids = new Set();
+  const { broken, rounded } = inspect(document);
+  if (rounded) changes.push('Very large numbers in it are rounded');
+  for (const ref of broken) changes.push(`It points to ${ref}, which the export does not hold`);
 
+  const operations = [];
   for (const [path, item] of Object.entries(document.paths)) {
+    if (!isObject(item)) continue;
+    if ('$ref' in item) {
+      const target = resolved(document, item);
+      if (!isObject(target)) continue; // Named above as a broken reference.
+      delete item.$ref;
+      Object.assign(item, { ...JSON.parse(JSON.stringify(target)), ...item });
+      changes.push(`${path} pointed to a shared description and now holds a copy of it`);
+    }
+    if (isObject(item.trace)) changes.push(`iHub cannot call TRACE ${path}, so it is left out`);
     for (const method of METHODS) {
-      const operation = item?.[method];
-      if (!operation || typeof operation !== 'object') continue;
-      if (typeof operation.operationId !== 'string' || !operation.operationId.trim()) {
-        operation.operationId = actionName(`${method}_${path}`);
-        changes.push(
-          `${method.toUpperCase()} ${path} had no name and is now ${operation.operationId}`
-        );
+      if (isObject(item[method])) {
+        const label = `${method.toUpperCase()} ${path}`;
+        operations.push({ path, item, method, operation: item[method], label });
       }
-      if (ids.has(operation.operationId)) {
-        const before = operation.operationId;
-        operation.operationId = actionName(before, new Set(ids));
-        changes.push(`A second operation called ${before} is now ${operation.operationId}`);
-      }
-      ids.add(operation.operationId);
-      const sideEffect = sideEffectOf(method);
-      const asks = operation[CONSEQUENTIAL] ?? sideEffect !== 'read';
-      const text = operation.description || operation.summary || '';
-      actions.push({
-        name: actionName(operation.operationId, names),
-        operationId: operation.operationId,
-        ...(text && { description: text }),
-        sideEffect,
-        approval: asks ? 'always' : 'never',
-        method,
-        path
-      });
     }
   }
-  if (actions.length === 0) return failed('The API description has no operations.');
-  return { document, actions, changes, problem: '' };
+  if (operations.length === 0) return failed('The API description has no operations.');
+
+  const names = new Set();
+  const used = new Set();
+  // A new ID must not be one that an operation further down has already.
+  const ids = new Set(operations.map(({ operation }) => plainText(operation.operationId)));
+  for (const { path, item, method, operation, label } of operations) {
+    const before = plainText(operation.operationId);
+    const kept = typeof operation.operationId === 'string' && before.trim() !== '';
+    if (!kept || used.has(before) || before.length > MAX_ID_LENGTH) {
+      operation.operationId = actionName(before.trim() || `${method}_${path}`, ids);
+      changes.push(
+        before.trim()
+          ? `${label} was called ${before.slice(0, 80)}, which iHub cannot use or is taken, and is now ${operation.operationId}`
+          : `${label} had no name and is now ${operation.operationId}`
+      );
+    }
+    used.add(operation.operationId);
+    const name = actionName(operation.operationId, names);
+    if (name !== operation.operationId) {
+      changes.push(`The model sees ${operation.operationId.slice(0, 80)} as ${name}`);
+    }
+    changes.push(...limitsOf(document, item, operation, label));
+    const text = plainText(operation.description) || plainText(operation.summary);
+    if (text.length > MAX_DESCRIPTION_LENGTH) {
+      changes.push(
+        `The model reads the first ${MAX_DESCRIPTION_LENGTH} characters of the description of ${label}`
+      );
+    }
+    const sideEffect = sideEffectOf(method);
+    const asks = operation[CONSEQUENTIAL] ?? sideEffect !== 'read';
+    actions.push({
+      name,
+      operationId: operation.operationId,
+      ...(text && { description: text }),
+      sideEffect,
+      approval: asks ? 'always' : 'never',
+      method,
+      path,
+      own: ownAddress(item, operation, addressesOf(document)[0] ?? '')
+    });
+  }
+  const groups = groupByAddress(document, actions, changes);
+  return {
+    document,
+    groups,
+    actions: groups.flatMap(group => group.actions),
+    changes: [...new Set(changes)],
+    problem: '',
+    ...(groups[0].baseUrl && { baseUrl: groups[0].baseUrl })
+  };
 }

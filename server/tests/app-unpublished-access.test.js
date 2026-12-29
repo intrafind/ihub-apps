@@ -756,10 +756,24 @@ describe('RequestBuilder.prepareChatRequest', () => {
     assert.deepEqual(users, [
       'server/services/chat/RequestBuilder.js',
       'server/services/chat/chatTurnStart.js',
+      'server/services/run/assemble/fromApp.js',
       'server/services/run/assemble/fromBrief.js',
       'server/services/run/assemble/fromStep.js',
       'server/services/scheduler/tasks/taskExecution.js'
     ]);
+    // An app run asks the same rule for a content admin who tries out an
+    // unpublished app (`includeUnpublished`), which only the switch-over
+    // comparison sets; the gateways never do.
+    const fromApp = fsSync.readFileSync(
+      path.join(repoRoot, 'server/services/run/assemble/fromApp.js'),
+      'utf8'
+    );
+    assert.match(fromApp, /\? configCache\.getAppForRequest\(appId, principal\)/);
+    assert.deepEqual(fromApp.match(/\bresolvedApp\b.*/g), ['resolvedApp: app } : {})']);
+    const askers = sourceFiles(path.join(repoRoot, 'server'))
+      .filter(file => /\bincludeUnpublished: true\b/.test(fsSync.readFileSync(file, 'utf8')))
+      .map(file => path.relative(repoRoot, file));
+    assert.deepEqual(askers, ['server/services/switchOver/comparison.js']);
     // A workflow step hands in only the app it made itself (`stepApp`), which
     // carries a marker no configured app can have; a sub-agent of the step
     // hands that same app on.
