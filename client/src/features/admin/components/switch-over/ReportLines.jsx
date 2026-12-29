@@ -1,16 +1,17 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useId, useMemo, useState } from 'react';
+import { createContext, useContext, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Badge from '../../../../shared/components/Badge';
+import Icon from '../../../../shared/components/Icon';
 import { SECONDARY_BUTTON_CLASS } from '../formStyles';
-import { OUTCOMES, OUTCOME_TONES } from './switchOverUi';
+import { langOf, OUTCOMES, OUTCOME_TONES } from './switchOverUi';
 
 /** A reason with more lines than this shows the first few and the number of the others. */
 export const GROUP_LIMIT = 5;
 const GROUP_SAMPLE = 3;
-/** Lines one press on "show more" adds: an export can have thousands. */
+/** Lines or values one press on "show more" adds: an export can have thousands. */
 const STEP = 200;
 
 /** Read before anything is imported, so they are open; the others are one press away. */
@@ -42,35 +43,119 @@ export function countLines(lines) {
   return counts;
 }
 
+/** `lang` of the texts of the report and of the values of the export, where the UI has another. */
+const LanguagesContext = createContext({});
+
+/**
+ * Every value a line stands for, and its place in the export. Closed at first: a line can stand
+ * for hundreds.
+ */
+function Values({ line, describedBy }) {
+  const { t } = useTranslation();
+  const lang = useContext(LanguagesContext);
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(STEP);
+  const { parts, file } = line;
+  const hidden = parts.length - shown;
+  return (
+    <>
+      <button
+        type="button"
+        className="inline-flex min-h-6 items-center gap-1 rounded text-left text-xs font-medium text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-describedby={describedBy}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size="xs" />
+        {open
+          ? t('admin.switchOver.report.hideValues', { count: parts.length })
+          : t('admin.switchOver.report.showValues', { count: parts.length })}
+      </button>
+      <div id={listId} hidden={!open}>
+        {open && (
+          <>
+            {file && !parts.some(part => part.file) && (
+              <p className="text-xs text-fg-muted">
+                {t('admin.switchOver.report.fromFile', { file })}
+              </p>
+            )}
+            <ol className="mt-1 max-w-3xl divide-y divide-line rounded-md border border-line bg-surface-muted">
+              {parts.slice(0, shown).map((part, index) => (
+                <li key={index} className="px-3 py-1.5">
+                  {part.value ? (
+                    <span className="block whitespace-pre-wrap text-fg" lang={lang.values}>
+                      {part.value}
+                    </span>
+                  ) : (
+                    <span className="block text-fg-muted">
+                      {t('admin.switchOver.report.emptyValue')}
+                    </span>
+                  )}
+                  <span className="block text-xs text-fg-muted">
+                    {part.record && <span lang={lang.texts}>{part.record} · </span>}
+                    {part.file && `${part.file} · `}
+                    {part.path ? <code>{part.path}</code> : t('admin.switchOver.report.wholeFile')}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            {hidden > 0 && (
+              <button
+                type="button"
+                className={`${SECONDARY_BUTTON_CLASS} mt-1`}
+                onClick={() => setShown(shown + STEP)}
+              >
+                {t('admin.switchOver.report.more', { count: hidden })}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
 function ReportLine({ line, showAssistant }) {
   const { t } = useTranslation();
+  const lang = useContext(LanguagesContext);
+  const titleId = useId();
   return (
     <li className="py-1.5 text-sm wrap-anywhere">
-      <span className="font-medium text-fg">{line.what}</span>
+      <span id={titleId} className="font-medium text-fg" lang={lang.texts}>
+        {line.what}
+      </span>
       {showAssistant && (
         <span className="text-fg-muted">
           {' · '}
-          {line.assistantKey === null
-            ? t('admin.switchOver.report.wholeExport')
-            : line.assistant || t('admin.switchOver.noName')}
+          {line.assistantKey === null ? (
+            t('admin.switchOver.report.wholeExport')
+          ) : (
+            <span lang={line.assistant ? lang.values : undefined}>
+              {line.assistant || t('admin.switchOver.noName')}
+            </span>
+          )}
         </span>
       )}
       {line.to && (
         <span className="block text-xs text-fg-muted">
-          {t('admin.switchOver.report.to', { place: line.to })}
+          {t('admin.switchOver.report.to')} <span lang={lang.texts}>{line.to}</span>
         </span>
       )}
       {line.preview && line.preview !== line.what && (
         <span className="block text-xs text-fg-muted">
-          {t('admin.switchOver.report.value', { value: line.preview })}
+          {t('admin.switchOver.report.value')} <span lang={lang.values}>{line.preview}</span>
         </span>
       )}
+      {line.parts?.length > 0 && <Values line={line} describedBy={titleId} />}
     </li>
   );
 }
 
 function ReasonGroup({ why, lines, showAssistant }) {
   const { t } = useTranslation();
+  const lang = useContext(LanguagesContext);
   const listId = useId();
   const [shown, setShown] = useState(GROUP_SAMPLE);
   const small = lines.length <= GROUP_LIMIT;
@@ -78,7 +163,11 @@ function ReasonGroup({ why, lines, showAssistant }) {
   const hidden = lines.length - visible.length;
   return (
     <li className="px-4 py-3">
-      {why && <p className="text-sm text-fg-secondary">{why}</p>}
+      {why && (
+        <p className="text-sm text-fg-secondary" lang={lang.texts}>
+          {why}
+        </p>
+      )}
       <ul id={listId} className={why ? 'mt-1 border-l-2 border-line pl-3' : undefined}>
         {visible.map((line, index) => (
           <ReportLine
@@ -146,9 +235,11 @@ function OutcomeSection({ outcome, lines, showAssistant }) {
  *
  * @param {Object} props
  * @param {Object[]} props.lines - Lines of `GET …/report`
+ * @param {string} [props.language] - Language of the texts of the report
+ * @param {string} [props.exportLanguage] - Language of what stands in the export
  * @param {boolean} [props.showAssistant=true] - Say whose line it is
  */
-export default function ReportLines({ lines, showAssistant = true }) {
+export default function ReportLines({ lines, language, exportLanguage, showAssistant = true }) {
   const { t, i18n } = useTranslation();
   const byOutcome = useMemo(
     () =>
@@ -157,22 +248,31 @@ export default function ReportLines({ lines, showAssistant = true }) {
       ),
     [lines]
   );
+  const languages = useMemo(
+    () => ({
+      texts: langOf(language, i18n.language),
+      values: langOf(exportLanguage, i18n.language)
+    }),
+    [language, exportLanguage, i18n.language]
+  );
   return (
-    <div className="space-y-3">
-      {!i18n.language?.startsWith('en') && lines.length > 0 && (
-        <p className="text-sm text-fg-muted">{t('admin.switchOver.report.inEnglish')}</p>
-      )}
-      {byOutcome.map(([outcome, members]) => (
-        <OutcomeSection
-          key={outcome}
-          outcome={outcome}
-          lines={members}
-          showAssistant={showAssistant}
-        />
-      ))}
-      {lines.length === 0 && (
-        <p className="text-sm text-fg-muted">{t('admin.switchOver.report.none')}</p>
-      )}
-    </div>
+    <LanguagesContext.Provider value={languages}>
+      <div className="space-y-3">
+        {languages.texts && lines.length > 0 && (
+          <p className="text-sm text-fg-muted">{t('admin.switchOver.report.inEnglish')}</p>
+        )}
+        {byOutcome.map(([outcome, members]) => (
+          <OutcomeSection
+            key={outcome}
+            outcome={outcome}
+            lines={members}
+            showAssistant={showAssistant}
+          />
+        ))}
+        {lines.length === 0 && (
+          <p className="text-sm text-fg-muted">{t('admin.switchOver.report.none')}</p>
+        )}
+      </div>
+    </LanguagesContext.Provider>
   );
 }

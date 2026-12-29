@@ -67,6 +67,8 @@ defineWalkthrough({
     });
     expect(switched.ok()).toBe(true);
     const text = (key, values) => t(`admin.switchOver.${key}`, values);
+    // The lines of the report come from the server, in the language of the UI.
+    const line = texts => texts[d.look.language];
 
     // 1 · Upload.
     await page.goto('/admin/switch-over');
@@ -104,7 +106,9 @@ defineWalkthrough({
     await d.step(3, 'Read what gets lost');
     const lost = run.getByTestId('switch-over-lines-lost');
     await expect(lost).toHaveAttribute('open', '');
-    await expect(lost.getByText('File hotel-list-2026.xlsx')).toBeVisible();
+    await expect(
+      lost.getByText(line({ en: 'File hotel-list-2026.xlsx', de: 'Datei hotel-list-2026.xlsx' }))
+    ).toBeVisible();
     await show(run.locator('#switch-over-report'));
     await d.pause();
     await d.shot({
@@ -114,8 +118,29 @@ defineWalkthrough({
         'Losses are open and come first. Lines with the same reason stand together; the button says how many more there are.'
     });
 
-    // 4 · Import.
-    await d.step(4, 'Import the assistants');
+    // 4 · The values behind a line.
+    await d.step(4, 'Open the values behind a line');
+    const manual = run.getByTestId('switch-over-lines-manual');
+    const values = manual.getByRole('button', {
+      name: text('report.showValues_other').replace('{{count, number}}', '17')
+    });
+    await expect(values).toHaveAttribute('aria-expanded', 'false');
+    await values.scrollIntoViewIfNeeded();
+    await d.click(values);
+    await expect(manual.getByText('robin.demo@example.com', { exact: true })).toBeVisible();
+    const hide = manual.getByRole('button', { name: text('report.hideValues_other') });
+    await show(hide.locator('..'));
+    await d.pause();
+    await d.shot({
+      slug: '04-values',
+      title: 'All values a line stands for',
+      description:
+        'One line per decision. The button says how many values stand behind it, and opens them with their place in the export.'
+    });
+    await d.click(hide);
+
+    // 5 · Import.
+    await d.step(5, 'Import the assistants');
     const form = run.getByTestId('switch-over-import');
     const submit = form.getByRole('button', { name: text('import.submit_other', { count: 3 }) });
     await expect(submit).toBeDisabled();
@@ -125,7 +150,7 @@ defineWalkthrough({
     await expect(submit).toBeEnabled();
     await d.pause();
     await d.shot({
-      slug: '04-import',
+      slug: '05-import',
       title: 'The import names the losses once more',
       description: 'The button works only after the admin ticked that they read the losses.'
     });
@@ -136,30 +161,30 @@ defineWalkthrough({
     await show(run.locator('#switch-over-assistants'));
     await d.pause();
     await d.shot({
-      slug: '05-imported',
+      slug: '06-imported',
       title: 'The imported assistants',
       description: 'Each has a link to its app, which is switched off, and to the comparison.'
     });
 
-    // 5 · Compare.
-    await d.step(5, 'Ask the new app the same questions');
+    // 6 · Compare.
+    await d.step(6, 'Ask the new app the same questions');
     await d.click(run.getByRole('link', { name: text('assistants.compareOf', { name: TRAVEL }) }));
     const start = page.getByTestId('switch-over-compare-form');
     await expect(start).toBeVisible();
     await start.getByLabel(text('start.judge')).selectOption({ index: 1 });
     await d.pause();
     await d.shot({
-      slug: '06-start-comparison',
+      slug: '07-start-comparison',
       title: 'Start a comparison',
       description:
         'The questions come from the export or are typed in. A model can rate too; people always can.'
     });
     await d.click(start.getByRole('button', { name: text('start.submit') }));
 
-    // 6 · Rate blind.
+    // 7 · Rate blind.
     const comparison = page.getByTestId('admin-switch-over-comparison');
     await expect(comparison).toBeVisible();
-    await d.step(6, 'Rate the answers blind');
+    await d.step(7, 'Rate the answers blind');
     const reveal = comparison.getByRole('button', { name: text('compare.reveal') });
     await expect(reveal).toBeVisible({ timeout: 60_000 });
     const first = comparison.getByTestId('switch-over-question-1');
@@ -169,7 +194,7 @@ defineWalkthrough({
     );
     await d.pause();
     await d.shot({
-      slug: '07-rate-blind',
+      slug: '08-rate-blind',
       title: 'Two answers, A and B',
       description: 'Nothing says which answer is the old one, also not after a question is rated.'
     });
@@ -183,14 +208,14 @@ defineWalkthrough({
     );
     await expect(second).toContainText(text('compare.ratedHidden'));
 
-    // 7 · Reveal.
-    await d.step(7, 'See which is which');
+    // 8 · Reveal.
+    await d.step(8, 'See which is which');
     await d.click(reveal);
     const dialog = page.getByRole('alertdialog');
     await expect(dialog).toContainText(text('compare.revealMessage_one', { count: 1 }));
     await d.pause();
     await d.shot({
-      slug: '08-reveal',
+      slug: '09-reveal',
       title: 'What is not rated stays unrated',
       description: 'The dialog says how many questions can no longer be rated afterwards.'
     });
@@ -201,7 +226,7 @@ defineWalkthrough({
     await expect(dialog).toHaveCount(0);
     await d.pause();
     await d.shot({
-      slug: '09-result',
+      slug: '10-result',
       title: 'The result',
       description:
         'How often the answers of iHub were better, equal or worse, for people and for the model, and each answer with its origin.'

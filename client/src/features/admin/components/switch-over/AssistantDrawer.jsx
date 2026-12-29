@@ -10,7 +10,7 @@ import { getLocalizedContent } from '../../../../utils/localizeContent';
 import { formatBytes } from '../../utils/systemResourcesFormat';
 import { CALLOUT_CLASS } from '../formStyles';
 import ReportLines from './ReportLines';
-import { assistantName, switchOverError } from './switchOverUi';
+import { assistantName, langOf, switchOverError } from './switchOverUi';
 
 function Section({ title, children }) {
   return (
@@ -21,9 +21,9 @@ function Section({ title, children }) {
   );
 }
 
-function Items({ items }) {
+function Items({ items, lang }) {
   return (
-    <ul className="list-disc space-y-1 pl-5 text-sm text-fg wrap-anywhere">
+    <ul lang={lang} className="list-disc space-y-1 pl-5 text-sm text-fg wrap-anywhere">
       {items.map((item, index) => (
         <li key={index}>{item}</li>
       ))}
@@ -33,13 +33,18 @@ function Items({ items }) {
 
 /** What the assistant becomes: the app, its files and pages, its connections. */
 function AppPreview({ assistant, language }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = langOf(language, i18n.language);
   const { app, project, integrations, pastAnswers } = assistant;
   const text = value => getLocalizedContent(value, language) || '';
   const starters = (app.starterPrompts || []).map(({ title, message }) => text(title || message));
   return (
     <>
-      {text(app.description) && <p className="text-sm text-fg">{text(app.description)}</p>}
+      {text(app.description) && (
+        <p className="text-sm text-fg" lang={lang}>
+          {text(app.description)}
+        </p>
+      )}
       <Section title={t('admin.switchOver.preview.instructions')}>
         {text(app.system) ? (
           <div
@@ -49,7 +54,7 @@ function AppPreview({ assistant, language }) {
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region must be keyboard reachable
             tabIndex={0}
           >
-            {text(app.system)}
+            <span lang={lang}>{text(app.system)}</span>
           </div>
         ) : (
           <p className="text-sm text-fg-muted">{t('admin.switchOver.preview.noInstructions')}</p>
@@ -57,12 +62,13 @@ function AppPreview({ assistant, language }) {
       </Section>
       {starters.length > 0 && (
         <Section title={t('admin.switchOver.preview.starters')}>
-          <Items items={starters} />
+          <Items items={starters} lang={lang} />
         </Section>
       )}
       {(project?.files.length > 0 || project?.webPages.length > 0) && (
         <Section title={t('admin.switchOver.preview.knowledge', { name: project.name })}>
           <Items
+            lang={lang}
             items={[
               ...project.files.map(file => `${file.name} (${formatBytes(file.bytes)})`),
               ...project.webPages.map(page => page.title || page.url)
@@ -72,7 +78,7 @@ function AppPreview({ assistant, language }) {
       )}
       {integrations.length > 0 && (
         <Section title={t('admin.switchOver.preview.connections')}>
-          <ul className="list-disc space-y-1 pl-5 text-sm text-fg wrap-anywhere">
+          <ul className="list-disc space-y-1 pl-5 text-sm text-fg wrap-anywhere" lang={lang}>
             {integrations.map(integration => (
               <li key={integration.id}>
                 <span className="font-medium">
@@ -109,9 +115,10 @@ function AppPreview({ assistant, language }) {
  * @param {Object} props.run - The switch-over
  * @param {Object|null} props.assistant - The assistant to show; `null` closes the drawer
  * @param {Object[]} props.lines - All lines of the report
+ * @param {string} [props.reportLanguage] - Language of their texts
  * @param {() => void} props.onClose
  */
-export default function AssistantDrawer({ run, assistant, lines, onClose }) {
+export default function AssistantDrawer({ run, assistant, lines, reportLanguage, onClose }) {
   const { t, i18n } = useTranslation();
   const [loaded, setLoaded] = useState(null);
   const key = assistant?.key;
@@ -147,7 +154,13 @@ export default function AssistantDrawer({ run, assistant, lines, onClose }) {
       )}
       {loaded?.data && <AppPreview assistant={loaded.data} language={run.language} />}
       <Section title={t('admin.switchOver.preview.report')}>
-        <ReportLines key={key} lines={own} showAssistant={false} />
+        <ReportLines
+          key={key}
+          lines={own}
+          language={reportLanguage}
+          exportLanguage={run.language}
+          showAssistant={false}
+        />
       </Section>
     </Drawer>
   );

@@ -63,14 +63,21 @@ export async function deleteSwitchOver(id) {
 export const fetchSwitchOverAssistant = (id, key) =>
   get(`${runPath(id)}/assistants/${pathSegment(key)}`);
 
-/** @returns {Promise<{totals: Object, items: Object[]}>} Every line of the report. */
-export const fetchSwitchOverReport = id => get(`${runPath(id)}/report`);
+/**
+ * @param {string} id
+ * @param {string} language - Language of the UI. `language` of the answer says which one the
+ *   texts are in.
+ * @returns {Promise<{totals: Object, language: string, items: Object[]}>} Every line of the report
+ */
+export const fetchSwitchOverReport = (id, language) =>
+  get(`${runPath(id)}/report?lang=${encodeURIComponent(language)}`);
 
-/** Save the report as a CSV file. */
-export async function downloadSwitchOverReport(id) {
-  const response = await makeAdminApiCall(`${runPath(id)}/report?format=csv`, {
-    responseType: 'blob'
-  });
+/** Save the report as a CSV file, in the language of the UI where there is one. */
+export async function downloadSwitchOverReport(id, language) {
+  const response = await makeAdminApiCall(
+    `${runPath(id)}/report?format=csv&lang=${encodeURIComponent(language)}`,
+    { responseType: 'blob' }
+  );
   const url = URL.createObjectURL(response.data);
   const link = document.createElement('a');
   link.href = url;

@@ -269,6 +269,51 @@ describe('the report', () => {
     assert.match(csv.text, /'=1\+1/);
     assert.equal((await call('GET', `${BASE}/${run.id}/report?format=pdf`)).status, 400);
   });
+
+  it('comes in German when asked for, as JSON and as CSV', async () => {
+    const run = await created(exported([gpt('g-1', 'Desk', { files: ['a.txt'] })]));
+    const get = query => call('GET', `${BASE}/${run.id}/report${query}`);
+    const english = await get('');
+    assert.equal(english.body.language, 'en');
+    assert.ok(english.body.items.every(item => !('translations' in item)));
+
+    const german = await get('?lang=de-AT');
+    assert.equal(german.body.language, 'de');
+    assert.equal(german.headers.get('content-language'), 'de');
+    assert.equal(german.body.items.length, english.body.items.length);
+    const at = english.body.items.findIndex(({ what }) => what === 'File a.txt');
+    assert.equal(german.body.items[at].what, 'Datei a.txt');
+    assert.match(german.body.items[at].why, /Fügen Sie sie/);
+    assert.equal(german.body.items[at].outcome, english.body.items[at].outcome);
+
+    assert.match((await get('?format=csv&lang=de')).text, /Datei a\.txt/);
+    assert.equal((await get('?lang=fr')).body.language, 'en');
+    const byHeader = await fetch(`${base}${BASE}/${run.id}/report`, {
+      headers: { 'Accept-Language': 'de-DE,de;q=0.9,en;q=0.8' }
+    });
+    assert.equal((await byHeader.json()).language, 'de');
+  });
+
+  it('says in German too what an import really did', async () => {
+    const run = await created(
+      exported([gpt('g-1', 'Desk', { files: ['a.txt'] })], { 'a.txt': 'x' })
+    );
+    await importAll(run);
+    const { items } = (await call('GET', `${BASE}/${run.id}/report?lang=de`)).body;
+    assert.ok(items.some(({ to }) => to.startsWith('Projekt › ')));
+    assert.ok(!items.some(({ why }) => /\b(the|switched)\b/i.test(why)));
+  });
+
+  it('from before the translations stays English', async () => {
+    const run = await created(exported([gpt('g-1', 'Old')]));
+    const stored = await switchOverStore.get(run.id);
+    const content = await switchOverStore.content(stored);
+    const report = content.report.map(({ translations: _translations, ...line }) => line);
+    await switchOverStore.putContent(stored, { ...content, report });
+    const { language, items } = (await call('GET', `${BASE}/${run.id}/report?lang=de`)).body;
+    assert.equal(language, 'en');
+    assert.ok(items.length > 0);
+  });
 });
 
 describe('an export that names variables of the server', () => {

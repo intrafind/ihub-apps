@@ -27,7 +27,8 @@ After the import, you can compare the answers of the new app with the old ones.
 ## Before you start
 
 Turn on **Projects** and **Integrations** under **Admin → Features** first. Without **Projects**, files
-and web pages are lost. Without **Integrations**, iHub creates no connections.
+and web pages are lost. Without **Integrations**, iHub creates no connections. If the export has
+skills, turn on **Agent Skills** as well. You add the skills by hand after the import.
 
 Then get the export from the other product:
 
@@ -77,8 +78,26 @@ there are many, the button says how many more there are.
 
 ![The lost lines of an export, grouped by reason](assets/screenshots/switch-over-report.png)
 
+A line can stand for many values, such as everything about who could use an assistant. A button such as
+**Show all 17 values** opens them, each with its place in the export.
+
+![A line of the report with its values opened](assets/screenshots/switch-over-values.png)
+
 Select **Details** next to an assistant to see its instructions, files, connections and its own
-report. Select **Download the report (CSV)** to work on the list with others. The lines are in English.
+report. Select **Download the report (CSV)** to work on the list with others.
+
+The page and the CSV file come in the language of your iHub, English or German. Names and values from
+the export stay as they are. Some error messages are still in English.
+
+Four things to know when you read the lines:
+
+- `••••` stands for a key, a password or the e-mail address of a person. You see an address only where
+  you need it to give access again.
+- A text with `${NAME}` is **Changed** to `$ {NAME}`. iHub would otherwise put a setting of your server
+  in its place.
+- A text file in the older Windows encoding is **Changed**: iHub saves it as UTF-8, so umlauts stay
+  readable.
+- Something that applies to every assistant, such as how to share apps, stands in the report once.
 
 Before the import, the report is a plan. After it, the report says what really happened. For example,
 a file that iHub could not read moves to **Lost**, with the reason.

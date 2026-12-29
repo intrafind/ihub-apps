@@ -23,7 +23,7 @@ import {
   SECONDARY_BUTTON_CLASS
 } from '../formStyles';
 import { countLines } from './ReportLines';
-import { JobProgress, assistantName, isActive, switchOverError } from './switchOverUi';
+import { JobProgress, assistantName, isActive, langOf, switchOverError } from './switchOverUi';
 
 /** Which iHub model answers in place of each old one. */
 function ModelChoices({ names, value, onChange }) {
@@ -133,7 +133,7 @@ function CredentialChoices({ runId, keys, language, value, onChange }) {
 
 /** What the last import did, one line per assistant that failed or never started. */
 function ImportResult({ run, job }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const names = new Map(run.assistants.map(assistant => [assistant.key, assistant]));
   const done = job.assistants.filter(({ state }) => state === 'done').length;
   const rest = job.assistants.filter(({ state }) => state !== 'done');
@@ -151,7 +151,11 @@ function ImportResult({ run, job }) {
           {rest.map(entry => (
             <li key={entry.key}>
               {assistantName(names.get(entry.key), t)}:{' '}
-              {entry.error || t('admin.switchOver.import.notStarted')}
+              {entry.error ? (
+                <span lang={langOf('en', i18n.language)}>{entry.error}</span>
+              ) : (
+                t('admin.switchOver.import.notStarted')
+              )}
             </li>
           ))}
         </ul>

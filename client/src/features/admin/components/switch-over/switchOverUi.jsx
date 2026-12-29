@@ -53,6 +53,15 @@ export function StateBadge({ state }) {
   return <Badge tone={STATE_TONES[state]}>{t(`admin.switchOver.state.${state}`)}</Badge>;
 }
 
+/**
+ * The `lang` of a text that is not in the language of the UI, for a screen reader; `undefined`
+ * when it is, or when nobody knows.
+ */
+export function langOf(textLanguage, uiLanguage) {
+  const base = language => language?.toLowerCase().split('-')[0];
+  return textLanguage && base(textLanguage) !== base(uiLanguage) ? textLanguage : undefined;
+}
+
 /** Assistants without a name exist in exports; they still need a label. */
 export const assistantName = (assistant, t) =>
   assistant?.name?.trim() || t('admin.switchOver.noName');

@@ -161,8 +161,12 @@ Unknown ID: `404 SWITCH_OVER_NOT_FOUND`.
 
 `GET /{id}/report` (`format=json`): all lines at once, not paged.
 
+**Language:** `?lang=de` or, without it, `Accept-Language`. There is English (`en`) and German (`de`); any other
+language gets English. The answer names the language it has in `language` and in the header `Content-Language`.
+
 ```json
 {
+  "language": "en",
   "totals": { "…": "as in section 1, always of the whole export" },
   "items": [
     {
@@ -198,14 +202,18 @@ Unknown ID: `404 SWITCH_OVER_NOT_FOUND`.
   the file. It is `[]` when `preview` already shows all there is. A single text is cut after 2,000 characters
   (with `…`); the list is never cut. When the values come from several things or files, each entry also has
   `record` and `file`, and `record` of the line is empty. Show the first few and offer the rest, e.g. "HR, internal and 12 more".
-- Values of secrets show as `••••` in `preview` and `parts`.
+- Values of secrets show as `••••` in `preview` and `parts`. So do e-mail addresses of people, except on lines about
+  access, where a person has to grant it again.
+- Empty values beside filled ones are counted in `values` but left out of `preview` and `parts`.
 - **Before the import the lines are a plan, afterwards what really happened:** a file iHub refused turns
   `lost` with iHub's reason, a web page says whether it was read, a connection says what is left to do.
-- `why` and `what` are English.
+- `what`, `why`, `to`, `record` and the importer's own words in `preview` and `parts` are in the language of the answer. `outcome` and all other names stay the same in every
+  language, and values of the export are never translated. Exports read before the report had a German text answer
+  with `"language": "en"`. Do not compare `what` or `why` with a fixed text.
 
 `format=csv` answers a file (`Content-Disposition: attachment`), UTF-8 with a byte order mark, with the columns
 `assistant, what, outcome, why, to, file, path, preview, record, count, parts` (`parts`: one value per line in
-the cell, cut after 32,000 characters because a spreadsheet cell takes no more). A value that would start a formula gets a leading `'`.
+the cell, cut after 32,000 characters because a spreadsheet cell takes no more). The names of the columns and of `outcome` are English in every language; `lang` works as above. A value that would start a formula gets a leading `'`.
 Use a plain link for the download. Another `format`: `400 VALIDATION_FAILED`.
 
 ## 5. Import

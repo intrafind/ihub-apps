@@ -57,6 +57,7 @@ import { assertRoom, createSwitchOver, withUploadSlot } from '../../services/swi
 import { isAdmin } from '../../utils/authorization.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { assertMayManageContent } from '../../utils/contentAdminScope.js';
+import { lineIn, REPORT_LANGUAGES } from '../../../shared/switchover/messages.js';
 import { segment, sendWithLocation } from '../../utils/created.js';
 import { buildCsv } from '../../utils/csv.js';
 import { limitFrom, pageOfList } from '../../utils/pagination.js';
@@ -88,6 +89,16 @@ function partsCell(parts) {
     .join('\n');
   if (text.length <= CELL_LENGTH) return text;
   return `${text.slice(0, CELL_LENGTH)}\n… (all values: format=json)`;
+}
+
+/** The language of the report for a request: `en` when it asks for one there is no report in. */
+function reportLanguage(req, report) {
+  const wanted =
+    req.query.lang || req.headers['accept-language']?.split(',')[0]?.split(';')[0] || 'en';
+  const language = String(wanted).toLowerCase().split('-')[0];
+  // A report from before the translations is in English only.
+  const available = REPORT_LANGUAGES.includes(language) && report.every(line => line.translations);
+  return available ? language : 'en';
 }
 
 /** Keeps the files of an upload in memory, up to one size for all of them together. */
@@ -438,7 +449,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    * /api/admin/switch-overs/{switchOverId}/report:
    *   get:
    *     summary: Get the report of a switch-over
-   *     description: "Every value of the export with its outcome (`moved`, `changed`, `manual`, `lost`, `info`). `format=json` (default) answers `{ totals, items }`, `format=csv` a file. After an import the lines say what really happened. `record` names what a line is about, `count` how many entries it stands for, `parts` every value behind it (`{ path, value }`, with `record` and `file` when they come from several; empty when `preview` shows all). `assistant` limits it to one assistant's key."
+   *     description: "Every value of the export with its outcome (`moved`, `changed`, `manual`, `lost`, `info`). `format=json` (default) answers `{ totals, language, items }`, `format=csv` a file. `lang` (`en` or `de`, else the first language of `Accept-Language`) is the language of `what`, `why`, `to`, `record` and of the words of the importer in `preview` and `parts`; `language` says which one it is. A language there is no report in answers in English. Values of the export stay as they are. After an import the lines say what really happened. `record` names what a line is about, `count` how many entries it stands for, `parts` every value behind it (`{ path, value }`, with `record` and `file` when they come from several; empty when `preview` shows all). `assistant` limits it to one assistant's key."
    *     tags: [Admin - Switch-over]
    *     security:
    *       - bearerAuth: []
@@ -457,8 +468,10 @@ export default function registerAdminSwitchOverRoutes(app) {
     const run = await switchOverStore.get(req.params.switchOverId);
     if (key !== undefined) assistantOf(run, key);
     const { report } = await switchOverStore.content(run);
+    const language = reportLanguage(req, report);
     const items = report
       .filter(line => key === undefined || line.assistant === key)
+      .map(line => lineIn(line, language))
       .map(line => ({
         assistantKey: line.assistant,
         assistant: line.assistantName,
@@ -475,7 +488,9 @@ export default function registerAdminSwitchOverRoutes(app) {
         count: line.count ?? 1,
         parts: line.parts ?? []
       }));
-    if (format === 'json') return res.json({ totals: run.totals, items });
+    res.setHeader('Content-Language', language);
+    res.vary('Accept-Language');
+    if (format === 'json') return res.json({ totals: run.totals, language, items });
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="switch-over-${run.id}.csv"`);
     res.setHeader('X-Content-Type-Options', 'nosniff');

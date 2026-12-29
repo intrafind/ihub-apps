@@ -172,12 +172,12 @@ function SwitchOver() {
   const running = run ? isActive(run.lastImport) : null;
   const loadReport = useCallback(async () => {
     try {
-      setReport((await fetchSwitchOverReport(switchOverId)).items);
+      setReport(await fetchSwitchOverReport(switchOverId, i18n.language));
       setReportError(null);
     } catch (failure) {
       setReportError(failure);
     }
-  }, [switchOverId]);
+  }, [switchOverId, i18n.language]);
   useEffect(() => {
     if (running === false) void loadReport();
   }, [running, loadReport]);
@@ -199,7 +199,7 @@ function SwitchOver() {
   const chosenKeys = useMemo(() => new Set(chosen.map(({ key }) => key)), [chosen]);
   const lines = useMemo(
     () =>
-      (report || []).filter(
+      (report?.items || []).filter(
         ({ assistantKey }) =>
           chosenKeys.size === 0 || assistantKey === null || chosenKeys.has(assistantKey)
       ),
@@ -221,7 +221,7 @@ function SwitchOver() {
   const download = async () => {
     setNotice(null);
     try {
-      await downloadSwitchOverReport(run.id);
+      await downloadSwitchOverReport(run.id, i18n.language);
     } catch {
       setNotice(t('admin.switchOver.run.downloadError'));
     }
@@ -308,7 +308,9 @@ function SwitchOver() {
           />
         )}
         {!report && !reportError && <AdminPageSkeleton rows={3} hasHeader={false} />}
-        {report && <ReportLines lines={lines} />}
+        {report && (
+          <ReportLines lines={lines} language={report.language} exportLanguage={run.language} />
+        )}
       </Step>
 
       {/* Never offered before the losses above it could be read. */}
@@ -339,7 +341,8 @@ function SwitchOver() {
       <AssistantDrawer
         run={run}
         assistant={shown}
-        lines={report || []}
+        lines={report?.items || []}
+        reportLanguage={report?.language}
         onClose={() => setShown(null)}
       />
     </div>

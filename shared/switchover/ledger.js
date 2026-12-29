@@ -162,6 +162,15 @@ function nameIn(value) {
   return name ? cutText(name.replace(/\s+/g, ' ').trim(), 80) : '';
 }
 
+/** What an empty list, object or text shows as. */
+const NOTHING = new Set(['', '[]', '{}', 'null']);
+
+/** A value that is empty says nothing beside one that is not. */
+const withoutEmpty = (all, textOf) => {
+  const filled = all.filter(one => !NOTHING.has(textOf(one)));
+  return filled.length > 0 ? filled : all;
+};
+
 /** The texts of a line in a language, without a key in them. */
 const inWordsOf = (texts, language) =>
   Object.fromEntries(
@@ -293,7 +302,10 @@ export class Ledger {
    * @param {boolean} [secret] - Keeps the value out of the report.
    */
   claim(file, path, { assistant, slot, what, reference = false, expect, secret = false }) {
-    const entry = this.#take(file, path, { assistant, slot, what, reference, expect, secret });
+    // Who could use an assistant: an admin needs the addresses to give access again.
+    const contact = slot === 'access';
+    const fields = { assistant, slot, what, reference, expect, secret, contact };
+    const entry = this.#take(file, path, fields);
     if (!entry) return null;
     const key = `${assistant}\n${slot}`;
     this.#slots.set(key, [...(this.#slots.get(key) || []), entry]);
@@ -494,17 +506,25 @@ export class Ledger {
     const words = inWordsOf(texts, language);
     const shown = (file, path, text) => this.#sizeOf(file, path, text, language);
     const preview = cutText(
-      [...new Set(previews.map(one => shown(one.file, one.path, one.preview)))]
+      [
+        ...new Set(
+          withoutEmpty(previews, one => one.preview).map(one =>
+            shown(one.file, one.path, one.preview)
+          )
+        )
+      ]
         .filter(Boolean)
         .join(', '),
       PREVIEW_LENGTH
     );
-    const parts = line.parts.map(({ path, value, record, file }) => ({
-      path,
-      value: shown(file, path, value),
-      record: maskText(inLanguage(record, language)),
-      file
-    }));
+    const parts = withoutEmpty(line.parts, one => one.value).map(
+      ({ path, value, record, file }) => ({
+        path,
+        value: shown(file, path, value),
+        record: maskText(inLanguage(record, language)),
+        file
+      })
+    );
     const [first] = parts;
     const saysAll =
       parts.length === 0 ||

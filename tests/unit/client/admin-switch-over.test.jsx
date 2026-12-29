@@ -147,7 +147,11 @@ beforeEach(() => {
   mockListCredentials.mockResolvedValue([{ id: 'rooms-key' }]);
   api.fetchSwitchOvers.mockResolvedValue({ items: [], nextCursor: null });
   api.fetchSwitchOver.mockResolvedValue(RUN);
-  api.fetchSwitchOverReport.mockResolvedValue({ totals: RUN.totals, items: LINES });
+  api.fetchSwitchOverReport.mockResolvedValue({
+    totals: RUN.totals,
+    language: 'en',
+    items: LINES
+  });
   api.fetchComparisons.mockResolvedValue({ items: [], nextCursor: null });
 });
 
@@ -242,6 +246,79 @@ describe('losses before the import', () => {
       'aria-expanded',
       'true'
     );
+  });
+
+  describe('a line that stands for several values', () => {
+    const tags = Array.from({ length: 250 }, (_, n) => ({ path: `/tags/${n}`, value: `tag ${n}` }));
+    const show = async (parts, more = {}) => {
+      api.fetchSwitchOverReport.mockResolvedValue({
+        totals: RUN.totals,
+        language: 'en',
+        items: [{ ...line('lost', 'Tags', 'No tags.'), preview: 'tag 0, tag 1…', parts, ...more }]
+      });
+      open('/admin/switch-over/run-1');
+      return within(await screen.findByTestId('switch-over-lines-lost'));
+    };
+
+    test('says how many, and opens them all with their places', async () => {
+      const lost = await show(tags);
+      const button = lost.getByRole('button', { name: 'Show all 250 values' });
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+      expect(button).toHaveAccessibleDescription('Tags');
+      expect(lost.queryByText('tag 7')).not.toBeInTheDocument();
+      fireEvent.click(button);
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+      expect(button).toHaveAccessibleName('Hide the values');
+      expect(lost.getByText('tag 7')).toBeInTheDocument();
+      expect(lost.getByText('/tags/7')).toBeInTheDocument();
+      expect(lost.getByText('From the file gpts.json')).toBeInTheDocument();
+      expect(lost.queryByText('tag 249')).not.toBeInTheDocument();
+      fireEvent.click(lost.getByRole('button', { name: 'Show 50 more' }));
+      expect(lost.getByText('tag 249')).toBeInTheDocument();
+    });
+
+    test('names the thing and the file of each value when they differ', async () => {
+      const lost = await show([
+        { path: '/0/x', value: 'one', record: 'Tool A', file: 'a.json' },
+        { path: '', value: '', record: 'Tool B', file: 'b.json' }
+      ]);
+      fireEvent.click(lost.getByRole('button', { name: 'Show all 2 values' }));
+      const [first, second] = lost.getAllByRole('listitem').slice(-2);
+      expect(first).toHaveTextContent('oneTool A · a.json · /0/x');
+      expect(second).toHaveTextContent('(empty)Tool B · b.json · the whole file');
+      expect(lost.queryByText(/From the file/)).not.toBeInTheDocument();
+    });
+
+    test('offers nothing when the line shows it all', async () => {
+      const lost = await show([]);
+      expect(lost.queryByRole('button')).not.toBeInTheDocument();
+    });
+  });
+
+  test('the report is asked for in the language of the UI', async () => {
+    mockT = deT;
+    mockLanguage = 'de';
+    api.fetchSwitchOverReport.mockResolvedValue({
+      totals: RUN.totals,
+      language: 'de',
+      items: [{ ...line('lost', 'Besitz', 'Ohne.'), preview: 'Owner of the desk' }]
+    });
+    open('/admin/switch-over/run-1');
+    const what = await screen.findByText('Besitz');
+    expect(api.fetchSwitchOverReport).toHaveBeenCalledWith('run-1', 'de');
+    expect(what).not.toHaveAttribute('lang');
+    // The export is English: a screen reader reads its values that way.
+    expect(screen.getByText('Owner of the desk')).toHaveAttribute('lang', 'en');
+    expect(screen.queryByText(/auf Englisch/)).not.toBeInTheDocument();
+  });
+
+  test('a report that is only in English says so and is marked as English', async () => {
+    mockT = deT;
+    mockLanguage = 'de';
+    open('/admin/switch-over/run-1');
+    expect(await screen.findByText('Owner')).toHaveAttribute('lang', 'en');
+    expect(screen.getByText('An app has no owner.')).toHaveAttribute('lang', 'en');
+    expect(screen.getByText(/auf Englisch/)).toBeInTheDocument();
   });
 
   test('a long group comes after the lines that stand alone', () => {
