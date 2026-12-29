@@ -987,26 +987,36 @@ You can now add a skill to every app at once, instead of listing it in each app.
 
 **Learn more:** [Skills → Admin](../../skills.md#admin)
 
-## Chats Delegate Work to Sub-Agents (Preview)
+## Chats Hand Parts of a Task to Sub-Agents (Preview)
 
-**For:** users · admins · **Available:** when an admin switches on **Admin → Features → Sub-agents**
+**For:** users · **Available:** when your administrator switches on sub-agents for an app
 
-A chat can now hand parts of a task to sub-agents. Each sub-agent reads on its own with the chat's
-read tools and writes a report; the answer uses the reports.
+For research that takes many searches, a chat can now hand parts of the task to sub-agents. Each
+sub-agent reads on its own and writes a report; the answer uses the reports.
 
-- Above the answer, one line says what the sub-agents came to: **3 sub-agents · 2 done · 1 running**.
-- Each sub-agent has a row with its task, its state and how long it worked. Open a row to see its
-  steps; **Report** opens its report beside the chat, and the row says how many questions it left
-  open.
-- A sub-agent can ask you a question or ask you to approve a call, on a card under the answer.
-- A sub-agent knows the current date, searches the web when the chat has web search on, and can use
-  the app's skills.
-- **Stop answer and 2 sub-agents** stops the answer and its sub-agents together.
-- The **Notifications** page lists the sub-agents that work under their answer.
-- An admin sets per app how many sub-agents it may start (**Delegation to sub-agents**).
-- With `platform.runs.subAgents.background` on, a sub-agent can go on after the answer. Its report
-  comes back to the same chat and the chat continues with it. A chip above the message box shows it
-  while it works, with **Stop**.
+- A line above the answer says what the sub-agents came to: **3 sub-agents · 2 done · 1 running**.
+- Select it to see a row per sub-agent, with its steps. **Report** opens its report beside the chat.
+- A sub-agent can ask you a question, on a card under the answer.
+- **Stop answer and 2 sub-agents** stops them together. The switch **Sub-agents** in the **+** menu
+  turns them off for one chat.
+
+![A chat with two finished sub-agents and the report of one beside it](../../assets/screenshots/releases/chat-sub-agents.png)
+
+**Learn more:** [User Guide → Sub-agents](../../user-guide.md#sub-agents)
+
+## Sub-Agents: Decide Which Apps Use Them and What They May Cost (Preview)
+
+**For:** admins · **Available:** off; switch on **Admin → Features → Sub-agents**
+
+You decide per app how much a chat may hand to sub-agents, and you set the limits.
+
+- **Admin → Apps → an app → Knowledge and tools → Tools → Delegation to sub-agents**: **Off**,
+  **Normal** or **Extensive**. Only **Chat** and **Web Chat** start at **Normal**.
+- A model can lower the level for its chats, and a group can lower the limits for its members.
+- With the shipped limits, the sub-agents of one answer use at most about 300,000 tokens at
+  **Normal** and 2,000,000 at **Extensive**.
+- **Admin → Runs**, the audit log and four metrics show what sub-agents do. A sub-agent can also go
+  on after the answer, when you allow it under **Admin → Platform → Limits & retention**.
 
 **Learn more:** [Sub-agents](../../sub-agents.md)
 
