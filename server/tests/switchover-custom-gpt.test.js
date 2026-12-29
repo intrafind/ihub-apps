@@ -581,6 +581,8 @@ test('people a GPT was shared with are named with their rights', async () => {
   const line = byWhat(rows, 'Sharing')[0];
   assert.match(line.why, /only people it was shared with/);
   assert.match(line.why, /b@example\.com \(may edit\), c@example\.com \(may use it\)/);
+  // The reason names them, so the values behind the line do too.
+  assert.ok(byWhat(rows, 'Sharing').some(({ preview }) => /b@example\.com/.test(preview)));
   const inWeb = web();
   inWeb.gizmo.share_recipient = 'private';
   inWeb.gizmo.sharing_targets = [{ type: 'group', display_name: 'Legal' }];
@@ -655,10 +657,11 @@ test('the line about gaps names nothing the export has', async () => {
   assert.doesNotMatch(gaps.what, /canvas/i);
 });
 
-test('owner and builder are named, not only their number', async () => {
+test('the owner is one lost line, without the e-mail address of the person', async () => {
   const { ledger } = await run({ 'gpts.json': list(gpt()) });
   const owner = ledger.lines().find(({ what }) => what === 'Owner');
-  assert.equal(owner.preview, 'a@example.com');
+  assert.equal(owner.preview, '••••');
+  assert.doesNotMatch(JSON.stringify(ledger.lines()), /a@example\.com/);
 });
 
 const entry = (id, name) => ({ id, name });

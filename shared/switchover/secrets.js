@@ -135,7 +135,7 @@ export function maskValue(value, hidden = false, named = false) {
 
 /** Fields that hold the e-mail address of a person. */
 const CONTACT_NAME =
-  /^(e?_?mail(_?address)?|user_?(name|principal_?name)|upn|owner|author|creator|(created|modified|updated|granted)_?by)$/i;
+  /^((\w+_)?e?_?mail(_?address)?|user_?(name|principal_?name)|upn|owner|author|creator|(created|modified|updated|granted)_?by)$/i;
 const MAIL_ADDRESS = /^\s*[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+\s*$/;
 
 /** Whether a value is the e-mail address of a person, by the name of its field. */
