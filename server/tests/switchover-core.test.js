@@ -124,6 +124,54 @@ test('an export of a large organisation is accounted for in seconds', () => {
   assert.ok(Date.now() - start < 2000);
 });
 
+test('a secret stays hidden at any depth, in a list and beside its name', () => {
+  const ledger = new Ledger();
+  ledger.addDocument('a.json', {
+    apiKey: { key: 'sk-1', iv: 'sk-2' },
+    api_keys: ['sk-3'],
+    headers: [{ name: 'Authorization', value: 'sk-4' }]
+  });
+  ledger.settle('a.json', '/headers', { what: 'Headers', outcome: 'lost' });
+  ledger.settle('a.json', '/apiKey', { what: 'Key', outcome: 'lost' });
+  assert.doesNotMatch(JSON.stringify(ledger.lines()), /sk-\d/);
+  assert.equal(ledger.lines().find(line => line.what === 'Key').parts[0].path, '/apiKey/key');
+});
+
+test('merged lines count what they stand for and hold every value', () => {
+  const ledger = new Ledger();
+  const tags = Array.from({ length: 300 }, (_, n) => `tag ${n}`);
+  ledger.addDocument('a.json', { tags, one: 'x', long: 'y'.repeat(500) });
+  tags.forEach((_, n) =>
+    ledger.settle('a.json', `/tags/${n}`, { what: 'Tags', outcome: 'lost', why: 'z' })
+  );
+  const [line, ...others] = ledger.lines();
+  assert.equal(line.count, 300);
+  assert.equal(line.leaves, 300);
+  assert.deepEqual(
+    line.parts.map(({ value }) => value),
+    tags
+  );
+  assert.ok(line.preview.startsWith('tag 0, tag 1, ') && line.preview.length <= 160);
+  assert.deepEqual(others.find(({ what }) => what === 'one').parts, []);
+  assert.equal(others.find(({ what }) => what === 'long').parts[0].value.length, 500);
+});
+
+test('values below a known record name it, and unclaimed ones belong to its assistant', () => {
+  const ledger = new Ledger();
+  ledger.addDocument('a.json', [{ id: 'x' }, { title: 'Desk', tools: [{ on: 1 }], note: 'n' }]);
+  ledger.record('a.json', '/1', { assistant: 'a', name: 'Desk' });
+  ledger.settle('a.json', '/1/note', { what: 'Note', outcome: 'lost' });
+  const lines = ledger.lines();
+  assert.equal(lines.find(({ what }) => what === 'Note').record, 'Desk');
+  const unknown = lines.find(({ path }) => path === '/1/tools/0/on');
+  assert.deepEqual(
+    [unknown.what, unknown.assistant, unknown.record],
+    ['Desk › tools › entry 1 › on', 'a', 'Desk']
+  );
+  const outside = lines.find(({ path }) => path === '/0/id');
+  assert.deepEqual([outside.what, outside.assistant, outside.record], ['x › id', null, '']);
+});
+
 // ---------------------------------------------------------------------------
 // Files of an upload
 
@@ -463,4 +511,42 @@ test('an app that takes files takes Excel and PowerPoint', () => {
   const formats = app.upload.fileUpload.supportedFormats.join();
   assert.match(formats, /spreadsheetml/);
   assert.match(formats, /presentationml/);
+});
+
+test('placeholders are written the way iHub does, in what the model gets', () => {
+  const placeholders = {
+    current_date: '{{date_iso}}',
+    USER: '{{user_name}}',
+    PLACE: '{{location}}'
+  };
+  const { app, row, ledger } = convert(
+    {
+      name: 'A',
+      instructions: 'On {{ Current_Date }} for {{USER}}, {{user}} at {{PLACE}}.',
+      greeting: 'Hi {{USER}}',
+      starters: [{ text: 'News of {{current_date}}' }],
+      placeholders
+    },
+    [
+      ['/instructions', 'instructions'],
+      ['/greeting', 'greeting'],
+      ['/starters/0/text', 'starter:0']
+    ]
+  );
+  assert.equal(app.system.en, 'On {{date_iso}} for {{user_name}}, {{user}} at {{location}}.');
+  assert.equal(app.starterPrompts[0].message.en, 'News of {{date_iso}}');
+  assert.equal(row('instructions').outcome, 'changed');
+  assert.match(row('instructions').why, /\{\{ Current_Date \}\} → \{\{date_iso\}\}/);
+  assert.match(row('instructions').why, /only for people whose profile has one/);
+  assert.equal(row('starter:0').outcome, 'changed');
+  // iHub fills nothing in there, so a converted name would be shown as it is.
+  assert.equal(app.greeting.en.subtitle, 'Hi {{USER}}');
+  assert.ok(ledger.rows().some(({ what }) => what === 'Placeholders in the greeting: {{USER}}'));
+});
+
+test('switched-off uploads and pictures stay off, whatever else the assistant could do', () => {
+  const upload = capabilities => convert({ name: 'A', capabilities }).app.upload;
+  assert.equal(upload({ fileUpload: false, codeInterpreter: true }), undefined);
+  assert.equal(upload({ codeInterpreter: true }).imageUpload.enabled, true);
+  assert.equal(upload({ fileUpload: true, imageUpload: false }).imageUpload.enabled, false);
 });

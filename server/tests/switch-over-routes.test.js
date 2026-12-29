@@ -263,7 +263,7 @@ describe('the report', () => {
     const csv = await call('GET', `${BASE}/${run.id}/report?format=csv`);
     assert.match(csv.headers.get('content-disposition'), /attachment; filename="switch-over-/);
     const lines = csv.text.split('\n');
-    assert.match(lines[0], /assistant,what,outcome,why,to,file,path,preview$/);
+    assert.match(lines[0], /assistant,what,outcome,why,to,file,path,preview,record,count,parts$/);
     assert.equal(/(^|,)"?=/m.test(csv.text), false);
     assert.match(csv.text, /'=1\+1/);
     assert.equal((await call('GET', `${BASE}/${run.id}/report?format=pdf`)).status, 400);

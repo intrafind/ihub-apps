@@ -3,6 +3,8 @@
 
 import { BUILTIN_AUTO_VARIABLES } from '../../promptVariables.js';
 import { asText, canonical, pointer } from '../ledger.js';
+import { ihubPlaceholder } from '../placeholders.js';
+import { authResult, knowledgeProblem, OPEN_ONCE_ON } from '../toIhub.js';
 
 /**
  * Open WebUI. Its export buttons write one JSON file per kind of thing, and
@@ -13,11 +15,12 @@ import { asText, canonical, pointer } from '../ledger.js';
  * - **Knowledge** (`/knowledge/{id}/export`): a ZIP named after the knowledge
  *   base, holding the text Open WebUI read from each file.
  * - From the API only: knowledge bases and their file lists, original files
- *   (`<id>_<name>`), groups, settings of tools, base models, the server
- *   configuration.
+ *   (`<id>_<name>`), groups, people, settings of tools, base models, the
+ *   connections to tool servers, the server configuration.
  *
- * Any number of them can be read together; they are joined by ID, and a
- * knowledge ZIP by its name.
+ * Any number of them can be read together; they are joined by ID. A knowledge
+ * ZIP and a file list do not say which knowledge base they belong to: see
+ * `indexKnowledge` for what tells, and the report names those nothing tells.
  *
  * @module shared/switchover/readers/openWebUi
  */
@@ -84,9 +87,23 @@ const isGroup = value =>
   typeof value.name === 'string' &&
   'permissions' in value &&
   ('member_count' in value || 'user_ids' in value);
+const isPerson = value =>
+  isObject(value) &&
+  typeof value.id === 'string' &&
+  typeof value.name === 'string' &&
+  typeof value.email === 'string' &&
+  !('content' in value);
+const isFolder = value =>
+  isObject(value) &&
+  typeof value.id === 'string' &&
+  typeof value.name === 'string' &&
+  typeof value.knowledge_id === 'string' &&
+  'parent_id' in value;
+/** The connections to tool servers: in the configuration, or alone as the admin page loads them. */
 const isConfig = value =>
   isObject(value) &&
-  (Array.isArray(value['tool_server.connections']) ||
+  (Array.isArray(value.TOOL_SERVER_CONNECTIONS) ||
+    Array.isArray(value['tool_server.connections']) ||
     Array.isArray(value.tool_server?.connections) ||
     (isObject(value.ui) && isObject(value.openai) && isObject(value.ollama)));
 
@@ -100,7 +117,9 @@ const KINDS = [
   ['skill', isSkill],
   ['knowledge', isKnowledge],
   ['file', isFileRecord],
-  ['group', isGroup]
+  ['group', isGroup],
+  ['folder', isFolder],
+  ['person', isPerson]
 ];
 /** Kinds no other product writes: one of them is enough to know the export. */
 const TELLING = new Set(['config', 'model', 'function', 'tool', 'prompt', 'skill']);
@@ -142,9 +161,11 @@ export const openWebUi = {
       used: new Set()
     };
     enterDocuments(context);
+    nameRecords(context);
     for (const [kind] of KINDS) settleCopies(context, kind);
     context.groups = new Map(context.of('group').map(({ value }) => [value.id, value.name]));
-    readConfigs(context);
+    context.people = peopleIn(context);
+    indexServers(context);
     indexKnowledge(context);
 
     const models = context.of('model').map(record => unwrapModel(context, record));
@@ -162,6 +183,8 @@ export const openWebUi = {
     for (const record of context.of('prompt')) readPrompt(context, record);
     for (const record of context.of('skill')) readSkill(context, record);
     for (const record of context.of('group')) readGroup(context, record);
+    for (const record of context.of('person')) readPerson(context, record);
+    readConfigs(context);
     readKnowledgeRecords(context);
     readOtherFiles(context);
     noteGaps(context, models);
@@ -181,8 +204,9 @@ function enterDocuments(context) {
     used.add(path);
     context.records.push(...records.map(record => ({ ...record, path })));
     if (valves) context.records.push({ kind: 'valves', value: root, at: '', path });
-    if (isObject(root) && (Array.isArray(root.items) || Array.isArray(root.data))) {
-      const listed = (root.items || root.data).length;
+    const page = isObject(root) && [root.items, root.data, root.users].find(Array.isArray);
+    if (page) {
+      const listed = page.length;
       if (count(root.total) > listed) {
         ledger.note({
           file: path,
@@ -192,6 +216,26 @@ function enterDocuments(context) {
       }
       settleKeys(ledger, path, '', null, 'Paging of the list', ['total', 'page', 'limit']);
     }
+  }
+}
+
+const recordName = kind => value => {
+  const name = firstText(value.name, value.title, value.filename) || asText(value.id ?? '');
+  return `${KIND_NAME[kind]} ${name}`;
+};
+
+/** Tell the ledger what stands where, so that every line can name it. */
+function nameRecords({ ledger, records }) {
+  for (const { kind, value, at, path } of records) {
+    if (kind === 'config' || kind === 'valves') continue;
+    let name = recordName(kind)(value);
+    if (kind === 'prompt') name = promptName(value);
+    if (kind === 'model') {
+      const model = value.info || value;
+      name = `Base model ${firstText(value.name, model.name, value.id)}`;
+      if (model.base_model_id) name = firstText(model.name, value.name, value.id);
+    }
+    ledger.record(path, at, { name });
   }
 }
 
@@ -213,8 +257,22 @@ const KIND_NAME = {
   prompt: 'Prompt',
   skill: 'Skill',
   knowledge: 'Knowledge base',
-  group: 'Group'
+  group: 'Group',
+  file: 'File',
+  folder: 'Folder',
+  person: 'Person'
 };
+/** Kinds that can stand in several files of one upload. A file can be in several lists. */
+const COPIED = new Set([
+  'model',
+  'tool',
+  'function',
+  'prompt',
+  'skill',
+  'knowledge',
+  'group',
+  'person'
+]);
 
 /**
  * The same record in two files (all models and one model, a list and the
@@ -222,7 +280,7 @@ const KIND_NAME = {
  * the others say differently is a loss.
  */
 function settleCopies(context, kind) {
-  if (!KIND_NAME[kind]) return;
+  if (!COPIED.has(kind)) return;
   const { ledger } = context;
   const groups = new Map();
   for (const record of context.of(kind)) {
@@ -242,21 +300,36 @@ function settleCopies(context, kind) {
     for (const other of others) {
       spare.add(other);
       const name = `${KIND_NAME[kind]} ${firstText(other.value.name) || asText(id)}`;
-      for (const [key, value] of Object.entries(other.value)) {
-        const same = canonical(value) === canonical(main.value[key]);
-        // A field only the copy has: nobody knows it, so it is left to the ledger.
-        if (!same && !(key in main.value) && !SAFE_IN_COPY.has(key)) continue;
-        ledger.settle(other.path, other.at + pointer(key), {
-          what: `${name}, second copy`,
-          ...(same || SAFE_IN_COPY.has(key)
-            ? { outcome: 'info', why: `The same as in ${main.path}.` }
-            : {
-                outcome: 'lost',
-                why: `Differs from ${main.path}, which is newer or more complete and was used.`
-              }),
-          secret: true
-        });
-      }
+      // Code and its settings can hold a password somebody typed into them.
+      const secret = kind === 'tool' || kind === 'function';
+      const compare = (mine, theirs, where, words) => {
+        for (const [key, value] of Object.entries(mine)) {
+          const at = where + pointer(key);
+          const same = canonical(value) === canonical(theirs[key]);
+          if (!same && isObject(value) && isObject(theirs[key])) {
+            compare(value, theirs[key], at, [...words, key]);
+            continue;
+          }
+          const isDate = SAFE_IN_COPY.has(key);
+          // A field only the copy has: nobody knows it, so it is left to the ledger.
+          if (!same && !(key in theirs) && !isDate) continue;
+          ledger.settle(other.path, at, {
+            ...(same || isDate
+              ? {
+                  what: `${name}, second copy`,
+                  outcome: 'info',
+                  why: `The same as in ${main.path}.`
+                }
+              : {
+                  what: `${name}, second copy: ${[...words, key].join(' › ')}`,
+                  outcome: 'lost',
+                  why: `Differs from ${main.path}, which is newer or more complete and was used.`
+                }),
+            secret
+          });
+        }
+      };
+      compare(other.value, main.value, other.at, []);
     }
   }
   context.records = context.records.filter(record => !spare.has(record));
@@ -267,6 +340,45 @@ const SAFE_IN_COPY = new Set(['user', 'write_access', 'updated_at', 'created_at'
 // ---------------------------------------------------------------------------
 // Who may use it
 
+/** ID → name of every person the upload names, in the list of people or as the owner of a thing. */
+function peopleIn(context) {
+  const found = new Map();
+  const add = person => {
+    if (isObject(person) && isText(person.id) && isText(person.name)) found.set(person.id, person);
+  };
+  for (const { value } of context.records) add(value?.user);
+  for (const { value } of context.of('person')) add(value);
+  const namesakes = new Map();
+  for (const { name } of found.values()) namesakes.set(name, (namesakes.get(name) || 0) + 1);
+  return new Map(
+    [...found].map(([id, { name, email }]) => [
+      id,
+      namesakes.get(name) > 1 && isText(email) ? `${name} (${email})` : name
+    ])
+  );
+}
+
+const plural = (list, one, many) => (list.length === 1 ? one : many);
+
+/** Groups and people as a list of names, or `''`. An ID the upload has no name for is given as it is. */
+function whoIs(context, groupIds, personIds) {
+  const parts = [];
+  const add = (ids, names, one, many, page) => {
+    const all = [...new Set(ids.map(asText))];
+    const known = all.filter(id => names.has(id)).map(id => names.get(id));
+    const unknown = all.filter(id => !names.has(id));
+    if (known.length > 0) parts.push(`the ${plural(known, one, many)} ${known.join(', ')}`);
+    if (unknown.length > 0) {
+      parts.push(
+        `${unknown.length} ${plural(unknown, one, many)} known here only by ID (${unknown.join(', ')}; ${page} in Open WebUI shows the names)`
+      );
+    }
+  };
+  add(groupIds, context.groups, 'group', 'groups', 'Admin Panel → Users → Groups');
+  add(personIds, context.people, 'person', 'people', 'Admin Panel → Users');
+  return parts.join(' and ');
+}
+
 /**
  * Up to 0.7 `access_control: null` means everyone and `{}` nobody else; from
  * 0.8 an empty `access_grants` list means nobody else. Mixing them up would
@@ -275,66 +387,81 @@ const SAFE_IN_COPY = new Set(['user', 'write_access', 'updated_at', 'created_at'
 function describeAccess(context, value) {
   const everyone = 'everyone who can sign in';
   const nobody = 'private: only its owner and the administrators';
-  const name = id => context.groups.get(id) || `an unknown group (${asText(id)})`;
-  const say = (groups, people, all, none) => {
-    if (all) return everyone;
-    const parts = [
-      ...(groups.length > 0
-        ? [`the ${groups.length === 1 ? 'group' : 'groups'} ${groups.map(name).join(', ')}`]
-        : []),
-      ...(people > 0 ? [`${people} ${people === 1 ? 'person' : 'people'} by name`] : [])
-    ];
-    return parts.length > 0 ? parts.join(' and ') : none;
-  };
+  const say = (read, write, others = []) =>
+    [read || nobody, write && `it could be edited by ${write}`, ...others]
+      .filter(Boolean)
+      .join('; ');
   if (Array.isArray(value.access_grants)) {
     const all = value.access_grants.filter(isObject);
     const of = permission => {
       const grants = all.filter(grant => grant.permission === permission);
-      return say(
-        grants.filter(g => g.principal_type === 'group').map(g => g.principal_id),
-        new Set(
-          grants
-            .filter(g => g.principal_type === 'user' && g.principal_id !== '*')
-            .map(g => g.principal_id)
-        ).size,
-        grants.some(g => g.principal_id === '*' || g.principal_type === 'anyone'),
-        ''
-      );
+      if (grants.some(g => g.principal_id === '*' || g.principal_type === 'anyone')) {
+        return everyone;
+      }
+      const ids = type => grants.filter(g => g.principal_type === type).map(g => g.principal_id);
+      const more = grants
+        .filter(g => !['group', 'user'].includes(g.principal_type))
+        .map(g => `${asText(g.principal_type)} ${asText(g.principal_id)}`);
+      return [whoIs(context, ids('group'), ids('user')), ...more].filter(Boolean).join(' and ');
     };
-    const edit = of('write');
-    return `${of('read') || nobody}${edit ? `; it could be edited by ${edit}` : ''}`;
+    const rights = new Set(all.map(grant => grant.permission));
+    const others = [...rights]
+      .filter(right => right !== 'read' && right !== 'write')
+      .map(right => `the right "${asText(right)}" had ${of(right)}`);
+    return say(of('read'), of('write'), others);
   }
   if (!('access_control' in value)) return '';
   if (value.access_control === null) return everyone;
-  const of = rule => say(listOf(rule?.group_ids), listOf(rule?.user_ids).length, false, '');
-  const edit = of(value.access_control?.write);
-  return `${of(value.access_control?.read) || nobody}${edit ? `; it could be edited by ${edit}` : ''}`;
+  const of = rule => whoIs(context, listOf(rule?.group_ids), listOf(rule?.user_ids));
+  return say(of(value.access_control?.read), of(value.access_control?.write));
 }
 
 const ACCESS_KEYS = ['access_grants', 'access_control'];
 
 // ---------------------------------------------------------------------------
-// Server configuration: only the addresses of tool servers are used
+// Connections to tool servers
 
-function readConfigs(context) {
-  const { ledger } = context;
+/** An address without what can be a password in it: its parameters and a user name. */
+const bareAddress = url =>
+  asText(url ?? '')
+    .replace(/[?#].*$/, '')
+    .replace(/^(\w+:\/\/)[^/@]*@/, '$1');
+
+/** The connections of every configuration in the upload; `at` is where each stands. */
+function indexServers(context) {
   context.servers = [];
+  const known = new Map();
   for (const { path, value, at } of context.of('config')) {
-    const flat = Array.isArray(value['tool_server.connections']);
-    const listAt = at + (flat ? pointer('tool_server.connections') : '/tool_server/connections');
-    const list = flat ? value['tool_server.connections'] : listOf(value.tool_server?.connections);
+    const [listAt, list] = [
+      ['/TOOL_SERVER_CONNECTIONS', value.TOOL_SERVER_CONNECTIONS],
+      [pointer('tool_server.connections'), value['tool_server.connections']],
+      ['/tool_server/connections', value.tool_server?.connections]
+    ].find(([, found]) => Array.isArray(found)) || ['', []];
     list.forEach((server, index) => {
       if (!isObject(server)) return;
-      const id = server.info?.id ?? server.id ?? asText(index);
-      const name = firstText(server.info?.name, server.name) || asText(id);
-      context.servers.push({ id: asText(id), index, name, type: server.type || 'openapi', server });
-      ledger.settle(path, listAt + pointer(index), {
-        what: `Connection to the tool server ${name}`,
-        outcome: 'manual',
-        why: 'Its address is used for the assistants that name it. Keys and passwords are not taken over: an admin enters them once in iHub.',
-        secret: true
-      });
+      const id = asText(server.info?.id || server.id || index);
+      const name = firstText(server.info?.name, server.name) || id;
+      const type = server.type === 'mcp' ? 'mcp' : 'openapi';
+      const entry = {
+        ...{ id, index, name, type, server, path, at: at + listAt + pointer(index) },
+        noun: type === 'mcp' ? 'MCP server' : 'Tool server',
+        off: server.config?.enable === false,
+        users: 0
+      };
+      const same = known.get(`${id}\n${canonical(server)}`);
+      if (same) entry.copyOf = same;
+      else known.set(`${id}\n${canonical(server)}`, entry);
+      context.servers.push(entry);
+      context.ledger.record(path, entry.at, { name: `${entry.noun} ${name}` });
     });
+  }
+}
+
+/** After the assistants: what each connection held, setting by setting. */
+function readConfigs(context) {
+  const { ledger } = context;
+  for (const entry of context.servers) readConnection(context, entry);
+  for (const { path, value, at } of context.of('config')) {
     for (const key of Object.keys(value)) {
       ledger.settle(path, at + pointer(key), {
         what: `Server setting ${key}`,
@@ -345,6 +472,178 @@ function readConfigs(context) {
     }
   }
 }
+
+const HEADER_WHY =
+  'It was sent with every call. Its value can be a password, so it is not shown. If the server needs it, an admin has to set it up again in iHub.';
+
+/** The names of the headers a connection sends, whether they are stored as an object or as JSON. */
+function headersOf(context, { headers }) {
+  let found = headers;
+  if (isText(found)) {
+    try {
+      found = context.files.parseYaml(found);
+    } catch {
+      return [];
+    }
+  }
+  return isObject(found) ? Object.keys(found) : [];
+}
+
+/** Which functions a connection offers: names, or `!name` for one it holds back. */
+function allowListOf({ config }) {
+  const list = config?.function_name_filter_list;
+  return (isText(list) ? list.split(',') : listOf(list))
+    .map(name => asText(name).trim())
+    .filter(Boolean);
+}
+
+/** As Open WebUI compares them: by the end of the name. */
+function isAllowed(name, list) {
+  const allowed = list.filter(entry => !entry.startsWith('!'));
+  const blocked = list.filter(entry => entry.startsWith('!')).map(entry => entry.slice(1).trim());
+  if (allowed.length > 0 && !allowed.some(end => name.endsWith(end))) return false;
+  return !blocked.some(end => end && name.endsWith(end));
+}
+
+function readConnection(context, entry) {
+  const { ledger } = context;
+  const { server, path, at, name, noun, users, off, copyOf } = entry;
+  const about = `${noun} ${name}`;
+  if (copyOf) {
+    ledger.settle(path, at, {
+      what: `${about}, second copy`,
+      outcome: 'info',
+      why: `The same as in ${copyOf.path}.`,
+      secret: true
+    });
+    return;
+  }
+  const used = users > 0;
+  const settle = (where, what, fate, more) =>
+    ledger.settle(path, at + where, { what: `${about}: ${what}`, ...fate, ...more });
+  const manual = why => ({ outcome: 'manual', why });
+  const unused = lost(
+    off
+      ? 'The connection was switched off, so no assistant could use it. It is not moved.'
+      : 'No assistant in this export uses this connection, so it is not moved. An admin can set it up in iHub as an integration.'
+  );
+  const moved = { outcome: 'info', why: 'See the assistants that use it.' };
+  const again = used && !off;
+
+  const cleanUrl = bareAddress(server.url);
+  settle(
+    '/url',
+    'address',
+    again
+      ? cleanUrl === asText(server.url ?? '')
+        ? moved
+        : manual(
+            `Moved as ${cleanUrl}. It held parameters or a user name, which can be a password. Enter them in iHub if the server needs them.`
+          )
+      : unused,
+    { secret: cleanUrl !== asText(server.url ?? '') }
+  );
+  const cleanPath = bareAddress(server.path);
+  settle('/path', 'place of the API description', again ? moved : unused, {
+    secret: cleanPath !== asText(server.path ?? '')
+  });
+  settle('/spec', 'API description', again ? moved : unused);
+  settle('/spec_type', 'where the API description comes from', { outcome: 'info', why: '' });
+  settle('/type', 'kind of server', { outcome: 'info', why: 'See the address.' });
+  settle(
+    '/auth_type',
+    `kind of sign-in (${asText(server.auth_type ?? '')})`,
+    again
+      ? { outcome: 'info', why: 'See the assistants that use it.' }
+      : manual('Choose the same kind if you set up this server in iHub.')
+  );
+  settle('/key', 'key', manual('Keys are not taken over. An admin enters it once in iHub.'), {
+    secret: true
+  });
+  if (isObject(server.headers)) {
+    for (const header of Object.keys(server.headers)) {
+      settle(`/headers${pointer(header)}`, `header ${header}`, manual(HEADER_WHY), {
+        secret: true
+      });
+    }
+  }
+  settle(
+    '/headers',
+    `headers ${headersOf(context, server).join(', ')}`.trim(),
+    manual(HEADER_WHY),
+    { secret: true }
+  );
+  settle(
+    '/forward_cookies',
+    'cookies of the person are passed on',
+    server.forward_cookies ? lost('iHub sends no cookies of a person to a server.') : SWITCHED_OFF
+  );
+  settle(
+    '/config/enable',
+    off ? 'switched off' : 'switched on',
+    off
+      ? { outcome: 'changed', why: 'No assistant could use it, so it was not added to any app.' }
+      : { outcome: 'info', why: 'It was on.' }
+  );
+  const allowed = allowListOf(server);
+  settle(
+    '/config/function_name_filter_list',
+    'allowed functions',
+    entry.filtered
+      ? { outcome: 'changed', why: `Only these were taken over: ${allowed.join(', ')}.` }
+      : manual(
+          `Only some functions were offered: ${allowed.join(', ')} ("!" means: not this one). Choose the same actions in iHub.`
+        )
+  );
+  for (const key of ACCESS_KEYS) {
+    for (const [where, holder] of [
+      ['/config', server.config],
+      ['', server]
+    ]) {
+      if (!isObject(holder) || !(key in holder)) continue;
+      settle(
+        where + pointer(key),
+        'who could use it',
+        manual(
+          `Before: ${describeAccess(context, { [key]: holder[key] })}. In iHub, set per group who may use the integration.`
+        )
+      );
+    }
+  }
+  settle('/info/id', 'ID', { outcome: 'info', why: '' });
+  settle('/id', 'ID', { outcome: 'info', why: '' });
+  settle('/info/name', 'name', again ? moved : unused);
+  settle('/name', 'name', again ? moved : unused);
+  settle(
+    '/info/description',
+    'description',
+    lost('The integration in iHub gets no description. Add it there if it helps people.')
+  );
+  if (isObject(server.info)) {
+    for (const key of Object.keys(server.info).filter(field => /oauth|client|scope/i.test(field))) {
+      settle(
+        `/info${pointer(key)}`,
+        `OAuth setting ${key}`,
+        manual('Not taken over. An admin has to enter it again when connecting the server.'),
+        { secret: true }
+      );
+    }
+  }
+  for (const key of Object.keys(server)) {
+    const inside = isObject(server[key]) ? Object.keys(server[key]) : [];
+    for (const child of ['config', 'info'].includes(key) ? inside : []) {
+      settle(`/${key}${pointer(child)}`, `setting ${key} › ${child}`, UNKNOWN_SETTING, {
+        secret: true
+      });
+    }
+    settle(pointer(key), `setting ${key}`, UNKNOWN_SETTING, { secret: true });
+  }
+}
+
+const UNKNOWN_SETTING = {
+  outcome: 'lost',
+  why: 'This importer does not know this setting. Its value is not shown, because it can be a password.'
+};
 
 // ---------------------------------------------------------------------------
 // Knowledge: names, lists of files, and the files themselves
@@ -364,17 +663,41 @@ function namesIn(segment) {
   return [norm(plain), norm(short)].filter(Boolean);
 }
 
+/** The ID Open WebUI puts before the name of an uploaded file. */
+const STORED = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})_/i;
+
+/** The names a file can have in Open WebUI: a ZIP adds `.txt` to all but text files. */
+const namesOfExtract = path => {
+  const name = baseName(path);
+  return /\.txt$/i.test(name) ? [name, name.slice(0, -4)] : [name];
+};
+
+/**
+ * Which knowledge base each file list and each ZIP belongs to. Neither says
+ * so. What tells, from the surest on: a folder of the list or a file in it
+ * names the knowledge base, a knowledge base names the files, the file or ZIP
+ * is called like the knowledge base, a ZIP holds the files of one list. What
+ * fits none or several is kept in `context.unplaced` and reported as such.
+ */
 function indexKnowledge(context) {
   const bases = new Map();
   const add = (id, name) => {
     if (typeof id !== 'string') return;
-    if (!bases.has(id))
-      bases.set(id, { id, name: isText(name) ? name : id, listed: null, users: 0 });
+    if (!bases.has(id)) {
+      const known = { files: new Set(), users: 0 };
+      bases.set(id, { id, name: isText(name) ? name : id, listed: null, ...known });
+    }
+    return bases.get(id);
   };
-  for (const { value } of context.of('knowledge')) add(value.id, value.name);
+  const addFiles = (base, holder) => {
+    if (!base || !isObject(holder)) return;
+    for (const file of listOf(holder.files)) if (isText(file?.id)) base.files.add(file.id);
+    for (const id of listOf(holder.data?.file_ids)) if (isText(id)) base.files.add(id);
+  };
+  for (const { value } of context.of('knowledge')) addFiles(add(value.id, value.name), value);
   for (const { value } of context.of('model')) {
     for (const entry of listOf((value.info || value).meta?.knowledge)) {
-      if (isObject(entry) && isCollection(entry)) add(entry.id, entry.name);
+      if (isObject(entry) && isCollection(entry)) addFiles(add(entry.id, entry.name), entry);
     }
   }
   context.bases = bases;
@@ -382,7 +705,7 @@ function indexKnowledge(context) {
   const named = new Map();
   for (const { name } of bases.values()) named.set(norm(name), (named.get(norm(name)) || 0) + 1);
   /** The one knowledge base a name stands for; two of the same name stand for none. */
-  context.baseNamed = segment => {
+  const baseNamed = segment => {
     const names = namesIn(segment);
     const hits = [...bases.values()].filter(
       ({ name }) =>
@@ -392,20 +715,17 @@ function indexKnowledge(context) {
     return hits.length === 1 ? hits[0] : undefined;
   };
 
-  context.folders = new Map();
-  for (const path of context.files.paths) {
-    if (context.used.has(path)) continue;
-    const base = path.split('/').slice(0, -1).map(context.baseNamed).find(Boolean);
-    if (base) context.folders.set(base.id, [...(context.folders.get(base.id) || []), path]);
-  }
+  const lists = fileLists(context);
+  const archives = archivesIn(context, baseNamed);
+  for (const list of lists) list.base = baseOfList(context, list) || baseNamed(baseName(list.path));
+  joinByContent(lists, archives);
 
-  // A file list does not name its knowledge base; its folders do, else its file name.
-  for (const record of context.of('file')) {
-    const root = context.ledger.valueAt(record.path);
-    const inFolder = listOf(root?.directories).find(entry => bases.has(entry?.knowledge_id));
-    const base = bases.get(inFolder?.knowledge_id) || context.baseNamed(baseName(record.path));
-    if (!base) continue;
-    base.listed = [...(base.listed || []), { ...record, file: record.value }];
+  for (const list of lists) {
+    if (!list.base || list.foreign) continue;
+    list.base.listed = [
+      ...(list.base.listed || []),
+      ...list.records.map(record => ({ ...record, file: record.value }))
+    ];
   }
   for (const { path, value, at } of context.of('knowledge')) {
     const base = bases.get(value.id);
@@ -418,6 +738,126 @@ function indexKnowledge(context) {
       ];
     });
   }
+  // A single file record that names its knowledge base, or that a knowledge base names.
+  for (const list of lists.filter(({ base, foreign }) => !base && !foreign)) {
+    for (const record of list.records) {
+      const base = baseOfFile(bases, record.value);
+      if (!base || base.listed?.some(({ file }) => file.id === record.value.id)) continue;
+      base.listed = [...(base.listed || []), { ...record, file: record.value }];
+      record.placed = true;
+    }
+  }
+  context.folders = new Map();
+  for (const { base, paths } of archives) {
+    if (base) context.folders.set(base.id, [...(context.folders.get(base.id) || []), ...paths]);
+  }
+  context.unplaced = {
+    lists: lists.filter(
+      list => !list.base && !list.foreign && list.isList && list.records.some(r => !r.placed)
+    ),
+    archives: archives.filter(archive => !archive.base && archive.isZip)
+  };
+  context.joinedByContent = [...lists, ...archives].filter(({ guess }) => guess);
+  context.foreignLists = lists.filter(({ foreign }) => foreign);
+  /** File ID → the knowledge bases it is in. */
+  context.basesOfFile = id =>
+    [...bases.values()].filter(
+      base => base.files.has(id) || base.listed?.some(({ file }) => file.id === id)
+    );
+}
+
+/** The file records by the list they stand in. */
+function fileLists(context) {
+  const lists = new Map();
+  for (const record of context.of('file')) {
+    const parent = record.at.replace(/\/\d+$/, '');
+    const key = `${record.path}\n${parent}`;
+    if (!lists.has(key)) {
+      const isList = parent !== record.at;
+      const holder = context.ledger.valueAt(record.path, parent.replace(/\/[^/]*$/, ''));
+      lists.set(key, { path: record.path, at: parent, isList, holder, records: [] });
+    }
+    lists.get(key).records.push(record);
+  }
+  return [...lists.values()].map(list => ({
+    ...list,
+    names: new Set(list.records.map(({ value }) => fileName(value)))
+  }));
+}
+
+function baseOfFile(bases, file) {
+  for (const id of [file.knowledge_id, file.meta?.collection_name, file.collection_name]) {
+    if (bases.has(id)) return bases.get(id);
+  }
+  const holders = [...bases.values()].filter(({ files }) => files.has(file.id));
+  return holders.length === 1 ? holders[0] : undefined;
+}
+
+function baseOfList({ bases }, list) {
+  const folders = listOf(list.holder?.directories);
+  const owner = folders.map(folder => folder?.knowledge_id).find(isText);
+  if (owner) {
+    // Its knowledge base is known by ID, but nothing else in the upload names it.
+    if (!bases.has(owner)) list.foreign = owner;
+    return bases.get(owner);
+  }
+  const found = list.records.map(({ value }) => baseOfFile(bases, value));
+  const [first] = found.filter(Boolean);
+  // The list of one knowledge base has a place for folders. Any other can be of all files.
+  const isWhole = Array.isArray(list.holder?.directories) || found.every(Boolean);
+  return first && isWhole && found.every(base => !base || base === first) ? first : undefined;
+}
+
+/** Folders and ZIP files that can hold the texts of a knowledge base, joined when named like it. */
+function archivesIn(context, baseNamed) {
+  const archives = new Map();
+  const isTaken = path => context.used.has(path) || STORED.test(baseName(path));
+  const isSkill = path => /(^|\/)SKILL\.md$/i.test(path);
+  for (const path of context.files.paths) {
+    if (isTaken(path)) continue;
+    const segments = path.split('/').slice(0, -1);
+    const named = segments.findIndex(segment => baseNamed(segment));
+    const zip = segments.findLastIndex(segment => /\.zip$/i.test(segment));
+    const depth = [named, zip, segments.length - 1].find(index => index >= 0);
+    if (depth === undefined) continue;
+    const folder = segments.slice(0, depth + 1).join('/');
+    if (!archives.has(folder)) {
+      archives.set(folder, {
+        path: folder,
+        isZip: /\.zip$/i.test(folder),
+        base: named >= 0 ? baseNamed(segments[named]) : undefined,
+        paths: []
+      });
+    }
+    archives.get(folder).paths.push(path);
+  }
+  return [...archives.values()].filter(({ base, paths }) => base || !paths.some(isSkill));
+}
+
+/** Whether all files of an archive are in a list, and at least half of the list in the archive. */
+function fits(archive, list) {
+  return (
+    archive.paths.length * 2 >= list.names.size &&
+    archive.paths.every(path => namesOfExtract(path).some(name => list.names.has(name)))
+  );
+}
+
+/** A ZIP and a list with the same files belong together, unless there are two such pairs. */
+function joinByContent(lists, archives) {
+  const whole = lists.filter(({ isList }) => isList);
+  for (const archive of archives) {
+    const mates = whole.filter(list => fits(archive, list));
+    if (mates.length !== 1) continue;
+    const [list] = mates;
+    if (archives.filter(other => fits(other, list)).length !== 1) continue;
+    if (archive.base && !list.base && !list.foreign) {
+      list.base = archive.base;
+      list.guess = archive.path;
+    } else if (!archive.base && list.base) {
+      archive.base = list.base;
+      archive.guess = list.path;
+    }
+  }
 }
 
 const isCollection = entry =>
@@ -426,19 +866,44 @@ const isCollection = entry =>
 const fileName = file =>
   firstText(file.filename, file.meta?.name, file.name) || asText(file.id ?? '');
 
+const isSameText = (files, one, other) =>
+  files.text(one).replace(/\r\n/g, '\n').trim() === files.text(other).replace(/\r\n/g, '\n').trim();
+
 /** The original of a file: `<id>_<name>` as Open WebUI stores it, or a file of that name. */
 function findOriginal(context, id, name, baseId) {
   const { files, used } = context;
   const free = files.paths.filter(path => !used.has(path) || context.knowledgeFiles?.has(path));
   const byId = isText(id) && id.length >= 8 && free.find(path => baseName(path).startsWith(id));
   if (byId) return byId;
-  const own = context.folders.get(baseId) || [];
   const elsewhere = new Set([...context.folders.values()].flat());
+  const own = context.folders.get(baseId) || [];
   const named = free.filter(path => baseName(path) === name);
+  const loose = named.filter(path => !elsewhere.has(path) && !inUnplacedZip(context, path));
   const mine = named.filter(path => own.includes(path));
-  if (mine.length > 0) return mine[0];
-  const loose = named.filter(path => !elsewhere.has(path));
+  // `notes.txt` in a ZIP is the text Open WebUI read; the same name outside is the file itself.
+  if (mine.length > 0 && !(loose.length === 1 && /\.zip\//i.test(mine[0]))) return mine[0];
   return loose.length === 1 ? loose[0] : undefined;
+}
+
+const inUnplacedZip = (context, path) =>
+  context.unplaced.archives.some(({ paths }) => paths.includes(path));
+
+/**
+ * The original of a text from a ZIP when no list gives its ID: the one stored
+ * file of that name. Of several, the one with the same text.
+ */
+function originalOfExtract(context, extract, baseId) {
+  const { files } = context;
+  const names = namesOfExtract(extract);
+  const found = files.paths.filter(path => {
+    const id = STORED.exec(baseName(path))?.[1];
+    if (!id || !names.includes(baseName(path).slice(id.length + 1))) return false;
+    const holders = context.basesOfFile(id);
+    return holders.length === 0 || holders.some(base => base.id === baseId);
+  });
+  if (found.length < 2) return found[0];
+  const same = found.filter(path => isSameText(files, path, extract));
+  return same.length === 1 ? same[0] : undefined;
 }
 
 const TEXT_ONLY =
@@ -453,23 +918,50 @@ const asFile = path => ({
   ...(isExtract(path) && { why: TEXT_ONLY })
 });
 
+/** The original, or the text Open WebUI read from it when iHub cannot read the original. */
+function best(context, original, name, text) {
+  const problem =
+    text && original !== text.path && knowledgeProblem(name, context.files.bytes(original));
+  if (!problem) return { ...asFile(original), name };
+  context.replaced ??= new Map();
+  context.replaced.set(original, problem);
+  return {
+    ...text,
+    why: `This is the text Open WebUI read from the file, because iHub cannot use the original: ${problem}`
+  };
+}
+
 /** One known file, from the best copy there is: original, text in a record, text in a ZIP. */
 function locate(context, { id, name, content, contentAt, baseId }) {
-  const original = findOriginal(context, id, name, baseId);
-  if (original) return { ...asFile(original), name };
+  const inZip = (context.folders.get(baseId) || []).find(path =>
+    [`${name}.txt`, ...(/\.txt$/i.test(name) ? [name] : [])].includes(baseName(path))
+  );
+  let text;
   if (isText(content)) {
-    return {
+    text = {
       name: /\.txt$/i.test(name) ? name : `${name}.txt`,
       text: content,
       textAt: contentAt,
       why: TEXT_ONLY
     };
-  }
-  const extract = (context.folders.get(baseId) || []).find(
-    path => baseName(path) === `${name}.txt`
+  } else if (inZip) text = asFile(inZip);
+  const original =
+    findOriginal(context, id, name, baseId) ||
+    (inZip && !isText(id) && originalOfExtract(context, inZip, baseId));
+  if (original) return best(context, original, name, text);
+  if (text) return text;
+  const elsewhere = context.unplaced.archives.filter(({ paths }) =>
+    paths.some(path => namesOfExtract(path).includes(name))
   );
-  return extract ? asFile(extract) : { name, missing: true };
+  if (elsewhere.length === 0) return { name, missing: true };
+  return {
+    name,
+    missing: true,
+    why: `A file of this name is in ${elsewhere.map(({ path }) => path).join(', ')}, but nothing tells which knowledge base that ZIP file belongs to. ${NAME_IT}`
+  };
 }
+
+const NAME_IT = 'Give it the name of the knowledge base and import again.';
 
 /** The files of a knowledge base, or `null` when nothing says what is in it. */
 function filesOf(context, base) {
@@ -486,8 +978,13 @@ function filesOf(context, base) {
   );
   const names = new Set((base.listed || []).map(entry => fileName(entry.file)));
   const more = folder
-    .filter(path => !names.has(baseName(path)) && !names.has(baseName(path).slice(0, -4)))
-    .map(asFile);
+    .filter(path => !namesOfExtract(path).some(name => names.has(name)))
+    .map(path => {
+      const original = originalOfExtract(context, path, base.id);
+      if (!original) return asFile(path);
+      const name = baseName(original).replace(STORED, '');
+      return best(context, original, name, { ...asFile(path), why: TEXT_ONLY });
+    });
   const all = [...listed, ...more];
   return all.length > 0 ? all : null;
 }
@@ -605,6 +1102,16 @@ function isAssistant({ model }) {
     listOf(model.meta?.suggestion_prompts).length > 0
   );
 }
+
+/** What makes the settings of a base model worth an app, in words. */
+const ownContent = ({ params, meta }) =>
+  [
+    isText(params?.system) && 'instructions',
+    listOf(meta?.knowledge).length > 0 && 'knowledge',
+    listOf(meta?.suggestion_prompts).length > 0 && 'suggested questions'
+  ]
+    .filter(Boolean)
+    .join(' and ');
 
 const lost = why => ({ outcome: 'lost', why });
 const SAMPLING = lost(
@@ -733,14 +1240,6 @@ const SWITCHED_OFF = { outcome: 'info', why: 'Switched off.' };
 
 /** Capabilities that decide nothing iHub leaves open: `[what, fate when on, fate when off]`. */
 const DISPLAY = {
-  vision: [
-    'Pictures in a question',
-    { outcome: 'manual', why: 'Works in iHub if the model of the app can read pictures.' },
-    {
-      outcome: 'info',
-      why: 'Switched off. In iHub the model of the app decides whether it reads pictures.'
-    }
-  ],
   citations: [
     'Sources under an answer',
     { outcome: 'changed', why: 'iHub shows the sources of an answer in its own way.' },
@@ -749,7 +1248,7 @@ const DISPLAY = {
   status_updates: [
     'Progress messages',
     { outcome: 'info', why: 'Display only. iHub shows progress in its own way.' },
-    SWITCHED_OFF
+    { outcome: 'changed', why: 'They were hidden. iHub shows what an app is doing.' }
   ],
   usage: [
     'Token counts under an answer',
@@ -823,7 +1322,11 @@ function readBaseModel(context, entry) {
       settle(`/meta/${key}/${index}`, `${what} ${asText(id)}`, lost(''))
     );
   }
-  for (const key of ACCESS_KEYS) settle(`/${key}`, 'Who may use it', lost(''));
+  for (const key of ACCESS_KEYS) {
+    settle(`/${key}`, 'Who may use it', lost(''), {
+      why: `Set on the base model itself: ${describeAccess(context, model)}. In iHub, an admin sets per group which models it may use.`
+    });
+  }
   readRest(context, entry, null, settle);
 }
 
@@ -863,15 +1366,24 @@ function readCapabilities(model, settle, claim) {
     }
   }
   if (!claim) settle('/meta/capabilities/file_upload', 'File upload', SWITCHED_OFF);
-  for (const [key, [what, on, off]] of Object.entries(DISPLAY)) {
-    if (typeof capabilities[key] !== 'boolean') continue;
-    // On a base model these three describe the model and change no assistant.
-    if (!claim && ['vision', 'citations', 'file_context'].includes(key)) {
+  if (!claim) {
+    // On a base model these describe the model and change no assistant.
+    for (const [key, what] of [
+      ['vision', 'Pictures in a question'],
+      ['citations', DISPLAY.citations[0]],
+      ['file_context', DISPLAY.file_context[0]],
+      ['status_updates', DISPLAY.status_updates[0]]
+    ]) {
+      if (typeof capabilities[key] !== 'boolean') continue;
       settle(`/meta/capabilities/${key}`, what, {
         outcome: 'info',
         why: 'Describes the model. An admin sets up models in iHub.'
       });
-    } else settle(`/meta/capabilities/${key}`, what, capabilities[key] ? on : off);
+    }
+  }
+  for (const [key, [what, on, off]] of Object.entries(DISPLAY)) {
+    if (typeof capabilities[key] !== 'boolean') continue;
+    settle(`/meta/capabilities/${key}`, what, capabilities[key] ? on : off);
   }
   const builtin = isObject(model.meta?.builtinTools) ? model.meta.builtinTools : {};
   for (const [key, on] of Object.entries(builtin)) {
@@ -965,7 +1477,10 @@ function readRest(context, entry, assistant, settle) {
       why: 'It was switched off in Open WebUI, and the app is switched off too.'
     });
   } else if ('is_active' in model) {
-    settle('/is_active', 'Switched on', { outcome: 'info', why: 'The app is on in iHub too.' });
+    settle('/is_active', 'Switched on', {
+      outcome: 'info',
+      why: 'Every imported app starts switched off. Switch it on when you have checked it.'
+    });
   }
   const facts = [
     'id',
@@ -1029,14 +1544,24 @@ function readAssistant(context, entry) {
     helpers: [],
     access: describeAccess(context, model),
     enabled: model.is_active !== false,
+    placeholders: PLACEHOLDERS,
     ...(isText(params.reasoning_effort) && {
       thinkingLevel: params.reasoning_effort.trim().toLowerCase()
     })
   };
   context.assistants.push(assistant);
+  ledger.record(path, entry.outer ?? at, { assistant: key, name: assistant.name });
   const claim = (where, slot, what, more) =>
     ledger.claim(path, at + where, { assistant: key, slot, what, ...more });
   const settle = settler(context, entry, key, null);
+  if (!model.base_model_id) {
+    ledger.note({
+      assistant: key,
+      what: 'Not an assistant in Open WebUI',
+      outcome: 'changed',
+      why: `These are the settings an admin put on the base model ${assistant.name} itself. They applied to everyone who picked that model. Because they hold ${ownContent(model)}, they became an app too. Do not switch it on if you do not need it.`
+    });
+  }
 
   // iHub stores both without spaces around them; that is no other text.
   if (isText(model.name)) claim('/name', 'name', 'Name', { expect: model.name.trim() });
@@ -1086,7 +1611,7 @@ function readAssistant(context, entry) {
       assistant: key,
       what: 'Sharing',
       outcome: 'manual',
-      why: 'The export does not say who could use this assistant. Set the groups in iHub before people see it.'
+      why: `The export does not say who could use this assistant. ${OPEN_ONCE_ON}`
     });
   }
 
@@ -1128,6 +1653,12 @@ function readAssistant(context, entry) {
 
 /** Uploads are allowed unless the form says no; older versions had no switch for it. */
 function readUpload(ledger, assistant, capabilities, claim) {
+  if (typeof capabilities.vision === 'boolean') {
+    assistant.capabilities.imageUpload = capabilities.vision;
+    claim('/meta/capabilities/vision', 'capability:imageUpload', 'Pictures in a question', {
+      reference: true
+    });
+  }
   assistant.capabilities.fileUpload = capabilities.file_upload !== false;
   if (typeof capabilities.file_upload === 'boolean') {
     claim('/meta/capabilities/file_upload', 'capability:fileUpload', 'File upload', {
@@ -1165,6 +1696,7 @@ function readModelKnowledge(context, assistant, { path, model, at }) {
       if (base) {
         base.users += 1;
         base.described ||= isText(entry.description);
+        base.told ||= ACCESS_KEYS.some(field => field in entry);
       }
       const found = filesOf(context, base) || filesOf(context, listedInEntry(entry, path, here));
       if (found) {
@@ -1185,14 +1717,18 @@ function readModelKnowledge(context, assistant, { path, model, at }) {
             assistant: assistant.key,
             what: `${what}, number of files`,
             outcome: 'manual',
-            why: `${found.length} ${found.length === 1 ? 'file' : 'files'} came with the export. Open WebUI leaves out files it could not read and does not say so. Compare the number.`
+            why: `${found.length} ${found.length === 1 ? 'file' : 'files'} came with the export. Open WebUI leaves out files it could not read and does not say so. Compare the number.${
+              context.unplaced.lists.length > 0
+                ? ` These file lists do not say which knowledge base they belong to: ${unplacedNames(context, 'lists')}.`
+                : ''
+            }`
           });
         }
       } else {
         const missing = {
           name,
           missing: true,
-          why: 'The export only names this knowledge base. An admin can export it in Open WebUI (Workspace → Knowledge). Add that ZIP file here, with its name unchanged, and import again.'
+          why: whyNoFiles(context)
         };
         attach(context, assistant, missing, what, { path, at: nameAt }, inPrompt);
       }
@@ -1200,11 +1736,14 @@ function readModelKnowledge(context, assistant, { path, model, at }) {
       for (const file of ['files', 'data'])
         settleListed(ledger, path, `${here}/${file}`, assistant);
     } else {
-      const known = context.of('file').find(({ value }) => value.id === (entry.id || nested.id));
+      const fileId = entry.id || nested.id;
+      const known = context.of('file').find(({ value }) => value.id === fileId);
       const content = nested.data?.content ? nested : known?.value;
       const found = locate(context, {
-        id: entry.id || nested.id,
+        id: fileId,
         name,
+        // Its text can be in the ZIP of a knowledge base that has the same file.
+        baseId: context.basesOfFile(fileId).find(({ id }) => context.folders.has(id))?.id,
         content: content?.data?.content,
         contentAt:
           content === nested
@@ -1265,6 +1804,20 @@ function readModelKnowledge(context, assistant, { path, model, at }) {
   });
 }
 
+const unplacedNames = (context, kind) =>
+  [...new Set(context.unplaced[kind].map(({ path }) => path))].join(', ');
+
+/** Why an assistant gets no files of a knowledge base it uses. */
+function whyNoFiles(context) {
+  const unplaced = [unplacedNames(context, 'lists'), unplacedNames(context, 'archives')]
+    .filter(Boolean)
+    .join(', ');
+  if (unplaced) {
+    return `No file in this upload says that it belongs to this knowledge base. It can be one of these, which name none: ${unplaced}. If so, give that file the name of the knowledge base and import again.`;
+  }
+  return 'The upload only names this knowledge base. An admin can export it in Open WebUI (Workspace → Knowledge). Add that ZIP file here, with its name unchanged, and import again.';
+}
+
 /** Older versions keep the list of files inside the entry of the assistant. */
 function listedInEntry(entry, path, at) {
   const listed = listOf(entry.files)
@@ -1322,6 +1875,7 @@ function readKnowledgeRecords(context) {
     });
     settleAccess(context, null, path, at, value, what);
     settleListed(ledger, path, `${at}/files`, { key: null });
+    settleListed(ledger, path, `${at}/data`, { key: null });
     settleKeys(ledger, path, at, null, 'Bookkeeping of the knowledge', [
       'id',
       'user_id',
@@ -1341,47 +1895,92 @@ function readKnowledgeRecords(context) {
       }
     }
   }
+  const folderNames = readFolders(context);
   for (const { path, value, at } of context.of('file')) {
-    const inUse = [...bases.values()].some(
-      base => base.users > 0 && base.listed?.some(entry => entry.path === path && entry.at === at)
-    );
-    const attached =
-      inUse ||
-      context.assistants.some(({ files }) => files.some(file => file.name === value.filename));
-    ledger.settle(path, `${at}/filename`, {
-      what: `File ${value.filename}`,
-      ...(attached
-        ? { outcome: 'info', why: 'See the assistants that use it.' }
-        : lost('No assistant in this export uses it, so it is not moved.'))
-    });
+    const why = whyNoFile(context, path, value);
+    const fate =
+      why === '' ? { outcome: 'info', why: 'See the assistants that use it.' } : lost(why);
+    ledger.settle(path, `${at}/filename`, { what: `File ${value.filename}`, ...fate });
     ledger.settle(path, `${at}/data/content`, {
       what: `Text of ${value.filename}`,
-      ...(attached
-        ? { outcome: 'info', why: 'The original file was used instead.' }
-        : lost('No assistant in this export uses it, so it is not moved.'))
+      ...(why === '' ? { outcome: 'info', why: 'The original file was used instead.' } : fate)
     });
-    if (value.directory_path) {
-      ledger.settle(path, `${at}/directory_path`, {
+    const folder = firstText(value.directory_path, folderNames.get(value.directory_id));
+    for (const key of ['directory_path', 'directory_id']) {
+      if (!value[key]) continue;
+      ledger.settle(path, at + pointer(key), {
         what: `Folder of ${value.filename}`,
-        outcome: 'lost',
-        why: 'The files of an iHub project are in one list, without folders.'
+        ...lost(
+          folder
+            ? `It was in the folder ${folder}. ${NO_FOLDERS}`
+            : `It was in a folder that the upload names only by this ID. ${NO_FOLDERS}`
+        )
       });
     }
     settleFileRecord(ledger, path, at, null);
   }
-  for (const path of new Set(context.of('file').map(record => record.path))) {
-    listOf(ledger.valueAt(path)?.directories).forEach((_entry, index) =>
-      settleKeys(ledger, path, `/directories/${index}`, null, 'Folder of a knowledge base', [
-        'id',
-        'knowledge_id',
-        'parent_id',
-        'name',
-        'user_id',
-        'created_at',
-        'updated_at'
-      ])
-    );
+}
+
+const NO_FOLDERS = 'The files of an iHub project are in one list, without folders.';
+
+/** The folders of knowledge bases. Returns folder ID → its name with the folders above it. */
+function readFolders(context) {
+  const { ledger, bases } = context;
+  const folders = new Map(context.of('folder').map(({ value }) => [value.id, value]));
+  const names = new Map();
+  for (const [id] of folders) {
+    const parts = [];
+    const seen = new Set();
+    for (let folder = folders.get(id); folder && !seen.has(folder);) {
+      seen.add(folder);
+      parts.unshift(folder.name);
+      folder = folders.get(folder.parent_id);
+    }
+    names.set(id, parts.join('/'));
   }
+  for (const { path, value, at } of context.of('folder')) {
+    const base = bases.get(value.knowledge_id)?.name;
+    ledger.settle(path, `${at}/name`, {
+      what: `Folder ${names.get(value.id)} of ${base ? `the knowledge base ${base}` : 'a knowledge base this upload does not name'}`,
+      ...lost(NO_FOLDERS)
+    });
+    settleKeys(ledger, path, at, null, `Bookkeeping of the folder ${names.get(value.id)}`, [
+      'id',
+      'knowledge_id',
+      'parent_id',
+      'user_id',
+      'created_at',
+      'updated_at'
+    ]);
+  }
+  return names;
+}
+
+/** Why no assistant got the file of a record, or `''` when one did. */
+function whyNoFile(context, path, value) {
+  const { assistants, bases, foreignLists, unplaced } = context;
+  const holders = [...bases.values()].filter(({ listed }) =>
+    listed?.some(({ file }) => file.id === value.id)
+  );
+  const direct = context
+    .of('model')
+    .some(({ value: model }) =>
+      listOf((model.info || model).meta?.knowledge).some(
+        entry => entry?.id === value.id || entry?.file?.id === value.id
+      )
+    );
+  if (direct || holders.some(({ users }) => users > 0)) return '';
+  if (holders.length > 0) {
+    return `No assistant in this export uses its knowledge base ${holders.map(({ name }) => name).join(', ')}, so it is not moved.`;
+  }
+  if (foreignLists.some(list => list.path === path)) {
+    return 'No assistant in this export uses its knowledge base, which the upload names only by ID. So it is not moved.';
+  }
+  if (assistants.some(({ files }) => files.some(file => file.name === value.filename))) return '';
+  if (unplaced.lists.some(list => list.path === path)) {
+    return `Nothing in the upload tells which knowledge base this file list belongs to, so its files went to no assistant. ${NAME_IT}`;
+  }
+  return 'No assistant in this export uses it, as far as the export tells, so it is not moved.';
 }
 
 /** Files that belong to nothing. A file that is no known part of an export stays unrecognised. */
@@ -1402,29 +2001,61 @@ function readOtherFiles(context) {
       continue;
     }
     ledger.addFile(path, files.bytes(path));
-    const known = [...context.folders].find(([, list]) => list.includes(path));
-    if (known && context.bases.get(known[0]).users > 0) {
-      ledger.settle(path, '', {
-        what: `File ${name}, second copy`,
-        outcome: 'info',
-        why: 'A better copy of the same file was used.'
-      });
-    } else if (known || /^[0-9a-f]{8}-[0-9a-f-]{27}_/i.test(name)) {
-      ledger.settle(path, '', {
-        what: `File ${name}`,
-        outcome: 'lost',
-        why: known
-          ? 'No assistant in this export uses its knowledge base.'
-          : 'No assistant in this export uses this file, as far as the export tells.'
-      });
-    } else if (/\.zip\//i.test(path)) {
-      ledger.settle(path, '', {
-        what: `File ${name}`,
-        outcome: 'lost',
-        why: 'The name of its ZIP file does not match one knowledge base of an assistant. Give the ZIP file the name of the knowledge base and import again.'
-      });
-    }
+    const fate = fateOfFile(context, path);
+    if (fate) ledger.settle(path, '', { what: `File ${name}`, ...fate });
   }
+}
+
+/** Why a file of the upload went to no assistant, or `undefined` when it is no part of an export. */
+function fateOfFile(context, path) {
+  const problem = context.replaced?.get(path);
+  if (problem) {
+    return {
+      outcome: 'changed',
+      why: `The text Open WebUI read from it was used instead, because iHub cannot use the file itself: ${problem}`
+    };
+  }
+  const known = [...context.folders].find(([, list]) => list.includes(path));
+  if (known) {
+    const base = context.bases.get(known[0]);
+    return base.users > 0
+      ? {
+          what: `File ${baseName(path)}, second copy`,
+          outcome: 'info',
+          why: 'A better copy of the same file was used.'
+        }
+      : lost(`No assistant in this export uses its knowledge base ${base.name}.`);
+  }
+  const archive = context.unplaced.archives.find(({ paths }) => paths.includes(path));
+  if (archive) {
+    return lost(
+      `Nothing in the upload tells which knowledge base ${archive.path} belongs to. ${NAME_IT}`
+    );
+  }
+  const id = STORED.exec(baseName(path))?.[1];
+  if (!id) return undefined;
+  const [base] = context.basesOfFile(id);
+  if (base) {
+    return lost(
+      base.users > 0
+        ? `It belongs to the knowledge base ${base.name}, but another file was used in its place.`
+        : `No assistant in this export uses its knowledge base ${base.name}.`
+    );
+  }
+  const lists = context.unplaced.lists.filter(({ records }) =>
+    records.some(({ value }) => value.id === id)
+  );
+  if (lists.length > 0) {
+    return lost(
+      `It is in the file list ${lists.map(list => list.path).join(', ')}, and nothing tells which knowledge base that list belongs to. ${NAME_IT}`
+    );
+  }
+  const open = [...context.bases.values()].filter(({ users, listed }) => users > 0 && !listed);
+  return lost(
+    open.length > 0
+      ? `Nothing in the upload tells which knowledge base it belongs to. It can be ${open.map(({ name: title }) => title).join(' or ')}. Add the file list of that knowledge base (/api/v1/knowledge/{id}/files), named like the knowledge base, and import again.`
+      : 'No assistant in this export uses this file, as far as the export tells.'
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1504,13 +2135,31 @@ function readModelTools(context, assistant, { model }, settle, claim) {
 
 function readServer(context, assistant, where, [, kind, id], settle, claim) {
   const found = context.servers.find(
-    server => server.id === id || (!server.server.info?.id && asText(server.index) === id)
+    ({ id: own, copyOf, type }) => own === id && !copyOf && (!kind || kind === type)
   );
   const name = found?.name || id;
-  // The parameters of an address, and a user name in it, can be a password.
-  const full = asText(found?.server.url || '');
-  const address = full.replace(/[?#].*$/, '').replace(/^(\w+:\/\/)[^/@]*@/, '$1');
-  if (address !== full) {
+  const noun = kind === 'mcp' || found?.type === 'mcp' ? 'MCP server' : 'Tool server';
+  const isMcp = noun === 'MCP server';
+  if (!found) {
+    settle(where, `${noun} ${name}`, {
+      outcome: 'manual',
+      why: isMcp
+        ? `The upload holds only its name. ${WHERE_SERVERS} Connect it in iHub as an integration and add it to the app.`
+        : `The upload does not hold its address and API description. ${WHERE_SERVERS} Load it in iHub as an integration and add it to the app.`
+    });
+    return;
+  }
+  found.users += 1;
+  const { server } = found;
+  const address = bareAddress(server.url);
+  if (found.off) {
+    settle(where, `${noun} ${name}`, {
+      outcome: 'changed',
+      why: `The connection was switched off in Open WebUI, so the assistant could not use it. The app does not have it either.${address ? ` Its address was ${address}.` : ''}`
+    });
+    return;
+  }
+  if (address !== asText(server.url ?? '')) {
     context.ledger.note({
       assistant: assistant.key,
       what: `Address of ${name}`,
@@ -1518,27 +2167,145 @@ function readServer(context, assistant, where, [, kind, id], settle, claim) {
       why: 'It held parameters or a user name, which can be a password. They were left out: enter them in iHub if the server needs them.'
     });
   }
-  const isMcp = kind === 'mcp' || found?.type === 'mcp';
+  const headers = headersOf(context, server);
+  const auth = serverAuth(server, headers);
+  const allowed = allowListOf(server);
+  const extra = headers.filter(header => header !== auth.header);
+  const tell = [
+    extra.length > 0 &&
+      `Open WebUI also sent ${extra.length === 1 ? 'the header' : 'the headers'} ${extra.join(', ')}. Check whether the server needs ${extra.length === 1 ? 'it' : 'them'}.`
+  ];
   if (isMcp && address) {
+    if (allowed.length > 0) {
+      tell.unshift(
+        `Open WebUI offered only some of its actions: ${allowed.join(', ')}. Pick the same.`
+      );
+    }
+    if (auth.type !== 'none') tell.unshift(`${signInName(server.auth_type)} was its sign-in.`);
     const index = assistant.mcpServers.length;
-    assistant.mcpServers.push({ name, url: address, auth: serverAuth(found.server.auth_type) });
+    const why = tell.filter(Boolean).join(' ');
+    assistant.mcpServers.push({ name, url: address, auth, ...(why && { why }) });
     claim(where, `mcp:${index}`, `MCP server ${name}`, { reference: true });
     return;
   }
-  settle(where, `${isMcp ? 'MCP server' : 'Tool server'} ${name}`, {
+  const spec = specOf(context, server);
+  if (!isMcp && spec) {
+    const { document, left } = narrow(spec, address, allowed);
+    found.filtered = allowed.length > 0;
+    if (left.length > 0) {
+      tell.unshift(
+        `Open WebUI held back these functions, and they were left out: ${left.join(', ')}.`
+      );
+    }
+    if (canonical(document.servers) !== canonical(spec.servers)) {
+      tell.unshift(`Calls go to ${address}, the address set in Open WebUI.`);
+    }
+    const index = assistant.actions.length;
+    const why = tell.filter(Boolean).join(' ');
+    assistant.actions.push({
+      name,
+      openapi: document,
+      auth,
+      // Open WebUI runs the tools of a server without asking, unless the assistant says so.
+      asksFirst: false,
+      ...(why && { why })
+    });
+    claim(where, `action:${index}`, `Tool server ${name}`, { reference: true });
+    context.ledger.note({
+      assistant: assistant.key,
+      slot: `action:${index}:auth`,
+      what: `Sign-in of ${name}${auth.type === 'none' ? '' : ` (${signInName(server.auth_type)})`}`,
+      ...authResult(auth)
+    });
+    return;
+  }
+  const place = /^https?:/i.test(asText(server.path ?? ''))
+    ? bareAddress(server.path)
+    : [address.replace(/\/+$/, ''), bareAddress(server.path).replace(/^\/+/, '')]
+        .filter(Boolean)
+        .join('/');
+  settle(where, `${noun} ${name}`, {
     outcome: 'manual',
-    why: isMcp
-      ? 'The export holds only its name. In Open WebUI, an admin finds the address in the settings under external tools. Connect it in iHub as an integration and add it to the app.'
-      : `The export does not hold its API description. Load it in iHub as an integration${address ? ` from ${address}` : ' (the address is in the admin settings of Open WebUI)'} and add it to the app.`
+    why: [
+      address
+        ? `Open WebUI loaded its API description from ${place}, so it is not in the upload. Load it in iHub from there as an integration and add it to the app.`
+        : `The upload names no address for it. ${WHERE_SERVERS}`,
+      allowed.length > 0 && `Only some of its functions were offered: ${allowed.join(', ')}.`,
+      auth.type !== 'none' && `${signInName(server.auth_type)} was its sign-in.`,
+      ...tell
+    ]
+      .filter(Boolean)
+      .join(' ')
   });
 }
 
-function serverAuth(type) {
-  if (type && typeof type !== 'string') return { type: 'unknown' };
-  if (type === 'none' || !type) return { type: 'none' };
+const WHERE_SERVERS =
+  'An admin finds its settings in Open WebUI under Admin Panel → Settings → External Tools.';
+
+const SIGN_IN_NAMES = {
+  bearer: 'A key (Bearer)',
+  session: 'The Open WebUI session of the person',
+  system_oauth: 'The company sign-in of the person',
+  'oauth_2.1': 'OAuth 2.1',
+  'oauth_2.1_static': 'OAuth 2.1 with a fixed client'
+};
+const signInName = (type = 'bearer') =>
+  Object.hasOwn(SIGN_IN_NAMES, asText(type)) ? SIGN_IN_NAMES[type] : `"${asText(type)}"`;
+
+/** How a connection signed in. Without a type Open WebUI sends the key. */
+function serverAuth({ auth_type: type, key }, headers) {
+  if (type === undefined) return { type: isText(key) ? 'bearer' : 'unknown' };
   if (type === 'bearer') return { type: 'bearer' };
-  if (/^(session|system_oauth|oauth)/.test(type)) return { type: 'oauth-user' };
+  if (type === 'none' || type === null || type === '') {
+    if (headers.length === 0) return { type: 'none' };
+    return headers.length === 1 ? { type: 'header', header: headers[0] } : { type: 'unknown' };
+  }
+  if (typeof type === 'string' && /^(session|system_oauth|oauth)/.test(type)) {
+    return { type: 'oauth-user' };
+  }
   return { type: 'unknown' };
+}
+
+/** The API description that stands in the connection itself, or `null`. */
+function specOf(context, { spec }) {
+  let found = spec;
+  if (isText(spec)) {
+    try {
+      found = context.files.parseYaml(spec);
+    } catch {
+      return null;
+    }
+  }
+  return isObject(found) && isObject(found.paths) ? found : null;
+}
+
+const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+
+/**
+ * An API description as Open WebUI used it: every call goes to the address of
+ * the connection, and functions it held back are not there.
+ */
+function narrow(spec, address, allowed) {
+  const document = JSON.parse(JSON.stringify(spec));
+  const left = [];
+  if (address) {
+    const [first, ...others] = listOf(document.servers);
+    if (others.length > 0 || first?.url !== address) document.servers = [{ url: address }];
+  }
+  for (const [path, item] of Object.entries(document.paths)) {
+    if (!isObject(item)) continue;
+    if (address) delete item.servers;
+    for (const method of HTTP_METHODS) {
+      const operation = item[method];
+      if (!isObject(operation)) continue;
+      if (address) delete operation.servers;
+      const name = asText(operation.operationId ?? '');
+      if (allowed.length === 0 || isAllowed(name, allowed)) continue;
+      left.push(name || `${method.toUpperCase()} ${path}`);
+      delete item[method];
+    }
+  }
+  return { document, left };
 }
 
 /** A function in the words of the report. */
@@ -1679,7 +2446,13 @@ function settleCode(context, { path, value, at }, what, fate) {
   settle('/type');
   settle('/meta');
   settle('/specs');
-  for (const key of ACCESS_KEYS) settle(`/${key}`);
+  for (const key of ACCESS_KEYS) {
+    ledger.settle(path, at + pointer(key), {
+      what: `${what}, who could use it`,
+      outcome: fate.outcome === 'info' ? 'info' : 'manual',
+      why: `Before: ${describeAccess(context, value)}. Keep it in mind if you rebuild it.`
+    });
+  }
   // The code can hold a password somebody typed into it.
   settle('/content', { secret: true });
   settle('/valves', { secret: true });
@@ -1765,16 +2538,15 @@ function readSkill(context, { path, value, at }) {
           why: 'iHub reads skills in the same format. Export this one from Open WebUI as a ZIP file, import it under Admin → Skills and add it to the apps that need it.'
         };
   const what = `Skill ${value.name}`;
-  for (const key of [
-    'name',
-    'description',
-    'content',
-    'files',
-    'meta',
-    'is_active',
-    ...ACCESS_KEYS
-  ]) {
+  for (const key of ['name', 'description', 'content', 'files', 'meta', 'is_active']) {
     ledger.settle(path, at + pointer(key), { what, ...fate });
+  }
+  for (const key of ACCESS_KEYS) {
+    ledger.settle(path, at + pointer(key), {
+      what: `${what}, who could use it`,
+      outcome: fate.outcome === 'info' ? 'info' : 'manual',
+      why: `Before: ${describeAccess(context, value)}. In iHub, set per group which skills it may use.`
+    });
   }
   settleKeys(ledger, path, at, null, 'Bookkeeping of Open WebUI', [
     'id',
@@ -1793,9 +2565,21 @@ function readGroup(context, { path, value, at }) {
     outcome: 'manual',
     why: 'iHub takes groups from your sign-in system. Set up this group there or in iHub, and choose its apps.'
   };
-  for (const key of ['name', 'description', 'member_count', 'user_ids', 'permissions', 'data']) {
+  for (const key of ['name', 'description', 'member_count', 'permissions', 'data']) {
     ledger.settle(path, at + pointer(key), { what, ...fate });
   }
+  const members = [
+    ...listOf(value.user_ids),
+    ...context
+      .of('person')
+      .filter(person => listOf(person.value.group_ids).includes(value.id))
+      .map(person => person.value.id)
+  ];
+  ledger.settle(path, `${at}/user_ids`, {
+    what: `${what}, members`,
+    ...fate,
+    why: `Members: ${whoIs(context, [], members) || 'none'}. ${fate.why}`
+  });
   settleKeys(ledger, path, at, null, 'Bookkeeping of Open WebUI', [
     'id',
     'parent_group_id',
@@ -1805,14 +2589,50 @@ function readGroup(context, { path, value, at }) {
   ]);
 }
 
+/** An account. iHub takes people from the sign-in system; only what they typed in themselves is lost. */
+function readPerson(context, { path, value, at }) {
+  const { ledger } = context;
+  const what = `Person ${value.name}`;
+  settleKeys(
+    ledger,
+    path,
+    at,
+    null,
+    what,
+    ['name', 'email', 'username', 'role', 'group_ids', 'groups', 'is_active'],
+    'iHub takes people and their groups from your sign-in system.'
+  );
+  settleKeys(ledger, path, at, null, `${what}, bookkeeping of Open WebUI`, [
+    'id',
+    'profile_image_url',
+    'presence_state',
+    'status_emoji',
+    'status_message',
+    'status_expires_at',
+    'last_active_at',
+    'updated_at',
+    'created_at'
+  ]);
+  for (const key of Object.keys(value)) {
+    ledger.settle(path, at + pointer(key), {
+      what: `${what}, ${key}`,
+      ...lost('Personal settings of Open WebUI are not moved. Values are not shown here.'),
+      secret: true
+    });
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Prompts and placeholders
 
+function promptName(value) {
+  const title = firstText(value.name, value.title);
+  return `Prompt ${value.command.replace(/^\/?/, '/')}${title ? ` (${title})` : ''}`;
+}
+
 function readPrompt(context, { path, value, at }) {
   const { ledger } = context;
-  const command = value.command.replace(/^\/?/, '/');
-  const title = firstText(value.name, value.title);
-  const what = `Prompt ${command}${title ? ` (${title})` : ''}`;
+  const what = promptName(value);
   const fate =
     value.is_active === false
       ? SWITCHED_OFF
@@ -1848,18 +2668,17 @@ function readPrompt(context, { path, value, at }) {
   }
 }
 
-/** Placeholders Open WebUI fills in, and what iHub calls them. */
+/** Placeholders Open WebUI fills in, and what iHub calls them. The dates look the same in both. */
 const PLACEHOLDERS = {
-  CURRENT_DATE: '{{date}}',
+  CURRENT_DATE: '{{date_iso}}',
   CURRENT_TIME: '{{time}}',
-  CURRENT_DATETIME: '{{date}} {{time}}',
+  CURRENT_DATETIME: '{{date_iso}} {{time}}',
   CURRENT_WEEKDAY: '{{day_of_week}}',
+  CURRENT_TIMEZONE: '{{timezone}}',
   USER_NAME: '{{user_name}}',
   USER_EMAIL: '{{user_email}}',
   USER_LOCATION: '{{location}}',
-  USER_LANGUAGE: '{{locale}}',
-  CURRENT_TIMEZONE: '{{timezone}}',
-  CLIPBOARD: '{{content}}'
+  USER_LANGUAGE: '{{locale}}'
 };
 
 /** A line for every placeholder iHub does not fill, with what to write instead. */
@@ -1881,7 +2700,10 @@ function notePlaceholders(ledger, text, { assistant, where, isPrompt = false }) 
       });
       continue;
     }
-    const mine = Object.hasOwn(PLACEHOLDERS, name) && PLACEHOLDERS[name];
+    const mine =
+      ihubPlaceholder(name, PLACEHOLDERS) || (isPrompt && name === 'CLIPBOARD' && '{{content}}');
+    // `toIhub` replaces it in the texts it moves. A saved prompt is not moved.
+    if (mine && !isPrompt && !inner.includes('|')) continue;
     let advice;
     if (mine) advice = `Change it to ${mine}.`;
     else if (isPrompt) {
@@ -1915,6 +2737,8 @@ function noteGaps(context, models) {
       });
     }
   }
+  noteUnplaced(context);
+  noteLeftOut(context);
   if (context.assistants.length === 0) {
     ledger.note({
       what: 'Assistants',
@@ -1937,6 +2761,77 @@ function noteGaps(context, models) {
       what: 'Settings of base models',
       outcome: 'manual',
       why: 'The models export leaves out what admins set on the base models themselves, such as instructions for people who use no assistant. Look under Admin Panel → Settings → Models.'
+    });
+  }
+}
+
+/** File lists and ZIPs that belong to a knowledge base nobody can name, or that were joined by content. */
+function noteUnplaced(context) {
+  const { ledger, unplaced } = context;
+  for (const { path, records, names } of unplaced.lists) {
+    const open = records.filter(record => !record.placed);
+    ledger.note({
+      file: path,
+      record: path,
+      what: `File list ${path}`,
+      why: `Cannot tell which knowledge base it belongs to: a file list does not say so. It names ${open.length} ${open.length === 1 ? 'file' : 'files'}: ${[...names].join(', ')}. ${NAME_IT}`
+    });
+  }
+  for (const { path, paths } of unplaced.archives) {
+    ledger.note({
+      file: path,
+      record: path,
+      what: `ZIP file ${path}`,
+      why: `Cannot tell which knowledge base it belongs to: neither its name nor its files say so. It holds ${paths.length} ${paths.length === 1 ? 'file' : 'files'}: ${paths.map(baseName).join(', ')}. ${NAME_IT}`
+    });
+  }
+  for (const { path, base, guess } of context.joinedByContent) {
+    ledger.note({
+      file: path,
+      record: `Knowledge base ${base.name}`,
+      what: `${path} belongs to the knowledge base ${base.name}`,
+      outcome: 'manual',
+      why: `It does not say so. It was taken for this one because it has the same files as ${guess}. Check it.`
+    });
+  }
+}
+
+/** Settings no export button writes, for the servers and knowledge bases the assistants use. */
+function noteLeftOut(context) {
+  const { ledger } = context;
+  const usersOf = new Map();
+  const models = context.of('model').map(({ value }) => value.info || value);
+  for (const model of models) {
+    for (const id of listOf(model.meta?.toolIds)) {
+      const server = /^(?:direct_)?server:(?:(?:mcp|openapi):)?(.+)$/.exec(asText(id))?.[1];
+      if (!server || context.servers.some(entry => entry.id === server)) continue;
+      const names = usersOf.get(server) || new Set();
+      usersOf.set(server, names.add(firstText(model.name, model.id)));
+    }
+  }
+  for (const [server, names] of usersOf) {
+    ledger.note({
+      record: `Tool server ${server}`,
+      what: `Tool server ${server}, settings`,
+      outcome: 'manual',
+      why: `Used by ${[...names].join(', ')}. The export button leaves out its address, kind of sign-in, headers, keys, OAuth client and scope, which functions are allowed, whether it is on, and who may use it. ${WHERE_SERVERS} Write them down before you switch Open WebUI off.`
+    });
+  }
+  const recorded = new Set(context.of('knowledge').map(({ value }) => value.id));
+  for (const base of context.bases.values()) {
+    if (base.users === 0) continue;
+    const listed = Boolean(base.listed);
+    if (recorded.has(base.id) && listed) continue;
+    const missing = [
+      !recorded.has(base.id) && !base.told && 'who may use it',
+      !listed && 'its folders'
+    ].filter(Boolean);
+    if (missing.length === 0) continue;
+    ledger.note({
+      record: `Knowledge base ${base.name}`,
+      what: `Knowledge base ${base.name}, settings`,
+      outcome: 'manual',
+      why: `The upload does not show ${missing.join(' and ')}. Look under Workspace → Knowledge in Open WebUI before you switch it off.`
     });
   }
 }

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { slugifyAppId, uniqueAppId } from '../appId.js';
-import { BUILTIN_AUTO_VARIABLES, extractVariableNames } from '../promptVariables.js';
 import { fingerprint, plainText } from './ledger.js';
 import { prepareOpenApi } from './openApi.js';
+import { convertPlaceholders, placeholdersIn } from './placeholders.js';
 
 /**
  * An assistant of another product, as every reader hands it over. A reader
@@ -17,16 +17,17 @@ import { prepareOpenApi } from './openApi.js';
  * | `product` | `custom-gpt`, `copilot-studio`, `langdock`, `open-webui`, `librechat` |
  * | `name`, `description`, `instructions` | same names |
  * | `enabled` (`false`: it was switched off) | none |
+ * | `placeholders` `{ [name]: text }`: what iHub writes for the product's own `{{name}}`, see `placeholders.js`. Replaced in the instructions and the starters; a reader notes only those without an entry | none |
  * | `greeting` | `greeting` |
  * | `starters[]` `{ title?, text }` | `starter:<index>` |
  * | `model` | `model` |
  * | `temperature` | `temperature` |
  * | `thinkingLevel` `minimal`, `low`, `medium`, `high`, `xhigh` | `thinkingLevel` |
- * | `capabilities` `{ webSearch, codeInterpreter, imageGeneration, canvas, fileUpload }` (booleans) | `capability:<name>` |
+ * | `capabilities` `{ webSearch, codeInterpreter, imageGeneration, canvas, fileUpload, imageUpload }` (booleans; `imageUpload: false`: no pictures in a question) | `capability:<name>` |
  * | `files[]` `{ name, bytes?, why? }`; without `bytes` the export only names the file; `inPrompt`: it was sent in full with every request | `file:<index>` |
  * | `links[]` `{ url, title? }` web pages used as knowledge | `link:<index>` |
  * | `actions[]` `{ name, openapi, auth: { type, scheme?, header?, detail? }, asksFirst? }`; `asksFirst: false` when writing calls ran without a confirmation, `why` when the reader rewrote it | `action:<index>`, `action:<index>:auth` |
- * | `mcpServers[]` `{ name, url, auth?, transport? }` | `mcp:<index>` |
+ * | `mcpServers[]` `{ name, url, auth?, transport?, why? }`; `why`: what an admin has to know when connecting it | `mcp:<index>` |
  * | `variables[]` `{ name, label, type, required, options?, placeholder?, description?, defaultValue? }` | `variable:<index>` |
  * | `helpers[]` `{ name, key? }` other assistants it hands work to | `helper:<index>` |
  * | `access` (text) who could use it | `access` |
@@ -34,6 +35,9 @@ import { prepareOpenApi } from './openApi.js';
  *
  * `auth.type`: `none`, `basic`, `bearer`, `header` (with `header`), `query`
  * (with `header` as the parameter), `oauth-user`, `oauth-client`, `unknown`.
+ *
+ * The lines of the report name what a value belongs to when the reader says
+ * `ledger.record(file, path, { assistant, name })` for each record it knows.
  *
  * @typedef {object} Assistant
  */
@@ -55,8 +59,9 @@ const MAX_PROJECT_FILES = 100;
 const MAX_TEXT_BYTES = 10_000_000;
 const TITLE_LENGTH = 60;
 
-/** The placeholders iHub fills in an app's prompt and in what a person sends. */
-const FILLED = new Set([...BUILTIN_AUTO_VARIABLES, 'tone', 'projects']);
+/** For the line on sharing, also when the export says nothing about it. */
+export const OPEN_ONCE_ON =
+  'The app is imported switched off. Once you switch it on, every group that may use all apps can use it, by default everyone who is signed in. If it was private or for some people only, limit the apps of these groups first.';
 
 /**
  * The files an app takes in a chat. Without a list iHub refuses Excel and
@@ -99,6 +104,11 @@ const CAPABILITY_RESULT = {
     outcome: 'manual',
     why: 'In iHub, pictures come from the model. Pick a model that creates images for this app.'
   },
+  imageUpload: {
+    outcome: 'manual',
+    to: 'app › upload',
+    why: 'Works in iHub if the model of the app can read pictures.'
+  },
   canvas: {
     outcome: 'manual',
     why: 'The chat of an iHub app does not open a canvas by itself. Every app has a canvas page people can switch to, and document skills can be added to the app.'
@@ -129,22 +139,10 @@ const short = text => {
   return line.length > TITLE_LENGTH ? `${cut(line, TITLE_LENGTH - 1).trimEnd()}…` : line;
 };
 
-/** What happens to a text that holds placeholders iHub fills by itself; else nothing. */
-function filledPlaceholders(text) {
-  const names = extractVariableNames(text).filter(name => FILLED.has(name));
-  if (names.length === 0) return null;
-  return {
-    outcome: 'changed',
-    why: `The text moved word for word, but iHub puts a value of its own in place of ${names
-      .map(name => `{{${name}}}`)
-      .join(', ')}.`
-  };
-}
-
 const extensionOf = name => /\.[^./\\]*$/.exec(name)?.[0].toLowerCase() ?? '';
 
 /** Why iHub cannot use a file as knowledge, or `''`. The server checks the same bytes. */
-function knowledgeProblem(name, bytes) {
+export function knowledgeProblem(name, bytes) {
   const extension = extensionOf(name);
   if (bytes.length === 0) {
     return 'The file is empty in the export. If it should not be, download it again.';
@@ -213,7 +211,12 @@ export function toIhub(assistant, ledger, options) {
   const resolve = (slot, result) => ledger.resolve(assistant.key, slot, result);
   const name = plainText(assistant.name).trim() || 'Imported assistant';
   const description = plainText(assistant.description).trim();
-  const instructions = plainText(assistant.instructions);
+  const placeholders = assistant.placeholders || {};
+  const original = plainText(assistant.instructions);
+  const { text: instructions, fate: instructionsFate } = convertPlaceholders(
+    original,
+    placeholders
+  );
   const greeting = plainText(assistant.greeting);
   const id = uniqueAppId(slugifyAppId(name), appIds);
   appIds.add(id);
@@ -241,7 +244,7 @@ export function toIhub(assistant, ledger, options) {
       outcome: 'moved',
       to: 'app › system',
       proof: instructions,
-      ...filledPlaceholders(instructions)
+      ...instructionsFate
     });
   } else {
     ledger.note({
@@ -254,12 +257,22 @@ export function toIhub(assistant, ledger, options) {
   if (greeting.trim()) {
     app.greeting = { [language]: { title: name, subtitle: greeting } };
     resolve('greeting', { outcome: 'moved', to: 'app › greeting', proof: greeting });
+    const shown = placeholdersIn(greeting, placeholders);
+    if (shown.length > 0) {
+      ledger.note({
+        assistant: assistant.key,
+        what: `Placeholders in the greeting: ${shown.join(', ')}`,
+        outcome: 'manual',
+        why: 'iHub shows a greeting as it is written and fills nothing in. Reword it without them.'
+      });
+    }
   }
 
   const isStarter = starter => plainText(starter?.text).trim() !== '';
-  const starters = (assistant.starters || [])
-    .filter(isStarter)
-    .map(({ title, text }) => ({ title: plainText(title), text: plainText(text) }));
+  const starters = (assistant.starters || []).filter(isStarter).map(({ title, text }) => ({
+    title: plainText(title),
+    text: convertPlaceholders(plainText(text), placeholders).text
+  }));
   if (starters.length > 0) {
     app.starterPrompts = starters.map(starter => ({
       title: localized(language, starter.title.trim() || short(starter.text)),
@@ -274,7 +287,7 @@ export function toIhub(assistant, ledger, options) {
             outcome: 'moved',
             to: 'app › starterPrompts',
             proof: plainText(starter.text),
-            ...filledPlaceholders(plainText(starter.text))
+            ...convertPlaceholders(plainText(starter.text), placeholders).fate
           }
         : { outcome: 'lost', why: 'It holds no text iHub could offer.' }
     )
@@ -317,15 +330,23 @@ export function toIhub(assistant, ledger, options) {
   if (capabilities.webSearch) {
     app.websearch = { enabled: true, provider: 'auto', enabledByDefault: true };
   }
-  if (capabilities.fileUpload || capabilities.codeInterpreter) {
+  // Data analysis needs files, unless the export says that people could attach none.
+  if (capabilities.fileUpload ?? capabilities.codeInterpreter) {
     app.upload = {
       enabled: true,
       allowMultiple: true,
       fileUpload: { enabled: true, supportedFormats: [...UPLOAD_FORMATS] },
-      imageUpload: { enabled: true }
+      imageUpload: { enabled: capabilities.imageUpload !== false }
     };
   }
   for (const [capability, on] of Object.entries(capabilities)) {
+    if (capability === 'imageUpload' && on && !app.upload) {
+      resolve('capability:imageUpload', {
+        outcome: 'changed',
+        why: 'The app takes no files, so it takes no pictures either.'
+      });
+      continue;
+    }
     resolve(
       `capability:${capability}`,
       on
@@ -333,7 +354,13 @@ export function toIhub(assistant, ledger, options) {
             outcome: 'lost',
             why: 'iHub has no counterpart.'
           }
-        : { outcome: 'info', why: 'Switched off in the export, and off in iHub.' }
+        : {
+            outcome: 'info',
+            why:
+              capability === 'imageGeneration'
+                ? 'Switched off in the export. In iHub an app makes pictures only if its model does.'
+                : 'Switched off in the export, and off in iHub.'
+          }
     );
   }
 
@@ -523,7 +550,12 @@ export function toIhub(assistant, ledger, options) {
     resolve(`mcp:${index}`, {
       outcome: 'manual',
       to: `integration › ${integrationId}`,
-      why: 'The server address moved. An admin has to connect it once, sign in and pick its actions.'
+      why: [
+        'The server address moved. An admin has to connect it once, sign in and pick its actions.',
+        server.why
+      ]
+        .filter(Boolean)
+        .join(' ')
     });
   });
 
@@ -587,7 +619,7 @@ export function toIhub(assistant, ledger, options) {
   );
   resolve('access', {
     outcome: 'manual',
-    why: `Who may use it is set per group in iHub. Before: ${plainText(assistant.access) || 'not stated'}.`
+    why: `Who may use it is set per group in iHub. Before: ${plainText(assistant.access) || 'not stated'}. ${OPEN_ONCE_ON}`
   });
 
   return {
@@ -608,7 +640,8 @@ function ledgerProof(raw, document, parse) {
   return JSON.stringify(parse(raw)) === JSON.stringify(document) ? raw : document;
 }
 
-function authResult(auth) {
+/** What the report says about the sign-in of a tool. */
+export function authResult(auth) {
   switch (auth.type) {
     case 'none':
       return { outcome: 'moved', to: 'integration › sign-in', why: 'No sign-in needed.' };
@@ -626,7 +659,7 @@ function authResult(auth) {
       return {
         outcome: 'manual',
         to: 'integration › sign-in',
-        why: `The kind of sign-in moved${auth.header ? ` (${auth.header})` : ''}. Exports never hold the key, so an admin has to enter it once.`
+        why: `The kind of sign-in moved${auth.header ? ` (${auth.header})` : ''}. Keys are never taken over, so an admin has to enter it once.`
       };
   }
 }

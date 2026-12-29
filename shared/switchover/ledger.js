@@ -36,6 +36,9 @@ const UNREADABLE =
 
 const PREVIEW_LENGTH = 160;
 
+/** One value in `parts` of a line. A list is never cut, a single long text is. */
+const PART_LENGTH = 2000;
+
 /** Names of fields whose text never belongs in a report. */
 const SECRET_NAME =
   /(secret|passw(or)?d|passphrase|token|credential|authorization|(api|private|access)[-_]?key)s?$/i;
@@ -111,17 +114,60 @@ export function fingerprint(bytes) {
   return `${bytes.length} bytes, checksum ${(hash >>> 0).toString(16).padStart(8, '0')}`;
 }
 
-const hideSecret = (key, value) =>
-  SECRET_NAME.test(key) && typeof value === 'string' && value !== '' ? '••••' : value;
+const HIDDEN = '••••';
 
-function preview(value, path = '') {
-  const shown = hideSecret(path.slice(path.lastIndexOf('/') + 1), value);
-  const text = typeof shown === 'string' ? shown : JSON.stringify(shown, hideSecret);
-  const flat = String(text ?? '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (flat.length <= PREVIEW_LENGTH) return flat;
-  return `${flat.slice(0, PREVIEW_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
+const segmentsOf = path =>
+  path
+    .split('/')
+    .slice(1)
+    .map(raw => raw.replace(/~1/g, '/').replace(/~0/g, '~'));
+
+/** `{ name: 'api_key', value: 'x' }`: a secret under the name of its neighbour. */
+const isNamedSecret = (owner, key) =>
+  key === 'value' && [owner?.name, owner?.key].some(name => SECRET_NAME.test(plainText(name)));
+
+/** A value with every text below a secret name hidden, however deep it stands. */
+function masked(value, hidden) {
+  if (!isContainer(value)) {
+    return hidden && typeof value === 'string' && value !== '' ? HIDDEN : value;
+  }
+  if (Array.isArray(value)) return value.map(child => masked(child, hidden));
+  return Object.fromEntries(
+    Object.entries(value).map(([key, child]) => [
+      key,
+      masked(child, hidden || SECRET_NAME.test(key) || isNamedSecret(value, key))
+    ])
+  );
+}
+
+function cutText(text, length) {
+  if (text.length <= length) return text;
+  return `${text.slice(0, length - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
+}
+
+/** A value on one line; a list or object with a single value in it as that value. */
+function preview(value, hidden, length = PREVIEW_LENGTH) {
+  let shown = masked(value, hidden);
+  if (isContainer(shown)) {
+    const filled = leavesOf(shown).filter(([, leaf]) => !isEmpty(leaf));
+    shown = filled.length === 1 ? filled[0][1] : shown;
+  }
+  const text = typeof shown === 'string' ? shown : JSON.stringify(shown);
+  return cutText(
+    String(text ?? '')
+      .replace(/\s+/g, ' ')
+      .trim(),
+    length
+  );
+}
+
+/** What people call an entry of a list, or `''`. */
+function nameIn(value) {
+  if (!isContainer(value) || Array.isArray(value)) return '';
+  const name = ['name', 'title', 'filename', 'label', 'command', 'id']
+    .map(key => value[key])
+    .find(text => typeof text === 'string' && text.trim());
+  return name ? cutText(name.replace(/\s+/g, ' ').trim(), 80) : '';
 }
 
 export class Ledger {
@@ -130,6 +176,8 @@ export class Ledger {
   #entries = [];
   #slots = new Map();
   #notes = [];
+  /** `file` + newline + pointer → { assistant, name } */
+  #records = new Map();
 
   /** Enter a parsed document (JSON, YAML, XML as an object). */
   addDocument(file, root) {
@@ -160,6 +208,46 @@ export class Ledger {
   }
 
   /**
+   * Say what stands at a place: an assistant, a tool, a prompt. Every line about
+   * a value at or below it then names it (`record`), and a value nobody claimed
+   * there is a loss of this assistant. The innermost record counts.
+   *
+   * @param {string|null} [about.assistant] - Key of the assistant it belongs to.
+   * @param {string} about.name - What people call it, e.g. `Tool Calculator`.
+   */
+  record(file, path, { assistant = null, name }) {
+    this.#records.set(`${file}\n${path}`, { assistant, name, path });
+  }
+
+  #recordAt(file, path) {
+    if (this.#records.size === 0) return undefined;
+    for (let at = path; ; at = at.slice(0, at.lastIndexOf('/'))) {
+      const record = this.#records.get(`${file}\n${at}`);
+      if (record || at === '') return record;
+    }
+  }
+
+  /** A pointer in words: the entries of a list by their name, else counted from 1. */
+  #placeOf(file, path, from = '') {
+    const words = [];
+    let current = this.valueAt(file, from);
+    for (const key of segmentsOf(path.slice(from.length))) {
+      const isEntry = Array.isArray(current);
+      current = current?.[key];
+      words.push(isEntry ? nameIn(current) || `entry ${Number(key) + 1}` : key);
+    }
+    return words;
+  }
+
+  /** Whether a value stands below a name that says it is a secret. */
+  #isSecret(file, path) {
+    const segments = segmentsOf(path);
+    if (segments.some(segment => SECRET_NAME.test(segment))) return true;
+    if (segments.at(-1) !== 'value') return false;
+    return isNamedSecret(this.valueAt(file, path.slice(0, path.lastIndexOf('/'))), 'value');
+  }
+
+  /**
    * Take the leaves at and below `path` that no one took yet. Claim the
    * special parts of an object first and the rest of it last.
    *
@@ -170,11 +258,18 @@ export class Ledger {
     if (!document) throw new Error(`Not entered: ${file}`);
     const value = this.valueAt(file, path);
     const taken = leavesOf(value)
-      .map(([below]) => document.leaves.get(path + below))
-      .filter(leaf => leaf && !leaf.entry);
+      .map(([below]) => [path + below, document.leaves.get(path + below)])
+      .filter(([, leaf]) => leaf && !leaf.entry);
     if (taken.length === 0) return null;
-    const entry = { file, path, value, leaves: taken.length, ...fields };
-    for (const leaf of taken) leaf.entry = entry;
+    const entry = {
+      file,
+      path,
+      value,
+      leaves: taken.length,
+      taken: taken.map(([at, leaf]) => [at, leaf.value]),
+      ...fields
+    };
+    for (const [, leaf] of taken) leaf.entry = entry;
     this.#entries.push(entry);
     return entry;
   }
@@ -221,10 +316,12 @@ export class Ledger {
         continue;
       }
       const same = outcome !== 'moved' || entry.reference || canonical(proof) === canonical(wanted);
-      const readable = outcome !== 'moved' || entry.reference || !isUnreadable(wanted);
+      const isText = ['moved', 'changed'].includes(outcome) && !entry.reference;
+      const readable = !isText || !isUnreadable(wanted);
       entry.outcome = same && readable ? outcome : 'changed';
       entry.to = to;
-      if (!readable) entry.why = UNREADABLE;
+      if (!readable)
+        entry.why = [outcome === 'changed' && why, UNREADABLE].filter(Boolean).join(' ');
       else entry.why = same ? why : why || 'The text in iHub is not identical to the original.';
     }
   }
@@ -233,49 +330,78 @@ export class Ledger {
    * A loss the export itself cannot show: something the other product is
    * known to leave out, or a file the export names but does not contain.
    * With a `slot`, the line follows what becomes of that part of the import.
+   * `record` names what the line is about when that is no assistant.
    */
-  note({ assistant = null, what, outcome = 'lost', why, file = '', to = '', slot }) {
-    const row = { assistant, what, outcome, why, file, path: '', to, leaves: 0 };
+  note({ assistant = null, what, outcome = 'lost', why, file = '', to = '', slot, record = '' }) {
+    const row = { assistant, what, outcome, why, file, path: '', to, leaves: 0, record };
     this.#notes.push(slot ? { ...row, slot } : row);
+  }
+
+  /**
+   * The values behind an entry, one by one. What the writer took over as a
+   * whole (an API description, a file) stays one value.
+   */
+  #partsOf({ file, path, value, taken, slot, secret, outcome }) {
+    const whole = slot && ['moved', 'changed'].includes(outcome);
+    const filled = whole ? [] : taken.filter(([, leaf]) => !isEmpty(leaf));
+    return (filled.length > 0 ? filled : [[path, value]]).map(([at, leaf]) => ({
+      path: at,
+      value: preview(leaf, secret || this.#isSecret(file, at), PART_LENGTH)
+    }));
   }
 
   /** Every line of the report. Nothing entered is missing from it. */
   rows() {
-    const rows = this.#entries.map(({ value, reference: _r, expect: _e, ...entry }) => ({
-      ...entry,
-      outcome: entry.outcome || (isEmpty(value) ? 'info' : 'lost'),
-      why: entry.outcome ? entry.why : isEmpty(value) ? EMPTY : NOT_WRITTEN,
-      to: entry.to || '',
-      preview: entry.secret ? '••••' : preview(value, entry.path)
-    }));
+    return this.#rows().map(({ parts: _parts, ...row }) => row);
+  }
+
+  #rows() {
+    const rows = this.#entries.map(({ value, reference: _r, expect: _e, taken, ...entry }) => {
+      const outcome = entry.outcome || (isEmpty(value) ? 'info' : 'lost');
+      return {
+        ...entry,
+        outcome,
+        why: entry.outcome ? entry.why : isEmpty(value) ? EMPTY : NOT_WRITTEN,
+        to: entry.to || '',
+        preview: entry.secret ? HIDDEN : preview(value, this.#isSecret(entry.file, entry.path)),
+        record: this.#recordAt(entry.file, entry.path)?.name ?? '',
+        parts: () => this.#partsOf({ ...entry, value, taken, outcome })
+      };
+    });
     for (const [file, { leaves }] of this.#documents) {
       for (const [path, { value, entry }] of leaves) {
         if (entry) continue;
         const empty = isEmpty(value);
+        const record = this.#recordAt(file, path);
+        const place = this.#placeOf(file, path, record?.path);
         rows.push({
-          assistant: null,
+          assistant: record?.assistant ?? null,
           file,
           path,
           leaves: 1,
-          what: path ? path.slice(1).replace(/\//g, ' › ') : file,
+          what: [record?.name, ...place].filter(Boolean).join(' › ') || file,
           outcome: empty ? 'info' : 'lost',
           why: empty ? EMPTY : NOT_RECOGNISED,
           to: '',
-          preview: preview(value, path),
+          preview: preview(value, this.#isSecret(file, path)),
+          record: record?.name ?? '',
+          parts: () => this.#partsOf({ file, path, value, taken: [[path, value]] }),
           unknown: !empty
         });
       }
     }
-    return [...rows, ...this.#notes.map(row => ({ ...row, preview: '' }))];
+    return [...rows, ...this.#notes.map(row => ({ ...row, preview: '', parts: () => [] }))];
   }
 
   /**
    * The rows as people read them: values of one thing (the name and the bytes
-   * of a file, the parts of a tool) with the same fate are one line.
+   * of a file, the parts of a tool) with the same fate are one line. `count`
+   * says how many rows it stands for, and `parts` holds every value behind it
+   * (empty when `preview` shows all there is).
    */
   lines() {
     const lines = new Map();
-    for (const { slot, ...row } of this.rows()) {
+    for (const { slot, parts, ...row } of this.#rows()) {
       const key = JSON.stringify([
         row.assistant,
         slot || `${row.file} ${row.path.replace(/\/[^/]*$/, '')}`,
@@ -285,10 +411,29 @@ export class Ledger {
         row.unknown ? row.path : ''
       ]);
       const line = lines.get(key);
-      if (line) line.leaves += row.leaves;
-      else lines.set(key, { slot: slot || null, ...row });
+      if (line) {
+        line.leaves += row.leaves;
+        line.count += 1;
+        line.previews.push(row.preview);
+        line.parts.push(...parts());
+      } else {
+        lines.set(key, {
+          slot: slot || null,
+          ...row,
+          count: 1,
+          previews: [row.preview],
+          parts: parts()
+        });
+      }
     }
-    return [...lines.values()];
+    return [...lines.values()].map(({ previews, ...line }) => {
+      const shown = cutText([...new Set(previews)].filter(Boolean).join(', '), PREVIEW_LENGTH);
+      const [first] = line.parts;
+      const saysAll =
+        line.parts.length === 0 ||
+        (line.parts.length === 1 && first.path === line.path && first.value === shown);
+      return { ...line, preview: shown, parts: saysAll ? [] : line.parts };
+    });
   }
 
   /** How many values were entered, and how many the rows account for. The two are equal. */

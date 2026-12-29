@@ -9,6 +9,8 @@ import { openExport } from '../../shared/switchover/exportFiles.js';
 import { Ledger } from '../../shared/switchover/ledger.js';
 import { openWebUi } from '../../shared/switchover/readers/openWebUi.js';
 import { toIhub } from '../../shared/switchover/toIhub.js';
+import { convertExport } from '../../shared/switchover/index.js';
+import { assertFindable } from './support/switchoverFindable.js';
 
 const encode = text => new TextEncoder().encode(text);
 const json = (name, value) => ({ name, bytes: encode(JSON.stringify(value)) });
@@ -35,6 +37,14 @@ async function convert(...uploads) {
   const totals = ledger.totals();
   assert.equal(totals.entered, totals.accounted);
   const rows = ledger.rows();
+  const nameOf = new Map(read.map(({ key, name }) => [key, name]));
+  const report = ledger
+    .lines()
+    .map(line => ({ ...line, assistantName: nameOf.get(line.assistant) || '' }));
+  const documents = uploads
+    .filter(({ name }) => name.endsWith('.json'))
+    .map(({ name, bytes }) => [name, JSON.parse(new TextDecoder().decode(bytes))]);
+  assertFindable(Object.fromEntries(documents), { report, assistants: apps });
   return {
     apps,
     read,
@@ -92,15 +102,16 @@ describe('Open WebUI reader: detection', () => {
 });
 
 describe('Open WebUI reader: assistants', () => {
-  it('moves instructions word for word and names placeholders iHub does not fill', async () => {
+  it('writes placeholders the way iHub does and leaves the rest of the instructions alone', async () => {
     const system = '  Today is {{CURRENT_DATE}}.\n\nTeam: {{USER_GROUPS}}, {{date}}\n';
     const { apps, row, rows } = await convert(json('models.json', [model({}, {}, { system })]));
-    assert.equal(apps[0].app.system.en, system);
+    assert.equal(apps[0].app.system.en, system.replace('{{CURRENT_DATE}}', '{{date_iso}}'));
     // iHub fills in `{{date}}`, which Open WebUI left alone.
     assert.equal(row('Instructions').outcome, 'changed');
-    assert.match(row('Placeholder {{CURRENT_DATE}}').why, /\{\{date\}\}/);
+    assert.match(row('Instructions').why, /\{\{CURRENT_DATE\}\} → \{\{date_iso\}\}/);
+    assert.match(row('Instructions').why, /own in place of \{\{date\}\}/);
     assert.equal(row('Placeholder {{USER_GROUPS}}').outcome, 'manual');
-    assert.equal(rows.filter(r => r.what.startsWith('Placeholder')).length, 2);
+    assert.equal(rows.filter(r => r.what.startsWith('Placeholder')).length, 1);
   });
 
   it('reports a field nobody knows, at every level', async () => {
@@ -201,7 +212,7 @@ describe('Open WebUI reader: assistants', () => {
     const copy = rows.filter(r => r.file === 'old.json' && r.outcome === 'lost');
     assert.deepEqual(
       copy.map(r => r.path),
-      ['/0/params']
+      ['/0/params/system']
     );
   });
 
@@ -235,7 +246,10 @@ describe('Open WebUI reader: who may use it', () => {
       { id: 'g1', name: 'Support', permissions: null, member_count: 3 }
     ]);
     assert.match((await before({ access_grants: [grant] }, groups)).why, /the group Support/);
-    assert.match((await before({ access_grants: [grant] })).why, /unknown group/);
+    assert.match(
+      (await before({ access_grants: [grant] })).why,
+      /1 group known here only by ID \(g1;/
+    );
     assert.match(
       (
         await before(
@@ -243,7 +257,7 @@ describe('Open WebUI reader: who may use it', () => {
           groups
         )
       ).why,
-      /the group Support and 2 people/
+      /the group Support and 2 people known here only by ID \(a, b;/
     );
   });
 });
@@ -457,5 +471,369 @@ describe('Open WebUI reader: code and shared things', () => {
   it('leaves a file it cannot place unrecognised', async () => {
     const { rows } = await convert(json('models.json', [model()]), text('letter.txt', 'Hello'));
     assert.equal(rows.find(r => r.file === 'letter.txt').unknown, true);
+  });
+});
+
+/** The whole way of an upload, and that each of its values can be found again. */
+async function full(uploads, texts = {}) {
+  const files = [
+    ...Object.entries(uploads).map(([name, value]) => json(name, value)),
+    ...Object.entries(texts).map(([name, value]) =>
+      value instanceof Uint8Array ? { name, bytes: value } : text(name, value)
+    )
+  ];
+  const result = await convertExport(files, { JSZip, yaml });
+  assert.equal(result.totals.entered, result.totals.accounted);
+  assertFindable(uploads, result);
+  const find = (what, outcome) =>
+    result.report.find(
+      row =>
+        (what instanceof RegExp ? what.test(row.what) : row.what === what) &&
+        (!outcome || row.outcome === outcome)
+    );
+  return { ...result, find };
+}
+
+const zipBytes = async entries => (await zip('x.zip', entries)).bytes;
+const names = assistant => (assistant.project?.files || []).map(({ name }) => name).sort();
+const base = (id, name, more) => ({
+  ...{ id, user_id: 'u1', name, description: `About ${name}`, meta: null, access_grants: [] },
+  ...{ created_at: 1, updated_at: 1, files: null, write_access: true },
+  ...more
+});
+const record = (id, filename, more) => ({
+  ...{ id, user_id: 'u1', hash: 'h', filename, data: null },
+  meta: { name: filename, content_type: 'text/plain', size: 3, data: {} },
+  ...{ created_at: 1, updated_at: 1, directory_id: null, directory_path: '' },
+  ...more
+});
+const listing = (items, more) => ({
+  ...{ items, directories: [], breadcrumbs: [], total: items.length },
+  ...more
+});
+
+const OPS = '44444444-4444-4444-8444-444444444444';
+const ops = { id: OPS, name: 'Operations', type: 'collection' };
+
+describe('Open WebUI reader: file lists and ZIPs without a name', () => {
+  const both = [model({}, { knowledge: [{ id: HR, name: 'HR rules', type: 'collection' }, ops] })];
+  const leave = record(FILE_A, 'leave.md');
+  const guide = record(FILE_B, 'guide.docx');
+
+  it('says of a list and a ZIP nothing joins that nobody can tell, and nothing false', async () => {
+    const { assistants, find, report } = await full(
+      { 'models.json': both, 'list-1.json': listing([leave]), 'list-2.json': listing([guide]) },
+      { [`${FILE_A}_leave.md`]: 'original', 'archive.zip': await zipBytes({ 'other.md.txt': 'x' }) }
+    );
+    assert.equal(assistants[0].project, null);
+    for (const subject of [
+      'File list list-1.json',
+      'File list list-2.json',
+      'ZIP file archive.zip'
+    ]) {
+      assert.match(find(subject).why, /Cannot tell which knowledge base/);
+    }
+    assert.match(find('File list list-1.json').why, /leave\.md/);
+    assert.match(
+      find('Knowledge base HR rules', 'lost').why,
+      /list-1\.json, list-2\.json, archive/
+    );
+    assert.match(find(`File ${FILE_A}_leave.md`).why, /in the file list list-1\.json/);
+    const texts = JSON.stringify(report);
+    assert.doesNotMatch(texts, /No assistant in this export uses/);
+    assert.doesNotMatch(texts, /only names this knowledge base/);
+  });
+
+  it('joins a list by its folders, by a known file and by the collection of a file', async () => {
+    const folder = { id: 'd1', knowledge_id: HR, parent_id: null, name: 'devices' };
+    for (const [more, list] of [
+      [{}, listing([leave], { directories: [folder] })],
+      [{ 'kb.json': base(HR, 'HR rules', { files: [{ id: FILE_A }] }) }, listing([leave])],
+      [{}, [record(FILE_A, 'leave.md', { meta: { name: 'leave.md', collection_name: HR } })]]
+    ]) {
+      const { assistants, find } = await full(
+        { 'models.json': both, 'list.json': list, ...more },
+        { [`${FILE_A}_leave.md`]: 'original' }
+      );
+      assert.deepEqual(names(assistants[0]), ['leave.md']);
+      assert.equal(find('File leave.md of Knowledge base HR rules').outcome, 'moved');
+      assert.equal(find(/^File list/), undefined);
+    }
+  });
+
+  it('joins a ZIP to the list with the same files, and the other way round', async () => {
+    const texts = await zipBytes({ 'leave.md.txt': 'extract' });
+    const { assistants, find } = await full(
+      { 'models.json': both, 'HR rules.json': listing([leave]), 'list.json': listing([guide]) },
+      { 'download.zip': texts, 'Operations.zip': await zipBytes({ 'guide.docx.txt': 'extract' }) }
+    );
+    assert.deepEqual(names(assistants[0]), ['guide.docx.txt', 'leave.md.txt']);
+    assert.equal(find('download.zip belongs to the knowledge base HR rules').outcome, 'manual');
+    assert.equal(find('list.json belongs to the knowledge base Operations').outcome, 'manual');
+  });
+
+  it('does not join a ZIP that fits two lists', async () => {
+    const { assistants, find } = await full(
+      {
+        'models.json': both,
+        'HR rules.json': listing([leave]),
+        'Operations.json': listing([record(FILE_B, 'leave.md')])
+      },
+      { 'download.zip': await zipBytes({ 'leave.md.txt': 'extract' }) }
+    );
+    assert.equal(assistants[0].project, null);
+    assert.match(find('ZIP file download.zip').why, /Cannot tell/);
+    assert.match(find('File leave.md of Knowledge base HR rules').why, /in download\.zip/);
+  });
+
+  it('takes the originals although the ZIP has the texts and no list names them', async () => {
+    const { assistants, find, report } = await full(
+      { 'models.json': both },
+      {
+        'HR rules.zip': await zipBytes({ 'leave.md.txt': 'text', 'notes.txt': 'note' }),
+        [`${FILE_A}_leave.md`]: '# text',
+        [`${FILE_B}_notes.txt`]: 'note'
+      }
+    );
+    assert.deepEqual(names(assistants[0]), ['leave.md', 'notes.txt']);
+    assert.equal(find('File leave.md of Knowledge base HR rules').outcome, 'moved');
+    assert.equal(find('File leave.md.txt, second copy').outcome, 'info');
+    assert.doesNotMatch(JSON.stringify(report), /as far as the export tells/);
+  });
+
+  it('tells two originals of one name apart by their text, or keeps the text', async () => {
+    const upload = async second => {
+      const { assistants } = await full(
+        { 'models.json': both },
+        {
+          'HR rules.zip': await zipBytes({ 'notes.txt': 'mine' }),
+          [`${FILE_A}_notes.txt`]: 'mine',
+          [`${FILE_B}_notes.txt`]: second
+        }
+      );
+      return new TextDecoder().decode(assistants[0].project.files[0].bytes);
+    };
+    assert.equal(await upload('another'), 'mine');
+    assert.equal(await upload('mine'), 'mine');
+  });
+
+  it('uses the text of a file that is not UTF-8', async () => {
+    const { assistants, find } = await full(
+      { 'models.json': both, 'HR rules.json': listing([record(FILE_A, 'rates.csv')]) },
+      {
+        [`${FILE_A}_rates.csv`]: new Uint8Array([0x47, 0x72, 0xfc, 0xdf]),
+        'HR rules.zip': await zipBytes({ 'rates.csv.txt': 'Grüß' })
+      }
+    );
+    assert.deepEqual(names(assistants[0]), ['rates.csv.txt']);
+    assert.match(find('File rates.csv.txt of Knowledge base HR rules').why, /not saved as UTF-8/);
+    assert.equal(find(`File ${FILE_A}_rates.csv`).outcome, 'changed');
+  });
+
+  it('names every folder and the files in it', async () => {
+    const folder = (id, name, parent) => ({ id, knowledge_id: HR, parent_id: parent, name });
+    const { find } = await full(
+      {
+        'models.json': both,
+        'list.json': listing([record(FILE_A, 'leave.md', { directory_id: 'd2' })], {
+          directories: [folder('d1', 'Rules', null), folder('d2', 'Leave', 'd1')]
+        })
+      },
+      { [`${FILE_A}_leave.md`]: 'x' }
+    );
+    const line = find('Folder Rules/Leave of the knowledge base HR rules');
+    assert.equal(line.outcome, 'lost');
+    assert.equal(line.preview, 'Leave');
+    assert.match(find('Folder of leave.md', 'lost').why, /in the folder Rules\/Leave/);
+  });
+});
+
+describe('Open WebUI reader: connections to tool servers', () => {
+  const spec = JSON.stringify({
+    openapi: '3.1.0',
+    servers: [{ url: 'https://old.example.com' }],
+    paths: {
+      '/orders': {
+        get: { operationId: 'listOrders' },
+        delete: { operationId: 'dropOrders' }
+      }
+    }
+  });
+  const connection = (more, config) => ({
+    url: 'https://shop.example.com/api',
+    path: 'openapi.json',
+    type: 'openapi',
+    auth_type: 'bearer',
+    forward_cookies: true,
+    headers: { 'X-Team': 'hidden-1' },
+    key: 'hidden-2',
+    config: {
+      enable: true,
+      function_name_filter_list: 'listOrders',
+      access_grants: [{ principal_type: 'user', principal_id: 'u7', permission: 'read' }],
+      ...config
+    },
+    info: { id: 'shop', name: 'Shop', description: 'Orders of the shop' },
+    spec_type: 'json',
+    spec,
+    colour: 'hidden-3',
+    ...more
+  });
+  const users = { users: [{ id: 'u7', name: 'Robin', email: 'r@example.com', role: 'user' }] };
+  const read = (toolIds, ...connections) =>
+    full({
+      'models.json': [model({}, { toolIds })],
+      'servers.json': { TOOL_SERVER_CONNECTIONS: connections },
+      'users.json': { ...users, total: 1 }
+    });
+
+  it('builds the connection from the description in it, with its address and allow-list', async () => {
+    const { assistants, find, report } = await read(['server:shop'], connection());
+    const [made] = assistants[0].integrations;
+    assert.deepEqual(
+      made.actions.map(({ name }) => name),
+      ['listOrders']
+    );
+    assert.equal(made.openapi.document.servers[0].url, 'https://shop.example.com/api');
+    assert.equal(made.auth.kind, 'bearer');
+    const line = find('Tool server Shop', 'changed');
+    assert.match(line.why, /left out: dropOrders/);
+    assert.match(line.why, /the header X-Team/);
+    assert.match(find('Sign-in of Shop (A key (Bearer))').why, /enter it once/);
+    assert.match(find('Tool server Shop: who could use it').why, /the person Robin/);
+    assert.equal(find('Tool server Shop: cookies of the person are passed on').outcome, 'lost');
+    assert.equal(find('Tool server Shop: setting colour').outcome, 'lost');
+    assert.ok(find('Tool server Shop: header X-Team'));
+    assert.doesNotMatch(JSON.stringify(report), /hidden-/);
+  });
+
+  it('says where a description is when it is not in the upload', async () => {
+    const { find } = await read(['server:shop'], connection({ spec_type: 'url', spec: '' }));
+    const { why } = find('Tool server Shop', 'manual');
+    assert.match(why, /from https:\/\/shop\.example\.com\/api\/openapi\.json/);
+    assert.match(why, /Only some of its functions were offered: listOrders/);
+  });
+
+  it('moves an MCP server and says what to pick', async () => {
+    const { assistants, find } = await read(
+      ['server:mcp:shop'],
+      connection({ type: 'mcp', auth_type: 'oauth_2.1', spec: undefined })
+    );
+    assert.equal(assistants[0].integrations[0].mcp.url, 'https://shop.example.com/api');
+    const { why } = find('MCP server Shop');
+    assert.match(why, /OAuth 2\.1 was its sign-in/);
+    assert.match(why, /Pick the same/);
+  });
+
+  it('gives no app a server that was off, and says who used none', async () => {
+    const { assistants, find } = await read(
+      ['server:shop'],
+      connection({}, { enable: false }),
+      connection({ url: 'https://idle.example.com', info: { id: 'idle', name: 'Idle' } })
+    );
+    assert.deepEqual(assistants[0].integrations, []);
+    assert.match(find('Tool server Shop').why, /switched off/);
+    assert.match(find('Tool server Idle: address').why, /No assistant in this export uses/);
+  });
+
+  it('takes a single header as the sign-in when there is no other', async () => {
+    const { assistants } = await read(['server:shop'], connection({ auth_type: 'none' }));
+    assert.equal(assistants[0].integrations[0].auth.header, 'X-Team');
+  });
+
+  it('warns about what the export buttons leave out', async () => {
+    const { find } = await full({
+      'models.json': [model({}, { toolIds: ['server:mcp:erp'], knowledge: [ops] })]
+    });
+    const { why } = find('Tool server erp, settings');
+    for (const part of ['Helper', 'headers', 'scope', 'allowed', 'on', 'who may use it']) {
+      assert.ok(why.includes(part), part);
+    }
+    assert.match(find('Knowledge base Operations, settings').why, /who may use it and its folders/);
+  });
+});
+
+describe('Open WebUI reader: every line names its assistant', () => {
+  it('gives a field nobody knows to the assistant it stands in', async () => {
+    const { report } = await full({
+      'models.json': [
+        model({ id: 'first', name: 'First' }),
+        model({}, { layout: { panels: [{ name: 'Side', width: 3 }, { width: 4 }] } })
+      ]
+    });
+    const unknown = report.filter(row => row.unknown);
+    assert.deepEqual(
+      unknown.map(({ what, assistantName }) => [what, assistantName]),
+      [
+        ['Helper › meta › layout › panels › Side › name', 'Helper'],
+        ['Helper › meta › layout › panels › Side › width', 'Helper'],
+        ['Helper › meta › layout › panels › entry 2 › width', 'Helper']
+      ]
+    );
+  });
+
+  it('names people with the right each has', async () => {
+    const grant = (id, permission) => ({ principal_type: 'user', principal_id: id, permission });
+    const access_grants = [grant('u7', 'read'), grant('u8', 'write'), grant('u9', 'read')];
+    const people = [
+      { id: 'u7', name: 'Robin', email: 'r@example.com', role: 'user', bio: 'Private text' },
+      { id: 'u8', name: 'Kim', email: 'k@example.com', role: 'admin' }
+    ];
+    const { find } = await full({
+      'models.json': [model({ access_grants })],
+      'users.json': { users: people, total: 2 }
+    });
+    const { why } = find('Sharing');
+    assert.match(why, /the person Robin and 1 person known here only by ID \(u9;/);
+    assert.match(why, /edited by the person Kim/);
+    assert.match(why, /switched off\. Once you switch it on, .* everyone who is signed in/);
+    assert.equal(find('Person Robin, bio').preview, '••••');
+  });
+
+  it('says that the settings of a base model were no assistant', async () => {
+    const { find } = await full({ 'models.json': [model({ id: 'm1', base_model_id: null })] });
+    const line = find('Not an assistant in Open WebUI');
+    assert.equal(line.assistantName, 'Helper');
+    assert.match(line.why, /hold instructions/);
+  });
+
+  it('keeps pictures and files off when they were off', async () => {
+    const off = await full({
+      'models.json': [model({}, { capabilities: { vision: false, file_upload: true } })]
+    });
+    assert.equal(off.assistants[0].app.upload.imageUpload.enabled, false);
+    const noFiles = await full({
+      'models.json': [
+        model(
+          {},
+          {
+            capabilities: { file_upload: false, vision: true, code_interpreter: true },
+            defaultFeatureIds: ['code_interpreter']
+          }
+        )
+      ]
+    });
+    assert.equal(noFiles.assistants[0].app.upload, undefined);
+    assert.equal(noFiles.find('Pictures in a question').outcome, 'changed');
+    const hidden = { capabilities: { status_updates: false } };
+    const shown = await full({ 'models.json': [model({}, hidden)] });
+    assert.equal(shown.find('Progress messages').outcome, 'changed');
+  });
+
+  it('shows every tag in one line', async () => {
+    const tags = Array.from({ length: 40 }, (_, n) => ({ name: `Label number ${n}` }));
+    const { find } = await full({ 'models.json': [model({}, { tags })] });
+    const line = find('Tags');
+    assert.equal(line.count, 40);
+    assert.match(line.preview, /^Label number 0, Label number 1, .*…$/);
+    assert.equal(line.parts.at(-1).value, 'Label number 39');
+  });
+
+  it('shows how a second copy differs', async () => {
+    const { find } = await full({
+      'old.json': [model({}, {}, { system: 'Old text.' })],
+      'new.json': [model({ updated_at: 9 })]
+    });
+    assert.equal(find('Model Helper, second copy: params › system').preview, 'Old text.');
   });
 });
