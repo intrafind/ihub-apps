@@ -26,22 +26,41 @@ export function withDefaultAccess(settings, access) {
 }
 
 /**
+ * The key a project's settings are stored under: another one than it has now
+ * after somebody renamed the key in Jira. The server finds them the same way.
+ */
+export function entryKeyOf(settings, project) {
+  const byId =
+    project.id &&
+    Object.keys(settings.projects ?? {}).find(key => settings.projects[key].id === project.id);
+  return byId || project.key;
+}
+
+/**
  * The settings with one field of a project changed. `undefined` takes the
  * field back; a project without any field goes.
  *
  * @param {Object} settings
- * @param {{key: string, name?: string}} project
+ * @param {{key: string, id?: string, name?: string}} project
  * @param {'access'|'content'} field
  * @param {string|undefined} value
  * @returns {Object}
  */
 export function withProjectField(settings, project, field, value) {
-  const { [project.key]: entry = {}, ...others } = settings.projects ?? {};
-  const { [field]: _old, name: _name, ...kept } = entry;
+  const { [entryKeyOf(settings, project)]: entry = {}, ...others } = settings.projects ?? {};
+  const { [field]: _old, name: _name, id: storedId, ...kept } = entry;
+  const id = project.id ?? storedId;
   const next = value ? { ...kept, [field]: value } : kept;
   const projects =
     Object.keys(next).length > 0
-      ? { ...others, [project.key]: { ...(project.name ? { name: project.name } : {}), ...next } }
+      ? {
+          ...others,
+          [project.key]: {
+            ...(id ? { id } : {}),
+            ...(project.name ? { name: project.name } : {}),
+            ...next
+          }
+        }
       : others;
   const { projects: _projects, ...rest } = settings;
   return Object.keys(projects).length > 0 ? { ...rest, projects } : rest;
@@ -57,7 +76,7 @@ export function withProjectField(settings, project, field, value) {
  * @returns {Array<{key: string, name: string, unseen?: true}>}
  */
 export function projectRows(listed, settings, query) {
-  const keys = new Set(listed.map(project => project.key));
+  const keys = new Set(listed.map(project => entryKeyOf(settings, project)));
   const unseen = Object.entries(settings.projects ?? {})
     .filter(([key]) => !keys.has(key))
     .map(([key, entry]) => ({ key, name: entry.name || key, unseen: true }));

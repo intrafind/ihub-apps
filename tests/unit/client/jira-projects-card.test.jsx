@@ -38,7 +38,8 @@ const {
 } = require('../../../client/src/features/admin/components/integrations/useJiraProjectSettings');
 const {
   SaveSectionsBar,
-  SaveSectionsProvider
+  SaveSectionsProvider,
+  useSaveSection
 } = require('../../../client/src/features/admin/components/SaveSections');
 
 beforeAll(async () => {
@@ -62,11 +63,12 @@ beforeEach(() => {
 /** The page: it holds the edits, the card goes with its tab. */
 function Page({ settings }) {
   const [shown, setShown] = useState(true);
-  const { draft, setDraft } = useJiraProjectSettings({
+  const { draft, setDraft, section } = useJiraProjectSettings({
     instanceId: 'jira',
     settings,
     onSaved: async () => {}
   });
+  useSaveSection('jiraProjects', section);
   return (
     <>
       <button onClick={() => setShown(!shown)}>Other tab</button>
@@ -126,6 +128,21 @@ test('shows a project with a setting that the own account does not see', async (
   const row = await screen.findByTestId('jira-project-OLD');
   await waitFor(() =>
     expect(within(row).getByText('Your account does not see this project.')).toBeInTheDocument()
+  );
+});
+
+test('finds the setting of a project whose key was renamed, and stores it under the new key', async () => {
+  mockFetch.mockResolvedValue({ items: [{ key: 'PEOPLE', id: '2', name: 'People' }] });
+  show({ projects: { HR: { id: '2', name: 'People', access: 'none' } } });
+  await screen.findByTestId('jira-project-PEOPLE');
+  expect(screen.queryByTestId('jira-project-HR')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Access to People')).toHaveValue('none');
+  choose('Access to People', 'read');
+  save();
+  await waitFor(() =>
+    expect(mockSave).toHaveBeenCalledWith('jira', {
+      projects: { PEOPLE: { id: '2', name: 'People', access: 'read' } }
+    })
   );
 });
 

@@ -114,7 +114,8 @@ Good to know:
 
 - These settings only take rights away. Nobody gets more than their own Jira account allows.
 - A setting counts for the project an issue is in now, also when somebody uses an old key of the
-  issue or of the project.
+  issue or of the project. It also stays when somebody renames the project's key in Jira.
+- Every refused action is in the audit log (**Admin → Audit log**).
 - If most projects are **Not used**, a search can stop before it found every allowed issue. The
   result then says that there may be more.
 - A project with a setting that your account does not see stays in the list, with a note.
@@ -131,12 +132,15 @@ In `contents/config/integrations.json` the settings are `projectSettings` of the
   "projectSettings": {
     "defaultAccess": "read",
     "projects": {
-      "DEMO": { "name": "Demo product", "access": "write" },
-      "PORTAL": { "name": "Customer portal", "content": "outside" }
+      "DEMO": { "id": "10001", "name": "Demo product", "access": "write" },
+      "PORTAL": { "id": "10002", "name": "Customer portal", "content": "outside" }
     }
   }
 }
 ```
+
+`id` is the number Jira gives the project. Without it, a setting is lost when the project's key is
+renamed. The admin page fills it in.
 
 ### Apps
 

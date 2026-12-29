@@ -13,6 +13,7 @@ import { contentTrustLabel } from '../ToolApprovalFields';
 import { CALLOUT_CLASS, SECONDARY_BUTTON_CLASS } from '../formStyles';
 import {
   PROJECT_ACCESS,
+  entryKeyOf,
   projectRows,
   withDefaultAccess,
   withProjectField
@@ -201,7 +202,7 @@ export default function JiraProjectsCard({
       {listing.status !== 'loading' && rows.length > 0 && (
         <ul className="divide-y divide-line">
           {rows.slice(0, limit).map(project => {
-            const entry = current.projects?.[project.key] ?? NO_SETTINGS;
+            const entry = current.projects?.[entryKeyOf(current, project)] ?? NO_SETTINGS;
             const change = field => event =>
               onDraftChange(
                 withProjectField(current, project, field, event.target.value || undefined)

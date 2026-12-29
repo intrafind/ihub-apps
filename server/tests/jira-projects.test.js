@@ -13,6 +13,8 @@ import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import './helpers/scratchContents.js';
 import configCache from '../configCache.js';
+import logger from '../utils/logger.js';
+import { queryAuditLog } from '../services/AuditLogService.js';
 import JiraService from '../services/integrations/JiraService.js';
 import { getIntegrationConnectionService } from '../services/integrations/auth/IntegrationConnectionService.js';
 import { INTEGRATION_AUTH_REQUIRED } from '../services/integrations/auth/integrationAuthRequired.js';
@@ -26,6 +28,10 @@ const user = { id: 'ada' };
 /** Issues by the key they are asked with; `MOVED-1` is in project HR now. */
 const ISSUES = { 'DEMO-1': 'DEMO', 'HR-1': 'HR', 'PORTAL-1': 'PORTAL', 'MOVED-1': 'HR' };
 
+/** The id Jira keeps for a project, whatever its key. */
+const IDS = { DEMO: '1', HR: '2', PORTAL: '3', PEOPLE: '2' };
+const project = key => ({ key, id: IDS[key] });
+
 let settings;
 let requests;
 let pages;
@@ -35,20 +41,23 @@ async function api(endpoint, method, data) {
   requests.push({ endpoint, method, data });
   const url = new URL(endpoint, 'http://jira');
   if (url.pathname === '/project/search') {
-    const all = ['DEMO', 'HR', 'PORTAL'].map(key => ({ key, name: `${key} project` }));
+    const all = ['DEMO', 'HR', 'PORTAL'].map(key => ({ ...project(key), name: `${key} project` }));
     return { values: all, isLast: true };
   }
   if (url.pathname === '/search/jql') {
     const page = Number(url.searchParams.get('nextPageToken') ?? 0);
     return {
-      issues: pages[page].map(key => ({ key, fields: { summary: key } })),
+      issues: pages[page].map(key => ({
+        key,
+        fields: { summary: key, project: project(key.split('-')[0]) }
+      })),
       ...(pages[page + 1] ? { nextPageToken: String(page + 1) } : {})
     };
   }
   // HR was called PEOPLE before; Jira still takes that key.
   if (url.pathname.startsWith('/project/')) {
     const asked = url.pathname.split('/')[2];
-    return { key: asked === 'PEOPLE' ? 'HR' : asked };
+    return project(asked === 'PEOPLE' ? 'HR' : asked);
   }
   if (url.pathname.startsWith('/issue/createmeta/')) {
     return { issueTypes: [{ name: 'Task' }, { name: 'Bug' }, { name: 'Sub-task', subtask: true }] };
@@ -58,7 +67,7 @@ async function api(endpoint, method, data) {
   if (rest === 'comment') return { id: '5' };
   return {
     key,
-    fields: { summary: key, project: { key: ISSUES[key] }, attachment: [{ id: '100' }] }
+    fields: { summary: key, project: project(ISSUES[key]), attachment: [{ id: '100' }] }
   };
 }
 
@@ -129,6 +138,56 @@ describe('access per project', () => {
       found.issues.map(issue => issue.key),
       ['DEMO-1', 'DEMO-2']
     );
+  });
+
+  it('keeps the settings of a project whose key was renamed in Jira', async () => {
+    // Set while the project was still called STAFF.
+    settings = { projects: { STAFF: { id: '2', access: 'none' } } };
+    assert.equal((await jira.getTicket({ issueKey: 'HR-1', user })).error, 'PROJECT_NOT_ALLOWED');
+    const found = await jira.searchTickets({ jql: 'x', user });
+    assert.deepEqual(
+      found.issues.map(issue => issue.key),
+      ['DEMO-1', 'PORTAL-1']
+    );
+    assert.equal(found.issues[0].projectRef, undefined);
+    const listed = await jira.listProjects({ user });
+    assert.deepEqual(listed.projects[0], { key: 'DEMO', name: 'DEMO project' });
+    assert.equal(listed.projects.length, 2);
+  });
+
+  it('checks the project of the answer it returns, and refuses one without a project', async () => {
+    settings = { projects: { HR: { access: 'none' } } };
+    JiraService.makeApiRequest.mock.mockImplementation(async () => ({
+      key: 'DEMO-1',
+      fields: { summary: 'secret' }
+    }));
+    const result = await jira.getTicket({ issueKey: 'DEMO-1', user });
+    assert.equal(result.error, 'GET_TICKET_FAILED');
+    assert.equal(result.ticket, undefined);
+  });
+
+  it('writes a refused action to the audit log', async () => {
+    settings = { projects: { HR: { access: 'read' } } };
+    await jira.addComment({ issueKey: 'HR-1', comment: 'private words', user });
+    const { entries } = await queryAuditLog({ resource: 'integration' });
+    const entry = entries[0];
+    assert.equal(entry.resourceId, 'jira');
+    assert.equal(entry.result, 'failure');
+    assert.equal(entry.actor.id, 'ada');
+    assert.equal(entry.details.code, 'PROJECT_NOT_ALLOWED');
+    assert.doesNotMatch(JSON.stringify(entry), /private words/);
+  });
+
+  it('keeps the words of Jira out of the log', async () => {
+    const lines = [];
+    mock.method(logger, 'error', (...args) => lines.push(JSON.stringify(args)));
+    JiraService.makeApiRequest.mock.mockImplementation(async () => {
+      throw new Error('JIRA API error: Printer of Ada is broken');
+    });
+    const result = await jira.createTicket({ projectKey: 'DEMO', summary: 's', user });
+    assert.match(result.message, /Printer of Ada/);
+    assert.equal(lines.length, 1);
+    assert.doesNotMatch(lines[0], /Ada/);
   });
 
   it('says that a search stopped before it saw everything', async () => {

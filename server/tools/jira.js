@@ -7,11 +7,13 @@
 import JiraService, { isJiraAttachmentId } from '../services/integrations/JiraService.js';
 import {
   contentOfProjects,
+  errorTypeOf,
   hasProjectSettings,
   projectAccess,
-  projectKeyOf
+  projectRefOf
 } from '../services/integrations/jiraProjects.js';
 import logger from '../utils/logger.js';
+import { auditRefusal } from '../services/run/runAudit.js';
 import { JIRA_INSTANCE_ID } from '../services/integrations/jiraConfig.js';
 import { getIntegrationConnectionService } from '../services/integrations/auth/IntegrationConnectionService.js';
 import {
@@ -68,15 +70,21 @@ function jiraAuthFailure(error) {
 }
 
 /** A call an admin's settings for the project do not allow. */
-class JiraProjectRefusal extends Error {}
+class JiraProjectRefusal extends Error {
+  constructor(message, projectKey) {
+    super(message);
+    this.projectKey = projectKey;
+  }
+}
 
 /** Refuse a project the admin left out, or a change in a read-only one. */
-function refuseProject(projectKey, change) {
-  const readable = projectAccess(projectKey) === 'read';
+function refuseProject(project, change) {
+  const readable = projectAccess(project) === 'read';
   throw new JiraProjectRefusal(
     change && readable
-      ? `An administrator set the Jira project ${projectKey} to read only. Nothing was changed.`
-      : 'An administrator does not allow this Jira project here.'
+      ? `An administrator set the Jira project ${project.key} to read only. Nothing was changed.`
+      : 'An administrator does not allow this Jira project here.',
+    project.key
   );
 }
 
@@ -90,29 +98,36 @@ function refuseProject(projectKey, change) {
  * @param {string} params.userId
  * @param {boolean} [params.change=false] - the call changes the issue
  * @param {(content: 'company'|'outside') => void} [params.reportContent]
- * @returns {Promise<{projectKey: string, attachmentIds: string[]}|null>}
+ * @returns {Promise<{project: {key: string, id?: string}, attachmentIds: string[]}|null>}
  * @throws {JiraProjectRefusal}
  */
 async function admitIssue({ issueKey, userId, change = false, reportContent }) {
   if (!hasProjectSettings()) return null;
   const issue = await JiraService.getIssueProject({ issueKey, userId });
-  admitProject({ projectKey: issue.projectKey, change, reportContent });
+  admitProject({ project: issue.project, change, reportContent });
   return issue;
 }
 
 /** {@link admitIssue} for a project that is known already. */
-function admitProject({ projectKey, change = false, reportContent }) {
-  const access = projectAccess(projectKey);
-  if (access === 'none' || (change && access !== 'write')) refuseProject(projectKey, change);
-  const content = contentOfProjects([projectKey]);
+function admitProject({ project, change = false, reportContent }) {
+  const access = projectAccess(project);
+  if (access === 'none' || (change && access !== 'write')) refuseProject(project, change);
+  const content = contentOfProjects([project]);
   if (content) reportContent?.(content);
 }
 
-/** The result of a refused call, or null for any other error. */
-function projectRefusal(error) {
-  return error instanceof JiraProjectRefusal
-    ? { error: 'PROJECT_NOT_ALLOWED', message: error.message }
-    : null;
+/** The result of a refused call, which is audited, or null for any other error. */
+function projectRefusal(error, user) {
+  if (!(error instanceof JiraProjectRefusal)) return null;
+  const code = 'PROJECT_NOT_ALLOWED';
+  auditRefusal({
+    principal: user,
+    resource: 'integration',
+    resourceId: JIRA_INSTANCE_ID,
+    code,
+    summary: `Refused a Jira action: an admin does not allow it in project ${error.projectKey}`
+  });
+  return { error: code, message: error.message };
 }
 
 /** How many pages of a search are read to fill up what the admin's settings leave out. */
@@ -126,7 +141,7 @@ const MAX_SEARCH_PAGES = 5;
 async function searchAllowed({ jql, maxResults, userId }) {
   const first = await JiraService.searchTickets({ jql, maxResults, userId });
   if (!hasProjectSettings()) return first;
-  const allowed = issue => projectAccess(projectKeyOf(issue.key)) !== 'none';
+  const allowed = issue => projectAccess(projectRefOf(issue.projectRef)) !== 'none';
   const issues = first.issues.filter(allowed);
   let pageToken = first.nextPageToken;
   for (let page = 1; pageToken && issues.length < maxResults && page < MAX_SEARCH_PAGES; page++) {
@@ -162,21 +177,21 @@ export async function listProjects({ query, user, reportContent }) {
       query,
       maxProjects: 200
     });
-    const allowed = projects.filter(project => projectAccess(project.key) !== 'none');
-    const content = contentOfProjects(allowed.map(project => project.key));
+    const allowed = projects.filter(project => projectAccess(project) !== 'none');
+    const content = contentOfProjects(allowed);
     if (content) reportContent?.(content);
     return {
       success: true,
-      projects: allowed.map(({ key, name }) => ({
-        key,
-        name,
-        ...(projectAccess(key) === 'read' ? { readOnly: true } : {})
+      projects: allowed.map(project => ({
+        key: project.key,
+        name: project.name,
+        ...(projectAccess(project) === 'read' ? { readOnly: true } : {})
       })),
       ...(truncated ? { truncated: true } : {}),
       message: `Found ${allowed.length} projects`
     };
   } catch (error) {
-    logger.error('Error in listProjects', { component: 'JiraTool', error });
+    logger.error('Error in listProjects', { component: 'JiraTool', errorType: errorTypeOf(error) });
     return (
       jiraAuthFailure(error) ?? {
         error: 'LIST_PROJECTS_FAILED',
@@ -219,8 +234,9 @@ export async function createTicket({
     const userId = user.id;
     if (hasProjectSettings()) {
       // Jira also takes a key the project had before, which has no settings.
-      key = await JiraService.getCurrentProjectKey({ projectKey: key, userId });
-      admitProject({ projectKey: key, change: true, reportContent });
+      const project = await JiraService.getProject({ projectKey: key, userId });
+      admitProject({ project, change: true, reportContent });
+      key = project.key;
     }
 
     const types = await JiraService.getIssueTypes({ projectKey: key, userId });
@@ -241,9 +257,9 @@ export async function createTicket({
     });
     return { success: true, key: created.key, message: `Created ticket ${created.key}` };
   } catch (error) {
-    const refused = projectRefusal(error);
+    const refused = projectRefusal(error, user);
     if (refused) return refused;
-    logger.error('Error in createTicket', { component: 'JiraTool', error });
+    logger.error('Error in createTicket', { component: 'JiraTool', errorType: errorTypeOf(error) });
     return (
       jiraAuthFailure(error) ?? {
         error: 'CREATE_TICKET_FAILED',
@@ -275,18 +291,26 @@ export async function searchTickets({ jql, maxResults = 50, user, reportContent 
       maxResults,
       userId
     });
-    const content = contentOfProjects(results.issues.map(issue => projectKeyOf(issue.key)));
-    if (content) reportContent?.(content);
+    if (hasProjectSettings()) {
+      const content = contentOfProjects(
+        results.issues.map(issue => projectRefOf(issue.projectRef))
+      );
+      if (content) reportContent?.(content);
+    }
 
     return {
       success: true,
       ...results,
+      issues: results.issues.map(({ projectRef: _projectRef, ...issue }) => issue),
       message: `Found ${results.total ?? results.issues.length} tickets matching your query${
         results.truncated ? '. There may be more: narrow the query, for example to one project' : ''
       }`
     };
   } catch (error) {
-    logger.error('Error in searchTickets', { component: 'JiraTool', error });
+    logger.error('Error in searchTickets', {
+      component: 'JiraTool',
+      errorType: errorTypeOf(error)
+    });
 
     const authFailure = jiraAuthFailure(error);
     if (authFailure) return authFailure;
@@ -315,8 +339,13 @@ export async function getTicket({ issueKey, includeComments = true, user, report
     if (missing) return missing;
     const userId = user.id;
 
-    await admitIssue({ issueKey, userId, reportContent });
-    const ticket = await JiraService.getTicket({ issueKey, includeComments, userId });
+    const { projectRef, ...ticket } = await JiraService.getTicket({
+      issueKey,
+      includeComments,
+      userId
+    });
+    // The project of this very answer: the issue can move between two requests.
+    if (hasProjectSettings()) admitProject({ project: projectRefOf(projectRef), reportContent });
 
     return {
       success: true,
@@ -324,9 +353,9 @@ export async function getTicket({ issueKey, includeComments = true, user, report
       message: `Retrieved details for ticket ${issueKey}`
     };
   } catch (error) {
-    const refused = projectRefusal(error);
+    const refused = projectRefusal(error, user);
     if (refused) return refused;
-    logger.error('Error in getTicket', { component: 'JiraTool', error });
+    logger.error('Error in getTicket', { component: 'JiraTool', errorType: errorTypeOf(error) });
 
     const authFailure = jiraAuthFailure(error);
     if (authFailure) return authFailure;
@@ -381,9 +410,9 @@ export async function addComment({
       requiresConfirmation: requireConfirmation
     };
   } catch (error) {
-    const refused = projectRefusal(error);
+    const refused = projectRefusal(error, user);
     if (refused) return refused;
-    logger.error('Error in addComment', { component: 'JiraTool', error });
+    logger.error('Error in addComment', { component: 'JiraTool', errorType: errorTypeOf(error) });
 
     const authFailure = jiraAuthFailure(error);
     if (authFailure) return authFailure;
@@ -420,9 +449,12 @@ export async function getTransitions({ issueKey, user, reportContent }) {
       message: `Found ${result.transitions.length} available transitions for ${issueKey}`
     };
   } catch (error) {
-    const refused = projectRefusal(error);
+    const refused = projectRefusal(error, user);
     if (refused) return refused;
-    logger.error('Error in getTransitions', { component: 'JiraTool', error });
+    logger.error('Error in getTransitions', {
+      component: 'JiraTool',
+      errorType: errorTypeOf(error)
+    });
 
     const authFailure = jiraAuthFailure(error);
     if (authFailure) return authFailure;
@@ -509,9 +541,12 @@ export async function transitionTicket({
       requiresConfirmation: requireConfirmation
     };
   } catch (error) {
-    const refused = projectRefusal(error);
+    const refused = projectRefusal(error, user);
     if (refused) return refused;
-    logger.error('Error in transitionTicket', { component: 'JiraTool', error });
+    logger.error('Error in transitionTicket', {
+      component: 'JiraTool',
+      errorType: errorTypeOf(error)
+    });
 
     const authFailure = jiraAuthFailure(error);
     if (authFailure) return authFailure;
@@ -631,9 +666,12 @@ export async function getAttachment({
       }`
     };
   } catch (error) {
-    const refused = projectRefusal(error);
+    const refused = projectRefusal(error, user);
     if (refused) return refused;
-    logger.error('Error in getAttachment', { component: 'JiraTool', error });
+    logger.error('Error in getAttachment', {
+      component: 'JiraTool',
+      errorType: errorTypeOf(error)
+    });
 
     const authFailure = jiraAuthFailure(error);
     if (authFailure) return authFailure;

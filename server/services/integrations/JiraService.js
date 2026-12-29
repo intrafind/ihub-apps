@@ -4,7 +4,7 @@
 import tokenStorage from '../TokenStorageService.js';
 import { httpFetch } from '../../utils/httpConfig.js';
 import { JIRA_INSTANCE_ID, getJiraConfig, isJiraConfigured } from './jiraConfig.js';
-import { isJiraIssueKey } from './jiraProjects.js';
+import { errorTypeOf, isJiraIssueKey, projectRefOf } from './jiraProjects.js';
 import { PROJECT_KEY_PATTERN } from '../../validators/integrationsConfigSchema.js';
 import credentialService from '../CredentialService.js';
 import logger from '../../utils/logger.js';
@@ -433,7 +433,11 @@ class JiraService {
         }
 
         const errorData = await response.json().catch(() => ({}));
-        logger.error('JIRA API request failed', { component: 'JiraService', error: errorData });
+        // Jira's own words can quote what a person wrote; they stay out of the log.
+        logger.error('JIRA API request failed', {
+          component: 'JiraService',
+          status: response.status
+        });
         throw new Error(
           `JIRA API error: ${errorData.errorMessages?.[0] || Object.values(errorData.errors ?? {})[0] || response.statusText}`
         );
@@ -463,7 +467,7 @@ class JiraService {
    * @param {string} params.userId
    * @param {string} [params.query] - part of a project's name or key
    * @param {number} [params.maxProjects] - stop after this many
-   * @returns {Promise<{projects: Array<{key: string, name: string, type: string|null}>,
+   * @returns {Promise<{projects: Array<{key: string, id: string, name: string, type: string|null}>,
    *   truncated: boolean}>}
    */
   async listProjects({ userId, query, maxProjects = MAX_LISTED_PROJECTS }) {
@@ -480,7 +484,7 @@ class JiraService {
       const values = page?.values ?? [];
       projects.push(
         ...values.map(project => ({
-          key: project.key,
+          ...projectRefOf(project),
           name: project.name,
           type: project.projectTypeKey ?? null
         }))
@@ -499,7 +503,7 @@ class JiraService {
   /**
    * The project an issue is in now, and the ids of its attachments. An old key of a moved issue names another one.
    * @param {{issueKey: string, userId: string}} params
-   * @returns {Promise<{projectKey: string, attachmentIds: string[]}>}
+   * @returns {Promise<{project: {key: string, id?: string}, attachmentIds: string[]}>}
    */
   async getIssueProject({ issueKey, userId }) {
     const data = await this.makeApiRequest(
@@ -509,24 +513,24 @@ class JiraService {
       userId
     );
     return {
-      projectKey: data.fields.project.key,
+      project: projectRefOf(data.fields.project),
       attachmentIds: (data.fields.attachment ?? []).map(attachment => String(attachment.id))
     };
   }
 
   /**
-   * The key a project has now. Jira also takes the keys it had before.
+   * A project with the key it has now. Jira also takes the keys it had before.
    * @param {{projectKey: string, userId: string}} params
-   * @returns {Promise<string>}
+   * @returns {Promise<{key: string, id?: string}>}
    */
-  async getCurrentProjectKey({ projectKey, userId }) {
+  async getProject({ projectKey, userId }) {
     const project = await this.makeApiRequest(
       `/project/${requireProjectKey(projectKey)}`,
       'GET',
       null,
       userId
     );
-    return project.key;
+    return projectRefOf(project);
   }
 
   /**
@@ -587,7 +591,7 @@ class JiraService {
         jql,
         maxResults: Math.min(maxResults, 100),
         fields:
-          'key,summary,status,assignee,reporter,created,updated,priority,issuetype,description',
+          'key,summary,status,assignee,reporter,created,updated,priority,issuetype,description,project',
         expand: 'renderedFields',
         ...(pageToken ? { nextPageToken: pageToken } : {})
       });
@@ -601,6 +605,7 @@ class JiraService {
         ...(data.nextPageToken ? { nextPageToken: data.nextPageToken } : {}),
         issues: data.issues.map(issue => ({
           key: issue.key,
+          projectRef: issue.fields.project,
           summary: issue.fields.summary,
           status: issue.fields.status?.name,
           assignee: issue.fields.assignee?.displayName,
@@ -613,7 +618,10 @@ class JiraService {
         }))
       };
     } catch (error) {
-      logger.error('Error searching JIRA tickets', { component: 'JiraService', error });
+      logger.error('Error searching JIRA tickets', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }
@@ -633,6 +641,7 @@ class JiraService {
 
       const ticket = {
         key: data.key,
+        projectRef: data.fields.project,
         summary: data.fields.summary,
         description: data.renderedFields?.description || data.fields.description,
         status: data.fields.status?.name,
@@ -669,7 +678,10 @@ class JiraService {
 
       return ticket;
     } catch (error) {
-      logger.error('Error getting JIRA ticket', { component: 'JiraService', error });
+      logger.error('Error getting JIRA ticket', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }
@@ -724,7 +736,10 @@ class JiraService {
         }))
       };
     } catch (error) {
-      logger.error('Error getting JIRA ticket transitions', { component: 'JiraService', error });
+      logger.error('Error getting JIRA ticket transitions', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }
@@ -760,7 +775,10 @@ class JiraService {
         message: `Ticket ${issueKey} successfully transitioned to ${updatedTicket.status}`
       };
     } catch (error) {
-      logger.error('Error transitioning JIRA ticket', { component: 'JiraService', error });
+      logger.error('Error transitioning JIRA ticket', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }
@@ -814,7 +832,10 @@ class JiraService {
         stream: contentResponse.body
       };
     } catch (error) {
-      logger.error('Error getting JIRA attachment for proxy', { component: 'JiraService', error });
+      logger.error('Error getting JIRA attachment for proxy', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }
@@ -895,7 +916,10 @@ class JiraService {
         clearTimeout(timeoutId);
       }
     } catch (error) {
-      logger.error('Error getting JIRA attachment', { component: 'JiraService', error });
+      logger.error('Error getting JIRA attachment', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }
@@ -943,7 +967,10 @@ class JiraService {
         accountType: data.accountType
       };
     } catch (error) {
-      logger.error('Error getting JIRA user info', { component: 'JiraService', error });
+      logger.error('Error getting JIRA user info', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }

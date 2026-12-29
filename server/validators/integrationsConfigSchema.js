@@ -169,6 +169,11 @@ export const projectSettingsSchema = z
         z.string().regex(PROJECT_KEY_PATTERN),
         z
           .object({
+            /** Jira's id of the project: it stays when the key is renamed. */
+            id: z
+              .string()
+              .regex(/^\d{1,19}$/)
+              .optional(),
             /** The project's name when it was set, for an admin who cannot see the project. */
             name: z.string().max(255).optional(),
             access: z.enum(PROJECT_ACCESS).optional(),

@@ -22,9 +22,9 @@ const SECRET = {
   value: 'e2e-not-a-real-secret'
 };
 const PROJECTS = [
-  { key: 'DEMO', name: 'Demo product', type: 'software' },
-  { key: 'HR', name: 'People and hiring', type: 'business' },
-  { key: 'PORTAL', name: 'Customer portal', type: 'service_desk' }
+  { id: '10001', key: 'DEMO', name: 'Demo product', type: 'software' },
+  { id: '10002', key: 'HR', name: 'People and hiring', type: 'business' },
+  { id: '10003', key: 'PORTAL', name: 'Customer portal', type: 'service_desk' }
 ];
 
 defineWalkthrough({
@@ -98,8 +98,8 @@ defineWalkthrough({
         return body.instance?.projectSettings?.projects;
       })
       .toEqual({
-        HR: { name: 'People and hiring', access: 'none' },
-        PORTAL: { name: 'Customer portal', access: 'read', content: 'outside' }
+        HR: { id: '10002', name: 'People and hiring', access: 'none' },
+        PORTAL: { id: '10003', name: 'Customer portal', access: 'read', content: 'outside' }
       });
   }
 });

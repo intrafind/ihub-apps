@@ -460,6 +460,9 @@ function InstallationPageContent({ instanceId }) {
     },
     error: approvalError
   });
+  // After the Settings: saving the projects reloads the installation, which gives the
+  // Settings editor the stored values.
+  useSaveSection('jiraProjects', jiraProjects.section);
 
   const saveInstructions = async () => {
     setBusy(true);

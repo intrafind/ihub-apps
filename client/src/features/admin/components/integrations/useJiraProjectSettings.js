@@ -5,12 +5,11 @@ import { useState } from 'react';
 import { getAdminApiErrorMessage } from '../../../../api/adminApi';
 import { saveInstallationProjectSettings } from '../../../../api/integrationsAdminApi';
 import { deepEqual } from '../../hooks/useUnsavedChanges';
-import { useSaveSection } from '../SaveSections';
 import { projectSettingsPayload } from './jiraProjectSettings';
 
 /**
- * The unsaved edits of the settings per Jira project, and their place in the
- * page's save bar. The page holds them: the Overview unmounts when another tab
+ * The unsaved edits of the settings per Jira project. The page holds them and
+ * gives `section` its place in the save bar (`useSaveSection`): the Overview unmounts when another tab
  * is shown.
  *
  * @param {Object} params
@@ -18,7 +17,7 @@ import { projectSettingsPayload } from './jiraProjectSettings';
  * @param {Object|null|undefined} params.settings - the stored `projectSettings`
  * @param {() => Promise<void>} params.onSaved - reloads the installation
  * @returns {{draft: Object|null, setDraft: (draft: Object) => void, saving: boolean,
- *   dirty: boolean}}
+ *   dirty: boolean, section: Object}}
  */
 export function useJiraProjectSettings({ instanceId, settings, onSaved }) {
   // null: no edits, the page shows what is stored.
@@ -44,7 +43,7 @@ export function useJiraProjectSettings({ instanceId, settings, onSaved }) {
       setSaving(false);
     }
   };
-  useSaveSection('jiraProjects', {
+  const section = {
     dirty,
     saving,
     save,
@@ -53,6 +52,6 @@ export function useJiraProjectSettings({ instanceId, settings, onSaved }) {
       setError(null);
     },
     error
-  });
-  return { draft, setDraft, saving, dirty };
+  };
+  return { draft, setDraft, saving, dirty, section };
 }
