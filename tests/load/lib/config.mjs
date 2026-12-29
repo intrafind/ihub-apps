@@ -120,6 +120,8 @@ export const DEFAULTS = {
       // Registers the model with `shortPromptsFirst` (LT_SHORT_FIRST=on); vLLM must run with
       // --scheduling-policy priority.
       shortPromptsFirst: false,
+      // Registers the model with `oneLongPromptAtATime` (LT_ONE_LONG=on).
+      oneLongPromptAtATime: false,
       // iHub's own queue in front of the model (1–100). The platform default of 5
       // would make iHub, not the GPU, the limit.
       concurrency: 100
@@ -281,6 +283,8 @@ export function loadConfig(argv = process.argv.slice(2), env = process.env) {
   if (['off', 'false'].includes(env.LT_PRESERVE_THINKING)) cfg.setup.gpu.preserveThinking = false;
   if (['on', 'true'].includes(env.LT_SHORT_FIRST)) cfg.setup.gpu.shortPromptsFirst = true;
   if (['off', 'false'].includes(env.LT_SHORT_FIRST)) cfg.setup.gpu.shortPromptsFirst = false;
+  if (['on', 'true'].includes(env.LT_ONE_LONG)) cfg.setup.gpu.oneLongPromptAtATime = true;
+  if (['off', 'false'].includes(env.LT_ONE_LONG)) cfg.setup.gpu.oneLongPromptAtATime = false;
   set(['setup', 'gpu', 'contextWindow'], num(env.LT_LLM_CONTEXT_WINDOW));
   set(['scenarios', 'projectChat', 'preferShared'], num(env.LT_PREFER_SHARED));
   set(['scenarios', 'projectChat', 'hotShare'], num(env.LT_HOT_SHARE));

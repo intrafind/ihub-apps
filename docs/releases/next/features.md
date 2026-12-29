@@ -1866,6 +1866,8 @@ the server reads only what is new.
   earlier answers of Qwen3.6 on vLLM.
 - **Short questions first** in **Admin → Models** lets short questions overtake very long files while
   the server is busy. vLLM must run with `--scheduling-policy priority`.
+- **One very long file at a time** lets very long files wait for each other, so they do not hold up
+  everyone else. A long file can then wait a minute or more.
 
 **Set it up:** **Admin → Projects → Project settings → Sections of searched projects in the prompt**.
 **Learn more:** [Projects](../../projects.md#excerpts-next-to-the-question) ·

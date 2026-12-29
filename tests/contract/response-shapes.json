@@ -4052,6 +4052,7 @@
           "modelType": "object",
           "name": "object",
           "nativeWebSearch": "object",
+          "oneLongPromptAtATime": "object",
           "parallelToolCalls": "object",
           "promptCaching": "object",
           "provider": "object",

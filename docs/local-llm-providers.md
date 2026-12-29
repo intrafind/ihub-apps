@@ -514,6 +514,23 @@ A long prompt then waits up to about 2.5 seconds longer per 10,000 tokens while 
 is never held back for longer than that. Other programs that use the same server without a priority
 go before iHub.
 
+### Answer Very Long Files One at a Time
+
+vLLM starts a request only when its whole prompt fits into the free memory of the card. When two very
+long files arrive together, the second one waits, and every request behind it waits too.
+
+Turn on **Admin → Models → One very long file at a time** (`oneLongPromptAtATime: true` in the
+model). A prompt of 40,000 tokens or more then waits in iHub until the one before it is answered.
+Short questions go past it. The setting is off by default and counts each server of a model on its own.
+All workers of one iHub installation share the count; separate installations and other programs do not.
+
+**The price:** a very long file can wait a minute or more when others are ahead of it. The wait
+counts toward the time limit of the request (`REQUEST_TIMEOUT`, 5 minutes by default).
+`ihub.llm.requests.queued` shows how many requests wait (see [Telemetry](telemetry.md)).
+
+Use it together with **Short questions first**. While a long prompt is read, vLLM can also read
+short ones beside it when it runs with a low `--long-prefill-token-threshold`.
+
 ### Limiting Reasoning on Your Own vLLM Server
 
 Reasoning models such as Qwen3 can think for thousands of tokens before they answer, which can

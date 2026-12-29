@@ -1679,36 +1679,74 @@ function ModelFormEditor({
                         </>
                       )}
                       {isChat && data.provider === 'local' && (
-                        <div className="flex items-start">
-                          <div className="flex items-center h-5">
-                            <input
-                              id="shortPromptsFirst"
-                              name="shortPromptsFirst"
-                              type="checkbox"
-                              checked={data.shortPromptsFirst === true}
-                              onChange={handleInputChange}
-                              aria-describedby="shortPromptsFirst-help"
-                              className={CHECKBOX_CLASS}
-                            />
+                        <>
+                          <div className="flex items-start">
+                            <div className="flex items-center h-5">
+                              <input
+                                id="shortPromptsFirst"
+                                name="shortPromptsFirst"
+                                type="checkbox"
+                                checked={data.shortPromptsFirst === true}
+                                onChange={handleInputChange}
+                                aria-describedby="shortPromptsFirst-help"
+                                className={CHECKBOX_CLASS}
+                              />
+                            </div>
+                            <div className="ml-3 text-sm">
+                              <label
+                                htmlFor="shortPromptsFirst"
+                                className="font-medium text-admin-fg-body dark:text-admin-fg-body-dark"
+                              >
+                                {t(
+                                  'admin.models.fields.shortPromptsFirst',
+                                  'Short questions first'
+                                )}
+                              </label>
+                              <p
+                                id="shortPromptsFirst-help"
+                                className="text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                              >
+                                {t(
+                                  'admin.models.hints.shortPromptsFirst',
+                                  'While the server is busy, short questions overtake those with very long files. Only for vLLM started with --scheduling-policy priority; otherwise every request fails.'
+                                )}
+                              </p>
+                            </div>
                           </div>
-                          <div className="ml-3 text-sm">
-                            <label
-                              htmlFor="shortPromptsFirst"
-                              className="font-medium text-admin-fg-body dark:text-admin-fg-body-dark"
-                            >
-                              {t('admin.models.fields.shortPromptsFirst', 'Short questions first')}
-                            </label>
-                            <p
-                              id="shortPromptsFirst-help"
-                              className="text-admin-fg-muted dark:text-admin-fg-muted-dark"
-                            >
-                              {t(
-                                'admin.models.hints.shortPromptsFirst',
-                                'While the server is busy, short questions overtake those with very long files. Only for vLLM started with --scheduling-policy priority; otherwise every request fails.'
-                              )}
-                            </p>
+                          <div className="flex items-start">
+                            <div className="flex items-center h-5">
+                              <input
+                                id="oneLongPromptAtATime"
+                                name="oneLongPromptAtATime"
+                                type="checkbox"
+                                checked={data.oneLongPromptAtATime === true}
+                                onChange={handleInputChange}
+                                aria-describedby="oneLongPromptAtATime-help"
+                                className={CHECKBOX_CLASS}
+                              />
+                            </div>
+                            <div className="ml-3 text-sm">
+                              <label
+                                htmlFor="oneLongPromptAtATime"
+                                className="font-medium text-admin-fg-body dark:text-admin-fg-body-dark"
+                              >
+                                {t(
+                                  'admin.models.fields.oneLongPromptAtATime',
+                                  'One very long file at a time'
+                                )}
+                              </label>
+                              <p
+                                id="oneLongPromptAtATime-help"
+                                className="text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                              >
+                                {t(
+                                  'admin.models.hints.oneLongPromptAtATime',
+                                  'Only one file or prompt of about 40,000 tokens or more is answered at a time on each server; the next one waits. Short questions stay fast, but a very long file can wait a minute or more when others are ahead of it.'
+                                )}
+                              </p>
+                            </div>
                           </div>
-                        </div>
+                        </>
                       )}
                       {isChat && (
                         <div className="flex items-start">

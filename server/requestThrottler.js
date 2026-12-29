@@ -65,8 +65,10 @@ function normalizeLimit(value) {
  * The model a throttle id stands for, or undefined for a tool or 'default'.
  * `<model>@<n>` is endpoint n of a model with several (`shared/modelEndpoints.js`;
  * a model id has no `@`): its slots are its own, with its own `concurrency` when it sets one.
+ * `…#long` is the place for its very long prompts (`services/loop/longPrompts.js`).
  */
-function modelOfThrottleId(id) {
+function modelOfThrottleId(throttleId) {
+  const id = String(throttleId).replace(/#long$/, '');
   const { data: models = [] } = configCache.getModels() || {};
   const model = models.find(m => m.id === id);
   const endpoint = model ? null : /^(.+)@(\d+)$/.exec(id);

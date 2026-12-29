@@ -4,7 +4,8 @@
 /**
  * "Short questions first" in the model editor, stored as `shortPromptsFirst`.
  * Off by default, and only offered for the vLLM provider ("local"): any other
- * server refuses the priority iHub then sends.
+ * server refuses the priority iHub then sends. Beside it "One very long file at
+ * a time", stored as `oneLongPromptAtATime`.
  */
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -133,6 +134,20 @@ describe('short questions first', () => {
     fireEvent.click(box);
     fireEvent.click(saveButton());
     expect((await savedBody()).shortPromptsFirst).toBe(true);
+  });
+
+  test('one very long file at a time is a setting of its own', async () => {
+    await loadModel(MODEL);
+    const box = screen.getByLabelText(en.admin.models.fields.oneLongPromptAtATime);
+    expect(box).not.toBeChecked();
+    expect(document.getElementById(box.getAttribute('aria-describedby'))).toHaveTextContent(
+      en.admin.models.hints.oneLongPromptAtATime
+    );
+    fireEvent.click(box);
+    fireEvent.click(saveButton());
+    const body = await savedBody();
+    expect(body.oneLongPromptAtATime).toBe(true);
+    expect(body).not.toHaveProperty('shortPromptsFirst');
   });
 
   test('is not offered for another provider', async () => {

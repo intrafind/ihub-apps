@@ -470,6 +470,9 @@ const baseModelConfigSchema = z
     // very long ones while the server is full. Opt-in because vLLM answers 400
     // to it unless it runs with `--scheduling-policy priority`.
     shortPromptsFirst: z.boolean().optional(),
+    // Your own model server: a prompt of 40,000 tokens or more waits in iHub until
+    // the one before it is answered (services/loop/longPrompts.js).
+    oneLongPromptAtATime: z.boolean().optional(),
     // Per-user token budget of this model per reset window — the ceiling
     // groups and users can only lower (services/quota/limitResolver.js).
     usageLimits: usageLimitBucketSchema.optional(),

@@ -80,6 +80,7 @@ import {
   endpointThrottleId,
   openEndpointRoute
 } from './endpointRoute.js';
+import { longPromptPlace } from './longPrompts.js';
 import { resolveSurface, outcomeOf, errorCodeOf } from '../usage/callRecord.js';
 import { currentUsageAttribution } from '../usage/usageAttribution.js';
 import { dumpRequest, summarizeRequestShape, isDumpAllEnabled } from './llmDebug.js';
@@ -1466,6 +1467,8 @@ export class LLMClient {
       params.endpointIndex
     );
     let target = route ? await route.pick() : model;
+    // A guardrail's own model check needs no place: the call it checks may hold it.
+    const longPlace = params.guardrailCall ? null : longPromptPlace(model, messages);
     const resolveTargetKey = () =>
       this.resolveApiKey(target, {
         language,
@@ -1643,6 +1646,7 @@ export class LLMClient {
                 ? AbortSignal.any([callSignal, attempt.signal])
                 : (attempt?.signal ?? callSignal);
             try {
+              await longPlace?.take(target, callSignal);
               // The LLM span is active around the request, so the HTTP client
               // span (auto-instrumentation) becomes its child.
               let res = await inCallContext(callTelemetry, () =>
@@ -1726,6 +1730,7 @@ export class LLMClient {
         Object.defineProperty(err, 'endpointUrl', { value: target.url, configurable: true });
         route.release();
       }
+      longPlace?.release();
       this._recordError({ runId, step, err, callTelemetry });
       outputFilter?.close();
       recordUsage({ err, requestId: llmRequestId });
@@ -1863,13 +1868,14 @@ export class LLMClient {
     };
     const client = this;
     // A stream that is stopped before anyone reads it never gets to the
-    // `finally` below, and would hold its place at the endpoint.
+    // `finally` below, and would hold its place at the server.
     const releaseUnread = () => {
-      route.release();
+      route?.release();
+      longPlace?.release();
       Promise.resolve(answerStart?.chunks?.return()).catch(() => {});
     };
     const rawIterate = async function* () {
-      if (route) callSignal?.removeEventListener('abort', releaseUnread);
+      callSignal?.removeEventListener('abort', releaseUnread);
       let failure = null;
       // A provider can pause a server-tool turn (`stop_reason: pause_turn`,
       // e.g. a long Anthropic web search). The turn is continued on a fresh
@@ -2057,6 +2063,7 @@ export class LLMClient {
         throw failure;
       } finally {
         route?.release();
+        longPlace?.release();
         outputFilter?.close();
         // Requests before a `pause_turn` reported their own usage: it counts
         // however the call ends, a failed or stopped continuation included.
@@ -2202,8 +2209,9 @@ export class LLMClient {
     // A stream nobody iterates never reaches the `finally` above, and its span
     // would stay open forever. When it is collected, end the span as abandoned.
     if (callTelemetry) abandonedStreams.register(llmStream, callTelemetry, callTelemetry);
-    if (route) {
-      abandonedRoutes.register(llmStream, route);
+    if (route) abandonedPlaces.register(llmStream, route);
+    if (longPlace) abandonedPlaces.register(llmStream, longPlace);
+    if (route || longPlace) {
       if (callSignal?.aborted) releaseUnread();
       else callSignal?.addEventListener('abort', releaseUnread, { once: true });
     }
@@ -2891,8 +2899,8 @@ function inCallContext(callTelemetry, fn) {
 /** Ends the span of a stream that was dropped without being iterated (see execute()). */
 const abandonedStreams = new FinalizationRegistry(callTelemetry => callTelemetry.abandon());
 
-/** Gives back the endpoint place of such a stream. */
-const abandonedRoutes = new FinalizationRegistry(route => route.release());
+/** Gives back the places such a stream holds at its server. */
+const abandonedPlaces = new FinalizationRegistry(place => place.release());
 
 /** The quota service, loaded on first use (it reads config this module must not import early). */
 let quotaModule = null;

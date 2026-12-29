@@ -183,6 +183,7 @@ for (const g of flags['skip-models'] ? [] : cfg.setup.gpus) {
     // unless a turn sends thinkingEnabled=false (LT_THINKING=off).
     thinking: { enabled: true, preserveThinking: g.preserveThinking === true },
     ...(g.shortPromptsFirst === true ? { shortPromptsFirst: true } : {}),
+    ...(g.oneLongPromptAtATime === true ? { oneLongPromptAtATime: true } : {}),
     enabled: true,
     ...(g.apiKey ? { apiKey: g.apiKey } : {})
   });
