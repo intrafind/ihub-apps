@@ -27,7 +27,9 @@ const PNGJS_ALLOWED = [
   // PDF page rendering for OCR (the OCR tool and text recognition at upload).
   'services/ocr/pageRecognition.js',
   // Page pictures of an uploaded PDF in the redaction app (review and result).
-  'services/guardrails/redaction/pdfPages.js'
+  'services/guardrails/redaction/pdfPages.js',
+  // Pages and pictures of an uploaded PDF in the accessibility repair (before and after).
+  'services/documents/accessibility/service/pagePictures.js'
 ];
 
 function* sources(dir) {

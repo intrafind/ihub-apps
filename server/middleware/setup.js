@@ -608,6 +608,7 @@ export function setupMiddleware(app, platformConfig = {}) {
   app.use(buildApiPath('/magic-prompt'), rateLimiters.publicApiLimiter);
   app.use(buildApiPath('/shortlinks'), rateLimiters.publicApiLimiter);
   app.use(buildApiPath('/integrations'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/services/documents/accessibility-repairs'), rateLimiters.publicApiLimiter);
   // Read before every first send and when a pane regains focus (Outlook, extension).
   app.use(buildApiPath('/eu-ai-act'), rateLimiters.publicApiLimiter);
 
