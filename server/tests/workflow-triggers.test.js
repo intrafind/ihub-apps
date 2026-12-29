@@ -416,6 +416,47 @@ describe('the triggers of a personal workflow', () => {
     assert.equal(started.data._workflow.triggeredBy, undefined);
   });
 
+  it('runs in the language of the installation, unless the call names one', async () => {
+    const states = getWorkflowEngineV2().stateManager;
+    const mine = await create(ADA);
+    await setTriggers(ADA, mine.id, [DAILY, HOOK]);
+    const languageOf = async trigger => {
+      const fired = await manager().fireTrigger(mine.id, trigger);
+      return (await states.get(fired.executionId)).data.language;
+    };
+    const getPlatform = configCache.getPlatform;
+    configCache.getPlatform = () => ({ ...getPlatform.call(configCache), defaultLanguage: 'de' });
+    try {
+      assert.equal(await languageOf({ id: 'daily', type: 'schedule' }), 'de');
+      assert.equal(
+        await languageOf({ id: 'hook', type: 'webhook', initialData: { language: 'en' } }),
+        'en'
+      );
+    } finally {
+      configCache.getPlatform = getPlatform;
+    }
+  });
+
+  it('changes other systems without asking only when its owner said so, and never by hand', async () => {
+    const states = getWorkflowEngineV2().stateManager;
+    const mine = await create(ADA);
+    const fire = options =>
+      manager().fireTrigger(mine.id, { id: 'daily', type: 'schedule' }, options);
+    const waivedBy = async fired =>
+      (await states.get(fired.executionId)).data._workflow.withoutAsking;
+
+    await setTriggers(ADA, mine.id, [DAILY]);
+    assert.equal(await waivedBy(await fire()), undefined, 'off by default');
+
+    const res = await setTriggers(ADA, mine.id, [{ ...DAILY, withoutAsking: true }]);
+    assert.equal(res.body.items[0].withoutAsking, true);
+    assert.equal(await waivedBy(await fire()), true);
+    assert.equal(await waivedBy(await fire({ user: ADA })), undefined, 'a person is there');
+
+    const wrong = await setTriggers(ADA, mine.id, [{ ...DAILY, withoutAsking: 'yes' }]);
+    assert.equal(wrong.statusCode, 400);
+  });
+
   it('hands the engine an owner without admin rights, and a person who starts it by hand with them', async () => {
     const { actorSnapshot, resolveExecutionActor } =
       await import('../services/workflow/executionActor.js');
@@ -614,6 +655,19 @@ describe('the triggers of an admin workflow', () => {
       triggerChanges(stored, saved).changed.map(item => item.id),
       ['daily']
     );
+  });
+
+  it('belong to the admin who lets their runs change other systems without asking', () => {
+    const oldAdmin = { userId: 'old-admin', capturedAt: '2026-01-01T00:00:00.000Z' };
+    const daily = { id: 'daily', type: 'schedule', cron: '0 7 * * *' };
+    const [saved] = adminTriggersToStore(
+      [{ ...daily, withoutAsking: true }],
+      [{ ...daily, owner: sealed(oldAdmin, 'daily') }],
+      admin,
+      'report'
+    );
+    assert.equal(saved.withoutAsking, true);
+    assert.equal(saved.owner.userId, ROOT.id, 'nobody waives the question for another person');
   });
 
   it('make a content admin who saves the owner of every trigger, also an unchanged one', () => {

@@ -112,6 +112,44 @@ function TriggerStatus({ trigger, state, mode }) {
   );
 }
 
+/** Whether the runs of a trigger may change other systems without asking its owner. */
+function WithoutAskingField({ trigger, onChange, readOnly }) {
+  const { t } = useTranslation();
+  const baseId = useId();
+  return (
+    <div className="mt-3 flex items-start gap-2">
+      <input
+        id={baseId}
+        type="checkbox"
+        checked={trigger.withoutAsking === true}
+        disabled={readOnly}
+        aria-describedby={`${baseId}-hint`}
+        onChange={event =>
+          onChange({ ...trigger, withoutAsking: event.target.checked || undefined })
+        }
+        className="mt-0.5"
+        data-testid={`trigger-without-asking-${trigger.id}`}
+      />
+      <div>
+        <label htmlFor={baseId} className="text-sm text-fg">
+          {t('workflows.triggers.withoutAsking', 'Change other systems without asking')}
+        </label>
+        <p id={`${baseId}-hint`} className="text-xs text-fg-muted">
+          {trigger.withoutAsking === true
+            ? t(
+                'workflows.triggers.withoutAskingOn',
+                'A run creates or changes things in connected systems on its own. It still asks before it deletes something, and where an administrator requires it.'
+              )
+            : t(
+                'workflows.triggers.withoutAskingOff',
+                'When a call needs approval, the run waits and asks the person it runs as.'
+              )}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /** The fields of a schedule: how often, at what time, in which time zone. */
 function ScheduleFields({ trigger, onChange, readOnly, minIntervalMinutes }) {
   const { t } = useTranslation();
@@ -481,6 +519,11 @@ function WhenItRunsSection({
                 minIntervalMinutes={minIntervalMinutes}
               />
             )}
+            <WithoutAskingField
+              trigger={trigger}
+              onChange={next => update(trigger.id, next)}
+              readOnly={readOnly}
+            />
             <TriggerStatus trigger={trigger} state={states[trigger.id]} mode={mode} />
           </li>
         ))}

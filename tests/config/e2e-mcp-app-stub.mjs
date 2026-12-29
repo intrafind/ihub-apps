@@ -12,6 +12,9 @@
  *   **Export** button hands the diagram to the host as a draw.io file
  *   (`ui/download-file`), the way draw.io's own view does.
  *
+ * A second server at `/mcp-tickets` has one tool without a view, `create_ticket`,
+ * which changes something: a journey installs it to show an approval. It keeps nothing.
+ *
  * `startMcpAppStub(port)` serves it at `http://127.0.0.1:<port>/mcp` on both
  * protocol eras, with the SDK the server uses (resolved from `server/`).
  */
@@ -134,7 +137,30 @@ export async function startMcpAppStub(port) {
     return server;
   };
 
+  const { z } = await importFromServer('zod');
+  const buildTicketServer = () => {
+    const server = new McpServer({ name: 'e2e-tickets', version: '1.0.0' });
+    server.registerTool(
+      'create_ticket',
+      {
+        title: 'Create ticket',
+        description: 'Creates a support ticket.',
+        inputSchema: z.object({
+          title: z.string(),
+          priority: z.string(),
+          description: z.string()
+        }),
+        annotations: { readOnlyHint: false, destructiveHint: false }
+      },
+      async ({ title }) => ({
+        content: [{ type: 'text', text: `Created ticket SUP-1042: ${title}` }]
+      })
+    );
+    return server;
+  };
+
   const handler = toNodeHandler(createMcpHandler(buildServer));
+  const ticketHandler = toNodeHandler(createMcpHandler(buildTicketServer));
   const httpServer = http.createServer(async (req, res) => {
     try {
       let body = '';
@@ -143,7 +169,8 @@ export async function startMcpAppStub(port) {
         res.writeHead(404).end();
         return;
       }
-      await handler(req, res, body ? JSON.parse(body) : undefined);
+      const serve = req.url.startsWith('/mcp-tickets') ? ticketHandler : handler;
+      await serve(req, res, body ? JSON.parse(body) : undefined);
     } catch {
       if (!res.headersSent) res.writeHead(500);
       res.end();

@@ -79,6 +79,9 @@ export function sectionOf(body, section) {
 /** Longer inputs come after the short ones on the card. The longest mail address has 254 characters. */
 const SHORT_INPUT_CHARS = 400;
 
+/** The most characters of the inputs a card shows. */
+const SHOWN_INPUT_CHARS = 4000;
+
 /**
  * The inputs as the card shows them. A long text is cut, so the short ones
  * (a mailbox, a recipient) come first and are never cut away with it.
@@ -88,7 +91,10 @@ function shownInputs(args) {
   if (entries.length === 0) return '';
   const isLong = ([, value]) => (JSON.stringify(value) ?? '').length > SHORT_INPUT_CHARS;
   const ordered = [...entries.filter(entry => !isLong(entry)), ...entries.filter(isLong)];
-  return `\n\n${JSON.stringify(Object.fromEntries(ordered), null, 2).slice(0, 4000)}`;
+  const text = JSON.stringify(Object.fromEntries(ordered), null, 2);
+  // What the card leaves out is named: the person approves all of it.
+  const more = text.length - SHOWN_INPUT_CHARS;
+  return `\n\n${text.slice(0, SHOWN_INPUT_CHARS)}${more > 0 ? `\n… (+${more})` : ''}`;
 }
 
 /** The question that asks the run's person to approve the call. */
@@ -139,6 +145,7 @@ export function createActionStep({ runService = null, memory = null } = {}) {
     callId,
     keyCallId = null,
     approval = null,
+    withoutAsking = false,
     test = false,
     language = 'en',
     signal
@@ -178,6 +185,7 @@ export function createActionStep({ runService = null, memory = null } = {}) {
         action: step.action,
         args,
         approved: Boolean(approval),
+        ...(withoutAsking ? { withoutAsking: true } : {}),
         ...(test ? { confirmWrites: true } : {}),
         language,
         // "Run again" of a call whose outcome is unknown keeps the first call's key.

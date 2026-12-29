@@ -27,6 +27,11 @@
  * With `skills` the step works with these skills from its start. A file a skill
  * makes is kept with the run (`runFiles.js`) and named in `files`.
  *
+ * A call that needs a person's approval is not made: the step waits and the
+ * workflow asks the person it acts for, as an Action step does. After a yes
+ * the same call runs once and the model goes on from there; after a no the
+ * model is told. The step may ask several times.
+ *
  * Output: `{ text, sources, data?, files? }`.
  *
  * @module services/workflow/v2/steps/AgentStep
@@ -35,11 +40,26 @@ import { getArtifactRepository } from '../../../artifacts/ArtifactRepository.js'
 import { resolveValue } from '../references.js';
 import { modelPlanOf } from '../../../agents/planMode.js';
 import { keepStepFiles } from '../runFiles.js';
+import { approvalPrompt, approves } from './ActionStep.js';
 import { budgetOf, modelError, stepError, stepPrincipal, structuredCheck } from './modelStep.js';
 
 /** What the second call of a step with tools and a schema is asked. */
 const SHAPE_INSTRUCTIONS =
   'Restate the answer in {{answer}} in the shape of the JSON schema. Keep every fact, figure and source it gives; add nothing.';
+
+/** Why a call of a run that read content from outside asks, said on its card. */
+const PARKED_NOTES = Object.freeze({
+  en: 'This run read content from outside, such as a mail or a web page. Check the values.',
+  de: 'Dieser Lauf hat Inhalte von außen gelesen, zum Beispiel eine Mail oder eine Webseite. Prüfen Sie die Werte.'
+});
+
+/** The question that asks the run's person to approve a call the model wants to make. */
+function heldCallPrompt({ title, args, parked }, language) {
+  const prompt = approvalPrompt(title, args, language);
+  if (!parked) return prompt;
+  const note = PARKED_NOTES[language] ?? PARKED_NOTES.en;
+  return { ...prompt, message: `${note}\n\n${prompt.message}` };
+}
 
 /** The values a step reads, by name. */
 export function valuesOf(variables, scope) {
@@ -212,15 +232,25 @@ export function createAgentStep({ runService = null, artifacts = getArtifactRepo
     scope,
     user,
     executionId,
+    origin = 'person',
     definition = null,
     loop = null,
     language = 'en',
     planned = false,
     stepStates = null,
+    approval = null,
+    withoutAsking = false,
     signal
   }) {
     const principal = stepPrincipal(user, 'An Agent step');
     if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
+    // Never start over after an answer: the person approved one call, not a new try.
+    if (approval && !approval.state) {
+      throw stepError(
+        'STEP_PAUSE_LOST',
+        'What the step did before it asked is no longer known, so the approved action was not run'
+      );
+    }
     const service = runService ?? (await import('../../../run/RunService.js')).runService;
     // Inside a For each every item is a run of its own: items may run side by
     // side, and one item never reads another's conversation.
@@ -238,6 +268,7 @@ export function createAgentStep({ runService = null, artifacts = getArtifactRepo
       stepId: step.id,
       segment,
       principal,
+      origin,
       mode: fresh ? 'fresh' : 'segment',
       instructions: step.instructions,
       system: step.system,
@@ -261,8 +292,28 @@ export function createAgentStep({ runService = null, artifacts = getArtifactRepo
       delegation: definition?.delegation || 'normal',
       language,
       budget: budgetOf(step),
+      ...(withoutAsking ? { withoutAsking: true } : {}),
+      ...(approval?.state
+        ? { resume: { state: approval.state, approved: approves(approval.answer) } }
+        : {}),
       signal
     });
+    // The files a skill made before the step asked are kept, not made again.
+    const keepFiles = async () => [
+      ...(approval?.state?.files || []),
+      ...(step.skills?.length
+        ? await keepStepFiles({ executionId, files: result.generatedFiles, store: artifacts() })
+        : [])
+    ];
+    if (result?.status === 'approval') {
+      return {
+        wait: {
+          kind: 'approval',
+          prompt: heldCallPrompt(result, language),
+          state: { ...result.state, files: await keepFiles() }
+        }
+      };
+    }
     if (result?.status !== 'ok') throw modelError(result, 'The Agent step could not answer');
     let text = String(result.text ?? '');
     const tainted = result.tainted === true;
@@ -273,6 +324,7 @@ export function createAgentStep({ runService = null, artifacts = getArtifactRepo
         stepId: step.id,
         segment: `${segment}:shape`,
         principal,
+        origin,
         mode: 'structured',
         instructions: SHAPE_INSTRUCTIONS,
         values: { answer: text },
@@ -285,9 +337,7 @@ export function createAgentStep({ runService = null, artifacts = getArtifactRepo
       if (shaped?.status !== 'ok') throw modelError(shaped, 'The Agent step could not answer');
       text = String(shaped.text ?? '');
     }
-    const files = step.skills?.length
-      ? await keepStepFiles({ executionId, files: result.generatedFiles, store: artifacts() })
-      : [];
+    const files = await keepFiles();
     const output = { text, sources: result.sources ?? [], ...(files.length ? { files } : {}) };
     if (step.outputSchema) {
       const verdict = structuredCheck(step.outputSchema, step.limits)(text);

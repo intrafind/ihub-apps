@@ -50,12 +50,14 @@ import {
   stopSchedulerLockHeartbeat,
   isSchedulerOwner
 } from './schedulerLock.js';
+import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
 import { findByIdCaseInsensitive } from '../../../utils/resourceLookup.js';
 import { onUnattendedPauseChange, readUnattendedPause } from '../../run/unattendedPause.js';
 import { startWorkflow } from '../startWorkflow.js';
 import { withoutAdminRights } from '../../run/principalResolver.js';
 import { UNATTENDED_STARTS } from '../v2/runTelemetry.js';
+import { withRunLanguage } from '../v2/runLanguage.js';
 import { getExecutionRegistry } from '../ExecutionRegistry.js';
 import { recordWorkflowTriggerFire } from '../../../telemetry/metrics.js';
 import {
@@ -525,10 +527,14 @@ export class TriggerManager {
         }
       }
       // A schedule starts with the data configured now; a webhook with what it was sent.
-      const initialData =
+      // Nobody's screen says a language, so the run asks and reports in the installation's.
+      const initialData = withRunLanguage(
+        workflow,
         kind === 'schedule'
           ? fired.initialData || {}
-          : (trigger.initialData ?? fired.initialData ?? {});
+          : (trigger.initialData ?? fired.initialData ?? {}),
+        configCache.getPlatform()?.defaultLanguage
+      );
 
       // Whom the run acts as: the person who started it by hand, or the
       // trigger's owner.
@@ -588,6 +594,8 @@ export class TriggerManager {
           user: unattended ? withoutAdminRights(user) : user,
           chatId: `trigger-${Date.now()}`,
           ...(unattended ? { triggeredBy: kind } : {}),
+          // The trigger's owner lets its runs change other systems without asking.
+          ...(unattended && fired.withoutAsking === true ? { withoutAsking: true } : {}),
           ...(trigger.executionId ? { executionId: trigger.executionId } : {})
         },
         { v2: this.engine }

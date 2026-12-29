@@ -21,9 +21,9 @@
  *   needs approval raises the approval card, unless the person's client cannot
  *   draw it or the turn is not stored (`bindings.approval.headless`), and then
  *   it is refused as above.
- * - `owner`: the owner of a scheduled task, later. A question is refused; the
- *   approval seam is the scheduled run's own (`bindings.approvalGate`), which
- *   lets the run wait for the owner.
+ * - `owner`: the owner of a scheduled task, or the person a workflow acts for,
+ *   later. A question is refused; the approval seam is the run's own
+ *   (`bindings.approvalGate`), which lets the run wait for the owner.
  * - `parent`: the person in the chat of the run's parent, for a sub-agent
  *   (`delegation/childInteractions.js`). The run brings both its approval
  *   seam (`bindings.approvalGate`) and its question seam
@@ -145,7 +145,13 @@ function approvalFor(interactions, bindings) {
  * run brings, and refuses where nobody can be asked.
  */
 function taintGateFor(interactions, bindings) {
-  const { run, approval = {}, taintRaise = null, taintApproved = null } = bindings;
+  const {
+    run,
+    approval = {},
+    taintRaise = null,
+    taintApproved = null,
+    taintConsent = null
+  } = bindings;
   const options = chatApprovalOptions({
     chatId: bindings.chatId,
     app: bindings.app,
@@ -163,6 +169,7 @@ function taintGateFor(interactions, bindings) {
     raise,
     approvedCall: approval.approvedCall ?? null,
     approvedAction: taintApproved,
+    ...(taintConsent ? { hasConsent: taintConsent } : {}),
     ...(typeof bindings.logInteraction === 'function' && typeof bindings.buildLogData === 'function'
       ? { onDenied: options.onDenied }
       : {})
@@ -204,6 +211,9 @@ function taintGateFor(interactions, bindings) {
  * @param {{toolId: string, args: Object}|null} [params.bindings.taintApproved] - the parked
  *   call a person approved, for a run that continues after the answer instead of resuming
  *   the paused call (a scheduled run): it passes once with exactly these arguments
+ * @param {(run: Object, trust: Object) => Promise<boolean>} [params.bindings.taintConsent] -
+ *   whether a call the taint gate would park may run without asking; by default the consent
+ *   of the run's agent
  * @param {Object} [params.bindings.question] - `getCount`, `incrementCount`,
  *   `interactionService` of the chat's clarification counter
  * @param {{chatStored?: boolean, streaming?: boolean}} [params.bindings.passthrough]

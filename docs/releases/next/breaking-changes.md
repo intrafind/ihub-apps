@@ -1132,3 +1132,21 @@ unique id, as described in the new guide. After you copy a workflow file, create
 nothing.
 
 **Learn more:** [Start a workflow from another system](../../workflow-webhooks.md)
+
+## Workflows Started by a Webhook or a Mail: Agent Steps Ask Before They Change Another System
+
+**For:** admins · users with personal workflows · **Action:** decide which workflows may work without asking
+
+A webhook call or a mail can carry hidden instructions for the model. In a run it starts, an **Agent**
+step now waits before a tool changes an external system, and asks the person the run acts for.
+
+**Affects you if:** a workflow starts by a webhook or a mail, and an **Agent** step in it uses a tool
+that writes to an external system, that deletes, or whose effect iHub does not know.
+
+**What to do:** open the workflow and go to **When it runs**. Select **Change other systems without
+asking** if its runs should make such changes on their own. Deleting still asks.
+
+**If you do nothing:** each of these runs waits until its owner answers. The question is on the run's page and
+under **Notifications**.
+
+**Learn more:** [When a run asks before it changes something](../../workflows.md#when-a-run-asks-before-it-changes-something)

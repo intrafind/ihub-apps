@@ -156,7 +156,9 @@ export const interactionSourceSchema = z.object({
       index: z.number().int().min(0).optional(),
       round: z.number().int().min(1).optional(),
       /** The defaults an action's approval showed for inputs the step left out. */
-      filled: z.record(z.string(), z.unknown()).optional()
+      filled: z.record(z.string(), z.unknown()).optional(),
+      /** Where an Agent step stood when a call of it needed approval (`stepState.js#keepPause`). */
+      paused: z.string().max(64).optional()
     })
     .optional(),
   /**

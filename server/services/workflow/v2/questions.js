@@ -186,8 +186,10 @@ export function checkpointOfQuestion(interaction) {
  * @param {Object} params.prompt - What the step asks (`AskPersonStep.promptOf`).
  * @param {{approverGroups?: string[]}} [params.policy] - Who answers, when not the run's person.
  * @param {Object} [params.filled] - The defaults the prompt shows; an answer approves these.
+ * @param {string|null} [params.paused] - What an Agent step kept of its work
+ *   (`stepState.js#keepPause`): the answer decides the call that work was held at.
  * @returns {Promise<Object>} The interaction. A question found again keeps its own defaults
- *   (`source.workflowStep.filled`): they are the ones its card shows.
+ *   (`source.workflowStep.filled`): they are the ones its card shows. So does `paused`.
  */
 export async function raiseQuestion({
   interactions,
@@ -197,7 +199,8 @@ export async function raiseQuestion({
   title,
   prompt,
   policy = null,
-  filled = null
+  filled = null,
+  paused = null
 }) {
   // The question a step raised before (a restart while it waited) is asked
   // again only while it is open. One that was answered, cancelled with its
@@ -230,7 +233,8 @@ export async function raiseQuestion({
         stepId: at.stepId,
         ...(at.loopId ? { loopId: at.loopId, index: at.index } : {}),
         ...(at.round ? { round: at.round } : {}),
-        ...(filled ? { filled } : {})
+        ...(filled ? { filled } : {}),
+        ...(paused ? { paused } : {})
       },
       ...(meta?.principalId ? { principalId: String(meta.principalId) } : {}),
       ...(meta?.identityMode ? { identityMode: meta.identityMode } : {}),

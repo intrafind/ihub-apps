@@ -102,6 +102,9 @@ import { recordStepCall } from './stepCall.js';
 import { StepHost } from './hosts/StepHost.js';
 import { stepChatIdOf } from '../workflow/v2/runFiles.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
+import { callToRun, callWithResult } from '../loop/loopResume.js';
+import { approvalRefusalPayload } from '../chat/chatSeams.js';
+import { mayWaiveApproval } from '../../utils/toolApproval.js';
 import { auditAgentToolCall, auditRefusal, isTimeout } from './runAudit.js';
 import { isAbortError } from '../loop/contracts/errors.js';
 import { agentRunRefusal } from '../agents/agentAccess.js';
@@ -515,6 +518,32 @@ function toolTitleOf(tool, language) {
   return null;
 }
 
+/** What a person sees of a call: the integration and the action, as a chat names it. */
+function actionTitleOf(tool, language, fallback) {
+  const shown = toolDisplayOf(tool);
+  return (
+    [shown.integration, shown.title || toolTitleOf(tool, language) || fallback]
+      .filter(Boolean)
+      .filter((part, index, parts) => parts.indexOf(part) === index)
+      .join(': ') || fallback
+  );
+}
+
+/** What the loop continues with after a person answered the call a step was held at. */
+function resumeOfHeld({ state, approved }) {
+  const { call, messages, sources, runIds } = state;
+  return {
+    messages,
+    sources,
+    runIds,
+    pendingCalls: [
+      approved === true
+        ? callToRun(call)
+        : callWithResult(call, approvalRefusalPayload('rejected', call.name))
+    ]
+  };
+}
+
 export class RunService {
   /**
    * @param {Object} [options]
@@ -641,9 +670,12 @@ export class RunService {
       (spec?.kind === 'brief' || spec?.kind === 'step') && isValidRunId(spec.runId)
         ? spec.runId
         : newRunId('subagent');
-    // Nobody answers a headless run; a sub-agent's questions go to its parent's chat.
+    // Nobody answers a headless run; a sub-agent's questions go to its parent's
+    // chat; a step's approvals go to the person its workflow acts for.
     const answeredBy =
-      host?.interactions === 'none' || (host?.interactions === 'parent' && spec?.kind === 'brief');
+      host?.interactions === 'none' ||
+      (host?.interactions === 'parent' && spec?.kind === 'brief') ||
+      (host?.interactions === 'owner' && spec?.kind === 'step');
     if (!host || !answeredBy || typeof host.seams !== 'function') {
       return this._refuse({
         host: null,
@@ -792,7 +824,7 @@ export class RunService {
     const origin = spec.caller || 'subagent';
     const platform = configCache.getPlatform?.() || null;
     const gates =
-      host.interactions === 'parent' && typeof host.gates === 'function'
+      host.interactions !== 'none' && typeof host.gates === 'function'
         ? host.gates({ app, platform })
         : {};
     const seams = buildSeams({
@@ -827,7 +859,14 @@ export class RunService {
           kind: 'subagent',
           ...(segment ? { segment, purpose: 'workflow-step' } : {}),
           model,
-          messages: llmMessages,
+          // A step goes on after its person answered: its own transcript, and the held call.
+          messages: spec.resume?.messages ?? llmMessages,
+          ...(spec.resume
+            ? {
+                resume: { pendingCalls: spec.resume.pendingCalls, sources: spec.resume.sources },
+                archiveRunIds: spec.resume.runIds
+              }
+            : {}),
           tools: markInteractiveTools(tools),
           toolSearch,
           // The fallback the grant holds, not one resolved again later.
@@ -869,7 +908,7 @@ export class RunService {
               idempotencyKey,
               toolContext: {
                 origin,
-                // The approval seam above refuses a gated call: nobody can approve here.
+                // The approval seam above refuses or holds a gated call.
                 approval: 'seam',
                 run,
                 principal,
@@ -910,6 +949,18 @@ export class RunService {
         }
       });
       return result.status === 'aborted' ? { ...failed, aborted: true } : failed;
+    }
+    // A step's call waits for its person: no answer yet.
+    if (result.status === 'paused' && host.held) {
+      if (!segment) {
+        svc._endLedgerRun(runId, {
+          status: 'paused',
+          finishReason: result.finishReason,
+          usage: result.usage,
+          startedAt
+        });
+      }
+      return host.paused({ runId, result });
     }
     // One place for MCP and A2A: the provenance of
     // the answer this run returns (null for an answer without text).
@@ -956,6 +1007,7 @@ export class RunService {
    * @param {Object} params
    * @param {string} params.stepId
    * @param {Object} params.principal
+   * @param {'person'|'schedule'|'webhook'} [params.origin='person'] - What started the workflow run
    * @param {string} [params.mode='segment'] - {@link STEP_MODES}
    * @param {string} params.instructions
    * @param {string} [params.system]
@@ -971,15 +1023,22 @@ export class RunService {
    * @param {string} [params.language='en']
    * @param {Object} [params.budget] - `{ maxToolRounds, maxWallClockMs, maxTokensPerRun, timeoutMs, maxTokens }`
    * @param {AbortSignal} [params.signal]
+   * @param {boolean} [params.withoutAsking=false] - The person lets the run change other systems
+   *   without asking.
+   * @param {{state: Object, approved: boolean}|null} [params.resume] - Go on after the person
+   *   answered: the `state` the segment ended with, and whether the held call may run.
    * @param {Object} [host] - Default a {@link StepHost}.
    * @returns {Promise<Object>} What the host makes of it: `{ status, text, sources, usage, … }`,
-   *   with `tainted: true` when the segment read content from outside.
+   *   with `tainted: true` when the segment read content from outside. A call that needs the
+   *   person's approval ends it with `{ status: 'approval', title, args, parked, state,
+   *   generatedFiles }`: nothing was called, and `resume` goes on from `state` (plain JSON).
    */
   async runSegment(
     controllerRunId,
     {
       stepId,
       principal,
+      origin = 'person',
       mode = STEP_MODES.SEGMENT,
       instructions,
       system,
@@ -995,10 +1054,19 @@ export class RunService {
       segment,
       language = 'en',
       budget = {},
-      signal
+      signal,
+      withoutAsking = false,
+      resume = null
     } = {},
-    host = new StepHost()
+    givenHost = null
   ) {
+    const held = resume?.state?.call ?? null;
+    const host =
+      givenHost ??
+      new StepHost({
+        withoutAsking,
+        approvedCall: held && resume.approved === true ? { callId: held.id, args: held.args } : null
+      });
     const fresh = mode === STEP_MODES.FRESH;
     const runId = fresh ? newRunId('subagent') : controllerRunId;
     const spec = {
@@ -1021,8 +1089,12 @@ export class RunService {
     try {
       context = createRunContext({
         principal,
+        origin,
         runId,
         ...(fresh ? { parentRunId: controllerRunId, depth: 1 } : {}),
+        // What the segment read before it waited still counts.
+        ...(resume?.state?.tainted === true ? { taint: true } : {}),
+        approvalRoute: 'owner',
         budget
       });
     } catch (error) {
@@ -1036,7 +1108,7 @@ export class RunService {
       });
     }
     const svc = await this.chatServiceOf();
-    const delimiter = newFrameDelimiter();
+    const delimiter = resume?.state?.delimiter || newFrameDelimiter();
     const assembled = await assembleFromStep({
       chatService: svc,
       principal: context.principal,
@@ -1087,11 +1159,31 @@ export class RunService {
           assembled,
           language,
           signal,
+          ...(held ? { resume: resumeOfHeld(resume) } : {}),
           ...(fresh ? {} : { segment: segmentId })
         }),
         host
       )
     );
+    if (result?.status === 'approval') {
+      const { held: waiting, toolDef, messages, sources, ...rest } = result;
+      return {
+        ...rest,
+        title: actionTitleOf(toolDef, language, waiting.call.name),
+        args: waiting.call.args,
+        parked: waiting.parked,
+        state: {
+          call: waiting.call,
+          messages,
+          delimiter,
+          tainted: context.taint === true,
+          sources,
+          runIds: [...(resume?.state?.runIds || []), runId].filter(
+            (id, index, ids) => ids.indexOf(id) === index
+          )
+        }
+      };
+    }
     // Whether the segment read content from outside: the plan tools of a
     // later step read it (`agents/planTools.js`).
     return context.taint === true && result && typeof result === 'object'
@@ -1137,14 +1229,7 @@ export class RunService {
         `The action "${actionName}" of "${key}" is not installed or not available to this person`
       );
     }
-    // What the person sees: the integration and the action, as a chat names the call.
-    const shown = toolDisplayOf(tool);
-    const title =
-      [shown.integration, shown.title || toolTitleOf(tool, language) || actionName]
-        .filter(Boolean)
-        .filter((part, index, parts) => parts.indexOf(part) === index)
-        .join(': ') || actionName;
-    return { status: 'ok', tool, title, context };
+    return { status: 'ok', tool, title: actionTitleOf(tool, language, actionName), context };
   }
 
   /**
@@ -1195,6 +1280,8 @@ export class RunService {
    * @param {string} params.action - `integration:action`.
    * @param {Object} [params.args] - The arguments, written by the workflow.
    * @param {boolean} [params.approved=false] - A person approved this call.
+   * @param {boolean} [params.withoutAsking=false] - The person lets the run change other systems
+   *   without asking.
    * @param {boolean} [params.confirmWrites=false] - Ask before every call that is not a
    *   trusted read, whatever the action's policy (a workflow's test run).
    * @param {string} [params.language='en']
@@ -1214,6 +1301,7 @@ export class RunService {
       action,
       args = {},
       approved = false,
+      withoutAsking = false,
       confirmWrites = false,
       language = 'en',
       idempotencyKey,
@@ -1240,7 +1328,9 @@ export class RunService {
     const policy = confirmWrites
       ? { ...tool, approval: stricterMode(tool.approval, 'writes') }
       : tool;
-    if (!approved && needsApproval(policy)) {
+    const asks = needsApproval(policy);
+    const waived = asks && withoutAsking && mayWaiveApproval(tool);
+    if (!approved && asks && !waived) {
       const filled = Object.fromEntries(
         Object.entries(applyParameterDefaults({ ...args }, tool)).filter(
           ([key]) => args[key] === undefined
@@ -1253,6 +1343,9 @@ export class RunService {
         ...(Object.keys(filled).length > 0 ? { filled } : {})
       };
     }
+    let allowedBy = 'not_needed';
+    if (approved) allowedBy = 'approved';
+    else if (waived) allowedBy = 'without_asking';
     // The call may reach this one tool and nothing else.
     const run = withToolGrant(context, [tool.id]);
     const { toolRunner, ToolCallRefusedError } = await import('./ToolRunner.js');
@@ -1308,7 +1401,7 @@ export class RunService {
         refs: { chatId: `workflow:${controllerRunId}` },
         toolDef: tool,
         toolId: tool.id,
-        allowedBy: change === 'refused' ? null : approved ? 'approved' : 'not_needed',
+        allowedBy: change === 'refused' ? null : allowedBy,
         result: change
       });
       const outcome = failed ? 'error' : 'results';

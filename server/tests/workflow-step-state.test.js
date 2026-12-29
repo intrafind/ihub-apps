@@ -72,6 +72,23 @@ describe('the step state per epoch', () => {
     });
   });
 
+  it('what a waiting step keeps is read by its id, is no epoch, and goes with the execution', async () => {
+    await withStore(async store => {
+      await store.create(ID, { a: { status: 'waiting' } }, { ownerId: 'ada' });
+      const kept = await store.keepPause(ID, { messages: ['a'] }, { ownerId: 'ada' });
+      const other = await store.keepPause(ID, { messages: ['b'] }, { ownerId: 'ada' });
+      assert.deepEqual(await store.readPause(ID, kept), { messages: ['a'] });
+      assert.equal(await store.readPause(ID, '../secret'), null);
+      assert.equal((await store.latest(ID)).epoch, 0);
+      assert.equal(executionIdOfKey(`${ID}__p${kept}`), ID);
+
+      assert.equal(await store.dropPause(ID, kept), true);
+      assert.equal(await store.readPause(ID, kept), null);
+      assert.equal(await store.removeAll(ID), 2);
+      assert.equal(await store.readPause(ID, other), null);
+    });
+  });
+
   it('documents are filed under the owner and removed together', async () => {
     await withStore(async (store, documents) => {
       await store.create(ID, {}, { ownerId: 'ada' });

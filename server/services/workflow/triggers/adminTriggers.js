@@ -122,6 +122,15 @@ export async function recordSavedTriggers(
   if (!synced) await syncSavedTriggers(workflow, { personal, ownerOf, store });
   if (!personal) manager.registerWorkflowTriggers(workflow);
   const { created, changed, removed } = triggerChanges(before, workflow.triggers);
+  const old = new Map((before || []).map(trigger => [trigger?.id, trigger]));
+  // Letting the runs change other systems without asking is a decision of its own.
+  const consentNote = trigger => {
+    const now = trigger.withoutAsking === true;
+    if (now === (old.get(trigger.id)?.withoutAsking === true)) return '';
+    return now
+      ? '; its runs may change other systems without asking'
+      : '; its runs ask before they change other systems';
+  };
   const entries = [
     ...created.map(trigger => ['create', trigger, 'Added']),
     ...changed.map(trigger => ['update', trigger, 'Changed']),
@@ -133,7 +142,7 @@ export async function recordSavedTriggers(
       action,
       resource: 'workflowTrigger',
       resourceId: `${workflow.id}/${trigger.id}`,
-      summary: `${verb} the ${trigger.type} trigger ${trigger.id} of workflow ${workflow.id}`
+      summary: `${verb} the ${trigger.type} trigger ${trigger.id} of workflow ${workflow.id}${action === 'delete' ? '' : consentNote(trigger)}`
     });
   }
 }

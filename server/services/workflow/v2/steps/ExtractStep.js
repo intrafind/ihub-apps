@@ -174,6 +174,7 @@ export function createExtractStep({ runService = null, loadText = loadDocumentTe
     scope,
     user,
     executionId,
+    origin = 'person',
     loop = null,
     language = 'en',
     signal
@@ -261,6 +262,7 @@ export function createExtractStep({ runService = null, loadText = loadDocumentTe
           stepId: step.id,
           segment: `step:${segmentOf}:${index + 1}${attempt ? `:${attempt + 1}` : ''}`,
           principal,
+          origin,
           mode: 'structured',
           instructions: step.instructions,
           system: step.system,

@@ -471,6 +471,22 @@ export function isExemptInternalRead(app, toolDef, resolved) {
 }
 
 /**
+ * Whether the person a workflow acts for may waive the approval of a call
+ * ("change other systems without asking"). Not for a call that deletes or
+ * overwrites, and not where an admin's rule or hook asks, or an action is new
+ * or changed since the last review.
+ *
+ * @param {{sideEffect?: string, approvalSource?: string, pendingReview?: boolean,
+ *   denied?: boolean, noGrant?: boolean}} policy
+ * @returns {boolean}
+ */
+export function mayWaiveApproval(policy) {
+  if (!policy || policy.sideEffect === 'destructive') return false;
+  if (policy.denied || policy.pendingReview || policy.noGrant) return false;
+  return !['rule', 'hook'].includes(policy.approvalSource);
+}
+
+/**
  * Resolve the approval policy of one tool for one app.
  *
  * Idempotent: a tool that was already stamped (it carries `approvalSource`)

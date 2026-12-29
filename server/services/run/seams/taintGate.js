@@ -337,8 +337,9 @@ export function parkedAwaitingPayload(interaction, reason = PARKED_WRITE) {
  * @param {(toolDef: Object) => Promise<{sideEffect: string, dataFlow: string}>} [options.resolveTrust]
  * @param {(parked: {run: Object, toolId: string, asked: boolean}) => any} [options.onParked] -
  *   told of every parked call; by default it is audited and counted
- * @param {(run: Object) => Promise<boolean>} [options.hasConsent] - whether the run's agent
- *   carries a valid consent to run without approval
+ * @param {(run: Object, trust: Object) => Promise<boolean>} [options.hasConsent] - whether the
+ *   run may make a call of this kind without approval; by default whether its agent carries
+ *   a valid consent
  * @returns {Object} the seam
  */
 export function taintGate({
@@ -389,7 +390,7 @@ export function taintGate({
         return null;
       }
       // The agent's consent to run without approval lifts the gate, not a follow-up's ask.
-      if (!wake && (await hasConsent(run))) {
+      if (!wake && (await hasConsent(run, trust))) {
         allowParkedCall(run, info.call?.id);
         info.allowedBy = 'without_asking';
         return null;

@@ -475,7 +475,10 @@ export class AgentLoop {
       // none): the answer's basis names each of them.
       integrations: new Set(),
       // What the segment's producers found (tool calls, adapters, provider search).
-      sources: emptySourceSet(),
+      // What a step that waited for its person had found before.
+      sources: request.resume?.sources
+        ? mergeSources(emptySourceSet(), request.resume.sources)
+        : emptySourceSet(),
       // State the run's tool calls share (services/sources/toolCallScope.js):
       // the passage numbers already handed out, so citations stay unique.
       toolTurn: { passageMarkers: 0 },

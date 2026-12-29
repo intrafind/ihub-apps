@@ -49,7 +49,8 @@ const CLIENT_KEYS = Object.freeze([
   'initialData',
   'path',
   'integration',
-  'mailbox'
+  'mailbox',
+  'withoutAsking'
 ]);
 
 /** Whether a trigger may name this mailbox: the person's own, or an address. */
@@ -70,7 +71,9 @@ function configOf(trigger) {
     timezone: trigger?.timezone ?? null,
     initialData: trigger?.initialData ?? null,
     integration: trigger?.integration ?? null,
-    mailbox: trigger?.mailbox ?? null
+    mailbox: trigger?.mailbox ?? null,
+    // The owner's consent: whoever sets it is the owner from then on.
+    withoutAsking: trigger?.withoutAsking === true
   });
 }
 
@@ -120,6 +123,13 @@ export function triggerProblems(triggers, { minIntervalMinutes = 0, now = Date.n
         message: `A trigger is one of: ${TRIGGER_KINDS.join(', ')}`
       });
       return;
+    }
+    if (trigger.withoutAsking !== undefined && typeof trigger.withoutAsking !== 'boolean') {
+      problems.push({
+        path: `${at}.withoutAsking`,
+        code: 'INVALID',
+        message: 'withoutAsking is true or false'
+      });
     }
     if (trigger.type === 'mail') {
       if (!isValidId(trigger.integration)) {

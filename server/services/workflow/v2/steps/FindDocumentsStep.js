@@ -252,6 +252,7 @@ export async function modelJudge({
   user,
   executionId,
   stepId,
+  origin = 'person',
   language,
   signal,
   service = null
@@ -261,6 +262,7 @@ export async function modelJudge({
     stepId,
     segment: `step:${stepId}:judge:${round}`,
     principal: user,
+    origin,
     mode: 'structured',
     instructions: `${prompt}\n\nAnswer with up to ${MAX_QUERIES_PER_ROUND} new search queries in "queries", or with an empty list when the documents found are enough. The queries so far and the titles found are in «searched» and «found».`,
     values: {
@@ -495,6 +497,7 @@ export function createFindDocumentsStep({
     scope,
     user,
     executionId,
+    origin = 'person',
     signal,
     language = 'en',
     activity = () => {}
@@ -670,6 +673,7 @@ export function createFindDocumentsStep({
         user,
         executionId,
         stepId: step.id,
+        origin,
         language,
         signal
       });
