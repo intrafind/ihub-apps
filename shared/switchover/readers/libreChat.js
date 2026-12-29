@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { asText, canonical, leavesOf, plainText, pointer } from '../ledger.js';
+import { asText, canonical, leavesOf, NOT_RECOGNISED, plainText, pointer } from '../ledger.js';
 
 /**
  * LibreChat has no export of agents, so they come from one of three places:
@@ -14,6 +14,10 @@ import { asText, canonical, leavesOf, plainText, pointer } from '../ledger.js';
  *
  * `librechat.yaml` adds the addresses of MCP servers, and exported chats (or
  * the `messages` collection) add questions with the answers people got.
+ *
+ * Skills, groups and the answers of `/permissions/…` add what an agent only
+ * points at. iHub has no import for them here, so the report says where each
+ * text is and what a person has to do with it.
  *
  * All of them can be dropped together, with the original files named
  * `<file_id>_<name>`. What describes the same assistant twice becomes one app:
@@ -32,7 +36,11 @@ const isEmpty = value =>
   value === undefined ||
   value === '' ||
   (typeof value === 'object' && Object.keys(value).length === 0);
+/** A text, or `''` for anything a damaged export holds in its place. */
+const textOf = value => (isText(value) ? value : '');
 const baseName = path => path.slice(path.lastIndexOf('/') + 1);
+const unescapeKey = text => text.replace(/~1/g, '/').replace(/~0/g, '~');
+const listNames = names => names.filter(isText).join(', ');
 
 // ---------------------------------------------------------------------------
 // Which record is what
@@ -83,30 +91,74 @@ const isPromptGroup = value =>
   ('productionId' in value || isObject(value.productionPrompt));
 const isPrompt = value =>
   isObject(value) && typeof value.prompt === 'string' && 'groupId' in value && !('from' in value);
+/** A skill: a list entry comes without `body`, the text. */
+const isSkill = value =>
+  isObject(value) &&
+  typeof value.name === 'string' &&
+  typeof value.description === 'string' &&
+  !('productionId' in value) &&
+  (typeof value.body === 'string' ||
+    [
+      'fileCount',
+      'alwaysApply',
+      'userInvocable',
+      'disableModelInvocation',
+      'allowedTools',
+      'displayTitle',
+      'frontmatter'
+    ].some(key => key in value));
+const isSkillFile = value =>
+  isObject(value) && typeof value.relativePath === 'string' && typeof value.filename === 'string';
+const isSkillVersion = value =>
+  isObject(value) && typeof value.skillId === 'string' && 'fromVersion' in value;
+/** The answer of `/api/permissions/{type}/{id}`: who may use one thing. */
+const isPermissions = value =>
+  isObject(value) &&
+  Array.isArray(value.principals) &&
+  ('resourceId' in value || 'resourceType' in value || 'public' in value);
+const isGroup = value =>
+  isObject(value) && typeof value.name === 'string' && Array.isArray(value.memberIds);
+const isRole = value =>
+  isObject(value) &&
+  typeof value.name === 'string' &&
+  isObject(value.permissions) &&
+  Object.values(value.permissions).every(isObject);
 const isAcl = value =>
   isObject(value) && 'resourceType' in value && 'principalType' in value && 'permBits' in value;
 const isAccessRole = value => isObject(value) && 'accessRoleId' in value && 'permBits' in value;
+/** What LibreChat adds to a server it has looked at. Without edit rights the address is left out. */
+const MCP_ANSWER_FIELDS = ['toolFunctions', 'initDuration', 'requiresOAuth', 'inspectionFailed'];
 const isMcpServer = value =>
   isObject(value) &&
   ((typeof value.serverName === 'string' && isObject(value.config)) ||
-    (/^(stdio|sse|websocket|streamable-http|http)$/.test(value.type) &&
-      (typeof value.url === 'string' || typeof value.command === 'string')));
+    (typeof value.type === 'string' &&
+      /^(stdio|sse|websocket|streamable-http|http)$/.test(value.type) &&
+      ['url', 'command', ...MCP_ANSWER_FIELDS].some(key => key in value)) ||
+    (typeof value.url === 'string' && MCP_ANSWER_FIELDS.some(key => key in value)));
 
 const KINDS = [
   ['agent', isAgent],
   ['history', isHistory],
+  ['permissions', isPermissions],
+  ['skillVersion', isSkillVersion],
+  ['skillFile', isSkillFile],
   ['file', isFileRecord],
   ['chat', isChat],
   ['preset', isPreset],
   ['action', isAction],
   ['promptGroup', isPromptGroup],
   ['prompt', isPrompt],
+  ['group', isGroup],
+  ['skill', isSkill],
+  ['role', isRole],
   ['acl', isAcl],
   ['accessRole', isAccessRole],
   ['mcp', isMcpServer]
 ];
 /** Kinds that only LibreChat writes. The others are read when one of these is there too. */
 const PROOF = new Set(['agent', 'preset', 'action', 'promptGroup', 'acl']);
+/** Said of every ID, date and counter, so that no line comes without a reason. */
+const BOOKKEEPING = 'LibreChat needs it for itself. The app does not.';
 const isProof = ({ kind, value }) =>
   PROOF.has(kind) ||
   (kind === 'history' && value.some(({ id }) => asText(id).startsWith('agent_')));
@@ -177,21 +229,28 @@ export const libreChat = {
       assistants: [],
       contents: [],
       of: {},
+      specs: new Map(),
       takenContents: new Set()
     };
     openDocuments(context);
     const agents = groupAgents(context);
     const presets = groupById(
       context.of.preset,
-      ({ value, path, at }) => value.presetId || path + at
+      ({ value, path, at }) => textOf(value.presetId) || path + at
     );
     context.names = new Map(
-      [...agents, ...presets].map(([id, { main }]) => [id, main.value.name || main.value.title])
+      [...agents, ...presets].map(([id, { main }]) => [
+        id,
+        textOf(main.value.name) || textOf(main.value.title)
+      ])
     );
+    collectPeople(context);
+    collectUsers(context, [...agents, ...presets]);
     for (const [id, group] of agents) readAgent(context, id, group);
     for (const [id, group] of presets) readPreset(context, id, group);
     readChats(context);
     readLeftovers(context);
+    ownUnknown(context);
     return context.assistants;
   }
 };
@@ -216,32 +275,82 @@ function readServerFile(context, path, root) {
     }
   }
   listOf(root.modelSpecs?.list).forEach((spec, index) => {
-    if (!isObject(spec)) return;
-    const preset = isObject(spec.preset) ? spec.preset : {};
-    const label = isObject(spec.label) ? Object.values(spec.label)[0] : spec.label;
-    const own = ['promptPrefix', 'instructions', 'system'].some(key => isText(preset[key]));
-    ledger.settle(
-      path,
-      pointer('modelSpecs', 'list', index),
-      lost(
-        `Model specification ${label || spec.name || index + 1}`,
-        isText(preset.agent_id)
-          ? 'An entry of the model menu that opens an agent. Agents are imported by themselves.'
-          : `An entry of the model menu, set up by an admin. It is not imported.${own ? ' It has instructions of its own: create an app with them if people need it.' : ''}`
-      )
-    );
+    if (isObject(spec)) readModelSpec(context, path, spec, index);
   });
-  ledger.settle(path, '/modelSpecs', info('Settings of the model menu'));
+  if (isObject(root.modelSpecs)) {
+    settleMany(
+      context,
+      null,
+      { path, at: '/modelSpecs' },
+      Object.keys(root.modelSpecs)
+        .filter(key => key !== 'list')
+        .map(key => pointer(key)),
+      lost('Settings of the model menu', 'They decide what the model menu of LibreChat shows.')
+    );
+  }
   for (const key of SERVER_SETTINGS) {
     if (isEmpty(root[key])) continue;
+    const names =
+      key === 'endpoints' && isObject(root[key])
+        ? [
+            ...Object.keys(root[key]).filter(name => name !== 'custom'),
+            ...listOf(root[key].custom).map(entry => entry?.name)
+          ].filter(isText)
+        : [];
     ledger.settle(path, pointer(key), {
       ...manual(
-        'Settings of the LibreChat server',
-        'They hold for the whole server, not for one assistant. An admin sets up models, search, limits and sign-in in iHub.'
+        `Setting "${key}" of the LibreChat server`,
+        `It holds for the whole server, not for one assistant.${
+          names.length > 0 ? ` Providers of models: ${names.join(', ')}.` : ''
+        } An admin sets it up in iHub if people need it.`
       ),
       secret: true
     });
   }
+}
+
+/** An entry of the model menu: a preset of the admin, with instructions of its own at times. */
+function readModelSpec(context, path, spec, index) {
+  const { ledger } = context;
+  const label = isObject(spec.label) ? Object.values(spec.label)[0] : spec.label;
+  const what = `Model specification ${textOf(label) || textOf(spec.name) || index + 1}`;
+  const record = { path, at: pointer('modelSpecs', 'list', index) };
+  const preset = isObject(spec.preset) ? spec.preset : {};
+  if (isText(spec.name)) context.specs.set(spec.name, what);
+  for (const key of ['promptPrefix', 'instructions', 'system', 'greeting']) {
+    settle(
+      context,
+      null,
+      record,
+      pointer('preset', key),
+      manual(
+        `${what}: ${key === 'greeting' ? 'greeting' : 'instructions'} (${key})`,
+        'It has a text of its own. Create an app with it if people need it.'
+      )
+    );
+  }
+  settle(
+    context,
+    null,
+    record,
+    '/conversation_starters',
+    manual(`${what}: conversation starters`, 'Add them to the app you create for it.')
+  );
+  const rest = Object.keys(spec).flatMap(key =>
+    key === 'preset' ? Object.keys(preset).map(name => pointer(key, name)) : [pointer(key)]
+  );
+  settleMany(
+    context,
+    null,
+    record,
+    rest.filter(at => leavesOf(ledger.valueAt(path, record.at + at)).length > 0),
+    lost(
+      what,
+      isText(preset.agent_id)
+        ? 'An entry of the model menu that opens an agent. Agents are imported by themselves.'
+        : 'An entry of the model menu, set up by an admin. It is not imported.'
+    )
+  );
 }
 
 function openDocuments(context) {
@@ -299,7 +408,7 @@ function settleListFields(ledger, path, root) {
     'pages'
   ]) {
     if (!isEmpty(root[key]) && typeof root[key] !== 'object') {
-      ledger.settle(path, pointer(key), { what: 'Paging of the list', outcome: 'info' });
+      ledger.settle(path, pointer(key), info('Paging of the list'));
     }
   }
   if (root.has_more === true) {
@@ -374,7 +483,7 @@ function groupAgents(context) {
 // ---------------------------------------------------------------------------
 // Fates of single fields
 
-const info = (what, why = '') => ({ what, outcome: 'info', why });
+const info = (what, why = BOOKKEEPING) => ({ what, outcome: 'info', why });
 const lost = (what, why) => ({ what, outcome: 'lost', why });
 const manual = (what, why) => ({ what, outcome: 'manual', why });
 const OFF = 'Switched off.';
@@ -441,6 +550,13 @@ const PARAMETER_RULES = {
   imageDetail: unless(['auto'], 'Image detail', NO_SAMPLING),
   promptCache: () => info('Prompt cache', 'Changes cost and speed, not the answers.'),
   promptCacheTtl: () => info('Prompt cache', 'Changes cost and speed, not the answers.'),
+  stream: value =>
+    value === false
+      ? lost('Answers appear in one piece', 'iHub shows an answer while it is written.')
+      : info('Answers appear while they are written', 'The same in iHub.'),
+  thinkingDisplay: () =>
+    lost('Display of the thinking', 'iHub decides what people see of the thinking.'),
+  additionalModelRequestFields: () => lost('Extra fields sent to the model', NO_SAMPLING),
   useResponsesApi: () => info('OpenAI interface', 'In iHub this belongs to the model.'),
   disableStreaming: whenOn(
     'Answers appear in one piece',
@@ -455,8 +571,6 @@ const PARAMETER_RULES = {
 
 const OWNER_WHY = 'An iHub app has no owner. The administrators look after it.';
 const CODING_WHY = 'It belongs to the coding workspace of LibreChat, which iHub does not have.';
-const SKILLS_WHY =
-  'The export names or allows skills but does not hold their texts. iHub has skills too: add them there and assign them to the app.';
 const PICTURE_WHY = 'iHub apps use an icon and a colour. Choose them in the app editor.';
 
 /** Fields of an agent whose fate depends on nothing else in the export. */
@@ -464,20 +578,32 @@ const AGENT_RULES = {
   _id: () => info('Bookkeeping of LibreChat'),
   __v: () => info('Bookkeeping of LibreChat'),
   id: () => info('ID in LibreChat'),
-  author: () => info('ID of the owner'),
+  author: () => info('ID of the owner', OWNER_WHY),
+  created_at: () => info('Dates'),
+  object: () => info('Bookkeeping of LibreChat'),
   updatedBy: () => info('Bookkeeping of LibreChat'),
   tenantId: () => info('Bookkeeping of LibreChat'),
   createdAt: () => info('Dates'),
   updatedAt: () => info('Dates'),
   version: () => info('Number of versions'),
   actionsHash: () => info('Bookkeeping of LibreChat'),
-  isEditable: () => info('Rights of the person who made the export'),
+  isEditable: () =>
+    info('Rights of the person who made the export', 'It says nothing about the assistant.'),
   access_level: () => info('Bookkeeping of LibreChat'),
-  favoriteCount: () => info('Popularity'),
-  favoriteRaisedAt: () => info('Popularity'),
-  mcpServerNames: () => info('Names of the MCP servers', 'Taken from the list of tools.'),
-  mcpServerGrants: () => info('Names of the MCP servers', 'Taken from the list of tools.'),
-  marketplace: () => info('Origin in the marketplace'),
+  favoriteCount: () => info('Popularity', 'iHub counts for itself.'),
+  favoriteRaisedAt: () => info('Popularity', 'iHub counts for itself.'),
+  mcpServerGrants: () =>
+    info('Origin of the MCP servers', 'The servers are listed one by one with their tools.'),
+  marketplace: value =>
+    value?.disabled === true
+      ? lost(
+          'Blocked in the marketplace of LibreChat',
+          'LibreChat had blocked this assistant. Check it before you switch on the app.'
+        )
+      : info('Origin in the marketplace', 'The app has no link to the marketplace of LibreChat.'),
+  additional_instructions: () =>
+    manual('Additional instructions', 'Add them to the instructions of the app by hand.'),
+  runtime: () => info('Kind of assistant', 'Taken from its other settings.'),
   authorName: () => lost('Owner', OWNER_WHY),
   owner_contact: () => lost('Owner', OWNER_WHY),
   support_contact: () =>
@@ -515,9 +641,6 @@ const AGENT_RULES = {
   code_additional_workspace_ids: () => lost('Code environment', CODING_WHY),
   repositoryInstructions: whenOn('Instructions of a code repository', CODING_WHY),
   git_identity: () => lost('Git name', CODING_WHY),
-  skills: () => lost('Skills', SKILLS_WHY),
-  skills_scope: () => lost('Skills', SKILLS_WHY),
-  skills_enabled: whenOn('Skills', SKILLS_WHY),
   skill_authoring_enabled: whenOn(
     'Writing of skills',
     'An iHub app does not write skills for others.'
@@ -535,16 +658,104 @@ const AGENT_RULES = {
   imageEdit: whenOn('Editing of images', 'Pick a model in iHub that creates images.')
 };
 
+/** Parts of a name that say the value is a key. */
+const SECRET_PART =
+  /(^key|secret|passw(or)?d|passphrase|token|credential|authorization|cookie|(api|private|access)[-_]?key)s?$/i;
+const isSecret = (at, value) =>
+  typeof value === 'string' && at.split('/').some(part => SECRET_PART.test(part));
+
+/** An address without a key: some servers take it as `?key=…` or `user:password@`. */
+function addressOf(url) {
+  try {
+    const parsed = new URL(url);
+    if (!parsed.search && !parsed.username && !parsed.password) return { url, hidden: false };
+    return { url: `${parsed.origin}${parsed.pathname}`, hidden: true };
+  } catch {
+    return { url, hidden: false };
+  }
+}
+
+/** Whether a value stays out of the report: a key, or an address that can hold one. */
+const hidesKey = (at, value) =>
+  isSecret(at, value) || (typeof value === 'string' && addressOf(value).hidden);
+
+const VALUE_LENGTH = 80;
+/** A value for the text of a line. */
+function inWords(at, value) {
+  if (isSecret(at, value)) return '••••';
+  const text = asText(typeof value === 'string' ? addressOf(value).url : value)
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length > VALUE_LENGTH
+    ? `${text.slice(0, VALUE_LENGTH).replace(/[\uD800-\uDBFF]$/, '')}…`
+    : text;
+}
+
+/**
+ * Settle several values with one fate. The report shows them as one line with
+ * the first value, so the line names all of them.
+ */
+function settleMany(context, assistant, record, pointers, fate) {
+  const { ledger } = context;
+  const taken = pointers
+    .map(at => ({ at, entry: settle(context, assistant, record, at, fate) }))
+    .filter(({ entry }) => entry);
+  if (taken.length < 2) return;
+  const names = taken.map(({ at }) => {
+    const name = unescapeKey(at.slice(1)).replace(/\//g, ' › ');
+    return fate.outcome === 'info'
+      ? name
+      : `${name} = ${inWords(at, ledger.valueAt(record.path, record.at + at))}`;
+  });
+  for (const { entry } of taken) entry.why = `${fate.why} Fields: ${names.join('; ')}.`.trim();
+}
+
+/** The values another record holds too. The rest stays open. */
+function settleSame(context, assistant, record, first, what) {
+  const { ledger } = context;
+  for (const [at, value] of leavesOf(record.value)) {
+    if (isEmpty(value)) continue;
+    if (canonical(ledger.valueAt(first.path, first.at + at)) !== canonical(value)) continue;
+    settle(context, assistant, record, at, {
+      ...info(what, `The same is in ${first.path}.`),
+      secret: hidesKey(at, value)
+    });
+  }
+}
+
 /** Settle every known field that has a value. Fields without a rule stay open. */
-function settleByRules(context, record, rules, assistant, { only, at = '' } = {}) {
+function settleByRules(context, record, rules, assistant, { at = '' } = {}) {
   const object = context.ledger.valueAt(record.path, record.at + at);
   if (!isObject(object)) return;
+  const groups = new Map();
   for (const [key, value] of Object.entries(object)) {
-    if (!Object.hasOwn(rules, key) || isEmpty(value) || (only && !only(key))) continue;
-    context.ledger.settle(record.path, record.at + at + pointer(key), {
-      assistant: assistant?.key ?? null,
-      ...rules[key](value)
-    });
+    if (!Object.hasOwn(rules, key) || isEmpty(value)) continue;
+    const fate = rules[key](value);
+    const id = JSON.stringify(fate);
+    if (!groups.has(id)) groups.set(id, { fate, pointers: [] });
+    groups.get(id).pointers.push(at + pointer(key));
+  }
+  for (const { fate, pointers } of groups.values()) {
+    settleMany(context, assistant, record, pointers, fate);
+  }
+}
+
+/**
+ * What nothing above knew, in a record of an assistant: the line says whose it
+ * is, and never shows a key.
+ */
+function ownUnknown(context) {
+  const { of } = context;
+  for (const record of Object.values(of).flat()) {
+    if (!record.owner) continue;
+    for (const [at, value] of leavesOf(record.value)) {
+      if (isEmpty(value)) continue;
+      const entry = settle(context, record.owner, record, at, {
+        ...lost(unescapeKey(at.slice(1)).replace(/\//g, ' › '), NOT_RECOGNISED),
+        secret: hidesKey(at, value)
+      });
+      if (entry) entry.unknown = true;
+    }
   }
 }
 
@@ -601,6 +812,7 @@ function readAgent(context, id, { main, copies, histories }) {
   });
   claim(context, assistant, main, '/name', 'name', 'Name');
   claim(context, assistant, main, '/description', 'description', 'Description');
+  for (const record of [main, ...copies]) record.owner = assistant;
   readInstructions(context, assistant, main);
   assistant.starters.forEach((_starter, index) =>
     claim(
@@ -624,12 +836,16 @@ function readAgent(context, id, { main, copies, histories }) {
   noteMixedFiles(assistant);
   readActions(context, assistant, main);
   readTools(context, assistant, main);
+  noteServerNames(context, assistant, main);
+  readSkills(context, assistant, main);
   readTeam(context, assistant, main);
   readAccess(context, assistant, main, copies);
   settleByRules(context, main, AGENT_RULES, assistant);
 
-  settleHistory(context, assistant, main, main, '/versions');
-  for (const history of histories) settleHistory(context, assistant, main, history, '');
+  settleHistories(context, assistant, main, [
+    ...[main, ...copies].map(record => ({ record, at: '/versions' })),
+    ...histories.map(record => ({ record, at: '' }))
+  ]);
   for (const copy of copies) settleCopy(context, assistant, main, copy);
   noteUploads(ledger, assistant);
 }
@@ -652,6 +868,8 @@ function readInstructions(context, assistant, main) {
         assistant: assistant.key,
         what: 'Instructions (from a linked prompt)',
         outcome: 'moved',
+        file: prompt.path,
+        to: 'app › system',
         why: 'The same prompt is used by more than one assistant.'
       });
     }
@@ -673,7 +891,11 @@ function readInstructions(context, assistant, main) {
         '/instructionsPrompt',
         lost(
           'Instructions from a linked prompt',
-          `LibreChat used this prompt as the instructions${linked.source === 'langfuse' ? ' (kept in Langfuse)' : ''}, but it is not in the export. ${
+          `LibreChat used this prompt as the instructions${linked.source === 'langfuse' ? ' (kept in Langfuse)' : ''}, but ${
+            linked.restricted
+              ? 'the person who made the export may not see it'
+              : 'its text is not in the export'
+          }. ${
             isText(agent.instructions)
               ? 'The app got the text typed in the agent, which LibreChat did not use.'
               : 'The app has no instructions.'
@@ -725,13 +947,31 @@ function notePlaceholders(ledger, assistant) {
 }
 
 function readModel(context, assistant, record, providerKey) {
-  if (!assistant.model) return;
-  claim(context, assistant, record, '/model', 'model', 'Model');
-  for (const key of [providerKey, 'endpointType']) {
-    claim(context, assistant, record, pointer(key), 'model', 'Provider of the model', {
-      reference: true
-    });
-  }
+  if (assistant.model) claim(context, assistant, record, '/model', 'model', 'Model');
+  const provider = record.value[providerKey];
+  const kind = record.value.endpointType;
+  settle(
+    context,
+    assistant,
+    record,
+    pointer(providerKey),
+    manual(
+      `Provider of the model: ${inWords('', provider ?? '')}`,
+      'The name of the provider in LibreChat. In iHub, the provider belongs to the model. An admin connects it if no model of it is there yet.'
+    )
+  );
+  settle(
+    context,
+    assistant,
+    record,
+    '/endpointType',
+    info(
+      `Kind of provider: ${inWords('', kind ?? '')}`,
+      kind === 'custom'
+        ? 'An OpenAI-compatible service with an address of its own, set in librechat.yaml.'
+        : 'How LibreChat talks to the provider. In iHub this belongs to the model.'
+    )
+  );
 }
 
 function readParameters(context, assistant, record, at) {
@@ -740,14 +980,21 @@ function readParameters(context, assistant, record, at) {
   if (!isEmpty(parameters.temperature)) assistant.temperature = parameters.temperature;
   claim(context, assistant, record, `${at}/temperature`, 'temperature', 'Temperature');
   if (parameters.web_search === true) assistant.capabilities.webSearch = true;
-  if (typeof parameters.web_search === 'boolean') {
-    assistant.capabilities.webSearch ??= false;
+  if (parameters.web_search === false) {
+    settle(context, assistant, record, `${at}/web_search`, info('Web search of the model', OFF));
+  } else if (parameters.web_search === true) {
     claim(context, assistant, record, `${at}/web_search`, 'capability:webSearch', 'Web search', {
       reference: true
     });
   }
   if (at && parameters.model === assistant.model) {
-    settle(context, assistant, record, `${at}/model`, info('Second copy of the model'));
+    settle(
+      context,
+      assistant,
+      record,
+      `${at}/model`,
+      info('Second copy of the model', 'The same as the model of the assistant.')
+    );
   }
   for (const key of THINKING_KEYS) {
     const level = parameters[key];
@@ -777,7 +1024,7 @@ function noteUploads(ledger, assistant) {
     assistant: assistant.key,
     what: 'Attaching files in the chat',
     outcome: 'manual',
-    why: 'LibreChat allows it for every assistant unless the server is set up otherwise, and the export does not say. It is off in the app: switch on the upload if people need it.'
+    why: 'LibreChat allows it for every assistant unless "fileConfig" in librechat.yaml says otherwise. It is off in the app: switch on the upload if people need it.'
   });
 }
 
@@ -853,6 +1100,17 @@ function findContent(context, id, record) {
   );
 }
 
+/**
+ * A PDF of scanned pages: pictures, and no font to write a text with. Objects
+ * in compressed streams can hide a font, so then nobody can tell from outside.
+ */
+function isPicturePdf(bytes) {
+  if (bytes[0] !== 0x25 || bytes[1] !== 0x50 || bytes[2] !== 0x44 || bytes[3] !== 0x46)
+    return false;
+  const text = new TextDecoder('latin1').decode(bytes);
+  return /\/Subtype\s*\/Image\b/.test(text) && !/\/Font|\/ObjStm/.test(text);
+}
+
 function takeFile(context, assistant, owner, id, at, use) {
   const { files, ledger, of } = context;
   assistant.fileIds ??= new Map();
@@ -882,7 +1140,9 @@ function takeFile(context, assistant, owner, id, at, use) {
       reference: true
     });
   }
-  if (path) {
+  const withText = records.find(({ value }) => isText(value.text));
+  const pictures = path && isPicturePdf(files.bytes(path));
+  if (path && !(pictures && withText)) {
     context.takenContents.add(path);
     if (!ledger.has(path)) ledger.addFile(path, files.bytes(path));
     entry.bytes = files.bytes(path);
@@ -891,6 +1151,8 @@ function takeFile(context, assistant, owner, id, at, use) {
     const differs = typeof size === 'number' && size !== entry.bytes.length;
     entry.why = [
       use.changed,
+      pictures &&
+        'Its pages are pictures without text, so iHub finds nothing in it. An admin has to switch on text recognition, or replace the file by one with text.',
       differs &&
         `The file has ${entry.bytes.length} bytes, but LibreChat recorded ${size}. Check that it is the right one.`
     ]
@@ -898,14 +1160,18 @@ function takeFile(context, assistant, owner, id, at, use) {
       .join(' ');
     return;
   }
-  const withText = records.find(({ value }) => isText(value.text));
   if (withText) {
+    if (path) {
+      context.takenContents.add(path);
+      if (!ledger.has(path)) ledger.addFile(path, files.bytes(path));
+      ledger.claim(path, '', { assistant: assistant.key, slot, what: label, reference: true });
+    }
     // The database keeps the text it read from a file, which is all the model ever saw of it.
     entry.bytes = new TextEncoder().encode(withText.value.text);
     const extension = withText.value.textFormat === 'html' ? '.html' : '.txt';
     if (!/\.(txt|md|csv|html?)$/i.test(name)) entry.name = name + extension;
     entry.why =
-      `The original file is not in the export. The app got the text LibreChat had read from it, as ${entry.name}. ${use.changed}`.trim();
+      `${path ? 'The pages of the original are pictures without text.' : 'The original file is not in the export.'} The app got the text LibreChat had read from it, as ${entry.name}. ${use.changed}`.trim();
     ledger.claim(withText.path, `${withText.at}/text`, {
       assistant: assistant.key,
       slot,
@@ -931,6 +1197,16 @@ const FILE_RULES = Object.fromEntries(
     'bytes',
     'type',
     'originalName',
+    'importDigest',
+    'importShared',
+    'trashUploadExpiry',
+    'purgeAfter',
+    'purgeStartedAt',
+    'purgeRetryable',
+    'storageOperations',
+    'deletionAttempts',
+    'deletionRetryAt',
+    'retentionHold',
     'filepath',
     'source',
     'storageKey',
@@ -956,8 +1232,18 @@ const FILE_RULES = Object.fromEntries(
     'expiredAt'
   ].map(key => [key, () => info('Bookkeeping of the file')])
 );
+FILE_RULES.trashedAt = () =>
+  manual(
+    'File from the trash of LibreChat',
+    'Someone had deleted this file in LibreChat. Remove it from the project of the app if it is no longer wanted.'
+  );
 const FILE_METADATA_RULES = Object.fromEntries(
   [
+    'codeOutput',
+    'mcpFileTransfer',
+    'editedFrom',
+    'runFile',
+    'workspaceImports',
     'codeEnvRef',
     'codeEnvRefs',
     'codeEnvSource',
@@ -1003,15 +1289,25 @@ function operationNames(files, spec) {
   return names;
 }
 
+/** Whether a person had to agree before one of its tools ran. */
+const asksApproval = ({ tool_options: options }) =>
+  isObject(options) &&
+  Object.values(options).some(one => ['ask', 'chat', 'always'].includes(one?.approval_mode));
+
 function readActions(context, assistant, main) {
   const { files, of } = context;
   const agent = main.value;
   const names = listOf(agent.actions);
-  const byId = new Map(names.map(name => [name.slice(name.lastIndexOf('_action_') + 8), name]));
+  const byId = new Map(
+    names.filter(isText).map(name => [name.slice(name.lastIndexOf('_action_') + 8), name])
+  );
   assistant.actionLinks = [];
 
-  const add = (records, domainKey) => {
-    const { value } = records[0];
+  const add = (found, domainKey) => {
+    // The list of the server and the collection can both hold it.
+    const best = found.find(({ value }) => !isEmpty(value.metadata.raw_spec)) || found[0];
+    const records = [best, ...found.filter(record => record !== best)];
+    const { value } = best;
     const { metadata } = value;
     const index = assistant.actions.length;
     const slot = `action:${index}`;
@@ -1021,8 +1317,8 @@ function readActions(context, assistant, main) {
       name,
       openapi: isEmpty(metadata.raw_spec) ? null : metadata.raw_spec,
       auth: actionAuth(metadata.auth),
-      // LibreChat runs every call at once, whatever the description says.
-      asksFirst: false
+      // Unless a tool is set to ask, LibreChat runs every call at once.
+      ...(!asksApproval(agent) && { asksFirst: false })
     });
     assistant.actionLinks.push({
       slot,
@@ -1033,6 +1329,8 @@ function readActions(context, assistant, main) {
     });
     for (const record of records) {
       record.used = true;
+      record.owner ??= assistant;
+      if (record !== best) settleSame(context, assistant, record, best, `Second copy of ${what}`);
       claimAction(context, assistant, record, slot, what, name);
     }
     if (isEmpty(metadata.auth)) {
@@ -1047,6 +1345,7 @@ function readActions(context, assistant, main) {
   };
 
   names.forEach((name, index) => {
+    if (!isText(name)) return;
     const id = name.slice(name.lastIndexOf('_action_') + 8);
     const domainKey = name.slice(0, name.lastIndexOf('_action_'));
     const records = of.action.filter(({ value }) => value.action_id === id);
@@ -1110,19 +1409,19 @@ function claimAction(context, assistant, record, slot, what, name) {
   settleSecrets(context, assistant, record, name);
   claim(context, assistant, record, `${at}/raw_spec`, slot, what);
   claim(context, assistant, record, `${at}/domain`, slot, what, { reference: true });
-  for (const key of [
-    'type',
-    'authorization_type',
-    'custom_auth_header',
-    'authorization_content_type',
-    'authorization_url',
-    'client_url',
-    'scope',
-    'token_exchange_method'
-  ]) {
+  for (const key of ['type', 'authorization_type', 'custom_auth_header']) {
     claim(context, assistant, record, `${at}/auth/${key}`, `${slot}:auth`, `Sign-in of ${name}`, {
       reference: true
     });
+  }
+  for (const key of [
+    'authorization_url',
+    'client_url',
+    'scope',
+    'token_exchange_method',
+    'authorization_content_type'
+  ]) {
+    settleSignIn(context, assistant, record, `${at}/auth/${key}`, name);
   }
   settle(
     context,
@@ -1137,17 +1436,55 @@ function claimAction(context, assistant, record, slot, what, name) {
   settleByRules(context, record, ACTION_RULES, assistant);
 }
 
+const SIGN_IN_FIELD = {
+  authorization_url: 'address where people sign in',
+  client_url: 'address for tokens',
+  token_url: 'address for tokens',
+  revocation_endpoint: 'address to end a sign-in',
+  redirect_uri: 'address after the sign-in',
+  scope: 'rights it asks for',
+  scopes: 'rights it asks for',
+  token_exchange_method: 'how it asks for a token',
+  authorization_content_type: 'format of the request',
+  client_id: 'client ID',
+  source: 'who enters the key',
+  authorization_type: 'kind of key',
+  custom_header: 'name of the header'
+};
+
+/** One setting of a sign-in: an admin has to type it again, so the line holds its value. */
+function settleSignIn(context, assistant, record, at, name, more = '') {
+  const value = context.ledger.valueAt(record.path, record.at + at);
+  if (isEmpty(value)) return;
+  const key = at.slice(at.lastIndexOf('/') + 1);
+  const secret = isSecret(at.slice(at.lastIndexOf('/')), value) || /Preview$/.test(key);
+  const about = SIGN_IN_FIELD[key] ? `${SIGN_IN_FIELD[key]} (${key})` : key;
+  const url = typeof value === 'string' ? addressOf(value) : { hidden: false };
+  settle(context, assistant, record, at, {
+    ...manual(
+      `Sign-in of ${name}: ${about}`,
+      secret
+        ? `LibreChat keeps this key for its own server. An admin has to enter it in iHub.${more}`
+        : `It was ${inWords('', url.hidden ? url.url : value)}.${
+            url.hidden ? ' The rest of the address may hold a key and is left out here.' : ''
+          } An admin needs it to set up the sign-in again.${more}`
+    ),
+    secret: secret || url.hidden
+  });
+}
+
 const ACTION_RULES = Object.fromEntries(
   ['_id', '__v', 'action_id', 'agent_id', 'type', 'user', 'tenantId', 'createdAt', 'updatedAt'].map(
     key => [key, () => info('Bookkeeping of the action')]
   )
 );
+ACTION_RULES.version = () => info('Bookkeeping of the action');
 
 function settleSecrets(context, assistant, record, name) {
   for (const key of ['api_key', 'oauth_client_id', 'oauth_client_secret']) {
     settle(context, assistant, record, `/metadata/${key}`, {
       ...manual(
-        `Key of ${name}`,
+        `Key of ${name} (${key})`,
         'LibreChat stores it encrypted for its own server, so nobody else can read it. An admin has to enter it once in iHub.'
       ),
       secret: true
@@ -1211,10 +1548,42 @@ function readTools(context, assistant, record) {
         record,
         `${at}/${key}`,
         value === false
-          ? info(`How ${tool} may run`, OFF)
-          : lost(`How ${tool} may run`, 'iHub decides itself how a tool runs.')
+          ? info(`How ${tool} may run (${key})`, OFF)
+          : lost(
+              `How ${tool} may run (${key})`,
+              `It was ${inWords('', value ?? '')}. iHub decides itself how a tool runs.`
+            )
       );
     }
+    settle(
+      context,
+      assistant,
+      record,
+      `${at}/approval_mode`,
+      settings.approval_mode === 'allow'
+        ? info(
+            `Approval of ${tool}: allow`,
+            'It ran without asking. iHub asks before a tool changes data.'
+          )
+        : manual(
+            `Approval of ${tool}: ${inWords('', settings.approval_mode ?? '')}`,
+            'A person had to agree before the tool ran. iHub asks before a tool changes data. Check the setting of each action if it must ask at other times too.'
+          )
+    );
+    settle(
+      context,
+      assistant,
+      record,
+      `${at}/approval_revision`,
+      info(`Approval of ${tool}: version of the setting`)
+    );
+    settle(
+      context,
+      assistant,
+      record,
+      `${at}/limits`,
+      lost(`Limits of ${tool}`, 'iHub has limits of its own for scheduled tasks.')
+    );
   }
 }
 
@@ -1290,16 +1659,364 @@ function readTool(context, assistant, record, at, tool) {
 }
 
 // ---------------------------------------------------------------------------
+// Skills
+
+const SKILL_IN_IHUB =
+  'iHub has skills too. Create it in the library (New → New skill) or import it as .zip under Admin → Skills, and choose it in the app.';
+
+/** Skill files of an unpacked skill: folder → its paths, and the name in the header. */
+function skillFolders(context) {
+  context.skillFolders ??= context.contents
+    .filter(path => baseName(path) === 'SKILL.md')
+    .map(path => {
+      const folder = path.slice(0, -'SKILL.md'.length);
+      const header = /^---\r?\n([\s\S]*?)\r?\n---/.exec(context.files.text(path) || '')?.[1] || '';
+      const name = /^name:\s*["']?([^"'\r\n]+)/m.exec(header)?.[1].trim();
+      return {
+        path,
+        folder,
+        name: name || folder.split('/').filter(Boolean).at(-1) || 'without a name'
+      };
+    });
+  return context.skillFolders;
+}
+
+/** ID → `{ name, records, text }`; `text` says where the text of the skill is. */
+function skillsOf(context) {
+  if (context.skills) return context.skills;
+  context.skills = new Map();
+  for (const record of context.of.skill) {
+    const id = isText(record.value._id) ? record.value._id : record.value.name;
+    const skill = context.skills.get(id) || { name: record.value.name, records: [], users: [] };
+    skill.records.push(record);
+    context.skills.set(id, skill);
+  }
+  for (const skill of context.skills.values()) {
+    // The record with the text first: the others only repeat it.
+    skill.records.sort((a, b) => isText(b.value.body) - isText(a.value.body));
+    const [{ path, value }] = skill.records;
+    skill.text = isText(value.body)
+      ? path
+      : skillFolders(context).find(({ name }) => name === skill.name)?.path;
+  }
+  return context.skills;
+}
+
+/** The name of the skill a file belongs to, or `''`. */
+function skillOfFile(context, id) {
+  const file = context.of.skillFile.find(({ value }) => [value.file_id, value.fileId].includes(id));
+  return file ? skillName(context, file.value.skillId) : '';
+}
+const skillName = (context, id) =>
+  skillsOf(context).get(id)?.name || (isText(id) ? `with the ID ${id}` : 'without a name');
+
+function readSkills(context, assistant, main) {
+  const agent = main.value;
+  const skills = skillsOf(context);
+  const ids = listOf(agent.skills);
+  // Without the switch LibreChat uses none, and without a choice it uses all of them.
+  const scope =
+    agent.skills_enabled !== true
+      ? 'none'
+      : agent.skills_scope || (ids.some(isText) ? 'selected' : 'all');
+  const on = { all: true, selected: true }[scope] === true;
+  ids.forEach((id, index) => {
+    if (!isText(id)) return;
+    const skill = skills.get(id);
+    const what = `Skill ${skillName(context, id)}`;
+    let fate;
+    if (!on && !assistant.partial) {
+      fate = info(what, 'It is on the list of the assistant, but skills were switched off for it.');
+    } else {
+      skill?.users.push(assistant);
+      if (!skill) {
+        fate = lost(
+          what,
+          'The export names this skill only by its ID. Add the skill (/api/skills/{id}, or the "skills" collection) and import again to see its text.'
+        );
+      } else if (!skill.text) {
+        fate = lost(
+          what,
+          `The export holds the name of this skill but not its text. Save /api/skills/${id} too to see it. ${SKILL_IN_IHUB}`
+        );
+      } else {
+        fate = manual(
+          what,
+          `The assistant used this skill. Its text is in ${skill.text}. ${SKILL_IN_IHUB}`
+        );
+      }
+    }
+    settle(context, assistant, main, `/skills/${index}`, fate);
+  });
+  if (scope === 'all') {
+    for (const skill of skills.values()) skill.users.push(assistant);
+  }
+  const names = listNames([...skills.values()].map(({ name }) => name));
+  settleMany(
+    context,
+    assistant,
+    main,
+    ['/skills_enabled', '/skills_scope'],
+    on
+      ? manual(
+          `Skills switched on (${scope})`,
+          `${
+            scope === 'all'
+              ? `It could use every skill that the person in the chat could use. ${names ? `In this export: ${names}.` : 'This export holds no skills: add the answers of /api/skills/{id}.'}`
+              : 'It could use the chosen skills.'
+          } Switch on Agent Skills under Admin → Features, then skills in the app editor.`
+        )
+      : info('Skills', OFF)
+  );
+}
+
+const SKILL_RULES = Object.fromEntries(
+  [
+    '_id',
+    '__v',
+    'author',
+    'version',
+    'fileCount',
+    'tenantId',
+    'createdAt',
+    'updatedAt',
+    'revisionAttempt',
+    'deletionNeedsJournal',
+    'deletionJournalAttemptAt',
+    'invocationMode',
+    'warnings'
+  ].map(key => [key, () => info('Bookkeeping of the skill')])
+);
+
+function settleSkill(context, skill) {
+  const { ledger } = context;
+  const users = [...new Set(skill.users)];
+  const owner = users.length === 1 ? users[0] : null;
+  const names = listNames(users.map(({ name }) => name || 'an assistant without a name'));
+  const used = users.length > 0 ? `Used by ${names}.` : nobody(context, 'uses this skill');
+  const what = `Skill ${skill.name}`;
+  const [first, ...copies] = skill.records;
+  const goesWith = `${used} It goes with the skill: add it there.`;
+  const rules = {
+    ...SKILL_RULES,
+    name: () => manual(`${what}: name`, goesWith),
+    displayTitle: () => manual(`${what}: title`, goesWith),
+    description: () =>
+      manual(
+        `${what}: description`,
+        `${goesWith} The model reads it to decide when to use the skill.`
+      ),
+    body: () =>
+      manual(
+        `${what}: instructions`,
+        `${used} The full text is in the field "body" of this file. ${SKILL_IN_IHUB}`
+      ),
+    frontmatter: () =>
+      manual(`${what}: header`, `${used} Write these settings at the top of SKILL.md.`),
+    disableModelInvocation: value =>
+      value === true
+        ? manual(
+            `${what}: only people start it`,
+            `${used} Write "disable-model-invocation: true" at the top of SKILL.md.`
+          )
+        : info(`${what}: the model may start it`, 'The same in iHub.'),
+    userInvocable: value =>
+      value === false
+        ? lost(
+            `${what}: people cannot start it`,
+            `${used} In iHub people can start every skill of the app by name.`
+          )
+        : info(`${what}: people may start it`, 'The same in iHub.'),
+    allowedTools: value =>
+      manual(
+        `${what}: its tools`,
+        `${used} The skill brought these tools with it: ${listNames(listOf(value))}. In iHub, give them to the app.`
+      ),
+    alwaysApply: value =>
+      value === true
+        ? manual(
+            `${what}: used in every chat`,
+            `${used} In the app editor, let the app start its skills by itself, or add the text to the instructions.`
+          )
+        : info(`${what}: used in every chat`, OFF),
+    learning: whenOn(`${what}: agents may change it`, 'iHub skills are changed by people only.'),
+    category: () => lost(`${what}: category`, `${used} It is not imported.`),
+    authorName: () => lost(`${what}: author`, `${used} It is not imported.`),
+    isPublic: value =>
+      value === true
+        ? manual(`${what}: shared with everyone`, `${used} Set in iHub which groups may use it.`)
+        : info(`${what}: not shared with everyone`, 'A new skill in iHub is private at first too.'),
+    source: () => info(`${what}: origin`, 'Where LibreChat got it from. iHub does not follow it.'),
+    sourceMetadata: () =>
+      info(`${what}: origin`, 'Where LibreChat got it from. iHub does not follow it.'),
+    marketplace: () =>
+      info(`${what}: origin`, 'Where LibreChat got it from. iHub does not follow it.'),
+    deletingAt: () => lost(`${what}: being deleted`, 'Someone was deleting it in LibreChat.')
+  };
+  for (const record of skill.records) if (owner) record.owner = owner;
+  settleByRules(context, first, rules, owner);
+  for (const copy of copies) {
+    settleSame(context, owner, copy, first, `${what}: second copy`);
+    settleByRules(context, copy, rules, owner);
+  }
+  if (!skill.text) {
+    ledger.note({
+      assistant: owner?.key ?? null,
+      what: `${what}: instructions`,
+      file: first.path,
+      why: `${used} LibreChat leaves the text out of its list of skills. Save /api/skills/${textOf(first.value._id) || '{id}'} too, or copy the text from LibreChat.`
+    });
+  }
+}
+
+const SKILL_FILE_RULES = Object.fromEntries(
+  [
+    '_id',
+    '__v',
+    'skillId',
+    'file_id',
+    'fileId',
+    'filename',
+    'filepath',
+    'storageKey',
+    'storageRegion',
+    'source',
+    'sourceMetadata',
+    'mimeType',
+    'bytes',
+    'category',
+    'author',
+    'tenantId',
+    'isBinary',
+    'codeEnvRef',
+    'codeEnvRefs',
+    'createdAt',
+    'updatedAt'
+  ].map(key => [key, () => info('Bookkeeping of the file of a skill')])
+);
+
+function settleSkillFile(context, record) {
+  const { files, ledger, contents } = context;
+  const { value } = record;
+  const id = value.file_id || value.fileId;
+  const known = skillsOf(context).get(value.skillId);
+  const path =
+    (isText(id) && contents.find(entry => baseName(entry).startsWith(id))) ||
+    contents.find(entry => known && entry.endsWith(`${known.name}/${value.relativePath}`));
+  const elsewhere = context.of.skillFile.find(
+    other =>
+      other !== record &&
+      isText(other.value.content) &&
+      other.value.relativePath === value.relativePath &&
+      [other.value.file_id, other.value.fileId].includes(id)
+  );
+  const skill =
+    known || !isText(id)
+      ? skillName(context, value.skillId)
+      : skillOfFile(context, id) || skillName(context, value.skillId);
+  const what = `File ${value.relativePath} of the skill ${skill}`;
+  const add = 'Add it to the skill in iHub by hand. iHub takes text files and never runs scripts.';
+  const place =
+    (isText(value.content) && 'the field "content" of this file') || elsewhere?.path || path;
+  const fate = place
+    ? manual(what, `Its content is in ${place}. ${add}`)
+    : lost(
+        what,
+        `The export names this file but does not contain it. Download it from the skill in LibreChat. ${add}`
+      );
+  settle(context, null, record, '/content', fate);
+  settle(context, null, record, '/relativePath', fate);
+  settle(
+    context,
+    null,
+    record,
+    '/isExecutable',
+    value.isExecutable === true
+      ? lost(`${what}: may run`, 'iHub never runs the scripts of a skill.')
+      : info(`${what}: does not run`, 'The same in iHub.')
+  );
+  settleByRules(context, record, SKILL_FILE_RULES, null);
+  if (path && !ledger.has(path)) {
+    ledger.addFile(path, files.bytes(path));
+    ledger.settle(path, '', manual(what, `This file belongs to the skill. ${add}`));
+  }
+}
+
+function settleSkills(context) {
+  const { files, ledger, of, contents } = context;
+  const skills = [...skillsOf(context).values()];
+  for (const skill of skills) settleSkill(context, skill);
+  for (const record of of.skillFile) settleSkillFile(context, record);
+  for (const { path, at, value } of of.skillVersion) {
+    ledger.settle(
+      path,
+      at,
+      lost(
+        `Skill ${skillName(context, value.skillId)}: older versions`,
+        'Only the current version is of interest for iHub. Keep the export if you may need an older text.'
+      )
+    );
+  }
+  for (const { path, folder, name } of skillFolders(context)) {
+    for (const entry of contents) {
+      if (ledger.has(entry) || (entry !== path && !(folder && entry.startsWith(folder)))) continue;
+      ledger.addFile(entry, files.bytes(entry));
+      ledger.settle(
+        entry,
+        '',
+        manual(
+          `Skill ${name}: ${entry.slice(folder.length)}`,
+          `A file of a skill. ${SKILL_IN_IHUB}`
+        )
+      );
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // MCP servers
 
-const unescapeKey = text => text.replace(/~1/g, '/').replace(/~0/g, '~');
 const mcpName = ({ value, at }) =>
-  value.serverName || unescapeKey(at.slice(at.lastIndexOf('/') + 1));
+  textOf(value.serverName) || unescapeKey(at.slice(at.lastIndexOf('/') + 1));
+
+/** The form of a server's name in the name of a tool. */
+const normalizedName = name => name.replace(/[^a-zA-Z0-9_.-]/g, '_').replace(/^_+|_+$/g, '');
+const isServerNamed = server => record =>
+  [mcpName(record), record.value.normalizedServerName, normalizedName(mcpName(record))].includes(
+    server
+  );
+
+/** `tool_mcp_server` in two: both halves can hold the divider, so a known server name decides. */
+function splitMcpTool(context, tool) {
+  const known = context.of.mcp
+    .flatMap(record => [mcpName(record), normalizedName(mcpName(record))])
+    .filter(name => name && tool.endsWith(`_mcp_${name}`))
+    .sort((a, b) => b.length - a.length)[0];
+  const cut = known ? tool.length - known.length - 5 : tool.lastIndexOf('_mcp_');
+  return { part: tool.slice(0, cut), server: tool.slice(cut + 5) };
+}
+
+const mcpToolsOf = (context, value) =>
+  listOf(value.tools)
+    .filter(tool => isText(tool) && tool.includes('_mcp_'))
+    .map(tool => splitMcpTool(context, tool));
+
+/** Who uses a server, and which tools of it: its settings stand in the export only once. */
+function collectUsers(context, groups) {
+  context.mcpUsers = new Map();
+  for (const [id, { main }] of groups) {
+    for (const { server, part } of mcpToolsOf(context, main.value)) {
+      const users = context.mcpUsers.get(server) || new Map();
+      context.mcpUsers.set(server, users);
+      const user = users.get(id) || { name: context.names.get(id) || id, tools: [] };
+      user.tools.push(part);
+      users.set(id, user);
+    }
+  }
+}
 
 function readMcpTool(context, assistant, record, at, tool) {
-  const cut = tool.lastIndexOf('_mcp_');
-  const server = tool.slice(cut + 5);
-  const part = tool.slice(0, cut);
+  const { part, server } = splitMcpTool(context, tool);
   const what = /^sys__/.test(part)
     ? `MCP server ${server} (all tools)`
     : `MCP server ${server}, tool ${part}`;
@@ -1313,69 +2030,145 @@ function readMcpTool(context, assistant, record, at, tool) {
   } else settle(context, assistant, record, at, lost(what, slot));
 }
 
-const SECRET_MCP_FIELDS = [
-  'headers',
-  'requestHeaders',
-  'oauth_headers',
-  'oauth',
-  'obo',
-  'apiKey',
-  'env',
-  'args',
-  'proxy'
+/** Without edit rights the tools are left out, and only this list names the servers. */
+function noteServerNames(context, assistant, main) {
+  const known = new Set(
+    mcpToolsOf(context, main.value).map(({ server }) => normalizedName(server))
+  );
+  listOf(main.value.mcpServerNames).forEach((name, index) => {
+    if (!isText(name)) return;
+    settle(
+      context,
+      assistant,
+      main,
+      `/mcpServerNames/${index}`,
+      known.has(normalizedName(name))
+        ? info(`Name of the MCP server ${name}`, 'Listed with the tools of the assistant.')
+        : lost(
+            `MCP server ${name}`,
+            'The assistant used this server, but its list of tools does not say which tools. Export the agent again as someone who may edit it, or connect the server in iHub by hand.'
+          )
+    );
+  });
+}
+
+/** Fields of an MCP server with a line for each part, since an admin has to type them again. */
+const SIGN_IN_GROUPS = ['oauth', 'apiKey', 'obo'];
+/** Fields whose values can be keys. The line names what they are called. */
+const HIDDEN_MCP_FIELDS = {
+  headers: 'HTTP headers',
+  requestHeaders: 'HTTP headers of a single request',
+  oauth_headers: 'HTTP headers of the sign-in',
+  env: 'environment variables',
+  args: 'start arguments',
+  proxy: 'proxy'
+};
+const TECHNICAL_MCP_FIELDS = [
+  'timeout',
+  'initTimeout',
+  'sseReadTimeout',
+  'maxTimeout',
+  'startup',
+  'chatMenu',
+  'iconPath',
+  'resend',
+  'protocol',
+  'stderr',
+  'fileTransfer',
+  'omitEmptyOptionalArgs',
+  'oauthRefreshWaitTimeout',
+  'oauthRefreshCoordination',
+  'oauthPersistenceWaitTimeout',
+  'oauthPrompt'
+];
+/** What LibreChat found out by itself about a server. */
+const FOUND_MCP_FIELDS = [
+  'capabilities',
+  'toolFunctions',
+  'oauthToolCatalog',
+  'oauthMetadata',
+  'initDuration',
+  'inspectionFailed',
+  'requestScoped',
+  'updatedAt',
+  'createdAt',
+  'dbId',
+  'source',
+  'author',
+  'tenantId',
+  'secretMarks',
+  'storedProxy',
+  'consumeOnly',
+  'conveyedBy',
+  'agentKey'
 ];
 
-/** An address without a key: some servers take it as `?key=…` or `user:password@`. */
-function addressOf(url) {
-  try {
-    const parsed = new URL(url);
-    if (!parsed.search && !parsed.username && !parsed.password) return { url, hidden: false };
-    return { url: `${parsed.origin}${parsed.pathname}`, hidden: true };
-  } catch {
-    return { url, hidden: false };
-  }
+function mcpAuth(config) {
+  if (config.oauth || config.requiresOAuth) return { type: 'oauth-user' };
+  if (!config.apiKey) return { type: 'unknown' };
+  const { authorization_type: type, custom_header: header } = config.apiKey;
+  return type === 'basic' || type === 'bearer'
+    ? { type }
+    : { type: 'header', ...(isText(header) && { header }) };
 }
+
+/** An entry of a map holds the settings itself, a record of the database under `config`. */
+function mcpConfig({ value }) {
+  return isObject(value.config)
+    ? { config: value.config, base: '/config' }
+    : { config: value, base: '' };
+}
+const isRemote = ({ url, type }) => isText(url) && !/^wss?:/i.test(url) && type !== 'websocket';
 
 /** The slot of the server, or the reason why it cannot move. */
 function addMcpServer(context, assistant, server) {
   const { of, ledger } = context;
-  const records = of.mcp.filter(
-    entry => mcpName(entry) === server || entry.value.normalizedServerName === server
-  );
+  const records = of.mcp.filter(isServerNamed(server));
   if (records.length === 0) {
     return 'The export names this server but does not hold its address. Add librechat.yaml or the "mcpservers" collection and import again, or connect the server in iHub by hand.';
   }
-  const [{ value }] = records;
-  const config = value.config || value;
-  const base = value.config ? '/config' : '';
-  const remote = isText(config.url) && !/^wss?:/.test(config.url) && config.type !== 'websocket';
+  const best =
+    records.find(record => isRemote(mcpConfig(record).config)) ||
+    records.find(record => ['url', 'command'].some(key => isText(mcpConfig(record).config[key]))) ||
+    records[0];
+  const { config } = mcpConfig(best);
+  const remote = isRemote(config);
   const index = assistant.mcpServers.length;
   const address = remote ? addressOf(config.url) : null;
   const reason =
-    'This MCP server runs inside LibreChat or uses a kind of connection that iHub does not take over. An admin has to set it up in iHub.';
+    isText(config.url) || isText(config.command)
+      ? 'This MCP server runs inside LibreChat or uses a kind of connection that iHub does not take over. An admin has to set it up in iHub.'
+      : 'The export describes this server without its address, which LibreChat shows only to people who may edit the server. Export it again as an admin, or connect the server in iHub by hand.';
   if (remote) {
     assistant.mcpServers.push({
       name: config.title || server,
       url: address.url,
       // Without a type, LibreChat takes a web address for the older SSE.
       transport: !config.type || config.type === 'sse' ? 'sse' : 'streamableHttp',
-      auth: {
-        type:
-          config.oauth || config.requiresOAuth ? 'oauth-user' : config.apiKey ? 'header' : 'unknown'
-      }
+      auth: mcpAuth(config)
     });
   }
-  for (const record of records) {
+  const what = `MCP server ${server}`;
+  if (address?.hidden) {
+    ledger.note({
+      assistant: assistant.key,
+      what: `Key in the address of ${what}`,
+      outcome: 'manual',
+      why: 'The address held more than the server and path, which may be a key. The app got it without that part. An admin has to add it in iHub.'
+    });
+  }
+  const users = [...context.mcpUsers.get(server).values()];
+  const about = {
+    what,
+    users,
+    more: users.length > 1 ? ` It concerns ${listNames(users.map(({ name }) => name))}.` : ''
+  };
+  // The best record first, so that the others only add what it does not say.
+  for (const record of [best, ...records.filter(other => other !== best)]) {
     record.used = true;
-    const what = `MCP server ${server}`;
-    if (record === records[0] && address?.hidden) {
-      ledger.note({
-        assistant: assistant.key,
-        what: `Key in the address of ${what}`,
-        outcome: 'manual',
-        why: 'The address held more than the server and path, which may be a key. The app got it without that part. An admin has to add it in iHub.'
-      });
-    }
+    record.owner ??= assistant;
+    if (record !== best) settleSecondMcp(context, assistant, record, best, about);
+    const { base } = mcpConfig(record);
     if (remote) {
       claim(context, assistant, record, `${base}/url`, `mcp:${index}`, what, {
         reference: true,
@@ -1390,100 +2183,153 @@ function addMcpServer(context, assistant, server) {
         info('Kind of connection', 'Set in iHub too.')
       );
     } else {
-      for (const key of ['type', 'title', 'command', 'cwd', 'url']) {
-        settle(context, assistant, record, `${base}/${key}`, lost(what, reason));
-      }
-    }
-    for (const key of SECRET_MCP_FIELDS) {
-      settle(context, assistant, record, `${base}/${key}`, {
-        ...manual(
-          `Sign-in and settings of ${what}`,
-          'May hold keys. An admin has to enter them in iHub.'
-        ),
-        secret: true
-      });
-    }
-    settle(
-      context,
-      assistant,
-      record,
-      `${base}/customUserVars`,
-      lost(
-        `Personal values of ${what}`,
-        'Each person entered a value of their own in LibreChat, for example a key.'
-      )
-    );
-    const text = config.serverInstructions;
-    settle(
-      context,
-      assistant,
-      record,
-      `${base}/serverInstructions`,
-      text === false
-        ? info(`Instructions of ${what}`, OFF)
-        : lost(
-            `Instructions of ${what}`,
-            'LibreChat added them to the instructions of the assistant. Add them to the app by hand if you need them.'
-          )
-    );
-    settle(
-      context,
-      assistant,
-      record,
-      `${base}/requiresOAuth`,
-      config.requiresOAuth
-        ? manual(
-            `Sign-in of ${what}`,
-            'Each person signs in. Set it up when you connect the server.'
-          )
-        : info(`Sign-in of ${what}`, OFF)
-    );
-    settle(
-      context,
-      assistant,
-      record,
-      `${base}/description`,
-      lost(`Description of ${what}`, 'Add it in iHub by hand if people need it.')
-    );
-    for (const key of [
-      'timeout',
-      'initTimeout',
-      'sseReadTimeout',
-      'startup',
-      'chatMenu',
-      'iconPath',
-      'maxTimeout',
-      'resend',
-      'protocol',
-      'stderr',
-      'fileTransfer',
-      'omitEmptyOptionalArgs',
-      'oauthRefreshWaitTimeout',
-      'oauthRefreshCoordination',
-      'oauthPersistenceWaitTimeout',
-      'oauthPrompt'
-    ]) {
-      settle(
+      settleMany(
         context,
         assistant,
         record,
-        `${base}/${key}`,
-        info(`Technical settings of ${what}`, 'iHub has its own.')
+        ['type', 'title', 'command', 'cwd', 'url'].map(key => base + pointer(key)),
+        lost(what, reason)
       );
     }
-    settle(
-      context,
-      assistant,
-      record,
-      `${base}/tools`,
-      manual(
-        `Choice of tools of ${what}`,
-        'LibreChat offered only some of them. Pick the same ones in iHub.'
-      )
-    );
-    settleByRules(context, record, MCP_RULES, assistant);
+    settleMcpSettings(context, users.length > 1 ? null : assistant, record, base, about);
   }
   return remote ? `mcp:${index}` : reason;
+}
+
+/** The same server in another file: what is the same is no news, another address is. */
+function settleSecondMcp(context, assistant, record, best, { what }) {
+  const { ledger } = context;
+  const [first, second] = [mcpConfig(best), mcpConfig(record)];
+  for (const [at, value] of leavesOf(second.config)) {
+    if (isEmpty(value)) continue;
+    const used = ledger.valueAt(best.path, best.at + first.base + at);
+    if (canonical(used) === canonical(value)) {
+      settle(context, assistant, record, second.base + at, {
+        ...info(`Second copy of ${what}`, `The same is in ${best.path}.`),
+        secret: hidesKey(at, value) || HIDDEN_MCP_FIELDS[at.split('/')[1]] !== undefined
+      });
+    } else if (at === '/url' && isText(first.config.url)) {
+      settle(context, assistant, record, `${second.base}/url`, {
+        ...lost(
+          `Another address of ${what}`,
+          'Two files give this server different addresses. The other one was used. Check which one is right.'
+        ),
+        secret: addressOf(value).hidden
+      });
+    }
+  }
+}
+
+function settleMcpSettings(context, assistant, record, base, about) {
+  const { ledger } = context;
+  const { config } = mcpConfig(record);
+  const { what, more, users } = about;
+  const one = (key, fate) => settle(context, assistant, record, base + pointer(key), fate);
+  for (const key of SIGN_IN_GROUPS) {
+    if (!isObject(config[key])) continue;
+    for (const [at] of leavesOf(config[key])) {
+      settleSignIn(context, assistant, record, `${base}/${key}${at}`, what, more);
+    }
+  }
+  for (const [key, label] of Object.entries(HIDDEN_MCP_FIELDS)) {
+    const value = ledger.valueAt(record.path, record.at + base + pointer(key));
+    const names = isObject(value) ? ` Names: ${listNames(Object.keys(value))}.` : '';
+    one(key, {
+      ...manual(
+        `Settings of ${what}: ${label} (${key})`,
+        `They may hold keys, so the values are not shown.${names} An admin has to enter them in iHub.${more}`
+      ),
+      secret: true
+    });
+  }
+  const personal = isObject(config.customUserVars)
+    ? Object.entries(config.customUserVars).map(([key, entry]) => entry?.title || key)
+    : [];
+  one(
+    'customUserVars',
+    lost(
+      `Personal values of ${what}`,
+      `Each person entered a value of their own in LibreChat, for example a key: ${listNames(personal)}.${more}`
+    )
+  );
+  one(
+    'serverInstructions',
+    config.serverInstructions === false
+      ? info(`Instructions of ${what}`, OFF)
+      : manual(
+          `Instructions of ${what}`,
+          config.serverInstructions === true
+            ? `LibreChat added the instructions the server sends to those of the assistant. Add them to the app by hand if you need them.${more}`
+            : `LibreChat added this text to the instructions of the assistant. Add it to the app by hand if you need it.${more}`
+        )
+  );
+  one(
+    'resolvedInstructions',
+    manual(
+      `Text of the instructions of ${what}`,
+      `The text the server had sent. Add it to the app by hand if you need it.${more}`
+    )
+  );
+  one(
+    'requiresOAuth',
+    config.requiresOAuth
+      ? manual(
+          `Sign-in of ${what}`,
+          `Each person signs in. Set it up when you connect the server.${more}`
+        )
+      : info(`Sign-in of ${what}`, 'The server asks for no sign-in of each person.')
+  );
+  one(
+    'description',
+    lost(`Description of ${what}`, `Add it in iHub by hand if people need it.${more}`)
+  );
+  one('support_contact', lost(`Contact for ${what}`, `iHub has no field for it.${more}`));
+  one('owner_contact', lost(`Owner of ${what}`, `iHub has no field for it.${more}`));
+  one(
+    'toolFilter',
+    manual(
+      `Allowed tools of ${what}`,
+      `An admin had allowed or blocked some tools for everyone. Allow the same ones in iHub.${more}`
+    )
+  );
+  // The whole list of the server, which is more than the assistant may have used.
+  const offered = Array.isArray(config.tools)
+    ? config.tools.map(plainText)
+    : plainText(config.tools).split(/,\s*/);
+  const limited = users.filter(
+    ({ tools }) =>
+      !tools.some(tool => /^sys__/.test(tool)) &&
+      offered.some(name => name && !tools.includes(name))
+  );
+  one(
+    'tools',
+    limited.length === 0
+      ? info(`Tools of ${what}`, `The assistant could use all of them.${more}`)
+      : manual(
+          `Tools of ${what}`,
+          `The server offers all of these. ${limited
+            .map(({ name, tools }) => `${name} could use only ${listNames(tools)}.`)
+            .join(' ')} Switch on the same ones in iHub.`
+        )
+  );
+  settleMany(
+    context,
+    assistant,
+    record,
+    TECHNICAL_MCP_FIELDS.map(key => base + pointer(key)),
+    info(`Technical settings of ${what}`, 'iHub has its own.')
+  );
+  settleMany(
+    context,
+    assistant,
+    record,
+    FOUND_MCP_FIELDS.map(key => base + pointer(key)),
+    info(
+      `What LibreChat noted about ${what}`,
+      'iHub asks the server itself when an admin connects it.'
+    )
+  );
+  settleByRules(context, record, MCP_RULES, assistant);
 }
 
 const MCP_RULES = Object.fromEntries(
@@ -1492,6 +2338,7 @@ const MCP_RULES = Object.fromEntries(
     '__v',
     'serverName',
     'normalizedServerName',
+    'listingId',
     'author',
     'dbId',
     'source',
@@ -1524,7 +2371,16 @@ function readTeam(context, assistant, main) {
     const from = [edge.from].flat().filter(isText);
     const others = to.filter(id => id !== own);
     const targets = others.length > 0 ? others : from.filter(id => id !== own);
-    if (targets.length === 0) return;
+    if (targets.length === 0) {
+      settleMany(
+        context,
+        assistant,
+        main,
+        Object.keys(edge).map(key => at + pointer(key)),
+        lost('Passes work on to itself', 'An iHub app does not start itself again.')
+      );
+      return;
+    }
     const verb =
       edge.edgeType === 'direct' ? 'Always passes its answer on to' : 'Hands questions over to';
     const what = `${verb} ${targets.map(nameOf).join(', ')}`;
@@ -1535,19 +2391,43 @@ function readTeam(context, assistant, main) {
         }
       });
     }
-    for (const key of [
-      'to',
-      'from',
-      'edgeType',
-      'description',
-      'prompt',
-      'promptKey',
-      'excludeResults',
-      'condition'
-    ]) {
+    for (const key of ['to', 'from', 'edgeType']) {
       claim(context, assistant, main, at + pointer(key), helper(targets[0]), what, {
         reference: true
       });
+    }
+    const direct = edge.edgeType === 'direct';
+    const extras = {
+      description: ['when to do it', 'The model read this text to decide when to hand over.'],
+      prompt: direct
+        ? [
+            'text for the next assistant',
+            'LibreChat put this text before the work of the next assistant.'
+          ]
+        : [
+            'text about what to hand over',
+            'The model read this text to know what to tell the other assistant.'
+          ],
+      promptKey: ['name of the handed over text', 'A technical name for the handed over text.'],
+      excludeResults: [
+        'earlier answers',
+        edge.excludeResults === true
+          ? 'The next assistant did not see the earlier answers.'
+          : 'The next assistant saw the earlier answers.'
+      ],
+      condition: ['condition', 'It decided when the hand-over happened.']
+    };
+    for (const [key, [label, why]] of Object.entries(extras)) {
+      settle(
+        context,
+        assistant,
+        main,
+        at + pointer(key),
+        lost(
+          `${what}: ${label} (${key})`,
+          `${why} This tool does not connect the two in iHub.${key === 'prompt' ? ' Keep the text if you want to rebuild it.' : ''}`
+        )
+      );
     }
   });
   listOf(agent.agent_ids).forEach((id, index) => {
@@ -1582,29 +2462,41 @@ function readTeam(context, assistant, main) {
     );
   });
   listOf(team.graphs).forEach((graph, index) => {
-    settle(
-      context,
-      assistant,
-      main,
-      `/subagents/graphs/${index}`,
-      lost(
-        `Team ${graph?.name || index + 1}`,
-        'An iHub app does not hand work to a team of assistants. The members are imported one by one if they are in the export.'
-      )
-    );
+    if (!isObject(graph)) return;
+    const at = `/subagents/graphs/${index}`;
+    const members = listOf(graph.agent_ids).map(id => (id === own ? 'itself' : nameOf(id)));
+    const what = `Team ${textOf(graph.name) || index + 1}`;
+    const why = `An iHub app does not hand work to a team of assistants. Members: ${listNames(members)}. They are imported one by one if they are in the export.`;
+    listOf(graph.edges).forEach((edge, i) => {
+      settle(
+        context,
+        assistant,
+        main,
+        `${at}/edges/${i}/prompt`,
+        lost(
+          `${what}: prompt of step ${i + 1}`,
+          'LibreChat put this text before the next step. Keep it if you want to rebuild the team.'
+        )
+      );
+    });
+    settle(context, assistant, main, `${at}/description`, lost(`${what}: description`, why));
+    settle(context, assistant, main, at, lost(what, why));
   });
-  for (const key of ['enabled', 'graphsEnabled', 'allowSelf', 'shareFiles']) {
+  const switches = {
+    enabled: 'It could give parts of its work to helpers.',
+    graphsEnabled: 'It could give work to teams of assistants.',
+    allowSelf: 'It could start itself again for a part of its work.',
+    shareFiles: 'Its helpers got the files of the chat.'
+  };
+  for (const [key, why] of Object.entries(switches)) {
     settle(
       context,
       assistant,
       main,
       `/subagents/${key}`,
       team[key] === false
-        ? info('Helpers', OFF)
-        : lost(
-            'Helpers',
-            'It could give parts of its work to helpers. An iHub app does all of it itself.'
-          )
+        ? info(`Helpers (${key})`, OFF)
+        : lost(`Helpers (${key})`, `${why} An iHub app does all of its work itself.`)
     );
   }
 }
@@ -1612,55 +2504,308 @@ function readTeam(context, assistant, main) {
 // ---------------------------------------------------------------------------
 // Who may use it
 
+/**
+ * After an import nobody has set a group yet, and a new iHub gives every group
+ * all apps. A private assistant would be open to everybody.
+ */
+const OPEN_TO_ALL =
+  'After the import, every group that may use all apps can open the app once it is switched on. By default that is everyone who is signed in';
+
+/** LibreChat adds up what somebody may do in one number. */
+function levelOf(bits) {
+  if (typeof bits !== 'number') return 'the export does not say what they may do';
+  const level =
+    (bits & 12 && 'may use, change and share it') ||
+    (bits & 2 && 'may use and change it') ||
+    (bits & 1 && 'may use it') ||
+    'may do nothing with it';
+  return bits & 16 ? `${level}, and see how it is used` : level;
+}
+const LEVEL_OF_ROLE = { viewer: 1, commenter: 1, editor: 3, manager: 7, owner: 15 };
+const roleLevel = role =>
+  levelOf(
+    LEVEL_OF_ROLE[
+      asText(role ?? '')
+        .split('_')
+        .at(-1)
+    ]
+  );
+
+/** Names of people and groups. Of the people only the name is read, never the rest. */
+function collectPeople(context) {
+  const { files, of } = context;
+  const people = new Map();
+  const add = (id, name) => {
+    if (isText(id) && isText(name) && !people.has(id)) people.set(id, name);
+  };
+  for (const path of files.paths) {
+    if (!/^(?:.*\.)?users\.(json|jsonl|ndjson)$/i.test(baseName(path))) continue;
+    const root = parseFile(files, path);
+    for (const user of listOf(Array.isArray(root) ? root : root?.users)) {
+      add(user?._id, isText(user?.name) ? user.name : user?.username);
+    }
+  }
+  for (const { value } of of.group) add(value._id, value.name);
+  for (const { value } of of.permissions) {
+    for (const one of listOf(value.principals)) add(one?.id, one?.name);
+  }
+  for (const { value } of [...of.agent, ...of.skill, ...of.promptGroup]) {
+    add(value.author, value.authorName || value.owner_contact?.name);
+  }
+  context.people = people;
+}
+
+/** One right as `{ who, level }`, from the database or from an answer of the server. */
+function grantOf(context, { type, id, name, level }) {
+  if (type === 'public') return { who: 'everyone on the LibreChat server', level };
+  const known = textOf(name) || context.people.get(id) || (type === 'role' && textOf(id));
+  const kind =
+    { user: 'person', group: 'group', role: 'role' }[textOf(type)] || asText(type ?? 'someone');
+  return { who: `${kind} ${known || `with the ID ${asText(id ?? '')}`}`, level };
+}
+
+/** Every right in the export: `{ resourceType, resourceId, grants, record }`. */
+function grantsOf(context) {
+  context.grants ??= [
+    ...context.of.acl.map(record => ({
+      record,
+      type: record.value.resourceType,
+      id: record.value.resourceId,
+      grants: [
+        {
+          at: '',
+          principal: record.value.principalType,
+          principalId: record.value.principalId,
+          ...grantOf(context, {
+            type: record.value.principalType,
+            id: record.value.principalId,
+            level: levelOf(record.value.permBits)
+          }),
+          until: record.value.expiredAt
+        }
+      ]
+    })),
+    ...context.of.permissions.map(record => ({
+      record,
+      type: record.value.resourceType,
+      id: record.value.resourceId,
+      grants: [
+        ...(record.value.public === true
+          ? [
+              {
+                at: '/public',
+                principal: 'public',
+                ...grantOf(context, {
+                  type: 'public',
+                  level: roleLevel(record.value.publicAccessRoleId)
+                })
+              }
+            ]
+          : []),
+        ...listOf(record.value.principals).flatMap((one, index) =>
+          isObject(one)
+            ? [
+                {
+                  at: `/principals/${index}`,
+                  principal: one.type,
+                  principalId: one.id,
+                  ...grantOf(context, {
+                    ...one,
+                    level: `${roleLevel(one.accessRoleId)}${one.viewInsights === true ? ', and see how it is used' : ''}`
+                  })
+                }
+              ]
+            : []
+        )
+      ]
+    }))
+  ];
+  return context.grants;
+}
+
+/** The name first: it is what the report shows of the line. */
+const PRINCIPAL_FIELDS = [
+  'name',
+  'id',
+  'type',
+  'email',
+  'source',
+  'avatar',
+  'description',
+  'idOnTheSource',
+  'accessRoleId',
+  'viewInsights',
+  'isAdmin',
+  'memberCount'
+];
+
+/** Give the values of one right their line. */
+function settleGrant(context, assistant, { path, at: base }, { at }, fate) {
+  const record = { path, at: base };
+  if (at === '/public') {
+    settleMany(context, assistant, record, ['/public', '/publicAccessRoleId'], fate);
+  } else if (at) {
+    for (const key of PRINCIPAL_FIELDS) {
+      settle(context, assistant, record, at + pointer(key), fate);
+    }
+  } else {
+    // The line already says all four in words.
+    for (const key of ['principalId', 'principalType', 'permBits', 'roleId', 'expiredAt']) {
+      settle(context, assistant, record, pointer(key), fate);
+    }
+  }
+}
+
 function readAccess(context, assistant, main, copies) {
-  const { of } = context;
   const agent = main.value;
-  const own = of.acl.filter(({ value }) => agent._id && value.resourceId === agent._id);
-  const counts = {};
-  for (const record of own) {
-    const { value } = record;
+  const all = [main, ...copies];
+  const ids = new Set(all.flatMap(({ value }) => [value._id, value.id]).filter(isText));
+  const isOwn = ({ id, record }) =>
+    ids.has(id) || (!isText(id) && [...ids].some(own => record.path.includes(own)));
+  const said = new Map();
+  for (const entry of grantsOf(context).filter(isOwn)) {
+    const { record, type, grants } = entry;
+    if (type !== 'agent' && type !== 'remoteAgent' && type !== undefined) continue;
     record.used = true;
-    if (value.resourceType === 'agent') {
-      counts[value.principalType] = (counts[value.principalType] || 0) + 1;
-      for (const key of ['principalType', 'principalId', 'permBits', 'roleId']) {
-        claim(context, assistant, record, pointer(key), 'access', 'Sharing', { reference: true });
-      }
-    } else {
-      const byOwner = value.principalType === 'user' && value.principalId === agent.author;
-      for (const key of ['principalType', 'principalId', 'permBits', 'roleId']) {
-        settle(
+    record.owner = assistant;
+    for (const grant of grants) {
+      const { who, level, until } = grant;
+      const ends = isText(until) ? ` It ends on ${until}.` : '';
+      if (type === 'remoteAgent') {
+        const byOwner = grant.principal === 'user' && grant.principalId === agent.author;
+        settleGrant(
           context,
           assistant,
           record,
-          pointer(key),
+          grant,
           byOwner
             ? info('Use by other programs (owner only)', 'LibreChat sets it for every agent.')
             : lost(
-                'Use by other programs',
-                'Someone could use this assistant through the LibreChat API. Set up API access in iHub if a program needs it.'
+                `Use by other programs: ${who}`,
+                `Their programs could use this assistant through the LibreChat API (${level}). Set up API access in iHub if a program needs it.${ends}`
               )
         );
+        continue;
       }
+      const owner = grant.principal === 'user' && grant.principalId === agent.author;
+      said.set(who, `${who} (${owner ? 'owner, ' : ''}${level})`);
+      settleGrant(
+        context,
+        assistant,
+        record,
+        grant,
+        manual(
+          `Sharing with ${who}`,
+          `${owner ? 'The owner: ' : 'In LibreChat: '}${level}.${ends} The app does not take this over. Set it per group in iHub.`
+        )
+      );
     }
     settleByRules(context, record, ACL_RULES, assistant);
   }
-  const claimAccess = key =>
-    claim(context, assistant, main, key, 'access', 'Sharing', { reference: true });
-  const people = (n, one, many) => n && `${n} ${n === 1 ? one : many}`;
+  const has = key => all.some(({ value }) => !isEmpty(value[key]));
+  const isPublic = all.some(({ value }) => value.isPublic === true);
+  const known = said.size > 0;
   const parts = [
-    (counts.public || [main, ...copies].some(({ value }) => value.isPublic === true)) &&
-      'everyone on the LibreChat server',
-    people(counts.user, 'person (with the owner)', 'people (with the owner)'),
-    people(counts.group, 'group', 'groups'),
-    people(counts.role, 'role', 'roles'),
+    isPublic && !said.has('everyone on the LibreChat server') && 'everyone on the LibreChat server',
+    ...said.values(),
     listOf(agent.projectIds).length > 0 && 'everyone the server shared it with (older setting)',
     agent.isCollaborative === true && 'others could change it'
   ].filter(Boolean);
-  assistant.access =
-    parts.join(', ') ||
-    (agent.isPublic === false ? 'not public; the export does not say who else could use it' : '');
-  for (const key of ['/isPublic', '/projectIds', '/isCollaborative']) claimAccess(key);
+  const missing =
+    'Save the answer of /api/permissions/agent/{_id} to see the names, or look at the sharing window of the agent in LibreChat';
+  assistant.access = [
+    parts.join('; ') || (agent.isPublic === false ? 'not public' : 'the export does not say'),
+    ...(known ? [] : [missing]),
+    OPEN_TO_ALL
+  ].join('. ');
+  if (['isPublic', 'projectIds', 'isCollaborative'].some(has)) {
+    for (const key of ['/isPublic', '/projectIds', '/isCollaborative']) {
+      claim(context, assistant, main, key, 'access', 'Sharing', { reference: true });
+    }
+  } else noteSharing(context, assistant);
 }
+
+function noteSharing({ ledger }, assistant) {
+  ledger.note({
+    assistant: assistant.key,
+    what: 'Sharing',
+    outcome: 'manual',
+    why: `Who may use it is set per group in iHub. Before: ${assistant.access}.`
+  });
+}
+
+/** Rights on prompts, servers, skills and assistants that are not in the export. */
+function settleOtherSharing(context) {
+  const { of } = context;
+  const nameOf = (type, id) => {
+    const find = (kind, key) => of[kind].find(({ value }) => value._id === id)?.value[key];
+    if (type === 'promptGroup') return ['Prompt', find('promptGroup', 'name')];
+    if (type === 'mcpServer') return ['MCP server', find('mcp', 'serverName')];
+    if (type === 'skill') return ['Skill', find('skill', 'name')];
+    if (type === 'agent' || type === 'remoteAgent') return ['Assistant', null];
+    return [`LibreChat ${asText(type ?? 'item')}`, null];
+  };
+  for (const { record, type, id, grants } of grantsOf(context)) {
+    if (record.used) continue;
+    const [kind, name] = nameOf(type, id);
+    const thing = `${kind} ${name || `with the ID ${asText(id ?? '')}`}`;
+    const why = name
+      ? 'Set the access in iHub per group once it is there.'
+      : 'Nothing in this export has this ID. Set the access in iHub per group if you move it.';
+    for (const grant of grants) {
+      settleGrant(
+        context,
+        null,
+        record,
+        grant,
+        lost(`Sharing of ${thing} with ${grant.who}`, `In LibreChat: ${grant.level}. ${why}`)
+      );
+    }
+    settleByRules(context, record, ACL_RULES, null);
+  }
+  for (const record of of.group) {
+    const { value } = record;
+    const count = value.memberIds.length;
+    const things = grantsOf(context)
+      .filter(({ grants }) => grants.some(({ principalId }) => principalId === value._id))
+      .map(({ id }) => of.agent.find(entry => entry.value._id === id)?.value.name);
+    const opens = listNames([...new Set(things)]);
+    const fate = manual(
+      `Group ${value.name}`,
+      `It had ${count} ${count === 1 ? 'member' : 'members'}. ${
+        opens ? `It could use ${opens}. ` : ''
+      }Groups are not imported. Create it under Admin → Groups and give it the apps.`
+    );
+    for (const key of ['name', 'description', 'email', 'memberIds']) {
+      settle(context, null, record, pointer(key), fate);
+    }
+    settleByRules(context, record, GROUP_RULES, null);
+  }
+  for (const { path, at, value } of of.role) {
+    context.ledger.settle(
+      path,
+      at,
+      lost(
+        `Rights of the role ${value.name}`,
+        'What people with this role could do on the LibreChat server. Set the rights per group under Admin → Groups.'
+      )
+    );
+  }
+}
+
+const GROUP_RULES = Object.fromEntries(
+  [
+    '_id',
+    '__v',
+    'avatar',
+    'source',
+    'idOnTheSource',
+    'tenantId',
+    'createdAt',
+    'updatedAt',
+    'searchTokens'
+  ].map(key => [key, () => info('Bookkeeping of the group')])
+);
 
 const ACL_RULES = Object.fromEntries(
   [
@@ -1674,7 +2819,9 @@ const ACL_RULES = Object.fromEntries(
     'createdAt',
     'updatedAt',
     'inheritedFrom',
-    'tenantId'
+    'tenantId',
+    'revision',
+    'public'
   ].map(key => [key, () => info('Bookkeeping of the sharing')])
 );
 
@@ -1702,23 +2849,55 @@ const sameContent = (snapshot, agent) =>
       canonical(snapshot[key]) === canonical(agent[key])
   );
 
-function settleHistory(context, assistant, main, record, at) {
-  const list = context.ledger.valueAt(record.path, record.at + at);
-  listOf(list).forEach((snapshot, index) => {
-    if (!isObject(snapshot) || snapshot === main.value) return;
-    settle(
-      context,
-      assistant,
-      record,
-      `${at}/${index}`,
-      sameContent(snapshot, main.value)
-        ? info('Version history: the current version', 'The same as the imported one.')
-        : lost(
-            'Version history: older versions',
-            'Only the current version is imported. Keep the export if you may need an older text.'
+/** The agent keeps its versions, and the server sends them as a file too: each counts once. */
+function settleHistories(context, assistant, main, sources) {
+  const entries = [];
+  const seen = new Map();
+  for (const { record, at } of sources) {
+    listOf(context.ledger.valueAt(record.path, record.at + at)).forEach((snapshot, index) => {
+      if (!isObject(snapshot) || snapshot === main.value) return;
+      const content = canonical(
+        Object.fromEntries(
+          Object.entries(snapshot).filter(
+            ([key, value]) => !NOT_CONTENT.has(key) && !isEmpty(value)
           )
-    );
-  });
+        )
+      );
+      // A text that came back later is a version of its own in one file, a copy in another.
+      const first = seen.get(content);
+      if (!first) seen.set(content, record.path + at);
+      const copy = first !== undefined && first !== record.path + at;
+      entries.push({ record, at: `${at}/${index}`, snapshot, copy });
+    });
+  }
+  const older = entries.filter(({ snapshot, copy }) => !copy && !sameContent(snapshot, main.value));
+  const changed = new Set(
+    older.flatMap(({ snapshot }) =>
+      Object.keys({ ...main.value, ...snapshot }).filter(
+        key =>
+          (READ_FIELDS.has(key) || Object.hasOwn(AGENT_RULES, key)) &&
+          !NOT_CONTENT.has(key) &&
+          key in snapshot &&
+          canonical(snapshot[key]) !== canonical(main.value[key])
+      )
+    )
+  );
+  for (const { record, at, snapshot, copy } of entries) {
+    let fate;
+    if (sameContent(snapshot, main.value)) {
+      fate = info('Version history: the current version', 'The same as the imported one.');
+    } else if (copy) {
+      fate = info('Version history: second copy', 'The same versions are in another file.');
+    } else {
+      fate = lost(
+        `Version history: ${older.length} older ${older.length === 1 ? 'version' : 'versions'}`,
+        `Only the current version is imported.${
+          changed.size > 0 ? ` The older ones differ in: ${[...changed].join(', ')}.` : ''
+        } Keep the export if you may need an older text.`
+      );
+    }
+    settle(context, assistant, record, at, fate);
+  }
 }
 
 /** Fields read by hand above. Known, so a difference in them is a difference, not a riddle. */
@@ -1750,13 +2929,17 @@ const READ_FIELDS = new Set([
   'modelLabel',
   'chatGptLabel',
   'temperature',
-  ...THINKING_KEYS
+  ...THINKING_KEYS,
+  'mcpServerNames',
+  'skills',
+  'skills_enabled',
+  'skills_scope',
+  'web_search'
 ]);
 
 function settleCopy(context, assistant, main, copy) {
   const { ledger } = context;
   const rules = copy.kind === 'preset' ? PRESET_RULES : AGENT_RULES;
-  if (copy.kind === 'agent') settleHistory(context, assistant, main, copy, '/versions');
   for (const [key, value] of Object.entries(copy.value)) {
     if (key === 'versions' || isEmpty(value)) continue;
     if (key === 'isPublic') {
@@ -1771,12 +2954,14 @@ function settleCopy(context, assistant, main, copy) {
       const same =
         canonical(mine) === canonical(own) || (Array.isArray(parent) && parent.includes(own));
       let fate = null;
-      if (same) fate = info('Second copy of the same assistant');
+      if (same) fate = info('Second copy of the same assistant', `The same is in ${main.path}.`);
       else if (rule && (rule.outcome === 'info' || !(key in main.value))) fate = rule;
       else if (rule || READ_FIELDS.has(key)) {
         fate = lost(
           `Differs in another file (${key})`,
-          'Two files describe this assistant differently. The more complete one was used. Check this value.'
+          `Two files describe this assistant differently, and the more complete one was used. Here: ${inWords(at, own)}. Used: ${
+            isEmpty(mine) ? 'nothing' : inWords(at, mine)
+          }.`
         );
       }
       if (fate) settle(context, assistant, copy, at, fate);
@@ -1792,7 +2977,7 @@ const PRESET_RULES = {
   _id: () => info('Bookkeeping of LibreChat'),
   __v: () => info('Bookkeeping of LibreChat'),
   presetId: () => info('ID in LibreChat'),
-  user: () => info('ID of the owner'),
+  user: () => info('ID of the owner', OWNER_WHY),
   tenantId: () => info('Bookkeeping of LibreChat'),
   createdAt: () => info('Dates'),
   updatedAt: () => info('Dates'),
@@ -1803,10 +2988,27 @@ const PRESET_RULES = {
     'It was archived in LibreChat. The app is active: delete it if nobody needs it.'
   ),
   tags: () => lost('Tags', 'An iHub app has no tags of this kind.'),
-  spec: () =>
+  codeApprovalMode: () => lost('Approval of commands', CODING_WHY),
+  codeEnvironmentMode: () => lost('Code environment', CODING_WHY),
+  codeWorkspaces: () => lost('Code environment', CODING_WHY),
+  agentOptions: () => lost('Options of the old plugins mode', 'iHub has no plugins mode.'),
+  userLabel: () => lost('Name of the person in the chat', 'iHub shows the name of the person.'),
+  additional_instructions: () =>
+    manual('Additional instructions', 'Add them to the instructions of the app by hand.'),
+  context: () =>
+    manual(
+      'Context',
+      'A text the model got with every question. Add it to the instructions by hand.'
+    ),
+  artifacts: () =>
+    manual(
+      'Artifacts',
+      'Every app has a canvas page people can switch to. Document skills can be added to the app.'
+    ),
+  assistant_id: () =>
     lost(
-      'Model specification of the server',
-      'An admin had tied this preset to settings in librechat.yaml. They are not in the export.'
+      'Assistant kept at OpenAI',
+      'The preset opens an assistant of the OpenAI account. LibreChat does not hold its instructions. Copy them from there.'
     ),
   iconURL: () => lost('Picture', PICTURE_WHY),
   examples: () =>
@@ -1832,6 +3034,7 @@ function readPreset(context, id, { main, copies }) {
     greeting: isText(preset.greeting) ? preset.greeting : undefined,
     model: preset.model || undefined
   });
+  for (const record of [main, ...copies]) record.owner = assistant;
   if (nameKey) claim(context, assistant, main, pointer(nameKey), 'name', 'Name');
   for (const key of ['modelLabel', 'chatGptLabel']) {
     if (key === nameKey) continue;
@@ -1854,7 +3057,7 @@ function readPreset(context, id, { main, copies }) {
         main,
         pointer(key),
         preset[key] === assistant.instructions
-          ? info('Second copy of the instructions')
+          ? info('Second copy of the instructions', 'The same text as the one that was used.')
           : manual(
               `Second text of instructions (${key})`,
               'The preset holds two different texts. The first was used; add this one if it belongs to it.'
@@ -1872,7 +3075,22 @@ function readPreset(context, id, { main, copies }) {
     }
   });
   readTools(context, assistant, main);
+  const specification = context.specs.get(preset.spec);
+  settle(
+    context,
+    assistant,
+    main,
+    '/spec',
+    lost(
+      `Model specification ${inWords('', preset.spec ?? '')}`,
+      specification
+        ? `An admin had tied this preset to settings in librechat.yaml. See the lines "${specification}".`
+        : 'An admin had tied this preset to settings in librechat.yaml. They are not in the export.'
+    )
+  );
   settleByRules(context, main, PRESET_RULES, assistant);
+  assistant.access = `only the person who made it. ${OPEN_TO_ALL}`;
+  noteSharing(context, assistant);
   for (const copy of copies) settleCopy(context, assistant, main, copy);
   noteUploads(ledger, assistant);
 }
@@ -1881,28 +3099,28 @@ function readPreset(context, id, { main, copies }) {
 function settleShortcut(context, records, preset) {
   const name = context.names.get(preset.agent_id);
   for (const record of records) {
-    for (const key of [
-      'agent_id',
-      'title',
-      'endpoint',
-      'endpointType',
-      'model',
-      'greeting',
-      'modelLabel'
-    ]) {
-      settle(
-        context,
-        null,
-        record,
-        pointer(key),
-        lost(
-          `Preset ${preset.title || ''}`.trim(),
-          name
-            ? `It only opens the agent "${name}", which is imported itself.`
-            : 'It only opens an agent that is not in the export. Export that agent.'
-        )
-      );
-    }
+    settleMany(
+      context,
+      null,
+      record,
+      [
+        '/title',
+        '/agent_id',
+        '/endpoint',
+        '/endpointType',
+        '/model',
+        '/greeting',
+        '/modelLabel',
+        '/chatGptLabel',
+        '/spec'
+      ],
+      lost(
+        `Preset ${textOf(preset.title)}`.trim(),
+        name
+          ? `It only opens the agent "${name}", which is imported itself.`
+          : 'It only opens an agent that is not in the export. Export that agent.'
+      )
+    );
     settleByRules(context, record, PRESET_RULES, null);
   }
 }
@@ -1953,13 +3171,16 @@ const PROMPT_RULES = Object.fromEntries(
     '__v',
     'author',
     'authorName',
+    'sourcePromptName',
+    'sourceProjectId',
+    'sourceDestination',
+    'contentFilterBlocked',
+    'marketplace',
     'productionId',
     'groupId',
     'type',
     'source',
     'numberOfGenerations',
-    'projectIds',
-    'isPublic',
     'tenantId',
     'version',
     'createdAt',
@@ -1967,47 +3188,78 @@ const PROMPT_RULES = Object.fromEntries(
   ].map(key => [key, () => info('Bookkeeping of the prompt')])
 );
 
+PROMPT_RULES.isPublic = value =>
+  value === true
+    ? manual('Prompt shared with everyone', 'Share it in the prompt library of iHub too.')
+    : info('Prompt not shared with everyone', 'A new prompt in iHub is private at first too.');
+PROMPT_RULES.projectIds = () =>
+  manual('Prompt shared with everyone', 'Share it in the prompt library of iHub too.');
+
 function settlePrompts(context) {
   const { ledger, of } = context;
-  const usedIds = new Set(
+  const used = new Set(
     promptsOf(context)
-      .filter(({ used }) => used)
+      .filter(prompt => prompt.used)
       .map(({ id }) => id)
   );
-  for (const { path, at, text, id, groupId } of promptsOf(context)) {
+  /** Prompts with a line of their own: the list and the collection hold the same ones. */
+  const said = new Map();
+  for (const { path, at, text, id, groupId, record } of promptsOf(context)) {
     const group = groupOf(context, groupId);
-    const name = group?.name || 'without a name';
+    const name = group?.name || `with the ID ${id}`;
+    if (used.has(id) || said.get(id) === text) {
+      ledger.settle(
+        path,
+        at,
+        info(
+          `Prompt ${name}, second copy`,
+          used.has(id)
+            ? 'The app has this text as its instructions.'
+            : 'Another file holds the same text.'
+        )
+      );
+      continue;
+    }
+    said.set(id, text);
     const choices = /{{[^{}:]+:[^{}]*\|/.test(text)
       ? ' Its placeholders with choices ({{name:one|two}}) become variables with choices there.'
       : '';
-    ledger.settle(path, at, {
-      ...(usedIds.has(id)
-        ? info(`Prompt ${name}, second copy`)
-        : group?.productionId && group.productionId !== id
-          ? lost(`Prompt ${name}, older versions`, 'Only assistants are imported.')
-          : manual(
-              `Prompt ${name}`,
-              `A prompt of the library, not an assistant. iHub has a prompt library too: add it there by hand.${choices}`
-            ))
-    });
+    const chat = record.value.type === 'chat' ? ' It holds several messages, not one text.' : '';
+    ledger.settle(
+      path,
+      at,
+      group?.productionId && group.productionId !== id
+        ? lost(`Prompt ${name}, older versions`, 'Only the version in use is of interest for iHub.')
+        : manual(
+            `Prompt ${name}`,
+            `A prompt of the library, not an assistant. iHub has a prompt library too: add it there by hand.${choices}${chat}`
+          )
+    );
   }
+  const groups = new Map();
   for (const record of of.promptGroup) {
     const { value } = record;
-    const inUse = usedIds.has(value.productionId);
-    for (const key of ['name', 'oneliner', 'command', 'category']) {
-      settle(
-        context,
-        null,
-        record,
-        pointer(key),
-        inUse
-          ? info(`Prompt ${value.name}, used as instructions`)
-          : manual(
-              `Prompt ${value.name}: name, short text and command`,
-              'Goes with the prompt. Add it in the prompt library of iHub by hand.'
-            )
-      );
-    }
+    const first = groups.get(value._id);
+    groups.set(value._id, first || value);
+    const same = key => first !== undefined && first[key] === value[key];
+    const keys = ['name', 'oneliner', 'category', 'command'];
+    settleMany(
+      context,
+      null,
+      record,
+      keys.filter(same).map(key => pointer(key)),
+      info(`Prompt ${value.name}, second copy`, 'Another file holds the same prompt.')
+    );
+    settleMany(
+      context,
+      null,
+      record,
+      keys.filter(key => !same(key)).map(key => pointer(key)),
+      manual(
+        `Prompt ${value.name}: name, short text, category and command`,
+        'They belong to the prompt library, and people started the prompt with the command. They are not imported. Add the prompt in the prompt library of iHub by hand if people used it there.'
+      )
+    );
     settleByRules(context, record, PROMPT_RULES, null);
     settleByRules(context, record, PROMPT_RULES, null, { at: '/productionPrompt' });
   }
@@ -2095,6 +3347,7 @@ function readChats(context) {
     });
     taken += 1;
   }
+  if (taken === 0) return;
   context.ledger.note({
     what: `${taken} questions with their old answers`,
     outcome: 'info',
@@ -2105,23 +3358,53 @@ function readChats(context) {
 // ---------------------------------------------------------------------------
 // What no assistant took
 
+/** Somebody without edit rights gets an agent without its tools and files. */
+function nobody(context, does) {
+  const partial = context.assistants.filter(one => one.partial).map(({ name }) => name || 'one');
+  return partial.length > 0
+    ? `No assistant in this export ${does}, as far as it shows: ${listNames(partial)} came without tools and files.`
+    : `No assistant in this export ${does}.`;
+}
+
 function readLeftovers(context) {
   const { files, ledger, of } = context;
   settlePrompts(context);
+  settleSkills(context);
+  settleOtherSharing(context);
 
   const whole = (records, fate) => {
     for (const { path, at, value } of records) ledger.settle(path, at, fate(value));
   };
   for (const record of of.file) {
     if (!record.used) {
-      ledger.settle(
-        record.path,
-        record.at,
-        lost(
-          `File ${record.value.filename}`,
-          'No assistant in this export uses this file. People attached it to a chat, or it is left over.'
-        )
-      );
+      const skill = skillOfFile(context, record.value.file_id);
+      if (skill) {
+        settle(
+          context,
+          null,
+          record,
+          '/filename',
+          info(`File ${record.value.filename}`, `It belongs to the skill ${skill}. See its lines.`)
+        );
+        settle(
+          context,
+          null,
+          record,
+          '/text',
+          info('Text of a file as LibreChat read it', 'The skill has the file itself.')
+        );
+        settleByRules(context, record, FILE_RULES, null);
+        settleByRules(context, record, FILE_METADATA_RULES, null, { at: '/metadata' });
+      } else {
+        ledger.settle(
+          record.path,
+          record.at,
+          lost(
+            `File ${record.value.filename}`,
+            `${nobody(context, 'uses this file')} People attached it to a chat, or it is left over.`
+          )
+        );
+      }
       continue;
     }
     settle(
@@ -2143,31 +3426,31 @@ function readLeftovers(context) {
     ledger.settle(
       record.path,
       record.at,
-      lost(`Action ${name}`, 'No assistant in this export uses this tool, so it was not moved.')
+      lost(
+        `Action ${name}`,
+        context.names.has(record.value.agent_id)
+          ? `It was made for "${context.names.get(record.value.agent_id)}", which does not use it any more. It was not moved.`
+          : `${nobody(context, 'uses this tool')} It was not moved.`
+      )
     );
   }
   for (const { path, at, value } of of.mcp.filter(({ used }) => !used)) {
     ledger.settle(path, at, {
       ...lost(
-        `MCP server ${value.serverName || mcpName({ value, at })}`,
-        'No assistant in this export uses this server. Connect it in iHub by hand if you need it.'
+        `MCP server ${mcpName({ value, at })}`,
+        `${nobody(context, 'uses this server')} Connect it in iHub by hand if you need it.`
       ),
       secret: true
     });
   }
-  whole(
-    of.acl.filter(({ used }) => !used),
-    ({ resourceType }) =>
-      lost(
-        `Sharing of other things (${resourceType})`,
-        'It does not belong to an assistant in this export. Set the access in iHub per group.'
-      )
-  );
   whole(of.accessRole, () =>
     info('Roles of LibreChat', 'Names of its access levels. iHub has groups of its own.')
   );
   whole(of.chat, () => ({
-    ...lost('Old chats', 'iHub does not take over old chats.'),
+    ...lost(
+      'Old chats',
+      `The export holds ${of.chat.length} chats or messages. iHub does not take over old chats.`
+    ),
     secret: true
   }));
 
@@ -2184,11 +3467,7 @@ function readLeftovers(context) {
         )
       );
     } else if (of.file.some(({ value }) => baseName(path).startsWith(value.file_id))) {
-      ledger.settle(
-        path,
-        '',
-        lost(`File ${baseName(path)}`, 'No assistant in this export uses this file.')
-      );
+      ledger.settle(path, '', lost(`File ${baseName(path)}`, nobody(context, 'uses this file')));
     }
   }
 }
