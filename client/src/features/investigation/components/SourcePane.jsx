@@ -155,6 +155,7 @@ function SourcePane({ focus, onSelect, onClose, docById, protectedPassages = [],
       </div>
       <div
         ref={bodyRef}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region must be keyboard reachable
         tabIndex={0}
         role="region"
         aria-label={t('investigation.source.pageText', 'Text of the page')}

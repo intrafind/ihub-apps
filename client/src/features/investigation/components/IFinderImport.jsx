@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Button from '../../../shared/components/Button';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
@@ -38,6 +38,9 @@ function ImportForm({ id, disabled, onImported }) {
   const [chosen, setChosen] = useState(null);
   const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState(null);
+  const queryRef = useRef(null);
+  // The button that opened the form is gone: the focus goes on to its first field.
+  useEffect(() => queryRef.current?.focus(), []);
   const profile = chosen || initialProfileOf(listing) || '';
 
   const submit = async event => {
@@ -73,7 +76,7 @@ function ImportForm({ id, disabled, onImported }) {
           </label>
           <input
             id={`${formId}-query`}
-            autoFocus
+            ref={queryRef}
             maxLength={2000}
             value={query}
             onChange={event => setQuery(event.target.value)}

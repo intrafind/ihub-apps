@@ -70,6 +70,7 @@ function LinksView({ result, docById, focus, showSources }) {
           'investigation.links.picture',
           'Picture of the links; the list below holds the same'
         )}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region must be keyboard reachable
         tabIndex={0}
       >
         <svg
