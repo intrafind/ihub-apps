@@ -19,7 +19,7 @@
  */
 import { Calculation, trim } from './calculation.js';
 import { addDays, daysBetween, limitationDate } from './dates.js';
-import { add, cents, cmp, dec, div, mul, str as plainNumber, sub } from './decimal.js';
+import { add, cents, cmp, dec, div, isDecimal, mul, str as plainNumber, sub } from './decimal.js';
 import { buildAccounts, buildSuppliers, isReducedCredit } from './ledger.js';
 import { applyMatches, matchTasks } from './match.js';
 import { itemKey, compareUnits, numberKey } from './names.js';
@@ -52,13 +52,27 @@ export const KINDS = [
 const DEFAULT_SETTINGS = { minimumClaim: '25.00' };
 
 const positive = value => cmp(value, 0) > 0;
-const evidenceOf = (role, reading, fact) => ({
-  role,
-  doc: reading.doc,
-  title: reading.title,
-  page: fact.page,
-  quote: fact.quote
-});
+/** Something to show from a paper on which the wanted fact was not readable. */
+const anyFact = reading =>
+  [reading.number, reading.date, reading.supplier, reading.net, reading.gross].find(Boolean) ??
+  reading.lines?.[0] ?? { page: 1, quote: '' };
+
+const evidenceOf = (role, reading, wanted) => {
+  const fact = wanted ?? anyFact(reading);
+  return {
+    role,
+    doc: reading.doc,
+    title: reading.title,
+    page: fact.page,
+    quote: fact.quote
+  };
+};
+
+/** Terms without a percentage or a number of days cannot be calculated. */
+const isDiscount = terms => isDecimal(terms?.percent) && isDecimal(terms.days);
+
+/** What a person calls the paper: its number, or its title when no number was read. */
+const billName = bill => bill.number?.value ?? bill.title;
 
 export function findMoney({
   documents,
@@ -231,10 +245,16 @@ class SupplierCheck {
     const agreement = this.agreementOf(invoice);
     const day = invoice.date?.value;
     const holder = agreement?.agreed
-      .filter(r => r.cashDiscount && (r.effectiveFrom?.value ?? r.date?.value ?? '') <= (day ?? ''))
+      .filter(
+        r =>
+          isDiscount(r.cashDiscount) &&
+          (r.effectiveFrom?.value ?? r.date?.value ?? '') <= (day ?? '')
+      )
       .at(-1);
     if (holder) return { terms: holder.cashDiscount, reading: holder };
-    return invoice.cashDiscount ? { terms: invoice.cashDiscount, reading: invoice } : null;
+    return isDiscount(invoice.cashDiscount)
+      ? { terms: invoice.cashDiscount, reading: invoice }
+      : null;
   }
 
   add(list, entry) {
@@ -259,7 +279,7 @@ class SupplierCheck {
       calculation: calc.steps,
       evidence,
       payments: payments.map(p => p.row),
-      invoices: invoices.map(i => ({ doc: i.doc, number: i.number?.value, date: i.date?.value })),
+      invoices: invoices.map(i => ({ doc: i.doc, number: billName(i), date: i.date?.value })),
       claimBy: paid.length ? limitationDate(paid[0]) : null,
       notes: [...(rest.notes ?? []), ...(this.loosePapers.length ? ['loose_paper'] : [])],
       params: rest.params ?? {}
@@ -337,7 +357,7 @@ class SupplierCheck {
       const { invoice } = account;
       if (!account.excess) {
         if (account.out.length > 1)
-          this.question('invoice_total_unreadable', { invoice: invoice.number?.value }, []);
+          this.question('invoice_total_unreadable', { invoice: billName(invoice) }, []);
         continue;
       }
       const evidence = [evidenceOf('invoice_total', invoice, invoice.gross)];
@@ -346,14 +366,14 @@ class SupplierCheck {
         if (account.out.length > 1 && !account.in.length) {
           this.clear(
             'part_payments',
-            { invoice: invoice.number.value, payments: account.out.length },
+            { invoice: billName(invoice), payments: account.out.length },
             evidence,
             payments.map(p => p.row)
           );
         } else if (account.credits.length && cmp(account.excess, 0) === 0 && account.in.length) {
           this.clear(
             'credit_paid_back',
-            { invoice: invoice.number.value },
+            { invoice: billName(invoice) },
             evidence,
             account.in.map(p => p.payment.row)
           );
@@ -361,7 +381,7 @@ class SupplierCheck {
         if (account.out.length > 1 && account.in.length) {
           this.clear(
             'refunded',
-            { invoice: invoice.number.value },
+            { invoice: billName(invoice) },
             evidence,
             account.in.map(p => p.payment.row)
           );
@@ -375,8 +395,8 @@ class SupplierCheck {
         this.clear(
           'set_off',
           {
-            invoice: invoice.number.value,
-            other: offset.invoice.number.value,
+            invoice: billName(invoice),
+            other: billName(offset.invoice),
             amount: account.excess
           },
           [...evidence, evidenceOf('invoice_total', offset.invoice, offset.invoice.gross)],
@@ -389,9 +409,9 @@ class SupplierCheck {
         this.question(
           'maybe_set_off',
           {
-            invoice: invoice.number.value,
+            invoice: billName(invoice),
             amount: account.excess,
-            others: partlyPaid.map(a => a.invoice.number.value)
+            others: partlyPaid.map(a => billName(a.invoice))
           },
           evidence,
           payments.map(p => p.row)
@@ -402,7 +422,7 @@ class SupplierCheck {
       if (maybe.length) {
         this.question(
           'maybe_refunded',
-          { invoice: invoice.number.value, amount: account.excess, back: maybe[0].amount },
+          { invoice: billName(invoice), amount: account.excess, back: maybe[0].amount },
           evidence,
           [...payments, ...maybe].map(p => p.row)
         );
@@ -411,7 +431,7 @@ class SupplierCheck {
       if (account.out.some(p => p.shared) && account.out.length === 1) {
         this.question(
           'shared_payment_does_not_add_up',
-          { invoice: invoice.number.value, amount: account.excess },
+          { invoice: billName(invoice), amount: account.excess },
           evidence,
           payments.map(p => p.row)
         );
@@ -450,7 +470,7 @@ class SupplierCheck {
         payment.strange?.length ? 'payment_for_unknown_invoice' : 'payment_without_invoice',
         {
           amount: payment.amount,
-          invoice: twin.invoice.number?.value,
+          invoice: billName(twin.invoice),
           named: payment.strange?.[0]
         },
         evidence,
@@ -463,17 +483,13 @@ class SupplierCheck {
   unusedCredits(looseCredits) {
     for (const { credit, used } of looseCredits) {
       if (used.length || !credit.gross || !positive(credit.gross.value)) continue;
-      const params = { credit: credit.number?.value, amount: credit.gross.value };
+      const params = { credit: billName(credit), amount: credit.gross.value };
       const evidence = [evidenceOf('credit_note', credit, credit.gross)];
       const setOff = [...this.accounts.values()].find(
         a => a.excess && cmp(add(a.excess, credit.gross.value), 0) === 0 && a.out.length
       );
       if (setOff) {
-        this.clear(
-          'credit_set_off',
-          { ...params, invoice: setOff.invoice.number?.value },
-          evidence
-        );
+        this.clear('credit_set_off', { ...params, invoice: billName(setOff.invoice) }, evidence);
         continue;
       }
       this.question(
@@ -552,7 +568,7 @@ class SupplierCheck {
         ...(account.out.some(p => p.how !== 'number') ? ['payment_without_number'] : [])
       ],
       params: {
-        invoice: invoice.number.value,
+        invoice: billName(invoice),
         times: account.out.length,
         dates: account.out.map(p => p.payment.date)
       }
@@ -591,7 +607,7 @@ class SupplierCheck {
     if (regular) {
       this.clear(
         'regular_invoices',
-        { invoices: regular.map(s => s.number?.value), count: regular.length },
+        { invoices: regular.map(billName), count: regular.length },
         regular.slice(0, 2).map(s => evidenceOf('service_period', s, supplyFact(s) ?? s.number))
       );
     }
@@ -643,7 +659,7 @@ class SupplierCheck {
       evidenceOf('second_supply', later, supplyFact(later) ?? later.number),
       evidenceOf('invoice_total', first, first.gross ?? first.number)
     ];
-    const params = { first: first.number?.value, second: later.number?.value };
+    const params = { first: billName(first), second: billName(later) };
     const cancelled = [first, later].find(i => {
       const account = this.accounts.get(i);
       return (
@@ -659,13 +675,14 @@ class SupplierCheck {
       this.clearOnce(
         `${first.doc}|${later.doc}`,
         'cancelled_and_billed_again',
-        { ...params, cancelled: (cancelled ?? first).number?.value },
+        { ...params, cancelled: billName(cancelled ?? first) },
         evidence
       );
       return;
     }
     if (match === 'unknown') {
-      if (Math.abs(daysBetween(first.date.value, later.date.value)) <= 45)
+      const dated = first.date && later.date;
+      if (!dated || Math.abs(daysBetween(first.date.value, later.date.value)) <= 45)
         this.question('maybe_same_supply', params, evidence);
       return;
     }
@@ -741,7 +758,7 @@ class SupplierCheck {
       `${agreement.key}|${ended.doc}`,
       'after_end_site_open',
       {
-        invoice: invoice.number?.value,
+        invoice: billName(invoice),
         site: ended.scope.value,
         end: ended.terminatedFor.value
       },
@@ -761,7 +778,7 @@ class SupplierCheck {
       evidenceOf('contract_end', end.reading, end.fact),
       evidenceOf('service_period', invoice, invoice.period ?? invoice.date ?? invoice.number)
     ];
-    const params = { invoice: invoice.number?.value, end: last };
+    const params = { invoice: billName(invoice), end: last };
     if (!from || !to) {
       const day = invoice.deliveryDate?.value ?? invoice.date?.value;
       if (day > last) this.question('after_end_without_period', params, evidence);
@@ -807,7 +824,7 @@ class SupplierCheck {
     const evidence = [evidenceOf('contract_end', end.reading, end.fact)];
     const nets = rows.map(({ invoice, lines }) => {
       const { periodFrom: from, periodTo: to } = invoice.period;
-      const label = { invoice: invoice.number?.value };
+      const label = { invoice: billName(invoice) };
       evidence.push(evidenceOf('service_period', invoice, invoice.period));
       const cite = fact => evidence.push(fact) - 1;
       const net = lines
@@ -889,7 +906,7 @@ class SupplierCheck {
     this.out.lines.withContract++;
     if (!line.price || !line.quantity || !line.net) return;
     const params = {
-      invoice: invoice.number?.value,
+      invoice: billName(invoice),
       item: line.item,
       billed: line.price,
       per: line.per ?? '1'
@@ -1093,7 +1110,7 @@ class SupplierCheck {
       const { invoice, line, term } = rows[0];
       this.question(
         'above_contract_not_paid_yet',
-        { invoice: invoice.number?.value, item: line.item, billed: line.price, agreed: term.price },
+        { invoice: billName(invoice), item: line.item, billed: line.price, agreed: term.price },
         [evidenceOf('invoice_line', invoice, line), evidenceOf('agreed_price', term.reading, term)]
       );
       return;
@@ -1154,7 +1171,7 @@ class SupplierCheck {
         credited = true;
         this.question(
           'above_contract_with_credit',
-          { invoice: invoice.number.value, item: line.item },
+          { invoice: billName(invoice), item: line.item },
           [
             evidenceOf('invoice_line', invoice, line),
             evidenceOf(
@@ -1178,7 +1195,7 @@ class SupplierCheck {
               line.price,
               'billed_price',
               { evidence: at },
-              { invoice: invoice.number?.value }
+              { invoice: billName(invoice) }
             ),
             line,
             at
@@ -1186,7 +1203,7 @@ class SupplierCheck {
       const difference = calc.minus(billedStep, agreedStep, 'difference');
       const quantity = this.quantity(calc, line, at);
       const net = calc.times(difference, quantity, 'too_much_net', {
-        invoice: invoice.number?.value
+        invoice: billName(invoice)
       });
       claimed.push(net);
       invoices.push(invoice);
@@ -1275,7 +1292,7 @@ class SupplierCheck {
           'questions',
           discount.reading.doc,
           code,
-          { invoice: invoice.number?.value },
+          { invoice: billName(invoice) },
           evidence()
         );
       if (!account.discountUntil) {
@@ -1309,7 +1326,7 @@ class SupplierCheck {
         if (late) {
           this.clear(
             'discount_not_while_overdue',
-            { invoice: invoice.number?.value, other: late.number?.value },
+            { invoice: billName(invoice), other: billName(late) },
             [...evidence(), evidenceOf('invoice_date', late, late.date)],
             [first.payment.row]
           );
@@ -1325,7 +1342,7 @@ class SupplierCheck {
       this.clear(
         'paid_too_late_for_discount',
         {
-          invoice: one.invoice.number?.value,
+          invoice: billName(one.invoice),
           until: one.until,
           paid: one.paid,
           count: this.lateDiscounts.length
@@ -1346,7 +1363,7 @@ class SupplierCheck {
           invoice.gross.value,
           'invoice_total',
           { evidence: at },
-          { invoice: invoice.number?.value }
+          { invoice: billName(invoice) }
         );
         const already = this.part.get(invoice);
         if (already) {
@@ -1392,7 +1409,7 @@ class SupplierCheck {
           percent: discount.terms.percent,
           days: discount.terms.days,
           rows: rows.map(r => ({
-            invoice: r.invoice.number.value,
+            invoice: billName(r.invoice),
             days: daysBetween(r.invoice.date.value, r.account.out[0].payment.date)
           }))
         }
@@ -1464,7 +1481,7 @@ class SupplierCheck {
         invoice.net.value,
         'invoice_net',
         { evidence: at },
-        { invoice: invoice.number?.value }
+        { invoice: billName(invoice) }
       );
     });
     let turnover = calc.sum(nets, 'turnover', { year });

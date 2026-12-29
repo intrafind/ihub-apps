@@ -282,13 +282,13 @@ function creditWorth(credit, discount) {
 /** What was owed, what was paid, and what is left over. */
 function settle(account, discount) {
   const gross = grossOf(account.invoice);
+  account.paid = cents(add(...account.out.map(p => p.amount)));
+  account.refunded = cents(add(...account.in.map(p => p.amount)));
   if (!gross) return;
   const credits = add(...account.credits.map(c => grossOf(c) ?? 0));
   const used = add(...account.creditsUsed.map(({ credit }) => grossOf(credit) ?? 0));
   account.openCredit = str(max(ZERO, sub(credits, used)));
   account.owed = str(sub(gross, account.openCredit));
-  account.paid = cents(add(...account.out.map(p => p.amount)));
-  account.refunded = cents(add(...account.in.map(p => p.amount)));
 
   const first = account.out[0];
   if (discount && first) {

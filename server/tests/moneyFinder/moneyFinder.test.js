@@ -13,6 +13,7 @@ import fs from 'node:fs';
 
 import { buildSample } from './sample/build.mjs';
 import { findMoney } from '../../../shared/moneyFinder/findMoney.js';
+import { caseFiles, investigateText } from '../../../shared/moneyFinder/investigate.js';
 import { verifyFinding } from '../../../shared/moneyFinder/verify.js';
 import { draftLetter, explain, sentence, stepLabel } from '../../../shared/moneyFinder/texts.js';
 import { cents, div } from '../../../shared/moneyFinder/decimal.js';
@@ -151,6 +152,41 @@ describe('money finder: reading mistakes never become a claim', () => {
     const changed = run(readings);
     assert.equal(changed.problems[0].code, 'quote_not_found');
     assert.ok(!changed.findings.some(f => f.kind === 'after_termination'));
+  });
+});
+
+describe('money finder: scans on which much is not readable', () => {
+  // The same numbers on every run, so that a failure can be repeated.
+  const randomFrom = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const without = (value, share, random) => {
+    if (Array.isArray(value)) return value.map(part => without(part, share, random));
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => ['doc', 'kind'].includes(key) || random() >= share)
+        .map(([key, part]) => [key, without(part, share, random)])
+    );
+  };
+  const readings = read('readings');
+
+  it('ends every run, whatever fact is missing, and proves what it claims', () => {
+    const fields = new Set(readings.flatMap(Object.keys).filter(k => !['doc', 'kind'].includes(k)));
+    const damaged = [...fields].map(field =>
+      readings.map(reading => ({ ...reading, [field]: undefined }))
+    );
+    const random = randomFrom(7);
+    for (let i = 0; i < 40; i++) damaged.push(without(readings, [0.03, 0.1, 0.3][i % 3], random));
+    for (const some of damaged) {
+      const { findings, readings: used, ...rest } = run(some);
+      caseFiles(archive, used, { findings, readings: used, ...rest }).files.map(investigateText);
+      for (const finding of findings) assert.ok(verifyFinding(finding, archive).ok, finding.kind);
+    }
+  });
+
+  it('calls an invoice without a readable number by the title of its paper', () => {
+    const { findings } = run(readings.map(reading => ({ ...reading, number: undefined })));
+    const titles = new Set(archive.documents.map(document => document.title));
+    assert.ok(findings.flatMap(f => f.invoices).every(invoice => titles.has(invoice.number)));
   });
 });
 

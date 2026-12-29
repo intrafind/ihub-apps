@@ -67,6 +67,9 @@ const NAME_FACTS = new Set([
   'supplierVatId',
   'sku'
 ]);
+/** One value with its quote. Everything else with a quote is a group of values. */
+const isSingle = name =>
+  name === 'supplier' || [NUMBER_FACTS, DATE_FACTS, NAME_FACTS].some(set => set.has(name));
 const holdsName = (quote, value) => numberKey(quote).includes(numberKey(value));
 const holdsCompany = (quote, value) => {
   const words = companyKey(quote).split(' ');
@@ -118,8 +121,10 @@ function withTotal(line) {
 }
 
 /** Check a group whose fields share one quote, such as an invoice line. */
-function groupProblem(document, group, year) {
+function groupProblem(document, group, { year, kind } = {}) {
   if (!locate(document, group)) return 'quote_not_found';
+  const needed = { prices: ['price'], rebates: ['percent', 'threshold'] }[kind] ?? [];
+  if (needed.some(name => !isDecimal(group[name]))) return 'not_a_number';
   for (const [name, value] of Object.entries(group)) {
     if (value === null || value === undefined || name === 'quote' || name === 'page') continue;
     if (['per', 'times'].includes(name) && !isPositive(value)) return 'not_a_number';
@@ -162,7 +167,7 @@ export function checkReading(document, reading) {
         .map(group => inEuros(group ?? {}, group?.quote ?? ''))
         .map(group => (name === 'lines' ? withTotal(group) : group))
         .filter((group, i) => {
-          const problem = groupProblem(document, group);
+          const problem = groupProblem(document, group, { kind: name });
           if (problem) report(`${name}.${i + 1}`, problem, group.quote);
           return !problem;
         })
@@ -189,9 +194,9 @@ export function checkReading(document, reading) {
       const problem = factProblem(document, name, value);
       if (problem) report(name, problem, value.quote);
       else clean[name] = value;
-    } else if (typeof value === 'object' && 'quote' in value) {
+    } else if (typeof value === 'object' && 'quote' in value && !isSingle(name)) {
       const year = name === 'period' && Number(reading.date?.value?.slice(0, 4));
-      const problem = groupProblem(document, value, year);
+      const problem = groupProblem(document, value, { year });
       if (problem) report(name, problem, value.quote);
       else clean[name] = value;
     } else {
