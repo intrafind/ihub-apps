@@ -21,14 +21,19 @@ import { estimateTranscriptTokens, messageText } from './contextTracker.js';
 /** From how many tokens on a prompt counts as very long. */
 export const LONG_PROMPT_TOKENS = 40_000;
 
-const ONE_AT_A_TIME = { concurrency: 1 };
+// A queue of very long prompts can take longer than the usual ten minutes. After
+// that a worker would start its own next to the one that is running.
+const ONE_AT_A_TIME = { concurrency: 1, clusterWaitMs: 24 * 60 * 60 * 1000 };
 
 /** @returns {boolean} Whether the messages are a very long prompt */
 export function isLongPrompt(messages) {
-  // A token has at least one character: most prompts need no counting.
+  // One UTF-16 unit is at most 3 bytes, and a token has at least one byte:
+  // most prompts need no counting.
   let chars = 0;
   for (const message of messages) chars += messageText(message).length;
-  return chars >= LONG_PROMPT_TOKENS && estimateTranscriptTokens(messages) >= LONG_PROMPT_TOKENS;
+  return (
+    chars * 3 >= LONG_PROMPT_TOKENS && estimateTranscriptTokens(messages) >= LONG_PROMPT_TOKENS
+  );
 }
 
 function abortError() {

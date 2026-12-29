@@ -116,6 +116,25 @@ test('a model on several servers counts on the smallest context window of them',
   }
 });
 
+test('a server keeps its model name when another one is removed from the list', async () => {
+  const at = (url, index) => ({ ...model, id: 'several', url, endpoint: { index } });
+  const original = modelDiscoveryService._performDiscovery;
+  modelDiscoveryService._performDiscovery = async function (m) {
+    const modelId = m.url.includes('gpu-a') ? 'served-a' : 'served-b';
+    this.cache.set(this._cacheKey(m), { modelId, timestamp: Date.now() });
+    return modelId;
+  };
+  try {
+    const ask = m => modelDiscoveryService.getEffectiveModelId(m, 'k');
+    assert.equal(await ask(at('http://gpu-a/v1', 0)), 'served-a');
+    assert.equal(await ask(at('http://gpu-b/v1', 1)), 'served-b');
+    assert.equal(await ask(at('http://gpu-b/v1', 0)), 'served-b', 'first in the list now');
+  } finally {
+    modelDiscoveryService._performDiscovery = original;
+    modelDiscoveryService.clearCache('several');
+  }
+});
+
 test('the context window is null when unknown, unseen or stale', async () => {
   modelDiscoveryService.clearCache(model.id);
   // Never discovered.

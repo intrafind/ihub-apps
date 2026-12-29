@@ -227,9 +227,11 @@ class ModelDiscoveryService {
     }
   }
 
-  /** @private */
+  /** By URL, not by place in the list: a removed server moves the others up.
+   * @private
+   */
   _cacheKey(model) {
-    return model.endpoint ? `${model.id}@${model.endpoint.index}` : model.id;
+    return model.endpoint ? `${model.id}@${model.url}` : model.id;
   }
 
   /**

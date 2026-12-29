@@ -159,7 +159,9 @@ function getDelay(id = 'default') {
  *
  * @param {string} id - Resource identifier (model id, tool id, or 'default')
  * @param {() => Promise<any>} fn - Work to run inside the throttle slot
- * @param {{concurrency?: number, delayMs?: number}} [limits] - Explicit limits for this id
+ * @param {{concurrency?: number, delayMs?: number, clusterWaitMs?: number}} [limits] -
+ *   Explicit limits for this id; `clusterWaitMs`: how long to wait in the cluster queue
+ *   before running on this worker's own limits
  * @returns {Promise<any>} Resolves/rejects with fn's result
  */
 export function throttledRun(id = 'default', fn, limits = null) {
@@ -172,7 +174,15 @@ export function throttledRun(id = 'default', fn, limits = null) {
   // Nothing to enforce: no queue, no bookkeeping, no round trip.
   if (limit === Infinity && !(delayMs > 0)) return Promise.resolve().then(fn);
   if (isClusterBusActive() && !cluster.isPrimary) {
-    return clusterThrottledRun(id, limit, delayMs, fn, concurrencyOf, delayOf);
+    return clusterThrottledRun(
+      id,
+      limit,
+      delayMs,
+      fn,
+      concurrencyOf,
+      delayOf,
+      limits?.clusterWaitMs
+    );
   }
   return localThrottledRun(id, fn, concurrencyOf, delayOf);
 }
@@ -261,7 +271,15 @@ const RELEASE_TIMEOUT_MS = 1500;
 
 let nextTicket = 1;
 
-async function clusterThrottledRun(id, limit, delayMs, fn, concurrencyOf, delayOf) {
+async function clusterThrottledRun(
+  id,
+  limit,
+  delayMs,
+  fn,
+  concurrencyOf,
+  delayOf,
+  waitMs = CLUSTER_ACQUIRE_TIMEOUT_MS
+) {
   const ticket = `${process.pid}:${nextTicket++}`;
   const diag = throttleStats(id);
   const startedAt = performance.now();
@@ -275,7 +293,7 @@ async function clusterThrottledRun(id, limit, delayMs, fn, concurrencyOf, delayO
     grant = await request(
       ACQUIRE_CHANNEL,
       { id, limit, delayMs, ticket, pid: process.pid },
-      { timeoutMs: CLUSTER_ACQUIRE_TIMEOUT_MS, primaryOnly: true }
+      { timeoutMs: waitMs, primaryOnly: true }
     );
   } finally {
     if (modelId) recordLlmQueued(-1, modelId);

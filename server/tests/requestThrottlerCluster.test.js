@@ -103,6 +103,28 @@ async function runPrimary() {
     assert.strictEqual(replies.flatMap(r => r.intervals).length, 2);
   });
 
+  await check('a run waits in the cluster queue as long as its limits say', async () => {
+    const both = async clusterWaitMs => {
+      const limits = { concurrency: 1, clusterWaitMs };
+      const held = ask(workers[0], {
+        step: 'timed',
+        model: `wait-${clusterWaitMs}`,
+        limits,
+        ms: 600
+      });
+      await new Promise(r => setTimeout(r, 150));
+      const next = ask(workers[1], {
+        step: 'timed',
+        model: `wait-${clusterWaitMs}`,
+        limits,
+        ms: 50
+      });
+      return maxOverlap((await Promise.all([held, next])).map(r => r.interval));
+    };
+    assert.strictEqual(await both(100), 2, "gave up and used its own worker's limits");
+    assert.strictEqual(await both(10_000), 1, 'kept waiting');
+  });
+
   for (const worker of workers) worker.kill();
   if (failed) {
     console.error('\n❌ request throttler cluster tests failed');
@@ -142,6 +164,18 @@ async function runWorker() {
         );
         return reply({ intervals });
       }
+      case 'timed':
+        return reply({
+          interval: await throttledRun(
+            msg.model,
+            async () => {
+              const start = Date.now();
+              await sleep(msg.ms);
+              return [start, Date.now()];
+            },
+            msg.limits
+          )
+        });
       case 'throw':
         try {
           await throttledRun(msg.model, async () => {

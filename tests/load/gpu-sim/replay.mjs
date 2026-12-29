@@ -335,8 +335,7 @@ export function simulate({ traces, mix, params, users, seed = 1, times = {} }) {
     const step = engine.step(now);
     if (step) now += step.ms;
     else {
-      const load = Math.min(Infinity, ...engine.loading.map(l => l.readyAt));
-      now = Math.max(Math.min(agenda.next, load), now);
+      now = Math.max(Math.min(agenda.next, engine.wakeAfter(now)), now);
       if (now === Infinity) break;
     }
   }

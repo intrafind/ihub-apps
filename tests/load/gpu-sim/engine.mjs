@@ -209,13 +209,18 @@ export class Engine {
     const isLong = request => request.prompt >= this.params.holdLongFrom;
     if (running.some(isLong) || waiting.some(isLong)) return;
     if (loading.some(({ request }) => isLong(request))) return;
-    // iHub sees the end of an answer a little later than the card. When nothing
-    // else is there to do, that moment is skipped.
-    const busy = running.length || waiting.length || loading.length;
-    if (busy && now < this.longEndSeenAt) return;
+    // iHub sees the end of an answer a little later than the card.
+    if (now < this.longEndSeenAt) return;
     const next = this.held.shift();
     next.queuedAt = now;
     this.enqueue(next);
+  }
+
+  /** When a card that had no step to run at `now` has something to do again. */
+  wakeAfter(now) {
+    const times = this.loading.map(({ readyAt }) => readyAt);
+    if (this.held.length) times.push(this.longEndSeenAt);
+    return Math.min(Infinity, ...times.filter(time => time > now));
   }
 
   /** The client hung up: `entry` is what `submit` returned. */

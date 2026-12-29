@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BlockPool, CpuTier } from './blockPool.mjs';
-import { DEFAULT_PARAMS, Engine } from './engine.mjs';
+import { Engine } from './engine.mjs';
 
 const B = 1056;
 
@@ -332,7 +332,6 @@ test('two prompts that each fit alone start together; then one has to go back', 
 
 test('holdLongFrom: one very long prompt at a time, in order, until its answer has ended', () => {
   const card = { poolBlocks: 400, maxBatchTokens: 16_384, holdLongFrom: 40_000 };
-  const DELAY = DEFAULT_PARAMS.requestOverheadMs; // on the way out; skipped when nothing else runs
   for (const priority of [null, 'aged']) {
     const engine = new Engine({ ...card, priority });
     const ends = {};
@@ -347,11 +346,25 @@ test('holdLongFrom: one very long prompt at a time, in order, until its answer h
     const short = submit('short', 39_999, 5, 3);
     drain(engine, 3);
     assert.ok(short.firstTokenAt < second.firstTokenAt, 'a shorter one passes');
-    assert.ok(second.scheduledAt >= ends.first - DELAY, 'not before the whole answer');
-    assert.ok(third.scheduledAt >= ends.second - DELAY, 'first come, first served, not by size');
+    assert.ok(second.scheduledAt >= ends.first, 'not before the whole answer');
+    assert.ok(third.scheduledAt >= ends.second, 'first come, first served, not by size');
     if (priority) assert.equal(second.priority, 1 + 90_000 / 4, 'from its arrival');
     assert.equal(first.preempted + second.preempted + third.preempted, 0);
   }
+});
+
+test('holdLongFrom: on an idle card too, the next one waits until iHub has seen the end', () => {
+  const engine = new Engine({ poolBlocks: 400, maxBatchTokens: 16_384, holdLongFrom: 40_000 });
+  let ended;
+  engine.submit({ ...request([['one', 40_000]], 1), onEnd: at => (ended = at) }, 0);
+  const next = engine.submit(request([['two', 40_000]], 1), 0);
+  let now = 0;
+  let step;
+  while ((step = engine.step(now))) now += step.ms;
+  assert.equal(next.scheduledAt ?? null, null);
+  assert.equal(engine.wakeAfter(now), ended);
+  assert.ok(engine.step(ended));
+  assert.ok(next.scheduledAt >= ended);
 });
 
 test('holdLongFrom: a person who gives up leaves the queue, and the next one still starts', () => {

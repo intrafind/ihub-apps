@@ -113,6 +113,10 @@ it('counts tokens, not characters', () => {
   assert.ok(chars.length > LONG_PROMPT_TOKENS);
   assert.equal(isLongPrompt([{ role: 'user', content: chars }]), false);
   assert.equal(isLongPrompt([]), false);
+  // Some emojis take more tokens than characters.
+  const emojis = '🧑‍🚀'.repeat(7_800);
+  assert.ok(emojis.length < LONG_PROMPT_TOKENS);
+  assert.equal(isLongPrompt([{ role: 'user', content: emojis }]), true);
 });
 
 describe('one very long prompt at a time', () => {
