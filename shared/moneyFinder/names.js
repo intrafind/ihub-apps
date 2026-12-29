@@ -42,14 +42,18 @@ const once = work => {
 const keyOfText = once(numberKey);
 const upper = once(text => String(text ?? '').toUpperCase());
 
-/** True when a payment text names this invoice number, whatever stands between its parts. */
-export function mentions(text, number) {
+/** True when a text holds this number as a whole, whatever stands between its parts. */
+export function holdsWhole(text, number, between = '[^\\p{L}\\p{N}]*') {
   const key = numberKey(number);
   // Most payments name another invoice: only a text that holds the key is looked at closely.
-  if (key.length < 3 || !keyOfText(text).includes(key)) return false;
-  const pattern = [...key].join('[\\s\\-/._]*');
+  if (!key || !keyOfText(text).includes(key)) return false;
+  const pattern = [...key].join(between);
   return new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, 'u').test(upper(text));
 }
+
+/** True when a payment text names this invoice number. Two characters can mean anything. */
+export const mentions = (text, number) =>
+  numberKey(number).length >= 3 && holdsWhole(text, number, '[\\s\\-/._]*');
 
 const UNITS = [
   ['hour', 'hours', 'h', 'hr', 'hrs', 'std', 'stunde', 'stunden'],

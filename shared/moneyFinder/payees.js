@@ -108,7 +108,10 @@ export function assignPayments(rows, suppliers, byName) {
     const key = accountKey(row.account);
     // An account two suppliers share, such as a factoring bank's, proves nothing.
     if (key.length >= 8)
-      accounts.set(key, (accounts.get(key) ?? supplier) === supplier ? supplier : null);
+      accounts.set(
+        key,
+        (accounts.has(key) ? accounts.get(key) : supplier) === supplier ? supplier : null
+      );
   }
   const paymentsOf = new Map(suppliers.map(supplier => [supplier, []]));
   const strays = [];

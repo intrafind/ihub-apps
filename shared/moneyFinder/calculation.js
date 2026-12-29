@@ -10,7 +10,7 @@
  *
  * @module shared/moneyFinder/calculation
  */
-import { add, cents, cmp, dec, div, mul, round, str, sub } from './decimal.js';
+import { add, cents, cmp, dec, div, mul, round, roundLike, str, sub } from './decimal.js';
 
 export class Calculation {
   constructor() {
@@ -65,11 +65,18 @@ export class Calculation {
     return this.#op('per', [a, b], label, params, (x, y) => trim(div(x, y, 8)));
   }
 
-  /** price × (1 − share% + share% × index ÷ base), to the cent. */
+  /** price × (1 + percent%), as exact as the price is written. */
+  raised(price, percent, label, params) {
+    return this.#op('raised', [price, percent], label, params, (p, x) =>
+      roundLike(p, mul(p, add(1, div(x, 100, 8))))
+    );
+  }
+
+  /** price × (1 − share% + share% × index ÷ base), as exact as the price is written. */
   indexed(price, share, index, base, label, params) {
     return this.#op('indexed', [price, share, index, base], label, params, (p, s, i, b) => {
       const part = div(s, 100, 6);
-      return cents(mul(p, add(sub(1, part), mul(part, div(i, b, 10)))));
+      return roundLike(p, mul(p, add(sub(1, part), mul(part, div(i, b, 10)))));
     });
   }
 }

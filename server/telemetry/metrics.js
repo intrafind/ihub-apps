@@ -162,6 +162,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.workflow.mail_check_outcome',
   // a calculation of the money finder on its own thread: closed set, see MONEY_ACTIONS
   'ihub.money_finder.action',
+  // how the wait of a calculation for a place ended: MONEY_WAIT_OUTCOMES
+  'ihub.money_finder.wait_outcome',
   // what came of a call of a scheduled task's webhook: closed set, see TASK_WEBHOOK_OUTCOMES
   'ihub.task_webhook.outcome',
   // what a pass of an agent's learning job came to, and what started it: closed sets,
@@ -334,6 +336,8 @@ let indexBuildDurationHistogram = null;
 let extractionDurationHistogram = null;
 let extractionQueueHistogram = null;
 let moneyCalculationHistogram = null;
+let moneyCalculationQueuedCounter = null;
+let moneyCalculationWaitHistogram = null;
 let pendingIndexCacheProvider = null;
 let runsActiveGauge = null;
 let pendingRunsProvider = null;
@@ -734,6 +738,24 @@ export function initializeMetrics(meterSource) {
     advice: { explicitBucketBoundaries: WORK_DURATION_BUCKETS }
   });
 
+  moneyCalculationQueuedCounter = meter.createUpDownCounter(
+    'ihub.money_finder.calculation.queued',
+    {
+      description:
+        'Calculations of the money finder waiting for a place (per process: sum across workers)',
+      unit: '{calculation}'
+    }
+  );
+  moneyCalculationWaitHistogram = meter.createHistogram(
+    'ihub.money_finder.calculation.wait.duration',
+    {
+      description:
+        'Time a calculation of the money finder waited for a place, by how the wait ended',
+      unit: 's',
+      advice: { explicitBucketBoundaries: WORK_DURATION_BUCKETS }
+    }
+  );
+
   telemetryExportFailuresCounter = meter.createCounter('ihub.telemetry.export.failures', {
     description:
       'Telemetry exports that failed, by signal and reason (per process: sum across workers)',
@@ -989,6 +1011,30 @@ export function recordMoneyCalculation(action, durationSeconds, errorType) {
       })
     );
   }
+}
+
+/**
+ * A calculation of the money finder started (+1) or stopped (-1) waiting for a place.
+ * @param {number} delta
+ */
+export function recordMoneyCalculationQueued(delta) {
+  moneyCalculationQueuedCounter?.add(delta);
+}
+
+const MONEY_WAIT_OUTCOMES = new Set(['started', 'refused', 'cancelled']);
+
+/**
+ * Record how long a calculation of the money finder waited for a place.
+ * @param {'started'|'refused'|'cancelled'} outcome - How the wait ended.
+ * @param {number} seconds
+ */
+export function recordMoneyCalculationWait(outcome, seconds) {
+  moneyCalculationWaitHistogram?.record(
+    seconds,
+    filterMetricLabels({
+      'ihub.money_finder.wait_outcome': inSet(outcome, MONEY_WAIT_OUTCOMES)
+    })
+  );
 }
 
 /**

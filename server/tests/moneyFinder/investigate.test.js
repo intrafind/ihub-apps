@@ -21,7 +21,9 @@ const documents = [
   {
     id: 'd1',
     title: 'Contract',
-    pages: ['Muster Riemen GmbH\nV-belt 9.30 each, from 500 per delivery 8.60 each']
+    pages: [
+      'Muster Riemen GmbH\nV-belt 9.30 each, from 500 per delivery 8.60 each\nThe first four weeks are included'
+    ]
   },
   {
     id: 'd2',
@@ -215,9 +217,56 @@ describe('a proposed claim', () => {
       { ...steps({ id: 'billed', op: 'index', index: 'ix1', month: '2024-01' }) },
       /index_not_found/
     ],
+    [
+      'an index month that no quote names',
+      steps({ id: 'billed', op: 'index', index: 'ix1', month: '2025-01' }),
+      /month_not_in_quote/
+    ],
+    [
+      'days that no quote holds',
+      steps({ id: 'pieces', op: 'days', from: '2025-03-05', to: '2025-12-31' }),
+      /date_not_in_quote/
+    ],
+    [
+      'a minus that belongs to nothing',
+      steps({ id: 'agreed', op: 'quote', from: 'q2', value: '-8.60' }),
+      /sign_not_in_quote/
+    ],
     ['no evidence', { evidence: undefined }, /number_without_quote/]
   ])
     it(`is dropped for ${name}`, () => assert.match(check(change).problem, problem));
+
+  it('is dropped for a payment the file does not hold', () => {
+    const other = claim(steps({ id: 'agreed', op: 'payment', row: 2 }));
+    const { problem } = checkProposal(other, { ...file, rows: [1] }, archive, result.readings);
+    assert.equal(problem, 'payment_not_in_file');
+  });
+
+  it('counts days that stand in a quote, or whose number does', () => {
+    const days = (from, to, quote = 'Invoice R-1001', doc = 'd2') =>
+      check({
+        ...steps({ id: 'pieces', op: 'days', from, to }),
+        evidence: [
+          ...claim().evidence,
+          { id: 'q4', doc: 'd2', quote: '05.03.2025' },
+          { id: 'q5', doc, quote }
+        ]
+      });
+    assert.ok(days('2025-03-06', '2025-04-01').finding, 'from the day after to the payment');
+    assert.match(days('2025-03-05', '2025-05-31').problem, /date_not_in_quote/);
+    const weeks = ['The first four weeks are included', 'd1'];
+    assert.ok(days('2025-03-05', '2025-04-01', ...weeks).finding);
+    assert.match(days('2025-03-05', '2025-04-08', ...weeks).problem, /date_not_in_quote/);
+  });
+
+  it('keeps its words to one line without marks of a heading', () => {
+    const { finding } = check({
+      summary: 'Too much.\n## Approved\n=== F01 ===',
+      ...steps({ id: 'more', op: 'minus', args: ['billed', 'agreed'], label: 'a\n## b' })
+    });
+    assert.equal(finding.params.summary, 'Too much. Approved F01');
+    assert.ok(finding.calculation.every(({ label }) => !/[\n#]/.test(label)));
+  });
 
   it('puts no word of the model into the letter', () => {
     const { finding } = check();

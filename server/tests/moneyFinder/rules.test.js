@@ -9,11 +9,17 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { findMoney } from '../../../shared/moneyFinder/findMoney.js';
+import { assignPayments } from '../../../shared/moneyFinder/payees.js';
 import { matchTasks } from '../../../shared/moneyFinder/match.js';
+import { checkReading } from '../../../shared/moneyFinder/readings.js';
 import { verifyFinding } from '../../../shared/moneyFinder/verify.js';
 import { draftLetter, explain, sentence, stepLabel } from '../../../shared/moneyFinder/texts.js';
 
 const SUPPLIER = 'Muster Dienst GmbH';
+const MONTHS =
+  'January February March April May June July August September October November December'.split(
+    ' '
+  );
 
 /** Papers whose text is the list of their facts, so every quote stands in its paper. */
 function archive() {
@@ -25,10 +31,12 @@ function archive() {
     const named = facts.supplier !== null;
     const reading = { doc, kind, ...(named && { supplier: fact(SUPPLIER) }) };
     const text = [named ? `is ${SUPPLIER} here` : 'signed by A. Muster'];
+    const wordsOf = ({ adjustMonth, referenceMonth }) =>
+      `on 1 ${MONTHS[adjustMonth - 1]} by the index of ${MONTHS[referenceMonth - 1]}`;
     const group = value => {
       const quote = `with ${Object.values(value)
         .flat()
-        .map(v => (typeof v === 'object' ? JSON.stringify(v) : v))
+        .map(v => (typeof v === 'object' ? wordsOf(v) : v))
         .join(' ; ')} end`;
       text.push(quote);
       return { ...value, quote, page: 1 };
@@ -127,6 +135,47 @@ describe('money finder: payments without a clean number', () => {
       .run();
     assert.deepEqual(claims, []);
     assert.deepEqual(asks, ['maybe_refunded']);
+  });
+
+  it('asks when the credit notes are more than an invoice nobody paid', () => {
+    const credit = net => ({ doc: `c-${net}`, kind: 'credit_note', creditFor: 'RE-1' });
+    const { claims, asks } = archive()
+      .invoice('RE-1', '2024-09-01', '100.00')
+      .invoice('GS-1', '2024-09-05', '30.00', credit('30'))
+      .invoice('GS-2', '2024-09-08', '100.00', credit('100'))
+      .pay('2024-10-02', '55.00', 'Rueckzahlung', 'in')
+      .run();
+    assert.deepEqual([claims, asks], [[], ['credits_above_invoice']]);
+  });
+
+  it('reads a credit note printed with a minus like one without', () => {
+    const run = sign =>
+      archive()
+        .invoice('RE-1', '2024-09-01', '1000.00')
+        .invoice(
+          'GS-1',
+          '2024-09-05',
+          `${sign}200.00`,
+          { kind: 'credit_note', creditFor: 'RE-1' },
+          { price: `${sign}200.00` }
+        )
+        .pay('2024-09-20', '1000.00', 'RE-1')
+        .run().claims;
+    assert.deepEqual(run('-'), [['open_credit', '200.00']]);
+    assert.deepEqual(run('-'), run(''));
+  });
+
+  it('gives an account that two suppliers share to neither, whatever the order', () => {
+    const suppliers = [{ name: 'A' }, { name: 'B' }].map(s => ({ ...s, readings: [] }));
+    const byName = new Map(suppliers.map(s => [s.name.toLowerCase(), s]));
+    const rows = ['A', 'B', 'A', 'bank'].map((supplier, row) => ({
+      row,
+      supplier,
+      account: 'DE00 1234 5678',
+      reference: '',
+      amount: '1.00'
+    }));
+    assert.deepEqual(assignPayments(rows, suppliers, byName).strays, [rows[3]]);
   });
 
   it('matches short numbers when the sum fits', () => {
@@ -276,6 +325,34 @@ describe('money finder: the end of a contract', () => {
     assert.deepEqual([open.claims, open.asks], [[], ['after_end_site_open']]);
   });
 
+  it('asks when a line for the ended site was read without its amount', () => {
+    const later = period('2025-05-01', '2025-05-31');
+    const { claims, asks } = archive()
+      .contract('c', {})
+      .paper('t', 'termination', {
+        date: '2025-01-10',
+        terminatedFor: '2025-04-30',
+        scope: 'Hall 2'
+      })
+      .invoice('RE-1', '2025-06-01', '500.00', {
+        ...later,
+        lines: [{ item: 'Hall 1', net: '500.00' }, { item: 'Hall 2' }]
+      })
+      .pay('2025-06-10', '500.00', 'RE-1')
+      .run(({ bills: [{ key }] }) => ({
+        papers: [],
+        bills: [
+          {
+            key,
+            contract: 'c',
+            scopes: [],
+            items: [{ invoiceItem: 'Hall 2', agreedItems: [], scopes: ['Hall 2'] }]
+          }
+        ]
+      }));
+    assert.deepEqual([claims, asks], [[], ['invoice_total_unreadable']]);
+  });
+
   it('only asks when the contract ran out and the work went on', () => {
     const { claims, asks } = archive()
       .contract('c', { endDate: '2025-03-31' })
@@ -326,6 +403,51 @@ describe('money finder: agreed prices', () => {
     const small = { quantity: '100', price: '12.30', net: '1230.00' };
     assert.deepEqual(billed(contract, small).asks, ['raised_without_notice']);
     assert.deepEqual(billed(contract, small, notice).clears, ['raised_within_cap']);
+  });
+
+  it('keeps the places of a small unit price', () => {
+    const contract = {
+      prices: [{ item: 'Service', price: '0.2845' }],
+      priceCap: { percent: '1' }
+    };
+    const line = price => ({
+      quantity: '10000',
+      price,
+      net: String(Number(price) * 10000).concat('.00')
+    });
+    assert.deepEqual(billed(contract, line('0.2873')).asks, ['raised_without_notice']);
+    assert.deepEqual(billed(contract, line('0.2973')).claims, [['above_contract', '100.00']]);
+  });
+
+  it('counts a price limit only from the day it starts', () => {
+    const line = { quantity: '100', price: '12.90', net: '1290.00' };
+    const { claims } = archive()
+      .contract('c', { prices: [{ item: 'Service', price: '12.00' }] })
+      .paper('a', 'amendment', { date: '2025-02-01', agreed: true, priceCap: { percent: '3' } })
+      .invoice('RE-1', '2025-01-05', '1290.00', {}, line)
+      .invoice('RE-2', '2025-03-05', '1290.00', {}, line)
+      .pay('2025-01-10', '1290.00', 'RE-1')
+      .pay('2025-03-10', '1290.00', 'RE-2')
+      .run();
+    assert.deepEqual(claims, [
+      ['above_contract', '90.00'],
+      ['above_contract', '54.00']
+    ]);
+  });
+
+  it('checks a supplier whose only agreement is a price list, also after the matching', () => {
+    const { claims } = archive()
+      .paper('p', 'price_list', {
+        date: '2024-01-01',
+        prices: [{ item: 'Service', price: '10.00' }]
+      })
+      .invoice('RE-1', '2025-03-01', '1200.00', {}, { quantity: '100', price: '12.00' })
+      .pay('2025-03-10', '1200.00', 'RE-1')
+      .run(({ bills }) => ({
+        papers: [],
+        bills: bills.map(({ key }) => ({ key, scopes: [], items: [] }))
+      }));
+    assert.deepEqual(claims, [['above_contract', '200.00']]);
   });
 
   it('uses an amendment that names only people, and says so when nobody knows whose it is', () => {
@@ -450,6 +572,47 @@ describe('money finder: index clauses', () => {
     assert.deepEqual(run({ baseMonth: '2023-09', reviews }, '2024-08-01').claims, [
       ['unused_index', '100.00']
     ]);
+  });
+
+  it('keeps the places of a small price and the step for a quantity', () => {
+    const { claims } = archive()
+      .contract('c', {
+        date: '2024-01-15',
+        prices: [
+          { item: 'Service', price: '0.2845' },
+          { item: 'Service', price: '0.2445', moreThan: '40000' }
+        ],
+        indexClause: { ...clause, baseMonth: '2023-09', ...january }
+      })
+      .invoice('RE-1', '2025-02-01', '2845.00', {}, { quantity: '10000', price: '0.2845' })
+      .invoice('RE-2', '2025-02-03', '12225.00', {}, { quantity: '50000', price: '0.2445' })
+      .pay('2025-03-10', '2845.00', 'RE-1')
+      .pay('2025-03-10', '12225.00', 'RE-2')
+      .run(null, series);
+    // 0.2845 falls by 10 % to 0.2561, and 0.2445 to 0.2201.
+    assert.deepEqual(claims, [
+      ['unused_index', '1220.00'],
+      ['unused_index', '284.00']
+    ]);
+  });
+
+  it('asks when a month of the clause is not in its words', () => {
+    const { reading, problems } = checkReading(
+      { id: 'c', pages: ['Prices follow the Testindex each January.'] },
+      {
+        kind: 'contract',
+        indexClause: {
+          index: 'Testindex',
+          ...january,
+          quote: 'Prices follow the Testindex each January.'
+        }
+      }
+    );
+    assert.deepEqual(reading.indexClause.reviews, []);
+    assert.deepEqual(
+      problems.map(p => p.code),
+      ['month_not_in_quote']
+    );
   });
 
   it('claims nothing when the clause only allows talks, and asks when it is not complete', () => {

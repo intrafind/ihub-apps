@@ -110,5 +110,15 @@ export function str(a) {
   return n < 0n ? `-${text}` : text;
 }
 
+/**
+ * A unit price worked out from another one, as exact as that one is written:
+ * 0.2845 per kWh keeps four places, also when the last ones are zeros. Below 1
+ * a price has at least four, because a cent is a large part of it.
+ */
+export function roundLike(price, value) {
+  const { s } = dec(price);
+  return str(round(value, Math.max(s, cmp(price, 1) < 0 ? 4 : 2)));
+}
+
 /** Two decimal places, as a plain string. */
 export const cents = a => str(round(a, 2));

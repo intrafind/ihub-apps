@@ -14,8 +14,8 @@
  */
 import { cmp, cents, div, isDecimal, mul, str, sub, add } from './decimal.js';
 import { isDate } from './dates.js';
-import { companyKey, numberKey } from './names.js';
-import { datesIn, datesInYear, holdsNumber, locate } from './quotes.js';
+import { companyKey, holdsWhole } from './names.js';
+import { datesIn, datesInYear, holdsNumber, locate, monthsIn } from './quotes.js';
 
 /** Documents that say what was agreed. */
 export const AGREEMENT_KINDS = ['contract', 'amendment', 'price_list', 'termination'];
@@ -70,7 +70,6 @@ const NAME_FACTS = new Set([
 /** One value with its quote. Everything else with a quote is a group of values. */
 const isSingle = name =>
   name === 'supplier' || [NUMBER_FACTS, DATE_FACTS, NAME_FACTS].some(set => set.has(name));
-const holdsName = (quote, value) => numberKey(quote).includes(numberKey(value));
 const holdsCompany = (quote, value) => {
   const words = companyKey(quote).split(' ');
   return companyKey(value)
@@ -87,7 +86,7 @@ function factProblem(document, name, fact) {
     if (!isDecimal(fact.value)) return 'not_a_number';
     if (!holdsNumber(fact.quote, fact.value)) return 'number_not_in_quote';
   }
-  if (NAME_FACTS.has(name) && !holdsName(fact.quote, fact.value)) return 'name_not_in_quote';
+  if (NAME_FACTS.has(name) && !holdsWhole(fact.quote, fact.value)) return 'name_not_in_quote';
   if (name === 'supplier' && !holdsCompany(fact.quote, fact.value)) return 'name_not_in_quote';
   if (DATE_FACTS.has(name)) {
     if (!isDate(fact.value)) return 'not_a_date';
@@ -118,6 +117,50 @@ function withTotal(line) {
   if (![price, quantity, net].every(isDecimal) || holdsNumber(quote ?? '', net)) return line;
   const expected = lineTotal(line);
   return cmp(expected, net) === 0 ? { ...line, netWorkedOut: true } : line;
+}
+
+/**
+ * The months of an index clause must stand in its quote. One that does not
+ * leaves the clause without review days: it still says that the price can move,
+ * so there is a question and no claim.
+ */
+function withProvenMonths(clause, report) {
+  const months = monthsIn(clause.quote);
+  const isProven = value => !value || months.has(Number(value));
+  const isProvenMonth = value =>
+    !value ||
+    (isProven(String(value).slice(5, 7)) &&
+      clause.quote.replace(/(?<=\d)O/g, '0').includes(String(value).slice(0, 4)));
+  const reviews = Array.isArray(clause.reviews) ? clause.reviews : [clause];
+  if (
+    [clause.baseMonth, clause.firstReview].every(isProvenMonth) &&
+    reviews.every(r => isProven(r?.adjustMonth) && isProven(r?.referenceMonth))
+  )
+    return clause;
+  report('indexClause', 'month_not_in_quote', clause.quote);
+  const { adjustMonth: _adjust, referenceMonth: _reference, ...rest } = clause;
+  return { ...rest, reviews: [] };
+}
+
+/** An amount of a credit note printed with a minus is the same credit. */
+const isNegative = value => isDecimal(value) && cmp(value, 0) < 0;
+const positiveOf = value => (isNegative(value) ? str(mul(value, -1)) : value);
+function withoutMinus(credit) {
+  const total = credit.gross ?? credit.net;
+  if (!total || !isNegative(total.value)) return credit;
+  const turned = { ...credit };
+  for (const name of ['net', 'vat', 'gross'])
+    if (turned[name]) turned[name] = { ...turned[name], value: positiveOf(turned[name].value) };
+  // On such a paper a line that takes something off the credit has no minus.
+  turned.lines = credit.lines.map(line => {
+    if (!isDecimal(line.net)) return line;
+    const net = str(mul(line.net, -1));
+    if (isNegative(line.quantity)) return { ...line, net, quantity: positiveOf(line.quantity) };
+    return isDecimal(line.price)
+      ? { ...line, net, price: str(mul(line.price, -1)) }
+      : { ...line, net };
+  });
+  return turned;
 }
 
 /** Check a group whose fields share one quote, such as an invoice line. */
@@ -174,7 +217,7 @@ export function checkReading(document, reading) {
         // An article number from another line is left out, the line itself is right.
         .map((group, i) => {
           const wrong = ['sku', 'deliveryNote'].filter(
-            field => group[field] && !holdsName(group.quote, group[field])
+            field => group[field] && !holdsWhole(group.quote, group[field])
           );
           if (!wrong.length) return group;
           report(`${name}.${i + 1}`, 'name_not_in_quote', group.quote);
@@ -198,7 +241,7 @@ export function checkReading(document, reading) {
       const year = name === 'period' && Number(reading.date?.value?.slice(0, 4));
       const problem = groupProblem(document, value, { year });
       if (problem) report(name, problem, value.quote);
-      else clean[name] = value;
+      else clean[name] = name === 'indexClause' ? withProvenMonths(value, report) : value;
     } else {
       report(name, 'no_quote');
     }
@@ -226,5 +269,5 @@ export function checkReading(document, reading) {
       }
     }
   }
-  return { reading: clean, problems };
+  return { reading: clean.kind === 'credit_note' ? withoutMinus(clean) : clean, problems };
 }

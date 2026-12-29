@@ -21,13 +21,14 @@
  * @module shared/moneyFinder/investigate
  */
 import { Calculation } from './calculation.js';
-import { isDate, limitationDate } from './dates.js';
+import { addDays, isDate, limitationDate } from './dates.js';
 import { add, cents, cmp, isDecimal } from './decimal.js';
 import { KINDS } from './findMoney.js';
 import { buildSuppliers, similarNames } from './ledger.js';
 import { mentions } from './names.js';
 import { AGREEMENT_KINDS } from './readings.js';
 import { assignPayments } from './payees.js';
+import { datesInYear, holdsNegative, holdsNumber, monthsIn } from './quotes.js';
 import { verifyFinding } from './verify.js';
 
 /** Money that left the account by mistake: asked back as paid, not as a net price. */
@@ -78,8 +79,8 @@ Claims
 - "steps": the calculation. You never write a result: the program works it out. Every step has an "id". Steps:
   { "id": "a", "op": "quote", "from": "q1", "value": "35.60" }  a number that stands in the quote q1. Decimal point, no thousands sign.
   { "id": "b", "op": "payment", "row": 17 }  the amount of a payment
-  { "id": "c", "op": "index", "index": "ix1", "month": "2024-10" }  an index value
-  { "id": "d", "op": "days", "from": "2024-05-01", "to": "2024-05-31" }  days, first and last included; "months" for whole months
+  { "id": "c", "op": "index", "index": "ix1", "month": "2024-10" }  an index value. The month stands in a quote of this claim, such as the index clause.
+  { "id": "d", "op": "days", "from": "2024-05-01", "to": "2024-05-31" }  days, first and last included; "months" for whole months. Both dates stand in a quote of this claim, or are the day before or after one that does. One date is enough when a quote has the length in days or weeks.
   { "id": "e", "op": "number", "value": "1000" }  only ${FREE_NUMBERS.join(', ')}, to convert units or percent
   { "id": "f", "op": "sum", "args": ["a", "b"] }  any number of steps
   { "id": "g", "op": "minus", "args": ["a", "b"] }  a − b
@@ -210,6 +211,10 @@ const oneLine = text =>
   String(text ?? '')
     .replace(/\s+/g, ' ')
     .trim();
+
+/** Words of a model: one line, and nothing that looks like a heading of a file or a report. */
+const safeText = (text, length) =>
+  oneLine(String(text ?? '').replace(/#{2,}|={2,}/g, ' ')).slice(0, length);
 
 const paperText = document =>
   document.pages
@@ -394,29 +399,36 @@ const fail = code => {
 };
 
 /** Work out the steps of a proposal. Only its sources and operations are used, never a result. */
-function workOut(claim, evidence, { payments, indexes = [] }) {
+function workOut(claim, evidence, { payments, indexes = [] }, file) {
   const calc = new Calculation();
   const ids = new Map();
   const quotes = new Map(listOf(claim.evidence).map((quote, i) => [quote.id, i]));
+  const rows = new Set(file.rows);
+  const cited = payments.rows.filter(r => listOf(claim.payments).includes(r.row));
+  const months = new Set(evidence.flatMap(({ quote }) => [...monthsIn(quote)]));
   for (const step of listOf(claim.steps)) {
     if (!step?.id || ids.has(step.id)) fail('step_without_name');
-    const label = String(step.label ?? '').slice(0, 80);
+    const label = safeText(step.label, 80);
     let id;
     if (step.op === 'quote') {
       if (!quotes.has(step.from) || !isDecimal(step.value)) fail('number_without_quote');
       const { quote } = claim.evidence[quotes.get(step.from)];
-      if (cmp(step.value, 0) < 0 && !/[-−–]\s?\d|\d-/.test(quote)) fail('sign_not_in_quote');
+      if (cmp(step.value, 0) < 0 && !holdsNegative(quote, step.value)) fail('sign_not_in_quote');
       id = calc.input(step.value, label || 'from_quote', { evidence: quotes.get(step.from) });
     } else if (step.op === 'payment') {
       const row = payments.rows.find(r => r.row === step.row) ?? fail('payment_not_found');
+      if (!rows.has(row.row)) fail('payment_not_in_file');
       id = calc.input(row.amount, 'payment', { payment: row.row }, { date: row.date });
     } else if (step.op === 'index') {
       const value = indexes.find(i => i.id === step.index)?.values[step.month];
       if (value === undefined) fail('index_not_found');
+      if (!months.has(Number(String(step.month).slice(5, 7)))) fail('month_not_in_quote');
       const source = { index: step.index, month: step.month };
       id = calc.input(value, 'index_now', source, { month: step.month });
     } else if (step.op === 'days' || step.op === 'months') {
-      id = calc.input(countOf(step), step.op === 'days' ? 'day_count' : 'month_count', {
+      const count = countOf(step);
+      if (!isProvenSpan(step, evidence, cited)) fail('date_not_in_quote');
+      id = calc.input(count, step.op === 'days' ? 'day_count' : 'month_count', {
         rule: step.op,
         from: step.from,
         to: step.to
@@ -435,6 +447,33 @@ function workOut(claim, evidence, { payments, indexes = [] }) {
     ids.set(step.id, id);
   }
   return { calc, ids };
+}
+
+/**
+ * A day a count starts or ends with stands in a quote of the claim or is the
+ * day of one of its payments. When a contract ends on a day, the count starts
+ * on the next: a day before or after counts too.
+ */
+function isProvenDay(day, evidence, payments) {
+  const near = [day, addDays(day, -1), addDays(day, 1)];
+  return near.some(
+    date =>
+      payments.some(row => row.date === date) ||
+      evidence.some(({ quote }) => [...datesInYear(quote, date.slice(0, 4))].includes(date))
+  );
+}
+
+/** Both days stand in the papers, or one does and the length does: "the first four weeks". */
+function isProvenSpan({ from, to }, evidence, payments) {
+  const proven = [from, to].filter(day => isProvenDay(day, evidence, payments)).length;
+  if (proven !== 1) return proven === 2;
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  const lengths = [days, days + 1];
+  return evidence.some(({ quote }) =>
+    [...quote.matchAll(/([\p{L}\p{N}-]+)\s+(?:(tag|day)|woche|week)/giu)].some(([, number, day]) =>
+      lengths.some(length => holdsNumber(number, day ? length : length / 7))
+    )
+  );
 }
 
 function countOf({ op, from, to }) {
@@ -466,7 +505,7 @@ export function checkProposal(claim, file, archive, readings) {
       const role = AGREEMENT_KINDS.includes(byDoc.get(doc)?.kind) ? 'agreed_term' : 'invoice_text';
       return { role, doc, title: titles.get(doc), page, quote };
     });
-    const { calc, ids } = workOut(claim, evidence, archive);
+    const { calc, ids } = workOut(claim, evidence, archive, file);
     const result = ids.get(claim.result) ?? fail('no_result');
     if (cmp(calc.value(result), 0) <= 0) fail('nothing_owed');
     const cash = CASH_KINDS.includes(claim.kind);
@@ -503,7 +542,7 @@ export function checkProposal(claim, file, archive, readings) {
       })),
       claimBy: rows.length ? limitationDate(rows[0].date) : null,
       notes: ['proposed', ...(claim.kind === 'missed_discount' ? ['discount_after_payment'] : [])],
-      params: { summary: String(claim.summary ?? '').slice(0, 600) }
+      params: { summary: safeText(claim.summary, 600) }
     };
     // Nothing is owed back that was never paid, and never more than that.
     const inFile = new Set(file.rows);
@@ -579,7 +618,7 @@ export function claimsOf(files, result, proposals, archive) {
       questions.push({
         supplier: file.supplier,
         code: 'open_point',
-        params: { reason: String(question).slice(0, 600) },
+        params: { reason: safeText(question, 600) },
         evidence: listOf(papers)
           .filter(doc => file.docs.includes(doc))
           .map(doc => ({ role: 'paper', doc, title: titles.get(doc) })),

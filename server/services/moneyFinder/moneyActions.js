@@ -24,8 +24,9 @@
  */
 import { Worker } from 'node:worker_threads';
 import { recordMoneyCalculation } from '../../telemetry/metrics.js';
-import { withSpan } from '../../telemetry/spans.js';
+import { errorTypeOf, withSpan } from '../../telemetry/spans.js';
 import { threadResourceLimits } from '../../utils/workerSizing.js';
+import { runInCalculationSlot } from './calculationSlots.js';
 import { CALCULATIONS, NEEDS_DOCUMENTS, readArchive } from './calculations.js';
 
 /** The actions of this module, as a workflow names them. */
@@ -75,11 +76,11 @@ function onThread(workerData, signal) {
       settle();
       worker.terminate();
     };
-    const fail = (message, type = 'error') =>
-      end(() => reject(Object.assign(new Error(message), { type })));
+    const fail = (message, code) =>
+      end(() => reject(Object.assign(new Error(message), code && { code })));
     const onAbort = () => end(() => reject(stopped()));
     const timer = setTimeout(
-      () => fail('The calculation took too long.', 'timeout'),
+      () => fail('The calculation took too long.', 'TIMEOUT'),
       THREAD.timeoutMs
     );
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -95,7 +96,7 @@ function onThread(workerData, signal) {
       error?.code === 'ERR_WORKER_OUT_OF_MEMORY'
         ? fail(
             'The calculation needs too much memory. Search for fewer documents, or for one supplier.',
-            'out_of_memory'
+            'OUT_OF_MEMORY'
           )
         : fail('The calculation stopped unexpectedly.')
     );
@@ -110,8 +111,8 @@ async function measured(action, work) {
   try {
     return await withSpan(`money_finder ${action}`, {}, work);
   } catch (error) {
-    // A person who stops the run is no error.
-    if (error.name !== 'AbortError') errorType = error.type ?? 'error';
+    // The same type as on the span. A person who stops the run is no error.
+    errorType = errorTypeOf(error);
     throw error;
   } finally {
     recordMoneyCalculation(action, (performance.now() - start) / 1000, errorType);
@@ -131,10 +132,16 @@ async function measured(action, work) {
  * @returns {Promise<Object>} The result of the step.
  */
 export async function runMoneyAction(action, args, { loadText, ...context }) {
-  const documents = NEEDS_DOCUMENTS.includes(action)
-    ? await loadAll(readArchive(args).documents, loadText, context)
-    : [];
-  return ON_A_THREAD.has(action)
-    ? measured(action, () => onThread({ action, args, documents }, context.signal))
-    : CALCULATIONS[action](args, documents);
+  if (!ON_A_THREAD.has(action)) return CALCULATIONS[action](args, []);
+  if (context.signal?.aborted) throw stopped();
+  try {
+    return await runInCalculationSlot(async () => {
+      const documents = NEEDS_DOCUMENTS.includes(action)
+        ? await loadAll(readArchive(args).documents, loadText, context)
+        : [];
+      return measured(action, () => onThread({ action, args, documents }, context.signal));
+    }, context.signal);
+  } catch (error) {
+    throw context.signal?.aborted ? stopped() : error;
+  }
 }

@@ -996,7 +996,12 @@ iHub product counters & gauges:
   same time** is too low for the demand
 - `ihub.money_finder.calculation.duration` - histogram (seconds) of a calculation of the workflow
   `money-finder` on its own thread, by `ihub.money_finder.action`. A failed one has `error.type`:
-  `timeout`, `out_of_memory` or `error`.
+  `timeout`, `OUT_OF_MEMORY`, or the code or class of the error, as on its span
+- `ihub.money_finder.calculation.queued` - up-down counter of the calculations that wait for their
+  turn, per process (sum across workers). Two run at once
+- `ihub.money_finder.calculation.wait.duration` - histogram (seconds) of that wait, by
+  `ihub.money_finder.wait_outcome`: `started`, `refused` (20 already waited) or `cancelled` (the run
+  was stopped)
 - `ihub.extraction.queue.duration` - histogram (seconds) of the time a file waited for a
   free extraction thread; rising values mean a server process gets more files than one thread reads; add `WORKERS`
 - `ihub.stream.outcome` - streaming chat outcomes (`completed`, `aborted`, `error`)

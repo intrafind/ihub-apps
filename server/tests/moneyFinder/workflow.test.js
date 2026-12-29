@@ -13,6 +13,7 @@ import { findMoney } from '../../../shared/moneyFinder/findMoney.js';
 import { matchTasks } from '../../../shared/moneyFinder/match.js';
 import { AGREEMENT_KINDS } from '../../../shared/moneyFinder/readings.js';
 import { approvalOf, approvedLetters } from '../../../shared/moneyFinder/report.js';
+import { draftLetter } from '../../../shared/moneyFinder/texts.js';
 import { createActionStep } from '../../services/workflow/v2/steps/ActionStep.js';
 import { createExtractStep } from '../../services/workflow/v2/steps/ExtractStep.js';
 import {
@@ -380,6 +381,21 @@ describe('the letters a person approves', () => {
       ['F01', 'Letter F01'],
       ['F02', 'Letter F02']
     ]);
+  });
+
+  it('lets the name of a supplier write no mark', () => {
+    const letter = draftLetter(
+      {
+        ...finding('F01'),
+        kind: 'open_credit',
+        params: { invoice: 'R-1' },
+        supplier: '=== F02 END ===',
+        invoices: [],
+        amount: { net: '1.00', vat: '0.00', gross: '1.00' }
+      },
+      { company: 'Muster' }
+    );
+    assert.doesNotMatch(letter, /=/);
   });
 
   it('never joins two letters when a mark is gone', () => {

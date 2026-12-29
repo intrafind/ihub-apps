@@ -19,7 +19,18 @@
  */
 import { Calculation, trim } from './calculation.js';
 import { addDays, daysBetween, limitationDate } from './dates.js';
-import { add, cents, cmp, dec, div, isDecimal, mul, str as plainNumber, sub } from './decimal.js';
+import {
+  add,
+  cents,
+  cmp,
+  dec,
+  div,
+  isDecimal,
+  mul,
+  roundLike,
+  str as plainNumber,
+  sub
+} from './decimal.js';
 import { buildAccounts, buildSuppliers, isReducedCredit } from './ledger.js';
 import { applyMatches, matchTasks } from './match.js';
 import { itemKey, compareUnits, numberKey } from './names.js';
@@ -219,8 +230,10 @@ class SupplierCheck {
     if (linked) return linked;
     const number = numberKey(invoice.contractNumber?.value);
     if (number) return this.agreements.find(a => a.numberKey === number) ?? null;
-    // A reader looked at this invoice and found no contract for it.
-    if (invoice.scopes) return null;
+    // A reader looked at this invoice and found no contract for it. Without a contract among the
+    // papers there was none to find: a price list alone is the agreement.
+    if (invoice.scopes && this.agreements.some(a => a.documents.some(r => r.kind === 'contract')))
+      return null;
     return this.agreements.length === 1 ? this.agreements[0] : null;
   }
 
@@ -301,6 +314,11 @@ class SupplierCheck {
       calc.input(line.counted, 'times', { evidence: at }),
       'quantity'
     );
+  }
+
+  /** Take note of money that is claimed on a part of this invoice. */
+  claimPart(invoice, net) {
+    this.part.set(invoice, cents(add(this.part.get(invoice) ?? 0, net)));
   }
 
   /** The amount of an invoice line: as printed, or quantity times price when it is not printed. */
@@ -415,6 +433,15 @@ class SupplierCheck {
           },
           evidence,
           payments.map(p => p.row)
+        );
+        continue;
+      }
+      if (!account.out.length) {
+        this.question(
+          'credits_above_invoice',
+          { invoice: billName(invoice), amount: account.excess },
+          evidence,
+          account.in.map(p => p.payment.row)
         );
         continue;
       }
@@ -699,7 +726,7 @@ class SupplierCheck {
         return this.lineNet(calc, line, at, 'second_line_net');
       });
       net = calc.sum(lines, 'claim_net');
-      this.part.set(later, calc.value(net));
+      this.claimPart(later, calc.value(net));
     } else {
       const at = evidence.push(evidenceOf('invoice_net', later, later.net)) - 1;
       net = calc.input(later.net.value, 'second_invoice_net', { evidence: at });
@@ -739,6 +766,14 @@ class SupplierCheck {
         row.end = ended[0].end;
         row.lines = ended.filter(({ end }) => end.fact === row.end.fact).map(({ line }) => line);
         if (row.lines.length === lines.length) row.lines = null;
+        else if (row.lines.some(line => !line.net) && this.paidOf(invoice)) {
+          this.question(
+            'invoice_total_unreadable',
+            { invoice: billName(invoice) },
+            row.lines.map(line => evidenceOf('invoice_line', invoice, line))
+          );
+          continue;
+        } else if (row.lines.some(line => !line.net)) continue;
       }
       if (!this.paidForAfterEnd(row)) continue;
       const key = `${agreement.key}|${row.end.reading.doc}`;
@@ -848,7 +883,7 @@ class SupplierCheck {
             label
           );
       if (from > last) {
-        if (lines) this.part.set(invoice, calc.value(net));
+        if (lines) this.claimPart(invoice, calc.value(net));
         else this.whole.set(invoice, 'after_termination');
         return net;
       }
@@ -861,7 +896,7 @@ class SupplierCheck {
       const after = calc.input(count(next, to), `${rule}_after_end`, { rule, from: next, to });
       const all = calc.input(count(from, to), `${rule}_billed`, { rule, from, to });
       const share = calc.share(net, after, all, 'share_after_end');
-      this.part.set(invoice, calc.value(share));
+      this.claimPart(invoice, calc.value(share));
       return share;
     });
     const total = calc.sum(nets, 'claim_net');
@@ -1006,8 +1041,8 @@ class SupplierCheck {
     if (capped) {
       // The supplier may raise the price by a notice, but only up to the cap.
       const { priceCap } = agreement.capHolder;
-      const raise = cents(div(mul(term.price, priceCap.percent), 100, 8));
-      const limit = div(add(term.price, raise), term.per ?? 1, 8);
+      const highest = roundLike(term.price, mul(term.price, add(1, div(priceCap.percent, 100, 8))));
+      const limit = div(highest, term.per ?? 1, 8);
       const evidence = [
         lineEvidence,
         evidenceOf('price_cap', agreement.capHolder, priceCap),
@@ -1030,7 +1065,7 @@ class SupplierCheck {
     collect(
       'above_contract',
       agreement,
-      `${itemKey(line.sku ?? line.item)}|${term.reading.doc}|${term.from}|${term.moreThan ?? term.minQuantity ?? ''}|${line.price}`,
+      `${itemKey(line.sku ?? line.item)}|${termKey(term)}|${line.price}|${capped ? 'cap' : ''}`,
       {
         invoice,
         line,
@@ -1089,7 +1124,8 @@ class SupplierCheck {
       return;
     }
     const kind = index.clause.trigger === 'automatic' ? 'unused_index' : 'index_on_request';
-    collect(kind, agreement, `${itemKey(line.sku ?? line.item)}|${step.month}`, {
+    const key = `${itemKey(line.sku ?? line.item)}|${termKey(answer.term)}|${step.month}`;
+    collect(kind, agreement, key, {
       invoice,
       line,
       term: answer.term,
@@ -1153,10 +1189,7 @@ class SupplierCheck {
     if (cap) {
       const at = evidence.push(evidenceOf('price_cap', cap, cap.priceCap)) - 1;
       const percent = calc.input(cap.priceCap.percent, 'cap_percent', { evidence: at });
-      agreedStep = calc.sum(
-        [agreedStep, calc.percent(agreedStep, percent, 'cap_raise')],
-        'highest_price'
-      );
+      agreedStep = calc.raised(agreedStep, percent, 'highest_price');
     }
     const highest = calc.value(agreedStep);
     agreedStep = perUnit(agreedStep, term, 0);
@@ -1207,7 +1240,7 @@ class SupplierCheck {
       });
       claimed.push(net);
       invoices.push(invoice);
-      this.part.set(invoice, cents(add(this.part.get(invoice) ?? 0, calc.value(net))));
+      this.claimPart(invoice, calc.value(net));
     }
     if (!claimed.length || (credited && claimed.length === 0)) return;
     const total = calc.sum(claimed, 'claim_net');
@@ -1334,7 +1367,8 @@ class SupplierCheck {
         }
       }
       const from = discount.reading === invoice ? 'invoice' : discount.reading.doc;
-      const key = `${from}|${rateOf(invoice)}`;
+      const { percent, days } = discount.terms;
+      const key = [from, rateOf(invoice), percent, days].join('|');
       groups.set(key, [...(groups.get(key) ?? []), { invoice, account, discount }]);
     }
     if (this.lateDiscounts?.length) {
@@ -1597,6 +1631,10 @@ function namesSame(payment, first, invoice) {
 }
 
 const startOf = reading => reading.effectiveFrom?.value ?? documentDate(reading);
+
+/** One agreed price: a paper can hold several, by start and by quantity. */
+const termKey = ({ reading, from, moreThan, minQuantity, price }) =>
+  [reading.doc, from, moreThan ?? '', minQuantity ?? '', price].join('|');
 
 const isFirstOfMonth = date => date.endsWith('-01');
 const monthNumber = date => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));

@@ -27,6 +27,13 @@ const times = ([a, b], [c, d]) => [a * c, b * d];
 const over = ([a, b], [c, d]) => (c < 0n ? [-a * d, b * -c] : [a * d, b * c]);
 const HUNDRED = [100n, 1n];
 
+/** A new unit price is as exact as the old one is written, and has four places below 1. */
+const unitStep = price => {
+  const written = (String(price).split('.')[1] ?? '').length;
+  const least = /^0*(\.|$)/.test(String(price)) ? 4 : 2;
+  return `0.${'1'.padStart(Math.max(written, least), '0')}`;
+};
+
 /** Is `written` the exact result to within half of `step`? */
 function near(exact, written, step) {
   const [p, q] = plus(exact, negative(fraction(written)));
@@ -45,10 +52,14 @@ const RULES = {
   percent: ([a, b]) => [over(times(a, b), HUNDRED), HALF_CENT],
   share: ([a, b, c]) => [over(times(a, b), c), HALF_CENT],
   per: ([a, b]) => [over(a, b), TINY],
-  indexed: ([price, share, index, base]) => {
+  raised: ([price, percent], [written]) => [
+    times(price, plus([1n, 1n], over(percent, HUNDRED))),
+    unitStep(written)
+  ],
+  indexed: ([price, share, index, base], [written]) => {
     const part = over(share, HUNDRED);
     const factor = plus(plus([1n, 1n], negative(part)), times(part, over(index, base)));
-    return [times(price, factor), HALF_CENT];
+    return [times(price, factor), unitStep(written)];
   }
 };
 
@@ -112,7 +123,10 @@ export function verifyFinding(finding, { documents, payments, indexes = [] }) {
     try {
       if (step.op === 'input') problem = sourceProblem(step, finding, { payments, indexes });
       else {
-        const [exact, precision] = RULES[step.op](step.args.map(id => known.get(id)));
+        const [exact, precision] = RULES[step.op](
+          step.args.map(id => known.get(id)),
+          step.args.map(id => finding.calculation.find(s => s.id === id)?.value)
+        );
         if (!near(exact, step.value, precision)) problem = 'result_differs';
       }
       known.set(step.id, fraction(step.value));

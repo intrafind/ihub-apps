@@ -24,6 +24,13 @@ export function money(value, lang = 'en') {
   return lang === 'de' ? `${sign}${grouped},${part} €` : `${sign}€${grouped}.${part}`;
 }
 
+/** A price for one unit can have more than two places: 0.2845 is not 0.28. */
+function price(value, lang) {
+  const part = String(value).split('.')[1]?.replace(/0+$/, '') ?? '';
+  const whole = money(String(value).split('.')[0], lang);
+  return part.length > 2 ? whole.replace(/([.,])00(?=\D*$)/, `$1${part}`) : money(value, lang);
+}
+
 const MONTHS = [
   'January',
   'February',
@@ -140,8 +147,8 @@ export function explain(finding, lang = 'en') {
     case 'above_contract':
       return pick(
         lang,
-        `${p.item}: billed at ${m(p.billed)}${perText(p.per, lang)}, ${p.capped ? `at most ${m(p.agreed)} is allowed` : `agreed at ${m(p.agreed)} since ${d(p.from)}`}. This is on ${count} paid ${count === 1 ? 'invoice' : 'invoices'}.`,
-        `${p.item}: berechnet mit ${m(p.billed)}${perText(p.per, lang)}, ${p.capped ? `erlaubt sind höchstens ${m(p.agreed)}` : `vereinbart sind ${m(p.agreed)} seit dem ${d(p.from)}`}. Das betrifft ${count} bezahlte ${count === 1 ? 'Rechnung' : 'Rechnungen'}.`
+        `${p.item}: billed at ${price(p.billed, lang)}${perText(p.per, lang)}, ${p.capped ? `at most ${price(p.agreed, lang)} is allowed` : `agreed at ${price(p.agreed, lang)} since ${d(p.from)}`}. This is on ${count} paid ${count === 1 ? 'invoice' : 'invoices'}.`,
+        `${p.item}: berechnet mit ${price(p.billed, lang)}${perText(p.per, lang)}, ${p.capped ? `erlaubt sind höchstens ${price(p.agreed, lang)}` : `vereinbart sind ${price(p.agreed, lang)} seit dem ${d(p.from)}`}. Das betrifft ${count} bezahlte ${count === 1 ? 'Rechnung' : 'Rechnungen'}.`
       );
     case 'missed_discount':
       return pick(
@@ -244,7 +251,6 @@ const STEP = {
   index_base: ['Index in the contract', 'Indexstand im Vertrag'],
   index_before: ['Index before {month}', 'Vorheriger Indexstand {month}'],
   cap_percent: ['Highest rise in %', 'Höchste Erhöhung in %'],
-  cap_raise: ['Highest rise', 'Höchste Erhöhung'],
   highest_price: ['Highest price allowed', 'Höchster erlaubter Preis'],
   second_line_net: [
     'Billed again on the second invoice',
@@ -340,6 +346,10 @@ const QUESTIONS = {
   credit_for_unknown_invoice: [
     'Credit note {credit} over {amount} is for invoice {invoice}, which is not in the archive. No payment uses the credit.',
     'Die Gutschrift {credit} über {amount} gehört zur Rechnung {invoice}, die nicht im Archiv ist. Keine Zahlung nutzt die Gutschrift.'
+  ],
+  credits_above_invoice: [
+    'The credit notes for invoice {invoice} are {amount} more than the invoice, and no payment for it was found. Is this money still open?',
+    'Die Gutschriften zur Rechnung {invoice} sind um {amount} höher als die Rechnung, und es gibt keine Zahlung dazu. Ist dieses Geld noch offen?'
   ],
   credit_not_used: [
     'Credit note {credit} over {amount} names no invoice, and no payment or refund uses it. Is it still open?',
@@ -557,15 +567,8 @@ const OPPORTUNITIES = {
   ]
 };
 
-const MONEY_PARAMS = new Set([
-  'amount',
-  'back',
-  'billed',
-  'agreed',
-  'possible',
-  'turnover',
-  'threshold'
-]);
+const MONEY_PARAMS = new Set(['amount', 'back', 'turnover', 'threshold']);
+const PRICE_PARAMS = new Set(['billed', 'agreed', 'possible']);
 const DATE_PARAMS = new Set(['end', 'until', 'paid', 'from', 'to']);
 
 /** The sentence for a question, a cleared case or an opportunity. */
@@ -577,8 +580,9 @@ export function sentence(entry, lang = 'en') {
     if (value === undefined || value === null) return '';
     if (name === 'kind') return KIND_NAMES[lang][value] ?? value;
     if (name === 'change') return plain(String(value).replace('-', ''), lang);
-    if (MONEY_PARAMS.has(name))
-      return money(value, lang) + (name === 'billed' ? perText(entry.params.per, lang) : '');
+    if (MONEY_PARAMS.has(name)) return money(value, lang);
+    if (PRICE_PARAMS.has(name))
+      return price(value, lang) + (name === 'billed' ? perText(entry.params.per, lang) : '');
     if (DATE_PARAMS.has(name)) return day(value, lang);
     return Array.isArray(value) ? value.join(', ') : String(value);
   });
@@ -637,7 +641,8 @@ function proof(finding, lang) {
  */
 export function draftLetter(finding, { company, lang = 'en' }) {
   const { amount, invoices } = finding;
-  const supplier = oneLine(finding.supplier);
+  // A line of "=" marks where a letter starts and ends (`report.js`).
+  const supplier = oneLine(finding.supplier).replace(/=/g, '');
   const contract = oneLine(finding.contract);
   const m = value => money(value, lang);
   const list = invoices.map(i => `- ${oneLine(i.number)}, ${day(i.date, lang)}`);

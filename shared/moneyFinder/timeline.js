@@ -11,7 +11,7 @@
  *
  * @module shared/moneyFinder/timeline
  */
-import { cents, cmp, dec, div, mul, round, sub, add, str } from './decimal.js';
+import { cmp, dec, div, mul, round, roundLike, sub, add, str } from './decimal.js';
 import { itemKey, numberKey } from './names.js';
 
 const FIRST_DAY = '0000-01-01';
@@ -331,8 +331,11 @@ export function indexOn(agreement, indexes, line, term, day) {
 /** The price after the index steps: only the share of the price the clause names moves. */
 export function indexedPrice(price, { clause, steps }) {
   const share = div(clause.sharePercent ?? 100, 100, 6);
-  return steps.reduce((now, step) => {
-    const factor = add(sub(1, share), mul(share, div(step.value, step.before, 10)));
-    return cents(mul(now, factor));
-  }, cents(price));
+  return steps.reduce(
+    (now, step) => {
+      const factor = add(sub(1, share), mul(share, div(step.value, step.before, 10)));
+      return roundLike(now, mul(now, factor));
+    },
+    str(dec(price))
+  );
 }

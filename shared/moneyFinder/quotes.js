@@ -62,7 +62,7 @@ export function locate(document, { quote, page }) {
   return null;
 }
 
-const NUMBER = /\d+(?:[.,'\u00a0\u202f ]\d{3})*(?:[.,]\d+)?/g;
+const NUMBER = /\d+(?:[.,'\u00a0\u202f ]\d{3}(?!\d))*(?:[.,]\d+)?/g;
 
 /** Every value a written number can mean: `1.234` is 1234 in German and 1.234 in English. */
 function meanings(written) {
@@ -121,6 +121,24 @@ export function holdsNumber(text, value) {
   });
 }
 
+/** True when this number stands in the text with a minus: "-12.50", "− € 12,50", "12,50-". */
+export function holdsNegative(text, value) {
+  const t = String(text);
+  const wanted = dec(value);
+  const absolute = wanted.n < 0n ? { n: -wanted.n, s: wanted.s } : wanted;
+  return [...t.matchAll(NUMBER)].some(match => {
+    if (!meanings(match[0]).some(meaning => cmp(meaning, absolute) === 0)) return false;
+    const before = t.slice(0, match.index);
+    const after = t.slice(match.index + match[0].length);
+    // The dash of "RE-100" or "2024-05" joins, and so does the one of "5 - 10".
+    return (
+      /(?:(?:^|[^\p{L}\p{N}])[-−–](?:€|EUR)?|(?:^\s*|[^\p{N}\s]\s+)[-−–]\s?(?:€|EUR)?\s?)$/iu.test(
+        before
+      ) || /^\s?(?:€|EUR)?\s?[-−–](?![\p{L}\p{N}])(?!\s*\p{N})/iu.test(after)
+    );
+  });
+}
+
 const MONTHS = {
   januar: 1,
   january: 1,
@@ -157,6 +175,44 @@ const MONTHS = {
   dez: 12,
   dec: 12
 };
+
+/**
+ * The numbers of the months a text names, with or without a year: "every
+ * January", "01.10.", "10/2023", "2023-10".
+ *
+ * @returns {Set<number>}
+ */
+export function monthsIn(text) {
+  // A scan reads the zero of "2025" as the letter O.
+  const t = String(text).replace(/(?<=\d)O(?=[\dO])/g, '0');
+  const found = new Set([...datesIn(t)].map(date => Number(date.slice(5, 7))));
+  for (const [word] of t.matchAll(/\p{L}{3,}/gu)) {
+    // "may" is a verb too. "Oktoberindex" and "Septembers" start with their month.
+    if (word === 'may') continue;
+    const lower = word.toLowerCase();
+    const start = Object.keys(MONTHS).find(name => name.length > 4 && lower.startsWith(name));
+    const month = MONTHS[lower] ?? MONTHS[start];
+    if (month) found.add(month);
+  }
+  for (const [, month] of t.matchAll(/(?<!\d)\d{1,2}\.\s?(\d{1,2})\.(?!\d)/g))
+    found.add(Number(month));
+  for (const [, month] of t.matchAll(/(?<![\d./])(\d{1,2})[/.](?:19|20)\d{2}(?!\d)/g))
+    found.add(Number(month));
+  for (const [, month] of t.matchAll(/(?<!\d)(?:19|20)\d{2}-(\d{2})(?!\d)/g))
+    found.add(Number(month));
+  if (
+    /jahres(?:beginn|anfang)|(?:beginning|start) of (?:the|each|every|a) (?:calendar )?year/i.test(
+      t
+    )
+  )
+    found.add(1);
+  if (/jahresende|year[- ]end|end of (?:the|each|every|a) (?:calendar )?year/i.test(t))
+    found.add(12);
+  // "The middle month of the quarter before" means a month without naming it.
+  if (/quartal|quarter|halbjahr|half[- ]year|monatlich|monthly|(?:each|every|jeden) mon/i.test(t))
+    for (let month = 1; month <= 12; month++) found.add(month);
+  return found;
+}
 
 const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 

@@ -1110,12 +1110,22 @@ export const formatMimeTypesToDisplay = mimeTypes => {
 /**
  * The text of a file: UTF-16 with its mark, UTF-8, else Windows-1252. Excel saves
  * "CSV" in the last one, and read as UTF-8 it would lose every umlaut.
+ *
+ * Valid UTF-8 stays what it is, also when it holds U+FFFD: the source had lost
+ * these letters before.
  */
 const decodeText = buffer => {
   const bytes = new Uint8Array(buffer);
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    // Damaged UTF-8, Windows-1252 or no text at all.
+  }
   const text = new TextDecoder('utf-8').decode(bytes);
+  // Control characters are in no text: the caller has to see that this is a binary file.
+  if (/[\u0000-\u0008\u000E-\u001A\u001C-\u001F]/.test(text)) return text;
   const broken = text.split('\uFFFD').length - 1;
   // A UTF-8 file with one damaged letter still has its other umlauts.
   const good = (text.match(/[^\u0000-\u007F\uFFFD]/g) ?? []).length;

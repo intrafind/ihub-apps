@@ -17,7 +17,13 @@ import { caseFiles, investigateText } from '../../../shared/moneyFinder/investig
 import { verifyFinding } from '../../../shared/moneyFinder/verify.js';
 import { draftLetter, explain, sentence, stepLabel } from '../../../shared/moneyFinder/texts.js';
 import { cents, div } from '../../../shared/moneyFinder/decimal.js';
-import { datesIn, holdsNumber, locate } from '../../../shared/moneyFinder/quotes.js';
+import {
+  datesIn,
+  holdsNegative,
+  holdsNumber,
+  locate,
+  monthsIn
+} from '../../../shared/moneyFinder/quotes.js';
 import { mentions } from '../../../shared/moneyFinder/names.js';
 
 const read = name => JSON.parse(fs.readFileSync(new URL(`./sample/${name}.json`, import.meta.url)));
@@ -202,12 +208,28 @@ describe('money finder: parts', () => {
     assert.ok(holdsNumber('EUR 1,234.50', '1234.50'));
     assert.ok(holdsNumber('Menge 2 340,00', '340'));
     assert.ok(!holdsNumber('1.234,50 EUR', '234.50'));
+    assert.ok(holdsNumber('0.2845 EUR/kWh', '0.2845') && holdsNumber('0,2845', '0.2845'));
+    assert.ok(!holdsNumber('0.2845', '0.284') && !holdsNumber('0.2845', '5'));
   });
 
   it('reads dates in words and digits', () => {
     assert.deepEqual(datesIn('ab dem 1. Januar 2025'), ['2025-01-01']);
     assert.deepEqual(datesIn('28 February 2025'), ['2025-02-28']);
     assert.deepEqual(datesIn('am 03.06.2024'), ['2024-06-03']);
+  });
+
+  it('reads a minus only on the number it stands at', () => {
+    for (const text of ['Total 100.00 -12.50', 'Rabatt −€ 12,50', '12,50- EUR', 'Less: - 12.50'])
+      assert.ok(holdsNegative(text, '-12.50'), text);
+    for (const text of ['RE-100', '2024-05 100,00', '5 - 100', '100.00 -12.50'])
+      assert.ok(!holdsNegative(text, '-100'), text);
+  });
+
+  it('reads the months of a clause', () => {
+    const months = text => [...monthsIn(text)].sort((a, b) => a - b);
+    assert.deepEqual(months('zum 1. Januar nach dem Septemberindex'), [1, 9]);
+    assert.deepEqual(months('The price may change on 01.07., level of 10/2023'), [7, 10]);
+    assert.equal(months('the middle month of the quarter before').length, 12);
   });
 
   it('finds a quote across a line break, and only word for word', () => {
