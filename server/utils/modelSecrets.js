@@ -15,8 +15,11 @@ import { hasEndpoints, modelUrl } from '../../shared/modelEndpoints.js';
 /** What an admin read shows for a stored key, and a save sends back to keep it. */
 export const KEY_MASK = '••••••••';
 
-const maskKey = ({ apiKey, ...rest }) =>
-  apiKey ? { ...rest, apiKeyMasked: KEY_MASK, apiKeySet: true } : { ...rest, apiKeySet: false };
+function maskKey(entry) {
+  if (!entry.apiKey) return { ...entry, apiKeySet: false };
+  const { apiKey: _key, ...rest } = entry;
+  return { ...rest, apiKeyMasked: KEY_MASK, apiKeySet: true };
+}
 
 /**
  * A model for the admin editor: `apiKeySet` and `apiKeyMasked` instead of each key.

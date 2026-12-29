@@ -4041,6 +4041,7 @@
           "default": "object",
           "description": "object",
           "enabled": "object",
+          "endpoints": "object",
           "entities": "object",
           "failover": "object",
           "hint": "object",

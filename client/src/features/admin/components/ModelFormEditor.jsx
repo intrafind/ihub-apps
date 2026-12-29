@@ -2246,14 +2246,14 @@ function ModelFormEditor({
                                 <div className="ml-3 text-sm">
                                   <label
                                     htmlFor="thinking.preserveThinking"
-                                    className="font-medium text-gray-700 dark:text-gray-300"
+                                    className="font-medium text-admin-fg-body dark:text-admin-fg-body-dark"
                                   >
                                     {t(
                                       'admin.models.fields.thinkingPreserve',
                                       'Reuse earlier answers from the prompt cache'
                                     )}
                                   </label>
-                                  <p className="text-gray-500 dark:text-gray-400">
+                                  <p className="text-admin-fg-muted dark:text-admin-fg-muted-dark">
                                     {t(
                                       'admin.models.hints.thinkingPreserve',
                                       'For Qwen3.6 on vLLM. When thinking is off, sends preserve_thinking, so the last answer reads in the next turn as it was generated and vLLM does not process it again. Leave it off for models whose chat template does not know this argument.'

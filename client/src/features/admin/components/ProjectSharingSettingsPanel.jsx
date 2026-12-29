@@ -718,7 +718,7 @@ function ProjectSharingSettingsForm({ initial }) {
             <div className="space-y-1">
               <label
                 htmlFor="project-settings-excerpt-unit"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                className="block text-sm font-medium text-fg-secondary"
               >
                 {t('admin.projects.excerpts.unit.label', 'What is sent of a section')}
               </label>

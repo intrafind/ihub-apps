@@ -24,7 +24,7 @@ function EndpointInput({ field, label, required = false, error, onChange, classN
         {...input}
       />
       {error && (
-        <p id={fieldErrorId(field)} className="mt-1 text-sm text-red-600 dark:text-red-400">
+        <p id={fieldErrorId(field)} className="mt-1 text-sm text-danger">
           {error}
         </p>
       )}
@@ -103,10 +103,10 @@ function ModelEndpointsField({ model, errors, onChange }) {
           // The list has no other identity than its order; inputs are controlled.
           <li
             key={index}
-            className="rounded-md border border-gray-200 dark:border-gray-700 p-3 grid grid-cols-1 sm:grid-cols-6 gap-3"
+            className="rounded-md border border-line p-3 grid grid-cols-1 sm:grid-cols-6 gap-3"
           >
             <div className="sm:col-span-6 flex items-center justify-between">
-              <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+              <span className="text-sm font-medium text-admin-fg dark:text-admin-fg-dark">
                 {t('admin.models.endpoints.server', 'Server {{number}}', { number: index + 1 })}
               </span>
               {endpoints.length > 1 && (
@@ -116,7 +116,7 @@ function ModelEndpointsField({ model, errors, onChange }) {
                   aria-label={t('admin.models.endpoints.remove', 'Remove server {{number}}', {
                     number: index + 1
                   })}
-                  className="p-2 text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400"
+                  className="p-2 text-admin-fg-muted dark:text-admin-fg-muted-dark hover:text-danger"
                 >
                   <Icon name="trash" size="sm" />
                 </button>
