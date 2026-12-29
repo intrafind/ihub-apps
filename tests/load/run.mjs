@@ -36,7 +36,9 @@ import {
   mapLimit,
   withRetry,
   log,
-  Semaphore
+  Semaphore,
+  random,
+  withSeed
 } from './lib/util.mjs';
 import chat from './scenarios/chat.mjs';
 import chatFile from './scenarios/chatFile.mjs';
@@ -203,15 +205,16 @@ async function runVu(vuIndex, isActive) {
     sleep,
     between,
     pick,
+    random,
     think: () => sleep(between(cfg.thinkTimeSec) * 1000)
   };
-  await sleep(Math.random() * 3000);
+  await sleep(random() * 3000);
   while (isActive()) {
     const name = pickWeighted(cfg.mix);
     const t0 = performance.now();
     try {
       // Opening iHub in a tab or navigating loads config, apps, models … first.
-      if (Math.random() < cfg.pageLoadProbability) await pageLoad(ctx);
+      if (random() < cfg.pageLoadProbability) await pageLoad(ctx);
       await SCENARIOS[name](ctx);
       metrics.count(`session.${name}.ok`);
       metrics.trend(`session.${name}.duration`, performance.now() - t0);
@@ -261,7 +264,10 @@ const result = await runSchedule({
   shardIndex,
   shardCount,
   metrics,
-  runVu,
+  runVu: (vuIndex, isActive) =>
+    cfg.seed === null
+      ? runVu(vuIndex, isActive)
+      : withSeed(cfg.seed * 7919 + vuIndex, () => runVu(vuIndex, isActive)),
   gracefulStopSec: cfg.gracefulStopSec,
   onTick: ({ elapsed, target, stage, active }) => {
     if (elapsed - lastLog < 30_000) return;

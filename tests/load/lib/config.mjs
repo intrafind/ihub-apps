@@ -31,6 +31,9 @@ export const DEFAULTS = {
   gracefulStopSec: 120,
   // Open-ended capacity runs: end the ramp after this many failing load levels.
   stopOnFailure: false,
+  // A number (LT_SEED) gives every user the same choices in each run: scenarios, files,
+  // questions, pauses. Use it to compare two versions. null: new choices each time.
+  seed: null,
   failuresBeforeStop: 1,
   // Share of sessions that start with a page load (new tab / reload).
   pageLoadProbability: 0.3,
@@ -264,6 +267,7 @@ export function loadConfig(argv = process.argv.slice(2), env = process.env) {
   set(['sampling', 'prometheus', 'gpuSelector'], env.LT_PROM_GPU_SELECTOR);
   if (env.LT_STOP_ON_FAILURE)
     cfg.stopOnFailure = env.LT_STOP_ON_FAILURE === '1' || env.LT_STOP_ON_FAILURE === 'true';
+  set(['seed'], num(env.LT_SEED));
   set(['rateLimitUsersPerIp'], num(env.LT_USERS_PER_IP));
   set(['sizing', 'targetConcurrentUsers'], num(args.target || env.LT_TARGET_CONCURRENT_USERS));
   set(['setup', 'stub', 'url'], args['stub-url'] || env.LT_STUB_MODEL_URL);
