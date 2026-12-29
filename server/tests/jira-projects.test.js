@@ -45,6 +45,11 @@ async function api(endpoint, method, data) {
       ...(pages[page + 1] ? { nextPageToken: String(page + 1) } : {})
     };
   }
+  // HR was called PEOPLE before; Jira still takes that key.
+  if (url.pathname.startsWith('/project/')) {
+    const asked = url.pathname.split('/')[2];
+    return { key: asked === 'PEOPLE' ? 'HR' : asked };
+  }
   if (url.pathname.startsWith('/issue/createmeta/')) {
     return { issueTypes: [{ name: 'Task' }, { name: 'Bug' }, { name: 'Sub-task', subtask: true }] };
   }
@@ -126,6 +131,16 @@ describe('access per project', () => {
     );
   });
 
+  it('says that a search stopped before it saw everything', async () => {
+    settings = { defaultAccess: 'none', projects: { DEMO: { access: 'write' } } };
+    pages = [['DEMO-1'], ['HR-1'], ['HR-2'], ['HR-3'], ['HR-4'], ['DEMO-2']];
+    const found = await jira.searchTickets({ jql: 'x', user });
+    assert.equal(found.truncated, true);
+    assert.match(found.message, /There may be more/);
+    pages = [['DEMO-1'], ['HR-1']];
+    assert.equal((await jira.searchTickets({ jql: 'x', user })).truncated, undefined);
+  });
+
   it('needs the issue of an attachment, and checks that it holds it', async () => {
     settings = { projects: { HR: { access: 'none' } } };
     const ask = args => jira.getAttachment({ ...args, user });
@@ -143,6 +158,10 @@ describe('access per project', () => {
   it('never sends a key that would change the API path', async () => {
     for (const issueKey of ['../myself', 'DEMO-1/comment', 'DEMO-1?x=1', '']) {
       assert.equal((await jira.getTicket({ issueKey, user })).error, 'GET_TICKET_FAILED');
+    }
+    for (const projectKey of ['..', '../myself', 'DEMO/x', '']) {
+      const result = await jira.createTicket({ projectKey, summary: 's', user });
+      assert.equal(result.error, 'CREATE_TICKET_FAILED');
     }
     assert.deepEqual(requests, []);
   });
@@ -162,6 +181,22 @@ describe('creating an issue', () => {
     assert.deepEqual(fields.project, { key: 'DEMO' });
     assert.deepEqual(fields.issuetype, { name: 'Bug' });
     assert.equal(fields.description.content.length, 2);
+  });
+
+  it('holds an old key of a project to the settings of the project', async () => {
+    const create = reportContent =>
+      jira.createTicket({ projectKey: 'PEOPLE', summary: 's', user, reportContent });
+    for (const access of ['read', 'none']) {
+      settings = { projects: { HR: { access } } };
+      assert.equal((await create()).error, 'PROJECT_NOT_ALLOWED');
+    }
+    assert.deepEqual(writes(), []);
+
+    settings = { projects: { HR: { content: 'outside' } } };
+    const contents = [];
+    assert.equal((await create(content => contents.push(content))).success, true);
+    assert.deepEqual(contents, ['outside']);
+    assert.deepEqual(writes()[0].data.fields.project, { key: 'HR' });
   });
 
   it('reads every page of issue types', async () => {

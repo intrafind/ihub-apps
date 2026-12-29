@@ -70,7 +70,7 @@ function jiraAuthFailure(error) {
 /** A call an admin's settings for the project do not allow. */
 class JiraProjectRefusal extends Error {}
 
-/** The answer for a project the admin left out, the same whether or not it exists. */
+/** Refuse a project the admin left out, or a change in a read-only one. */
 function refuseProject(projectKey, change) {
   const readable = projectAccess(projectKey) === 'read';
   throw new JiraProjectRefusal(
@@ -135,7 +135,11 @@ async function searchAllowed({ jql, maxResults, userId }) {
     pageToken = next.nextPageToken;
   }
   // Jira's own total would tell how many issues were left out.
-  return { maxResults: first.maxResults, issues: issues.slice(0, maxResults) };
+  return {
+    maxResults: first.maxResults,
+    issues: issues.slice(0, maxResults),
+    ...(pageToken && issues.length < maxResults ? { truncated: true } : {})
+  };
 }
 
 /**
@@ -203,7 +207,7 @@ export async function createTicket({
   user,
   reportContent
 }) {
-  const key = String(projectKey ?? '')
+  let key = String(projectKey ?? '')
     .trim()
     .toUpperCase();
   try {
@@ -213,7 +217,11 @@ export async function createTicket({
     );
     if (missing) return missing;
     const userId = user.id;
-    admitProject({ projectKey: key, change: true, reportContent });
+    if (hasProjectSettings()) {
+      // Jira also takes a key the project had before, which has no settings.
+      key = await JiraService.getCurrentProjectKey({ projectKey: key, userId });
+      admitProject({ projectKey: key, change: true, reportContent });
+    }
 
     const types = await JiraService.getIssueTypes({ projectKey: key, userId });
     const type = types.find(name => name.toLowerCase() === issueType.toLowerCase());
@@ -273,7 +281,9 @@ export async function searchTickets({ jql, maxResults = 50, user, reportContent 
     return {
       success: true,
       ...results,
-      message: `Found ${results.total ?? results.issues.length} tickets matching your query`
+      message: `Found ${results.total ?? results.issues.length} tickets matching your query${
+        results.truncated ? '. There may be more: narrow the query, for example to one project' : ''
+      }`
     };
   } catch (error) {
     logger.error('Error in searchTickets', { component: 'JiraTool', error });

@@ -5,6 +5,7 @@ import tokenStorage from '../TokenStorageService.js';
 import { httpFetch } from '../../utils/httpConfig.js';
 import { JIRA_INSTANCE_ID, getJiraConfig, isJiraConfigured } from './jiraConfig.js';
 import { isJiraIssueKey } from './jiraProjects.js';
+import { PROJECT_KEY_PATTERN } from '../../validators/integrationsConfigSchema.js';
 import credentialService from '../CredentialService.js';
 import logger from '../../utils/logger.js';
 import { ServiceError } from '../../utils/ServiceError.js';
@@ -62,6 +63,14 @@ function requireIssueKey(issueKey) {
     throw new ServiceError('BAD_REQUEST', 'The issue key must look like DEMO-42');
   }
   return issueKey;
+}
+
+/** The same for the key of a project. */
+function requireProjectKey(projectKey) {
+  if (!PROJECT_KEY_PATTERN.test(projectKey)) {
+    throw new ServiceError('BAD_REQUEST', 'The project key must look like DEMO');
+  }
+  return projectKey;
 }
 
 /**
@@ -506,6 +515,21 @@ class JiraService {
   }
 
   /**
+   * The key a project has now. Jira also takes the keys it had before.
+   * @param {{projectKey: string, userId: string}} params
+   * @returns {Promise<string>}
+   */
+  async getCurrentProjectKey({ projectKey, userId }) {
+    const project = await this.makeApiRequest(
+      `/project/${requireProjectKey(projectKey)}`,
+      'GET',
+      null,
+      userId
+    );
+    return project.key;
+  }
+
+  /**
    * The issue types a person can create in a project.
    * @param {{projectKey: string, userId: string}} params
    * @returns {Promise<string[]>} their names, sub-tasks left out
@@ -518,7 +542,7 @@ class JiraService {
         maxResults: ISSUE_TYPE_PAGE_SIZE
       });
       const page = await this.makeApiRequest(
-        `/issue/createmeta/${encodeURIComponent(projectKey)}/issuetypes?${params}`,
+        `/issue/createmeta/${requireProjectKey(projectKey)}/issuetypes?${params}`,
         'GET',
         null,
         userId

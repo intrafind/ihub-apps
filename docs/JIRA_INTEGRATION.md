@@ -113,7 +113,10 @@ iHub may read and change every project that the person's own Jira account allows
 Good to know:
 
 - These settings only take rights away. Nobody gets more than their own Jira account allows.
-- A setting counts for the project an issue is in now, also when somebody uses its old key.
+- A setting counts for the project an issue is in now, also when somebody uses an old key of the
+  issue or of the project.
+- If most projects are **Not used**, a search can stop before it found every allowed issue. The
+  result then says that there may be more.
 - A project with a setting that your account does not see stays in the list, with a note.
 - The settings do not cover a person who opens an attachment link in the browser. That person uses
   their own Jira rights.
@@ -144,7 +147,7 @@ JSON:
 "integrations": { "jira": { "actions": ["searchTickets", "getTicket"] } }
 ```
 
-Leave `actions` out for all six. The tools keep their ids (`jira_searchTickets`,
+Leave `actions` out for all actions that are switched on. The tools keep their ids (`jira_searchTickets`,
 `jira_getTicket`, `jira_addComment`, `jira_getTransitions`, `jira_transitionTicket`,
 `jira_getAttachment`), so prompts are unchanged. An app has no `tools` list any more:
 the binding is the only way in (migration V229 turned remaining `jira` / `jira_*` entries into bindings). An app that binds Jira is
