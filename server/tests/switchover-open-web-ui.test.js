@@ -352,7 +352,8 @@ describe('Open WebUI reader: knowledge', () => {
       await zip('HR rules.zip', { 'a.txt': 'a' })
     );
     assert.equal(apps[0].project, null);
-    assert.equal(rows.find(r => r.file === 'HR rules.zip/a.txt').outcome, 'lost');
+    assert.match(rows.find(r => r.file === 'HR rules.zip/a.txt').why, /No assistant got them/);
+    assert.equal(rows.find(r => r.what === 'ZIP file HR rules.zip').outcome, 'lost');
   });
 });
 
@@ -538,7 +539,9 @@ describe('Open WebUI reader: file lists and ZIPs without a name', () => {
       find('Knowledge base HR rules', 'lost').why,
       /list-1\.json, list-2\.json, archive/
     );
-    assert.match(find(`File ${FILE_A}_leave.md`).why, /in the file list list-1\.json/);
+    const single = find('Files in the file list list-1.json');
+    assert.ok(single.parts.some(({ file }) => file === `${FILE_A}_leave.md`));
+    assert.match(single.why, /"File list list-1\.json" says why and what to do/);
     const texts = JSON.stringify(report);
     assert.doesNotMatch(texts, /No assistant in this export uses/);
     assert.doesNotMatch(texts, /only names this knowledge base/);
@@ -786,7 +789,6 @@ describe('Open WebUI reader: every line names its assistant', () => {
     const { why } = find('Sharing');
     assert.match(why, /the person Robin and 1 person known here only by ID \(u9;/);
     assert.match(why, /edited by the person Kim/);
-    assert.match(why, /switched off\. Once you switch it on, .* everyone who is signed in/);
     assert.equal(find('Person Robin, bio').preview, '••••');
   });
 

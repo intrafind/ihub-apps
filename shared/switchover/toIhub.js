@@ -60,9 +60,12 @@ const MAX_PROJECT_FILES = 100;
 const MAX_TEXT_BYTES = 10_000_000;
 const TITLE_LENGTH = 60;
 
-/** For the line on sharing, also when the export says nothing about it. */
-export const OPEN_ONCE_ON =
-  'The app is imported switched off. Once you switch it on, every group that may use all apps can use it, by default everyone who is signed in. If it was private or for some people only, limit the apps of these groups first.';
+/** For one line on the whole import: it holds for every app, whatever its export says. */
+export const OPEN_ONCE_ON = {
+  what: 'Who can use the imported apps',
+  outcome: 'manual',
+  why: 'Every app is imported switched off. Once you switch one on, every group that may use all apps can use it, by default everyone who is signed in. For an app that was private or for some people only, limit the apps of these groups first. The line "Sharing" of each assistant says who could use it before.'
+};
 
 /**
  * The files an app takes in a chat. Without a list iHub refuses Excel and
@@ -649,7 +652,7 @@ export function toIhub(assistant, ledger, options) {
   );
   resolve('access', {
     outcome: 'manual',
-    why: `Who may use it is set per group in iHub. Before: ${plainText(assistant.access) || 'not stated'}. ${OPEN_ONCE_ON}`
+    why: `Who may use it is set per group in iHub. Before: ${plainText(assistant.access) || 'not stated'}.`
   });
 
   return {

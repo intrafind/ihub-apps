@@ -19,6 +19,13 @@ const SERVER_SETTINGS =
     ' '
   );
 
+/** The settings that can hold a key or the sign-in to another service. The values of all others are shown. */
+const CAN_HOLD_KEYS = new Set(
+  'endpoints speech ocr mcpSettings mcpAppSandbox webSearch memory turnstile telemetry langfuse cloudfront skillSync server agentPlugins credentials envDestinations passwordHashing config'.split(
+    ' '
+  )
+);
+
 /** librechat.yaml: addresses of MCP servers, and a list of what else the server offered. */
 export function readServerFile(context, path, root) {
   const { ledger, of } = context;
@@ -59,7 +66,7 @@ export function readServerFile(context, path, root) {
           names.length > 0 ? ` Providers of models: ${names.join(', ')}.` : ''
         } An admin sets it up in iHub if people need it.`
       ),
-      secret: true
+      secret: CAN_HOLD_KEYS.has(key)
     });
   }
 }

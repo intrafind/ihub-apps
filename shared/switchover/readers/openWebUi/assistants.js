@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { asText } from '../../ledger.js';
-import { OPEN_ONCE_ON } from '../../toIhub.js';
 import { ACCESS_KEYS, describeAccess } from './access.js';
 import { readModelFunctions } from './code.js';
 import { readModelKnowledge } from './knowledge.js';
@@ -11,7 +10,7 @@ import { notePlaceholders, PLACEHOLDERS } from './prompts.js';
 import { CAPABILITY, readCapabilities, readParams } from './settings.js';
 import { readModelSkills } from './skills.js';
 import { readModelTools } from './tools.js';
-import { firstText, isObject, isText, listOf, PRODUCT, SWITCHED_OFF } from './values.js';
+import { firstText, isObject, isText, listOf, lost, PRODUCT, SWITCHED_OFF } from './values.js';
 
 /**
  * Assistants: models built on a base model.
@@ -117,7 +116,7 @@ export function readAssistant(context, entry) {
       assistant: key,
       what: 'Sharing',
       outcome: 'manual',
-      why: `The export does not say who could use this assistant. ${OPEN_ONCE_ON}`
+      why: 'The export does not say who could use this assistant. Who may use the app is set per group in iHub.'
     });
   }
 
@@ -154,6 +153,15 @@ export function readAssistant(context, entry) {
       reference: true
     });
   });
+  if (isText(meta.terminalId)) {
+    settle(
+      '/meta/terminalId',
+      'Terminal server',
+      lost(
+        'The assistant could run commands on this server. An app has no terminal to run commands in.'
+      )
+    );
+  }
   readRest(context, entry, key, settle);
 }
 

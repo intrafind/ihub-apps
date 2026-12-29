@@ -8,7 +8,7 @@ import { customGpt } from './readers/customGpt.js';
 import { langdock } from './readers/langdock.js';
 import { libreChat } from './readers/libreChat.js';
 import { openWebUi } from './readers/openWebUi.js';
-import { toIhub } from './toIhub.js';
+import { OPEN_ONCE_ON, toIhub } from './toIhub.js';
 
 /**
  * Assistants of other AI products, turned into iHub apps with an account of
@@ -107,6 +107,7 @@ export async function convertExport(uploads, options) {
   for (const { reader, files: own } of parts) {
     const ledger = new Ledger();
     const read = reader.read(own, ledger);
+    if (read.length > 0 && assistants.length === 0) ledger.note(OPEN_ONCE_ON);
     const names = new Map(read.map(({ key, name }) => [key, name]));
     // Two products can use one key. The report and the import tell assistants apart by it.
     const keys = new Map();

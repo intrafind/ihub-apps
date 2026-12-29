@@ -73,6 +73,19 @@ const PARAMS = {
       why: 'iHub has this per app, but it is not set by this import. Choose the thinking level in the app.'
     }
   ],
+  verbosity: [
+    'Length of the answers',
+    lost(
+      'iHub has no setting for it. Say in the instructions of the app how long an answer should be.'
+    )
+  ],
+  thinking: [
+    'Thinking',
+    {
+      outcome: 'manual',
+      why: 'iHub has this per app, but it is not set by this import. Choose the thinking level in the app.'
+    }
+  ],
   think: [
     'Thinking',
     {

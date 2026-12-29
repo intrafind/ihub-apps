@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { NAME_IT } from './knowledgeFiles.js';
 import { STORED } from './knowledgeIndex.js';
 import { SKILL_WHY } from './skills.js';
 import { baseName, listOf, lost } from './values.js';
@@ -11,6 +10,20 @@ import { baseName, listOf, lost } from './values.js';
  *
  * @module shared/switchover/readers/openWebUi/otherFiles
  */
+
+const UNPLACED = 'Nothing in the upload tells which knowledge base this file list belongs to.';
+
+/** Whether a file record stands in a list that belongs to no known knowledge base. */
+export const isUnplaced = ({ unplaced }, record) =>
+  unplaced.lists.some(({ records }) => records.includes(record)) && !record.placed;
+
+/** The files of a list or a ZIP that has a line of its own, which says what to do. */
+export const inUnplaced = holder => ({
+  what: `Files in the ${holder}`,
+  outcome: 'info',
+  why: `No assistant got them. The line "${holder[0].toUpperCase()}${holder.slice(1)}" says why and what to do.`,
+  group: holder
+});
 
 /** Why no assistant got the file of a record, or `''` when one did. */
 export function whyNoFile(context, path, value) {
@@ -33,9 +46,7 @@ export function whyNoFile(context, path, value) {
     return 'No assistant in this export uses its knowledge base, which the upload names only by ID. So it is not moved.';
   }
   if (assistants.some(({ files }) => files.some(file => file.name === value.filename))) return '';
-  if (unplaced.lists.some(list => list.path === path)) {
-    return `Nothing in the upload tells which knowledge base this file list belongs to, so its files went to no assistant. ${NAME_IT}`;
-  }
+  if (unplaced.lists.some(list => list.path === path)) return UNPLACED;
   return 'No assistant in this export uses it, as far as the export tells, so it is not moved.';
 }
 
@@ -83,11 +94,7 @@ function fateOfFile(context, path) {
       : lost(`No assistant in this export uses its knowledge base ${base.name}.`);
   }
   const archive = context.unplaced.archives.find(({ paths }) => paths.includes(path));
-  if (archive) {
-    return lost(
-      `Nothing in the upload tells which knowledge base ${archive.path} belongs to. ${NAME_IT}`
-    );
-  }
+  if (archive) return inUnplaced(`ZIP file ${archive.path}`);
   const id = STORED.exec(baseName(path))?.[1];
   if (!id) return undefined;
   const [base] = context.basesOfFile(id);
@@ -101,11 +108,7 @@ function fateOfFile(context, path) {
   const lists = context.unplaced.lists.filter(({ records }) =>
     records.some(({ value }) => value.id === id)
   );
-  if (lists.length > 0) {
-    return lost(
-      `It is in the file list ${lists.map(list => list.path).join(', ')}, and nothing tells which knowledge base that list belongs to. ${NAME_IT}`
-    );
-  }
+  if (lists.length > 0) return inUnplaced(`file list ${lists[0].path}`);
   const open = [...context.bases.values()].filter(({ users, listed }) => users > 0 && !listed);
   return lost(
     open.length > 0

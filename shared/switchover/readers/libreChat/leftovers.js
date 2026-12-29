@@ -2,19 +2,31 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { settleOtherSharing } from './access.js';
-import { info, lost, nobody, settle, settleByRules } from './fates.js';
+import { info, lost, nobody, PICTURE_WHY, settle, settleByRules } from './fates.js';
 import { FILE_METADATA_RULES, FILE_RULES } from './files.js';
 import { mcpName } from './mcp.js';
 import { settlePrompts } from './prompts.js';
 import { settleSkills, skillOfFile } from './skills.js';
 import { settleSecrets, withoutScheme } from './tools.js';
-import { baseName } from './values.js';
+import { baseName, textOf } from './values.js';
 
 /**
  * Everything in the upload no assistant took.
  *
  * @module shared/switchover/readers/libreChat/leftovers
  */
+
+/** The name of the assistant an uploaded picture shows, or `undefined` when it is no such picture. */
+function pictureOwner({ of }, path) {
+  const name = baseName(path);
+  // LibreChat stores it as `agent-<id>-avatar-<time>.png`.
+  const id = /^agent-(agent_[\w-]+)-avatar-\d+\.\w+$/.exec(name)?.[1];
+  const owner = of.agent.find(({ value }) => {
+    const stored = textOf(value.avatar?.filepath ?? value.avatar).split('?')[0];
+    return value.id === id || (stored !== '' && baseName(stored) === name);
+  });
+  return owner ? textOf(owner.value.name) : id && '';
+}
 
 export function readLeftovers(context) {
   const { files, ledger, of } = context;
@@ -116,6 +128,9 @@ export function readLeftovers(context) {
           'This importer cannot read the BSON files of mongodump. Export the collection with mongoexport as JSON.'
         )
       );
+    } else if (pictureOwner(context, path) !== undefined) {
+      const owner = pictureOwner(context, path) || 'an assistant';
+      ledger.settle(path, '', lost(`Picture of ${owner} (file)`, PICTURE_WHY));
     } else if (of.file.some(({ value }) => baseName(path).startsWith(value.file_id))) {
       ledger.settle(path, '', lost(`File ${baseName(path)}`, nobody(context, 'uses this file')));
     }

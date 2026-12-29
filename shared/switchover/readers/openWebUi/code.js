@@ -122,20 +122,18 @@ export function readModelFunctions(context, assistant, { model }, settle) {
       value.is_active === false ? SWITCHED_OFF : lost(told.why)
     ];
   };
-  const filters = [
-    ...new Set([...listOf(model.meta?.filterIds), ...listOf(model.meta?.defaultFilterIds)])
-  ];
+  const byDefault = new Set(listOf(model.meta?.defaultFilterIds));
+  const filters = new Set([...listOf(model.meta?.filterIds), ...byDefault]);
   for (const key of ['filterIds', 'defaultFilterIds']) {
-    listOf(model.meta?.[key]).forEach((id, index) =>
-      settle(
-        `/meta/${key}/${index}`,
-        ...fate(
-          id,
-          'Filter',
-          'Python code that could change every question and answer. Answers can differ without it.'
-        )
-      )
-    );
+    listOf(model.meta?.[key]).forEach((id, index) => {
+      const [what, told] = fate(
+        id,
+        'Filter',
+        'Python code that could change every question and answer. Answers can differ without it.'
+      );
+      const why = byDefault.has(id) ? `${told.why} It was on from the start of a chat.` : told.why;
+      settle(`/meta/${key}/${index}`, what, { ...told, why }, { group: `filter ${asText(id)}` });
+    });
   }
   listOf(model.meta?.actionIds).forEach((id, index) =>
     settle(
@@ -145,7 +143,7 @@ export function readModelFunctions(context, assistant, { model }, settle) {
   );
   for (const { value } of context.of('function')) {
     if (value.type === 'filter' && value.is_global && value.is_active !== false) {
-      if (filters.includes(value.id)) continue;
+      if (filters.has(value.id)) continue;
       const { why } = describeFunction(value);
       context.ledger.note({
         assistant: assistant.key,

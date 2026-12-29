@@ -135,8 +135,13 @@ export const AGENT_RULES = {
   runtime: () => info('Kind of assistant', 'Taken from its other settings.'),
   authorName: () => lost('Owner', OWNER_WHY),
   owner_contact: () => lost('Owner', OWNER_WHY),
-  support_contact: () =>
-    lost('Contact for questions', 'An iHub app has no contact. Add it to the description by hand.'),
+  support_contact: () => ({
+    ...lost(
+      'Contact for questions',
+      'An iHub app has no contact. Add it to the description by hand.'
+    ),
+    contact: true
+  }),
   avatar: () => lost('Picture', PICTURE_WHY),
   category: unless(['general'], 'Category', 'Choose a category for the app in iHub.'),
   is_promoted: whenOn('Shown at the top of the marketplace', 'Arrange the apps in iHub by hand.'),

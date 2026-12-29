@@ -1,7 +1,14 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { HIDDEN, isPresetSecret, isSecretName, maskText, maskValue } from './secrets.js';
+import {
+  HIDDEN,
+  isPresetSecret,
+  isSecretName,
+  maskText,
+  maskValue,
+  withoutContacts
+} from './secrets.js';
 
 /**
  * The account of an import: every value of an export is entered first, and
@@ -127,8 +134,8 @@ function cutText(text, length) {
 }
 
 /** A value on one line; a list or object with a single value in it as that value. */
-function preview(value, hidden, length = PREVIEW_LENGTH) {
-  let shown = maskValue(value, hidden);
+function preview(value, { hidden, name = '', contact, length = PREVIEW_LENGTH }) {
+  let shown = maskValue(contact ? value : withoutContacts(value, name), hidden);
   if (isContainer(shown)) {
     const filled = leavesOf(shown).filter(([, leaf]) => !isEmpty(leaf));
     shown = filled.length === 1 ? filled[0][1] : shown;
@@ -279,14 +286,23 @@ export class Ledger {
   /**
    * A value whose fate the reader knows already. `secret` keeps the value out
    * of the report. An empty secret is none: there was nothing to take over.
+   *
+   * @param {string} [fate.group] - Values with the same `what`, fate and group
+   *   are one line of the report, also when they stand far apart.
+   * @param {boolean} [fate.contact] - The value is an e-mail address an admin
+   *   needs. Addresses of people are left out of the report otherwise.
    */
-  settle(file, path, { assistant = null, what, outcome, why = '', to = '', secret = false }) {
+  settle(
+    file,
+    path,
+    { assistant = null, what, outcome, why = '', to = '', secret = false, group, contact }
+  ) {
     if (!OUTCOMES.includes(outcome)) throw new Error(`Unknown outcome: ${outcome}`);
     const fate =
       secret && isBlank(this.valueAt(file, path))
         ? { outcome: 'info', why: EMPTY, to: '', secret: false }
         : { outcome, why, to, secret };
-    return this.#take(file, path, { assistant, what, ...fate });
+    return this.#take(file, path, { assistant, what, group, contact, ...fate });
   }
 
   /**
@@ -330,18 +346,23 @@ export class Ledger {
    * The values behind an entry, one by one. What the writer took over as a
    * whole (an API description, a file) stays one value.
    */
-  #partsOf({ file, path, value, taken, slot, secret, outcome }) {
+  #partsOf({ file, path, value, taken, slot, secret, contact, outcome }) {
     const whole = slot && ['moved', 'changed'].includes(outcome);
     const filled = whole ? [] : taken.filter(([, leaf]) => !isEmpty(leaf));
     return (filled.length > 0 ? filled : [[path, value]]).map(([at, leaf]) => ({
       path: at,
-      value: preview(leaf, secret || this.#isSecret(file, at), PART_LENGTH)
+      value: preview(leaf, {
+        hidden: secret || this.#isSecret(file, at),
+        name: segmentsOf(at).findLast(key => !/^\d+$/.test(key)),
+        contact,
+        length: PART_LENGTH
+      })
     }));
   }
 
   /** Every line of the report. Nothing entered is missing from it. */
   rows() {
-    return this.#rows().map(({ parts: _parts, ...row }) => row);
+    return this.#rows().map(({ parts: _parts, group: _group, ...row }) => row);
   }
 
   /** The rows, with no key in the texts of a reader either: it can quote a value. */
@@ -355,19 +376,29 @@ export class Ledger {
     }));
   }
 
-  #allRows() {
-    const rows = this.#entries.map(({ value, reference: _r, expect: _e, taken, ...entry }) => {
-      const outcome = entry.outcome || (isEmpty(value) ? 'info' : 'lost');
-      return {
-        ...entry,
-        outcome,
-        why: entry.outcome ? entry.why : isEmpty(value) ? EMPTY : NOT_WRITTEN,
-        to: entry.to || '',
-        preview: entry.secret ? HIDDEN : preview(value, this.#isSecret(entry.file, entry.path)),
-        record: this.#recordAt(entry.file, entry.path)?.name ?? '',
-        parts: () => this.#partsOf({ ...entry, value, taken, outcome })
-      };
+  #preview(file, path, value, contact) {
+    return preview(value, {
+      hidden: this.#isSecret(file, path),
+      name: segmentsOf(path).findLast(key => !/^\d+$/.test(key)),
+      contact
     });
+  }
+
+  #allRows() {
+    const rows = this.#entries.map(
+      ({ value, reference: _r, expect: _e, taken, contact, ...entry }) => {
+        const outcome = entry.outcome || (isEmpty(value) ? 'info' : 'lost');
+        return {
+          ...entry,
+          outcome,
+          why: entry.outcome ? entry.why : isEmpty(value) ? EMPTY : NOT_WRITTEN,
+          to: entry.to || '',
+          preview: entry.secret ? HIDDEN : this.#preview(entry.file, entry.path, value, contact),
+          record: this.#recordAt(entry.file, entry.path)?.name ?? '',
+          parts: () => this.#partsOf({ ...entry, value, taken, contact, outcome })
+        };
+      }
+    );
     for (const [file, { leaves }] of this.#documents) {
       for (const [path, { value, entry }] of leaves) {
         if (entry) continue;
@@ -387,7 +418,7 @@ export class Ledger {
           outcome: empty ? 'info' : 'lost',
           why: empty ? EMPTY : NOT_RECOGNISED,
           to: '',
-          preview: preview(value, this.#isSecret(file, path)),
+          preview: this.#preview(file, path, value),
           record: record?.name ?? '',
           parts: () => this.#partsOf({ file, path, value, taken: [[path, value]] }),
           unknown: !empty
@@ -407,10 +438,10 @@ export class Ledger {
   lines() {
     const lines = new Map();
     const from = ({ file, record }, parts) => parts.map(part => ({ ...part, record, file }));
-    for (const { slot, parts, ...row } of this.#rows()) {
+    for (const { slot, parts, group, ...row } of this.#rows()) {
       const key = JSON.stringify([
         row.assistant,
-        slot || `${row.file} ${row.path.replace(/\/[^/]*$/, '')}`,
+        slot || group || `${row.file} ${row.path.replace(/\/[^/]*$/, '')}`,
         row.what,
         row.outcome,
         row.why,

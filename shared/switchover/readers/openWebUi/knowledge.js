@@ -5,7 +5,7 @@ import { pointer } from '../../ledger.js';
 import { ACCESS_KEYS, describeAccess } from './access.js';
 import { attach, filesOf, locate, NO_DESCRIPTION, settleFileRecord } from './knowledgeFiles.js';
 import { fileName, isCollection } from './knowledgeIndex.js';
-import { whyNoFile } from './otherFiles.js';
+import { inUnplaced, isUnplaced, whyNoFile } from './otherFiles.js';
 import { count, firstText, isObject, isText, listOf, lost, settleKeys } from './values.js';
 
 /**
@@ -233,8 +233,19 @@ export function readKnowledgeRecords(context) {
     }
   }
   const folderNames = readFolders(context);
-  for (const { path, value, at } of context.of('file')) {
+  for (const record of context.of('file')) {
+    const { path, value, at } = record;
     const why = whyNoFile(context, path, value);
+    if (why && isUnplaced(context, record)) {
+      // The line of the list names every file and says what to do.
+      const fate = inUnplaced(`file list ${path}`);
+      for (const key of ['/filename', '/data/content', '/directory_path', '/directory_id']) {
+        if (value.directory_path || value.directory_id || !key.startsWith('/directory'))
+          ledger.settle(path, at + key, fate);
+      }
+      settleFileRecord(ledger, path, at, null);
+      continue;
+    }
     const fate =
       why === '' ? { outcome: 'info', why: 'See the assistants that use it.' } : lost(why);
     ledger.settle(path, `${at}/filename`, { what: `File ${value.filename}`, ...fate });

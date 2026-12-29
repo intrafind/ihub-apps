@@ -278,7 +278,7 @@ describe('LibreChat reader', () => {
     assert.equal(result.assistants[0].app.system.en, MOVED);
     assert.match(result.read[0].access, /^everyone on the LibreChat server\./);
     const [shared] = rowsOf(result, 'Sharing').filter(({ why }) => why.startsWith('Who may'));
-    assert.equal(shared.why.match(/everyone who is signed in/g).length, 1);
+    assert.equal(shared.outcome, 'manual');
     assert.deepEqual(outcomes(result, 'older version'), ['lost']);
     assert.deepEqual(outcomes(result, 'the current version'), ['info']);
     assert.deepEqual(outcomes(result, 'only editors see'), []);
@@ -898,7 +898,7 @@ describe('LibreChat reader', () => {
     assert.equal(result.totals.unknown, 0);
   });
 
-  it('says that an app is open to everyone signed in, also when the export has no sharing', async () => {
+  it('says that access is set per group, also when the export has no sharing', async () => {
     const result = await convert(
       file('agent.json', agent()),
       file('preset.json', { presetId: 'p', title: 'Short', endpoint: 'openAI', promptPrefix: 'Hi' })
@@ -907,7 +907,7 @@ describe('LibreChat reader', () => {
     assert.equal(lines.length, 2);
     for (const { outcome, why } of lines) {
       assert.equal(outcome, 'manual');
-      assert.match(why, /switch it on, .* by default everyone who is signed in\./);
+      assert.match(why, /^Who may use it is set per group in iHub\./);
     }
     assert.match(lines[0].why, /the export does not say/);
     assert.match(lines[1].why, /only the person who made it/);

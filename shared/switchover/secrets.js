@@ -133,6 +133,25 @@ export function maskValue(value, hidden = false, named = false) {
   );
 }
 
+/** Fields that hold the e-mail address of a person. */
+const CONTACT_NAME =
+  /^(e?_?mail(_?address)?|user_?(name|principal_?name)|upn|owner|author|creator|(created|modified|updated|granted)_?by)$/i;
+const MAIL_ADDRESS = /^\s*[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+\s*$/;
+
+/** Whether a value is the e-mail address of a person, by the name of its field. */
+export const isContact = (name, value) =>
+  typeof value === 'string' && MAIL_ADDRESS.test(value) && CONTACT_NAME.test(name);
+
+/** A value without the e-mail addresses of people in it. */
+export function withoutContacts(value, name = '') {
+  if (isContact(name, value)) return HIDDEN;
+  if (Array.isArray(value)) return value.map(child => withoutContacts(child, name));
+  if (!isObject(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, child]) => [key, withoutContacts(child, key)])
+  );
+}
+
 /**
  * The address of a server without what may be a key: a user name with a
  * password, and every part of the query whose name does not say that it is

@@ -173,6 +173,15 @@ function actionAuth(auth) {
 function claimAction(context, assistant, record, slot, what, name) {
   const at = '/metadata';
   settleSecrets(context, assistant, record, name);
+  const { auth, oauth_client_id: clientId, oauth_client_secret: secret } = record.value.metadata;
+  if (auth?.type === 'oauth' && isEmpty(clientId) && isEmpty(secret)) {
+    context.ledger.note({
+      assistant: assistant.key,
+      what: `OAuth client of ${name}`,
+      outcome: 'manual',
+      why: 'LibreChat leaves the client ID and the client secret out of this export. Take them from the service itself, or register iHub there as a new client.'
+    });
+  }
   claim(context, assistant, record, `${at}/raw_spec`, slot, what);
   claim(context, assistant, record, `${at}/domain`, slot, what, { reference: true });
   for (const key of ['type', 'authorization_type', 'custom_auth_header']) {
