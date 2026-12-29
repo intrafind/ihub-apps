@@ -101,6 +101,8 @@ aISettings:
 const INSTRUCTIONS = `You help colleagues with their computers.
 Answer in {System.User.Language}.
 Use {Topic.Components.Actions.'${BOT}.action.Ticket'.DisplayName} for tickets.`;
+/** As iHub gets them. */
+const MOVED = INSTRUCTIONS.replace('{System.User.Language}', '{{locale}}');
 
 const solution = (...parts) =>
   Object.assign(
@@ -169,12 +171,12 @@ describe('Copilot Studio solutions', () => {
     assert.equal(results.length, 1);
     assert.equal(app.name.en, 'Help desk');
     assert.equal(app.description.en, 'For all of IT');
-    assert.equal(app.system.en, INSTRUCTIONS); // The tool it names is not in this export.
+    assert.equal(app.system.en, MOVED); // The tool it names is not in this export.
     assert.deepEqual(app.starterPrompts, [
       { title: { en: 'Printer' }, message: { en: 'My printer does not work.' } }
     ]);
     assert.equal(app.websearch.enabled, true);
-    assert.equal(line('Instructions').outcome, 'moved');
+    assert.equal(line('Instructions').outcome, 'changed');
     assert.equal(line('Code interpreter').outcome, 'info');
     assert.equal(totals.unknown, 0);
   });
@@ -189,9 +191,11 @@ describe('Copilot Studio solutions', () => {
         )
       )
     );
-    assert.match(line('Placeholder {System.User.Language}').why, /\{\{locale\}\}/);
+    const placeholder = line('Placeholder {System.User.Language}');
+    assert.equal(placeholder.outcome, 'changed');
+    assert.match(placeholder.why, /\{\{locale\}\}, which iHub fills in/);
     const reference = `{Topic.Components.Actions.'${BOT}.action.Ticket'.DisplayName}`;
-    assert.equal(results[0].app.system.en, INSTRUCTIONS.replace(reference, 'Open ticket'));
+    assert.equal(results[0].app.system.en, MOVED.replace(reference, 'Open ticket'));
     assert.equal(line('Instructions: ').what, `Instructions: ${reference}`);
     assert.match(line('Instructions: ').why, /"Open ticket"/);
     assert.match(line('Tool "Open ticket"').why, /not in this export/);
@@ -736,7 +740,7 @@ describe('Copilot Studio workspaces', () => {
     });
     const desk = results.find(result => result.app.name.en === 'Desk');
     assert.equal(results.length, 2);
-    assert.equal(desk.app.system.en, INSTRUCTIONS);
+    assert.equal(desk.app.system.en, MOVED);
     assert.equal(desk.app.description.en, 'For IT');
     assert.equal(desk.project.files[0].name, 'prices.txt');
     assert.match(line('Sign-in and access').why, /no sign-in, everyone/);

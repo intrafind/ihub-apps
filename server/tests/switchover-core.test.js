@@ -172,6 +172,31 @@ test('values below a known record name it, and unclaimed ones belong to its assi
   assert.deepEqual([outside.what, outside.assistant, outside.record], ['x › id', null, '']);
 });
 
+test('a line about several things says of each value whose it is', () => {
+  const ledger = new Ledger();
+  for (const [file, name] of [
+    ['a.json', 'Right Owner'],
+    ['b.json', 'Right Viewer']
+  ]) {
+    ledger.addDocument(file, { bits: file.length });
+    ledger.record(file, '', { assistant: 'a', name, part: true });
+    ledger.claim(file, '/bits', {
+      assistant: 'a',
+      slot: 'rights',
+      what: 'Rights',
+      reference: true
+    });
+  }
+  ledger.resolve('a', 'rights', { outcome: 'info' });
+  const [line, ...others] = ledger.lines();
+  assert.deepEqual(others, []);
+  assert.equal(line.record, '');
+  assert.deepEqual(line.parts, [
+    { path: '/bits', value: '6', record: 'Right Owner', file: 'a.json' },
+    { path: '/bits', value: '6', record: 'Right Viewer', file: 'b.json' }
+  ]);
+});
+
 // ---------------------------------------------------------------------------
 // Files of an upload
 
