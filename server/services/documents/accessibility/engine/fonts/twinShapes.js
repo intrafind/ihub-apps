@@ -36,7 +36,7 @@ const DOUBT = 0.03;
 const SYMBOL_GAP = 15;
 
 /** A contour as short straight lines, in parts of the em. */
-function linesOf(contour, unitsPerEm) {
+export function linesOf(contour, unitsPerEm) {
   const points = [];
   contour.forEach((point, index) => {
     const next = contour[(index + 1) % contour.length];
@@ -68,37 +68,55 @@ function linesOf(contour, unitsPerEm) {
   return line;
 }
 
-/** Which cells of the grid the glyph covers. */
-function coverOf(font, glyph) {
-  const cells = new Uint8Array(CELLS * CELLS);
-  const lines = font.contoursOf(glyph).map(contour => linesOf(contour, font.unitsPerEm));
-  let area = 0;
-  for (let row = 0; row < CELLS; row += 1) {
-    const y = BOTTOM + (row + 0.5) * STEP;
-    const crossings = [];
-    for (const line of lines) {
-      for (let index = 1; index < line.length; index += 1) {
-        const [[x1, y1], [x2, y2]] = [line[index - 1], line[index]];
+/**
+ * Which cells of a grid an outline covers.
+ *
+ * @param {Array<Array<[number, number]>>} lines - Contours as straight lines.
+ * @param {{ size: number, left: number, bottom: number, across: number, up: number }} grid - The
+ *   number of cells on each side, where the grid begins, and how wide and high one cell is.
+ * @returns {{ cells: Uint8Array, area: number }}
+ */
+export function cellsOf(lines, { size, left, bottom, across, up }) {
+  const crossings = Array.from({ length: size }, () => []);
+  for (const line of lines) {
+    for (let index = 1; index < line.length; index += 1) {
+      const [[x1, y1], [x2, y2]] = [line[index - 1], line[index]];
+      if (y1 === y2) continue;
+      const [low, high] = y1 < y2 ? [y1, y2] : [y2, y1];
+      const last = Math.min(size - 1, Math.ceil((high - bottom) / up));
+      for (let row = Math.max(0, Math.floor((low - bottom) / up) - 1); row <= last; row += 1) {
+        const y = bottom + (row + 0.5) * up;
         if (y1 <= y === y2 <= y) continue;
-        crossings.push([x1 + ((y - y1) / (y2 - y1)) * (x2 - x1), y1 <= y ? 1 : -1]);
-      }
-    }
-    crossings.sort(([a], [b]) => a - b);
-    let winding = 0;
-    let at = 0;
-    for (let column = 0; column < CELLS; column += 1) {
-      const x = LEFT + (column + 0.5) * STEP;
-      while (at < crossings.length && crossings[at][0] <= x) {
-        winding += crossings[at][1];
-        at += 1;
-      }
-      if (winding) {
-        cells[row * CELLS + column] = 1;
-        area += 1;
+        crossings[row].push([x1 + ((y - y1) / (y2 - y1)) * (x2 - x1), y1 <= y ? 1 : -1]);
       }
     }
   }
+  const cells = new Uint8Array(size * size);
+  let area = 0;
+  crossings.forEach((found, row) => {
+    if (!found.length) return;
+    found.sort(([a], [b]) => a - b);
+    let winding = 0;
+    let at = 0;
+    for (let column = 0; column < size; column += 1) {
+      const x = left + (column + 0.5) * across;
+      while (at < found.length && found[at][0] <= x) {
+        winding += found[at][1];
+        at += 1;
+      }
+      if (winding) {
+        cells[row * size + column] = 1;
+        area += 1;
+      }
+    }
+  });
   return { cells, area };
+}
+
+/** Which cells of the em square the glyph covers. */
+function coverOf(font, glyph) {
+  const lines = font.contoursOf(glyph).map(contour => linesOf(contour, font.unitsPerEm));
+  return cellsOf(lines, { size: CELLS, left: LEFT, bottom: BOTTOM, across: STEP, up: STEP });
 }
 
 function overlapAt(a, b, shift) {
@@ -111,8 +129,12 @@ function overlapAt(a, b, shift) {
 /** The part of both glyphs together that both cover. A stem may stand one cell beside its twin. */
 const overlap = (a, b) => Math.max(...[0, -1, 1].map(shift => overlapAt(a, b, shift)));
 
+/** Letters that differ in one small stroke, and how much better one must fit. */
+const ALIKE = { I: 'l', l: 'I', O: 'Q', Q: 'O', '\ufb01': '\ufb02', '\ufb02': '\ufb01' };
+const ALIKE_LEAD = 0.15;
+
 /** What German and English texts are made of. Other letters only look like these. */
-const USUAL = new Set([
+export const USUAL = new Set([
   ...Array.from({ length: 94 }, (_, index) => String.fromCodePoint(33 + index)),
   ...'\u00c4\u00d6\u00dc\u00e4\u00f6\u00fc\u00df\u00a7\u00b0\u00b2\u00b3\u00a9\u00b7\u00e9\u00e8',
   ...'\u2013\u2014\u2018\u2019\u201c\u201d\u201e\u2022\u2026\u20ac\ufb01\ufb02'
@@ -152,7 +174,27 @@ export class Twin {
     const [best, next] = found.sort((a, b) => b.score - a.score);
     if (!best || rare > best.score + DOUBT) return null;
     const lead = best.score - (next?.score ?? 0);
+    // One stroke more or less is all that tells these two apart, and versions of a font differ there.
+    const other = found.find(({ text }) => text === ALIKE[best.text]);
+    if (other && best.score - other.score < ALIKE_LEAD) return null;
     return FITS.some(([score, needed]) => best.score >= score && lead >= needed) ? best.text : null;
+  }
+
+  /** @returns {boolean} Whether a letter of this design has the width. */
+  isAsWide(text, width) {
+    return this.letters.some(
+      letter => letter.text === text && Math.abs(letter.width - width) <= WIDTH_GAP
+    );
+  }
+
+  /** @returns {number} How much better one letter covers the glyph than another one. */
+  leadOf(program, glyph, text, other) {
+    const cover = coverOf(program, glyph);
+    const scoreOf = wanted => {
+      const letter = this.letters.find(each => each.text === wanted);
+      return letter ? overlap(cover, this.#coverOf(letter.glyph)) : 0;
+    };
+    return scoreOf(text) - scoreOf(other);
   }
 
   /**

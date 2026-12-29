@@ -21,12 +21,14 @@ import {
   SYMBOLIC,
   SimpleWidths,
   TOLERANCE,
+  isPrivate,
   isSpaceText,
   isUseful,
   setSymbolic
 } from './repairContext.js';
 import { differencesOf } from '../fontUsage.js';
-import { symbolTableOf } from './symbolFonts.js';
+import { isPictureFont, pictureText } from './symbolFonts.js';
+import { numbersOf } from './codeReading.js';
 
 const PREFIXES = [0, 0xf000, 0xf100, 0xf200];
 const FOR_ALL = ['WinAnsiEncoding', 'MacRomanEncoding'];
@@ -135,20 +137,22 @@ function fits(program, { isSymbolic, isNonsymbolic, encoding }) {
   );
 }
 
-/** A table from each glyph to the first character it stands for. */
+/** A table from each glyph to the first character it stands for, a real one where there is one. */
 export function charactersOf(program) {
   program.characters ??= new Map();
   if (!program.characters.size) {
     for (const [code, glyph] of program.unicode ?? []) {
-      if (glyph && !program.characters.has(glyph)) {
-        program.characters.set(glyph, String.fromCodePoint(code));
+      const text = String.fromCodePoint(code);
+      const known = program.characters.get(glyph);
+      if (glyph && (!known || (isPrivate(known) && !isPrivate(text)))) {
+        program.characters.set(glyph, text);
       }
     }
   }
   return program.characters;
 }
 
-export function repairTrueType(repair, { font, descriptor, fontName, use, bytes, key, twin }) {
+export function repairTrueType(repair, { font, descriptor, fontName, use, bytes, key, reader }) {
   const program = new Sfnt(bytes);
   const encoding = encodingOf(font);
   const flags = numberIn(descriptor, 'Flags') ?? NONSYMBOLIC;
@@ -158,10 +162,6 @@ export function repairTrueType(repair, { font, descriptor, fontName, use, bytes,
   const shown = shownGlyphs(program, { flags, encoding, texts });
   const checked = checkedGlyphs(program, { isSymbolic, encoding });
   const widths = new SimpleWidths(font, descriptor);
-  const advances = program.advances.slice();
-  const originalWidth = glyph =>
-    ((advances[glyph] ?? program.advances[glyph]) * 1000) / program.unitsPerEm;
-  const table = symbolTableOf(fontName);
 
   const meaning = code => {
     const glyphName = encoding.differences[code] || ENCODINGS[encoding.base]?.[code] || null;
@@ -169,7 +169,7 @@ export function repairTrueType(repair, { font, descriptor, fontName, use, bytes,
   };
   const guessesFor = (code, glyph) =>
     function* guesses() {
-      if (table) yield table.get(code);
+      yield pictureText(fontName, code, encoding.differences[code]);
       if (encoding.isGiven && (!isSymbolic || encoding.differences.length)) {
         yield textOfName(meaning(code));
       }
@@ -180,6 +180,8 @@ export function repairTrueType(repair, { font, descriptor, fontName, use, bytes,
 
   let isFitting = fits(program, { isSymbolic, isNonsymbolic, encoding });
   const glyphs = new Map();
+  /** What a reader draws for each code, at the width the font had for it. */
+  const drawn = [];
   const wanted = new Map();
   const wrongWidths = new Map();
   let isMoved = false;
@@ -200,6 +202,8 @@ export function repairTrueType(repair, { font, descriptor, fontName, use, bytes,
       glyph = program.addGlyph({ from: isBlank ? null : 0, width });
       isMoved = true;
     } else {
+      const numbers = numbersOf(glyph, encoding.differences[code] || program.names[glyph]);
+      drawn.push({ code, glyph, width: program.widthOf(glyph), numbers });
       const known = wanted.get(glyph);
       const isWrong = Math.abs(program.widthOf(glyph) - width) > TOLERANCE;
       if (known !== undefined && Math.abs(known - width) > TOLERANCE) {
@@ -220,16 +224,18 @@ export function repairTrueType(repair, { font, descriptor, fontName, use, bytes,
   if (missing) repair.problem('missing-glyph', fontName, use, { count: missing });
   if (isMoved) isFitting = false;
 
+  const isEncoded = !encoding.isGiven;
+  const reading = reader?.read({ program, shown: drawn, isEncoded });
   repair.repairTexts({
     font,
     fontName,
     use,
+    reading,
     about: code => {
       const glyph = glyphs.get(code);
       return {
-        name: isFitting && !isSymbolic ? checked(code).name : null,
+        name: isFitting && !isSymbolic && !isPictureFont(fontName) ? checked(code).name : null,
         guesses: guessesFor(code, glyph),
-        shape: () => twin?.textOf(program, glyph, originalWidth(glyph)),
         isBlank: program.isBlank(glyph),
         width: widths.of(code) ?? widths.added.get(code),
         key: program.outlineKey(glyph)

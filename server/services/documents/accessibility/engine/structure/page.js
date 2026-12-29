@@ -10,6 +10,7 @@ import {
   areaOf,
   around,
   boxAlong,
+  BULLET,
   glyphsOf,
   heightOf,
   isInside,
@@ -345,6 +346,9 @@ function markBullets(lines, marks) {
   }
 }
 
+/** The place of a sign as the eye sees it: in the middle of the small letters. */
+const signBox = ({ u0, u1, base, size }) => [u0, base + 0.15 * size, u1, base + 0.5 * size];
+
 const itemOf = (line, turn) => {
   const box =
     line.turn === 0
@@ -575,12 +579,13 @@ function splitColumns(table) {
     const sorted = [...own].sort((a, b) => a.u0 - b.u0);
     const words = [];
     sorted.forEach((glyph, index) => {
-      if (!index || glyph.u0 - sorted[index - 1].u1 > 0.25 * glyph.size) words.push([]);
+      // `1 234 567`, `– 1,2` and `n. a.` have gaps of their own, narrower than those of columns.
+      if (!index || glyph.u0 - sorted[index - 1].u1 > 0.6 * glyph.size) words.push([]);
       last(words).push(glyph);
     });
     const isLevel = own.every(({ base, size }) => Math.abs(base - own[0].base) < 0.4 * size);
     const numbers = words.filter(word =>
-      /^(?:[-–+]?[\d.,]+%?|[-–.xX*]|n\.?a\.?)$/.test(word.map(({ char }) => char).join(''))
+      /^(?:[-–+±]?[\d.,]+%?|[-–—.xX*]|n\.?a\.?)$/.test(word.map(({ char }) => char).join(''))
     ).length;
     const edges = table.starts.filter(
       ({ at }) => at >= cell.column && at < cell.column + cell.colSpan
@@ -649,8 +654,26 @@ function withoutEdges(grid, glyphs) {
   return { ...grid, upright };
 }
 
+/** In the one row that is not full, a cell reaches to the next one: only a line stands too far left. */
+function closeGap(cells) {
+  const rows = new Map();
+  let columns = 0;
+  for (const cell of cells) {
+    columns = Math.max(columns, cell.column + cell.colSpan);
+    for (let row = cell.row; row < cell.row + cell.rowSpan; row += 1)
+      rows.set(row, [...(rows.get(row) || []), cell]);
+  }
+  const widthIn = own => own.reduce((sum, { colSpan }) => sum + colSpan, 0);
+  const short = [...rows.values()].filter(own => widthIn(own) < columns);
+  if (rows.size < 4 || short.length !== 1 || short[0].some(({ rowSpan }) => rowSpan > 1)) return;
+  const row = short[0].sort((a, b) => a.column - b.column);
+  row.forEach((cell, at) => {
+    cell.colSpan = (row[at + 1]?.column ?? columns) - cell.column;
+  });
+}
+
 /** A grid as a table with its glyphs, or null when it only frames or parts text. */
-function tableIn(all, glyphs) {
+function tableIn(all, glyphs, fields) {
   const grid = withoutEdges(withoutStrikes(all, glyphs), glyphs);
   const found = cellsOf(grid);
   if (!found) return null;
@@ -707,7 +730,10 @@ function tableIn(all, glyphs) {
     if (gap >= 0 && gap < 0.35 * glyph.size && a && b && a !== b) torn += 1;
   });
   if (torn > 2 && torn > 0.05 * cells.length) return null;
-  const hasText = cell => cell.glyphs.some(({ isSpace }) => !isSpace);
+  // A field to fill in is as good as a text.
+  const hasText = cell =>
+    cell.glyphs.some(({ isSpace }) => !isSpace) ||
+    fields.some(({ box: [l, b, r, t] }) => isInside(cell.box, (l + r) / 2, (b + t) / 2));
   const kept = cells.filter(
     cell => hasText(cell) || (widthOf(cell.box) > 7 && heightOf(cell.box) > 5)
   );
@@ -723,6 +749,7 @@ function tableIn(all, glyphs) {
     }
   }
   compact(kept);
+  closeGap(kept);
   const full = kept.filter(hasText);
   const rows = Math.max(...kept.map(({ row, rowSpan }) => row + rowSpan));
   const columns = Math.max(...kept.map(({ column, colSpan }) => column + colSpan));
@@ -869,7 +896,12 @@ function layRegion(glyphs, atoms, boxes, state, context, notes) {
   for (const line of lines) {
     if (isSign(line)) for (const glyph of line.drawn) glyph.isExtra = true;
   }
-  if (!context.isCell) markBullets(lines, state.parts.marks);
+  if (!context.isCell) {
+    // A sign in another size than its text, or behind a line, comes as a line of its own.
+    const signs = lines.filter(line => line.turn === 0 && BULLET.test(line.text));
+    const boxes = signs.map(line => ({ box: signBox(line) }));
+    markBullets(lines, [...boxes, ...state.parts.marks]);
+  }
   const items = lines
     .filter(line => line.turn === 0 && !isSign(line))
     .map(line => itemOf(line, state.turn));
@@ -893,9 +925,12 @@ function layItems(all, boxes, state, context, notes) {
     );
     if (crossing) continue;
     const blocks = inOrder(inside, state, context, notes);
+    // A coloured ground can reach into the gap between two columns; its text does not. The
+    // cells of a grid stand side by side as they are.
+    const [left, , right] = state.cells?.has(box) ? box : around(inside.map(item => item.box));
     const group = atomItem({
       kind: 'group',
-      box,
+      box: [Math.max(left, box[0]), box[1], Math.min(right, box[2]), box[3]],
       order: Math.min(...inside.map(({ order }) => order)),
       blocks
     });
@@ -1004,7 +1039,7 @@ export function layPage(state) {
     )
       continue;
     const free = glyphs.filter(glyph => !taken.has(glyph));
-    let table = tableIn(grid, free);
+    let table = tableIn(grid, free, state.forms);
     if (!table) continue;
     if (!table.isTable) {
       if (table.cells.length > 1 || areaOf(grid.box) < 0.75 * areaOf(sheet)) {
@@ -1141,6 +1176,7 @@ export function layPage(state) {
     if (extra.kind === 'link' && host) (host.links ??= []).push(extra.link);
     else if (!placeInCell(extra, atoms)) atoms.push(extra);
   }
+  state.cells = new Set(frames);
   const boxes = boxesOf(parts, tables, frames, sheet).filter(
     box => !drawnFigures.some(figure => shareInside(box, figure.box) > 0.8)
   );
@@ -1149,7 +1185,64 @@ export function layPage(state) {
   for (const lines of askewLines(state.askew)) {
     blocks.push({ kind: 'text', lines, mark: null, isAskew: true });
   }
+  // Nobody can tell from the places of the names in a drawing which one comes first.
+  if (isScattered(blocks, parts)) notes.doubt += 0.3;
   return { blocks, doubt: notes.doubt };
+}
+
+/**
+ * Whether many short texts stand here and there, in line with no other: the
+ * names in a map, a plan or a diagram that was not seen as one picture.
+ */
+function isScattered(blocks, { pictures, grounds, drawn, level, sheet }) {
+  const texts = blocks.filter(({ kind }) => kind === 'text');
+  const askew = texts.filter(({ isAskew }) => isAskew).length;
+  const lines = texts.filter(block => !block.isAskew && !block.isTurned).flatMap(own => own.lines);
+  const short = lines.filter(({ text }) => text.length < 26);
+  const isInLine = (a, b) =>
+    Math.abs(a.base - b.base) < 6 * a.size &&
+    Math.abs(a.base - b.base) > 1 &&
+    (Math.abs(a.u0 - b.u0) < 1 ||
+      Math.abs(a.u1 - b.u1) < 1 ||
+      Math.abs(a.u0 + a.u1 - b.u0 - b.u1) < 2);
+  const alone = short.filter(
+    line => !line.isRow && !lines.some(other => other !== line && isInLine(line, other))
+  ).length;
+  if (alone + askew > 12) return true;
+  const figures = blocks.filter(({ kind }) => kind === 'figure');
+  const boxOf = ({ u0, v0, u1, v1 }) => [u0, v0, u1, v1];
+  // Names beside and in a drawing of which only some were taken for a part of it.
+  const drawings = figures.filter(({ box }) => areaOf(box) > 0.02 * areaOf(sheet));
+  const beside = short.filter(line => {
+    // The numbers of an axis can stand apart from their chart, also when that is a picture.
+    const isNumber = /^[\d.,]+$/.test(line.text);
+    const room = isNumber ? 4 * line.size : 0;
+    return drawings.some(
+      ({ box: [l, b, r, t], isPicture }) =>
+        (!isPicture || isNumber) &&
+        shareInside(boxOf(line), [l - room, b - room, r + room, t + room]) > 0.02
+    );
+  }).length;
+  if (beside > 3) return true;
+  // Words with lines through them stand on a chart.
+  const struck = lines.filter(
+    ({ u0, u1, base, size }) =>
+      level.filter(
+        ({ at, from, to }) =>
+          at > base + 0.1 * size && at < base + 0.6 * size && from < u1 - size && to > u0 + size
+      ).length > 1
+  ).length;
+  if (struck > 3) return true;
+  // A map: many small shapes on one large picture that is not read as a picture.
+  const behind = [...pictures, ...grounds].filter(
+    ({ box }) =>
+      widthOf(box) > 0.4 * widthOf(sheet) &&
+      !figures.some(figure => shareInside(box, figure.box) > 0.5)
+  );
+  if (!behind.length) return false;
+  const ground = around(behind.map(({ box }) => box));
+  const shapes = drawn.filter(({ box }) => shareInside(box, ground) > 0.9);
+  return areaOf(ground) > 0.25 * areaOf(sheet) && shapes.length > 19;
 }
 
 /** Where the text of each column of a table starts and ends, by its cells of one column. */

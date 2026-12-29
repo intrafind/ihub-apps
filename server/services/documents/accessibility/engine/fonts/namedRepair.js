@@ -13,7 +13,8 @@ import { name, numberIn } from './pdfObjects.js';
 import { ENCODINGS, isListed, nameOfText, textOfName } from './glyphNames.js';
 import { SimpleWidths, TOLERANCE, isSpaceText, isUseful } from './repairContext.js';
 import { encodingOf } from './trueTypeRepair.js';
-import { symbolTableOf } from './symbolFonts.js';
+import { isPictureFont, pictureText } from './symbolFonts.js';
+import { numbersOf } from './codeReading.js';
 
 const NOTHING = '.notdef';
 
@@ -76,7 +77,7 @@ function writeEncoding(repair, font, { base, differences }, changed) {
 
 export function repairNamed(
   repair,
-  { font, descriptor, fontName, use, bytes, key, kind, isType1 }
+  { font, descriptor, fontName, use, bytes, key, kind, isType1, reader }
 ) {
   const program = isType1 ? new Type1(bytes) : new Cff(bytes);
   if (program.isCid) throw new Error('A simple font has a program for a composite font');
@@ -84,7 +85,6 @@ export function repairNamed(
   const base = ENCODINGS[encoding.base] ?? null;
   if (!base) encoding.base = null;
   const widths = new SimpleWidths(font, descriptor);
-  const table = symbolTableOf(fontName);
   const texts = repair.textsOf(font);
   const byText = new Map();
   const names = [...program.names];
@@ -94,6 +94,8 @@ export function repairNamed(
   });
 
   const glyphs = new Map();
+  /** What a reader draws for each code, at the width the font had for it. */
+  const outlines = [];
   const wanted = new Map();
   const wrongWidths = new Map();
   const renamed = new Map();
@@ -138,6 +140,8 @@ export function repairNamed(
       glyph = add(from, canKeep ? glyphName : null);
       wanted.set(glyph, width);
     } else {
+      const numbers = numbersOf(glyph, glyphName);
+      outlines.push({ code, glyph, width: program.widthOf(glyph), numbers });
       const known = wanted.get(glyph);
       const isWrong = Math.abs(program.widthOf(glyph) - width) > TOLERANCE;
       if (isWrong) corrected += 1;
@@ -157,17 +161,22 @@ export function repairNamed(
     repair.fix('encoding-of-font');
   }
 
+  const isEncoded = !encoding.isGiven;
+  const reading = isType1 ? null : reader?.read({ program, shown: outlines, isEncoded });
   repair.repairTexts({
     font,
     fontName,
     use,
+    reading,
     about: code => {
       const glyph = glyphs.get(code);
       const glyphName = program.nameOf(glyph);
       return {
-        name: isListed(glyphName) ? glyphName : null,
+        name: isListed(glyphName) && !isPictureFont(fontName) ? glyphName : null,
         *guesses() {
-          if (table && !isListed(glyphName)) yield table.get(code);
+          if (isPictureFont(fontName) || !isListed(glyphName)) {
+            yield pictureText(fontName, code, glyphName);
+          }
           yield textOfName(encoding.differences[code] || base?.[code]);
           yield textOfName(glyphName);
         },

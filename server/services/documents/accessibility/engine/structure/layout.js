@@ -14,12 +14,15 @@
  *
  * @module services/documents/accessibility/engine/structure/layout
  */
-import { isBold, last, lineOf, median, shareBefore, sharesColor } from './glyphs.js';
+import { isBold, last, lineOf, median, NO_ORDER, shareBefore, sharesColor } from './glyphs.js';
 import { textTableOf } from './textTable.js';
 
 const DEEPEST = 12;
 const LEADERS = /(?:[.·…_]\s?){4,}\s?(?:\d{1,4}|[ivxl]{1,6})$/;
 const sizeOf = items => median(items.flatMap(({ line }) => (line ? [line.size] : []))) || 10;
+
+/** The number of an entry, a box to tick, or both, without the text of the entry. */
+const SIGN = /^(?:\(?(?:\d{1,2}|[a-z])[.)])? ?[□☐☑☒■◻◯○\uE000-\uF8FF]?$/u;
 
 /** Items that stand beside each other, from the top. */
 function bandsOf(items) {
@@ -183,8 +186,92 @@ function isRowwise(columns, notes) {
   if (first.length < 2 && rest.length < 2) return true;
   const isInterleaved = before !== null && before < 0.9 && before > 0.1;
   if (beside >= 0.6 && (labels > 0.5 || numbers > 0.6 * rest.length)) return true;
-  if (isInterleaved && beside < 0.4) notes.doubt += 0.15;
-  return isInterleaved && beside >= 0.6;
+  if (isInterleaved && beside < 0.4 && isWoven(first, rest)) notes.doubt += 0.15;
+  if (!isInterleaved || beside < 0.6) return false;
+  // Several lines here, then several there: columns that happen to stand level, or rows after all.
+  if (blocksOf(first, rest).length * 3 <= all.length) notes.sure = false;
+  return true;
+}
+
+/** What a program writes at any time: pictures and what has no place in the drawing order. */
+const isPlaced = ({ atom }) => !atom || atom.kind === 'table' || atom.kind === 'group';
+const hasFields = ({ line, atom }) =>
+  atom ? atom.kind === 'form' : line.drawn.some(({ form }) => form);
+const topOf = ({ line, box }) => (line ? line.base : box[3]);
+
+/**
+ * Whether the file goes back and forth between two columns. One that writes a
+ * whole block here and a whole block there only has another order for its
+ * blocks: that says nothing about the columns, unless the blocks follow each
+ * other down the page.
+ */
+function isWoven(left, right) {
+  const blocks = blocksOf(left, right);
+  if (blocks.length <= 2) return false;
+  if (blocks.length > 3) return true;
+  return blocks.slice(2).some((block, index) => {
+    const between = Math.max(...blocks[index + 1].items.map(topOf));
+    const before = Math.min(...blocks[index].items.map(topOf));
+    return before > between && between > Math.max(...block.items.map(topOf));
+  });
+}
+
+/** What the file writes in one go left and right, in its order. */
+function blocksOf(left, right) {
+  const placed = [
+    ...left.filter(isPlaced).map(item => ({ item, side: 0 })),
+    ...right.filter(isPlaced).map(item => ({ item, side: 1 }))
+  ]
+    .filter(({ item }) => item.order < NO_ORDER)
+    .sort((a, b) => a.item.order - b.item.order);
+  const blocks = [];
+  for (const { item, side } of placed) {
+    const block = last(blocks);
+    if (block?.side === side) block.items.push(item);
+    else blocks.push({ side, items: [item] });
+  }
+  return blocks;
+}
+
+/** How unsure it is that a column is read after what stands left of it, 0 to 1. */
+function doubtBetween(left, right) {
+  const share = shareBefore(left.filter(isPlaced), right.filter(isPlaced));
+  if (share === null || share >= 0.85) return 0;
+  // The fields of a form have no place in the file: its other text has to tell.
+  if (![...left, ...right].some(hasFields) && !isWoven(left, right)) return 0;
+  return 0.85 - share;
+}
+
+/**
+ * A narrow column of labels and what belongs to each of them: names with a
+ * colon and their values, questions and the fields for the answers.
+ *
+ * @returns {{ label: Object[], rest: Object[] }[]|null}
+ */
+function labelledParts([labels, ...others], size) {
+  const rest = others.flat();
+  if (labels.length < 2 || labels.some(({ atom }) => atom) || labels.some(hasFields)) return null;
+  const isNamed = labels.filter(({ line }) => /[:?]$/.test(line.text)).length > 0.5 * labels.length;
+  const isForm = rest.filter(hasFields).length >= 0.3 * rest.length;
+  const isMarked = labels.every(({ line }) => SIGN.test(line.text));
+  if (!isNamed && !isMarked && !(isForm && !isProse(labels))) return null;
+  const isBeside = ({ line }) =>
+    rest.some(item => Math.abs(topOf(item) - line.base) < 0.35 * line.size);
+  const parts = [];
+  for (const item of bandInOrder(labels)) {
+    const { line } = item;
+    const before = parts.length ? last(last(parts).label).line : null;
+    const isSame = before && before.base - line.base < 1.35 * size && !/[:?]$/.test(before.text);
+    if (isSame && !((isNamed || isMarked) && isBeside(item))) last(parts).label.push(item);
+    else parts.push({ label: [item], rest: [], top: line.base + 0.8 * line.size });
+  }
+  if (parts.length < 2) return null;
+  for (const item of rest) {
+    const own = parts.filter(({ top }) => topOf(item) < top);
+    (last(own) || parts[0]).rest.push(item);
+  }
+  const used = parts.filter(part => part.rest.length).length;
+  return used >= 0.6 * parts.length ? parts : null;
 }
 
 /** Names and their numbers in a page of several columns stay together. */
@@ -200,6 +287,27 @@ function joinPairs(columns, notes) {
     else result.push([...column]);
   }
   return result;
+}
+
+/** Whether a sentence of a column goes on over a level gap: the gap is then no end of all columns. */
+function runsOn(above, below, gutters, size) {
+  const columnsIn = part =>
+    columnsOf(
+      part.flatMap(band => band.items),
+      gutters
+    ).map(column => column.filter(({ line }) => line).sort((a, b) => b.line.base - a.line.base));
+  const next = columnsIn(below);
+  return columnsIn(above).some((column, at) => {
+    if (!column.length || !next[at].length) return false;
+    const [{ line }, { line: after }] = [last(column), next[at][0]];
+    return (
+      line.base - after.base < 1.7 * size &&
+      Math.abs(line.size - after.size) < 0.1 * line.size &&
+      line.text.length > 20 &&
+      !ENDED.test(line.text) &&
+      /^\p{Ll}{2}/u.test(after.text)
+    );
+  });
 }
 
 /** Level gaps in a group of columns at which the file goes on below only after all columns above. */
@@ -226,6 +334,7 @@ function splitByOrder(group, room, size, level) {
         gutters
       ).filter(column => column.length).length > 1;
     if (!isWide(above) || !isWide(below)) continue;
+    if (runsOn(above, below, gutters, size)) continue;
     const share = shareBefore(
       above.flatMap(band => band.items),
       below.flatMap(band => band.items)
@@ -286,18 +395,27 @@ export function readingOrder(items, context, notes, depth = 0) {
       result.push([group.table]);
       continue;
     }
-    if (columns.length === 1 || isRowwise(columns, notes)) {
+    const seen = { doubt: 0 };
+    if (columns.length === 1 || isRowwise(columns, seen)) {
+      if (seen.sure === false) notes.doubt += (0.3 * own.length) / (context.count || own.length);
       result.push(group.bands.flatMap(band => rowsIn(band.items)));
       continue;
     }
+    const parts = labelledParts(columns, size);
+    if (parts) {
+      for (const { label, rest } of parts) {
+        result.push(bandInOrder(label), ...readingOrder(rest, context, notes, depth + 1));
+      }
+      continue;
+    }
+    notes.doubt += seen.doubt;
     for (let index = 1; index < columns.length; index += 1) {
-      const share = shareBefore(columns.slice(0, index).flat(), columns[index]);
       const gutter = [
         Math.max(...columns[index - 1].map(({ box }) => box[2])),
         Math.min(...columns[index].map(({ box }) => box[0]))
       ];
       const weight = own.length / Math.max(1, context.count || own.length);
-      if (share !== null && share < 0.85) notes.doubt += (0.85 - share) * weight;
+      notes.doubt += doubtBetween(columns.slice(0, index).flat(), columns[index]) * weight;
       if (gutter[1] - gutter[0] < 1.1 * size) notes.doubt += 0.1 * weight;
     }
     for (const column of columns) result.push(...readingOrder(column, context, notes, depth + 1));
@@ -360,8 +478,8 @@ export function markOf(line) {
   if (end === 1 && /[·∙\-–—*o]/.test(char) && gap > (char === 'o' ? 0.4 : 0.1) * line.size) {
     return { ...text, kind: char, isDash: true };
   }
-  if (/^\(?\d{1,3}[.)]$/.test(mark))
-    return { ...text, kind: 'number', value: parseInt(mark.replace('(', ''), 10) };
+  if (/^(?:\(?\d{1,3}[.)]|\[\d{1,3}\])$/.test(mark))
+    return { ...text, kind: 'number', value: parseInt(mark.replace(/\D/, ''), 10) };
   if (
     /^\(?[a-z][.)]$/i.test(mark) &&
     !(gap < 0.4 * line.size && mark.endsWith('.') && /[A-Z]/.test(mark))

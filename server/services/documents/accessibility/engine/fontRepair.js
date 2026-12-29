@@ -23,8 +23,8 @@ import { repairTrueType } from './fonts/trueTypeRepair.js';
 import { repairNamed } from './fonts/namedRepair.js';
 import { repairComposite } from './fonts/compositeRepair.js';
 import { repairType3 } from './fonts/type3Repair.js';
-import { HAS_TWIN, embedComposite, embedSimple, programFor } from './fonts/embedMissing.js';
-import { Twin } from './fonts/twinShapes.js';
+import { embedComposite, embedSimple } from './fonts/embedMissing.js';
+import { readerFor } from './fonts/readers.js';
 
 /** What the bytes really are, whatever the dictionary calls them. */
 function formatOf(bytes) {
@@ -64,21 +64,6 @@ const hasProgram = dict =>
     dictIn(dict, 'FontDescriptor')?.has(name(key))
   );
 
-/** Names of fonts that a free one can stand in for letter by letter. */
-const isKnownDesign = fontName => HAS_TWIN.test(fontName.replace(/[\s,_-]/g, ''));
-
-/** A free font of the same design, for a font that does not say what its letters are. */
-async function twinFor(repair, { font, fontName, dict, embedded }) {
-  const texts = font.lookup(name('ToUnicode'));
-  if (texts || !isTrueType(embedded.bytes) || !isKnownDesign(fontName)) return null;
-  const found = await programFor(repair, dict, dictIn(dict, 'FontDescriptor'));
-  if (!found) return null;
-  repair.twins ??= new Map();
-  const key = `${fontName} ${JSON.stringify(found.looks)}`;
-  if (!repair.twins.has(key)) repair.twins.set(key, new Twin(found.bytes));
-  return repair.twins.get(key);
-}
-
 async function repairFont(repair, work) {
   const { font, fontName, use } = work;
   const kind = nameIn(font, 'Subtype');
@@ -87,8 +72,8 @@ async function repairFont(repair, work) {
     const descendant = arrayIn(font, 'DescendantFonts')?.lookup(0);
     const embedded = programOf(descendant);
     if (embedded) {
-      const twin = await twinFor(repair, { ...work, dict: descendant, embedded });
-      return repairComposite(repair, { ...work, embedded, twin });
+      const reader = await readerFor(repair, { ...work, dict: descendant });
+      return repairComposite(repair, { ...work, embedded, reader });
     }
     if (hasProgram(descendant)) repair.problem('font-damaged', fontName, use);
     if (await embedComposite(repair, work)) {
@@ -109,8 +94,8 @@ async function repairFont(repair, work) {
   }
   const embedded = programOf(font);
   if (embedded) {
-    const twin = await twinFor(repair, { ...work, dict: font, embedded });
-    return repairSimple(repair, { ...work, twin }, embedded);
+    const reader = await readerFor(repair, { ...work, dict: font });
+    return repairSimple(repair, { ...work, reader }, embedded);
   }
   if (hasProgram(font)) repair.problem('font-damaged', fontName, use);
   if (!(await embedSimple(repair, work)) && use.visible.size) {

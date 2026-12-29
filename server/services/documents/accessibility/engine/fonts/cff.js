@@ -16,6 +16,7 @@ import {
   EXPERT_SUBSET_CHARSET,
   STANDARD
 } from './fontData.js';
+import { contoursOfCff } from './cffOutlines.js';
 import { Reader, Writer, fromLatin, join, latin } from './bytes.js';
 
 /** Operators of the dictionaries; `1200 + n` is the two byte operator `12 n`. */
@@ -288,6 +289,11 @@ export class Cff {
     this.isChanged = false;
   }
 
+  /** Outlines and widths come out in thousandths. */
+  get unitsPerEm() {
+    return 1000;
+  }
+
   get count() {
     return this.charStrings.length;
   }
@@ -458,6 +464,16 @@ export class Cff {
   outlineKey(glyph) {
     const { rest, numbers } = this.#startOf(glyph);
     return this.isBlank(glyph) ? '' : `${numbers.join()} ${latin(rest)}`;
+  }
+
+  /** The outline as points, in thousandths of the font size. */
+  contoursOf(glyph) {
+    if (!this.charStrings[glyph]) return [];
+    const scale = this.#scaleOf(glyph);
+    const { subrs } = this.#privateOf(glyph);
+    return contoursOfCff(this.charStrings[glyph], subrs, this.globalSubrs).map(contour =>
+      contour.map(({ x, y, on }) => ({ x: x * scale, y: y * scale, on }))
+    );
   }
 
   setWidth(glyph, width) {

@@ -57,6 +57,15 @@ function withoutTables(states, edges, repeated) {
   return edges.map(lines => lines.filter(({ isInTable }) => !isInTable));
 }
 
+/** Without lines beside three numbers or more: that is the last row of a table, not a footer. */
+function withoutRows(lines) {
+  const isNumber = ({ line }) => /\d/.test(line.text) && !/\p{L}{2}/u.test(line.text);
+  return lines.filter(({ line }) => {
+    const row = lines.filter(other => Math.abs(other.line.base - line.base) < 0.4 * line.size);
+    return row.filter(isNumber).length < 3;
+  });
+}
+
 /** Lines at the edges of a page. */
 function edgeLines(state) {
   const { glyphs, parts } = state;
@@ -67,7 +76,7 @@ function edgeLines(state) {
       turn === 0 && !form && !isLabel && (base > sheet[3] - room || base < sheet[1] + room)
   );
   if (!near.length) return [];
-  return linesOf(near).lines.map(line => {
+  const lines = linesOf(near).lines.map(line => {
     const isTop = line.base > (sheet[1] + sheet[3]) / 2;
     return {
       line,
@@ -77,6 +86,7 @@ function edgeLines(state) {
       key: normal(line.text)
     };
   });
+  return withoutRows(lines);
 }
 
 /** Marks the glyphs of headers, footers and page numbers with `isRunning`. */

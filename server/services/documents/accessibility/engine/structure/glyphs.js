@@ -184,6 +184,30 @@ const GAP = 1.05;
 const GAP_BETWEEN = 0.62;
 const LEADERS = /^[.·…_\s]+$/;
 
+/** Accents that some programs draw as signs of their own, over the letter before them. */
+const ACCENTS = new Map([
+  ['¨', '\u0308'],
+  ['´', '\u0301'],
+  ['`', '\u0300'],
+  ['ˆ', '\u0302'],
+  ['˜', '\u0303'],
+  ['ˇ', '\u030C']
+]);
+
+/** Puts an accent drawn over a letter into it: `true` when it belongs to `letter`. */
+function joinsAccent(letter, accent) {
+  if (!letter || !ACCENTS.has(accent.char) || letter.turn !== accent.turn) return false;
+  const middle = (accent.u0 + accent.u1) / 2;
+  if (middle < letter.u0 || middle > letter.u1) return false;
+  if (Math.abs(accent.base - letter.base) > 0.5 * letter.size) return false;
+  const whole = `${letter.char}${ACCENTS.get(accent.char)}`.normalize('NFC');
+  if (whole.length > 1) return false;
+  letter.char = whole;
+  accent.char = '';
+  accent.isAccent = true;
+  return true;
+}
+
 /** Letters drawn one after the other on one line. */
 function runsOf(glyphs, isParted) {
   const runs = [];
@@ -196,6 +220,12 @@ function runsOf(glyphs, isParted) {
       continue;
     }
     const before = run?.end;
+    if (run && (glyph.isAccent || joinsAccent(before, glyph))) {
+      glyph.isWord = false;
+      run.glyphs.push(glyph);
+      run.last = glyph.order;
+      continue;
+    }
     const gap = before ? glyph.u0 - before.u1 : 0;
     const size = before ? Math.max(glyph.size, before.size) : glyph.size;
     const goesOn =
@@ -300,7 +330,7 @@ function withoutDoubles(runs) {
 
 /** What stands before the text of a list entry. `\uE000` and up are the signs of Symbol and Wingdings. */
 export const BULLET = /^[•◦▪▫‣●○■□◾◽▶►▸▹➢➤➔→⇒❖◆◇♦✓✔✗✘☐☑☒★☆·∙⁃»›\-–—*o§\uE000-\uF8FF\uFFFD]$/u;
-export const NUMBER = /^\(?(\d{1,3}|[a-zA-Z]|[ivx]{1,5}|[IVX]{1,5})[.)]$/;
+export const NUMBER = /^(?:\(?(\d{1,3}|[a-zA-Z]|[ivx]{1,5}|[IVX]{1,5})[.)]|\[\d{1,3}\])$/;
 /**
  * Pieces of a row that are the words of one line, pulled apart to fill its
  * column: evenly spread, drawn one after the other, and as wide as a line

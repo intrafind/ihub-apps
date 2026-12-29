@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { PDFDocument, PDFName, PDFString, rgb, StandardFonts } from 'pdf-lib';
 import { openPdf, readDocument } from '../services/documents/accessibility/engine/readDocument.js';
+import { isTorn } from '../services/documents/accessibility/engine/structure/labels.js';
 import { planStructure } from '../services/documents/accessibility/engine/planStructure.js';
 
 const PIXEL =
@@ -460,5 +461,332 @@ describe('every letter', () => {
     assert.ok([...owners.values()].every(count => count === 1));
     assert.equal(plan.stats.lost, 0);
     assert.deepEqual(wordsOf(all(plan, 'TR')[1]), 'aaa bbb ccc');
+  });
+});
+
+const reasonsOf = ({ pages }) => pages.flatMap(({ reasons }) => reasons);
+const labelsOf = plan => all(plan, 'Form').map(({ label }) => label);
+
+/** Text fields `[name, x, y, width, height]` on a page. */
+const drawFields = (doc, sheet, fields) =>
+  fields.forEach(([name, x, y, width, height]) =>
+    doc.getForm().createTextField(name).addToPage(sheet, { x, y, width, height })
+  );
+
+describe('doubt about the order', () => {
+  it('has none when the file draws the right column first', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      for (const x of [320, 50]) {
+        for (let line = 0; line < 30; line += 1) {
+          write(`${x} ${line} runs on to the end of the column`, x, 760 - line * 14);
+        }
+      }
+    });
+    assert.deepEqual(reasonsOf(plan), []);
+    const text = plan.children.map(wordsOf).join(' ');
+    assert.ok(text.indexOf('50 29') < text.indexOf('320 0'));
+  });
+
+  it('is there when the file goes back and forth between two columns', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      for (const [x, from] of [
+        [320, 0],
+        [50, 0],
+        [320, 10],
+        [50, 10],
+        [320, 20],
+        [50, 20]
+      ]) {
+        for (let line = from; line < from + 10; line += 1) {
+          write(`and ${x} ${line} runs on to the end of the column`, x, 760 - line * 14);
+        }
+      }
+    });
+    assert.deepEqual(reasonsOf(plan), ['unsure-order']);
+  });
+
+  it('is there when the halves of a form are read as rows but written in blocks', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      for (const from of [0, 5, 10]) {
+        for (const x of [320, 50]) {
+          for (let line = from; line < from + 5; line += 1) {
+            write(`Flat ${x} ${line}`, x, 760 - line * 20);
+          }
+        }
+      }
+    });
+    assert.deepEqual(reasonsOf(plan), ['unsure-order']);
+  });
+
+  it('is there when names stand here and there as on a map', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      for (let at = 0; at < 16; at += 1) {
+        write(`Place ${'abcdefghijklmnop'[at]}`, 50 + ((at * 173) % 440), 780 - at * 43, 9);
+      }
+    });
+    assert.deepEqual(reasonsOf(plan), ['unsure-order']);
+  });
+
+  it('is there when boxes to tick are read away from their words', () => {
+    const box = at => ({ form: { index: at } });
+    const word = (at, form) => ({ char: 'x', tells: form });
+    const boxes = [1, 2, 3, 4, 5, 6].map(box);
+    const words = boxes.map(({ form }, at) => word(at, form));
+    const block = drawn => ({ kind: 'text', lines: [{ drawn }] });
+    assert.equal(isTorn([block(boxes), block(words)]), true);
+    assert.equal(isTorn(boxes.map((own, at) => block([own, words[at]]))), false);
+  });
+});
+
+describe('labels and what belongs to them', () => {
+  it('reads each name with its own lines', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      ['Office:', 'Hours:', 'Address:'].forEach((name, at) => {
+        write(name, 60, 740 - at * 60);
+        write(`Answer ${at} begins here and has`, 200, 740 - at * 60);
+        write(`a second line below ${at}`, 200, 726 - at * 60);
+      });
+    });
+    const text = plan.children.map(wordsOf).join(' ');
+    assert.match(text, /Office:.*Answer 0.*below 0.*Hours:.*Answer 1.*below 1.*Address:/);
+  });
+
+  it('does not cut a sentence of one column at a gap that runs over both', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      // The right column has a list on a ground that reaches into the gap between the columns.
+      sheet.drawRectangle({ x: 303, y: 500, width: 250, height: 90, color: rgb(0.9, 0.9, 0.9) });
+      for (let line = 0; line < 30; line += 1) {
+        write(`left ${line} and the sentence runs on without an`, 60, 760 - line * 14);
+      }
+      for (let line = 0; line < 11; line += 1) {
+        write(`right ${line} and the sentence runs on without`, 310, 760 - line * 14);
+      }
+      for (let line = 0; line < 5; line += 1)
+        write(`entry ${line} of the list`, 330, 570 - line * 14);
+      for (let line = 0; line < 8; line += 1) {
+        write(`after ${line} and the sentence runs on without`, 310, 480 - line * 14);
+      }
+    });
+    const text = plan.children.map(wordsOf).join(' ');
+    assert.ok(text.indexOf('left 29') < text.indexOf('right 0'));
+  });
+});
+
+describe('names of form fields', () => {
+  it('takes the words below a field when that is where the form has them', async () => {
+    const { plan } = await planOf(({ doc, page }) => {
+      const { page: sheet, write } = page();
+      write('Account holder', 60, 735);
+      ['Family name', 'Street and number', 'Name of the bank'].forEach((name, at) => {
+        drawFields(doc, sheet, [[`f${at}`, 60, 700 - at * 40, 250, 18]]);
+        write(name, 61, 690 - at * 40, 8);
+      });
+    });
+    assert.deepEqual(labelsOf(plan), ['Family name', 'Street and number', 'Name of the bank']);
+  });
+
+  it('names a field in a table by its column and row', async () => {
+    const { plan } = await planOf(({ doc, page, bold }) => {
+      const { page: sheet, write } = page();
+      drawGrid(sheet, { x: 60, top: 700, widths: [140, 100, 100], height: 30, rows: 4 });
+      ['Measure', 'Depth', 'Value'].forEach((name, at) =>
+        write(name, [65, 205, 305][at], 682, 11, bold)
+      );
+      ['Roof', 'Wall', 'Floor'].forEach((name, at) => {
+        write(name, 65, 652 - at * 30);
+        drawFields(doc, sheet, [
+          [`d${at}`, 203, 643 - at * 30, 94, 24],
+          [`v${at}`, 303, 643 - at * 30, 94, 24]
+        ]);
+      });
+    });
+    assert.deepEqual(labelsOf(plan).slice(0, 4), [
+      'Depth, Roof',
+      'Value, Roof',
+      'Depth, Wall',
+      'Value, Wall'
+    ]);
+    assert.deepEqual(reasonsOf(plan), []);
+  });
+
+  it('counts the fields that share the words below them', async () => {
+    const { plan } = await planOf(({ doc, page }) => {
+      const { page: sheet, write } = page();
+      const parts = [0, 1, 2, 3].map(at => [`part${at}`, 60 + at * 40, 700, 40, 18]);
+      drawFields(doc, sheet, parts);
+      write('Number of the account to pay to', 61, 690, 8);
+    });
+    assert.deepEqual(
+      labelsOf(plan),
+      [1, 2, 3, 4].map(at => `Number of the account to pay to (${at}/4)`)
+    );
+  });
+
+  it('has no name for a field with nothing but a number beside it', async () => {
+    const { plan } = await planOf(({ doc, page }) => {
+      const { page: sheet, write } = page();
+      write('1.', 60, 700);
+      drawFields(doc, sheet, [['x', 80, 695, 200, 18]]);
+    });
+    assert.deepEqual(labelsOf(plan), [undefined]);
+  });
+});
+
+describe('heads and doubt in tables', () => {
+  /** The table of ROWS in plain letters, cut as `widths` says. */
+  const drawRows = (rows, widths) =>
+    planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      drawGrid(sheet, { x: 60, top: 700, widths, height: 20, rows: rows.length });
+      rows.forEach((row, at) => {
+        let x = 65;
+        row.forEach((text, column) => {
+          write(text, x, 686 - at * 20);
+          x += widths[column] ?? 60;
+        });
+      });
+    });
+
+  it('takes the sign and the text of an entry as the name of its price', async () => {
+    const { plan } = await drawRows(
+      [
+        ['a)', 'for a small bin', '11,00'],
+        ['b)', 'for a large bin', '22,00'],
+        ['c)', 'for a container', '33,00']
+      ],
+      [30, 160, 80]
+    );
+    for (const row of all(plan, 'TR')) {
+      assert.deepEqual(
+        row.children.map(({ role }) => role),
+        ['TH', 'TH', 'TD']
+      );
+    }
+  });
+
+  it('takes years as the names of rows', async () => {
+    const { plan } = await drawRows(
+      ['1950', '1970', '1990', '2010'].map((year, at) => [year, `${at + 3}1.000`]),
+      [80, 100]
+    );
+    assert.ok(all(plan, 'TR').every(({ children }) => children[0].role === 'TH'));
+  });
+
+  it('takes names in plain letters over rows of numbers as heads', async () => {
+    const { plan } = await drawRows(
+      [
+        ['Town', 'People', 'Area'],
+        ['Northam', '1.111', '10,1'],
+        ['Southam', '2.222', '20,2'],
+        ['Westham', '3.333', '30,3']
+      ],
+      [100, 80, 80]
+    );
+    const [first] = all(plan, 'TR');
+    assert.ok(first.children.every(({ role }) => role === 'TH'));
+    assert.deepEqual(reasonsOf(plan), []);
+  });
+
+  it('is unsure about tables right below each other', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      // One table for a reader: a white strip parts its lines.
+      for (const [top, widths] of [
+        [700, [100, 100, 100]],
+        [634, [150, 150]]
+      ]) {
+        drawGrid(sheet, { x: 60, top, widths, height: 20, rows: 3 });
+        for (let row = 0; row < 3; row += 1) {
+          widths.forEach((width, at) =>
+            write(`Part ${row} ${at}`, 65 + at * width, top - 14 - row * 20)
+          );
+        }
+      }
+    });
+    assert.ok(reasonsOf(plan).includes('unsure-table'), JSON.stringify(outline(plan)));
+  });
+
+  it('keeps the last row of a table at the foot of the page', async () => {
+    const { plan } = await planOf(({ page }) => {
+      for (let sheet = 0; sheet < 3; sheet += 1) {
+        const { write } = page();
+        for (let row = 0; row < 48; row += 1) {
+          write(`Street ${row}`, 60, 760 - row * 15);
+          [0, 1, 2].forEach(at => write(`${sheet}${row},${at}`, 220 + at * 90, 760 - row * 15));
+        }
+      }
+    });
+    const text = plan.children.map(wordsOf).join(' ');
+    assert.equal(text.match(/Street 47/g)?.length, 3);
+  });
+
+  it('is unsure when cells hold the numbers of two columns', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      drawGrid(sheet, { x: 60, top: 700, widths: [100, 200], height: 20, rows: 5 });
+      for (let row = 0; row < 5; row += 1) {
+        write(row ? `Town ${row}` : 'Name', 65, 686 - row * 20);
+        write(row ? `${row}1.111` : '2024', 170, 686 - row * 20);
+        write(row ? `${row}2.222` : '2025', 290, 686 - row * 20);
+      }
+    });
+    assert.deepEqual(reasonsOf(plan), ['unsure-table']);
+  });
+});
+
+describe('signs', () => {
+  it('knows sources in square brackets as a list', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      for (let at = 1; at < 4; at += 1) {
+        write(`[${at}]`, 60, 740 - at * 14);
+        write(`A. Author, Title of the book ${at}`, 82, 740 - at * 14);
+      }
+    });
+    assert.equal(all(plan, 'LI').length, 3);
+  });
+
+  it('knows a larger sign before a text as the sign of an entry', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      for (let at = 0; at < 4; at += 1) {
+        write('•', 60, 738 - at * 40, 20);
+        write('an entry that needs two lines to say', 82, 740 - at * 40);
+        write('what has to be done by the office', 82, 726 - at * 40);
+      }
+    });
+    assert.equal(all(plan, 'LI').length, 4);
+  });
+
+  it('does not nest the entries of the next column', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      for (const x of [60, 320]) {
+        for (let at = 0; at < 6; at += 1) {
+          write('•', x, 740 - at * 28);
+          write('an entry that needs two lines to say', x + 16, 740 - at * 28);
+          write('what has to be done by the office', x + 16, 727 - at * 28);
+        }
+      }
+    });
+    const [list, ...others] = all(plan, 'L');
+    assert.equal(others.length, 0);
+    assert.equal(list.children.length, 12);
+  });
+
+  it('puts an accent that is drawn over its letter into the letter', async () => {
+    const { plan } = await planOf(({ page, plain }) => {
+      const { write } = page();
+      write('O', 60, 700);
+      write('¨', 60 + (plain.widthOfTextAtSize('O', 11) - 3.6) / 2, 702);
+      write('kobilanz', 60 + plain.widthOfTextAtSize('O', 11), 700);
+    });
+    assert.equal(wordsOf(plan.children[0]), 'Ökobilanz');
   });
 });

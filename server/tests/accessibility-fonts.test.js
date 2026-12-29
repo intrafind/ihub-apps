@@ -27,6 +27,7 @@ import {
 } from '../services/documents/accessibility/engine/fonts/characterMaps.js';
 import { Sfnt } from '../services/documents/accessibility/engine/fonts/sfnt.js';
 import { Cff } from '../services/documents/accessibility/engine/fonts/cff.js';
+import { Judge, boxedShape } from '../services/documents/accessibility/engine/fonts/likeness.js';
 import { Type1 } from '../services/documents/accessibility/engine/fonts/type1.js';
 import { textOfName } from '../services/documents/accessibility/engine/fonts/glyphNames.js';
 
@@ -595,6 +596,212 @@ describe('composite fonts', () => {
       'wingdings'
     );
     assert.equal(textsOf(font).textOf(1) + textsOf(font).textOf(2), '\u25aa\u2713');
+  });
+});
+
+describe('fonts that do not say what their codes mean', () => {
+  const PANGRAM = 'Falsches Üben von Xylophonmusik quält jeden größeren Zwerg, Il+1379 BDGIKRT';
+  const letters = [...new Set(PANGRAM.replaceAll(' ', ''))];
+  const hexOf = (numbers, size) =>
+    numbers.map(number => number.toString(16).padStart(size, '0')).join('');
+  const readBack = (font, codes) => codes.map(code => textsOf(font).textOf(code)).join('');
+
+  /** A simple font whose codes only the usual encodings explain. */
+  async function simpleFont(text, codeOf, fontName, family = 'Arial') {
+    const source = new Sfnt(await fontProgram(family));
+    const wanted = [...text].map(letter => {
+      const glyph = source.unicode.get(letter.codePointAt(0));
+      return { glyph, width: source.widthOf(glyph) };
+    });
+    const program = source.subset(wanted);
+    const codes = [...text].map(codeOf);
+    const map = new Map(codes.map((code, index) => [code, index + 1]));
+    program.setMappings([{ platform: 1, encoding: 0, map }]);
+    const widths = new Array(256).fill(0);
+    codes.forEach((code, index) => (widths[code] = wanted[index].width));
+    const bytes = program.save();
+    const found = await repaired(
+      context => ({
+        Type: 'Font',
+        Subtype: 'TrueType',
+        BaseFont: `ABCDEF+${fontName}`,
+        FirstChar: 0,
+        LastChar: 255,
+        Widths: widths,
+        FontDescriptor: descriptorWith(context, bytes, { Flags: 4 })
+      }),
+      show(hexOf(codes, 2)),
+      `silent-${fontName}-${text.length}`
+    );
+    return { ...found, text: readBack(found.font, codes) };
+  }
+
+  /** A composite font whose codes are numbers of glyphs. `numberOf` says which one a letter has. */
+  async function compositeFont(text, numberOf, fontName, family = 'Arial') {
+    const source = new Sfnt(await fontProgram(family));
+    const codes = [...text].map(numberOf);
+    const wanted = Array.from({ length: Math.max(...codes) }, () => ({ glyph: null, width: 0 }));
+    [...text].forEach((letter, index) => {
+      const glyph = source.unicode.get(letter.codePointAt(0));
+      wanted[codes[index] - 1] = { glyph, width: source.widthOf(glyph) };
+    });
+    const bytes = source.subset(wanted).save();
+    const found = await repaired(
+      context => ({
+        Type: 'Font',
+        Subtype: 'Type0',
+        BaseFont: `ABCDEF+${fontName}`,
+        Encoding: 'Identity-H',
+        DescendantFonts: [
+          context.obj({
+            Type: 'Font',
+            Subtype: 'CIDFontType2',
+            BaseFont: `ABCDEF+${fontName}`,
+            CIDToGIDMap: 'Identity',
+            W: [1, wanted.map(({ width }) => width)],
+            FontDescriptor: descriptorWith(context, bytes, { Flags: 4 })
+          })
+        ]
+      }),
+      show(hexOf(codes, 4)),
+      `silent-composite-${fontName}-${text.length}`
+    );
+    return { ...found, text: readBack(found.font, codes) };
+  }
+
+  const macCode = letter =>
+    ({ Ü: 0x86, ä: 0x8a, ö: 0x9a, ß: 0xa7 })[letter] ?? letter.charCodeAt(0);
+  const byOrder = shift => letter => letter.charCodeAt(0) + shift;
+  const usual = letters.filter(letter => letter <= '~').join('');
+
+  for (const fontName of ['Arial', 'Mystery']) {
+    test(`${fontName}: letters that look alike keep the character of their code`, async () => {
+      const windows = await simpleFont(letters.join(''), letter => letter.charCodeAt(0), fontName);
+      assert.equal(windows.text, letters.join(''));
+      assert.deepEqual(windows.result.problems, []);
+    });
+
+    test(`${fontName}: umlauts of a Macintosh font are found by their outlines`, async () => {
+      const { text, result } = await simpleFont(letters.join(''), macCode, fontName);
+      assert.equal(text, letters.join(''));
+      assert.deepEqual(result.problems, []);
+    });
+
+    test(`${fontName}: numbers of glyphs in the usual order become letters`, async () => {
+      const { text, result } = await compositeFont(usual, byOrder(-29), fontName);
+      assert.equal(text, usual);
+      assert.deepEqual(result.problems, []);
+    });
+  }
+
+  test('an order nobody knows counts when enough outlines speak for it', async () => {
+    const { text, result } = await compositeFont(usual, byOrder(40), 'Mystery', 'Times New Roman');
+    assert.equal(text, usual);
+    assert.deepEqual(result.problems, []);
+  });
+
+  test('few letters are read, and a person has to look at them', async () => {
+    const { text, result } = await compositeFont('Haken', byOrder(-29), 'Mystery');
+    assert.equal(text, 'Haken');
+    assert.deepEqual(result.problems, [{ code: 'unsure-character', font: 'Mystery', pages: [0] }]);
+  });
+
+  test('without an order nothing is guessed', async () => {
+    const mixed = letter => 1 + ((usual.indexOf(letter) * 17) % usual.length);
+    const { text, result } = await compositeFont(usual.slice(0, 7), mixed, 'Mystery');
+    assert.equal(text, '\ufffd'.repeat(7));
+    assert.deepEqual(codesOf({ result }, 'problems'), ['unknown-character']);
+  });
+
+  test('many letters without an order are read by their design, and none is wrong', async () => {
+    const mixed = letter => 1 + ((usual.indexOf(letter) * 17) % usual.length);
+    const { text } = await compositeFont(usual, mixed, 'Mystery');
+    const wrong = [...text].filter((each, at) => each !== '\ufffd' && each !== usual[at]);
+    assert.deepEqual(wrong, []);
+    assert.ok([...text].filter(each => each !== '\ufffd').length > usual.length * 0.8);
+  });
+
+  test('codes that are not letters do not become letters', async () => {
+    const { text } = await simpleFont('Haken', letter => 33 + 'Haken'.indexOf(letter), 'Mystery');
+    assert.equal(text, '\ufffd'.repeat(5));
+  });
+
+  test('a CFF font shows its outlines, and is read like the others', async () => {
+    const source = new Sfnt(await fontProgram('Arial'));
+    const signs = new Cff(await fontProgram('Symbol'));
+    const greek = new Judge(new Sfnt(await fontProgram('DejaVu Sans')), 'αβγδλπωΣΩ');
+    for (const [glyphName, text] of Object.entries({ alpha: 'α', lambda: 'λ', Sigma: 'Σ' })) {
+      const shape = boxedShape(signs, signs.glyphOfName(glyphName));
+      assert.equal(greek.ranking(shape)[0].text, text);
+    }
+    const number = value => [28, (value >> 8) & 255, value & 255];
+    const codes = [...usual].map(letter => {
+      const glyph = source.unicode.get(letter.charCodeAt(0));
+      const width = source.widthOf(glyph);
+      const code = signs.addGlyph({ width, name: `g${letter.charCodeAt(0) - 29}` });
+      let at = { x: 0, y: 0 };
+      const drawing = source.contoursOf(glyph).flatMap(contour =>
+        contour.flatMap((point, index) => {
+          const next = { x: Math.round(point.x / 2.048), y: Math.round(point.y / 2.048) };
+          const step = [...number(next.x - at.x), ...number(next.y - at.y), index ? 5 : 21];
+          at = next;
+          return step;
+        })
+      );
+      signs.charStrings[code] = Uint8Array.from([...drawing, 14]);
+      signs.setWidth(code, width);
+      return code;
+    });
+    const bytes = signs.save();
+    const found = await repaired(
+      context => ({
+        Type: 'Font',
+        Subtype: 'Type0',
+        BaseFont: 'ABCDEF+Arial',
+        Encoding: 'Identity-H',
+        DescendantFonts: [
+          context.obj({
+            Type: 'Font',
+            Subtype: 'CIDFontType0',
+            BaseFont: 'ABCDEF+Arial',
+            FontDescriptor: descriptorWith(context, bytes, {
+              key: 'FontFile3',
+              entries: { Subtype: 'CIDFontType0C' },
+              Flags: 4
+            }),
+            W: codes.flatMap(code => [code, [signs.widthOf(code)]])
+          })
+        ]
+      }),
+      show(hexOf(codes, 4)),
+      'silent-cff'
+    );
+    const text = readBack(found.font, codes);
+    const wrong = [...text].filter((each, at) => each !== '\ufffd' && each !== usual[at]);
+    assert.deepEqual(wrong, []);
+    assert.ok([...text].filter(each => each !== '\ufffd').length > usual.length * 0.8, text);
+  });
+
+  test('pictures of Wingdings fonts have the character of their code', async () => {
+    const pictures = async (codes, fontName) => {
+      const list = [...'ABCDE'].slice(0, codes.length).join('');
+      return (await simpleFont(list, letter => codes[list.indexOf(letter)], fontName)).text;
+    };
+    assert.equal(await pictures([0x6c, 0xa7, 0xfc, 0xe0, 0xfe], 'Wingdings-Regular'), '●▪✓→☑');
+    assert.equal(await pictures([0x50, 0x52, 0xa3, 0x6a], 'Wingdings2'), '✓☑□①');
+    assert.equal(await pictures([0x22, 0x7d, 0x81], 'Wingdings 3'), '→►▲');
+    assert.equal(await pictures([0x61, 0x34], 'Webdings'), '✔►');
+  });
+
+  test('pictures without a code are read by their outlines, for a person to check', async () => {
+    const { text, result } = await compositeFont(
+      '✓●',
+      letter => (letter === '●' ? 9 : 5),
+      'Wingdings',
+      'DejaVu Sans'
+    );
+    assert.equal(text, '✓●');
+    assert.deepEqual(codesOf({ result }, 'problems'), ['unsure-character']);
   });
 });
 

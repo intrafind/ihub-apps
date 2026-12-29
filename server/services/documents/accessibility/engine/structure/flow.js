@@ -308,7 +308,9 @@ export function gatherLists(blocks) {
     if (isEntry) {
       const place = block.mark.u0 - (block.column?.u0 ?? 0);
       const item = { block, more: [] };
-      const samePage = open.length && last(open).page === block.page;
+      // Below the entry before it; in the next column or on the next page only the indent counts.
+      const samePage =
+        open.length && last(open).page === block.page && block.lines[0].base < last(open).base;
       while (open.length) {
         const list = last(open);
         const isSame = follows(list.mark, block.mark);
@@ -354,6 +356,7 @@ export function gatherLists(blocks) {
       list.u0 = block.mark.u0;
       list.place = place;
       list.page = last(block.lines).page;
+      list.base = last(block.lines).base;
       return;
     }
     if (open.length && belongs(block, open, blocks[index + 1])) {

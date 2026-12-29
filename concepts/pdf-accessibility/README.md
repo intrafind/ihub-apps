@@ -17,6 +17,21 @@ Status: in development, 2026-12-29. This page is the decision record.
 | 6 | Signed, encrypted, damaged files | Refused with a reason | A change breaks a signature |
 | 7 | Where does the engine run? | Pure ES modules without Node built-ins, so it runs on the server, in a worker and in the browser | The try-it page repairs files without an upload |
 
+## When a page goes to a person because of its structure
+
+A needless flag costs a minute; a wrong page without a flag costs trust. So a flag is only left out when
+the page itself shows that there is no doubt.
+
+- **Reading order** is unsure when the file draws the text back and forth between columns, when rows are
+  read from text that is written in blocks, when names lie scattered on a map or a chart, and when a tick
+  box is torn from its words. Two columns that the file writes one after the other are not unsure.
+- **Tables** are unsure when two numbers stand side by side in one cell, when tables touch without a gap,
+  and when rows differ in their cells. Heads in plain letters and years as names of rows are no doubt.
+- **Fields** take their name from words beside, above or below them, or from the head of their column.
+  Only a field without any such words is unsure.
+
+Known gap: no flag covers wrong heading levels, for example when bold lines are no headings.
+
 ## Engine contract
 
 Folder `server/services/documents/accessibility/engine/`. Rules: no `node:` imports, no file system;
@@ -86,3 +101,39 @@ they came from becomes an artifact.
 - German and English data are used one at a time. With both at once, umlauts came out wrong.
 - The size of the letters is measured from the boxes and evened out. Bold letters are not known, so
   headings that differ only in weight are missed.
+
+### Fonts that do not say what their letters are
+
+Some files embed a font but leave out the table from codes to text. The repair then needs evidence for
+each letter. Without evidence it writes U+FFFD ("unknown"), because a wrong letter is worse than a
+missing one, and the page stays on the list for a person (`unreadable-text`).
+
+The code is in `engine/fonts/`: `readers.js` finds free fonts to compare with, `codeReading.js` decides.
+
+1. **How codes become letters.** Candidates are the usual encodings (Windows, Macintosh, Standard), the
+   usual orders of glyphs (glyph 3 is the space, so glyph 36 is `A`; fonts from Adobe begin with the
+   space), and any constant shift. `likeness.js` compares each outline with a free font. Under the right
+   candidate about nine of ten outlines look like their letter, under a wrong one nearly none.
+2. **When a candidate counts.** At least 4 outlines and 60 % must agree; for a shift that is not a usual
+   order 8 and 70 %. With fewer than 8 or less than 70 % the text is written, but the problem
+   `unsure-character` puts the pages on the list.
+3. **Outline against code.** Where both could be right (`I` and `l`), the code decides. An outline that
+   clearly shows another letter wins. This corrects umlauts and `ß` when Macintosh and Windows codes were
+   mixed up. Outside the usual letters each glyph must prove itself.
+4. **No candidate fits.** Only a free font of the same design may read the outlines (`twinShapes.js`). It is
+   chosen by the name, or by widths and outlines when at least 80 % of the glyphs match.
+5. **Picture fonts.** Wingdings, Wingdings 2 and 3, Webdings and Symbol have tables from code to character
+   (`symbolFonts.js`), after the Unicode mapping of these fonts. Where the file only has numbers of glyphs,
+   the outline is compared with DejaVu Sans, and a person has to check the page.
+
+Test: the text tables of the 65 development files were removed and the result compared with them.
+Numbers are right / wrong / unknown letters, counted once per font.
+
+| Fonts | Before | After |
+| --- | --- | --- |
+| Composite, TrueType | 1947 / 2 / 197 | 2048 / 2 / 96 |
+| Composite, CFF | 0 / 0 / 345 | 342 / 0 / 3 |
+| Simple TrueType, encoding removed too | 4936 / 21 / 400 | 5309 / 21 / 27 |
+
+The 21 are small letters that the font draws as capitals and calls capitals itself. Limits: Type 1 fonts
+are read by the names of their glyphs only, and a font of an unknown design without any order stays unknown.

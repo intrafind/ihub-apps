@@ -181,11 +181,13 @@ export class RepairContext {
    *
    * @param {Object} work
    * @param {(code: number) => { name?: string|null, guesses: () => Iterable<string|null>,
-   *   shape?: () => string|null|undefined, isBlank: boolean, width: number, key?: string }} work.about - `name` is the glyph name a
-   *   reader sees in the font. `guesses` are texts the font gives a reason for, best one first. `shape` reads the outline.
+   *   isBlank: boolean, width: number, key?: string }} work.about - `name` is the glyph name a
+   *   reader sees in the font. `guesses` are texts the font gives a reason for, best one first.
+   * @param {{ textOf: (code: number) => string|null, isUnsure: boolean }} [work.reading] - Reads the
+   *   outlines, for codes without any other reason.
    * @param {CharacterMap} [work.map] - The codes of a composite font.
    */
-  repairTexts({ font, fontName, use, about, map = null }) {
+  repairTexts({ font, fontName, use, about, map = null, reading = null }) {
     const existing = this.textsOf(font);
     const texts = new Map();
     let isWrong = false;
@@ -194,7 +196,7 @@ export class RepairContext {
     let byShape = 0;
     for (const code of use.codes) {
       const said = existing?.textOf(code);
-      const { name: glyphName, guesses, shape, isBlank, width, key } = about(code);
+      const { name: glyphName, guesses, isBlank, width, key } = about(code);
       const listed = glyphName && isListed(glyphName) ? listedText(glyphName) : null;
       const now = said ?? listed;
       let text = isUseful(now) && !isPrivate(now) ? now : null;
@@ -204,8 +206,8 @@ export class RepairContext {
         if (text) break;
       }
       if (!text && key) text = this.textByShape(fontName, key);
-      if (!text && !isBlank && shape) {
-        text = shape() || null;
+      if (!text && !isBlank && reading) {
+        text = reading.textOf(code) || null;
         if (text) byShape += 1;
       }
       if (!text && isBlank) text = width < NARROWEST_SPACE ? '\u200b' : ' ';
@@ -221,6 +223,7 @@ export class RepairContext {
       texts.set(code, text);
     }
     if (unknown) this.problem('unknown-character', fontName, use, { count: unknown });
+    if (reading?.isUnsure) this.problem('unsure-character', fontName, use);
     if (!isWrong) return;
     this.fix('text-of-characters', named);
     this.fix('text-read-by-shape', byShape);

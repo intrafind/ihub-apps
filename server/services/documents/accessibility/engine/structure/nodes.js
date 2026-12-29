@@ -15,6 +15,10 @@ import { isNumeric } from './textTable.js';
 const isSameTarget = (a, b) =>
   Boolean(a.target || a.uri) && (a.target || a.uri) === (b.target || b.uri);
 const DOTS = /[.·…_]/;
+/** A year or a day: it names a row or a column, it is no value. */
+const DATE = /^(?:(?:\d{1,2}\.){0,2}\s?(?:19|20)\d\d\*?|1[5-9]\d\d)$/;
+/** The sign of an entry, alone in its cell. */
+const MARK = /^\(?(?:\d{1,3}|[a-z])[.)]$/i;
 
 /** Makes nodes and remembers which characters they own. */
 export function nodeMaker(states, language) {
@@ -352,7 +356,16 @@ export function headOf({ cells, rows, columns }) {
     1,
     ...first.filter(({ colSpan }) => colSpan < columns).map(({ rowSpan }) => rowSpan)
   );
-  if (isStrong(first) && !isBoldRest && filled.length) {
+  // Every head starts in bold letters, with a hint in small ones below; no other row does.
+  const startsStrong = own => {
+    const starts = own.filter(cell => linesOf(cell).length);
+    return starts.length > 1 && starts.every(cell => isBold(linesOf(cell)[0]));
+  };
+  const isHinted =
+    startsStrong(first) &&
+    filled.length >= Math.min(columns, 2) &&
+    Array.from({ length: rows - 1 }, (_, at) => row(at + 1)).every(own => !startsStrong(own));
+  if ((isStrong(first) || isHinted) && !isBoldRest && filled.length) {
     head = reach;
     while (
       head < Math.min(rows - 1, 4) &&
@@ -362,14 +375,40 @@ export function headOf({ cells, rows, columns }) {
       head += 1;
     }
   }
+  // Rows above the first numbers, when nearly all rows below have some: heads in plain letters.
+  const isData = cell => isNumeric(textIn(cell)) && !DATE.test(textIn(cell));
+  const hasData = at => {
+    const own = row(at).filter(cell => cell.column > 0 && textIn(cell));
+    return own.length > 0 && own.filter(isData).length >= 0.5 * own.length;
+  };
+  if (!head && rows > 4) {
+    let start = 0;
+    while (start < Math.min(4, rows) && !hasData(start)) start += 1;
+    const below = Array.from({ length: rows - start }, (_, at) => start + at);
+    const isRead = start > 0 && start < 4 && below.filter(hasData).length >= 0.8 * below.length;
+    // One text over the whole width is a title, and it does not name a column.
+    const names = row(start - 1).filter(cell => textIn(cell)).length;
+    if (isRead && names >= 0.6 * columns) head = start;
+  }
   const names = column(0).filter(cell => textIn(cell) && cell.row >= head);
   const others = cells.filter(
     cell => cell.column > 0 && cell.row >= Math.max(1, head) && textIn(cell)
   );
+  // A year names its row like a word does.
   const isNamed =
-    names.length >= 2 && names.filter(cell => isNumeric(textIn(cell))).length <= 0.2 * names.length;
+    names.length >= 2 &&
+    (names.every(cell => DATE.test(textIn(cell))) ||
+      names.filter(cell => isNumeric(textIn(cell))).length <= 0.2 * names.length);
   const isStrongColumn = isNamed && isStrong(names) && !isStrong(others);
   const isLabel = names.filter(cell => /:$/.test(textIn(cell))).length > 0.5 * names.length;
+  // Entries `a)`, `b)` with a text and a price: the sign and the text name the row.
+  const isMarked =
+    columns > 2 &&
+    isNamed &&
+    [...first.filter(cell => cell.column === 0), ...names].every(cell => MARK.test(textIn(cell))) &&
+    column(1).every(cell => /\p{L}{3}/u.test(textIn(cell))) &&
+    cells.every(cell => cell.column < 2 || !textIn(cell) || isNumeric(textIn(cell)));
+  if (isMarked) return { rows: 0, columns: 2 };
   if (!head) {
     const isOnlyNames = columns === 2 && (isStrongColumn || isLabel);
     const looksSo =

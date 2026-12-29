@@ -159,7 +159,7 @@ function repairGlyphList(repair, descriptor, opened, isChanged) {
   repair.fix('list-of-glyphs');
 }
 
-export function repairComposite(repair, { font, fontName, use, embedded, twin }) {
+export function repairComposite(repair, { font, fontName, use, embedded, reader }) {
   const encoding = nameIn(font, 'Encoding');
   if (encoding !== null && !PREDEFINED.test(encoding)) {
     font.set(name('Encoding'), name('Identity-H'));
@@ -185,12 +185,11 @@ export function repairComposite(repair, { font, fontName, use, embedded, twin })
   const widths = readCompositeWidths(descendant);
   const table = symbolTableOf(fontName);
   const original = program.count;
-  const advances = isOutline ? program.advances.slice() : [];
-  const originalWidth = glyph =>
-    ((advances[glyph] ?? program.advances[glyph]) * 1000) / program.unitsPerEm;
 
   const cids = new Map();
   const glyphs = new Map();
+  /** What a reader draws for each code, at the width the font had for it. */
+  const drawn = [];
   /** New places in the table from glyph numbers to glyphs. */
   const placed = new Map();
   const newWidths = new Map();
@@ -232,6 +231,7 @@ export function repairComposite(repair, { font, fontName, use, embedded, twin })
         newWidths.set(place, width);
       }
     } else {
+      drawn.push({ code, glyph, width: program.widthOf(glyph), numbers: [place, glyph] });
       const known = wanted.get(glyph);
       const isWrong = Math.abs(program.widthOf(glyph) - width) > TOLERANCE;
       if (isWrong) corrected += 1;
@@ -284,11 +284,13 @@ export function repairComposite(repair, { font, fontName, use, embedded, twin })
   if (table && symbols) {
     for (const [code, glyph] of program.mapping(3, 0)?.map ?? []) symbols.set(glyph, code & 255);
   }
+  const reading = reader?.read({ program, shown: drawn, isEncoded: false });
   repair.repairTexts({
     font,
     fontName,
     use,
     map,
+    reading,
     about: code => {
       const glyph = glyphs.get(code);
       return {
@@ -299,9 +301,6 @@ export function repairComposite(repair, { font, fontName, use, embedded, twin })
             yield textOfName(program.names[glyph]);
           } else if (isNamed) yield textOfName(program.nameOf(glyph));
         },
-        shape: () =>
-          (table ? twin?.pictureOf(glyph, originalWidth(glyph)) : null) ??
-          twin?.textOf(program, glyph, originalWidth(glyph)),
         isBlank: program.isBlank(glyph),
         width: widths.of(cids.get(code)),
         key: program.outlineKey(glyph)

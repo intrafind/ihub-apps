@@ -64,7 +64,7 @@ const LOOKS_LIKE = {
 };
 const JOINED = { ff: '\ufb00', fi: '\ufb01', fl: '\ufb02', ffi: '\ufb03', ffl: '\ufb04' };
 
-const looksOf = (font, descriptor) => {
+export const looksOf = (font, descriptor) => {
   const flags = numberIn(descriptor, 'Flags') ?? 0;
   const text = plainName(nameIn(font, 'BaseFont'));
   return {
