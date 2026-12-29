@@ -2766,6 +2766,16 @@
         "medium": "Mittel (2K)",
         "high": "Hoch (4K)"
       },
+      "endpoints": {
+        "title": "Server",
+        "hint": "Auf jedem Server läuft dasselbe Modell. iHub verteilt die Chats auf die Server, hält jeden Chat auf einem Server und überspringt einen Server, der nicht antwortet.",
+        "add": "Weiteren Server hinzufügen",
+        "addHint": "Für ein Modell, das Sie auf mehreren Servern betreiben, zum Beispiel einem pro Grafikkarte.",
+        "server": "Server {{number}}",
+        "remove": "Server {{number}} entfernen",
+        "likeModel": "Wie das Modell",
+        "duplicate": "Dieser Server steht schon in der Liste."
+      },
       "ttsVoices": {
         "addLanguage": "+ Stimme für eine Sprache hinzufügen",
         "removeLanguage": "Entfernen",

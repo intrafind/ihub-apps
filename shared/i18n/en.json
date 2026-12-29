@@ -1968,6 +1968,16 @@
         "medium": "Medium (2K)",
         "high": "High (4K)"
       },
+      "endpoints": {
+        "title": "Servers",
+        "hint": "Each server runs the same model. iHub spreads the chats over them, keeps each chat on one server and skips a server that does not answer.",
+        "add": "Add another server",
+        "addHint": "For a model you run on several servers, for example one per graphics card.",
+        "server": "Server {{number}}",
+        "remove": "Remove server {{number}}",
+        "likeModel": "As the model",
+        "duplicate": "This server is already in the list."
+      },
       "ttsVoices": {
         "addLanguage": "+ Add a voice for a language",
         "removeLanguage": "Remove",

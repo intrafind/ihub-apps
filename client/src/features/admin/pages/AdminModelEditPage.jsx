@@ -199,6 +199,13 @@ function AdminModelEditPage() {
       formDataObj.apiKey = '';
     }
 
+    // A server with a key of its own shows the placeholder, like the model.
+    if (model.endpoints) {
+      formDataObj.endpoints = model.endpoints.map(endpoint =>
+        endpoint.apiKeySet ? { ...endpoint, apiKey: API_KEY_PLACEHOLDER } : endpoint
+      );
+    }
+
     console.log('Form data set with name:', ensureLocalizedObject(model.name));
     console.log('Form data set with description:', ensureLocalizedObject(model.description));
     return formDataObj;
@@ -263,6 +270,9 @@ function AdminModelEditPage() {
     if (cleaned.entities) dataToSend.entities = cleaned.entities;
     if (cleaned.modelId !== undefined) dataToSend.modelId = cleaned.modelId;
     dataToSend.hint = cleaned.hint;
+    // Undefined for a model with one URL (the loop below drops it).
+    dataToSend.endpoints = cleaned.endpoints;
+    if (cleaned.endpoints) delete dataToSend.url;
 
     // Remove empty and undefined fields (but preserve API key placeholder)
     Object.keys(dataToSend).forEach(key => {
