@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Engine } from './engine.mjs';
-import { firstWords, fitCard, measured, simulated } from './fit-metrics.mjs';
-import { cardParams, simulate } from './replay.mjs';
+import { firstWords, fitCard, fittedValues, measured, simulated } from './fit-metrics.mjs';
+import { cardParams, setOption, simulate } from './replay.mjs';
 import { metricsText } from './serve.mjs';
 
 const UNIT = 16;
@@ -39,7 +39,7 @@ function metricsOf(params, seed) {
 }
 
 test('finds the reading speed of a card from its /metrics alone', () => {
-  const { params } = cardParams('c2-slow');
+  const { params } = cardParams('a');
   const real = { ...params, prefillMsPerToken: 0.045, stepBaseMs: 7, decodeMsPerRequest: 0.6 };
   const target = measured(metricsText(new Engine(real), 'm'), metricsOf(real, 77));
   assert.ok(target.read > 0 && target.stepCount > 0);
@@ -75,4 +75,20 @@ test('fits a card that names no step times of its own', () => {
   const { params: found, error } = fitCard(target, { ...workload, params: start });
   assert.ok(Math.abs(found.prefillMsPerToken / 0.1211 - 1) < 0.15, `${found.prefillMsPerToken}`);
   assert.ok(error < 0.1, `${error}`);
+});
+
+test('the printed --set gives a replay every value that was fitted', () => {
+  const { params: card } = cardParams('a');
+  const target = {
+    ...measured(metricsText(new Engine(card), 'm'), metricsOf(card, 3)),
+    acceptance: [0.91, 0.523]
+  };
+  const { params: found } = fitCard(target, { ...workload, params: card });
+  assert.deepEqual(found.draftAcceptance, [0.91, 0.523]);
+  const { params: replayed } = cardParams('a', setOption(fittedValues(found)));
+  assert.deepEqual(replayed.draftAcceptance, found.draftAcceptance);
+  for (const [name, value] of Object.entries(found)) {
+    if (typeof value !== 'number' || replayed[name] === undefined) continue;
+    assert.ok(Math.abs(replayed[name] - value) <= Math.abs(value) * 0.01, name);
+  }
 });

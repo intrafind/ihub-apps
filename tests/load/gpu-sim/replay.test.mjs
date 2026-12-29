@@ -134,3 +134,13 @@ test('recordings with different luck get the same share of long files', () => {
     assert.ok(Math.abs(sessions.at(-1).weight / total - 2 / 6) < 1e-9);
   }
 });
+
+test('recordings cannot be balanced when one has no chat of a size another has', () => {
+  const recording = sizes => ({
+    traces: { chatFile: { sessions: sizes.map(prompt => ({ calls: [{ prompt }] })) } }
+  });
+  const both = [recording([1000, 120_000]), recording([1000, 2000])];
+  assert.throws(() => balance(both, ['chatFile']), /recording 2 of 2 .* 100000 or more tokens/);
+  const { sessions } = both[0].traces.chatFile;
+  assert.ok(sessions.every(session => session.weight === undefined));
+});

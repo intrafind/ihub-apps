@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BlockPool, CpuTier } from './blockPool.mjs';
-import { Engine } from './engine.mjs';
+import { DEFAULT_PARAMS, Engine } from './engine.mjs';
 
 const B = 1056;
 
@@ -268,4 +268,138 @@ test('a request that is cancelled while it loads gives everything back', () => {
   engine.cancel(entry);
   assert.ok(engine.idle);
   assert.equal(engine.pool.used, 0);
+});
+
+/** Submit [name, tokens, output, at] requests; returns the names in order of their first word. */
+function order(params, list) {
+  const engine = new Engine(params);
+  const entries = list.map(([name, tokens, output, at]) => [
+    name,
+    engine.submit(request([[name, tokens]], output), at)
+  ]);
+  drain(engine, Math.max(...list.map(([, , , at]) => at)));
+  const names = entries.sort((a, b) => a[1].firstTokenAt - b[1].firstTokenAt).map(([n]) => n);
+  return { engine, names, entries: Object.fromEntries(entries) };
+}
+
+test('priority: a short prompt overtakes a long one that still waits', () => {
+  const list = [
+    ['running', 60_000, 50, 0],
+    ['long', 60_000, 20, 1],
+    ['short', 2_000, 20, 2]
+  ];
+  const params = { poolBlocks: 80 };
+  assert.deepEqual(order(params, list).names, ['running', 'long', 'short']);
+  for (const priority of ['size', 'aged']) {
+    assert.deepEqual(order({ ...params, priority }, list).names.slice(-1), ['long'], priority);
+  }
+});
+
+test('priority "aged": a long prompt keeps its place against much later ones', () => {
+  const list = [
+    ['long', 40_000, 20, 0],
+    ['late', 2_000, 20, 20_000]
+  ];
+  const params = { poolBlocks: 60 };
+  assert.equal(order({ ...params, priority: 'size' }, list).names[0], 'late');
+  assert.equal(order({ ...params, priority: 'aged' }, list).names[0], 'long');
+});
+
+test('priority: an arrival never throws out a running request', () => {
+  const engine = new Engine({ poolBlocks: 80, priority: 'size' });
+  const long = engine.submit(request([['long', 60_000]], 20), 0);
+  const now = engine.step(0).ms;
+  engine.submit(request([['short', 30_000]], 20), now);
+  drain(engine, now);
+  assert.equal(long.preempted, 0);
+});
+
+test('two prompts that each fit alone start together; then one has to go back', () => {
+  const list = [
+    ['short', 30_000, 20, 0],
+    ['long', 45_000, 20, 1]
+  ];
+  for (const priority of [null, 'size']) {
+    const { engine, entries } = order(
+      { poolBlocks: 60, maxBatchTokens: 16_384, longPromptChunk: 4_352, priority },
+      list
+    );
+    assert.ok(engine.totals.preemptions > 0, String(priority));
+    assert.equal(entries.short.preempted, 0);
+    assert.ok(entries.long.preempted > 0);
+  }
+});
+
+test('holdLongFrom: one very long prompt at a time, in order, until its answer has ended', () => {
+  const card = { poolBlocks: 400, maxBatchTokens: 16_384, holdLongFrom: 40_000 };
+  const DELAY = DEFAULT_PARAMS.requestOverheadMs; // on the way out; skipped when nothing else runs
+  for (const priority of [null, 'aged']) {
+    const engine = new Engine({ ...card, priority });
+    const ends = {};
+    const submit = (name, tokens, output, at) =>
+      engine.submit(
+        { ...request([[name, tokens]], output), onEnd: when => (ends[name] = when) },
+        at
+      );
+    const first = submit('first', 40_000, 50, 0);
+    const second = submit('second', 90_000, 50, 1);
+    const third = submit('third', 45_000, 50, 2);
+    const short = submit('short', 39_999, 5, 3);
+    drain(engine, 3);
+    assert.ok(short.firstTokenAt < second.firstTokenAt, 'a shorter one passes');
+    assert.ok(second.scheduledAt >= ends.first - DELAY, 'not before the whole answer');
+    assert.ok(third.scheduledAt >= ends.second - DELAY, 'first come, first served, not by size');
+    if (priority) assert.equal(second.priority, 1 + 90_000 / 4, 'from its arrival');
+    assert.equal(first.preempted + second.preempted + third.preempted, 0);
+  }
+});
+
+test('holdLongFrom: a person who gives up leaves the queue, and the next one still starts', () => {
+  const engine = new Engine({ poolBlocks: 400, holdLongFrom: 40_000 });
+  const [one, two, three] = ['one', 'two', 'three'].map(name =>
+    engine.submit(request([[name, 50_000]], 20), 0)
+  );
+  const now = engine.step(0).ms;
+  engine.cancel(two);
+  engine.cancel(one);
+  drain(engine, now);
+  assert.equal(two.firstTokenAt, null);
+  assert.ok(three.firstTokenAt > 0);
+});
+
+test('nobody passes a first one whose next block does not fit into the step', () => {
+  const list = [
+    ['long', 30_000, 5, 0],
+    ['middle', 5_000, 5, 1],
+    ['small', 500, 5, 2]
+  ];
+  const { entries } = order({ poolBlocks: 200, maxBatchTokens: 2048 }, list);
+  assert.ok(entries.small.firstTokenAt >= entries.long.firstTokenAt);
+});
+
+test('reading costs more per token the further into the prompt', () => {
+  const at = tokens =>
+    run(new Engine({ prefillMsPerTokenAt1k: 0.001 }), request([['a', tokens]], 1));
+  const flat = tokens => run(new Engine(), request([['a', tokens]], 1));
+  const extra = tokens => at(tokens).end - flat(tokens).end;
+  assert.ok(Math.abs(extra(20_000) - 200) < 1, `${extra(20_000)}`);
+  assert.ok(Math.abs(extra(40_000) - 800) < 1, `${extra(40_000)}`);
+});
+
+test('prefillInterval 2: after a step that reads, one that only writes', () => {
+  const engine = new Engine({ poolBlocks: 200, prefillInterval: 2 });
+  let now = 0;
+  engine.submit(request([['writes', 500]], 400), 0);
+  now += engine.step(now).ms;
+  engine.submit(request([['reads', 20_000]], 5), now);
+  const reads = [];
+  for (let i = 0; i < 8; i++) {
+    const step = engine.step(now);
+    now += step.ms;
+    reads.push(step.prefill > 0);
+  }
+  assert.ok(
+    reads.every((read, i) => i === 0 || read !== reads[i - 1]),
+    `${reads}`
+  );
 });

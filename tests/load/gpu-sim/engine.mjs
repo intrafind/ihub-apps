@@ -7,12 +7,15 @@
  * takes. It never looks at a clock: `step()` returns the duration, and the front
  * end (virtual time in `replay.mjs`, real time in `serve.mjs`) lets it pass.
  *
- * What it takes from vLLM's source (main at ff595ac, December 2026):
+ * What it takes from vLLM's source (0.34.0, and main at ff595ac):
  * - running requests first, one token each, then prompt chunks from the same
  *   token budget, then new requests while budget, slots and blocks last;
- * - a new request starts only when its whole prompt fits;
+ * - a new request starts only when its whole prompt fits into what is free now. It
+ *   takes the blocks chunk by chunk, so a second one can start on the same blocks;
  * - when a running request finds no block, the last one that started is thrown
- *   back into the queue and its prompt is read again;
+ *   back into the queue and its prompt is read again. With `priority` the one with
+ *   the largest number goes, and the queue is sorted by it (smallest first); who
+ *   runs is never stopped only because someone more important waits;
  * - Qwen3.6 has 10 attention layers and 30 layers with a running state. A
  *   prefix can only be continued where the attention blocks AND a saved state
  *   exist, and states are saved at block boundaries: the last one of a prompt,
@@ -45,7 +48,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   poolBlocks: 171, // kv
   /**
    * Tokens one step may take: vLLM's default for a card below 70 GB. The probe fits
-   * anything from 256 up about equally well; the step times of gpu-01 in December
+   * anything from 256 up about equally well; the step times of the card in December
    * 2026 (a separate peak at 0.15 to 0.2 s) fit one block per step, which is this.
    */
   maxBatchTokens: 2048, // code
@@ -56,15 +59,36 @@ export const DEFAULT_PARAMS = Object.freeze({
   maxRunning: 256, // code
   prefixCaching: true, // kv
   retention: 'sparse', // code
+  /**
+   * `--scheduling-policy=priority` with the number iHub sends, smallest first:
+   * 'size' = the prompt's tokens, 'aged' = arrival plus 0.25 ms per prompt token
+   * (`shortFirstPriority` in server/adapters/vllm.js). null = first come, first served.
+   */
+  priority: null,
+  /**
+   * `--prefill-schedule-interval`: after a step that read prompts, so many steps minus one
+   * only write, unless requests are left waiting. 1 = off.
+   */
+  prefillInterval: 1,
+  /** More per token and per 1,000 tokens already read: attention looks at all of them. */
+  prefillMsPerTokenAt1k: 0,
+  /**
+   * iHub's `oneLongPromptAtATime` with its 40,000 tokens (server/services/loop/longPrompts.js):
+   * a prompt from this size on waits in iHub, first come first served, until the one before
+   * it has its whole answer. Its priority stays that of its arrival. 0 = off.
+   */
+  holdLongFrom: 0,
+  /** `--no-scheduler-reserve-full-isl` = false: a prompt starts when its first chunk fits. */
+  reserveFull: true,
   /** State sets a request holds while it generates; a second one while it reads. */
   decodeStates: 1, // fit: chat probe, blocks per running request
   /** Speculative decoding: tokens guessed per step; `decodeStates` must be 1 more than this. */
   draftTokens: 0,
   /** Share of steps in which the 1st, 2nd, … guessed token was right. */
-  draftAcceptance: [0.85, 0.698], // gpu-01, lifetime average in December 2026
+  draftAcceptance: [0.85, 0.698], // the card's /metrics, lifetime average in December 2026
   /**
    * What guessing and checking costs. Set by hand so that a step takes less than
-   * 10 ms with one running request and more with two: 27 % of gpu-01's steps were
+   * 10 ms with one running request and more with two: 27 % of the card's steps were
    * below 10 ms, 94 % below 25 ms.
    */
   draftStepFactor: 1.5, // guess
@@ -87,6 +111,10 @@ export const STEP_BUCKETS = [
   0.01, 0.025, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1, 2.5, 5, 7.5, 10, 20, 40, 80
 ];
 
+/** Whether `a` comes after `b` in vLLM's order: larger number, then later arrival there. */
+const after = (a, b) =>
+  a.priority > b.priority || (a.priority === b.priority && a.queuedAt > b.queuedAt);
+
 export class Engine {
   constructor(params = {}) {
     this.params = { ...DEFAULT_PARAMS, ...params };
@@ -95,6 +123,9 @@ export class Engine {
     this.match = this.params.matchTokens || this.params.blockTokens;
     this.running = [];
     this.waiting = [];
+    /** Very long prompts that wait in iHub (`holdLongFrom`), and when the last one ended. */
+    this.held = [];
+    this.longEndSeenAt = 0;
     /** Requests whose prefix is on its way from main memory: { request, readyAt } */
     this.loading = [];
     /** State key → key of the state of the turn before (null: none, EXTENDED: used). */
@@ -141,21 +172,56 @@ export class Engine {
     const entry = {
       ...request,
       arrivedAt: now,
+      queuedAt: now,
       generated: 0,
       computed: 0,
       firstTokenAt: null,
       firstHit: null,
       preempted: 0
     };
-    this.waiting.push(entry);
+    const { priority } = this.params;
+    entry.priority = 0;
+    if (priority === 'size') entry.priority = request.prompt;
+    if (priority === 'aged') entry.priority = Math.round(now + request.prompt * 0.25);
+    const { holdLongFrom } = this.params;
+    if (holdLongFrom && request.prompt >= holdLongFrom) this.held.push(entry);
+    else this.enqueue(entry);
     this.totals.requests += 1;
     this.totals.promptTokens += request.prompt;
     return entry;
   }
 
+  /** Into the queue: at its end, or by priority and arrival. A preempted one goes first. */
+  enqueue(request, first = false) {
+    const { waiting } = this;
+    if (!this.params.priority) {
+      if (first) waiting.unshift(request);
+      else waiting.push(request);
+      return;
+    }
+    const at = waiting.findIndex(other => after(other, request));
+    waiting.splice(at < 0 ? waiting.length : at, 0, request);
+  }
+
+  /** The next very long prompt goes to the server when the one before it is answered. */
+  releaseHeld(now) {
+    const { running, waiting, loading } = this;
+    const isLong = request => request.prompt >= this.params.holdLongFrom;
+    if (running.some(isLong) || waiting.some(isLong)) return;
+    if (loading.some(({ request }) => isLong(request))) return;
+    // iHub sees the end of an answer a little later than the card. When nothing
+    // else is there to do, that moment is skipped.
+    const busy = running.length || waiting.length || loading.length;
+    if (busy && now < this.longEndSeenAt) return;
+    const next = this.held.shift();
+    next.queuedAt = now;
+    this.enqueue(next);
+  }
+
   /** The client hung up: `entry` is what `submit` returned. */
   cancel(entry) {
     this.waiting = this.waiting.filter(request => request !== entry);
+    this.held = this.held.filter(request => request !== entry);
     const started = this.running.length + this.loading.length;
     this.running = this.running.filter(request => request !== entry);
     this.loading = this.loading.filter(({ request }) => request !== entry);
@@ -163,7 +229,9 @@ export class Engine {
   }
 
   get idle() {
-    return !this.running.length && !this.waiting.length && !this.loading.length;
+    return (
+      !this.running.length && !this.waiting.length && !this.loading.length && !this.held.length
+    );
   }
 
   // --- prefix cache -----------------------------------------------------------
@@ -236,18 +304,24 @@ export class Engine {
     const loaded = weightOf(missing) + weightOf(missingCopies);
     const pinned = [...wanted, ...copied].filter(there).map(([key]) => key);
     for (const key of pinned) pool.ref(key);
-    if (!pool.allocate(total - full + (decodeStates + 1) * STATE_BLOCKS + loaded)) {
+    const states = (decodeStates + 1) * STATE_BLOCKS;
+    // A load cannot be stopped: it leaves room for the prompts that are being read.
+    const reserved = loaded ? this.running.reduce((sum, r) => sum + this.missingBlocks(r), 0) : 0;
+    const first = Math.min(total - full, Math.ceil(this.params.longPromptChunk / blockTokens) || 1);
+    const needed = this.params.reserveFull || loaded ? total - full : first;
+    if (needed + states + loaded > pool.free - reserved) {
       for (const key of pinned) pool.unref(key);
       return false;
     }
+    pool.allocate(states + loaded);
     for (const [key] of [...wanted, ...copied]) if (pool.cpu?.has(key)) pool.cpu.touch(key);
     for (const [key] of copied.filter(there)) pool.unref(key);
     request.held = wanted.filter(there).map(([key]) => key);
     // What is on its way from main memory gets its name when it is there (`arrived`).
-    request.anonymous = total - full + missing.length;
+    request.anonymous = missing.length;
     request.arriving = { blocks: missing, copies: missingCopies };
     request.states = decodeStates + 1;
-    request.blocks = total;
+    request.blocks = full;
     request.computed = hit;
     request.target = length;
     request.published = full;
@@ -354,7 +428,10 @@ export class Engine {
 
   /** Where the next chunk of a prompt ends, given the tokens left in this step. */
   chunkEnd(request, budget) {
-    const { blockTokens, maxBatchTokens, prefixCaching, longPromptChunk } = this.params;
+    const { blockTokens, maxBatchTokens, prefixCaching } = this.params;
+    // Somebody else has to be there for a long prompt to be held back.
+    const alone = this.running.length + this.waiting.length + this.loading.length <= 1;
+    const longPromptChunk = alone ? 0 : this.params.longPromptChunk;
     const start = request.computed;
     const most = longPromptChunk > 0 ? Math.min(budget, longPromptChunk) : budget;
     let end = Math.min(request.target, start + most);
@@ -377,23 +454,33 @@ export class Engine {
     return Math.floor((target - 1) / this.match) * this.match;
   }
 
-  preemptLast() {
-    const victim = this.running.pop();
+  /** Blocks a request still needs until its prompt is read. */
+  missingBlocks(request) {
+    return Math.max(0, Math.ceil(request.target / this.params.blockTokens) - request.blocks);
+  }
+
+  /** Throws one running request out: the last one, or the least important one. */
+  preemptOne() {
+    const { running } = this;
+    const victim = this.params.priority
+      ? running.reduce((worst, request) => (after(worst, request) ? worst : request))
+      : running.at(-1);
+    running.splice(running.indexOf(victim), 1);
     this.leave(victim);
     victim.preempted += 1;
     victim.computed = 0;
-    this.waiting.unshift(victim);
+    this.enqueue(victim, true);
     this.totals.preemptions += 1;
     return victim;
   }
 
-  /** Room for the next token of a request that generates. */
-  growOne(request) {
-    const { blockTokens, draftTokens } = this.params;
-    if (request.computed + 1 + draftTokens <= request.blocks * blockTokens) return true;
-    if (!this.pool.allocate(1)) return false;
-    request.blocks += 1;
-    request.anonymous += 1;
+  /** Blocks for the first `tokens` tokens of a request that runs. */
+  grow(request, tokens) {
+    const count = Math.ceil(tokens / this.params.blockTokens) - request.blocks;
+    if (count <= 0) return true;
+    if (!this.pool.allocate(count)) return false;
+    request.blocks += count;
+    request.anonymous += count;
     return true;
   }
 
@@ -404,6 +491,7 @@ export class Engine {
    */
   step(now) {
     const { params } = this;
+    if (this.held.length) this.releaseHeld(now);
     this.loading = this.loading.filter(({ request, readyAt }) => {
       if (readyAt > now) return true;
       this.arrived(request);
@@ -412,54 +500,79 @@ export class Engine {
       return false;
     });
     let budget = params.maxBatchTokens;
-    const decoding = [];
-    const reading = [];
+    /** Request → where its prompt chunk ends, or null while it answers. */
+    const scheduled = new Map();
     let preempted = false;
-    for (let i = 0; i < this.running.length && budget > 0; i++) {
+    this.sinceReading = (this.sinceReading ?? params.prefillInterval) + 1;
+    const defer =
+      this.sinceReading < params.prefillInterval &&
+      !this.backedUp &&
+      this.running.some(request => request.computed >= request.target);
+    for (let i = 0; i < this.running.length && budget > 0;) {
       const request = this.running[i];
-      if (request.computed < request.target) {
-        const end = this.chunkEnd(request, budget);
-        if (end > request.computed) {
-          reading.push([request, end]);
-          budget -= end - request.computed;
-        }
+      const reads = request.computed < request.target;
+      if (reads && defer) {
+        i += 1;
         continue;
       }
-      let fits = this.growOne(request);
-      while (!fits) {
-        preempted = true;
-        if (this.preemptLast() === request) break;
-        fits = this.growOne(request);
+      const end = reads
+        ? this.chunkEnd(request, budget)
+        : request.computed + 1 + params.draftTokens;
+      if (end <= request.computed) {
+        i += 1;
+        continue;
       }
-      if (!fits) break;
-      decoding.push(request);
-      budget -= 1 + params.draftTokens;
-    }
-    if (!preempted) {
-      while (
-        this.waiting.length &&
-        budget > 0 &&
-        this.running.length + this.loading.length < params.maxRunning
-      ) {
-        const request = this.waiting[0];
-        // A chunk that cannot reach a block boundary does not start.
-        if (this.chunkEnd(this.preview(request), budget) <= request.lookupStart) break;
-        if (!this.admit(request, now)) break;
-        this.waiting.shift();
-        if (this.running.at(-1) !== request) continue; // loads from main memory first
-        const end = this.chunkEnd(request, budget);
-        if (end > request.computed) {
-          reading.push([request, end]);
-          budget -= end - request.computed;
+      let gone = false;
+      while (!gone && !this.grow(request, end)) {
+        preempted = true;
+        const victim = this.preemptOne();
+        gone = victim === request;
+        if (scheduled.has(victim)) {
+          budget += scheduled.get(victim).tokens;
+          scheduled.delete(victim);
+          i -= 1;
         }
       }
+      if (gone) {
+        if (params.priority) continue; // the others are more important and may fit now
+        break;
+      }
+      scheduled.set(request, { end: reads ? end : null, tokens: end - request.computed });
+      budget -= end - request.computed;
+      i += 1;
     }
-    const still = new Set(this.running);
-    const readers = reading.filter(([request]) => still.has(request));
+    while (!preempted && !defer && this.waiting.length && budget > 0) {
+      if (this.running.length + this.loading.length >= params.maxRunning) break;
+      const request = this.waiting[0];
+      // The first one starts or nobody does: also when the tokens left in this
+      // step do not reach its next block boundary, not only when room is missing.
+      if (this.chunkEnd(this.preview(request), budget) <= request.lookupStart) break;
+      if (!this.admit(request, now)) break;
+      this.waiting.shift();
+      if (this.running.at(-1) !== request) continue; // loads from main memory first
+      const end = this.chunkEnd(request, budget);
+      if (end > request.computed && this.grow(request, end)) {
+        scheduled.set(request, { end, tokens: end - request.computed });
+        budget -= end - request.computed;
+      }
+    }
+    if (!defer) this.backedUp = this.waiting.length > 0;
+    const decoding = [];
+    const readers = [];
+    for (const [request, { end }] of scheduled) {
+      if (end === null) decoding.push(request);
+      else readers.push([request, end]);
+    }
     if (!decoding.length && !readers.length) return null;
 
+    if (readers.length) this.sinceReading = 0;
     const prefill = readers.reduce((sum, [request, end]) => sum + end - request.computed, 0);
-    const prefillMs = prefill ? params.prefillStepMs + prefill * params.prefillMsPerToken : 0;
+    const depth = readers.reduce((sum, [q, end]) => sum + (end ** 2 - q.computed ** 2) / 2000, 0);
+    const prefillMs = prefill
+      ? params.prefillStepMs +
+        prefill * params.prefillMsPerToken +
+        depth * params.prefillMsPerTokenAt1k
+      : 0;
     const drafts = params.draftTokens > 0 && decoding.length > 0;
     const ms =
       params.stepBaseMs * (drafts ? params.draftStepFactor : 1) +
@@ -543,6 +656,7 @@ export class Engine {
       if (request.firstTokenAt === null) request.firstTokenAt = at;
       for (let i = 0; i < tokens; i++) request.onToken?.(at);
       if (request.generated >= request.output) {
+        if (request.prompt >= this.params.holdLongFrom) this.longEndSeenAt = at;
         this.running.splice(this.running.indexOf(request), 1);
         this.leave(request);
         this.supersede(request);

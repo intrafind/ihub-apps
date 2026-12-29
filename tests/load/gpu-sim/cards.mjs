@@ -2,23 +2,21 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Named card configurations for the replay.
+ * Named card configurations for the replay. All are one 48 GB card.
  *
- * - `november`: the card of the measurements in #3631, as calibrated;
+ * - `november`: the card of the measurements in #3631, as `calibrate.mjs` fits it;
  *   `-512`: the same with a small batch, which the probe fits slightly better.
- * - `today`: the same card in December 2026 as its /metrics describe it, with
- *   speculative decoding (2 guessed tokens): a request holds 3 state sets while
- *   it answers.
- * - `today-restart`: hypothetical, the same without speculative decoding and LoRA.
- * - c1 to c5, c2n: vLLM settings proposed for many users. None has run on a card.
- *   c1 removes the LoRA slot, c2 adds large steps and finer matching, c2n is c2
- *   without speculative decoding, c3 adds 64 GiB of main memory, c4 4-bit
- *   weights, c5 an 8-bit cache. Their block counts are arithmetic for a LoRA rank
- *   of 16; ranks 8 and 32 give 38 fewer and 75 more.
+ * - `today`: vLLM 0.34.0 as it ran in December 2026, 2,048 tokens per step, with
+ *   speculative decoding (2 guessed tokens): a request holds 3 state sets while it answers.
+ * - `a`: the settings tried on the card on 29 December: no LoRA slot, 16,384 tokens
+ *   per step, at most 4,352 of one long prompt, 64 GiB of main memory for idle chats.
+ * - `c`: like `a` without speculative decoding, 8,192 tokens per step. NOT measured:
+ *   its block count is arithmetic, its reading speed that of `a`.
+ * - `d`: like `c` with 4-bit weights. NOT measured, as `c`; answer quality not tested either.
  *
- * How fast the card reads prompts with a large batch is not known, so every one
- * of these exists twice: `-slow` keeps the measured ceiling (about 9,000
- * tokens/s), `-fast` assumes 20,000 tokens/s, which is a guess.
+ * How iHub sends its prompts is no property of a card: add it with `--set`, for example
+ * `--set priority=aged,holdLongFrom=40000` for `shortPromptsFirst` and
+ * `oneLongPromptAtATime`, and `preserveThinking=true` for a recording that has it.
  */
 
 /** The other end of what the probe allows: small steps, fitted to the same probe. */
@@ -29,53 +27,33 @@ const SMALL_BATCH = {
   prefillMsPerToken: 0.0961
 };
 
-/** A large batch, fitted to the same probe: no faster than measured. */
-const SLOW = { stepBaseMs: 5.89, decodeMsPerRequest: 0.51, prefillMsPerToken: 0.1101 };
-const FAST = { ...SLOW, prefillMsPerToken: 0.05 };
-
-const plain = { blockTokens: 1088 };
 /** Two guessed tokens per step. */
 const guessing = { draftTokens: 2, decodeStates: 3 };
-const today = { ...plain, ...guessing, poolBlocks: 182 };
-const c1 = { ...today, poolBlocks: 318 };
-const large = {
+const plain = { blockTokens: 1088, prefillInterval: 2 };
+
+/**
+ * What a token costs to read grows with the tokens before it. Fitted by hand to the first
+ * word of two prompts on `a`: 30,000 tokens alone, 134,000 tokens while others were active.
+ */
+const DEPTH = { prefillMsPerTokenAt1k: 0.00103 };
+
+const today = { ...plain, ...guessing, ...DEPTH, poolBlocks: 182, prefillMsPerToken: 0.1095 };
+
+/** One block is 24.5 MB with the draft layer's share. */
+const a = {
+  ...plain,
+  ...guessing,
+  ...DEPTH,
+  poolBlocks: 214,
   maxBatchTokens: 16_384,
   longPromptChunk: 4352,
-  matchTokens: 64,
-  preserveThinking: true
+  cpuBlocks: Math.floor((64 * 2 ** 30) / 24.5e6),
+  cpuLoadMsPerBlock: 0.5,
+  stepBaseMs: 5.89,
+  decodeMsPerRequest: 0.51,
+  prefillMsPerToken: 0.0395
 };
-const c2 = { ...c1, ...large, poolBlocks: 289 };
-/** One block is 24.5 MB with the draft layer's share. */
-const c3 = { ...c2, cpuBlocks: Math.floor((64 * 2 ** 30) / 24.5e6), cpuLoadMsPerBlock: 0.5 };
-/** 4-bit weights also read about 11 % faster. */
-const c4 = { ...c3, poolBlocks: 860, prefillSpeedup: 1.11 };
-/** 8-bit cache: the same number of blocks, each with 2,112 tokens. */
-const c5 = { ...c4, blockTokens: 2112, longPromptChunk: 4224 };
+const c = { ...a, draftTokens: 0, decodeStates: 1, maxBatchTokens: 8192, poolBlocks: 305 };
+const d = { ...c, poolBlocks: 970 };
 
-function candidate({ prefillSpeedup = 1, ...settings }, speed) {
-  return { ...speed, ...settings, prefillMsPerToken: speed.prefillMsPerToken / prefillSpeedup };
-}
-
-const candidates = {
-  'today-restart': { ...plain, poolBlocks: 319 },
-  c1,
-  c2,
-  c2n: { ...plain, ...large, poolBlocks: 357 },
-  c3,
-  c4,
-  c5
-};
-
-export const CARDS = {
-  november: {},
-  'november-512': SMALL_BATCH,
-  today,
-  'today-512': { ...SMALL_BATCH, ...today },
-  'today-fast': candidate(today, FAST),
-  ...Object.fromEntries(
-    Object.entries(candidates).flatMap(([name, settings]) => [
-      [`${name}-slow`, candidate(settings, SLOW)],
-      [`${name}-fast`, candidate(settings, FAST)]
-    ])
-  )
-};
+export const CARDS = { november: {}, 'november-512': SMALL_BATCH, today, a, c, d };

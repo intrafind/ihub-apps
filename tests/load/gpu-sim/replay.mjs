@@ -110,7 +110,8 @@ const sizeOf = session => SIZES.filter(least => session.calls[0].prompt >= least
  * Makes recordings of several iHub versions comparable. Which files the users of a
  * recording picked is chance, and a few more long ones change the user limit a lot.
  * Afterwards every recording has the same share of short and long first prompts in
- * its file and new-project chats: that of all recordings together.
+ * its file and new-project chats: that of all recordings together. Throws when one of
+ * them has no chat of a size that another has.
  * @param {ReturnType<typeof loadTraces>[]} recordings
  */
 export function balance(recordings, names = ['chatFile', 'projectBuild']) {
@@ -122,6 +123,17 @@ export function balance(recordings, names = ['chatFile', 'projectBuild']) {
       return counts;
     };
     const all = count(lists.flat());
+    // A weight cannot stand in for a size that a recording does not have at all.
+    lists.forEach((list, i) => {
+      const missing = count(list).findIndex((own, size) => own === 0 && all[size] > 0);
+      if (missing < 0) return;
+      const from = missing ? SIZES[missing - 1] : 0;
+      const to = SIZES[missing] ? `to ${SIZES[missing]}` : 'or more';
+      throw new Error(
+        `cannot balance ${name}: recording ${i + 1} of ${lists.length} has no chat that starts ` +
+          `with ${from} ${to} tokens, another one has. Record more sessions of it.`
+      );
+    });
     for (const list of lists) {
       const own = count(list);
       for (const session of list) session.weight = all[sizeOf(session)] / own[sizeOf(session)];
@@ -407,17 +419,25 @@ export function capacity(options, { limitSec = 6, seeds = 5, max = 320 } = {}) {
   return low;
 }
 
-/** Card name + `a=1,b=2` → engine parameters and the trace variant they need. */
+/** Card name + `a=1,b=2,list=0.8/0.7` → engine parameters and the trace variant they need. */
 export function cardParams(name, extra = '') {
   if (!CARDS[name]) throw new Error(`unknown card ${name}: ${Object.keys(CARDS).join(', ')}`);
   const all = { ...CARDS[name] };
   for (const part of extra.split(',').filter(Boolean)) {
     const [key, value] = part.split('=');
     if (value === 'true' || value === 'false') all[key] = value === 'true';
+    else if (/^[\d.]+(\/[\d.]+)+$/.test(value)) all[key] = value.split('/').map(Number);
     else all[key] = Number.isNaN(Number(value)) ? value : Number(value);
   }
   const { preserveThinking = false, ...params } = all;
   return { params, preserveThinking };
+}
+
+/** The `--set` text that gives a card these parameters. */
+export function setOption(params) {
+  return Object.entries(params)
+    .map(([key, value]) => `${key}=${Array.isArray(value) ? value.join('/') : value}`)
+    .join(',');
 }
 
 const COLUMNS = [

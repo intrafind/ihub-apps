@@ -7,7 +7,7 @@
  * for example with 16,384 tokens per step, which the probe never measured.
  *
  *   node tests/load/gpu-sim/fit-metrics.mjs --before before.txt --after after.txt \
- *     --traces DIR --mix capacity-gpu --users 20,40,60 --card c3-slow [--results shard-0.json]
+ *     --traces DIR --mix capacity-gpu --users 20,40,60 --card a [--results shard-0.json]
  *
  *   --before, --after  the card's /metrics around the run
  *   --users            the levels of the run between the two files, in order
@@ -29,7 +29,7 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parsePromText } from '../lib/observers.mjs';
 import { DEFAULT_PARAMS, STEP_BUCKETS } from './engine.mjs';
-import { cardParams, loadMix, loadTraces, percentile, simulate } from './replay.mjs';
+import { cardParams, loadMix, loadTraces, percentile, setOption, simulate } from './replay.mjs';
 
 const total = (samples, name) =>
   samples.filter(s => s.name === name).reduce((sum, s) => sum + s.value, 0);
@@ -117,7 +117,7 @@ export function distance(a, b) {
 }
 
 /**
- * Searches the reading time per token and one factor on the step times
+ * Searches one factor on the reading times (both of them) and one factor on the step times
  * (`stepBaseMs`, `decodeMsPerRequest`), everything else held.
  */
 export function fitCard(target, { params: card, ...workload }) {
@@ -127,6 +127,7 @@ export function fitCard(target, { params: card, ...workload }) {
     ...params,
     ...(target.acceptance && params.draftTokens ? { draftAcceptance: target.acceptance } : {}),
     prefillMsPerToken: params.prefillMsPerToken * reading,
+    prefillMsPerTokenAt1k: params.prefillMsPerTokenAt1k * reading,
     stepBaseMs: params.stepBaseMs * writing,
     decodeMsPerRequest: params.decodeMsPerRequest * writing
   });
@@ -163,6 +164,20 @@ export function fitCard(target, { params: card, ...workload }) {
     descend();
   }
   return { params: at(best), error };
+}
+
+/** What `fitCard` may have changed, rounded: all a replay needs besides the card's name. */
+export function fittedValues(params) {
+  const round = (value, digits) => Number(value.toFixed(digits));
+  return {
+    prefillMsPerToken: round(params.prefillMsPerToken, 4),
+    prefillMsPerTokenAt1k: round(params.prefillMsPerTokenAt1k, 5),
+    stepBaseMs: round(params.stepBaseMs, 2),
+    decodeMsPerRequest: round(params.decodeMsPerRequest, 3),
+    ...(params.draftTokens
+      ? { draftAcceptance: params.draftAcceptance.map(share => round(share, 3)) }
+      : {})
+  };
 }
 
 /** First words (s) per level of a load test result file. */
@@ -212,11 +227,10 @@ function main() {
   }
   console.log(row('Fresh tokens per request (not fitted)', r => r.read / r.prefillCount, 0));
   console.log(row('Answer tokens per request (not fitted)', r => r.written / r.prefillCount, 0));
-  const { prefillMsPerToken, stepBaseMs, decodeMsPerRequest } = fitted.params;
   console.log(
     `\nFitted (rest error ${(fitted.error * 100).toFixed(0)} %): reading ` +
-      `${Math.round(1000 / prefillMsPerToken)} tokens/s\n--set prefillMsPerToken=${prefillMsPerToken.toFixed(4)},` +
-      `stepBaseMs=${stepBaseMs.toFixed(2)},decodeMsPerRequest=${decodeMsPerRequest.toFixed(3)}`
+      `${Math.round(1000 / fitted.params.prefillMsPerToken)} tokens/s at the start of a prompt\n` +
+      `--set ${setOption(fittedValues(fitted.params))}`
   );
   if (fitted.error > 0.1) {
     console.log(
