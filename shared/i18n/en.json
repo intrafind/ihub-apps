@@ -20828,7 +20828,8 @@
       "measure": "Measure",
       "finding": "Finding",
       "statement": "Statement",
-      "task": "Task"
+      "task": "Task",
+      "document": "Document"
     },
     "timeline": {
       "search": "Search the timeline",
@@ -20987,7 +20988,7 @@
       "run": "Start",
       "runAgain": "Read the case again",
       "noModels": "You may not use any model. Ask your administrator.",
-      "modelHint": "Only a model that runs in your organization is accepted."
+      "modelHint": "Only a model that runs in your organization is accepted, unless your administrator allows others."
     },
     "ifinder": {
       "open": "Add from iFinder",

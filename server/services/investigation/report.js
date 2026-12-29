@@ -84,7 +84,7 @@ export function buildReport({
   if (caseInfo.reference) {
     const home = docs
       .flatMap(d =>
-        d.pages.map(p => ({ d, p, u: p.units.find(u => u.text.includes(caseInfo.reference)) }))
+        d.pages.map(p => ({ d, p, u: p.open.find(u => u.text.includes(caseInfo.reference)) }))
       )
       .find(x => x.u);
     if (home)
@@ -160,7 +160,7 @@ export function buildReport({
           {
             docId: d.id,
             page: d.pages[0].page,
-            quote: d.pages[0].units[0]?.text || d.title,
+            quote: d.pages[0].open[0]?.text || d.title,
             spans: []
           }
         ],

@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import i18next from 'i18next';
 import en from '../../../shared/i18n/en.json';
@@ -156,6 +157,17 @@ describe('review', () => {
   });
 });
 
+it('lists thousands of sentences that each stand behind the last one', () => {
+  const added = Array.from({ length: 5000 }, (_, i) => ({
+    id: `H${i}`,
+    sectionId: 'a',
+    afterId: i ? `H${i - 1}` : null,
+    text: 'x'
+  }));
+  const lines = sectionLines({ id: 'a', sentences: [] }, { added });
+  expect(lines.map(l => l.id)).toEqual(added.map(a => a.id));
+});
+
 describe('places on a page', () => {
   test('finds a quote across line breaks and hyphens', () => {
     const page = 'x The ware-\nhouse was\nclosed (today).';
@@ -234,22 +246,67 @@ function Host({ initialView, onReview }) {
   );
 }
 
-test('the report is checked with the keyboard and the source follows', () => {
+test('the report is checked with the keyboard and the source follows', async () => {
+  const user = userEvent.setup();
   let review;
   const { container } = render(<Host initialView="report" onReview={r => (review = r)} />);
   const line = id => container.querySelector(`[data-line="${id}"]`);
   act(() => line('R1').focus());
   expect(container.querySelector('mark')).toHaveTextContent('The van left at 21:40.');
-  fireEvent.keyDown(line('R1'), { key: 'Enter' });
+  await user.keyboard('{Enter}');
   expect(line('R2')).toHaveFocus();
-  fireEvent.keyDown(line('R2'), { key: 'Backspace' });
+  await user.keyboard('{Backspace}');
   expect(review.sentences).toEqual({ R1: { state: 'kept' }, R2: { state: 'removed' } });
-  fireEvent.keyDown(line('R1'), { key: 'e' });
+  await user.keyboard('{ArrowUp}');
+  expect(line('R1')).toHaveFocus();
+  await user.keyboard('e');
   const field = screen.getByLabelText('Edit sentence');
-  fireEvent.change(field, { target: { value: 'New words' } });
-  fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+  await user.clear(field);
+  await user.type(field, 'New words{Control>}{Enter}{/Control}');
   expect(review.sentences.R1).toEqual({ state: 'edited', text: 'New words' });
   expect(line('R1')).toHaveFocus();
+});
+
+test('Keep leaves the words of a person, and the first wording can be typed again', async () => {
+  const user = userEvent.setup();
+  let review;
+  const { container } = render(<Host initialView="report" onReview={r => (review = r)} />);
+  const row = id => container.querySelector(`[data-line="${id}"]`).closest('li');
+  const first = result.report.sections[0].sentences.find(s => s.id === 'R1').text;
+  const write = async words => {
+    await user.click(within(row('R1')).getByRole('button', { name: 'Edit' }));
+    const field = screen.getByLabelText('Edit sentence');
+    await user.clear(field);
+    await user.type(field, `${words}{Control>}{Enter}{/Control}`);
+  };
+  await write('New words');
+  await user.click(within(row('R1')).getByRole('button', { name: 'Keep' }));
+  expect(review.sentences.R1).toEqual({ state: 'edited', text: 'New words' });
+  await write(first);
+  expect(review.sentences.R1).toEqual({ state: 'kept' });
+});
+
+test('the focus goes back to what opened the source', async () => {
+  const user = userEvent.setup();
+  const { container } = render(<Host initialView="report" />);
+  const line = container.querySelector('[data-line="R1"]');
+  await user.click(line);
+  await user.click(screen.getByRole('button', { name: 'Close source' }));
+  expect(line).toHaveFocus();
+  expect(screen.queryByRole('button', { name: 'Close source' })).not.toBeInTheDocument();
+});
+
+test('a compound name finds its events, and email addresses stay apart', () => {
+  const events = ['Anna Müller-Schmidt called.', 'Anna Müller met Mr Schmidt.'].map((words, i) => ({
+    id: `E${i}`,
+    text: words,
+    sources: []
+  }));
+  expect(filterEvents(events, { person: 'Anna Müller-Schmidt' }).map(e => e.id)).toEqual(['E0']);
+  const email = value => ({ type: 'email', value });
+  const [a, b] = [email('mr.smith@example.com'), email('smith@example.com')];
+  const { edges } = layoutLinks([{ id: 'M1', ...a }], [{ id: 'L1', a, b, sources: [] }]);
+  expect(edges).toHaveLength(1);
 });
 
 test('each conflict passage shows who said it in which role', () => {

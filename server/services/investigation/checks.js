@@ -31,6 +31,10 @@ const NUMBER_WORDS = {
   dreißig: 30,
   vierzig: 40,
   fünfzig: 50,
+  sechzig: 60,
+  siebzig: 70,
+  achtzig: 80,
+  neunzig: 90,
   hundert: 100,
   two: 2,
   three: 3,
@@ -42,7 +46,23 @@ const NUMBER_WORDS = {
   nine: 9,
   ten: 10,
   eleven: 11,
-  twelve: 12
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+  hundred: 100
 };
 
 const canonical = raw =>
@@ -62,7 +82,10 @@ export function numbersIn(text, { parts = false } = {}) {
   const out = new Set();
   for (const m of String(text).matchAll(/\d+(?:[.,]\d+)*/g)) {
     out.add(canonical(m[0]));
-    if (parts) for (const part of m[0].split(/[.,]/)) out.add(part.replace(/^0+(?=\d)/, ''));
+    // The pieces of a date or a time, never those of an amount: 1.250 does not hold 250.
+    const pieces = m[0].split(/[.,]/).map(part => part.replace(/^0+(?=\d)/, ''));
+    const isDateOrTime = pieces[0] <= 31 && (pieces.length === 1 || pieces[1] <= 59);
+    if (parts && isDateOrTime && !/[.,]\d{3}(?!\d)/.test(m[0])) pieces.forEach(p => out.add(p));
   }
   for (const word of String(text)
     .toLowerCase()
@@ -72,6 +95,11 @@ export function numbersIn(text, { parts = false } = {}) {
   return out;
 }
 
+const words = text =>
+  String(text)
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) || [];
+
 /**
  * Words with which a system would judge instead of report. A match in the system's own sentence is
  * allowed only if the cited passage uses the same word: then the file says it, not the system.
@@ -80,16 +108,15 @@ export const JUDGEMENT =
   /(schuldig|unschuldig|schuld\b|überführt|täter(?!sch)\p{L}*|glaubwürdig\p{L}*|glaubhaft\p{L}*|unglaub\p{L}*|lügt|gelogen|lüge\p{L}*|falschaussage|schutzbehauptung|verdächtig\p{L}*|offensichtlich|offenkundig|zweifelsfrei|zweifellos|eindeutig|erwiesen\p{L}*|bewiesen|beweist|belegt damit|widerlegt|wahrscheinlich|vermutlich|mutmaßlich\p{L}*|rückfall\p{L}*|gefährlich\p{L}*|fluchtgefahr|wiederholungsgefahr|kriminell\p{L}*|hinreichend\p{L}*|dringend\p{L}* tatverdacht|guilty|innocent|perpetrator\p{L}*|credib\p{L}*|liar|lying|obviously|clearly|proves?|proven|suspicious\p{L}*|probably|likely|dangerous\p{L}*|reoffend\p{L}*)/giu;
 
 export function judgementsIn(sentence, sourceText = '') {
-  const source = sourceText.toLowerCase();
+  const said = words(sourceText);
   return [...new Set((String(sentence).match(JUDGEMENT) || []).map(w => w.toLowerCase()))].filter(
-    word => !source.includes(word.slice(0, Math.max(5, word.length - 2)))
+    // From the start of a word: "schuldig" is not said by "unschuldig".
+    word => {
+      const stems = words(word).map(part => part.slice(0, Math.max(5, part.length - 2)));
+      return !stems.every(stem => said.some(other => other.startsWith(stem)));
+    }
   );
 }
-
-const words = text =>
-  String(text)
-    .toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu) || [];
 
 /**
  * @param {object} args
@@ -134,3 +161,24 @@ export function checkSentence({ sentence, sourceText, contextText = '', date, na
 /** Passages a file marks as classified or as protecting a source are not repeated. */
 export const PROTECTED =
   /(VS[\s-–]*(?:NfD|Nur für den Dienstgebrauch|vertraulich|geheim)|Verschlusssache|Sperrvermerk|Sperrerklärung|Quellenschutz|Vertrauensperson|§\s*96\s*StPO|Vertraulichkeitszusage)/i;
+
+/**
+ * The units of a page that hold a marked passage: from the mark to the end of its paragraph, and the
+ * paragraph after a mark that is only a heading.
+ *
+ * @param {Array<{ n: number, paragraph: number, text: string }>} units
+ */
+export function protectedUnits(units) {
+  const secret = new Set();
+  for (const mark of units.filter(u => PROTECTED.test(u.text))) {
+    const own = units.filter(u => u.paragraph === mark.paragraph && u.n >= mark.n);
+    own.forEach(u => secret.add(u));
+    const isSentence =
+      /[.!?]$/.test(mark.text) && words(mark.text.replace(PROTECTED, ' ')).length > 1;
+    if (own.length === 1 && mark.text.length < 90 && !isSentence) {
+      const next = units.find(u => u.n > mark.n)?.paragraph;
+      units.filter(u => u.paragraph === next).forEach(u => secret.add(u));
+    }
+  }
+  return secret;
+}

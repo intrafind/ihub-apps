@@ -17,6 +17,7 @@ import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { PNG } from 'pngjs';
 
 import configCache from '../configCache.js';
+import logger from '../utils/logger.js';
 import llmClient from '../services/loop/LLMClient.js';
 import { bootstrapStorage, shutdownStorageBootstrap } from '../storage/bootstrap.js';
 import {
@@ -41,6 +42,7 @@ import {
   pageNumbersOf,
   pagesWithoutText,
   recognizableImageTypeOf,
+  recognizeScannedPdf,
   recognizedTextOf
 } from '../services/ocr/textRecognition.js';
 import { discoverIntegrationTools } from '../services/integrations/integrationTools.js';
@@ -651,6 +653,23 @@ describe('an OCR integration as the engine', () => {
     const { error } = await upload('ocr-engine-refused', 'pic.png', png(5), 'image/png');
     assert.equal(error?.code, 'OCR_FAILED');
     assert.match(error?.message || '', /test-ocr refused the request \(415\)/);
+  });
+
+  it('keeps the words of the engine about a confidential file out of errors and the log', async t => {
+    const logged = [];
+    t.mock.method(logger, 'warn', (...args) => void logged.push(JSON.stringify(args)));
+    const scan = await pdfOf([null]);
+    for (const status of [415, 500]) {
+      reply = { error: true, status, message: 'cannot read "Kornblume"' };
+      const failed = recognizeScannedPdf(scan, { confidential: true });
+      await assert.rejects(failed, error => {
+        assert.equal(error.code, 'OCR_FAILED');
+        assert.ok(!error.message.includes('Kornblume'));
+        return true;
+      });
+    }
+    assert.ok(logged.length > 0);
+    assert.ok(!logged.join().includes('Kornblume'));
   });
 
   it('is unavailable while the integration is switched off', async () => {

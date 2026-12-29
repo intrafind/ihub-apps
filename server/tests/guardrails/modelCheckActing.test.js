@@ -385,7 +385,13 @@ describe('model check that acts: through LLMClient', () => {
   beforeEach(() => resetRemoteAnswers());
 
   /** A client whose check model flags texts with "ignore", answering after `checkDelay`. */
-  const setup = ({ guardrails, checkGate = null, recorded = [], answer = null }) => {
+  const setup = ({
+    guardrails,
+    checkGate = null,
+    recorded = [],
+    answer = null,
+    models = MODEL_LIST
+  }) => {
     let client = null;
     const content = createContentGuardrails({
       resolve: (stage, c) => resolveApplicable({ stage, ...c, guardrails }),
@@ -397,7 +403,7 @@ describe('model check that acts: through LLMClient', () => {
       offThread: null,
       configIdentity: () => guardrails,
       callModelCheck: (detector, request, options) =>
-        callModelCheck(detector, request, { ...options, llmClient: client, models: MODEL_LIST })
+        callModelCheck(detector, request, { ...options, llmClient: client, models })
     });
     const made = makeClient({
       contentGuardrails: content,
@@ -470,6 +476,30 @@ describe('model check that acts: through LLMClient', () => {
     let text = '';
     for await (const item of stream) text += item.content.join('');
     assert.equal(text, 'The secret plan is here');
+  });
+
+  it('checks a confidential text only with an own model, and keeps it confidential', async () => {
+    const checksOf = async hosting => {
+      resetRemoteAnswers();
+      const models = MODEL_LIST.map(model => ({ ...model, dataHandling: { hosting } }));
+      const { client, recorded } = setup({ guardrails: [guardrailOf()], models });
+      const checks = [];
+      const execute = client.execute.bind(client);
+      client.execute = params => {
+        if (params.telemetry.purpose === 'guardrail-model-check') checks.push(params.telemetry);
+        return execute(params);
+      };
+      await run(client, { telemetry: { confidential: true, autoRun: false, ownModelsOnly: true } });
+      return { checks, recorded: JSON.stringify(recorded) };
+    };
+    const own = await checksOf('internal');
+    assert.deepEqual(
+      own.checks.map(({ confidential, autoRun }) => [confidential, autoRun]),
+      [[true, false]]
+    );
+    const cloud = await checksOf('external');
+    assert.equal(cloud.checks.length, 0);
+    assert.ok(cloud.recorded.includes('MODEL_CHECK_OUTSIDE'), cloud.recorded);
   });
 
   it('withdraws a flagged answer once it is complete', async () => {

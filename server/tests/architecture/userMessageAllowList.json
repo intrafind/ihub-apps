@@ -86,6 +86,12 @@
       "removal": null
     },
     {
+      "path": "services/investigation/pipeline.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; one step of building a case (reading lines, checking a sentence), with numbered lines of the case documents. The call has no tools and its answer is data that is checked against the lines.",
+      "removal": null
+    },
+    {
       "path": "services/routing/routingAdmin.js",
       "rules": ["role user"],
       "reason": "The admin's trial of the routing: the sample text is shaped as one message so the level and route checks read it as they read a chat; it is never sent to a model or stored.",

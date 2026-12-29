@@ -87,15 +87,27 @@ export function reviewProgress(result, review) {
 
 /** The sentences of a section in reading order, those of the system and those of people. */
 export function sectionLines(section, review) {
-  const own = review.added.filter(({ sectionId }) => sectionId === section.id);
+  const own = review.added.filter(line => line.sectionId === section.id);
+  const behind = new Map();
+  for (const line of own) {
+    const anchor = line.afterId ?? null;
+    if (!behind.has(anchor)) behind.set(anchor, []);
+    behind.get(anchor).push(line);
+  }
   const placed = new Set();
-  const after = anchor =>
-    own
-      .filter(line => (line.afterId ?? null) === anchor && !placed.has(line.id))
-      .flatMap(line => {
-        placed.add(line.id);
-        return [{ ...line, human: true }, ...after(line.id)];
-      });
+  // Without recursion: a person may write thousands of sentences, each behind the last one.
+  const after = anchor => {
+    const found = [];
+    const open = [...(behind.get(anchor) || [])].reverse();
+    while (open.length) {
+      const line = open.pop();
+      if (placed.has(line.id)) continue;
+      placed.add(line.id);
+      found.push({ ...line, human: true });
+      open.push(...[...(behind.get(line.id) || [])].reverse());
+    }
+    return found;
+  };
   const lines = (section.sentences || []).flatMap(sentence => [sentence, ...after(sentence.id)]);
   const atEnd = after(null);
   // Written after a sentence that no longer exists: never lose what a person wrote.

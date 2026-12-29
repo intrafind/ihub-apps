@@ -9,7 +9,7 @@ import { filterEvents, formatDate, groupByDay } from '../logic';
 import { EmptyText, FIELD_CLASS, FOCUS_RING, SourceMarker, SourceMarkers } from './parts';
 import Spoken from './Spoken';
 
-const KINDS = ['event', 'measure', 'finding', 'statement', 'task'];
+const KINDS = ['event', 'measure', 'finding', 'statement', 'task', 'document'];
 const LINK = `rounded-xs text-left text-link underline underline-offset-2 ${FOCUS_RING}`;
 
 /** Dated events by day. Several accounts of one event stay one event and can be opened. */

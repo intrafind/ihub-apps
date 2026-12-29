@@ -37,6 +37,7 @@ import { extractJson } from '../../loop/extractJson.js';
 import { runPlainTurn } from '../../inference/plainTurn.js';
 import { structuredOutputSupport } from '../../inference/structuredOutput.js';
 import { recordGuardrailModelCheck } from '../../../telemetry/metrics.js';
+import { runsOutsideOrganisation } from '../../../../shared/redaction/modelHosting.js';
 import { MODEL_CHECK_LIMITS } from '../../../../shared/guardrails/modelCheckTemplates.js';
 
 /** The answer's limit: a verdict, a few categories, a number and the nonce. */
@@ -46,8 +47,9 @@ const MAX_ANSWER_TOKENS = 256;
 export class ModelCheckError extends Error {
   /**
    * @param {string} code - `MODEL_CHECK_TIMEOUT`, `MODEL_CHECK_UNPARSEABLE`,
-   *   `MODEL_CHECK_MODEL_MISSING`, `MODEL_CHECK_UNSUPPORTED`, `MODEL_CHECK_REFUSED`
-   *   (a guardrail of the checking model refused the call) or `MODEL_CHECK_FAILED`
+   *   `MODEL_CHECK_MODEL_MISSING`, `MODEL_CHECK_UNSUPPORTED`, `MODEL_CHECK_OUTSIDE`
+   *   (the text may not leave the organisation), `MODEL_CHECK_REFUSED` (a guardrail of
+   *   the checking model refused the call) or `MODEL_CHECK_FAILED`
    * @param {string} message
    * @param {Object} [options]
    */
@@ -64,6 +66,7 @@ const OUTCOME_OF_CODE = Object.freeze({
   MODEL_CHECK_UNPARSEABLE: 'unparseable',
   MODEL_CHECK_MODEL_MISSING: 'unavailable',
   MODEL_CHECK_UNSUPPORTED: 'unavailable',
+  MODEL_CHECK_OUTSIDE: 'unavailable',
   MODEL_CHECK_REFUSED: 'refused'
 });
 
@@ -304,6 +307,12 @@ export async function runModelCheck(detector, request, options = {}) {
   let model;
   try {
     model = resolveCheckModel(detector.model, options.models);
+    if (context.ownModelsOnly && runsOutsideOrganisation(model)) {
+      throw new ModelCheckError(
+        'MODEL_CHECK_OUTSIDE',
+        'The checking model runs outside the organisation, and this text may not leave it'
+      );
+    }
   } catch (error) {
     throw done(OUTCOME_OF_CODE[error.code] || 'error', error);
   }
@@ -344,7 +353,8 @@ export async function runModelCheck(detector, request, options = {}) {
         purpose: 'guardrail-model-check',
         appId: context.appId || null,
         chatId: context.chatId || null,
-        reportUser: context.user || null
+        reportUser: context.user || null,
+        ...(context.confidential ? { confidential: true, autoRun: false } : {})
       },
       params: { quota: false, guardrailCall: true }
     });

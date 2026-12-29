@@ -253,7 +253,8 @@ async function textContent({ ref, user, signal, maxTextLength }) {
     return {
       contentType: 'text/plain; charset=utf-8',
       fileName: `${String(title).replace(/[^a-zA-Z0-9._-]/g, '_')}.txt`,
-      body: result.content || ''
+      body: result.content || '',
+      ...(result.truncated ? { truncated: true } : {})
     };
   } catch (error) {
     return rethrow(error);

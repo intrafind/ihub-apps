@@ -9,6 +9,8 @@
  */
 import configCache from '../../configCache.js';
 import { isStorageReady } from '../../storage/bootstrap.js';
+import { recordRetentionDeleted } from '../../telemetry/metrics.js';
+import { withSpan } from '../../telemetry/spans.js';
 import logger from '../../utils/logger.js';
 import { getInvestigationRepository } from './InvestigationRepository.js';
 import { investigationSettings, isActiveInvestigation } from './investigationSettings.js';
@@ -26,16 +28,21 @@ export async function sweepInvestigations({
 } = {}) {
   if (!repository.isAvailable()) return { scanned: 0, deleted: 0 };
   const { retentionDays, maxJobMinutes } = investigationSettings(configCache.getPlatform?.());
-  const { scanned, expired } = await repository.findExpired(({ status, updatedAt }) => {
+  const isExpired = ({ status, updatedAt }) => {
     const age = now - Date.parse(updatedAt);
     const isWorkedOn = isActiveInvestigation(status) && age < maxJobMinutes * 60_000;
     return !isWorkedOn && age > retentionDays * 24 * HOUR_MS;
-  });
-  for (const id of expired) await repository.remove(id);
-  if (expired.length) {
-    logger.info('Removed expired cases', { component: COMPONENT, deleted: expired.length });
+  };
+  const { scanned, expired } = await repository.findExpired(isExpired);
+  let deleted = 0;
+  for (const id of expired) {
+    // Asked again: somebody may have opened and changed it since.
+    if (!(await repository.remove(id, isExpired))) continue;
+    deleted += 1;
+    recordRetentionDeleted('investigation', 'age');
   }
-  return { scanned, deleted: expired.length };
+  if (deleted) logger.info('Removed expired cases', { component: COMPONENT, deleted });
+  return { scanned, deleted };
 }
 
 let timer = null;
@@ -45,10 +52,16 @@ export function startInvestigationRetentionSweep() {
   if (timer) return;
   const tick = () => {
     if (!isStorageReady()) return;
-    sweepInvestigations().catch(error =>
+    withSpan('investigation.sweep', { root: true }, async span => {
+      const { scanned, deleted } = await sweepInvestigations();
+      span?.setAttributes?.({
+        'ihub.investigation.scanned': scanned,
+        'ihub.investigation.deleted': deleted
+      });
+    }).catch(error =>
       logger.error('The sweep of old cases failed', {
         component: COMPONENT,
-        error: error.message
+        error: error?.code || error?.name
       })
     );
   };

@@ -19,11 +19,12 @@ import Spoken from './Spoken';
 
 const ACCEPT = '.pdf,.docx,.txt,.eml,.zip';
 /** After these no further file of the same choice can be added. */
-const ENDS_UPLOAD = new Set([
-  'INVESTIGATION_LIMIT_REACHED',
-  'INVESTIGATION_RUNNING',
-  'INVESTIGATION_NOT_FOUND'
-]);
+const ENDS_UPLOAD = new Set(['INVESTIGATION_RUNNING', 'INVESTIGATION_NOT_FOUND']);
+/** A file with too many pages leaves room for a smaller one, unless the case is full. */
+const endsUpload = error =>
+  !error?.response ||
+  ENDS_UPLOAD.has(errorCodeOf(error)) ||
+  error.response.data?.details?.isFull === true;
 
 /** The documents of a case, the model, and the run that reads them. */
 export default function CaseSetup({
@@ -44,6 +45,7 @@ export default function CaseSetup({
   const [skipped, setSkipped] = useState([]);
   const [upload, setUpload] = useState(null);
   const [removing, setRemoving] = useState(null);
+  const [importing, setImporting] = useState(false);
   const fileRef = useRef(null);
   const listRef = useRef(null);
 
@@ -76,7 +78,7 @@ export default function CaseSetup({
       } catch (caught) {
         const reason = apiErrorMessage(caught, t);
         setSkipped(before => [...before, { name: file.name, reason }]);
-        if (!caught?.response || ENDS_UPLOAD.has(errorCodeOf(caught))) break;
+        if (endsUpload(caught)) break;
       }
     }
     setUpload(null);
@@ -98,7 +100,7 @@ export default function CaseSetup({
     }
   };
 
-  const locked = active || Boolean(upload) || Boolean(removing);
+  const locked = active || Boolean(upload) || Boolean(removing) || importing;
   const heading = 'text-base font-semibold text-fg-strong';
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6">
@@ -212,6 +214,8 @@ export default function CaseSetup({
             <IFinderImport
               id={id}
               disabled={locked}
+              importing={importing}
+              onImporting={setImporting}
               onImported={answer => {
                 setSkipped(
                   answer.skipped.map(({ name, code }) => ({ name, reason: reasonOf(code) }))
@@ -414,7 +418,7 @@ function StartRun({ record, disabled, starting, onRun }) {
           ? t('investigation.setup.noModels', 'You may not use any model. Ask your administrator.')
           : t(
               'investigation.setup.modelHint',
-              'Only a model that runs in your organization is accepted.'
+              'Only a model that runs in your organization is accepted, unless your administrator allows others.'
             )}
       </p>
     </section>

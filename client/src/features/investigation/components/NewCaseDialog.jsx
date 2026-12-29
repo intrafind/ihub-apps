@@ -46,8 +46,9 @@ export default function NewCaseDialog({ onClose, onCreated }) {
   return (
     <Modal
       isOpen
-      onClose={onClose}
-      isDirty={Boolean(form.title || form.reference)}
+      // The case is being made: closing now would open it behind the person's back.
+      onClose={saving ? () => {} : onClose}
+      isDirty={!saving && Boolean(form.title || form.reference)}
       labelledBy={`${formId}-heading`}
       initialFocusRef={titleRef}
     >
@@ -104,7 +105,7 @@ export default function NewCaseDialog({ onClose, onCreated }) {
           )}
         </div>
         <div className="flex justify-end gap-2 border-t border-line px-6 py-4">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" disabled={saving} onClick={onClose}>
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button type="submit" loading={saving}>

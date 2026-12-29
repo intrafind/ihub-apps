@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
@@ -42,9 +42,18 @@ function Case({ id }) {
 
   // Some fields come only with the case itself, not with the answer to an action.
   const merge = useCallback(next => setRecord(before => ({ ...before, ...next })), []);
+  // Counts the actions: an answer asked for before one says how the case was, not how it is.
+  const actionsRef = useRef(0);
+  const committed = next => {
+    actionsRef.current += 1;
+    merge(next);
+  };
   const reload = useCallback(async () => {
+    const asked = actionsRef.current;
     try {
-      merge(await fetchInvestigation(id));
+      const next = await fetchInvestigation(id);
+      if (asked !== actionsRef.current) return;
+      merge(next);
       setLoadError(null);
     } catch (failure) {
       setLoadError(failure);
@@ -83,9 +92,9 @@ function Case({ id }) {
         : start());
       if (!started) return;
       setChosenView(null);
-      merge(started);
+      committed(started);
     });
-  const stop = () => act('stop', async () => merge(await stopInvestigation(id)));
+  const stop = () => act('stop', async () => committed(await stopInvestigation(id)));
   const remove = async () => {
     const removed = await act('delete', async () => {
       await deleteInvestigation(id);

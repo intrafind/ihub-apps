@@ -10,21 +10,22 @@ export const BOX = { width: 176, height: 30, gap: 14, left: 44, columnGap: 62, t
 const COLUMN = { person: 0, company: 1 };
 const THINGS = ['phone', 'email', 'account', 'vehicle', 'address'];
 
-const plain = value =>
-  String(value)
-    .toLowerCase()
-    .replace(/\b(herrn?|frau|dr|prof|mr|mrs|ms)\b\.?\s*/g, '')
-    .replace(/[^\p{L}\p{N}]/gu, '');
+/** A value as it is compared. Every character of an email address counts. */
+const plain = ({ type, value }) => {
+  const text = String(value).trim().toLowerCase();
+  if (type === 'email') return text;
+  const name =
+    type === 'person' ? text.replace(/\b(herrn?|frau|dr|prof|mr|mrs|ms)\b\.?\s*/g, '') : text;
+  return name.replace(/[^\p{L}\p{N}]/gu, '');
+};
 
 /** The entity a link end means: the same type and value, or a shorter form of the same name. */
 function resolver(entities) {
-  const exact = new Map(entities.map(e => [e.type + ':' + plain(e.value), e]));
+  const exact = new Map(entities.map(e => [e.type + ':' + plain(e), e]));
   return end => {
-    const found = exact.get(end.type + ':' + plain(end.value));
-    if (found) return found;
-    const same = entities.filter(
-      e => e.type === end.type && plain(e.value).includes(plain(end.value))
-    );
+    const found = exact.get(end.type + ':' + plain(end));
+    if (found || end.type === 'email') return found;
+    const same = entities.filter(e => e.type === end.type && plain(e).includes(plain(end)));
     return same.length === 1 ? same[0] : null;
   };
 }
@@ -40,7 +41,7 @@ export function layoutLinks(entities = [], links = []) {
   const node = end => {
     const hit = find(end);
     if (hit) return hit.id;
-    const key = end.type + ':' + plain(end.value);
+    const key = end.type + ':' + plain(end);
     if (!extra.has(key)) {
       extra.set(key, { id: 'X' + (extra.size + 1), type: end.type, value: end.value, sources: [] });
       known.push(extra.get(key));

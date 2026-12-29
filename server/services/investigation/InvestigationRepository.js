@@ -20,6 +20,7 @@ import { decrypt, encrypt, newDataKey } from '../../crypto/streamingAead.js';
 import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { BLOB_NAMESPACES, RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { walkBlobs, walkDocuments } from '../../storage/walk.js';
+import logger from '../../utils/logger.js';
 import { isValidId } from '../../utils/pathSecurity.js';
 import { projectSettings } from '../projects/projectSettings.js';
 
@@ -95,9 +96,22 @@ export class InvestigationRepository {
   /**
    * @param {string} ownerId
    * @param {{ title: string, reference?: string, language: string }} info
+   * @param {(cases: Object[]) => void} [check] - Gets the person's cases; throws when there is no room.
    * @returns {Promise<Object>} The case with its `id`.
    */
-  async create(ownerId, { title, reference = '', language }) {
+  async create(ownerId, info, check = () => {}) {
+    // One at a time per person, so two requests cannot both take the last place.
+    return this.locks.withLock(
+      `investigation-owner:${ownerId}`,
+      async () => {
+        check(await this.list(ownerId));
+        return this._create(ownerId, info);
+      },
+      LOCK_OPTIONS
+    );
+  }
+
+  async _create(ownerId, { title, reference = '', language }) {
     const id = `inv_${randomUUID().replaceAll('-', '')}`;
     const provider = getKeyProvider(
       projectSettings(configCache.getPlatform?.()).encryption.keyProvider
@@ -167,9 +181,26 @@ export class InvestigationRepository {
       }
       const next = { ...record, ...fields, files, updatedAt: new Date().toISOString() };
       await this.documents.put(NAMESPACE, id, this._seal(next, key), { ownerId: record.ownerId });
-      for (const { blobKey } of replaced) await this.blobs.delete(FILES, blobKey);
+      await this._discard(replaced);
       return next;
     });
+  }
+
+  /**
+   * Delete files the case no longer names. What is stored is already right, so a failure is only
+   * logged: the files go with the case at the latest.
+   */
+  async _discard(refs) {
+    for (const { blobKey } of refs) {
+      try {
+        await this.blobs.delete(FILES, blobKey);
+      } catch (error) {
+        logger.warn('A replaced file of a case is not removed yet', {
+          component: 'InvestigationRepository',
+          error: error?.code || error?.name
+        });
+      }
+    }
   }
 
   async _putFile(id, name, content, key) {
@@ -284,8 +315,8 @@ export class InvestigationRepository {
     };
   }
 
-  async _removeTexts(entries) {
-    for (const { text } of entries) await this.blobs.delete(FILES, text.blobKey);
+  _removeTexts(entries) {
+    return this._discard(entries.map(({ text }) => text));
   }
 
   /**
@@ -323,9 +354,13 @@ export class InvestigationRepository {
     };
   }
 
-  /** Remove the model answers of a run that ended. */
-  removeAnswers(id) {
-    return this._locked(id, () => this._deleteBlobs(`${id}__${ANSWER}`));
+  /** Remove the model answers of a run that ended, unless a new one has started on the case. */
+  removeAnswers(id, jobRunId) {
+    return this._locked(id, async () => {
+      const current = (await this.documents.get(NAMESPACE, id))?.data;
+      if (current && current.jobRunId !== jobRunId) return;
+      await this._deleteBlobs(`${id}__${ANSWER}`);
+    });
   }
 
   async _deleteBlobs(prefix) {
@@ -337,12 +372,22 @@ export class InvestigationRepository {
   /**
    * Remove a case with everything stored for it. The document goes last: a delete that failed is
    * repeated.
+   *
+   * @param {string} id
+   * @param {(record: Object) => boolean} [isDue] - Asked under the lock, with the stored document:
+   *   false leaves the case.
+   * @returns {Promise<boolean>} Whether it was removed.
    */
-  async remove(id) {
-    if (!isValidId(id)) return;
-    await this._locked(id, async () => {
+  async remove(id, isDue = null) {
+    if (!isValidId(id)) return false;
+    return this._locked(id, async () => {
+      if (isDue) {
+        const current = (await this.documents.get(NAMESPACE, id))?.data;
+        if (!current || !isDue(current)) return false;
+      }
       await this._deleteBlobs(`${id}__`);
       await this.documents.delete(NAMESPACE, id);
+      return true;
     });
   }
 

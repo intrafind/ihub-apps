@@ -119,15 +119,27 @@ function change(r, action) {
 
 /** The sentences of a section in reading order, those of the system and those of people. */
 export function sectionLines(section, review) {
-  const own = review.added.filter(a => a.sectionId === section.id);
+  const own = review.added.filter(line => line.sectionId === section.id);
+  const behind = new Map();
+  for (const line of own) {
+    const anchor = line.afterId ?? null;
+    if (!behind.has(anchor)) behind.set(anchor, []);
+    behind.get(anchor).push(line);
+  }
   const placed = new Set();
-  const after = id =>
-    own
-      .filter(a => (a.afterId ?? null) === id && !placed.has(a.id))
-      .flatMap(a => {
-        placed.add(a.id);
-        return [{ ...a, human: true }, ...after(a.id)];
-      });
+  // Without recursion: a person may write thousands of sentences, each behind the last one.
+  const after = anchor => {
+    const found = [];
+    const open = [...(behind.get(anchor) || [])].reverse();
+    while (open.length) {
+      const line = open.pop();
+      if (placed.has(line.id)) continue;
+      placed.add(line.id);
+      found.push({ ...line, human: true });
+      open.push(...[...(behind.get(line.id) || [])].reverse());
+    }
+    return found;
+  };
   const lines = (section.sentences || []).flatMap(s => [s, ...after(s.id)]);
   const atEnd = after(null);
   // Written after a sentence that a newer result no longer has: never lose what a person wrote.
@@ -232,6 +244,9 @@ const eventText = event =>
     .filter(Boolean)
     .join(' ');
 
+/** Words, with a compound name such as Müller-Schmidt as one. */
+const WORDS = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
+
 /** @param {{ kind?: string, person?: string, query?: string }} filter */
 export function filterEvents(events, { kind, person, query }) {
   const surname = person ? fold(person).split(/\s+/).pop() : '';
@@ -240,7 +255,7 @@ export function filterEvents(events, { kind, person, query }) {
     if (kind && event.kind !== kind) return false;
     if (!surname && !wanted.length) return true;
     const text = fold(eventText(event));
-    if (surname && !(text.match(/[\p{L}\p{N}]+/gu) || []).includes(surname)) return false;
+    if (surname && !(text.match(WORDS) || []).includes(surname)) return false;
     return wanted.every(word => text.includes(word));
   });
 }

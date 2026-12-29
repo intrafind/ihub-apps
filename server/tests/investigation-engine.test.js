@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
-import { splitUnits } from '../services/investigation/units.js';
-import { findDates, dateIsIn } from '../services/investigation/dates.js';
-import { checkSentence } from '../services/investigation/checks.js';
+import { splitUnits, repeatedLines } from '../services/investigation/units.js';
+import { findDates, dateIsIn, isRealDate } from '../services/investigation/dates.js';
+import { checkSentence, protectedUnits } from '../services/investigation/checks.js';
+import { splitLongPages } from '../services/investigation/longPages.js';
 import { buildWorkspace } from '../services/investigation/pipeline.js';
 
 describe('investigation: lines of a page', () => {
@@ -89,7 +90,7 @@ describe('investigation: workspace', () => {
       pages: [
         {
           page: 1,
-          text: 'Anzeige vom 02.04.2025\n\nAm 13.03.2025 kamen 48 Geräte an.\n\nVS-NfD: Hinweis einer Vertrauensperson auf Herrn Meyer.'
+          text: 'Anzeige vom 02.04.2025\nAnzeigende: Bahr, Anna\n\nAm 13.03.2025 kamen 48 Geräte an.\n\nVS-NfD: Hinweis einer Vertrauensperson auf Herrn Meyer.'
         }
       ]
     },
@@ -147,6 +148,7 @@ describe('investigation: workspace', () => {
             ]
       };
     }
+    if (step === 'support') return { checks: [1, 2, 3].map(n => ({ n, ok: true, c: null })) };
     if (step === 'merge') return { groups: [[1, 2]] };
     if (step === 'candidates') return { numbers: [1, 2] };
     if (step === 'conflict')
@@ -194,5 +196,55 @@ describe('investigation: workspace', () => {
     expect(seen.join('\n')).not.toMatch(/Meyer/);
     expect(JSON.stringify(r)).not.toMatch(/Meyer/);
     expect(r.protectedPassages).toHaveLength(1);
+  });
+});
+
+describe('investigation: what a source does not say', () => {
+  const check = (sentence, sourceText) => checkSentence({ sentence, sourceText });
+
+  test('an amount is not found in a part of another one', () => {
+    expect(check('Anna erhielt 250 Euro.', 'Anna erhielt 1.250 Euro.')).toEqual(['number:250']);
+    expect(check('Am 14.03. um 8.15 Uhr.', 'Am 14.03. um 08.15 Uhr.')).toEqual([]);
+    expect(check('She counted thirteen boxes.', 'She counted fifteen boxes.')).toEqual([
+      'number:13'
+    ]);
+  });
+
+  test('a judging word is not found in its opposite', () => {
+    expect(check('Er ist schuldig.', 'Er ist unschuldig.')).toEqual(['judgement:schuldig']);
+    expect(check('Sie nennt ihn schuldig.', 'Er sei schuldig, sagte sie.')).toEqual([]);
+  });
+
+  test('a day that does not exist is no date', () => {
+    expect(isRealDate('2025-02-30')).toBe(false);
+    expect(isRealDate('2024-02-29')).toBe(true);
+    expect(findDates('Am 31.04.2025')).toEqual([]);
+  });
+
+  test('a marked sentence hides its paragraph only, a marked heading the next one as well', () => {
+    const hidden = text => protectedUnits(splitUnits(text)).size;
+    expect(hidden('VS-NfD: Private Angaben.\n\nDie Halle war leer.')).toBe(1);
+    expect(hidden('VS-NfD\n\nHerr X gab den Hinweis.')).toBe(2);
+  });
+
+  test('a marked paragraph stays hidden when a long text is read in parts', () => {
+    const long = `Quellenschutz: ${'Herr Meyer gab Hinweise. '.repeat(500)}`;
+    const { documents } = splitLongPages([
+      { id: 'D01', title: 'Vermerk', pages: [{ page: 1, text: long }] }
+    ]);
+    expect(documents[0].pages.length).toBeGreaterThan(1);
+    for (const { text, protected: spans } of documents[0].pages)
+      expect(spans.some(([start, end]) => start < text.length && end > 0)).toBe(true);
+  });
+
+  test('rows of a table are not taken for a letterhead', () => {
+    const filler = Array.from({ length: 8 }, (_, i) => `Zeile ${'abcdefgh'[i]}`).join('\n');
+    const pages = [1, 2, 3].map(n => ({
+      page: n,
+      text: `Amt Brennfelde\n${filler}\nLieferung vom 0${n}.03.2025\n${filler}`
+    }));
+    const repeated = repeatedLines(pages);
+    expect(repeated.has('Amt Brennfelde')).toBe(true);
+    expect(repeated.has('Lieferung vom #.#.#')).toBe(false);
   });
 });

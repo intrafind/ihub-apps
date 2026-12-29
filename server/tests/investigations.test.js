@@ -22,12 +22,14 @@ import configCache from '../configCache.js';
 import { ensureMasterKey } from '../crypto/KeyProvider.js';
 import errorHandler from '../middleware/errorHandler.js';
 import registerInvestigationRoutes from '../routes/investigations.js';
+import { Hold, LeaseLostError, runWithHold } from '../services/run/jobs/fencing.js';
 import { InvestigationService } from '../services/investigation/InvestigationService.js';
 import { getInvestigationRepository } from '../services/investigation/InvestigationRepository.js';
 import {
   executeInvestigationJob,
   investigationJobEnded
 } from '../services/investigation/investigationJob.js';
+import { recipeOf } from '../services/run/jobs/JobStore.js';
 import { sweepInvestigations } from '../services/investigation/investigationRetention.js';
 
 const OWN = { id: 'own', modelId: 'own', provider: 'openai', url: 'http://10.0.0.5/v1' };
@@ -58,8 +60,23 @@ function answerTo({ messages, options }) {
   if (keys.includes('type')) {
     return { type: 'Vermerk', date: null, author: null, person: null, role: null, status: 'none' };
   }
-  if (keys.includes('same')) {
-    return { same: false, topic: '', a: '', b: '', both: true, kind: 'other', corrected: false };
+  if (keys.includes('checks')) {
+    const count = messages
+      .at(-1)
+      .content.matchAll(/\(lines [\d, ]+\)$/gm)
+      .toArray().length;
+    return { checks: Array.from({ length: count }, (_, i) => ({ n: i + 1, ok: true, c: null })) };
+  }
+  if (keys.includes('both')) {
+    return {
+      question: 'none',
+      a: '',
+      b: '',
+      both: true,
+      topic: '',
+      kind: 'other',
+      corrected: false
+    };
   }
   return Object.fromEntries(keys.map(key => [key, []]));
 }
@@ -93,14 +110,16 @@ describe('the investigation workspace', () => {
       },
       start(job) {
         job.abort = new AbortController();
-        job.ended = executeInvestigationJob(
-          {
-            head: { runId: job.spec.runId, recipe: job.spec.recipe },
-            principal: job.spec.principal,
-            signal: job.abort.signal
-          },
-          { llmClient: client, waits: [1, 1] }
-        );
+        const run = () =>
+          executeInvestigationJob(
+            {
+              head: { runId: job.spec.runId, recipe: recipeOf(job.spec.recipe) },
+              principal: job.spec.principal,
+              signal: job.abort.signal
+            },
+            { llmClient: client, waits: [1, 1] }
+          );
+        job.ended = executor.hold ? runWithHold(executor.hold, run) : run();
       },
       async cancel(runId) {
         const job = executor.jobs.find(({ spec }) => spec.runId === runId);
@@ -300,6 +319,7 @@ describe('the investigation workspace', () => {
     assert.ok(model.asked.length > 0);
     for (const { telemetry, options } of model.asked) {
       assert.equal(telemetry.confidential, true);
+      assert.equal(telemetry.ownModelsOnly, true);
       assert.equal(telemetry.autoRun, false);
       assert.equal(telemetry.runId, undefined);
       assert.equal(telemetry.surface, 'investigation');
@@ -370,6 +390,22 @@ describe('the investigation workspace', () => {
       if (call === 1) throw Object.assign(new Error('busy'), { retryable: true, code: 'NETWORK' });
     };
     await finishedCase();
+  });
+
+  it('leaves the case alone when another server has taken the run over', async () => {
+    const id = await newCase();
+    let isOurs = true;
+    model.before = () => {
+      isOurs = false;
+      throw new Error('the model went away');
+    };
+    const check = async () => {
+      if (!isOurs) throw new LeaseLostError({ runId: 'run', epoch: 1, highest: 2 });
+    };
+    executor.hold = Object.assign(Object.create(Hold.prototype), { check });
+    await ada.post(`/${id}/_run`).send({ modelId: 'own' }).expect(202);
+    assert.deepEqual(await executor.jobs.at(-1).ended, { state: 'failed', code: 'LEASE_LOST' });
+    assert.equal((await ada.get(`/${id}`)).body.status, 'running');
   });
 
   it('stops, and leaves no answers behind', async () => {
@@ -553,6 +589,115 @@ describe('the investigation workspace', () => {
     const [[start, end]] = source.spans;
     assert.equal(text.slice(start, end), source.quote);
     assert.deepEqual([result.documents[0].pages, result.documents[0].pagesKnown], [1, false]);
+  });
+
+  it('does not let two requests take the last place', async () => {
+    for (let i = 0; i < 99; i += 1) await service.create(user('ada'), { title: `${i}` });
+    const made = await Promise.allSettled(
+      [1, 2, 3].map(() => service.create(user('ada'), { title: 'last' }))
+    );
+    assert.deepEqual(made.map(({ status, reason }) => reason?.code || status).toSorted(), [
+      'INVESTIGATION_LIMIT_REACHED',
+      'INVESTIGATION_LIMIT_REACHED',
+      'fulfilled'
+    ]);
+    assert.equal((await service.list(user('ada'))).length, 100);
+  });
+
+  it('does not run when its last document goes while the model is looked up', async () => {
+    const id = await newCase();
+    const { _modelFor } = service;
+    service._modelFor = async (...args) => {
+      await service.removeDocument(user('ada'), id, 'D01');
+      return _modelFor.apply(service, args);
+    };
+    const { body } = await ada.post(`/${id}/_run`).send({ modelId: 'own' }).expect(409);
+    assert.equal(body.code, 'INVESTIGATION_NO_DOCUMENTS');
+    assert.equal(executor.jobs.length, 0);
+  });
+
+  it('keeps the texts of new documents when an old file cannot be deleted', async t => {
+    const id = await newCase();
+    const { blobs } = getInvestigationRepository();
+    t.mock.method(blobs, 'delete', async () => {
+      throw new Error('storage');
+    });
+    await ada.post(`/${id}/documents`).attach('files', Buffer.from('Neu'), 'neu.txt').expect(201);
+    t.mock.restoreAll();
+    const { body } = await ada.get(`/${id}/documents`).expect(200);
+    assert.deepEqual(
+      body.items.map(({ pages }) => pages[0].text),
+      [REPORT, 'Neu']
+    );
+  });
+
+  it('writes the end of a run again when the storage did not take it', async t => {
+    const id = await newCase();
+    executor.isHeld = true;
+    await ada.post(`/${id}/_run`).send({ modelId: 'own' }).expect(202);
+    const repository = getInvestigationRepository();
+    const update = repository.update.bind(repository);
+    let calls = 0;
+    t.mock.method(repository, 'update', (...args) => {
+      calls += 1;
+      return calls === 1 ? Promise.reject(new Error('storage')) : update(...args);
+    });
+    const { runId, recipe } = executor.jobs[0].spec;
+    await investigationJobEnded(
+      { runId, recipe },
+      { state: 'failed', code: 'INTERRUPTED' },
+      { waits: [1] }
+    );
+    assert.equal((await ada.get(`/${id}`)).body.status, 'failed');
+  });
+
+  it('leaves the answers of a newer run', async () => {
+    const id = await newCase();
+    executor.isHeld = true;
+    await ada.post(`/${id}/_run`).send({ modelId: 'own' }).expect(202);
+    const repository = getInvestigationRepository();
+    const record = await repository.get(id);
+    await (await repository.answers(record)).put({ q: 1 }, { a: 1 });
+    await repository.removeAnswers(id, 'investigation-older');
+    assert.equal(await answersOf(id), 1);
+    await repository.removeAnswers(id, record.jobRunId);
+    assert.equal(await answersOf(id), 0);
+  });
+
+  it('exports the result and the review of the same run', async t => {
+    const id = await finishedCase();
+    const repository = getInvestigationRepository();
+    const listDocuments = repository.listDocuments.bind(repository);
+    let reads = 0;
+    t.mock.method(repository, 'listDocuments', async record => {
+      reads += 1;
+      if (reads === 1) {
+        const review = { conclusion: { text: 'Spaeter geschrieben' } };
+        await service.saveReview(user('ada'), id, {
+          revision: 0,
+          review: { ...(await service.review(user('ada'), id)).review, ...review }
+        });
+      }
+      return listDocuments(record);
+    });
+    assert.ok((await exported(id)).body.includes('Spaeter geschrieben'));
+    assert.equal(reads, 2);
+  });
+
+  it('stays when it was changed between the search for old cases and the deletion', async t => {
+    const id = await newCase();
+    const repository = getInvestigationRepository();
+    const now = Date.now() + 181 * 86_400_000;
+    const findExpired = repository.findExpired.bind(repository);
+    t.mock.method(repository, 'findExpired', async isExpired => {
+      const found = await findExpired(isExpired);
+      t.mock.timers.enable({ apis: ['Date'], now });
+      await service.change(user('ada'), id, { title: 'Neu' });
+      t.mock.timers.reset();
+      return found;
+    });
+    assert.equal((await sweepInvestigations({ now })).deleted, 0);
+    await ada.get(`/${id}`).expect(200);
   });
 
   it('goes when its time is over', async () => {

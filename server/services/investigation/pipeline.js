@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { splitUnits, repeatedLines } from './units.js';
-import { findDates, hasDate, dateIsIn, weekdaysIn, weekdayOf } from './dates.js';
-import { checkSentence, PROTECTED } from './checks.js';
+import { findDates, hasDate, dateIsIn, weekdaysIn, weekdayOf, isRealDate } from './dates.js';
+import { checkSentence, protectedUnits } from './checks.js';
 import * as P from './prompts.js';
 import { buildReport, texts } from './report.js';
 
@@ -55,14 +55,13 @@ export async function buildWorkspace({
       P.HEADER,
       300
     );
-    Object.assign(doc, header);
+    Object.assign(doc, groundedHeader(header, doc));
     if (doc.person?.includes(','))
       doc.person = doc.person
         .split(',')
         .reverse()
         .map(x => x.trim())
         .join(' ');
-    if (doc.date && !/^\d{4}(-\d{2}){0,2}$/.test(doc.date)) doc.date = null;
     onProgress({ step: 'documents', done: i + 1, total: docs.length });
   });
 
@@ -105,10 +104,10 @@ export async function buildWorkspace({
     }
     own = own.map(s => ({ ...s, text: attributed(s, doc, say) }));
     // A sentence that fails the check is corrected and checked once more; then only the quote remains.
-    let open2 = own;
-    for (let round = 0; round < 2 && open2.length; round++) {
+    let unchecked = own;
+    for (let round = 0; round < 2 && unchecked.length; round++) {
       const batches = [];
-      for (let i = 0; i < open2.length; i += 15) batches.push(open2.slice(i, i + 15));
+      for (let i = 0; i < unchecked.length; i += 15) batches.push(unchecked.slice(i, i + 15));
       const failed = [];
       for (const batch of batches) {
         const { checks = [] } = await ask(
@@ -117,16 +116,20 @@ export async function buildWorkspace({
           P.support(batch.map(s => ({ s: s.text, u: s.units, d: s.date }))),
           2000
         );
-        for (const c of checks) {
-          const s = batch[c.n - 1];
-          if (!s || c.ok || failed.includes(s)) continue;
-          failed.push(s);
-          if (round === 0 && c.c?.trim() && c.c.trim() !== s.text)
-            s.text = attributed({ ...s, text: c.c.trim() }, doc, say);
-          else s.unsupported = true;
-        }
+        batch.forEach((s, i) => {
+          const c = checks.find(({ n }) => n === i + 1);
+          if (c?.ok) return;
+          const corrected = c?.c?.trim();
+          // A sentence without an answer counts as not checked.
+          if (round === 1 || (c && (!corrected || corrected === s.text))) {
+            s.unsupported = true;
+          } else {
+            if (corrected) s.text = attributed({ ...s, text: corrected }, doc, say);
+            failed.push(s);
+          }
+        });
       }
-      open2 = failed.filter(s => !s.unsupported);
+      unchecked = failed;
     }
     own.push(...datedLines(own, doc, page));
     const found = await ask('links', block, P.LINKS, 1500);
@@ -290,6 +293,9 @@ function prepareDocument(d) {
       const hidden = [];
       const open = [];
       const secret = protectedUnits(units);
+      // Marked in the whole text, of which this page is one part.
+      for (const [start, end] of p.protected || [])
+        for (const u of units) if (u.start < end && u.end > start) secret.add(u);
       for (const u of units) {
         if (secret.has(u)) hidden.push(u);
         else if (d.pages.length < 3 || !repeated.has(plain(p.text.slice(u.start, u.end))))
@@ -300,26 +306,27 @@ function prepareDocument(d) {
   };
 }
 
-/** A marked passage: from the mark to the end of its paragraph, and the next one after a bare heading. */
-function protectedUnits(units) {
-  const secret = new Set();
-  for (const mark of units.filter(u => PROTECTED.test(u.text))) {
-    const own = units.filter(u => u.paragraph === mark.paragraph && u.n >= mark.n);
-    own.forEach(u => secret.add(u));
-    if (own.length === 1 && mark.text.length < 90) {
-      const next = units.find(u => u.n > mark.n)?.paragraph;
-      units.filter(u => u.paragraph === next).forEach(u => secret.add(u));
-    }
-  }
-  return secret;
-}
-
 const isQuestion = text => /^(?:F|Frage|Q)\s*:/i.test(text) || /\?["“»]?$/.test(text);
 
 const squash = v =>
   String(v)
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, '');
+/** What the header says about a document is only used if the document says it. */
+function groundedHeader(header, doc) {
+  const text = doc.pages.flatMap(p => p.open.map(u => u.text)).join('\n');
+  const said = value => (value && carries(text, value) ? value : null);
+  const { type, date, author, person, role, status } = header;
+  return {
+    type,
+    status,
+    author: said(author),
+    person: said(person),
+    role: said(role),
+    date: date && isRealDate(date) && dateIsIn(date, text) ? date : null
+  };
+}
+
 /** Whether the text holds the value: whole, or all its longer words. */
 function carries(text, value) {
   const t = squash(text);
@@ -390,7 +397,7 @@ function normaliseStatement(raw, { doc, page, byNumber }) {
     page: page.page,
     units,
     text,
-    date: date && /^\d{4}(-\d{2}){0,2}$/.test(date) ? date : null,
+    date: date && isRealDate(date) ? date : null,
     ...(time &&
       source.quote.includes(time.replace(/\s*(Uhr|gegen|um|ca\.?)\s*/gi, '')) && { time }),
     ...(place && carries(source.quote, place) && { place }),

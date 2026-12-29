@@ -114,6 +114,9 @@ function ReportView({
       if (line.human) act({ type: 'editAdded', id: line.id, text });
       else if (text.trim() !== line.text)
         act({ type: 'sentence', id: line.id, state: 'edited', text });
+      // Back to the first wording by hand: the person stands by it.
+      else if (['edited', 'removed'].includes(sentenceState(line, review)))
+        act({ type: 'sentence', id: line.id, state: 'kept' });
     }
     pendingRef.current = line.id;
     setEditing(null);
@@ -212,6 +215,7 @@ function ReportView({
                       }}
                       onKeyDown={event => onLineKey(event, line)}
                       onDecide={state => decide(line, state)}
+                      onKeep={() => keep(line)}
                       onEdit={() => setEditing(line.id)}
                       onAdd={() => setAdding({ sectionId: section.id, afterId: line.id })}
                     />
@@ -261,6 +265,7 @@ function Line({
   onFocus,
   onKeyDown,
   onDecide,
+  onKeep,
   onEdit,
   onAdd
 }) {
@@ -336,7 +341,9 @@ function Line({
               label={t('investigation.report.keep', 'Keep')}
               pressed={state === 'kept'}
               tabIndex={tabIndex}
-              onClick={() => onDecide(state === 'kept' ? null : 'kept')}
+              onClick={() =>
+                state === 'edited' ? onKeep() : onDecide(state === 'kept' ? null : 'kept')
+              }
             />
           )}
           <Action

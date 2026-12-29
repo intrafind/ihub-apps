@@ -11,6 +11,7 @@
  *
  * @module services/investigation/investigationJob
  */
+import { setTimeout as sleep } from 'node:timers/promises';
 import configCache from '../../configCache.js';
 import { runsOutsideOrganisation } from '../../../shared/redaction/modelHosting.js';
 import { recordInvestigation } from '../../telemetry/metrics.js';
@@ -26,6 +27,8 @@ import { createCaseCall } from './modelCall.js';
 import { carryReview, newReviewFile } from './review.js';
 
 const COMPONENT = 'InvestigationJob';
+/** How long to wait before the end of a run is written again when the storage did not take it. */
+const END_WAITS_MS = [500, 2000, 5000];
 /** The progress is stored this often at most. */
 const PROGRESS_EVERY_MS = 3000;
 
@@ -105,6 +108,7 @@ async function investigate(record, { repository, llmClient, pipeline, principal,
       user: principal,
       signal: within,
       answers: await repository.answers(record),
+      allowCloudModels: settings.allowCloudModels,
       ...(waits ? { waits } : {})
     });
     const { title, reference, language } = record;
@@ -208,6 +212,7 @@ export async function executeInvestigationJob(
   const started = Date.now();
   return withSpan('investigate_case', { root: true, attributes: {} }, async span => {
     let end;
+    let isStored = true;
     try {
       await investigate(record, {
         repository,
@@ -223,7 +228,13 @@ export async function executeInvestigationJob(
       if (isLeaseLost(error)) return { state: 'failed', code: 'LEASE_LOST' };
       end = endOf(error, { signal, timedOut });
       if (!end) return { state: 'failed', code: 'INTERRUPTED' };
-      await setEnd(repository, head, end);
+      try {
+        // Another server may have taken the run over: then the case and its answers are not ours.
+        await currentHold()?.check('step');
+      } catch {
+        return { state: 'failed', code: 'LEASE_LOST' };
+      }
+      isStored = await setEnd(repository, head, end, waits);
       if (end.status === 'failed') {
         span.setAttributes({ 'error.type': end.code });
         logger.warn('A case could not be worked through', {
@@ -234,7 +245,7 @@ export async function executeInvestigationJob(
         });
       }
     }
-    if (end.status !== 'paused') await forgetAnswers(repository, head);
+    if (isStored && end.status !== 'paused') await forgetAnswers(repository, head);
     span.setAttributes({ 'ihub.investigation.outcome': end.status });
     recordInvestigation({
       outcome: end.status,
@@ -245,27 +256,37 @@ export async function executeInvestigationJob(
   });
 }
 
-function setEnd(repository, head, { status, code }) {
-  return repository
-    .update(head.recipe.investigationId, current =>
-      current.jobRunId === head.runId && isActiveInvestigation(current.status)
-        ? { status, step: null, error: { code } }
-        : null
-    )
-    .catch(error =>
-      logger.error('The end of a case run could not be stored', {
-        component: COMPONENT,
-        error: error?.code || error?.name
-      })
-    );
+/**
+ * Store how a run ended. While that fails the case reads as running; its owner can still stop it.
+ *
+ * @returns {Promise<boolean>} Whether the case has it.
+ */
+async function setEnd(repository, head, { status, code }, waits = END_WAITS_MS) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await repository.update(head.recipe.investigationId, current =>
+        current.jobRunId === head.runId && isActiveInvestigation(current.status)
+          ? { status, step: null, error: { code } }
+          : null
+      );
+      return true;
+    } catch (error) {
+      if (attempt >= waits.length) {
+        logger.error('The end of a case run could not be stored', {
+          component: COMPONENT,
+          error: error?.code || error?.name
+        });
+        return false;
+      }
+      await sleep(waits[attempt]);
+    }
+  }
 }
 
 /** Remove the answers of an ended run, unless a new one has started on the same case. */
 async function forgetAnswers(repository, head) {
   try {
-    const current = await repository.get(head.recipe.investigationId);
-    if (current && current.jobRunId !== head.runId) return;
-    await repository.removeAnswers(head.recipe.investigationId);
+    await repository.removeAnswers(head.recipe.investigationId, head.runId);
   } catch (error) {
     // The next run, the retention or the deletion of the case removes them.
     logger.warn('The model answers of an ended case run are not removed yet', {
@@ -279,8 +300,10 @@ async function forgetAnswers(repository, head) {
 export async function investigationJobEnded(
   head,
   { state, code },
-  { repository = getInvestigationRepository() } = {}
+  { repository = getInvestigationRepository(), waits } = {}
 ) {
-  await setEnd(repository, head, { status: state === 'cancelled' ? 'cancelled' : 'failed', code });
-  await forgetAnswers(repository, head);
+  const status = state === 'cancelled' ? 'cancelled' : 'failed';
+  if (await setEnd(repository, head, { status, code }, waits)) {
+    await forgetAnswers(repository, head);
+  }
 }

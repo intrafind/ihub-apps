@@ -91,10 +91,18 @@ function InvestigationWorkspace({
     },
     [onReviewChange, readOnly, result]
   );
-  const showSources = useCallback(
-    (key, sources, index = 0) => setFocus(sources?.length ? { key, sources, index } : null),
-    []
-  );
+  // What opened the source pane: the focus goes back there when it closes.
+  const openerRef = useRef(null);
+  const showSources = useCallback((key, sources, index = 0) => {
+    openerRef.current = document.activeElement;
+    setFocus(sources?.length ? { key, sources, index } : null);
+  }, []);
+  const closeSource = () => {
+    // Before the pane goes: a sentence that gets the focus shows its source if another is shown.
+    if (panelRef.current?.contains(openerRef.current)) openerRef.current.focus();
+    else panelRef.current?.focus();
+    setFocus(null);
+  };
   const conflicts = useMemo(() => result?.contradictions || [], [result]);
   const goTo = useCallback(
     (nextView, id) => {
@@ -197,7 +205,7 @@ function InvestigationWorkspace({
         <SourcePane
           focus={focus}
           onSelect={setFocus}
-          onClose={() => setFocus(null)}
+          onClose={closeSource}
           docById={docById}
           language={caseInfo.language}
           protectedPassages={result?.protectedPassages}

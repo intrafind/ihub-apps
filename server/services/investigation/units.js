@@ -104,10 +104,13 @@ export function repeatedLines(pages) {
   if (pages.length < 3) return new Set();
   const count = new Map();
   for (const page of pages) {
-    const seen = new Set(
-      page.text.split('\n').map(line => line.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim())
-    );
-    for (const line of seen) if (line) count.set(line, (count.get(line) || 0) + 1);
+    const lines = page.text
+      .split('\n')
+      .map(line => line.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    // Only at the edges of a page: rows of a table look alike too once their numbers are gone.
+    for (const line of new Set([...lines.slice(0, 6), ...lines.slice(-4)]))
+      count.set(line, (count.get(line) || 0) + 1);
   }
   return new Set(
     [...count].filter(([, n]) => n >= Math.max(3, pages.length * 0.7)).map(([l]) => l)

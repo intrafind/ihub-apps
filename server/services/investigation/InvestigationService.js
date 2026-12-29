@@ -26,14 +26,23 @@ import {
   investigationSettings,
   isActiveInvestigation
 } from './investigationSettings.js';
-import { readLoadFile } from './loadFile.js';
+import { newLoadBudget, readLoadFile } from './loadFile.js';
 import { newReviewFile, recordReview } from './review.js';
+
+/** How often an export reads the case again when it changes at the same time. */
+const EXPORT_READS = 3;
 
 const notFound = () => new ServiceError('INVESTIGATION_NOT_FOUND', 'There is no such case');
 const running = () =>
   new ServiceError('INVESTIGATION_RUNNING', 'This case is being worked through. Stop it first.');
 const limitReached = (message, details) =>
   new ServiceError('INVESTIGATION_LIMIT_REACHED', message, { details });
+
+function assertDocuments({ documentCount }) {
+  if (!documentCount) {
+    throw new ServiceError('INVESTIGATION_NO_DOCUMENTS', 'Add documents to the case first');
+  }
+}
 
 function assertIdle({ status }) {
   if (isActiveInvestigation(status)) throw running();
@@ -44,11 +53,17 @@ function assertRoom(record, added) {
   assertIdle(record);
   const { documents, pages } = INVESTIGATION_LIMITS;
   if (record.documentCount + added.length > documents) {
-    throw limitReached(`A case holds ${documents} documents at most`, { max: documents });
+    throw limitReached(`A case holds ${documents} documents at most`, {
+      max: documents,
+      isFull: record.documentCount >= documents
+    });
   }
   const pageCount = added.reduce((sum, document) => sum + document.pages.length, 0);
   if (record.pageCount + pageCount > pages) {
-    throw limitReached(`A case holds ${pages} pages at most`, { max: pages });
+    throw limitReached(`A case holds ${pages} pages at most`, {
+      max: pages,
+      isFull: record.pageCount >= pages
+    });
   }
 }
 
@@ -83,10 +98,11 @@ export class InvestigationService {
 
   async create(user, info) {
     const { casesPerUser } = INVESTIGATION_LIMITS;
-    if ((await this.list(user)).length >= casesPerUser) {
-      throw limitReached(`You can keep ${casesPerUser} cases at most`, { max: casesPerUser });
-    }
-    return this.repository.create(String(user.id), info);
+    return this.repository.create(String(user.id), info, ({ length }) => {
+      if (length >= casesPerUser) {
+        throw limitReached(`You can keep ${casesPerUser} cases at most`, { max: casesPerUser });
+      }
+    });
   }
 
   /** Change title, reference or language. */
@@ -126,13 +142,14 @@ export class InvestigationService {
     const context = { user, ...this.deps.readContext };
     const documents = [];
     const skipped = [];
+    const budget = newLoadBudget();
     let firstError = null;
     for (const file of files) {
       try {
         if (formatOf(file.name) === 'zip') {
           const maxDocuments =
             INVESTIGATION_LIMITS.documents - record.documentCount - documents.length;
-          const read = await readLoadFile(file.data, context, { maxDocuments });
+          const read = await readLoadFile(file.data, context, { maxDocuments, budget });
           documents.push(...read.documents);
           skipped.push(...read.skipped);
         } else documents.push(await readCaseFile(file, context));
@@ -218,13 +235,12 @@ export class InvestigationService {
   async run(user, id, { modelId }) {
     const before = await this.get(user, id);
     assertIdle(before);
-    if (!before.documentCount) {
-      throw new ServiceError('INVESTIGATION_NO_DOCUMENTS', 'Add documents to the case first');
-    }
+    assertDocuments(before);
     const model = await this._modelFor(user, modelId);
     const jobRunId = `investigation-${randomUUID()}`;
     const record = await this._updated(id, current => {
       assertIdle(current);
+      assertDocuments(current);
       return {
         status: 'queued',
         step: null,
@@ -320,13 +336,30 @@ export class InvestigationService {
     return next;
   }
 
+  /** The result, the documents and the review as they belong together. */
+  async _readForExport(user, id) {
+    for (let attempt = 0; attempt < EXPORT_READS; attempt += 1) {
+      const { record, result } = await this.result(user, id);
+      const [documents, stored] = await Promise.all([
+        this.repository.listDocuments(record),
+        this.repository.readFile(record, CASE_FILES.review)
+      ]);
+      // A run that ended or a review saved meanwhile replaced one of them: read them again.
+      const { files } = await this.get(user, id);
+      if (
+        Object.values(CASE_FILES).every(
+          name => files[name]?.version === record.files[name]?.version
+        )
+      ) {
+        return { record, result, documents, stored };
+      }
+    }
+    throw new ServiceError('INVESTIGATION_REVIEW_CONFLICT', 'The case was changed meanwhile');
+  }
+
   /** @returns {Promise<{ name: string, data: Buffer }>} The report as a Word file. */
   async export(user, id) {
-    const { record, result } = await this.result(user, id);
-    const [documents, stored] = await Promise.all([
-      this.repository.listDocuments(record),
-      this.repository.readFile(record, CASE_FILES.review)
-    ]);
+    const { record, result, documents, stored } = await this._readForExport(user, id);
     const spec = reportSpec({
       caseInfo: record,
       documents,

@@ -14,8 +14,10 @@ import { Readable } from 'node:stream';
 import { fakeLlmClient } from './helpers/fakeLlmClient.js';
 import { pdf } from './helpers/pdfFixture.js';
 import configCache from '../configCache.js';
+import JSZip from 'jszip';
 import { readCaseFile, splitPdfText } from '../services/investigation/caseDocuments.js';
 import { importFromIFinder } from '../services/investigation/ifinderImport.js';
+import { newLoadBudget, readLoadFile } from '../services/investigation/loadFile.js';
 import { createCaseCall } from '../services/investigation/modelCall.js';
 import { LLMCallTelemetry } from '../telemetry/GenAIInstrumentation.js';
 import { initializeMetrics, recordInvestigation } from '../telemetry/metrics.js';
@@ -45,7 +47,9 @@ describe('documents from iFinder', () => {
       if (ref.id === 'c' && format === 'pdf') {
         throw Object.assign(new Error('none'), { noOriginal: true, status: 500 });
       }
-      return format === 'pdf' ? { stream: Readable.from([data]) } : { body: 'Nur Text' };
+      return format === 'pdf'
+        ? { stream: Readable.from([data]) }
+        : { body: 'Nur Text', truncated: true };
     }
   });
 
@@ -67,6 +71,18 @@ describe('documents from iFinder', () => {
     assert.equal(asked.user, ADA);
     // What a case is about stays out of the query log of iFinder.
     assert.equal(asked.queryLogging, false);
+  });
+
+  it('say when iFinder cut their text', async () => {
+    const { documents } = await importFromIFinder(
+      ADA,
+      { documentIds: ['a', 'c'] },
+      { search, files: files(await twoPages()) }
+    );
+    assert.deepEqual(
+      documents.map(({ truncated }) => truncated),
+      [false, true]
+    );
   });
 
   it('are not fetched twice, nor for somebody without the grant', async () => {
@@ -129,6 +145,23 @@ it('a line of a PDF that looks like a page marker is text', () => {
     { page: 1, text: 'A\n[Page 9]\nB' },
     { page: 2, text: 'C' }
   ]);
+});
+
+it('a load file cannot name one text again and again to fill the memory', async () => {
+  const zip = new JSZip();
+  const rows = Array.from({ length: 50 }, (_, i) => `${i},same.txt`);
+  zip.file('load.csv', ['docid,textpath', ...rows].join('\n'));
+  zip.file('same.txt', 'a'.repeat(1000));
+  const data = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  const read = budget => readLoadFile(data, { user: ADA }, { maxDocuments: 100, budget });
+  assert.equal((await read()).documents.length, 50);
+  for (const limit of [{ chars: 10_000 }, { bytes: 10_000 }]) {
+    await assert.rejects(read(newLoadBudget(limit)), { code: 'INVESTIGATION_FILE_TOO_LARGE' });
+  }
+  // The files of one request share it.
+  const shared = newLoadBudget({ chars: 60_000 });
+  await read(shared);
+  await assert.rejects(read(shared), { code: 'INVESTIGATION_FILE_TOO_LARGE' });
 });
 
 describe('the answers of the model', () => {

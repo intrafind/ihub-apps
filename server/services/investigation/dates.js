@@ -46,7 +46,16 @@ const NAMES = Object.keys(MONTHS)
   .join('|');
 const pad = n => String(n).padStart(2, '0');
 const year4 = y => (y === undefined ? undefined : y.length === 2 ? '20' + y : y);
-const valid = (d, m) => d >= 1 && d <= 31 && m >= 1 && m <= 12;
+const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const valid = (d, m, y) =>
+  m >= 1 && m <= 12 && d >= 1 && d <= DAYS[m - 1] && !(y && m === 2 && d === 29 && !isLeap(+y));
+const isLeap = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+
+/** Whether an ISO date of day, month or year precision exists in the calendar. */
+export function isRealDate(iso) {
+  const [, y, m = 1, d = 1] = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(iso) || [];
+  return Boolean(y) && valid(+d, +m, y);
+}
 
 const RELATIVE =
   /\b(?:am (?:folge|vor|nächsten |selben |gleichen |darauffolgenden )tag|am (?:nächsten|selben|gleichen|darauffolgenden|folgenden) (?:tag|morgen|abend)|tags (?:darauf|zuvor)|einen tag (?:später|zuvor|davor)|(?:zwei|drei|vier|fünf|sechs|\d+) tage (?:später|danach|zuvor|davor)|am tag (?:nach|vor|danach|darauf|davor)|vorgestern|gestern|heute|eine woche (?:später|zuvor|danach)|(?:the )?(?:next|following|previous|same) day|yesterday|today|tomorrow)\b/giu;
@@ -58,8 +67,8 @@ const RELATIVE =
 export function findDates(text) {
   const found = [];
   const push = (match, day, month, year) => {
-    if (month !== undefined && !valid(day ?? 1, month)) return;
     const y = year4(year);
+    if (month !== undefined && !valid(day ?? 1, month, y)) return;
     const iso = y && month ? [y, pad(month), day && pad(day)].filter(Boolean).join('-') : undefined;
     found.push({ text: match[0].trim(), index: match.index, day, month, year: y, iso });
   };

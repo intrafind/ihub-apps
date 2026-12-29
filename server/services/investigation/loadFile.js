@@ -54,6 +54,27 @@ const COLUMNS = {
   title: ['title', 'filename', 'documentname', 'docname', 'emailsubject', 'subject', 'name']
 };
 
+/** What the load files of one request may unpack, and how much text may come out. */
+const MAX_READ_BYTES = ZIP_LIMITS.totalBytes;
+const MAX_TEXT_CHARS = 100 * MB;
+
+/** Counts what rows read. Rows can name the same file again and again, so the ZIP limits are not enough. */
+export function newLoadBudget({ bytes = MAX_READ_BYTES, chars = MAX_TEXT_CHARS } = {}) {
+  const left = { bytes, chars };
+  return {
+    isSpent: () => left.bytes < 0 || left.chars < 0,
+    take(kind, count) {
+      left[kind] -= count;
+      if (left[kind] < 0) {
+        throw new ServiceError(
+          'INVESTIGATION_FILE_TOO_LARGE',
+          'The documents of the load file hold too much text for one upload'
+        );
+      }
+    }
+  };
+}
+
 const invalid = (message, cause) =>
   new ServiceError('INVESTIGATION_LOAD_FILE_INVALID', message, { cause });
 
@@ -160,11 +181,13 @@ function loadFileOf(files) {
  *
  * @param {Buffer} data
  * @param {Object} context - As for `readCaseFile`.
- * @param {{ maxDocuments: number }} limits
+ * @param {{ maxDocuments: number, budget?: Object }} limits - `budget`: shared by the files of a
+ *   request, see {@link newLoadBudget}.
  * @returns {Promise<{ documents: Object[], skipped: Array<{ name: string, code: string }> }>}
- * @throws {ServiceError} `INVESTIGATION_LOAD_FILE_INVALID`, `INVESTIGATION_LIMIT_REACHED`
+ * @throws {ServiceError} `INVESTIGATION_LOAD_FILE_INVALID`, `INVESTIGATION_LIMIT_REACHED`,
+ *   `INVESTIGATION_FILE_TOO_LARGE`
  */
-export async function readLoadFile(data, context, { maxDocuments }) {
+export async function readLoadFile(data, context, { maxDocuments, budget = newLoadBudget() }) {
   const files = await openZip(data);
   const loadName = loadFileOf(files);
   const folder = loadName.includes('/') ? loadName.slice(0, loadName.lastIndexOf('/') + 1) : '';
@@ -185,17 +208,22 @@ export async function readLoadFile(data, context, { maxDocuments }) {
     if (!name) return null;
     return files.get(folder + name) || files.get(name) || null;
   };
+  const unpack = async entry => {
+    const bytes = await entry.async('nodebuffer');
+    budget.take('bytes', bytes.length);
+    return bytes;
+  };
   const read = async (id, row) => {
     const value = key => (columns[key] < 0 ? '' : row[columns[key]] || '');
     const title = value('title') || id;
     const named = value('text');
     const textEntry = find(named) || find(byBase.get(`${id.toLowerCase()}.txt`));
     if (textEntry) {
-      return { title, ...pagesOfText(decodeText(await textEntry.async('nodebuffer'))) };
+      return { title, ...pagesOfText(decodeText(await unpack(textEntry))) };
     }
     const nativeEntry = find(value('native'));
     if (nativeEntry) {
-      const bytes = await nativeEntry.async('nodebuffer');
+      const bytes = await unpack(nativeEntry);
       return readCaseFile({ name: nativeEntry.name, data: bytes, title }, context);
     }
     // Some exports write the text itself into the row, with ® for a line break.
@@ -210,13 +238,14 @@ export async function readLoadFile(data, context, { maxDocuments }) {
     const id = row[columns.id] || '';
     try {
       if (!id) throw invalid('A row has no document id');
-      documents.push({
-        truncated: false,
-        ...(await read(id, row)),
-        fileName: id.slice(0, 300)
-      });
+      const document = await read(id, row);
+      budget.take(
+        'chars',
+        document.pages.reduce((sum, { text }) => sum + text.length, 0)
+      );
+      documents.push({ truncated: false, ...document, fileName: id.slice(0, 300) });
     } catch (error) {
-      if (!(error instanceof ServiceError)) throw error;
+      if (budget.isSpent() || !(error instanceof ServiceError)) throw error;
       skipped.push({ name: id || '–', code: error.code });
     }
   }

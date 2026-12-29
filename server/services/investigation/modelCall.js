@@ -35,6 +35,8 @@ const blocked = () =>
  * @param {Object} options.user - Whom usage and quota count for.
  * @param {AbortSignal} options.signal
  * @param {{ get: Function, put: Function }} options.answers - Answers of this run so far.
+ * @param {boolean} [options.allowCloudModels] - Whether a guardrail may check the text with a model
+ *   outside the organisation.
  * @param {readonly number[]} [options.waits]
  * @returns {{ complete: Function, unusable: () => Object<string, number> }} `unusable`: how many
  *   answers of each step could not be read, even when asked again.
@@ -45,6 +47,7 @@ export function createCaseCall({
   user,
   signal,
   answers,
+  allowCloudModels = false,
   waits = RETRY_WAITS_MS
 }) {
   const unusable = {};
@@ -69,6 +72,7 @@ export function createCaseCall({
         purpose: 'investigation',
         autoRun: false,
         confidential: true,
+        ownModelsOnly: !allowCloudModels,
         user
       }
     });

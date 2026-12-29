@@ -124,11 +124,16 @@ async function readOne(source, ref, user, title) {
   } catch (error) {
     if (error?.noOriginal !== true) throw error;
     // iFinder has only the text of it, which has no pages.
-    const { body } = await source.content({ ref, user, format: 'text', maxTextLength: 10_000_000 });
+    const { body, truncated } = await source.content({
+      ref,
+      user,
+      format: 'text',
+      maxTextLength: 10_000_000
+    });
     const document = await readCaseFile(
       { name: 'document.txt', data: Buffer.from(body, 'utf8'), title },
       { user }
     );
-    return { ...document, fileName: title };
+    return { ...document, fileName: title, truncated: document.truncated || truncated === true };
   }
 }

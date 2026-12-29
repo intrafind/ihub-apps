@@ -472,7 +472,7 @@ async function integrationEngine(settings) {
     record: { integrationId: id },
     auditId: id,
     /** Recognize one image; a refusal by the engine (4xx) stops the document. */
-    async recognize(base64, mimeType, { pageNum, name, user }) {
+    async recognize(base64, mimeType, { pageNum, name, user, confidential }) {
       recordActionEvent(id, OCR_RECOGNIZE_ACTION, 'call');
       try {
         const result = await adapter.run({
@@ -491,12 +491,13 @@ async function integrationEngine(settings) {
         if (status) {
           throw new TextRecognitionError(
             'OCR_FAILED',
-            `The text recognition integration ${id} refused the request (${status}): ${String(
-              error?.message || ''
-            ).slice(0, 300)}`
+            `The text recognition integration ${id} refused the request (${status})${
+              // An engine's words can repeat the page.
+              confidential ? '' : `: ${String(error?.message || '').slice(0, 300)}`
+            }`
           );
         }
-        return failedPage(pageNum, error, id);
+        return failedPage(pageNum, confidential ? { message: error?.code } : error, id);
       }
     }
   };

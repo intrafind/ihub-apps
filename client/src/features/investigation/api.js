@@ -87,7 +87,7 @@ export async function downloadReport(id) {
       { responseType: 'blob', timeout: FILE_TIMEOUT_MS }
     );
     const name = filenameFromContentDisposition(headers?.['content-disposition']);
-    saveBlobAs(data, name || 'report.docx');
+    if (!saveBlobAs(data, name || 'report.docx')) throw new Error('The file could not be saved');
   } catch (error) {
     // The problem body of a failed download arrives as a Blob too.
     if (error?.response?.data instanceof Blob) {

@@ -122,6 +122,15 @@ describe('redact', () => {
 });
 
 describe('auditBodySummary', () => {
+  test('never keeps the text of a case, whatever the spelling of the path', () => {
+    const body = { title: 'Operation Kornblume' };
+    for (const url of ['/api/investigations/inv_1', '/ihub/api/Investigations/inv_1/review']) {
+      const { resource } = deriveResource({ originalUrl: url });
+      expect(auditBodySummary(body, resource)).toBe('');
+    }
+    expect(auditBodySummary(body, 'projects')).toContain('Kornblume');
+  });
+
   test('keeps only the size of raw bytes, never their content', () => {
     const summary = auditBodySummary(Buffer.from('{"token":"secret-value"}'));
     expect(summary).toBe(' bytes=24');

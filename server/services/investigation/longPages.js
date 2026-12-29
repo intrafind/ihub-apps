@@ -7,7 +7,9 @@
  *
  * @module services/investigation/longPages
  */
+import { protectedUnits } from './checks.js';
 import { texts } from './report.js';
+import { splitUnits } from './units.js';
 
 /** Longest text a model reads at once, in characters. A dense page of paper has about 5000. */
 export const MAX_PART_CHARS = 6000;
@@ -44,9 +46,23 @@ export function splitLongPages(documents) {
     // A page without text has nothing to read.
     const pages = document.pages.filter(({ text }) => text.trim());
     if (pages.every(({ text }) => text.length <= MAX_PART_CHARS)) return { ...document, pages };
-    const parts = pages.flatMap(partsOf).filter(({ text }) => text.trim());
+    const parts = pages.flatMap(page => {
+      const marked = [...protectedUnits(splitUnits(page.text))];
+      const read = partsOf(page).filter(({ text }) => text.trim());
+      return read.map(part => ({
+        ...part,
+        protected: marked.map(u => [u.start - part.offset, u.end - part.offset])
+      }));
+    });
     places.set(document.id, parts);
-    return { ...document, pages: parts.map(({ text }, index) => ({ page: index + 1, text })) };
+    return {
+      ...document,
+      pages: parts.map((part, index) => ({
+        page: index + 1,
+        text: part.text,
+        protected: part.protected
+      }))
+    };
   });
   return {
     documents: split,
@@ -66,8 +82,12 @@ function restored(result, language, places) {
       return [quoted(page), quoted(placeOf(docId, page).page)];
     })
     .filter(([before, after]) => before !== after);
-  const reword = text =>
-    reworded.reduce((current, [before, after]) => current.replaceAll(before, after), text);
+  // In two passes, so that a new page number is never taken for one still to replace.
+  const mark = index => `\u0000${index}\u0000`;
+  const reword = text => {
+    const marked = reworded.reduce((now, [before], i) => now.replaceAll(before, mark(i)), text);
+    return reworded.reduce((now, [, after], i) => now.replaceAll(mark(i), () => after), marked);
+  };
   const walk = value => {
     if (typeof value === 'string') return reword(value);
     if (Array.isArray(value)) return value.map(walk);

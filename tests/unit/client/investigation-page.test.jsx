@@ -136,6 +136,8 @@ test('lists the cases and opens a new one', async () => {
   expect(screen.getByText('Enter a title.')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Second' } });
   fireEvent.click(screen.getByRole('button', { name: 'Create case' }));
+  // Closing now would open the case behind the person's back.
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
   await waitFor(() => expect(api.fetchInvestigation).toHaveBeenCalledWith('c2'));
   expect(api.createInvestigation).toHaveBeenCalledWith({
     title: 'Second',
@@ -157,6 +159,55 @@ test('adds files one by one and names what was not added', async () => {
   expect((await screen.findByText('broken.pdf')).closest('li')).toHaveTextContent(
     en.apiErrors.INVESTIGATION_FILE_UNREADABLE
   );
+});
+
+test.each([
+  [false, 2],
+  [true, 1]
+])('after a file that does not fit, tries the next: full=%s', async (isFull, uploads) => {
+  const tooMany = failure(409, 'INVESTIGATION_LIMIT_REACHED');
+  tooMany.response.data.details = { max: 10_000, isFull };
+  api.uploadCaseFile.mockRejectedValue(tooMany);
+  const { container } = open('/investigations/c1');
+  await screen.findByText('Interview');
+  const files = [new File(['x'], 'large.pdf'), new File(['y'], 'small.pdf')];
+  fireEvent.change(container.querySelector('input[type=file]'), { target: { files } });
+  await waitFor(() => expect(api.fetchCaseDocuments).toHaveBeenCalledTimes(2));
+  expect(api.uploadCaseFile).toHaveBeenCalledTimes(uploads);
+});
+
+test('does not start while documents come from iFinder', async () => {
+  api.fetchInvestigation.mockResolvedValue({ ...record, canImportFromIFinder: true });
+  let arrive;
+  api.importFromIFinder.mockReturnValue(new Promise(resolve => (arrive = resolve)));
+  open('/investigations/c1');
+  const start = await screen.findByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Add from iFinder' }));
+  fireEvent.change(screen.getByLabelText('Search in iFinder'), { target: { value: 'van' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add the first hits' }));
+  await waitFor(() => expect(start).toBeDisabled());
+  await act(async () => arrive({ items: [], skipped: [] }));
+  await waitFor(() => expect(start).toBeEnabled());
+});
+
+test('an old answer does not hide a run that has started', async () => {
+  let arrive;
+  api.removeCaseDocument.mockResolvedValue();
+  api.runInvestigation.mockResolvedValue({ ...record, status: 'queued' });
+  api.uploadCaseFile.mockResolvedValue({ items: [], skipped: [] });
+  const { container } = open('/investigations/c1');
+  await screen.findByText('Interview');
+  api.fetchInvestigation.mockReturnValue(new Promise(resolve => (arrive = resolve)));
+  const files = [new File(['x'], 'a.pdf')];
+  fireEvent.change(container.querySelector('input[type=file]'), { target: { files } });
+  await waitFor(() => expect(api.fetchInvestigation).toHaveBeenCalledTimes(2));
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  fireEvent.click(start);
+  expect(await screen.findByText('Waiting for its turn')).toBeInTheDocument();
+  await act(async () => arrive(record));
+  expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
 });
 
 test('runs a case, follows it every five seconds and opens the result', async () => {
@@ -231,9 +282,13 @@ describe('the review', () => {
     api.saveReview.mockRejectedValueOnce(failure(503, 'STORAGE_UNAVAILABLE'));
     await openReport();
     keep();
-    fireEvent.click(await screen.findByRole('button', { name: 'Save again' }, { timeout: 3000 }));
+    const again = await screen.findByRole('button', { name: 'Save again' }, { timeout: 3000 });
     api.saveReview.mockResolvedValue({ revision: 5 });
-    await waitFor(() => expect(api.saveReview).toHaveBeenCalledTimes(2));
+    fireEvent.click(again);
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(api.saveReview).toHaveBeenCalledTimes(2);
+    const [[, refused], [, repeated]] = api.saveReview.mock.calls;
+    expect(repeated.review).toEqual(refused.review);
   });
 
   test('offers a new run when the documents changed', async () => {

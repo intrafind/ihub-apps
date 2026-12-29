@@ -311,6 +311,7 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `workflow.run` | one segment of a workflow execution. A run that resumes (after a human decision, a checkpoint, a restart) starts a **new trace with a span link** to the segment before. For a step-based workflow the link also survives a restart and a change of server process | `ihub.workflow.id`, `ihub.workflow.execution_id`, `ihub.workflow.resumed`, `ihub.workflow.started_by`, `ihub.workflow.status` |
 | `workflow.node {node.type}` | one node or step attempt; inside a **For each**, one per item and step | `ihub.workflow.node.type`, `ihub.workflow.node.id` (not for a plan an agent wrote itself), `ihub.retry.attempt`, `ihub.workflow.item` and `ihub.workflow.round` in a **For each** |
 | `translate_document` | one run of a document translation, always a new trace; its model calls are children | `ihub.translation.format`, `ihub.translation.outcome` |
+| `investigation.sweep` | the hourly look for cases whose time is over, always a new trace | `ihub.investigation.scanned`, `ihub.investigation.deleted` |
 | `investigate_case` | one run over a case file, always a new trace; its model calls are children and never hold content, even with content capture on | `ihub.investigation.outcome` |
 | `scheduled_task.run` | a scheduled task run, always a new trace | `app.id`, `ihub.trigger.type` |
 | `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog), `facet_values` (the values of one terms facet of the iFinder browser), `facet_entries` (the children of one folder of a folder facet, read from iFinder's internal searchbar API `getfacetentries`); `access_probe` is reserved for a later browser call; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
@@ -714,7 +715,7 @@ iHub product counters & gauges:
   one project), refreshed about every 10 seconds
 - `ihub.retention.deleted` - counter of what the retention sweeps deleted, by
   `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`, `agent`: an agent
-  without an owner, `agent_change`: a day of an agent's change record) and `ihub.retention.rule`
+  without an owner, `agent_change`: a day of an agent's change record, `investigation`: a case with everything in it) and `ihub.retention.rule`
   (`age`, `count`, `temporary`). A chat counts once with everything it takes along; an original file counts
   when its original is discarded and its text kept. Per process: sum across workers
 - `ihub.agents.end_questions` - counter of the questions how the task of an agent ended, asked when

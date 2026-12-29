@@ -31,13 +31,12 @@ export default function IFinderImport(props) {
   );
 }
 
-function ImportForm({ id, disabled, onImported }) {
+function ImportForm({ id, disabled, importing, onImporting, onImported }) {
   const { t, i18n } = useTranslation();
   const formId = useId();
   const { listing } = useIFinderProfiles({ lang: i18n.language });
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState(null);
-  const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState(null);
   const queryRef = useRef(null);
   // The button that opened the form is gone: the focus goes on to its first field.
@@ -47,7 +46,7 @@ function ImportForm({ id, disabled, onImported }) {
   const submit = async event => {
     event.preventDefault();
     if (!query.trim()) return;
-    setImporting(true);
+    onImporting(true);
     setMessage(null);
     try {
       const answer = await importFromIFinder(id, {
@@ -64,7 +63,7 @@ function ImportForm({ id, disabled, onImported }) {
     } catch (failure) {
       setMessage({ failed: true, text: apiErrorMessage(failure, t) });
     } finally {
-      setImporting(false);
+      onImporting(false);
     }
   };
 

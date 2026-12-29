@@ -93,7 +93,7 @@ These settings have no admin page yet. Set them in `platform.json` under `invest
 | `investigations.maxConcurrentJobs` | Runs at the same time on this installation | 1 |
 | `investigations.callsPerJob` | Model calls at the same time in one run | 2 |
 | `investigations.maxJobMinutes` | Longest run, in minutes | 480 |
-| `investigations.allowCloudModels` | Accept models outside your organization, also for scans | `false` |
+| `investigations.allowCloudModels` | Accept models outside your organization, also for scans and for guardrails that check with a model | `false` |
 
 ## API
 

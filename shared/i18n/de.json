@@ -20827,7 +20827,8 @@
       "measure": "Maßnahme",
       "finding": "Ergebnis",
       "statement": "Aussage",
-      "task": "Auftrag"
+      "task": "Auftrag",
+      "document": "Dokument"
     },
     "timeline": {
       "search": "Zeitachse durchsuchen",
@@ -20986,7 +20987,7 @@
       "run": "Starten",
       "runAgain": "Fall erneut auswerten",
       "noModels": "Sie dürfen kein Modell verwenden. Fragen Sie Ihre Administration.",
-      "modelHint": "Es wird nur ein Modell angenommen, das in Ihrer Organisation läuft."
+      "modelHint": "Es wird nur ein Modell angenommen, das in Ihrer Organisation läuft, außer Ihre Administration lässt andere zu."
     },
     "ifinder": {
       "open": "Aus iFinder hinzufügen",

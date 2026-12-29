@@ -38,6 +38,10 @@ const EXCLUDED_SEGMENTS = new Set([
   'provenance'
 ]);
 
+// Recorded, but without their body at any verbosity: it is text of a case (title, reference, search
+// words, review) that only its owner may read. Also when the request failed.
+const BODYLESS_RESOURCES = new Set(['investigations']);
+
 const SENSITIVE_KEY_RE =
   /pass(word)?|pwd|secret|token|api[-_]?key|client[-_]?secret|credential|priv(ate)?[-_]?key|passphrase|signing|\bpin\b|\botp\b|\bmfa\b|salt|authoriz|cookie|bearer|^keys?$/i;
 
@@ -96,9 +100,12 @@ export function redact(value) {
  * webhook call's body, an upload) are never written: only their size.
  *
  * @param {*} body - `req.body`
+ * @param {string} [resource] - See {@link deriveResource}
  * @returns {string} empty when nothing is kept
  */
-export function auditBodySummary(body) {
+export function auditBodySummary(body, resource = '') {
+  // Express matches paths in any case.
+  if (BODYLESS_RESOURCES.has(resource.toLowerCase())) return '';
   if (Buffer.isBuffer(body)) {
     // byteLength, not .length: the value comes from the request, and only a
     // Buffer reaches this line.
@@ -142,7 +149,7 @@ export function auditLogger() {
 
         let summary = `${req.method} ${path.split('?')[0]} -> ${res.statusCode}`;
         if (verbosity === 'request' || verbosity === 'full') {
-          summary += auditBodySummary(req.body);
+          summary += auditBodySummary(req.body, resource);
         }
 
         logAudit({ req, action, resource, resourceId, summary, result, requestId });
