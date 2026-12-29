@@ -1864,6 +1864,8 @@ the server reads only what is new.
 - You can send only the matching paragraphs of a section instead of all of it.
 - Two more settings keep the start of the prompt the same: one for the tools of a chat, one for
   earlier answers of Qwen3.6 on vLLM.
+- **Short questions first** in **Admin → Models** lets short questions overtake very long files while
+  the server is busy. vLLM must run with `--scheduling-policy priority`.
 
 **Set it up:** **Admin → Projects → Project settings → Sections of searched projects in the prompt**.
 **Learn more:** [Projects](../../projects.md#excerpts-next-to-the-question) ·
