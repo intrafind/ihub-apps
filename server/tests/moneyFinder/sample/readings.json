@@ -1,0 +1,3314 @@
+[
+  {
+    "doc": "kb-vertrag",
+    "kind": "contract",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "und der Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr. DE000000101", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertragsnummer: RV-2023-118", "page": 1 },
+    "date": { "value": "2022-12-12", "quote": "Musterstadt, den 12.12.2022", "page": 2 },
+    "effectiveFrom": {
+      "value": "2023-01-01",
+      "quote": "Der Vertrag beginnt am 01.01.2023",
+      "page": 1
+    },
+    "renews": { "value": true, "quote": "läuft auf unbestimmte Zeit", "page": 1 },
+    "agreed": {
+      "value": true,
+      "quote": "gez. für den Auftraggeber gez. für den Auftragnehmer",
+      "page": 2
+    },
+    "priceDate": {
+      "value": "delivery",
+      "quote": "Maßgeblich ist der Preis, der im Monat der Leistung gilt.",
+      "page": 2
+    },
+    "paymentDays": {
+      "value": "30",
+      "quote": "Rechnungen sind innerhalb von 30 Tagen nach Rechnungsdatum ohne Abzug zahlbar.",
+      "page": 2
+    },
+    "prices": [
+      {
+        "item": "Unterhaltsreinigung",
+        "unit": "month",
+        "price": "2150.00",
+        "per": "1",
+        "currency": "EUR",
+        "quote": "Für die Unterhaltsreinigung zahlt der Auftraggeber eine Pauschale von 2.150,00 EUR je Monat.",
+        "page": 2
+      },
+      {
+        "item": "Sonderreinigungen",
+        "unit": "hour",
+        "price": "34.50",
+        "per": "1",
+        "currency": "EUR",
+        "quote": "Sonderreinigungen werden nur auf Bestellung ausgeführt und mit 34,50 EUR je Stunde vergütet.",
+        "page": 2
+      }
+    ]
+  },
+  {
+    "doc": "kb-nachtrag-1",
+    "kind": "amendment",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "und der Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Rahmenvertrag RV-2023-118", "page": 1 },
+    "date": { "value": "2024-06-03", "quote": "Musterstadt, den 03.06.2024", "page": 1 },
+    "effectiveFrom": { "value": "2024-07-01", "quote": "ab dem 01.07.2024", "page": 1 },
+    "agreed": {
+      "value": true,
+      "quote": "gez. für den Auftraggeber gez. für den Auftragnehmer",
+      "page": 1
+    },
+    "prices": [
+      {
+        "item": "Unterhaltsreinigung",
+        "unit": "month",
+        "price": "1980.00",
+        "per": "1",
+        "currency": "EUR",
+        "from": "2024-07-01",
+        "quote": "Die Pauschale für die Unterhaltsreinigung beträgt ab dem 01.07.2024 1.980,00 EUR je Monat.",
+        "page": 1
+      }
+    ]
+  },
+  {
+    "doc": "kb-nachtrag-2",
+    "kind": "amendment",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "und der Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Rahmenvertrag RV-2023-118", "page": 1 },
+    "date": { "value": "2025-03-17", "quote": "Musterstadt, den 17.03.2025", "page": 1 },
+    "effectiveFrom": { "value": "2025-04-01", "quote": "ab dem 01.04.2025", "page": 1 },
+    "agreed": {
+      "value": true,
+      "quote": "gez. für den Auftraggeber gez. für den Auftragnehmer",
+      "page": 1
+    },
+    "prices": [
+      {
+        "item": "Unterhaltsreinigung",
+        "unit": "month",
+        "price": "2045.00",
+        "per": "1",
+        "currency": "EUR",
+        "from": "2025-04-01",
+        "quote": "die Pauschale für die Unterhaltsreinigung ab dem 01.04.2025 2.045,00 EUR je Monat.",
+        "page": 1
+      }
+    ]
+  },
+  {
+    "doc": "sh-vertrag",
+    "kind": "contract",
+    "supplier": {
+      "value": "Beispiel Stahlhof AG",
+      "quote": "und der Beispiel Stahlhof AG",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr. DE000000202", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertragsnummer: SH-4471", "page": 1 },
+    "date": { "value": "2023-12-04", "quote": "Beispielhausen, den 04.12.2023", "page": 2 },
+    "effectiveFrom": {
+      "value": "2024-01-01",
+      "quote": "Der Vertrag gilt ab dem 01.01.2024",
+      "page": 1
+    },
+    "renews": { "value": true, "quote": "verlängert sich jeweils um ein Jahr", "page": 1 },
+    "agreed": { "value": true, "quote": "gez. Käufer gez. Verkäufer", "page": 2 },
+    "priceDate": {
+      "value": "order",
+      "quote": "Es gilt der Preis am Tag der Bestellung.",
+      "page": 2
+    },
+    "paymentDays": { "value": "30", "quote": "sonst 30 Tage netto", "page": 2 },
+    "prices": [
+      {
+        "item": "Grobblech S355",
+        "unit": "kg",
+        "price": "148.00",
+        "per": "100",
+        "currency": "EUR",
+        "quote": "Grobblech S355: 148,00 EUR je 100 kg.",
+        "page": 2
+      },
+      {
+        "item": "Grobblech S355",
+        "unit": "kg",
+        "price": "141.50",
+        "per": "100",
+        "currency": "EUR",
+        "minQuantity": "5000",
+        "quote": "Grobblech S355 ab einer Menge von 5.000 kg je Bestellung: 141,50 EUR je 100 kg.",
+        "page": 2
+      },
+      {
+        "item": "Feinblech DC01",
+        "unit": "kg",
+        "price": "163.00",
+        "per": "100",
+        "currency": "EUR",
+        "quote": "Feinblech DC01: 163,00 EUR je 100 kg.",
+        "page": 2
+      }
+    ],
+    "cashDiscount": {
+      "percent": "2",
+      "days": "14",
+      "from": "invoice",
+      "quote": "Bei Zahlung innerhalb von 14 Tagen nach Rechnungsdatum gewährt der Verkäufer 2 % Skonto auf den Rechnungsbetrag",
+      "page": 2
+    },
+    "rebates": [
+      {
+        "percent": "3",
+        "threshold": "50000.00",
+        "period": "calendar_year",
+        "quote": "Erreicht der Nettoumsatz eines Kalenderjahres 50.000,00 EUR, vergütet der Verkäufer 3 % des gesamten Nettoumsatzes dieses Jahres.",
+        "page": 2
+      }
+    ]
+  },
+  {
+    "doc": "sh-preisliste",
+    "kind": "price_list",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "zu Vertrag SH-4471", "page": 1 },
+    "date": { "value": "2024-06-10", "quote": "Beispielhausen, den 10.06.2024", "page": 1 },
+    "effectiveFrom": { "value": "2024-07-01", "quote": "gültig ab 01.07.2024", "page": 1 },
+    "agreed": {
+      "value": false,
+      "quote": "Wir bitten um Ihre schriftliche Zustimmung zu den neuen Preisen.",
+      "page": 1
+    },
+    "prices": [
+      {
+        "item": "Grobblech S355",
+        "unit": "kg",
+        "price": "152.00",
+        "per": "100",
+        "currency": "EUR",
+        "quote": "Grobblech S355: 152,00 EUR je 100 kg",
+        "page": 1
+      },
+      {
+        "item": "Feinblech DC01",
+        "unit": "kg",
+        "price": "169.00",
+        "per": "100",
+        "currency": "EUR",
+        "quote": "Feinblech DC01: 169,00 EUR je 100 kg",
+        "page": 1
+      }
+    ]
+  },
+  {
+    "doc": "sh-nachtrag",
+    "kind": "amendment",
+    "supplier": {
+      "value": "Beispiel Stahlhof AG",
+      "quote": "und der Beispiel Stahlhof AG",
+      "page": 1
+    },
+    "contractNumber": { "value": "SH-4471", "quote": "Liefervertrag SH-4471", "page": 1 },
+    "date": { "value": "2024-12-09", "quote": "Beispielhausen, den 09.12.2024", "page": 1 },
+    "effectiveFrom": {
+      "value": "2025-01-01",
+      "quote": "Für Bestellungen ab dem 01.01.2025",
+      "page": 1
+    },
+    "agreed": { "value": true, "quote": "gez. Käufer gez. Verkäufer", "page": 1 },
+    "priceDate": {
+      "value": "order",
+      "quote": "Für Bestellungen ab dem 01.01.2025 gelten diese Preise:",
+      "page": 1
+    },
+    "prices": [
+      {
+        "item": "Grobblech S355",
+        "unit": "kg",
+        "price": "144.00",
+        "per": "100",
+        "currency": "EUR",
+        "quote": "Grobblech S355: 144,00 EUR je 100 kg",
+        "page": 1
+      },
+      {
+        "item": "Grobblech S355",
+        "unit": "kg",
+        "price": "138.00",
+        "per": "100",
+        "currency": "EUR",
+        "minQuantity": "5000",
+        "quote": "Grobblech S355 ab einer Menge von 5.000 kg je Bestellung: 138,00 EUR je 100 kg",
+        "page": 1
+      },
+      {
+        "item": "Feinblech DC01",
+        "unit": "kg",
+        "price": "160.00",
+        "per": "100",
+        "currency": "EUR",
+        "quote": "Feinblech DC01: 160,00 EUR je 100 kg",
+        "page": 1
+      }
+    ]
+  },
+  {
+    "doc": "ec-contract",
+    "kind": "contract",
+    "supplier": { "value": "Example Cloud Ltd", "quote": "Example Cloud Ltd", "page": 1 },
+    "supplierVatId": { "value": "IE0000303X", "quote": "VAT ID IE0000303X", "page": 1 },
+    "contractNumber": { "value": "EC-20917", "quote": "Agreement number: EC-20917", "page": 1 },
+    "date": { "value": "2022-12-07", "quote": "Signed for Provider, 7 December 2022", "page": 2 },
+    "effectiveFrom": {
+      "value": "2023-01-01",
+      "quote": "This Agreement starts on 1 January 2023",
+      "page": 1
+    },
+    "renews": {
+      "value": true,
+      "quote": "continues until it is terminated by either party",
+      "page": 1
+    },
+    "agreed": {
+      "value": true,
+      "quote": "Signed for Customer, 5 December 2022 Signed for Provider, 7 December 2022",
+      "page": 2
+    },
+    "priceDate": {
+      "value": "delivery",
+      "quote": "The fee in force on the first day of the service period applies.",
+      "page": 2
+    },
+    "prices": [
+      {
+        "item": "subscription fee",
+        "unit": "month",
+        "price": "4800.00",
+        "per": "1",
+        "currency": "EUR",
+        "quote": "The subscription fee is EUR 4,800.00 per month",
+        "page": 2
+      }
+    ]
+  },
+  {
+    "doc": "ec-termination",
+    "kind": "termination",
+    "supplier": { "value": "Example Cloud Ltd", "quote": "Example Cloud Ltd", "page": 1 },
+    "contractNumber": { "value": "EC-20917", "quote": "Agreement number: EC-20917", "page": 1 },
+    "date": { "value": "2024-11-26", "quote": "Dublin, 26 November 2024", "page": 1 },
+    "terminatedFor": {
+      "value": "2025-02-28",
+      "quote": "The Agreement ends on 28 February 2025.",
+      "page": 1
+    }
+  },
+  {
+    "doc": "ms-vertrag",
+    "kind": "contract",
+    "supplier": {
+      "value": "Muster Spedition KG",
+      "quote": "und der Muster Spedition KG",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr. DE000000404", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertragsnummer: TV-882", "page": 1 },
+    "date": { "value": "2022-11-28", "quote": "Musterhafen, den 28.11.2022", "page": 2 },
+    "effectiveFrom": {
+      "value": "2023-01-01",
+      "quote": "Der Vertrag gilt ab dem 01.01.2023",
+      "page": 1
+    },
+    "renews": { "value": true, "quote": "auf unbestimmte Zeit", "page": 1 },
+    "agreed": { "value": true, "quote": "gez. Auftraggeber gez. Spediteur", "page": 2 },
+    "priceDate": {
+      "value": "delivery",
+      "quote": "Maßgeblich ist der Tag der Leistung.",
+      "page": 1
+    },
+    "paymentDays": {
+      "value": "30",
+      "quote": "Rechnungen sind innerhalb von 30 Tagen zahlbar.",
+      "page": 2
+    },
+    "prices": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "unit": "tour",
+        "price": "620.00",
+        "per": "1",
+        "currency": "EUR",
+        "quote": "Der Preis beträgt 620,00 EUR je Tour.",
+        "page": 1
+      }
+    ],
+    "indexClause": {
+      "index": "Muster-Dieselindex",
+      "baseValue": "118.0",
+      "baseMonth": "2022-10",
+      "thresholdPercent": "5",
+      "sharePercent": "40",
+      "direction": "both",
+      "trigger": "automatic",
+      "compare": "last_change",
+      "reviews": [{ "adjustMonth": 1, "referenceMonth": 10 }],
+      "quote": "40 % des Tourpreises folgen dem Muster-Dieselindex. Ausgangswert ist der Indexstand Oktober 2022 mit 118,0 Punkten. (2) Der Preis ändert sich jeweils zum 1. Januar, ohne dass es einer Erklärung bedarf, wenn der Index im vorangegangenen Oktober um mindestens 5 % vom Stand der letzten Anpassung abweicht. Das gilt für Erhöhungen und für Senkungen.",
+      "page": 2
+    }
+  },
+  {
+    "doc": "bp-vertrag",
+    "kind": "contract",
+    "supplier": {
+      "value": "Beispiel Personalservice GmbH",
+      "quote": "und der Beispiel Personalservice GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000505", "quote": "USt-IdNr. DE000000505", "page": 1 },
+    "contractNumber": { "value": "BP-77", "quote": "Vertragsnummer: BP-77", "page": 1 },
+    "date": { "value": "2024-02-19", "quote": "Beispielstadt, den 19.02.2024", "page": 1 },
+    "effectiveFrom": {
+      "value": "2024-03-01",
+      "quote": "Der Vertrag gilt ab dem 01.03.2024.",
+      "page": 1
+    },
+    "agreed": { "value": true, "quote": "gez. Entleiher gez. Verleiher", "page": 1 },
+    "priceDate": {
+      "value": "delivery",
+      "quote": "Maßgeblich ist der Tag der Leistung.",
+      "page": 1
+    },
+    "paymentDays": {
+      "value": "21",
+      "quote": "Rechnungen sind innerhalb von 21 Tagen ohne Abzug zahlbar.",
+      "page": 1
+    },
+    "prices": [
+      {
+        "item": "Helfer Montage",
+        "unit": "hour",
+        "price": "27.80",
+        "per": "1",
+        "currency": "EUR",
+        "quote": "Der Stundensatz für Helfer Montage beträgt 27,80 EUR.",
+        "page": 1
+      }
+    ]
+  },
+  {
+    "doc": "sy-vertrag",
+    "kind": "contract",
+    "supplier": {
+      "value": "Muster Systemhaus GmbH",
+      "quote": "und der Muster Systemhaus GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000606", "quote": "USt-IdNr. DE000000606", "page": 1 },
+    "contractNumber": { "value": "IT-3310", "quote": "Vertragsnummer: IT-3310", "page": 1 },
+    "date": { "value": "2023-12-14", "quote": "Musterstadt, den 14.12.2023", "page": 1 },
+    "effectiveFrom": {
+      "value": "2024-01-01",
+      "quote": "Der Vertrag gilt ab dem 01.01.2024.",
+      "page": 1
+    },
+    "agreed": { "value": true, "quote": "gez. Kunde gez. Systemhaus", "page": 1 },
+    "priceDate": {
+      "value": "delivery",
+      "quote": "Es gilt der Preis am Tag der Leistung.",
+      "page": 1
+    },
+    "prices": [
+      {
+        "item": "Wartung der Serverräume",
+        "unit": "quarter",
+        "price": "1450.00",
+        "per": "1",
+        "currency": "EUR",
+        "quote": "Die Wartung der Serverräume kostet 1.450,00 EUR je Quartal.",
+        "page": 1
+      },
+      {
+        "item": "Einsätze vor Ort",
+        "unit": "hour",
+        "price": "96.00",
+        "per": "1",
+        "currency": "EUR",
+        "quote": "Einsätze vor Ort kosten 96,00 EUR je Stunde.",
+        "page": 1
+      }
+    ],
+    "indexClause": {
+      "index": "Muster-Technikindex",
+      "item": "Wartung der Serverräume",
+      "baseValue": "109.0",
+      "baseMonth": "2023-10",
+      "thresholdPercent": "4",
+      "direction": "down",
+      "trigger": "on_request",
+      "compare": "base",
+      "reviews": [{ "adjustMonth": 1, "referenceMonth": 10 }],
+      "quote": "Fällt der Muster-Technikindex gegenüber dem Stand Oktober 2023 von 109,0 Punkten zum Oktober eines Jahres um mindestens 4 %, kann der Kunde für die Zukunft ab dem 1. Januar eine Senkung des Wartungspreises im gleichen Verhältnis verlangen.",
+      "page": 1
+    }
+  },
+  {
+    "doc": "sy-nachtrag-a",
+    "kind": "amendment",
+    "supplier": {
+      "value": "Muster Systemhaus GmbH",
+      "quote": "und der Muster Systemhaus GmbH",
+      "page": 1
+    },
+    "contractNumber": { "value": "IT-3310", "quote": "zum Servicevertrag IT-3310", "page": 1 },
+    "date": { "value": "2024-12-12", "quote": "Musterstadt, den 12.12.2024", "page": 1 },
+    "effectiveFrom": { "value": "2025-01-01", "quote": "ab dem 01.01.2025", "page": 1 },
+    "agreed": { "value": true, "quote": "gez. Kunde gez. Systemhaus", "page": 1 },
+    "prices": [
+      {
+        "item": "Einsätze vor Ort",
+        "unit": "hour",
+        "price": "92.00",
+        "per": "1",
+        "currency": "EUR",
+        "from": "2025-01-01",
+        "quote": "Der Stundensatz für Einsätze vor Ort beträgt ab dem 01.01.2025 92,00 EUR je Stunde.",
+        "page": 1
+      }
+    ]
+  },
+  {
+    "doc": "sy-nachtrag-b",
+    "kind": "amendment",
+    "supplier": {
+      "value": "Muster Systemhaus GmbH",
+      "quote": "und der Muster Systemhaus GmbH",
+      "page": 1
+    },
+    "contractNumber": { "value": "IT-3310", "quote": "zum Servicevertrag IT-3310", "page": 1 },
+    "date": { "value": "2024-12-12", "quote": "Musterstadt, den 12.12.2024", "page": 1 },
+    "effectiveFrom": { "value": "2025-01-01", "quote": "ab dem 01.01.2025", "page": 1 },
+    "agreed": { "value": true, "quote": "gez. Kunde gez. Systemhaus", "page": 1 },
+    "prices": [
+      {
+        "item": "Einsätze vor Ort",
+        "unit": "hour",
+        "price": "99.00",
+        "per": "1",
+        "currency": "EUR",
+        "from": "2025-01-01",
+        "quote": "Der Stundensatz für Einsätze vor Ort beträgt ab dem 01.01.2025 99,00 EUR je Stunde.",
+        "page": 1
+      }
+    ]
+  },
+  {
+    "doc": "kb-2024-01",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2024-0117", "quote": "Rechnungsnummer: KB-2024-0117", "page": 1 },
+    "date": { "value": "2024-01-31", "quote": "Rechnungsdatum: 31.01.2024", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2024-01-01",
+      "periodTo": "2024-01-31",
+      "quote": "Leistungszeitraum: 01.01.2024 bis 31.01.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2150.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2150.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.150,00 EUR 2.150,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2150.00", "quote": "Nettobetrag: 2.150,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "408.50", "quote": "Umsatzsteuer 19 %: 408,50 EUR", "page": 1 },
+    "gross": { "value": "2558.50", "quote": "Rechnungsbetrag: 2.558,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2024-02",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2024-0217", "quote": "Rechnungsnummer: KB-2024-0217", "page": 1 },
+    "date": { "value": "2024-02-29", "quote": "Rechnungsdatum: 29.02.2024", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2024-02-01",
+      "periodTo": "2024-02-29",
+      "quote": "Leistungszeitraum: 01.02.2024 bis 29.02.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2150.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2150.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.150,00 EUR 2.150,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2150.00", "quote": "Nettobetrag: 2.150,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "408.50", "quote": "Umsatzsteuer 19 %: 408,50 EUR", "page": 1 },
+    "gross": { "value": "2558.50", "quote": "Rechnungsbetrag: 2.558,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2024-03",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2024-0317", "quote": "Rechnungsnummer: KB-2024-0317", "page": 1 },
+    "date": { "value": "2024-03-31", "quote": "Rechnungsdatum: 31.03.2024", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2024-03-01",
+      "periodTo": "2024-03-31",
+      "quote": "Leistungszeitraum: 01.03.2024 bis 31.03.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2150.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2150.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.150,00 EUR 2.150,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2150.00", "quote": "Nettobetrag: 2.150,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "408.50", "quote": "Umsatzsteuer 19 %: 408,50 EUR", "page": 1 },
+    "gross": { "value": "2558.50", "quote": "Rechnungsbetrag: 2.558,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2024-04",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2024-0417", "quote": "Rechnungsnummer: KB-2024-0417", "page": 1 },
+    "date": { "value": "2024-04-30", "quote": "Rechnungsdatum: 30.04.2024", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2024-04-01",
+      "periodTo": "2024-04-30",
+      "quote": "Leistungszeitraum: 01.04.2024 bis 30.04.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2150.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2150.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.150,00 EUR 2.150,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2150.00", "quote": "Nettobetrag: 2.150,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "408.50", "quote": "Umsatzsteuer 19 %: 408,50 EUR", "page": 1 },
+    "gross": { "value": "2558.50", "quote": "Rechnungsbetrag: 2.558,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2024-05",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2024-0517", "quote": "Rechnungsnummer: KB-2024-0517", "page": 1 },
+    "date": { "value": "2024-05-31", "quote": "Rechnungsdatum: 31.05.2024", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2024-05-01",
+      "periodTo": "2024-05-31",
+      "quote": "Leistungszeitraum: 01.05.2024 bis 31.05.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2150.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2150.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.150,00 EUR 2.150,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2150.00", "quote": "Nettobetrag: 2.150,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "408.50", "quote": "Umsatzsteuer 19 %: 408,50 EUR", "page": 1 },
+    "gross": { "value": "2558.50", "quote": "Rechnungsbetrag: 2.558,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2024-06",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2024-0617", "quote": "Rechnungsnummer: KB-2024-0617", "page": 1 },
+    "date": { "value": "2024-06-30", "quote": "Rechnungsdatum: 30.06.2024", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2024-06-01",
+      "periodTo": "2024-06-30",
+      "quote": "Leistungszeitraum: 01.06.2024 bis 30.06.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2150.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2150.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.150,00 EUR 2.150,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2150.00", "quote": "Nettobetrag: 2.150,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "408.50", "quote": "Umsatzsteuer 19 %: 408,50 EUR", "page": 1 },
+    "gross": { "value": "2558.50", "quote": "Rechnungsbetrag: 2.558,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2024-07",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2024-0717", "quote": "Rechnungsnummer: KB-2024-0717", "page": 1 },
+    "date": { "value": "2024-07-31", "quote": "Rechnungsdatum: 31.07.2024", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2024-07-01",
+      "periodTo": "2024-07-31",
+      "quote": "Leistungszeitraum: 01.07.2024 bis 31.07.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2150.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2150.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.150,00 EUR 2.150,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2150.00", "quote": "Nettobetrag: 2.150,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "408.50", "quote": "Umsatzsteuer 19 %: 408,50 EUR", "page": 1 },
+    "gross": { "value": "2558.50", "quote": "Rechnungsbetrag: 2.558,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2024-08",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2024-0817", "quote": "Rechnungsnummer: KB-2024-0817", "page": 1 },
+    "date": { "value": "2024-08-31", "quote": "Rechnungsdatum: 31.08.2024", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2024-08-01",
+      "periodTo": "2024-08-31",
+      "quote": "Leistungszeitraum: 01.08.2024 bis 31.08.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2150.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2150.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.150,00 EUR 2.150,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2150.00", "quote": "Nettobetrag: 2.150,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "408.50", "quote": "Umsatzsteuer 19 %: 408,50 EUR", "page": 1 },
+    "gross": { "value": "2558.50", "quote": "Rechnungsbetrag: 2.558,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2024-09",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2024-0917", "quote": "Rechnungsnummer: KB-2024-0917", "page": 1 },
+    "date": { "value": "2024-09-30", "quote": "Rechnungsdatum: 30.09.2024", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2024-09-01",
+      "periodTo": "2024-09-30",
+      "quote": "Leistungszeitraum: 01.09.2024 bis 30.09.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2150.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2150.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.150,00 EUR 2.150,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2150.00", "quote": "Nettobetrag: 2.150,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "408.50", "quote": "Umsatzsteuer 19 %: 408,50 EUR", "page": 1 },
+    "gross": { "value": "2558.50", "quote": "Rechnungsbetrag: 2.558,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2024-10",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2024-1017", "quote": "Rechnungsnummer: KB-2024-1017", "page": 1 },
+    "date": { "value": "2024-10-31", "quote": "Rechnungsdatum: 31.10.2024", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2024-10-01",
+      "periodTo": "2024-10-31",
+      "quote": "Leistungszeitraum: 01.10.2024 bis 31.10.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2150.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2150.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.150,00 EUR 2.150,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2150.00", "quote": "Nettobetrag: 2.150,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "408.50", "quote": "Umsatzsteuer 19 %: 408,50 EUR", "page": 1 },
+    "gross": { "value": "2558.50", "quote": "Rechnungsbetrag: 2.558,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2024-11",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2024-1117", "quote": "Rechnungsnummer: KB-2024-1117", "page": 1 },
+    "date": { "value": "2024-11-30", "quote": "Rechnungsdatum: 30.11.2024", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2024-11-01",
+      "periodTo": "2024-11-30",
+      "quote": "Leistungszeitraum: 01.11.2024 bis 30.11.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2150.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2150.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.150,00 EUR 2.150,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2150.00", "quote": "Nettobetrag: 2.150,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "408.50", "quote": "Umsatzsteuer 19 %: 408,50 EUR", "page": 1 },
+    "gross": { "value": "2558.50", "quote": "Rechnungsbetrag: 2.558,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2024-12",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2024-1217", "quote": "Rechnungsnummer: KB-2024-1217", "page": 1 },
+    "date": { "value": "2024-12-31", "quote": "Rechnungsdatum: 31.12.2024", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2024-12-01",
+      "periodTo": "2024-12-31",
+      "quote": "Leistungszeitraum: 01.12.2024 bis 31.12.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2150.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2150.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.150,00 EUR 2.150,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2150.00", "quote": "Nettobetrag: 2.150,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "408.50", "quote": "Umsatzsteuer 19 %: 408,50 EUR", "page": 1 },
+    "gross": { "value": "2558.50", "quote": "Rechnungsbetrag: 2.558,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2025-01",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2025-0117", "quote": "Rechnungsnummer: KB-2025-0117", "page": 1 },
+    "date": { "value": "2025-01-31", "quote": "Rechnungsdatum: 31.01.2025", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2025-01-01",
+      "periodTo": "2025-01-31",
+      "quote": "Leistungszeitraum: 01.01.2025 bis 31.01.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "1980.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1980.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 1.980,00 EUR 1.980,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1980.00", "quote": "Nettobetrag: 1.980,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "376.20", "quote": "Umsatzsteuer 19 %: 376,20 EUR", "page": 1 },
+    "gross": { "value": "2356.20", "quote": "Rechnungsbetrag: 2.356,20 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2025-02",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2025-0217", "quote": "Rechnungsnummer: KB-2025-0217", "page": 1 },
+    "date": { "value": "2025-02-28", "quote": "Rechnungsdatum: 28.02.2025", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2025-02-01",
+      "periodTo": "2025-02-28",
+      "quote": "Leistungszeitraum: 01.02.2025 bis 28.02.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "1980.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1980.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 1.980,00 EUR 1.980,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1980.00", "quote": "Nettobetrag: 1.980,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "376.20", "quote": "Umsatzsteuer 19 %: 376,20 EUR", "page": 1 },
+    "gross": { "value": "2356.20", "quote": "Rechnungsbetrag: 2.356,20 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2025-03",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2025-0317", "quote": "Rechnungsnummer: KB-2025-0317", "page": 1 },
+    "date": { "value": "2025-03-31", "quote": "Rechnungsdatum: 31.03.2025", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2025-03-01",
+      "periodTo": "2025-03-31",
+      "quote": "Leistungszeitraum: 01.03.2025 bis 31.03.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "1980.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1980.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 1.980,00 EUR 1.980,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1980.00", "quote": "Nettobetrag: 1.980,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "376.20", "quote": "Umsatzsteuer 19 %: 376,20 EUR", "page": 1 },
+    "gross": { "value": "2356.20", "quote": "Rechnungsbetrag: 2.356,20 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2025-04",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2025-0417", "quote": "Rechnungsnummer: KB-2025-0417", "page": 1 },
+    "date": { "value": "2025-04-30", "quote": "Rechnungsdatum: 30.04.2025", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2025-04-01",
+      "periodTo": "2025-04-30",
+      "quote": "Leistungszeitraum: 01.04.2025 bis 30.04.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2045.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2045.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.045,00 EUR 2.045,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2045.00", "quote": "Nettobetrag: 2.045,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "388.55", "quote": "Umsatzsteuer 19 %: 388,55 EUR", "page": 1 },
+    "gross": { "value": "2433.55", "quote": "Rechnungsbetrag: 2.433,55 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2025-05",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2025-0517", "quote": "Rechnungsnummer: KB-2025-0517", "page": 1 },
+    "date": { "value": "2025-05-31", "quote": "Rechnungsdatum: 31.05.2025", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2025-05-01",
+      "periodTo": "2025-05-31",
+      "quote": "Leistungszeitraum: 01.05.2025 bis 31.05.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2045.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2045.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.045,00 EUR 2.045,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2045.00", "quote": "Nettobetrag: 2.045,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "388.55", "quote": "Umsatzsteuer 19 %: 388,55 EUR", "page": 1 },
+    "gross": { "value": "2433.55", "quote": "Rechnungsbetrag: 2.433,55 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2025-06",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2025-0617", "quote": "Rechnungsnummer: KB-2025-0617", "page": 1 },
+    "date": { "value": "2025-06-30", "quote": "Rechnungsdatum: 30.06.2025", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2025-06-01",
+      "periodTo": "2025-06-30",
+      "quote": "Leistungszeitraum: 01.06.2025 bis 30.06.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2045.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2045.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.045,00 EUR 2.045,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2045.00", "quote": "Nettobetrag: 2.045,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "388.55", "quote": "Umsatzsteuer 19 %: 388,55 EUR", "page": 1 },
+    "gross": { "value": "2433.55", "quote": "Rechnungsbetrag: 2.433,55 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2025-07",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2025-0717", "quote": "Rechnungsnummer: KB-2025-0717", "page": 1 },
+    "date": { "value": "2025-07-31", "quote": "Rechnungsdatum: 31.07.2025", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2025-07-01",
+      "periodTo": "2025-07-31",
+      "quote": "Leistungszeitraum: 01.07.2025 bis 31.07.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2045.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2045.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.045,00 EUR 2.045,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2045.00", "quote": "Nettobetrag: 2.045,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "388.55", "quote": "Umsatzsteuer 19 %: 388,55 EUR", "page": 1 },
+    "gross": { "value": "2433.55", "quote": "Rechnungsbetrag: 2.433,55 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2025-08",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2025-0817", "quote": "Rechnungsnummer: KB-2025-0817", "page": 1 },
+    "date": { "value": "2025-08-31", "quote": "Rechnungsdatum: 31.08.2025", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2025-08-01",
+      "periodTo": "2025-08-31",
+      "quote": "Leistungszeitraum: 01.08.2025 bis 31.08.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2045.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2045.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.045,00 EUR 2.045,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2045.00", "quote": "Nettobetrag: 2.045,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "388.55", "quote": "Umsatzsteuer 19 %: 388,55 EUR", "page": 1 },
+    "gross": { "value": "2433.55", "quote": "Rechnungsbetrag: 2.433,55 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2025-09",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2025-0917", "quote": "Rechnungsnummer: KB-2025-0917", "page": 1 },
+    "date": { "value": "2025-09-30", "quote": "Rechnungsdatum: 30.09.2025", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2025-09-01",
+      "periodTo": "2025-09-30",
+      "quote": "Leistungszeitraum: 01.09.2025 bis 30.09.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2045.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2045.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.045,00 EUR 2.045,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2045.00", "quote": "Nettobetrag: 2.045,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "388.55", "quote": "Umsatzsteuer 19 %: 388,55 EUR", "page": 1 },
+    "gross": { "value": "2433.55", "quote": "Rechnungsbetrag: 2.433,55 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2025-10",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2025-1017", "quote": "Rechnungsnummer: KB-2025-1017", "page": 1 },
+    "date": { "value": "2025-10-31", "quote": "Rechnungsdatum: 31.10.2025", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2025-10-01",
+      "periodTo": "2025-10-31",
+      "quote": "Leistungszeitraum: 01.10.2025 bis 31.10.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2045.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2045.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.045,00 EUR 2.045,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2045.00", "quote": "Nettobetrag: 2.045,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "388.55", "quote": "Umsatzsteuer 19 %: 388,55 EUR", "page": 1 },
+    "gross": { "value": "2433.55", "quote": "Rechnungsbetrag: 2.433,55 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2025-11",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2025-1117", "quote": "Rechnungsnummer: KB-2025-1117", "page": 1 },
+    "date": { "value": "2025-11-30", "quote": "Rechnungsdatum: 30.11.2025", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2025-11-01",
+      "periodTo": "2025-11-30",
+      "quote": "Leistungszeitraum: 01.11.2025 bis 30.11.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2045.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2045.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.045,00 EUR 2.045,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2045.00", "quote": "Nettobetrag: 2.045,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "388.55", "quote": "Umsatzsteuer 19 %: 388,55 EUR", "page": 1 },
+    "gross": { "value": "2433.55", "quote": "Rechnungsbetrag: 2.433,55 EUR", "page": 1 }
+  },
+  {
+    "doc": "kb-2025-12",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Klarblick Mustereinigung GmbH",
+      "quote": "Klarblick Mustereinigung GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000101", "quote": "USt-IdNr.: DE000000101", "page": 1 },
+    "number": { "value": "KB-2025-1217", "quote": "Rechnungsnummer: KB-2025-1217", "page": 1 },
+    "date": { "value": "2025-12-31", "quote": "Rechnungsdatum: 31.12.2025", "page": 1 },
+    "contractNumber": { "value": "RV-2023-118", "quote": "Vertrag: RV-2023-118", "page": 1 },
+    "period": {
+      "periodFrom": "2025-12-01",
+      "periodTo": "2025-12-31",
+      "quote": "Leistungszeitraum: 01.12.2025 bis 31.12.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Unterhaltsreinigung Pauschale",
+        "quantity": "1",
+        "unit": "Monat",
+        "price": "2045.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "2045.00",
+        "quote": "1 Unterhaltsreinigung Pauschale 1 Monat 2.045,00 EUR 2.045,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "2045.00", "quote": "Nettobetrag: 2.045,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "388.55", "quote": "Umsatzsteuer 19 %: 388,55 EUR", "page": 1 },
+    "gross": { "value": "2433.55", "quote": "Rechnungsbetrag: 2.433,55 EUR", "page": 1 }
+  },
+  {
+    "doc": "sh-01",
+    "kind": "invoice",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr.: DE000000202", "page": 1 },
+    "number": { "value": "24-10233", "quote": "Rechnungsnummer: 24-10233", "page": 1 },
+    "date": { "value": "2024-01-30", "quote": "Rechnungsdatum: 30.01.2024", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertrag: SH-4471", "page": 1 },
+    "orderDate": { "value": "2024-01-15", "quote": "Bestelldatum: 15.01.2024", "page": 1 },
+    "deliveryDate": { "value": "2024-01-29", "quote": "Lieferdatum: 29.01.2024", "page": 1 },
+    "deliveryNote": { "value": "LS 88101", "quote": "Lieferschein: LS 88101", "page": 1 },
+    "lines": [
+      {
+        "item": "Grobblech S355",
+        "quantity": "6200",
+        "unit": "kg",
+        "price": "141.50",
+        "currency": "EUR",
+        "per": "100",
+        "net": "8773.00",
+        "quote": "1 Grobblech S355 6.200 kg 141,50 EUR je 100 kg 8.773,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "8773.00", "quote": "Nettobetrag: 8.773,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "1666.87", "quote": "Umsatzsteuer 19 %: 1.666,87 EUR", "page": 1 },
+    "gross": { "value": "10439.87", "quote": "Rechnungsbetrag: 10.439,87 EUR", "page": 1 },
+    "cashDiscount": {
+      "percent": "2",
+      "days": "14",
+      "quote": "innerhalb von 14 Tagen mit 2 % Skonto",
+      "page": 1
+    }
+  },
+  {
+    "doc": "sh-02",
+    "kind": "invoice",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr.: DE000000202", "page": 1 },
+    "number": { "value": "24-10391", "quote": "Rechnungsnummer: 24-10391", "page": 1 },
+    "date": { "value": "2024-03-05", "quote": "Rechnungsdatum: 05.03.2024", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertrag: SH-4471", "page": 1 },
+    "orderDate": { "value": "2024-02-19", "quote": "Bestelldatum: 19.02.2024", "page": 1 },
+    "deliveryDate": { "value": "2024-03-04", "quote": "Lieferdatum: 04.03.2024", "page": 1 },
+    "deliveryNote": { "value": "LS 88242", "quote": "Lieferschein: LS 88242", "page": 1 },
+    "lines": [
+      {
+        "item": "Grobblech S355",
+        "quantity": "3400",
+        "unit": "kg",
+        "price": "148.00",
+        "currency": "EUR",
+        "per": "100",
+        "net": "5032.00",
+        "quote": "1 Grobblech S355 3.400 kg 148,00 EUR je 100 kg 5.032,00 EUR",
+        "page": 1
+      },
+      {
+        "item": "Feinblech DC01",
+        "quantity": "1200",
+        "unit": "kg",
+        "price": "163.00",
+        "currency": "EUR",
+        "per": "100",
+        "net": "1956.00",
+        "quote": "2 Feinblech DC01 1.200 kg 163,00 EUR je 100 kg 1.956,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "6988.00", "quote": "Nettobetrag: 6.988,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "1327.72", "quote": "Umsatzsteuer 19 %: 1.327,72 EUR", "page": 1 },
+    "gross": { "value": "8315.72", "quote": "Rechnungsbetrag: 8.315,72 EUR", "page": 1 },
+    "cashDiscount": {
+      "percent": "2",
+      "days": "14",
+      "quote": "innerhalb von 14 Tagen mit 2 % Skonto",
+      "page": 1
+    }
+  },
+  {
+    "doc": "sh-03",
+    "kind": "invoice",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr.: DE000000202", "page": 1 },
+    "number": { "value": "24-10588", "quote": "Rechnungsnummer: 24-10588", "page": 1 },
+    "date": { "value": "2024-04-25", "quote": "Rechnungsdatum: 25.04.2024", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertrag: SH-4471", "page": 1 },
+    "orderDate": { "value": "2024-04-10", "quote": "Bestelldatum: 10.04.2024", "page": 1 },
+    "deliveryDate": { "value": "2024-04-24", "quote": "Lieferdatum: 24.04.2024", "page": 1 },
+    "deliveryNote": { "value": "LS 88390", "quote": "Lieferschein: LS 88390", "page": 1 },
+    "lines": [
+      {
+        "item": "Grobblech S355",
+        "quantity": "7500",
+        "unit": "kg",
+        "price": "141.50",
+        "currency": "EUR",
+        "per": "100",
+        "net": "10612.50",
+        "quote": "1 Grobblech S355 7.500 kg 141,50 EUR je 100 kg 10.612,50 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "10612.50", "quote": "Nettobetrag: 10.612,50 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "2016.38", "quote": "Umsatzsteuer 19 %: 2.016,38 EUR", "page": 1 },
+    "gross": { "value": "12628.88", "quote": "Rechnungsbetrag: 12.628,88 EUR", "page": 1 },
+    "cashDiscount": {
+      "percent": "2",
+      "days": "14",
+      "quote": "innerhalb von 14 Tagen mit 2 % Skonto",
+      "page": 1
+    }
+  },
+  {
+    "doc": "sh-04",
+    "kind": "invoice",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr.: DE000000202", "page": 1 },
+    "number": { "value": "24-10720", "quote": "Rechnungsnummer: 24-10720", "page": 1 },
+    "date": { "value": "2024-06-19", "quote": "Rechnungsdatum: 19.06.2024", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertrag: SH-4471", "page": 1 },
+    "orderDate": { "value": "2024-06-03", "quote": "Bestelldatum: 03.06.2024", "page": 1 },
+    "deliveryDate": { "value": "2024-06-18", "quote": "Lieferdatum: 18.06.2024", "page": 1 },
+    "deliveryNote": { "value": "LS 88511", "quote": "Lieferschein: LS 88511", "page": 1 },
+    "lines": [
+      {
+        "item": "Feinblech DC01",
+        "quantity": "2600",
+        "unit": "kg",
+        "price": "163.00",
+        "currency": "EUR",
+        "per": "100",
+        "net": "4238.00",
+        "quote": "1 Feinblech DC01 2.600 kg 163,00 EUR je 100 kg 4.238,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "4238.00", "quote": "Nettobetrag: 4.238,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "805.22", "quote": "Umsatzsteuer 19 %: 805,22 EUR", "page": 1 },
+    "gross": { "value": "5043.22", "quote": "Rechnungsbetrag: 5.043,22 EUR", "page": 1 },
+    "cashDiscount": {
+      "percent": "2",
+      "days": "14",
+      "quote": "innerhalb von 14 Tagen mit 2 % Skonto",
+      "page": 1
+    }
+  },
+  {
+    "doc": "sh-05",
+    "kind": "invoice",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr.: DE000000202", "page": 1 },
+    "number": { "value": "24-10866", "quote": "Rechnungsnummer: 24-10866", "page": 1 },
+    "date": { "value": "2024-08-06", "quote": "Rechnungsdatum: 06.08.2024", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertrag: SH-4471", "page": 1 },
+    "orderDate": { "value": "2024-07-22", "quote": "Bestelldatum: 22.07.2024", "page": 1 },
+    "deliveryDate": { "value": "2024-08-05", "quote": "Lieferdatum: 05.08.2024", "page": 1 },
+    "deliveryNote": { "value": "LS 88640", "quote": "Lieferschein: LS 88640", "page": 1 },
+    "lines": [
+      {
+        "item": "Grobblech S355",
+        "quantity": "4100",
+        "unit": "kg",
+        "price": "152.00",
+        "currency": "EUR",
+        "per": "100",
+        "net": "6232.00",
+        "quote": "1  Grobblech S355  4.100 kg  152,00 EUR je 100 kg  6.232,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "6232.00", "quote": "Nettobetrag: 6.232,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "1184.08", "quote": "Umsatzsteuer 19 %: 1.184,08 EUR", "page": 1 },
+    "gross": { "value": "7416.08", "quote": "Rechnungsbetrag: 7.416,08 EUR", "page": 1 },
+    "cashDiscount": { "percent": "2", "days": "14", "quote": "14 Tagen mit 2 % Skonto", "page": 1 }
+  },
+  {
+    "doc": "sh-06",
+    "kind": "invoice",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr.: DE000000202", "page": 1 },
+    "number": { "value": "24-10951", "quote": "Rechnungsnummer: 24-10951", "page": 1 },
+    "date": { "value": "2024-09-10", "quote": "Rechnungsdatum: 10.09.2024", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertrag: SH-4471", "page": 1 },
+    "orderDate": { "value": "2024-08-26", "quote": "Bestelldatum: 26.08.2024", "page": 1 },
+    "deliveryDate": { "value": "2024-09-09", "quote": "Lieferdatum: 09.09.2024", "page": 1 },
+    "deliveryNote": { "value": "LS 88702", "quote": "Lieferschein: LS 88702", "page": 1 },
+    "lines": [
+      {
+        "item": "Grobblech S355",
+        "quantity": "4600",
+        "unit": "kg",
+        "price": "152.00",
+        "currency": "EUR",
+        "per": "100",
+        "net": "6992.00",
+        "quote": "1  Grobblech S355  4.600 kg  152,00 EUR je 100 kg  6.992,00 EUR",
+        "page": 1
+      },
+      {
+        "item": "Feinblech DC01",
+        "quantity": "1500",
+        "unit": "kg",
+        "price": "169.00",
+        "currency": "EUR",
+        "per": "100",
+        "net": "2535.00",
+        "quote": "2  Feinblech DC01  1.500 kg  169,00 EUR je 100 kg  2.535,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "9527.00", "quote": "Nettobetrag: 9.527,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "1810.13", "quote": "Umsatzsteuer 19 %: 1.810,13 EUR", "page": 1 },
+    "gross": { "value": "11337.13", "quote": "Rechnungsbetrag: 11.337,13 EUR", "page": 1 },
+    "cashDiscount": { "percent": "2", "days": "14", "quote": "14 Tagen mit 2 % Skonto", "page": 1 }
+  },
+  {
+    "doc": "sh-07",
+    "kind": "invoice",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr.: DE000000202", "page": 1 },
+    "number": { "value": "24-11038", "quote": "Rechnungsnummer: 24-11038", "page": 1 },
+    "date": { "value": "2024-10-22", "quote": "Rechnungsdatum: 22.10.2024", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertrag: SH-4471", "page": 1 },
+    "orderDate": { "value": "2024-10-07", "quote": "Bestelldatum: 07.10.2024", "page": 1 },
+    "deliveryDate": { "value": "2024-10-21", "quote": "Lieferdatum: 21.10.2024", "page": 1 },
+    "deliveryNote": { "value": "LS 88815", "quote": "Lieferschein: LS 88815", "page": 1 },
+    "lines": [
+      {
+        "item": "Grobblech S355",
+        "quantity": "8200",
+        "unit": "kg",
+        "price": "141.50",
+        "currency": "EUR",
+        "per": "100",
+        "net": "11603.00",
+        "quote": "1  Grobblech S355  8.200 kg  141,50 EUR je 100 kg  11.603,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "11603.00", "quote": "Nettobetrag: 11.603,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "2204.57", "quote": "Umsatzsteuer 19 %: 2.204,57 EUR", "page": 1 },
+    "gross": { "value": "13807.57", "quote": "Rechnungsbetrag: 13.807,57 EUR", "page": 1 },
+    "cashDiscount": { "percent": "2", "days": "14", "quote": "14 Tagen mit 2 % Skonto", "page": 1 }
+  },
+  {
+    "doc": "sh-07b",
+    "kind": "invoice",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr.: DE000000202", "page": 1 },
+    "number": { "value": "24-11079", "quote": "Rechnungsnummer: 24-11079", "page": 1 },
+    "date": { "value": "2024-10-22", "quote": "Rechnungsdatum: 22.10.2024", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertrag: SH-4471", "page": 1 },
+    "orderDate": { "value": "2024-10-07", "quote": "Bestelldatum: 07.10.2024", "page": 1 },
+    "deliveryDate": { "value": "2024-10-21", "quote": "Lieferdatum: 21.10.2024", "page": 1 },
+    "deliveryNote": { "value": "LS 88815", "quote": "Lieferschein: LS 88815", "page": 1 },
+    "lines": [
+      {
+        "item": "Grobblech S355",
+        "quantity": "8200",
+        "unit": "kg",
+        "price": "141.50",
+        "currency": "EUR",
+        "per": "100",
+        "net": "11603.00",
+        "quote": "1  Grobblech S355  8.200 kg  141,50 EUR je 100 kg  11.603,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "11603.00", "quote": "Nettobetrag: 11.603,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "2204.57", "quote": "Umsatzsteuer 19 %: 2.204,57 EUR", "page": 1 },
+    "gross": { "value": "13807.57", "quote": "Rechnungsbetrag: 13.807,57 EUR", "page": 1 },
+    "cashDiscount": { "percent": "2", "days": "14", "quote": "14 Tagen mit 2 % Skonto", "page": 1 }
+  },
+  {
+    "doc": "sh-08",
+    "kind": "invoice",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr.: DE000000202", "page": 1 },
+    "number": { "value": "24-11190", "quote": "Rechnungsnummer: 24-11190", "page": 1 },
+    "date": { "value": "2025-01-10", "quote": "Rechnungsdatum: 10.01.2025", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertrag: SH-4471", "page": 1 },
+    "orderDate": { "value": "2024-12-18", "quote": "Bestelldatum: 18.12.2024", "page": 1 },
+    "deliveryDate": { "value": "2025-01-09", "quote": "Lieferdatum: 09.01.2025", "page": 1 },
+    "deliveryNote": { "value": "LS 88990", "quote": "Lieferschein: LS 88990", "page": 1 },
+    "lines": [
+      {
+        "item": "Grobblech S355",
+        "quantity": "3000",
+        "unit": "kg",
+        "price": "148.00",
+        "currency": "EUR",
+        "per": "100",
+        "net": "4440.00",
+        "quote": "1  Grobblech S355  3.000 kg  148,00 EUR je 100 kg  4.440,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "4440.00", "quote": "Nettobetrag: 4.440,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "843.60", "quote": "Umsatzsteuer 19 %: 843,60 EUR", "page": 1 },
+    "gross": { "value": "5283.60", "quote": "Rechnungsbetrag: 5.283,60 EUR", "page": 1 },
+    "cashDiscount": { "percent": "2", "days": "14", "quote": "14 Tagen mit 2 % Skonto", "page": 1 }
+  },
+  {
+    "doc": "sh-09",
+    "kind": "invoice",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr.: DE000000202", "page": 1 },
+    "number": { "value": "25-10077", "quote": "Rechnungsnummer: 25-10077", "page": 1 },
+    "date": { "value": "2025-02-25", "quote": "Rechnungsdatum: 25.02.2025", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertrag: SH-4471", "page": 1 },
+    "orderDate": { "value": "2025-02-10", "quote": "Bestelldatum: 10.02.2025", "page": 1 },
+    "deliveryDate": { "value": "2025-02-24", "quote": "Lieferdatum: 24.02.2025", "page": 1 },
+    "deliveryNote": { "value": "LS 89120", "quote": "Lieferschein: LS 89120", "page": 1 },
+    "lines": [
+      {
+        "item": "Grobblech S355",
+        "quantity": "5600",
+        "unit": "kg",
+        "price": "138.00",
+        "currency": "EUR",
+        "per": "100",
+        "net": "7728.00",
+        "quote": "1  Grobblech S355  5.600 kg  138,00 EUR je 100 kg  7.728,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "7728.00", "quote": "Nettobetrag: 7.728,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "1468.32", "quote": "Umsatzsteuer 19 %: 1.468,32 EUR", "page": 1 },
+    "gross": { "value": "9196.32", "quote": "Rechnungsbetrag: 9.196,32 EUR", "page": 1 },
+    "cashDiscount": { "percent": "2", "days": "14", "quote": "14 Tagen mit 2 % Skonto", "page": 1 }
+  },
+  {
+    "doc": "sh-10",
+    "kind": "invoice",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr.: DE000000202", "page": 1 },
+    "number": { "value": "25-10214", "quote": "Rechnungsnummer: 25-10214", "page": 1 },
+    "date": { "value": "2025-05-20", "quote": "Rechnungsdatum: 20.05.2025", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertrag: SH-4471", "page": 1 },
+    "orderDate": { "value": "2025-05-05", "quote": "Bestelldatum: 05.05.2025", "page": 1 },
+    "deliveryDate": { "value": "2025-05-19", "quote": "Lieferdatum: 19.05.2025", "page": 1 },
+    "deliveryNote": { "value": "LS 89277", "quote": "Lieferschein: LS 89277", "page": 1 },
+    "lines": [
+      {
+        "item": "Feinblech DC01",
+        "quantity": "2200",
+        "unit": "kg",
+        "price": "160.00",
+        "currency": "EUR",
+        "per": "100",
+        "net": "3520.00",
+        "quote": "1  Feinblech DC01  2.200 kg  160,00 EUR je 100 kg  3.520,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "3520.00", "quote": "Nettobetrag: 3.520,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "668.80", "quote": "Umsatzsteuer 19 %: 668,80 EUR", "page": 1 },
+    "gross": { "value": "4188.80", "quote": "Rechnungsbetrag: 4.188,80 EUR", "page": 1 },
+    "cashDiscount": { "percent": "2", "days": "14", "quote": "14 Tagen mit 2 % Skonto", "page": 1 }
+  },
+  {
+    "doc": "sh-gs",
+    "kind": "credit_note",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr.: DE000000202", "page": 1 },
+    "number": { "value": "GS-25-0311", "quote": "Gutschriftsnummer: GS-25-0311", "page": 1 },
+    "date": { "value": "2025-06-24", "quote": "Rechnungsdatum: 24.06.2025", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertrag: SH-4471", "page": 1 },
+    "creditFor": { "value": "25-10214", "quote": "zu Rechnung: 25-10214", "page": 1 },
+    "lines": [
+      {
+        "item": "Rücknahme Feinblech DC01 (Falschlieferung)",
+        "quantity": "800",
+        "unit": "kg",
+        "price": "160.00",
+        "currency": "EUR",
+        "per": "100",
+        "net": "1280.00",
+        "quote": "1  Rücknahme Feinblech DC01 (Falschlieferung)  800 kg  160,00 EUR je 100 kg  1.280,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1280.00", "quote": "Nettobetrag: 1.280,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "243.20", "quote": "Umsatzsteuer 19 %: 243,20 EUR", "page": 1 },
+    "gross": { "value": "1523.20", "quote": "Gutschriftsbetrag: 1.523,20 EUR", "page": 1 }
+  },
+  {
+    "doc": "sh-11",
+    "kind": "invoice",
+    "supplier": { "value": "Beispiel Stahlhof AG", "quote": "Beispiel Stahlhof AG", "page": 1 },
+    "supplierVatId": { "value": "DE000000202", "quote": "USt-IdNr.: DE000000202", "page": 1 },
+    "number": { "value": "25-10480", "quote": "Rechnungsnummer: 25-10480", "page": 1 },
+    "date": { "value": "2025-09-23", "quote": "Rechnungsdatum: 23.09.2025", "page": 1 },
+    "contractNumber": { "value": "SH-4471", "quote": "Vertrag: SH-4471", "page": 1 },
+    "orderDate": { "value": "2025-09-08", "quote": "Bestelldatum: 08.09.2025", "page": 1 },
+    "deliveryDate": { "value": "2025-09-22", "quote": "Lieferdatum: 22.09.2025", "page": 1 },
+    "deliveryNote": { "value": "LS 89530", "quote": "Lieferschein: LS 89530", "page": 1 },
+    "lines": [
+      {
+        "item": "Grobblech S355",
+        "quantity": "5200",
+        "unit": "kg",
+        "price": "138.00",
+        "currency": "EUR",
+        "per": "100",
+        "net": "7176.00",
+        "quote": "1  Grobblech S355  5.200 kg  138,00 EUR je 100 kg  7.176,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "7176.00", "quote": "Nettobetrag: 7.176,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "1363.44", "quote": "Umsatzsteuer 19 %: 1.363,44 EUR", "page": 1 },
+    "gross": { "value": "8539.44", "quote": "Rechnungsbetrag: 8.539,44 EUR", "page": 1 },
+    "cashDiscount": { "percent": "2", "days": "14", "quote": "14 Tagen mit 2 % Skonto", "page": 1 }
+  },
+  {
+    "doc": "ec-2024-q1",
+    "kind": "invoice",
+    "supplier": { "value": "Example Cloud Ltd", "quote": "Example Cloud Ltd", "page": 1 },
+    "supplierVatId": { "value": "IE0000303X", "quote": "VAT ID: IE0000303X", "page": 1 },
+    "number": { "value": "INV-20241-5581", "quote": "Invoice number: INV-20241-5581", "page": 1 },
+    "date": { "value": "2024-01-01", "quote": "Invoice date: 1 January 2024", "page": 1 },
+    "contractNumber": { "value": "EC-20917", "quote": "Agreement: EC-20917", "page": 1 },
+    "period": {
+      "periodFrom": "2024-01-01",
+      "periodTo": "2024-03-31",
+      "quote": "Service period: 1 January 2024 to 31 March 2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Fleet Monitor subscription",
+        "quantity": "3",
+        "unit": "months",
+        "price": "4800.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "14400.00",
+        "quote": "1  Fleet Monitor subscription  3 months  4,800.00 EUR  14,400.00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "14400.00", "quote": "Net amount: 14,400.00 EUR", "page": 1 },
+    "vatRate": { "value": "0", "quote": "VAT 0 % (reverse charge)", "page": 1 },
+    "vat": { "value": "0.00", "quote": "VAT 0 % (reverse charge): 0.00 EUR", "page": 1 },
+    "gross": { "value": "14400.00", "quote": "Total: 14,400.00 EUR", "page": 1 }
+  },
+  {
+    "doc": "ec-2024-q2",
+    "kind": "invoice",
+    "supplier": { "value": "Example Cloud Ltd", "quote": "Example Cloud Ltd", "page": 1 },
+    "supplierVatId": { "value": "IE0000303X", "quote": "VAT ID: IE0000303X", "page": 1 },
+    "number": { "value": "INV-20242-5581", "quote": "Invoice number: INV-20242-5581", "page": 1 },
+    "date": { "value": "2024-04-01", "quote": "Invoice date: 1 April 2024", "page": 1 },
+    "contractNumber": { "value": "EC-20917", "quote": "Agreement: EC-20917", "page": 1 },
+    "period": {
+      "periodFrom": "2024-04-01",
+      "periodTo": "2024-06-30",
+      "quote": "Service period: 1 April 2024 to 30 June 2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Fleet Monitor subscription",
+        "quantity": "3",
+        "unit": "months",
+        "price": "4800.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "14400.00",
+        "quote": "1  Fleet Monitor subscription  3 months  4,800.00 EUR  14,400.00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "14400.00", "quote": "Net amount: 14,400.00 EUR", "page": 1 },
+    "vatRate": { "value": "0", "quote": "VAT 0 % (reverse charge)", "page": 1 },
+    "vat": { "value": "0.00", "quote": "VAT 0 % (reverse charge): 0.00 EUR", "page": 1 },
+    "gross": { "value": "14400.00", "quote": "Total: 14,400.00 EUR", "page": 1 }
+  },
+  {
+    "doc": "ec-2024-q3",
+    "kind": "invoice",
+    "supplier": { "value": "Example Cloud Ltd", "quote": "Example Cloud Ltd", "page": 1 },
+    "supplierVatId": { "value": "IE0000303X", "quote": "VAT ID: IE0000303X", "page": 1 },
+    "number": { "value": "INV-20243-5581", "quote": "Invoice number: INV-20243-5581", "page": 1 },
+    "date": { "value": "2024-07-01", "quote": "Invoice date: 1 July 2024", "page": 1 },
+    "contractNumber": { "value": "EC-20917", "quote": "Agreement: EC-20917", "page": 1 },
+    "period": {
+      "periodFrom": "2024-07-01",
+      "periodTo": "2024-09-30",
+      "quote": "Service period: 1 July 2024 to 30 September 2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Fleet Monitor subscription",
+        "quantity": "3",
+        "unit": "months",
+        "price": "4800.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "14400.00",
+        "quote": "1  Fleet Monitor subscription  3 months  4,800.00 EUR  14,400.00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "14400.00", "quote": "Net amount: 14,400.00 EUR", "page": 1 },
+    "vatRate": { "value": "0", "quote": "VAT 0 % (reverse charge)", "page": 1 },
+    "vat": { "value": "0.00", "quote": "VAT 0 % (reverse charge): 0.00 EUR", "page": 1 },
+    "gross": { "value": "14400.00", "quote": "Total: 14,400.00 EUR", "page": 1 }
+  },
+  {
+    "doc": "ec-2024-q4",
+    "kind": "invoice",
+    "supplier": { "value": "Example Cloud Ltd", "quote": "Example Cloud Ltd", "page": 1 },
+    "supplierVatId": { "value": "IE0000303X", "quote": "VAT ID: IE0000303X", "page": 1 },
+    "number": { "value": "INV-20244-5581", "quote": "Invoice number: INV-20244-5581", "page": 1 },
+    "date": { "value": "2024-10-01", "quote": "Invoice date: 1 October 2024", "page": 1 },
+    "contractNumber": { "value": "EC-20917", "quote": "Agreement: EC-20917", "page": 1 },
+    "period": {
+      "periodFrom": "2024-10-01",
+      "periodTo": "2024-12-31",
+      "quote": "Service period: 1 October 2024 to 31 December 2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Fleet Monitor subscription",
+        "quantity": "3",
+        "unit": "months",
+        "price": "4800.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "14400.00",
+        "quote": "1  Fleet Monitor subscription  3 months  4,800.00 EUR  14,400.00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "14400.00", "quote": "Net amount: 14,400.00 EUR", "page": 1 },
+    "vatRate": { "value": "0", "quote": "VAT 0 % (reverse charge)", "page": 1 },
+    "vat": { "value": "0.00", "quote": "VAT 0 % (reverse charge): 0.00 EUR", "page": 1 },
+    "gross": { "value": "14400.00", "quote": "Total: 14,400.00 EUR", "page": 1 }
+  },
+  {
+    "doc": "ec-2025-q1",
+    "kind": "invoice",
+    "supplier": { "value": "Example Cloud Ltd", "quote": "Example Cloud Ltd", "page": 1 },
+    "supplierVatId": { "value": "IE0000303X", "quote": "VAT ID: IE0000303X", "page": 1 },
+    "number": { "value": "INV-20251-5581", "quote": "Invoice number: INV-20251-5581", "page": 1 },
+    "date": { "value": "2025-01-01", "quote": "Invoice date: 1 January 2025", "page": 1 },
+    "contractNumber": { "value": "EC-20917", "quote": "Agreement: EC-20917", "page": 1 },
+    "period": {
+      "periodFrom": "2025-01-01",
+      "periodTo": "2025-03-31",
+      "quote": "Service period: 1 January 2025 to 31 March 2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Fleet Monitor subscription",
+        "quantity": "3",
+        "unit": "months",
+        "price": "4800.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "14400.00",
+        "quote": "1  Fleet Monitor subscription  3 months  4,800.00 EUR  14,400.00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "14400.00", "quote": "Net amount: 14,400.00 EUR", "page": 1 },
+    "vatRate": { "value": "0", "quote": "VAT 0 % (reverse charge)", "page": 1 },
+    "vat": { "value": "0.00", "quote": "VAT 0 % (reverse charge): 0.00 EUR", "page": 1 },
+    "gross": { "value": "14400.00", "quote": "Total: 14,400.00 EUR", "page": 1 }
+  },
+  {
+    "doc": "ec-2025-q2",
+    "kind": "invoice",
+    "supplier": { "value": "Example Cloud Ltd", "quote": "Example Cloud Ltd", "page": 1 },
+    "supplierVatId": { "value": "IE0000303X", "quote": "VAT ID: IE0000303X", "page": 1 },
+    "number": { "value": "INV-20252-5581", "quote": "Invoice number: INV-20252-5581", "page": 1 },
+    "date": { "value": "2025-04-01", "quote": "Invoice date: 1 April 2025", "page": 1 },
+    "contractNumber": { "value": "EC-20917", "quote": "Agreement: EC-20917", "page": 1 },
+    "period": {
+      "periodFrom": "2025-04-01",
+      "periodTo": "2025-06-30",
+      "quote": "Service period: 1 April 2025 to 30 June 2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Fleet Monitor subscription",
+        "quantity": "3",
+        "unit": "months",
+        "price": "4800.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "14400.00",
+        "quote": "1  Fleet Monitor subscription  3 months  4,800.00 EUR  14,400.00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "14400.00", "quote": "Net amount: 14,400.00 EUR", "page": 1 },
+    "vatRate": { "value": "0", "quote": "VAT 0 % (reverse charge)", "page": 1 },
+    "vat": { "value": "0.00", "quote": "VAT 0 % (reverse charge): 0.00 EUR", "page": 1 },
+    "gross": { "value": "14400.00", "quote": "Total: 14,400.00 EUR", "page": 1 }
+  },
+  {
+    "doc": "ec-usage",
+    "kind": "invoice",
+    "supplier": { "value": "Example Cloud Ltd", "quote": "Example Cloud Ltd", "page": 1 },
+    "supplierVatId": { "value": "IE0000303X", "quote": "VAT ID: IE0000303X", "page": 1 },
+    "number": { "value": "INV-20250-6612", "quote": "Invoice number: INV-20250-6612", "page": 1 },
+    "date": { "value": "2025-04-08", "quote": "Invoice date: 8 April 2025", "page": 1 },
+    "contractNumber": { "value": "EC-20917", "quote": "Agreement: EC-20917", "page": 1 },
+    "period": {
+      "periodFrom": "2025-01-01",
+      "periodTo": "2025-02-28",
+      "quote": "Service period: 1 January 2025 to 28 February 2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Additional data volume",
+        "quantity": "14",
+        "unit": "GB",
+        "price": "9.50",
+        "currency": "EUR",
+        "per": "1",
+        "net": "133.00",
+        "quote": "1  Additional data volume  14 GB  9.50 EUR  133.00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "133.00", "quote": "Net amount: 133.00 EUR", "page": 1 },
+    "vatRate": { "value": "0", "quote": "VAT 0 % (reverse charge)", "page": 1 },
+    "vat": { "value": "0.00", "quote": "VAT 0 % (reverse charge): 0.00 EUR", "page": 1 },
+    "gross": { "value": "133.00", "quote": "Total: 133.00 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2024-01",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2401-0340", "quote": "Rechnungsnummer: TV2401-0340", "page": 1 },
+    "date": { "value": "2024-01-31", "quote": "Rechnungsdatum: 31.01.2024", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2024-01-01",
+      "periodTo": "2024-01-31",
+      "quote": "Leistungszeitraum: 01.01.2024 bis 31.01.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "31",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "19220.00",
+        "quote": "1  Regeltour Musterstadt - Musterhafen  31 Touren  620,00 EUR  19.220,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "19220.00", "quote": "Nettobetrag: 19.220,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3651.80", "quote": "Umsatzsteuer 19 %: 3.651,80 EUR", "page": 1 },
+    "gross": { "value": "22871.80", "quote": "Rechnungsbetrag: 22.871,80 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2024-02",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2402-0347", "quote": "Rechnungsnummer: TV2402-0347", "page": 1 },
+    "date": { "value": "2024-02-29", "quote": "Rechnungsdatum: 29.02.2024", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2024-02-01",
+      "periodTo": "2024-02-29",
+      "quote": "Leistungszeitraum: 01.02.2024 bis 29.02.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "28",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "17360.00",
+        "quote": "1  Regeltour Musterstadt - Musterhafen  28 Touren  620,00 EUR  17.360,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "17360.00", "quote": "Nettobetrag: 17.360,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3298.40", "quote": "Umsatzsteuer 19 %: 3.298,40 EUR", "page": 1 },
+    "gross": { "value": "20658.40", "quote": "Rechnungsbetrag: 20.658,40 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2024-03",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2403-0354", "quote": "Rechnungsnummer: TV2403-0354", "page": 1 },
+    "date": { "value": "2024-03-31", "quote": "Rechnungsdatum: 31.03.2024", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2024-03-01",
+      "periodTo": "2024-03-31",
+      "quote": "Leistungszeitraum: 01.03.2024 bis 31.03.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "33",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "20460.00",
+        "quote": "1  Regeltour Musterstadt - Musterhafen  33 Touren  620,00 EUR  20.460,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "20460.00", "quote": "Nettobetrag: 20.460,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3887.40", "quote": "Umsatzsteuer 19 %: 3.887,40 EUR", "page": 1 },
+    "gross": { "value": "24347.40", "quote": "Rechnungsbetrag: 24.347,40 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2024-04",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2404-0361", "quote": "Rechnungsnummer: TV2404-0361", "page": 1 },
+    "date": { "value": "2024-04-30", "quote": "Rechnungsdatum: 30.04.2024", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2024-04-01",
+      "periodTo": "2024-04-30",
+      "quote": "Leistungszeitraum: 01.04.2024 bis 30.04.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "30",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "18600.00",
+        "quote": "1  Regeltour Musterstadt - Musterhafen  30 Touren  620,00 EUR  18.600,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "18600.00", "quote": "Nettobetrag: 18.600,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3534.00", "quote": "Umsatzsteuer 19 %: 3.534,00 EUR", "page": 1 },
+    "gross": { "value": "22134.00", "quote": "Rechnungsbetrag: 22.134,00 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2024-05",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2405-0368", "quote": "Rechnungsnummer: TV2405-0368", "page": 1 },
+    "date": { "value": "2024-05-31", "quote": "Rechnungsdatum: 31.05.2024", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2024-05-01",
+      "periodTo": "2024-05-31",
+      "quote": "Leistungszeitraum: 01.05.2024 bis 31.05.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "29",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "17980.00",
+        "quote": "1  Regeltour Musterstadt - Musterhafen  29 Touren  620,00 EUR  17.980,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "17980.00", "quote": "Nettobetrag: 17.980,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3416.20", "quote": "Umsatzsteuer 19 %: 3.416,20 EUR", "page": 1 },
+    "gross": { "value": "21396.20", "quote": "Rechnungsbetrag: 21.396,20 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2024-06",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2406-0375", "quote": "Rechnungsnummer: TV2406-0375", "page": 1 },
+    "date": { "value": "2024-06-30", "quote": "Rechnungsdatum: 30.06.2024", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2024-06-01",
+      "periodTo": "2024-06-30",
+      "quote": "Leistungszeitraum: 01.06.2024 bis 30.06.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "34",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "21080.00",
+        "quote": "1  Regeltour Musterstadt - Musterhafen  34 Touren  620,00 EUR  21.080,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "21080.00", "quote": "Nettobetrag: 21.080,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "4005.20", "quote": "Umsatzsteuer 19 %: 4.005,20 EUR", "page": 1 },
+    "gross": { "value": "25085.20", "quote": "Rechnungsbetrag: 25.085,20 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2024-07",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2407-0382", "quote": "Rechnungsnummer: TV2407-0382", "page": 1 },
+    "date": { "value": "2024-07-31", "quote": "Rechnungsdatum: 31.07.2024", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2024-07-01",
+      "periodTo": "2024-07-31",
+      "quote": "Leistungszeitraum: 01.07.2024 bis 31.07.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "27",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "16740.00",
+        "quote": "1  Regeltour Musterstadt - Musterhafen  27 Touren  620,00 EUR  16.740,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "16740.00", "quote": "Nettobetrag: 16.740,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3180.60", "quote": "Umsatzsteuer 19 %: 3.180,60 EUR", "page": 1 },
+    "gross": { "value": "19920.60", "quote": "Rechnungsbetrag: 19.920,60 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2024-08",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2408-0389", "quote": "Rechnungsnummer: TV2408-0389", "page": 1 },
+    "date": { "value": "2024-08-31", "quote": "Rechnungsdatum: 31.08.2024", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2024-08-01",
+      "periodTo": "2024-08-31",
+      "quote": "Leistungszeitraum: 01.08.2024 bis 31.08.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "22",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "13640.00",
+        "quote": "1  Regeltour Musterstadt - Musterhafen  22 Touren  620,00 EUR  13.640,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "13640.00", "quote": "Nettobetrag: 13.640,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "2591.60", "quote": "Umsatzsteuer 19 %: 2.591,60 EUR", "page": 1 },
+    "gross": { "value": "16231.60", "quote": "Rechnungsbetrag: 16.231,60 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2024-09",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2409-0396", "quote": "Rechnungsnummer: TV2409-0396", "page": 1 },
+    "date": { "value": "2024-09-30", "quote": "Rechnungsdatum: 30.09.2024", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2024-09-01",
+      "periodTo": "2024-09-30",
+      "quote": "Leistungszeitraum: 01.09.2024 bis 30.09.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "31",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "19220.00",
+        "quote": "1  Regeltour Musterstadt - Musterhafen  31 Touren  620,00 EUR  19.220,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "19220.00", "quote": "Nettobetrag: 19.220,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3651.80", "quote": "Umsatzsteuer 19 %: 3.651,80 EUR", "page": 1 },
+    "gross": { "value": "22871.80", "quote": "Rechnungsbetrag: 22.871,80 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2024-10",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2410-0403", "quote": "Rechnungsnummer: TV2410-0403", "page": 1 },
+    "date": { "value": "2024-10-31", "quote": "Rechnungsdatum: 31.10.2024", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2024-10-01",
+      "periodTo": "2024-10-31",
+      "quote": "Leistungszeitraum: 01.10.2024 bis 31.10.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "35",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "21700.00",
+        "quote": "1  Regeltour Musterstadt - Musterhafen  35 Touren  620,00 EUR  21.700,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "21700.00", "quote": "Nettobetrag: 21.700,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "4123.00", "quote": "Umsatzsteuer 19 %: 4.123,00 EUR", "page": 1 },
+    "gross": { "value": "25823.00", "quote": "Rechnungsbetrag: 25.823,00 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2024-11",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2411-0410", "quote": "Rechnungsnummer: TV2411-0410", "page": 1 },
+    "date": { "value": "2024-11-30", "quote": "Rechnungsdatum: 30.11.2024", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2024-11-01",
+      "periodTo": "2024-11-30",
+      "quote": "Leistungszeitraum: 01.11.2024 bis 30.11.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "32",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "19840.00",
+        "quote": "1  Regeltour Musterstadt - Musterhafen  32 Touren  620,00 EUR  19.840,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "19840.00", "quote": "Nettobetrag: 19.840,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3769.60", "quote": "Umsatzsteuer 19 %: 3.769,60 EUR", "page": 1 },
+    "gross": { "value": "23609.60", "quote": "Rechnungsbetrag: 23.609,60 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2024-12",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2412-0417", "quote": "Rechnungsnummer: TV2412-0417", "page": 1 },
+    "date": { "value": "2024-12-31", "quote": "Rechnungsdatum: 31.12.2024", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2024-12-01",
+      "periodTo": "2024-12-31",
+      "quote": "Leistungszeitraum: 01.12.2024 bis 31.12.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "24",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "14880.00",
+        "quote": "1  Regeltour Musterstadt - Musterhafen  24 Touren  620,00 EUR  14.880,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "14880.00", "quote": "Nettobetrag: 14.880,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "2827.20", "quote": "Umsatzsteuer 19 %: 2.827,20 EUR", "page": 1 },
+    "gross": { "value": "17707.20", "quote": "Rechnungsbetrag: 17.707,20 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2025-01",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2501-0424", "quote": "Rechnungsnummer: TV2501-0424", "page": 1 },
+    "date": { "value": "2025-01-31", "quote": "Rechnungsdatum: 31.01.2025", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2025-01-01",
+      "periodTo": "2025-01-31",
+      "quote": "Leistungszeitraum: 01.01.2025 bis 31.01.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "30",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "18600.00",
+        "quote": "1 Regeltour Musterstadt - Musterhafen 30 Touren 620,00 EUR 18.600,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "18600.00", "quote": "Nettobetrag: 18.600,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3534.00", "quote": "Umsatzsteuer 19 %: 3.534,00 EUR", "page": 1 },
+    "gross": { "value": "22134.00", "quote": "Rechnungsbetrag: 22.134,00 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2025-02",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2502-0431", "quote": "Rechnungsnummer: TV2502-0431", "page": 1 },
+    "date": { "value": "2025-02-28", "quote": "Rechnungsdatum: 28.02.2025", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2025-02-01",
+      "periodTo": "2025-02-28",
+      "quote": "Leistungszeitraum: 01.02.2025 bis 28.02.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "29",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "17980.00",
+        "quote": "1 Regeltour Musterstadt - Musterhafen 29 Touren 620,00 EUR 17.980,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "17980.00", "quote": "Nettobetrag: 17.980,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3416.20", "quote": "Umsatzsteuer 19 %: 3.416,20 EUR", "page": 1 },
+    "gross": { "value": "21396.20", "quote": "Rechnungsbetrag: 21.396,20 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2025-03",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2503-0438", "quote": "Rechnungsnummer: TV2503-0438", "page": 1 },
+    "date": { "value": "2025-03-31", "quote": "Rechnungsdatum: 31.03.2025", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2025-03-01",
+      "periodTo": "2025-03-31",
+      "quote": "Leistungszeitraum: 01.03.2025 bis 31.03.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "33",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "20460.00",
+        "quote": "1 Regeltour Musterstadt - Musterhafen 33 Touren 620,00 EUR 20.460,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "20460.00", "quote": "Nettobetrag: 20.460,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3887.40", "quote": "Umsatzsteuer 19 %: 3.887,40 EUR", "page": 1 },
+    "gross": { "value": "24347.40", "quote": "Rechnungsbetrag: 24.347,40 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2025-04",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2504-0445", "quote": "Rechnungsnummer: TV2504-0445", "page": 1 },
+    "date": { "value": "2025-04-30", "quote": "Rechnungsdatum: 30.04.2025", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2025-04-01",
+      "periodTo": "2025-04-30",
+      "quote": "Leistungszeitraum: 01.04.2025 bis 30.04.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "31",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "19220.00",
+        "quote": "1 Regeltour Musterstadt - Musterhafen 31 Touren 620,00 EUR 19.220,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "19220.00", "quote": "Nettobetrag: 19.220,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3651.80", "quote": "Umsatzsteuer 19 %: 3.651,80 EUR", "page": 1 },
+    "gross": { "value": "22871.80", "quote": "Rechnungsbetrag: 22.871,80 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2025-05",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2505-0452", "quote": "Rechnungsnummer: TV2505-0452", "page": 1 },
+    "date": { "value": "2025-05-31", "quote": "Rechnungsdatum: 31.05.2025", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2025-05-01",
+      "periodTo": "2025-05-31",
+      "quote": "Leistungszeitraum: 01.05.2025 bis 31.05.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "28",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "17360.00",
+        "quote": "1 Regeltour Musterstadt - Musterhafen 28 Touren 620,00 EUR 17.360,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "17360.00", "quote": "Nettobetrag: 17.360,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3298.40", "quote": "Umsatzsteuer 19 %: 3.298,40 EUR", "page": 1 },
+    "gross": { "value": "20658.40", "quote": "Rechnungsbetrag: 20.658,40 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2025-06",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2506-0459", "quote": "Rechnungsnummer: TV2506-0459", "page": 1 },
+    "date": { "value": "2025-06-30", "quote": "Rechnungsdatum: 30.06.2025", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2025-06-01",
+      "periodTo": "2025-06-30",
+      "quote": "Leistungszeitraum: 01.06.2025 bis 30.06.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "32",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "19840.00",
+        "quote": "1 Regeltour Musterstadt - Musterhafen 32 Touren 620,00 EUR 19.840,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "19840.00", "quote": "Nettobetrag: 19.840,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3769.60", "quote": "Umsatzsteuer 19 %: 3.769,60 EUR", "page": 1 },
+    "gross": { "value": "23609.60", "quote": "Rechnungsbetrag: 23.609,60 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2025-07",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2507-0466", "quote": "Rechnungsnummer: TV2507-0466", "page": 1 },
+    "date": { "value": "2025-07-31", "quote": "Rechnungsdatum: 31.07.2025", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2025-07-01",
+      "periodTo": "2025-07-31",
+      "quote": "Leistungszeitraum: 01.07.2025 bis 31.07.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "26",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "16120.00",
+        "quote": "1 Regeltour Musterstadt - Musterhafen 26 Touren 620,00 EUR 16.120,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "16120.00", "quote": "Nettobetrag: 16.120,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3062.80", "quote": "Umsatzsteuer 19 %: 3.062,80 EUR", "page": 1 },
+    "gross": { "value": "19182.80", "quote": "Rechnungsbetrag: 19.182,80 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2025-08",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2508-0473", "quote": "Rechnungsnummer: TV2508-0473", "page": 1 },
+    "date": { "value": "2025-08-31", "quote": "Rechnungsdatum: 31.08.2025", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2025-08-01",
+      "periodTo": "2025-08-31",
+      "quote": "Leistungszeitraum: 01.08.2025 bis 31.08.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "21",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "13020.00",
+        "quote": "1 Regeltour Musterstadt - Musterhafen 21 Touren 620,00 EUR 13.020,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "13020.00", "quote": "Nettobetrag: 13.020,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "2473.80", "quote": "Umsatzsteuer 19 %: 2.473,80 EUR", "page": 1 },
+    "gross": { "value": "15493.80", "quote": "Rechnungsbetrag: 15.493,80 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2025-09",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2509-0480", "quote": "Rechnungsnummer: TV2509-0480", "page": 1 },
+    "date": { "value": "2025-09-30", "quote": "Rechnungsdatum: 30.09.2025", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2025-09-01",
+      "periodTo": "2025-09-30",
+      "quote": "Leistungszeitraum: 01.09.2025 bis 30.09.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "30",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "18600.00",
+        "quote": "1 Regeltour Musterstadt - Musterhafen 30 Touren 620,00 EUR 18.600,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "18600.00", "quote": "Nettobetrag: 18.600,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3534.00", "quote": "Umsatzsteuer 19 %: 3.534,00 EUR", "page": 1 },
+    "gross": { "value": "22134.00", "quote": "Rechnungsbetrag: 22.134,00 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2025-10",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2510-0487", "quote": "Rechnungsnummer: TV2510-0487", "page": 1 },
+    "date": { "value": "2025-10-31", "quote": "Rechnungsdatum: 31.10.2025", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2025-10-01",
+      "periodTo": "2025-10-31",
+      "quote": "Leistungszeitraum: 01.10.2025 bis 31.10.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "34",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "21080.00",
+        "quote": "1 Regeltour Musterstadt - Musterhafen 34 Touren 620,00 EUR 21.080,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "21080.00", "quote": "Nettobetrag: 21.080,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "4005.20", "quote": "Umsatzsteuer 19 %: 4.005,20 EUR", "page": 1 },
+    "gross": { "value": "25085.20", "quote": "Rechnungsbetrag: 25.085,20 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2025-11",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2511-0494", "quote": "Rechnungsnummer: TV2511-0494", "page": 1 },
+    "date": { "value": "2025-11-30", "quote": "Rechnungsdatum: 30.11.2025", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2025-11-01",
+      "periodTo": "2025-11-30",
+      "quote": "Leistungszeitraum: 01.11.2025 bis 30.11.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "31",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "19220.00",
+        "quote": "1 Regeltour Musterstadt - Musterhafen 31 Touren 620,00 EUR 19.220,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "19220.00", "quote": "Nettobetrag: 19.220,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3651.80", "quote": "Umsatzsteuer 19 %: 3.651,80 EUR", "page": 1 },
+    "gross": { "value": "22871.80", "quote": "Rechnungsbetrag: 22.871,80 EUR", "page": 1 }
+  },
+  {
+    "doc": "ms-2025-12",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Spedition KG", "quote": "Muster Spedition KG", "page": 1 },
+    "supplierVatId": { "value": "DE000000404", "quote": "USt-IdNr.: DE000000404", "page": 1 },
+    "number": { "value": "TV2512-0501", "quote": "Rechnungsnummer: TV2512-0501", "page": 1 },
+    "date": { "value": "2025-12-31", "quote": "Rechnungsdatum: 31.12.2025", "page": 1 },
+    "contractNumber": { "value": "TV-882", "quote": "Vertrag: TV-882", "page": 1 },
+    "period": {
+      "periodFrom": "2025-12-01",
+      "periodTo": "2025-12-31",
+      "quote": "Leistungszeitraum: 01.12.2025 bis 31.12.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Regeltour Musterstadt - Musterhafen",
+        "quantity": "23",
+        "unit": "Touren",
+        "price": "620.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "14260.00",
+        "quote": "1 Regeltour Musterstadt - Musterhafen 23 Touren 620,00 EUR 14.260,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "14260.00", "quote": "Nettobetrag: 14.260,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "2709.40", "quote": "Umsatzsteuer 19 %: 2.709,40 EUR", "page": 1 },
+    "gross": { "value": "16969.40", "quote": "Rechnungsbetrag: 16.969,40 EUR", "page": 1 }
+  },
+  {
+    "doc": "bp-01",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Beispiel Personalservice GmbH",
+      "quote": "Beispiel Personalservice GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000505", "quote": "USt-IdNr.: DE000000505", "page": 1 },
+    "number": { "value": "BP/2024/0418", "quote": "Rechnungsnummer: BP/2024/0418", "page": 1 },
+    "date": { "value": "2024-04-30", "quote": "Rechnungsdatum: 30.04.2024", "page": 1 },
+    "contractNumber": { "value": "BP-77", "quote": "Vertrag: BP-77", "page": 1 },
+    "period": {
+      "periodFrom": "2024-04-01",
+      "periodTo": "2024-04-30",
+      "quote": "Leistungszeitraum: 01.04.2024 bis 30.04.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Helfer Montage",
+        "quantity": "312",
+        "unit": "Stunden",
+        "price": "27.80",
+        "currency": "EUR",
+        "per": "1",
+        "net": "8673.60",
+        "quote": "1 Helfer Montage 312 Stunden 27,80 EUR 8.673,60 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "8673.60", "quote": "Nettobetrag: 8.673,60 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "1647.98", "quote": "Umsatzsteuer 19 %: 1.647,98 EUR", "page": 1 },
+    "gross": { "value": "10321.58", "quote": "Rechnungsbetrag: 10.321,58 EUR", "page": 1 }
+  },
+  {
+    "doc": "bp-02",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Beispiel Personalservice GmbH",
+      "quote": "Beispiel Personalservice GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000505", "quote": "USt-IdNr.: DE000000505", "page": 1 },
+    "number": { "value": "BP/2024/0522", "quote": "Rechnungsnummer: BP/2024/0522", "page": 1 },
+    "date": { "value": "2024-05-31", "quote": "Rechnungsdatum: 31.05.2024", "page": 1 },
+    "contractNumber": { "value": "BP-77", "quote": "Vertrag: BP-77", "page": 1 },
+    "period": {
+      "periodFrom": "2024-05-01",
+      "periodTo": "2024-05-31",
+      "quote": "Leistungszeitraum: 01.05.2024 bis 31.05.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Helfer Montage",
+        "quantity": "640",
+        "unit": "Stunden",
+        "price": "27.80",
+        "currency": "EUR",
+        "per": "1",
+        "net": "17792.00",
+        "quote": "1 Helfer Montage 640 Stunden 27,80 EUR 17.792,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "17792.00", "quote": "Nettobetrag: 17.792,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "3380.48", "quote": "Umsatzsteuer 19 %: 3.380,48 EUR", "page": 1 },
+    "gross": { "value": "21172.48", "quote": "Rechnungsbetrag: 21.172,48 EUR", "page": 1 }
+  },
+  {
+    "doc": "bp-03",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Beispiel Personalservice GmbH",
+      "quote": "Beispiel Personalservice GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000505", "quote": "USt-IdNr.: DE000000505", "page": 1 },
+    "number": { "value": "BP/2024/0631", "quote": "Rechnungsnummer: BP/2024/0631", "page": 1 },
+    "date": { "value": "2024-06-30", "quote": "Rechnungsdatum: 30.06.2024", "page": 1 },
+    "contractNumber": { "value": "BP-77", "quote": "Vertrag: BP-77", "page": 1 },
+    "period": {
+      "periodFrom": "2024-06-01",
+      "periodTo": "2024-06-30",
+      "quote": "Leistungszeitraum: 01.06.2024 bis 30.06.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Helfer Montage",
+        "quantity": "288",
+        "unit": "Stunden",
+        "price": "27.80",
+        "currency": "EUR",
+        "per": "1",
+        "net": "8006.40",
+        "quote": "1 Helfer Montage 288 Stunden 27,80 EUR 8.006,40 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "8006.40", "quote": "Nettobetrag: 8.006,40 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "1521.22", "quote": "Umsatzsteuer 19 %: 1.521,22 EUR", "page": 1 },
+    "gross": { "value": "9527.62", "quote": "Rechnungsbetrag: 9.527,62 EUR", "page": 1 }
+  },
+  {
+    "doc": "bp-04",
+    "kind": "invoice",
+    "supplier": {
+      "value": "Beispiel Personalservice GmbH",
+      "quote": "Beispiel Personalservice GmbH",
+      "page": 1
+    },
+    "supplierVatId": { "value": "DE000000505", "quote": "USt-IdNr.: DE000000505", "page": 1 },
+    "number": { "value": "BP/2024/0744", "quote": "Rechnungsnummer: BP/2024/0744", "page": 1 },
+    "date": { "value": "2024-07-31", "quote": "Rechnungsdatum: 31.07.2024", "page": 1 },
+    "contractNumber": { "value": "BP-77", "quote": "Vertrag: BP-77", "page": 1 },
+    "period": {
+      "periodFrom": "2024-07-01",
+      "periodTo": "2024-07-31",
+      "quote": "Leistungszeitraum: 01.07.2024 bis 31.07.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Helfer Montage",
+        "quantity": "351",
+        "unit": "Stunden",
+        "price": "27.80",
+        "currency": "EUR",
+        "per": "1",
+        "net": "9757.80",
+        "quote": "1 Helfer Montage 351 Stunden 27,80 EUR 9.757,80 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "9757.80", "quote": "Nettobetrag: 9.757,80 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "1853.98", "quote": "Umsatzsteuer 19 %: 1.853,98 EUR", "page": 1 },
+    "gross": { "value": "11611.78", "quote": "Rechnungsbetrag: 11.611,78 EUR", "page": 1 }
+  },
+  {
+    "doc": "sy-w-2024-1",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Systemhaus GmbH", "quote": "Muster Systemhaus GmbH", "page": 1 },
+    "supplierVatId": { "value": "DE000000606", "quote": "USt-IdNr.: DE000000606", "page": 1 },
+    "number": { "value": "SY20241071", "quote": "Rechnungsnummer: SY20241071", "page": 1 },
+    "date": { "value": "2024-03-31", "quote": "Rechnungsdatum: 31.03.2024", "page": 1 },
+    "contractNumber": { "value": "IT-3310", "quote": "Vertrag: IT-3310", "page": 1 },
+    "period": {
+      "periodFrom": "2024-01-01",
+      "periodTo": "2024-03-31",
+      "quote": "Leistungszeitraum: 01.01.2024 bis 31.03.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Wartung der Serverräume",
+        "quantity": "1",
+        "unit": "Quartal",
+        "price": "1450.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1450.00",
+        "quote": "1 Wartung der Serverräume 1 Quartal 1.450,00 EUR 1.450,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1450.00", "quote": "Nettobetrag: 1.450,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "275.50", "quote": "Umsatzsteuer 19 %: 275,50 EUR", "page": 1 },
+    "gross": { "value": "1725.50", "quote": "Rechnungsbetrag: 1.725,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "sy-w-2024-2",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Systemhaus GmbH", "quote": "Muster Systemhaus GmbH", "page": 1 },
+    "supplierVatId": { "value": "DE000000606", "quote": "USt-IdNr.: DE000000606", "page": 1 },
+    "number": { "value": "SY20242072", "quote": "Rechnungsnummer: SY20242072", "page": 1 },
+    "date": { "value": "2024-06-30", "quote": "Rechnungsdatum: 30.06.2024", "page": 1 },
+    "contractNumber": { "value": "IT-3310", "quote": "Vertrag: IT-3310", "page": 1 },
+    "period": {
+      "periodFrom": "2024-04-01",
+      "periodTo": "2024-06-30",
+      "quote": "Leistungszeitraum: 01.04.2024 bis 30.06.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Wartung der Serverräume",
+        "quantity": "1",
+        "unit": "Quartal",
+        "price": "1450.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1450.00",
+        "quote": "1 Wartung der Serverräume 1 Quartal 1.450,00 EUR 1.450,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1450.00", "quote": "Nettobetrag: 1.450,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "275.50", "quote": "Umsatzsteuer 19 %: 275,50 EUR", "page": 1 },
+    "gross": { "value": "1725.50", "quote": "Rechnungsbetrag: 1.725,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "sy-w-2024-3",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Systemhaus GmbH", "quote": "Muster Systemhaus GmbH", "page": 1 },
+    "supplierVatId": { "value": "DE000000606", "quote": "USt-IdNr.: DE000000606", "page": 1 },
+    "number": { "value": "SY20243073", "quote": "Rechnungsnummer: SY20243073", "page": 1 },
+    "date": { "value": "2024-09-30", "quote": "Rechnungsdatum: 30.09.2024", "page": 1 },
+    "contractNumber": { "value": "IT-3310", "quote": "Vertrag: IT-3310", "page": 1 },
+    "period": {
+      "periodFrom": "2024-07-01",
+      "periodTo": "2024-09-30",
+      "quote": "Leistungszeitraum: 01.07.2024 bis 30.09.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Wartung der Serverräume",
+        "quantity": "1",
+        "unit": "Quartal",
+        "price": "1450.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1450.00",
+        "quote": "1 Wartung der Serverräume 1 Quartal 1.450,00 EUR 1.450,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1450.00", "quote": "Nettobetrag: 1.450,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "275.50", "quote": "Umsatzsteuer 19 %: 275,50 EUR", "page": 1 },
+    "gross": { "value": "1725.50", "quote": "Rechnungsbetrag: 1.725,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "sy-w-2024-4",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Systemhaus GmbH", "quote": "Muster Systemhaus GmbH", "page": 1 },
+    "supplierVatId": { "value": "DE000000606", "quote": "USt-IdNr.: DE000000606", "page": 1 },
+    "number": { "value": "SY20244074", "quote": "Rechnungsnummer: SY20244074", "page": 1 },
+    "date": { "value": "2024-12-31", "quote": "Rechnungsdatum: 31.12.2024", "page": 1 },
+    "contractNumber": { "value": "IT-3310", "quote": "Vertrag: IT-3310", "page": 1 },
+    "period": {
+      "periodFrom": "2024-10-01",
+      "periodTo": "2024-12-31",
+      "quote": "Leistungszeitraum: 01.10.2024 bis 31.12.2024",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Wartung der Serverräume",
+        "quantity": "1",
+        "unit": "Quartal",
+        "price": "1450.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1450.00",
+        "quote": "1 Wartung der Serverräume 1 Quartal 1.450,00 EUR 1.450,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1450.00", "quote": "Nettobetrag: 1.450,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "275.50", "quote": "Umsatzsteuer 19 %: 275,50 EUR", "page": 1 },
+    "gross": { "value": "1725.50", "quote": "Rechnungsbetrag: 1.725,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "sy-w-2025-1",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Systemhaus GmbH", "quote": "Muster Systemhaus GmbH", "page": 1 },
+    "supplierVatId": { "value": "DE000000606", "quote": "USt-IdNr.: DE000000606", "page": 1 },
+    "number": { "value": "SY20251071", "quote": "Rechnungsnummer: SY20251071", "page": 1 },
+    "date": { "value": "2025-03-31", "quote": "Rechnungsdatum: 31.03.2025", "page": 1 },
+    "contractNumber": { "value": "IT-3310", "quote": "Vertrag: IT-3310", "page": 1 },
+    "period": {
+      "periodFrom": "2025-01-01",
+      "periodTo": "2025-03-31",
+      "quote": "Leistungszeitraum: 01.01.2025 bis 31.03.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Wartung der Serverräume",
+        "quantity": "1",
+        "unit": "Quartal",
+        "price": "1450.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1450.00",
+        "quote": "1 Wartung der Serverräume 1 Quartal 1.450,00 EUR 1.450,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1450.00", "quote": "Nettobetrag: 1.450,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "275.50", "quote": "Umsatzsteuer 19 %: 275,50 EUR", "page": 1 },
+    "gross": { "value": "1725.50", "quote": "Rechnungsbetrag: 1.725,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "sy-w-2025-2",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Systemhaus GmbH", "quote": "Muster Systemhaus GmbH", "page": 1 },
+    "supplierVatId": { "value": "DE000000606", "quote": "USt-IdNr.: DE000000606", "page": 1 },
+    "number": { "value": "SY20252072", "quote": "Rechnungsnummer: SY20252072", "page": 1 },
+    "date": { "value": "2025-06-30", "quote": "Rechnungsdatum: 30.06.2025", "page": 1 },
+    "contractNumber": { "value": "IT-3310", "quote": "Vertrag: IT-3310", "page": 1 },
+    "period": {
+      "periodFrom": "2025-04-01",
+      "periodTo": "2025-06-30",
+      "quote": "Leistungszeitraum: 01.04.2025 bis 30.06.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Wartung der Serverräume",
+        "quantity": "1",
+        "unit": "Quartal",
+        "price": "1450.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1450.00",
+        "quote": "1 Wartung der Serverräume 1 Quartal 1.450,00 EUR 1.450,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1450.00", "quote": "Nettobetrag: 1.450,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "275.50", "quote": "Umsatzsteuer 19 %: 275,50 EUR", "page": 1 },
+    "gross": { "value": "1725.50", "quote": "Rechnungsbetrag: 1.725,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "sy-w-2025-3",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Systemhaus GmbH", "quote": "Muster Systemhaus GmbH", "page": 1 },
+    "supplierVatId": { "value": "DE000000606", "quote": "USt-IdNr.: DE000000606", "page": 1 },
+    "number": { "value": "SY20253073", "quote": "Rechnungsnummer: SY20253073", "page": 1 },
+    "date": { "value": "2025-09-30", "quote": "Rechnungsdatum: 30.09.2025", "page": 1 },
+    "contractNumber": { "value": "IT-3310", "quote": "Vertrag: IT-3310", "page": 1 },
+    "period": {
+      "periodFrom": "2025-07-01",
+      "periodTo": "2025-09-30",
+      "quote": "Leistungszeitraum: 01.07.2025 bis 30.09.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Wartung der Serverräume",
+        "quantity": "1",
+        "unit": "Quartal",
+        "price": "1450.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1450.00",
+        "quote": "1 Wartung der Serverräume 1 Quartal 1.450,00 EUR 1.450,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1450.00", "quote": "Nettobetrag: 1.450,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "275.50", "quote": "Umsatzsteuer 19 %: 275,50 EUR", "page": 1 },
+    "gross": { "value": "1725.50", "quote": "Rechnungsbetrag: 1.725,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "sy-w-2025-4",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Systemhaus GmbH", "quote": "Muster Systemhaus GmbH", "page": 1 },
+    "supplierVatId": { "value": "DE000000606", "quote": "USt-IdNr.: DE000000606", "page": 1 },
+    "number": { "value": "SY20254074", "quote": "Rechnungsnummer: SY20254074", "page": 1 },
+    "date": { "value": "2025-12-31", "quote": "Rechnungsdatum: 31.12.2025", "page": 1 },
+    "contractNumber": { "value": "IT-3310", "quote": "Vertrag: IT-3310", "page": 1 },
+    "period": {
+      "periodFrom": "2025-10-01",
+      "periodTo": "2025-12-31",
+      "quote": "Leistungszeitraum: 01.10.2025 bis 31.12.2025",
+      "page": 1
+    },
+    "lines": [
+      {
+        "item": "Wartung der Serverräume",
+        "quantity": "1",
+        "unit": "Quartal",
+        "price": "1450.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1450.00",
+        "quote": "1 Wartung der Serverräume 1 Quartal 1.450,00 EUR 1.450,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1450.00", "quote": "Nettobetrag: 1.450,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "275.50", "quote": "Umsatzsteuer 19 %: 275,50 EUR", "page": 1 },
+    "gross": { "value": "1725.50", "quote": "Rechnungsbetrag: 1.725,50 EUR", "page": 1 }
+  },
+  {
+    "doc": "sy-e-1",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Systemhaus GmbH", "quote": "Muster Systemhaus GmbH", "page": 1 },
+    "supplierVatId": { "value": "DE000000606", "quote": "USt-IdNr.: DE000000606", "page": 1 },
+    "number": { "value": "SY240918", "quote": "Rechnungsnummer: SY240918", "page": 1 },
+    "date": { "value": "2024-09-20", "quote": "Rechnungsdatum: 20.09.2024", "page": 1 },
+    "contractNumber": { "value": "IT-3310", "quote": "Vertrag: IT-3310", "page": 1 },
+    "deliveryDate": { "value": "2024-09-18", "quote": "Lieferdatum: 18.09.2024", "page": 1 },
+    "deliveryNote": { "value": "E-5512", "quote": "Lieferschein: E-5512", "page": 1 },
+    "lines": [
+      {
+        "item": "Einsatz vor Ort",
+        "quantity": "11",
+        "unit": "Stunden",
+        "price": "96.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1056.00",
+        "quote": "1 Einsatz vor Ort 11 Stunden 96,00 EUR 1.056,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1056.00", "quote": "Nettobetrag: 1.056,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "200.64", "quote": "Umsatzsteuer 19 %: 200,64 EUR", "page": 1 },
+    "gross": { "value": "1256.64", "quote": "Rechnungsbetrag: 1.256,64 EUR", "page": 1 }
+  },
+  {
+    "doc": "sy-storno",
+    "kind": "credit_note",
+    "supplier": { "value": "Muster Systemhaus GmbH", "quote": "Muster Systemhaus GmbH", "page": 1 },
+    "supplierVatId": { "value": "DE000000606", "quote": "USt-IdNr.: DE000000606", "page": 1 },
+    "number": { "value": "SG240077", "quote": "Gutschriftsnummer: SG240077", "page": 1 },
+    "date": { "value": "2024-10-02", "quote": "Rechnungsdatum: 02.10.2024", "page": 1 },
+    "contractNumber": { "value": "IT-3310", "quote": "Vertrag: IT-3310", "page": 1 },
+    "lines": [
+      {
+        "item": "Storno Einsatz vor Ort",
+        "quantity": "11",
+        "unit": "Stunden",
+        "price": "96.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1056.00",
+        "quote": "1 Storno Einsatz vor Ort 11 Stunden 96,00 EUR 1.056,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1056.00", "quote": "Nettobetrag: 1.056,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "200.64", "quote": "Umsatzsteuer 19 %: 200,64 EUR", "page": 1 },
+    "gross": { "value": "1256.64", "quote": "Gutschriftsbetrag: 1.256,64 EUR", "page": 1 },
+    "creditFor": { "value": "SY240918", "quote": "Storno zu Rechnung: SY240918", "page": 1 }
+  },
+  {
+    "doc": "sy-e-1b",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Systemhaus GmbH", "quote": "Muster Systemhaus GmbH", "page": 1 },
+    "supplierVatId": { "value": "DE000000606", "quote": "USt-IdNr.: DE000000606", "page": 1 },
+    "number": { "value": "SY240993", "quote": "Rechnungsnummer: SY240993", "page": 1 },
+    "date": { "value": "2024-10-02", "quote": "Rechnungsdatum: 02.10.2024", "page": 1 },
+    "contractNumber": { "value": "IT-3310", "quote": "Vertrag: IT-3310", "page": 1 },
+    "deliveryDate": { "value": "2024-09-18", "quote": "Lieferdatum: 18.09.2024", "page": 1 },
+    "deliveryNote": { "value": "E-5512", "quote": "Lieferschein: E-5512", "page": 1 },
+    "lines": [
+      {
+        "item": "Einsatz vor Ort",
+        "quantity": "11",
+        "unit": "Stunden",
+        "price": "96.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1056.00",
+        "quote": "1 Einsatz vor Ort 11 Stunden 96,00 EUR 1.056,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1056.00", "quote": "Nettobetrag: 1.056,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "200.64", "quote": "Umsatzsteuer 19 %: 200,64 EUR", "page": 1 },
+    "gross": { "value": "1256.64", "quote": "Rechnungsbetrag: 1.256,64 EUR", "page": 1 }
+  },
+  {
+    "doc": "sy-e-2",
+    "kind": "invoice",
+    "supplier": { "value": "Muster Systemhaus GmbH", "quote": "Muster Systemhaus GmbH", "page": 1 },
+    "supplierVatId": { "value": "DE000000606", "quote": "USt-IdNr.: DE000000606", "page": 1 },
+    "number": { "value": "SY250307", "quote": "Rechnungsnummer: SY250307", "page": 1 },
+    "date": { "value": "2025-03-14", "quote": "Rechnungsdatum: 14.03.2025", "page": 1 },
+    "contractNumber": { "value": "IT-3310", "quote": "Vertrag: IT-3310", "page": 1 },
+    "deliveryDate": { "value": "2025-03-12", "quote": "Lieferdatum: 12.03.2025", "page": 1 },
+    "deliveryNote": { "value": "E-5790", "quote": "Lieferschein: E-5790", "page": 1 },
+    "lines": [
+      {
+        "item": "Einsatz vor Ort",
+        "quantity": "16",
+        "unit": "Stunden",
+        "price": "99.00",
+        "currency": "EUR",
+        "per": "1",
+        "net": "1584.00",
+        "quote": "1 Einsatz vor Ort 16 Stunden 99,00 EUR 1.584,00 EUR",
+        "page": 1
+      }
+    ],
+    "net": { "value": "1584.00", "quote": "Nettobetrag: 1.584,00 EUR", "page": 1 },
+    "vatRate": { "value": "19", "quote": "Umsatzsteuer 19 %", "page": 1 },
+    "vat": { "value": "300.96", "quote": "Umsatzsteuer 19 %: 300,96 EUR", "page": 1 },
+    "gross": { "value": "1884.96", "quote": "Rechnungsbetrag: 1.884,96 EUR", "page": 1 }
+  }
+]

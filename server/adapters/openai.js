@@ -5,6 +5,7 @@
  * OpenAI API adapter
  */
 import { convertToolsFromGeneric } from './toolCalling/index.js';
+import { isStrictCompatible } from './toolCalling/OpenAIResponsesConverter.js';
 import { BaseAdapter } from './BaseAdapter.js';
 import { formatOpenAICompatibleMessages } from './openaiCompatibleMessages.js';
 import logger from '../utils/logger.js';
@@ -72,13 +73,15 @@ class OpenAIAdapterClass extends BaseAdapter {
     if (options.promptCache?.key) body.prompt_cache_key = options.promptCache.key;
     if (responseSchema) {
       const schemaClone = this.enforceSchemaNoExtras(responseSchema);
+      // OpenAI refuses a strict schema with an optional field; without `strict` it follows the
+      // schema as a guide, and the caller checks the answer against it.
 
       body.response_format = {
         type: 'json_schema',
         json_schema: {
           schema: schemaClone,
           name: 'response',
-          strict: true
+          strict: isStrictCompatible(schemaClone)
         }
       };
       logger.debug('Using response schema for structured output', {

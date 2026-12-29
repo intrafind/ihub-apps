@@ -1239,17 +1239,20 @@ https://ihub.example.com/apps/web-chat?sidebar=false&header=false&footer=false&l
 
 ## Corpus workflows
 
-Two shipped workflows read many documents from iFinder, with the rights of the person who starts
+Three shipped workflows read many documents from iFinder, with the rights of the person who starts
 them:
 
 - **Law consultation: statements in iFinder** (`law-consultation-ifinder`) finds the
   statements on a draft law and extracts every demanded change with a verbatim quote.
 - **Report from all matching iFinder documents** (`corpus-analysis`) reads every document on
   your question and writes one entry per document.
+- **[Find overpaid supplier invoices](money-finder.md)** (`money-finder`) compares contracts and
+  invoices with a payment export. It reads up to 1,000 documents per search.
 
-Both first collect the matching documents and then load one document at a time, so a consultation
+They first collect the matching documents and then load one document at a time, so a consultation
 with hundreds of statements does not hit the upload limit of a chat. Start them from **Workflows**
-or in a chat with `@`, and give the focus or question. The search profile is optional.
+or in a chat with `@`, and give the focus or question. The search profile is optional. **Find overpaid supplier invoices**
+starts only from **Workflows**.
 See [Workflows → Shipped workflows](workflows.md#shipped-workflows).
 
 The memory file section `## iFinder corpus map`, which the old `stellungnahmen-review-ifinder` read,

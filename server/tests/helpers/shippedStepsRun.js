@@ -97,10 +97,12 @@ export async function until(check) {
  * @param {Object} params.workflow
  * @param {Object} params.startData
  * @param {Object<string, Function>} params.executors - Stand-ins by step kind.
- * @param {string[]} [params.answers] - The answers to the questions, in the order they are asked.
+ * @param {Array<unknown|Function>} [params.answers] - The answers to the questions, in the order
+ *   they are asked; a function gets the question's prompt and returns the answer.
+ * @param {Function} [params.loadText] - Loads an on-demand document (`createTextLoader`).
  * @returns {Promise<{state: Object, questions: Object[]}>}
  */
-export async function runToEnd({ workflow, startData, executors, answers = [] }) {
+export async function runToEnd({ workflow, startData, executors, answers = [], loadText }) {
   const baseDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'ihub-shipped-steps-'));
   const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });
   await provider.initialize();
@@ -129,14 +131,16 @@ export async function runToEnd({ workflow, startData, executors, answers = [] })
     controller: async () => ({ startControllerRun }),
     executorFor: kind => (Object.hasOwn(executors, kind) ? executors[kind] : executorFor(kind)),
     evidence: async () => null,
-    interactions: async () => interactions
+    interactions: async () => interactions,
+    ...(loadText ? { loadText } : {})
   });
   const unregister = registerStepAnswers(interactions, () => engine, { settleMs: 3000 });
   try {
     const started = await engine.start(workflow, startData, { user: PERSON });
     for (const [index, value] of answers.entries()) {
       await until(() => interactions.raised.length > index);
-      interactions.answer(interactions.raised[index].id, value);
+      const { id, prompt } = interactions.raised[index];
+      interactions.answer(id, typeof value === 'function' ? value(prompt) : value);
     }
     await until(async () =>
       ['completed', 'failed'].includes((await repository.read(started.executionId))?.status)

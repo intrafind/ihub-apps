@@ -1108,12 +1108,28 @@ export const formatMimeTypesToDisplay = mimeTypes => {
 };
 
 /**
+ * The text of a file: UTF-16 with its mark, UTF-8, else Windows-1252. Excel saves
+ * "CSV" in the last one, and read as UTF-8 it would lose every umlaut.
+ */
+const decodeText = buffer => {
+  const bytes = new Uint8Array(buffer);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+};
+
+/**
  * Read a text file.
  * @param {Blob} file
  * @param {Object} [options] - `signal` and `onProgress`, see `readBlob`
  * @returns {Promise<string>}
  */
-export const readTextFile = (file, options) => readBlob(reader => reader.readAsText(file), options);
+export const readTextFile = async (file, options) =>
+  decodeText(await readFileAsArrayBuffer(file, options));
 
 // Upper-cased extension of a file name ("meeting.log" → "LOG"), used as the
 // display type for files accepted via GENERIC_TEXT_MIME_TYPE, which have no

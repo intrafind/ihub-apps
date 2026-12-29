@@ -17,9 +17,10 @@
  * trusted read, whatever its policy says: a person who tries out a workflow
  * sees the exact arguments before anything is changed in another system.
  *
- * One built-in action needs no integration: `memory.read-section` reads one
- * section of the notes of the person's memory scope and is empty text when
- * there are none.
+ * The built-in actions need no integration and only read:
+ * `memory.read-section` reads one section of the notes of the person's memory
+ * scope and is empty text when there are none; the `money.*` actions are the
+ * calculations of the workflow `money-finder` (`moneyFinder/moneyActions.js`).
  *
  * Output: `{ result, text }`; `text` is the result when that is text, else
  * its JSON. With `onError: 'empty'` a failed call gives `{ result: null,
@@ -28,11 +29,13 @@
  * @module services/workflow/v2/steps/ActionStep
  */
 import { valuesOf } from './AgentStep.js';
+import { loadDocumentText } from './FindDocumentsStep.js';
 import { stepError, stepPrincipal } from './modelStep.js';
+import { MONEY_ACTIONS, runMoneyAction } from '../../../moneyFinder/moneyActions.js';
 import { isIntegrationAuthRequired } from '../../../integrations/auth/integrationAuthRequired.js';
 
 /** The built-in actions, which no integration provides. */
-export const BUILT_IN_ACTIONS = Object.freeze(['memory.read-section']);
+export const BUILT_IN_ACTIONS = Object.freeze(['memory.read-section', ...MONEY_ACTIONS]);
 
 /** The longest text of a result a later step reads. */
 export const MAX_ACTION_TEXT_CHARS = 200_000;
@@ -126,9 +129,14 @@ export function approves(answer) {
  * @param {Object} [deps]
  * @param {{runAction: Function}} [deps.runService]
  * @param {{resolveMemoryScope: Function, readMemory: Function}} [deps.memory]
+ * @param {Function} [deps.loadText] - Loads an on-demand document (`createTextLoader`).
  * @returns {Function}
  */
-export function createActionStep({ runService = null, memory = null } = {}) {
+export function createActionStep({
+  runService = null,
+  memory = null,
+  loadText = loadDocumentText
+} = {}) {
   async function readSection(user, args) {
     const service = memory ?? (await import('../../../memory/memoryService.js'));
     const scope = await service.resolveMemoryScope(user);
@@ -168,6 +176,23 @@ export function createActionStep({ runService = null, memory = null } = {}) {
         return failed(
           stepError('STEP_ACTION_FAILED', `The memory could not be read: ${error.message}`)
         );
+      }
+    }
+
+    if (MONEY_ACTIONS.includes(step.action)) {
+      const principal = stepPrincipal(user, 'The money finder');
+      try {
+        const result = await runMoneyAction(step.action, args, {
+          loadText,
+          user: principal,
+          executionId,
+          signal
+        });
+        // The result holds long lists: later steps read `result`, not a copy of it as text.
+        return { output: { result, text: result.text ?? '' } };
+      } catch (error) {
+        if (error.code === 'STEP_CANCELLED') throw error;
+        return failed(error.code ? error : stepError('STEP_ACTION_FAILED', error.message));
       }
     }
 

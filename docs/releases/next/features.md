@@ -14,6 +14,22 @@ Workflows now have a **Test** button, as apps do. Open a workflow in **Admin →
 
 **Learn more:** [Test a workflow before you save it](../../workflows.md#test-a-workflow-before-you-save-it)
 
+## Workflows: find supplier invoices you overpaid
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on, and iFinder
+
+The new workflow **Find overpaid supplier invoices** compares contracts and invoices in iFinder with a payment export. It looks for double payments, prices above the contract, missed discounts, unused credit notes and payments after the end of a contract.
+
+- Each possible claim comes with quotes from the documents, the calculation and a draft letter. A second model tries to refute it first.
+- You approve or reject the letters. iHub sends nothing.
+- One run reads up to 1,000 contracts and 1,000 invoices, with your own rights. The report says what was not read.
+
+Start with one supplier, and check each claim before you use a letter.
+
+![The start dialog with two iFinder searches, the payment export and the company](../../assets/screenshots/releases/workflows-money-finder.png)
+
+**Learn more:** [Find overpaid supplier invoices](../../money-finder.md)
+
 ## Admin: See Which Workflow Runs Wait for an Answer
 
 **For:** admins · **Available:** with **Admin → Features → Workflows** switched on
