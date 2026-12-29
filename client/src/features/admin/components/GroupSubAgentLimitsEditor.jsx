@@ -29,6 +29,7 @@ export const GROUP_SUB_AGENT_FIELDS = [
   { key: 'maxToolRounds', min: 1, max: 200 },
   { key: 'maxWallClockMinutes', min: 1, max: 120 },
   { key: 'maxTokens', min: 1, max: 10000000 },
+  { key: 'maxTokensPerAnswer', min: 1, max: 100000000 },
   { key: 'maxOutputChars', min: 100, max: 1000000 }
 ];
 

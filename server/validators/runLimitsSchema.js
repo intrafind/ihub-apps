@@ -282,6 +282,18 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       editable: true
     },
     {
+      // All sub-agents of one answer together (#4666). The default is what ten
+      // sub-agents with the default `maxTokens` could use.
+      key: 'subAgents.maxTokensPerAnswer',
+      type: 'number',
+      default: 2000000,
+      range: [1, 100000000],
+      scope: 'run',
+      group: true,
+      enforced: true,
+      editable: true
+    },
+    {
       key: 'subAgents.maxOutputChars',
       type: 'number',
       default: 4000,

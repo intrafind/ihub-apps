@@ -275,6 +275,16 @@ export function limitFieldText(t, id) {
         'At the level Normal a sub-agent gets half of this.'
       )
     ],
+    'runs.subAgents.maxTokensPerAnswer': [
+      t(
+        'admin.limits.fields.subAgentsMaxTokensPerAnswer',
+        'Tokens of all sub-agents of one answer'
+      ),
+      t(
+        'admin.limits.fields.subAgentsMaxTokensPerAnswerHint',
+        'A sub-agent gets what is left of this. When too little is left, no further sub-agent starts and the answer goes on without it.'
+      )
+    ],
     'runs.subAgents.maxOutputChars': [
       t('admin.limits.fields.subAgentsMaxOutputChars', 'Characters of a report the answer reads'),
       t(

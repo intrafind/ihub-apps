@@ -68,6 +68,7 @@ const ORIGIN_KEYS = Object.freeze({
     maxToolRounds: 'subAgents.maxToolRounds',
     maxWallClockMinutes: 'subAgents.maxWallClockMinutes',
     maxTokens: 'subAgents.maxTokens',
+    maxTokensPerAnswer: 'subAgents.maxTokensPerAnswer',
     maxOutputChars: 'subAgents.maxOutputChars',
     background: 'subAgents.background'
   })

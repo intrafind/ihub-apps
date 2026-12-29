@@ -124,6 +124,9 @@ export const MAX_FILE_CHARS = 20000;
 /** Runs whose sub-agents are counted at once; the oldest is forgotten first. */
 const MAX_TRACKED_RUNS = 5000;
 
+/** No sub-agent starts with fewer tokens left for it than this. */
+const MIN_SUB_AGENT_TOKENS = 10000;
+
 /** Ended children whose result a repeated call gets. */
 const MAX_SETTLED = 500;
 
@@ -205,7 +208,7 @@ function runEntry(runId) {
   let entry = runs.get(runId);
   if (!entry) {
     if (runs.size >= MAX_TRACKED_RUNS) runs.delete(runs.keys().next().value);
-    entry = { started: 0, tasks: new Set() };
+    entry = { started: 0, tasks: new Set(), tokens: 0 };
     runs.set(runId, entry);
   }
   return entry;
@@ -513,6 +516,13 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
       'As many sub-agents are working for this user as allowed. Do the task yourself, or try again later.',
       'per_user'
     );
+  // The tokens of all sub-agents of this answer together: a sub-agent gets what is left, and
+  // none starts with less than a sub-agent needs to do anything.
+  const tokenCeiling = Number.isFinite(limits.maxTokensPerAnswer)
+    ? limits.maxTokensPerAnswer
+    : Infinity;
+  const ownTokens = allowance.maxTokens || Infinity;
+  const tokenFloor = Math.min(MIN_SUB_AGENT_TOKENS, ownTokens, tokenCeiling);
   // Checked again after anything awaited: calls of one step run side by side.
   const limitRefusal = () => {
     if (entry.started >= allowance.maxPerRun) {
@@ -523,6 +533,13 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
       );
     }
     if (workingCount(principalId) >= maxWorking) return perUserRefusal();
+    if (tokenCeiling - entry.tokens < tokenFloor) {
+      return refusal(
+        DELEGATION_CODES.LIMIT_REACHED,
+        'The sub-agents of this answer have used the tokens they may use together. Do the rest yourself.',
+        'per_answer_tokens'
+      );
+    }
     return null;
   };
   const overLimit = limitRefusal();
@@ -555,9 +572,14 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
   // Counted before anything is awaited: a call that runs side by side sees it.
   entry.started += 1;
   entry.tasks.add(normalized);
+  // Held for this sub-agent until it ends; what it did not use goes back to the answer.
+  const tokenBudget = Math.min(ownTokens, tokenCeiling - entry.tokens);
+  const heldTokens = Number.isFinite(tokenBudget) ? tokenBudget : 0;
+  entry.tokens += heldTokens;
   const unreserve = () => {
     entry.started -= 1;
     entry.tasks.delete(normalized);
+    entry.tokens -= heldTokens;
   };
   // The place of this user, among the sub-agents of every server process: this process counts
   // it at once, the shared record decides.
@@ -623,6 +645,13 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
     childRunId,
     limits,
     allowance,
+    tokens: {
+      budget: tokenBudget,
+      // What the sub-agent used counts from here on, not what was held for it.
+      settle(used) {
+        entry.tokens += used - heldTokens;
+      }
+    },
     runService: deps.runService
   };
   if (background) {
@@ -840,7 +869,7 @@ async function runChild({
   files,
   childRunId,
   limits,
-  allowance,
+  tokens: answerTokens = { budget: Infinity, settle() {} },
   slot = null,
   signal,
   runService,
@@ -926,7 +955,7 @@ async function runChild({
                 wrapUpAfterMs: wrapUpAfterMs(minutesToMs(limits.maxWallClockMinutes))
               }
             : {}),
-          ...(allowance.maxTokens ? { maxTokensPerRun: allowance.maxTokens } : {})
+          ...(Number.isFinite(answerTokens.budget) ? { maxTokensPerRun: answerTokens.budget } : {})
         },
         signal
       },
@@ -938,6 +967,7 @@ async function runChild({
     unmark();
   }
   const tokens = endTally();
+  answerTokens.settle(tokens.inputTokens + tokens.outputTokens);
   if (tokens.inputTokens + tokens.outputTokens > 0) outcome = { ...outcome, tokens };
   if (signal?.aborted && outcome?.status !== 'ok') {
     outcome = { ...outcome, aborted: true, stopCode: signal.reason?.code || null };

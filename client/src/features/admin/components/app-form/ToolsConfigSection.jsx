@@ -100,7 +100,8 @@ function useSubAgentLimits() {
         };
         setLimits({
           maxPerRun: valueOf('runs.subAgents.maxPerRun'),
-          maxTokens: valueOf('runs.subAgents.maxTokens')
+          maxTokens: valueOf('runs.subAgents.maxTokens'),
+          maxTokensPerAnswer: valueOf('runs.subAgents.maxTokensPerAnswer')
         });
       })
       .catch(() => {
@@ -158,8 +159,16 @@ function DelegationSelect({ delegation, onChange }) {
             "With the installation's limits: up to {{agents}} sub-agents per answer, each with a budget of {{tokens}} tokens, so about {{total}} tokens per answer for sub-agents. A sub-agent can go over its budget with its last step. A group can set other limits for its members.",
             {
               agents: numbers.maxPerRun,
-              tokens: numbers.maxTokens.toLocaleString(i18n.language),
-              total: (numbers.maxPerRun * numbers.maxTokens).toLocaleString(i18n.language)
+              // A sub-agent never gets more than all of them may use together.
+              tokens: Math.min(
+                numbers.maxTokens,
+                limits.maxTokensPerAnswer ?? Infinity
+              ).toLocaleString(i18n.language),
+              // Never more than all sub-agents of one answer may use together.
+              total: Math.min(
+                numbers.maxPerRun * numbers.maxTokens,
+                limits.maxTokensPerAnswer ?? Infinity
+              ).toLocaleString(i18n.language)
             }
           )}{' '}
           <Link to="/admin/limits" className="text-link underline">
