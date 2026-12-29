@@ -2200,7 +2200,7 @@
         "schema": "number"
       },
       "compatible": "boolean",
-      "contentDefault": "string",
+      "contentDefault": "null",
       "defaultAuthMode": "string",
       "description": "string",
       "descriptionLocalized": {
