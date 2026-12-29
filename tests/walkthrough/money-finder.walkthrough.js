@@ -17,7 +17,7 @@ import { mockIFinderBrowser } from '../e2e/helpers/ifinderBrowserRoutes.js';
 
 const NAME = {
   en: 'Find overpaid supplier invoices',
-  de: 'Überzahlte Lieferantenrechnungen finden'
+  de: 'Zu viel bezahlte Rechnungen finden'
 };
 
 const PAYMENTS = [

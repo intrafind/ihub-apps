@@ -2,7 +2,7 @@
   "id": "money-finder",
   "name": {
     "en": "Find overpaid supplier invoices",
-    "de": "Überzahlte Lieferantenrechnungen finden"
+    "de": "Zu viel bezahlte Rechnungen finden"
   },
   "description": {
     "en": "Compares contracts and invoices in iFinder with your payments. You get a list of possible claims with proof, and approve the draft letters. Nothing is sent.",
