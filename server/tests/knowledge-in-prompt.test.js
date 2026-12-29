@@ -6,7 +6,8 @@
  * no knowledge tools: they would only return the text the model already has.
  * As soon as something is left to look up — a project searched, cut, with an
  * unreadable document or unavailable — and for every caller without a plan,
- * the tools are offered. Runs through `ChatService.prepareChatRequest`, the way
+ * the tools are offered. The internal document ids the tools take are in the
+ * prompt only together with them. Runs through `ChatService.prepareChatRequest`, the way
  * a chat turn is prepared.
  */
 import fs from 'node:fs/promises';
@@ -203,6 +204,8 @@ describe('projects the prompt holds in full', () => {
       assert.match(turn.system, /at least 14 characters/);
       assert.deepEqual(turn.knowledgeTools, []);
       assert.doesNotMatch(turn.system, /knowledge_(search|read|list)/);
+      assert.doesNotMatch(turn.system, /itm_/, 'no internal document id');
+      assert.match(turn.system, /<document name="Policy\.md"/, 'the name stays');
     });
   }
 
@@ -213,6 +216,7 @@ describe('projects the prompt holds in full', () => {
     ]);
     assert.deepEqual(turn.modes, ['pinned', 'pinned']);
     assert.deepEqual(turn.knowledgeTools, []);
+    assert.doesNotMatch(turn.system, /itm_/);
   });
 });
 
@@ -227,6 +231,7 @@ describe('projects with something left to look up', () => {
     const turn = await prepare([{ id: large.id, mode: 'context' }]);
     assert.ok(turn.scope.projects[0].cut > 0, 'the document was cut');
     assert.deepEqual(turn.knowledgeTools, ALL_TOOLS);
+    assert.match(turn.system, /itm_handbook/, 'the id to read the rest with');
   });
 
   it('offers the tools when one of two projects is searched', async () => {
@@ -236,6 +241,7 @@ describe('projects with something left to look up', () => {
     ]);
     assert.deepEqual(turn.modes, ['loaded', 'searched']);
     assert.deepEqual(turn.knowledgeTools, ALL_TOOLS);
+    assert.match(turn.system, /<document id="itm_policy" name="Policy\.md"/);
   });
 
   it('offers the tools when a document could not be read, so the model can name it', async () => {

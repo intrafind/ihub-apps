@@ -820,6 +820,9 @@ export function renderProjectsBlock(plan, knownParts = null) {
   if (!plan.toolless && plan.projects.some(project => project.mode === 'searched')) {
     lines.push(SCOPE_NOTE_TOOLS);
   }
+  // An id is what `knowledge_read` takes. Without the tools it is of no use to
+  // the model, which would repeat it in its answer.
+  const withIds = !isKnowledgeInPrompt(plan.projects);
   for (const project of plan.projects) {
     const attrs = [
       `id="${escapeAttribute(project.id)}"`,
@@ -856,7 +859,7 @@ export function renderProjectsBlock(plan, knownParts = null) {
     lines.push(`  <project ${attrs.join(' ')}>`);
     for (const { doc, text, tokens, truncated, sourceFailed, excerpt } of project.injected) {
       const docAttrs = [
-        `id="${escapeAttribute(doc.id)}"`,
+        ...(withIds ? [`id="${escapeAttribute(doc.id)}"`] : []),
         `name="${escapeAttribute(doc.name)}"`,
         `origin="${escapeAttribute(doc.provenance?.origin || 'linked')}"`
       ];
