@@ -66,3 +66,12 @@ test('reads the first words of each level from a load test result', () => {
   };
   assert.deepEqual(firstWords(shard), [[0.5], [0.9]]);
 });
+
+test('fits a card that names no step times of its own', () => {
+  const { params } = cardParams('today');
+  assert.equal(params.stepBaseMs, undefined);
+  const target = measured(metricsText(new Engine(params), 'm'), metricsOf(params, 5));
+  const { params: found, error } = fitCard(target, { ...workload, params });
+  assert.ok(Math.abs(found.prefillMsPerToken / 0.1211 - 1) < 0.15, `${found.prefillMsPerToken}`);
+  assert.ok(error < 0.1, `${error}`);
+});

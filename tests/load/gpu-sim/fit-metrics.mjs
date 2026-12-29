@@ -28,7 +28,7 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parsePromText } from '../lib/observers.mjs';
-import { STEP_BUCKETS } from './engine.mjs';
+import { DEFAULT_PARAMS, STEP_BUCKETS } from './engine.mjs';
 import { cardParams, loadMix, loadTraces, percentile, simulate } from './replay.mjs';
 
 const total = (samples, name) =>
@@ -120,7 +120,9 @@ export function distance(a, b) {
  * Searches the reading time per token and one factor on the step times
  * (`stepBaseMs`, `decodeMsPerRequest`), everything else held.
  */
-export function fitCard(target, { params, ...workload }) {
+export function fitCard(target, { params: card, ...workload }) {
+  // A named card only holds what differs from the standard one.
+  const params = { ...DEFAULT_PARAMS, ...card };
   const at = ({ reading, writing }) => ({
     ...params,
     ...(target.acceptance && params.draftTokens ? { draftAcceptance: target.acceptance } : {}),
