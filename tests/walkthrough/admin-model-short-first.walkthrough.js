@@ -24,10 +24,10 @@ defineWalkthrough({
     savedModel = null;
     await request.post('/api/admin/cache/_refresh');
   },
-  journey: async ({ page, request, d, t }) => {
+  journey: async ({ page, d, t }) => {
     savedModel = fs.readFileSync(MODEL_FILE, 'utf8');
     fs.writeFileSync(MODEL_FILE, JSON.stringify({ ...JSON.parse(savedModel), provider: 'local' }));
-    await request.post('/api/admin/cache/_refresh');
+    await page.request.post('/api/admin/cache/_refresh');
 
     await page.goto(`/admin/models/${MODEL_ID}`);
     const box = page.getByLabel(t('admin.models.fields.shortPromptsFirst'));
