@@ -153,7 +153,8 @@ defineWalkthrough({
     await d.shot({
       slug: '05-import',
       title: 'The import names the losses once more',
-      description: 'The button works only after the admin ticked that they read the losses.'
+      description:
+        'The button works only after the admin ticked that they read the losses. A connection shows where it leads.'
     });
     await d.click(submit);
     const result = run.getByTestId('switch-over-import-result');
@@ -225,12 +226,13 @@ defineWalkthrough({
     await expect(verdicts).toBeVisible();
     await expect(second).toContainText(text('verdict.better'));
     await expect(dialog).toHaveCount(0);
+    await show(verdicts);
     await d.pause();
     await d.shot({
       slug: '10-result',
       title: 'The result',
       description:
-        'How often the answers of iHub were better, equal or worse, for people and for the model, and each answer with its origin.'
+        'How often the answers of iHub were better, equal or worse, for people and for the model, and each answer with its origin and the model that gave it.'
     });
   }
 });
