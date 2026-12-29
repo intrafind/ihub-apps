@@ -639,7 +639,7 @@
       "reconnecting": "Connection lost. Reconnecting…",
       "failed": "The connection could not be restored. The answer may still be finished on the server.",
       "retry": "Try again",
-      "notStored": "The connection was lost before your message was saved. It was not answered.",
+      "notStored": "The connection was lost, and the server does not have your message.",
       "sendAgain": "Send again"
     },
     "routingReview": {

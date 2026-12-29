@@ -26,6 +26,10 @@ import { startCutProxy } from '../config/cut-proxy.mjs';
  *
  * The page is opened through a reverse proxy of the test's own, which passes the
  * loss of the server on to the browser (`cut-proxy.mjs`).
+ *
+ * It restarts the server and is tagged `@slow`: it runs in the full suite and the
+ * matrix, never in the pull request gate, so `agents-spec-map.json` has no row for
+ * it. A pull request is covered by `tests/unit/client/chat-reconnect.test.jsx`.
  */
 
 /** What the page must never write into an answer whose connection broke. */

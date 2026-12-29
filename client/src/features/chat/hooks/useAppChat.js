@@ -162,6 +162,16 @@ function within(promise, ms) {
  */
 const exchangeIdOf = pending => pending?.messages?.at(-1)?.messageId;
 
+/** The stream state without a run and its child runs, which are drawn again from the ledger. */
+function forgetRun(state, runId) {
+  const forgotten = id => id === runId || state.runs[id]?.parentRunId === runId;
+  return {
+    ...state,
+    runs: Object.fromEntries(Object.entries(state.runs).filter(([id]) => !forgotten(id))),
+    order: state.order.filter(id => !forgotten(id))
+  };
+}
+
 /**
  * Refusals of the chat request the user can do something about, by the code
  * the server answers with: translation key and English fallback.
@@ -1245,9 +1255,7 @@ function useAppChat({
     nextTurnRef.current = { ...next, scheduled: false };
     if (currentChatIdRef.current !== next.chatId) return;
     // Its frames that came on the ended answer's stream are drawn again from the ledger.
-    const runs = { ...streamStateRef.current.runs };
-    delete runs[runId];
-    streamStateRef.current = { ...streamStateRef.current, runs };
+    streamStateRef.current = forgetRun(streamStateRef.current, runId);
     followCheckRef.current = runId;
     void reattachToRunRef.current?.(runId, {
       replaceMessageId: next.placeholderId,
@@ -1411,11 +1419,7 @@ function useAppChat({
         return;
       }
       // What of it came on the stream it was never bound on is drawn again from its ledger.
-      const runs = { ...streamStateRef.current.runs };
-      for (const [id, run] of Object.entries(runs)) {
-        if (id === nextRunId || run.parentRunId === nextRunId) delete runs[id];
-      }
-      streamStateRef.current = { ...streamStateRef.current, runs };
+      streamStateRef.current = forgetRun(streamStateRef.current, nextRunId);
       followCheckRef.current = nextRunId;
       void reattachToRunRef.current?.(nextRunId, {
         onSettled: () => rereadStoredChatRef.current?.()
@@ -1565,8 +1569,10 @@ function useAppChat({
       if (type === RUN_EVENTS.STREAM_CONNECTED) {
         const followed = followCheckRef.current;
         followCheckRef.current = null;
-        // The connection of a broken answer is back.
-        if (recoveryRef.current) endRecoveryRef.current?.({ connected: true });
+        // The connection of a broken answer is back. A later stream (of the next
+        // turn) is none of its business.
+        if (recoveryRef.current && !recoveryRef.current.connectedAt)
+          endRecoveryRef.current?.({ connected: true });
         if (followed) void verifyFollowedTurn(followed);
         await sendPendingMessage();
         return;
@@ -1897,7 +1903,8 @@ function useAppChat({
    * @param {boolean} [options.connected=false] - It is back. The recovery is kept
    *   for a stream that breaks again at once (`RECOVERY_STABLE_MS`).
    * @param {boolean} [options.left=false] - A new turn or a Stop took over: the
-   *   answer's "Try again" would reach into that turn, so it goes.
+   *   answer's "Try again" would reach into that turn, so it goes, and an edit
+   *   that was not sent becomes a message of its own.
    */
   const endRecovery = useCallback(
     ({ connected = false, left = false } = {}) => {
@@ -1905,6 +1912,13 @@ function useAppChat({
         for (const message of messagesRef.current) {
           if (message.connection?.state === 'failed') {
             showConnection(message.id, { state: 'lost' });
+          }
+          // An edit that was not sent forks the stored chat at the message it was
+          // to replace. With a turn stored since, that would delete the turn.
+          if (message.unsent && message.replacesFrom) {
+            updateAssistantMessage(message.id, message.content || '', false, {
+              replacesFrom: undefined
+            });
           }
         }
       }
@@ -1929,7 +1943,7 @@ function useAppChat({
       const shown = messagesRef.current.find(m => m.id === recovery.messageId)?.connection;
       if (shown?.state === 'reconnecting') showConnection(recovery.messageId, undefined);
     },
-    [chatId, messagesRef, showConnection]
+    [chatId, messagesRef, showConnection, updateAssistantMessage]
   );
   endRecoveryRef.current = endRecovery;
 
@@ -2037,8 +2051,12 @@ function useAppChat({
           });
         }
       };
+      const connectId = send?.messages?.at(-1)?.connectResume?.id;
       const sendAgain = () => {
         endRecovery();
+        if (connectId && connectResumeRef.current) {
+          setConnectResumeStatus(connectResumeRef.current.integration, { state: 'resuming' });
+        }
         setProcessing(true);
         markUnsent(false);
         lastMessageIdRef.current = answerId;
@@ -2051,6 +2069,10 @@ function useAppChat({
       };
       const offerSendAgain = () => {
         endRecovery();
+        // Its Connect card must not say that the call was continued.
+        if (connectId && connectResumeRef.current) {
+          setConnectResumeStatus(connectResumeRef.current.integration, null);
+        }
         markUnsent(true);
         showConnection(
           answerId,
@@ -2058,8 +2080,14 @@ function useAppChat({
             state: 'notStored',
             onAction: () => {
               if (processingRef.current) return;
+              const { replaceFromMessageId: fork, ...params } = send.params || {};
+              const asked = messagesRef.current.find(
+                m => m.role === 'user' && m.clientMessageId === exchangeIdOf(send)
+              );
+              // Still what it replaces only when no other turn came since (`endRecovery`).
+              const resent = fork && !asked?.replacesFrom ? { ...send, params } : send;
               takeOverStream();
-              startRecoveryRef.current?.({ messageId: answerId, send, resend: true });
+              startRecoveryRef.current?.({ messageId: answerId, send: resent, resend: true });
             }
           },
           { loading: false }
@@ -2123,10 +2151,12 @@ function useAppChat({
           refuse();
           return;
         }
-        // A continuation after a connect adds no message the store could show.
-        const exchangeId =
-          send && !send.messages?.at(-1)?.connectResume ? exchangeIdOf(send) : null;
-        const next = decideRecovery(body, { runId: recovery.runId, exchangeId });
+        const next = decideRecovery(body, {
+          runId: recovery.runId,
+          // A continuation after a connect adds no message the store could show.
+          exchangeId: send && !connectId ? exchangeIdOf(send) : null,
+          connectId
+        });
         if (next.action === 'missing' || next.action === 'unsure') {
           if (!send) {
             endRecovery();
@@ -2154,7 +2184,7 @@ function useAppChat({
         }
         const attached = await reattachToRunRef.current?.(next.runId, {
           replaceMessageId: answerId,
-          recovery: { live: next.action === 'follow' },
+          recovery: { live: next.action === 'follow', isCurrent: current },
           onSettled: recovery.onSettled,
           onNothing: ({ stopped }) => {
             if (!current()) return;
@@ -2229,7 +2259,9 @@ function useAppChat({
 
   // A page that reloads itself once the server is back would take away a
   // message that was not sent, and the answer this hook is bringing back.
-  const reloadLoses = processing || messages.some(m => m.unsent || m.connection);
+  const reloadLoses =
+    processing ||
+    messages.some(m => m.unsent || ['reconnecting', 'failed'].includes(m.connection?.state));
   useEffect(() => (reloadLoses ? holdReload() : undefined), [reloadLoses]);
 
   /**
@@ -2856,7 +2888,6 @@ function useAppChat({
         lastMessageIdRef.current = exchangeId;
         addAssistantMessage(exchangeId);
         connectResumeRef.current = { integration, placeholderId: exchangeId };
-        turnSendRef.current = null;
         pendingMessageDataRef.current = {
           appId,
           chatId,
@@ -2870,6 +2901,7 @@ function useAppChat({
           // `true` would be stored over a chat that opted out.
           params: { ...params, ...takeProtocolParams(params.sendChatHistory) }
         };
+        turnSendRef.current = pendingMessageDataRef.current;
         onPostStreamRef.current = false;
         initEventSource(buildApiUrl(`apps/${appId}/chat/${chatId}`));
         return true;
@@ -2935,7 +2967,7 @@ function useAppChat({
    *   client left (a temporary chat): there is nothing to come back.
    * @param {Function} [options.onSettled] - Called once the turn is no longer running
    *   It is told `{ stopped }`: whether the server stopped the run.
-   * @param {{live: boolean}} [options.recovery] - Restoring a broken connection
+   * @param {{live: boolean, isCurrent: () => boolean}} [options.recovery] - Restoring a broken connection
    *   (`startRecovery`): a journal that cannot be read is no reason to go on
    *   without it, and a run that is not `live` is drawn without opening a stream.
    * @returns {Promise<boolean|'unreachable'>} Whether the surface attached to a
@@ -2963,7 +2995,9 @@ function useAppChat({
       const stillCurrent = () =>
         currentChatIdRef.current === chatId &&
         stopCountRef.current === stopsAtStart &&
-        takeoverCountRef.current === takeoversAtStart;
+        takeoverCountRef.current === takeoversAtStart &&
+        // The recovery gave up, or another one took over, while the ledger was read.
+        (!recovery || recovery.isCurrent());
 
       let ended = false;
       let pausedAgain = false;
@@ -2988,13 +3022,11 @@ function useAppChat({
         });
         // Read whole: the run is drawn anew from it, so nothing is doubled.
         if (recovery && events.length > 0 && stillCurrent()) {
-          const runs = { ...streamStateRef.current.runs };
-          for (const [id, run] of Object.entries(runs)) {
-            if (id !== runId && run.parentRunId !== runId) continue;
-            delete runs[id];
-            runMessageMapRef.current.delete(id);
+          const before = streamStateRef.current;
+          streamStateRef.current = forgetRun(before, runId);
+          for (const id of Object.keys(before.runs)) {
+            if (!streamStateRef.current.runs[id]) runMessageMapRef.current.delete(id);
           }
-          streamStateRef.current = { ...streamStateRef.current, runs };
         }
         for (const envelope of events) {
           if (!stillCurrent()) return false;

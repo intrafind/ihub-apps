@@ -218,6 +218,8 @@ function ChatMessage({
   // stopped at its time limit, may do in the composer:
   // `{ sendMessage(text), isProcessing }`. Surfaces without a composer omit it.
   mcpAppHost = null,
+  // Whether an answer of this chat is being written: nothing can be sent now.
+  answerRunning = false,
   // `(text) => void`: offer "Save as prompt" on the user's own messages. The
   // page passes it when the user may keep prompts of their own.
   onSaveAsPrompt = null,
@@ -1642,10 +1644,7 @@ function ChatMessage({
         )}
 
       {!isUser && message.connection && (
-        <ConnectionNotice
-          connection={message.connection}
-          disabled={mcpAppHost?.isProcessing === true}
-        />
+        <ConnectionNotice connection={message.connection} disabled={answerRunning} />
       )}
       {!isUser && message.resumedAfterRestart && (
         <div

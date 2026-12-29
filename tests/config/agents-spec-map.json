@@ -23,15 +23,6 @@
     },
     {
       "paths": [
-        "client/src/features/chat/connectionRecovery.js",
-        "client/src/features/chat/hooks/useAppChat.js",
-        "client/src/shared/hooks/useEventSource.js",
-        "server/services/chat/chatResume.js"
-      ],
-      "specs": ["reconnect.spec.js"]
-    },
-    {
-      "paths": [
         "server/services/loop/segmentPlanner.js",
         "server/services/loop/AgentLoop.js",
         "server/utils/toolApproval.js",

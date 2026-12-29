@@ -186,9 +186,10 @@ Without the feature, the input is closed while an answer is written and one butt
 ### Answers
 
 When the connection breaks while an answer is written, its text stays and the page says *Connection
-lost. Reconnecting…*. The answer then goes on by itself; you do not need to reload. If your message
+lost. Reconnecting…*. The answer then goes on by itself, or the page shows how it ended; you do not need to reload. If your message
 was not saved, choose **Send again**. If the page could not reconnect for two minutes, choose **Try
-again**.
+again**. In a temporary chat the answer cannot go on: the page keeps the text it has, and you ask
+again.
 
 Answers stream in as they are written. Under each answer a badge says what it is based on — *AI
 knowledge*, *web search*, *iFinder*, *audio recording* and so on. When an answer used sources, it

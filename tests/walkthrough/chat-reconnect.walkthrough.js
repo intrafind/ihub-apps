@@ -18,7 +18,8 @@ import { defineWalkthrough } from './kit.js';
  */
 
 const APP_ID = 'chat';
-const BASE_URL = 'http://localhost:5187';
+const CLIENT_PORT = Number(process.env.E2E_WALKTHROUGH_CLIENT_PORT) || 5187;
+const BASE_URL = `http://localhost:${CLIENT_PORT}`;
 
 /** The visible copy of a locator: the chat also holds hidden ones for the other width. */
 const visible = locator => locator.filter({ visible: true }).first();

@@ -413,9 +413,9 @@ at the bottom. **Prompts** also appeared twice there and now appears once.
 **For:** users
 
 When the server restarted during an answer, the page wrote "Stream reading error" into it and
-stopped. You had to reload to see the rest. Now the text stays, the page says **Connection lost.
-Reconnecting…**, and the answer goes on by itself. If your message was not saved, you can send it
-again with one click.
+stopped. You had to reload to see the rest. Now the text stays and the page reconnects by itself. It
+then shows the rest, or how the answer ended. If your message was not saved, you can send it again
+with one click.
 
 ## Workflows: a Jira action that fails stops its step
 

@@ -307,7 +307,7 @@
       "reconnecting": "Verbindung unterbrochen. Verbindung wird wiederhergestellt …",
       "failed": "Die Verbindung konnte nicht wiederhergestellt werden. Die Antwort wird auf dem Server möglicherweise noch fertiggestellt.",
       "retry": "Erneut versuchen",
-      "notStored": "Die Verbindung wurde unterbrochen, bevor Ihre Nachricht gespeichert war. Sie wurde nicht beantwortet.",
+      "notStored": "Die Verbindung wurde unterbrochen, und Ihre Nachricht liegt auf dem Server nicht vor.",
       "sendAgain": "Erneut senden"
     },
     "routingReview": {

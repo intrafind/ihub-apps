@@ -61,7 +61,15 @@ jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
 const useAppChat = require('../../../client/src/features/chat/hooks/useAppChat').default;
 const { enhanceApiError } = require('../../../client/src/api/utils/apiErrors');
 const { isReloadHeld } = require('../../../client/src/shared/utils/reloadGuard');
-const { RECOVERY_LIMIT_MS } = require('../../../client/src/features/chat/connectionRecovery');
+const {
+  RECOVERY_LIMIT_MS,
+  RECOVERY_WATCH_MS,
+  decideRecovery
+} = require('../../../client/src/features/chat/connectionRecovery');
+const {
+  getConnectResumeStatus,
+  setConnectResumeStatus
+} = require('../../../client/src/features/integrations/connect/connectResumeStatus');
 const ConnectionNotice =
   require('../../../client/src/features/chat/components/ConnectionNotice').default;
 
@@ -476,6 +484,205 @@ test('a connection that opens and drops at once backs off instead of looping', a
     await advance(10000);
     expect(connections).toHaveLength(drop + 2);
   }
+});
+
+test('the watch of a reconnected answer does not come back with the stream of a later turn', async () => {
+  const result = chat();
+  const messageId = await writing(result);
+  mockApi.fetchChat.mockResolvedValue(running(messageId));
+  await connections[0].breakOff();
+  await connections[1].push(connected(), delta('goes on'));
+  // The stream of the turn that follows says that it is connected.
+  await connections[1].push(connected());
+  mockApi.fetchChat.mockClear();
+  mockApi.fetchChat.mockResolvedValue(finished(messageId));
+  await advance(RECOVERY_WATCH_MS * 2);
+  expect(mockApi.fetchChat).not.toHaveBeenCalled();
+  expect(connections).toHaveLength(2);
+  expect(answerOf(result).connection).toBeUndefined();
+});
+
+test('a journal that arrives after the page gave up changes nothing', async () => {
+  const result = chat();
+  const messageId = await writing(result);
+  mockApi.fetchChat.mockResolvedValue(running(messageId));
+  const reach2 = global.fetch;
+  let reply;
+  global.fetch = jest.fn((url, init) =>
+    url.includes('/events?') ? new Promise(resolve => (reply = resolve)) : reach2(url, init)
+  );
+  await connections[0].breakOff();
+  await advance(RECOVERY_LIMIT_MS);
+  expect(answerOf(result).connection.state).toBe('failed');
+  await act(async () => {
+    reply({ ok: true, status: 200, json: async () => ({ items: ledger, nextCursor: null }) });
+    await jest.advanceTimersByTimeAsync(0);
+  });
+  expect(answerOf(result)).toMatchObject({
+    content: 'First words',
+    connection: { state: 'failed' }
+  });
+  expect(result.current.processing).toBe(false);
+  expect(connections).toHaveLength(1);
+});
+
+test('a workflow inside the answer is drawn once after a reconnect', async () => {
+  const result = chat();
+  const messageId = await send(result);
+  const started = envelope('run/started', { kind: 'chat', refs: { chatId: CHAT_ID, messageId } });
+  const child = envelope('run/started', { kind: 'workflow', parentRunId: RUN_ID }, 'wf-1');
+  const node = envelope(
+    'progress/node',
+    { nodeId: 'n1', name: 'Read', status: 'completed' },
+    'wf-1'
+  );
+  ledger = [started, child, node].map((frame, index) => ({ ...frame, seq: index + 1 }));
+  await connections[0].push(connected(), started, child, node);
+  const steps = () => answerOf(result).workflowSteps;
+  const drawn = steps();
+  expect(drawn).toHaveLength(1);
+  mockApi.fetchChat.mockResolvedValue(running(messageId));
+  await connections[0].breakOff();
+  await connections[1].push(connected(), delta('x'));
+  expect(steps()).toHaveLength(1);
+});
+
+describe('a message that was not stored', () => {
+  const missing = () => stored({ status: 'active', activeRunId: null });
+  /** Edit the stored question `old`, and lose the connection before the edit is stored. */
+  async function editNotStored(result) {
+    act(() => {
+      result.current.loadServerMessages([
+        { id: 'old', role: 'user', content: 'before' },
+        { id: 'old-a', role: 'assistant', content: 'reply' }
+      ]);
+    });
+    act(() => {
+      result.current.resendMessage('old', 'edited');
+    });
+    server = 'refused';
+    mockApi.fetchChat.mockImplementation(() => reach(missing));
+    await send(result);
+    server = 'up';
+    await advance(15000);
+    expect(answerOf(result).connection.state).toBe('notStored');
+  }
+  const sendAgain = async message => {
+    await act(async () => {
+      message.connection.onAction();
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    await advance(5000);
+    await connections.at(-1).push(connected());
+    return mockApi.sendAppChatMessage.mock.calls.at(-1)[3];
+  };
+
+  test('an edit still replaces its message when sent again', async () => {
+    const result = chat();
+    await editNotStored(result);
+    expect(await sendAgain(answerOf(result))).toMatchObject({ replaceFromMessageId: 'old' });
+  });
+
+  test('an edit replaces nothing once another turn was sent', async () => {
+    const result = chat();
+    await editNotStored(result);
+    const unsent = answerOf(result).id;
+    const next = await send(result);
+    await connections
+      .at(-1)
+      .push(
+        connected(),
+        envelope('run/started', { kind: 'chat', refs: { chatId: CHAT_ID, messageId: next } }),
+        delta('Hello'),
+        ended()
+      );
+    const params = await sendAgain(result.current.messages.find(m => m.id === unsent));
+    expect(params).toBeDefined();
+    expect(params.replaceFromMessageId).toBeUndefined();
+  });
+
+  test('goes from the page when the loaded chat has it after all', async () => {
+    const result = chat();
+    server = 'refused';
+    mockApi.fetchChat.mockImplementation(() => reach(missing));
+    const messageId = await send(result);
+    server = 'up';
+    await advance(15000);
+    expect(answerOf(result).connection.state).toBe('notStored');
+    act(() => {
+      result.current.loadServerMessages(finished(messageId).messages);
+    });
+    expect(result.current.messages.map(m => m.content)).toEqual(['hi', 'The stored answer']);
+  });
+});
+
+describe('the continuation after a connect', () => {
+  const RECORD = { id: 'record-1', integrations: ['jira'] };
+  const resume = async result => {
+    setConnectResumeStatus('jira', { state: 'resuming' });
+    await act(async () => {
+      result.current.submitConnectResume({ id: RECORD.id, integration: 'jira' });
+      await jest.advanceTimersByTimeAsync(0);
+    });
+  };
+  const waiting = () => stored({ status: 'active', activeRunId: null, pendingConnect: RECORD });
+  afterEach(() => setConnectResumeStatus('jira', null));
+
+  test.each([
+    ['the stream cannot be opened', true],
+    ['the request gets no answer', false]
+  ])('is offered again, not taken for done, when %s', async (_name, beforeStream) => {
+    const result = chat();
+    mockApi.fetchChat.mockImplementation(() => reach(waiting));
+    if (beforeStream) server = 'refused';
+    await resume(result);
+    if (!beforeStream) {
+      server = 'refused';
+      await connections[0].push(connected());
+    }
+    server = 'up';
+    await advance(15000);
+    expect(answerOf(result).connection.state).toBe('notStored');
+    expect(getConnectResumeStatus('jira')).toBeNull();
+
+    mockApi.sendAppChatMessage.mockClear();
+    await act(async () => {
+      answerOf(result).connection.onAction();
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    await advance(5000);
+    await connections.at(-1).push(connected());
+    expect(mockApi.sendAppChatMessage).toHaveBeenCalledTimes(1);
+    expect(mockApi.sendAppChatMessage.mock.calls[0][2]).toMatchObject([
+      { connectResume: { id: RECORD.id } }
+    ]);
+    expect(getConnectResumeStatus('jira')).toEqual({ state: 'resuming' });
+  });
+});
+
+test('a run continued after an approval is followed, not taken for answered', () => {
+  const question = content => ({ role: 'user', content, runId: RUN_ID });
+  const body = {
+    chat: { status: 'running', activeRunId: RUN_ID },
+    messages: [
+      question('change it'),
+      { role: 'assistant', content: 'I will.', runId: RUN_ID },
+      question('Approved')
+    ]
+  };
+  expect(decideRecovery(body, { runId: RUN_ID })).toEqual({ action: 'follow', runId: RUN_ID });
+  body.messages.push({ role: 'assistant', content: 'Done.', runId: RUN_ID });
+  expect(decideRecovery(body, { runId: RUN_ID }).action).toBe('stored');
+});
+
+test('a connection that stays lost does not hold back a reload', async () => {
+  const result = chat();
+  await writing(result);
+  mockApi.fetchChat.mockRejectedValue(refusal(404));
+  await connections[0].breakOff();
+  await advance(1000);
+  expect(answerOf(result).connection).toEqual({ state: 'lost' });
+  expect(isReloadHeld()).toBe(false);
 });
 
 test('a refusal of the stream is told as before, not retried', async () => {

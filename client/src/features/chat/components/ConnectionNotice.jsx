@@ -22,7 +22,7 @@ const STATES = {
     icon: 'exclamation-circle',
     text: [
       'chat.connection.notStored',
-      'The connection was lost before your message was saved. It was not answered.'
+      'The connection was lost, and the server does not have your message.'
     ],
     action: ['chat.connection.sendAgain', 'Send again']
   },

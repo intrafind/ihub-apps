@@ -97,9 +97,11 @@ export function isUnansweredSend(error) {
  * @param {string|null} [turn.runId] - The turn's run, once known
  * @param {string|null} [turn.exchangeId] - The id the message was sent with
  *   (`clientMessageId` in the store); none for a turn that adds no message
+ * @param {string|null} [turn.connectId] - A continuation after a connect: the record
+ *   it continues. The chat holds it until the server takes the continuation, once.
  * @returns {{action: 'follow'|'replay'|'stored'|'missing'|'unsure', runId: string|null}}
  */
-export function decideRecovery(body, { runId = null, exchangeId = null } = {}) {
+export function decideRecovery(body, { runId = null, exchangeId = null, connectId = null } = {}) {
   const activeRunId = body?.chat?.status === 'running' ? body.chat.activeRunId || null : null;
   if (!Array.isArray(body?.messages)) {
     const known = runId || activeRunId;
@@ -107,9 +109,16 @@ export function decideRecovery(body, { runId = null, exchangeId = null } = {}) {
     return { action: 'follow', runId: known };
   }
   const { messages } = body;
-  const asked = exchangeId
-    ? messages.findLastIndex(m => m?.role === 'user' && m.clientMessageId === exchangeId)
-    : -1;
+  if (connectId && !runId && (!body.chat || body.chat.pendingConnect?.id === connectId)) {
+    return { action: activeRunId ? 'unsure' : 'missing', runId: null };
+  }
+  // Without the message's id, the run's last question: a run that went on after an
+  // approval keeps its id, and the text from before the approval is not its answer.
+  const asked = messages.findLastIndex(
+    m =>
+      m?.role === 'user' &&
+      (exchangeId ? m.clientMessageId === exchangeId : runId && m.runId === runId)
+  );
   if (exchangeId && asked < 0 && !runId) {
     return { action: activeRunId ? 'unsure' : 'missing', runId: null };
   }
