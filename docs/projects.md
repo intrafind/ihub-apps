@@ -804,6 +804,10 @@ each question in front of that question. The next turn then only adds to the pro
   never past the 75 % limit. When a new question does not fit any more, all older excerpts are left
   out at once. The model server reads the chat again on that turn, and then the prompt only grows
   again.
+- **One question takes at most a quarter of the room,** but never less than about 6,000 tokens.
+  All projects of the chat share that part. The best section of each project is always sent, even
+  when it is longer. So the excerpts of about four long questions fit before the older ones are
+  left out.
 - **What stays in the system prompt:** the pinned documents, the document list and projects that
   are loaded in full. So do the excerpts of a project that holds a saved iFinder search without
   a search text of its own, because that search runs with the user's question. iAssistant
@@ -822,7 +826,8 @@ Three settings limit how much a question brings. They apply to both places:
   around the match instead of the whole section. Each section that is not complete is marked, and a
   model with tools can read the rest. The two numbers then count paragraph groups of about 1,200
   characters: set `maxSections` to `24` and `minRelativeScore` to `0.4` together with it. Do not use
-  these numbers with whole sections.
+  these numbers with whole sections. From a spreadsheet or another long table, one question
+  brings at most 6 groups of rows, each with the column names above it.
 
 Other things also change the start of the prompt and make a model server read a chat again; see
 [Keep the prompt cache of your model server](local-llm-providers.md#keep-the-prompt-cache-of-your-model-server).

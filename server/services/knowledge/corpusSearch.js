@@ -158,6 +158,7 @@ export function searchIndex(cache, request) {
     };
     if (hit.partial) found.partial = true;
     if (hit.passages?.length > 1) found.passages = hit.passages;
+    if (hit.header) found.header = hit.header;
     if (sections) {
       found.section = renderExcerptSection(found);
       found.sectionTokens = estimateTokens(found.section);

@@ -65,6 +65,26 @@ const BLOCK_NOTE = 'Sections of the project documents that best match this quest
  *   found, best first; null for a message without a question.
  */
 
+/** A question may take this share of the room, so that a chat keeps the excerpts of several. */
+const QUESTION_SHARE = 0.25;
+/** Never less than this, as far as the room goes: what 12 sections of prose take. */
+const MIN_QUESTION_TOKENS = 6000;
+
+/**
+ * What the excerpts of one question may take. Without it, 12 parts of a long
+ * spreadsheet fill the room alone: every question drops the excerpts of all
+ * others, and a model server's prompt cache is lost on every turn.
+ *
+ * @param {number} roomTokens - What the excerpts of all questions may take.
+ * @returns {number}
+ */
+export function questionRoomTokens(roomTokens) {
+  return Math.min(
+    roomTokens,
+    Math.max(MIN_QUESTION_TOKENS, Math.floor(roomTokens * QUESTION_SHARE))
+  );
+}
+
 /** Between two passages of a section with text left out. */
 const GAP = '\n\n[…]\n\n';
 
@@ -92,11 +112,12 @@ function unseenOf(shown, source, hit) {
   const seen = hit.passages.map(text => shownIn(shown, source, hit, text));
   if (!seen.some(Boolean)) return { hit, before: null };
   if (seen.every(Boolean)) return { hit: null, before: seen[0] };
-  let text = '';
+  let text = hit.header ? `${hit.header}\n` : '';
+  const start = text;
   let last = -1;
   hit.passages.forEach((passage, at) => {
     if (seen[at]) return;
-    if (text) text += last === at - 1 ? '\n\n' : GAP;
+    if (text !== start) text += last === at - 1 ? '\n\n' : GAP;
     text += passage;
     last = at;
   });
@@ -112,6 +133,8 @@ function unseenOf(shown, source, hit) {
  *   `tokens`: of the whole block; `overflow`: with the earlier excerpts it is more than the room.
  */
 function chooseForQuestion(sources, index, shown, usedBySource, used, roomTokens) {
+  const asking = sources.filter(source => source.hits[index]?.length).length || 1;
+  const share = Math.floor(questionRoomTokens(roomTokens) / asking);
   const fresh = [];
   const repeated = [];
   let tokens = 0;
@@ -133,6 +156,8 @@ function chooseForQuestion(sources, index, shown, usedBySource, used, roomTokens
       const count = hit.sectionTokens ?? estimateTokens(section);
       // What does not fit even alone is left out, as in the system prompt.
       if (sourceTokens + count > source.roomTokens || tokens + count > roomTokens) continue;
+      // The best one always goes; the others share what one question may take.
+      if (sourceTokens && sourceTokens + count > share) continue;
       sourceTokens += count;
       tokens += count;
       fresh.push({ source, at, hit, section, tokens: count });

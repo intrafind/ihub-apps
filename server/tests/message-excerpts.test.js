@@ -112,6 +112,42 @@ describe('selectMessageExcerpts', () => {
     assert.ok(tokens <= 300, `${tokens} tokens`);
   });
 
+  it('keeps the excerpts of several questions when each finds more than the room', () => {
+    const wide = question => Array.from({ length: 12 }, (_, i) => hit(`q${question}-${i}`, 2700));
+    const turns = [];
+    for (let length = 1; length <= 12; length++) {
+      const { lastReset, tokens } = selectMessageExcerpts(
+        [
+          source(
+            Array.from({ length }, (_, i) => wide(i)),
+            34636
+          )
+        ],
+        { roomTokens: 34636 }
+      );
+      assert.ok(tokens <= 34636);
+      if (lastReset === length - 1) turns.push(length);
+    }
+    assert.deepEqual(turns, [5, 9]);
+  });
+
+  it('shares what a question may take between its projects', () => {
+    const many = name => Array.from({ length: 12 }, (_, i) => hit(`${name}${i}`, 1000));
+    const { messages } = selectMessageExcerpts(
+      [source([many('a')], 20000, 'one'), source([many('b')], 20000, 'two')],
+      { roomTokens: 40000 }
+    );
+    const count = at => messages[0].fresh.filter(part => part.at === at).length;
+    assert.deepEqual([count(0), count(1)], [5, 5]);
+  });
+
+  it('always takes the best section, however long', () => {
+    const { messages } = selectMessageExcerpts([source([[hit('a', 9000), hit('b', 10)]], 20000)], {
+      roomTokens: 20000
+    });
+    assert.deepEqual(messages.map(fresh), [['a']]);
+  });
+
   it('leaves out the weakest sections when the block does not fit alone', () => {
     const { messages, tokens } = selectMessageExcerpts([source([[hit('a', 100), hit('b', 95)]])], {
       roomTokens: 200

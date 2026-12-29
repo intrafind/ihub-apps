@@ -614,6 +614,37 @@ const CONTEXT_DECAY = 0.7;
 const MIN_COMPOUND_CHARS = 9;
 const MIN_COMPOUND_HALF = 4;
 
+/**
+ * Most passages of table rows from one document. Rows repeat each other: a lookup
+ * finds its row among the best few, and a question about many rows is not
+ * answered by some of them.
+ */
+const MAX_TABLE_PASSAGES = 6;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_RULE = /^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$/;
+
+/** Whether a passage is mostly rows of a table. */
+function isTableRows(text) {
+  const lines = text.split('\n').filter(line => line.trim());
+  return lines.filter(line => TABLE_ROW.test(line)).length > lines.length / 2;
+}
+
+/**
+ * The column names of a table that began before a passage: the row above the
+ * nearest `|---|` line in the text before it. '' when the passage has them itself.
+ */
+function tableHeaderOf(index, partIndex, passage) {
+  if (!TABLE_ROW.test(passage.split('\n', 1)[0])) return '';
+  const { sectionIndex, text } = index.parts[partIndex];
+  const before = text.slice(0, Math.max(0, text.indexOf(passage)));
+  for (let at = partIndex; index.parts[at]?.sectionIndex === sectionIndex; at--) {
+    const lines = (at === partIndex ? before : index.parts[at].text).split('\n');
+    const rule = lines.findLastIndex(line => TABLE_RULE.test(line));
+    if (rule > 0) return `${lines[rule - 1]}\n${lines[rule]}`;
+  }
+  return '';
+}
+
 /** The indexed terms in order, so the terms with a prefix are one range. */
 function vocabularyOf(index) {
   index.vocabulary ??= [...index.postings.keys()].sort();
@@ -738,7 +769,8 @@ function scorePassage(text, terms) {
  *   `limit`: most passages; `minRelativeScore`: passages below this share of the
  *   best one are left out
  * @returns {Array<Object>} As {@link collectHits}, with `passages` (the texts a hit
- *   joins) and `partial` (its section holds more than the hit)
+ *   joins), `header` (the column names above rows of a table, part of `text`) and
+ *   `partial` (its section holds more than the hit)
  */
 export function collectPassages(
   index,
@@ -766,6 +798,8 @@ export function collectPassages(
   for (const { partIndex, score } of ranked.slice(0, PASSAGE_PARTS)) {
     const texts = splitIntoParts(index.parts[partIndex].text, PASSAGE_CHARS);
     texts.forEach((text, at) => {
+      // A heading that stands alone says nothing its hit's path does not.
+      if (texts.length > 1 && HEADING_RE.test(text.trim())) return;
       const own = texts.length > 1 ? scorePassage(text, terms) : score;
       passages.push({ partIndex, at, text, score: score + PASSAGE_WEIGHT * own });
     });
@@ -776,14 +810,24 @@ export function collectPassages(
   const chosen = new Map();
   let used = 0;
   let count = 0;
+  const tableRows = new Map();
   for (const passage of passages) {
     if (count >= limit || passage.score < passages[0].score * minRelativeScore) break;
+    const { docId } = index.parts[passage.partIndex];
+    const isTable = isTableRows(passage.text);
+    if (isTable && (tableRows.get(docId) || 0) >= MAX_TABLE_PASSAGES) continue;
     // Neighbours come back as one text: what joins them counts as well.
     const neighbours = (chosen.get(passage.partIndex) || []).filter(
       ({ at }) => Math.abs(at - passage.at) === 1
     ).length;
-    const chars = passage.text.length + neighbours * joint.length;
+    // With a neighbour the column names may be counted twice, never too little.
+    passage.header = isTable ? tableHeaderOf(index, passage.partIndex, passage.text) : '';
+    const chars =
+      passage.text.length +
+      neighbours * joint.length +
+      (passage.header ? passage.header.length + 1 : 0);
     if (used + chars > budgetChars) continue;
+    if (isTable) tableRows.set(docId, (tableRows.get(docId) || 0) + 1);
     used += chars;
     count++;
     if (!chosen.has(passage.partIndex)) chosen.set(passage.partIndex, []);
@@ -802,7 +846,9 @@ export function collectPassages(
       else runs.push([passage]);
     }
     for (const run of runs) {
-      const text = run.map(passage => passage.text).join(joint);
+      const { header } = run[0];
+      const joined = run.map(passage => passage.text).join(joint);
+      const text = header ? `${header}\n${joined}` : joined;
       hits.push({
         partIndex,
         docId: part.docId ?? null,
@@ -813,7 +859,8 @@ export function collectPassages(
         partCount: part.partCount,
         text,
         passages: run.map(passage => passage.text),
-        partial: text.length < part.text.length,
+        ...(header ? { header } : {}),
+        partial: joined.length < part.text.length,
         score: Math.max(...run.map(passage => passage.score)),
         chars: text.length
       });

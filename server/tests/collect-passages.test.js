@@ -80,6 +80,34 @@ test('counts what joins neighbouring passages against the budget', () => {
   assert.ok(less.chars < all[0].chars);
 });
 
+test('brings a few row groups of a table with its column names', () => {
+  const rows = Array.from(
+    { length: 900 },
+    (_, i) => `| TRA-${1000 + i} | hotel in Vienna | ${i * 7} | Team ${i % 9} | approved |`
+  );
+  const table = `## Trips\n\n| Trip | Purpose | Amount | Team | Status |\n| --- | --- | --- | --- | --- |\n${rows.join('\n')}`;
+  const trips = buildCorpusIndex([
+    { id: 'trips', name: 'Trips.xlsx', text: table },
+    { id: 'policy', name: 'Policy', text: '# Policy\n\nA hotel in Vienna costs 140 euros at most.' }
+  ]);
+  const hits = collectPassages(trips, 'hotel in Vienna', { limit: 24, minRelativeScore: 0 });
+  const ofTable = hits.filter(hit => hit.docId === 'trips');
+  assert.equal(
+    ofTable.reduce((sum, hit) => sum + hit.passages.length, 0),
+    6
+  );
+  assert.ok(hits.some(hit => hit.docId === 'policy'));
+  for (const hit of ofTable) {
+    assert.match(hit.text, /^(?:## Trips\n\n)?\| Trip \| Purpose \| Amount/);
+    assert.equal(hit.text.match(/\| Trip \|/g).length, 1);
+    assert.equal(hit.chars, hit.text.length);
+  }
+  const [row] = collectPassages(trips, 'What is the amount of TRA-1777?');
+  assert.match(row.text, /\| TRA-1777 \| hotel in Vienna \| 5439 \|/);
+  const small = collectPassages(trips, 'hotel in Vienna', { budgetChars: 3000 });
+  assert.ok(small.reduce((sum, hit) => sum + hit.chars, 0) <= 3000);
+});
+
 test('finds a compound by the words it is made of', () => {
   assert.equal(collectPassages(index, 'Personenbahnhof')[0]?.docId, 'b');
 });
