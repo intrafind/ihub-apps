@@ -158,6 +158,17 @@ export function workingCount(principalId) {
 }
 
 /**
+ * The model the calling run uses, as its config: its setting **Sub-agents** can
+ * lower the app's level. Null when it cannot be told; the app's level then counts.
+ */
+function modelOfRun(app) {
+  const modelId = currentRunScope()?.modelId || app?.preferredModel;
+  if (!modelId) return null;
+  const models = configCache.getModels?.()?.data;
+  return (Array.isArray(models) ? models : []).find(model => model?.id === modelId) || null;
+}
+
+/**
  * What a call that starts no sub-agent returns. `reason` says why, from a
  * closed set (`SUB_AGENT_REFUSALS`, telemetry/metrics.js): the model reads it,
  * and the refusal is counted and audited by it.
@@ -481,7 +492,7 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
   const limits = resolveLimits('subAgent', principal);
   const background = params.background === true;
   const allowance = isFeatureEnabled('subAgents', features)
-    ? delegationAllowanceOfApp(app, limits)
+    ? delegationAllowanceOfApp(app, limits, modelOfRun(app))
     : { offered: false, maxPerRun: 0 };
   if (!allowance.offered) {
     return refusal(

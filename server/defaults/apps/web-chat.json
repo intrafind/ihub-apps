@@ -121,5 +121,6 @@
     }
   },
   "disallowModelSelection": false,
-  "allowInheritance": false
+  "allowInheritance": false,
+  "delegation": "normal"
 }

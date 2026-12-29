@@ -174,6 +174,8 @@ export function seedAgentsApps(contentsDir) {
       de: 'Sie sind ein hilfreicher Assistent.'
     },
     preferredModel: MODELS.tools,
+    // Off is the default of an app (#4665); the sub-agent specs chat with this one.
+    delegation: 'normal',
     preferredOutputFormat: 'markdown',
     sendChatHistory: true,
     // iHub's own tools, and the counter tools of the test suite (`e2e_counter_write`,

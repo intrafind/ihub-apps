@@ -10,6 +10,7 @@ import {
   MODEL_ID_PATTERN
 } from '../../shared/validationPatterns.js';
 import { TOOL_SUPPORT, TOOL_SUPPORT_VALUES } from '../../shared/modelCapabilities.js';
+import { MODEL_SUB_AGENT_SETTINGS } from '../../shared/delegationLevels.js';
 import { usageLimitBucketSchema } from './common.js';
 import {
   ENTITY_MODEL_ID,
@@ -423,6 +424,10 @@ const baseModelConfigSchema = z
     // model that orders its calls on purpose). Unset or `true` follows the
     // feature. It never turns the feature on.
     parallelToolCalls: z.boolean().optional(),
+    // Sub-agents on this model (feature `subAgents`): `normal` lets an app use
+    // at most the level Normal, `off` offers none. Unset or `allowed` follows the
+    // app's level. It never raises a level (`shared/delegationLevels.js`).
+    subAgents: z.enum(MODEL_SUB_AGENT_SETTINGS).optional(),
     supportsUsageTracking: z.boolean().optional(),
     // Per-user token budget of this model per reset window — the ceiling
     // groups and users can only lower (services/quota/limitResolver.js).

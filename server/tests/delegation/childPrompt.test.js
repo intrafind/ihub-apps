@@ -55,6 +55,7 @@ before(async () => {
     platform: { globalPromptVariables: { context: PLATFORM_CONTEXT } },
     apps: [
       appOf('researcher', {
+        delegation: 'normal',
         system: { en: 'You are the researcher app. Answer in JSON.' },
         outputSchema: { type: 'object', properties: { answer: { type: 'string' } } },
         websearch: { enabled: true, enabledByDefault: true },
