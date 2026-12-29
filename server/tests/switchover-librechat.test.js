@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import assert from 'node:assert/strict';
+import './support/switchoverTexts.js';
 import { describe, it } from 'node:test';
 import * as yaml from 'js-yaml';
 import JSZip from 'jszip';
@@ -276,7 +277,7 @@ describe('LibreChat reader', () => {
     );
     assert.equal(result.assistants.length, 1);
     assert.equal(result.assistants[0].app.system.en, MOVED);
-    assert.match(result.read[0].access, /^everyone on the LibreChat server\./);
+    assert.match(String(result.read[0].access), /^everyone on the LibreChat server\./);
     const [shared] = rowsOf(result, 'Sharing').filter(({ why }) => why.startsWith('Who may'));
     assert.equal(shared.outcome, 'manual');
     assert.deepEqual(outcomes(result, 'older version'), ['lost']);
@@ -494,7 +495,7 @@ describe('LibreChat reader', () => {
       file('users.json', [{ email: 'kim@example.com', password: 'FAKE-HASH' }])
     );
     assert.equal(result.assistants.length, 2);
-    assert.match(result.read[1].access, /^group with the ID g \(may use it\)/);
+    assert.match(String(result.read[1].access), /^group with the ID g \(may use it\)/);
     assert.equal(result.totals.unknown, 0);
     assert.equal(JSON.stringify(result.rows).includes('FAKE-HASH'), false);
   });
@@ -880,7 +881,7 @@ describe('LibreChat reader', () => {
     );
     assert.match(why('Group Sales'), /2 members\. It could use Paint, Ladder desk/);
     for (const { access } of result.read) {
-      assert.doesNotMatch(access, /does not say/);
+      assert.doesNotMatch(String(access), /does not say/);
     }
     assert.equal(JSON.stringify(result.rows).includes('FAKE-HASH'), false);
     assert.equal(result.totals.unknown, 0);

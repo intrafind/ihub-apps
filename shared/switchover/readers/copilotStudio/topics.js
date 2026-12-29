@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from '../../messages.js';
 import { canonical, fingerprint, pointer } from '../../ledger.js';
 
 /**
@@ -125,26 +126,26 @@ export function stepsOf(topic) {
 
 const quote = text => {
   const line = String(text).replace(/\s+/g, ' ').trim();
-  return `"${line.length > 60 ? `${line.slice(0, 59)}…` : line}"`;
+  return say`"${line.length > 60 ? `${line.slice(0, 59)}…` : line}"`;
 };
 
 const TRIGGERS = {
-  OnUnknownIntent: 'when nothing else fits the question',
-  OnConversationStart: 'at the start of a chat',
-  OnEscalate: 'when someone asks for a person',
-  OnError: 'after an error',
-  OnSignIn: 'when someone has to sign in',
-  OnSelectIntent: 'when several topics fit',
-  OnSystemRedirect: 'when another topic calls it',
-  OnRedirect: 'when another topic calls it',
-  OnInactivity: 'when the person stops writing',
-  OnKnowledgeRequested: 'before knowledge is searched',
-  OnGeneratedResponse: 'before a generated answer is sent',
-  OnOutgoingMessage: 'before a message is sent',
-  OnPlanComplete: 'when the agent has finished its steps',
-  OnActivity: 'when a message or event arrives',
-  OnEventActivity: 'when an event arrives',
-  OnToolSelected: 'when the model picks it'
+  OnUnknownIntent: say`when nothing else fits the question`,
+  OnConversationStart: say`at the start of a chat`,
+  OnEscalate: say`when someone asks for a person`,
+  OnError: say`after an error`,
+  OnSignIn: say`when someone has to sign in`,
+  OnSelectIntent: say`when several topics fit`,
+  OnSystemRedirect: say`when another topic calls it`,
+  OnRedirect: say`when another topic calls it`,
+  OnInactivity: say`when the person stops writing`,
+  OnKnowledgeRequested: say`before knowledge is searched`,
+  OnGeneratedResponse: say`before a generated answer is sent`,
+  OnOutgoingMessage: say`before a message is sent`,
+  OnPlanComplete: say`when the agent has finished its steps`,
+  OnActivity: say`when a message or event arrives`,
+  OnEventActivity: say`when an event arrives`,
+  OnToolSelected: say`when the model picks it`
 };
 
 /** When a topic starts, in words. */
@@ -153,27 +154,27 @@ export function triggerOf(topic) {
   const phrases = [begin?.intent?.triggerQueries].flat().filter(text => typeof text === 'string');
   if (begin?.kind === 'OnRecognizedIntent') {
     if (phrases.length > 0) {
-      const more = phrases.length > 1 ? ` or ${phrases.length - 1} similar` : '';
-      return `when someone writes ${quote(phrases[0])}${more}`;
+      const more = phrases.length > 1 ? say` or ${phrases.length - 1} similar` : '';
+      return say`when someone writes ${quote(phrases[0])}${more}`;
     }
     return topic.modelDescription
-      ? `when the model picks it: ${quote(topic.modelDescription)}`
-      : 'when the model picks it';
+      ? say`when the model picks it: ${quote(topic.modelDescription)}`
+      : say`when the model picks it`;
   }
-  return TRIGGERS[begin?.kind] || `trigger ${begin?.kind || 'not stated'}`;
+  return TRIGGERS[begin?.kind] || say`trigger ${begin?.kind || say`not stated`}`;
 }
 
 const DOES = [
-  [/^InvokeFlow/, 'ran a flow'],
-  [/^InvokeConnector/, 'used a connector'],
-  [/^InvokeAIBuilder/, 'ran an AI Builder prompt'],
-  [/^InvokeSkill/, 'called a skill'],
-  [/^InvokeMcp/, 'used an MCP server'],
-  [/^HttpRequest/, 'called a web address'],
-  [/^(SearchAndSummarize|SearchKnowledge|AnswerQuestion)/, 'searched the knowledge'],
-  [/^(Question|AdaptiveCardPrompt|CSATQuestion|OAuthInput)$/, 'asked for details'],
-  [/^TransferConversation/, 'handed the chat to a person'],
-  [/^SetVariable|^ParseValue|^EditTable/, 'worked with stored values']
+  [/^InvokeFlow/, say`ran a flow`],
+  [/^InvokeConnector/, say`used a connector`],
+  [/^InvokeAIBuilder/, say`ran an AI Builder prompt`],
+  [/^InvokeSkill/, say`called a skill`],
+  [/^InvokeMcp/, say`used an MCP server`],
+  [/^HttpRequest/, say`called a web address`],
+  [/^(SearchAndSummarize|SearchKnowledge|AnswerQuestion)/, say`searched the knowledge`],
+  [/^(Question|AdaptiveCardPrompt|CSATQuestion|OAuthInput)$/, say`asked for details`],
+  [/^TransferConversation/, say`handed the chat to a person`],
+  [/^SetVariable|^ParseValue|^EditTable/, say`worked with stored values`]
 ];
 
 /** What is lost with a topic, and what a person can do about it. */
@@ -182,14 +183,14 @@ export function lossOf(topic) {
   const does = DOES.filter(([pattern]) => kinds.some(kind => pattern.test(kind))).map(
     ([, text]) => text
   );
-  const start = 'iHub has no fixed dialogs; the model of the app answers freely.';
+  const start = say`iHub has no fixed dialogs; the model of the app answers freely.`;
   if (does.length === 0 && kinds.includes('SendActivity')) {
-    return `${start} This topic gave fixed answers: copy them into the instructions or into a file of the app.`;
+    return say`${start} This topic gave fixed answers: copy them into the instructions or into a file of the app.`;
   }
   const facts = kinds.includes('SendActivity')
-    ? ' If its messages hold facts, copy them into the instructions.'
+    ? say` If its messages hold facts, copy them into the instructions.`
     : '';
-  return does.length > 0 ? `${start} This topic ${does.join(', ')}.${facts}` : start;
+  return does.length > 0 ? say`${start} This topic ${joined(does, ', ')}.${facts}` : start;
 }
 
 /** `[pointer, text]` of the instructions a topic gives to the model in its own steps. */

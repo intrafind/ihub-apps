@@ -11,6 +11,7 @@
  */
 import configCache from '../../configCache.js';
 import { slugifyAppId, uniqueAppId } from '../../../shared/appId.js';
+import { corrected, say } from '../../../shared/switchover/messages.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { isAdmin } from '../../utils/authorization.js';
 import { ServiceError } from '../../utils/ServiceError.js';
@@ -33,10 +34,10 @@ const INTEGRATION_ID_LENGTH = 48;
 const NAME_LENGTH = 200;
 const INTERRUPTED = 'The server stopped during the import. Nothing of this assistant was kept.';
 
-/** Why iHub refused something, in words an admin may read. */
+/** Why iHub refused something, in words an admin may read. A refusal of a service is English. */
 function reasonOf(error) {
   if (!(error instanceof ServiceError)) {
-    return 'iHub could not store it. The server log says more.';
+    return say`iHub could not store it. The server log says more.`;
   }
   const issues = error.details?.issues;
   const more = Array.isArray(issues) ? issues.map(issue => issue.message).filter(Boolean) : [];
@@ -68,16 +69,16 @@ export function relabelLanguage(value, from, to) {
   );
 }
 
-const connectionPath = id => `Admin → Integrations → ${id}`;
+const connectionPath = id => say`Admin → Integrations → ${id}`;
 
 /** What an admin has to do before a connection that was created switched off works. */
 function signInTask(integration) {
   if (integration.source === 'mcp') {
-    return 'The connection is there but switched off. Open it, choose the sign-in, test it and switch it on.';
+    return say`The connection is there but switched off. Open it, choose the sign-in, test it and switch it on.`;
   }
   return integration.auth.mode === 'service-account'
-    ? 'The connection is there but switched off. Open it, enter the key and switch it on.'
-    : 'The connection is there but switched off, without a sign-in. Choose one that works for everyone, then switch it on.';
+    ? say`The connection is there but switched off. Open it, enter the key and switch it on.`
+    : say`The connection is there but switched off, without a sign-in. Choose one that works for everyone, then switch it on.`;
 }
 
 /** Takes back what was made for an assistant, last first. */
@@ -139,7 +140,10 @@ class AssistantImport {
     await this.onPart([...this.parts]);
   }
 
-  /** Correct the report lines of a slot. Applied only when the whole import worked. */
+  /**
+   * Correct the report lines of a slot; `why` and `to` are messages (`say`). Applied only when
+   * the whole import worked.
+   */
   correct(slot, change) {
     this.changes.push({ slot, change });
   }
@@ -159,7 +163,7 @@ class AssistantImport {
       if (line.outcome === 'info') return line;
       return this.changes
         .filter(({ slot }) => slot === line.slot)
-        .reduce((corrected, { change }) => ({ ...corrected, ...change }), line);
+        .reduce((now, { change }) => corrected(now, change), line);
     });
   }
 
@@ -200,8 +204,8 @@ class AssistantImport {
     this.app.preferredModel = model;
     this.correct('model', {
       outcome: 'changed',
-      to: 'app › preferredModel',
-      why: `Runs on ${model} in iHub.`
+      to: say`app › preferredModel`,
+      why: say`Runs on ${model} in iHub.`
     });
   }
 
@@ -215,12 +219,12 @@ class AssistantImport {
       this.holdBack(
         slot,
         'manual',
-        'Only a full administrator can create connections. Ask one to import this assistant, or to add the connection by hand.'
+        say`Only a full administrator can create connections. Ask one to import this assistant, or to add the connection by hand.`
       );
       return;
     }
     if (!isFeatureEnabled('integrations', configCache.getFeatures())) {
-      this.holdBack(slot, 'manual', 'Integrations are switched off on this installation.');
+      this.holdBack(slot, 'manual', say`Integrations are switched off on this installation.`);
       return;
     }
     await integrationRegistry.ensureLoaded();
@@ -261,22 +265,22 @@ class AssistantImport {
         )
       );
     } catch (error) {
-      this.holdBack(slot, 'lost', `iHub refused the connection: ${reasonOf(error)}`);
+      this.holdBack(slot, 'lost', say`iHub refused the connection: ${reasonOf(error)}`);
       return;
     }
     this.audit('integration', id, `Built custom integration "${id}" (${draft.source})`);
     this.app.integrations[id] = this.assistant.app.integrations[draft.instanceId];
-    this.correct(slot, { to: `integration › ${id}` });
+    this.correct(slot, { to: say`integration › ${id}` });
     if (credential) {
       this.correct(`${slot}:auth`, {
         outcome: 'changed',
-        to: 'integration › sign-in',
-        why: `Signs in with the credential "${credential}" of iHub.`
+        to: say`integration › sign-in`,
+        why: say`Signs in with the credential "${credential}" of iHub.`
       });
       if (draft.source === 'mcp') {
         this.correct(slot, {
           outcome: 'changed',
-          why: 'Connected with the credential you chose. Its actions come from the server.'
+          why: say`Connected with the credential you chose. Its actions come from the server.`
         });
       }
     } else if (!ready) {
@@ -292,7 +296,7 @@ class AssistantImport {
       for (const slot of slots) this.correct(slot, { outcome: 'lost', to: '', why });
     };
     if (!isFeatureEnabled('projects', configCache.getFeatures())) {
-      loseAll('Projects are switched off on this installation, so there is no place for files.');
+      loseAll(say`Projects are switched off on this installation, so there is no place for files.`);
       return;
     }
     const existing = await getProjectRepository().listAdmin({ includeDisabled: true });
@@ -324,7 +328,7 @@ class AssistantImport {
         this.correct(item.slot, {
           outcome: 'lost',
           to: '',
-          why: `iHub could not add it: ${reasonOf(error)}`
+          why: say`iHub could not add it: ${reasonOf(error)}`
         });
         return null;
       }
@@ -339,7 +343,7 @@ class AssistantImport {
       if (stored?.text?.truncated) {
         this.correct(file.slot, {
           outcome: 'changed',
-          why: 'The text is longer than iHub keeps of one file. Its end was cut.'
+          why: say`The text is longer than iHub keeps of one file. Its end was cut.`
         });
       }
     }
@@ -352,8 +356,8 @@ class AssistantImport {
       if (stored) {
         this.correct(link.slot, {
           outcome: 'changed',
-          to: `project › ${stored.name}`,
-          why: 'iHub read this page now and keeps its text. It reads the page again when it is outdated.'
+          to: say`project › ${stored.name}`,
+          why: say`iHub read this page now and keeps its text. It reads the page again when it is outdated.`
         });
       }
     }
@@ -444,7 +448,7 @@ export function importWork(run, req) {
           errorType: error?.code || error?.name
         });
         await undoParts(one.parts);
-        result = { state: 'failed', error: reasonOf(error) };
+        result = { state: 'failed', error: String(reasonOf(error)) };
       }
       recordSwitchOver(
         'import_assistant',

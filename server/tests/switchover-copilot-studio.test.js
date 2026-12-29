@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import assert from 'node:assert/strict';
+import './support/switchoverTexts.js';
 import { describe, it } from 'node:test';
 import JSZip from 'jszip';
 import * as yaml from 'js-yaml';

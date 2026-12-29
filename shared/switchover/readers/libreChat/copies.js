@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { canonical, leavesOf, pointer } from '../../ledger.js';
 import { AGENT_RULES, THINKING_KEYS, claim, inWords, info, lost, settle } from './fates.js';
 import { PRESET_RULES } from './presets.js';
@@ -69,14 +70,14 @@ export function settleHistories(context, assistant, main, sources) {
   for (const { record, at, snapshot, copy } of entries) {
     let fate;
     if (sameContent(snapshot, main.value)) {
-      fate = info('Version history: the current version', 'The same as the imported one.');
+      fate = info(say`Version history: the current version`, say`The same as the imported one.`);
     } else if (copy) {
-      fate = info('Version history: second copy', 'The same versions are in another file.');
+      fate = info(say`Version history: second copy`, say`The same versions are in another file.`);
     } else {
       fate = lost(
-        `Version history: ${older.length} older ${older.length === 1 ? 'version' : 'versions'}`,
-        `Only the current version is imported.${
-          changed.size > 0 ? ` The older ones differ in: ${[...changed].join(', ')}.` : ''
+        say`Version history: ${older.length} older ${older.length === 1 ? say`version` : say`versions`}`,
+        say`Only the current version is imported.${
+          changed.size > 0 ? say` The older ones differ in: ${[...changed].join(', ')}.` : ''
         } Keep the export if you may need an older text.`
       );
     }
@@ -127,7 +128,7 @@ export function settleCopy(context, assistant, main, copy) {
   for (const [key, value] of Object.entries(copy.value)) {
     if (key === 'versions' || isEmpty(value)) continue;
     if (key === 'isPublic') {
-      claim(context, assistant, copy, '/isPublic', 'access', 'Sharing', { reference: true });
+      claim(context, assistant, copy, '/isPublic', 'access', say`Sharing`, { reference: true });
       continue;
     }
     const rule = Object.hasOwn(rules, key) ? rules[key](value) : null;
@@ -138,13 +139,14 @@ export function settleCopy(context, assistant, main, copy) {
       const same =
         canonical(mine) === canonical(own) || (Array.isArray(parent) && parent.includes(own));
       let fate = null;
-      if (same) fate = info('Second copy of the same assistant', `The same is in ${main.path}.`);
+      if (same)
+        fate = info(say`Second copy of the same assistant`, say`The same is in ${main.path}.`);
       else if (rule && (rule.outcome === 'info' || !(key in main.value))) fate = rule;
       else if (rule || READ_FIELDS.has(key)) {
         fate = lost(
-          `Differs in another file (${key})`,
-          `Two files describe this assistant differently, and the more complete one was used. Here: ${inWords(at, own)}. Used: ${
-            isEmpty(mine) ? 'nothing' : inWords(at, mine)
+          say`Differs in another file (${key})`,
+          say`Two files describe this assistant differently, and the more complete one was used. Here: ${inWords(at, own)}. Used: ${
+            isEmpty(mine) ? say`nothing` : inWords(at, mine)
           }.`
         );
       }

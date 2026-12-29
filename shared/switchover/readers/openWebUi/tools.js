@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from '../../messages.js';
 import { asText, canonical } from '../../ledger.js';
 import { authResult } from '../../toIhub.js';
 import { describeCode, REBUILD } from './code.js';
@@ -25,15 +26,13 @@ export function readModelTools(context, assistant, { model }, settle, claim) {
     const tool = tools.get(id);
     settle(
       where,
-      `Tool ${firstText(tool?.name) || asText(id)}`,
+      say`Tool ${firstText(tool?.name) || asText(id)}`,
       lost(
-        [
-          'Python code that runs only inside Open WebUI.',
-          tool ? describeCode(tool) : 'Its code is not in this export.',
+        joined([
+          say`Python code that runs only inside Open WebUI.`,
+          tool ? describeCode(tool) : say`Its code is not in this export.`,
           REBUILD
-        ]
-          .filter(Boolean)
-          .join(' ')
+        ])
       )
     );
   });
@@ -44,14 +43,14 @@ function readServer(context, assistant, where, [, kind, id], settle, claim) {
     ({ id: own, copyOf, type }) => own === id && !copyOf && (!kind || kind === type)
   );
   const name = found?.name || id;
-  const noun = kind === 'mcp' || found?.type === 'mcp' ? 'MCP server' : 'Tool server';
-  const isMcp = noun === 'MCP server';
+  const isMcp = kind === 'mcp' || found?.type === 'mcp';
+  const noun = isMcp ? say`MCP server` : say`Tool server`;
   if (!found) {
-    settle(where, `${noun} ${name}`, {
+    settle(where, say`${noun} ${name}`, {
       outcome: 'manual',
       why: isMcp
-        ? `The upload holds only its name. ${WHERE_SERVERS} Connect it in iHub as an integration and add it to the app.`
-        : `The upload does not hold its address and API description. ${WHERE_SERVERS} Load it in iHub as an integration and add it to the app.`
+        ? say`The upload holds only its name. ${WHERE_SERVERS} Connect it in iHub as an integration and add it to the app.`
+        : say`The upload does not hold its address and API description. ${WHERE_SERVERS} Load it in iHub as an integration and add it to the app.`
     });
     return;
   }
@@ -59,18 +58,18 @@ function readServer(context, assistant, where, [, kind, id], settle, claim) {
   const { server } = found;
   const address = bareAddress(server.url);
   if (found.off) {
-    settle(where, `${noun} ${name}`, {
+    settle(where, say`${noun} ${name}`, {
       outcome: 'changed',
-      why: `The connection was switched off in Open WebUI, so the assistant could not use it. The app does not have it either.${address ? ` Its address was ${address}.` : ''}`
+      why: say`The connection was switched off in Open WebUI, so the assistant could not use it. The app does not have it either.${address ? say` Its address was ${address}.` : ''}`
     });
     return;
   }
   if (address !== asText(server.url ?? '')) {
     context.ledger.note({
       assistant: assistant.key,
-      what: `Address of ${name}`,
+      what: say`Address of ${name}`,
       outcome: 'manual',
-      why: 'It held parameters or a user name, which can be a password. They were left out: enter them in iHub if the server needs them.'
+      why: say`It held parameters or a user name, which can be a password. They were left out: enter them in iHub if the server needs them.`
     });
   }
   const headers = headersOf(context, server);
@@ -79,19 +78,19 @@ function readServer(context, assistant, where, [, kind, id], settle, claim) {
   const extra = headers.filter(header => header !== auth.header);
   const tell = [
     extra.length > 0 &&
-      `Open WebUI also sent ${extra.length === 1 ? 'the header' : 'the headers'} ${extra.join(', ')}. Check whether the server needs ${extra.length === 1 ? 'it' : 'them'}.`
+      say`Open WebUI also sent ${extra.length === 1 ? say`the header` : say`the headers`} ${extra.join(', ')}. Check whether the server needs ${extra.length === 1 ? say`it` : say`them`}.`
   ];
   if (isMcp && address) {
     if (allowed.length > 0) {
       tell.unshift(
-        `Open WebUI offered only some of its actions: ${allowed.join(', ')}. Pick the same.`
+        say`Open WebUI offered only some of its actions: ${allowed.join(', ')}. Pick the same.`
       );
     }
-    if (auth.type !== 'none') tell.unshift(`${signInName(server.auth_type)} was its sign-in.`);
+    if (auth.type !== 'none') tell.unshift(say`${signInName(server.auth_type)} was its sign-in.`);
     const index = assistant.mcpServers.length;
-    const why = tell.filter(Boolean).join(' ');
+    const why = joined(tell);
     assistant.mcpServers.push({ name, url: address, auth, ...(why && { why }) });
-    claim(where, `mcp:${index}`, `MCP server ${name}`, { reference: true });
+    claim(where, `mcp:${index}`, say`MCP server ${name}`, { reference: true });
     return;
   }
   const spec = specOf(context, server);
@@ -100,14 +99,14 @@ function readServer(context, assistant, where, [, kind, id], settle, claim) {
     found.filtered = allowed.length > 0;
     if (left.length > 0) {
       tell.unshift(
-        `Open WebUI held back these functions, and they were left out: ${left.join(', ')}.`
+        say`Open WebUI held back these functions, and they were left out: ${left.join(', ')}.`
       );
     }
     if (canonical(document.servers) !== canonical(spec.servers)) {
-      tell.unshift(`Calls go to ${address}, the address set in Open WebUI.`);
+      tell.unshift(say`Calls go to ${address}, the address set in Open WebUI.`);
     }
     const index = assistant.actions.length;
-    const why = tell.filter(Boolean).join(' ');
+    const why = joined(tell);
     assistant.actions.push({
       name,
       openapi: document,
@@ -116,11 +115,11 @@ function readServer(context, assistant, where, [, kind, id], settle, claim) {
       asksFirst: false,
       ...(why && { why })
     });
-    claim(where, `action:${index}`, `Tool server ${name}`, { reference: true });
+    claim(where, `action:${index}`, say`Tool server ${name}`, { reference: true });
     context.ledger.note({
       assistant: assistant.key,
       slot: `action:${index}:auth`,
-      what: `Sign-in of ${name}${auth.type === 'none' ? '' : ` (${signInName(server.auth_type)})`}`,
+      what: say`Sign-in of ${name}${auth.type === 'none' ? '' : say` (${signInName(server.auth_type)})`}`,
       ...authResult(auth)
     });
     return;
@@ -130,34 +129,31 @@ function readServer(context, assistant, where, [, kind, id], settle, claim) {
     : [address.replace(/\/+$/, ''), bareAddress(server.path).replace(/^\/+/, '')]
         .filter(Boolean)
         .join('/');
-  settle(where, `${noun} ${name}`, {
+  settle(where, say`${noun} ${name}`, {
     outcome: 'manual',
-    why: [
+    why: joined([
       address
-        ? `Open WebUI loaded its API description from ${place}, so it is not in the upload. Load it in iHub from there as an integration and add it to the app.`
-        : `The upload names no address for it. ${WHERE_SERVERS}`,
-      allowed.length > 0 && `Only some of its functions were offered: ${allowed.join(', ')}.`,
-      auth.type !== 'none' && `${signInName(server.auth_type)} was its sign-in.`,
+        ? say`Open WebUI loaded its API description from ${place}, so it is not in the upload. Load it in iHub from there as an integration and add it to the app.`
+        : say`The upload names no address for it. ${WHERE_SERVERS}`,
+      allowed.length > 0 && say`Only some of its functions were offered: ${allowed.join(', ')}.`,
+      auth.type !== 'none' && say`${signInName(server.auth_type)} was its sign-in.`,
       ...tell
-    ]
-      .filter(Boolean)
-      .join(' ')
+    ])
   });
 }
 
-export const WHERE_SERVERS =
-  'An admin finds its settings in Open WebUI under Admin Panel → Settings → External Tools.';
+export const WHERE_SERVERS = say`An admin finds its settings in Open WebUI under Admin Panel → Settings → External Tools.`;
 
 const SIGN_IN_NAMES = {
-  bearer: 'A key (Bearer)',
-  session: 'The Open WebUI session of the person',
-  system_oauth: 'The company sign-in of the person',
-  'oauth_2.1': 'OAuth 2.1',
-  'oauth_2.1_static': 'OAuth 2.1 with a fixed client'
+  bearer: say`A key (Bearer)`,
+  session: say`The Open WebUI session of the person`,
+  system_oauth: say`The company sign-in of the person`,
+  'oauth_2.1': say`OAuth 2.1`,
+  'oauth_2.1_static': say`OAuth 2.1 with a fixed client`
 };
 
 const signInName = (type = 'bearer') =>
-  Object.hasOwn(SIGN_IN_NAMES, asText(type)) ? SIGN_IN_NAMES[type] : `"${asText(type)}"`;
+  Object.hasOwn(SIGN_IN_NAMES, asText(type)) ? SIGN_IN_NAMES[type] : say`"${asText(type)}"`;
 
 /** How a connection signed in. Without a type Open WebUI sends the key. */
 function serverAuth({ auth_type: type, key }, headers) {

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { plainText, pointer } from '../../ledger.js';
 import { ihubPlaceholder } from '../../placeholders.js';
 import { readAccess } from './access.js';
@@ -62,8 +63,8 @@ export function readAgent(context, id, { main, copies, histories }) {
     })),
     model: agent.model || undefined
   });
-  claim(context, assistant, main, '/name', 'name', 'Name');
-  claim(context, assistant, main, '/description', 'description', 'Description');
+  claim(context, assistant, main, '/name', 'name', say`Name`);
+  claim(context, assistant, main, '/description', 'description', say`Description`);
   for (const record of [main, ...copies]) record.owner = assistant;
   readInstructions(context, assistant, main);
   assistant.starters.forEach((_starter, index) =>
@@ -73,14 +74,14 @@ export function readAgent(context, id, { main, copies, histories }) {
       main,
       `/conversation_starters/${index}`,
       `starter:${index}`,
-      'Conversation starter'
+      say`Conversation starter`
     )
   );
   readModel(context, assistant, main, 'provider');
   readParameters(context, assistant, main, '/model_parameters');
   if (!isEmpty(agent.artifacts)) {
     assistant.capabilities.canvas = true;
-    claim(context, assistant, main, '/artifacts', 'capability:canvas', 'Artifacts', {
+    claim(context, assistant, main, '/artifacts', 'capability:canvas', say`Artifacts`, {
       reference: true
     });
   }
@@ -113,28 +114,28 @@ function readInstructions(context, assistant, main) {
     const entry = ledger.claim(prompt.path, prompt.at, {
       assistant: assistant.key,
       slot: 'instructions',
-      what: 'Instructions (from a linked prompt)'
+      what: say`Instructions (from a linked prompt)`
     });
     if (!entry) {
       ledger.note({
         assistant: assistant.key,
-        what: 'Instructions (from a linked prompt)',
+        what: say`Instructions (from a linked prompt)`,
         outcome: 'moved',
         file: prompt.path,
-        to: 'app › system',
-        why: 'The same prompt is used by more than one assistant.'
+        to: say`app › system`,
+        why: say`The same prompt is used by more than one assistant.`
       });
     }
     settle(context, assistant, main, '/instructions', {
-      ...info('Instructions typed in the agent', 'LibreChat used the linked prompt instead.')
+      ...info(say`Instructions typed in the agent`, say`LibreChat used the linked prompt instead.`)
     });
     settle(context, assistant, main, '/instructionsPrompt', {
-      what: 'Link to a prompt',
+      what: say`Link to a prompt`,
       outcome: 'changed',
-      why: 'The app has a copy of the text. Later changes of the prompt do not reach it.'
+      why: say`The app has a copy of the text. Later changes of the prompt do not reach it.`
     });
   } else {
-    claim(context, assistant, main, '/instructions', 'instructions', 'Instructions');
+    claim(context, assistant, main, '/instructions', 'instructions', say`Instructions`);
     if (!isEmpty(linked)) {
       settle(
         context,
@@ -142,15 +143,15 @@ function readInstructions(context, assistant, main) {
         main,
         '/instructionsPrompt',
         lost(
-          'Instructions from a linked prompt',
-          `LibreChat used this prompt as the instructions${linked.source === 'langfuse' ? ' (kept in Langfuse)' : ''}, but ${
+          say`Instructions from a linked prompt`,
+          say`LibreChat used this prompt as the instructions${linked.source === 'langfuse' ? say` (kept in Langfuse)` : ''}, but ${
             linked.restricted
-              ? 'the person who made the export may not see it'
-              : 'its text is not in the export'
+              ? say`the person who made the export may not see it`
+              : say`its text is not in the export`
           }. ${
             isText(agent.instructions)
-              ? 'The app got the text typed in the agent, which LibreChat did not use.'
-              : 'The app has no instructions.'
+              ? say`The app got the text typed in the agent, which LibreChat did not use.`
+              : say`The app has no instructions.`
           } Copy the text of the prompt into the app.`
         )
       );
@@ -162,8 +163,8 @@ function readInstructions(context, assistant, main) {
     ledger.note({
       assistant: assistant.key,
       file: main.path,
-      what: 'Instructions, files and all else that only editors see',
-      why: 'This file is a list or was made by someone who may only view the assistant, and LibreChat leaves the instructions and the files out then. Do not use this app yet. Export the agent again (/api/agents/{id}/expanded) as someone who may edit it.'
+      what: say`Instructions, files and all else that only editors see`,
+      why: say`This file is a list or was made by someone who may only view the assistant, and LibreChat leaves the instructions and the files out then. Do not use this app yet. Export the agent again (/api/agents/{id}/expanded) as someone who may edit it.`
     });
   }
   notePlaceholders(ledger, assistant);
@@ -192,15 +193,15 @@ export function notePlaceholders(ledger, assistant) {
   )) {
     ledger.note({
       assistant: assistant.key,
-      what: `Placeholder ${text}`,
+      what: say`Placeholder ${text}`,
       outcome: 'manual',
-      why: 'iHub has no such value. Remove it from the app.'
+      why: say`iHub has no such value. Remove it from the app.`
     });
   }
 }
 
 export function readModel(context, assistant, record, providerKey) {
-  if (assistant.model) claim(context, assistant, record, '/model', 'model', 'Model');
+  if (assistant.model) claim(context, assistant, record, '/model', 'model', say`Model`);
   const provider = record.value[providerKey];
   const kind = record.value.endpointType;
   settle(
@@ -209,8 +210,8 @@ export function readModel(context, assistant, record, providerKey) {
     record,
     pointer(providerKey),
     manual(
-      `Provider of the model: ${inWords('', provider ?? '')}`,
-      'The name of the provider in LibreChat. In iHub, the provider belongs to the model. An admin connects it if no model of it is there yet.'
+      say`Provider of the model: ${inWords('', provider ?? '')}`,
+      say`The name of the provider in LibreChat. In iHub, the provider belongs to the model. An admin connects it if no model of it is there yet.`
     )
   );
   settle(
@@ -219,10 +220,10 @@ export function readModel(context, assistant, record, providerKey) {
     record,
     '/endpointType',
     info(
-      `Kind of provider: ${inWords('', kind ?? '')}`,
+      say`Kind of provider: ${inWords('', kind ?? '')}`,
       kind === 'custom'
-        ? 'An OpenAI-compatible service with an address of its own, set in librechat.yaml.'
-        : 'How LibreChat talks to the provider. In iHub this belongs to the model.'
+        ? say`An OpenAI-compatible service with an address of its own, set in librechat.yaml.`
+        : say`How LibreChat talks to the provider. In iHub this belongs to the model.`
     )
   );
 }
@@ -231,12 +232,12 @@ export function readParameters(context, assistant, record, at) {
   const parameters = context.ledger.valueAt(record.path, record.at + at);
   if (!isObject(parameters)) return;
   if (!isEmpty(parameters.temperature)) assistant.temperature = parameters.temperature;
-  claim(context, assistant, record, `${at}/temperature`, 'temperature', 'Temperature');
+  claim(context, assistant, record, `${at}/temperature`, 'temperature', say`Temperature`);
   if (parameters.web_search === true) assistant.capabilities.webSearch = true;
   if (parameters.web_search === false) {
-    settle(context, assistant, record, `${at}/web_search`, info('Web search of the model', OFF));
+    settle(context, assistant, record, `${at}/web_search`, info(say`Web search of the model`, OFF));
   } else if (parameters.web_search === true) {
-    claim(context, assistant, record, `${at}/web_search`, 'capability:webSearch', 'Web search', {
+    claim(context, assistant, record, `${at}/web_search`, 'capability:webSearch', say`Web search`, {
       reference: true
     });
   }
@@ -246,23 +247,23 @@ export function readParameters(context, assistant, record, at) {
       assistant,
       record,
       `${at}/model`,
-      info('Second copy of the model', 'The same as the model of the assistant.')
+      info(say`Second copy of the model`, say`The same as the model of the assistant.`)
     );
   }
   for (const key of THINKING_KEYS) {
     const level = parameters[key];
     if (level === 'none')
-      settle(context, assistant, record, `${at}/${key}`, info('Thinking level', OFF));
+      settle(context, assistant, record, `${at}/${key}`, info(say`Thinking level`, OFF));
     else if (isText(level) && (!assistant.thinkingLevel || assistant.thinkingLevel === level)) {
       assistant.thinkingLevel = level;
-      claim(context, assistant, record, `${at}/${key}`, 'thinkingLevel', 'Thinking level');
+      claim(context, assistant, record, `${at}/${key}`, 'thinkingLevel', say`Thinking level`);
     } else {
       settle(
         context,
         assistant,
         record,
         `${at}/${key}`,
-        lost('Second thinking level', `The app has one level, "${assistant.thinkingLevel}".`)
+        lost(say`Second thinking level`, say`The app has one level, "${assistant.thinkingLevel}".`)
       );
     }
   }
@@ -275,8 +276,8 @@ export function noteUploads(ledger, assistant) {
   if (fileUpload || codeInterpreter) return;
   ledger.note({
     assistant: assistant.key,
-    what: 'Attaching files in the chat',
+    what: say`Attaching files in the chat`,
     outcome: 'manual',
-    why: 'LibreChat allows it for every assistant unless "fileConfig" in librechat.yaml says otherwise. It is off in the app: switch on the upload if people need it.'
+    why: say`LibreChat allows it for every assistant unless "fileConfig" in librechat.yaml says otherwise. It is off in the app: switch on the upload if people need it.`
   });
 }

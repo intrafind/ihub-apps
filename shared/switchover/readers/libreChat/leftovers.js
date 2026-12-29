@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { settleOtherSharing } from './access.js';
 import { info, lost, nobody, PICTURE_WHY, settle, settleByRules } from './fates.js';
 import { FILE_METADATA_RULES, FILE_RULES } from './files.js';
@@ -46,14 +47,17 @@ export function readLeftovers(context) {
           null,
           record,
           '/filename',
-          info(`File ${record.value.filename}`, `It belongs to the skill ${skill}. See its lines.`)
+          info(
+            say`File ${record.value.filename}`,
+            say`It belongs to the skill ${skill}. See its lines.`
+          )
         );
         settle(
           context,
           null,
           record,
           '/text',
-          info('Text of a file as LibreChat read it', 'The skill has the file itself.')
+          info(say`Text of a file as LibreChat read it`, say`The skill has the file itself.`)
         );
         settleByRules(context, record, FILE_RULES, null);
         settleByRules(context, record, FILE_METADATA_RULES, null, { at: '/metadata' });
@@ -62,8 +66,8 @@ export function readLeftovers(context) {
           record.path,
           record.at,
           lost(
-            `File ${record.value.filename}`,
-            `${nobody(context, 'uses this file')} People attached it to a chat, or it is left over.`
+            say`File ${record.value.filename}`,
+            say`${nobody(context, say`uses this file`)} People attached it to a chat, or it is left over.`
           )
         );
       }
@@ -75,8 +79,8 @@ export function readLeftovers(context) {
       record,
       '/text',
       info(
-        'Text of a file as LibreChat read it',
-        'The original file or a copy of this text was used.'
+        say`Text of a file as LibreChat read it`,
+        say`The original file or a copy of this text was used.`
       )
     );
     settleByRules(context, record, FILE_RULES, null);
@@ -89,29 +93,29 @@ export function readLeftovers(context) {
       record.path,
       record.at,
       lost(
-        `Action ${name}`,
+        say`Action ${name}`,
         context.names.has(record.value.agent_id)
-          ? `It was made for "${context.names.get(record.value.agent_id)}", which does not use it any more. It was not moved.`
-          : `${nobody(context, 'uses this tool')} It was not moved.`
+          ? say`It was made for "${context.names.get(record.value.agent_id)}", which does not use it any more. It was not moved.`
+          : say`${nobody(context, say`uses this tool`)} It was not moved.`
       )
     );
   }
   for (const { path, at, value } of of.mcp.filter(({ used }) => !used)) {
     ledger.settle(path, at, {
       ...lost(
-        `MCP server ${mcpName({ value, at })}`,
-        `${nobody(context, 'uses this server')} Connect it in iHub by hand if you need it.`
+        say`MCP server ${mcpName({ value, at })}`,
+        say`${nobody(context, say`uses this server`)} Connect it in iHub by hand if you need it.`
       ),
       secret: true
     });
   }
   whole(of.accessRole, () =>
-    info('Roles of LibreChat', 'Names of its access levels. iHub has groups of its own.')
+    info(say`Roles of LibreChat`, say`Names of its access levels. iHub has groups of its own.`)
   );
   whole(of.chat, () => ({
     ...lost(
-      'Old chats',
-      `The export holds ${of.chat.length} chats or messages. iHub does not take over old chats.`
+      say`Old chats`,
+      say`Chats or messages in the export: ${of.chat.length}. iHub does not take over old chats.`
     ),
     secret: true
   }));
@@ -124,15 +128,19 @@ export function readLeftovers(context) {
         path,
         '',
         lost(
-          `Database file ${baseName(path)}`,
-          'This importer cannot read the BSON files of mongodump. Export the collection with mongoexport as JSON.'
+          say`Database file ${baseName(path)}`,
+          say`This importer cannot read the BSON files of mongodump. Export the collection with mongoexport as JSON.`
         )
       );
     } else if (pictureOwner(context, path) !== undefined) {
-      const owner = pictureOwner(context, path) || 'an assistant';
-      ledger.settle(path, '', lost(`Picture of ${owner} (file)`, PICTURE_WHY));
+      const owner = pictureOwner(context, path) || say`an assistant`;
+      ledger.settle(path, '', lost(say`Picture of ${owner} (file)`, PICTURE_WHY));
     } else if (of.file.some(({ value }) => baseName(path).startsWith(value.file_id))) {
-      ledger.settle(path, '', lost(`File ${baseName(path)}`, nobody(context, 'uses this file')));
+      ledger.settle(
+        path,
+        '',
+        lost(say`File ${baseName(path)}`, nobody(context, say`uses this file`))
+      );
     }
   }
 }

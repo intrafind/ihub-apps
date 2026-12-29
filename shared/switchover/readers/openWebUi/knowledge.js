@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { pointer } from '../../ledger.js';
 import { ACCESS_KEYS, describeAccess } from './access.js';
 import { attach, filesOf, locate, NO_DESCRIPTION, settleFileRecord } from './knowledgeFiles.js';
 import { fileName, isCollection } from './knowledgeIndex.js';
-import { inUnplaced, isUnplaced, whyNoFile } from './otherFiles.js';
+import { inUnplacedList, isUnplaced, whyNoFile } from './otherFiles.js';
 import { count, firstText, isObject, isText, listOf, lost, settleKeys } from './values.js';
 
 /**
@@ -20,15 +21,15 @@ export function readModelKnowledge(context, assistant, { path, model, at }) {
   listOf(model.meta?.knowledge).forEach((entry, index) => {
     if (!isObject(entry)) return;
     const here = `${at}/meta/knowledge/${index}`;
-    const say = fate => ({ assistant: assistant.key, ...fate });
+    const tell = fate => ({ assistant: assistant.key, ...fate });
     const nested = isObject(entry.file) ? entry.file : entry;
     const inPrompt = entry.context === 'full';
-    const name = firstText(entry.name, entry.title, fileName(nested)) || 'without a name';
+    const name = firstText(entry.name, entry.title, fileName(nested)) || say`without a name`;
     const nameAt =
       here + pointer(isText(entry.name) ? 'name' : isText(entry.title) ? 'title' : 'filename');
 
     if (isCollection(entry)) {
-      const what = `Knowledge base ${name}`;
+      const what = say`Knowledge base ${name}`;
       const base = bases.get(entry.id);
       if (base) {
         base.users += 1;
@@ -38,25 +39,25 @@ export function readModelKnowledge(context, assistant, { path, model, at }) {
       const found = filesOf(context, base) || filesOf(context, listedInEntry(entry, path, here));
       if (found) {
         for (const file of found) {
-          attach(context, assistant, file, `File ${file.name} of ${what}`, null, inPrompt);
+          attach(context, assistant, file, say`File ${file.name} of ${what}`, null, inPrompt);
         }
         ledger.settle(
           path,
           nameAt,
-          say({
+          tell({
             what,
             outcome: 'changed',
-            why: 'The app gets its own copy of the files. A file that is changed later has to be changed for every app that uses it.'
+            why: say`The app gets its own copy of the files. A file that is changed later has to be changed for every app that uses it.`
           })
         );
         if (!base?.listed) {
           ledger.note({
             assistant: assistant.key,
-            what: `${what}, number of files`,
+            what: say`${what}, number of files`,
             outcome: 'manual',
-            why: `${found.length} ${found.length === 1 ? 'file' : 'files'} came with the export. Open WebUI leaves out files it could not read and does not say so. Compare the number.${
+            why: say`${found.length} ${found.length === 1 ? say`file` : say`files`} came with the export. Open WebUI leaves out files it could not read and does not say so. Compare the number.${
               context.unplaced.lists.length > 0
-                ? ` These file lists do not say which knowledge base they belong to: ${unplacedNames(context, 'lists')}.`
+                ? say` These file lists do not say which knowledge base they belong to: ${unplacedNames(context, 'lists')}.`
                 : ''
             }`
           });
@@ -87,12 +88,17 @@ export function readModelKnowledge(context, assistant, { path, model, at }) {
             ? { path, at: `${here}${entry.file ? '/file' : ''}/data/content` }
             : known && { path: known.path, at: `${known.at}/data/content` }
       });
-      attach(context, assistant, found, `File ${name}`, { path, at: nameAt }, inPrompt);
+      attach(context, assistant, found, say`File ${name}`, { path, at: nameAt }, inPrompt);
       if (entry.file) {
         settleFileRecord(ledger, path, `${here}/file`, assistant.key);
-        settleKeys(ledger, path, `${here}/file`, assistant.key, 'Bookkeeping of a knowledge file', [
-          'filename'
-        ]);
+        settleKeys(
+          ledger,
+          path,
+          `${here}/file`,
+          assistant.key,
+          say`Bookkeeping of a knowledge file`,
+          ['filename']
+        );
       }
       settleFileRecord(ledger, path, here, assistant.key);
     }
@@ -100,28 +106,28 @@ export function readModelKnowledge(context, assistant, { path, model, at }) {
       ledger.settle(
         path,
         `${here}/context`,
-        say({
-          what: `Whole text of ${name} in every question`,
+        tell({
+          what: say`Whole text of ${name} in every question`,
           ...(allInFull
-            ? { outcome: 'moved', why: 'The app puts the whole files into the prompt too.' }
+            ? { outcome: 'moved', why: say`The app puts the whole files into the prompt too.` }
             : {
                 outcome: 'changed',
-                why: 'Open WebUI gave the model the whole text of this one and searched the others. iHub treats all files of the app alike: the whole text when it is short enough, else the parts that fit the question.'
+                why: say`Open WebUI gave the model the whole text of this one and searched the others. iHub treats all files of the app alike: the whole text when it is short enough, else the parts that fit the question.`
               })
         })
       );
     } else {
-      settleKeys(ledger, path, here, assistant.key, 'Bookkeeping of the knowledge', ['context']);
+      settleKeys(ledger, path, here, assistant.key, say`Bookkeeping of the knowledge`, ['context']);
     }
     ledger.settle(
       path,
       `${here}/description`,
-      say({
-        what: `Description of ${name}`,
+      tell({
+        what: say`Description of ${name}`,
         ...lost(NO_DESCRIPTION)
       })
     );
-    settleKeys(ledger, path, here, assistant.key, 'Bookkeeping of the knowledge', [
+    settleKeys(ledger, path, here, assistant.key, say`Bookkeeping of the knowledge`, [
       'id',
       'type',
       'user_id',
@@ -150,9 +156,9 @@ function whyNoFiles(context) {
     .filter(Boolean)
     .join(', ');
   if (unplaced) {
-    return `No file in this upload says that it belongs to this knowledge base. It can be one of these, which name none: ${unplaced}. If so, give that file the name of the knowledge base and import again.`;
+    return say`No file in this upload says that it belongs to this knowledge base. It can be one of these, which name none: ${unplaced}. If so, give that file the name of the knowledge base and import again.`;
   }
-  return 'The upload only names this knowledge base. An admin can export it in Open WebUI (Workspace → Knowledge). Add that ZIP file here, with its name unchanged, and import again.';
+  return say`The upload only names this knowledge base. An admin can export it in Open WebUI (Workspace → Knowledge). Add that ZIP file here, with its name unchanged, and import again.`;
 }
 
 /** Older versions keep the list of files inside the entry of the assistant. */
@@ -169,13 +175,13 @@ function settleListed(ledger, path, at, assistant) {
     list.forEach((file, index) => {
       if (!isObject(file)) return;
       settleFileRecord(ledger, path, `${at}/${index}`, assistant.key);
-      settleKeys(ledger, path, `${at}/${index}`, assistant.key, 'Name of a knowledge file', [
+      settleKeys(ledger, path, `${at}/${index}`, assistant.key, say`Name of a knowledge file`, [
         'filename',
         'name'
       ]);
     });
   } else if (isObject(list)) {
-    settleKeys(ledger, path, at, assistant.key, 'IDs of the knowledge files', ['file_ids']);
+    settleKeys(ledger, path, at, assistant.key, say`IDs of the knowledge files`, ['file_ids']);
   }
 }
 
@@ -184,9 +190,9 @@ function settleAccess(context, assistant, path, at, value, what) {
   for (const key of ACCESS_KEYS) {
     context.ledger.settle(path, at + pointer(key), {
       assistant,
-      what: `Who could read ${what}`,
+      what: say`Who could read ${what}`,
       outcome: 'manual',
-      why: `In iHub, everyone who may use the app can ask about its files. Before: ${before}.`
+      why: say`In iHub, everyone who may use the app can ask about its files. Before: ${before}.`
     });
   }
 }
@@ -195,17 +201,17 @@ function settleAccess(context, assistant, path, at, value, what) {
 export function readKnowledgeRecords(context) {
   const { ledger, bases } = context;
   for (const { path, value, at } of context.of('knowledge')) {
-    const what = `Knowledge base ${value.name}`;
+    const what = say`Knowledge base ${value.name}`;
     const { users, described } = bases.get(value.id);
-    const unused = lost('No assistant in this export uses it, so its files are not moved.');
+    const unused = lost(say`No assistant in this export uses it, so its files are not moved.`);
     ledger.settle(path, `${at}/name`, {
       what,
-      ...(users > 0 ? { outcome: 'info', why: 'See the assistants that use it.' } : unused)
+      ...(users > 0 ? { outcome: 'info', why: say`See the assistants that use it.` } : unused)
     });
     ledger.settle(path, `${at}/description`, {
-      what: `${what}, description`,
+      what: say`${what}, description`,
       ...(described
-        ? { outcome: 'info', why: 'See the assistants that use it.' }
+        ? { outcome: 'info', why: say`See the assistants that use it.` }
         : users > 0
           ? lost(NO_DESCRIPTION)
           : unused)
@@ -213,7 +219,7 @@ export function readKnowledgeRecords(context) {
     settleAccess(context, null, path, at, value, what);
     settleListed(ledger, path, `${at}/files`, { key: null });
     settleListed(ledger, path, `${at}/data`, { key: null });
-    settleKeys(ledger, path, at, null, 'Bookkeeping of the knowledge', [
+    settleKeys(ledger, path, at, null, say`Bookkeeping of the knowledge`, [
       'id',
       'user_id',
       'created_at',
@@ -226,8 +232,8 @@ export function readKnowledgeRecords(context) {
       const held = filesOf(context, bases.get(value.id))?.length || 0;
       if (held > 0 && held < value.file_count) {
         ledger.note({
-          what: `${what}, missing files`,
-          why: `It has ${value.file_count} files, the export holds ${held}. Open WebUI leaves out files it could not read.`
+          what: say`${what}, missing files`,
+          why: say`Files in Open WebUI: ${value.file_count}, in the export: ${held}. Open WebUI leaves out files it could not read.`
         });
       }
     }
@@ -238,7 +244,7 @@ export function readKnowledgeRecords(context) {
     const why = whyNoFile(context, path, value);
     if (why && isUnplaced(context, record)) {
       // The line of the list names every file and says what to do.
-      const fate = inUnplaced(`file list ${path}`);
+      const fate = inUnplacedList(path);
       for (const key of ['/filename', '/data/content', '/directory_path', '/directory_id']) {
         if (value.directory_path || value.directory_id || !key.startsWith('/directory'))
           ledger.settle(path, at + key, fate);
@@ -247,21 +253,21 @@ export function readKnowledgeRecords(context) {
       continue;
     }
     const fate =
-      why === '' ? { outcome: 'info', why: 'See the assistants that use it.' } : lost(why);
-    ledger.settle(path, `${at}/filename`, { what: `File ${value.filename}`, ...fate });
+      why === '' ? { outcome: 'info', why: say`See the assistants that use it.` } : lost(why);
+    ledger.settle(path, `${at}/filename`, { what: say`File ${value.filename}`, ...fate });
     ledger.settle(path, `${at}/data/content`, {
-      what: `Text of ${value.filename}`,
-      ...(why === '' ? { outcome: 'info', why: 'The original file was used instead.' } : fate)
+      what: say`Text of ${value.filename}`,
+      ...(why === '' ? { outcome: 'info', why: say`The original file was used instead.` } : fate)
     });
     const folder = firstText(value.directory_path, folderNames.get(value.directory_id));
     for (const key of ['directory_path', 'directory_id']) {
       if (!value[key]) continue;
       ledger.settle(path, at + pointer(key), {
-        what: `Folder of ${value.filename}`,
+        what: say`Folder of ${value.filename}`,
         ...lost(
           folder
-            ? `It was in the folder ${folder}. ${NO_FOLDERS}`
-            : `It was in a folder that the upload names only by this ID. ${NO_FOLDERS}`
+            ? say`It was in the folder ${folder}. ${NO_FOLDERS}`
+            : say`It was in a folder that the upload names only by this ID. ${NO_FOLDERS}`
         )
       });
     }
@@ -269,7 +275,7 @@ export function readKnowledgeRecords(context) {
   }
 }
 
-const NO_FOLDERS = 'The files of an iHub project are in one list, without folders.';
+const NO_FOLDERS = say`The files of an iHub project are in one list, without folders.`;
 
 /** The folders of knowledge bases. Returns folder ID → its name with the folders above it. */
 function readFolders(context) {
@@ -289,10 +295,10 @@ function readFolders(context) {
   for (const { path, value, at } of context.of('folder')) {
     const base = bases.get(value.knowledge_id)?.name;
     ledger.settle(path, `${at}/name`, {
-      what: `Folder ${names.get(value.id)} of ${base ? `the knowledge base ${base}` : 'a knowledge base this upload does not name'}`,
+      what: say`Folder ${names.get(value.id)} of ${base ? say`the knowledge base ${base}` : say`a knowledge base this upload does not name`}`,
       ...lost(NO_FOLDERS)
     });
-    settleKeys(ledger, path, at, null, `Bookkeeping of the folder ${names.get(value.id)}`, [
+    settleKeys(ledger, path, at, null, say`Bookkeeping of the folder ${names.get(value.id)}`, [
       'id',
       'knowledge_id',
       'parent_id',

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { BUILTIN_AUTO_VARIABLES } from '../../../promptVariables.js';
 import { pointer } from '../../ledger.js';
 import { ihubPlaceholder } from '../../placeholders.js';
@@ -22,7 +23,7 @@ export function readPrompt(context, { path, value, at }) {
       ? SWITCHED_OFF
       : {
           outcome: 'manual',
-          why: `A saved prompt for everyone, not part of an assistant. iHub has a prompt library, but this import does not fill it. Copy it to Admin → Prompts. Before, it was open to: ${describeAccess(context, value) || 'not stated'}.`
+          why: say`A saved prompt for everyone, not part of an assistant. iHub has a prompt library, but this import does not fill it. Copy it to Admin → Prompts. Before, it was open to: ${describeAccess(context, value) || say`not stated`}.`
         };
   for (const key of [
     'content',
@@ -37,7 +38,7 @@ export function readPrompt(context, { path, value, at }) {
   ]) {
     if (key in value) ledger.settle(path, at + pointer(key), { what, ...fate });
   }
-  settleKeys(ledger, path, at, null, 'Bookkeeping of Open WebUI', [
+  settleKeys(ledger, path, at, null, say`Bookkeeping of Open WebUI`, [
     'id',
     'user_id',
     'timestamp',
@@ -78,9 +79,9 @@ export function notePlaceholders(ledger, text, { assistant, where, isPrompt = fa
       if (!isPrompt) continue;
       ledger.note({
         assistant,
-        what: `Placeholder ${placeholder}`,
+        what: say`Placeholder ${placeholder}`,
         outcome: 'changed',
-        why: `It is in ${where}. Open WebUI left this text as it is; iHub fills in a value.`
+        why: say`It is in ${where}. Open WebUI left this text as it is; iHub fills in a value.`
       });
       continue;
     }
@@ -89,16 +90,17 @@ export function notePlaceholders(ledger, text, { assistant, where, isPrompt = fa
     // `toIhub` replaces it in the texts it moves. A saved prompt is not moved.
     if (mine && !isPrompt && !inner.includes('|')) continue;
     let advice;
-    if (mine) advice = `Change it to ${mine}.`;
+    if (mine) advice = say`Change it to ${mine}.`;
     else if (isPrompt) {
-      advice = `Change it to {{${name.replace(/[^\w-]+/g, '_')}}} and describe the field in the prompt.`;
-    } else if (/^[A-Z_]+$/.test(name)) advice = 'iHub has no such value. Remove it or reword it.';
-    else advice = 'Remove it, or make it an input field of the app.';
+      advice = say`Change it to {{${name.replace(/[^\w-]+/g, '_')}}} and describe the field in the prompt.`;
+    } else if (/^[A-Z_]+$/.test(name))
+      advice = say`iHub has no such value. Remove it or reword it.`;
+    else advice = say`Remove it, or make it an input field of the app.`;
     ledger.note({
       assistant,
-      what: `Placeholder ${cut(placeholder, 80)}`,
+      what: say`Placeholder ${cut(placeholder, 80)}`,
       outcome: 'manual',
-      why: `It is in ${where}, and iHub does not fill it in. ${advice}`
+      why: say`It is in ${where}, and iHub does not fill it in. ${advice}`
     });
   }
 }

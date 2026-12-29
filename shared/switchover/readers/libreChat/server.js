@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { leavesOf, pointer } from '../../ledger.js';
 import { lost, manual, settle, settleMany } from './fates.js';
 import { isEmpty, isObject, isText, listOf, textOf } from './values.js';
@@ -47,7 +48,10 @@ export function readServerFile(context, path, root) {
       Object.keys(root.modelSpecs)
         .filter(key => key !== 'list')
         .map(key => pointer(key)),
-      lost('Settings of the model menu', 'They decide what the model menu of LibreChat shows.')
+      lost(
+        say`Settings of the model menu`,
+        say`They decide what the model menu of LibreChat shows.`
+      )
     );
   }
   for (const key of SERVER_SETTINGS) {
@@ -61,9 +65,9 @@ export function readServerFile(context, path, root) {
         : [];
     ledger.settle(path, pointer(key), {
       ...manual(
-        `Setting "${key}" of the LibreChat server`,
-        `It holds for the whole server, not for one assistant.${
-          names.length > 0 ? ` Providers of models: ${names.join(', ')}.` : ''
+        say`Setting "${key}" of the LibreChat server`,
+        say`It holds for the whole server, not for one assistant.${
+          names.length > 0 ? say` Providers of models: ${names.join(', ')}.` : ''
         } An admin sets it up in iHub if people need it.`
       ),
       secret: CAN_HOLD_KEYS.has(key)
@@ -75,7 +79,7 @@ export function readServerFile(context, path, root) {
 function readModelSpec(context, path, spec, index) {
   const { ledger } = context;
   const label = isObject(spec.label) ? Object.values(spec.label)[0] : spec.label;
-  const what = `Model specification ${textOf(label) || textOf(spec.name) || index + 1}`;
+  const what = say`Model specification ${textOf(label) || textOf(spec.name) || index + 1}`;
   const record = { path, at: pointer('modelSpecs', 'list', index) };
   const preset = isObject(spec.preset) ? spec.preset : {};
   if (isText(spec.name)) context.specs.set(spec.name, what);
@@ -86,8 +90,8 @@ function readModelSpec(context, path, spec, index) {
       record,
       pointer('preset', key),
       manual(
-        `${what}: ${key === 'greeting' ? 'greeting' : 'instructions'} (${key})`,
-        'It has a text of its own. Create an app with it if people need it.'
+        key === 'greeting' ? say`${what}: greeting (${key})` : say`${what}: instructions (${key})`,
+        say`It has a text of its own. Create an app with it if people need it.`
       )
     );
   }
@@ -96,7 +100,7 @@ function readModelSpec(context, path, spec, index) {
     null,
     record,
     '/conversation_starters',
-    manual(`${what}: conversation starters`, 'Add them to the app you create for it.')
+    manual(say`${what}: conversation starters`, say`Add them to the app you create for it.`)
   );
   const rest = Object.keys(spec).flatMap(key =>
     key === 'preset' ? Object.keys(preset).map(name => pointer(key, name)) : [pointer(key)]
@@ -109,8 +113,8 @@ function readModelSpec(context, path, spec, index) {
     lost(
       what,
       isText(preset.agent_id)
-        ? 'An entry of the model menu that opens an agent. Agents are imported by themselves.'
-        : 'An entry of the model menu, set up by an admin. It is not imported.'
+        ? say`An entry of the model menu that opens an agent. Agents are imported by themselves.`
+        : say`An entry of the model menu, set up by an admin. It is not imported.`
     )
   );
 }

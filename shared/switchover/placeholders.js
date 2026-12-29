@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from './messages.js';
 import { BUILTIN_AUTO_VARIABLES, extractVariableNames } from '../promptVariables.js';
 
 /**
@@ -52,21 +53,21 @@ export function convertPlaceholders(original, map = {}) {
   const filled = extractVariableNames(original).filter(name => FILLED.has(name) && !known(name));
   const why = [];
   if (changes.size > 0) {
-    why.push(`Placeholders now have the names iHub fills in: ${inWords(changes)}.`);
+    why.push(say`Placeholders now have the names iHub fills in: ${inWords(changes)}.`);
     if ([...changes.values()].some(after => after.includes('{{location}}'))) {
-      why.push('iHub fills in the location only for people whose profile has one.');
+      why.push(say`iHub fills in the location only for people whose profile has one.`);
     }
-    why.push('All other text moved word for word.');
+    why.push(say`All other text moved word for word.`);
   }
   if (filled.length > 0) {
     const names = filled.map(name => `{{${name}}}`).join(', ');
     why.push(
       changes.size > 0
-        ? `iHub also puts a value of its own in place of ${names}.`
-        : `The text moved word for word, but iHub puts a value of its own in place of ${names}.`
+        ? say`iHub also puts a value of its own in place of ${names}.`
+        : say`The text moved word for word, but iHub puts a value of its own in place of ${names}.`
     );
   }
-  return { text, fate: why.length > 0 ? { outcome: 'changed', why: why.join(' ') } : null };
+  return { text, fate: why.length > 0 ? { outcome: 'changed', why: joined(why) } : null };
 }
 
 /** The placeholders of a text that iHub only shows, and so never fills in. */

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from '../../messages.js';
 import { asText, pointer } from '../../ledger.js';
 import { ACCESS_KEYS, describeAccess } from './access.js';
 import {
@@ -37,12 +38,10 @@ export function describeCode(value) {
       const text = sentence(description).replace(/\.$/, '');
       return text ? `${asText(name)} (${cut(text, 120)})` : asText(name);
     });
-  return [
-    about && about !== sentence(value.name) ? `It says about itself: ${cut(about, 300)}` : '',
-    specs.length > 0 ? `Functions: ${specs.join('; ')}.` : ''
-  ]
-    .filter(Boolean)
-    .join(' ');
+  return joined([
+    about && about !== sentence(value.name) ? say`It says about itself: ${cut(about, 300)}` : '',
+    specs.length > 0 ? say`Functions: ${specs.join('; ')}.` : ''
+  ]);
 }
 
 /** The names of the settings a Python tool declares; their values are not in its code. */
@@ -62,8 +61,7 @@ function settingsOf(source) {
   return [...new Set(names)];
 }
 
-export const REBUILD =
-  'Rebuild it as an integration in iHub, or run it as an MCP server and connect that.';
+export const REBUILD = say`Rebuild it as an integration in iHub, or run it as an MCP server and connect that.`;
 
 /** A function in the words of the report. */
 function describeFunction(value) {
@@ -71,42 +69,36 @@ function describeFunction(value) {
   const about = describeCode(value);
   if (value.type === 'filter') {
     const parts = [
-      /\bdef inlet\b/.test(source) && 'every question before the model saw it',
-      /\bdef (outlet|stream)\b/.test(source) && 'every answer before people saw it'
+      /\bdef inlet\b/.test(source) && say`every question before the model saw it`,
+      /\bdef (outlet|stream)\b/.test(source) && say`every answer before people saw it`
     ].filter(Boolean);
     return {
-      noun: 'Filter',
-      why: [
-        `Python code that could change ${parts.join(' and ') || 'questions and answers'}. Answers can differ without it.`,
+      noun: say`Filter`,
+      why: joined([
+        say`Python code that could change ${joined(parts, say` and `) || say`questions and answers`}. Answers can differ without it.`,
         about,
-        'iHub does not run it. Check what it protected or added before people switch.'
-      ]
-        .filter(Boolean)
-        .join(' ')
+        say`iHub does not run it. Check what it protected or added before people switch.`
+      ])
     };
   }
   if (value.type === 'pipe') {
     return {
-      noun: 'Pipe',
-      why: [
-        'Python code that answers in place of a model. iHub does not run it.',
+      noun: say`Pipe`,
+      why: joined([
+        say`Python code that answers in place of a model. iHub does not run it.`,
         about,
-        'An assistant built on it needs another model.'
-      ]
-        .filter(Boolean)
-        .join(' ')
+        say`An assistant built on it needs another model.`
+      ])
     };
   }
   return {
-    noun: value.type === 'action' ? 'Button' : 'Function',
-    why: [
+    noun: value.type === 'action' ? say`Button` : say`Function`,
+    why: joined([
       value.type === 'action'
-        ? 'A button under each answer that ran Python code. iHub has no such buttons.'
-        : 'Python code that runs only inside Open WebUI.',
+        ? say`A button under each answer that ran Python code. iHub has no such buttons.`
+        : say`Python code that runs only inside Open WebUI.`,
       about
-    ]
-      .filter(Boolean)
-      .join(' ')
+    ])
   };
 }
 
@@ -115,10 +107,10 @@ export function readModelFunctions(context, assistant, { model }, settle) {
   const fate = (id, noun, missing) => {
     const value = functions.get(id);
     if (!value)
-      return [`${noun} ${asText(id)}`, lost(`${missing} Its code is not in this export.`)];
+      return [say`${noun} ${asText(id)}`, lost(say`${missing} Its code is not in this export.`)];
     const told = describeFunction(value);
     return [
-      `${told.noun} ${firstText(value.name, value.id)}`,
+      say`${told.noun} ${firstText(value.name, value.id)}`,
       value.is_active === false ? SWITCHED_OFF : lost(told.why)
     ];
   };
@@ -128,17 +120,19 @@ export function readModelFunctions(context, assistant, { model }, settle) {
     listOf(model.meta?.[key]).forEach((id, index) => {
       const [what, told] = fate(
         id,
-        'Filter',
-        'Python code that could change every question and answer. Answers can differ without it.'
+        say`Filter`,
+        say`Python code that could change every question and answer. Answers can differ without it.`
       );
-      const why = byDefault.has(id) ? `${told.why} It was on from the start of a chat.` : told.why;
-      settle(`/meta/${key}/${index}`, what, { ...told, why }, { group: `filter ${asText(id)}` });
+      const why = byDefault.has(id)
+        ? say`${told.why} It was on from the start of a chat.`
+        : told.why;
+      settle(`/meta/${key}/${index}`, what, { ...told, why }, { group: `filter:${asText(id)}` });
     });
   }
   listOf(model.meta?.actionIds).forEach((id, index) =>
     settle(
       `/meta/actionIds/${index}`,
-      ...fate(id, 'Button', 'A button under each answer. iHub has no such buttons.')
+      ...fate(id, say`Button`, say`A button under each answer. iHub has no such buttons.`)
     )
   );
   for (const { value } of context.of('function')) {
@@ -147,7 +141,7 @@ export function readModelFunctions(context, assistant, { model }, settle) {
       const { why } = describeFunction(value);
       context.ledger.note({
         assistant: assistant.key,
-        what: `Filter ${firstText(value.name, value.id)} (for all assistants)`,
+        what: say`Filter ${firstText(value.name, value.id)} (for all assistants)`,
         why
       });
     }
@@ -155,8 +149,8 @@ export function readModelFunctions(context, assistant, { model }, settle) {
     if (value.type === 'pipe' && (base === value.id || base.startsWith(`${value.id}.`))) {
       context.ledger.note({
         assistant: assistant.key,
-        what: `Built on the pipe ${firstText(value.name, value.id)}`,
-        why: 'This assistant did not talk to a model but to Python code inside Open WebUI, which iHub does not run. Its answers will differ.'
+        what: say`Built on the pipe ${firstText(value.name, value.id)}`,
+        why: say`This assistant did not talk to a model but to Python code inside Open WebUI, which iHub does not run. Its answers will differ.`
       });
     }
   }
@@ -170,8 +164,8 @@ function usersOf(context, key, id) {
     .filter(model => listOf(model.meta?.[key]).includes(id))
     .map(model => firstText(model.name, model.id));
   return names.length > 0
-    ? `Used by ${names.join(', ')}.`
-    : 'No assistant in this export has it switched on.';
+    ? say`Used by ${names.join(', ')}.`
+    : say`No assistant in this export has it switched on.`;
 }
 
 /** A record of code: one line in the report, however many fields it has. */
@@ -179,7 +173,7 @@ function settleCode(context, { path, value, at }, what, fate) {
   const { ledger } = context;
   const meta = isObject(value.meta) ? value.meta : {};
   const noCode = !isText(value.content) && fate.outcome === 'lost';
-  const why = noCode ? `${fate.why} The export names it but does not hold its code.` : fate.why;
+  const why = noCode ? say`${fate.why} The export names it but does not hold its code.` : fate.why;
   const settle = (where, more) => ledger.settle(path, at + where, { what, ...fate, why, ...more });
   settle('/name');
   settle('/type');
@@ -187,9 +181,9 @@ function settleCode(context, { path, value, at }, what, fate) {
   settle('/specs');
   for (const key of ACCESS_KEYS) {
     ledger.settle(path, at + pointer(key), {
-      what: `${what}, who could use it`,
+      what: say`${what}, who could use it`,
       outcome: fate.outcome === 'info' ? 'info' : 'manual',
-      why: `Before: ${describeAccess(context, value)}. Keep it in mind if you rebuild it.`
+      why: say`Before: ${describeAccess(context, value)}. Keep it in mind if you rebuild it.`
     });
   }
   // The code can hold a password somebody typed into it.
@@ -197,7 +191,7 @@ function settleCode(context, { path, value, at }, what, fate) {
   settle('/valves', { secret: true });
   settle('/is_active');
   settle('/is_global');
-  settleKeys(ledger, path, at, null, 'Bookkeeping of Open WebUI', [
+  settleKeys(ledger, path, at, null, say`Bookkeeping of Open WebUI`, [
     'id',
     'user_id',
     'version_id',
@@ -216,13 +210,13 @@ function settleCode(context, { path, value, at }, what, fate) {
   if (fate.outcome !== 'info' && (settings.length > 0 || given.length > 0)) {
     const held = given.length > 0 || files.length > 0;
     ledger.note({
-      what: `${what}, settings`,
+      what: say`${what}, settings`,
       outcome: 'manual',
-      why: `It had these settings: ${[...new Set([...settings, ...given])].join(', ')}. ${
+      why: say`It had these settings: ${[...new Set([...settings, ...given])].join(', ')}. ${
         held
-          ? 'Their values are in the export but not shown here, because they can hold passwords.'
-          : 'Exports do not hold their values. Write them down in Open WebUI before you switch it off.'
-      }${meta.has_user_valves ? ' People could also have settings of their own.' : ''}`
+          ? say`Their values are in the export but not shown here, because they can hold passwords.`
+          : say`Exports do not hold their values. Write them down in Open WebUI before you switch it off.`
+      }${meta.has_user_valves ? say` People could also have settings of their own.` : ''}`
     });
   }
 }
@@ -232,18 +226,16 @@ export function readTool(context, record) {
   settleCode(
     context,
     record,
-    `Tool ${firstText(value.name, value.id)} (code)`,
+    say`Tool ${firstText(value.name, value.id)} (code)`,
     value.is_active === false
       ? SWITCHED_OFF
       : lost(
-          [
-            'Python code that runs only inside Open WebUI. It was not run or converted.',
+          joined([
+            say`Python code that runs only inside Open WebUI. It was not run or converted.`,
             describeCode(value),
             usersOf(context, 'toolIds', value.id),
             REBUILD
-          ]
-            .filter(Boolean)
-            .join(' ')
+          ])
         )
   );
 }
@@ -252,17 +244,17 @@ export function readFunction(context, record) {
   const { value } = record;
   const { noun, why } = describeFunction(value);
   let reach = '';
-  if (value.type === 'filter' && value.is_global) reach = 'It worked for all assistants.';
+  if (value.type === 'filter' && value.is_global) reach = say`It worked for all assistants.`;
   else if (value.type === 'filter') reach = usersOf(context, 'filterIds', value.id);
   else if (value.type === 'action') {
     reach = value.is_global
-      ? 'It was there for all assistants.'
+      ? say`It was there for all assistants.`
       : usersOf(context, 'actionIds', value.id);
   }
   settleCode(
     context,
     record,
-    `${noun} ${firstText(value.name, value.id)} (code)`,
-    value.is_active === false ? SWITCHED_OFF : lost([why, reach].filter(Boolean).join(' '))
+    say`${noun} ${firstText(value.name, value.id)} (code)`,
+    value.is_active === false ? SWITCHED_OFF : lost(joined([why, reach]))
   );
 }

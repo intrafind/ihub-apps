@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { asText } from '../../ledger.js';
 import { isObject, isText, listOf } from './values.js';
 
@@ -90,8 +91,11 @@ export function readChats(context) {
   }
   if (taken === 0) return;
   context.ledger.note({
-    what: `${taken} questions with their old answers`,
+    what:
+      taken === 1
+        ? say`1 question with its old answer`
+        : say`${taken} questions with their old answers`,
     outcome: 'info',
-    why: 'The first question of each chat with an imported agent, for the comparison. Questions with attached files are left out.'
+    why: say`The first question of each chat with an imported agent, for the comparison. Questions with attached files are left out.`
   });
 }

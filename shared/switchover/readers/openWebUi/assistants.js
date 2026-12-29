@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { asText } from '../../ledger.js';
 import { ACCESS_KEYS, describeAccess } from './access.js';
 import { readModelFunctions } from './code.js';
@@ -62,61 +63,63 @@ export function readAssistant(context, entry) {
   if (!model.base_model_id) {
     ledger.note({
       assistant: key,
-      what: 'Not an assistant in Open WebUI',
+      what: say`Not an assistant in Open WebUI`,
       outcome: 'changed',
-      why: `These are the settings an admin put on the base model ${assistant.name} itself. They applied to everyone who picked that model. Because they hold ${ownContent(model)}, they became an app too. Do not switch it on if you do not need it.`
+      why: say`These are the settings an admin put on the base model ${assistant.name} itself. They applied to everyone who picked that model. Because they hold ${ownContent(model)}, they became an app too. Do not switch it on if you do not need it.`
     });
   }
 
   // iHub stores both without spaces around them; that is no other text.
-  if (isText(model.name)) claim('/name', 'name', 'Name', { expect: model.name.trim() });
+  if (isText(model.name)) claim('/name', 'name', say`Name`, { expect: model.name.trim() });
   if (isText(meta.description)) {
-    claim('/meta/description', 'description', 'Description', { expect: meta.description.trim() });
+    claim('/meta/description', 'description', say`Description`, {
+      expect: meta.description.trim()
+    });
   }
-  if (isText(params.system)) claim('/params/system', 'instructions', 'Instructions');
-  claim(model.base_model_id ? '/base_model_id' : '/id', 'model', 'Base model');
+  if (isText(params.system)) claim('/params/system', 'instructions', say`Instructions`);
+  claim(model.base_model_id ? '/base_model_id' : '/id', 'model', say`Base model`);
   if (typeof params.temperature === 'number' || isText(params.temperature)) {
-    claim('/params/temperature', 'temperature', 'Temperature');
+    claim('/params/temperature', 'temperature', say`Temperature`);
   }
   if (assistant.thinkingLevel) {
-    claim('/params/reasoning_effort', 'thinkingLevel', 'Reasoning effort');
+    claim('/params/reasoning_effort', 'thinkingLevel', say`Reasoning effort`);
   }
   starters.forEach((_starter, index) => {
     const slot = `starter:${index}`;
-    claim(`/meta/suggestion_prompts/${index}/content`, slot, 'Suggested question');
+    claim(`/meta/suggestion_prompts/${index}/content`, slot, say`Suggested question`);
     // A title is a list of short texts. Anything else stays unclaimed and is reported.
     const title = ledger.valueAt(path, `${at}/meta/suggestion_prompts/${index}/title`);
     if (firstText(...[title].flat()) && [title].flat().every(part => isText(part) || part === '')) {
-      claim(`/meta/suggestion_prompts/${index}/title`, slot, 'Suggested question', {
+      claim(`/meta/suggestion_prompts/${index}/title`, slot, say`Suggested question`, {
         reference: true
       });
     }
   });
   if (isText(params.system)) {
-    notePlaceholders(ledger, params.system, { assistant: key, where: 'the instructions' });
+    notePlaceholders(ledger, params.system, { assistant: key, where: say`the instructions` });
     if (/^@\S+\.\w{1,5}$/.test(params.system.trim())) {
       ledger.note({
         assistant: key,
-        what: 'Instructions in another file',
+        what: say`Instructions in another file`,
         outcome: 'manual',
-        why: `The instructions are only "${params.system.trim()}", which looks like the name of a file. Copy the text of that file into the app.`
+        why: say`The instructions are only "${params.system.trim()}", which looks like the name of a file. Copy the text of that file into the app.`
       });
     }
   }
   starters.forEach(({ text }) =>
-    notePlaceholders(ledger, text, { assistant: key, where: 'a suggested question' })
+    notePlaceholders(ledger, text, { assistant: key, where: say`a suggested question` })
   );
 
   let access = false;
   for (const field of ACCESS_KEYS) {
-    if (field in model) access = Boolean(claim(`/${field}`, 'access', 'Sharing')) || access;
+    if (field in model) access = Boolean(claim(`/${field}`, 'access', say`Sharing`)) || access;
   }
   if (!access) {
     ledger.note({
       assistant: key,
-      what: 'Sharing',
+      what: say`Sharing`,
       outcome: 'manual',
-      why: 'The export does not say who could use this assistant. Who may use the app is set per group in iHub.'
+      why: say`The export does not say who could use this assistant. Who may use the app is set per group in iHub.`
     });
   }
 
@@ -133,7 +136,7 @@ export function readAssistant(context, entry) {
     const known = id in capabilities;
     if (!known) assistant.capabilities[capability] = true;
     if (known && !capabilities[id]) {
-      settle(`/meta/defaultFeatureIds/${index}`, `${what} on from the start`, SWITCHED_OFF);
+      settle(`/meta/defaultFeatureIds/${index}`, say`${what} on from the start`, SWITCHED_OFF);
     } else {
       claim(`/meta/defaultFeatureIds/${index}`, `capability:${capability}`, what, {
         reference: true
@@ -149,16 +152,16 @@ export function readAssistant(context, entry) {
     const name = context.modelNames.get(id) || asText(id);
     const helper = assistant.helpers.length;
     assistant.helpers.push({ name, ...(context.assistantIds.has(id) && { key: id }) });
-    claim(`/meta/subagents/model_ids/${index}`, `helper:${helper}`, `Helper ${name}`, {
+    claim(`/meta/subagents/model_ids/${index}`, `helper:${helper}`, say`Helper ${name}`, {
       reference: true
     });
   });
   if (isText(meta.terminalId)) {
     settle(
       '/meta/terminalId',
-      'Terminal server',
+      say`Terminal server`,
       lost(
-        'The assistant could run commands on this server. An app has no terminal to run commands in.'
+        say`The assistant could run commands on this server. An app has no terminal to run commands in.`
       )
     );
   }
@@ -169,21 +172,21 @@ export function readAssistant(context, entry) {
 function readUpload(ledger, assistant, capabilities, claim) {
   if (typeof capabilities.vision === 'boolean') {
     assistant.capabilities.imageUpload = capabilities.vision;
-    claim('/meta/capabilities/vision', 'capability:imageUpload', 'Pictures in a question', {
+    claim('/meta/capabilities/vision', 'capability:imageUpload', say`Pictures in a question`, {
       reference: true
     });
   }
   assistant.capabilities.fileUpload = capabilities.file_upload !== false;
   if (typeof capabilities.file_upload === 'boolean') {
-    claim('/meta/capabilities/file_upload', 'capability:fileUpload', 'File upload', {
+    claim('/meta/capabilities/file_upload', 'capability:fileUpload', say`File upload`, {
       reference: true
     });
     return;
   }
   ledger.note({
     assistant: assistant.key,
-    what: 'File upload',
+    what: say`File upload`,
     outcome: 'moved',
-    why: 'The export does not mention it. Open WebUI allows it then, and so does the app.'
+    why: say`The export does not mention it. Open WebUI allows it then, and so does the app.`
   });
 }

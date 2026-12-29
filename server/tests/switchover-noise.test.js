@@ -7,6 +7,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import './support/switchoverTexts.js';
 import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
 import { convertExport } from '../../shared/switchover/index.js';

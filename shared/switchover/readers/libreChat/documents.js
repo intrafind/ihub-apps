@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { asText, pointer } from '../../ledger.js';
 import { nameLeftovers } from '../support.js';
 import { info } from './fates.js';
@@ -27,10 +28,10 @@ export function openDocuments(context) {
     if (PRIVATE_COLLECTION.test(baseName(path))) {
       ledger.addFile(path, files.bytes(path));
       ledger.settle(path, '', {
-        what: `Collection ${baseName(path)}`,
+        what: say`Collection ${baseName(path)}`,
         outcome: 'lost',
         secret: true,
-        why: 'People, sign-ins and stored keys are not imported. Sign-in is set up in iHub, and an admin enters the keys of tools again. Delete this file when you no longer need it.'
+        why: say`People, sign-ins and stored keys are not imported. Sign-in is set up in iHub, and an admin enters the keys of tools again. Delete this file when you no longer need it.`
       });
       continue;
     }
@@ -65,25 +66,25 @@ export function openDocuments(context) {
 
 const NAMED_BY = 'name title displayTitle filename serverName command domain'.split(' ');
 const RECORD_NAME = {
-  agent: 'Assistant',
-  preset: 'Preset',
-  action: 'Action',
-  mcp: 'MCP server',
-  skill: 'Skill',
-  skillFile: 'File of a skill',
-  file: 'File',
-  chat: 'Conversation',
-  promptGroup: 'Prompt',
-  prompt: 'Prompt',
-  group: 'Group',
-  role: 'Role',
-  accessRole: 'Right'
+  agent: say`Assistant`,
+  preset: say`Preset`,
+  action: say`Action`,
+  mcp: say`MCP server`,
+  skill: say`Skill`,
+  skillFile: say`File of a skill`,
+  file: say`File`,
+  chat: say`Conversation`,
+  promptGroup: say`Prompt`,
+  prompt: say`Prompt`,
+  group: say`Group`,
+  role: say`Role`,
+  accessRole: say`Right`
 };
 
 /** `Skill ladder-check`, or `''` for a record without a name. */
 function nameOfRecord({ kind, value }) {
   const name = NAMED_BY.map(key => textOf(value[key])).find(isText);
-  return name ? `${RECORD_NAME[kind] || 'Record'} ${name}` : '';
+  return name ? say`${RECORD_NAME[kind] || say`Record`} ${name}` : '';
 }
 
 /** Paging fields around the records. */
@@ -101,14 +102,14 @@ function settleListFields(ledger, path, root) {
     'pages'
   ]) {
     if (!isEmpty(root[key]) && typeof root[key] !== 'object') {
-      ledger.settle(path, pointer(key), info('Paging of the list'));
+      ledger.settle(path, pointer(key), info(say`Paging of the list`));
     }
   }
   if (root.has_more === true) {
     ledger.note({
-      what: 'More entries',
+      what: say`More entries`,
       file: path,
-      why: 'The list says that more entries follow. This file does not hold all of them; export the next pages too.'
+      why: say`The list says that more entries follow. This file does not hold all of them; export the next pages too.`
     });
   }
 }

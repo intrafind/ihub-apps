@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { pointer } from '../../ledger.js';
 import { whoIs } from './access.js';
 import { listOf, lost, settleKeys } from './values.js';
@@ -13,10 +14,10 @@ import { listOf, lost, settleKeys } from './values.js';
 
 export function readGroup(context, { path, value, at }) {
   const { ledger } = context;
-  const what = `Group ${value.name}`;
+  const what = say`Group ${value.name}`;
   const fate = {
     outcome: 'manual',
-    why: 'iHub takes groups from your sign-in system. Set up this group there or in iHub, and choose its apps.'
+    why: say`iHub takes groups from your sign-in system. Set up this group there or in iHub, and choose its apps.`
   };
   for (const key of ['name', 'description', 'member_count', 'permissions', 'data']) {
     ledger.settle(path, at + pointer(key), { what, ...fate });
@@ -29,11 +30,11 @@ export function readGroup(context, { path, value, at }) {
       .map(person => person.value.id)
   ];
   ledger.settle(path, `${at}/user_ids`, {
-    what: `${what}, members`,
+    what: say`${what}, members`,
     ...fate,
-    why: `Members: ${whoIs(context, [], members) || 'none'}. ${fate.why}`
+    why: say`Members: ${whoIs(context, [], members) || say`none`}. ${fate.why}`
   });
-  settleKeys(ledger, path, at, null, 'Bookkeeping of Open WebUI', [
+  settleKeys(ledger, path, at, null, say`Bookkeeping of Open WebUI`, [
     'id',
     'parent_group_id',
     'user_id',
@@ -45,7 +46,7 @@ export function readGroup(context, { path, value, at }) {
 /** An account. iHub takes people from the sign-in system; only what they typed in themselves is lost. */
 export function readPerson(context, { path, value, at }) {
   const { ledger } = context;
-  const what = `Person ${value.name}`;
+  const what = say`Person ${value.name}`;
   settleKeys(
     ledger,
     path,
@@ -53,9 +54,9 @@ export function readPerson(context, { path, value, at }) {
     null,
     what,
     ['name', 'email', 'username', 'role', 'group_ids', 'groups', 'is_active'],
-    'iHub takes people and their groups from your sign-in system.'
+    say`iHub takes people and their groups from your sign-in system.`
   );
-  settleKeys(ledger, path, at, null, `${what}, bookkeeping of Open WebUI`, [
+  settleKeys(ledger, path, at, null, say`${what}, bookkeeping of Open WebUI`, [
     'id',
     'profile_image_url',
     'presence_state',
@@ -68,8 +69,8 @@ export function readPerson(context, { path, value, at }) {
   ]);
   for (const key of Object.keys(value)) {
     ledger.settle(path, at + pointer(key), {
-      what: `${what}, ${key}`,
-      ...lost('Personal settings of Open WebUI are not moved. Values are not shown here.'),
+      what: say`${what}, ${key}`,
+      ...lost(say`Personal settings of Open WebUI are not moved. Values are not shown here.`),
       secret: true
     });
   }

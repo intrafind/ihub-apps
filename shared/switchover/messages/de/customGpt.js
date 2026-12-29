@@ -1,0 +1,249 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/** German for the texts of the reader customGpt. See ../../messages.js. */
+export default {
+  Canvas: 'Canvas',
+  'No GPT in this upload names this file, so no app got it. If it belongs to one, add it to the project of that app by hand.':
+    'Kein GPT in diesem Upload nennt diese Datei, deshalb hat keine App sie bekommen. Wenn sie zu einem GPT gehört, fügen Sie sie dem Projekt der App von Hand hinzu.',
+  'Paging of the list': 'Seitenangaben der Liste',
+  'More GPTs': 'Weitere GPTs',
+  'The list says that more GPTs follow. This file does not hold all of them; export the next pages too.':
+    'Die Liste sagt, dass weitere GPTs folgen. Diese Datei enthält nicht alle. Exportieren Sie auch die nächsten Seiten.',
+  'Files people attach in the chat': 'Dateien, die Personen im Chat anhängen',
+  'app › upload': 'App › Upload',
+  'In ChatGPT people can attach files to any GPT, so uploads are on in the app. iHub takes documents up to 20 MB and pictures up to 10 MB, and no audio. Pictures need a model that can see.':
+    'In ChatGPT können Personen bei jedem GPT Dateien anhängen, deshalb ist der Upload in der App eingeschaltet. iHub nimmt Dokumente bis 20 MB und Bilder bis 10 MB, aber kein Audio. Für Bilder ist ein Modell nötig, das sie erkennen kann.',
+  '{1}, second copy': '{1}, zweite Kopie',
+  '{1}, second copy: {2}': '{1}, zweite Kopie: {2}',
+  'Differs from the copy that was imported.': 'Weicht von der importierten Kopie ab.',
+  'The upload holds a file with this name only in the folder of another GPT ({1}). If it is the same file, add it by hand.':
+    'Der Upload enthält eine Datei mit diesem Namen nur im Ordner eines anderen GPT ({1}). Wenn es dieselbe Datei ist, fügen Sie sie von Hand hinzu.',
+  'The export holds {1} different files called {2} and does not say which one is meant: {3}. Add the right one by hand.':
+    'Der Export enthält {1} verschiedene Dateien mit dem Namen {2} und sagt nicht, welche gemeint ist: {3}. Fügen Sie die richtige von Hand hinzu.',
+  'The upload holds it as {1}. Check that it is the right file.':
+    'Im Upload heißt sie {1}. Prüfen Sie, ob es die richtige Datei ist.',
+  'Found by its name only, and the export names more than one file with this name. Check that it is the right one.':
+    'Nur am Namen erkannt, und der Export nennt mehrere Dateien mit diesem Namen. Prüfen Sie, ob es die richtige ist.',
+  'File in the archive {1}': 'Datei im Archiv {1}',
+  'iHub reads no archives as knowledge. Add this file to the project by hand.':
+    'iHub liest keine Archive als Wissen. Fügen Sie diese Datei dem Projekt von Hand hinzu.',
+  'An archive. iHub reads no archives as knowledge; add the files in it by hand.':
+    'Ein Archiv. iHub liest keine Archive als Wissen. Fügen Sie die Dateien darin von Hand hinzu.',
+  'ChatGPT no longer has this file (it expired). Add your own copy by hand.':
+    'ChatGPT hat diese Datei nicht mehr (sie ist abgelaufen). Fügen Sie Ihre eigene Kopie von Hand hinzu.',
+  'A file without a name': 'Eine Datei ohne Namen',
+  'The export lists a file but says neither its name nor its ID.':
+    'Der Export führt eine Datei auf, nennt aber weder ihren Namen noch ihre ID.',
+  'GPT {1}': 'GPT {1}',
+  'The export holds no configuration for this GPT, so it did not become an app.':
+    'Der Export enthält keine Konfiguration für dieses GPT, deshalb wurde keine App daraus.',
+  Sharing: 'Freigabe',
+  'ID in ChatGPT': 'ID in ChatGPT',
+  Created: 'Erstellt',
+  'Builder name': 'Name der Person, die es gebaut hat',
+  'An iHub app does not show who built it.': 'Eine iHub-App zeigt nicht, wer sie gebaut hat.',
+  'ID of the owner in ChatGPT': 'ID der Person in ChatGPT, der es gehört',
+  Owner: 'Besitz',
+  'An iHub app has no owner. The administrators look after it.':
+    'Eine iHub-App gehört keiner einzelnen Person. Die Administratoren kümmern sich darum.',
+  'recommended model': 'empfohlenes Modell',
+  picture: 'Bild',
+  canvas: 'Canvas',
+  'connected apps': 'verbundene Apps',
+  'Left out by the Compliance API: {1} and changes nobody published':
+    'Von der Compliance API ausgelassen: {1} und Änderungen, die niemand veröffentlicht hat',
+  'The Compliance API does not return them, so nobody can tell from the export whether this GPT had them. Check in ChatGPT.':
+    'Die Compliance API gibt das nicht zurück. Aus dem Export lässt sich nicht erkennen, ob dieses GPT es hatte. Prüfen Sie es in ChatGPT.',
+  'People a GPT was shared with: {1}': 'Personen, für die ein GPT freigegeben war: {1}',
+  'Nothing says which GPT this list is of. Put the ID of the GPT into the name of the file, or compare with ChatGPT.':
+    'Nichts sagt, zu welchem GPT diese Liste gehört. Setzen Sie die ID des GPT in den Namen der Datei oder vergleichen Sie mit ChatGPT.',
+  'shared with {1}': 'freigegeben für {1}',
+  'ID of a person in ChatGPT': 'ID einer Person in ChatGPT',
+  'The export does not say who could use this GPT. Look it up in ChatGPT before you switch the app on.':
+    'Der Export sagt nicht, wer dieses GPT verwenden konnte. Sehen Sie in ChatGPT nach, bevor Sie die App einschalten.',
+  '{1} version {2}': '{1} Version {2}',
+  Newer: 'Neuere',
+  Older: 'Ältere',
+  'This version is newer than the one that was imported. Export the list of GPTs again to get it.':
+    'Diese Version ist neuer als die importierte. Exportieren Sie die Liste der GPTs noch einmal, um sie zu bekommen.',
+  'Only the newest version is imported. This one is called "{1}": if it is another GPT, upload its file separately.':
+    'Nur die neueste Version wird importiert. Diese hier heißt „{1}“. Wenn es ein anderes GPT ist, laden Sie seine Datei einzeln hoch.',
+  'Only the newest version is imported.': 'Nur die neueste Version wird importiert.',
+  'Newest version': 'Neueste Version',
+  'File ID in ChatGPT': 'Datei-ID in ChatGPT',
+  'File added': 'Datei hinzugefügt',
+  'Download address (valid for one hour)': 'Download-Adresse (eine Stunde gültig)',
+  'More {1}': 'Weitere {1}',
+  'The list says that more follow. The export does not hold them.':
+    'Die Liste sagt, dass weitere folgen. Der Export enthält sie nicht.',
+  'Version ID in ChatGPT': 'Versions-ID in ChatGPT',
+  'Version date': 'Datum der Version',
+  'Author of the version': 'Wer die Version erstellt hat',
+  Categories: 'Kategorien',
+  'The categories of the GPT store have no counterpart. Choose a category for the app in iHub.':
+    'Für die Kategorien des GPT Store gibt es nichts Vergleichbares. Wählen Sie in iHub eine Kategorie für die App.',
+  'only people it was shared with': 'nur Personen, für die es freigegeben war',
+  'only its owner': 'nur die Person, der es gehört',
+  'everyone in the workspace who has the link': 'alle im Workspace, die den Link haben',
+  'everyone in the workspace': 'alle im Workspace',
+  'anyone with the link, also outside': 'alle mit dem Link, auch außerhalb',
+  'anyone with the link': 'alle mit dem Link',
+  'everyone, in the GPT store': 'alle, im GPT Store',
+  'may edit': 'Recht: bearbeiten',
+  'may use it and see its settings': 'Rechte: verwenden, Einstellungen ansehen',
+  'may use it': 'Recht: verwenden',
+  'no rights': 'keine Rechte',
+  'someone without a name': 'jemand ohne Namen',
+  'people there: {1}': 'Personen dort ({1})',
+  'Tool {1}': 'Tool {1}',
+  '(no type)': '(kein Typ)',
+  'What the GPT remembered about people is not in an export, and an app starts without it.':
+    'Was sich das GPT über Personen gemerkt hat, steht nicht in einem Export. Eine App beginnt ohne dieses Wissen.',
+  'This importer does not know this kind of tool.': 'Der Import kennt diese Art von Tool nicht.',
+  'Bookkeeping of the tool': 'Verwaltungsangaben des Tools',
+  'Action {1}': 'Aktion {1}',
+  '{1}, second copy of its description': '{1}, zweite Kopie der Beschreibung',
+  'Privacy policy of {1}': 'Datenschutzerklärung von {1}',
+  'An iHub integration has no field for it. Keep the address in your own records.':
+    'Eine iHub-Integration hat dafür kein Feld. Notieren Sie die Adresse in Ihren eigenen Unterlagen.',
+  'Action ID in ChatGPT': 'Aktions-ID in ChatGPT',
+  'authorization URL, where people sign in': 'Autorisierungs-URL, wo sich Personen anmelden',
+  'token URL, where ChatGPT got its key': 'Token-URL, wo ChatGPT seinen Schlüssel bekam',
+  'token exchange method': 'Methode für den Token-Austausch',
+  'content type of the token request': 'Inhaltstyp der Token-Anfrage',
+  'It was {1}. Whoever connects this service needs it again.':
+    'Es war {1}. Wer diesen Dienst verbindet, braucht die Angabe wieder.',
+  'not a text': 'kein Text',
+  '{1}: note for people who sign in': '{1}: Hinweis für Personen, die sich anmelden',
+  'iHub has no place for it.': 'iHub hat dafür keinen Platz.',
+  '{1}: verification token of ChatGPT': '{1}: Prüf-Token von ChatGPT',
+  'It proved to the service that a request came from ChatGPT. iHub does not need it.':
+    'Damit wusste der Dienst, dass eine Anfrage von ChatGPT kam. iHub braucht es nicht.',
+  '{1}: its settings': '{1}: seine Einstellungen',
+  'The export does not say how this action signed in. Look it up in the editor of the GPT.':
+    'Der Export sagt nicht, wie sich diese Aktion angemeldet hat. Sehen Sie im Editor des GPT nach.',
+  'It signs in with an API key. The Compliance API does not say how the key is sent (Basic, Bearer or a header of its own), and no export holds the key. Look it up in the editor of the GPT and enter it in iHub.':
+    'Die Anmeldung läuft mit einem API-Schlüssel. Die Compliance API sagt nicht, wie er gesendet wird (Basic, Bearer oder ein eigener Header), und kein Export enthält den Schlüssel. Sehen Sie im Editor des GPT nach und geben Sie ihn in iHub ein.',
+  'The Compliance API does not return the client ID, the addresses for signing in, the scope or the client secret. Copy them from the editor of the GPT if you want to connect this service.':
+    'Die Compliance API gibt weder die Client-ID noch die Adressen für die Anmeldung, die Berechtigungen oder das Client-Geheimnis zurück. Kopieren Sie sie aus dem Editor des GPT, wenn Sie diesen Dienst verbinden wollen.',
+  'Welcome message': 'Willkommensnachricht',
+  'Bookkeeping of the file {1}': 'Verwaltungsangaben der Datei {1}',
+  'Bookkeeping of a file': 'Verwaltungsangaben einer Datei',
+  'Recommended model': 'Empfohlenes Modell',
+  Author: 'Autor',
+  'An iHub app has no author. The administrators look after it.':
+    'Eine iHub-App nennt keinen Autor. Die Administratoren kümmern sich darum.',
+  'Use of its chats for training (training_disabled)':
+    'Verwendung seiner Chats zum Training (training_disabled)',
+  'Its chats were kept out of the training of OpenAI. An iHub app has no such switch; what a provider may do with chats is part of your contract with it.':
+    'Seine Chats waren vom Training bei OpenAI ausgenommen. Eine iHub-App hat dafür keinen Schalter. Was ein Anbieter mit Chats tun darf, regelt Ihr Vertrag mit ihm.',
+  'iHub trains no models.': 'iHub trainiert keine Modelle.',
+  'Bookkeeping of ChatGPT: {1}': 'Verwaltungsangaben von ChatGPT: {1}',
+  'Limits of ChatGPT uploads': 'Grenzen für Uploads in ChatGPT',
+  'Action {1}, second copy of its description': 'Aktion {1}, zweite Kopie der Beschreibung',
+  'Action {1}, second copy': 'Aktion {1}, zweite Kopie',
+  'Second copy ({1})': 'Zweite Kopie ({1})',
+  'Differs from the Compliance API, which was used.':
+    'Weicht von der Compliance API ab, die verwendet wurde.',
+  'conversation starter {1}': 'Einstiegsfrage {1}',
+  'Second copy (file {1})': 'Zweite Kopie (Datei {1})',
+  'The plugin holds no skill, so there is nothing to make an assistant from.':
+    'Das Plugin enthält keinen Skill, deshalb gibt es nichts, woraus ein Assistent werden kann.',
+  'Technical name of the skill': 'Technischer Name des Skills',
+  'The GPT "{1}" has the same file. Its line there says what became of it.':
+    'Das GPT „{1}“ hat dieselbe Datei. Seine Zeile sagt, was daraus wurde.',
+  'Script {1}': 'Skript {1}',
+  'iHub runs no scripts for an app.': 'iHub führt für eine App keine Skripte aus.',
+  'Second app for the same GPT': 'Zweite App für dasselbe GPT',
+  'The upload holds "{1}" twice: as a plugin and as a record of the GPT with more settings. Each became an app. If both are the same GPT, keep the one from the record.':
+    'Der Upload enthält „{1}“ zweimal: als Plugin und als Datensatz des GPT mit mehr Einstellungen. Aus jedem wurde eine App. Wenn beide dasselbe GPT sind, behalten Sie die aus dem Datensatz.',
+  'Actions, recommended model, capabilities{1} and sharing':
+    'Aktionen, empfohlenes Modell, Fähigkeiten{1} und Freigabe',
+  ', conversation starters': ', Einstiegsfragen',
+  "OpenAI's migration does not put them into the plugin. If this GPT had them, look them up in ChatGPT before 28 February 2027 and add them by hand.":
+    'Die Umstellung von OpenAI nimmt sie nicht in das Plugin auf. Wenn dieses GPT sie hatte, sehen Sie vor dem 28. Februar 2027 in ChatGPT nach und tragen Sie sie von Hand ein.',
+  'Bookkeeping of the plugin': 'Verwaltungsangaben des Plugins',
+  'short description': 'kurze Beschreibung',
+  'long description': 'lange Beschreibung',
+  'list of what it can do': 'Liste dessen, was es kann',
+  'privacy policy': 'Datenschutzerklärung',
+  'terms of service': 'Nutzungsbedingungen',
+  'source code': 'Quellcode',
+  'Listing of the plugin: {1}': 'Eintrag des Plugins: {1}',
+  'ChatGPT showed it in the list of plugins. An iHub app shows its name and description only.':
+    'ChatGPT zeigte es in der Liste der Plugins. Eine iHub-App zeigt nur ihren Namen und ihre Beschreibung.',
+  'Skill that ChatGPT showed first': 'Skill, den ChatGPT zuerst zeigte',
+  'Every skill is an app of its own in iHub. None of them opens first.':
+    'In iHub ist jeder Skill eine eigene App. Keine davon öffnet sich zuerst.',
+  '{1} of the skill': '{1} des Skills',
+  'The same text is already there.': 'Derselbe Text ist schon da.',
+  'The app has another one, from the plugin.': 'Die App hat eine andere, aus dem Plugin.',
+  'Short description': 'Kurzbeschreibung',
+  'When ChatGPT uses the skill by itself': 'Wann ChatGPT den Skill von selbst verwendet',
+  '{1}. People open an app themselves.': '{1}. Eine App öffnen Personen selbst.',
+  'Only when a person chose it': 'Nur wenn eine Person ihn wählte',
+  'Whenever it fitted': 'Wann immer er passte',
+  'tools {1}': 'Tools {1}',
+  'Kind of connection': 'Art der Verbindung',
+  'Name of the MCP server': 'Name des MCP-Servers',
+  'Description of the MCP server': 'Beschreibung des MCP-Servers',
+  'MCP server {1}': 'MCP-Server {1}',
+  'The server belongs to the whole plugin, so this app has it too. An admin has to connect it once.':
+    'Der Server gehört zum ganzen Plugin, deshalb hat auch diese App ihn. Ein Administrator muss ihn einmal verbinden.',
+  'Key in the address of {1}': 'Schlüssel in der Adresse von {1}',
+  'The address held more than the server and path, which may be a key. The connection has it without that part. An admin has to add it.':
+    'Die Adresse enthielt mehr als Server und Pfad, möglicherweise einen Schlüssel. Die Verbindung hat sie ohne diesen Teil. Ein Administrator muss ihn ergänzen.',
+  'It is a program on the computer of the person. An app in iHub connects to servers on the network only, unless an admin sets the program up on the iHub server.':
+    'Es ist ein Programm auf dem Computer der Person. Eine App in iHub verbindet sich nur mit Servern im Netz, es sei denn, ein Administrator richtet das Programm auf dem iHub-Server ein.',
+  'It has no complete web address, so an admin has to connect it by hand.':
+    'Es gibt keine vollständige Webadresse, deshalb muss ein Administrator den Server von Hand verbinden.',
+  'Sign-in and settings of {1}: {2}': 'Anmeldung und Einstellungen von {1}: {2}',
+  '{1}The values may be keys, so the report hides them. An admin has to enter them in iHub.':
+    '{1}Die Werte können Schlüssel sein, deshalb zeigt der Bericht sie nicht. Ein Administrator muss sie in iHub eingeben.',
+  'It sets {1}. ': 'Festgelegt: {1}. ',
+  'An admin sets the sign-in up again when connecting the server.':
+    'Ein Administrator richtet die Anmeldung beim Verbinden des Servers neu ein.',
+  '{1} of {2}: {3}': '{1} von {2}: {3}',
+  'Tools it could use': 'Erlaubte Tools',
+  'Tools it could not use': 'Nicht erlaubte Tools',
+  'An admin picks the actions when connecting the server.':
+    'Ein Administrator wählt die Aktionen beim Verbinden des Servers.',
+  'Connected app {1}': 'Verbundene App {1}',
+  'ChatGPT connected it with an ID that works in ChatGPT only. An admin has to connect the same service in iHub, and people sign in again.':
+    'ChatGPT verband sie mit einer ID, die nur in ChatGPT gilt. Ein Administrator muss denselben Dienst in iHub verbinden, und die Personen melden sich neu an.',
+  'Name of a file of the plugin': 'Name einer Datei des Plugins',
+  'Plugin {1}': 'Plugin {1}',
+  'Program {1} that ran by itself (hook)': 'Programm {1}, das von selbst lief (Hook)',
+  'iHub runs no programs for an app.': 'iHub führt für eine App keine Programme aus.',
+  'Second copy of the description': 'Zweite Kopie der Beschreibung',
+  'Description of the plugin': 'Beschreibung des Plugins',
+  'Name of the plugin': 'Name des Plugins',
+  'Conversation starters of the plugin': 'Einstiegsfragen des Plugins',
+  'The plugin holds {1} skills and each became an app of its own. This text does not say which one it belongs to.':
+    'Das Plugin enthält {1} Skills, und aus jedem wurde eine eigene App. Dieser Text sagt nicht, zu welcher er gehört.',
+  'Second manifest of the plugin': 'Zweites Manifest des Plugins',
+  'Second manifest of the plugin: {1}': 'Zweites Manifest des Plugins: {1}',
+  'The plugin has two manifests. The other one was used, and it differs.':
+    'Das Plugin hat zwei Manifeste. Verwendet wurde das andere, und dieses weicht davon ab.',
+  '1 question with its old answer': '1 Frage mit ihrer alten Antwort',
+  '{1} questions with their old answers': '{1} Fragen mit ihren alten Antworten',
+  'The first question of each chat is used for the comparison. iHub does not take over old chats.':
+    'Für den Vergleich wird die erste Frage jedes Chats verwendet. iHub übernimmt keine alten Chats.',
+  '1 chat began with a picture or a file': '1 Chat begann mit einem Bild oder einer Datei',
+  '{1} chats began with a picture or a file': '{1} Chats begannen mit einem Bild oder einer Datei',
+  'The export does not hold what was attached.': 'Der Export enthält nicht, was angehängt war.',
+  '1 chat has no question with an answer': '1 Chat hat keine Frage mit einer Antwort',
+  '{1} chats have no question with an answer': '{1} Chats haben keine Frage mit einer Antwort',
+  'There is nothing to compare.': 'Es gibt nichts zu vergleichen.',
+  'Not used for the comparison. {1}': 'Nicht für den Vergleich verwendet. {1}',
+  '1 chat without a GPT': '1 Chat ohne GPT',
+  '{1} chats without a GPT': '{1} Chats ohne GPT',
+  'iHub does not take over old chats.': 'iHub übernimmt keine alten Chats.',
+  'GPT {1} (1 chat)': 'GPT {1} (1 Chat)',
+  'GPT {1} ({2} chats)': 'GPT {1} ({2} Chats)',
+  'People used this GPT. No configuration in this upload has its ID; a plugin does not say which GPT it was made from.':
+    'Dieses GPT wurde verwendet. Keine Konfiguration in diesem Upload hat seine ID; ein Plugin sagt nicht, aus welchem GPT es entstand.',
+  'People used this GPT, but no configuration in this upload has its ID.':
+    'Dieses GPT wurde verwendet, aber keine Konfiguration in diesem Upload hat seine ID.'
+};

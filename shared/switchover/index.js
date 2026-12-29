@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from './messages.js';
 import { ExportError, openExport } from './exportFiles.js';
 import { Ledger } from './ledger.js';
 import { copilotStudio } from './readers/copilotStudio.js';
@@ -121,9 +122,12 @@ export async function convertExport(uploads, options) {
     }
     if (parts.length > 1) {
       ledger.note({
-        what: `Export of ${reader.label}`,
+        what: say`Export of ${reader.label}`,
         outcome: 'info',
-        why: `The upload holds exports of ${parts.map(part => part.reader.label).join(' and ')}. Each was read on its own. These files were read as ${reader.label}: ${own.paths.join(', ')}.`
+        why: say`The upload holds exports of ${joined(
+          parts.map(part => part.reader.label),
+          say` and `
+        )}. Each was read on its own. These files were read as ${reader.label}: ${own.paths.join(', ')}.`
       });
     }
     for (const line of ledger.lines()) {

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { inLanguage, joined, say } from '../../messages.js';
 import { asText, pointer } from '../../ledger.js';
 import { claim, info, lost, manual, settle, settleByRules, settleMany } from './fates.js';
 import { parseFile } from './records.js';
@@ -14,13 +15,13 @@ import { baseName, isEmpty, isObject, isText, listNames, listOf, textOf } from '
 
 /** LibreChat adds up what somebody may do in one number. */
 function levelOf(bits) {
-  if (typeof bits !== 'number') return 'the export does not say what they may do';
+  if (typeof bits !== 'number') return say`the export does not say what they may do`;
   const level =
-    (bits & 12 && 'may use, change and share it') ||
-    (bits & 2 && 'may use and change it') ||
-    (bits & 1 && 'may use it') ||
-    'may do nothing with it';
-  return bits & 16 ? `${level}, and see how it is used` : level;
+    (bits & 12 && say`may use, change and share it`) ||
+    (bits & 2 && say`may use and change it`) ||
+    (bits & 1 && say`may use it`) ||
+    say`may do nothing with it`;
+  return bits & 16 ? say`${level}, and see how it is used` : level;
 }
 const LEVEL_OF_ROLE = { viewer: 1, commenter: 1, editor: 3, manager: 7, owner: 15 };
 const roleLevel = role =>
@@ -56,14 +57,15 @@ export function collectPeople(context) {
   context.people = people;
 }
 
+const KIND_OF_PRINCIPAL = { user: say`person`, group: say`group`, role: say`role` };
+
 /** One right as `{ who, level }`, from the database or from an answer of the server. */
 function grantOf(context, { type, id, name, email, level }) {
-  if (type === 'public') return { who: 'everyone on the LibreChat server', level };
+  if (type === 'public') return { who: say`everyone on the LibreChat server`, level };
   const known =
     textOf(name) || textOf(email) || context.people.get(id) || (type === 'role' && textOf(id));
-  const kind =
-    { user: 'person', group: 'group', role: 'role' }[textOf(type)] || asText(type ?? 'someone');
-  return { who: `${kind} ${known || `with the ID ${asText(id ?? '')}`}`, level };
+  const kind = KIND_OF_PRINCIPAL[textOf(type)] || (type ? asText(type) : say`someone`);
+  return { who: say`${kind} ${known || say`with the ID ${asText(id ?? '')}`}`, level };
 }
 
 /** Every right in the export: `{ resourceType, resourceId, grants, record }`. */
@@ -113,7 +115,7 @@ function grantsOf(context) {
                   principalId: one.id,
                   ...grantOf(context, {
                     ...one,
-                    level: `${roleLevel(one.accessRoleId)}${one.viewInsights === true ? ', and see how it is used' : ''}`
+                    level: say`${roleLevel(one.accessRoleId)}${one.viewInsights === true ? say`, and see how it is used` : ''}`
                   })
                 }
               ]
@@ -172,7 +174,7 @@ export function readAccess(context, assistant, main, copies) {
     record.owner = assistant;
     for (const grant of grants) {
       const { who, level, until } = grant;
-      const ends = isText(until) ? ` It ends on ${until}.` : '';
+      const ends = isText(until) ? say` It ends on ${until}.` : '';
       if (type === 'remoteAgent') {
         const byOwner = grant.principal === 'user' && grant.principalId === agent.author;
         settleGrant(
@@ -181,23 +183,28 @@ export function readAccess(context, assistant, main, copies) {
           record,
           grant,
           byOwner
-            ? info('Use by other programs (owner only)', 'LibreChat sets it for every agent.')
+            ? info(say`Use by other programs (owner only)`, say`LibreChat sets it for every agent.`)
             : lost(
-                `Use by other programs: ${who}`,
-                `Their programs could use this assistant through the LibreChat API (${level}). Set up API access in iHub if a program needs it.${ends}`
+                say`Use by other programs: ${who}`,
+                say`Their programs could use this assistant through the LibreChat API (${level}). Set up API access in iHub if a program needs it.${ends}`
               )
         );
         continue;
       }
       const owner = grant.principal === 'user' && grant.principalId === agent.author;
-      const right = `${owner ? 'owner, ' : ''}${level}${isText(until) ? `, until ${until}` : ''}`;
-      said.set(who, (said.get(who) || new Set()).add(right));
+      const right = say`${owner ? say`owner, ` : ''}${level}${isText(until) ? say`, until ${until}` : ''}`;
+      const key = inLanguage(who, 'en');
+      const rights = said.get(key)?.rights || new Map();
+      said.set(key, { who, rights: rights.set(inLanguage(right, 'en'), right) });
       settleGrant(
         context,
         assistant,
         record,
         grant,
-        info(`Sharing with ${who}`, `The line "Sharing" of this assistant has it too: ${right}.`)
+        info(
+          say`Sharing with ${who}`,
+          say`The line "Sharing" of this assistant has it too: ${right}.`
+        )
       );
     }
     settleByRules(context, record, ACL_RULES, assistant);
@@ -206,22 +213,28 @@ export function readAccess(context, assistant, main, copies) {
   const isPublic = all.some(({ value }) => value.isPublic === true);
   const known = said.size > 0;
   const parts = [
-    isPublic && !said.has('everyone on the LibreChat server') && 'everyone on the LibreChat server',
-    ...[...said].map(
-      ([who, rights]) => `${who} (${[...rights].join('; elsewhere in the export: ')})`
+    isPublic &&
+      !said.has('everyone on the LibreChat server') &&
+      say`everyone on the LibreChat server`,
+    ...[...said.values()].map(
+      ({ who, rights }) =>
+        say`${who} (${joined([...rights.values()], say`; elsewhere in the export: `)})`
     ),
-    listOf(agent.projectIds).length > 0 && 'everyone the server shared it with (older setting)',
-    agent.isCollaborative === true && 'others could change it'
+    listOf(agent.projectIds).length > 0 && say`everyone the server shared it with (older setting)`,
+    agent.isCollaborative === true && say`others could change it`
   ].filter(Boolean);
-  const missing =
-    'Save the answer of /api/permissions/agent/{_id} to see the names, or look at the sharing window of the agent in LibreChat';
-  assistant.access = [
-    parts.join('; ') || (agent.isPublic === false ? 'not public' : 'the export does not say'),
-    ...(known ? [] : [missing])
-  ].join('. ');
+  const missing = say`Save the answer of /api/permissions/agent/{_id} to see the names, or look at the sharing window of the agent in LibreChat`;
+  assistant.access = joined(
+    [
+      joined(parts, '; ') ||
+        (agent.isPublic === false ? say`not public` : say`the export does not say`),
+      ...(known ? [] : [missing])
+    ],
+    '. '
+  );
   if (['isPublic', 'projectIds', 'isCollaborative'].some(has)) {
     for (const key of ['/isPublic', '/projectIds', '/isCollaborative']) {
-      claim(context, assistant, main, key, 'access', 'Sharing', { reference: true });
+      claim(context, assistant, main, key, 'access', say`Sharing`, { reference: true });
     }
   } else noteSharing(context, assistant);
 }
@@ -229,9 +242,9 @@ export function readAccess(context, assistant, main, copies) {
 export function noteSharing({ ledger }, assistant) {
   ledger.note({
     assistant: assistant.key,
-    what: 'Sharing',
+    what: say`Sharing`,
     outcome: 'manual',
-    why: `Who may use it is set per group in iHub. Before: ${assistant.access}.`
+    why: say`Who may use it is set per group in iHub. Before: ${assistant.access}.`
   });
 }
 
@@ -240,26 +253,26 @@ export function settleOtherSharing(context) {
   const { of } = context;
   const nameOf = (type, id) => {
     const find = (kind, key) => of[kind].find(({ value }) => value._id === id)?.value[key];
-    if (type === 'promptGroup') return ['Prompt', find('promptGroup', 'name')];
-    if (type === 'mcpServer') return ['MCP server', find('mcp', 'serverName')];
-    if (type === 'skill') return ['Skill', find('skill', 'name')];
-    if (type === 'agent' || type === 'remoteAgent') return ['Assistant', null];
-    return [`LibreChat ${asText(type ?? 'item')}`, null];
+    if (type === 'promptGroup') return [say`Prompt`, find('promptGroup', 'name')];
+    if (type === 'mcpServer') return [say`MCP server`, find('mcp', 'serverName')];
+    if (type === 'skill') return [say`Skill`, find('skill', 'name')];
+    if (type === 'agent' || type === 'remoteAgent') return [say`Assistant`, null];
+    return [type ? say`LibreChat ${asText(type)}` : say`Item of LibreChat`, null];
   };
   for (const { record, type, id, grants } of grantsOf(context)) {
     if (record.used) continue;
     const [kind, name] = nameOf(type, id);
-    const thing = `${kind} ${name || `with the ID ${asText(id ?? '')}`}`;
+    const thing = say`${kind} ${name || say`with the ID ${asText(id ?? '')}`}`;
     const why = name
-      ? 'Set the access in iHub per group once it is there.'
-      : 'Nothing in this export has this ID. Set the access in iHub per group if you move it.';
+      ? say`Set the access in iHub per group once it is there.`
+      : say`Nothing in this export has this ID. Set the access in iHub per group if you move it.`;
     for (const grant of grants) {
       settleGrant(
         context,
         null,
         record,
         grant,
-        lost(`Sharing of ${thing} with ${grant.who}`, `In LibreChat: ${grant.level}. ${why}`)
+        lost(say`Sharing of ${thing} with ${grant.who}`, say`In LibreChat: ${grant.level}. ${why}`)
       );
     }
     settleByRules(context, record, ACL_RULES, null);
@@ -272,9 +285,9 @@ export function settleOtherSharing(context) {
       .map(({ id }) => of.agent.find(entry => entry.value._id === id)?.value.name);
     const opens = listNames([...new Set(things)]);
     const fate = manual(
-      `Group ${value.name}`,
-      `It had ${count} ${count === 1 ? 'member' : 'members'}. ${
-        opens ? `It could use ${opens}. ` : ''
+      say`Group ${value.name}`,
+      say`It had ${count} ${count === 1 ? say`member` : say`members`}. ${
+        opens ? say`It could use ${opens}. ` : ''
       }Groups are not imported. Create it under Admin → Groups and give it the apps.`
     );
     for (const key of ['name', 'description', 'email', 'memberIds']) {
@@ -287,8 +300,8 @@ export function settleOtherSharing(context) {
       path,
       at,
       lost(
-        `Rights of the role ${value.name}`,
-        'What people with this role could do on the LibreChat server. Set the rights per group under Admin → Groups.'
+        say`Rights of the role ${value.name}`,
+        say`What people with this role could do on the LibreChat server. Set the rights per group under Admin → Groups.`
       )
     );
   }
@@ -306,7 +319,7 @@ const GROUP_RULES = Object.fromEntries(
     'updatedAt',
     'searchTokens',
     'nameTokens'
-  ].map(key => [key, () => info('Bookkeeping of the group')])
+  ].map(key => [key, () => info(say`Bookkeeping of the group`)])
 );
 
 const ACL_RULES = Object.fromEntries(
@@ -324,5 +337,5 @@ const ACL_RULES = Object.fromEntries(
     'tenantId',
     'revision',
     'public'
-  ].map(key => [key, () => info('Bookkeeping of the sharing')])
+  ].map(key => [key, () => info(say`Bookkeeping of the sharing`)])
 );

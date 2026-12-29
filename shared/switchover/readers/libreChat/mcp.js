@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from '../../messages.js';
 import { canonical, leavesOf, plainText, pointer } from '../../ledger.js';
 import {
   OFF,
@@ -65,14 +66,14 @@ export function collectUsers(context, groups) {
 export function readMcpTool(context, assistant, record, at, tool) {
   const { part, server } = splitMcpTool(context, tool);
   const what = /^sys__/.test(part)
-    ? `MCP server ${server} (all tools)`
-    : `MCP server ${server}, tool ${part}`;
+    ? say`MCP server ${server} (all tools)`
+    : say`MCP server ${server}, tool ${part}`;
   assistant.mcpSlots ??= new Map();
   if (!assistant.mcpSlots.has(server)) {
     assistant.mcpSlots.set(server, addMcpServer(context, assistant, server));
   }
   const slot = assistant.mcpSlots.get(server);
-  if (slot.startsWith('mcp:')) {
+  if (typeof slot === 'string') {
     claim(context, assistant, record, at, slot, what, { reference: true });
   } else settle(context, assistant, record, at, lost(what, slot));
 }
@@ -90,10 +91,10 @@ export function noteServerNames(context, assistant, main) {
       main,
       `/mcpServerNames/${index}`,
       known.has(normalizedName(name))
-        ? info(`Name of the MCP server ${name}`, 'Listed with the tools of the assistant.')
+        ? info(say`Name of the MCP server ${name}`, say`Listed with the tools of the assistant.`)
         : lost(
-            `MCP server ${name}`,
-            'The assistant used this server, but its list of tools does not say which tools. Export the agent again as someone who may edit it, or connect the server in iHub by hand.'
+            say`MCP server ${name}`,
+            say`The assistant used this server, but its list of tools does not say which tools. Export the agent again as someone who may edit it, or connect the server in iHub by hand.`
           )
     );
   });
@@ -103,11 +104,11 @@ export function noteServerNames(context, assistant, main) {
 const SIGN_IN_GROUPS = ['oauth', 'apiKey', 'obo'];
 /** Fields whose values can be keys. The line names what they are called. */
 const HIDDEN_MCP_FIELDS = {
-  headers: 'HTTP headers',
-  requestHeaders: 'HTTP headers of a single request',
-  oauth_headers: 'HTTP headers of the sign-in',
-  env: 'environment variables',
-  args: 'start arguments',
+  headers: say`HTTP headers`,
+  requestHeaders: say`HTTP headers of a single request`,
+  oauth_headers: say`HTTP headers of the sign-in`,
+  env: say`environment variables`,
+  args: say`start arguments`,
   proxy: 'proxy'
 };
 const TECHNICAL_MCP_FIELDS = [
@@ -172,7 +173,7 @@ function addMcpServer(context, assistant, server) {
   const { of, ledger } = context;
   const records = of.mcp.filter(isServerNamed(server));
   if (records.length === 0) {
-    return 'The export names this server but does not hold its address. Add librechat.yaml or the "mcpservers" collection and import again, or connect the server in iHub by hand.';
+    return say`The export names this server but does not hold its address. Add librechat.yaml or the "mcpservers" collection and import again, or connect the server in iHub by hand.`;
   }
   const best =
     records.find(record => isRemote(mcpConfig(record).config)) ||
@@ -184,8 +185,8 @@ function addMcpServer(context, assistant, server) {
   const address = remote ? addressOf(config.url) : null;
   const reason =
     isText(config.url) || isText(config.command)
-      ? 'This MCP server runs inside LibreChat or uses a kind of connection that iHub does not take over. An admin has to set it up in iHub.'
-      : 'The export describes this server without its address, which LibreChat shows only to people who may edit the server. Export it again as an admin, or connect the server in iHub by hand.';
+      ? say`This MCP server runs inside LibreChat or uses a kind of connection that iHub does not take over. An admin has to set it up in iHub.`
+      : say`The export describes this server without its address, which LibreChat shows only to people who may edit the server. Export it again as an admin, or connect the server in iHub by hand.`;
   if (remote) {
     assistant.mcpServers.push({
       name: config.title || server,
@@ -195,20 +196,20 @@ function addMcpServer(context, assistant, server) {
       auth: mcpAuth(config)
     });
   }
-  const what = `MCP server ${server}`;
+  const what = say`MCP server ${server}`;
   if (address?.hidden) {
     ledger.note({
       assistant: assistant.key,
-      what: `Key in the address of ${what}`,
+      what: say`Key in the address of ${what}`,
       outcome: 'manual',
-      why: 'The address held more than the server and path, which may be a key. The app got it without that part. An admin has to add it in iHub.'
+      why: say`The address held more than the server and path, which may be a key. The app got it without that part. An admin has to add it in iHub.`
     });
   }
   const users = [...context.mcpUsers.get(server).values()];
   const about = {
     what,
     users,
-    more: users.length > 1 ? ` It concerns ${listNames(users.map(({ name }) => name))}.` : ''
+    more: users.length > 1 ? say` It concerns ${listNames(users.map(({ name }) => name))}.` : ''
   };
   // The best record first, so that the others only add what it does not say.
   for (const record of [best, ...records.filter(other => other !== best)]) {
@@ -227,7 +228,7 @@ function addMcpServer(context, assistant, server) {
         assistant,
         record,
         `${base}/type`,
-        info('Kind of connection', 'Set in iHub too.')
+        info(say`Kind of connection`, say`Set in iHub too.`)
       );
     } else {
       settleMany(
@@ -252,14 +253,14 @@ function settleSecondMcp(context, assistant, record, best, { what }) {
     const used = ledger.valueAt(best.path, best.at + first.base + at);
     if (canonical(used) === canonical(value)) {
       settle(context, assistant, record, second.base + at, {
-        ...info(`Second copy of ${what}`, `The same is in ${best.path}.`),
+        ...info(say`Second copy of ${what}`, say`The same is in ${best.path}.`),
         secret: hidesKey(at, value) || HIDDEN_MCP_FIELDS[at.split('/')[1]] !== undefined
       });
     } else if (at === '/url' && isText(first.config.url)) {
       settle(context, assistant, record, `${second.base}/url`, {
         ...lost(
-          `Another address of ${what}`,
-          'Two files give this server different addresses. The other one was used. Check which one is right.'
+          say`Another address of ${what}`,
+          say`Two files give this server different addresses. The other one was used. Check which one is right.`
         ),
         secret: addressOf(value).hidden
       });
@@ -280,11 +281,11 @@ function settleMcpSettings(context, assistant, record, base, about) {
   }
   for (const [key, label] of Object.entries(HIDDEN_MCP_FIELDS)) {
     const value = ledger.valueAt(record.path, record.at + base + pointer(key));
-    const names = isObject(value) ? ` Names: ${listNames(Object.keys(value))}.` : '';
+    const names = isObject(value) ? say` Names: ${listNames(Object.keys(value))}.` : '';
     one(key, {
       ...manual(
-        `Settings of ${what}: ${label} (${key})`,
-        `They may hold keys, so the values are not shown.${names} An admin has to enter them in iHub.${more}`
+        say`Settings of ${what}: ${label} (${key})`,
+        say`They may hold keys, so the values are not shown.${names} An admin has to enter them in iHub.${more}`
       ),
       secret: true
     });
@@ -295,48 +296,48 @@ function settleMcpSettings(context, assistant, record, base, about) {
   one(
     'customUserVars',
     lost(
-      `Personal values of ${what}`,
-      `Each person entered a value of their own in LibreChat, for example a key: ${listNames(personal)}.${more}`
+      say`Personal values of ${what}`,
+      say`Each person entered a value of their own in LibreChat, for example a key: ${listNames(personal)}.${more}`
     )
   );
   one(
     'serverInstructions',
     config.serverInstructions === false
-      ? info(`Instructions of ${what}`, OFF)
+      ? info(say`Instructions of ${what}`, OFF)
       : manual(
-          `Instructions of ${what}`,
+          say`Instructions of ${what}`,
           config.serverInstructions === true
-            ? `LibreChat added the instructions the server sends to those of the assistant. Add them to the app by hand if you need them.${more}`
-            : `LibreChat added this text to the instructions of the assistant. Add it to the app by hand if you need it.${more}`
+            ? say`LibreChat added the instructions the server sends to those of the assistant. Add them to the app by hand if you need them.${more}`
+            : say`LibreChat added this text to the instructions of the assistant. Add it to the app by hand if you need it.${more}`
         )
   );
   one(
     'resolvedInstructions',
     manual(
-      `Text of the instructions of ${what}`,
-      `The text the server had sent. Add it to the app by hand if you need it.${more}`
+      say`Text of the instructions of ${what}`,
+      say`The text the server had sent. Add it to the app by hand if you need it.${more}`
     )
   );
   one(
     'requiresOAuth',
     config.requiresOAuth
       ? manual(
-          `Sign-in of ${what}`,
-          `Each person signs in. Set it up when you connect the server.${more}`
+          say`Sign-in of ${what}`,
+          say`Each person signs in. Set it up when you connect the server.${more}`
         )
-      : info(`Sign-in of ${what}`, 'The server asks for no sign-in of each person.')
+      : info(say`Sign-in of ${what}`, say`The server asks for no sign-in of each person.`)
   );
   one(
     'description',
-    lost(`Description of ${what}`, `Add it in iHub by hand if people need it.${more}`)
+    lost(say`Description of ${what}`, say`Add it in iHub by hand if people need it.${more}`)
   );
-  one('support_contact', lost(`Contact for ${what}`, `iHub has no field for it.${more}`));
-  one('owner_contact', lost(`Owner of ${what}`, `iHub has no field for it.${more}`));
+  one('support_contact', lost(say`Contact for ${what}`, say`iHub has no field for it.${more}`));
+  one('owner_contact', lost(say`Owner of ${what}`, say`iHub has no field for it.${more}`));
   one(
     'toolFilter',
     manual(
-      `Allowed tools of ${what}`,
-      `An admin had allowed or blocked some tools for everyone. Allow the same ones in iHub.${more}`
+      say`Allowed tools of ${what}`,
+      say`An admin had allowed or blocked some tools for everyone. Allow the same ones in iHub.${more}`
     )
   );
   // The whole list of the server, which is more than the assistant may have used.
@@ -351,12 +352,12 @@ function settleMcpSettings(context, assistant, record, base, about) {
   one(
     'tools',
     limited.length === 0
-      ? info(`Tools of ${what}`, `The assistant could use all of them.${more}`)
+      ? info(say`Tools of ${what}`, say`The assistant could use all of them.${more}`)
       : manual(
-          `Tools of ${what}`,
-          `The server offers all of these. ${limited
-            .map(({ name, tools }) => `${name} could use only ${listNames(tools)}.`)
-            .join(' ')} Switch on the same ones in iHub.`
+          say`Tools of ${what}`,
+          say`The server offers all of these. ${joined(
+            limited.map(({ name, tools }) => say`${name} could use only ${listNames(tools)}.`)
+          )} Switch on the same ones in iHub.`
         )
   );
   settleMany(
@@ -364,7 +365,7 @@ function settleMcpSettings(context, assistant, record, base, about) {
     assistant,
     record,
     TECHNICAL_MCP_FIELDS.map(key => base + pointer(key)),
-    info(`Technical settings of ${what}`, 'iHub has its own.')
+    info(say`Technical settings of ${what}`, say`iHub has its own.`)
   );
   settleMany(
     context,
@@ -372,8 +373,8 @@ function settleMcpSettings(context, assistant, record, base, about) {
     record,
     FOUND_MCP_FIELDS.map(key => base + pointer(key)),
     info(
-      `What LibreChat noted about ${what}`,
-      'iHub asks the server itself when an admin connects it.'
+      say`What LibreChat noted about ${what}`,
+      say`iHub asks the server itself when an admin connects it.`
     )
   );
   settleByRules(context, record, MCP_RULES, assistant);
@@ -392,5 +393,5 @@ const MCP_RULES = Object.fromEntries(
     'tenantId',
     'createdAt',
     'updatedAt'
-  ].map(key => [key, () => info('Bookkeeping of the MCP server')])
+  ].map(key => [key, () => info(say`Bookkeeping of the MCP server`)])
 );

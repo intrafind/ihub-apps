@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from '../../messages.js';
 import { asText, canonical, isSecretPath, leavesOf, pointer } from '../../ledger.js';
-import { isEmpty, isObject, listNames, unescapeKey } from './values.js';
+import { isEmpty, isObject, unescapeKey } from './values.js';
 
 /**
  * What becomes of single fields, and the ways to say so in the report.
@@ -10,186 +11,200 @@ import { isEmpty, isObject, listNames, unescapeKey } from './values.js';
  * @module shared/switchover/readers/libreChat/fates
  */
 
-const BOOKKEEPING = 'LibreChat needs it for itself. The app does not.';
+const BOOKKEEPING = say`LibreChat needs it for itself. The app does not.`;
 export const info = (what, why = BOOKKEEPING) => ({ what, outcome: 'info', why });
 export const lost = (what, why) => ({ what, outcome: 'lost', why });
 export const manual = (what, why) => ({ what, outcome: 'manual', why });
-export const OFF = 'Switched off.';
+export const OFF = say`Switched off.`;
 
 /** A switch: nothing is lost while it is off. */
 export const whenOn = (what, why) => value =>
   value === false || value === 'none' || value === 'off' ? info(what, OFF) : lost(what, why);
 /** A value that has no effect while it is the usual one. */
 const unless = (usual, what, why) => value =>
-  usual.includes(value) ? info(what, 'At its usual value.') : lost(what, why);
+  usual.includes(value) ? info(what, say`At its usual value.`) : lost(what, why);
 
-const NO_SAMPLING = 'An iHub app has no such setting; the model decides.';
-const NO_LENGTH = 'In iHub this limit belongs to the model and is the same for all apps.';
+const NO_SAMPLING = say`An iHub app has no such setting; the model decides.`;
+const NO_LENGTH = say`In iHub this limit belongs to the model and is the same for all apps.`;
 /** Three providers, three names for one setting. */
 export const THINKING_KEYS = ['reasoning_effort', 'thinkingLevel', 'effort'];
 
 /** Model settings, in `model_parameters` of an agent and at the top of a preset. */
 export const PARAMETER_RULES = {
-  top_p: unless([1], 'Top P', NO_SAMPLING),
-  topP: unless([1], 'Top P', NO_SAMPLING),
-  topK: () => lost('Top K', NO_SAMPLING),
-  presence_penalty: unless([0], 'Presence penalty', NO_SAMPLING),
-  frequency_penalty: unless([0], 'Frequency penalty', NO_SAMPLING),
-  max_tokens: () => lost('Longest answer', NO_LENGTH),
-  maxTokens: () => lost('Longest answer', NO_LENGTH),
-  max_output_tokens: () => lost('Longest answer', NO_LENGTH),
-  maxOutputTokens: () => lost('Longest answer', NO_LENGTH),
-  maxContextTokens: () => lost('Length of the remembered chat', NO_LENGTH),
-  max_context_tokens: () => lost('Length of the remembered chat', NO_LENGTH),
-  fileTokenLimit: () => lost('Limit for text from files', NO_LENGTH),
+  top_p: unless([1], say`Top P`, NO_SAMPLING),
+  topP: unless([1], say`Top P`, NO_SAMPLING),
+  topK: () => lost(say`Top K`, NO_SAMPLING),
+  presence_penalty: unless([0], say`Presence penalty`, NO_SAMPLING),
+  frequency_penalty: unless([0], say`Frequency penalty`, NO_SAMPLING),
+  max_tokens: () => lost(say`Longest answer`, NO_LENGTH),
+  maxTokens: () => lost(say`Longest answer`, NO_LENGTH),
+  max_output_tokens: () => lost(say`Longest answer`, NO_LENGTH),
+  maxOutputTokens: () => lost(say`Longest answer`, NO_LENGTH),
+  maxContextTokens: () => lost(say`Length of the remembered chat`, NO_LENGTH),
+  max_context_tokens: () => lost(say`Length of the remembered chat`, NO_LENGTH),
+  fileTokenLimit: () => lost(say`Limit for text from files`, NO_LENGTH),
   stop: () =>
     lost(
-      'Stop words',
-      'An iHub app cannot end an answer at a certain word. Say it in the instructions.'
+      say`Stop words`,
+      say`An iHub app cannot end an answer at a certain word. Say it in the instructions.`
     ),
   thinking: value =>
     value === false
-      ? info('Thinking', OFF)
+      ? info(say`Thinking`, OFF)
       : manual(
-          'Thinking',
-          'Switch on thinking in the app editor if the model does not think by itself.'
+          say`Thinking`,
+          say`Switch on thinking in the app editor if the model does not think by itself.`
         ),
   thinkingBudget: () =>
     lost(
-      'Thinking budget',
-      'iHub has thinking levels instead of a budget. Choose one in the app editor.'
+      say`Thinking budget`,
+      say`iHub has thinking levels instead of a budget. Choose one in the app editor.`
     ),
-  reasoning_summary: whenOn('Summary of the reasoning', NO_SAMPLING),
-  reasoning_mode: unless(['standard'], 'Reasoning mode', NO_SAMPLING),
-  reasoning_context: () => lost('Reasoning context', NO_SAMPLING),
-  verbosity: () => lost('Verbosity', `${NO_SAMPLING} Say it in the instructions.`),
+  reasoning_summary: whenOn(say`Summary of the reasoning`, NO_SAMPLING),
+  reasoning_mode: unless(['standard'], say`Reasoning mode`, NO_SAMPLING),
+  reasoning_context: () => lost(say`Reasoning context`, NO_SAMPLING),
+  verbosity: () => lost(say`Verbosity`, say`${NO_SAMPLING} Say it in the instructions.`),
   url_context: whenOn(
-    'Reading of web addresses',
-    'The model read addresses in a question by itself.'
+    say`Reading of web addresses`,
+    say`The model read addresses in a question by itself.`
   ),
   resendFiles: value =>
     value === false
-      ? lost('Files are sent once only', 'iHub keeps the files of a chat for later questions.')
+      ? lost(
+          say`Files are sent once only`,
+          say`iHub keeps the files of a chat for later questions.`
+        )
       : info(
-          'Files are sent again with later questions',
-          'iHub keeps them for later questions too.'
+          say`Files are sent again with later questions`,
+          say`iHub keeps them for later questions too.`
         ),
-  resendImages: whenOn('Images are sent again', 'Decided by iHub.'),
-  imageDetail: unless(['auto'], 'Image detail', NO_SAMPLING),
-  promptCache: () => info('Prompt cache', 'Changes cost and speed, not the answers.'),
-  promptCacheTtl: () => info('Prompt cache', 'Changes cost and speed, not the answers.'),
+  resendImages: whenOn(say`Images are sent again`, say`Decided by iHub.`),
+  imageDetail: unless(['auto'], say`Image detail`, NO_SAMPLING),
+  promptCache: () => info(say`Prompt cache`, say`Changes cost and speed, not the answers.`),
+  promptCacheTtl: () => info(say`Prompt cache`, say`Changes cost and speed, not the answers.`),
   stream: value =>
     value === false
-      ? lost('Answers appear in one piece', 'iHub shows an answer while it is written.')
-      : info('Answers appear while they are written', 'The same in iHub.'),
+      ? lost(say`Answers appear in one piece`, say`iHub shows an answer while it is written.`)
+      : info(say`Answers appear while they are written`, say`The same in iHub.`),
   thinkingDisplay: () =>
-    lost('Display of the thinking', 'iHub decides what people see of the thinking.'),
-  additionalModelRequestFields: () => lost('Extra fields sent to the model', NO_SAMPLING),
-  useResponsesApi: () => info('OpenAI interface', 'In iHub this belongs to the model.'),
+    lost(say`Display of the thinking`, say`iHub decides what people see of the thinking.`),
+  additionalModelRequestFields: () => lost(say`Extra fields sent to the model`, NO_SAMPLING),
+  useResponsesApi: () => info(say`OpenAI interface`, say`In iHub this belongs to the model.`),
   disableStreaming: whenOn(
-    'Answers appear in one piece',
-    'iHub shows an answer while it is written.'
+    say`Answers appear in one piece`,
+    say`iHub shows an answer while it is written.`
   ),
   region: value =>
     manual(
-      'Region of the model',
-      `The model ran in ${value}. If the place matters, pick a model in the same region.`
+      say`Region of the model`,
+      say`The model ran in ${value}. If the place matters, pick a model in the same region.`
     )
 };
 
-export const OWNER_WHY = 'An iHub app has no owner. The administrators look after it.';
-export const CODING_WHY =
-  'It belongs to the coding workspace of LibreChat, which iHub does not have.';
-export const PICTURE_WHY = 'iHub apps use an icon and a colour. Choose them in the app editor.';
+export const OWNER_WHY = say`An iHub app has no owner. The administrators look after it.`;
+export const CODING_WHY = say`It belongs to the coding workspace of LibreChat, which iHub does not have.`;
+export const PICTURE_WHY = say`iHub apps use an icon and a colour. Choose them in the app editor.`;
 
 /** Fields of an agent whose fate depends on nothing else in the export. */
 export const AGENT_RULES = {
-  _id: () => info('Bookkeeping of LibreChat'),
-  __v: () => info('Bookkeeping of LibreChat'),
-  id: () => info('ID in LibreChat'),
-  author: () => info('ID of the owner', OWNER_WHY),
-  created_at: () => info('Dates'),
-  object: () => info('Bookkeeping of LibreChat'),
-  updatedBy: () => info('Bookkeeping of LibreChat'),
-  tenantId: () => info('Bookkeeping of LibreChat'),
-  createdAt: () => info('Dates'),
-  updatedAt: () => info('Dates'),
-  version: () => info('Number of versions'),
-  actionsHash: () => info('Bookkeeping of LibreChat'),
+  _id: () => info(say`Bookkeeping of LibreChat`),
+  __v: () => info(say`Bookkeeping of LibreChat`),
+  id: () => info(say`ID in LibreChat`),
+  author: () => info(say`ID of the owner`, OWNER_WHY),
+  created_at: () => info(say`Dates`),
+  object: () => info(say`Bookkeeping of LibreChat`),
+  updatedBy: () => info(say`Bookkeeping of LibreChat`),
+  tenantId: () => info(say`Bookkeeping of LibreChat`),
+  createdAt: () => info(say`Dates`),
+  updatedAt: () => info(say`Dates`),
+  version: () => info(say`Number of versions`),
+  actionsHash: () => info(say`Bookkeeping of LibreChat`),
   isEditable: () =>
-    info('Rights of the person who made the export', 'It says nothing about the assistant.'),
-  access_level: () => info('Bookkeeping of LibreChat'),
-  favoriteCount: () => info('Popularity', 'iHub counts for itself.'),
-  favoriteRaisedAt: () => info('Popularity', 'iHub counts for itself.'),
+    info(say`Rights of the person who made the export`, say`It says nothing about the assistant.`),
+  access_level: () => info(say`Bookkeeping of LibreChat`),
+  favoriteCount: () => info(say`Popularity`, say`iHub counts for itself.`),
+  favoriteRaisedAt: () => info(say`Popularity`, say`iHub counts for itself.`),
   mcpServerGrants: () =>
-    info('Origin of the MCP servers', 'The servers are listed one by one with their tools.'),
+    info(say`Origin of the MCP servers`, say`The servers are listed one by one with their tools.`),
   marketplace: value =>
     value?.disabled === true
       ? lost(
-          'Blocked in the marketplace of LibreChat',
-          'LibreChat had blocked this assistant. Check it before you switch on the app.'
+          say`Blocked in the marketplace of LibreChat`,
+          say`LibreChat had blocked this assistant. Check it before you switch on the app.`
         )
-      : info('Origin in the marketplace', 'The app has no link to the marketplace of LibreChat.'),
+      : info(
+          say`Origin in the marketplace`,
+          say`The app has no link to the marketplace of LibreChat.`
+        ),
   additional_instructions: () =>
-    manual('Additional instructions', 'Add them to the instructions of the app by hand.'),
-  runtime: () => info('Kind of assistant', 'Taken from its other settings.'),
-  authorName: () => lost('Owner', OWNER_WHY),
-  owner_contact: () => lost('Owner', OWNER_WHY),
+    manual(say`Additional instructions`, say`Add them to the instructions of the app by hand.`),
+  runtime: () => info(say`Kind of assistant`, say`Taken from its other settings.`),
+  authorName: () => lost(say`Owner`, OWNER_WHY),
+  owner_contact: () => lost(say`Owner`, OWNER_WHY),
   support_contact: () => ({
     ...lost(
-      'Contact for questions',
-      'An iHub app has no contact. Add it to the description by hand.'
+      say`Contact for questions`,
+      say`An iHub app has no contact. Add it to the description by hand.`
     ),
     contact: true
   }),
-  avatar: () => lost('Picture', PICTURE_WHY),
-  category: unless(['general'], 'Category', 'Choose a category for the app in iHub.'),
-  is_promoted: whenOn('Shown at the top of the marketplace', 'Arrange the apps in iHub by hand.'),
+  avatar: () => lost(say`Picture`, PICTURE_WHY),
+  category: unless(['general'], say`Category`, say`Choose a category for the app in iHub.`),
+  is_promoted: whenOn(
+    say`Shown at the top of the marketplace`,
+    say`Arrange the apps in iHub by hand.`
+  ),
   recursion_limit: () =>
-    lost('Limit of steps', 'iHub has its own limit for the steps of an answer.'),
+    lost(say`Limit of steps`, say`iHub has its own limit for the steps of an answer.`),
   hide_sequential_outputs: whenOn(
-    'Hidden answers of earlier assistants',
-    'An iHub app has no chain of assistants.'
+    say`Hidden answers of earlier assistants`,
+    say`An iHub app has no chain of assistants.`
   ),
-  end_after_tools: whenOn('Stops after its tools', 'In iHub the model always writes an answer.'),
+  end_after_tools: whenOn(
+    say`Stops after its tools`,
+    say`In iHub the model always writes an answer.`
+  ),
   text_only: whenOn(
-    'Images are kept from the model',
-    'iHub sends images if the model can read them.'
+    say`Images are kept from the model`,
+    say`iHub sends images if the model can read them.`
   ),
-  allow_parameter_overrides: whenOn('Other programs may change its settings', NO_SAMPLING),
+  allow_parameter_overrides: whenOn(say`Other programs may change its settings`, NO_SAMPLING),
   allow_caller_instructions: whenOn(
-    'Other programs may add instructions',
-    'It concerns use of the assistant through the LibreChat API.'
+    say`Other programs may add instructions`,
+    say`It concerns use of the assistant through the LibreChat API.`
   ),
   memory_scope: () =>
-    lost('Memory of its own', 'What the assistant remembered about people is not in an export.'),
+    lost(
+      say`Memory of its own`,
+      say`What the assistant remembered about people is not in an export.`
+    ),
   memory_access: whenOn(
-    'Use of memories',
-    'What LibreChat remembered about people is not in an export.'
+    say`Use of memories`,
+    say`What LibreChat remembered about people is not in an export.`
   ),
-  stateful_code_sessions: whenOn('Lasting code sessions', CODING_WHY),
-  stateful_code_environment: () => lost('Shared code environment', CODING_WHY),
-  code_environment_id: () => lost('Code environment', CODING_WHY),
-  code_environment_ids: () => lost('Code environment', CODING_WHY),
-  code_workspace_id: () => lost('Code environment', CODING_WHY),
-  code_additional_workspace_ids: () => lost('Code environment', CODING_WHY),
-  repositoryInstructions: whenOn('Instructions of a code repository', CODING_WHY),
-  git_identity: () => lost('Git name', CODING_WHY),
+  stateful_code_sessions: whenOn(say`Lasting code sessions`, CODING_WHY),
+  stateful_code_environment: () => lost(say`Shared code environment`, CODING_WHY),
+  code_environment_id: () => lost(say`Code environment`, CODING_WHY),
+  code_environment_ids: () => lost(say`Code environment`, CODING_WHY),
+  code_workspace_id: () => lost(say`Code environment`, CODING_WHY),
+  code_additional_workspace_ids: () => lost(say`Code environment`, CODING_WHY),
+  repositoryInstructions: whenOn(say`Instructions of a code repository`, CODING_WHY),
+  git_identity: () => lost(say`Git name`, CODING_WHY),
   skill_authoring_enabled: whenOn(
-    'Writing of skills',
-    'An iHub app does not write skills for others.'
+    say`Writing of skills`,
+    say`An iHub app does not write skills for others.`
   ),
   secret_tools: () =>
     manual(
-      'Tools with a stored key',
-      'The keys stay in LibreChat. An admin has to enter them in iHub.'
+      say`Tools with a stored key`,
+      say`The keys stay in LibreChat. An admin has to enter them in iHub.`
     ),
   sdk_runtime: () =>
     lost(
-      'Runs on another system',
-      'This assistant only passes questions to a remote system. The app cannot do that and answers with a model of its own.'
+      say`Runs on another system`,
+      say`This assistant only passes questions to a remote system. The app cannot do that and answers with a model of its own.`
     ),
-  imageEdit: whenOn('Editing of images', 'Pick a model in iHub that creates images.')
+  imageEdit: whenOn(say`Editing of images`, say`Pick a model in iHub that creates images.`)
 };
 
 export const isSecret = (at, value) => typeof value === 'string' && isSecretPath(at);
@@ -237,7 +252,9 @@ export function settleMany(context, assistant, record, pointers, fate) {
       ? name
       : `${name} = ${inWords(at, ledger.valueAt(record.path, record.at + at))}`;
   });
-  for (const { entry } of taken) entry.why = `${fate.why} Fields: ${names.join('; ')}.`.trim();
+  for (const { entry } of taken) {
+    entry.why = joined([fate.why, say`Fields: ${names.join('; ')}.`]);
+  }
 }
 
 /** The values another record holds too. The rest stays open. */
@@ -247,7 +264,7 @@ export function settleSame(context, assistant, record, first, what) {
     if (isEmpty(value)) continue;
     if (canonical(ledger.valueAt(first.path, first.at + at)) !== canonical(value)) continue;
     settle(context, assistant, record, at, {
-      ...info(what, `The same is in ${first.path}.`),
+      ...info(what, say`The same is in ${first.path}.`),
       secret: hidesKey(at, value)
     });
   }
@@ -291,8 +308,8 @@ export function settle(context, assistant, record, at, fate) {
 
 /** Somebody without edit rights gets an agent without its tools and files. */
 export function nobody(context, does) {
-  const partial = context.assistants.filter(one => one.partial).map(({ name }) => name || 'one');
+  const partial = context.assistants.filter(one => one.partial).map(({ name }) => name || say`one`);
   return partial.length > 0
-    ? `No assistant in this export ${does}, as far as it shows: ${listNames(partial)} came without tools and files.`
-    : `No assistant in this export ${does}.`;
+    ? say`No assistant in this export ${does}, as far as it shows: ${joined(partial, ', ')} came without tools and files.`
+    : say`No assistant in this export ${does}.`;
 }

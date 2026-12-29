@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { leavesOf, plainText, pointer } from '../../ledger.js';
 import { listed, nameLeftovers } from '../support.js';
 import { fate, info } from './agent.js';
@@ -146,9 +147,9 @@ function connectorOf(root, connectionReference) {
 
 /** The product a tool runs on, in words, when its definition is not in the export. */
 function describeConnection(reference, connectionReference) {
-  if (reference?.product) return `"${reference.product}"`;
+  if (reference?.product) return say`"${reference.product}"`;
   const match = /shared_([a-z0-9-]+)/i.exec(connectionReference || '');
-  return match ? `"${match[1]}"` : 'an unknown service';
+  return match ? `"${match[1]}"` : say`an unknown service`;
 }
 
 const toolName = part => part.data.value.modelDisplayName || part.name || part.schema;
@@ -161,10 +162,10 @@ const toolName = part => part.data.value.modelDisplayName || part.name || part.s
 export function readTool(context, root, assistant, part) {
   const { value } = part.data;
   const action = isObject(value.action) ? value.action : {};
-  const kind = action.kind || 'not stated';
-  const what = `Tool "${toolName(part)}"`;
+  const { kind } = action;
+  const what = say`Tool "${toolName(part)}"`;
   if (part.off) {
-    info(context, assistant, [part.data.file, ''], what, 'Switched off.');
+    info(context, assistant, [part.data.file, ''], what, say`Switched off.`);
     return true;
   }
   if (kind === 'InvokeExternalAgentTaskAction' || kind === 'InvokeConnectorTaskAction') {
@@ -200,7 +201,7 @@ export function readTool(context, root, assistant, part) {
       context,
       assistant,
       part,
-      'It ran an AI Builder prompt that is not in this export. Copy the text of the prompt from Copilot Studio.'
+      say`It ran an AI Builder prompt that is not in this export. Copy the text of the prompt from Copilot Studio.`
     );
     return true;
   }
@@ -212,16 +213,16 @@ export function readTool(context, root, assistant, part) {
       assistant,
       part,
       flow
-        ? `It ran the Power Automate flow "${flow.name}". iHub cannot run flows.`
-        : 'It ran a Power Automate flow that is not in this export. iHub cannot run flows.'
+        ? say`It ran the Power Automate flow "${flow.name}". iHub cannot run flows.`
+        : say`It ran a Power Automate flow that is not in this export. iHub cannot run flows.`
     );
     return true;
   }
   const reasons = {
-    InvokeSkillTaskAction: 'It called a Bot Framework skill. iHub cannot.',
-    InvokeComputerUsingAgentTaskAction: 'It operated a computer. An iHub app cannot.',
-    InvokeAIPluginTaskAction: 'It called an AI plugin of Microsoft. iHub cannot.',
-    InvokeClientTaskAction: 'It ran in the app the agent was built into. iHub cannot.'
+    InvokeSkillTaskAction: say`It called a Bot Framework skill. iHub cannot.`,
+    InvokeComputerUsingAgentTaskAction: say`It operated a computer. An iHub app cannot.`,
+    InvokeAIPluginTaskAction: say`It called an AI plugin of Microsoft. iHub cannot.`,
+    InvokeClientTaskAction: say`It ran in the app the agent was built into. iHub cannot.`
   };
   if (!reasons[kind]) return false;
   lose(context, assistant, part, reasons[kind]);
@@ -233,7 +234,7 @@ function lose(context, assistant, part, why) {
   const secret = [value.inputs]
     .flat()
     .some(input => input?.value && SECRET_NAME.test(input.propertyName || ''));
-  fate(context, assistant, [part.data.file, ''], `Tool "${toolName(part)}"`, 'lost', why, {
+  fate(context, assistant, [part.data.file, ''], say`Tool "${toolName(part)}"`, 'lost', why, {
     secret
   });
 }
@@ -241,14 +242,14 @@ function lose(context, assistant, part, why) {
 function whyNotReached(action, kind, reference, connector) {
   const product = describeConnection(reference, action.connectionReference);
   if (connector) {
-    return `It used the custom connector "${connector.name}", but the export holds no usable description of it.`;
+    return say`It used the custom connector "${connector.name}", but the export holds no usable description of it.`;
   }
   const mcp = action.operationDetails?.kind === 'ModelContextProtocolMetadata';
   if (mcp) {
-    return `It used the MCP server ${product} of a Microsoft connector. The export does not hold its address. If you know it, add the server in iHub under Integrations.`;
+    return say`It used the MCP server ${product} of a Microsoft connector. The export does not hold its address. If you know it, add the server in iHub under Integrations.`;
   }
   const operation = action.operationId || action.operationDetails?.operationId;
-  return `It used the Microsoft connector ${product}${operation ? ` (${operation})` : ''}. Such a connector runs only inside Power Platform. Look for an iHub integration for this service.`;
+  return say`It used the Microsoft connector ${product}${operation ? ` (${operation})` : ''}. Such a connector runs only inside Power Platform. Look for an iHub integration for this service.`;
 }
 
 export function addHelper(context, assistant, name, key, [file, at], what) {
@@ -270,7 +271,7 @@ function readConnectedAgent(context, assistant, part, action) {
     toolName(part),
     key,
     [part.data.file, ''],
-    `Other agent "${toolName(part)}"`
+    say`Other agent "${toolName(part)}"`
   );
 }
 
@@ -283,29 +284,29 @@ function readToolExtras(context, assistant, part, what) {
       context,
       assistant,
       place('/confirmation'),
-      `${what}: asks before it runs`,
+      say`${what}: asks before it runs`,
       'manual',
-      'Set the approval of this tool to "always" in the integration.'
+      say`Set the approval of this tool to "always" in the integration.`
     );
   }
   fate(
     context,
     assistant,
     place('/response'),
-    `${what}: fixed answer`,
+    say`${what}: fixed answer`,
     'lost',
-    'Copilot Studio wrote the answer after this tool from a template. In iHub the model writes it.'
+    say`Copilot Studio wrote the answer after this tool from a template. In iHub the model writes it.`
   );
   if ('triggerCondition' in value) {
     fate(
       context,
       assistant,
       place('/triggerCondition'),
-      `${what}: when it may run`,
+      say`${what}: when it may run`,
       'changed',
       value.triggerCondition === false
-        ? 'It ran only when the instructions or a topic called it by name. In iHub the model may use it whenever it fits.'
-        : 'It ran only under a condition. In iHub the model may use it whenever it fits.'
+        ? say`It ran only when the instructions or a topic called it by name. In iHub the model may use it whenever it fits.`
+        : say`It ran only under a condition. In iHub the model may use it whenever it fits.`
     );
   }
   for (const key of ['outputs', 'outputMode']) {
@@ -313,9 +314,9 @@ function readToolExtras(context, assistant, part, what) {
       context,
       assistant,
       place(`/${key}`),
-      `${what}: which parts of the result count`,
+      say`${what}: which parts of the result count`,
       'changed',
-      'In iHub the model gets the whole result.'
+      say`In iHub the model gets the whole result.`
     );
   }
   const mode = value.action?.connectionProperties?.mode;
@@ -323,22 +324,22 @@ function readToolExtras(context, assistant, part, what) {
     context,
     assistant,
     place('/action/connectionProperties/mode'),
-    `${what}: whose rights it uses`,
+    say`${what}: whose rights it uses`,
     'manual',
     mode === 'Invoker'
-      ? 'Each person used it with their own sign-in. In iHub, set this up again when you connect the integration.'
-      : 'Everyone used it with the sign-in of the maker of the agent. In iHub, connect it with an account that everyone may share.'
+      ? say`Each person used it with their own sign-in. In iHub, set this up again when you connect the integration.`
+      : say`Everyone used it with the sign-in of the maker of the agent. In iHub, connect it with an account that everyone may share.`
   );
   for (const key of ['name', 'usageDescription', 'kind']) {
     info(
       context,
       assistant,
       place(`/action/connectionProperties/${key}`),
-      'Name of the connection'
+      say`Name of the connection`
     );
   }
   for (const path of ['/kind', '/action/kind', '/action/operationDetails/kind']) {
-    info(context, assistant, place(path), 'Kind of record');
+    info(context, assistant, place(path), say`Kind of record`);
   }
 }
 
@@ -349,7 +350,7 @@ function readMcpTool(context, assistant, part, connector, [path, method, operati
   const { ledger } = context;
   const { file, value } = part.data;
   const { document, definition } = connector;
-  const what = `MCP server "${toolName(part)}"`;
+  const what = say`MCP server "${toolName(part)}"`;
   const index = assistant.mcpServers.length;
   const slot = `mcp:${index}`;
   const auth = connectorAuth(connector, context);
@@ -369,16 +370,16 @@ function readMcpTool(context, assistant, part, connector, [path, method, operati
       context,
       assistant,
       [file, '/action/operationDetails/tools'],
-      `${what}: chosen tools only`,
+      say`${what}: chosen tools only`,
       'manual',
-      `The agent used only: ${[details.tools.tools].flat().filter(Boolean).join(', ') || 'none'}. Pick the same ones in iHub.`
+      say`The agent used only: ${[details.tools.tools].flat().filter(Boolean).join(', ') || say`none`}. Pick the same ones in iHub.`
     );
   } else {
     info(
       context,
       assistant,
       [file, '/action/operationDetails/tools'],
-      'Uses all tools of the server'
+      say`Uses all tools of the server`
     );
   }
   for (const key of ['knownTools', 'toolsLastRefreshedAt', 'dynamicInputSchema']) {
@@ -386,17 +387,17 @@ function readMcpTool(context, assistant, part, connector, [path, method, operati
       context,
       assistant,
       [file, `/action/operationDetails/${key}`],
-      `${what}: its tools as last seen`,
-      'iHub asks the server for them.'
+      say`${what}: its tools as last seen`,
+      say`iHub asks the server for them.`
     );
   }
   fate(
     context,
     assistant,
     [file, '/modelDescription'],
-    `${what}: when to use it`,
+    say`${what}: when to use it`,
     'lost',
-    'iHub shows the model the descriptions of the single tools of the server, not one for the server. Add the hint to the instructions if the model needs it.'
+    say`iHub shows the model the descriptions of the single tools of the server, not one for the server. Add the hint to the instructions if the model needs it.`
   );
   claim(file, '/modelDisplayName');
   claim(file, '/action/connectionReference');
@@ -417,15 +418,15 @@ function readMcpTool(context, assistant, part, connector, [path, method, operati
     ...['/swagger', '/openapi', '/info'],
     ...['summary', 'description', 'operationId', 'responses'].map(key => `${operationAt}/${key}`)
   ]) {
-    info(context, assistant, [definition, at], `${what}: technical description`);
+    info(context, assistant, [definition, at], say`${what}: technical description`);
   }
   if (!/^mcp-(streamable|sse)/.test(operation[MCP_PROTOCOL])) {
     ledger.note({
       assistant: assistant.key,
-      what: `${what}: way of connecting`,
+      what: say`${what}: way of connecting`,
       outcome: 'manual',
       file: definition,
-      why: `The server speaks ${operation[MCP_PROTOCOL]}. iHub tries "streamable HTTP"; change the transport of the integration if it does not connect.`
+      why: say`The server speaks ${operation[MCP_PROTOCOL]}. iHub tries "streamable HTTP"; change the transport of the integration if it does not connect.`
     });
   }
   readConnectorSignIn(context, assistant, connector, null, what);
@@ -454,7 +455,7 @@ function readConnectorTool(context, assistant, part, connector, [path, method, o
     asks: isObject(value.confirmation)
   };
   entry.tools.push(tool);
-  const what = `Tool "${toolName(part)}"`;
+  const what = say`Tool "${toolName(part)}"`;
   const claim = at =>
     ledger.claim(file, at, {
       assistant: assistant.key,
@@ -470,7 +471,7 @@ function readConnectorTool(context, assistant, part, connector, [path, method, o
   claim('/action/connectionReference');
   claim('/action/operationId');
   for (const key of ['dynamicInputSchema', 'dynamicOutputSchema', 'aIPluginOperationExportKey']) {
-    info(context, assistant, [file, `/action/${key}`], `${what}: technical description`);
+    info(context, assistant, [file, `/action/${key}`], say`${what}: technical description`);
   }
 
   const known = new Set(inputsOf(connector.document, operation, connector.document.paths[path]));
@@ -478,19 +479,19 @@ function readConnectorTool(context, assistant, part, connector, [path, method, o
     const name = input?.propertyName;
     if (!name) return;
     const settle = (outcome, why, more) =>
-      fate(context, assistant, [file, at], `${what}, input "${name}"`, outcome, why, more);
+      fate(context, assistant, [file, at], say`${what}, input "${name}"`, outcome, why, more);
     if (input.kind === 'ManualTaskInput') {
       const text = typeof input.value === 'string' ? input.value : JSON.stringify(input.value);
       if (SECRET_NAME.test(name)) {
         settle(
           'manual',
-          'This input had a fixed value that looks like a secret. Enter it as the sign-in of the integration.',
+          say`This input had a fixed value that looks like a secret. Enter it as the sign-in of the integration.`,
           { secret: true }
         );
       } else if (String(text).startsWith('=')) {
         settle(
           'lost',
-          'Copilot Studio worked this value out with a formula. In iHub the model fills it in.'
+          say`Copilot Studio worked this value out with a formula. In iHub the model fills it in.`
         );
       } else if (known.has(name)) {
         tool.fixed[name] = input.value;
@@ -498,7 +499,7 @@ function readConnectorTool(context, assistant, part, connector, [path, method, o
       } else {
         settle(
           'manual',
-          'This input had a fixed value. In iHub the model fills it in; add the value to the instructions.'
+          say`This input had a fixed value. In iHub the model fills it in; add the value to the instructions.`
         );
       }
       return;
@@ -512,7 +513,7 @@ function readConnectorTool(context, assistant, part, connector, [path, method, o
       claim(`${at}/kind`);
       settle(
         'lost',
-        'How the agent asked for a missing value. In iHub the model asks in its own words.'
+        say`How the agent asked for a missing value. In iHub the model asks in its own words.`
       );
     }
   });
@@ -536,7 +537,7 @@ export function finishConnectors(context, assistant) {
   const { ledger } = context;
   for (const { connector, index, tools } of assistant.connectorActions) {
     const slot = `action:${index}`;
-    const what = `Connector "${connector.name}"`;
+    const what = say`Connector "${connector.name}"`;
     const wanted = new Set(tools.map(tool => tool.operationId));
     const { document, unusable } = connectorToOpenApi(connector.document, wanted);
     for (const tool of tools) applyTool(document, tool);
@@ -546,9 +547,9 @@ export function finishConnectors(context, assistant) {
     for (const operationId of unusable) {
       ledger.note({
         assistant: assistant.key,
-        what: `${what}: ${operationId}`,
+        what: say`${what}: ${operationId}`,
         file: connector.definition,
-        why: 'This operation sends a form or a file. An iHub integration sends JSON only.'
+        why: say`This operation sends a form or a file. An iHub integration sends JSON only.`
       });
     }
 
@@ -558,14 +559,14 @@ export function finishConnectors(context, assistant) {
         context,
         null,
         [connector.definition, `/paths${pointer(path, method)}`],
-        `${what}: operations no agent used`,
-        'Left out, so that the app can do no more than the agent.'
+        say`${what}: operations no agent used`,
+        say`Left out, so that the app can do no more than the agent.`
       );
     }
-    const kept = wanted.size === 1 ? 'the one operation' : `the ${wanted.size} operations`;
+    const kept = wanted.size === 1 ? say`the one operation` : say`the ${wanted.size} operations`;
     assistant.actions[index].why = connector.document.openapi
-      ? `Cut to ${kept} the agent used`
-      : `Rewritten as OpenAPI 3, the form iHub reads, with ${kept} the agent used`;
+      ? say`Cut to ${kept} the agent used.`
+      : say`Rewritten as OpenAPI 3, the form iHub reads, with ${kept} the agent used.`;
     readConnectorSignIn(context, assistant, connector, slot, what);
     ledger.claim(connector.definition, '', {
       assistant: assistant.key,
@@ -655,19 +656,19 @@ function readConnectorSignIn(context, assistant, connector, slot, what) {
   if (settings.length > 0) {
     ledger.note({
       assistant: assistant?.key ?? null,
-      what: `Sign-in of ${connector.name}: OAuth settings`,
+      what: say`Sign-in of ${connector.name}: OAuth settings`,
       outcome: 'manual',
       file: connector.definition,
-      why: `Whoever connects this service needs them again: ${listed(settings)}. The client secret is in no export.`
+      why: say`Whoever connects this service needs them again: ${listed(settings)}. The client secret is in no export.`
     });
   }
   if (connector.signedIn && slot && connectorAuth(connector, context).type !== 'none') {
     ledger.note({
       assistant: assistant.key,
-      what: `Sign-in of ${connector.name}`,
+      what: say`Sign-in of ${connector.name}`,
       outcome: 'manual',
       file: connector.definition,
-      why: 'Another agent of this export uses the same connector. Each app has a connection of its own, so an administrator enters the sign-in for this one too.'
+      why: say`Another agent of this export uses the same connector. Each app has a connection of its own, so an administrator enters the sign-in for this one too.`
     });
   }
   connector.signedIn = true;
@@ -678,7 +679,7 @@ function readConnectorSignIn(context, assistant, connector, slot, what) {
       ledger.claim(file, at, {
         assistant: assistant.key,
         slot: `${slot}:auth`,
-        what: `Sign-in of ${connector.name}`,
+        what: say`Sign-in of ${connector.name}`,
         reference: true
       });
     } else {
@@ -686,9 +687,9 @@ function readConnectorSignIn(context, assistant, connector, slot, what) {
         context,
         assistant,
         [file, at],
-        `${what}: sign-in`,
+        say`${what}: sign-in`,
         'manual',
-        'The server asks for a sign-in. Exports never hold it, so an administrator has to enter it when connecting the server.',
+        say`The server asks for a sign-in. Exports never hold it, so an administrator has to enter it when connecting the server.`,
         { secret: true }
       );
     }
@@ -703,26 +704,25 @@ function readConnectorRest(context, assistant, connector, what) {
       context,
       assistant,
       [connector.policies, ''],
-      `${what}: rules that change its requests`,
+      say`${what}: rules that change its requests`,
       'lost',
-      'The connector rewrote requests, for example their address or a header. iHub sends them as described; check whether the tool still works.',
+      say`The connector rewrote requests, for example their address or a header. iHub sends them as described; check whether the tool still works.`,
       { secret: true }
     );
   }
   if (connector.icon && !ledger.has(connector.icon)) {
     ledger.addFile(connector.icon, context.files.bytes(connector.icon));
-    info(context, assistant, [connector.icon, ''], `${what}: picture`);
+    info(context, assistant, [connector.icon, ''], say`${what}: picture`);
   }
-  info(context, assistant, connector.entry, `${what}: entry in the solution`);
+  info(context, assistant, connector.entry, say`${what}: entry in the solution`);
 }
 
 /** Connectors no tool took: the API is there, but no agent used it as a tool. */
 export function settleUnusedConnectors(context, root) {
   for (const connector of root.connectors.values()) {
     if (connector.taken) continue;
-    const what = `Connector "${connector.name}"`;
-    const why =
-      'No agent of this export uses it as a tool; a topic or a flow may. It is not moved.';
+    const what = say`Connector "${connector.name}"`;
+    const why = say`No agent of this export uses it as a tool; a topic or a flow may. It is not moved.`;
     for (const file of [connector.definition, connector.parameters]) {
       if (file) fate(context, null, [file, ''], what, 'lost', why, { secret: true });
     }
@@ -737,12 +737,12 @@ export function readFlows(context, root) {
   const { ledger } = context;
   for (const flow of root.flows.values()) {
     const assistant = flow.owner ? { key: flow.owner } : null;
-    const what = `Flow "${flow.name}"`;
+    const what = say`Flow "${flow.name}"`;
     if (flow.file && !ledger.has(flow.file)) {
       const definition = enter(context, flow.file)?.properties?.definition;
       const steps = Object.keys(definition?.actions || {}).map(name => name.replace(/_/g, ' '));
       const shown = steps.slice(0, 4).join(', ');
-      const why = `A Power Automate flow${steps.length > 0 ? ` (${shown}${steps.length > 4 ? ', …' : ''})` : ''}. iHub cannot run it. It keeps running in Power Automate as long as you have that.`;
+      const why = say`A Power Automate flow${steps.length > 0 ? ` (${shown}${steps.length > 4 ? ', …' : ''})` : ''}. iHub cannot run it. It keeps running in Power Automate as long as you have that.`;
       // A flow can hold keys in its steps, so its content stays out of the report.
       fate(context, assistant, [flow.file, ''], what, 'lost', why, { secret: true });
     } else if (!flow.file) {
@@ -750,10 +750,10 @@ export function readFlows(context, root) {
         assistant: assistant?.key ?? null,
         what,
         file: flow.entry?.[0],
-        why: 'The solution names this workflow but does not hold it in a form this importer reads. iHub cannot run it.'
+        why: say`The solution names this workflow but does not hold it in a form this importer reads. iHub cannot run it.`
       });
     }
-    if (flow.entry) info(context, assistant, flow.entry, `${what}: entry in the solution`);
+    if (flow.entry) info(context, assistant, flow.entry, say`${what}: entry in the solution`);
   }
 }
 
@@ -787,9 +787,9 @@ export function readPrompts(context, root, newAssistant) {
         context,
         null,
         prompt.at,
-        `AI model "${prompt.name}"`,
+        say`AI model "${prompt.name}"`,
         'lost',
-        'A model of AI Builder that is not a prompt. iHub cannot run it.'
+        say`A model of AI Builder that is not a prompt. iHub cannot run it.`
       );
       continue;
     }
@@ -808,7 +808,7 @@ export function readPrompts(context, root, newAssistant) {
     context.ledger.claim(file, `${at}/msdyn_name`, {
       assistant: assistant.key,
       slot: 'name',
-      what: 'Name'
+      what: say`Name`
     });
     for (const [, configurationAt] of configurations) {
       if (configurationAt === chosen[1]) continue;
@@ -816,17 +816,22 @@ export function readPrompts(context, root, newAssistant) {
         context,
         assistant,
         [file, configurationAt],
-        'Other version of the prompt',
-        'It was not in use.'
+        say`Other version of the prompt`,
+        say`It was not in use.`
       );
     }
     for (const key of Object.keys(chosen[0])) {
       if (key === 'msdyn_customconfiguration' || !AI_BUILDER_FACTS.test(key)) continue;
-      info(context, assistant, [file, `${chosen[1]}${pointer(key)}`], 'Bookkeeping of AI Builder');
+      info(
+        context,
+        assistant,
+        [file, `${chosen[1]}${pointer(key)}`],
+        say`Bookkeeping of AI Builder`
+      );
     }
     for (const key of Object.keys(prompt.value)) {
       if (!AI_BUILDER_FACTS.test(key)) continue;
-      info(context, assistant, [file, `${at}${pointer(key)}`], 'Bookkeeping of AI Builder');
+      info(context, assistant, [file, `${at}${pointer(key)}`], say`Bookkeeping of AI Builder`);
     }
     nameLeftovers(context.ledger, file, at, assistant);
   }
@@ -847,7 +852,7 @@ function readPrompt(context, assistant, file, at, configuration) {
       if (piece?.type === 'literal') return piece.text ?? '';
       if (piece?.type === 'inputVariable' && names.has(piece.id))
         return `{{${names.get(piece.id)}}}`;
-      missing.push(piece?.type || 'unknown');
+      missing.push(piece?.type || say`unknown`);
       return '';
     })
     .join('');
@@ -855,15 +860,15 @@ function readPrompt(context, assistant, file, at, configuration) {
   ledger.claim(file, `${at}/prompt`, {
     assistant: assistant.key,
     slot: 'instructions',
-    what: 'Text of the prompt',
+    what: say`Text of the prompt`,
     expect: text
   });
   for (const type of missing) {
     ledger.note({
       assistant: assistant.key,
-      what: `Piece of the prompt (${type})`,
+      what: say`Piece of the prompt (${type})`,
       file,
-      why: 'The prompt held a piece that is neither text nor an input. It is missing in iHub.'
+      why: say`The prompt held a piece that is neither text nor an input. It is missing in iHub.`
     });
   }
 
@@ -872,7 +877,7 @@ function readPrompt(context, assistant, file, at, configuration) {
     label: input?.text || input?.id,
     type: 'string',
     required: true,
-    why: 'An input of the prompt. Now a field that people fill in when they start the app.'
+    why: say`An input of the prompt. Now a field that people fill in when they start the app.`
   }));
   assistant.startsWithForm = inputs.length > 0;
   inputs.forEach(([input, inputAt], index) => {
@@ -880,21 +885,21 @@ function readPrompt(context, assistant, file, at, configuration) {
       ledger.claim(file, `${inputAt}/${key}`, {
         assistant: assistant.key,
         slot: `variable:${index}`,
-        what: `Input "${input?.text || input?.id}"`,
+        what: say`Input "${input?.text || input?.id}"`,
         reference: true
       });
     }
-    info(context, assistant, [file, `${inputAt}/quickTestValue`], 'Value used for testing');
+    info(context, assistant, [file, `${inputAt}/quickTestValue`], say`Value used for testing`);
     if (input?.type === 'text')
-      info(context, assistant, [file, `${inputAt}/type`], 'Kind of input');
+      info(context, assistant, [file, `${inputAt}/type`], say`Kind of input`);
     else {
       fate(
         context,
         assistant,
         [file, `${inputAt}/type`],
-        `Input "${input?.text || input?.id}" of type ${input?.type}`,
+        say`Input "${input?.text || input?.id}" of type ${input?.type}`,
         'lost',
-        'The field in iHub takes text. Attach files and pictures to the chat instead.'
+        say`The field in iHub takes text. Attach files and pictures to the chat instead.`
       );
     }
   });
@@ -905,7 +910,7 @@ function readPrompt(context, assistant, file, at, configuration) {
     ledger.claim(file, `${at}/modelParameters/modelType`, {
       assistant: assistant.key,
       slot: 'model',
-      what: 'Model',
+      what: say`Model`,
       reference: true
     });
   }
@@ -914,30 +919,30 @@ function readPrompt(context, assistant, file, at, configuration) {
     ledger.claim(file, `${at}/modelParameters/gptParameters/temperature`, {
       assistant: assistant.key,
       slot: 'temperature',
-      what: 'Temperature',
+      what: say`Temperature`,
       reference: true
     });
   }
   const formats = [configuration.definitions?.output?.formats].flat().filter(Boolean);
   if (formats.every(format => format === 'text')) {
-    info(context, assistant, [file, `${at}/definitions/output/formats`], 'Answers with text');
+    info(context, assistant, [file, `${at}/definitions/output/formats`], say`Answers with text`);
   } else {
     fate(
       context,
       assistant,
       [file, `${at}/definitions/output/formats`],
-      `Form of the answer: ${formats.join(', ')}`,
+      say`Form of the answer: ${formats.join(', ')}`,
       'manual',
-      'The prompt answered in a fixed form. Set the output format of the app in iHub.'
+      say`The prompt answered in a fixed form. Set the output format of the app in iHub.`
     );
   }
   fate(
     context,
     assistant,
     [file, `${at}/definitions/data`],
-    'Tables the prompt read from',
+    say`Tables the prompt read from`,
     'lost',
-    'The prompt looked things up in Dataverse. iHub has no access to it.'
+    say`The prompt looked things up in Dataverse. iHub has no access to it.`
   );
-  info(context, assistant, [file, `${at}/version`], 'Version of the format');
+  info(context, assistant, [file, `${at}/version`], say`Version of the format`);
 }

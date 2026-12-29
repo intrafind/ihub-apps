@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from '../../messages.js';
 import { isPictureOnlyPdf } from '../../toIhub.js';
 import { claim, info, manual, settle } from './fates.js';
 import { baseName, isObject, isText, listOf } from './values.js';
@@ -13,24 +14,22 @@ import { baseName, isObject, isText, listOf } from './values.js';
 
 export const RESOURCES = {
   file_search: {
-    what: 'searched',
+    what: say`searched`,
     changed: ''
   },
   context: {
-    what: 'read in full',
+    what: say`read in full`,
     inPrompt: true,
     changed: '',
-    mixed:
-      'LibreChat gave the model the whole text of this file with every question. iHub does that while the files of the app are small enough together, and searches them otherwise.'
+    mixed: say`LibreChat gave the model the whole text of this file with every question. iHub does that while the files of the app are small enough together, and searches them otherwise.`
   },
   execute_code: {
-    what: 'for calculations',
-    changed:
-      'LibreChat calculated with this file in Python. iHub gives its text to the model, which can read it but not calculate with it.'
+    what: say`for calculations`,
+    changed: say`LibreChat calculated with this file in Python. iHub gives its text to the model, which can read it but not calculate with it.`
   },
   image_edit: {
-    what: 'image to edit',
-    changed: 'LibreChat edited this image. In iHub it is knowledge only.'
+    what: say`image to edit`,
+    changed: say`LibreChat edited this image. In iHub it is knowledge only.`
   }
 };
 RESOURCES.ocr = RESOURCES.context;
@@ -40,7 +39,7 @@ export function noteMixedFiles(assistant) {
   if (assistant.files.every(({ inPrompt }) => inPrompt)) return;
   for (const file of assistant.files) {
     if (file.inPrompt && file.bytes) {
-      file.why = [file.why, RESOURCES.context.mixed].filter(Boolean).join(' ');
+      file.why = joined([file.why, RESOURCES.context.mixed]);
     }
   }
 }
@@ -61,7 +60,7 @@ export function readResources(context, assistant, main) {
       assistant,
       main,
       `/tool_resources/${kind}/vector_store_ids`,
-      info('ID of the search index', 'iHub builds its own from the files.')
+      info(say`ID of the search index`, say`iHub builds its own from the files.`)
     );
   }
 }
@@ -96,8 +95,8 @@ export function takeFile(context, assistant, owner, id, at, use) {
   const path = findContent(context, id, record?.value);
   const name =
     record?.value.filename || (path && baseName(path).slice(id.length).replace(/^_+/, '')) || id;
-  const label = `File ${name} (${use.what})`;
-  const entry = { name, label, ...(use.inPrompt && { inPrompt: true }) };
+  const label = say`File ${name} (${use.what})`;
+  const entry = { name, label, use, ...(use.inPrompt && { inPrompt: true }) };
   assistant.files.push(entry);
   claim(context, assistant, owner, at, slot, label, { reference: true });
   for (const entryRecord of records) {
@@ -118,13 +117,11 @@ export function takeFile(context, assistant, owner, id, at, use) {
     ledger.claim(path, '', { assistant: assistant.key, slot, what: label });
     const size = record?.value.bytes;
     const differs = typeof size === 'number' && size !== entry.bytes.length;
-    entry.why = [
+    entry.why = joined([
       use.changed,
       differs &&
-        `The file has ${entry.bytes.length} bytes, but LibreChat recorded ${size}. Check that it is the right one.`
-    ]
-      .filter(Boolean)
-      .join(' ');
+        say`The file has ${entry.bytes.length} bytes, but LibreChat recorded ${size}. Check that it is the right one.`
+    ]);
     return;
   }
   if (withText) {
@@ -137,8 +134,13 @@ export function takeFile(context, assistant, owner, id, at, use) {
     entry.bytes = new TextEncoder().encode(withText.value.text);
     const extension = withText.value.textFormat === 'html' ? '.html' : '.txt';
     if (!/\.(txt|md|csv|html?)$/i.test(name)) entry.name = name + extension;
-    entry.why =
-      `${path ? 'The pages of the original are pictures without text.' : 'The original file is not in the export.'} The app got the text LibreChat had read from it, as ${entry.name}. ${use.changed}`.trim();
+    entry.why = joined([
+      path
+        ? say`The pages of the original are pictures without text.`
+        : say`The original file is not in the export.`,
+      say`The app got the text LibreChat had read from it, as ${entry.name}.`,
+      use.changed
+    ]);
     ledger.claim(withText.path, `${withText.at}/text`, {
       assistant: assistant.key,
       slot,
@@ -148,8 +150,8 @@ export function takeFile(context, assistant, owner, id, at, use) {
     return;
   }
   entry.why = record
-    ? 'The export names this file but does not contain it. Download it from LibreChat (or take it from the "uploads" folder) and import again, or add it to the project of the app by hand.'
-    : 'The export holds only the ID of this file, not its name or content. Add the file list of the agent (/api/files/agent/{id}) and the files, and import again.';
+    ? say`The export names this file but does not contain it. Download it from LibreChat (or take it from the "uploads" folder) and import again, or add it to the project of the app by hand.`
+    : say`The export holds only the ID of this file, not its name or content. Add the file list of the agent (/api/files/agent/{id}) and the files, and import again.`;
 }
 
 export const FILE_RULES = Object.fromEntries(
@@ -197,12 +199,12 @@ export const FILE_RULES = Object.fromEntries(
     'updatedAt',
     'expiresAt',
     'expiredAt'
-  ].map(key => [key, () => info('Bookkeeping of the file')])
+  ].map(key => [key, () => info(say`Bookkeeping of the file`)])
 );
 FILE_RULES.trashedAt = () =>
   manual(
-    'File from the trash of LibreChat',
-    'Someone had deleted this file in LibreChat. Remove it from the project of the app if it is no longer wanted.'
+    say`File from the trash of LibreChat`,
+    say`Someone had deleted this file in LibreChat. Remove it from the project of the app if it is no longer wanted.`
   );
 export const FILE_METADATA_RULES = Object.fromEntries(
   [
@@ -220,5 +222,5 @@ export const FILE_METADATA_RULES = Object.fromEntries(
     'embeddedEntities',
     'routingMimeType',
     'sourceDispatchedAt'
-  ].map(key => [key, () => info('Bookkeeping of the file')])
+  ].map(key => [key, () => info(say`Bookkeeping of the file`)])
 );

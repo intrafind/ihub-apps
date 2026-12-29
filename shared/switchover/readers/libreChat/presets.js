@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { pointer } from '../../ledger.js';
 import { noteSharing } from './access.js';
 import {
@@ -38,47 +39,48 @@ import { isText, listOf, textOf } from './values.js';
 
 export const PRESET_RULES = {
   ...PARAMETER_RULES,
-  _id: () => info('Bookkeeping of LibreChat'),
-  __v: () => info('Bookkeeping of LibreChat'),
-  presetId: () => info('ID in LibreChat'),
-  user: () => info('ID of the owner', OWNER_WHY),
-  tenantId: () => info('Bookkeeping of LibreChat'),
-  createdAt: () => info('Dates'),
-  updatedAt: () => info('Dates'),
-  order: () => info('Place in the list of presets'),
-  defaultPreset: whenOn('Opened by default', 'People choose their app in iHub.'),
+  _id: () => info(say`Bookkeeping of LibreChat`),
+  __v: () => info(say`Bookkeeping of LibreChat`),
+  presetId: () => info(say`ID in LibreChat`),
+  user: () => info(say`ID of the owner`, OWNER_WHY),
+  tenantId: () => info(say`Bookkeeping of LibreChat`),
+  createdAt: () => info(say`Dates`),
+  updatedAt: () => info(say`Dates`),
+  order: () => info(say`Place in the list of presets`),
+  defaultPreset: whenOn(say`Opened by default`, say`People choose their app in iHub.`),
   isArchived: whenOn(
-    'Archived',
-    'It was archived in LibreChat. The app is active: delete it if nobody needs it.'
+    say`Archived`,
+    say`It was archived in LibreChat. The app is active: delete it if nobody needs it.`
   ),
-  tags: () => lost('Tags', 'An iHub app has no tags of this kind.'),
-  codeApprovalMode: () => lost('Approval of commands', CODING_WHY),
-  codeEnvironmentMode: () => lost('Code environment', CODING_WHY),
-  codeWorkspaces: () => lost('Code environment', CODING_WHY),
-  agentOptions: () => lost('Options of the old plugins mode', 'iHub has no plugins mode.'),
-  userLabel: () => lost('Name of the person in the chat', 'iHub shows the name of the person.'),
+  tags: () => lost(say`Tags`, say`An iHub app has no tags of this kind.`),
+  codeApprovalMode: () => lost(say`Approval of commands`, CODING_WHY),
+  codeEnvironmentMode: () => lost(say`Code environment`, CODING_WHY),
+  codeWorkspaces: () => lost(say`Code environment`, CODING_WHY),
+  agentOptions: () => lost(say`Options of the old plugins mode`, say`iHub has no plugins mode.`),
+  userLabel: () =>
+    lost(say`Name of the person in the chat`, say`iHub shows the name of the person.`),
   additional_instructions: () =>
-    manual('Additional instructions', 'Add them to the instructions of the app by hand.'),
+    manual(say`Additional instructions`, say`Add them to the instructions of the app by hand.`),
   context: () =>
     manual(
-      'Context',
-      'A text the model got with every question. Add it to the instructions by hand.'
+      say`Context`,
+      say`A text the model got with every question. Add it to the instructions by hand.`
     ),
   artifacts: () =>
     manual(
-      'Artifacts',
-      'Every app has a canvas page people can switch to. Document skills can be added to the app.'
+      say`Artifacts`,
+      say`Every app has a canvas page people can switch to. Document skills can be added to the app.`
     ),
   assistant_id: () =>
     lost(
-      'Assistant kept at OpenAI',
-      'The preset opens an assistant of the OpenAI account. LibreChat does not hold its instructions. Copy them from there.'
+      say`Assistant kept at OpenAI`,
+      say`The preset opens an assistant of the OpenAI account. LibreChat does not hold its instructions. Copy them from there.`
     ),
-  iconURL: () => lost('Picture', PICTURE_WHY),
+  iconURL: () => lost(say`Picture`, PICTURE_WHY),
   examples: () =>
     lost(
-      'Example answers',
-      'The model saw these examples with every question. Add them to the instructions by hand.'
+      say`Example answers`,
+      say`The model saw these examples with every question. Add them to the instructions by hand.`
     )
 };
 
@@ -99,7 +101,7 @@ export function readPreset(context, id, { main, copies }) {
     model: preset.model || undefined
   });
   for (const record of [main, ...copies]) record.owner = assistant;
-  if (nameKey) claim(context, assistant, main, pointer(nameKey), 'name', 'Name');
+  if (nameKey) claim(context, assistant, main, pointer(nameKey), 'name', say`Name`);
   for (const key of ['modelLabel', 'chatGptLabel']) {
     if (key === nameKey) continue;
     settle(
@@ -108,12 +110,13 @@ export function readPreset(context, id, { main, copies }) {
       main,
       pointer(key),
       preset[key] === assistant.name
-        ? info('Name above the answers', 'The same as the name.')
-        : lost('Name above the answers', 'iHub shows the name of the app.')
+        ? info(say`Name above the answers`, say`The same as the name.`)
+        : lost(say`Name above the answers`, say`iHub shows the name of the app.`)
     );
   }
   texts.forEach((key, index) => {
-    if (index === 0) claim(context, assistant, main, pointer(key), 'instructions', 'Instructions');
+    if (index === 0)
+      claim(context, assistant, main, pointer(key), 'instructions', say`Instructions`);
     else {
       settle(
         context,
@@ -121,16 +124,16 @@ export function readPreset(context, id, { main, copies }) {
         main,
         pointer(key),
         preset[key] === assistant.instructions
-          ? info('Second copy of the instructions', 'The same text as the one that was used.')
+          ? info(say`Second copy of the instructions`, say`The same text as the one that was used.`)
           : manual(
-              `Second text of instructions (${key})`,
-              'The preset holds two different texts. The first was used; add this one if it belongs to it.'
+              say`Second text of instructions (${key})`,
+              say`The preset holds two different texts. The first was used; add this one if it belongs to it.`
             )
       );
     }
   });
   notePlaceholders(ledger, assistant);
-  claim(context, assistant, main, '/greeting', 'greeting', 'Greeting');
+  claim(context, assistant, main, '/greeting', 'greeting', say`Greeting`);
   readModel(context, assistant, main, 'endpoint');
   readParameters(context, assistant, main, '');
   listOf(preset.file_ids).forEach((file, index) => {
@@ -146,14 +149,14 @@ export function readPreset(context, id, { main, copies }) {
     main,
     '/spec',
     lost(
-      `Model specification ${inWords('', preset.spec ?? '')}`,
+      say`Model specification ${inWords('', preset.spec ?? '')}`,
       specification
-        ? `An admin had tied this preset to settings in librechat.yaml. See the lines "${specification}".`
-        : 'An admin had tied this preset to settings in librechat.yaml. They are not in the export.'
+        ? say`An admin had tied this preset to settings in librechat.yaml. See the lines "${specification}".`
+        : say`An admin had tied this preset to settings in librechat.yaml. They are not in the export.`
     )
   );
   settleByRules(context, main, PRESET_RULES, assistant);
-  assistant.access = 'only the person who made it';
+  assistant.access = say`only the person who made it`;
   noteSharing(context, assistant);
   for (const copy of copies) settleCopy(context, assistant, main, copy);
   noteUploads(ledger, assistant);
@@ -179,10 +182,10 @@ function settleShortcut(context, records, preset) {
         '/spec'
       ],
       lost(
-        `Preset ${textOf(preset.title)}`.trim(),
+        textOf(preset.title) ? say`Preset ${textOf(preset.title)}` : say`Preset`,
         name
-          ? `It only opens the agent "${name}", which is imported itself.`
-          : 'It only opens an agent that is not in the export. Export that agent.'
+          ? say`It only opens the agent "${name}", which is imported itself.`
+          : say`It only opens an agent that is not in the export. Export that agent.`
       )
     );
     settleByRules(context, record, PRESET_RULES, null);

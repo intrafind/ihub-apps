@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { asText, canonical, pointer } from '../../ledger.js';
 import { KIND_NAME } from './records.js';
 import { count, firstText, isObject } from './values.js';
@@ -48,7 +49,7 @@ export function settleCopies(context, kind) {
     );
     for (const other of others) {
       spare.add(other);
-      const name = `${KIND_NAME[kind]} ${firstText(other.value.name) || asText(id)}`;
+      const name = say`${KIND_NAME[kind]} ${firstText(other.value.name) || asText(id)}`;
       // Code and its settings can hold a password somebody typed into them.
       const secret = kind === 'tool' || kind === 'function';
       const compare = (mine, theirs, where, words) => {
@@ -65,14 +66,14 @@ export function settleCopies(context, kind) {
           ledger.settle(other.path, at, {
             ...(same || isDate
               ? {
-                  what: `${name}, second copy`,
+                  what: say`${name}, second copy`,
                   outcome: 'info',
-                  why: `The same as in ${main.path}.`
+                  why: say`The same as in ${main.path}.`
                 }
               : {
-                  what: `${name}, second copy: ${[...words, key].join(' › ')}`,
+                  what: say`${name}, second copy: ${[...words, key].join(' › ')}`,
                   outcome: 'lost',
-                  why: `Differs from ${main.path}, which is newer or more complete and was used.`
+                  why: say`Differs from ${main.path}, which is newer or more complete and was used.`
                 }),
             secret
           });

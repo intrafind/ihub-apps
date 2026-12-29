@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { asText, pointer } from '../../ledger.js';
 import {
   OFF,
@@ -78,7 +79,7 @@ export function readActions(context, assistant, main) {
     const index = assistant.actions.length;
     const slot = `action:${index}`;
     const name = withoutScheme(metadata.domain) || `Action ${index + 1}`;
-    const what = `Action ${name}`;
+    const what = say`Action ${name}`;
     assistant.actions.push({
       name,
       openapi: isEmpty(metadata.raw_spec) ? null : metadata.raw_spec,
@@ -88,6 +89,7 @@ export function readActions(context, assistant, main) {
     });
     assistant.actionLinks.push({
       slot,
+      name,
       what,
       domainKey,
       operations: operationNames(files, metadata.raw_spec),
@@ -96,15 +98,16 @@ export function readActions(context, assistant, main) {
     for (const record of records) {
       record.used = true;
       record.owner ??= assistant;
-      if (record !== best) settleSame(context, assistant, record, best, `Second copy of ${what}`);
+      if (record !== best)
+        settleSame(context, assistant, record, best, say`Second copy of ${what}`);
       claimAction(context, assistant, record, slot, what, name);
     }
     if (isEmpty(metadata.auth)) {
       context.ledger.note({
         assistant: assistant.key,
-        what: `Sign-in of ${name}`,
+        what: say`Sign-in of ${name}`,
         outcome: 'manual',
-        why: 'The export does not say how to sign in. An admin has to look it up and enter it.'
+        why: say`The export does not say how to sign in. An admin has to look it up and enter it.`
       });
     }
     return slot;
@@ -134,8 +137,8 @@ export function readActions(context, assistant, main) {
       main,
       `/actions/${index}`,
       lost(
-        `Action ${decodeDomain(domainKey)}`,
-        'The export names this tool but does not hold its API description. Add the list of actions (/api/agents/actions, or the "actions" collection) and import again.'
+        say`Action ${decodeDomain(domainKey)}`,
+        say`The export names this tool but does not hold its API description. Add the list of actions (/api/agents/actions, or the "actions" collection) and import again.`
       )
     );
   });
@@ -177,17 +180,25 @@ function claimAction(context, assistant, record, slot, what, name) {
   if (auth?.type === 'oauth' && isEmpty(clientId) && isEmpty(secret)) {
     context.ledger.note({
       assistant: assistant.key,
-      what: `OAuth client of ${name}`,
+      what: say`OAuth client of ${name}`,
       outcome: 'manual',
-      why: 'LibreChat leaves the client ID and the client secret out of this export. Take them from the service itself, or register iHub there as a new client.'
+      why: say`LibreChat leaves the client ID and the client secret out of this export. Take them from the service itself, or register iHub there as a new client.`
     });
   }
   claim(context, assistant, record, `${at}/raw_spec`, slot, what);
   claim(context, assistant, record, `${at}/domain`, slot, what, { reference: true });
   for (const key of ['type', 'authorization_type', 'custom_auth_header']) {
-    claim(context, assistant, record, `${at}/auth/${key}`, `${slot}:auth`, `Sign-in of ${name}`, {
-      reference: true
-    });
+    claim(
+      context,
+      assistant,
+      record,
+      `${at}/auth/${key}`,
+      `${slot}:auth`,
+      say`Sign-in of ${name}`,
+      {
+        reference: true
+      }
+    );
   }
   for (const key of [
     'authorization_url',
@@ -204,27 +215,27 @@ function claimAction(context, assistant, record, slot, what, name) {
     record,
     `${at}/privacy_policy_url`,
     lost(
-      `Privacy policy of ${name}`,
-      'An iHub integration has no field for it. Keep the address in your own records.'
+      say`Privacy policy of ${name}`,
+      say`An iHub integration has no field for it. Keep the address in your own records.`
     )
   );
   settleByRules(context, record, ACTION_RULES, assistant);
 }
 
 const SIGN_IN_FIELD = {
-  authorization_url: 'address where people sign in',
-  client_url: 'address for tokens',
-  token_url: 'address for tokens',
-  revocation_endpoint: 'address to end a sign-in',
-  redirect_uri: 'address after the sign-in',
-  scope: 'rights it asks for',
-  scopes: 'rights it asks for',
-  token_exchange_method: 'how it asks for a token',
-  authorization_content_type: 'format of the request',
-  client_id: 'client ID',
-  source: 'who enters the key',
-  authorization_type: 'kind of key',
-  custom_header: 'name of the header'
+  authorization_url: say`address where people sign in`,
+  client_url: say`address for tokens`,
+  token_url: say`address for tokens`,
+  revocation_endpoint: say`address to end a sign-in`,
+  redirect_uri: say`address after the sign-in`,
+  scope: say`rights it asks for`,
+  scopes: say`rights it asks for`,
+  token_exchange_method: say`how it asks for a token`,
+  authorization_content_type: say`format of the request`,
+  client_id: say`client ID`,
+  source: say`who enters the key`,
+  authorization_type: say`kind of key`,
+  custom_header: say`name of the header`
 };
 
 /** One setting of a sign-in: an admin has to type it again, so the line holds its value. */
@@ -233,15 +244,15 @@ export function settleSignIn(context, assistant, record, at, name, more = '') {
   if (isEmpty(value)) return;
   const key = at.slice(at.lastIndexOf('/') + 1);
   const secret = isSecret(at.slice(at.lastIndexOf('/')), value) || /Preview$/.test(key);
-  const about = SIGN_IN_FIELD[key] ? `${SIGN_IN_FIELD[key]} (${key})` : key;
+  const about = Object.hasOwn(SIGN_IN_FIELD, key) ? say`${SIGN_IN_FIELD[key]} (${key})` : key;
   const url = typeof value === 'string' ? addressOf(value) : { hidden: false };
   settle(context, assistant, record, at, {
     ...manual(
-      `Sign-in of ${name}: ${about}`,
+      say`Sign-in of ${name}: ${about}`,
       secret
-        ? `LibreChat keeps this key for its own server. An admin has to enter it in iHub.${more}`
-        : `It was ${inWords('', url.hidden ? url.url : value)}.${
-            url.hidden ? ' The rest of the address may hold a key and is left out here.' : ''
+        ? say`LibreChat keeps this key for its own server. An admin has to enter it in iHub.${more}`
+        : say`It was ${inWords('', url.hidden ? url.url : value)}.${
+            url.hidden ? say` The rest of the address may hold a key and is left out here.` : ''
           } An admin needs it to set up the sign-in again.${more}`
     ),
     secret: secret || url.hidden
@@ -250,17 +261,17 @@ export function settleSignIn(context, assistant, record, at, name, more = '') {
 
 const ACTION_RULES = Object.fromEntries(
   ['_id', '__v', 'action_id', 'agent_id', 'type', 'user', 'tenantId', 'createdAt', 'updatedAt'].map(
-    key => [key, () => info('Bookkeeping of the action')]
+    key => [key, () => info(say`Bookkeeping of the action`)]
   )
 );
-ACTION_RULES.version = () => info('Bookkeeping of the action');
+ACTION_RULES.version = () => info(say`Bookkeeping of the action`);
 
 export function settleSecrets(context, assistant, record, name) {
   for (const key of ['api_key', 'oauth_client_id', 'oauth_client_secret']) {
     settle(context, assistant, record, `/metadata/${key}`, {
       ...manual(
-        `Key of ${name} (${key})`,
-        'LibreChat stores it encrypted for its own server, so nobody else can read it. An admin has to enter it once in iHub.'
+        say`Key of ${name} (${key})`,
+        say`LibreChat stores it encrypted for its own server, so nobody else can read it. An admin has to enter it once in iHub.`
       ),
       secret: true
     });
@@ -271,11 +282,9 @@ const IMAGE_TOOL = /^(dalle|image_gen_oai|image_edit_oai|gemini_image_gen|stable
 const SEARCH_TOOL =
   /^(web_search|google|tavily_search_results_json|tavily_search|traversaal_search)$/;
 const OTHER_TOOL = {
-  calculator:
-    'iHub has no calculator for an app. The model calculates by itself and can make mistakes with large numbers.',
-  memory:
-    'What the assistant remembered about people is not in an export, and an app starts without it.',
-  ask_user_question: 'It asked people with buttons. In iHub the model asks in its answer.'
+  calculator: say`iHub has no calculator for an app. The model calculates by itself and can make mistakes with large numbers.`,
+  memory: say`What the assistant remembered about people is not in an export, and an app starts without it.`,
+  ask_user_question: say`It asked people with buttons. In iHub the model asks in its answer.`
 };
 
 export function readTools(context, assistant, record) {
@@ -290,9 +299,9 @@ export function readTools(context, assistant, record) {
     if (seen.size > 0 && off.length > 0) {
       context.ledger.note({
         assistant: assistant.key,
-        what: `${what}: ${off.join(', ')}`,
+        what: say`${what}: ${off.join(', ')}`,
         outcome: 'manual',
-        why: 'The API offers this too, but the assistant could not use it. The app can: switch it off in the app editor.'
+        why: say`The API offers this too, but the assistant could not use it. The app can: switch it off in the app editor.`
       });
     }
   }
@@ -306,14 +315,17 @@ export function readTools(context, assistant, record) {
       assistant,
       record,
       `${at}/defer_loading`,
-      info(`Late loading of ${tool}`, 'Decides when the model reads the description of the tool.')
+      info(
+        say`Late loading of ${tool}`,
+        say`Decides when the model reads the description of the tool.`
+      )
     );
     settle(
       context,
       assistant,
       record,
       `${at}/describe_intent`,
-      info(`Display of ${tool}`, 'Decides what people see while the tool runs.')
+      info(say`Display of ${tool}`, say`Decides what people see while the tool runs.`)
     );
     for (const key of ['allowed_callers', 'run_in_background']) {
       const value = settings[key];
@@ -323,10 +335,10 @@ export function readTools(context, assistant, record) {
         record,
         `${at}/${key}`,
         value === false
-          ? info(`How ${tool} may run (${key})`, OFF)
+          ? info(say`How ${tool} may run (${key})`, OFF)
           : lost(
-              `How ${tool} may run (${key})`,
-              `It was ${inWords('', value ?? '')}. iHub decides itself how a tool runs.`
+              say`How ${tool} may run (${key})`,
+              say`It was ${inWords('', value ?? '')}. iHub decides itself how a tool runs.`
             )
       );
     }
@@ -337,12 +349,12 @@ export function readTools(context, assistant, record) {
       `${at}/approval_mode`,
       settings.approval_mode === 'allow'
         ? info(
-            `Approval of ${tool}: allow`,
-            'It ran without asking. iHub asks before a tool changes data.'
+            say`Approval of ${tool}: allow`,
+            say`It ran without asking. iHub asks before a tool changes data.`
           )
         : manual(
-            `Approval of ${tool}: ${inWords('', settings.approval_mode ?? '')}`,
-            'A person had to agree before the tool ran. iHub asks before a tool changes data. Check the setting of each action if it must ask at other times too.'
+            say`Approval of ${tool}: ${inWords('', settings.approval_mode ?? '')}`,
+            say`A person had to agree before the tool ran. iHub asks before a tool changes data. Check the setting of each action if it must ask at other times too.`
           )
     );
     settle(
@@ -350,14 +362,14 @@ export function readTools(context, assistant, record) {
       assistant,
       record,
       `${at}/approval_revision`,
-      info(`Approval of ${tool}: version of the setting`)
+      info(say`Approval of ${tool}: version of the setting`)
     );
     settle(
       context,
       assistant,
       record,
       `${at}/limits`,
-      lost(`Limits of ${tool}`, 'iHub has limits of its own for scheduled tasks.')
+      lost(say`Limits of ${tool}`, say`iHub has limits of its own for scheduled tasks.`)
     );
   }
 }
@@ -368,35 +380,37 @@ function readTool(context, assistant, record, at, tool) {
     claim(context, assistant, record, at, `capability:${name}`, what, { reference: true });
   };
   const fate = value => settle(context, assistant, record, at, value);
-  const filesFor = use => assistant.files.filter(({ label }) => label.endsWith(`(${use.what})`));
+  const filesFor = use => assistant.files.filter(file => file.use === use);
 
   if (tool === 'file_search') {
     const searched = filesFor(RESOURCES.file_search);
     if (assistant.partial || (searched.length > 0 && !searched.some(({ bytes }) => bytes))) {
       return fate(
         lost(
-          'Search in files',
-          'The files it searched are not in the export. iHub searches the project of the app as soon as they are there.'
+          say`Search in files`,
+          say`The files it searched are not in the export. iHub searches the project of the app as soon as they are there.`
         )
       );
     }
-    if (searched.length === 0) return capability('fileUpload', 'Search in attached files');
+    if (searched.length === 0) return capability('fileUpload', say`Search in attached files`);
     return fate({
-      what: 'Search in files',
+      what: say`Search in files`,
       outcome: 'changed',
-      to: 'app › projects',
-      why: 'iHub searches the files too, with its own search. It can find other passages.'
+      to: say`app › projects`,
+      why: say`iHub searches the files too, with its own search. It can find other passages.`
     });
   }
   if (tool === 'context' || tool === 'ocr') {
     if (filesFor(RESOURCES.context).length === 0) {
-      return capability('fileUpload', 'Reading of attached files');
+      return capability('fileUpload', say`Reading of attached files`);
     }
-    return fate(info('Reading of whole files', 'Goes with the files that are listed one by one.'));
+    return fate(
+      info(say`Reading of whole files`, say`Goes with the files that are listed one by one.`)
+    );
   }
-  if (tool === 'execute_code') return capability('codeInterpreter', 'Code interpreter');
-  if (SEARCH_TOOL.test(tool)) return capability('webSearch', `Web search (${tool})`);
-  if (IMAGE_TOOL.test(tool)) return capability('imageGeneration', `Image generation (${tool})`);
+  if (tool === 'execute_code') return capability('codeInterpreter', say`Code interpreter`);
+  if (SEARCH_TOOL.test(tool)) return capability('webSearch', say`Web search (${tool})`);
+  if (IMAGE_TOOL.test(tool)) return capability('imageGeneration', say`Image generation (${tool})`);
 
   const cut = tool.lastIndexOf('_action_');
   const links = assistant.actionLinks || [];
@@ -417,18 +431,19 @@ function readTool(context, assistant, record, at, tool) {
     }
     return fate(
       lost(
-        `Tool ${operation} of ${candidates[0]?.what.replace(/^Action /, '') || decodeDomain(domainKey)}`,
+        say`Tool ${operation} of ${candidates[0]?.name || decodeDomain(domainKey)}`,
         candidates.length > 0
-          ? 'The API description in the export has no operation with this name.'
-          : 'The export names this tool but does not hold its API description. Add the list of actions (/api/agents/actions, or the "actions" collection) and import again.'
+          ? say`The API description in the export has no operation with this name.`
+          : say`The export names this tool but does not hold its API description. Add the list of actions (/api/agents/actions, or the "actions" collection) and import again.`
       )
     );
   }
   if (tool.includes('_mcp_')) return readMcpTool(context, assistant, record, at, tool);
   return fate(
     lost(
-      `Tool ${tool}`,
-      OTHER_TOOL[tool] || 'It is built into LibreChat, and iHub has no tool of that name.'
+      say`Tool ${tool}`,
+      (Object.hasOwn(OTHER_TOOL, tool) && OTHER_TOOL[tool]) ||
+        say`It is built into LibreChat, and iHub has no tool of that name.`
     )
   );
 }

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from '../../messages.js';
 import { asText, canonical, pointer } from '../../ledger.js';
 import { ACCESS_KEYS, describeAccess } from './access.js';
 import { readCapabilities, readParams, SAMPLING } from './settings.js';
@@ -17,16 +18,16 @@ export function unwrapModel(context, { path, value, at }) {
   if (!isObject(value.info)) return { path, model: value, at };
   const { ledger } = context;
   const model = { ...value.info, id: firstText(value.info.id, value.id) };
-  const what = 'Entry of the model list';
+  const what = say`Entry of the model list`;
   settleKeys(ledger, path, at, null, what, ['id', 'preset']);
   if (value.name === model.name) settleKeys(ledger, path, at, null, what, ['name']);
   for (const key of ['actions', 'filters']) {
     listOf(value[key]).forEach((entry, index) =>
       ledger.settle(path, at + pointer(key, index), {
         assistant: model.base_model_id ? model.id : null,
-        what: `${key === 'filters' ? 'Filter' : 'Button'} ${firstText(entry?.name, entry?.id)}`.trim(),
+        what: say`${key === 'filters' ? say`Filter` : say`Button`} ${firstText(entry?.name, entry?.id)}`,
         outcome: 'lost',
-        why: 'Python code that runs only inside Open WebUI.'
+        why: say`Python code that runs only inside Open WebUI.`
       })
     );
   }
@@ -48,13 +49,14 @@ export function isAssistant({ model }) {
 
 /** What makes the settings of a base model worth an app, in words. */
 export const ownContent = ({ params, meta }) =>
-  [
-    isText(params?.system) && 'instructions',
-    listOf(meta?.knowledge).length > 0 && 'knowledge',
-    listOf(meta?.suggestion_prompts).length > 0 && 'suggested questions'
-  ]
-    .filter(Boolean)
-    .join(' and ');
+  joined(
+    [
+      isText(params?.system) && say`instructions`,
+      listOf(meta?.knowledge).length > 0 && say`knowledge`,
+      listOf(meta?.suggestion_prompts).length > 0 && say`suggested questions`
+    ],
+    say` and `
+  );
 
 const DEFAULT_PICTURE =
   /^\/?(static\/)?(favicon|user|logo)[^/]*\.(png|svg|ico)$|^\/static\/favicon/;
@@ -69,15 +71,15 @@ export function settler(context, { path, at }, assistant, base) {
     if (!base || fate.outcome === 'info') {
       return context.ledger.settle(path, at + where, {
         assistant,
-        what: base ? `Base model ${base}: ${what}` : what,
+        what: base ? say`Base model ${base}: ${what}` : what,
         ...fate,
         ...more
       });
     }
     return context.ledger.settle(path, at + where, {
-      what: `Base model ${base}: ${what}`,
+      what: say`Base model ${base}: ${what}`,
       outcome: 'lost',
-      why: 'Set on the base model itself, for people who chose it without an assistant. This tool moves assistants only. An admin sets up models in iHub.',
+      why: say`Set on the base model itself, for people who chose it without an assistant. This tool moves assistants only. An admin sets up models in iHub.`,
       ...more
     });
   };
@@ -86,26 +88,26 @@ export function settler(context, { path, at }, assistant, base) {
 export function readBaseModel(context, entry) {
   const { model } = entry;
   const settle = settler(context, entry, null, firstText(model.name, model.id));
-  settle('/params/temperature', 'Temperature', SAMPLING);
-  settle('/name', 'Name', { outcome: 'info', why: 'An admin names models in iHub.' });
-  settle('/meta/description', 'Description', lost(''));
+  settle('/params/temperature', say`Temperature`, SAMPLING);
+  settle('/name', say`Name`, { outcome: 'info', why: say`An admin names models in iHub.` });
+  settle('/meta/description', say`Description`, lost(''));
   readParams(model, settle);
   readCapabilities(model, settle, null);
   for (const [key, what] of [
-    ['toolIds', 'Tool'],
-    ['filterIds', 'Filter'],
-    ['defaultFilterIds', 'Filter that is on from the start'],
-    ['actionIds', 'Button'],
-    ['skillIds', 'Skill'],
-    ['defaultFeatureIds', 'Feature that is on from the start']
+    ['toolIds', say`Tool`],
+    ['filterIds', say`Filter`],
+    ['defaultFilterIds', say`Filter that is on from the start`],
+    ['actionIds', say`Button`],
+    ['skillIds', say`Skill`],
+    ['defaultFeatureIds', say`Feature that is on from the start`]
   ]) {
     listOf(model.meta?.[key]).forEach((id, index) =>
-      settle(`/meta/${key}/${index}`, `${what} ${asText(id)}`, lost(''))
+      settle(`/meta/${key}/${index}`, say`${what} ${asText(id)}`, lost(''))
     );
   }
   for (const key of ACCESS_KEYS) {
-    settle(`/${key}`, 'Who may use it', lost(''), {
-      why: `Set on the base model itself: ${describeAccess(context, model)}. In iHub, an admin sets per group which models it may use.`
+    settle(`/${key}`, say`Who may use it`, lost(''), {
+      why: say`Set on the base model itself: ${describeAccess(context, model)}. In iHub, an admin sets per group which models it may use.`
     });
   }
   readRest(context, entry, null, settle);
@@ -116,13 +118,13 @@ export function readRest(context, entry, assistant, settle) {
   const { ledger } = context;
   const { path, model, at, outer } = entry;
   const meta = isObject(model.meta) ? model.meta : {};
-  const picture = lost('iHub apps use an icon and a colour. Choose them in the app editor.');
+  const picture = lost(say`iHub apps use an icon and a colour. Choose them in the app editor.`);
   if (isText(meta.profile_image_url)) {
     settle(
       '/meta/profile_image_url',
-      'Picture',
+      say`Picture`,
       DEFAULT_PICTURE.test(meta.profile_image_url)
-        ? { outcome: 'info', why: 'The standard picture of Open WebUI.' }
+        ? { outcome: 'info', why: say`The standard picture of Open WebUI.` }
         : picture
     );
   }
@@ -130,64 +132,68 @@ export function readRest(context, entry, assistant, settle) {
     const value = where.startsWith('/meta')
       ? meta.background_image_url
       : model.background_image_data;
-    if (value) settle(where, 'Background picture', lost('An iHub app has no background picture.'));
+    if (value)
+      settle(where, say`Background picture`, lost(say`An iHub app has no background picture.`));
   }
-  const tags = { outcome: 'manual', why: 'iHub sorts apps by category. Choose one for the app.' };
-  listOf(meta.tags).forEach((_tag, index) => settle(`/meta/tags/${index}`, 'Tags', tags));
+  const tags = {
+    outcome: 'manual',
+    why: say`iHub sorts apps by category. Choose one for the app.`
+  };
+  listOf(meta.tags).forEach((_tag, index) => settle(`/meta/tags/${index}`, say`Tags`, tags));
   for (const [key, what] of [
-    ['voice', 'Voice'],
-    ['tts', 'Voice'],
-    ['voice_avatar', 'Speaking figure']
+    ['voice', say`Voice`],
+    ['tts', say`Voice`],
+    ['voice_avatar', say`Speaking figure`]
   ]) {
     if (!meta[key] || canonical(meta[key]) === '{}') continue;
     settle(
       `/meta/${key}`,
       what,
       key === 'voice_avatar'
-        ? lost('iHub has no speaking figure.')
+        ? lost(say`iHub has no speaking figure.`)
         : {
             outcome: 'manual',
-            why: 'iHub has other voices. Choose one in the voice settings of the app.'
+            why: say`iHub has other voices. Choose one in the voice settings of the app.`
           }
     );
   }
   for (const [key, what] of [
-    ['imageModelId', 'Model for pictures'],
-    ['videoModelId', 'Model for videos'],
-    ['machineId', 'Computer the code runs on']
+    ['imageModelId', say`Model for pictures`],
+    ['videoModelId', say`Model for videos`],
+    ['machineId', say`Computer the code runs on`]
   ]) {
-    if (meta[key]) settle(`/meta/${key}`, what, lost('An iHub app has no field for it.'));
+    if (meta[key]) settle(`/meta/${key}`, what, lost(say`An iHub app has no field for it.`));
   }
   if (isObject(meta.i18n)) {
     for (const [language, texts] of Object.entries(meta.i18n)) {
       for (const key of Object.keys(isObject(texts) ? texts : {})) {
-        settle(`/meta/i18n${pointer(language, key)}`, `Translation into ${language} (${key})`, {
+        settle(`/meta/i18n${pointer(language, key)}`, say`Translation into ${language} (${key})`, {
           outcome: 'manual',
-          why: 'iHub can hold it, but this import writes one language. Add it in the app editor.'
+          why: say`iHub can hold it, but this import writes one language. Add it in the app editor.`
         });
       }
     }
   }
   if (meta.hidden === true) {
-    settle('/meta/hidden', 'Hidden in the list', {
+    settle('/meta/hidden', say`Hidden in the list`, {
       outcome: 'manual',
-      why: 'It was hidden from people. The imported app is visible to everyone who may use it.'
+      why: say`It was hidden from people. The imported app is visible to everyone who may use it.`
     });
-  } else if (meta.hidden === false) settle('/meta/hidden', 'Hidden in the list', SWITCHED_OFF);
+  } else if (meta.hidden === false) settle('/meta/hidden', say`Hidden in the list`, SWITCHED_OFF);
   if (assistant === null) {
-    settle('/is_active', model.is_active ? 'Switched on' : 'Switched off', {
+    settle('/is_active', model.is_active ? say`Switched on` : say`Switched off`, {
       outcome: 'info',
-      why: 'An admin switches models on in iHub.'
+      why: say`An admin switches models on in iHub.`
     });
   } else if (model.is_active === false) {
-    settle('/is_active', 'Switched off', {
+    settle('/is_active', say`Switched off`, {
       outcome: 'moved',
-      why: 'It was switched off in Open WebUI, and the app is switched off too.'
+      why: say`It was switched off in Open WebUI, and the app is switched off too.`
     });
   } else if ('is_active' in model) {
-    settle('/is_active', 'Switched on', {
+    settle('/is_active', say`Switched on`, {
       outcome: 'info',
-      why: 'Every imported app starts switched off. Switch it on when you have checked it.'
+      why: say`Every imported app starts switched off. Switch it on when you have checked it.`
     });
   }
   const facts = [
@@ -204,19 +210,22 @@ export function readRest(context, entry, assistant, settle) {
     'urlIdx'
   ];
   for (const where of outer === undefined ? [at] : [at, outer]) {
-    settleKeys(ledger, path, where, assistant, 'Bookkeeping of Open WebUI', facts);
-    settleKeys(ledger, path, where, assistant, 'Details of the base model', ['ollama', 'openai']);
+    settleKeys(ledger, path, where, assistant, say`Bookkeeping of Open WebUI`, facts);
+    settleKeys(ledger, path, where, assistant, say`Details of the base model`, [
+      'ollama',
+      'openai'
+    ]);
     if (listOf(ledger.valueAt(path, `${where}/tags`)).length > 0) {
-      ledger.settle(path, `${where}/tags`, { assistant, what: 'Tags', ...tags });
+      ledger.settle(path, `${where}/tags`, { assistant, what: say`Tags`, ...tags });
     }
     if (Object.values(ledger.valueAt(path, `${where}/user`) || {}).some(isText)) {
       ledger.settle(path, `${where}/user`, {
         assistant,
-        what: 'Owner',
+        what: say`Owner`,
         outcome: 'lost',
-        why: 'An iHub app has no owner. The administrators look after it.'
+        why: say`An iHub app has no owner. The administrators look after it.`
       });
     }
   }
-  settle('/base_model_id', 'Base model', { outcome: 'info', why: '' });
+  settle('/base_model_id', say`Base model`, { outcome: 'info', why: '' });
 }

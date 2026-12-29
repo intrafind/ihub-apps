@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { asText, canonical, pointer } from '../../ledger.js';
 import { ACCESS_KEYS, describeAccess } from './access.js';
 import { firstText, isObject, isText, listOf, lost, SWITCHED_OFF } from './values.js';
@@ -34,7 +35,7 @@ export function indexServers(context) {
       const type = server.type === 'mcp' ? 'mcp' : 'openapi';
       const entry = {
         ...{ id, index, name, type, server, path, at: at + listAt + pointer(index) },
-        noun: type === 'mcp' ? 'MCP server' : 'Tool server',
+        noun: type === 'mcp' ? say`MCP server` : say`Tool server`,
         off: server.config?.enable === false,
         users: 0
       };
@@ -42,7 +43,7 @@ export function indexServers(context) {
       if (same) entry.copyOf = same;
       else known.set(`${id}\n${canonical(server)}`, entry);
       context.servers.push(entry);
-      context.ledger.record(path, entry.at, { name: `${entry.noun} ${name}` });
+      context.ledger.record(path, entry.at, { name: say`${entry.noun} ${name}` });
     });
   }
 }
@@ -54,17 +55,16 @@ export function readConfigs(context) {
   for (const { path, value, at } of context.of('config')) {
     for (const key of Object.keys(value)) {
       ledger.settle(path, at + pointer(key), {
-        what: `Server setting ${key}`,
+        what: say`Server setting ${key}`,
         outcome: 'lost',
-        why: 'A setting of the whole Open WebUI server, not of one assistant. This tool moves assistants only.',
+        why: say`A setting of the whole Open WebUI server, not of one assistant. This tool moves assistants only.`,
         secret: true
       });
     }
   }
 }
 
-const HEADER_WHY =
-  'It was sent with every call. Its value can be a password, so it is not shown. If the server needs it, an admin has to set it up again in iHub.';
+const HEADER_WHY = say`It was sent with every call. Its value can be a password, so it is not shown. If the server needs it, an admin has to set it up again in iHub.`;
 
 /** The names of the headers a connection sends, whether they are stored as an object or as JSON. */
 export function headersOf(context, { headers }) {
@@ -98,91 +98,95 @@ export function isAllowed(name, list) {
 function readConnection(context, entry) {
   const { ledger } = context;
   const { server, path, at, name, noun, users, off, copyOf } = entry;
-  const about = `${noun} ${name}`;
+  const about = say`${noun} ${name}`;
   if (copyOf) {
     ledger.settle(path, at, {
-      what: `${about}, second copy`,
+      what: say`${about}, second copy`,
       outcome: 'info',
-      why: `The same as in ${copyOf.path}.`,
+      why: say`The same as in ${copyOf.path}.`,
       secret: true
     });
     return;
   }
   const used = users > 0;
   const settle = (where, what, fate, more) =>
-    ledger.settle(path, at + where, { what: `${about}: ${what}`, ...fate, ...more });
+    ledger.settle(path, at + where, { what: say`${about}: ${what}`, ...fate, ...more });
   const manual = why => ({ outcome: 'manual', why });
   const unused = lost(
     off
-      ? 'The connection was switched off, so no assistant could use it. It is not moved.'
-      : 'No assistant in this export uses this connection, so it is not moved. An admin can set it up in iHub as an integration.'
+      ? say`The connection was switched off, so no assistant could use it. It is not moved.`
+      : say`No assistant in this export uses this connection, so it is not moved. An admin can set it up in iHub as an integration.`
   );
-  const moved = { outcome: 'info', why: 'See the assistants that use it.' };
+  const moved = { outcome: 'info', why: say`See the assistants that use it.` };
   const again = used && !off;
 
   const cleanUrl = bareAddress(server.url);
   settle(
     '/url',
-    'address',
+    say`address`,
     again
       ? cleanUrl === asText(server.url ?? '')
         ? moved
         : manual(
-            `Moved as ${cleanUrl}. It held parameters or a user name, which can be a password. Enter them in iHub if the server needs them.`
+            say`Moved as ${cleanUrl}. It held parameters or a user name, which can be a password. Enter them in iHub if the server needs them.`
           )
       : unused,
     { secret: cleanUrl !== asText(server.url ?? '') }
   );
   const cleanPath = bareAddress(server.path);
-  settle('/path', 'place of the API description', again ? moved : unused, {
+  settle('/path', say`place of the API description`, again ? moved : unused, {
     secret: cleanPath !== asText(server.path ?? '')
   });
-  settle('/spec', 'API description', again ? moved : unused);
-  settle('/spec_type', 'where the API description comes from', { outcome: 'info', why: '' });
-  settle('/type', 'kind of server', { outcome: 'info', why: 'See the address.' });
+  settle('/spec', say`API description`, again ? moved : unused);
+  settle('/spec_type', say`where the API description comes from`, { outcome: 'info', why: '' });
+  settle('/type', say`kind of server`, { outcome: 'info', why: say`See the address.` });
   settle(
     '/auth_type',
-    `kind of sign-in (${asText(server.auth_type ?? '')})`,
+    say`kind of sign-in (${asText(server.auth_type ?? '')})`,
     again
-      ? { outcome: 'info', why: 'See the assistants that use it.' }
-      : manual('Choose the same kind if you set up this server in iHub.')
+      ? { outcome: 'info', why: say`See the assistants that use it.` }
+      : manual(say`Choose the same kind if you set up this server in iHub.`)
   );
-  settle('/key', 'key', manual('Keys are not taken over. An admin enters it once in iHub.'), {
+  settle('/key', say`key`, manual(say`Keys are not taken over. An admin enters it once in iHub.`), {
     secret: true
   });
   if (isObject(server.headers)) {
     for (const header of Object.keys(server.headers)) {
-      settle(`/headers${pointer(header)}`, `header ${header}`, manual(HEADER_WHY), {
+      settle(`/headers${pointer(header)}`, say`header ${header}`, manual(HEADER_WHY), {
         secret: true
       });
     }
   }
   settle(
     '/headers',
-    `headers ${headersOf(context, server).join(', ')}`.trim(),
+    headersOf(context, server).length > 0
+      ? say`headers ${headersOf(context, server).join(', ')}`
+      : say`headers`,
     manual(HEADER_WHY),
     { secret: true }
   );
   settle(
     '/forward_cookies',
-    'cookies of the person are passed on',
-    server.forward_cookies ? lost('iHub sends no cookies of a person to a server.') : SWITCHED_OFF
+    say`cookies of the person are passed on`,
+    server.forward_cookies
+      ? lost(say`iHub sends no cookies of a person to a server.`)
+      : SWITCHED_OFF
   );
   settle(
     '/config/enable',
-    off ? 'switched off' : 'switched on',
+    off ? say`switched off` : say`switched on`,
     off
-      ? { outcome: 'changed', why: 'No assistant could use it, so it was not added to any app.' }
-      : { outcome: 'info', why: 'It was on.' }
+      ? { outcome: 'changed', why: say`No assistant could use it, so it was not added to any app.` }
+      : { outcome: 'info', why: say`It was on.` }
   );
   const allowed = allowListOf(server);
   settle(
     '/config/function_name_filter_list',
-    'allowed functions',
+    say`allowed functions`,
     entry.filtered
-      ? { outcome: 'changed', why: `Only these were taken over: ${allowed.join(', ')}.` }
+      ? { outcome: 'changed', why: say`Only these were taken over: ${allowed.join(', ')}.` }
       : manual(
-          `Only some functions were offered: ${allowed.join(', ')} ("!" means: not this one). Choose the same actions in iHub.`
+          say`Only some functions were offered: ${allowed.join(', ')} ("!" means: not this one). Choose the same actions in iHub.`
         )
   );
   for (const key of ACCESS_KEYS) {
@@ -193,28 +197,28 @@ function readConnection(context, entry) {
       if (!isObject(holder) || !(key in holder)) continue;
       settle(
         where + pointer(key),
-        'who could use it',
+        say`who could use it`,
         manual(
-          `Before: ${describeAccess(context, { [key]: holder[key] })}. In iHub, set per group who may use the integration.`
+          say`Before: ${describeAccess(context, { [key]: holder[key] })}. In iHub, set per group who may use the integration.`
         )
       );
     }
   }
-  settle('/info/id', 'ID', { outcome: 'info', why: '' });
-  settle('/id', 'ID', { outcome: 'info', why: '' });
-  settle('/info/name', 'name', again ? moved : unused);
-  settle('/name', 'name', again ? moved : unused);
+  settle('/info/id', say`ID`, { outcome: 'info', why: '' });
+  settle('/id', say`ID`, { outcome: 'info', why: '' });
+  settle('/info/name', say`name`, again ? moved : unused);
+  settle('/name', say`name`, again ? moved : unused);
   settle(
     '/info/description',
-    'description',
-    lost('The integration in iHub gets no description. Add it there if it helps people.')
+    say`description`,
+    lost(say`The integration in iHub gets no description. Add it there if it helps people.`)
   );
   if (isObject(server.info)) {
     for (const key of Object.keys(server.info).filter(field => /oauth|client|scope/i.test(field))) {
       settle(
         `/info${pointer(key)}`,
-        `OAuth setting ${key}`,
-        manual('Not taken over. An admin has to enter it again when connecting the server.'),
+        say`OAuth setting ${key}`,
+        manual(say`Not taken over. An admin has to enter it again when connecting the server.`),
         { secret: true }
       );
     }
@@ -222,15 +226,15 @@ function readConnection(context, entry) {
   for (const key of Object.keys(server)) {
     const inside = isObject(server[key]) ? Object.keys(server[key]) : [];
     for (const child of ['config', 'info'].includes(key) ? inside : []) {
-      settle(`/${key}${pointer(child)}`, `setting ${key} › ${child}`, UNKNOWN_SETTING, {
+      settle(`/${key}${pointer(child)}`, say`setting ${key} › ${child}`, UNKNOWN_SETTING, {
         secret: true
       });
     }
-    settle(pointer(key), `setting ${key}`, UNKNOWN_SETTING, { secret: true });
+    settle(pointer(key), say`setting ${key}`, UNKNOWN_SETTING, { secret: true });
   }
 }
 
 const UNKNOWN_SETTING = {
   outcome: 'lost',
-  why: 'This importer does not know this setting. Its value is not shown, because it can be a password.'
+  why: say`This importer does not know this setting. Its value is not shown, because it can be a password.`
 };

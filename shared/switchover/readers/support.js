@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, Message, say } from '../messages.js';
 import { plainText } from '../ledger.js';
 
 /**
@@ -15,10 +16,11 @@ import { plainText } from '../ledger.js';
  * assistant, and what no reader claims there is a loss of this assistant.
  */
 export function nameLeftovers(ledger, file, at, { key, name }, part = '') {
+  const words = part instanceof Message ? part : plainText(part);
   ledger.record(file, at, {
     assistant: key,
-    name: plainText(part) || plainText(name) || key,
-    part: plainText(part) !== ''
+    name: words || plainText(name) || key,
+    part: words !== ''
   });
 }
 
@@ -30,13 +32,13 @@ export function nameSpareFile(files, ledger, path, why, assistant = null) {
   const root = isData ? (isYaml ? files.yaml(path) : files.json(path)) : undefined;
   let reason = why;
   if (isData && root === undefined) {
-    reason = 'This file is damaged or cut off, so nothing in it was read. Export it again.';
+    reason = say`This file is damaged or cut off, so nothing in it was read. Export it again.`;
   } else if (root !== null && typeof root === 'object') {
-    reason = 'This importer does not know what this file holds, so nothing in it was used.';
+    reason = say`This importer does not know what this file holds, so nothing in it was used.`;
   }
   const entry = ledger.settle(path, '', {
     assistant,
-    what: `File ${path}`,
+    what: say`File ${path}`,
     outcome: 'lost',
     why: reason
   });
@@ -86,6 +88,6 @@ export function savedName(name) {
 
 /** A list of names for a sentence: the first ones, and how many more there are. */
 export function listed(names, most = 40) {
-  const shown = names.slice(0, most).join(', ');
-  return names.length > most ? `${shown} and ${names.length - most} more` : shown;
+  const shown = joined(names.slice(0, most), ', ');
+  return names.length > most ? say`${shown} and ${names.length - most} more` : shown;
 }

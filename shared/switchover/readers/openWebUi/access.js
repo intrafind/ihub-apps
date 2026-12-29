@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from '../../messages.js';
 import { asText } from '../../ledger.js';
-import { isObject, isText, listOf, plural } from './values.js';
+import { isObject, isText, listOf } from './values.js';
 
 /**
  * Who may use a thing, in words.
@@ -31,20 +32,30 @@ export function peopleIn(context) {
 /** Groups and people as a list of names, or `''`. An ID the upload has no name for is given as it is. */
 export function whoIs(context, groupIds, personIds) {
   const parts = [];
-  const add = (ids, names, one, many, page) => {
+  const add = (ids, names, [one, many, idOne, idMany], page) => {
     const all = [...new Set(ids.map(asText))];
     const known = all.filter(id => names.has(id)).map(id => names.get(id));
     const unknown = all.filter(id => !names.has(id));
-    if (known.length > 0) parts.push(`the ${plural(known, one, many)} ${known.join(', ')}`);
+    if (known.length > 0) parts.push(say`${known.length === 1 ? one : many} ${known.join(', ')}`);
     if (unknown.length > 0) {
       parts.push(
-        `${unknown.length} ${plural(unknown, one, many)} known here only by ID (${unknown.join(', ')}; ${page} in Open WebUI shows the names)`
+        say`${unknown.length === 1 ? idOne : say`${unknown.length} ${idMany}`} known here only by ID (${unknown.join(', ')}; ${page} in Open WebUI shows the names)`
       );
     }
   };
-  add(groupIds, context.groups, 'group', 'groups', 'Admin Panel → Users → Groups');
-  add(personIds, context.people, 'person', 'people', 'Admin Panel → Users');
-  return parts.join(' and ');
+  add(
+    groupIds,
+    context.groups,
+    [say`the group`, say`the groups`, say`1 group`, say`groups`],
+    say`Admin Panel → Users → Groups`
+  );
+  add(
+    personIds,
+    context.people,
+    [say`the person`, say`the people`, say`1 person`, say`people`],
+    say`Admin Panel → Users`
+  );
+  return joined(parts, say` and `);
 }
 
 /**
@@ -53,12 +64,10 @@ export function whoIs(context, groupIds, personIds) {
  * open private assistants, so the key decides.
  */
 export function describeAccess(context, value) {
-  const everyone = 'everyone who can sign in';
-  const nobody = 'private: only its owner and the administrators';
-  const say = (read, write, others = []) =>
-    [read || nobody, write && `it could be edited by ${write}`, ...others]
-      .filter(Boolean)
-      .join('; ');
+  const everyone = say`everyone who can sign in`;
+  const nobody = say`private: only its owner and the administrators`;
+  const tell = (read, write, others = []) =>
+    joined([read || nobody, write && say`it could be edited by ${write}`, ...others], '; ');
   if (Array.isArray(value.access_grants)) {
     const all = value.access_grants.filter(isObject);
     const of = permission => {
@@ -70,18 +79,18 @@ export function describeAccess(context, value) {
       const more = grants
         .filter(g => !['group', 'user'].includes(g.principal_type))
         .map(g => `${asText(g.principal_type)} ${asText(g.principal_id)}`);
-      return [whoIs(context, ids('group'), ids('user')), ...more].filter(Boolean).join(' and ');
+      return joined([whoIs(context, ids('group'), ids('user')), ...more], say` and `);
     };
     const rights = new Set(all.map(grant => grant.permission));
     const others = [...rights]
       .filter(right => right !== 'read' && right !== 'write')
-      .map(right => `the right "${asText(right)}" had ${of(right)}`);
-    return say(of('read'), of('write'), others);
+      .map(right => say`the right "${asText(right)}" had ${of(right)}`);
+    return tell(of('read'), of('write'), others);
   }
   if (!('access_control' in value)) return '';
   if (value.access_control === null) return everyone;
   const of = rule => whoIs(context, listOf(rule?.group_ids), listOf(rule?.user_ids));
-  return say(of(value.access_control?.read), of(value.access_control?.write));
+  return tell(of(value.access_control?.read), of(value.access_control?.write));
 }
 
 export const ACCESS_KEYS = ['access_grants', 'access_control'];

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { asText, pointer } from '../../ledger.js';
 import { baseName, count, firstText, isObject, settleKeys } from './values.js';
 
@@ -140,18 +141,18 @@ export function enterDocuments(context) {
       if (count(root.total) > listed) {
         ledger.note({
           file: path,
-          what: 'More entries',
-          why: `The list has ${root.total} entries, this file holds ${listed}. Export the other pages too.`
+          what: say`More entries`,
+          why: say`Entries in the list: ${root.total}, in this file: ${listed}. Export the other pages too.`
         });
       }
-      settleKeys(ledger, path, '', null, 'Paging of the list', ['total', 'page', 'limit']);
+      settleKeys(ledger, path, '', null, say`Paging of the list`, ['total', 'page', 'limit']);
     }
   }
 }
 
 const recordName = kind => value => {
   const name = firstText(value.name, value.title, value.filename) || asText(value.id ?? '');
-  return `${KIND_NAME[kind]} ${name}`;
+  return say`${KIND_NAME[kind]} ${name}`;
 };
 
 /** Tell the ledger what stands where, so that every line can name it. */
@@ -162,7 +163,7 @@ export function nameRecords({ ledger, records }) {
     if (kind === 'prompt') name = promptName(value);
     if (kind === 'model') {
       const model = value.info || value;
-      name = `Base model ${firstText(value.name, model.name, value.id)}`;
+      name = say`Base model ${firstText(value.name, model.name, value.id)}`;
       if (model.base_model_id) name = firstText(model.name, value.name, value.id);
     }
     ledger.record(path, at, { name });
@@ -174,19 +175,19 @@ const isEmptyList = root =>
   (isObject(root) && Array.isArray(root.items) && root.items.length === 0);
 
 export const KIND_NAME = {
-  model: 'Model',
-  tool: 'Tool',
-  function: 'Function',
-  prompt: 'Prompt',
-  skill: 'Skill',
-  knowledge: 'Knowledge base',
-  group: 'Group',
-  file: 'File',
-  folder: 'Folder',
-  person: 'Person'
+  model: say`Model`,
+  tool: say`Tool`,
+  function: say`Function`,
+  prompt: say`Prompt`,
+  skill: say`Skill`,
+  knowledge: say`Knowledge base`,
+  group: say`Group`,
+  file: say`File`,
+  folder: say`Folder`,
+  person: say`Person`
 };
 
 export function promptName(value) {
   const title = firstText(value.name, value.title);
-  return `Prompt ${value.command.replace(/^\/?/, '/')}${title ? ` (${title})` : ''}`;
+  return say`Prompt ${value.command.replace(/^\/?/, '/')}${title ? ` (${title})` : ''}`;
 }

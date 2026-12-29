@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from '../messages.js';
 import {
   fate,
   info,
@@ -121,8 +122,7 @@ function newAssistant(context, key, value) {
   return assistant;
 }
 
-const SPARE_FILE =
-  'Nothing in the export names this file, so no app got it. If it belongs to an agent, add it to the project of that app by hand.';
+const SPARE_FILE = say`Nothing in the export names this file, so no app got it. If it belongs to an agent, add it to the project of that app by hand.`;
 
 /** One agent in two exports, such as a solution and a workspace folder, becomes two apps. */
 function noteTwins({ ledger }, roots) {
@@ -135,13 +135,13 @@ function noteTwins({ ledger }, roots) {
   }
   for (const twins of bySchema.values()) {
     if (twins.length < 2) continue;
-    const places = listed(twins.map(({ root }) => root.prefix || 'the top folder'));
+    const places = listed(twins.map(({ root }) => root.prefix || say`the top folder`));
     for (const { bot } of twins) {
       ledger.note({
         assistant: bot.assistant.key,
-        what: 'The same agent more than once',
+        what: say`The same agent more than once`,
         outcome: 'manual',
-        why: `The upload holds it ${twins.length} times (${places}). Each became an app of its own. Keep one of them.`
+        why: say`The upload holds it ${twins.length} times (${places}). Each became an app of its own. Keep one of them.`
       });
     }
   }
@@ -151,21 +151,21 @@ function noteTwins({ ledger }, roots) {
 function noteLimits(context, roots) {
   const { ledger } = context;
   ledger.note({
-    what: 'Past chats, statistics, and comments inside topics',
-    why: 'Microsoft puts none of these into an export.'
+    what: say`Past chats, statistics, and comments inside topics`,
+    why: say`Microsoft puts none of these into an export.`
   });
   if (roots.some(root => !root.workspace)) {
     ledger.note({
-      what: 'Parts that were added to the agent later',
+      what: say`Parts that were added to the agent later`,
       outcome: 'manual',
-      why: 'A solution holds only what was put into it. If "Add required objects" was not used before the export, tools, flows or files can be missing. Compare the lists in Copilot Studio with this report.'
+      why: say`A solution holds only what was put into it. If "Add required objects" was not used before the export, tools, flows or files can be missing. Compare the lists in Copilot Studio with this report.`
     });
   }
   if (roots.some(root => root.workspace)) {
     ledger.note({
-      what: 'Uploaded files and connectors',
+      what: say`Uploaded files and connectors`,
       outcome: 'manual',
-      why: 'A workspace folder holds an uploaded file only if someone downloaded it, and never the description of a custom connector. Export the agent as a solution to get both.'
+      why: say`A workspace folder holds an uploaded file only if someone downloaded it, and never the description of a custom connector. Export the agent as a solution to get both.`
     });
   }
 }
@@ -264,17 +264,17 @@ function attachCollections(context, root, byBot) {
   }
   for (const collection of root.collections) {
     const used = users.get(collection.schema) || [];
-    info(context, null, [collection.file, ''], `Component collection "${collection.name}"`);
+    info(context, null, [collection.file, ''], say`Component collection "${collection.name}"`);
     if (collection.config) {
-      const what = `Component collection "${collection.name}": its settings`;
+      const what = say`Component collection "${collection.name}": its settings`;
       info(context, null, [collection.config, ''], what);
     }
     if (used.length > 1) {
       context.ledger.note({
-        what: `Component collection "${collection.name}"`,
+        what: say`Component collection "${collection.name}"`,
         outcome: 'manual',
         file: collection.file,
-        why: `Several agents share it. Its files and tools went to ${byBot.get(used[0]).name} only; add them to ${used
+        why: say`Several agents share it. Its files and tools went to ${byBot.get(used[0]).name} only; add them to ${used
           .slice(1)
           .map(name => byBot.get(name).name)
           .join(', ')} too.`
@@ -296,44 +296,44 @@ function readChildAgent(context, parent, part) {
     part.name,
     child.key,
     [file, '/beginDialog/kind'],
-    `Child agent "${part.name}"`
+    say`Child agent "${part.name}"`
   );
-  ledger.claim(...part.nameAt, { assistant: child.key, slot: 'name', what: 'Name' });
+  ledger.claim(...part.nameAt, { assistant: child.key, slot: 'name', what: say`Name` });
   ledger.claim(file, '/beginDialog/description', {
     assistant: child.key,
     slot: 'description',
-    what: 'Description'
+    what: say`Description`
   });
   if (!value.beginDialog?.description) {
     ledger.claim(...part.descriptionAt, {
       assistant: child.key,
       slot: 'description',
-      what: 'Description'
+      what: say`Description`
     });
   }
   readInstructions(context, child, file, '/settings', value.settings);
   for (const key of ['id', 'priority']) {
-    info(context, child, [file, `/beginDialog/${key}`], 'Bookkeeping of the dialog');
+    info(context, child, [file, `/beginDialog/${key}`], say`Bookkeeping of the dialog`);
   }
   fate(
     context,
     child,
     [file, '/beginDialog/condition'],
-    'When it may be used',
+    say`When it may be used`,
     'lost',
-    'The main agent used it only under a condition. In iHub it is an app of its own that people open.'
+    say`The main agent used it only under a condition. In iHub it is an app of its own that people open.`
   );
   for (const key of ['inputs', 'inputType', 'outputType']) {
     fate(
       context,
       child,
       [file, `/${key}`],
-      'Values it exchanged with the main agent',
+      say`Values it exchanged with the main agent`,
       'lost',
-      'As an app of its own it gets only what the person writes.'
+      say`As an app of its own it gets only what the person writes.`
     );
   }
-  info(context, child, [file, '/kind'], 'Kind of record');
+  info(context, child, [file, '/kind'], say`Kind of record`);
   return child;
 }
 
@@ -350,9 +350,9 @@ function readMainInstructions(context, bot, own) {
       context,
       assistant,
       [part.data.file, ''],
-      `Second set of instructions "${part.name}"`,
+      say`Second set of instructions "${part.name}"`,
       'lost',
-      'The agent does not use it by default. An iHub app has one set of instructions.'
+      say`The agent does not use it by default. An iHub app has one set of instructions.`
     );
   }
   if (!main) return;
@@ -362,7 +362,7 @@ function readMainInstructions(context, bot, own) {
   if (!assistant.name) {
     assistant.name = value.displayName || (part.nameAt[1] === '/#comments' ? '' : part.name);
     const at = value.displayName ? [file, '/displayName'] : part.nameAt;
-    ledger.claim(...at, { assistant: assistant.key, slot: 'name', what: 'Name' });
+    ledger.claim(...at, { assistant: assistant.key, slot: 'name', what: say`Name` });
   }
   for (const place of [[file, '/displayName'], part.nameAt]) {
     const other = ledger.valueAt(...place);
@@ -370,15 +370,15 @@ function readMainInstructions(context, bot, own) {
       context,
       assistant,
       place,
-      'Name in the instructions',
-      other === assistant.name ? '' : `The app is called "${assistant.name}", like the agent.`
+      say`Name in the instructions`,
+      other === assistant.name ? '' : say`The app is called "${assistant.name}", like the agent.`
     );
   }
   assistant.description = part.description;
   ledger.claim(...part.descriptionAt, {
     assistant: assistant.key,
     slot: 'description',
-    what: 'Description'
+    what: say`Description`
   });
   readInstructions(context, assistant, file, '', value);
 }
@@ -408,15 +408,15 @@ function readPart(context, root, { part, assistant }) {
       context,
       null,
       whole,
-      `"${name}" (${kind || 'part without a kind'})`,
+      say`"${name}" (${kind || say`part without a kind`})`,
       'lost',
-      'It belongs to no agent of this export, so no app got it. Export it together with the agent that uses it.'
+      say`It belongs to no agent of this export, so no app got it. Export it together with the agent that uses it.`
     );
     return;
   }
 
   if (kind === 'AgentDialog') {
-    if (part.off) info(context, assistant, whole, `Child agent "${name}"`, 'Switched off.');
+    if (part.off) info(context, assistant, whole, say`Child agent "${name}"`, say`Switched off.`);
   } else if (kind === 'TaskDialog') {
     part.known = readTool(context, root, assistant, part);
   } else if (kind === 'KnowledgeSourceConfiguration') {
@@ -428,18 +428,18 @@ function readPart(context, root, { part, assistant }) {
       context,
       assistant,
       whole,
-      `Entity "${name}"`,
+      say`Entity "${name}"`,
       'lost',
-      'It told topics how to recognise a value in a message. Topics are not moved.'
+      say`It told topics how to recognise a value in a message. Topics are not moved.`
     );
   } else if (part.type === VARIABLE || kind === 'GlobalVariableComponent') {
     fate(
       context,
       assistant,
       whole,
-      `Variable "${name}"`,
+      say`Variable "${name}"`,
       'lost',
-      'It carried a value from topic to topic. Topics are not moved.'
+      say`It carried a value from topic to topic. Topics are not moved.`
     );
   } else if (kind === 'SkillDefinition') {
     const actions = [value.actions].flat().filter(isObject);
@@ -447,9 +447,9 @@ function readPart(context, root, { part, assistant }) {
       context,
       assistant,
       whole,
-      `Skill "${name}"`,
+      say`Skill "${name}"`,
       'lost',
-      `An outside program (Bot Framework skill) with ${actions.length} actions. iHub cannot call it.`
+      say`An outside program (Bot Framework skill). iHub cannot call it. Number of its actions: ${actions.length}.`
     );
   } else if (kind === 'DefaultFeedbackCollection' || kind === 'NoFeedbackCollection') {
     const off = kind === 'NoFeedbackCollection';
@@ -457,50 +457,50 @@ function readPart(context, root, { part, assistant }) {
       context,
       assistant,
       whole,
-      off ? 'Feedback buttons switched off' : 'Feedback buttons',
+      off ? say`Feedback buttons switched off` : say`Feedback buttons`,
       'changed',
       off
-        ? 'iHub shows its own feedback buttons under every answer.'
-        : 'iHub has its own feedback buttons under every answer.'
+        ? say`iHub shows its own feedback buttons under every answer.`
+        : say`iHub has its own feedback buttons under every answer.`
     );
   } else if (kind === 'ContentModerationSettings') {
     fate(
       context,
       assistant,
       [file, '/moderatedCustomResponse'],
-      'Own text for blocked questions',
+      say`Own text for blocked questions`,
       'lost',
-      'An app has no text of its own for this. iHub shows its standard message.'
+      say`An app has no text of its own for this. iHub shows its standard message.`
     );
-    info(context, assistant, [file, '/kind'], 'Kind of record');
+    info(context, assistant, [file, '/kind'], say`Kind of record`);
   } else if (/Voice|Ivr/.test(kind)) {
     fate(
       context,
       assistant,
       whole,
-      'Settings for phone calls',
+      say`Settings for phone calls`,
       'lost',
-      'An iHub app cannot be reached by phone.'
+      say`An iHub app cannot be reached by phone.`
     );
   } else if (part.type === TRANSLATION) {
     fate(
       context,
       assistant,
       whole,
-      `Translation "${name}"`,
+      say`Translation "${name}"`,
       'lost',
-      'It translates the texts of topics, and topics are not moved. Translations of the app are entered in the app editor.'
+      say`It translates the texts of topics, and topics are not moved. Translations of the app are entered in the app editor.`
     );
   } else if (part.type === TEST_CASE || part.type === METRIC) {
     fate(
       context,
       assistant,
       whole,
-      part.type === TEST_CASE ? `Test "${name}"` : `Own statistic "${name}"`,
+      part.type === TEST_CASE ? say`Test "${name}"` : say`Own statistic "${name}"`,
       'lost',
       part.type === TEST_CASE
-        ? 'Its questions are not imported. Use them for the comparison of old and new answers.'
-        : 'iHub counts other things. An app cannot bring its own.'
+        ? say`Its questions are not imported. Use them for the comparison of old and new answers.`
+        : say`iHub counts other things. An app cannot bring its own.`
     );
   } else {
     // Another kind stays unclaimed, so that it shows as "not recognised".
@@ -515,11 +515,11 @@ function readAttachment(context, assistant, part) {
     part.attachments.length === 0 && !part.off && assistant ? findBeside(context, part) : {};
   const path = part.attachments[0] ?? beside.path;
   if (path && !ledger.has(path)) ledger.addFile(path, files.bytes(path));
-  const what = `File ${part.name}`;
+  const what = say`File ${part.name}`;
   if (part.off || !assistant) {
     const [outcome, why] = part.off
-      ? ['info', 'Switched off.']
-      : ['lost', 'It belongs to no agent of this export.'];
+      ? ['info', say`Switched off.`]
+      : ['lost', say`It belongs to no agent of this export.`];
     const places = [
       ...(path ? [[path, '']] : []),
       part.nameAt,
@@ -539,7 +539,7 @@ function readAttachment(context, assistant, part) {
     ...(!path && {
       why:
         beside.why ||
-        'The solution names this file but does not contain it. Download it from Copilot Studio or take your own copy, and add it to the project of the app.'
+        say`The solution names this file but does not contain it. Download it from Copilot Studio or take your own copy, and add it to the project of the app.`
     })
   });
   if (path) ledger.claim(path, '', claim);
@@ -556,14 +556,14 @@ function findBeside({ files, ledger }, part) {
   );
   if (found.length > 1) {
     return {
-      why: `The solution names this file but does not contain it, and the upload holds several with this name (${listed(found)}). Add the right one by hand.`
+      why: say`The solution names this file but does not contain it, and the upload holds several with this name (${listed(found)}). Add the right one by hand.`
     };
   }
   return found.length === 0
     ? {}
     : {
         path: found[0],
-        why: `The solution only names this file. The one uploaded beside it (${found[0]}) was taken; check that it is the right one.`
+        why: say`The solution only names this file. The one uploaded beside it (${found[0]}) was taken; check that it is the right one.`
       };
 }
 
@@ -591,8 +591,8 @@ function settleRoutingHint(context, assistant, part, what) {
       context,
       assistant,
       part.descriptionAt,
-      `${what}: description`,
-      'The standard text of Copilot Studio.'
+      say`${what}: description`,
+      say`The standard text of Copilot Studio.`
     );
     return;
   }
@@ -600,9 +600,9 @@ function settleRoutingHint(context, assistant, part, what) {
     context,
     assistant,
     part.descriptionAt,
-    `${what}: when to look there`,
+    say`${what}: when to look there`,
     'lost',
-    'It told the model when to use this source. iHub searches all files and pages of the project every time.'
+    say`It told the model when to use this source. iHub searches all files and pages of the project every time.`
   );
 }
 
@@ -612,16 +612,16 @@ const MICROSOFT_SOURCES = new Set([
 ]);
 
 const LOST_SOURCES = {
-  FederatedStructuredSearchSource: 'It searched a business system through a Microsoft connector',
-  GraphConnectorSearchSource: 'It searched content that a Microsoft 365 connector collects',
-  AzureAISearchSource: 'It searched an index in Azure AI Search',
-  AzureOpenAIOnYourDataKnowledgeSource: 'It searched data connected to Azure OpenAI',
-  FabricAISkillSource: 'It asked a data agent of Microsoft Fabric',
-  BingCustomSearchSource: 'It searched the web with a custom Bing search',
-  CustomKnowledgeSource: 'A topic delivered its content',
-  EmailSearchSource: 'It searched e-mails',
-  MeetingSearchSource: 'It searched meetings',
-  TeamsMessageSearchSource: 'It searched Teams messages'
+  FederatedStructuredSearchSource: say`It searched a business system through a Microsoft connector`,
+  GraphConnectorSearchSource: say`It searched content that a Microsoft 365 connector collects`,
+  AzureAISearchSource: say`It searched an index in Azure AI Search`,
+  AzureOpenAIOnYourDataKnowledgeSource: say`It searched data connected to Azure OpenAI`,
+  FabricAISkillSource: say`It asked a data agent of Microsoft Fabric`,
+  BingCustomSearchSource: say`It searched the web with a custom Bing search`,
+  CustomKnowledgeSource: say`A topic delivered its content`,
+  EmailSearchSource: say`It searched e-mails`,
+  MeetingSearchSource: say`It searched meetings`,
+  TeamsMessageSearchSource: say`It searched Teams messages`
 };
 
 /** @returns {boolean} Whether this kind of source is known. */
@@ -629,10 +629,10 @@ function readKnowledge(context, root, assistant, part) {
   const { file, value } = part.data;
   const { ledger } = context;
   const source = isObject(value.source) ? value.source : {};
-  const what = `Knowledge "${part.name}"`;
+  const what = say`Knowledge "${part.name}"`;
   const whole = [file, ''];
   if (part.off) {
-    info(context, assistant, whole, what, 'Switched off.');
+    info(context, assistant, whole, what, say`Switched off.`);
     return true;
   }
   const url = source.kind === 'PublicSiteSearchSource' ? source.site : source.siteUrl;
@@ -646,7 +646,7 @@ function readKnowledge(context, root, assistant, part) {
       ledger.claim(from, at, {
         assistant: assistant.key,
         slot,
-        what: `Web page ${url}`,
+        what: say`Web page ${url}`,
         reference: true
       });
     }
@@ -657,21 +657,21 @@ function readKnowledge(context, root, assistant, part) {
         context,
         assistant,
         [file, at],
-        `Pages below ${url}`,
+        say`Pages below ${url}`,
         'manual',
-        'Copilot Studio searched the whole site below this address. iHub reads this one page. Add the pages that matter with the site search of the project.'
+        say`Copilot Studio searched the whole site below this address. iHub reads this one page. Add the pages that matter with the site search of the project.`
       );
     }
-    info(context, assistant, [file, '/source/includeSubPages'], 'Only this page');
+    info(context, assistant, [file, '/source/includeSubPages'], say`Only this page`);
     fate(
       context,
       assistant,
       [file, '/source/triggerCondition'],
-      `${what}: when it may be used`,
+      say`${what}: when it may be used`,
       'changed',
-      'It was not used for every question. The iHub app always searches its whole project.'
+      say`It was not used for every question. The iHub app always searches its whole project.`
     );
-    info(context, assistant, [file, '/kind'], 'Kind of record');
+    info(context, assistant, [file, '/kind'], say`Kind of record`);
     settleRoutingHint(context, assistant, part, what);
     return true;
   }
@@ -680,9 +680,9 @@ function readKnowledge(context, root, assistant, part) {
       context,
       assistant,
       whole,
-      `SharePoint: ${source.site || part.name}`,
+      say`SharePoint: ${source.site || part.name}`,
       'lost',
-      'It searched this place with the rights of each person. The export holds only its address. Add the documents that matter to the project of the app.'
+      say`It searched this place with the rights of each person. The export holds only its address. Add the documents that matter to the project of the app.`
     );
   } else if (source.kind === 'DataverseStructuredSearchSource') {
     const tables = tablesOf(context, root, source.skillConfiguration);
@@ -690,18 +690,18 @@ function readKnowledge(context, root, assistant, part) {
       context,
       assistant,
       whole,
-      `Dataverse tables: ${tables.join(', ') || part.name}`,
+      say`Dataverse tables: ${tables.join(', ') || part.name}`,
       'lost',
-      'It looked up rows in these tables. The export holds only their names, and iHub has no access to Dataverse.'
+      say`It looked up rows in these tables. The export holds only their names, and iHub has no access to Dataverse.`
     );
   } else if (source.kind === 'FileGroupKnowledgeSource') {
     fate(
       context,
       assistant,
       [file, '/source/instructions'],
-      `${what}: instructions for these files`,
+      say`${what}: instructions for these files`,
       'lost',
-      'They told the agent how to use this group of files. Add them to the instructions of the app if they still matter.'
+      say`They told the agent how to use this group of files. Add them to the instructions of the app if they still matter.`
     );
     fate(
       context,
@@ -709,7 +709,7 @@ function readKnowledge(context, root, assistant, part) {
       whole,
       what,
       'lost',
-      'It put uploaded files into a group. The files have lines of their own; an iHub project has no groups.'
+      say`It put uploaded files into a group. The files have lines of their own; an iHub project has no groups.`
     );
   } else if (LOST_SOURCES[source.kind]) {
     fate(
@@ -718,7 +718,7 @@ function readKnowledge(context, root, assistant, part) {
       whole,
       what,
       'lost',
-      `${LOST_SOURCES[source.kind]}. The export does not hold the content, and iHub cannot reach it this way.`
+      say`${LOST_SOURCES[source.kind]}. The export does not hold the content, and iHub cannot reach it this way.`
     );
   } else {
     return false;
@@ -753,11 +753,11 @@ function readTrigger(context, root, assistant, part) {
     context,
     assistant,
     [file, ''],
-    `Trigger "${part.name}"${from ? ` (${from})` : ''}`,
+    say`Trigger "${part.name}"${from ? ` (${from})` : ''}`,
     part.off ? 'info' : 'lost',
     part.off
-      ? 'Switched off.'
-      : 'The agent started by itself on this event. An iHub app starts when someone writes. For work without a person, iHub has workflows with a schedule or a webhook.'
+      ? say`Switched off.`
+      : say`The agent started by itself on this event. An iHub app starts when someone writes. For work without a person, iHub has workflows with a schedule or a webhook.`
   );
 }
 
@@ -780,9 +780,10 @@ function readTopics(context, root, bot, topics) {
       standard.push(part);
       continue;
     }
-    const name = `Topic "${(part.name || part.schema).trim()}"`;
+    const topicName = (part.name || part.schema).trim();
+    const name = say`Topic "${topicName}"`;
     if (part.off) {
-      info(context, assistant, whole, name, 'Switched off.');
+      info(context, assistant, whole, name, say`Switched off.`);
       continue;
     }
     for (const called of calledTopics(value)) if (!present.has(called)) missing.add(called);
@@ -795,9 +796,9 @@ function readTopics(context, root, bot, topics) {
         context,
         assistant,
         [file, at],
-        `Instructions inside ${name.replace('Topic', 'topic')}`,
+        say`Instructions inside topic "${topicName}"`,
         'lost',
-        'They counted only for answers of this topic, besides the instructions of the agent. Add them to the instructions of the app if they still matter.'
+        say`They counted only for answers of this topic, besides the instructions of the agent. Add them to the instructions of the app if they still matter.`
       );
     }
     if (readGreeting(context, assistant, file, value)) {
@@ -805,9 +806,9 @@ function readTopics(context, root, bot, topics) {
         context,
         assistant,
         whole,
-        `${name}, all but its text`,
+        say`${name}, all but its text`,
         'lost',
-        'Pictures, cards, further texts and steps at the start of a chat. The iHub app greets with one text.'
+        say`Pictures, cards, further texts and steps at the start of a chat. The iHub app greets with one text.`
       );
       continue;
     }
@@ -816,7 +817,7 @@ function readTopics(context, root, bot, topics) {
       continue;
     }
     const secret = stepsOf(value).some(([step]) => step.kind === 'HttpRequestAction');
-    fate(context, assistant, whole, `${name} (${triggerOf(value)})`, 'lost', lossOf(value), {
+    fate(context, assistant, whole, say`${name} (${triggerOf(value)})`, 'lost', lossOf(value), {
       secret
     });
   }
@@ -828,9 +829,9 @@ function readTopics(context, root, bot, topics) {
     assistant,
     'topics:standard',
     placesOf(standard),
-    `Standard topics, unchanged: ${list(standard)}`,
+    say`Standard topics, unchanged: ${list(standard)}`,
     'info',
-    'Every new agent has them. The app greets, thanks and asks back by itself.'
+    say`Every new agent has them. The app greets, thanks and asks back by itself.`
   );
   const toRead = translated.filter(part => mayHoldFacts(part.data.value));
   const plain = translated.filter(part => !toRead.includes(part));
@@ -839,24 +840,24 @@ function readTopics(context, root, bot, topics) {
     assistant,
     'topics:translated',
     placesOf(plain),
-    `Standard topics in the language of the agent: ${list(plain)}`,
+    say`Standard topics in the language of the agent: ${list(plain)}`,
     'info',
-    'Their steps are the standard ones. Their texts could not be compared, but hold no number or address. The app greets, thanks and asks back by itself.'
+    say`Their steps are the standard ones. Their texts could not be compared, but hold no number or address. The app greets, thanks and asks back by itself.`
   );
   together(
     context,
     assistant,
     'topics:read',
     placesOf(toRead),
-    `Standard topics whose text you should read: ${list(toRead)}`,
+    say`Standard topics whose text you should read: ${list(toRead)}`,
     'manual',
-    'Their steps are the standard ones, but the text can hold facts of yours, such as whom to call. If so, add these to the instructions.'
+    say`Their steps are the standard ones, but the text can hold facts of yours, such as whom to call. If so, add these to the instructions.`
   );
   for (const schema of missing) {
     ledger.note({
       assistant: assistant.key,
-      what: `Topic ${schema}`,
-      why: 'Another topic calls it, but the export does not hold it.'
+      what: say`Topic ${schema}`,
+      why: say`Another topic calls it, but the export does not hold it.`
     });
   }
 }
@@ -873,7 +874,7 @@ function readGreeting(context, assistant, file, topic) {
   ledger.claim(file, greeting.at, {
     assistant: assistant.key,
     slot: 'greeting',
-    what: 'Greeting'
+    what: say`Greeting`
   });
   for (const { text: reply, at } of greeting.replies) {
     const slot = `starter:${assistant.starters.length}`;
@@ -881,9 +882,9 @@ function readGreeting(context, assistant, file, topic) {
     ledger.claim(file, `${at}/text`, {
       assistant: assistant.key,
       slot,
-      what: 'Button at the start'
+      what: say`Button at the start`
     });
-    info(context, assistant, [file, `${at}/kind`], 'Kind of record');
+    info(context, assistant, [file, `${at}/kind`], say`Kind of record`);
   }
   for (const at of [
     '/kind',
@@ -892,14 +893,14 @@ function readGreeting(context, assistant, file, topic) {
     '/beginDialog/actions/0/kind',
     '/beginDialog/actions/0/id'
   ]) {
-    info(context, assistant, [file, at], 'Kind of record');
+    info(context, assistant, [file, at], say`Kind of record`);
   }
   info(
     context,
     assistant,
     [file, '/beginDialog/actions/0/activity/speak'],
-    'Greeting for phone calls',
-    'Only spoken, never shown in a chat.'
+    say`Greeting for phone calls`,
+    say`Only spoken, never shown in a chat.`
   );
   return true;
 }
@@ -923,9 +924,9 @@ function settleRecords(context, parts) {
       'parts:names',
       // The name of a part nobody recognised stays unclaimed, like the part.
       own.filter(part => part.known).flatMap(part => [part.nameAt, part.descriptionAt]),
-      'Names and descriptions of its parts',
+      say`Names and descriptions of its parts`,
       'info',
-      'Each part has a line of its own.'
+      say`Each part has a line of its own.`
     );
     together(
       context,
@@ -935,7 +936,7 @@ function settleRecords(context, parts) {
         ...(meta ? RECORD_FIELDS.map(field => [meta.file, `${meta.at}/${field}`]) : []),
         ...(links ? [[links, '']] : [])
       ]),
-      'Bookkeeping of Power Platform',
+      say`Bookkeeping of Power Platform`,
       'info',
       ''
     );
@@ -944,42 +945,41 @@ function settleRecords(context, parts) {
 
 /** Folders and sections of a solution that are never part of an agent. */
 const OTHER_FOLDERS = {
-  canvasapps: 'Canvas apps',
-  webresources: 'Web resources',
-  pluginassemblies: 'Plug-ins',
-  sdkmessageprocessingsteps: 'Plug-ins',
-  appactions: 'Buttons of Power Apps',
-  appsettings: 'Settings of Power Apps',
-  reports: 'Reports',
-  controls: 'Controls of Power Apps',
-  entities: 'Tables',
-  roles: 'Security roles',
-  dashboards: 'Dashboards',
-  formulas: 'Table formulas'
+  canvasapps: say`Canvas apps`,
+  webresources: say`Web resources`,
+  pluginassemblies: say`Plug-ins`,
+  sdkmessageprocessingsteps: say`Plug-ins`,
+  appactions: say`Buttons of Power Apps`,
+  appsettings: say`Settings of Power Apps`,
+  reports: say`Reports`,
+  controls: say`Controls of Power Apps`,
+  entities: say`Tables`,
+  roles: say`Security roles`,
+  dashboards: say`Dashboards`,
+  formulas: say`Table formulas`
 };
 const OTHER_SECTIONS = {
-  Entities: 'Tables, their forms and views',
-  EntityRelationships: 'Relations between tables',
-  EntityMaps: 'Relations between tables',
-  Roles: 'Security roles',
-  FieldSecurityProfiles: 'Security roles',
-  AppModules: 'Model-driven apps',
-  AppModuleSiteMaps: 'Model-driven apps',
-  SiteMap: 'Model-driven apps',
-  Dashboards: 'Dashboards',
-  WebResources: 'Web resources',
-  CanvasApps: 'Canvas apps',
-  optionsets: 'Choice lists of tables',
-  Templates: 'Document templates',
-  CustomControls: 'Controls of Power Apps',
-  EntityDataProviders: 'Data providers',
-  OrganizationSettings: 'Settings of the environment',
-  SolutionPluginAssemblies: 'Plug-ins',
-  SdkMessageProcessingSteps: 'Plug-ins',
-  RibbonDiffXml: 'Buttons of Power Apps'
+  Entities: say`Tables, their forms and views`,
+  EntityRelationships: say`Relations between tables`,
+  EntityMaps: say`Relations between tables`,
+  Roles: say`Security roles`,
+  FieldSecurityProfiles: say`Security roles`,
+  AppModules: say`Model-driven apps`,
+  AppModuleSiteMaps: say`Model-driven apps`,
+  SiteMap: say`Model-driven apps`,
+  Dashboards: say`Dashboards`,
+  WebResources: say`Web resources`,
+  CanvasApps: say`Canvas apps`,
+  optionsets: say`Choice lists of tables`,
+  Templates: say`Document templates`,
+  CustomControls: say`Controls of Power Apps`,
+  EntityDataProviders: say`Data providers`,
+  OrganizationSettings: say`Settings of the environment`,
+  SolutionPluginAssemblies: say`Plug-ins`,
+  SdkMessageProcessingSteps: say`Plug-ins`,
+  RibbonDiffXml: say`Buttons of Power Apps`
 };
-const NOT_AN_AGENT =
-  'Part of the Power Platform solution, not of an agent. iHub has no counterpart; keep the solution if you still need it.';
+const NOT_AN_AGENT = say`Part of the Power Platform solution, not of an agent. iHub has no counterpart; keep the solution if you still need it.`;
 
 function readSolutionRest(context, root) {
   const { files, ledger } = context;
@@ -994,15 +994,15 @@ function readSolutionRest(context, root) {
     }
     for (const key of Object.keys(value)) {
       if (key.startsWith('@'))
-        info(context, null, at(file, `${top}/${key}`), 'Version of Power Platform');
+        info(context, null, at(file, `${top}/${key}`), say`Version of Power Platform`);
     }
-    info(context, null, at(file, `${top}/Languages`), 'Languages of the environment');
+    info(context, null, at(file, `${top}/Languages`), say`Languages of the environment`);
     info(
       context,
       null,
       at(file, `${top}/connectionreferences`),
-      'Names of the connections',
-      'The sign-ins themselves are never in an export.'
+      say`Names of the connections`,
+      say`The sign-ins themselves are never in an export.`
     );
   }
 
@@ -1011,14 +1011,14 @@ function readSolutionRest(context, root) {
     if (name === 'solution.xml' || name === 'other/solution.xml') readManifest(context, path);
     else if (name === '[content_types].xml') {
       if (enter(context, path) !== undefined)
-        info(context, null, at(path, ''), 'File list of the ZIP');
+        info(context, null, at(path, ''), say`File list of the ZIP`);
     } else if (/^assets\/botcomponent_[^/]+\.xml$/.test(name)) {
       if (enter(context, path) !== undefined) {
-        info(context, null, at(path, ''), 'Which tool uses which connection, flow or table');
+        info(context, null, at(path, ''), say`Which tool uses which connection, flow or table`);
       }
     } else if (/^assets\/bot_botcomponentcollectionset\.xml$/.test(name)) {
       if (enter(context, path) !== undefined) {
-        info(context, null, at(path, ''), 'Which agent uses which component collection');
+        info(context, null, at(path, ''), say`Which agent uses which component collection`);
       }
     } else if (/^dvtablesearch(s|entities)\//.test(name)) {
       if (enter(context, path) !== undefined) {
@@ -1026,8 +1026,8 @@ function readSolutionRest(context, root) {
           context,
           null,
           at(path, ''),
-          'Tables a knowledge source searches',
-          'They are named at the knowledge source.'
+          say`Tables a knowledge source searches`,
+          say`They are named at the knowledge source.`
         );
       }
     } else if (/^environmentvariabledefinitions\//.test(name)) {
@@ -1040,9 +1040,9 @@ function readSolutionRest(context, root) {
           context,
           null,
           at(path, ''),
-          'Program code of a connector',
+          say`Program code of a connector`,
           'lost',
-          'The connector changed requests or answers with code of its own. iHub does not run it; check whether the tool still works.'
+          say`The connector changed requests or answers with code of its own. iHub does not run it; check whether the tool still works.`
         );
       }
     } else if (!ledger.has(path) && OTHER_FOLDERS[name.split('/')[0]] && name.includes('/')) {
@@ -1058,21 +1058,22 @@ function readManifest(context, path) {
   if (!isObject(manifest)) return;
   const top = '/ImportExportXml';
   const needed = each(manifest.MissingDependencies?.MissingDependency, '').map(
-    ([entry]) => entry?.Required?.['@displayName'] || entry?.Required?.['@schemaName'] || 'unnamed'
+    ([entry]) =>
+      entry?.Required?.['@displayName'] || entry?.Required?.['@schemaName'] || say`unnamed`
   );
   fate(
     context,
     null,
     [path, `${top}/SolutionManifest/MissingDependencies`],
-    `Parts the solution needs but does not hold: ${[...new Set(needed)].join(', ')}`,
+    say`Parts the solution needs but does not hold: ${joined([...new Set(needed)], ', ')}`,
     'lost',
-    'Microsoft lists them in the export itself. They come from other solutions.'
+    say`Microsoft lists them in the export itself. They come from other solutions.`
   );
   info(
     context,
     null,
     [path, `${top}/SolutionManifest/RootComponents`],
-    'List of the parts of the solution'
+    say`List of the parts of the solution`
   );
   for (const key of [
     'UniqueName',
@@ -1086,12 +1087,12 @@ function readManifest(context, path) {
       context,
       null,
       [path, `${top}/SolutionManifest/${key}`],
-      'Name, version and publisher of the solution'
+      say`Name, version and publisher of the solution`
     );
   }
   for (const key of Object.keys(value.ImportExportXml)) {
     if (key.startsWith('@'))
-      info(context, null, [path, `${top}/${key}`], 'Version of Power Platform');
+      info(context, null, [path, `${top}/${key}`], say`Version of Power Platform`);
   }
 }
 
@@ -1103,9 +1104,9 @@ function readEnvironmentVariable(context, path) {
       context,
       null,
       [path, ''],
-      'Current values of settings',
+      say`Current values of settings`,
       'lost',
-      'Settings that flows, connectors and skills read. Look them up when you set up an integration.',
+      say`Settings that flows, connectors and skills read. Look them up when you set up an integration.`,
       { secret: true }
     );
     return;
@@ -1118,16 +1119,16 @@ function readEnvironmentVariable(context, path) {
     context,
     null,
     [path, `${at}/defaultvalue`],
-    `Setting "${name}"`,
+    say`Setting "${name}"`,
     'lost',
-    'A value that flows, connectors and skills read. Look it up when you set up an integration.',
+    say`A value that flows, connectors and skills read. Look it up when you set up an integration.`,
     { secret: true }
   );
   for (const key of [
     ...['@schemaname', 'displayname', 'description', 'introducedversion', 'iscustomizable'],
     ...['isrequired', 'secretstore', 'type', 'valueschema', 'hint', 'apiid']
   ]) {
-    info(context, null, [path, `${at}/${key}`], `Setting "${name}": name and type`);
+    info(context, null, [path, `${at}/${key}`], say`Setting "${name}": name and type`);
   }
 }
 
@@ -1139,8 +1140,8 @@ function readWorkspaceRest(context, root) {
       context,
       assistant,
       [root.connectionFile, ''],
-      'Names of the connections',
-      'The sign-ins themselves are never in an export.'
+      say`Names of the connections`,
+      say`The sign-ins themselves are never in an export.`
     );
   }
   for (const path of root.paths) {
@@ -1148,20 +1149,20 @@ function readWorkspaceRest(context, root) {
     const name = path.slice(root.prefix.length);
     if (/^\.mcs\//i.test(name)) {
       ledger.addFile(path, files.bytes(path));
-      info(context, assistant, [path, ''], 'Working files of Visual Studio Code');
+      info(context, assistant, [path, ''], say`Working files of Visual Studio Code`);
     } else if (/^icon\.\w+$/i.test(name)) {
       ledger.addFile(path, files.bytes(path));
       fate(
         context,
         assistant,
         [path, ''],
-        'Picture',
+        say`Picture`,
         'lost',
-        'iHub apps use an icon and a colour. Choose them in the app editor.'
+        say`iHub apps use an icon and a colour. Choose them in the app editor.`
       );
     } else if (/^agent\.sync\.ya?ml$/i.test(name)) {
       if (enter(context, path) !== undefined)
-        info(context, assistant, [path, ''], 'Version of the folder layout');
+        info(context, assistant, [path, ''], say`Version of the folder layout`);
     } else if (/(^|\/)workflows\/[^/]+\/workflow\.json$/i.test(name)) {
       const flow = name.split('/').at(-2);
       if (enter(context, path) === undefined) continue;
@@ -1169,14 +1170,14 @@ function readWorkspaceRest(context, root) {
         context,
         assistant,
         [path, ''],
-        `Flow "${flow}"`,
+        say`Flow "${flow}"`,
         'lost',
-        'A Power Automate flow. iHub cannot run it. It keeps running in Power Automate as long as you have that.',
+        say`A Power Automate flow. iHub cannot run it. It keeps running in Power Automate as long as you have that.`,
         { secret: true }
       );
     } else if (/(^|\/)workflows\/[^/]+\/metadata\.ya?ml$/i.test(name)) {
       if (enter(context, path) !== undefined) {
-        info(context, assistant, [path, ''], `Flow "${name.split('/').at(-2)}": name and ID`);
+        info(context, assistant, [path, ''], say`Flow "${name.split('/').at(-2)}": name and ID`);
       }
     } else if (/(^|\/)knowledge\/files\/[^/]+$/i.test(name)) {
       const title = name.slice(name.lastIndexOf('/') + 1);
@@ -1184,7 +1185,7 @@ function readWorkspaceRest(context, root) {
       ledger.claim(path, '', {
         assistant: assistant.key,
         slot: `file:${assistant.files.length}`,
-        what: `File ${title}`
+        what: say`File ${title}`
       });
       assistant.files.push({ name: title, bytes: files.bytes(path) });
     }

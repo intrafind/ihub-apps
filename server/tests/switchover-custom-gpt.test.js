@@ -8,6 +8,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import './support/switchoverTexts.js';
 import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
 import { customGpt } from '../../shared/switchover/readers/customGpt.js';
@@ -509,11 +510,11 @@ test('old chats: the shown branch, no attachments, and every chat counted', asyn
   );
   const notes = rows.map(({ what }) => what);
   for (const what of [
-    '1 questions with their old answers',
-    '1 chats began with a picture or a file',
+    '1 question with its old answer',
+    '1 chat began with a picture or a file',
     '2 chats have no question with an answer',
     '2 chats without a GPT',
-    'GPT g-gone (1 chats)'
+    'GPT g-gone (1 chat)'
   ]) {
     assert.ok(notes.includes(what), what);
   }

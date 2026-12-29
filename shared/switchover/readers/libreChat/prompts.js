@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { pointer } from '../../ledger.js';
 import { info, lost, manual, settleByRules, settleMany } from './fates.js';
 import { isText } from './values.js';
@@ -68,15 +69,18 @@ const PROMPT_RULES = Object.fromEntries(
     'version',
     'createdAt',
     'updatedAt'
-  ].map(key => [key, () => info('Bookkeeping of the prompt')])
+  ].map(key => [key, () => info(say`Bookkeeping of the prompt`)])
 );
 
 PROMPT_RULES.isPublic = value =>
   value === true
-    ? manual('Prompt shared with everyone', 'Share it in the prompt library of iHub too.')
-    : info('Prompt not shared with everyone', 'A new prompt in iHub is private at first too.');
+    ? manual(say`Prompt shared with everyone`, say`Share it in the prompt library of iHub too.`)
+    : info(
+        say`Prompt not shared with everyone`,
+        say`A new prompt in iHub is private at first too.`
+      );
 PROMPT_RULES.projectIds = () =>
-  manual('Prompt shared with everyone', 'Share it in the prompt library of iHub too.');
+  manual(say`Prompt shared with everyone`, say`Share it in the prompt library of iHub too.`);
 
 export function settlePrompts(context) {
   const { ledger, of } = context;
@@ -89,33 +93,36 @@ export function settlePrompts(context) {
   const said = new Map();
   for (const { path, at, text, id, groupId, record } of promptsOf(context)) {
     const group = groupOf(context, groupId);
-    const name = group?.name || `with the ID ${id}`;
+    const name = group?.name || say`with the ID ${id}`;
     if (used.has(id) || said.get(id) === text) {
       ledger.settle(
         path,
         at,
         info(
-          `Prompt ${name}, second copy`,
+          say`Prompt ${name}, second copy`,
           used.has(id)
-            ? 'The app has this text as its instructions.'
-            : 'Another file holds the same text.'
+            ? say`The app has this text as its instructions.`
+            : say`Another file holds the same text.`
         )
       );
       continue;
     }
     said.set(id, text);
     const choices = /{{[^{}:]+:[^{}]*\|/.test(text)
-      ? ' Its placeholders with choices ({{name:one|two}}) become variables with choices there.'
+      ? say` Its placeholders with choices ({{name:one|two}}) become variables with choices there.`
       : '';
-    const chat = record.value.type === 'chat' ? ' It holds several messages, not one text.' : '';
+    const chat = record.value.type === 'chat' ? say` It holds several messages, not one text.` : '';
     ledger.settle(
       path,
       at,
       group?.productionId && group.productionId !== id
-        ? lost(`Prompt ${name}, older versions`, 'Only the version in use is of interest for iHub.')
+        ? lost(
+            say`Prompt ${name}, older versions`,
+            say`Only the version in use is of interest for iHub.`
+          )
         : manual(
-            `Prompt ${name}`,
-            `A prompt of the library, not an assistant. iHub has a prompt library too: add it there by hand.${choices}${chat}`
+            say`Prompt ${name}`,
+            say`A prompt of the library, not an assistant. iHub has a prompt library too: add it there by hand.${choices}${chat}`
           )
     );
   }
@@ -131,7 +138,7 @@ export function settlePrompts(context) {
       null,
       record,
       keys.filter(same).map(key => pointer(key)),
-      info(`Prompt ${value.name}, second copy`, 'Another file holds the same prompt.')
+      info(say`Prompt ${value.name}, second copy`, say`Another file holds the same prompt.`)
     );
     settleMany(
       context,
@@ -139,8 +146,8 @@ export function settlePrompts(context) {
       record,
       keys.filter(key => !same(key)).map(key => pointer(key)),
       manual(
-        `Prompt ${value.name}: name, short text, category and command`,
-        'They belong to the prompt library, and people started the prompt with the command. They are not imported. Add the prompt in the prompt library of iHub by hand if people used it there.'
+        say`Prompt ${value.name}: name, short text, category and command`,
+        say`They belong to the prompt library, and people started the prompt with the command. They are not imported. Add the prompt in the prompt library of iHub by hand if people used it there.`
       )
     );
     settleByRules(context, record, PROMPT_RULES, null);

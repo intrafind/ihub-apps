@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from '../../messages.js';
 import { pointer } from '../../ledger.js';
 import { OFF, claim, info, lost, settle, settleMany } from './fates.js';
-import { isObject, isText, listNames, listOf, textOf } from './values.js';
+import { isObject, isText, listOf, textOf } from './values.js';
 
 /**
  * Assistants that call each other.
@@ -37,13 +38,15 @@ export function readTeam(context, assistant, main) {
         assistant,
         main,
         Object.keys(edge).map(key => at + pointer(key)),
-        lost('Passes work on to itself', 'An iHub app does not start itself again.')
+        lost(say`Passes work on to itself`, say`An iHub app does not start itself again.`)
       );
       return;
     }
     const verb =
-      edge.edgeType === 'direct' ? 'Always passes its answer on to' : 'Hands questions over to';
-    const what = `${verb} ${targets.map(nameOf).join(', ')}`;
+      edge.edgeType === 'direct'
+        ? say`Always passes its answer on to`
+        : say`Hands questions over to`;
+    const what = say`${verb} ${joined(targets.map(nameOf), ', ')}`;
     if (Array.isArray(edge.to)) {
       edge.to.forEach((id, i) => {
         if (id !== own && isText(id)) {
@@ -58,24 +61,27 @@ export function readTeam(context, assistant, main) {
     }
     const direct = edge.edgeType === 'direct';
     const extras = {
-      description: ['when to do it', 'The model read this text to decide when to hand over.'],
+      description: [say`when to do it`, say`The model read this text to decide when to hand over.`],
       prompt: direct
         ? [
-            'text for the next assistant',
-            'LibreChat put this text before the work of the next assistant.'
+            say`text for the next assistant`,
+            say`LibreChat put this text before the work of the next assistant.`
           ]
         : [
-            'text about what to hand over',
-            'The model read this text to know what to tell the other assistant.'
+            say`text about what to hand over`,
+            say`The model read this text to know what to tell the other assistant.`
           ],
-      promptKey: ['name of the handed over text', 'A technical name for the handed over text.'],
-      excludeResults: [
-        'earlier answers',
-        edge.excludeResults === true
-          ? 'The next assistant did not see the earlier answers.'
-          : 'The next assistant saw the earlier answers.'
+      promptKey: [
+        say`name of the handed over text`,
+        say`A technical name for the handed over text.`
       ],
-      condition: ['condition', 'It decided when the hand-over happened.']
+      excludeResults: [
+        say`earlier answers`,
+        edge.excludeResults === true
+          ? say`The next assistant did not see the earlier answers.`
+          : say`The next assistant saw the earlier answers.`
+      ],
+      condition: [say`condition`, say`It decided when the hand-over happened.`]
     };
     for (const [key, [label, why]] of Object.entries(extras)) {
       settle(
@@ -84,8 +90,8 @@ export function readTeam(context, assistant, main) {
         main,
         at + pointer(key),
         lost(
-          `${what}: ${label} (${key})`,
-          `${why} This tool does not connect the two in iHub.${key === 'prompt' ? ' Keep the text if you want to rebuild it.' : ''}`
+          say`${what}: ${label} (${key})`,
+          say`${why} This tool does not connect the two in iHub.${key === 'prompt' ? say` Keep the text if you want to rebuild it.` : ''}`
         )
       );
     }
@@ -98,7 +104,7 @@ export function readTeam(context, assistant, main) {
       main,
       `/agent_ids/${index}`,
       helper(id),
-      `Next in its chain (older setting): ${nameOf(id)}`,
+      say`Next in its chain (older setting): ${nameOf(id)}`,
       { reference: true }
     );
   });
@@ -106,7 +112,7 @@ export function readTeam(context, assistant, main) {
   const team = agent.subagents;
   if (!isObject(team)) return;
   if (team.enabled !== true && team.graphsEnabled !== true) {
-    settle(context, assistant, main, '/subagents', info('Helpers', OFF));
+    settle(context, assistant, main, '/subagents', info(say`Helpers`, OFF));
     return;
   }
   listOf(team.agent_ids).forEach((id, index) => {
@@ -117,16 +123,16 @@ export function readTeam(context, assistant, main) {
       main,
       `/subagents/agent_ids/${index}`,
       helper(id),
-      `Uses ${nameOf(id)} as a helper`,
+      say`Uses ${nameOf(id)} as a helper`,
       { reference: true }
     );
   });
   listOf(team.graphs).forEach((graph, index) => {
     if (!isObject(graph)) return;
     const at = `/subagents/graphs/${index}`;
-    const members = listOf(graph.agent_ids).map(id => (id === own ? 'itself' : nameOf(id)));
-    const what = `Team ${textOf(graph.name) || index + 1}`;
-    const why = `An iHub app does not hand work to a team of assistants. Members: ${listNames(members)}. They are imported one by one if they are in the export.`;
+    const members = listOf(graph.agent_ids).map(id => (id === own ? say`itself` : nameOf(id)));
+    const what = say`Team ${textOf(graph.name) || index + 1}`;
+    const why = say`An iHub app does not hand work to a team of assistants. Members: ${joined(members, ', ')}. They are imported one by one if they are in the export.`;
     listOf(graph.edges).forEach((edge, i) => {
       settle(
         context,
@@ -134,19 +140,19 @@ export function readTeam(context, assistant, main) {
         main,
         `${at}/edges/${i}/prompt`,
         lost(
-          `${what}: prompt of step ${i + 1}`,
-          'LibreChat put this text before the next step. Keep it if you want to rebuild the team.'
+          say`${what}: prompt of step ${i + 1}`,
+          say`LibreChat put this text before the next step. Keep it if you want to rebuild the team.`
         )
       );
     });
-    settle(context, assistant, main, `${at}/description`, lost(`${what}: description`, why));
+    settle(context, assistant, main, `${at}/description`, lost(say`${what}: description`, why));
     settle(context, assistant, main, at, lost(what, why));
   });
   const switches = {
-    enabled: 'It could give parts of its work to helpers.',
-    graphsEnabled: 'It could give work to teams of assistants.',
-    allowSelf: 'It could start itself again for a part of its work.',
-    shareFiles: 'Its helpers got the files of the chat.'
+    enabled: say`It could give parts of its work to helpers.`,
+    graphsEnabled: say`It could give work to teams of assistants.`,
+    allowSelf: say`It could start itself again for a part of its work.`,
+    shareFiles: say`Its helpers got the files of the chat.`
   };
   for (const [key, why] of Object.entries(switches)) {
     settle(
@@ -155,8 +161,8 @@ export function readTeam(context, assistant, main) {
       main,
       `/subagents/${key}`,
       team[key] === false
-        ? info(`Helpers (${key})`, OFF)
-        : lost(`Helpers (${key})`, `${why} An iHub app does all of its work itself.`)
+        ? info(say`Helpers (${key})`, OFF)
+        : lost(say`Helpers (${key})`, say`${why} An iHub app does all of its work itself.`)
     );
   }
 }

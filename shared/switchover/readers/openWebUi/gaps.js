@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from '../../messages.js';
 import { asText, pointer } from '../../ledger.js';
 import { NAME_IT } from './knowledgeFiles.js';
 import { WHERE_SERVERS } from './tools.js';
@@ -20,9 +21,9 @@ export function noteGaps(context, models) {
     );
     for (const key of Object.keys(value)) {
       ledger.settle(path, pointer(key), {
-        what: `Setting ${key} of ${owner ? firstText(owner.value.name, owner.value.id) : 'a tool'}`,
+        what: say`Setting ${key} of ${owner ? firstText(owner.value.name, owner.value.id) : say`a tool`}`,
         outcome: 'lost',
-        why: 'It belongs to Python code that is not moved. Enter it again if you rebuild the tool.',
+        why: say`It belongs to Python code that is not moved. Enter it again if you rebuild the tool.`,
         secret: true
       });
     }
@@ -31,26 +32,26 @@ export function noteGaps(context, models) {
   noteLeftOut(context);
   if (context.assistants.length === 0) {
     ledger.note({
-      what: 'Assistants',
+      what: say`Assistants`,
       why:
         models.length > 0
-          ? 'These files hold settings of base models, but no assistant. In Open WebUI, assistants are exported under Workspace → Models.'
-          : 'These files hold no assistant. In Open WebUI, export the models too (Workspace → Models).'
+          ? say`These files hold settings of base models, but no assistant. In Open WebUI, assistants are exported under Workspace → Models.`
+          : say`These files hold no assistant. In Open WebUI, export the models too (Workspace → Models).`
     });
     return;
   }
   if (context.of('function').length === 0) {
     ledger.note({
-      what: 'Filters for all assistants',
+      what: say`Filters for all assistants`,
       outcome: 'manual',
-      why: 'An admin can set up filters that change every question and answer of all assistants. The models export does not mention them. Look under Admin Panel → Functions, or add the functions export here.'
+      why: say`An admin can set up filters that change every question and answer of all assistants. The models export does not mention them. Look under Admin Panel → Functions, or add the functions export here.`
     });
   }
   if (models.every(({ model }) => model.base_model_id)) {
     ledger.note({
-      what: 'Settings of base models',
+      what: say`Settings of base models`,
       outcome: 'manual',
-      why: 'The models export leaves out what admins set on the base models themselves, such as instructions for people who use no assistant. Look under Admin Panel → Settings → Models.'
+      why: say`The models export leaves out what admins set on the base models themselves, such as instructions for people who use no assistant. Look under Admin Panel → Settings → Models.`
     });
   }
 }
@@ -63,25 +64,25 @@ function noteUnplaced(context) {
     ledger.note({
       file: path,
       record: path,
-      what: `File list ${path}`,
-      why: `Cannot tell which knowledge base it belongs to: a file list does not say so. It names ${open.length} ${open.length === 1 ? 'file' : 'files'}: ${[...names].join(', ')}. ${NAME_IT}`
+      what: say`File list ${path}`,
+      why: say`Cannot tell which knowledge base it belongs to: a file list does not say so. It names ${open.length} ${open.length === 1 ? say`file` : say`files`}: ${[...names].join(', ')}. ${NAME_IT}`
     });
   }
   for (const { path, paths } of unplaced.archives) {
     ledger.note({
       file: path,
       record: path,
-      what: `ZIP file ${path}`,
-      why: `Cannot tell which knowledge base it belongs to: neither its name nor its files say so. It holds ${paths.length} ${paths.length === 1 ? 'file' : 'files'}: ${paths.map(baseName).join(', ')}. ${NAME_IT}`
+      what: say`ZIP file ${path}`,
+      why: say`Cannot tell which knowledge base it belongs to: neither its name nor its files say so. It holds ${paths.length} ${paths.length === 1 ? say`file` : say`files`}: ${paths.map(baseName).join(', ')}. ${NAME_IT}`
     });
   }
   for (const { path, base, guess } of context.joinedByContent) {
     ledger.note({
       file: path,
-      record: `Knowledge base ${base.name}`,
-      what: `${path} belongs to the knowledge base ${base.name}`,
+      record: say`Knowledge base ${base.name}`,
+      what: say`${path} belongs to the knowledge base ${base.name}`,
       outcome: 'manual',
-      why: `It does not say so. It was taken for this one because it has the same files as ${guess}. Check it.`
+      why: say`It does not say so. It was taken for this one because it has the same files as ${guess}. Check it.`
     });
   }
 }
@@ -101,10 +102,10 @@ function noteLeftOut(context) {
   }
   for (const [server, names] of usersOf) {
     ledger.note({
-      record: `Tool server ${server}`,
-      what: `Tool server ${server}, settings`,
+      record: say`Tool server ${server}`,
+      what: say`Tool server ${server}, settings`,
       outcome: 'manual',
-      why: `Used by ${[...names].join(', ')}. The export button leaves out its address, kind of sign-in, headers, keys, OAuth client and scope, which functions are allowed, whether it is on, and who may use it. ${WHERE_SERVERS} Write them down before you switch Open WebUI off.`
+      why: say`Used by ${[...names].join(', ')}. The export button leaves out its address, kind of sign-in, headers, keys, OAuth client and scope, which functions are allowed, whether it is on, and who may use it. ${WHERE_SERVERS} Write them down before you switch Open WebUI off.`
     });
   }
   const recorded = new Set(context.of('knowledge').map(({ value }) => value.id));
@@ -113,15 +114,15 @@ function noteLeftOut(context) {
     const listed = Boolean(base.listed);
     if (recorded.has(base.id) && listed) continue;
     const missing = [
-      !recorded.has(base.id) && !base.told && 'who may use it',
-      !listed && 'its folders'
+      !recorded.has(base.id) && !base.told && say`who may use it`,
+      !listed && say`its folders`
     ].filter(Boolean);
     if (missing.length === 0) continue;
     ledger.note({
-      record: `Knowledge base ${base.name}`,
-      what: `Knowledge base ${base.name}, settings`,
+      record: say`Knowledge base ${base.name}`,
+      what: say`Knowledge base ${base.name}, settings`,
       outcome: 'manual',
-      why: `The upload does not show ${missing.join(' and ')}. Look under Workspace → Knowledge in Open WebUI before you switch it off.`
+      why: say`The upload does not show ${joined(missing, say` and `)}. Look under Workspace → Knowledge in Open WebUI before you switch it off.`
     });
   }
 }

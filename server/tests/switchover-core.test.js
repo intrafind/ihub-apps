@@ -3,6 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import './support/switchoverTexts.js';
 import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
 import { ExportError, openExport, splitFrontMatter } from '../../shared/switchover/exportFiles.js';
@@ -61,7 +62,7 @@ test('a value nobody claims, and a claim nobody resolves, are losses', () => {
   ledger.addDocument('a.json', { known: 'x', surprise: { deep: [1, null] }, zero: 0 });
   ledger.claim('a.json', '/known', { assistant: 'a', slot: 'name', what: 'Name' });
   const rows = ledger.rows();
-  assert.equal(rows.find(row => row.path === '/known').why, NOT_WRITTEN);
+  assert.equal(rows.find(row => row.path === '/known').why, String(NOT_WRITTEN));
   assert.equal(rows.find(row => row.path === '/surprise/deep/0').outcome, 'lost');
   assert.equal(rows.find(row => row.path === '/surprise/deep/1').outcome, 'info');
   assert.equal(rows.find(row => row.path === '/zero').outcome, 'lost');
@@ -319,7 +320,7 @@ test('operations without a name, with a taken or an unusable one, stay apart', (
   for (const { path, method, operationId } of actions) {
     assert.equal(document.paths[path][method].operationId, operationId);
   }
-  assert.ok(changes.some(change => change.includes('list_all_items')));
+  assert.ok(changes.some(change => String(change).includes('list_all_items')));
 });
 
 test('operations behind a $ref and behind a YAML reference are found and stay apart', () => {
@@ -336,7 +337,7 @@ components: {pathItems: {shared: {get: {operationId: shared}}}}`,
   );
   assert.deepEqual(operations({ actions }), ['shared', 'same', 'same_2']);
   assert.equal(document.paths['/b'].get.operationId, 'same');
-  assert.ok(changes.some(change => change.includes('other.yaml#/x')));
+  assert.ok(changes.some(change => String(change).includes('other.yaml#/x')));
 });
 
 test('what the runner does not carry out is said', () => {

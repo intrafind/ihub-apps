@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { parseXml } from '../../xml.js';
 
 /**
@@ -66,9 +67,9 @@ export function enter(context, path, prepare) {
   } catch {
     ledger.addFile(path, files.bytes(path));
     ledger.settle(path, '', {
-      what: `File ${baseName(path)}`,
+      what: say`File ${baseName(path)}`,
       outcome: 'lost',
-      why: 'This file is damaged: it cannot be read. Export the agent again.'
+      why: say`This file is damaged: it cannot be read. Export the agent again.`
     });
     return undefined;
   }

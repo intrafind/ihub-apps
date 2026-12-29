@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { knowledgeProblem } from '../../toIhub.js';
 import { fileName, namesOfExtract, STORED } from './knowledgeIndex.js';
 import { baseName, isText, settleKeys } from './values.js';
@@ -51,8 +52,7 @@ function originalOfExtract(context, extract, baseId) {
   return same.length === 1 ? same[0] : undefined;
 }
 
-const TEXT_ONLY =
-  'Open WebUI exports the text it read from a file, not the file. Tables, layout and pictures can be missing. Replace it with the original where that matters.';
+const TEXT_ONLY = say`Open WebUI exports the text it read from a file, not the file. Tables, layout and pictures can be missing. Replace it with the original where that matters.`;
 
 /** A `.txt` that Open WebUI made: `guide.docx.txt`. */
 const isExtract = path => /\.[a-z0-9]{2,5}\.txt$/i.test(path);
@@ -72,7 +72,7 @@ function best(context, original, name, text) {
   context.replaced.set(original, problem);
   return {
     ...text,
-    why: `This is the text Open WebUI read from the file, because iHub cannot use the original: ${problem}`
+    why: say`This is the text Open WebUI read from the file, because iHub cannot use the original: ${problem}`
   };
 }
 
@@ -102,11 +102,11 @@ export function locate(context, { id, name, content, contentAt, baseId }) {
   return {
     name,
     missing: true,
-    why: `A file of this name is in ${elsewhere.map(({ path }) => path).join(', ')}, but nothing tells which knowledge base that ZIP file belongs to. ${NAME_IT}`
+    why: say`A file of this name is in ${elsewhere.map(({ path }) => path).join(', ')}, but nothing tells which knowledge base that ZIP file belongs to. ${NAME_IT}`
   };
 }
 
-export const NAME_IT = 'Give it the name of the knowledge base and import again.';
+export const NAME_IT = say`Give it the name of the knowledge base and import again.`;
 
 /** The files of a knowledge base, or `null` when nothing says what is in it. */
 export function filesOf(context, base) {
@@ -170,11 +170,9 @@ export function attach(context, assistant, found, what, reference, inPrompt) {
   ledger.claim(entered, '', claim);
 }
 
-const MISSING_FILE =
-  'The export names this file but does not contain it. Download it in Open WebUI (Workspace → Knowledge) and add it to the project of this app.';
+const MISSING_FILE = say`The export names this file but does not contain it. Download it in Open WebUI (Workspace → Knowledge) and add it to the project of this app.`;
 
-export const NO_DESCRIPTION =
-  'The project in iHub gets no description. Add it there if it helps people to find the right one.';
+export const NO_DESCRIPTION = say`The project in iHub gets no description. Add it there if it helps people to find the right one.`;
 
 const FILE_FACTS = [
   'id',
@@ -200,9 +198,11 @@ const FILE_FACTS = [
 
 /** Bookkeeping of one uploaded file, wherever its record stands. */
 export function settleFileRecord(ledger, path, at, assistant) {
-  settleKeys(ledger, path, at, assistant, 'Bookkeeping of a knowledge file', FILE_FACTS);
-  settleKeys(ledger, path, `${at}/data`, assistant, 'Bookkeeping of a knowledge file', ['status']);
-  settleKeys(ledger, path, `${at}/meta`, assistant, 'Bookkeeping of a knowledge file', [
+  settleKeys(ledger, path, at, assistant, say`Bookkeeping of a knowledge file`, FILE_FACTS);
+  settleKeys(ledger, path, `${at}/data`, assistant, say`Bookkeeping of a knowledge file`, [
+    'status'
+  ]);
+  settleKeys(ledger, path, `${at}/meta`, assistant, say`Bookkeeping of a knowledge file`, [
     'name',
     'content_type',
     'size',

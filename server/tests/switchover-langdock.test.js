@@ -3,6 +3,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import './support/switchoverTexts.js';
 import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
 import { assertFindableIn } from './support/switchoverFindable.js';
@@ -340,7 +341,7 @@ describe('Langdock: files', () => {
     assert.equal(find('File rules.txt').outcome, 'lost');
     const base = rows.find(row => row.path === '/agent/knowledgeFolderIds/0');
     assert.equal(base.outcome, 'lost');
-    assert.match(base.why, /1 of 2 files are missing: rules\.txt/);
+    assert.match(base.why, /Missing in the upload: rules\.txt\. .*: 2\./);
     assert.equal(find('Original address').outcome, 'lost');
     assert.equal(find('Automatic update').outcome, 'lost');
     assert.ok(rows.some(row => /counts 3 files/.test(row.why)));

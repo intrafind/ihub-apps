@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../../messages.js';
 import { pointer } from '../../ledger.js';
 
 /**
@@ -33,11 +34,9 @@ export function settleKeys(ledger, path, at, assistant, what, keys, why = '') {
   }
 }
 
-export const plural = (list, one, many) => (list.length === 1 ? one : many);
-
 export const lost = why => ({ outcome: 'lost', why });
 
-export const SWITCHED_OFF = { outcome: 'info', why: 'Switched off.' };
+export const SWITCHED_OFF = { outcome: 'info', why: say`Switched off.` };
 
 export const cut = (text, length) =>
   text.length > length ? `${text.slice(0, length - 1).replace(/[\uD800-\uDBFF]$/, '')}…` : text;

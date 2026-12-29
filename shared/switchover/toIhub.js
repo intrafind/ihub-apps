@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from './messages.js';
 import { slugifyAppId, uniqueAppId } from '../appId.js';
 import { fingerprint, plainText } from './ledger.js';
 import { prepareOpenApi } from './openApi.js';
@@ -62,9 +63,9 @@ const TITLE_LENGTH = 60;
 
 /** For one line on the whole import: it holds for every app, whatever its export says. */
 export const OPEN_ONCE_ON = {
-  what: 'Who can use the imported apps',
+  what: say`Who can use the imported apps`,
   outcome: 'manual',
-  why: 'Every app is imported switched off. Once you switch one on, every group that may use all apps can use it, by default everyone who is signed in. For an app that was private or for some people only, limit the apps of these groups first. The line "Sharing" of each assistant says who could use it before.'
+  why: say`Every app is imported switched off. Once you switch one on, every group that may use all apps can use it, by default everyone who is signed in. For an app that was private or for some people only, limit the apps of these groups first. The line "Sharing" of each assistant says who could use it before.`
 };
 
 /**
@@ -96,26 +97,26 @@ const UPLOAD_FORMATS = [
 const CAPABILITY_RESULT = {
   webSearch: {
     outcome: 'changed',
-    to: 'app › websearch',
-    why: 'Uses the search engine set up in iHub, or the web search of the model.'
+    to: say`app › websearch`,
+    why: say`Uses the search engine set up in iHub, or the web search of the model.`
   },
-  fileUpload: { outcome: 'moved', to: 'app › upload' },
+  fileUpload: { outcome: 'moved', to: say`app › upload` },
   codeInterpreter: {
     outcome: 'lost',
-    why: 'iHub runs no Python for an app. Questions that need calculation or charts from data can be answered differently.'
+    why: say`iHub runs no Python for an app. Questions that need calculation or charts from data can be answered differently.`
   },
   imageGeneration: {
     outcome: 'manual',
-    why: 'In iHub, pictures come from the model. Pick a model that creates images for this app.'
+    why: say`In iHub, pictures come from the model. Pick a model that creates images for this app.`
   },
   imageUpload: {
     outcome: 'manual',
-    to: 'app › upload',
-    why: 'Works in iHub if the model of the app can read pictures.'
+    to: say`app › upload`,
+    why: say`Works in iHub if the model of the app can read pictures.`
   },
   canvas: {
     outcome: 'manual',
-    why: 'The chat of an iHub app does not open a canvas by itself. Every app has a canvas page people can switch to, and document skills can be added to the app.'
+    why: say`The chat of an iHub app does not open a canvas by itself. Every app has a canvas page people can switch to, and document skills can be added to the app.`
   }
 };
 
@@ -149,19 +150,19 @@ const extensionOf = name => /\.[^./\\]*$/.exec(name)?.[0].toLowerCase() ?? '';
 export function knowledgeProblem(name, bytes) {
   const extension = extensionOf(name);
   if (bytes.length === 0) {
-    return 'The file is empty in the export. If it should not be, download it again.';
+    return say`The file is empty in the export. If it should not be, download it again.`;
   }
   if (!KNOWLEDGE_EXTENSIONS.includes(extension)) {
-    return 'iHub does not read this file type as knowledge (pictures only with text recognition switched on). Save it as PDF, .docx, .xlsx, .pptx or text and add it to the project.';
+    return say`iHub does not read this file type as knowledge (pictures only with text recognition switched on). Save it as PDF, .docx, .xlsx, .pptx or text and add it to the project.`;
   }
   if (bytes.length > MAX_FILE_BYTES) {
-    return 'Larger than 20 MB, the default limit for one file in an iHub project. Raise the limit or split the file.';
+    return say`Larger than 20 MB, the default limit for one file in an iHub project. Raise the limit or split the file.`;
   }
   const starts = (...codes) => codes.every((code, index) => bytes[index] === code);
   const isPdf = starts(0x25, 0x50, 0x44, 0x46, 0x2d);
   const isPackage = starts(0x50, 0x4b);
   if (extension === '.pdf' ? !isPdf : PACKAGES.has(extension) && !isPackage && !isPdf) {
-    return `The file is damaged or not what its ending ${extension} says. Open it, save it again and add it to the project.`;
+    return say`The file is damaged or not what its ending ${extension} says. Open it, save it again and add it to the project.`;
   }
   if (extension === '.pdf' || extension === '.msg' || PACKAGES.has(extension)) return '';
   const encoding =
@@ -170,7 +171,7 @@ export function knowledgeProblem(name, bytes) {
     new TextDecoder(encoding, { fatal: true }).decode(bytes);
     return '';
   } catch {
-    return 'The file is not saved as UTF-8, so iHub refuses it. Save it as UTF-8 and add it to the project.';
+    return say`The file is not saved as UTF-8, so iHub refuses it. Save it as UTF-8 and add it to the project.`;
   }
 }
 
@@ -246,10 +247,10 @@ export function toIhub(assistant, ledger, options) {
     // An assistant that was switched off in the old product stays off.
     enabled: assistant.enabled !== false
   };
-  resolve('name', { outcome: 'moved', to: 'app › name', proof: app.name[language] });
+  resolve('name', { outcome: 'moved', to: say`app › name`, proof: app.name[language] });
   resolve('description', {
     outcome: 'moved',
-    to: 'app › description',
+    to: say`app › description`,
     proof: app.description[language]
   });
 
@@ -257,28 +258,28 @@ export function toIhub(assistant, ledger, options) {
     app.system = localized(language, instructions);
     resolve('instructions', {
       outcome: 'moved',
-      to: 'app › system',
+      to: say`app › system`,
       proof: instructions,
       ...instructionsFate
     });
   } else {
     ledger.note({
       assistant: assistant.key,
-      what: 'Instructions',
-      why: 'The export holds no instructions for this assistant. Without them it is a plain chat.'
+      what: say`Instructions`,
+      why: say`The export holds no instructions for this assistant. Without them it is a plain chat.`
     });
   }
 
   if (greeting.trim()) {
     app.greeting = { [language]: { title: name, subtitle: greeting } };
-    resolve('greeting', { outcome: 'moved', to: 'app › greeting', proof: greeting });
+    resolve('greeting', { outcome: 'moved', to: say`app › greeting`, proof: greeting });
     const shown = placeholdersIn(greeting, placeholders);
     if (shown.length > 0) {
       ledger.note({
         assistant: assistant.key,
-        what: `Placeholders in the greeting: ${shown.join(', ')}`,
+        what: say`Placeholders in the greeting: ${shown.join(', ')}`,
         outcome: 'manual',
-        why: 'iHub shows a greeting as it is written and fills nothing in. Reword it without them.'
+        why: say`iHub shows a greeting as it is written and fills nothing in. Reword it without them.`
       });
     }
   }
@@ -300,11 +301,11 @@ export function toIhub(assistant, ledger, options) {
       isStarter(starter)
         ? {
             outcome: 'moved',
-            to: 'app › starterPrompts',
+            to: say`app › starterPrompts`,
             proof: plainText(starter.text),
             ...convertPlaceholders(plainText(starter.text), placeholders).fate
           }
-        : { outcome: 'lost', why: 'It holds no text iHub could offer.' }
+        : { outcome: 'lost', why: say`It holds no text iHub could offer.` }
     )
   );
 
@@ -315,29 +316,29 @@ export function toIhub(assistant, ledger, options) {
     resolve(
       'model',
       model
-        ? { outcome: 'changed', to: 'app › preferredModel', why: `Runs on ${model} in iHub.` }
+        ? { outcome: 'changed', to: say`app › preferredModel`, why: say`Runs on ${model} in iHub.` }
         : {
             outcome: 'manual',
-            why: `It ran on ${oldModel}. In iHub it uses the default model until someone picks one.`
+            why: say`It ran on ${oldModel}. In iHub it uses the default model until someone picks one.`
           }
     );
   }
   resolve('temperature', {
     outcome: 'lost',
-    why: 'An iHub app has no temperature; the model decides.'
+    why: say`An iHub app has no temperature; the model decides.`
   });
 
   if (THINKING_LEVELS.has(assistant.thinkingLevel)) {
     app.thinking = { enabled: true, level: assistant.thinkingLevel };
     resolve('thinkingLevel', {
       outcome: 'changed',
-      to: 'app › thinking',
-      why: 'Set to the same level. It works only with a model that can think.'
+      to: say`app › thinking`,
+      why: say`Set to the same level. It works only with a model that can think.`
     });
   } else {
     resolve('thinkingLevel', {
       outcome: 'manual',
-      why: `It was "${plainText(assistant.thinkingLevel)}", which iHub does not have. Choose a level in the app editor.`
+      why: say`It was "${plainText(assistant.thinkingLevel)}", which iHub does not have. Choose a level in the app editor.`
     });
   }
 
@@ -358,7 +359,7 @@ export function toIhub(assistant, ledger, options) {
     if (capability === 'imageUpload' && on && !app.upload) {
       resolve('capability:imageUpload', {
         outcome: 'changed',
-        why: 'The app takes no files, so it takes no pictures either.'
+        why: say`The app takes no files, so it takes no pictures either.`
       });
       continue;
     }
@@ -367,14 +368,14 @@ export function toIhub(assistant, ledger, options) {
       on
         ? (Object.hasOwn(CAPABILITY_RESULT, capability) && CAPABILITY_RESULT[capability]) || {
             outcome: 'lost',
-            why: 'iHub has no counterpart.'
+            why: say`iHub has no counterpart.`
           }
         : {
             outcome: 'info',
             why:
               capability === 'imageGeneration'
-                ? 'Switched off in the export. In iHub an app makes pictures only if its model does.'
-                : 'Switched off in the export, and off in iHub.'
+                ? say`Switched off in the export. In iHub an app makes pictures only if its model does.`
+                : say`Switched off in the export, and off in iHub.`
           }
     );
   }
@@ -390,7 +391,7 @@ export function toIhub(assistant, ledger, options) {
         outcome: 'lost',
         why:
           file.why ||
-          `The export names this file but does not contain it. Add it by hand to the project "${project.name}".`
+          say`The export names this file but does not contain it. Add it by hand to the project "${project.name}".`
       });
       return;
     }
@@ -400,12 +401,12 @@ export function toIhub(assistant, ledger, options) {
       return;
     }
     project.files.push({ name: fileName, bytes: file.bytes, slot });
-    const to = `project › ${fileName}`;
+    const to = say`project › ${fileName}`;
     if (project.files.length > MAX_PROJECT_FILES) {
       resolve(slot, {
         outcome: 'manual',
         to,
-        why: `An iHub project takes ${MAX_PROJECT_FILES} files by default. An admin has to raise the limit first.`
+        why: say`An iHub project takes ${MAX_PROJECT_FILES} files by default. An admin has to raise the limit first.`
       });
       return;
     }
@@ -414,32 +415,28 @@ export function toIhub(assistant, ledger, options) {
       resolve(slot, {
         outcome: 'manual',
         to,
-        why: [
-          'This PDF seems to hold only pictures of pages, such as a scan, and no text. iHub finds nothing in it unless an admin switches on text recognition. Or replace it with a PDF that has text.',
+        why: joined([
+          say`This PDF seems to hold only pictures of pages, such as a scan, and no text. iHub finds nothing in it unless an admin switches on text recognition. Or replace it with a PDF that has text.`,
           file.why
-        ]
-          .filter(Boolean)
-          .join(' ')
+        ])
       });
       return;
     }
-    const why = [
+    const why = joined([
       file.why,
-      fileName !== original && `The file is now called ${fileName}.`,
+      fileName !== original && say`The file is now called ${fileName}.`,
       !isPdf &&
         file.bytes.length > MAX_TEXT_BYTES &&
         !PACKAGES.has(extensionOf(fileName)) &&
-        'iHub keeps the first 10 million characters of a file.'
-    ]
-      .filter(Boolean)
-      .join(' ');
+        say`iHub keeps the first 10 million characters of a file.`
+    ]);
     resolve(slot, {
       outcome: why ? 'changed' : 'moved',
       to,
       why:
         why ||
         (isPdf
-          ? 'iHub reads the text of a PDF. Scanned pages need text recognition, which an admin can switch on.'
+          ? say`iHub reads the text of a PDF. Scanned pages need text recognition, which an admin can switch on.`
           : ''),
       proof: fingerprint(file.bytes)
     });
@@ -448,8 +445,8 @@ export function toIhub(assistant, ledger, options) {
     project.links.push({ ...link, slot: `link:${index}` });
     resolve(`link:${index}`, {
       outcome: 'changed',
-      to: 'project › web page',
-      why: 'iHub reads this page itself. It must be reachable from the iHub server.'
+      to: say`project › web page`,
+      why: say`iHub reads this page itself. It must be reachable from the iHub server.`
     });
   });
   const hasProject = project.files.length > 0 || project.links.length > 0;
@@ -465,7 +462,7 @@ export function toIhub(assistant, ledger, options) {
     const prepared = prepareOpenApi(action.openapi, parse);
     if (prepared.problem) {
       resolve(slot, { outcome: 'lost', why: prepared.problem });
-      resolve(`${slot}:auth`, { outcome: 'lost', why: 'The tool it belongs to was not moved.' });
+      resolve(`${slot}:auth`, { outcome: 'lost', why: say`The tool it belongs to was not moved.` });
       return;
     }
     const stated = action.auth || { type: 'unknown' };
@@ -509,21 +506,21 @@ export function toIhub(assistant, ledger, options) {
       };
       if (position > 0) {
         const about = { assistant: assistant.key, slot: own };
-        const to = `integration › ${integrationId}`;
+        const to = say`integration › ${integrationId}`;
         const actionNames = group.actions.map(({ operationId }) => operationId).join(', ');
         ledger.note({
           ...about,
-          what: `Action ${baseName} at ${host}`,
+          what: say`Action ${baseName} at ${host}`,
           outcome: 'changed',
           to,
-          why: `An integration in iHub has one server address. These actions name ${group.url}, so they are in an integration of their own: ${cut(actionNames, 1000)}.`
+          why: say`An integration in iHub has one server address. These actions name ${group.url}, so they are in an integration of their own: ${cut(actionNames, 1000)}.`
         });
         const signIn = authResult(auth);
         if (auth.type !== 'none') {
           ledger.note({
             ...about,
             slot: `${own}:auth`,
-            what: `Sign-in of ${baseName} at ${host}`,
+            what: say`Sign-in of ${baseName} at ${host}`,
             ...signIn
           });
         }
@@ -531,10 +528,13 @@ export function toIhub(assistant, ledger, options) {
       return integrationId;
     });
     const [integrationId] = createdIds;
-    const changes = [...prepared.changes, ...(action.why ? [action.why.replace(/\.$/, '')] : [])];
+    const changes = [
+      ...prepared.changes.map(change => say`${change}.`),
+      ...(action.why ? [action.why] : [])
+    ];
     if (createdIds.length > 1) {
       changes.push(
-        `Its actions name ${createdIds.length} server addresses, so it is now ${createdIds.length} integrations: ${createdIds.join(', ')}`
+        say`Its actions name ${createdIds.length} server addresses, so it is now ${createdIds.length} integrations: ${createdIds.join(', ')}.`
       );
     }
     if (
@@ -542,7 +542,7 @@ export function toIhub(assistant, ledger, options) {
       prepared.actions.some(({ approval }) => approval !== 'never')
     ) {
       changes.push(
-        'It ran without asking. In iHub, a person confirms every call that changes data, until an admin switches that off'
+        say`It ran without asking. In iHub, a person confirms every call that changes data, until an admin switches that off.`
       );
     }
     resolve(
@@ -550,12 +550,12 @@ export function toIhub(assistant, ledger, options) {
       changes.length > 0
         ? {
             outcome: prepared.hadKey ? 'manual' : 'changed',
-            to: `integration › ${integrationId}`,
-            why: `${changes.join('. ')}.`
+            to: say`integration › ${integrationId}`,
+            why: joined(changes)
           }
         : {
             outcome: 'moved',
-            to: `integration › ${integrationId}`,
+            to: say`integration › ${integrationId}`,
             proof: ledgerProof(action.openapi, prepared.document, parse)
           }
     );
@@ -580,15 +580,13 @@ export function toIhub(assistant, ledger, options) {
     app.integrations = { ...app.integrations, [integrationId]: { required: false } };
     resolve(`mcp:${index}`, {
       outcome: 'manual',
-      to: `integration › ${integrationId}`,
-      why: [
-        'The server address moved. An admin has to connect it once, sign in and pick its actions.',
+      to: say`integration › ${integrationId}`,
+      why: joined([
+        say`The server address moved. An admin has to connect it once, sign in and pick its actions.`,
         address !== stated &&
-          'The address held more than the server and path, which may be a key. The connection has it without that part, so an admin has to enter it again.',
+          say`The address held more than the server and path, which may be a key. The connection has it without that part, so an admin has to enter it again.`,
         server.why
-      ]
-        .filter(Boolean)
-        .join(' ')
+      ])
     });
   });
 
@@ -638,8 +636,8 @@ export function toIhub(assistant, ledger, options) {
     assistant.variables.forEach((variable, index) =>
       resolve(`variable:${index}`, {
         outcome: 'changed',
-        to: `app › variables › ${app.variables[index].name}`,
-        why: variable.why || 'Now an input field of the app.'
+        to: say`app › variables › ${app.variables[index].name}`,
+        why: variable.why || say`Now an input field of the app.`
       })
     );
   }
@@ -647,12 +645,12 @@ export function toIhub(assistant, ledger, options) {
   (assistant.helpers || []).forEach((helper, index) =>
     resolve(`helper:${index}`, {
       outcome: 'lost',
-      why: `This tool does not connect the two in iHub. "${helper.name}" is ${helper.key ? 'imported as an app of its own' : 'not in this export'}.`
+      why: say`This tool does not connect the two in iHub. "${helper.name}" is ${helper.key ? say`imported as an app of its own` : say`not in this export`}.`
     })
   );
   resolve('access', {
     outcome: 'manual',
-    why: `Who may use it is set per group in iHub. Before: ${plainText(assistant.access) || 'not stated'}.`
+    why: say`Who may use it is set per group in iHub. Before: ${assistant.access || say`not stated`}.`
   });
 
   return {
@@ -677,22 +675,22 @@ function ledgerProof(raw, document, parse) {
 export function authResult(auth) {
   switch (auth.type) {
     case 'none':
-      return { outcome: 'moved', to: 'integration › sign-in', why: 'No sign-in needed.' };
+      return { outcome: 'moved', to: say`integration › sign-in`, why: say`No sign-in needed.` };
     case 'oauth-user':
       return {
         outcome: 'lost',
-        why: 'Each person signed in to this service. iHub offers that for MCP servers only; here an admin can connect one shared account. If the export holds OAuth settings, they have lines of their own: enter them again.'
+        why: say`Each person signed in to this service. iHub offers that for MCP servers only; here an admin can connect one shared account. If the export holds OAuth settings, they have lines of their own: enter them again.`
       };
     case 'unknown':
       return {
         outcome: 'manual',
-        why: 'The export does not say how to sign in. An admin has to look it up and enter it.'
+        why: say`The export does not say how to sign in. An admin has to look it up and enter it.`
       };
     default:
       return {
         outcome: 'manual',
-        to: 'integration › sign-in',
-        why: `The kind of sign-in moved${auth.header ? ` (${auth.header})` : ''}. Keys are never taken over, so an admin has to enter it once.`
+        to: say`integration › sign-in`,
+        why: say`The kind of sign-in moved${auth.header ? ` (${auth.header})` : ''}. Keys are never taken over, so an admin has to enter it once.`
       };
   }
 }

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { CATALOGUES, inLanguage, joined, Message, say } from './messages.js';
 import {
   HIDDEN,
   isPresetSecret,
@@ -34,14 +35,13 @@ import {
  */
 export const OUTCOMES = ['moved', 'changed', 'manual', 'lost', 'info'];
 
-export const NOT_RECOGNISED = 'This importer does not know this part of the export.';
-export const NOT_WRITTEN = 'This part was read, but nothing in iHub took it.';
+export const NOT_RECOGNISED = say`This importer does not know this part of the export.`;
+export const NOT_WRITTEN = say`This part was read, but nothing in iHub took it.`;
 
 /** Fits an entry whose value turned out to be blank. */
-const EMPTY = 'Empty in the export.';
+const EMPTY = say`Empty in the export.`;
 
-const UNREADABLE =
-  'Some characters could not be read and show as \uFFFD. The export is damaged or not saved as UTF-8.';
+const UNREADABLE = say`Some characters could not be read and show as \uFFFD. The export is damaged or not saved as UTF-8.`;
 
 const PREVIEW_LENGTH = 160;
 
@@ -77,6 +77,7 @@ const isUnreadable = value => typeof value === 'string' && /[\uFFFD\p{Surrogate}
  */
 export function plainText(value) {
   if (typeof value === 'string') return value;
+  if (value instanceof Message) return String(value);
   return typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
 }
 
@@ -161,9 +162,17 @@ function nameIn(value) {
   return name ? cutText(name.replace(/\s+/g, ' ').trim(), 80) : '';
 }
 
+/** The texts of a line in a language, without a key in them. */
+const inWordsOf = (texts, language) =>
+  Object.fromEntries(
+    Object.entries(texts).map(([key, text]) => [key, maskText(inLanguage(text, language))])
+  );
+
 export class Ledger {
   /** file → { root, leaves: Map<pointer, { value, entry }> } */
   #documents = new Map();
+  /** The documents that are files, known by size and checksum. */
+  #files = new Set();
   #entries = [];
   #slots = new Map();
   #notes = [];
@@ -180,6 +189,14 @@ export class Ledger {
   /** Enter a file as one value, known by its size and a checksum of its bytes. */
   addFile(file, bytes) {
     this.addDocument(file, fingerprint(bytes));
+    this.#files.add(file);
+  }
+
+  /** What the report shows of a whole file in a language; any other value is shown as it is. */
+  #sizeOf(file, path, shown, language) {
+    if (path !== '' || !this.#files.has(file)) return shown;
+    const [, size, sum] = /^(\d+) bytes, checksum (\w+)$/.exec(shown) ?? [];
+    return sum ? say`${size} bytes, checksum ${sum}`.in(language) : shown;
   }
 
   has(file) {
@@ -226,7 +243,7 @@ export class Ledger {
     for (const key of segmentsOf(path.slice(from.length))) {
       const isEntry = Array.isArray(current);
       current = current?.[key];
-      words.push(isEntry ? nameIn(current) || `no. ${Number(key) + 1}` : key);
+      words.push(isEntry ? nameIn(current) || say`no. ${Number(key) + 1}` : key);
     }
     return words;
   }
@@ -325,9 +342,8 @@ export class Ledger {
       const readable = !isText || !isUnreadable(wanted);
       entry.outcome = same && readable ? outcome : 'changed';
       entry.to = to;
-      if (!readable)
-        entry.why = [outcome === 'changed' && why, UNREADABLE].filter(Boolean).join(' ');
-      else entry.why = same ? why : why || 'The text in iHub is not identical to the original.';
+      if (!readable) entry.why = joined([outcome === 'changed' && why, UNREADABLE]);
+      else entry.why = same ? why : why || say`The text in iHub is not identical to the original.`;
     }
   }
 
@@ -362,18 +378,19 @@ export class Ledger {
 
   /** Every line of the report. Nothing entered is missing from it. */
   rows() {
-    return this.#rows().map(({ parts: _parts, group: _group, ...row }) => row);
+    return this.#rows().map(({ parts: _parts, group: _group, texts: _texts, ...row }) => row);
   }
 
-  /** The rows, with no key in the texts of a reader either: it can quote a value. */
+  /**
+   * The rows with their texts in English, and in `texts` as the reader wrote
+   * them. No key is in a text either: a reader can quote a value.
+   */
   #rows() {
-    return this.#allRows().map(row => ({
-      ...row,
-      what: maskText(row.what),
-      why: maskText(row.why),
-      to: maskText(row.to),
-      record: maskText(row.record)
-    }));
+    return this.#allRows().map(row => {
+      const { what, why, to, record } = row;
+      const texts = { what, why, to, record };
+      return { ...row, ...inWordsOf(texts, 'en'), texts };
+    });
   }
 
   #preview(file, path, value, contact) {
@@ -412,9 +429,10 @@ export class Ledger {
           leaves: 1,
           what:
             // The name of an assistant stands on its lines already.
-            [record && (record.part || !record.assistant) ? record.name : '', ...place]
-              .filter(Boolean)
-              .join(' › ') || file,
+            joined(
+              [record && (record.part || !record.assistant) ? record.name : '', ...place],
+              ' › '
+            ) || file,
           outcome: empty ? 'info' : 'lost',
           why: empty ? EMPTY : NOT_RECOGNISED,
           to: '',
@@ -437,7 +455,8 @@ export class Ledger {
    */
   lines() {
     const lines = new Map();
-    const from = ({ file, record }, parts) => parts.map(part => ({ ...part, record, file }));
+    const from = ({ file, texts }, parts) =>
+      parts.map(part => ({ ...part, record: texts.record, file }));
     for (const { slot, parts, group, ...row } of this.#rows()) {
       const key = JSON.stringify([
         row.assistant,
@@ -448,44 +467,92 @@ export class Ledger {
         row.unknown ? row.path : ''
       ]);
       const line = lines.get(key);
+      const shown = { preview: row.preview, file: row.file, path: row.path };
       if (line) {
         line.leaves += row.leaves;
         line.count += 1;
-        line.previews.push(row.preview);
+        line.previews.push(shown);
         line.parts.push(...from(row, parts()));
       } else {
         lines.set(key, {
           slot: slot || null,
           ...row,
           count: 1,
-          previews: [row.preview],
+          previews: [shown],
           parts: from(row, parts())
         });
       }
     }
-    return [...lines.values()].map(({ previews, ...line }) => {
-      const shown = cutText([...new Set(previews)].filter(Boolean).join(', '), PREVIEW_LENGTH);
-      const [first] = line.parts;
-      const saysAll =
-        line.parts.length === 0 ||
-        (line.parts.length === 1 && first.path === line.path && first.value === shown);
-      const mixed = {
-        record: line.parts.some(part => part.record !== line.record),
-        file: line.parts.some(part => part.file !== line.file)
-      };
-      const parts = line.parts.map(({ path, value, record, file }) => ({
-        path,
-        value,
-        ...(mixed.record && record && { record }),
-        ...(mixed.file && { file })
-      }));
-      return {
-        ...line,
-        record: mixed.record ? '' : line.record,
-        preview: shown,
-        parts: saysAll ? [] : parts
-      };
+    return [...lines.values()].map(line => {
+      const english = this.#lineIn(line, 'en');
+      return { ...english, translations: this.#translationsOf(line, english) };
     });
+  }
+
+  /** A line with everything the importer says in it in one language. */
+  #lineIn({ previews, texts, ...line }, language) {
+    const words = inWordsOf(texts, language);
+    const shown = (file, path, text) => this.#sizeOf(file, path, text, language);
+    const preview = cutText(
+      [...new Set(previews.map(one => shown(one.file, one.path, one.preview)))]
+        .filter(Boolean)
+        .join(', '),
+      PREVIEW_LENGTH
+    );
+    const parts = line.parts.map(({ path, value, record, file }) => ({
+      path,
+      value: shown(file, path, value),
+      record: maskText(inLanguage(record, language)),
+      file
+    }));
+    const [first] = parts;
+    const saysAll =
+      parts.length === 0 ||
+      (parts.length === 1 && first.path === line.path && first.value === preview);
+    const mixed = {
+      record: parts.some(part => part.record !== words.record),
+      file: parts.some(part => part.file !== line.file)
+    };
+    return {
+      ...line,
+      ...words,
+      record: mixed.record ? '' : words.record,
+      preview,
+      parts: saysAll
+        ? []
+        : parts.map(({ path, value, record, file }) => ({
+            path,
+            value,
+            ...(mixed.record && record && { record }),
+            ...(mixed.file && { file })
+          }))
+    };
+  }
+
+  /** What `lineIn` of `messages.js` needs: the texts that differ from the English ones. */
+  #translationsOf(line, english) {
+    const differing = (one, other, keys) =>
+      Object.fromEntries(keys.filter(key => one[key] !== other[key]).map(key => [key, one[key]]));
+    return Object.fromEntries(
+      Object.keys(CATALOGUES).map(language => {
+        const other = this.#lineIn(line, language);
+        const parts = Object.fromEntries(
+          other.parts
+            .map((part, index) => [
+              index,
+              differing(part, english.parts[index], ['value', 'record'])
+            ])
+            .filter(([, texts]) => Object.keys(texts).length > 0)
+        );
+        return [
+          language,
+          {
+            ...differing(other, english, ['what', 'why', 'to', 'record', 'preview']),
+            ...(Object.keys(parts).length > 0 && { parts })
+          }
+        ];
+      })
+    );
   }
 
   /** How many values were entered, and how many the rows account for. The two are equal. */

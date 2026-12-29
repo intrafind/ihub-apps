@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { joined, say } from '../../messages.js';
 import { pointer } from '../../ledger.js';
 import { each, isObject } from './load.js';
 
@@ -13,34 +14,34 @@ import { each, isObject } from './load.js';
  */
 
 const LANGUAGES = {
-  1031: 'German',
-  1033: 'English',
-  1036: 'French',
-  1040: 'Italian',
-  3082: 'Spanish',
-  1043: 'Dutch',
-  1045: 'Polish',
-  1046: 'Portuguese (Brazil)',
-  1041: 'Japanese',
-  2052: 'Chinese'
+  1031: say`German`,
+  1033: say`English`,
+  1036: say`French`,
+  1040: say`Italian`,
+  3082: say`Spanish`,
+  1043: say`Dutch`,
+  1045: say`Polish`,
+  1046: say`Portuguese (Brazil)`,
+  1041: say`Japanese`,
+  2052: say`Chinese`
 };
 
 const SIGN_IN = {
-  0: 'not stated',
-  1: 'no sign-in',
-  2: 'sign-in with Microsoft',
-  3: 'sign-in with Microsoft Entra ID, set up by hand',
-  4: 'sign-in with another service (OAuth)',
-  None: 'no sign-in',
-  Integrated: 'sign-in with Microsoft',
-  CustomAzureActiveDirectory: 'sign-in with Microsoft Entra ID, set up by hand',
-  GenericOAuth2: 'sign-in with another service (OAuth)'
+  0: say`not stated`,
+  1: say`no sign-in`,
+  2: say`sign-in with Microsoft`,
+  3: say`sign-in with Microsoft Entra ID, set up by hand`,
+  4: say`sign-in with another service (OAuth)`,
+  None: say`no sign-in`,
+  Integrated: say`sign-in with Microsoft`,
+  CustomAzureActiveDirectory: say`sign-in with Microsoft Entra ID, set up by hand`,
+  GenericOAuth2: say`sign-in with another service (OAuth)`
 };
 const POLICY = {
   Any: 'everyone',
-  AnyMultiTenant: 'everyone, other organisations too',
-  ChatbotReaders: 'people the agent was shared with',
-  GroupMembership: 'chosen groups'
+  AnyMultiTenant: say`everyone, other organisations too`,
+  ChatbotReaders: say`people the agent was shared with`,
+  GroupMembership: say`chosen groups`
 };
 
 export const info = (context, assistant, [file, at], what, why = '') =>
@@ -56,7 +57,7 @@ const isEmpty = value =>
 /** A stated fate. An empty value has none: nothing can be lost with it. */
 export function fate(context, assistant, [file, at], what, outcome, why, more) {
   if (isEmpty(context.ledger.valueAt(file, at)))
-    return info(context, assistant, [file, at], what, 'Empty.');
+    return info(context, assistant, [file, at], what, say`Empty.`);
   return context.ledger.settle(file, at, {
     assistant: assistant?.key,
     what,
@@ -79,7 +80,7 @@ export function together(context, assistant, slot, places, what, outcome, why) {
   ledger.resolve(key, slot, { outcome, why });
 }
 
-const OFF = 'Switched off.';
+const OFF = say`Switched off.`;
 
 /** A switch: off is nothing to report, on is what `why` says. */
 function flag(context, assistant, place, value, what, outcome, why) {
@@ -108,25 +109,26 @@ export function readRecord(context, assistant, bot) {
   ledger.claim(bot.nameAt[0], bot.nameAt[1], {
     assistant: assistant.key,
     slot: 'name',
-    what: 'Name'
+    what: say`Name`
   });
 
   const [mode, modeKey] = get('authenticationmode', 'authenticationMode');
   const [, triggerKey] = get('authenticationtrigger', 'authenticationTrigger');
   const [policy, policyKey] = get('accesscontrolpolicy', 'accessControlPolicy');
   const [groups, groupsKey] = get('authorizedsecuritygroupids', 'authorizedSecurityGroupIds');
-  assistant.access = [
-    SIGN_IN[mode] || (mode === undefined ? '' : `sign-in "${mode}"`),
-    POLICY[policy] || policy || 'the export does not say for whom',
-    !isEmpty(groups) && `Microsoft Entra groups ${[groups].flat().join(', ')}`
-  ]
-    .filter(Boolean)
-    .join(', ');
+  assistant.access = joined(
+    [
+      SIGN_IN[mode] || (mode === undefined ? '' : say`sign-in "${mode}"`),
+      POLICY[policy] || policy || say`the export does not say for whom`,
+      !isEmpty(groups) && say`Microsoft Entra groups ${[groups].flat().join(', ')}`
+    ],
+    ', '
+  );
   for (const [key, what] of [
-    [modeKey, 'Sign-in and access'],
-    [triggerKey, 'Sign-in and access'],
-    [policyKey, 'Sign-in and access'],
-    [groupsKey, 'Sign-in and access']
+    [modeKey, say`Sign-in and access`],
+    [triggerKey, say`Sign-in and access`],
+    [policyKey, say`Sign-in and access`],
+    [groupsKey, say`Sign-in and access`]
   ]) {
     ledger.claim(file, `${at}/${key}`, {
       assistant: assistant.key,
@@ -139,34 +141,34 @@ export function readRecord(context, assistant, bot) {
     context,
     assistant,
     [file, `${at}/authenticationconfiguration`],
-    'Own sign-in settings',
+    say`Own sign-in settings`,
     'lost',
-    'People sign in to iHub the way iHub is set up. The sign-in of the agent is not needed any more.',
+    say`People sign in to iHub the way iHub is set up. The sign-in of the agent is not needed any more.`,
     { secret: true }
   );
   fate(
     context,
     assistant,
     [file, `${at}/iconbase64`],
-    'Picture',
+    say`Picture`,
     'lost',
-    'iHub apps use an icon and a colour. Choose them in the app editor.'
+    say`iHub apps use an icon and a colour. Choose them in the app editor.`
   );
   info(
     context,
     assistant,
     [file, `${at}/language`],
-    `Language: ${LANGUAGES[value.language] || value.language}`
+    say`Language: ${LANGUAGES[value.language] || value.language}`
   );
   for (const [key, what] of [
-    ['@schemaname', 'Name inside Power Platform'],
-    ['schemaName', 'Name inside Power Platform'],
-    ['synchronizationstatus', 'When it was last published'],
-    ['template', 'Template it was made from'],
-    ['agentlifecycle', 'Bookkeeping of Power Platform'],
-    ['runtimeprovider', 'Bookkeeping of Power Platform'],
-    ['iscustomizable', 'Bookkeeping of Power Platform'],
-    ['timezoneruleversionnumber', 'Bookkeeping of Power Platform']
+    ['@schemaname', say`Name inside Power Platform`],
+    ['schemaName', say`Name inside Power Platform`],
+    ['synchronizationstatus', say`When it was last published`],
+    ['template', say`Template it was made from`],
+    ['agentlifecycle', say`Bookkeeping of Power Platform`],
+    ['runtimeprovider', say`Bookkeeping of Power Platform`],
+    ['iscustomizable', say`Bookkeeping of Power Platform`],
+    ['timezoneruleversionnumber', say`Bookkeeping of Power Platform`]
   ]) {
     info(context, assistant, [file, `${at}/${key}`], what);
   }
@@ -185,17 +187,17 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
       context,
       assistant,
       place('/settings/GenerativeActionsEnabled'),
-      'Answers by topics only',
+      say`Answers by topics only`,
       'changed',
-      'The agent picked a topic by its trigger phrases and searched its knowledge only when none fitted. In iHub the model answers every question itself.'
+      say`The agent picked a topic by its trigger phrases and searched its knowledge only when none fitted. In iHub the model answers every question itself.`
     );
   } else {
     info(
       context,
       assistant,
       place('/settings/GenerativeActionsEnabled'),
-      'The model decides which tool or source to use',
-      'The same in iHub.'
+      say`The model decides which tool or source to use`,
+      say`The same in iHub.`
     );
   }
   for (const [key, setting] of Object.entries(settings)) {
@@ -206,32 +208,32 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
         assistant,
         place(`/settings${pointer(key)}`),
         setting,
-        key === 'WorkIqAddedByDefault' ? 'Work IQ' : 'Smart task completion',
+        key === 'WorkIqAddedByDefault' ? say`Work IQ` : say`Smart task completion`,
         'lost',
         key === 'WorkIqAddedByDefault'
-          ? 'It let the agent look into the Microsoft 365 data of each person. iHub has no access to it.'
-          : 'A setting of the way Copilot Studio plans its steps. iHub has no counterpart.'
+          ? say`It let the agent look into the Microsoft 365 data of each person. iHub has no access to it.`
+          : say`A setting of the way Copilot Studio plans its steps. iHub has no counterpart.`
       );
     } else if (setting === false) {
-      info(context, assistant, place(`/settings${pointer(key)}`), `Setting ${key}`, OFF);
+      info(context, assistant, place(`/settings${pointer(key)}`), say`Setting ${key}`, OFF);
     }
   }
 
   each(value.channels, '/channels').forEach(([channel, channelAt]) => {
-    const name = channel?.channelId || 'without a name';
+    const name = channel?.channelId;
     const teams = /teams/i.test(name);
     fate(
       context,
       assistant,
       place(`${channelAt}/channelId`),
-      `Published to ${teams ? 'Microsoft Teams' : name}`,
+      say`Published to ${teams ? 'Microsoft Teams' : name || say`without a name`}`,
       teams ? 'manual' : 'lost',
       teams
-        ? 'iHub has its own Teams app, which an administrator can install. People find the app there.'
-        : 'People open an iHub app in iHub. Tell them where to find it.'
+        ? say`iHub has its own Teams app, which an administrator can install. People find the app there.`
+        : say`People open an iHub app in iHub. Tell them where to find it.`
     );
-    info(context, assistant, place(`${channelAt}/$kind`), 'Kind of record');
-    info(context, assistant, place(`${channelAt}/kind`), 'Kind of record');
+    info(context, assistant, place(`${channelAt}/$kind`), say`Kind of record`);
+    info(context, assistant, place(`${channelAt}/kind`), say`Kind of record`);
   });
 
   flag(
@@ -239,30 +241,30 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
     assistant,
     place('/isAgentConnectable'),
     value.isAgentConnectable,
-    'Other agents may call this one',
+    say`Other agents may call this one`,
     'manual',
-    'iHub offers its apps to other agents through its MCP gateway. An administrator has to switch that on.'
+    say`iHub offers its apps to other agents through its MCP gateway. An administrator has to switch that on.`
   );
   flag(
     context,
     assistant,
     place('/isTelephonyEnabled'),
     value.isTelephonyEnabled,
-    'Phone calls',
+    say`Phone calls`,
     'lost',
-    'An iHub app cannot be reached by phone.'
+    say`An iHub app cannot be reached by phone.`
   );
   for (const key of ['publishOnCreate', 'publishOnImport', 'isLightweightBot', 'categories']) {
-    info(context, assistant, place(`/${key}`), 'Bookkeeping of Power Platform');
+    info(context, assistant, place(`/${key}`), say`Bookkeeping of Power Platform`);
   }
   info(
     context,
     assistant,
     place('/gPTSettings/defaultSchemaName'),
-    'Where the instructions are kept'
+    say`Where the instructions are kept`
   );
-  info(context, assistant, place('/recognizer/$kind'), 'Kind of agent');
-  info(context, assistant, place('/recognizer/kind'), 'Kind of agent');
+  info(context, assistant, place('/recognizer/$kind'), say`Kind of agent`);
+  info(context, assistant, place('/recognizer/kind'), say`Kind of agent`);
   for (const path of [
     '',
     '/gPTSettings',
@@ -270,7 +272,7 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
     '/agentSettings',
     '/agentSettings/model'
   ]) {
-    info(context, assistant, place(`${path}/$kind`), 'Kind of record');
+    info(context, assistant, place(`${path}/$kind`), say`Kind of record`);
   }
 
   const ai = isObject(value.aISettings) ? value.aISettings : {};
@@ -279,17 +281,17 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
       context,
       assistant,
       place('/aISettings/useModelKnowledge'),
-      'Answers from its own sources only',
+      say`Answers from its own sources only`,
       'lost',
-      'General knowledge of the model was switched off. iHub has no such switch: add a sentence to the instructions, such as "Answer only from the files and tools of this app".'
+      say`General knowledge of the model was switched off. iHub has no such switch: add a sentence to the instructions, such as "Answer only from the files and tools of this app".`
     );
   } else {
     info(
       context,
       assistant,
       place('/aISettings/useModelKnowledge'),
-      'General knowledge of the model allowed',
-      'The same in iHub.'
+      say`General knowledge of the model allowed`,
+      say`The same in iHub.`
     );
   }
   capability(
@@ -297,7 +299,7 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
     assistant,
     place('/aISettings/isFileAnalysisEnabled'),
     'fileUpload',
-    'People can attach files',
+    say`People can attach files`,
     ai.isFileAnalysisEnabled
   );
   if (hasMicrosoftSources) {
@@ -306,17 +308,17 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
       assistant,
       place('/aISettings/isSemanticSearchEnabled'),
       ai.isSemanticSearchEnabled,
-      'Better search in Microsoft 365',
+      say`Better search in Microsoft 365`,
       'lost',
-      'It belonged to the SharePoint and Microsoft 365 sources, which are not moved.'
+      say`It belonged to the SharePoint and Microsoft 365 sources, which are not moved.`
     );
   } else {
     info(
       context,
       assistant,
       place('/aISettings/isSemanticSearchEnabled'),
-      'Better search in Microsoft 365',
-      'The agent has no Microsoft 365 source.'
+      say`Better search in Microsoft 365`,
+      say`The agent has no Microsoft 365 source.`
     );
   }
   if (ai.contentModeration) {
@@ -324,9 +326,9 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
       context,
       assistant,
       place('/aISettings/contentModeration'),
-      `Content moderation: ${ai.contentModeration}`,
+      say`Content moderation: ${ai.contentModeration}`,
       'lost',
-      'An iHub app has no such level. The filters of the model provider apply.'
+      say`An iHub app has no such level. The filters of the model provider apply.`
     );
   }
   flag(
@@ -334,9 +336,9 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
     assistant,
     place('/aISettings/optInUseLatestModels'),
     ai.optInUseLatestModels,
-    'Always the newest model',
+    say`Always the newest model`,
     'lost',
-    'In iHub an administrator chooses the models.'
+    say`In iHub an administrator chooses the models.`
   );
 
   const agent = isObject(value.agentSettings) ? value.agentSettings : {};
@@ -346,7 +348,7 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
     ledger.claim(file, `${at}${base}/model/series`, {
       assistant: assistant.key,
       slot: 'model',
-      what: 'Model',
+      what: say`Model`,
       reference: true
     });
   }
@@ -355,12 +357,12 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
     assistant,
     place(`${base}/web/enableWebSearch`),
     'webSearch',
-    'Web search',
+    say`Web search`,
     agent.web?.enableWebSearch
   );
   readSegments(context, assistant, file, `${at}${base}/instructions`, agent.instructions);
   each(agent.a2A?.skills, `${base}/a2A/skills`).forEach(([skill, skillAt]) => {
-    const what = `How it introduces itself to other agents: ${skill?.name || ''}`;
+    const what = say`How it introduces itself to other agents: ${skill?.name || ''}`;
     for (const key of ['name', 'description']) {
       fate(
         context,
@@ -368,14 +370,14 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
         place(`${skillAt}/${key}`),
         what,
         'lost',
-        'iHub introduces an app to other agents with its name and description only.'
+        say`iHub introduces an app to other agents with its name and description only.`
       );
     }
-    info(context, assistant, place(`${skillAt}/id`), 'ID');
-    info(context, assistant, place(`${skillAt}/$kind`), 'Kind of record');
+    info(context, assistant, place(`${skillAt}/id`), say`ID`);
+    info(context, assistant, place(`${skillAt}/$kind`), say`Kind of record`);
   });
   for (const path of ['/web', '/a2A', '/instructions']) {
-    info(context, assistant, place(`${base}${path}/$kind`), 'Kind of record');
+    info(context, assistant, place(`${base}${path}/$kind`), say`Kind of record`);
   }
 }
 
@@ -394,29 +396,29 @@ function readSegments(context, assistant, file, at, instructions) {
       context.ledger.claim(file, `${segmentAt}/value`, {
         assistant: assistant.key,
         slot: 'instructions',
-        what: 'Instructions',
+        what: say`Instructions`,
         expect: text
       });
-      info(context, assistant, [file, `${segmentAt}/$kind`], 'Kind of record');
-      info(context, assistant, [file, `${segmentAt}/kind`], 'Kind of record');
+      info(context, assistant, [file, `${segmentAt}/$kind`], say`Kind of record`);
+      info(context, assistant, [file, `${segmentAt}/kind`], say`Kind of record`);
     } else {
       context.ledger.note({
         assistant: assistant.key,
-        what: `Piece ${index + 1} of the instructions`,
+        what: say`Piece ${index + 1} of the instructions`,
         file,
-        why: `The instructions hold a piece that is not text (${segment?.$kind || segment?.kind || 'unknown'}). It is missing from the text in iHub. Compare with Copilot Studio.`
+        why: say`The instructions hold a piece that is not text (${segment?.$kind || segment?.kind || say`unknown`}). It is missing from the text in iHub. Compare with Copilot Studio.`
       });
     }
   });
 }
 
 const MICROSOFT_365 = {
-  searchTeams: 'Search in Teams messages',
-  searchOneDriveAndSharePoint: 'Search in OneDrive and SharePoint',
-  searchEmails: 'Search in e-mails',
-  searchMeetings: 'Search in meetings',
-  searchPeople: 'Search for people',
-  searchPeopleIncludeRelatedContent: 'Search for people with their content'
+  searchTeams: say`Search in Teams messages`,
+  searchOneDriveAndSharePoint: say`Search in OneDrive and SharePoint`,
+  searchEmails: say`Search in e-mails`,
+  searchMeetings: say`Search in meetings`,
+  searchPeople: say`Search for people`,
+  searchPeopleIncludeRelatedContent: say`Search for people with their content`
 };
 
 /**
@@ -441,33 +443,40 @@ export function readInstructions(context, assistant, file, at, value) {
       .join('\n\n');
     ledger.note({
       assistant: assistant.key,
-      what: 'Instructions for the form of answers',
+      what: say`Instructions for the form of answers`,
       outcome: 'info',
       file,
-      why: 'Copilot Studio keeps them in a second field. In iHub they stand at the end of the instructions.'
+      why: say`Copilot Studio keeps them in a second field. In iHub they stand at the end of the instructions.`
     });
-    claim('/responseInstructions', 'instructions', 'Instructions for the form of answers');
+    claim('/responseInstructions', 'instructions', say`Instructions for the form of answers`);
   }
   if (typeof value.instructions === 'string')
-    claim('/instructions', 'instructions', 'Instructions');
+    claim('/instructions', 'instructions', say`Instructions`);
 
   each(value.conversationStarters, '/conversationStarters').forEach(([starter, starterAt]) => {
     if (typeof starter?.text !== 'string') return;
     const slot = `starter:${assistant.starters.length}`;
     assistant.starters.push({ title: starter.title, text: starter.text });
-    claim(`${starterAt}/text`, slot, 'Conversation starter');
-    claim(`${starterAt}/title`, slot, 'Conversation starter', { reference: true });
+    claim(`${starterAt}/text`, slot, say`Conversation starter`);
+    claim(`${starterAt}/title`, slot, say`Conversation starter`, { reference: true });
   });
 
   const can = isObject(value.gptCapabilities) ? value.gptCapabilities : {};
   const inCan = key => place(`/gptCapabilities/${key}`);
-  capability(context, assistant, inCan('webBrowsing'), 'webSearch', 'Web search', can.webBrowsing);
+  capability(
+    context,
+    assistant,
+    inCan('webBrowsing'),
+    'webSearch',
+    say`Web search`,
+    can.webBrowsing
+  );
   capability(
     context,
     assistant,
     inCan('codeInterpreter'),
     'codeInterpreter',
-    'Code interpreter',
+    say`Code interpreter`,
     can.codeInterpreter
   );
   capability(
@@ -475,7 +484,7 @@ export function readInstructions(context, assistant, file, at, value) {
     assistant,
     inCan('generateImages'),
     'imageGeneration',
-    'Image generation',
+    say`Image generation`,
     can.generateImages
   );
   for (const [key, what] of Object.entries(MICROSOFT_365)) {
@@ -486,7 +495,7 @@ export function readInstructions(context, assistant, file, at, value) {
       can[key],
       what,
       'lost',
-      'It searched the Microsoft 365 data of the person who asks. An iHub app has no access to it.'
+      say`It searched the Microsoft 365 data of the person who asks. An iHub app has no access to it.`
     );
   }
 
@@ -500,28 +509,28 @@ export function readInstructions(context, assistant, file, at, value) {
 
   if (value.defaultResponseMode === 'ThinkDeeper') {
     assistant.thinkingLevel = 'high';
-    claim('/defaultResponseMode', 'thinkingLevel', 'Response mode: think deeper', {
+    claim('/defaultResponseMode', 'thinkingLevel', say`Response mode: think deeper`, {
       reference: true
     });
   } else if (value.defaultResponseMode === 'Auto') {
-    info(context, assistant, place('/defaultResponseMode'), 'Response mode: automatic');
+    info(context, assistant, place('/defaultResponseMode'), say`Response mode: automatic`);
   } else {
     fate(
       context,
       assistant,
       place('/defaultResponseMode'),
-      `Response mode: ${value.defaultResponseMode}`,
+      say`Response mode: ${value.defaultResponseMode}`,
       'lost',
-      'In iHub, quick or thorough answers come with the model. Pick a fitting one for this app.'
+      say`In iHub, quick or thorough answers come with the model. Pick a fitting one for this app.`
     );
   }
   const model = value.aISettings?.model;
   if (typeof model?.modelNameHint === 'string' && model.modelNameHint) {
     assistant.model = model.modelNameHint;
-    claim('/aISettings/model/modelNameHint', 'model', 'Model', { reference: true });
+    claim('/aISettings/model/modelNameHint', 'model', say`Model`, { reference: true });
   }
   if (typeof model?.kind === 'string') {
-    info(context, assistant, place('/aISettings/model/kind'), 'Which list the model comes from');
+    info(context, assistant, place('/aISettings/model/kind'), say`Which list the model comes from`);
   }
   if (isObject(value.inputType) || isObject(value.outputType)) {
     for (const key of ['inputType', 'outputType']) {
@@ -529,46 +538,46 @@ export function readInstructions(context, assistant, file, at, value) {
         context,
         assistant,
         place(`/${key}`),
-        'Values it exchanges with other agents',
+        say`Values it exchanges with other agents`,
         'lost',
-        'An iHub app only gets what the person writes.'
+        say`An iHub app only gets what the person writes.`
       );
     }
   }
-  info(context, assistant, place('/kind'), 'Kind of record');
+  info(context, assistant, place('/kind'), say`Kind of record`);
 }
 
 /** Whether an agent searches all its sources or a chosen few. */
 function readSourceChoice(context, assistant, place, choice) {
   if (!isObject(choice)) return;
   if (/^SearchAll/.test(choice.kind)) {
-    info(context, assistant, place, 'Searches all its sources', 'The same in iHub.');
+    info(context, assistant, place, say`Searches all its sources`, say`The same in iHub.`);
   } else if (/^SearchSpecific/.test(choice.kind)) {
     fate(
       context,
       assistant,
       place,
-      'Searches chosen sources only',
+      say`Searches chosen sources only`,
       'changed',
-      'The agent used only some of its sources. The iHub app searches all files and pages of its project; take out what it must not use.'
+      say`The agent used only some of its sources. The iHub app searches all files and pages of its project; take out what it must not use.`
     );
   } else if (/^DoNotSearch/.test(choice.kind)) {
     fate(
       context,
       assistant,
       place,
-      'Does not search its files',
+      say`Does not search its files`,
       'changed',
-      'The agent had files but did not search them itself. The iHub app does; take them out of the project if that is not wanted.'
+      say`The agent had files but did not search them itself. The iHub app does; take them out of the project if that is not wanted.`
     );
   }
 }
 
 /** What iHub fills in by itself, and what differs, for the placeholders with a counterpart. */
 const COUNTERPART = [
-  [/^System\.User\.Language$/i, '{{locale}}', 'It is a language code such as "de".'],
+  [/^System\.User\.Language$/i, '{{locale}}', say`It is a language code such as "de".`],
   [/^System\.User\.DisplayName$/i, '{{user_name}}'],
-  [/^System\.User\.FirstName$/i, '{{user_name}}', 'It is the full name.'],
+  [/^System\.User\.FirstName$/i, '{{user_name}}', say`It is the full name.`],
   [/^System\.User\.(Email|PrincipalName)$/i, '{{user_email}}'],
   [/^(Today\(\)|Text\(\s*Today\(\)\s*(,[^()]*)?\))$/i, '{{date}}'],
   [/^(Now\(\)|Text\(\s*Now\(\)\s*(,[^()]*)?\))$/i, '{{date}} {{time}}']
@@ -594,9 +603,9 @@ export function readPlaceholders(context, assistant, nameOf) {
       assistant.instructions = assistant.instructions.replaceAll(whole, () => name);
       context.ledger.note({
         assistant: assistant.key,
-        what: `Instructions: ${whole}`,
+        what: say`Instructions: ${whole}`,
         outcome: 'changed',
-        why: `Now reads "${name}", the name Copilot Studio puts here as well. If that part was not moved, take the sentence out.`
+        why: say`Now reads "${name}", the name Copilot Studio puts here as well. If that part was not moved, take the sentence out.`
       });
       continue;
     }
@@ -604,25 +613,21 @@ export function readPlaceholders(context, assistant, nameOf) {
       assistant.instructions = assistant.instructions.replaceAll(whole, () => filled);
       context.ledger.note({
         assistant: assistant.key,
-        what: `Placeholder ${whole}`,
+        what: say`Placeholder ${whole}`,
         outcome: 'changed',
-        why: [`Now ${filled}, which iHub fills in for each chat.`, differs]
-          .filter(Boolean)
-          .join(' ')
+        why: joined([say`Now ${filled}, which iHub fills in for each chat.`, differs])
       });
       continue;
     }
     let why;
     if (reference) {
-      why =
-        'Copilot Studio puts the name of a part of the agent here, but this export does not hold that part. Take the sentence out or write what it meant.';
+      why = say`Copilot Studio puts the name of a part of the agent here, but this export does not hold that part. Take the sentence out or write what it meant.`;
     } else if (/^System\.Bot\.Name$/i.test(inner.trim())) {
-      why = `Copilot Studio puts the name of the agent here. iHub does not. Write "${assistant.name}" instead.`;
+      why = say`Copilot Studio puts the name of the agent here. iHub does not. Write "${assistant.name}" instead.`;
     } else {
-      why =
-        'Copilot Studio fills this in for each chat. iHub has no counterpart and leaves it as it is. Write out what it meant.';
+      why = say`Copilot Studio fills this in for each chat. iHub has no counterpart and leaves it as it is. Write out what it meant.`;
     }
-    ledgerNote(context, assistant, `Placeholder ${whole}`, why);
+    ledgerNote(context, assistant, say`Placeholder ${whole}`, why);
   }
 }
 

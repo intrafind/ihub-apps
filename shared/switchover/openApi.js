@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from './messages.js';
 import { plainText } from './ledger.js';
 import { withoutKeys } from './secrets.js';
 
@@ -144,7 +145,7 @@ function groupByAddress(document, actions, changes) {
     let url = own || first;
     if (own && !isWebAddress(own)) {
       changes.push(
-        `${action.method.toUpperCase()} ${action.path} names a server address that is not complete (${own})`
+        say`${action.method.toUpperCase()} ${action.path} names a server address that is not complete (${own})`
       );
       url = first;
     }
@@ -159,20 +160,20 @@ function groupByAddress(document, actions, changes) {
   const unused = listed.slice(1).filter(url => !groups.has(withoutSlash(url)));
   if (sorted[0].inherits && unused.length > 0) {
     changes.push(
-      `It lists several server addresses. Actions that do not name one call the first, ${listed[0]}. Not used: ${unused.join(', ')}. If an action belongs to one of these, an admin has to move it to a connection of its own`
+      say`It lists several server addresses. Actions that do not name one call the first, ${listed[0]}. Not used: ${unused.join(', ')}. If an action belongs to one of these, an admin has to move it to a connection of its own`
     );
   }
   return sorted.map(({ url, actions: list }) => {
     if (list.length > MAX_ACTIONS) {
       const left = list.splice(MAX_ACTIONS).map(({ operationId }) => operationId);
       changes.push(
-        `iHub takes ${MAX_ACTIONS} operations for one integration. Left out: ${left.join(', ')}`
+        say`iHub takes ${MAX_ACTIONS} operations for one integration. Left out: ${left.join(', ')}`
       );
     }
-    if (!url) changes.push('It names no complete server address, so an admin has to enter one');
+    if (!url) changes.push(say`It names no complete server address, so an admin has to enter one`);
     // iHub reads the first `servers` entry by itself.
     const stated = url === '' || url === plainText(document.servers?.[0]?.url);
-    if (!stated && sorted.length === 1) changes.push(`Calls go to ${url}`);
+    if (!stated && sorted.length === 1) changes.push(say`Calls go to ${url}`);
     return { url, ...(!stated && { baseUrl: url }), actions: list };
   });
 }
@@ -188,14 +189,14 @@ function limitsOf(document, item, operation, label) {
   for (const parameter of parameters) {
     if (['cookie', 'body', 'formData'].includes(parameter.in)) {
       limits.push(
-        `iHub does not send "${plainText(parameter.name)}" of ${label} (sent as ${parameter.in})`
+        say`iHub does not send "${plainText(parameter.name)}" of ${label} (sent as ${parameter.in})`
       );
     }
   }
   const content = resolved(document, operation.requestBody)?.content;
   if (isObject(content) && !Object.hasOwn(content, 'application/json')) {
-    const types = Object.keys(content).join(', ') || 'no stated type';
-    limits.push(`${label} wants its data as ${types}, but iHub sends JSON only`);
+    const types = Object.keys(content).join(', ') || say`no stated type`;
+    limits.push(say`${label} wants its data as ${types}, but iHub sends JSON only`);
   }
   return limits;
 }
@@ -203,7 +204,7 @@ function limitsOf(document, item, operation, label) {
 /**
  * @param {string|object} raw - JSON or YAML text, or the parsed document.
  * @param {(text: string) => unknown} parse
- * @returns {{document: object|null, actions: object[], groups: {url: string, baseUrl?: string, actions: object[]}[], changes: string[], problem: string, hadKey?: boolean, baseUrl?: string}}
+ * @returns {{document: object|null, actions: object[], groups: {url: string, baseUrl?: string, actions: object[]}[], changes: Message[], problem: Message|'', hadKey?: boolean, baseUrl?: string}}
  *   `groups` has the operations of each server address, at least one group;
  *   `hadKey`: an admin has to enter a key again that stood in the description;
  *   `baseUrl` is there only when iHub would not find the address in the document.
@@ -217,16 +218,16 @@ export function prepareOpenApi(raw, parse) {
     problem
   });
   if (raw === null || raw === undefined || raw === '') {
-    return failed('The export holds no API description for this tool.');
+    return failed(say`The export holds no API description for this tool.`);
   }
   let source;
   try {
     source = typeof raw === 'string' ? parse(raw) : raw;
   } catch {
-    return failed('The API description is not valid JSON or YAML.');
+    return failed(say`The API description is not valid JSON or YAML.`);
   }
   if (!isObject(source) || !isObject(source.paths)) {
-    return failed('The API description has no paths.');
+    return failed(say`The API description has no paths.`);
   }
   // A plain copy: YAML references would leave one object in two places, and
   // renaming an operation here would rename it there.
@@ -234,13 +235,13 @@ export function prepareOpenApi(raw, parse) {
   const changes = [];
   if (addresses || values) {
     changes.push(
-      `${addresses ? 'An address in the API description' : 'The API description'} held a key or a password. iHub has the description without it, so an admin has to enter it again in the integration`
+      say`${addresses ? say`An address in the API description` : say`The API description`} held a key or a password. iHub has the description without it, so an admin has to enter it again in the integration`
     );
   }
   const actions = [];
   const { broken, rounded } = inspect(document);
-  if (rounded) changes.push('Very large numbers in it are rounded');
-  for (const ref of broken) changes.push(`It points to ${ref}, which the export does not hold`);
+  if (rounded) changes.push(say`Very large numbers in it are rounded`);
+  for (const ref of broken) changes.push(say`It points to ${ref}, which the export does not hold`);
 
   const operations = [];
   for (const [path, item] of Object.entries(document.paths)) {
@@ -250,9 +251,9 @@ export function prepareOpenApi(raw, parse) {
       if (!isObject(target)) continue; // Named above as a broken reference.
       delete item.$ref;
       Object.assign(item, { ...JSON.parse(JSON.stringify(target)), ...item });
-      changes.push(`${path} pointed to a shared description and now holds a copy of it`);
+      changes.push(say`${path} pointed to a shared description and now holds a copy of it`);
     }
-    if (isObject(item.trace)) changes.push(`iHub cannot call TRACE ${path}, so it is left out`);
+    if (isObject(item.trace)) changes.push(say`iHub cannot call TRACE ${path}, so it is left out`);
     for (const method of METHODS) {
       if (isObject(item[method])) {
         const label = `${method.toUpperCase()} ${path}`;
@@ -260,7 +261,7 @@ export function prepareOpenApi(raw, parse) {
       }
     }
   }
-  if (operations.length === 0) return failed('The API description has no operations.');
+  if (operations.length === 0) return failed(say`The API description has no operations.`);
 
   const names = new Set();
   const used = new Set();
@@ -273,20 +274,20 @@ export function prepareOpenApi(raw, parse) {
       operation.operationId = actionName(before.trim() || `${method}_${path}`, ids);
       changes.push(
         before.trim()
-          ? `${label} was called ${before.slice(0, 80)}, which iHub cannot use or is taken, and is now ${operation.operationId}`
-          : `${label} had no name and is now ${operation.operationId}`
+          ? say`${label} was called ${before.slice(0, 80)}, which iHub cannot use or is taken, and is now ${operation.operationId}`
+          : say`${label} had no name and is now ${operation.operationId}`
       );
     }
     used.add(operation.operationId);
     const name = actionName(operation.operationId, names);
     if (name !== operation.operationId) {
-      changes.push(`The model sees ${operation.operationId.slice(0, 80)} as ${name}`);
+      changes.push(say`The model sees ${operation.operationId.slice(0, 80)} as ${name}`);
     }
     changes.push(...limitsOf(document, item, operation, label));
     const text = plainText(operation.description) || plainText(operation.summary);
     if (text.length > MAX_DESCRIPTION_LENGTH) {
       changes.push(
-        `The model reads the first ${MAX_DESCRIPTION_LENGTH} characters of the description of ${label}`
+        say`The model reads the first ${MAX_DESCRIPTION_LENGTH} characters of the description of ${label}`
       );
     }
     const sideEffect = sideEffectOf(method);
