@@ -14,7 +14,12 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AgentLoop, resolvePolicies, withoutSteerMarker } from '../../services/loop/AgentLoop.js';
+import {
+  AgentLoop,
+  resolvePolicies,
+  withoutSteerMarker,
+  withdrawnToolNames
+} from '../../services/loop/AgentLoop.js';
 import {
   approvalSeam,
   imageLiftSeam,
@@ -1480,6 +1485,103 @@ test('passthrough seam: a refusal for the rest of the turn takes the tool away',
   const disabled = events.find(e => e.type === RUN_LOG_EVENTS.TOOL_DISABLED);
   assert.equal(disabled.data.toolId, 'plan_set');
   assert.equal(disabled.data.reason, 'policy');
+});
+
+test('passthrough seam: a call to a withdrawn tool is refused and runs nothing', async () => {
+  const { runLog, events } = await captureRunLog();
+  const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'u1' } });
+  const planTool = { id: 'plan_set', passthrough: true, parameters: {} };
+  const fallback = { error: true, code: 'PLAN_FALLBACK', message: 'No.', fallback: true };
+  let executed = 0;
+  const { loop } = makeLoop(
+    [
+      toolTurn([{ name: 'plan_set', args: { steps: [] } }]),
+      toolTurn([{ name: 'plan_set', args: { steps: [] } }]),
+      textTurn('No plan.')
+    ],
+    {
+      runLog,
+      seams: [
+        passthroughSeam({
+          execute: async () => {
+            executed += 1;
+            return { passthroughRefused: true, result: fallback };
+          }
+        })
+      ]
+    }
+  );
+  const result = await loop.run({
+    runId,
+    model,
+    messages: baseMessages,
+    tools: [planTool, { id: 'search_chats', parameters: {} }],
+    executeTool: async () => ({})
+  });
+  assert.equal(result.status, 'completed');
+  assert.equal(executed, 1, 'the repeated call never reaches the tool');
+  const results = events.filter(e => e.type === RUN_LOG_EVENTS.TOOL_RESULT);
+  assert.match(String(results[1].data.resultPreview), /tool_withdrawn/);
+});
+
+test('a turn that resumes keeps a tool its refusal withdrew', async () => {
+  const planTool = { id: 'plan_set', passthrough: true, parameters: {} };
+  const readTool = { id: 'search_chats', parameters: {} };
+  const transcript = [
+    ...baseMessages,
+    {
+      role: 'assistant',
+      content: '',
+      tool_calls: [{ id: 'c1', type: 'function', function: { name: 'plan_set', arguments: '{}' } }]
+    },
+    {
+      role: 'tool',
+      tool_call_id: 'c1',
+      name: 'plan_set',
+      content: JSON.stringify({ error: true, code: 'PLAN_FALLBACK', fallback: true })
+    }
+  ];
+  assert.deepEqual(withdrawnToolNames(transcript), ['plan_set']);
+  assert.deepEqual(withdrawnToolNames([...transcript, { role: 'user', content: 'again' }]), []);
+  const { loop, requests } = makeLoop([textTurn('Done.')]);
+  await loop.run({
+    model,
+    messages: baseMessages,
+    resume: { messages: transcript, pendingCalls: [] },
+    tools: [planTool, readTool],
+    executeTool: async () => ({})
+  });
+  const offered = JSON.stringify(requests[0].request.body.tools);
+  assert.match(offered, /search_chats/);
+  assert.doesNotMatch(offered, /plan_set/);
+});
+
+test('arguments sent as broken JSON again and again take the tool away', async () => {
+  const { runLog, events } = await captureRunLog();
+  const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'u1' } });
+  const planTool = {
+    id: 'plan_set',
+    parameters: { type: 'object', properties: { steps: { type: 'array' } } }
+  };
+  const broken = () => toolTurn([{ name: 'plan_set', args: { steps: '[{"id":"s1"' } }]);
+  const { loop, requests } = makeLoop([broken(), broken(), broken(), textTurn('No plan.')], {
+    runLog
+  });
+  let executed = 0;
+  await loop.run({
+    runId,
+    model,
+    messages: baseMessages,
+    tools: [planTool, { id: 'search_chats', parameters: {} }],
+    executeTool: async () => {
+      executed += 1;
+      return {};
+    }
+  });
+  assert.equal(executed, 0);
+  const disabled = events.find(e => e.type === RUN_LOG_EVENTS.TOOL_DISABLED);
+  assert.equal(disabled?.data.toolId, 'plan_set');
+  assert.doesNotMatch(JSON.stringify(requests[3].request.body.tools), /plan_set/);
 });
 
 test('question seam pauses the segment with a pending interaction and enforces the cap', async () => {

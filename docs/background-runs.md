@@ -181,6 +181,9 @@ The card offers two choices:
   evidence record of the new answer links it to the action whose outcome was unknown
   ([Chat Evidence Record](chat-evidence.md)).
 
+On the card of a workflow run, the second choice reads **Continue the run…**: the run goes on in
+place and runs the stopped step once more; the steps before it stay as they are.
+
 The choice is made once. "Run again" records that a new answer started with the action in it; what
 the action then did is in that answer. When the new answer cannot run the action at all (the app
 no longer offers its tool, or a file the answer used was deleted), nothing runs and the card offers
@@ -409,7 +412,7 @@ the first start of the new version (see [Switches](#switches-and-supported-combi
 | The server log says at start that chat answers are "not resumable" | `chatJobs` is on and the run ledger does not record (no storage provider) | Check the storage provider ([Storage requirements](#storage-requirements)); until then answers end as interrupted at a restart |
 | The server log says chat turns run "on the v5.7.2 path" | `chatOnRunService` is `false` | Remove it when the reason for the kill switch is gone |
 | Something is wrong with answers since the upgrade and you want the earlier behaviour | | Set `"runs": { "chatJobs": false }` and restart ([Rolling back](#switches-and-supported-combinations)) |
-| A card **Needs attention** after a restart or a crash | An action was running when the server stopped | Check the target system; then **Leave as is** or **Run again…** |
+| A card **Needs attention** after a restart or a crash | An action was running when the server stopped | Check the target system; then **Leave as is**, or **Run again…** (in a workflow run: **Continue the run…**) |
 | "Run again" answers that nothing can be run again | The choice was made already (in another tab), a message was written instead, or a file the answer used was deleted | Reload the chat; ask again in a new message if needed |
 | The new answer of "Run again" ends at once, and the card offers the choice again | The app no longer offers the action's tool (an administrator changed the app or its integration) | Restore the tool in the app, or **Leave as is** and do the action by hand |
 | An answer ends with "Another server process continued the answer because this one stopped responding" | That process showed no sign of life for `takeoverMs`; another one continued the run | Nothing: the answer of the process that continued is the one the chat keeps. If it happens without a reason, look for long pauses of the server process (memory, CPU limits) |

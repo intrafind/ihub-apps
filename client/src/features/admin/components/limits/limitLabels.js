@@ -257,6 +257,23 @@ export function limitFieldText(t, id) {
         'A sub-agent beyond this is not started, and the answer goes on without it.'
       )
     ],
+    'runs.subAgents.maxConcurrent': [
+      t('admin.limits.fields.subAgentsMaxConcurrent', 'Sub-agents working at once, all users'),
+      t(
+        'admin.limits.fields.subAgentsMaxConcurrentHint',
+        'A sub-agent beyond this is not started, and the answer goes on without it.'
+      )
+    ],
+    'runs.subAgents.maxConcurrentPerModel': [
+      t(
+        'admin.limits.fields.subAgentsMaxConcurrentPerModel',
+        'Sub-agents working at once with one model'
+      ),
+      t(
+        'admin.limits.fields.subAgentsMaxConcurrentPerModelHint',
+        'Keeps places of a model free for chats. A sub-agent beyond this is not started.'
+      )
+    ],
     'runs.subAgents.maxToolRounds': [
       t('admin.limits.fields.subAgentsMaxToolRounds', 'Tool rounds per sub-agent'),
       ''

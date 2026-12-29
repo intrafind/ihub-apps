@@ -50,12 +50,12 @@ import { pauseRefusalOf } from '../agents/agentPause.js';
 import configCache from '../../configCache.js';
 import logger from '../../utils/logger.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
-import { resolve as resolveLimits, minutesToMs } from '../run/limits.js';
+import { resolve as resolveLimits, minutesToMs, wrapUpAfterMs } from '../run/limits.js';
 import { MAX_RUN_DEPTH, isRunContext } from '../run/RunContext.js';
 import { boundCarriedBasis } from '../chat/answerBasis.js';
 import { reportedBasis } from './childBasis.js';
 import { HeadlessHost } from '../run/hosts/HeadlessHost.js';
-import { getWorkingStore, ttlOf } from './workingStore.js';
+import { POOL_REFUSALS, getSubAgentPool, getWorkingStore, ttlOf } from './workingStore.js';
 import { currentRunScope } from '../../utils/runScope.js';
 import { delegationAllowanceOfApp } from './delegationLevel.js';
 import {
@@ -93,21 +93,6 @@ export { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask };
 export { childOutcomeOf, runningSubAgentsOf };
 
 /** The time a sub-agent keeps for writing its report: a fifth of its limit, a minute at most. */
-const REPORT_RESERVE_SHARE = 0.2;
-const REPORT_RESERVE_MAX_MS = 60_000;
-
-/**
- * When a sub-agent with this time limit is told to stop reading and write its
- * report (#4661), so that the limit does not cut it off without one.
- *
- * @param {number} limitMs - its time limit
- * @returns {number}
- */
-export function wrapUpAfterMs(limitMs) {
-  const reserve = Math.min(REPORT_RESERVE_MAX_MS, Math.round(limitMs * REPORT_RESERVE_SHARE));
-  return Math.max(1, limitMs - reserve);
-}
-
 const COMPONENT = 'Delegation';
 
 /** Characters a task has at least. */
@@ -149,6 +134,7 @@ const settled = new Map();
 export function _resetDelegationState() {
   runs.clear();
   getWorkingStore()._reset();
+  getSubAgentPool()._reset();
   inflight.clear();
   settled.clear();
   _resetChildOutcomes();
@@ -590,12 +576,39 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
     unreserve();
     return perUserRefusal();
   }
+  // The places of the installation and of the model, when an admin set them.
+  const pool = getSubAgentPool();
+  const poolPlace = {
+    modelId: currentRunScope()?.modelId || app?.preferredModel || null,
+    cap: Number.isFinite(limits.maxConcurrent) ? limits.maxConcurrent : Infinity,
+    capPerModel: Number.isFinite(limits.maxConcurrentPerModel)
+      ? limits.maxConcurrentPerModel
+      : Infinity,
+    ttlMs: place.ttlMs
+  };
+  const pooled = await pool.take(childRunId, poolPlace);
+  if (!pooled.ok) {
+    store.release(principalId, childRunId).catch(() => {});
+    unreserve();
+    return pooled.reason === POOL_REFUSALS.MODEL
+      ? refusal(
+          DELEGATION_CODES.LIMIT_REACHED,
+          'As many sub-agents are working with this model as allowed. Do the task yourself, or try again later.',
+          'per_model'
+        )
+      : refusal(
+          DELEGATION_CODES.LIMIT_REACHED,
+          'As many sub-agents are working as this installation allows. Do the task yourself, or try again later.',
+          'installation'
+        );
+  }
   let released = false;
   const release = () => {
     if (released) return;
     released = true;
     // Not awaited: an entry that stays ends by itself.
     store.release(principalId, childRunId).catch(() => {});
+    pool.release(childRunId).catch(() => {});
   };
 
   const fileIds = Array.isArray(params.files) ? params.files : [];
@@ -628,11 +641,17 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
   const slot = {
     release() {
       store.release(principalId, childRunId).catch(() => {});
+      pool.release(childRunId).catch(() => {});
     },
     // Taken back without a check: the sub-agent goes on with the person's answer.
     take() {
       if (released) return;
       store.take(principalId, childRunId, { ttlMs: place.ttlMs }).catch(() => {});
+      if (poolPlace.cap !== Infinity || poolPlace.capPerModel !== Infinity) {
+        pool
+          .take(childRunId, { modelId: poolPlace.modelId, ttlMs: place.ttlMs, hold: true })
+          .catch(() => {});
+      }
     }
   };
   const child = {

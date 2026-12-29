@@ -93,6 +93,8 @@ its last step, and a group can set other limits for its members.
 | ----------------------- | -------- | ---------------------------------------------------------------------- |
 | `maxPerRun`             | —        | Sub-agents one answer may start                                        |
 | `maxConcurrentPerUser`  | `5`      | Sub-agents of one user that work at once                               |
+| `maxConcurrent`         | —        | Sub-agents of all users that work at once                              |
+| `maxConcurrentPerModel` | —        | Sub-agents that work at once with one model                            |
 | `maxToolRounds`         | `20`     | Tool rounds of one sub-agent                                           |
 | `maxWallClockMinutes`   | `10`     | Minutes one sub-agent may take                                         |
 | `maxTokens`             | `200000` | Tokens one sub-agent may use                                           |
@@ -104,6 +106,10 @@ limit or what is left for the answer, whichever is less, and what it does not us
 answer. With fewer than 10,000 tokens left (or fewer than a sub-agent's own limit or this limit, when one
 of them is below 10,000) no further sub-agent starts; the answer is told so and
 goes on by itself. The default is what ten sub-agents with the default `maxTokens` could use.
+
+`maxConcurrent` and `maxConcurrentPerModel` are for the installation only; a group cannot change
+them. Use `maxConcurrentPerModel` to keep places of a model with few GPU slots free for chats. A
+sub-agent over one of them is not queued: the answer is told so and does the task itself.
 
 The sub-agents of one user are counted in storage, so `maxConcurrentPerUser` holds for all server
 processes together. If a server process stops, its sub-agents stop counting after their time limit

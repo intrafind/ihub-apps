@@ -1248,6 +1248,8 @@ export const SUB_AGENT_REFUSALS = Object.freeze([
   'per_answer',
   'per_answer_tokens',
   'per_user',
+  'per_model',
+  'installation',
   'background_not_allowed',
   'file_not_allowed'
 ]);

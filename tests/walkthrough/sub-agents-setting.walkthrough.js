@@ -149,6 +149,16 @@ defineWalkthrough({
     await d.click(page.getByTestId('limits-edit-runs'));
     const runs = page.getByTestId('limits-drawer');
     await expect(runs).toBeVisible();
+    const caps = runs.getByTestId('limit-runs-subAgents-maxConcurrent');
+    await expect(caps).toBeVisible();
+    await caps.evaluate(el => el.scrollIntoView({ block: 'start' }));
+    await d.pause();
+    await d.shot({
+      slug: '05-all-sub-agents',
+      title: 'Sub-agents of the installation and of one model',
+      description:
+        'The Runs editor has two limits for the installation: sub-agents working at once for all users, and with one model. Both are empty at first, which means no limit.'
+    });
     const background = runs.getByTestId('limit-runs-subAgents-background');
     await expect(background).toBeVisible();
     await background.evaluate(el => el.scrollIntoView({ block: 'center' }));

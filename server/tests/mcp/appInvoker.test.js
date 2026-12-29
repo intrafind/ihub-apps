@@ -126,6 +126,8 @@ describe('invokeAppNonStreaming — what reaches the run', () => {
     });
     assert.equal(requests[0].timeoutMs, 1234);
     assert.equal(requests[0].policies.budgets.maxWallClockMs, DEFAULT_WALL_CLOCK_MS);
+    // The run is told to wrap up before the deadline cuts it off.
+    assert.equal(requests[0].policies.budgets.wrapUpAfterMs, DEFAULT_WALL_CLOCK_MS - 36_000);
   });
 
   it('an A2A task passes its model timeout and its wall-clock deadline', async t => {
@@ -142,6 +144,7 @@ describe('invokeAppNonStreaming — what reaches the run', () => {
     });
     assert.equal(requests[0].timeoutMs, 4321);
     assert.equal(requests[0].policies.budgets.maxWallClockMs, 9876);
+    assert.equal(requests[0].policies.budgets.wrapUpAfterMs, 9876 - 1975);
     assert.notEqual(requests[0].timeoutMs, DEFAULT_MODEL_TIMEOUT_MS);
   });
 

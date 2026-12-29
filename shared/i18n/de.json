@@ -12106,6 +12106,10 @@
         "subAgentsMaxPerRunHint": "Ohne Zahl entscheidet die Stufe der App oder des Workflows: bis zu 3 bei Normal, bis zu 10 bei Umfangreich. Eine Zahl ist das Höchste, was eine Stufe erlaubt. 0: keine Sub-Agenten.",
         "subAgentsMaxConcurrentPerUser": "Gleichzeitig arbeitende Sub-Agenten pro Person",
         "subAgentsMaxConcurrentPerUserHint": "Ein weiterer Sub-Agent wird nicht gestartet, und die Antwort geht ohne ihn weiter.",
+        "subAgentsMaxConcurrent": "Gleichzeitig arbeitende Sub-Agenten, alle Personen",
+        "subAgentsMaxConcurrentHint": "Ein weiterer Sub-Agent wird nicht gestartet, und die Antwort geht ohne ihn weiter.",
+        "subAgentsMaxConcurrentPerModel": "Gleichzeitig arbeitende Sub-Agenten mit einem Modell",
+        "subAgentsMaxConcurrentPerModelHint": "Hält Plätze eines Modells für Chats frei. Ein weiterer Sub-Agent wird nicht gestartet.",
         "subAgentsMaxToolRounds": "Tool-Runden pro Sub-Agent",
         "subAgentsMaxWallClockMinutes": "Zeitlimit eines Sub-Agenten",
         "subAgentsMaxWallClockMinutesHint": "Kurz vor dem Limit wird der Sub-Agent aufgefordert, seinen Bericht mit dem zu schreiben, was er hat.",
@@ -19727,7 +19731,7 @@
       "title": "Lauf ab „{{action}}“ fortsetzen?",
       "message": "Der Lauf geht ab „{{action}}“ weiter: Dieser Schritt läuft noch einmal, die Schritte davor bleiben, wie sie sind. Er wurde um {{time}} gestartet und ist möglicherweise bereits wirksam geworden; er geschieht dann unter Umständen zweimal.",
       "confirm": "Lauf fortsetzen",
-      "started": "Der Lauf geht ab diesem Schritt weiter.",
+      "started": "Der Lauf soll ab diesem Schritt fortgesetzt werden. Den Fortschritt zeigt die Seite des Laufs.",
       "resolution": "Um {{time}} ab diesem Schritt fortgesetzt.",
       "resolutionNoTime": "Ab diesem Schritt fortgesetzt."
     }

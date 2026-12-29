@@ -230,6 +230,46 @@ describe('a delegate call that is refused', () => {
     await fourth;
   });
 
+  it('refuses a sub-agent over the number the installation or one model may have working', async () => {
+    const ends = [];
+    const runService = {
+      spawnChild() {
+        return new Promise(resolve => {
+          ends.push(() =>
+            resolve({ status: 'ok', finalMessage: { content: 'done' }, toolCalls: [] })
+          );
+        });
+      }
+    };
+    platform.runs.subAgents.maxConcurrentPerModel = 1;
+    const first = call({ appConfig: { ...app, preferredModel: 'small-gpu' } }, { runService });
+    await until(() => ends.length === 1);
+    const sameModel = await call(
+      { task: OTHER_TASK, appConfig: { ...app, preferredModel: 'small-gpu' } },
+      { key: 'chat-parent-1:call-2', runService }
+    );
+    assert.equal(sameModel.code, 'DELEGATION_LIMIT_REACHED');
+    assert.equal(sameModel.reason, 'per_model');
+    // Another model has its own places; the installation has one more.
+    platform.runs.subAgents.maxConcurrent = 2;
+    const second = call(
+      { task: OTHER_TASK, appConfig: { ...app, preferredModel: 'cloud' } },
+      { key: 'chat-parent-1:call-3', runService }
+    );
+    await until(() => ends.length === 2);
+    const third = await call(
+      { task: `${OTHER_TASK} A third part.`, appConfig: { ...app, preferredModel: 'other' } },
+      { key: 'chat-parent-1:call-4', runService }
+    );
+    assert.equal(third.reason, 'installation');
+    // A refused sub-agent holds no place of its user.
+    assert.equal(workingCount('u1'), 2);
+    ends[0]();
+    ends[1]();
+    await Promise.all([first, second]);
+    assert.equal(workingCount('u1'), 0);
+  });
+
   it('refuses a file that is not a readable file of the chat', async () => {
     const runService = stubService();
     const result = await call({ files: ['file_elsewhere'] }, { runService });
