@@ -892,6 +892,29 @@
       "openReportOf": "Open the report of “{{title}}”",
       "openQuestions_one": "Report lists {{count}} open point",
       "openQuestions_other": "Report lists {{count}} open points",
+      "refusal": {
+        "unavailable": "Not started: sub-agents are not available here.",
+        "depth": "Not started: a sub-agent cannot start a sub-agent of its own.",
+        "task_rejected": "Not started: its task was too short.",
+        "duplicate_task": "Not started: it repeated an earlier task.",
+        "agent_paused": "Not started: the agent is paused.",
+        "level_off": "Not started: this app does not use sub-agents.",
+        "per_answer": "Not started: this answer has started as many sub-agents as it may.",
+        "per_answer_tokens": "Not started: the sub-agents of this answer have used their tokens.",
+        "per_user": "Not started: as many sub-agents are working for you as you may have at once.",
+        "per_model": "Not started: too many sub-agents are using this model right now.",
+        "installation": "Not started: too many sub-agents are working on this server right now.",
+        "background_not_allowed": "Not started: work cannot continue in the background here.",
+        "background_outside_content": "Not started in the background: this answer read content from outside iHub.",
+        "file_not_allowed": "Not started: it was given a file that cannot be read."
+      },
+      "switch": {
+        "label": "Sub-agents",
+        "description": "Let iHub hand parts of the work to sub-agents",
+        "offChip": "No sub-agents",
+        "offChipLabel": "Sub-agents are off in this chat. Turn them on",
+        "offChipTitle": "Sub-agents are off in this chat. Click to turn them on."
+      },
       "reason": {
         "time": "Ran out of time before it finished.",
         "rounds": "Used all its steps. The report has what it found until then.",

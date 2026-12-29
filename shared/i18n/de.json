@@ -539,6 +539,29 @@
       "openReportOf": "Bericht von „{{title}}“ öffnen",
       "openQuestions_one": "Bericht nennt {{count}} offenen Punkt",
       "openQuestions_other": "Bericht nennt {{count}} offene Punkte",
+      "refusal": {
+        "unavailable": "Nicht gestartet: Sub-Agenten sind hier nicht verfügbar.",
+        "depth": "Nicht gestartet: Ein Sub-Agent kann keinen eigenen Sub-Agenten starten.",
+        "task_rejected": "Nicht gestartet: Die Aufgabe war zu kurz.",
+        "duplicate_task": "Nicht gestartet: Die Aufgabe wiederholte eine frühere.",
+        "agent_paused": "Nicht gestartet: Der Agent ist pausiert.",
+        "level_off": "Nicht gestartet: Diese App verwendet keine Sub-Agenten.",
+        "per_answer": "Nicht gestartet: Diese Antwort hat so viele Sub-Agenten gestartet, wie sie darf.",
+        "per_answer_tokens": "Nicht gestartet: Die Sub-Agenten dieser Antwort haben ihre Tokens verbraucht.",
+        "per_user": "Nicht gestartet: Für Sie arbeiten bereits so viele Sub-Agenten, wie gleichzeitig erlaubt sind.",
+        "per_model": "Nicht gestartet: Gerade verwenden zu viele Sub-Agenten dieses Modell.",
+        "installation": "Nicht gestartet: Auf diesem Server arbeiten gerade zu viele Sub-Agenten.",
+        "background_not_allowed": "Nicht gestartet: Arbeit im Hintergrund ist hier nicht möglich.",
+        "background_outside_content": "Nicht im Hintergrund gestartet: Diese Antwort hat Inhalte von außerhalb von iHub gelesen.",
+        "file_not_allowed": "Nicht gestartet: Eine mitgegebene Datei kann nicht gelesen werden."
+      },
+      "switch": {
+        "label": "Sub-Agenten",
+        "description": "iHub darf Teile der Arbeit an Sub-Agenten übergeben",
+        "offChip": "Keine Sub-Agenten",
+        "offChipLabel": "Sub-Agenten sind in diesem Chat aus. Einschalten",
+        "offChipTitle": "Sub-Agenten sind in diesem Chat aus. Klicken, um sie einzuschalten."
+      },
       "reason": {
         "time": "Die Zeit ist abgelaufen, bevor der Sub-Agent fertig war.",
         "rounds": "Alle Schritte sind verbraucht. Der Bericht enthält, was bis dahin gefunden wurde.",
