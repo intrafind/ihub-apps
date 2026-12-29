@@ -102,6 +102,41 @@ export function loadTraces(dir, { preserveThinking = false } = {}) {
   };
 }
 
+/** First prompts of a chat by size: the one with a very long file is rare and decides a p95. */
+const SIZES = [15_000, 30_000, 60_000, 100_000];
+const sizeOf = session => SIZES.filter(least => session.calls[0].prompt >= least).length;
+
+/**
+ * Makes recordings of several iHub versions comparable. Which files the users of a
+ * recording picked is chance, and a few more long ones change the user limit a lot.
+ * Afterwards every recording has the same share of short and long first prompts in
+ * its file and new-project chats: that of all recordings together.
+ * @param {ReturnType<typeof loadTraces>[]} recordings
+ */
+export function balance(recordings, names = ['chatFile', 'projectBuild']) {
+  for (const name of names) {
+    const lists = recordings.map(recording => recording.traces[name].sessions);
+    const count = list => {
+      const counts = new Array(SIZES.length + 1).fill(0);
+      for (const session of list) counts[sizeOf(session)] += 1;
+      return counts;
+    };
+    const all = count(lists.flat());
+    for (const list of lists) {
+      const own = count(list);
+      for (const session of list) session.weight = all[sizeOf(session)] / own[sizeOf(session)];
+    }
+  }
+  return recordings;
+}
+
+/** One session, by weight when `balance` gave them one. */
+function pick(sessions, rand) {
+  if (sessions[0].weight === undefined) return sessions[Math.floor(rand() * sessions.length)];
+  let r = rand() * sessions.reduce((sum, session) => sum + session.weight, 0);
+  return sessions.find(session => (r -= session.weight) < 0) ?? sessions.at(-1);
+}
+
 const between = (rand, [min, max]) => min + rand() * (max - min);
 
 /** Draws sessions the way the scenarios of the load test pick them. */
@@ -120,13 +155,13 @@ export function sessionSource({ traces, isShared, isCommon, unit }, mix, rand) {
     if (scenario === 'browse') return { scenario, calls: [] };
     const name = mix.traceOf(scenario);
     const { sessions } = traces[name];
-    let session = sessions[Math.floor(rand() * sessions.length)];
+    let session = pick(sessions, rand);
     let owned = '';
     if (own[name].includes(session.project)) {
       // A project of one user: this user's own one, with the same documents.
       const mine = own[name][user % own[name].length];
       const candidates = sessions.filter(s => s.project === mine);
-      session = candidates[Math.floor(rand() * candidates.length)];
+      session = pick(candidates, rand);
       owned = `@${user}`;
     }
     const draw = (draws += 1);

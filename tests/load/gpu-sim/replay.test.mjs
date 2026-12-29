@@ -5,7 +5,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CARDS } from './cards.mjs';
 import { Engine } from './engine.mjs';
-import { capacity, cardParams, level, random, sessionSource, simulate } from './replay.mjs';
+import {
+  balance,
+  capacity,
+  cardParams,
+  level,
+  random,
+  sessionSource,
+  simulate
+} from './replay.mjs';
 
 const UNIT = 16;
 const UNITS = 200;
@@ -112,4 +120,17 @@ test('users share the start of the prompt, not the text of their own projects', 
   const [a, b] = [draw(1), draw(2)].map(session => session.calls[0].key);
   assert.equal(a(16), b(16));
   assert.notEqual(a(32), b(32));
+});
+
+test('recordings with different luck get the same share of long files', () => {
+  const recording = sizes => ({
+    traces: { chatFile: { sessions: sizes.map(prompt => ({ calls: [{ prompt }] })) } }
+  });
+  const both = [recording([5000, 5000, 5000, 150_000]), recording([5000, 150_000])];
+  balance(both, ['chatFile']);
+  for (const { traces } of both) {
+    const { sessions } = traces.chatFile;
+    const total = sessions.reduce((sum, s) => sum + s.weight, 0);
+    assert.ok(Math.abs(sessions.at(-1).weight / total - 2 / 6) < 1e-9);
+  }
 });
