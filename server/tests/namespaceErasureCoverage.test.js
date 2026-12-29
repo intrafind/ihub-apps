@@ -212,6 +212,8 @@ const HOLDS_NO_PERSON = {
   announcements: 'what an admin wrote for everyone or some groups; no author, no reader',
   'guardrail-eval-runs': 'numbers and detector settings of evaluation runs on shipped sets',
   'guardrail-eval-sets': 'sample texts an admin wrote or uploaded, filed under no person',
+  'switch-overs': 'exports of other products an admin uploaded; no iHub user is recorded',
+  'switch-over-jobs': 'imports and comparisons of a switch-over; no iHub user is recorded',
   'trigger-nonces':
     'nonce hashes of webhook calls with webhook, task and run ids, swept when they expire'
 };
