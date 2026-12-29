@@ -6291,6 +6291,31 @@
         "binaryFile": "Not a text file.",
         "truncated": "Only the start of the file is shown.",
         "changedSinceListed": "The server changed this skill since the list was loaded. Review it again before you approve it."
+      },
+      "jiraProjects": {
+        "title": "Projects",
+        "intro": "Decide what chats, agents and workflows may do in each Jira project. A person never gets more than their own Jira account allows.",
+        "default": "All other projects",
+        "defaultHelp": "Holds for every project without its own setting, also for new ones.",
+        "access": {
+          "write": "Read and change",
+          "read": "Read only",
+          "none": "Not used"
+        },
+        "loading": "Loading the projects…",
+        "connectFirst": "Everybody signs in to Jira with their own account. Connect yours to see its projects here.",
+        "connect": "Connect Jira",
+        "retry": "Try again",
+        "truncated": "Your account sees more projects than the {{count}} listed here. The default holds for the others.",
+        "search": "Search projects",
+        "noMatch": "No project matches your search.",
+        "none": "Your Jira account sees no projects.",
+        "unseen": "Your account does not see this project.",
+        "accessOf": "Access to {{project}}",
+        "accessDefault": "Default: {{access}}",
+        "contentOf": "Content of {{project}}",
+        "contentDefault": "Content: as the integration",
+        "more": "Show more ({{count}} left)"
       }
     },
     "sidebar": {
@@ -18286,6 +18311,7 @@
     "ID_CHANGE": "The ID of an installation cannot be changed.",
     "INCOMPATIBLE_DEFINITION": "This integration is not compatible with this version of $t(product.nameShort).",
     "INVALID_APPROVAL": "The approval settings are not valid.",
+    "INVALID_PROJECT_SETTINGS": "The project settings are not valid.",
     "INVALID_AUTH_MODE": "The sign-in mode is not valid.",
     "INVALID_CONFIG": "The integration configuration is not valid.",
     "INVALID_ID": "The integration ID is not valid.",
@@ -18336,6 +18362,7 @@
     "REASON_TOO_LONG": "The reason is too long.",
     "INTEGRATION_NOT_FOUND": "The integration was not found.",
     "SKILLS_NOT_SUPPORTED": "This integration does not offer skills.",
+    "PROJECTS_NOT_SUPPORTED": "Only the Jira integration has settings per project.",
     "SERVER_SKILL_NOT_FOUND": "The server does not offer this skill.",
     "SKILL_NOT_APPROVABLE": "This skill cannot be approved.",
     "SKILL_UNREADABLE": "The skill's files could not be read from the server.",

@@ -150,6 +150,39 @@ export const installedApprovalSchema = z.object({
   content: z.enum(CONTENT_TRUST).optional()
 });
 
+/** What iHub may do in one project of a connected system. */
+export const PROJECT_ACCESS = Object.freeze(['write', 'read', 'none']);
+
+/** A Jira project key, in upper case. */
+export const PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,254}$/;
+
+/**
+ * Settings per project of the Jira installation (`services/integrations/jiraProjects.js`):
+ * `defaultAccess` for every project without an entry (absent: `write`), and per project its
+ * access and whose content it holds (absent: what the integration says).
+ */
+export const projectSettingsSchema = z
+  .object({
+    defaultAccess: z.enum(PROJECT_ACCESS).optional(),
+    projects: z
+      .record(
+        z.string().regex(PROJECT_KEY_PATTERN),
+        z
+          .object({
+            /** The project's name when it was set, for an admin who cannot see the project. */
+            name: z.string().max(255).optional(),
+            access: z.enum(PROJECT_ACCESS).optional(),
+            content: z.enum(CONTENT_TRUST).optional()
+          })
+          .strict()
+      )
+      .refine(projects => Object.keys(projects).length <= 2000, {
+        message: 'at most 2000 projects'
+      })
+      .optional()
+  })
+  .strict();
+
 const healthSchema = z.object({
   status: z.enum(['ok', 'error', 'unknown']).prefault('unknown'),
   checkedAt: z.string().optional(),
@@ -292,6 +325,8 @@ const installedIntegrationObjectSchema = z.object({
   actions: installedActionsSchema.prefault({ enabled: ['*'], disabled: [], overrides: {} }),
   /** Tool approval: `{ default?, actions?, newOrChanged? }` (see {@link installedApprovalSchema}). */
   approval: installedApprovalSchema.optional(),
+  /** Jira only: what iHub may do per project (see {@link projectSettingsSchema}). */
+  projectSettings: projectSettingsSchema.optional(),
   /**
    * MCP servers only: whether the server may ask the chat user questions
    * mid-call (MCP elicitation). Absent: the definition decides (on unless it

@@ -333,15 +333,27 @@ export function isTrustedReadOnly(toolDef, installation = null) {
  */
 export function resolveUntrustedInput(toolDef, installation = null) {
   if (!toolDef || typeof toolDef !== 'object') return false;
-  if (toolDef.untrustedInput === true) return true;
-  const action = actionNameOf(toolDef);
-  if (action && installation?.actions?.overrides?.[action]?.untrustedInput === true) return true;
+  if (isMarkedUntrusted(toolDef, installation)) return true;
   const content = contentOf(toolDef, installation);
   if (content) return content === 'outside';
   if (toolDef._mcp || toolDef._a2a) return true;
   if (resolveDataFlow(toolDef, installation) === 'external') return true;
   const { kind, origin } = categoryOf(toolDef);
   return (kind === 'search' || kind === 'fetch') && !COMPANY_ORIGINS.has(origin);
+}
+
+/**
+ * Whether the tool itself, or an admin on the action, says that what it
+ * returns comes from outside (`untrustedInput: true`).
+ *
+ * @param {Object} toolDef
+ * @param {Object|null} [installation]
+ * @returns {boolean}
+ */
+export function isMarkedUntrusted(toolDef, installation = null) {
+  if (toolDef.untrustedInput === true) return true;
+  const action = actionNameOf(toolDef);
+  return Boolean(action && installation?.actions?.overrides?.[action]?.untrustedInput === true);
 }
 
 /** Where a search or a read finds the company's own documents (`services/tools/toolCategory`). */

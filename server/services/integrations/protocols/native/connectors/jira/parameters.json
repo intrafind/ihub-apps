@@ -1,4 +1,14 @@
 {
+  "listProjects": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Part of a project's name or key; empty for every project"
+      }
+    },
+    "required": []
+  },
   "searchTickets": {
     "type": "object",
     "properties": {
@@ -19,7 +29,10 @@
   "getTicket": {
     "type": "object",
     "properties": {
-      "issueKey": { "type": "string", "description": "Issue key, e.g. 'PROJ-123'" },
+      "issueKey": {
+        "type": "string",
+        "description": "Issue key, e.g. 'PROJ-123'"
+      },
       "includeComments": {
         "type": "boolean",
         "default": true,
@@ -28,41 +41,94 @@
     },
     "required": ["issueKey"]
   },
+  "createTicket": {
+    "type": "object",
+    "properties": {
+      "projectKey": {
+        "type": "string",
+        "description": "Project key, e.g. 'PROJ' (see jira_listProjects)"
+      },
+      "summary": {
+        "type": "string",
+        "maxLength": 255,
+        "description": "The issue's title, one line"
+      },
+      "description": {
+        "type": "string",
+        "description": "The description as plain text"
+      },
+      "issueType": {
+        "type": "string",
+        "default": "Task",
+        "description": "Name of the issue type in that project, e.g. 'Task' or 'Bug'"
+      },
+      "labels": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Labels, without spaces"
+      }
+    },
+    "required": ["projectKey", "summary"]
+  },
   "addComment": {
     "type": "object",
     "properties": {
-      "issueKey": { "type": "string", "description": "Issue key, e.g. 'PROJ-123'" },
-      "comment": { "type": "string", "description": "The comment text" }
+      "issueKey": {
+        "type": "string",
+        "description": "Issue key, e.g. 'PROJ-123'"
+      },
+      "comment": {
+        "type": "string",
+        "description": "The comment text"
+      }
     },
     "required": ["issueKey", "comment"]
   },
   "getTransitions": {
     "type": "object",
     "properties": {
-      "issueKey": { "type": "string", "description": "Issue key, e.g. 'PROJ-123'" }
+      "issueKey": {
+        "type": "string",
+        "description": "Issue key, e.g. 'PROJ-123'"
+      }
     },
     "required": ["issueKey"]
   },
   "transitionTicket": {
     "type": "object",
     "properties": {
-      "issueKey": { "type": "string", "description": "Issue key, e.g. 'PROJ-123'" },
+      "issueKey": {
+        "type": "string",
+        "description": "Issue key, e.g. 'PROJ-123'"
+      },
       "transitionId": {
         "type": "string",
         "description": "Id or name of the transition (see jira_getTransitions)"
       },
-      "comment": { "type": "string", "description": "Optional comment added with the transition" }
+      "comment": {
+        "type": "string",
+        "description": "Optional comment added with the transition"
+      }
     },
     "required": ["issueKey", "transitionId"]
   },
   "getAttachment": {
     "type": "object",
     "properties": {
-      "attachmentId": { "type": "string", "description": "Attachment id" },
+      "attachmentId": {
+        "type": "string",
+        "description": "Attachment id"
+      },
       "returnBase64": {
         "type": "boolean",
         "default": false,
         "description": "Return the content base64-encoded (for image analysis)"
+      },
+      "issueKey": {
+        "type": "string",
+        "description": "Key of the issue that holds the attachment, e.g. 'PROJ-123'"
       }
     },
     "required": ["attachmentId"]

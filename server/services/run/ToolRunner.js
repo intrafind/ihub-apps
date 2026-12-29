@@ -479,13 +479,25 @@ export class ToolRunner {
     ) {
       options.run = run;
     }
-    if (!trust?.untrustedInput) return this.runTool(toolId, params, options);
+    if (!trust) return this.runTool(toolId, params, options);
+    // A connector may know better whose content this result holds than its
+    // installation says: `outside` always counts, `company` only where the
+    // installation's setting alone made it untrusted.
+    let reported = null;
+    if (toolDef?._integration) {
+      options.reportContent = content => {
+        if (reported !== 'outside') reported = content;
+      };
+    }
     try {
       return await this.runTool(toolId, params, options);
     } finally {
       // The result (or the error) is in the run's hands: from the next step
       // the run is tainted.
-      if (markRunTainted(run)) {
+      const outside =
+        reported === 'outside' ||
+        (trust.untrustedInput && !(reported === 'company' && trust.untrustedByContent));
+      if (outside && markRunTainted(run)) {
         logger.info('Run read content from outside', {
           component: COMPONENT,
           toolId,

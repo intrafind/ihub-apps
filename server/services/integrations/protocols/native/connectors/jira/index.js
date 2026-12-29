@@ -3,7 +3,7 @@
 
 /**
  * Built-in connector of the `jira` installation (`com.intrafind/jira`): the
- * six Jira Cloud tools of `tools/jira.js` under their old ids
+ * Jira Cloud tools of `tools/jira.js` under their old ids
  * (`jira_searchTickets`, …), every call as the signed-in user with the
  * Atlassian account they connected through `POST /api/integrations/jira/_connect`.
  */
@@ -36,7 +36,12 @@ const PARAMETERS = JSON.parse(
 function action(name) {
   return {
     parameters: PARAMETERS[name],
-    run: (args, ctx) => jiraTool[name]({ ...args, user: ctx.user ?? ctx.params?.user })
+    run: (args, ctx) =>
+      jiraTool[name]({
+        ...args,
+        user: ctx.user ?? ctx.params?.user,
+        reportContent: ctx.reportContent
+      })
   };
 }
 
@@ -151,8 +156,10 @@ async function test({ instance, values, user, req }) {
 const connector = {
   id: 'jira',
   actions: {
+    listProjects: action('listProjects'),
     searchTickets: action('searchTickets'),
     getTicket: action('getTicket'),
+    createTicket: action('createTicket'),
     addComment: action('addComment'),
     getTransitions: action('getTransitions'),
     transitionTicket: action('transitionTicket'),

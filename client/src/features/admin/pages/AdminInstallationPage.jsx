@@ -65,6 +65,7 @@ import {
 } from '../components/integrations/installationApproval';
 import ActionReviewBadge from '../components/integrations/ActionReviewBadge';
 import IntegrationActionDrawer from '../components/integrations/IntegrationActionDrawer';
+import JiraProjectsCard from '../components/integrations/JiraProjectsCard';
 import IntegrationInstructionsCard from '../components/integrations/IntegrationInstructionsCard';
 import { instructionsPayload, instructionsStartText } from '../utils/integrationInstructions';
 import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
@@ -82,6 +83,9 @@ const IntegrationTestPanel = lazy(() => import('../components/integrations/Integ
 
 /** The tabs of the page; Releases only when the definition has a release history. */
 const TABS = new Set(['overview', 'settings', 'skills', 'releases']);
+
+/** The one integration with settings per project. */
+const JIRA_DEFINITION_ID = 'com.intrafind/jira';
 
 /** On the page the facts list everything known, not only the tile's top four. */
 const PAGE_FACT_LIMIT = 12;
@@ -964,6 +968,17 @@ function InstallationPageContent({ instanceId }) {
                     </ul>
                   )}
                 </section>
+
+                {!unusable && instance.definition === JIRA_DEFINITION_ID && (
+                  <JiraProjectsCard
+                    instanceId={instance.id}
+                    settings={instance.projectSettings}
+                    disabled={isMigrationBlocked(instance)}
+                    onSaved={load}
+                    className={CARD_CLASS}
+                    titleClassName={CARD_TITLE_CLASS}
+                  />
+                )}
 
                 {!unusable && (
                   <IntegrationInstructionsCard

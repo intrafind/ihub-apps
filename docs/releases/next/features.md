@@ -1816,3 +1816,19 @@ on without the call.
 ![A run asks whether an Agent step may call an action, with Run it and Don't run it](../../assets/screenshots/releases/workflow-agent-approval.png)
 
 **Learn more:** [When a run asks before it changes something](../../workflows.md#when-a-run-asks-before-it-changes-something)
+
+## Jira: Decide What iHub May Do in Each Project
+
+**For:** admins · **Available:** on by default, nothing changes until you set something
+
+You can now decide per Jira project what chats, agents and workflows may do. Open **Admin → Integrations → Atlassian Jira**. The **Projects** card lists the projects your own Jira account sees.
+
+- Choose **Read and change**, **Read only** or **Not used** for a project, and one default for all others.
+- Mark a project as **From outside**, such as a customer portal. An unwatched run then asks before it changes another system.
+- The new action **Create an issue** is off until you switch it on under **Settings → Actions**.
+
+Nobody gets more rights than their own Jira account has.
+
+![The Projects card of the Jira integration, with access and content for three projects](../../assets/screenshots/releases/jira-projects.png)
+
+**Learn more:** [Settings per project](../../JIRA_INTEGRATION.md#settings-per-project)
