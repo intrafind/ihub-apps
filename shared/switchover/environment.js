@@ -13,30 +13,75 @@ import { say } from './messages.js';
  * @module shared/switchover/environment
  */
 
-/** What the server replaces, `${NAME}` and `${NAME:-default}`, and nothing else. */
-const REFERENCE = /\$\{(?=[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\})/g;
+/** The start of what the server replaces: `${NAME}` and `${NAME:-default}`, and nothing else. */
+const REFERENCE = /\$\{(?=[A-Za-z_][A-Za-z0-9_]*(?:\}|:-))/g;
 
-/** A text without references to the environment. An address stays one word. */
-export function withoutReferences(text) {
-  const isAddress = /^[a-z][a-z0-9+.-]*:\/\/\S*$/i.test(text);
-  if (!isAddress) return text.replace(REFERENCE, '$ {');
-  return text.replace(new RegExp(`${REFERENCE.source}([^}]*)\\}`, 'g'), '$%7B$1%7D');
+/** The references of a text as `[start, end]`, one after the other. */
+function referencesIn(text) {
+  const found = [];
+  let from = 0;
+  for (const { index } of text.matchAll(REFERENCE)) {
+    if (index < from) continue;
+    const end = text.indexOf('}', index);
+    if (end < 0) break;
+    from = end + 1;
+    found.push([index, from]);
+  }
+  return found;
 }
 
-/** Every text in a value, without references to the environment. */
+/**
+ * A text without references to the environment. An address stays one word.
+ * Call it last: whatever cuts, joins or cleans a text afterwards can put a
+ * reference together again (`$` + a control character + `{NAME}`).
+ */
+export function withoutReferences(text) {
+  const isAddress = /^[a-z][a-z0-9+.-]*:\/\/\S*$/i.test(text);
+  if (!isAddress) {
+    const last = text.lastIndexOf('}');
+    return text.replace(REFERENCE, (start, at) => (at < last ? '$ {' : start));
+  }
+  let [clean, from] = ['', 0];
+  for (const [start, end] of referencesIn(text)) {
+    const inner = text.slice(start + 2, end - 1).replaceAll('${', '$%7B');
+    clean += `${text.slice(from, start)}$%7B${inner}%7D`;
+    from = end;
+  }
+  return clean + text.slice(from);
+}
+
+/**
+ * Every text in a value, without references to the environment. The last step
+ * for everything that is stored.
+ */
 export function withoutReferencesIn(value) {
   if (typeof value === 'string') return withoutReferences(value);
   if (Array.isArray(value)) return value.map(withoutReferencesIn);
-  if (value?.constructor !== Object) return value;
+  if (value === null || typeof value !== 'object') return value;
+  // Not `value.constructor`: an export can hold a field of that name.
+  if (![Object.prototype, null].includes(Object.getPrototypeOf(value))) return value;
   return Object.fromEntries(
     Object.entries(value).map(([key, entry]) => [key, withoutReferencesIn(entry)])
   );
 }
 
+/** Each reference in the texts of a value and what stands there now, or `''`. */
+export function referenceChanges(value) {
+  const names = new Set();
+  const visit = current => {
+    if (typeof current === 'string') {
+      for (const [start, end] of referencesIn(current)) names.add(current.slice(start, end));
+    } else if (current !== null && typeof current === 'object') {
+      Object.values(current).forEach(visit);
+    }
+  };
+  visit(value);
+  return [...names].map(name => `${name} → ${withoutReferences(name)}`).join(', ');
+}
+
 /** What the report says about a text that was changed, or `''`. */
 export function referencesWhy(original) {
-  const names = [...new Set(original.match(new RegExp(`${REFERENCE.source}[^}]*\\}`, 'g')))];
-  if (names.length === 0) return '';
-  const changes = names.map(name => `${name} → ${withoutReferences(name)}`).join(', ');
+  const changes = referenceChanges(original);
+  if (!changes) return '';
   return say`iHub would fill this in with a setting of its own server, so it now has a space: ${changes}.`;
 }

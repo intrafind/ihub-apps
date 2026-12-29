@@ -46,6 +46,18 @@ export const idOf = value => plainText(value).replace(/[{}]/g, '').toLowerCase()
 
 const baseName = path => path.slice(path.lastIndexOf('/') + 1);
 
+/** How many elements and attributes an XML text has at most, counted before it is parsed. */
+function valuesInXml(text) {
+  let count = 0;
+  for (let at = text.indexOf('<'); at >= 0; at = text.indexOf('<', at + 1)) {
+    if (text[at + 1] !== '/') count += 1;
+  }
+  for (let at = text.indexOf('='); at >= 0; at = text.indexOf('=', at + 1)) {
+    if (text[at + 1] === '"' || text[at + 1] === "'") count += 1;
+  }
+  return count;
+}
+
 /**
  * Enter a file in the ledger, parsed by its kind. A file that should be
  * readable and is not is a loss with its reason.
@@ -57,8 +69,11 @@ export function enter(context, path, prepare) {
   if (ledger.has(path)) return ledger.valueAt(path);
   let value;
   try {
-    if (/\.xml$/i.test(path)) value = parseXml(files.text(path));
-    else if (/\.json$/i.test(path)) {
+    if (/\.xml$/i.test(path)) {
+      const text = files.text(path);
+      files.spend(valuesInXml(text));
+      value = parseXml(text);
+    } else if (/\.json$/i.test(path)) {
       value = files.json(path);
       if (value === undefined) throw new Error('Not valid JSON.');
     } else value = parseYamlWithComments(files, files.text(path));
@@ -109,14 +124,19 @@ function inPieces(text) {
 }
 
 /** What an unread text can hold as the value of a field, away from the name that says so. */
-const MAY_HOLD_KEY =
-  /HttpRequestAction|(propertyName|name|key):.*(secret|passw|api[-_ ]?key|token|authorization)/i;
+function mayHoldKey(text) {
+  if (/HttpRequestAction/i.test(text)) return true;
+  return text.split('\n').some(line => {
+    const at = line.search(/(name|key):/i);
+    return at >= 0 && /secret|passw|api[-_ ]?key|token|authorization/i.test(line.slice(at));
+  });
+}
 
 /** A YAML file nobody can parse is entered as its text; `settleUnread` gives it a line. */
 function enterUnread(context, path) {
   const text = context.files.text(path);
   context.ledger.addDocument(path, inPieces(text));
-  context.unread.set(path, { ...glimpse(text), secret: MAY_HOLD_KEY.test(text) });
+  context.unread.set(path, { ...glimpse(text), secret: mayHoldKey(text) });
 }
 
 /** The kind of a part, also of one whose file could not be read. */

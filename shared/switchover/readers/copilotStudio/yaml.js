@@ -130,8 +130,8 @@ export function glimpse(text) {
   return {
     kind: /^kind:[ \t]*\W?(\w+)/m.exec(text)?.[1] ?? '',
     name: unquoted(
-      (/^#\s*Name:[ \t]*(\S.*)$/im.exec(text) ||
-        /^\s+componentName:[ \t]*(\S.*)$/m.exec(text) ||
+      (/^#[ \t]*Name:[ \t]*(\S.*)$/im.exec(text) ||
+        /^[ \t]+componentName:[ \t]*(\S.*)$/m.exec(text) ||
         /^(?:modelDisplayName|displayName):[ \t]*(\S.*)$/m.exec(text))?.[1]
     )
   };

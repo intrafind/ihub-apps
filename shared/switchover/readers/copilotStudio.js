@@ -1438,7 +1438,7 @@ function readWorkspaceRest(context, root) {
         isMain: _isMain,
         what,
         ...entry
-      } = skillFile(assistant, folder, file.replace(/.*\//, ''));
+      } = skillFile(assistant, folder, file.slice(file.lastIndexOf('/') + 1));
       ledger.addFile(path, files.bytes(path));
       const slot = `file:${assistant.files.length}`;
       ledger.claim(path, '', { assistant: assistant.key, slot, what });

@@ -3,6 +3,7 @@
 
 import { joined, say } from '../../messages.js';
 import { plainText, pointer } from '../../ledger.js';
+import { formulasIn } from './formulas.js';
 import { each, isObject } from './load.js';
 
 /**
@@ -461,8 +462,10 @@ function readStarters(context, assistant, file, at, list) {
 
 /** A greeting as iHub can show it, or `''`: a formula would stand there for everyone to see. */
 export function greetingText(assistant, text) {
-  const shown = text.replace(/\{+\s*System\.Bot\.Name\s*\}+/gi, assistant.name || '');
-  return /\{[^}]*\}/.test(shown) || shown.startsWith('=') ? '' : shown.trim() && shown;
+  const shown = text.replace(/(?<!\{)\{+\s*System\.Bot\.Name\s*\}+/gi, assistant.name || '');
+  const brace = shown.indexOf('{');
+  const hasFormula = brace >= 0 && shown.includes('}', brace);
+  return hasFormula || shown.startsWith('=') ? '' : shown.trim() && shown;
 }
 
 function readSettingsGreeting(context, assistant, [file, at], text) {
@@ -657,16 +660,17 @@ const COUNTERPART = [
  */
 export function readPlaceholders(context, assistant, nameOf) {
   const seen = new Set();
-  const pattern =
-    /\{+\s*((?:System|Topic|Global|Env|Bot)\.(?:'[^']*'|[^{}'])*|[A-Za-z]+\((?:"[^"]*"|[^{}"])*\))\s*\}+/g;
-  for (const [whole, inner] of (assistant.instructions || '').matchAll(pattern)) {
+  const text = assistant.instructions || '';
+  const formulas = formulasIn(text);
+  const written = new Map();
+  for (const { whole, inner } of formulas) {
     if (seen.has(whole)) continue;
     seen.add(whole);
     const reference = /^Topic\.Components\.(\w+)\.'([^']+)'/.exec(inner);
     const [, filled, differs] = COUNTERPART.find(([test]) => test.test(inner.trim())) ?? [];
     const name = reference && /\.DisplayName$/i.test(inner.trim()) && nameOf(reference[2]);
     if (name) {
-      assistant.instructions = assistant.instructions.replaceAll(whole, () => name);
+      written.set(whole, name);
       context.ledger.note({
         assistant: assistant.key,
         what: say`Instructions: ${whole}`,
@@ -676,7 +680,7 @@ export function readPlaceholders(context, assistant, nameOf) {
       continue;
     }
     if (filled) {
-      assistant.instructions = assistant.instructions.replaceAll(whole, () => filled);
+      written.set(whole, filled);
       context.ledger.note({
         assistant: assistant.key,
         what: say`Placeholder ${whole}`,
@@ -695,6 +699,14 @@ export function readPlaceholders(context, assistant, nameOf) {
     }
     ledgerNote(context, assistant, say`Placeholder ${whole}`, why);
   }
+  if (written.size === 0) return;
+  const pieces = [];
+  let from = 0;
+  for (const { at, whole } of formulas) {
+    pieces.push(text.slice(from, at), written.get(whole) ?? whole);
+    from = at + whole.length;
+  }
+  assistant.instructions = pieces.join('') + text.slice(from);
 }
 
 function ledgerNote(context, assistant, what, why) {

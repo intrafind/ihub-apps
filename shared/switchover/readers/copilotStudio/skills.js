@@ -51,7 +51,7 @@ function asSkillFile(name, description, content) {
     slugifyAppId(name)
       .replace(/[^a-z0-9]+/g, '-')
       .slice(0, 64)
-      .replace(/^-+|-+$/g, '') || 'skill';
+      .replace(/^-+|(?<!-)-+$/g, '') || 'skill';
   return `---\nname: ${id}\ndescription: ${JSON.stringify(description || name)}\n---\n${content}`;
 }
 

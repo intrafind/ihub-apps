@@ -96,6 +96,8 @@ const add = (one, other) =>
 export async function convertExport(uploads, options) {
   const files = await openExport(uploads, options);
   const parts = share(files);
+  // A reader takes what it cannot parse for a damaged file. Too large is another matter.
+  files.assertRoom();
   if (parts.length === 0) {
     throw new ExportError(
       'unknownFormat',
@@ -116,6 +118,7 @@ export async function convertExport(uploads, options) {
   for (const { reader, files: own } of parts) {
     const ledger = new Ledger();
     const read = reader.read(own, ledger);
+    files.assertRoom();
     if (read.length > 0 && assistants.length === 0) ledger.note(OPEN_ONCE_ON);
     const names = new Map(read.map(({ key, name }) => [key, name]));
     // Two products can use one key. The report and the import tell assistants apart by it.
@@ -157,6 +160,7 @@ export async function convertExport(uploads, options) {
         }
       : sums;
   }
+  files.assertRoom();
   return {
     product: parts[0].reader.id,
     label: parts.map(({ reader }) => reader.label).join(' + '),

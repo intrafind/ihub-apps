@@ -6,7 +6,7 @@ import { leavesOf, plainText, pointer } from '../../ledger.js';
 import { listed, nameLeftovers } from '../support.js';
 import { fate, info } from './agent.js';
 import { each, enter, findPath, idOf, isObject, textOf } from './load.js';
-import { baseUrlOf, connectorToOpenApi, operationsOf } from './swagger.js';
+import { baseUrlOf, connectorToOpenApi, operationsOf, parametersOf } from './swagger.js';
 
 /**
  * Tools of an agent (`TaskDialog`) and what they need: custom connectors,
@@ -492,8 +492,9 @@ export function readConnectorTool(
     operationId: operation.operationId,
     path,
     method,
-    fixed: {},
-    hints: {},
+    // The export chooses the names, `__proto__` among them.
+    fixed: Object.create(null),
+    hints: Object.create(null),
     asks
   };
   entry.tools.push(tool);
@@ -565,8 +566,7 @@ export function readConnectorTool(
 
 /** Names of the inputs of an operation that iHub shows to the model one by one. */
 function inputsOf(document, operation, item) {
-  const shared = Array.isArray(item?.parameters) ? item.parameters : [];
-  const parameters = [...shared, ...(operation.parameters || [])];
+  const parameters = [...parametersOf(item), ...parametersOf(operation)];
   const body =
     parameters.find(parameter => parameter?.in === 'body')?.schema ||
     operation.requestBody?.content?.['application/json']?.schema;
@@ -624,16 +624,21 @@ export function finishConnectors(context, assistant) {
 
 /** The description, hints and fixed values of a tool, written into its operation. */
 function applyTool(document, tool) {
-  const operation = document.paths[tool.path]?.[tool.method];
+  const item = Object.hasOwn(document.paths, tool.path) && document.paths[tool.path];
+  const operation = item && item[tool.method];
   if (!operation) return;
   if (tool.description) operation.description = tool.description;
   const body = operation.requestBody?.content?.['application/json'];
   const patch = (name, change) => {
-    const parameter = (operation.parameters || []).find(item => item.name === name);
+    const parameter = parametersOf(operation).find(item => item.name === name);
     if (parameter) {
-      change((parameter.schema ??= {}), parameter);
-    } else if (isObject(body?.schema?.properties?.[name])) {
-      change(body.schema.properties[name]);
+      if (!isObject(parameter.schema)) parameter.schema = {};
+      change(parameter.schema, parameter);
+    } else {
+      const fields = body?.schema?.properties;
+      if (isObject(fields) && Object.hasOwn(fields, name) && isObject(fields[name])) {
+        change(fields[name]);
+      }
     }
   };
   for (const [name, hint] of Object.entries(tool.hints)) {
@@ -659,7 +664,7 @@ function connectorAuth({ document, parameters }, { ledger }) {
   }
   if (scheme?.type === 'basic') return { type: 'basic' };
   if (scheme?.type === 'http' && /^(basic|bearer)$/i.test(scheme.scheme)) {
-    return { type: scheme.scheme.toLowerCase() };
+    return { type: String(scheme.scheme).toLowerCase() };
   }
   if (scheme?.type === 'oauth2' || scheme?.type === 'openIdConnect') return { type: 'oauth-user' };
   const fields = parameters ? ledger.valueAt(parameters) : null;

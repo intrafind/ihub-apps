@@ -14,6 +14,7 @@ import { convertExport, READERS } from '../../shared/switchover/index.js';
 import {
   assertDamageAccounted,
   assertMoved,
+  assertPrototypesClean,
   assertUnknownReported,
   run
 } from './support/switchoverFuzz.js';
@@ -204,7 +205,37 @@ const SAMPLES = {
           .replaceAll('gpt.default', 'part.one')
           .replace(/<componenttype>\d+/, '<componenttype>9')
       }
-    }))
+    })),
+    // The API description of a connector: the export names its paths, methods and parameters.
+    {
+      document: 'Connector/t.json',
+      value: () => ({
+        swagger: '2.0',
+        host: 'api.example.com',
+        paths: {
+          '/rooms': {
+            get: {
+              operationId: 'Go',
+              parameters: [{ name: 'day', in: 'query', type: 'string' }],
+              responses: { 200: { description: 'ok' } }
+            },
+            post: { operationId: 'Book', responses: {} }
+          }
+        }
+      }),
+      beside: {
+        'bots/cr_desk/bot.xml': botXml,
+        'botcomponents/cr_desk.gpt.default/botcomponent.xml': gptXml,
+        'botcomponents/cr_desk.gpt.default/data': gptComponent,
+        'botcomponents/cr_desk.action.go/botcomponent.xml': gptXml
+          .replaceAll('gpt.default', 'action.go')
+          .replace(/<componenttype>\d+/, '<componenttype>9'),
+        'botcomponents/cr_desk.action.go/data':
+          'kind: TaskDialog\nmodelDisplayName: Go\nmodelDescription: Lists rooms\naction:\n  connectionReference: cr_desk.ref\n  kind: InvokeConnectorTaskAction\n  operationId: Go\n',
+        'customizations.xml':
+          '<ImportExportXml><Connectors><Connector><connectorid>c-1</connectorid><displayname>Rooms</displayname><name>new_5Frooms</name><openapidefinition>/Connector/t.json</openapidefinition></Connector></Connectors><connectionreferences><connectionreference connectionreferencelogicalname="cr_desk.ref"><connectorid>/providers/x/apis/shared_new-5frooms-5fee</connectorid><customconnectorid><connectorid>{C-1}</connectorid></customconnectorid></connectionreference></connectionreferences></ImportExportXml>'
+      }
+    }
   ]
 };
 
@@ -251,6 +282,7 @@ async function convertTogether(contents) {
     bytes: new TextEncoder().encode(typeof content === 'string' ? content : JSON.stringify(content))
   }));
   const result = await convertExport(uploads, { JSZip, yaml });
+  assertPrototypesClean();
   assert.equal(result.totals.entered, result.totals.accounted);
   return result;
 }

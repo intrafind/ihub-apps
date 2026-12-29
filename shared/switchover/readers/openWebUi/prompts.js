@@ -66,10 +66,24 @@ export const PLACEHOLDERS = {
   USER_LANGUAGE: '{{locale}}'
 };
 
+/** Everything between `{{` and the next `}}` on its line, as `[whole, inner]`. */
+function placeholdersOf(text) {
+  const found = [];
+  for (const line of text.split('\n')) {
+    for (let at = line.indexOf('{{'); at >= 0;) {
+      const end = line.indexOf('}}', at + 2);
+      if (end < 0) break;
+      found.push([line.slice(at, end + 2), line.slice(at + 2, end)]);
+      at = line.indexOf('{{', end + 2);
+    }
+  }
+  return found;
+}
+
 /** A line for every placeholder iHub does not fill, with what to write instead. */
 export function notePlaceholders(ledger, text, { assistant, where, isPrompt = false }) {
   const seen = new Set();
-  for (const [placeholder, inner] of text.matchAll(/\{\{([^\n]*?)\}\}/g)) {
+  for (const [placeholder, inner] of placeholdersOf(text)) {
     if (seen.has(placeholder)) continue;
     seen.add(placeholder);
     const name = inner.split('|')[0].trim();

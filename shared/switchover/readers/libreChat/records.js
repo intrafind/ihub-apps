@@ -163,10 +163,5 @@ export function parseFile(files, path) {
   if (!/\.(json|jsonl|ndjson)$/i.test(path)) return undefined;
   const root = files.json(path);
   if (root !== undefined) return plain(root);
-  try {
-    const lines = (files.text(path) || '').split(/\r?\n/).filter(line => line.trim());
-    return lines.length > 0 ? lines.map(line => plain(JSON.parse(line))) : undefined;
-  } catch {
-    return undefined;
-  }
+  return files.jsonLines(path)?.map(plain);
 }

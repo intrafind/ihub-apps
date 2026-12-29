@@ -28,7 +28,7 @@ export const mcpName = ({ value, at }) =>
   textOf(value.serverName) || unescapeKey(at.slice(at.lastIndexOf('/') + 1));
 
 /** The form of a server's name in the name of a tool. */
-const normalizedName = name => name.replace(/[^a-zA-Z0-9_.-]/g, '_').replace(/^_+|_+$/g, '');
+const normalizedName = name => name.replace(/[^a-zA-Z0-9_.-]/g, '_').replace(/^_+|(?<!_)_+$/g, '');
 const isServerNamed = server => record =>
   [mcpName(record), record.value.normalizedServerName, normalizedName(mcpName(record))].includes(
     server

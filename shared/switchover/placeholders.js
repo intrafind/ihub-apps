@@ -15,7 +15,7 @@ import { BUILTIN_AUTO_VARIABLES, extractVariableNames } from '../promptVariables
  * @module shared/switchover/placeholders
  */
 
-const PLACEHOLDER = /\{\{[ \t]*([^{}\n]*?)[ \t]*\}\}/g;
+const PLACEHOLDER = /\{\{([^{}\n]*)\}\}/g;
 
 /** The placeholders iHub fills in an app's prompt and in what a person sends. */
 const FILLED = new Set([...BUILTIN_AUTO_VARIABLES, 'tone', 'projects']);
@@ -30,7 +30,7 @@ export function ihubPlaceholder(name, map = {}) {
 function convert(original, map) {
   const changes = new Map();
   const text = original.replace(PLACEHOLDER, (before, name) => {
-    const after = ihubPlaceholder(name, map);
+    const after = ihubPlaceholder(name.trim(), map);
     if (!after || after === before) return before;
     changes.set(before, after);
     return after;

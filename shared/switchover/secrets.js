@@ -29,7 +29,7 @@ export const isSecretName = name => SECRET_NAME.test(name);
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** `user:password@` in front of the host. */
-const SIGN_IN_OF_ADDRESS = /([a-z][\w+.-]*:\/\/)[^/?#\s"'<>`]*@/gi;
+const SIGN_IN_OF_ADDRESS = /(?<=[\w+.-])(:\/\/)[^/?#\s"'<>`]*@/g;
 const QUERY_PART = /([?&](?:amp;)?([^=&#?\s"'<>`]+)=)[^&#\s"'<>`)]+/g;
 
 /** A header or a setting written as text: `Authorization: Bearer …`, `"x-api-key": "…"`. */
@@ -39,7 +39,28 @@ const HEADER =
 const SCHEME = /\b(Bearer|Basic|Token)\s+(?=[\w.~+/=-]*\d)[\w.~+/=-]{8,}/gi;
 /** Keys that well-known services give out, whatever stands around them. */
 const KNOWN_KEYS =
-  /\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|xox[abeprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}|AIza[\w-]{30,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*)/g;
+  /\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|xox[abeprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}|AIza[\w-]{30,})/g;
+
+/** Words joined by dots, in which a JSON Web Token (`eyJ….….…`) can stand. */
+const DOTTED = /[\w-]+(?:\.[\w-]*)*/g;
+
+/** Each token in such a word hidden. A pattern for all of it would try every start to the end. */
+function withoutTokens(word) {
+  if (!word.includes('eyJ')) return word;
+  const parts = word.split('.');
+  const shown = [];
+  for (let at = 0; at < parts.length; at += 1) {
+    const start = parts[at].search(/\beyJ/);
+    const isToken =
+      start >= 0 &&
+      at + 2 < parts.length &&
+      parts[at].length - start >= 11 &&
+      parts[at + 1].length >= 8;
+    shown.push(isToken ? parts[at].slice(0, start) + HIDDEN : parts[at]);
+    if (isToken) at += 2;
+  }
+  return shown.join('.');
+}
 
 const isJson = text => /^\s*[[{]/.test(text);
 
@@ -66,31 +87,46 @@ export function isPresetSecret(root, keys) {
 
 /** An API description as YAML: `default: x` in the same list entry as `name: api_key`. */
 function maskYamlPresets(text) {
-  if (!/^\s*["']?(openapi|swagger)["']?\s*:/m.test(text)) return text;
+  if (!/^[ \t]*["']?(openapi|swagger)["']?\s*:/m.test(text)) return text;
   const lines = text.split('\n');
-  const indentOf = line => line.match(/^\s*(?:-\s+)?/)[0].length;
-  const isInside = (line, indent) => line.trim() === '' || indentOf(line) >= indent;
+  // Read once: a line can stand in many blocks, one inside the other.
+  const facts = lines.map(line => {
+    const [, start, key] = line.match(/^(\s*(?:-\s+)?["']?([\w-]+)["']?:)/) ?? [];
+    return {
+      indent: line.match(/^\s*(?:-\s+)?/)[0].length,
+      own: line.match(/^\s*/)[0].length,
+      isEntry: /^\s*-/.test(line),
+      isBlank: line.trim() === '',
+      start,
+      isPreset: Boolean(key) && isPreset(key)
+    };
+  });
+  const isInside = (at, indent) => facts[at].isBlank || facts[at].indent >= indent;
+  // Blocks that are done, by indent: a second key in one changes nothing.
+  const done = new Map();
   lines.forEach((line, at) => {
     const name = line.match(/^\s*(?:-\s+)?name:\s*["']?([^"'\s#]+)/)?.[1];
     if (!name || !isSecretName(name)) return;
-    const indent = indentOf(line);
+    const { indent } = facts[at];
+    if (at < done.get(indent)) return;
     let from = at;
-    while (!/^\s*-/.test(lines[from]) && from > 0 && isInside(lines[from - 1], indent)) from -= 1;
+    while (!facts[from].isEntry && from > 0 && isInside(from - 1, indent)) from -= 1;
     let field = Infinity;
-    for (let i = from; i < lines.length && (i === from || isInside(lines[i], indent)); i += 1) {
-      if (i > from && /^\s*-/.test(lines[i]) && indentOf(lines[i]) <= indent) break;
-      const [, start, key] = lines[i].match(/^(\s*(?:-\s+)?["']?([\w-]+)["']?:)/) ?? [];
-      if (key && isPreset(key)) {
-        field = indentOf(lines[i]);
-        lines[i] = `${start} ${HIDDEN}`;
-      } else if (lines[i].trim() !== '') {
+    let i = from;
+    for (; i < lines.length && (i === from || isInside(i, indent)); i += 1) {
+      const fact = facts[i];
+      if (i > from && fact.isEntry && fact.indent <= indent) break;
+      if (fact.isPreset) {
+        field = fact.indent;
+        lines[i] = `${fact.start} ${HIDDEN}`;
+      } else if (!fact.isBlank) {
         // The entries of `enum`, the lines of a long text.
-        const own = lines[i].match(/^\s*/)[0].length;
-        if (own > field || (own === field && /^\s*-/.test(lines[i]))) {
-          lines[i] = `${' '.repeat(own)}${/^\s*-/.test(lines[i]) ? '- ' : ''}${HIDDEN}`;
+        if (fact.own > field || (fact.own === field && fact.isEntry)) {
+          lines[i] = `${' '.repeat(fact.own)}${fact.isEntry ? '- ' : ''}${HIDDEN}`;
         } else field = Infinity;
       }
     }
+    done.set(indent, i);
   });
   return lines.join('\n');
 }
@@ -113,7 +149,8 @@ export function maskText(text) {
     .replace(QUERY_PART, (all, start, name) => (SECRET_IN_QUERY.test(name) ? start + HIDDEN : all))
     .replace(HEADER, (_all, start, quote = '') => start + quote + HIDDEN)
     .replace(SCHEME, `$1 ${HIDDEN}`)
-    .replace(KNOWN_KEYS, HIDDEN);
+    .replace(KNOWN_KEYS, HIDDEN)
+    .replace(DOTTED, withoutTokens);
 }
 
 /** A value with every key in it hidden, however deep it stands. `hidden`: all of it is one. */
@@ -136,11 +173,17 @@ export function maskValue(value, hidden = false, named = false) {
 /** Fields that hold the e-mail address of a person. */
 const CONTACT_NAME =
   /^(e?_?mail(_?address)?|user_?(name|principal_?name)|upn|owner|author|creator|(created|modified|updated|granted)_?by)$/i;
-const MAIL_ADDRESS = /^\s*[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+\s*$/;
+
+/** `name@host.example`, and nothing else in the text. */
+function isMailAddress(text) {
+  const [name, host, ...rest] = text.trim().split('@', 3);
+  const isWord = part => /^[^\s/:]+$/.test(part ?? '');
+  return rest.length === 0 && isWord(name) && isWord(host) && host.slice(1, -1).includes('.');
+}
 
 /** Whether a value is the e-mail address of a person, by the name of its field. */
 export const isContact = (name, value) =>
-  typeof value === 'string' && MAIL_ADDRESS.test(value) && CONTACT_NAME.test(name);
+  typeof value === 'string' && CONTACT_NAME.test(name) && isMailAddress(value);
 
 /** A value without the e-mail addresses of people in it. */
 export function withoutContacts(value, name = '') {

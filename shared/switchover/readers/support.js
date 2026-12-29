@@ -80,7 +80,7 @@ export function savedName(name) {
   const [stem, ending] = dot > 0 ? [text.slice(0, dot), text.slice(dot)] : [text, ''];
   return (
     stem
-      .replace(/\s*(\(\d+\)|- (copy|kopie)( \(\d+\))?)$/, '')
+      .replace(/(?<!\s)\s*(\(\d+\)|- (copy|kopie)( \(\d+\))?)$/, '')
       .replace(/[\s_+-]+/g, ' ')
       .trim() + ending
   );

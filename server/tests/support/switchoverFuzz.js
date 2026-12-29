@@ -17,8 +17,29 @@ import { builderDraftSchema } from '../../validators/integrationBuilderSchema.js
 const encode = value =>
   new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value));
 
+const PROTOTYPES = [Object, Array, Function, String, Map].map(({ prototype }) => prototype);
+const namesOf = prototype => Reflect.ownKeys(prototype).map(String);
+const NAMES = PROTOTYPES.map(namesOf);
+
+/** An export with a field called `__proto__` must not add anything to every object there is. */
+export function assertPrototypesClean() {
+  // Taken away again: the assertion library works on objects too.
+  const added = PROTOTYPES.map((prototype, at) =>
+    namesOf(prototype).filter(name => !NAMES[at].includes(name) && delete prototype[name])
+  );
+  assert.deepEqual(added.flat(), []);
+}
+
 /** The whole way, with every result checked against iHub's own schemas. */
 export async function run(reader, contents) {
+  try {
+    return await convertWith(reader, contents);
+  } finally {
+    assertPrototypesClean();
+  }
+}
+
+async function convertWith(reader, contents) {
   const uploads = Object.entries(contents).map(([name, value]) => ({
     name,
     bytes: value instanceof Uint8Array ? value : encode(value)

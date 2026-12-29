@@ -148,6 +148,7 @@ Exports can hold personal data, such as old chats. Delete an export when you are
 | You see | What to do |
 | --- | --- |
 | "A reverse proxy in front of the server refused the upload because of its size." | Raise the size limit of the proxy, or upload fewer assistants at a time. |
+| "This export holds too much to read at once." | Leave out files you do not need, or upload the export in parts. |
 | iHub cannot read the export | Compare your files with the table under [Before you start](#before-you-start). Upload the files as the product created them. |
 | Another export is being read | Wait a moment and try again. |
 | "Only a full administrator can create connections." | Ask a full administrator to import, or import now and add the connections later. |

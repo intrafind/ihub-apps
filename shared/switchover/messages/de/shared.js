@@ -168,5 +168,14 @@ export default {
   'Each person signed in to this service. iHub offers that for MCP servers only; here an admin can connect one shared account. If the export holds OAuth settings, they have lines of their own: enter them again.':
     'Jede Person meldete sich bei diesem Dienst an. iHub bietet das nur für MCP-Server. Hier kann ein Administrator ein gemeinsames Konto verbinden. Enthält der Export OAuth-Einstellungen, haben sie eigene Zeilen. Geben Sie sie neu ein.',
   'The kind of sign-in moved{1}. Keys are never taken over, so an admin has to enter it once.':
-    'Die Art der Anmeldung wurde übernommen{1}. Schlüssel werden nie übernommen, deshalb muss ein Administrator ihn einmal eingeben.'
+    'Die Art der Anmeldung wurde übernommen{1}. Schlüssel werden nie übernommen, deshalb muss ein Administrator ihn einmal eingeben.',
+  'It held a field called "__proto__", which no program can use safely. It is left out':
+    'Sie enthielt ein Feld namens „__proto__“, das kein Programm sicher verwenden kann. Es fehlt jetzt',
+  '{1} ran without asking. In iHub, a person confirms every call that changes data, until an admin switches that off':
+    '{1} lief ohne Rückfrage. In iHub bestätigt eine Person jeden Aufruf, der Daten ändert, bis ein Administrator das ausschaltet',
+  'iHub would fill in parts of the API description with settings of its own server, so they are written differently now: {1}':
+    'iHub würde Teile der API-Beschreibung mit Einstellungen des eigenen Servers füllen, deshalb sind sie jetzt anders geschrieben: {1}',
+  'This text seems to hold a key or a password. It is in iHub as it was, and people who use the app may get to see it. Take it out of the text, and replace the key where it is used.':
+    'Dieser Text enthält anscheinend einen Schlüssel oder ein Passwort. Er steht unverändert in iHub, und wer die App nutzt, bekommt ihn möglicherweise zu sehen. Nehmen Sie den Schlüssel aus dem Text und ersetzen Sie ihn dort, wo er verwendet wird.',
+  'Texts put together from several parts': 'Aus mehreren Teilen zusammengesetzte Texte'
 };

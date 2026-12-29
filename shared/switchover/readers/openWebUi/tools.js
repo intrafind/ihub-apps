@@ -126,7 +126,7 @@ function readServer(context, assistant, where, [, kind, id], settle, claim) {
   }
   const place = /^https?:/i.test(asText(server.path ?? ''))
     ? bareAddress(server.path)
-    : [address.replace(/\/+$/, ''), bareAddress(server.path).replace(/^\/+/, '')]
+    : [address.replace(/(?<!\/)\/+$/, ''), bareAddress(server.path).replace(/^\/+/, '')]
         .filter(Boolean)
         .join('/');
   settle(where, say`${noun} ${name}`, {

@@ -21,8 +21,10 @@ const normAscii = text => norm(asText(text).replace(/[^\x20-\x7e]/g, ''));
 
 /** What a file or folder name can mean: `knowledge-export-hr (1).zip` → `hr`. */
 function namesIn(segment) {
-  const plain = segment.replace(/\.(zip|json)$/i, '').replace(/\s*\(\d+\)$/, '');
-  const short = plain.replace(/^knowledge[-_ ]+(export[-_ ]+)?/i, '').replace(/[-_ ]+files$/i, '');
+  const plain = segment.replace(/\.(zip|json)$/i, '').replace(/(?<!\s)\s*\(\d+\)$/, '');
+  const short = plain
+    .replace(/^knowledge[-_ ]+(export[-_ ]+)?/i, '')
+    .replace(/(?<![-_ ])[-_ ]+files$/i, '');
   return [norm(plain), norm(short)].filter(Boolean);
 }
 

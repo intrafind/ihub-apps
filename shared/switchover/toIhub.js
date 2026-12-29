@@ -5,9 +5,14 @@ import { joined, say } from './messages.js';
 import { slugifyAppId, uniqueAppId } from '../appId.js';
 import { fingerprint, plainText } from './ledger.js';
 import { prepareOpenApi } from './openApi.js';
-import { referencesWhy, withoutReferences, withoutReferencesIn } from './environment.js';
+import {
+  referenceChanges,
+  referencesWhy,
+  withoutReferences,
+  withoutReferencesIn
+} from './environment.js';
 import { convertPlaceholders, placeholdersIn } from './placeholders.js';
-import { addressWithoutKey } from './secrets.js';
+import { addressWithoutKey, maskText } from './secrets.js';
 
 /**
  * An assistant of another product, as every reader hands it over. A reader
@@ -233,13 +238,32 @@ const safeFileName = name =>
 /** Leave out what iHub's app schema refuses: a localized text must not be empty. */
 const localized = (language, text) => ({ [language]: text });
 
+/** What became of a text that moves as it is, even with a key in it: a person has to look. */
+function fateOf(texts, fate) {
+  const strings = [];
+  const visit = value => {
+    if (typeof value === 'string') strings.push(value);
+    else if (value !== null && typeof value === 'object') Object.values(value).forEach(visit);
+  };
+  visit(texts);
+  if (!strings.some(text => maskText(text) !== text)) return fate;
+  return {
+    ...fate,
+    outcome: 'manual',
+    why: joined([
+      say`This text seems to hold a key or a password. It is in iHub as it was, and people who use the app may get to see it. Take it out of the text, and replace the key where it is used.`,
+      fate.why
+    ])
+  };
+}
+
 /** An installation ID: lower-case letters, digits and `-`, 48 at most. */
 function instanceId(text, taken) {
   const base =
     slugifyAppId(text)
       .replace(/[._]+/g, '-')
       .slice(0, 44)
-      .replace(/^-+|-+$/g, '') || 'action';
+      .replace(/^-+|(?<!-)-+$/g, '') || 'action';
   let id = base;
   for (let n = 2; taken.has(id); n += 1) id = `${base}-${n}`;
   taken.add(id);
@@ -287,13 +311,14 @@ export function toIhub(assistant, ledger, options) {
     // An assistant that was switched off in the old product stays off.
     enabled: assistant.enabled !== false
   };
-  resolve('name', {
+  const resolveText = (slot, text, fate) => resolve(slot, fateOf(text, fate));
+  resolveText('name', nameBefore, {
     outcome: 'moved',
     to: say`app › name`,
     proof: app.name[language],
     why: referencesWhy(nameBefore)
   });
-  resolve('description', {
+  resolveText('description', descriptionBefore, {
     outcome: 'moved',
     to: say`app › description`,
     proof: app.description[language],
@@ -302,7 +327,7 @@ export function toIhub(assistant, ledger, options) {
 
   if (instructions.trim()) {
     app.system = localized(language, instructions);
-    resolve('instructions', {
+    resolveText('instructions', original, {
       outcome: 'moved',
       to: say`app › system`,
       proof: instructions,
@@ -320,7 +345,7 @@ export function toIhub(assistant, ledger, options) {
 
   if (greeting.trim()) {
     app.greeting = { [language]: { title: name, subtitle: greeting } };
-    resolve('greeting', {
+    resolveText('greeting', greetingBefore, {
       outcome: 'moved',
       to: say`app › greeting`,
       proof: greeting,
@@ -349,8 +374,9 @@ export function toIhub(assistant, ledger, options) {
     }));
   }
   (assistant.starters || []).forEach((starter, index) =>
-    resolve(
+    resolveText(
       `starter:${index}`,
+      [plainText(starter?.title), plainText(starter?.text)],
       isStarter(starter)
         ? {
             outcome: 'moved',
@@ -438,7 +464,7 @@ export function toIhub(assistant, ledger, options) {
   (assistant.files || []).forEach((file, index) => {
     const slot = `file:${index}`;
     const original = plainText(file.name) || 'file';
-    const fileName = safeFileName(withoutReferences(original));
+    const fileName = withoutReferences(safeFileName(original));
     if (!file.bytes) {
       resolve(slot, {
         outcome: 'lost',
@@ -693,7 +719,7 @@ export function toIhub(assistant, ledger, options) {
       );
     }
     assistant.variables.forEach((variable, index) =>
-      resolve(`variable:${index}`, {
+      resolveText(`variable:${index}`, variable, {
         outcome: 'changed',
         to: say`app › variables › ${app.variables[index].name}`,
         why: joined([
@@ -715,14 +741,28 @@ export function toIhub(assistant, ledger, options) {
     why: say`Who may use it is set per group in iHub. Before: ${assistant.access || say`not stated`}.`
   });
 
+  // Texts put together above can hold a reference that none of their parts had.
+  const texts = { name: project.name, links: project.links };
+  const made = { app, integrations, texts };
+  const clean = withoutReferencesIn(made);
+  const references = referenceChanges(made);
+  if (references) {
+    ledger.note({
+      assistant: assistant.key,
+      what: say`Texts put together from several parts`,
+      outcome: 'changed',
+      why: say`iHub would fill this in with a setting of its own server, so it now has a space: ${references}.`
+    });
+  }
+
   return {
     key: assistant.key,
     product: assistant.product,
     name: assistant.name || '',
     model: assistant.model || '',
-    app,
-    project: hasProject ? project : null,
-    integrations,
+    app: clean.app,
+    project: hasProject ? { ...project, ...clean.texts } : null,
+    integrations: clean.integrations,
     pastAnswers: assistant.pastAnswers || []
   };
 }

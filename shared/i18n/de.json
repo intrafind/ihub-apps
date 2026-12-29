@@ -13907,6 +13907,7 @@
       },
       "errors": {
         "tooLarge": "Dieser Export ist zu groß. Höchstens {{files}} Dateien und zusammen {{size}} MB.",
+        "tooMuch": "Dieser Export enthält zu viel, um ihn auf einmal zu lesen. Möglich sind höchstens 1 Million Werte außerhalb von Chats, 10 Millionen Werte insgesamt, 5.000 Dateien und Ordner und 500 MB entpackt. Lassen Sie weg, was Sie nicht brauchen, oder laden Sie den Export in Teilen hoch.",
         "proxyLimit": "Ein Reverse Proxy vor dem Server hat den Upload wegen seiner Größe abgelehnt. Bitten Sie die Betreiber des Servers, die Grenze zu erhöhen.",
         "alreadyImported": "Einer dieser Assistenten ist schon importiert. Laden Sie die Seite neu.",
         "importActive": "Ein Import dieses Exports läuft bereits.",
