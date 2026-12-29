@@ -3,7 +3,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const POLL_MS = 1500;
+/** The list of files is read with it, in up to ten parts: together well below 300 requests a minute. */
+const POLL_MS = 3000;
 /** After a failed look the next one waits longer: the server may be restarting. */
 const RETRY_MS = 5000;
 

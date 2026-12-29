@@ -36,24 +36,26 @@ function withDifferentPages(needsPerson, different) {
 }
 
 /**
- * @param {Buffer} original
+ * @param {() => Promise<Buffer>} original - Reads it, when it is the turn of the file.
  * @param {Object} options
  * @param {string} options.fileName
  * @param {string} [options.language]
  * @param {Object} [options.content] - What was stored before: its plan is written again.
  * @param {Object} options.settings - `repairSettings()`
  * @param {Function} [options.describe]
+ * @param {{ of: string, most: number }} [options.share] - See `repairInWorker`.
+ * @param {boolean} [options.isAlone]
  * @param {AbortSignal} [options.signal]
  * @param {Function} [options.onProgress]
  * @param {{ repair?: Function, check?: Function }} [deps] - For tests.
  * @returns {Promise<{ fields: Object, result?: Buffer, content?: Object,
- *   reading?: Object[], scans?: Object }>} `fields` of the
+ *   reading?: Object[], scans?: Object, computingMs: number }>} `fields` of the
  *   document of the file; `scans`: what became of its scanned pages, as `scanReader.js` counts them.
  * @throws {import('./repairInWorker.js').FileFailure}
  */
 export async function repairOneFile(
   original,
-  { fileName, language, content = null, settings, describe, signal, onProgress },
+  { fileName, language, content = null, settings, describe, signal, onProgress, share, isAlone },
   { repair = repairInWorker, check = checkWithVeraPdf } = {}
 ) {
   const started = Date.now();
@@ -69,10 +71,12 @@ export async function repairOneFile(
       ...(language ? { language } : {}),
       ...(plan ? { plan, descriptions: content.descriptions } : {})
     },
-    { settings, signal, onProgress, describe }
+    { settings, signal, onProgress, describe, share, isAlone }
   );
+  const { computingMs = 0 } = made;
   if (!made.bytes) {
     return {
+      computingMs,
       fields: {
         status: 'refused',
         reason: made.report.refused || 'damaged',
@@ -99,11 +103,13 @@ export async function repairOneFile(
       reason: null,
       pages: report.pages,
       check: checked.state,
+      isProtectionLost: report.wasProtected === true,
       resultBytes: result.length,
       milliseconds: Date.now() - started
     },
     result,
     scans: report.scans,
+    computingMs,
     content: next,
     reading: made.reading || []
   };

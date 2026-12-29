@@ -16,6 +16,7 @@ import path from 'node:path';
 import yauzl from 'yauzl';
 import { ServiceError } from '../../../../utils/ServiceError.js';
 import { uniqueArchivePath } from '../../../artifacts/artifactZip.js';
+import { REPORT_FILES, REPORT_FOLDER } from './repairReport.js';
 
 const MB = 1024 * 1024;
 const ZIP_START = Buffer.from('PK\u0003\u0004', 'latin1');
@@ -185,7 +186,8 @@ export async function openUpload(uploads, limits) {
   }
 
   const isOneArchive = sources.length === 1 && Boolean(sources[0].zip);
-  const used = new Set();
+  // Ours in the archive that is handed back.
+  const used = new Set([REPORT_FOLDER, ...Object.values(REPORT_FILES)]);
   const place = name => uniqueArchivePath(cleanPath(name), used);
 
   /** Named in the list, but not handed back: its content was not read. */

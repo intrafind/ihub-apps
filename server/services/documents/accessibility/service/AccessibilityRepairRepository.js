@@ -8,7 +8,8 @@
  * An archive can hold thousands of files, so the document of the repair holds
  * only their counts. Every write happens under the lock of the repair and only
  * while its document exists: a job that still runs when somebody deletes the
- * repair cannot bring a file back.
+ * repair cannot bring a file back. The document of a repair is the first thing
+ * that is stored of it, so whatever has none is left over.
  *
  * @module services/documents/accessibility/service/AccessibilityRepairRepository
  */
@@ -26,6 +27,9 @@ const LOCK_OPTIONS = { ttlMs: 60_000, waitMs: 20_000 };
 /** Writing a large file again takes minutes; a second request waits for the first. */
 const BUILD_LOCK_OPTIONS = { ttlMs: 900_000, waitMs: 600_000 };
 const NUMBER_LENGTH = 6;
+/** Its files are still being stored. Nobody sees it, but it has its place. */
+const RECEIVING = 'receiving';
+export const isReceiving = ({ status }) => status === RECEIVING;
 
 /** What is stored for a file beside its document. */
 export const FILE_CONTENTS = Object.freeze({
@@ -100,11 +104,25 @@ export class AccessibilityRepairRepository {
    * @param {Object} record
    * @param {AsyncIterable<{ data?: Buffer }>} entries - `data` is stored, the rest is the document
    *   of the file.
-   * @returns {Promise<Object>} The stored record with its `id`.
+   * @param {{ most?: number }} [options] - Repairs a person keeps at most.
+   * @returns {Promise<Object|null>} The stored record with its `id`; null when there are as many
+   *   already.
    */
-  async create(ownerId, record, entries) {
-    const id = `ar_${randomUUID().replaceAll('-', '')}`;
+  async create(ownerId, record, entries, { most = Infinity } = {}) {
     const now = new Date().toISOString();
+    const id = `ar_${randomUUID().replaceAll('-', '')}`;
+    const begun = { ...record, status: RECEIVING, id, ownerId, createdAt: now, updatedAt: now };
+    // Under a lock: many uploads at once would all see the same free place.
+    const hasPlace = await this.locks.withLock(
+      `accessibility-repairs-of:${ownerId}`,
+      async () => {
+        if ((await this._ofOwner(ownerId)).length >= most) return false;
+        await this.documents.put(REPAIRS, id, begun, { ownerId, etag: null });
+        return true;
+      },
+      LOCK_OPTIONS
+    );
+    if (!hasPlace) return null;
     const files = [];
     try {
       for await (const { data, ...file } of entries) {
@@ -116,29 +134,35 @@ export class AccessibilityRepairRepository {
         await this.documents.put(FILES, fileKey(id, fileId), stored, { ownerId, etag: null });
         files.push(stored);
       }
-      const data = {
-        ...record,
-        counts: countsOf(files),
-        id,
-        ownerId,
-        createdAt: now,
-        updatedAt: now
-      };
-      await this.documents.put(REPAIRS, id, data, { ownerId, etag: null });
-      return data;
+      return await this._locked(id, async () => {
+        // Removed during the upload, for example with the account.
+        if (!(await this._read(id))) throw new Error('The repair was removed');
+        return this._put(begun, { status: record.status, counts: countsOf(files) });
+      });
     } catch (error) {
-      await this._deleteFiles(id).catch(() => {});
+      await this.remove(id).catch(() => {});
       throw error;
     }
   }
 
+  async _read(id) {
+    return isValidId(id) ? ((await this.documents.get(REPAIRS, id))?.data ?? null) : null;
+  }
+
   /** @returns {Promise<Object|null>} Also null for an id that cannot be one. */
   async get(id) {
-    return isValidId(id) ? ((await this.documents.get(REPAIRS, id))?.data ?? null) : null;
+    const record = await this._read(id);
+    return record && !isReceiving(record) ? record : null;
   }
 
   /** The repairs of a person, the newest first. */
   async list(ownerId) {
+    return (await this._ofOwner(ownerId))
+      .filter(record => !isReceiving(record))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async _ofOwner(ownerId) {
     const records = [];
     for await (const { data } of walkDocuments(this.documents, REPAIRS, {
       ownerId,
@@ -146,7 +170,7 @@ export class AccessibilityRepairRepository {
     })) {
       if (data?.ownerId === ownerId) records.push(data);
     }
-    return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return records;
   }
 
   async getFile(id, fileId) {
@@ -277,15 +301,16 @@ export class AccessibilityRepairRepository {
     return { scanned, expired };
   }
 
-  /** Remove files whose repair was never stored: the server ended during the upload. */
-  async removeOrphans(before) {
+  /** Remove files and contents without a repair: a delete that did not reach the end. */
+  async removeOrphans() {
     const ids = new Set();
-    for await (const { key, updatedAt } of walkDocuments(this.documents, FILES, {
-      includeData: false
-    })) {
-      if (Date.parse(updatedAt) < before) ids.add(key.split('__')[0]);
+    for (const walk of [
+      walkDocuments(this.documents, FILES, { includeData: false }),
+      walkBlobs(this.blobs, CONTENTS)
+    ]) {
+      for await (const { key } of walk) ids.add(key.split('__')[0]);
     }
-    for (const id of ids) if (!(await this.get(id))) await this._deleteFiles(id);
+    for (const id of ids) if (!(await this._read(id))) await this._deleteFiles(id);
   }
 }
 

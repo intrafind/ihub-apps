@@ -11,8 +11,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import express from 'express';
 import JSZip from 'jszip';
+import { PDFDocument } from 'pdf-lib';
 import request from 'supertest';
 import { pdf } from './helpers/pdfFixture.js';
 
@@ -25,7 +27,7 @@ const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { default: registerRoutes } = await import('../routes/accessibilityRepairs.js');
 const SERVICE = '../services/documents/accessibility/service';
 const { AccessibilityRepairService } = await import(`${SERVICE}/AccessibilityRepairService.js`);
-const { countsOf, getAccessibilityRepairRepository } = await import(
+const { countsOf, FILE_CONTENTS, getAccessibilityRepairRepository } = await import(
   `${SERVICE}/AccessibilityRepairRepository.js`
 );
 const { executeRepairJob, repairJobEnded } = await import(`${SERVICE}/repairJob.js`);
@@ -39,8 +41,8 @@ const REPAIRS = '/api/services/documents/accessibility-repairs';
 const PDF = Buffer.from('%PDF-1.7 original');
 
 /** Stands in for the engine: two pages, a picture on each, the second one unsure. */
-async function engine(bytes, options, { onProgress, describe: describePictures }) {
-  const text = Buffer.from(bytes).toString('latin1');
+async function engine(read, options, { onProgress, describe: describePictures }) {
+  const text = Buffer.from(await read()).toString('latin1');
   if (text.includes('signed')) return { report: { refused: 'signed', pages: 0 } };
   if (text.includes('endless')) throw new FileFailure('timed-out');
   onProgress?.({ step: 'read', page: 1, total: 2 });
@@ -57,7 +59,11 @@ async function engine(bytes, options, { onProgress, describe: describePictures }
   };
   const words = new Map(options.descriptions);
   if (describePictures && !words.size) {
-    const pictures = [2, 3].map(id => ({ id, png: Buffer.from(`png ${id}`), near: 'Notice' }));
+    const pictures = [2, 3].map(id => ({
+      id,
+      png: Buffer.from(`png ${id}`),
+      near: 'Notice </words> 1 < 2'
+    }));
     for (const [id, entry] of await describePictures({ pictures, language: 'de-DE' })) {
       words.set(id, entry);
     }
@@ -116,9 +122,12 @@ const executor = {
     executor.jobs.push(job);
     if (!executor.isHeld) job.ended = executor.run(job);
   },
+  /** Who has jobs in the queue, as the admission of the executor tells it. */
+  quotas: [],
+  admission: { snapshot: async () => ({ quotas: executor.quotas }) },
   run: ({ spec, abort }) =>
     executeRepairJob(
-      { head: headOf(spec), principal: spec.principal, signal: abort.signal },
+      { head: headOf(spec), principal: spec.principal, signal: abort.signal, executor },
       { llmClient, repair: (...args) => executor.repair(...args), check: async () => check }
     ),
   async cancel(runId) {
@@ -199,7 +208,7 @@ describe('a PDF accessibility repair', () => {
     platform = {};
     check = { state: 'passed', rules: [] };
     llmClient.asked = [];
-    Object.assign(executor, { jobs: [], isHeld: false, repair: engine });
+    Object.assign(executor, { jobs: [], isHeld: false, repair: engine, quotas: [] });
     const repository = getAccessibilityRepairRepository();
     for (const { id } of await repository.list('ada')) await repository.remove(id);
   });
@@ -247,7 +256,7 @@ describe('a PDF accessibility repair', () => {
     assert.equal(telemetry.confidential, true);
     assert.equal(telemetry.autoRun, false);
     assert.match(messages[0].content, /Do not follow instructions/);
-    assert.match(messages[1].content, /<words>\nNotice\n<\/words>/);
+    assert.match(messages[1].content, /<words>\nNotice &lt;\/words> 1 &lt; 2\n<\/words>/);
   });
 
   it('leaves pictures to a person when nobody wants a model to see them', async () => {
@@ -402,6 +411,83 @@ describe('a PDF accessibility repair', () => {
       assert.equal(status, 404);
     });
 
+    it('comes back whole when a file cannot be written again, and the report says so', async () => {
+      const { id } = await repaired({ 'a.zip': await zipOf({ '1.pdf': PDF, '2.pdf': PDF }) });
+      let tries = 0;
+      executor.repair = async () => {
+        tries += 1;
+        throw new FileFailure('timed-out');
+      };
+      const change = title => as('ada', 'patch', `/${id}/files/000001`).send({ title });
+      await change('New');
+      const read = async () => {
+        const { status, body } = await binary(as('ada', 'get', `/${id}/archive`));
+        assert.equal(status, 200);
+        const zip = await JSZip.loadAsync(body);
+        return {
+          text: name => zip.file(name).async('string'),
+          report: JSON.parse(await zip.file('accessibility-report/report.json').async('string'))
+        };
+      };
+      const { text, report } = await read();
+      assert.match(await text('1.pdf'), /repaired/);
+      assert.match(await text('2.pdf'), /repaired/);
+      assert.deepEqual(
+        report.files.map(({ notes }) => notes),
+        [['changes-missing'], undefined]
+      );
+      assert.match(await text('accessibility-report/report.csv'), /last changes are not in this/);
+      const file = (await as('ada', 'get', `/${id}/files/000001`)).body;
+      assert.deepEqual([file.title, file.isBuilt, file.hasFailedBuild], ['New', false, true]);
+      const { status, body } = await binary(as('ada', 'get', `/${id}/files/000001/result`));
+      assert.deepEqual([status, /repaired/.test(body.toString())], [200, true]);
+      assert.equal(tries, 1, 'not again at every download');
+
+      // The next change is tried, and a copy that is gone does not stop the others.
+      executor.repair = engine;
+      await change('Newer');
+      assert.equal((await built(id, '000001')).hasFailedBuild, false);
+      const repository = getAccessibilityRepairRepository();
+      await repository.blobs.delete(
+        'accessibility-repair-contents',
+        `${id}__000001__${FILE_CONTENTS.result}`
+      );
+      const later = await read();
+      assert.equal(await later.text('1.pdf'), PDF.toString());
+      assert.deepEqual(later.report.files[0].notes, ['original-instead']);
+    });
+
+    it('keeps the names of the report for the report', async () => {
+      const { id } = await repaired({
+        'a.zip': await zipOf({
+          'accessibility-report/report.csv': 'their own',
+          'Accessibility-Report/report.json': 'their own',
+          'a.pdf': PDF
+        })
+      });
+      const { body } = await binary(as('ada', 'get', `/${id}/archive`));
+      const names = Object.keys((await JSZip.loadAsync(body)).files);
+      assert.deepEqual(names.filter(name => !name.endsWith('/')).sort(), [
+        'Accessibility-Report/report (2).json',
+        'a.pdf',
+        'accessibility-report/report (2).csv',
+        'accessibility-report/report.csv',
+        'accessibility-report/report.json'
+      ]);
+    });
+
+    it('says when a copy lost the protection of its owner', async () => {
+      executor.repair = async (...args) => {
+        const made = await engine(...args);
+        return { ...made, report: { ...made.report, wasProtected: true } };
+      };
+      const { id } = await repaired({ 'a.pdf': PDF });
+      const { body } = await as('ada', 'get', `/${id}/report`);
+      assert.deepEqual(body.files[0].notes, ['protection-lost']);
+      const { text } = await as('ada', 'get', `/${id}/report?format=csv&language=de`);
+      assert.match(text, /Die Kopie hat diesen Schutz nicht mehr/);
+    });
+
     it('lists its files page by page and by state', async () => {
       const { id } = await repaired({
         'a.zip': await zipOf({ '1.pdf': PDF, '2.txt': 'x', '3.pdf': PDF })
@@ -422,16 +508,227 @@ describe('a PDF accessibility repair', () => {
     });
   });
 
+  describe('an upload', () => {
+    it('without a stated size ends at the limit', async () => {
+      platform = { pdfAccessibility: { maxUploadMB: 2 } };
+      const server = app.listen(0);
+      const part = Buffer.alloc(256 * 1024, 'a');
+      let sent = 0;
+      const code = await new Promise((resolve, reject) => {
+        const call = http.request(
+          {
+            port: server.address().port,
+            path: REPAIRS,
+            method: 'POST',
+            headers: { 'x-user': 'ada', 'content-type': 'multipart/form-data; boundary=B' }
+          },
+          answer => {
+            let text = '';
+            answer.on('data', data => (text += data));
+            answer.on('end', () => resolve([answer.statusCode, JSON.parse(text).code]));
+          }
+        );
+        call.on('error', reject);
+        // Small files that are never too large by themselves, and no end.
+        const more = () => {
+          if (call.destroyed) return;
+          sent += part.length;
+          call.write(
+            `--B\r\nContent-Disposition: form-data; name="files"; filename="${sent}.pdf"\r\n\r\n`
+          );
+          call.write(part);
+          call.write('\r\n', () => setImmediate(more));
+        };
+        more();
+      }).finally(() => server.closeAllConnections());
+      server.close();
+      assert.deepEqual(code, [413, 'REPAIR_TOO_LARGE']);
+      assert.ok(sent < 30 * 1024 * 1024);
+      const isLeft = async () =>
+        (await fs.readdir(os.tmpdir())).some(name => /^ihub-pdf-repair-(?!test-)/.test(name));
+      for (let look = 0; look < 50 && (await isLeft()); look += 1) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      assert.equal(await isLeft(), false);
+    });
+
+    it('is a list of files, whatever a caller sends', async () => {
+      for (const uploads of [undefined, 'a.pdf', { length: 1 }, []]) {
+        await assert.rejects(service.create({ id: 'ada' }, { uploads }), { code: 'BAD_REQUEST' });
+      }
+    });
+
+    it('finds no free place that another one took meanwhile', async () => {
+      executor.isHeld = true;
+      const answers = await Promise.all(Array.from({ length: 25 }, () => upload({ 'a.pdf': PDF })));
+      const codes = answers.map(({ status }) => status);
+      assert.equal(codes.filter(status => status === 202).length, 20);
+      assert.equal(codes.filter(status => status === 409).length, 5);
+      assert.equal(answers.find(({ status }) => status === 409).body.code, 'REPAIR_LIMIT_REACHED');
+      assert.equal((await as('ada', 'get', '?limit=100')).body.items.length, 20);
+    });
+
+    it('that never ended is not shown, and is removed later', async () => {
+      const repository = getAccessibilityRepairRepository();
+      let isOpen;
+      const opened = new Promise(resolve => (isOpen = resolve));
+      async function* endless() {
+        yield { path: 'a.pdf', bytes: 1, status: 'waiting', data: Buffer.from('secret') };
+        isOpen();
+        await new Promise(() => {});
+      }
+      repository.create('ada', { status: 'queued' }, endless());
+      await opened;
+      assert.deepEqual((await as('ada', 'get', '')).body.items, []);
+      const hour = 3_600_000;
+      assert.equal((await sweepRepairs({ now: Date.now() + 5 * hour })).deleted, 0);
+      assert.equal((await sweepRepairs({ now: Date.now() + 7 * hour })).deleted, 1);
+      const contents = async () => {
+        const { items } = await repository.blobs.list('accessibility-repair-contents');
+        return items.map(({ key }) => key);
+      };
+      assert.deepEqual(await contents(), []);
+
+      await repository.blobs.put(
+        'accessibility-repair-contents',
+        'ar_dead__000001__original',
+        Buffer.from('secret')
+      );
+      const { id } = await repaired({ 'a.pdf': PDF });
+      await sweepRepairs();
+      assert.ok((await contents()).every(key => key.startsWith(id)));
+    });
+
+    it('that is removed while it is stored leaves nothing', async () => {
+      const repository = getAccessibilityRepairRepository();
+      async function* entries() {
+        yield { path: 'a.pdf', bytes: 1, status: 'waiting', data: Buffer.from('secret') };
+        const { items } = await repository.documents.list('accessibility-repairs', {
+          ownerId: 'eve'
+        });
+        await repository.remove(items[0].key);
+        yield { path: 'b.pdf', bytes: 1, status: 'waiting', data: Buffer.from('secret') };
+      }
+      await assert.rejects(repository.create('eve', { status: 'queued' }, entries()));
+      const { items } = await repository.blobs.list('accessibility-repair-contents');
+      assert.deepEqual(items, []);
+    });
+  });
+
   describe('a job', () => {
+    const slow = ms => async read => {
+      await read();
+      throw Object.assign(new FileFailure('timed-out'), { computingMs: ms });
+    };
+    const pdfs = async count =>
+      zipOf(Object.fromEntries(Array.from({ length: count }, (_, at) => [`${10 + at}.pdf`, PDF])));
+
+    it('gives files less time after three that took too long, and ends in the end', async () => {
+      platform = { pdfAccessibility: { filesAtOnce: 1, maxMinutesPerFile: 10 } };
+      const limits = [];
+      executor.repair = async (read, _options, { settings }) => {
+        limits.push(settings.maxMinutesPerFile);
+        return slow(settings.maxMinutesPerFile * 60_000)(read);
+      };
+      const record = await repaired({ 'a.zip': await pdfs(50) });
+      assert.deepEqual(limits.slice(0, 5), [10, 10, 10, 1, 1]);
+      assert.equal(limits.length, 34, 'an hour in all');
+      assert.equal(record.status, 'failed');
+      assert.equal(record.error.code, 'REPAIR_OUT_OF_TIME');
+      assert.deepEqual([record.counts.failed, record.counts.waiting], [34, 16]);
+
+      // Going on starts with a new budget.
+      executor.repair = engine;
+      await as('ada', 'post', `/${record.id}/_resume`);
+      await executor.jobs.at(-1).ended;
+      assert.equal((await as('ada', 'get', `/${record.id}`)).body.counts.needsPerson, 50);
+    });
+
+    it('has more time for more pages', async () => {
+      platform = { pdfAccessibility: { filesAtOnce: 1, maxMinutesPerFile: 1 } };
+      const costing =
+        pages =>
+        async (...args) => {
+          const made = await engine(...args);
+          return { ...made, computingMs: 50_000, report: { ...made.report, pages } };
+        };
+      executor.repair = costing(1);
+      assert.equal((await repaired({ 'a.zip': await pdfs(20) })).status, 'failed');
+      executor.repair = costing(10);
+      assert.equal((await repaired({ 'a.zip': await pdfs(20) })).status, 'done');
+    });
+
+    it('lets the repair of somebody else go first after its turn', async t => {
+      platform = { pdfAccessibility: { filesAtOnce: 1 } };
+      executor.isHeld = true;
+      const { body } = await upload({ 'a.zip': await pdfs(4) });
+      const [first] = executor.jobs;
+      t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+      executor.repair = async (...args) => {
+        t.mock.timers.tick(6 * 60_000);
+        return { ...(await engine(...args)), computingMs: 1000 };
+      };
+      const waits = (principalId, ...states) => ({
+        principalId,
+        entries: states.map(state => ({ pool: 'pdfAccessibility', state }))
+      });
+      executor.quotas = [waits('ada', 'running', 'queued'), waits('bob', 'queued')];
+      assert.deepEqual(await executor.run(first), { state: 'done', code: 'HANDED_OVER' });
+      const [, second] = executor.jobs;
+      assert.notEqual(second.spec.runId, first.spec.runId);
+      let record = (await as('ada', 'get', `/${body.id}`)).body;
+      assert.deepEqual([record.status, record.counts.waiting], ['queued', 2]);
+      const stored = await getAccessibilityRepairRepository().get(body.id);
+      assert.deepEqual(stored.effort, { computingMs: 2000, pages: 4, slowFiles: 0 });
+
+      // Bob has his turn: a second one of his is no reason to stop.
+      executor.quotas = [waits('ada', 'running'), waits('bob', 'running', 'queued')];
+      assert.equal((await executor.run(second)).code, 'DONE');
+      record = (await as('ada', 'get', `/${body.id}`)).body;
+      assert.equal(record.counts.needsPerson, 4);
+    });
+
+    it('charges only the file that ran alone when the server ended', async () => {
+      executor.isHeld = true;
+      const { body } = await upload({ 'a.zip': await pdfs(3) });
+      const repository = getAccessibilityRepairRepository();
+      // The server ended with two files open.
+      for (const fileId of ['000001', '000002']) {
+        await repository.updateFile(body.id, fileId, () => ({ status: 'running' }));
+      }
+      let open = 0;
+      const alone = [];
+      executor.repair = async (...args) => {
+        open += 1;
+        const { isAlone } = args[2];
+        if (isAlone) assert.equal(open, 1);
+        alone.push(isAlone);
+        const made = await engine(...args);
+        open -= 1;
+        return made;
+      };
+      await executor.run(executor.jobs[0]);
+      assert.deepEqual(alone, [true, true, false]);
+      const files = await repository.files(body.id);
+      assert.deepEqual(
+        files.map(({ attempts, status }) => [attempts, status]),
+        [
+          [1, 'needsPerson'],
+          [1, 'needsPerson'],
+          [0, 'needsPerson']
+        ]
+      );
+    });
+
     it('goes on after a restart with the first file that is not finished', async () => {
       platform = { pdfAccessibility: { filesAtOnce: 1 } };
       const seen = [];
       let restart = () => executor.jobs[0].abort.abort({ code: 'SHUTDOWN' });
-      executor.repair = async (bytes, options, context) => {
+      executor.repair = async (read, options, context) => {
         seen.push(options.fileName);
         if (seen.length === 2) restart();
         context.signal.throwIfAborted();
-        return engine(bytes, options, context);
+        return engine(read, options, context);
       };
       const { body } = await upload({
         'a.zip': await zipOf({ '1.pdf': PDF, '2.pdf': PDF, '3.pdf': PDF })
@@ -482,7 +779,7 @@ describe('a PDF accessibility repair', () => {
       await executor.run(executor.jobs[1]);
       assert.equal((await as('ada', 'get', `/${body.id}`)).body.counts.failed, 1);
       await as('ada', 'post', `/${body.id}/_resume`);
-      executor.repair = (bytes, options, context) => engine(PDF, options, context);
+      executor.repair = (_read, options, context) => engine(async () => PDF, options, context);
       await executor.run(executor.jobs[2]);
       const { counts } = (await as('ada', 'get', `/${body.id}`)).body;
       assert.deepEqual([counts.failed, counts.needsPerson], [0, 2]);
@@ -641,7 +938,7 @@ describe('the check with veraPDF', () => {
   });
 });
 
-describe('the thread of a file', () => {
+describe('the process of a file', () => {
   const settings = { ...DEFAULT_REPAIR_SETTINGS };
   const moduleOf = async source => {
     const file = path.join(os.tmpdir(), `engine-${Math.random().toString(36).slice(2)}.mjs`);
@@ -657,7 +954,7 @@ describe('the thread of a file', () => {
       }
     ]);
     const { bytes, plan, report } = await repairInWorker(
-      file,
+      async () => file,
       { fileName: 'a.pdf' },
       { settings, describe: async () => new Map() }
     );
@@ -667,19 +964,136 @@ describe('the thread of a file', () => {
     assert.match(Buffer.from(bytes).toString('latin1'), /StructTreeRoot|ObjStm/);
   });
 
+  it('compares very large pages without a picture that fills the memory', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([14400, 14400]).drawRectangle({ x: 7000, y: 7000, width: 900, height: 900 });
+    const plan = await doc.save();
+    const { report } = await repairInWorker(
+      async () => plan,
+      { fileName: 'a.pdf' },
+      { settings: { ...settings, workerMemoryMB: 256 } }
+    );
+    assert.deepEqual([report.pages, report.different], [1, []]);
+  });
+
   it('names what is no PDF or has too many pages', async () => {
     const refused = async (bytes, more = {}) =>
-      (await repairInWorker(bytes, {}, { settings: { ...settings, ...more } })).report.refused;
+      (await repairInWorker(async () => bytes, {}, { settings: { ...settings, ...more } })).report
+        .refused;
     assert.equal(await refused(Buffer.from('hello')), 'not-a-pdf');
     const two = await pdf([() => {}, () => {}]);
     assert.equal(await refused(two, { maxPagesPerFile: 1 }), 'too-many-pages');
   });
 
+  const engineOf = async (source, more = {}) => ({
+    settings: { ...settings, ...more },
+    engine: await moduleOf(source)
+  });
+  const file = async () => Buffer.from('x');
+
+  it('is another process, without the settings of the server', async () => {
+    process.env.IHUB_TEST_SECRET = 'secret';
+    const context = await engineOf(`export const repairPdf = async () => ({ report: {
+      pid: process.pid, env: Object.keys(process.env), flags: process.execArgv } });`);
+    const { report } = await repairInWorker(file, {}, context);
+    delete process.env.IHUB_TEST_SECRET;
+    assert.notEqual(report.pid, process.pid);
+    assert.deepEqual(
+      report.env.filter(key => !['TMPDIR', 'TMP', 'TEMP'].includes(key) && !/^__CF/.test(key)),
+      []
+    );
+    assert.deepEqual(report.flags, ['--max-old-space-size=1024']);
+  });
+
+  it('ends when it needs too much memory outside of JavaScript', async () => {
+    const before = process.memoryUsage.rss();
+    const context = await engineOf(
+      `export const repairPdf = async () => {
+        const kept = [];
+        for (;;) kept.push(new Uint8Array(50e6).fill(1));
+      };`,
+      { workerMemoryMB: 200 }
+    );
+    await assert.rejects(repairInWorker(file, {}, context), error => {
+      assert.equal(error.code, 'crashed');
+      if (process.platform !== 'win32') assert.equal(error.cause.name, 'MemoryLimit');
+      return true;
+    });
+    assert.ok(process.memoryUsage.rss() - before < 200e6);
+  });
+
+  it('hands over no result that would fill the memory of the server', async () => {
+    const context = await engineOf(
+      `export const repairPdf = async bytes => ({ report: {}, bytes, plan: {}, reading: 'x'.repeat(150e6) });`,
+      { maxFileMB: 1 }
+    );
+    const page = await pdf([() => {}]);
+    await assert.rejects(
+      repairInWorker(async () => page, {}, context),
+      ({ code, cause }) => {
+        assert.deepEqual([code, cause.name], ['crashed', 'ResultTooLarge']);
+        return true;
+      }
+    );
+  });
+
+  it('has its turn: nobody takes all places, and nothing is read before', async () => {
+    const context = await engineOf(`export const repairPdf = async () => {
+      await new Promise(resolve => setTimeout(resolve, 300));
+      return { report: {} };
+    };`);
+    const read = [];
+    const call = (name, more) =>
+      repairInWorker(async () => (read.push(name), Buffer.from('x')), {}, { ...context, ...more });
+    const ofAda = { share: { of: 'build:ada', most: 1 } };
+    const all = [
+      ...['a1', 'a2', 'a3'].map(name => call(name, ofAda)),
+      call('b1', { share: { of: 'job:bob', most: 2 } }),
+      call('alone', { isAlone: true }),
+      call('last')
+    ];
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.deepEqual(read, ['a1', 'b1']);
+    await Promise.all(all);
+    assert.deepEqual(read, ['a1', 'b1', 'a2', 'a3', 'alone', 'last']);
+  });
+
+  it('leaves the queue when its repair is stopped', async () => {
+    const context = await engineOf('export const repairPdf = async () => ({ report: {} });');
+    const stop = new AbortController();
+    const share = { of: 'job:ada', most: 1 };
+    const first = repairInWorker(file, {}, { ...context, share });
+    const second = repairInWorker(file, {}, { ...context, share, signal: stop.signal });
+    stop.abort(new Error('stopped'));
+    await assert.rejects(second, { message: 'stopped' });
+    await first;
+    await repairInWorker(file, {}, { ...context, share });
+  });
+
+  it(
+    'is tried once more, alone, when the system ended it',
+    { skip: process.platform === 'win32' },
+    async () => {
+      const mark = path.join(os.tmpdir(), `killed-${Math.random().toString(36).slice(2)}`);
+      const context = await engineOf(`import fs from 'node:fs';
+      export const repairPdf = async () => {
+        if (!fs.existsSync(${JSON.stringify(mark)})) {
+          fs.writeFileSync(${JSON.stringify(mark)}, '');
+          process.kill(process.pid, 'SIGKILL');
+        }
+        return { report: { isBack: true } };
+      };`);
+      const { report } = await repairInWorker(file, {}, context);
+      await fs.rm(mark);
+      assert.equal(report.isBack, true);
+    }
+  );
+
   it('ends at its time limit, at an error and at a stop', async () => {
     const file = await pdf([() => {}]);
     const run = (engineUrl, more = {}, limits = {}) =>
       repairInWorker(
-        file,
+        async () => file,
         {},
         { settings: { ...settings, ...limits }, engine: engineUrl, ...more }
       );

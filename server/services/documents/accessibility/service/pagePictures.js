@@ -14,6 +14,8 @@ import { usePdfium } from '../engine/readDocument.js';
 const LONGEST_SIDE = 1200;
 /** Of a page that is drawn to cut a figure out of it. */
 const LONGEST_PAGE_SIDE = 4000;
+/** Of a page that is compared. A page may be 200 inches wide; most are drawn as they are. */
+const LONGEST_COMPARED_SIDE = 2000;
 const MARGIN = 4;
 /** Words around a figure that go with it. */
 const NEAR_LENGTH = 800;
@@ -165,16 +167,24 @@ function isSame(before, after) {
   return true;
 }
 
+function pictureToCompare(page) {
+  const { originalWidth, originalHeight } = page.getOriginalSize();
+  const scale = Math.min(1, LONGEST_COMPARED_SIDE / Math.max(originalWidth, originalHeight, 1));
+  return page.render({ scale, render: 'bitmap' });
+}
+
 /** The numbers of the pages, from 1, that do not look the same in both files. */
 export function changedPages(before, after) {
   return withDocument(before, one =>
     withDocument(after, async other => {
       const changed = [];
       for (let index = 0; index < one.getPageCount(); index += 1) {
-        const picture = page => page.render({ scale: 1, render: 'bitmap' });
         if (
           index >= other.getPageCount() ||
-          !isSame(await picture(one.getPage(index)), await picture(other.getPage(index)))
+          !isSame(
+            await pictureToCompare(one.getPage(index)),
+            await pictureToCompare(other.getPage(index))
+          )
         ) {
           changed.push(index + 1);
         }

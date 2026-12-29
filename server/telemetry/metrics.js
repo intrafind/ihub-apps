@@ -2734,13 +2734,14 @@ export function recordTranslation({ format, outcome, seconds, segments = 0, find
   });
 }
 
-const REPAIR_OUTCOME_SET = new Set(['done', 'failed', 'cancelled']);
+const REPAIR_OUTCOME_SET = new Set(['done', 'failed', 'cancelled', 'handedOver']);
 const REPAIRED_FILE_OUTCOME_SET = new Set(['done', 'needsPerson', 'refused', 'failed']);
 
 /**
- * Count one run of a PDF accessibility repair.
+ * Count one run of a PDF accessibility repair. `handedOver`: the rest waits, so that somebody
+ * else has a turn.
  *
- * @param {{ outcome: 'done'|'failed'|'cancelled', seconds: number }} run
+ * @param {{ outcome: 'done'|'failed'|'cancelled'|'handedOver', seconds: number }} run
  */
 export function recordAccessibilityRepair({ outcome, seconds }) {
   safely('PDF accessibility repair', () => {

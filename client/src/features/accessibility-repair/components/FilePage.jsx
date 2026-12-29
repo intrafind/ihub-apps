@@ -225,6 +225,12 @@ function FileCheck({ id, file, onChange, onBuilt }) {
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-6">
+      {file.hasFailedBuild && (
+        <div className="mb-6 flex items-start gap-2 rounded-control border border-line-control bg-subtle px-4 py-3 text-sm text-fg">
+          <Icon name="exclamation-triangle" size="sm" className="mt-0.5 shrink-0 text-warning" />
+          <AnnouncedError className="min-w-0" message={t('accessibilityRepair.file.notWritten')} />
+        </div>
+      )}
       <div className="grid gap-6 lg:grid-cols-2">
         <section aria-labelledby="repair-open-pages">
           <h2 id="repair-open-pages" className={SECTION_TITLE}>

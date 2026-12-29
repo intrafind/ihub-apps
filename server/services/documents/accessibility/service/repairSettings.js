@@ -18,7 +18,7 @@ export const DEFAULT_REPAIR_SETTINGS = Object.freeze({
   retentionHours: 168,
   /** Repairs that run at once in the installation; one per person. */
   maxConcurrentJobs: 2,
-  /** Files at once per repair, each in a thread of its own. */
+  /** Files at once per repair, each in a process of its own. */
   filesAtOnce: 2,
   /** Files of one repair, those in archives included. */
   maxFiles: 2000,
@@ -30,12 +30,25 @@ export const DEFAULT_REPAIR_SETTINGS = Object.freeze({
   maxPagesPerFile: 2000,
   /** Computing time of one file; waiting for a model does not count. */
   maxMinutesPerFile: 10,
-  /** JavaScript memory of the thread that repairs a file. */
+  /** JavaScript memory of the process that repairs a file. It may hold twice as much in all. */
   workerMemoryMB: 1024
 });
 
 /** Share of the time of a file that reading scans may take. The rest is for the repair. */
 export const SCAN_SHARE = 0.6;
+
+/** After this many files in a row that took too long, the next ones get a tenth of the time. */
+export const SLOW_FILES_IN_A_ROW = 3;
+export const SHORT_SHARE = 0.1;
+/**
+ * Computing time of a repair as a whole: that of six files at their limit, and
+ * more for every page that was repaired. An archive of slow files ends here;
+ * one with real work does not notice it.
+ */
+export const BUDGET_FILES = 6;
+export const BUDGET_SECONDS_PER_PAGE = 15;
+/** So long a repair runs before it lets that of somebody else go first. */
+export const TURN_MS = 10 * 60_000;
 
 /** Repairs one person keeps at most. */
 export const MAX_REPAIRS_PER_USER = 20;

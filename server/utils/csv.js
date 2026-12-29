@@ -7,7 +7,8 @@
 
 /**
  * Escape a single CSV field. Wraps the value in double quotes and doubles any
- * embedded quotes when it contains a comma, quote, CR, or newline. Also guards
+ * embedded quotes when it contains a comma, semicolon (what Excel splits at in
+ * many countries), quote, CR, or newline. Also guards
  * against spreadsheet formula injection: a value starting with =, +, -, @, or a
  * tab is prefixed with a single quote so Excel/Sheets/LibreOffice treat it as
  * text rather than executing it as a formula.
@@ -20,7 +21,7 @@ export function escapeCsvField(value) {
   if (/^[=+\-@\t\r]/.test(str)) {
     str = `'${str}`;
   }
-  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+  if (/[,;"\n\r]/.test(str)) {
     return `"${str.replaceAll('"', '""')}"`;
   }
   return str;

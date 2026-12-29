@@ -620,7 +620,8 @@ Document translation (see [Document translation](document-translation.md)):
 PDF accessibility repair (see [PDF accessibility](pdf-accessibility.md)):
 
 - `ihub.pdf_accessibility.duration` - histogram (seconds) of one run of a repair with all its
-  files, by `ihub.pdf_accessibility.outcome` (`done`, `failed`, `cancelled`)
+  files, by `ihub.pdf_accessibility.outcome` (`done`, `failed`, `cancelled`, `handedOver`: the rest
+  waits, so that the repair of another person has a turn)
 - `ihub.pdf_accessibility.file.duration` - histogram (seconds) of the repair of one PDF, by
   outcome (`done`, `needsPerson`, `refused`, `failed`). Many `failed` files mean that the limits
   for time or memory are too low for these files

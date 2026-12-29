@@ -16,6 +16,7 @@ import {
   isRepaired,
   LANGUAGE_TAG
 } from '../../../../../shared/pdfAccessibility/repair.js';
+import logger from '../../../../utils/logger.js';
 import {
   limitFrom,
   nextOffsetCursor,
@@ -29,19 +30,16 @@ import {
   getAccessibilityRepairRepository
 } from './AccessibilityRepairRepository.js';
 import { FileFailure } from './repairInWorker.js';
+import { repairJobSpec } from './repairJob.js';
 import { repairOneFile, statusFieldsOf } from './repairOneFile.js';
 import { reportOf } from './repairReport.js';
-import {
-  MAX_REPAIRS_PER_USER,
-  REPAIR_JOB_KIND,
-  REPAIR_POOL,
-  REPAIR_SOURCE,
-  repairSettings
-} from './repairSettings.js';
+import { MAX_REPAIRS_PER_USER, repairSettings } from './repairSettings.js';
 import { openUpload } from './uploadedFiles.js';
 
 /** How often a file is written again when somebody keeps changing it meanwhile. */
 const MOST_BUILDS = 5;
+/** A file that could not be written again is not tried at every download. */
+const RETRY_MS = 60 * 60_000;
 const MAX_NAME = 200;
 
 const notFound = () => new ServiceError('REPAIR_NOT_FOUND', 'There is no such repair');
@@ -97,13 +95,11 @@ export class AccessibilityRepairService {
    * @returns {Promise<Object>} The repair, `queued`.
    */
   async create(user, { uploads, app = null, language = null, describePictures = true }) {
+    if (!Array.isArray(uploads) || !uploads.length) {
+      throw new ServiceError('BAD_REQUEST', 'Send at least one file');
+    }
     if (language && !LANGUAGE_TAG.test(language)) {
       throw new ServiceError('BAD_REQUEST', 'Use a language code such as "de" or "en-GB"');
-    }
-    if ((await this.list(user)).length >= MAX_REPAIRS_PER_USER) {
-      throw new ServiceError('REPAIR_LIMIT_REACHED', 'Too many repairs are kept', {
-        details: { max: MAX_REPAIRS_PER_USER }
-      });
     }
     const { files, close } = await openUpload(uploads, this.settings);
     let record;
@@ -119,10 +115,16 @@ export class AccessibilityRepairService {
           preferredModel: app?.preferredModel ?? null,
           status: 'queued'
         },
-        files()
+        files(),
+        { most: MAX_REPAIRS_PER_USER }
       );
     } finally {
       close();
+    }
+    if (!record) {
+      throw new ServiceError('REPAIR_LIMIT_REACHED', 'Too many repairs are kept', {
+        details: { max: MAX_REPAIRS_PER_USER }
+      });
     }
     try {
       return await this._submit(user, record, () => true);
@@ -135,7 +137,9 @@ export class AccessibilityRepairService {
   async _submit(user, before, canStart) {
     const jobRunId = `accessibility-${randomUUID()}`;
     const record = await this.repository.update(before.id, current =>
-      canStart(current) ? { status: 'queued', error: null, current: [], jobRunId } : null
+      canStart(current)
+        ? { status: 'queued', error: null, current: [], effort: null, jobRunId }
+        : null
     );
     if (!record) {
       throw new ServiceError(
@@ -146,20 +150,13 @@ export class AccessibilityRepairService {
     try {
       await (
         await this._executor()
-      ).submit({
-        runId: jobRunId,
-        kind: REPAIR_JOB_KIND,
-        origin: 'person',
-        recipe: {
-          source: REPAIR_SOURCE,
-          repairId: before.id,
-          ...(before.appId ? { appId: before.appId } : {})
-        },
-        principalRef: personPrincipalRefOf(user),
-        principal: user,
-        pool: REPAIR_POOL,
-        resumable: true
-      });
+      ).submit(
+        repairJobSpec(before, {
+          runId: jobRunId,
+          principal: user,
+          principalRef: personPrincipalRefOf(user)
+        })
+      );
     } catch (error) {
       const { status, error: previousError } = before;
       await this.repository.update(before.id, () => ({ status, error: previousError ?? null }));
@@ -305,13 +302,22 @@ export class AccessibilityRepairService {
     return updated;
   }
 
-  /** Write the file again when something in it was changed since. */
+  /**
+   * Write the file again when something in it was changed since.
+   *
+   * @returns {Promise<Object>} The file. Its `builtRevision` stays behind when it could not be
+   *   written again: the copy from before is still there.
+   */
   async ensureBuilt(user, id, fileId) {
+    const isCurrent = ({ status, builtRevision, revision, failedBuild }) =>
+      !isRepaired(status) ||
+      builtRevision === revision ||
+      (failedBuild?.revision === revision && Date.now() - failedBuild.at < RETRY_MS);
     const before = await this.file(user, id, fileId);
-    if (!isRepaired(before.status) || before.builtRevision === before.revision) return before;
+    if (isCurrent(before)) return before;
     return this.repository.withBuild(id, fileId, async () => {
       let file = await this.file(user, id, fileId);
-      for (let build = 0; build < MOST_BUILDS && file.builtRevision !== file.revision; build += 1) {
+      for (let build = 0; build < MOST_BUILDS && !isCurrent(file); build += 1) {
         await this._build(file);
         file = await this.file(user, id, fileId);
       }
@@ -319,24 +325,38 @@ export class AccessibilityRepairService {
     });
   }
 
-  async _build({ repairId: id, id: fileId, path: filePath, revision }) {
-    const [original, content] = await Promise.all([
-      this.repository.read(id, fileId, FILE_CONTENTS.original),
-      this.repository.readJson(id, fileId, FILE_CONTENTS.plan)
-    ]);
-    if (!original || !content) throw fileNotFound();
+  async _build({ repairId: id, id: fileId, ownerId, path: filePath, revision }) {
+    const content = await this.repository.readJson(id, fileId, FILE_CONTENTS.plan);
+    if (!content) throw fileNotFound();
     const made = await repairOneFile(
-      original,
-      { fileName: path.posix.basename(filePath), content, settings: this.settings },
+      async () => {
+        const original = await this.repository.read(id, fileId, FILE_CONTENTS.original);
+        if (!original) throw new FileFailure('damaged');
+        return original;
+      },
+      {
+        fileName: path.posix.basename(filePath),
+        content,
+        settings: this.settings,
+        share: { of: `build:${ownerId}`, most: 1 }
+      },
       this.deps
     ).catch(error => {
       if (!(error instanceof FileFailure)) throw error;
-      throw new ServiceError('REPAIR_FILE_FAILED', 'The file could not be written again', {
-        cause: error
+      logger.warn('A repaired PDF could not be written again', {
+        component: 'PdfAccessibility',
+        repairId: id,
+        fileId,
+        error: error.code,
+        cause: error.cause?.name
       });
+      return {};
     });
     if (!made.result) {
-      throw new ServiceError('REPAIR_FILE_FAILED', 'The file could not be written again');
+      await this.repository.updateFile(id, fileId, () => ({
+        failedBuild: { revision, at: Date.now() }
+      }));
+      return;
     }
     const contents = {};
     await this.repository.updateFile(
@@ -353,7 +373,8 @@ export class AccessibilityRepairService {
         return {
           ...made.fields,
           ...statusFieldsOf(next, next.report.check),
-          builtRevision: revision
+          builtRevision: revision,
+          failedBuild: null
         };
       },
       contents
@@ -372,7 +393,11 @@ export class AccessibilityRepairService {
       .filter(entry => !page || entry.page === page);
   }
 
-  /** @returns {Promise<{ name: string, data: Buffer }>} */
+  /**
+   * The repaired copy. When the last changes could not be written, the copy from before them.
+   *
+   * @returns {Promise<{ name: string, data: Buffer }>}
+   */
   async result(user, id, fileId) {
     const file = await this.ensureBuilt(user, id, fileId);
     if (!isRepaired(file.status)) {
@@ -391,29 +416,45 @@ export class AccessibilityRepairService {
     return { name: path.posix.basename(file.path), data };
   }
 
-  async report(user, id) {
+  /** @param {Set<string>} [originals] - See `archive`. */
+  async report(user, id, originals) {
     const record = await this.get(user, id);
     const files = await this.repository.files(id);
-    return reportOf(record, files, fileId =>
-      this.repository.readJson(id, fileId, FILE_CONTENTS.plan)
+    return reportOf(
+      record,
+      files,
+      fileId => this.repository.readJson(id, fileId, FILE_CONTENTS.plan),
+      originals
     );
   }
 
   /**
    * Every file at its old place: repaired where that worked, as it came where
-   * not. One at a time, so the archive is never whole in memory.
+   * not. One at a time, so the archive is never whole in memory. No file can
+   * stop the others: one that cannot be written again goes as it was before.
    *
+   * @param {Object} user
+   * @param {string} id
+   * @param {Set<string>} [originals] - Gets the ids of repaired files that have no copy after
+   *   all, for the report.
    * @yields {{ path: string, data: Buffer }}
    */
-  async *archive(user, id) {
+  async *archive(user, id, originals = new Set()) {
     const record = await this.get(user, id);
     for (const { id: fileId } of await this.repository.files(record.id)) {
-      const file = await this.ensureBuilt(user, id, fileId);
-      const data = await this.repository.read(
-        id,
-        fileId,
-        isRepaired(file.status) ? FILE_CONTENTS.result : FILE_CONTENTS.original
+      await this.ensureBuilt(user, id, fileId).catch(error =>
+        logger.warn('A repaired PDF goes into the archive as it was before the last changes', {
+          component: 'PdfAccessibility',
+          repairId: id,
+          fileId,
+          error: error?.code || error?.name
+        })
       );
+      const file = await this.file(user, id, fileId);
+      const copy =
+        isRepaired(file.status) && (await this.repository.read(id, fileId, FILE_CONTENTS.result));
+      if (isRepaired(file.status) && !copy) originals.add(fileId);
+      const data = copy || (await this.repository.read(id, fileId, FILE_CONTENTS.original));
       if (data) yield { path: file.path, data };
     }
   }

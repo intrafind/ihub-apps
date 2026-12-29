@@ -13,13 +13,15 @@ import configCache from '../../../../configCache.js';
 import { isActiveRepair } from '../../../../../shared/pdfAccessibility/repair.js';
 import { isStorageReady } from '../../../../storage/bootstrap.js';
 import logger from '../../../../utils/logger.js';
-import { getAccessibilityRepairRepository } from './AccessibilityRepairRepository.js';
+import { getAccessibilityRepairRepository, isReceiving } from './AccessibilityRepairRepository.js';
 import { repairSettings } from './repairSettings.js';
 
 const COMPONENT = 'PdfAccessibility';
 const HOUR_MS = 60 * 60 * 1000;
 /** A job writes after every file. One that has been silent this long is gone. */
 const SILENT_MS = 24 * HOUR_MS;
+/** Unpacking the largest archive takes minutes. */
+const RECEIVING_MS = 6 * HOUR_MS;
 
 /**
  * @param {Object} [options] - For tests.
@@ -31,12 +33,14 @@ export async function sweepRepairs({
 } = {}) {
   if (!repository.isAvailable()) return { scanned: 0, deleted: 0 };
   const { retentionHours } = repairSettings(configCache.getPlatform());
-  const { scanned, expired } = await repository.findExpired(({ status, updatedAt }) => {
+  const { scanned, expired } = await repository.findExpired(record => {
+    const { status, updatedAt } = record;
     const age = now - Date.parse(updatedAt);
+    if (isReceiving(record)) return age > RECEIVING_MS;
     return !(isActiveRepair(status) && age < SILENT_MS) && age > retentionHours * HOUR_MS;
   });
   for (const id of expired) await repository.remove(id);
-  await repository.removeOrphans(now - SILENT_MS);
+  await repository.removeOrphans();
   if (expired.length) {
     logger.info('Removed expired PDF repairs', { component: COMPONENT, deleted: expired.length });
   }

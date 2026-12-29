@@ -921,6 +921,8 @@ export const REPAIR_ERROR_CODES = Object.freeze({
   REPAIR_ARCHIVE_UNREADABLE: 400,
   REPAIR_LIMIT_REACHED: 409,
   REPAIR_ALREADY_STARTED: 409,
+  /** Its files took far longer than their pages explain. */
+  REPAIR_OUT_OF_TIME: 503,
   /** The file is not repaired yet, or could not be. */
   REPAIR_FILE_NOT_READY: 409,
   REPAIR_FILE_FAILED: 500

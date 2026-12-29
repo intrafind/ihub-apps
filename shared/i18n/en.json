@@ -13856,7 +13856,8 @@
       "afterAlt": "Page {{page}} of the repaired copy",
       "orderAlt": "Page {{page}} with numbers in the order in which it is read. The list beside it says the same.",
       "pictureFailed": "The page cannot be shown.",
-      "writing": "The copy is written again…"
+      "writing": "The copy is written again…",
+      "notWritten": "The copy could not be written with your last changes. What you see and download is the copy from before. Your changes are kept, and iHub tries again later."
     },
     "speech": {
       "title": "What a screen reader says",
@@ -13908,7 +13909,13 @@
       "pagesToCheck": "Pages to look at",
       "details": "What to look at",
       "check": "Automatic check (PDF/UA-1)",
-      "page": "Page"
+      "page": "Page",
+      "notes": "Good to know"
+    },
+    "notes": {
+      "protection-lost": "The original did not allow changes or copying. The copy has no such protection.",
+      "changes-missing": "Your last changes are not in this copy.",
+      "original-instead": "There is no repaired copy in the archive. The file is the original."
     }
   },
   "disclaimer": {
@@ -18920,7 +18927,8 @@
     "REPAIR_LIMIT_REACHED": "You keep {{max}} repairs already. Delete one that you do not need any more.",
     "REPAIR_ALREADY_STARTED": "The repair is running already, or nothing is left to do.",
     "REPAIR_FILE_NOT_READY": "There is no repaired copy of this file yet.",
-    "REPAIR_FILE_FAILED": "The copy could not be written again. Your changes are kept. Try again later."
+    "REPAIR_FILE_FAILED": "The copy could not be written again. Your changes are kept. Try again later.",
+    "REPAIR_OUT_OF_TIME": "The files took much longer than usual, so the repair was stopped. Finished files are kept. Select “Continue” to go on with the others, or leave out the files that take too long."
   },
   "workspace": {
     "backTo": "Back to {{name}}",

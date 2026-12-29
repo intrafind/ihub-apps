@@ -1889,7 +1889,8 @@
       "afterAlt": "Seite {{page}} der aufbereiteten Kopie",
       "orderAlt": "Seite {{page}} mit Nummern in der Reihenfolge, in der vorgelesen wird. Die Liste daneben sagt dasselbe.",
       "pictureFailed": "Die Seite kann nicht gezeigt werden.",
-      "writing": "Die Kopie wird neu geschrieben …"
+      "writing": "Die Kopie wird neu geschrieben …",
+      "notWritten": "Die Kopie konnte mit Ihren letzten Änderungen nicht geschrieben werden. Sie sehen und bekommen die Kopie von davor. Ihre Änderungen bleiben erhalten, und iHub versucht es später noch einmal."
     },
     "speech": {
       "title": "Was ein Screenreader sagt",
@@ -1941,7 +1942,13 @@
       "pagesToCheck": "Seiten zum Ansehen",
       "details": "Was anzusehen ist",
       "check": "Automatische Prüfung (PDF/UA-1)",
-      "page": "Seite"
+      "page": "Seite",
+      "notes": "Gut zu wissen"
+    },
+    "notes": {
+      "protection-lost": "Das Original war gegen Ändern oder Kopieren geschützt. Die Kopie hat diesen Schutz nicht mehr.",
+      "changes-missing": "Ihre letzten Änderungen sind nicht in dieser Kopie.",
+      "original-instead": "Im Archiv ist keine aufbereitete Kopie. Die Datei ist das Original."
     }
   },
   "disclaimer": {
@@ -18919,7 +18926,8 @@
     "REPAIR_LIMIT_REACHED": "Sie haben schon {{max}} Aufbereitungen. Löschen Sie eine, die Sie nicht mehr brauchen.",
     "REPAIR_ALREADY_STARTED": "Die Aufbereitung läuft schon, oder es ist nichts mehr zu tun.",
     "REPAIR_FILE_NOT_READY": "Von dieser Datei gibt es noch keine aufbereitete Kopie.",
-    "REPAIR_FILE_FAILED": "Die Kopie konnte nicht neu geschrieben werden. Ihre Änderungen bleiben erhalten. Versuchen Sie es später noch einmal."
+    "REPAIR_FILE_FAILED": "Die Kopie konnte nicht neu geschrieben werden. Ihre Änderungen bleiben erhalten. Versuchen Sie es später noch einmal.",
+    "REPAIR_OUT_OF_TIME": "Die Dateien haben viel länger gebraucht als üblich, deshalb wurde die Aufbereitung angehalten. Fertige Dateien bleiben erhalten. Wählen Sie „Fortsetzen“, um mit den anderen weiterzumachen, oder lassen Sie die Dateien weg, die zu lange brauchen."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",

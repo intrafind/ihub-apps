@@ -67,7 +67,7 @@ const messagesFor = ({ png, near }, language) => [
   {
     role: 'user',
     content: near
-      ? `The words around the picture:\n<words>\n${near.replace(/<\/?words>/gi, '')}\n</words>`
+      ? `The words around the picture:\n<words>\n${near.replaceAll('<', '&lt;')}\n</words>`
       : 'There are no words around the picture.',
     imageData: [{ base64: Buffer.from(png).toString('base64'), fileType: 'image/png' }]
   }

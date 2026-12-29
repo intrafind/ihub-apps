@@ -4,12 +4,14 @@
 /**
  * The background job of a repair: one file after the other, each saved as soon
  * as it is done. A restart goes on with the first file that is not finished,
- * and no file can stop those after it.
+ * and no file can stop those after it. A repair that takes long hands over to
+ * the repairs of other people, and one that only burns time ends.
  *
  * No name and no text of a file reaches the log, a metric or a span.
  *
  * @module services/documents/accessibility/service/repairJob
  */
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import configCache from '../../../../configCache.js';
 import { isActiveRepair } from '../../../../../shared/pdfAccessibility/repair.js';
@@ -30,12 +32,24 @@ import {
 import { createPictureDescriber, pictureModelFor } from './describePictures.js';
 import { FileFailure } from './repairInWorker.js';
 import { repairOneFile } from './repairOneFile.js';
-import { repairSettings } from './repairSettings.js';
+import {
+  BUDGET_FILES,
+  BUDGET_SECONDS_PER_PAGE,
+  REPAIR_JOB_KIND,
+  REPAIR_POOL,
+  REPAIR_SOURCE,
+  repairSettings,
+  SHORT_SHARE,
+  SLOW_FILES_IN_A_ROW,
+  TURN_MS
+} from './repairSettings.js';
 
 const COMPONENT = 'PdfAccessibility';
 /** How often the page learns at which page of a file the job is. */
 const PROGRESS_MS = 1500;
-/** A file that was begun this often and never ended took the server down with it. */
+/** How often a job looks whether somebody else waits, once its turn is over. */
+const LOOK_MS = 15_000;
+/** A file that ran alone this often and never ended took the server down with it. */
 const MOST_ATTEMPTS = 2;
 
 /** The repair was deleted, or started again by another job. */
@@ -45,6 +59,65 @@ class RepairGone extends Error {
     this.name = 'RepairGone';
     this.code = 'REPAIR_NOT_FOUND';
   }
+}
+
+/** The repair used up its time without much to show for it. */
+class OutOfTime extends Error {
+  constructor() {
+    super('The repair took too long');
+    this.name = 'OutOfTime';
+    this.code = 'REPAIR_OUT_OF_TIME';
+  }
+}
+
+/** The job of a repair, as the executor takes it. */
+export const repairJobSpec = (record, { runId, principal, principalRef }) => ({
+  runId,
+  kind: REPAIR_JOB_KIND,
+  origin: 'person',
+  recipe: {
+    source: REPAIR_SOURCE,
+    repairId: record.id,
+    ...(record.appId ? { appId: record.appId } : {})
+  },
+  principalRef,
+  principal,
+  pool: REPAIR_POOL,
+  resumable: true
+});
+
+/** Whether somebody else has a repair that could run if this one made room. */
+async function somebodyWaits(executor, ownerId) {
+  const { quotas } = await executor.admission.snapshot();
+  return quotas.some(({ principalId, entries }) => {
+    const states = entries.filter(({ pool }) => pool === REPAIR_POOL).map(({ state }) => state);
+    return principalId !== ownerId && states.includes('queued') && !states.includes('running');
+  });
+}
+
+/**
+ * What a repair has cost, over all its turns. One archive of files made to be
+ * slow must not keep the few places busy for days.
+ */
+function effortOf({ effort }, settings) {
+  const { computingMs = 0, pages = 0, slowFiles = 0 } = effort || {};
+  const fileMs = settings.maxMinutesPerFile * 60_000;
+  const spent = { computingMs, pages, slowFiles };
+  return {
+    spent,
+    isUsedUp: () =>
+      spent.computingMs > BUDGET_FILES * fileMs + spent.pages * BUDGET_SECONDS_PER_PAGE * 1000,
+    /** The settings for the next file. */
+    settings: () =>
+      spent.slowFiles < SLOW_FILES_IN_A_ROW
+        ? settings
+        : { ...settings, maxMinutesPerFile: settings.maxMinutesPerFile * SHORT_SHARE },
+    add({ ms = 0, addedPages = 0, isTooSlow = false }) {
+      spent.computingMs += ms;
+      spent.pages += addedPages;
+      spent.slowFiles = isTooSlow ? spent.slowFiles + 1 : 0;
+    }
+  };
 }
 
 async function describerOf(record, { llmClient, user, settings, signal }) {
@@ -59,8 +132,15 @@ async function describerOf(record, { llmClient, user, settings, signal }) {
   );
 }
 
-/** Repair every file that waits. */
-async function repairFiles(record, { repository, llmClient, user, settings, signal, deps }) {
+/**
+ * Repair every file that waits.
+ *
+ * @returns {Promise<boolean>} Whether all are done; false when somebody else goes first.
+ */
+async function repairFiles(
+  record,
+  { repository, llmClient, user, settings, signal, executor, deps }
+) {
   const { id, jobRunId } = record;
   const isMine = current => current.jobRunId === jobRunId;
   const saved = result => {
@@ -83,7 +163,18 @@ async function repairFiles(record, { repository, llmClient, user, settings, sign
   );
   const describe = await describerOf(record, { llmClient, user, settings, signal });
 
-  /** Where each thread is: `{ id, path, step, page, pages }`. */
+  const effort = effortOf(record, settings);
+  const saveEffort = () =>
+    repository.update(id, current => (isMine(current) ? { effort: effort.spent } : null));
+  let lookAt = Date.now() + TURN_MS;
+  let isTurnOver = false;
+  async function lookForOthers() {
+    if (isTurnOver || !executor || Date.now() < lookAt) return;
+    lookAt = Date.now() + LOOK_MS;
+    isTurnOver = await somebodyWaits(executor, String(record.ownerId)).catch(() => false);
+  }
+
+  /** Where each process is: `{ id, path, step, page, pages }`. */
   const places = new Map();
   let shownAt = 0;
   let showing = Promise.resolve();
@@ -95,8 +186,9 @@ async function repairFiles(record, { repository, llmClient, user, settings, sign
       .catch(() => {});
   };
 
-  async function repairFile(file) {
-    const attempts = (file.attempts || 0) + 1;
+  /** `isAlone`: it was open when the server ended, so it may be the one that ended it. */
+  async function repairFile(file, { isAlone = false } = {}) {
+    const attempts = (file.attempts || 0) + (isAlone ? 1 : 0);
     const start =
       attempts > MOST_ATTEMPTS
         ? { status: 'failed', reason: 'crashed' }
@@ -109,16 +201,20 @@ async function repairFiles(record, { repository, llmClient, user, settings, sign
     show();
     let made;
     try {
-      const original = await repository.read(id, file.id, FILE_CONTENTS.original);
-      if (!original) throw new FileFailure('damaged');
       made = await repairOneFile(
-        original,
+        async () => {
+          const original = await repository.read(id, file.id, FILE_CONTENTS.original);
+          if (!original) throw new FileFailure('damaged');
+          return original;
+        },
         {
           fileName: path.posix.basename(file.path),
           language: record.language,
-          settings,
+          settings: effort.settings(),
           describe,
           signal,
+          share: { of: `job:${record.ownerId}`, most: settings.filesAtOnce },
+          isAlone,
           onProgress: ({ step, page, total }) => {
             const place = places.get(file.id);
             if (!place) return;
@@ -134,7 +230,7 @@ async function repairFiles(record, { repository, llmClient, user, settings, sign
         // Stopped from outside: that says nothing about the file.
         await repository
           .updateFile(id, file.id, (_, current) =>
-            isMine(current) ? { status: 'waiting', attempts: attempts - 1 } : null
+            isMine(current) ? { status: 'waiting', attempts: file.attempts || 0 } : null
           )
           .catch(() => {});
       }
@@ -146,10 +242,18 @@ async function repairFiles(record, { repository, llmClient, user, settings, sign
         error: error.code,
         cause: error.cause?.name
       });
-      made = { fields: { status: 'failed', reason: error.code, pagesToCheck: 0 } };
+      made = {
+        fields: { status: 'failed', reason: error.code, pagesToCheck: 0 },
+        computingMs: error.computingMs
+      };
     } finally {
       places.delete(file.id);
     }
+    effort.add({
+      ms: made.computingMs,
+      addedPages: made.result ? made.fields.pages : 0,
+      isTooSlow: made.fields.reason === 'timed-out'
+    });
     signal.throwIfAborted();
     await currentHold()?.check('step');
     saved(
@@ -184,23 +288,35 @@ async function repairFiles(record, { repository, llmClient, user, settings, sign
     }
   }
 
-  const queue = files.filter(({ status }) => status === 'waiting' || status === 'running');
-  const work = async () => {
-    for (let file = queue.shift(); file; file = queue.shift()) {
+  const next = (queue, options) => async () => {
+    while (queue.length && !isTurnOver) {
       signal.throwIfAborted();
-      await repairFile(file);
+      if (effort.isUsedUp()) throw new OutOfTime();
+      await repairFile(queue.shift(), options);
+      await lookForOthers();
     }
   };
+  // Open when the server ended: one of them may have ended it, the others only ran beside it.
+  // Each alone, so that only the right one uses up its attempts.
+  const suspects = files.filter(({ status }) => status === 'running');
+  const queue = files.filter(({ status }) => status === 'waiting');
+  const work = next(queue);
   // The first error ends the others too: they find an empty queue.
-  await Promise.all(
-    Array.from({ length: settings.filesAtOnce }, () =>
-      work().catch(error => {
-        queue.length = 0;
-        throw error;
-      })
-    )
-  );
-  await showing;
+  try {
+    await next(suspects, { isAlone: true })();
+    await Promise.all(
+      Array.from({ length: settings.filesAtOnce }, () =>
+        work().catch(error => {
+          queue.length = 0;
+          throw error;
+        })
+      )
+    );
+  } finally {
+    await showing;
+    await saveEffort().catch(() => {});
+  }
+  if (suspects.length || queue.length) return false;
   saved(
     await repository.update(id, current =>
       isMine(current)
@@ -208,6 +324,24 @@ async function repairFiles(record, { repository, llmClient, user, settings, sign
         : null
     )
   );
+  return true;
+}
+
+/** Queue the rest of a repair again, behind those who wait. */
+async function handOver(record, { repository, executor, principal, principalRef }) {
+  const runId = `accessibility-${randomUUID()}`;
+  const queued = await repository.update(record.id, current =>
+    current.jobRunId === record.jobRunId ? { status: 'queued', current: [], jobRunId: runId } : null
+  );
+  if (!queued) throw new RepairGone();
+  try {
+    await executor.submit(repairJobSpec(record, { runId, principal, principalRef }));
+  } catch (error) {
+    await repository.update(record.id, current =>
+      current.jobRunId === runId ? { jobRunId: record.jobRunId } : null
+    );
+    throw error;
+  }
 }
 
 /** What a stopped or failed job means for the person, or null when it goes on elsewhere. */
@@ -218,7 +352,7 @@ function endOf(error, signal) {
       ? { status: 'cancelled', code: 'CANCELLED' }
       : null;
   }
-  return { status: 'failed', code: 'REPAIR_FAILED' };
+  return { status: 'failed', code: error instanceof OutOfTime ? error.code : 'REPAIR_FAILED' };
 }
 
 /**
@@ -229,7 +363,7 @@ function endOf(error, signal) {
  * @returns {Promise<{ state: string, code: string }|{ release: true }>}
  */
 export async function executeRepairJob(
-  { head, principal, signal },
+  { head, principal, signal, executor },
   { repository = getAccessibilityRepairRepository(), llmClient = null, ...deps } = {}
 ) {
   const { repairId } = head.recipe;
@@ -243,14 +377,24 @@ export async function executeRepairJob(
     async span => {
       let end = { status: 'done', code: 'DONE' };
       try {
-        await repairFiles(record, {
+        const isDone = await repairFiles(record, {
           repository,
           llmClient,
           user: principal,
           settings,
           signal,
+          executor,
           deps
         });
+        if (!isDone) {
+          await handOver(record, {
+            repository,
+            executor,
+            principal,
+            principalRef: head.principalRef
+          });
+          end = { status: 'done', code: 'HANDED_OVER', outcome: 'handedOver' };
+        }
       } catch (error) {
         if (releasesRun(signal.reason)) return { release: true };
         if (isLeaseLost(error)) return { state: 'failed', code: 'LEASE_LOST' };
@@ -273,7 +417,7 @@ export async function executeRepairJob(
         }
       }
       recordAccessibilityRepair({
-        outcome: end.status,
+        outcome: end.outcome || end.status,
         seconds: (Date.now() - started) / 1000
       });
       return { state: end.status, code: end.code };

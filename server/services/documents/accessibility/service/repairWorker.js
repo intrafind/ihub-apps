@@ -2,13 +2,16 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Worker thread: repairs one PDF. An upload is untrusted and can be large;
- * `repairInWorker.js` ends the thread when it takes too long.
+ * Child process: repairs one PDF. An upload is untrusted and can be large;
+ * `repairInWorker.js` ends the process when it takes too long, and
+ * `repairWatchdog.js` when it needs too much memory.
  *
  * Pictures without words go out as `pictures` messages and come back as
- * `descriptions`, so no file or key of a model is in this thread.
+ * `descriptions`, so no file or key of a model is in this process.
  */
-import { parentPort, workerData } from 'node:worker_threads';
+import { writeFile } from 'node:fs/promises';
+import { serialize } from 'node:v8';
+import { Worker } from 'node:worker_threads';
 import { createScanReader } from '../scanReader.js';
 import { changedPages, pageCountOf, picturesOf } from './pagePictures.js';
 
@@ -18,8 +21,22 @@ for (const level of ['log', 'info', 'warn', 'error']) console[level] = () => {};
 /** Pictures per message: each is up to a few hundred KB. */
 const PICTURES_AT_ONCE = 8;
 
-const send = (type, data = {}, transfer = []) =>
-  parentPort.postMessage({ type, ...data }, transfer);
+// Ctrl+C reaches every process of a terminal. The server decides what ends here.
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {});
+process.on('disconnect', () => process.exit());
+// When the machine runs out of memory, Linux ends this process and not the server.
+if (process.platform === 'linux') {
+  writeFile('/proc/self/oom_score_adj', '1000').catch(() => {});
+}
+
+const send = (type, data = {}) => process.send({ type, ...data });
+/** The answer goes into the memory of the server: a small file must not fill it. */
+function sendResult(result, maxBytes) {
+  if (serialize(result).length > maxBytes) {
+    return send('failed', { name: 'ResultTooLarge' });
+  }
+  return send('done', result);
+}
 
 /** What was found out about pictures stands in for what the plan says about them. */
 function forgetWords(nodes, known) {
@@ -29,7 +46,7 @@ function forgetWords(nodes, known) {
   }
 }
 
-async function repair({ bytes, options }) {
+async function repair({ bytes, options, engine, fonts, languageDir, maxResultBytes }) {
   const {
     maxPages,
     askForWords,
@@ -43,8 +60,8 @@ async function repair({ bytes, options }) {
   if (pages > maxPages) return send('done', { report: { refused: 'too-many-pages', pages } });
 
   const [{ repairPdf }, { fontProgram }] = await Promise.all([
-    import(workerData.engine),
-    import(workerData.fonts).catch(() => ({}))
+    import(engine),
+    import(fonts).catch(() => ({}))
   ]);
   const words = new Map(descriptions);
   if (givenPlan) forgetWords(givenPlan.children, words);
@@ -57,7 +74,7 @@ async function repair({ bytes, options }) {
       const group = missing.slice(at, at + PICTURES_AT_ONCE);
       const pictures = await picturesOf(bytes, group, current);
       if (!pictures.length) continue;
-      const answer = new Promise(resolve => parentPort.once('message', resolve));
+      const answer = new Promise(resolve => process.once('message', resolve));
       send('pictures', {
         pictures,
         language: current.language,
@@ -68,10 +85,7 @@ async function repair({ bytes, options }) {
     }
     return words;
   };
-  const scans =
-    scanBudgetMs > 0
-      ? createScanReader({ budgetMs: scanBudgetMs, languageDir: workerData.languageDir })
-      : null;
+  const scans = scanBudgetMs > 0 ? createScanReader({ budgetMs: scanBudgetMs, languageDir }) : null;
   const result = await repairPdf(bytes, {
     ...rest,
     ...(scans ? { readScan: scans.readScan } : {}),
@@ -84,11 +98,9 @@ async function repair({ bytes, options }) {
 
   send('progress', { progress: { step: 'compare' } });
   const different = await changedPages(bytes, result.bytes);
-  const repaired = new Uint8Array(result.bytes);
-  return send(
-    'done',
+  return sendResult(
     {
-      bytes: repaired,
+      bytes: result.bytes,
       plan: plan || result.plan,
       reading: result.reading || [],
       language: result.plan.language,
@@ -96,10 +108,15 @@ async function repair({ bytes, options }) {
       descriptions: [...words],
       report: { ...result.report, different, ...(scans ? { scans: scans.stats } : {}) }
     },
-    [repaired.buffer]
+    maxResultBytes
   );
 }
 
-parentPort.once('message', job =>
-  repair(job).catch(error => send('failed', { name: error?.name, message: error?.message }))
-);
+process.once('message', job => {
+  new Worker(new URL('./repairWatchdog.js', import.meta.url), {
+    workerData: { maxBytes: job.maxMemoryBytes, parentPid: process.ppid },
+    execArgv: [],
+    resourceLimits: { maxOldGenerationSizeMb: 32, maxYoungGenerationSizeMb: 8 }
+  });
+  repair(job).catch(error => send('failed', { name: error?.name, message: error?.message }));
+});

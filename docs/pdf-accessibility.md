@@ -42,6 +42,13 @@ their time is over.
 Every file of your archive is in the download. Files that could not be repaired are in it as they came.
 The report says which ones, and why. Files over the size limit are only named in the report.
 
+The column **Good to know** of the report names three more cases:
+
+- The original was protected against changes or copying. The copy has no such protection.
+- Your last changes could not be written into the copy. You get the copy from before them. iHub keeps your
+  changes and tries again at a download one hour later, or after your next change.
+- There is no repaired copy in the archive, so the file is the original.
+
 ### Look at a Page
 
 Select **Look at it** beside a file. **Pages to look at** lists the pages with the reason.
@@ -92,6 +99,13 @@ To switch the reading off, set `pdfAccessibility.readScans` to `false` in `platf
 
 One bad file never stops the others.
 
+### Files That Take Too Long
+
+- After three files in a row that took too long, each of the next ones gets a tenth of the time.
+- A repair ends when it used up its time: that of six files at their limit (60 minutes with the default),
+  and 15 seconds more for each repaired page. The finished files are kept. **Continue** goes on with the others.
+- After 10 minutes, a repair makes room when another person waits. It goes on after that one.
+
 ## Descriptions of Pictures
 
 A picture without a description goes to a model only when both are true:
@@ -140,14 +154,20 @@ is right. Look at the listed pages in any case.
 | Largest upload | `pdfAccessibility.maxUploadMB` in `platform.json` | 500 MB |
 | Largest archive when unpacked | `pdfAccessibility.maxUnpackedMB` in `platform.json` | 2,048 MB |
 | Largest file | `pdfAccessibility.maxFileMB` in `platform.json` | 100 MB |
-| Memory for one file | `pdfAccessibility.workerMemoryMB` in `platform.json` | 1,024 MB |
+| JavaScript memory for one file | `pdfAccessibility.workerMemoryMB` in `platform.json` | 1,024 MB |
+
+Each file is repaired in a process of its own, which gets none of the server's settings and keys. iHub ends the
+process at the time limit, or when it holds twice its JavaScript memory (2 GB with the default). Plan for this
+memory times the files at the same time and the repairs at the same time: 8 GB at most with the defaults. Most
+files need less than 0.5 GB. On a small server, set both numbers to 1.
 
 One person runs one repair at a time and keeps up to 20. A proxy in front of iHub has a limit for
 uploads of its own. Raise it to the size of your archives.
 
 The storage holds each file twice, original and copy, until the repair is deleted.
 
-After a restart of the server, a repair goes on with the first file that is not finished.
+After a restart of the server, a repair goes on with the first file that is not finished. Files that were open
+when the server ended run alone first. A file that ends the server twice in this way is given up.
 
 ## Who Can See a Repair
 

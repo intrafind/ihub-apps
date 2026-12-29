@@ -284,6 +284,12 @@ describe('a file', () => {
     await waitFor(() => expect(mockApi.fetchReadingList).toHaveBeenCalledTimes(2));
   });
 
+  test('says that the last changes are not in the copy', async () => {
+    mockApi.fetchRepairedFile.mockResolvedValue({ ...DETAILS, hasFailedBuild: true });
+    open(ADDRESS);
+    expect(await screen.findByText(key('file.notWritten'))).toBeInTheDocument();
+  });
+
   test('marks a page as looked at', async () => {
     mockApi.changeRepairedFile.mockResolvedValue({
       ...DETAILS,

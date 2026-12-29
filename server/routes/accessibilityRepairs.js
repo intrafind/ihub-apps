@@ -49,7 +49,10 @@ import { getAccessibilityRepairRepository } from '../services/documents/accessib
 import { getAccessibilityRepairService } from '../services/documents/accessibility/service/AccessibilityRepairService.js';
 import { picturesOf } from '../services/documents/accessibility/service/pictures.js';
 import { openPagesOf } from '../services/documents/accessibility/service/repairOneFile.js';
-import { reportCsv } from '../services/documents/accessibility/service/repairReport.js';
+import {
+  REPORT_FILES,
+  reportCsv
+} from '../services/documents/accessibility/service/repairReport.js';
 import { repairSettings } from '../services/documents/accessibility/service/repairSettings.js';
 import { sendArchive } from '../services/documents/accessibility/service/sendArchive.js';
 import { usableAppFor } from '../services/userApps/usableApp.js';
@@ -65,6 +68,8 @@ const MB = 1024 * 1024;
 const APP_TYPE = 'accessibility-repair';
 /** Single files of one upload; more come as an archive. */
 const MAX_PARTS = 100;
+/** So long the rest of an upload that is too large may still come in. */
+const REFUSED_UPLOAD_MS = 3000;
 const AUDIT_RESOURCE = 'pdfAccessibilityRepair';
 const RESOURCE = '/api/services/documents/accessibility-repairs';
 
@@ -157,7 +162,10 @@ function fileViewOf(file) {
       ? {
           // Counts the changes of a person; the copy lags behind until it is written again.
           revision: file.revision,
-          isBuilt: file.builtRevision === file.revision
+          isBuilt: file.builtRevision === file.revision,
+          // The last changes could not be written: the copy is the one from before them.
+          hasFailedBuild:
+            file.builtRevision !== file.revision && file.failedBuild?.revision === file.revision
         }
       : {})
   };
@@ -202,12 +210,29 @@ function receiveFiles(req, res, next) {
       })
     );
   };
-  if (Number(req.headers['content-length']) > maxUploadMB * MB + MB) return refuse();
+  // The parts have names and separators of their own.
+  const mostBytes = maxUploadMB * MB + MB;
+  if (Number(req.headers['content-length']) > mostBytes) return refuse();
   mkdtemp(path.join(os.tmpdir(), 'ihub-pdf-repair-')).then(dir => {
     req.repairUploadDir = dir;
     // Whatever happens next, also when the person leaves during the upload.
     res.once('close', () => removeUploads(dir));
     let number = 0;
+    let bytes = 0;
+    let isRefused = false;
+    // An upload in chunks does not say its size before.
+    const count = part => {
+      bytes += part.length;
+      if (bytes <= mostBytes) return;
+      isRefused = true;
+      req.off('data', count);
+      req.unpipe();
+      // Thrown away for a moment, so that the answer arrives. Then the connection ends.
+      req.resume();
+      res.once('finish', () => setTimeout(() => req.destroy(), REFUSED_UPLOAD_MS).unref());
+      refuse();
+    };
+    req.on('data', count);
     multer({
       storage: multer.diskStorage({
         destination: dir,
@@ -217,6 +242,7 @@ function receiveFiles(req, res, next) {
       defParamCharset: 'utf8',
       limits: { fileSize: maxUploadMB * MB, files: MAX_PARTS, fields: 5, fieldSize: 1000 }
     }).array('files', MAX_PARTS)(req, res, error => {
+      if (isRefused) return undefined;
       if (error?.code === 'LIMIT_FILE_SIZE') return refuse();
       if (error instanceof multer.MulterError) {
         return next(
@@ -415,7 +441,7 @@ export default function registerAccessibilityRepairRoutes(
    * /api/services/documents/accessibility-repairs/{id}/archive:
    *   get:
    *     summary: All files as a ZIP archive, with the report
-   *     description: "Every file at its old place: the repaired copy, or the original where there is none. The report says which."
+   *     description: "Every file at its old place: the repaired copy, or the original where there is none. The report says which. A file whose last changes could not be written comes as it was before them; `notes` in the report name it."
    *     tags: [PDF accessibility repairs]
    *     parameters:
    *       - { in: query, name: language, description: Of the words in report.csv, schema: { type: string, example: de } }
@@ -426,7 +452,8 @@ export default function registerAccessibilityRepairRoutes(
     const { language } = parsed(reportSchema, req.query);
     const { id } = req.params;
     const record = await service.get(req.user, id);
-    const files = service.archive(req.user, id);
+    const originals = new Set();
+    const files = service.archive(req.user, id, originals);
     // The first file before the first byte: until then an error is answered as one.
     const first = await files.next();
     const { name } = path.parse(record.name);
@@ -438,9 +465,9 @@ export default function registerAccessibilityRepairRoutes(
       if (!first.done) yield first.value;
       yield* files;
       // Last: a file that was written again on the way counts as it is now.
-      const report = await service.report(req.user, id);
-      yield { path: 'accessibility-report/report.csv', data: reportCsv(report, language) };
-      yield { path: 'accessibility-report/report.json', data: JSON.stringify(report, null, 2) };
+      const report = await service.report(req.user, id, originals);
+      yield { path: REPORT_FILES.csv, data: reportCsv(report, language) };
+      yield { path: REPORT_FILES.json, data: JSON.stringify(report, null, 2) };
     }
     try {
       await sendArchive(entries(), res);
