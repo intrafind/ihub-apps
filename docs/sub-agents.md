@@ -49,6 +49,12 @@ reports.
    The shipped apps **Chat** and **Web Chat** are set to **Normal**. Every other app starts at
    **Off**, also the apps you had before an update. Workflows and agents keep their own setting.
 
+   **Admin → Apps** shows the level of every app in the column **Sub-agents**, and the filter
+   **Sub-agents** lists the apps of one level.
+
+   An agent sets its own level in its form, in the field **Sub-agents**: **None**, **Normal** or
+   **Extensive**. A new agent is **Normal**. A personal app starts no sub-agents.
+
 3. Optional: lower the level for a model. Open the model in **Admin → Models** and set **Sub-agents**
    (`subAgents`):
 

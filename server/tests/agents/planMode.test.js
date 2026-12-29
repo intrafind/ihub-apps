@@ -256,6 +256,20 @@ describe('the workflow a plan becomes', () => {
     assert.deepEqual(workflow.results, { answer: `steps.${PLAN_CHECK_STEP_ID}.output.value` });
   });
 
+  it('hands to sub-agents as much as the agent does, Normal when nothing says (#4665)', () => {
+    for (const delegation of ['off', 'normal', 'extensive']) {
+      const agent = agentWith();
+      agent.content.delegation = delegation;
+      const context = planContextOf({ agent, plan });
+      assert.equal(buildPlanDefinition(plan, context).delegation, delegation);
+    }
+    const context = planContextOf({ agent: agentWith(), plan });
+    assert.equal(buildPlanDefinition(plan, context).delegation, 'normal');
+    // A context stored before the level was kept.
+    const { delegation: _dropped, ...old } = context;
+    assert.equal(buildPlanDefinition(plan, old).delegation, 'normal');
+  });
+
   it('starts with the approval when the agent asks for it, and every step comes after it', () => {
     const agent = agentWith({ approval: { required: true, coversLaterChanges: true } });
     const context = planContextOf({ agent, plan, language: 'de' });

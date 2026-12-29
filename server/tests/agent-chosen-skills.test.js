@@ -99,3 +99,15 @@ describe('the chat of an agent', () => {
     assert.deepEqual(getAssignedSkillIds(all), ['alpha', 'beta', 'everywhere']);
   });
 });
+
+describe('the delegation level of an agent (#4665)', () => {
+  test('is Normal for an agent that sets none, although an app that sets none is Off', () => {
+    assert.equal(appOf({}).delegation, 'normal');
+  });
+
+  test('is the level the agent sets', () => {
+    for (const delegation of ['off', 'normal', 'extensive']) {
+      assert.equal(appOf({ delegation }).delegation, delegation);
+    }
+  });
+});

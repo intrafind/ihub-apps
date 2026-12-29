@@ -48,6 +48,7 @@ import { errorMessage } from '../../tasks/utils/taskFormat';
 import { AGENTS_PATH, PROVIDED_AGENTS_PATH, agentPath } from '../utils/agentRoutes';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import {
+  AGENT_DELEGATION_LEVELS,
   AGENT_LIMITS,
   DEFAULT_PLAN_APPROVAL,
   isAgentId
@@ -83,6 +84,7 @@ const EMPTY = {
   procedure: null,
   planApproval: { ...DEFAULT_PLAN_APPROVAL },
   memoryScope: 'personal',
+  delegation: 'normal',
   ownNotes: false,
   groups: [],
   userSettableFields: [],
@@ -128,6 +130,7 @@ function formOf(agent) {
     procedure: agent.procedure || null,
     planApproval: { ...DEFAULT_PLAN_APPROVAL, ...agent.planApproval },
     memoryScope: agent.memoryScope === 'shared' ? 'shared' : 'personal',
+    delegation: AGENT_DELEGATION_LEVELS.includes(agent.delegation) ? agent.delegation : 'normal',
     ownNotes: agent.ownNotes === true,
     groups: Array.isArray(agent.access?.groups) ? agent.access.groups.map(group => group.id) : [],
     userSettableFields: Array.isArray(agent.userSettableFields) ? agent.userSettableFields : [],
@@ -160,6 +163,7 @@ function contentOf(form, agent) {
     // A planned agent keeps how its plans are approved.
     planApproval: form.mode === 'planned' ? form.planApproval : null,
     memoryScope: form.memoryScope === 'shared' ? 'shared' : 'personal',
+    delegation: form.delegation,
     ownNotes: form.ownNotes === true
   };
 }
@@ -204,6 +208,39 @@ function MemoryScopeChoice({ form, setForm, baseId, provided }) {
         );
       })}
     </fieldset>
+  );
+}
+
+/**
+ * How much a chat with the agent hands to sub-agents (the `subAgents`
+ * feature): shown only while the feature is on; the level stays as stored
+ * otherwise.
+ */
+function DelegationChoice({ form, setForm, baseId }) {
+  const { t } = useTranslation();
+  const id = `${baseId}-delegation`;
+  return (
+    <div data-testid="agent-delegation">
+      <label htmlFor={id} className="block text-sm font-medium text-fg">
+        {t('agents.editor.delegation.label')}
+      </label>
+      <select
+        id={id}
+        value={form.delegation}
+        onChange={event => setForm(prev => ({ ...prev, delegation: event.target.value }))}
+        aria-describedby={`${id}-hint`}
+        className={`${INPUT_CLASS} mt-1 max-w-xs`}
+      >
+        {AGENT_DELEGATION_LEVELS.map(level => (
+          <option key={level} value={level}>
+            {t(`agents.editor.delegation.${level}`)}
+          </option>
+        ))}
+      </select>
+      <p id={`${id}-hint`} className="mt-1 text-sm text-fg-muted">
+        {t('agents.editor.delegation.hint')}
+      </p>
+    </div>
   );
 }
 
@@ -967,6 +1004,9 @@ export default function AgentEditorPage({ provided = false }) {
                     baseId={baseId}
                     provided={provided}
                   />
+                  {features.isEnabled('subAgents', false) && (
+                    <DelegationChoice form={form} setForm={setForm} baseId={baseId} />
+                  )}
                   <Switch
                     checked={form.ownNotes}
                     onChange={set('ownNotes')}

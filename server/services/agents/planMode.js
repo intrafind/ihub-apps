@@ -47,6 +47,7 @@
  * @module services/agents/planMode
  */
 import { z } from 'zod';
+import { AGENT_DELEGATION_LEVELS } from '../../../shared/agentDefinition.js';
 import { MAX_CHECK_ROUNDS } from '../../validators/workflowStepSchemaV2.js';
 
 /** The prefix of the workflow id of a plan's run; no stored workflow has it. */
@@ -902,6 +903,11 @@ export function planStepSystemOf(agent) {
   return text.length > MAX_STEP_SYSTEM_CHARS ? text.slice(0, MAX_STEP_SYSTEM_CHARS) : text;
 }
 
+/** The agent's level of sub-agents, Normal when it sets none or an unknown one. */
+function planDelegationOf(level) {
+  return AGENT_DELEGATION_LEVELS.includes(level) ? level : 'normal';
+}
+
 /**
  * The plan context a run keeps with its definition (`record.source.plan`):
  * what the server adds to every revision of the plan.
@@ -934,6 +940,8 @@ export function planContextOf({
     grant: grant || planToolGrantOf(agent?.content?.tools),
     modelId: typeof modelId === 'string' && modelId ? modelId : null,
     system: planStepSystemOf(agent),
+    // How much the plan's steps hand to sub-agents: the agent's own level.
+    delegation: planDelegationOf(agent?.content?.delegation),
     approvalStep: approval.required && !inChat ? approvalStepOf(plan, { language }) : null
   };
 }
@@ -1153,6 +1161,8 @@ export function buildPlanDefinition(plan, context, { name = '', gates = [], list
     schemaVersion: 2,
     name: name ? `${WORDS.en.plan}: ${name}` : WORDS.en.plan,
     config: { maxExecutionTime: PLAN_MAX_EXECUTION_MS },
+    // A context stored before the level was kept has none: Normal, as an agent that sets none.
+    delegation: planDelegationOf(context.delegation),
     steps,
     // The answer as the Check left it: revised when a criterion was not met.
     results: { answer: `steps.${PLAN_CHECK_STEP_ID}.output.value` }

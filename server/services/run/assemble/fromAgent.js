@@ -32,6 +32,7 @@ import { NO_MODEL_AVAILABLE_ID, personalAppBase } from '../../../../shared/userA
 import configCache from '../../../configCache.js';
 import { isFeatureEnabled } from '../../../featureRegistry.js';
 import { PLANNED_MODE_FEATURE } from '../../agents/planToolIds.js';
+import { AGENT_DELEGATION_LEVELS } from '../../../../shared/agentDefinition.js';
 import { effectiveUserApp } from '../../userApps/ceiling.js';
 import { canUserAccessResource } from '../../../utils/authorization.js';
 
@@ -474,6 +475,11 @@ export function assembleAgentApp(
     agentSystemPrompt({ agent, memory, entries, model, planned, approvalRequired, worksFor })
   );
   if (!mayUseEarlierChats(agent)) app.earlierChats = false;
+  // How much a chat with the agent hands to sub-agents is the agent's own setting: an app
+  // that sets none is Off, an agent that sets none is Normal (`agentDefinitionSchema`).
+  app.delegation = AGENT_DELEGATION_LEVELS.includes(content.delegation)
+    ? content.delegation
+    : 'normal';
   // An agent that keeps notes of its own gets `notes_write` (`agents/agentNotes.js`).
   if (content.ownNotes === true) app.ownNotes = true;
   if (planned) {

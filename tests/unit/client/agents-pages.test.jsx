@@ -179,6 +179,7 @@ beforeEach(() => {
   for (const key of Object.keys(mockFlags)) delete mockFlags[key];
   for (const fn of Object.values(mockApi)) fn.mockReset();
   mockFlags.workflows = false;
+  mockFlags.subAgents = false;
   mockApi.fetchModels.mockResolvedValue([{ id: 'house-model', name: 'House model' }]);
   mockApi.fetchAgentTemplates.mockResolvedValue([]);
   mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
@@ -316,6 +317,27 @@ describe('AgentEditorPage', () => {
     fireEvent.click(within(group).getByRole('radio', { name: 'Shared by everyone' }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
     expect(mockApi.updateAgent.mock.calls[0][1].memoryScope).toBe('shared');
+  });
+
+  it('keeps the level of sub-agents an agent has, and offers the field while the feature is on', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT, delegation: 'extensive' });
+    mockApi.updateAgent.mockResolvedValue({ ...AGENT, version: 4 });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    expect(screen.queryByLabelText('Sub-agents')).not.toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+    expect(mockApi.updateAgent.mock.calls[0][1].delegation).toBe('extensive');
+  });
+
+  it('sets the level of sub-agents in the form', async () => {
+    mockFlags.subAgents = true;
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+    mockApi.updateAgent.mockResolvedValue({ ...AGENT, version: 4 });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    const level = screen.getByLabelText('Sub-agents');
+    expect(level).toHaveValue('normal');
+    fireEvent.change(level, { target: { value: 'off' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+    expect(mockApi.updateAgent.mock.calls[0][1].delegation).toBe('off');
   });
 
   it("shows a shared memory of someone else's agent to read, not to change", async () => {
