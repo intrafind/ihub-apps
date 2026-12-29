@@ -113,17 +113,19 @@ function SwitchOverList() {
                   ].join(' · ')}
                 </p>
               </div>
-              <button
-                type="button"
-                className={`${DANGER_BUTTON_CLASS} shrink-0 self-start`}
-                aria-label={t('admin.switchOver.list.deleteOf', { name: titleOf(run) })}
-                onClick={() => {
-                  setDeleteError(null);
-                  setDoomed(run);
-                }}
-              >
-                {t('common.delete')}
-              </button>
+              {run.canDelete && (
+                <button
+                  type="button"
+                  className={`${DANGER_BUTTON_CLASS} shrink-0 self-start`}
+                  aria-label={t('admin.switchOver.list.deleteOf', { name: titleOf(run) })}
+                  onClick={() => {
+                    setDeleteError(null);
+                    setDoomed(run);
+                  }}
+                >
+                  {t('common.delete')}
+                </button>
+              )}
             </li>
           ))}
         </ul>

@@ -7,6 +7,6 @@
  * @module services/switchOver/jobs
  */
 import { JobRunner } from './JobRunner.js';
-import { cleanUpInterruptedImport } from './importer.js';
+import { importRecovery } from './importer.js';
 
-export const switchOverJobs = new JobRunner({ onInterrupted: cleanUpInterruptedImport });
+export const switchOverJobs = new JobRunner(importRecovery);

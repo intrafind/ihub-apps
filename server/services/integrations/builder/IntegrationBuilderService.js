@@ -21,6 +21,7 @@ import {
   BuilderError,
   OPENAPI_DOCUMENT_FILE,
   SCRIPT_MODULE_FILE,
+  customDefinitionIdFor,
   draftToPackage,
   exportPackage,
   packageToDraft
@@ -252,15 +253,25 @@ export class IntegrationBuilderService {
 
   /**
    * Remove a custom integration whole: its installation, then its definition
-   * folder. Undoes {@link IntegrationBuilderService#create}.
+   * folder. Undoes {@link IntegrationBuilderService#create}, also one that stopped half-way: a
+   * definition nothing is installed from goes, and an installation without its definition too.
    *
    * @param {string} instanceId
+   * @throws {BuilderError} 404 when there is neither, 400 when it is not custom
    */
   async remove(instanceId) {
-    const { instance } = await this._customOf(instanceId);
-    await this.installations.remove(instanceId);
-    await this.registry.removeInstalled(instance.definition);
-    await this._definitionsChanged(instance.definition);
+    await this.registry.ensureLoaded();
+    const instance = this.installations.get(instanceId);
+    const definitionId = instance?.definition ?? customDefinitionIdFor(instanceId);
+    const known = this.registry.get(definitionId);
+    if (instance && known) await this._customOf(instanceId);
+    if (!isCustomDefinitionId(definitionId) || (!instance && known?.source !== 'installed')) {
+      throw new BuilderError('Integration not found', { status: 404, code: 'NOT_FOUND' });
+    }
+    if (instance) await this.installations.remove(instanceId);
+    if (this.installations.instancesOf(definitionId).length > 0) return;
+    await this.registry.removeInstalled(definitionId);
+    await this._definitionsChanged(definitionId);
   }
 
   /**

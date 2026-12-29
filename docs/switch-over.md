@@ -15,7 +15,8 @@ After the import, you can compare the answers of the new app with the old ones.
 - **Where:** **Admin → Features → Switch-over from other AI products** (`features.switchOver`). The
   page is **Admin → Switch-over**. In German: **Admin → Umzug**.
 - **Who may use it:** full administrators and content administrators. Every one of them sees every
-  uploaded export. Only a full administrator can import connections.
+  uploaded export. Only the person who uploaded an export, or a full administrator, can delete it. Only a
+  full administrator can import connections.
 - **Restart:** not needed.
 - **Impact:** iHub keeps what it read from an export, encrypted, until you delete it. A comparison
   sends each question to a model and counts towards your own usage limits.
@@ -111,19 +112,24 @@ a file that iHub could not read moves to **Lost**, with the reason.
 1. Clear the checkbox of each assistant you do not want. The report then shows only the rest.
 2. Under **Models**, choose which iHub model replaces each old one. This part shows only if the export
    names models.
-3. Under **Sign-in of the connections**, choose a stored credential, or leave **Add later**. You create
-   credentials under **Admin → Credentials**.
+3. Under **Sign-in of the connections**, choose a stored credential, or leave **Add later**. Below each
+   choice you see the address the connection leads to. It comes from the export, so choose a credential
+   only if you know the address. You create credentials under **Admin → Credentials**.
 4. Read the losses, then select **I have read what gets lost and what is left to do.** If you change
-   your choice of assistants, you have to select it again.
+   your choice of assistants or credentials, you have to select it again.
 5. Select **Import**.
 
 ![The import form names the number of losses and asks for a tick before the import](assets/screenshots/switch-over-import.png)
 
 - Each assistant becomes an app that is switched off. Nobody sees it until you publish it.
 - Its files and web pages become a project of the app.
-- A connection that needs a sign-in stays switched off until you add one. Connections to MCP servers
-  always start switched off.
-- If one assistant fails, the others are still imported. You can import the failed one again.
+- Every connection is created switched off. The result names each one. Open it, check its address, test it
+  and switch it on.
+- If one assistant fails, the others are still imported. iHub removes what it already created for the
+  failed one, and you can import it again. If something cannot be removed at once, the page names it and
+  iHub tries again.
+- If you delete an imported app, you can import the assistant again. This creates its project and
+  connections a second time. The page names the earlier ones, so you can delete them.
 - iHub does not take over old chats, owners or who an assistant was shared with.
 
 Next, select **Open the app**, check it, and publish it. See [Apps](apps.md).
@@ -161,6 +167,8 @@ them. Such an answer can be worse than the same answer in the chat.
 - **Encrypted, until you delete the export:** what iHub read, the files it unpacked, the report, and the
   questions, answers and ratings of comparisons. iHub does not keep the uploaded files themselves.
 - **In the [audit log](admin-ui.md#audit-log):** who uploaded, imported, compared or deleted.
+- **To know who may delete an export:** a code made from the user ID of the person who uploaded it. It
+  holds no name.
 - **Not recorded:** who gave a rating.
 
 Exports can hold personal data, such as old chats. Delete an export when you are done: select
@@ -174,5 +182,7 @@ Exports can hold personal data, such as old chats. Delete an export when you are
 | iHub cannot read the export | Compare your files with the table under [Before you start](#before-you-start). Upload the files as the product created them. |
 | "This export is too much to read at once." | Leave out old chats, or upload the assistants in parts. In a small container, give iHub more memory. |
 | Another export is being read | Wait a moment and try again. |
+| "Model … cannot run …" | The app needs something this model does not have, such as tools. Choose another model. |
+| "A failed import left something behind …" | Wait a minute and load the page again. If it is still there, delete it by hand with the link. |
 | "Only a full administrator can create connections." | Ask a full administrator to import, or import now and add the connections later. |
 | "The server stopped during the comparison." | The answers so far are kept. Start a new comparison for the rest. |

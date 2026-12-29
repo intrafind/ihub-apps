@@ -38,11 +38,14 @@ class JobStopped extends Error {
 export class JobRunner {
   /**
    * @param {object} [options]
-   * @param {(job: object) => Promise<void>} [options.onInterrupted] - Cleans up after a job a
-   *   stopped worker left
+   * @param {(job: object) => Promise<void>} [options.onInterrupted] - Notes what a job of a
+   *   stopped worker left behind
+   * @param {() => Promise<void>} [options.onRecovered] - Tidies up what jobs left behind; only
+   *   while no job runs
    */
-  constructor({ onInterrupted = async () => {} } = {}) {
+  constructor({ onInterrupted = async () => {}, onRecovered = async () => {} } = {}) {
     this.onInterrupted = onInterrupted;
+    this.onRecovered = onRecovered;
     this.queue = [];
     this.draining = null;
     this.heartbeat = null;
@@ -66,6 +69,21 @@ export class JobRunner {
       if (!changed || !stored) continue;
       recordSwitchOver(operationOf(stored), stored.product, 'interrupted');
       await this.onInterrupted(stored);
+    }
+    await this.whenIdle(this.onRecovered).catch(error =>
+      logger.error('What switch-over jobs left behind could not be tidied up', {
+        component: COMPONENT,
+        errorType: error?.code || error?.name
+      })
+    );
+  }
+
+  /** Do something no job may run beside; not at all when one runs. */
+  async whenIdle(work) {
+    try {
+      await this.withLock('switch-over:runner', work, { ttlMs: STALE_MS, waitMs: 1 });
+    } catch (error) {
+      if (!(error instanceof LockTimeoutError)) throw error;
     }
   }
 

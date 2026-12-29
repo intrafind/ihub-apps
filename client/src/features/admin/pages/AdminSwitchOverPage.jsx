@@ -191,10 +191,11 @@ function SwitchOver() {
     wasRunningRef.current = Boolean(running);
   }, [running, announce, t]);
 
-  // Everything is chosen until someone chooses.
+  // Everything is chosen until someone chooses, but not what was imported before: its app was
+  // deleted, and importing it again makes its project and connections a second time.
   const chosen = useMemo(() => {
     const open = (run?.assistants || []).filter(assistant => !isImported(assistant));
-    return open.filter(({ key }) => !picked || picked.has(key));
+    return open.filter(({ key, imported }) => (picked ? picked.has(key) : !imported));
   }, [run, picked]);
   const chosenKeys = useMemo(() => new Set(chosen.map(({ key }) => key)), [chosen]);
   const lines = useMemo(

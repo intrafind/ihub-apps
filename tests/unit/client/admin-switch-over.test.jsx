@@ -224,6 +224,20 @@ test.each(['memory', 'timeout'])(
   }
 );
 
+test('only what somebody may delete has a button to delete it', async () => {
+  api.fetchSwitchOvers.mockResolvedValue({
+    items: [
+      { ...RUN, canDelete: true },
+      { ...RUN, id: 'run-2', productName: 'Langdock', canDelete: false }
+    ],
+    nextCursor: null
+  });
+  open('/admin/switch-over');
+  expect(await screen.findByRole('button', { name: /Delete Custom GPT/ })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /Langdock/ })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Delete Langdock/ })).not.toBeInTheDocument();
+});
+
 describe('losses before the import', () => {
   test('are counted and listed above the import button', async () => {
     open('/admin/switch-over/run-1');
@@ -387,6 +401,65 @@ describe('losses before the import', () => {
     expect(mockListCredentials).not.toHaveBeenCalled();
   });
 
+  test('a credential is sent only with the host the admin saw and confirmed', async () => {
+    api.fetchSwitchOver.mockResolvedValue({
+      ...RUN,
+      assistants: [assistant('a', 'Travel desk', { integrations: 2 })]
+    });
+    api.fetchSwitchOverReport.mockResolvedValue({ totals: RUN.totals, language: 'en', items: [] });
+    api.fetchSwitchOverAssistant.mockImplementation(async (_id, key) => ({
+      key,
+      integrations: [
+        { id: 'rooms', name: 'Rooms', signIn: 'bearer', host: 'rooms.example.com' },
+        { id: 'lost', name: 'Lost', signIn: 'bearer', host: null }
+      ]
+    }));
+    api.startImport.mockResolvedValue({ ...RUN.lastImport, state: 'done', assistants: [] });
+    open('/admin/switch-over/run-1');
+    const choice = await screen.findByLabelText('Rooms');
+    expect(choice).toHaveAccessibleDescription('Leads to rooms.example.com');
+    expect(screen.getByLabelText('Lost')).toBeDisabled();
+    const button = screen.getByRole('button', { name: 'Import 1 assistant' });
+    expect(button).toBeEnabled();
+    fireEvent.change(choice, { target: { value: 'rooms-key' } });
+    expect(button).toBeDisabled();
+    expect(
+      screen.getByText(/"rooms-key" is sent to rooms\.example\.com once the connection is on/)
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/I know where the credentials are sent/));
+    await act(async () => fireEvent.click(button));
+    expect(api.startImport.mock.calls[0][1].credentials).toEqual({
+      rooms: { credential: 'rooms-key', host: 'rooms.example.com' }
+    });
+  });
+
+  test('an assistant that was imported before is not chosen, and says what is still there', async () => {
+    api.fetchSwitchOver.mockResolvedValue({
+      ...RUN,
+      assistants: [
+        assistant('a', 'Travel desk', {
+          imported: {
+            appId: 'travel-desk',
+            appExists: false,
+            stillThere: { projectIds: ['travel-desk-files'], integrationIds: ['rooms'] }
+          }
+        }),
+        assistant('b', 'Editor')
+      ],
+      leftovers: [{ type: 'project', id: 'half-made' }]
+    });
+    open('/admin/switch-over/run-1');
+    expect(await screen.findByLabelText('Choose Travel desk')).not.toBeChecked();
+    expect(screen.getByLabelText('Choose Editor')).toBeChecked();
+    expect(screen.getByRole('link', { name: 'travel-desk-files' })).toHaveAttribute(
+      'href',
+      '/admin/projects/travel-desk-files'
+    );
+    expect(await screen.findByTestId('switch-over-leftovers')).toHaveTextContent(
+      'Project half-made'
+    );
+  });
+
   test('an import is followed to its end and names what failed', async () => {
     jest.useFakeTimers();
     const job = { id: 'job', progress: { done: 1, total: 2 }, assistants: [] };
@@ -404,7 +477,12 @@ describe('losses before the import', () => {
           ...job,
           state: 'done',
           assistants: [
-            { key: 'a', state: 'done' },
+            {
+              key: 'a',
+              state: 'done',
+              integrationIds: ['rooms-2'],
+              earlier: { projectIds: [], integrationIds: ['rooms'] }
+            },
             { key: 'b', state: 'failed', error: 'The disk is full.' }
           ]
         }
@@ -416,6 +494,12 @@ describe('losses before the import', () => {
     const result = screen.getByTestId('switch-over-import-result');
     expect(result).toHaveTextContent('1 of 2 assistants imported.');
     expect(result).toHaveTextContent('Editor: The disk is full.');
+    expect(result).toHaveTextContent('1 connection is switched off.');
+    expect(within(result).getByRole('link', { name: 'rooms-2' })).toHaveAttribute(
+      'href',
+      '/admin/integrations/rooms-2'
+    );
+    expect(result).toHaveTextContent('An earlier import made these');
     expect(
       screen.getByRole('link', { name: 'Compare answers of Travel desk' })
     ).toBeInTheDocument();

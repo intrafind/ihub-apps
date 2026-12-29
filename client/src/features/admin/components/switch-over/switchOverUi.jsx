@@ -66,6 +66,42 @@ export function langOf(textLanguage, uiLanguage) {
 export const assistantName = (assistant, t) =>
   assistant?.name?.trim() || t('admin.switchOver.noName');
 
+const PART_PATHS = {
+  app: '/admin/apps/',
+  project: '/admin/projects/',
+  integration: '/admin/integrations/'
+};
+
+/** The parts of `imported.stillThere` and of `earlier`: what an import made before. */
+export const partsOf = ({ projectIds = [], integrationIds = [] } = {}) => [
+  ...projectIds.map(id => ({ type: 'project', id })),
+  ...integrationIds.map(id => ({ type: 'integration', id }))
+];
+
+/**
+ * Apps, projects and connections by name, each a link to its admin page.
+ *
+ * @param {{parts: {type: 'app'|'project'|'integration', id: string}[]}} props
+ */
+export function PartLinks({ parts }) {
+  const { t } = useTranslation();
+  return (
+    <ul className="mt-1 list-disc space-y-0.5 pl-5 wrap-anywhere">
+      {parts.map(({ type, id }) => (
+        <li key={`${type}:${id}`}>
+          {t(`admin.switchOver.part.${type}`)}{' '}
+          <Link
+            to={`${PART_PATHS[type]}${encodeURIComponent(id)}`}
+            className="font-medium underline underline-offset-2"
+          >
+            {id}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * A failed request in words. The texts of the server are English, so in other
  * languages the translated text of the code comes first and what the server

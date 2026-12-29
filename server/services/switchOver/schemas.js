@@ -41,8 +41,16 @@ export const importSchema = z
     assistants: z.array(id).min(1).max(1000),
     language: language.optional(),
     models: models.optional(),
-    /** Planned integration ID → ID of a stored credential. */
-    credentials: z.record(z.string().max(200), id).optional()
+    /**
+     * Planned integration ID → a stored credential, and the host the admin saw it goes to
+     * (`integrations[].host` of the assistant).
+     */
+    credentials: z
+      .record(
+        z.string().max(200),
+        z.object({ credential: id, host: z.string().min(1).max(300) }).strict()
+      )
+      .optional()
   })
   .strict();
 

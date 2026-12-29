@@ -12,6 +12,11 @@ export default {
     'Die Verbindung ist angelegt, aber ausgeschaltet. Öffnen Sie sie, geben Sie den Schlüssel ein und schalten Sie sie ein.',
   'The connection is there but switched off, without a sign-in. Choose one that works for everyone, then switch it on.':
     'Die Verbindung ist angelegt, aber ausgeschaltet und ohne Anmeldung. Wählen Sie eine Anmeldung, die für alle funktioniert, und schalten Sie sie dann ein.',
+  'The connection is there but switched off. It leads to {1}. Test it and switch it on.':
+    'Die Verbindung ist angelegt, aber ausgeschaltet. Sie führt zu {1}. Testen Sie sie und schalten Sie sie ein.',
+  'The connection is there but switched off. Check its address, test it and switch it on.':
+    'Die Verbindung ist angelegt, aber ausgeschaltet. Prüfen Sie ihre Adresse, testen Sie sie und schalten Sie sie ein.',
+  'Its actions come from the server.': 'Die Aktionen kommen vom Server.',
   'Only a full administrator can create connections. Ask one to import this assistant, or to add the connection by hand.':
     'Nur ein Administrator mit allen Rechten kann Verbindungen anlegen. Bitten Sie einen, diesen Assistenten zu importieren oder die Verbindung von Hand anzulegen.',
   'Integrations are switched off on this installation.':
@@ -19,8 +24,6 @@ export default {
   'iHub refused the connection: {1}': 'iHub hat die Verbindung abgelehnt: {1}',
   'Signs in with the credential "{1}" of iHub.':
     'Meldet sich mit den Zugangsdaten „{1}“ von iHub an.',
-  'Connected with the credential you chose. Its actions come from the server.':
-    'Verbunden mit den Zugangsdaten, die Sie gewählt haben. Die Aktionen kommen vom Server.',
   'Projects are switched off on this installation, so there is no place for files.':
     'Projekte sind in dieser Installation ausgeschaltet, deshalb gibt es keinen Platz für Dateien.',
   'iHub could not add it: {1}': 'iHub konnte es nicht hinzufügen: {1}',

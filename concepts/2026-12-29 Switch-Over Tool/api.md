@@ -5,7 +5,7 @@ exists on the server; the examples are answers of a running server, shortened wh
 
 - **Feature:** `switchOver` (preview, off by default). Off: `403 FEATURE_DISABLED`.
 - **Who:** content admins and full admins; otherwise `401 AUTH_REQUIRED` or `403 FORBIDDEN`. Every content
-  admin sees every switch-over. Connections (integrations) are created only when a **full admin** imports.
+  admin sees every switch-over. Only who uploaded it, or a full admin, can delete it. Connections (integrations) are created only when a **full admin** imports.
 - **Errors:** `application/problem+json`; read `detail`, branch on `code` and `details.reason`.
 - **Order of work:** upload → look at assistants and report → import (background) → compare (background) → rate.
 
@@ -65,6 +65,7 @@ waits up to a minute for the one before it, and one that stands still for a minu
     "byOutcome": { "moved": 6, "changed": 1, "manual": 3, "lost": 1, "info": 14 },
     "unknown": 0
   },
+  "canDelete": true,
   "counts": { "assistants": 1, "imported": 0 },
   "assistants": [
     {
@@ -79,10 +80,12 @@ waits up to a minute for the one before it, and one that stands still for a minu
       "imported": null
     }
   ],
-  "lastImport": null
+  "lastImport": null,
+  "leftovers": []
 }
 ```
 
+- `canDelete`: whether the caller may delete it (who uploaded it, or a full admin).
 - `product`: `custom-gpt`, `copilot-studio`, `langdock`, `open-webui`, `librechat`.
 - One upload can hold exports of several products. Each is read on its own and no file is read twice. `product` is
   then the first of them, `productName` names all (`Open WebUI + LibreChat`), and the report has one `info` line per
@@ -104,8 +107,8 @@ waits up to a minute for the one before it, and one that stands still for a minu
 
 ## 2. List, get, delete
 
-`GET /` answers `{ "items": [ … ], "nextCursor": null }`; an item is the object above without `assistants`
-and `lastImport`. `GET /{id}` answers it whole. After an import an assistant has:
+`GET /` answers `{ "items": [ … ], "nextCursor": null }`; an item is the object above without `assistants`,
+`lastImport` and `leftovers`. `GET /{id}` answers it whole. After an import an assistant has:
 
 ```json
 "imported": {
@@ -114,16 +117,25 @@ and `lastImport`. `GET /{id}` answers it whole. After an import an assistant has
   "appId": "travel-desk",
   "projectId": "travel-desk-files",
   "integrationIds": ["api-example-com"],
-  "appExists": true
+  "earlier": { "projectIds": [], "integrationIds": [] },
+  "appExists": true,
+  "stillThere": { "projectIds": ["travel-desk-files"], "integrationIds": ["api-example-com"] }
 }
 ```
 
 `projectId` is `null` when no file or page was kept. `appExists: false`: someone deleted the app since; the
-assistant can be imported again. `lastImport` is the newest import (section 5) or `null`: use it to show a
+assistant can be imported again. That makes its project and connections once more: `stillThere` names those of
+earlier imports that exist, so do not choose such an assistant for the admin. `lastImport` is the newest import (section 5) or `null`: use it to show a
 running import after a reload.
 
+`leftovers`: `[{ "type": "app" | "project" | "integration", "id" }]`, what failed imports made and iHub could not
+remove yet. The server tries again when switch-overs are read, at most once a minute, and leaves alone what somebody
+uses or changed by then.
+
 `DELETE /{id}` removes the converted export, its files, the report and the comparisons. **Imported apps,
-projects and connections stay.** `409 SWITCH_OVER_STATE` (`reason: "jobActive"`) while something runs.
+projects and connections stay.** `409 SWITCH_OVER_STATE` (`reason: "jobActive"`) while something runs, or
+(`reason: "leftovers"`, `details.leftovers`) when a failed import left something that cannot be removed.
+`403 FORBIDDEN`: neither uploaded by the caller nor a full admin.
 
 Unknown ID: `404 SWITCH_OVER_NOT_FOUND`.
 
@@ -148,6 +160,7 @@ Unknown ID: `404 SWITCH_OVER_NOT_FOUND`.
       "name": { "en": "api.example.com" },
       "source": "openapi",
       "url": "https://rooms.example.com",
+      "host": "rooms.example.com",
       "signIn": "bearer",
       "actions": [{ "name": "listRooms", "description": { "en": "All rooms" }, "sideEffect": "read" }]
     }
@@ -157,7 +170,8 @@ Unknown ID: `404 SWITCH_OVER_NOT_FOUND`.
 ```
 
 - `project` can be `null`. IDs are plans: the import picks a free one when an ID is taken.
-- `source`: `openapi` or `mcp` (an MCP server has no `actions` here). `url` can be `null`.
+- `source`: `openapi` or `mcp` (an MCP server has no `actions` here). `url` can be `null`. `host`: where
+  requests of this connection go, with the port if it is not the usual one; `null` when the export names no address.
 - `signIn`: `none`, `basic`, `bearer`, `header`, `query`, `oauth-user`, `oauth-client`, `unknown`.
 - `integrations[].id` is the key for `credentials` of the import.
 - `404 NOT_FOUND` for an unknown key.
@@ -235,13 +249,15 @@ Every cell is in quotes, so a spreadsheet that splits at `;` does not cut a valu
   "assistants": ["g-1"],
   "language": "de",
   "models": { "gpt-4o": "claude-sonnet" },
-  "credentials": { "api-example-com": "rooms-key" }
+  "credentials": { "api-example-com": { "credential": "rooms-key", "host": "rooms.example.com" } }
 }
 ```
 
 Only `assistants` is required. `language` relabels the texts (it does not translate them); default: the
 language of the upload. `credentials` maps a planned integration to a credential stored under
-**Admin → Credentials**; only for full admins.
+**Admin → Credentials**; only for full admins. The address of a connection comes from the export, so `host` is the
+`integrations[].host` the admin saw. Show it beside the choice. The server refuses another one, and a credential for a
+connection without a host.
 
 `202`, `Location: …/{id}/imports/{importId}`. Poll it (every 1 to 2 seconds) until `state` is none of
 `queued` and `running`:
@@ -263,7 +279,9 @@ language of the upload. `credentials` maps a planned integration to a credential
       "appId": "travel-desk",
       "projectId": "travel-desk-files",
       "integrationIds": ["api-example-com"],
-      "error": null
+      "earlier": { "projectIds": [], "integrationIds": [] },
+      "error": null,
+      "leftovers": []
     }
   ]
 }
@@ -272,17 +290,18 @@ language of the upload. `credentials` maps a planned integration to a credential
 - Import `state`: `queued`, `running`, `done`, `failed`, `cancelled`, `interrupted` (the server stopped).
   `done` means the job went through: single assistants can still have failed.
 - Assistant `state`: `waiting`, `running`, `done`, `failed` (`error` holds a sentence to show). A failed one
-  leaves nothing behind and can be imported again.
+  is taken back whole: its app, project, connections, the permission of the importing content admin's groups, and the
+  lines of the report. `leftovers` names what could not be removed yet (see section 2). It can be imported again.
+- `earlier`: what an earlier import of this assistant made and is still there.
 - **Every app is created switched off.** Link to its edit page; the admin publishes it.
-- Connections: without a sign-in (OpenAPI) created and switched on; with a sign-in and no credential, and every
-  MCP server, created **switched off** with a `manual` line in the report; for a content admin, or with the
-  feature Integrations off, not created and `manual`.
+- **Every connection is created switched off**, with a `manual` line in the report that says where it leads and what is
+  left to do. For a content admin, or with the feature Integrations off, it is not created and `manual`.
 - With the feature Projects off, files and pages are `lost`; the app is still created.
 - `POST …/imports/{importId}/_cancel` (no body) finishes the current assistant first; what was imported stays.
 
 | Error | When |
 |---|---|
-| `400 VALIDATION_FAILED` | unknown assistant, model or credential; `details.issues[].path` |
+| `400 VALIDATION_FAILED` | unknown assistant, model or credential; a model that cannot run the app (for example without tools); a `host` the connection does not lead to; `details.issues[].path` |
 | `403 FORBIDDEN` | `credentials` without being a full admin |
 | `404 SWITCH_OVER_JOB_NOT_FOUND` | unknown import |
 | `409 SWITCH_OVER_STATE` | `reason`: `alreadyImported` (`details.assistants`: keys), `importActive`, `ended` (cancel) |
@@ -394,4 +413,5 @@ while the comparison still runs. It is final. The answer is the comparison; the 
 
 The converted export, its files, the report and the texts of comparisons are encrypted in the storage of the
 installation until someone deletes the switch-over; the uploaded files themselves are not kept. Who uploaded,
-imported, compared or deleted is only in the audit log (resource `switchOver`); who rated is not recorded.
+imported, compared or deleted is only in the audit log (resource `switchOver`); who rated is not recorded. To know who
+may delete a switch-over, it keeps a hash of its own ID and the ID of who uploaded it, and no name.

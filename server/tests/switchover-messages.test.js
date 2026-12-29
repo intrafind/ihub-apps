@@ -33,8 +33,7 @@ const SOURCES = [
 
 /** Words in the code that are no text of the report, with the reason. */
 const NOT_REPORTED = new Map([
-  ['The server stopped during the import. Nothing of this assistant was kept.', 'error of a job'],
-  ['A part of a failed import could not be removed', 'log'],
+  ['The server stopped during the import.', 'error of a job'],
   ['An assistant could not be imported', 'log'],
   ['Built custom integration "{1}" ({2})', 'audit'],
   ['Created admin project "{1}"', 'audit'],

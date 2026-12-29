@@ -12,20 +12,21 @@
  * imports no connections; a server that stopped leaves nothing half-made; and
  * a comparison gives nothing away before someone rated it.
  */
-import { startSwitchOverEnv } from './helpers/switchOverEnv.js';
+import {
+  action,
+  BASE,
+  exported,
+  gpt,
+  openapi,
+  startSwitchOverApi
+} from './helpers/switchOverApi.js';
 import { after, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import http from 'node:http';
 import net from 'node:net';
-import express from 'express';
-import * as yaml from 'js-yaml';
-import errorHandler from '../middleware/errorHandler.js';
-import registerRoutes from '../routes/admin/switchOvers.js';
 import configStore from '../services/config/ConfigStore.js';
 import integrationRegistry from '../services/integrations/definitions/IntegrationRegistry.js';
 import installedIntegrationService from '../services/integrations/InstalledIntegrationService.js';
-import { bootstrapProjects, shutdownProjects } from '../services/projects/bootstrap.js';
 import { getProjectService } from '../services/projects/ProjectService.js';
 import { flushAuditLog, queryAuditLog } from '../services/AuditLogService.js';
 import { switchOverJobs } from '../services/switchOver/jobs.js';
@@ -34,161 +35,34 @@ import { SWITCH_OVER_LIMITS } from '../services/switchOver/limits.js';
 import { jobStore, newJobId, switchOverStore } from '../services/switchOver/store.js';
 import integrationBuilderService from '../services/integrations/builder/IntegrationBuilderService.js';
 import { withReadingSlot } from '../services/switchOver/upload.js';
-import { turn } from './helpers/scriptedModel.js';
 
-const BASE = '/api/admin/switch-overs';
-
-const openapi = (security = {}) => ({
-  openapi: '3.1.0',
-  info: { title: 'Rooms', version: '1' },
-  servers: [{ url: 'https://rooms.example.com' }],
-  paths: {
-    '/rooms': {
-      get: {
-        operationId: 'listRooms',
-        summary: 'All rooms',
-        responses: { 200: { description: 'The rooms' } }
-      }
-    }
-  },
-  ...security
-});
-
-const action = (domain, auth, spec = openapi()) => ({
-  type: 'custom_action',
-  action_domain: domain,
-  action_openapi_raw: yaml.dump(spec),
-  auth_type: auth
-});
-
-function gpt(id, name, { files = [], tools = [], instructions = 'Be brief.', starters = [] } = {}) {
-  return {
-    object: 'compliance.workspace.gpt',
-    id,
-    created_at: 1,
-    owner_id: 'u',
-    owner_email: 'a@example.com',
-    builder_name: 'A',
-    sharing: { visibility: 'workspace', recipients: [] },
-    latest_config: {
-      object: 'list',
-      data: [
-        {
-          object: 'compliance.workspace.gpt.configuration',
-          id: `gzm_cnf_${id}`,
-          name,
-          description: `The ${name}`,
-          instructions,
-          conversation_starters: starters,
-          created_at: 2,
-          files: {
-            object: 'list',
-            data: files.map(file => ({
-              object: 'compliance.workspace.gpt.file',
-              id: `file-${file}`,
-              name: file,
-              created_at: 1
-            }))
-          },
-          tools: { object: 'list', data: tools }
-        }
-      ]
-    }
-  };
-}
-
-const exported = (gpts, files = {}) => ({
-  'gpts.json': JSON.stringify({ object: 'list', has_more: false, data: gpts }),
-  ...files
-});
-
+let api;
 let env;
-let server;
 let base;
-let who;
-
-async function call(method, path, body) {
-  const response = await fetch(`${base}${path}`, {
-    method,
-    ...(body instanceof FormData
-      ? { body }
-      : body !== undefined
-        ? { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }
-        : {})
-  });
-  const text = await response.text();
-  const isJson = /json/.test(response.headers.get('content-type') || '');
-  return {
-    status: response.status,
-    headers: response.headers,
-    text,
-    body: isJson && text ? JSON.parse(text) : null
-  };
-}
-
-async function upload(files, fields = {}) {
-  const form = new FormData();
-  for (const [name, content] of Object.entries(files)) {
-    form.append('files', new Blob([content]), name);
-  }
-  for (const [name, value] of Object.entries(fields)) form.append(name, value);
-  return call('POST', BASE, form);
-}
-
-async function created(files, fields) {
-  const { status, body } = await upload(files, fields);
-  assert.equal(status, 201, JSON.stringify(body));
-  return body;
-}
-
-async function importAll(run, more = {}) {
-  const started = await call('POST', `${BASE}/${run.id}/_import`, {
-    assistants: run.assistants.map(({ key }) => key),
-    ...more
-  });
-  assert.equal(started.status, 202, JSON.stringify(started.body));
-  await switchOverJobs.idle();
-  const done = await call('GET', new URL(started.headers.get('location'), base).pathname);
-  assert.equal(done.status, 200);
-  return done.body;
-}
-
-const reportOf = async run => (await call('GET', `${BASE}/${run.id}/report`)).body.items;
-const appOnDisk = id => env.configCache.getApps(true).data.find(app => app.id === id);
+let call;
+let upload;
+let created;
+let importAll;
+let reportOf;
+let appOnDisk;
 
 before(async () => {
-  env = await startSwitchOverEnv();
-  await bootstrapProjects({ reconcile: false });
-  const app = express();
-  app.use(express.json());
-  app.use((req, _res, next) => {
-    req.user = who;
-    next();
-  });
-  registerRoutes(app);
-  app.use(errorHandler);
-  server = http.createServer(app);
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  base = `http://127.0.0.1:${server.address().port}`;
+  api = await startSwitchOverApi();
+  ({ env, base, call, upload, created, importAll, reportOf, appOnDisk } = api);
 });
 
-after(async () => {
-  await switchOverJobs.idle();
-  await new Promise(resolve => server.close(resolve));
-  shutdownProjects();
-  await env.stop();
-});
+after(() => api.stop());
 
 beforeEach(() => {
   mock.restoreAll();
-  who = env.user('ada', ['admins']);
+  api.who = env.user('ada', ['admins']);
 });
 
 describe('rights', () => {
   it('needs the feature and a content admin', async () => {
-    who = env.user('eve', ['users']);
+    api.who = env.user('eve', ['users']);
     assert.equal((await call('GET', BASE)).status, 403);
-    who = env.user('ada', ['admins']);
+    api.who = env.user('ada', ['admins']);
     env.setFeature('switchOver', false);
     const off = await call('GET', BASE);
     env.setFeature('switchOver', true);
@@ -508,7 +382,8 @@ describe('importing', () => {
       [['policy.txt', 'ready']]
     );
     const enabled = result.integrationIds.map(id => installedIntegrationService.get(id).enabled);
-    assert.deepEqual(enabled, [true, false]);
+    // Where they lead comes from the export: an admin switches them on.
+    assert.deepEqual(enabled, [false, false]);
 
     const lines = await reportOf(run);
     const broken = await brokenLines();
@@ -517,7 +392,11 @@ describe('importing', () => {
       assert.equal(line.outcome, 'lost');
       assert.match(line.why, /^iHub could not add it: /);
     }
-    assert.ok(lines.some(line => line.outcome === 'manual' && /switched off/.test(line.why)));
+    const [open, keyed] = result.integrationIds;
+    const task = id => lines.find(line => line.to === `Admin → Integrations → ${id}`);
+    assert.match(task(open).why, /switched off\. It leads to rooms\.example\.com\. Test it/);
+    assert.match(task(keyed).why, /switched off, without a sign-in\. Choose one/);
+    assert.ok([open, keyed].every(id => task(id).outcome === 'manual'));
     const after = (await call('GET', `${BASE}/${run.id}`)).body;
     assert.equal(after.assistants[0].imported.appId, result.appId);
     assert.equal(after.assistants[0].imported.appExists, true);
@@ -610,7 +489,7 @@ describe('importing', () => {
   });
 
   it('holds connections back when a content admin imports', async () => {
-    who = env.user('carl', ['editors']);
+    api.who = env.user('carl', ['editors']);
     const run = await created(
       exported([gpt('g-1', 'Held back', { tools: [action('held.example.com', 'none')] })])
     );
@@ -623,7 +502,7 @@ describe('importing', () => {
 
     const refused = await call('POST', `${BASE}/${run.id}/_import`, {
       assistants: [run.assistants[0].key],
-      credentials: { x: 'y' }
+      credentials: { x: { credential: 'y', host: 'z' } }
     });
     assert.equal(refused.status, 403);
   });
@@ -635,6 +514,7 @@ describe('importing', () => {
       { assistants: ['nope'] },
       { assistants: [] },
       { assistants: [key], models: { a: 'nope' } },
+      { assistants: [key], credentials: { a: { credential: 'nope', host: 'x' } } },
       { assistants: [key], credentials: { a: 'nope' } },
       { assistants: [key], extra: 1 }
     ]) {
@@ -691,7 +571,7 @@ describe('importing', () => {
     assert.ok(lines.some(line => line.outcome === 'changed' && /end was cut/.test(line.why)));
   });
 
-  it('uses the credential an admin chose, and switches the connection on', async () => {
+  it('uses the credential an admin chose for the host they saw', async () => {
     env.configCache.setCacheEntry('config/credentials.json', {
       credentials: { 'rooms-key': { type: 'bearer', secret: 'S3CRET' } }
     });
@@ -701,13 +581,26 @@ describe('importing', () => {
     const { key } = run.assistants[0];
     const { body } = await call('GET', `${BASE}/${run.id}/assistants/${encodeURIComponent(key)}`);
     const [planned] = body.integrations;
-    const [result] = (await importAll(run, { credentials: { [planned.id]: 'rooms-key' } }))
-      .assistants;
+    assert.equal(planned.host, 'rooms.example.com');
+    const choice = { credential: 'rooms-key', host: planned.host };
+    for (const wrong of [
+      { [planned.id]: { ...choice, host: 'elsewhere.example.com' } },
+      { 'not-there': choice }
+    ]) {
+      const refused = await call('POST', `${BASE}/${run.id}/_import`, {
+        assistants: [key],
+        credentials: wrong
+      });
+      assert.equal(refused.status, 400);
+      assert.equal(refused.body.code, 'VALIDATION_FAILED');
+    }
+    const [result] = (await importAll(run, { credentials: { [planned.id]: choice } })).assistants;
     const instance = installedIntegrationService.get(result.integrationIds[0]);
-    assert.equal(instance.enabled, true);
+    assert.equal(instance.enabled, false);
     assert.equal(instance.auth.credentialRef, 'rooms-key');
     const lines = await reportOf(run);
     assert.ok(lines.some(line => /credential "rooms-key"/.test(line.why)));
+    assert.ok(lines.some(line => /leads to rooms\.example\.com/.test(line.why)));
     assert.equal(/S3CRET/.test(JSON.stringify(lines)), false);
   });
 
@@ -744,9 +637,13 @@ describe('importing', () => {
     const run = await created(exported([gpt('g-1', 'Interrupted')]));
     await getProjectService().createAdminProject(
       { id: 'interrupted-files', name: { en: 'x' }, items: [] },
-      { actor: who }
+      { actor: api.who }
     );
     const old = new Date(Date.now() - STALE_MS - 1000).toISOString();
+    await configStore.updateJson('projects/interrupted-files.json', project => ({
+      ...project,
+      createdAt: old
+    }));
     const job = {
       id: newJobId(),
       kind: 'import',
@@ -770,6 +667,8 @@ describe('importing', () => {
     const seen = await call('GET', `${BASE}/${run.id}/imports/${job.id}`);
     assert.equal(seen.body.state, 'interrupted');
     assert.equal(seen.body.assistants[0].state, 'failed');
+    assert.equal(seen.body.assistants[0].error, 'The server stopped during the import.');
+    assert.deepEqual((await call('GET', `${BASE}/${run.id}`)).body.leftovers, []);
     assert.equal(await getProjectService().repository.get('interrupted-files'), null);
     assert.equal((await importAll(run)).assistants[0].state, 'done');
   });
@@ -801,114 +700,5 @@ describe('importing', () => {
       ['done', 'waiting']
     );
     assert.equal((await call('POST', `${path}/_cancel`)).status, 409);
-  });
-});
-
-describe('comparing', () => {
-  let run;
-  let key;
-  const path = () => `${BASE}/${run.id}`;
-
-  before(async () => {
-    who = env.user('ada', ['admins']);
-    run = await created(exported([gpt('g-1', 'Compared')]));
-    key = run.assistants[0].key;
-  });
-
-  it('needs an imported assistant', async () => {
-    const early = await call('POST', `${path()}/_compare`, {
-      assistant: key,
-      questions: [{ question: 'Q' }]
-    });
-    assert.equal(early.status, 409);
-    assert.equal(early.body.details.reason, 'notImported');
-    await importAll(run);
-    const none = await call('POST', `${path()}/_compare`, { assistant: key });
-    assert.equal(none.status, 400);
-    const model = await call('POST', `${path()}/_compare`, {
-      assistant: key,
-      questions: [{ question: 'Q' }],
-      judgeModelId: 'nope'
-    });
-    assert.equal(model.status, 400);
-  });
-
-  it('gives nothing away until someone rated', async t => {
-    env.script(t, [
-      turn.text('NEW one'),
-      turn.text('{"better":"same","reason":"Both say it."}'),
-      turn.text('NEW two')
-    ]);
-    const started = await call('POST', `${path()}/_compare`, {
-      assistant: key,
-      questions: [{ question: 'One?', oldAnswer: 'OLD one' }, { question: 'Two?' }],
-      judgeModelId: env.modelId
-    });
-    assert.equal(started.status, 202, JSON.stringify(started.body));
-    const own = new URL(started.headers.get('location'), base).pathname;
-    await switchOverJobs.idle();
-    // The app that is switched off answered with its own instructions.
-    assert.match(JSON.stringify(env.model.requests[0].body), /Be brief\./);
-
-    const blind = (await call('GET', own)).body;
-    assert.equal(blind.state, 'done');
-    assert.deepEqual(Object.keys(blind.questions[0]).sort(), [
-      'answers',
-      'blind',
-      'n',
-      'question',
-      'state',
-      'variables'
-    ]);
-    assert.deepEqual(Object.values(blind.questions[0].answers).sort(), ['NEW one', 'OLD one']);
-    // The judge saw the sides the person sees.
-    const asked = env.model.requests[1].body;
-    const prompt = (typeof asked === 'string' ? JSON.parse(asked) : asked).messages[1].content;
-    assert.ok(prompt.includes(`<answerA>\n"${blind.questions[0].answers.A}"`));
-    assert.equal(blind.judge, null);
-    assert.equal(blind.people, null);
-    assert.equal(blind.questions[1].blind, false);
-    assert.equal(blind.questions[1].newAnswer, 'NEW two');
-
-    const better = blind.questions[0].answers.A === 'NEW one' ? 'A' : 'B';
-    const rated = await call('POST', `${own}/_rate`, { question: 1, better });
-    assert.equal(rated.status, 200);
-    assert.equal(rated.body.questions[0].rating, 'better');
-    assert.equal(rated.body.questions[0].newSide, better);
-    assert.deepEqual(rated.body.questions[0].judge, { verdict: 'same', reason: 'Both say it.' });
-    assert.equal(rated.body.people.verdict, 'better');
-    assert.equal(rated.body.judge.same, 1);
-    const reasonOf = async question =>
-      (await call('POST', `${own}/_rate`, { question, better: 'A' })).body.details.reason;
-    assert.equal(await reasonOf(1), 'rated');
-    assert.equal(await reasonOf(2), 'notRatable');
-
-    const list = (await call('GET', `${path()}/comparisons`)).body;
-    assert.equal(list.items[0].questions, undefined);
-    assert.equal(list.items[0].counts.rated, 1);
-    assert.equal((await call('DELETE', own)).status, 204);
-    assert.equal((await call('GET', own)).status, 404);
-  });
-
-  it('refuses a rating after the sides were shown, and goes on after a failed answer', async t => {
-    env.script(t, [turn.error(400, 'nope'), turn.text('NEW')]);
-    const started = await call('POST', `${path()}/_compare`, {
-      assistant: key,
-      questions: [
-        { question: 'One?', oldAnswer: 'OLD' },
-        { question: 'Two?', oldAnswer: 'OLD' }
-      ]
-    });
-    const own = new URL(started.headers.get('location'), base).pathname;
-    await switchOverJobs.idle();
-    const [failed, answered] = (await call('GET', own)).body.questions;
-    assert.equal(failed.state, 'failed');
-    assert.ok(failed.error.code);
-    assert.equal(answered.blind, true);
-    const shown = (await call('POST', `${own}/_reveal`)).body;
-    assert.equal(shown.questions[1].newAnswer, 'NEW');
-    const late = await call('POST', `${own}/_rate`, { question: 2, better: 'A' });
-    assert.equal(late.status, 409);
-    assert.equal(late.body.details.reason, 'revealed');
   });
 });

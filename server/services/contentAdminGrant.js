@@ -47,6 +47,99 @@ export function creatorContentAdminGroups(user, resolvedGroups) {
 }
 
 /**
+ * The groups {@link grantNewContentToCreator} is about to change for new content: those of the
+ * creator that do not have it yet.
+ *
+ * @param {Object} user - `req.user`
+ * @param {'apps'|'prompts'|'skills'|'workflows'} type
+ * @param {string} contentId
+ * @returns {Promise<string[]>}
+ */
+export async function groupsToGrant(user, type, contentId) {
+  if (managesAllContent(user, type)) return [];
+  const targets = creatorContentAdminGroups(user, loadGroupsConfiguration()?.groups || {});
+  if (targets.length === 0) return [];
+  const groups = (await configStore.readJson(GROUPS_FILE))?.groups || {};
+  const grant = targets.filter(id => Object.hasOwn(groups, id));
+  return applyContentAccessChanges({
+    groups: structuredClone(groups),
+    type,
+    contentId,
+    grant,
+    manageableIds: grant
+  }).map(({ groupId }) => groupId);
+}
+
+/**
+ * Write one change of the groups that have a piece of content, with a snapshot and an audit
+ * entry for each group.
+ *
+ * @param {(groups: Object) => Array<Object>} change - Changes the groups in place and returns
+ *   what `applyContentAccessChanges` returns
+ * @param {(groupId: string) => string} summary - Of the audit entry
+ * @returns {Promise<string[]>} The changed groups
+ */
+async function writeGroups({ req, change, summary }) {
+  let changes = [];
+  await configStore.updateJson(GROUPS_FILE, groupsData => {
+    if (!groupsData?.groups) return undefined;
+    const before = structuredClone(groupsData);
+    changes = change(groupsData.groups);
+    if (changes.length === 0) return undefined;
+    assertGroupsResolvable(groupsData, before);
+    groupsData.metadata = { ...groupsData.metadata, lastModified: new Date().toISOString() };
+    return groupsData;
+  });
+  if (changes.length === 0) return [];
+  await configCache.refreshCacheEntry(GROUPS_FILE);
+
+  const user = req?.user;
+  const admin = user?.username ?? user?.name ?? user?.id ?? 'system';
+  for (const { groupId, before, after } of changes) {
+    await saveSnapshot({ resource: 'group', id: groupId, before, after, admin });
+    await logAudit({
+      ...(req ? { req } : { actor: { id: 'system', name: 'system' } }),
+      action: 'update',
+      resource: 'group',
+      resourceId: groupId,
+      summary: summary(groupId)
+    });
+  }
+  return changes.map(({ groupId }) => groupId);
+}
+
+/**
+ * Take back the grants of content that was created and is removed again: the groups in
+ * `groupIds`, and no other. A group that is gone, or that has everything by now, is left alone.
+ *
+ * @param {'apps'|'prompts'|'skills'|'workflows'} type
+ * @param {string} contentId
+ * @param {string[]} groupIds - What {@link groupsToGrant} said before it was created
+ * @param {{req?: Object}} [context] - Without a request the audit entry names the system
+ * @returns {Promise<string[]>} The groups it was taken from
+ */
+export async function revokeCreatedContent(type, contentId, groupIds, { req } = {}) {
+  if (groupIds.length === 0) return [];
+  return writeGroups({
+    req,
+    change: groups => {
+      const revoke = groupIds.filter(
+        id => Object.hasOwn(groups, id) && !groups[id].permissions?.[type]?.includes('*')
+      );
+      return applyContentAccessChanges({
+        groups,
+        type,
+        contentId,
+        revoke,
+        manageableIds: revoke
+      });
+    },
+    summary: groupId =>
+      `Took ${type.slice(0, -1)} ${contentId}, which is removed again, from group ${groupId}`
+  });
+}
+
+/**
  * Grant a piece of content the caller just created to their content-admin
  * groups, unless they manage every item of its type already.
  *
@@ -69,45 +162,13 @@ export async function grantNewContentToCreator(req, type, contentId) {
     return [];
   }
 
-  let changes = [];
-  await configStore.updateJson(GROUPS_FILE, groupsData => {
-    if (!groupsData?.groups) return undefined;
-    const before = structuredClone(groupsData);
-    const grant = targets.filter(id => Object.hasOwn(groupsData.groups, id));
-    changes = applyContentAccessChanges({
-      groups: groupsData.groups,
-      type,
-      contentId,
-      grant,
-      revoke: [],
-      manageableIds: grant
-    });
-    if (changes.length === 0) return undefined;
-    assertGroupsResolvable(groupsData, before);
-    groupsData.metadata = { ...groupsData.metadata, lastModified: new Date().toISOString() };
-    return groupsData;
+  return writeGroups({
+    req,
+    change: groups => {
+      const grant = targets.filter(id => Object.hasOwn(groups, id));
+      return applyContentAccessChanges({ groups, type, contentId, grant, manageableIds: grant });
+    },
+    summary: groupId =>
+      `Granted new ${type.slice(0, -1)} ${contentId} to group ${groupId}, a group of its creator`
   });
-
-  if (changes.length === 0) return [];
-  await configCache.refreshCacheEntry(GROUPS_FILE);
-
-  const admin = user?.username ?? user?.name ?? user?.id ?? 'unknown';
-  const noun = type.slice(0, -1);
-  for (const change of changes) {
-    await saveSnapshot({
-      resource: 'group',
-      id: change.groupId,
-      before: change.before,
-      after: change.after,
-      admin
-    });
-    await logAudit({
-      req,
-      action: 'update',
-      resource: 'group',
-      resourceId: change.groupId,
-      summary: `Granted new ${noun} ${contentId} to group ${change.groupId}, a group of its creator`
-    });
-  }
-  return changes.map(change => change.groupId);
 }

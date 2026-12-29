@@ -27,7 +27,7 @@
  */
 import multer from 'multer';
 import configCache from '../../configCache.js';
-import { requireFeature } from '../../featureRegistry.js';
+import { isFeatureEnabled, requireFeature } from '../../featureRegistry.js';
 import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import { isModelPermitted } from '../../services/inference/modelIdentifier.js';
@@ -42,17 +42,20 @@ import {
   reveal,
   viewOf
 } from '../../services/switchOver/comparison.js';
+import { connectionHost, connectionUrl } from '../../services/switchOver/connections.js';
 import { importWork } from '../../services/switchOver/importer.js';
+import { leftoversOf, retryLeftovers, stillThere } from '../../services/switchOver/importParts.js';
 import { isActive } from '../../services/switchOver/JobRunner.js';
 import { switchOverJobs } from '../../services/switchOver/jobs.js';
 import { SWITCH_OVER_LIMITS } from '../../services/switchOver/limits.js';
+import { knownModel, modelFitsApp } from '../../services/switchOver/models.js';
 import {
   compareSchema,
   importSchema,
   rateSchema,
   uploadFieldsSchema
 } from '../../services/switchOver/schemas.js';
-import { jobStore, switchOverStore } from '../../services/switchOver/store.js';
+import { isCreator, jobStore, switchOverStore } from '../../services/switchOver/store.js';
 import {
   assertRoom,
   createSwitchOver,
@@ -180,8 +183,6 @@ const invalid = (path, message) =>
 const stateError = (reason, message, details = {}) =>
   new ServiceError('SWITCH_OVER_STATE', message, { details: { reason, ...details } });
 
-const knownModel = id => (configCache.getModels()?.data || []).find(model => model.id === id);
-
 function assertModels(models = {}) {
   for (const [name, id] of Object.entries(models)) {
     if (!knownModel(id)) throw invalid(['models', name], `Unknown model "${id}"`);
@@ -196,28 +197,70 @@ function assertMayUseModel(req, field) {
   if (!model || !isModelPermitted(req.user, model)) throw invalid([field], `Unknown model "${id}"`);
 }
 
-/** Credentials are the full admin's: a content admin neither sees nor uses them. */
-function assertCredentials(user, credentials = {}) {
+/**
+ * A model that cannot answer for the app an assistant becomes: the chat would replace it.
+ *
+ * @param {object} req
+ * @param {object[]} assistants - Converted assistants to import
+ * @param {Record<string, string>} [models] - The choice of this import
+ */
+function assertModelsFit(req, assistants, models = {}) {
+  const connects = isAdmin(req.user) && isFeatureEnabled('integrations', configCache.getFeatures());
+  for (const { name, model: old, app } of assistants) {
+    const id = Object.hasOwn(models, old) ? models[old] : app.preferredModel;
+    const model = id && knownModel(id);
+    if (!model) continue;
+    const planned = { ...app, preferredModel: id, integrations: connects ? app.integrations : {} };
+    if (!modelFitsApp(model, planned)) {
+      throw invalid(
+        ['models', old],
+        `Model "${id}" cannot run "${name}": it lacks something the app needs, such as tools`
+      );
+    }
+  }
+}
+
+/**
+ * Credentials are the full admin's: a content admin neither sees nor uses them. The export says
+ * where a connection leads, so the admin confirms the host with the credential.
+ */
+function assertCredentials(user, assistants, credentials = {}) {
   const chosen = Object.entries(credentials);
   if (chosen.length === 0) return;
   if (!isAdmin(user)) {
     throw new ServiceError('FORBIDDEN', 'Only a full administrator can use stored credentials');
   }
   const stored = configCache.getCredentials().credentials || {};
-  for (const [integration, id] of chosen) {
-    if (!Object.hasOwn(stored, id)) {
-      throw invalid(['credentials', integration], `Unknown credential "${id}"`);
+  const planned = assistants.flatMap(({ integrations }) => integrations);
+  for (const [integration, { credential, host }] of chosen) {
+    const path = ['credentials', integration];
+    if (!Object.hasOwn(stored, credential)) {
+      throw invalid([...path, 'credential'], `Unknown credential "${credential}"`);
+    }
+    const connections = planned.filter(({ instanceId }) => instanceId === integration);
+    if (connections.length === 0) {
+      throw invalid(path, `These assistants have no connection "${integration}"`);
+    }
+    if (connections.some(connection => connectionHost(connection) !== host)) {
+      throw invalid(
+        [...path, 'host'],
+        `The connection "${integration}" does not lead to "${host}"`
+      );
     }
   }
 }
 
 const isInUse = appId => (configCache.getApps(true)?.data || []).some(app => app.id === appId);
 
-/** What a switch-over answers: without its key and the names of its blobs. */
-function summaryView(run) {
-  const { key: _key, blobs: _blobs, assistants, ...rest } = run;
+/** It holds what one person uploaded: that person and full admins decide when it goes. */
+const mayDelete = (run, user) => isAdmin(user) || isCreator(run, user);
+
+/** What a switch-over answers: without its key, the names of its blobs and who uploaded it. */
+function summaryView(run, user) {
+  const { key: _key, blobs: _blobs, creator: _creator, assistants, ...rest } = run;
   return {
     ...rest,
+    canDelete: mayDelete(run, user),
     counts: {
       assistants: assistants.length,
       imported: assistants.filter(assistant => assistant.imported).length
@@ -225,21 +268,31 @@ function summaryView(run) {
   };
 }
 
-async function fullView(run) {
-  const lastImport = (await jobStore.list(run.id)).find(job => job.kind === 'import');
+async function fullView(run, user) {
+  const imports = (await jobStore.list(run.id)).filter(job => job.kind === 'import');
   return {
-    ...summaryView(run),
-    assistants: run.assistants.map(assistant => ({
-      ...assistant,
-      imported: assistant.imported && {
-        ...assistant.imported,
-        // Someone may have deleted the app since.
-        appExists: isInUse(assistant.imported.appId)
-      }
-    })),
-    lastImport: lastImport ? importView(lastImport) : null
+    ...summaryView(run, user),
+    assistants: await Promise.all(
+      run.assistants.map(async assistant => ({
+        ...assistant,
+        imported: assistant.imported && {
+          ...assistant.imported,
+          // Someone may have deleted the app since, and not what belonged to it.
+          appExists: isInUse(assistant.imported.appId),
+          stillThere: await stillThere(assistant.imported)
+        }
+      }))
+    ),
+    lastImport: imports.length > 0 ? importView(imports[0]) : null,
+    leftovers: imports.flatMap(leftoversView)
   };
 }
+
+/** What of failed imports could not be removed yet, but for the lines of the report. */
+const leftoversView = job =>
+  leftoversOf(job)
+    .filter(({ type }) => type !== 'report')
+    .map(({ type, id }) => ({ type, id }));
 
 const importView = job => ({
   id: job.id,
@@ -250,13 +303,11 @@ const importView = job => ({
   startedAt: job.startedAt,
   endedAt: job.endedAt,
   cancelRequested: job.cancelRequested,
-  assistants: job.assistants
+  assistants: job.assistants.map(({ leftovers: _leftovers, ...assistant }) => ({
+    ...assistant,
+    leftovers: leftoversView({ assistants: [{ leftovers: _leftovers }] })
+  }))
 });
-
-function connectionUrl({ mcp, openapi }) {
-  const server = openapi?.document?.servers?.[0]?.url;
-  return mcp?.url || openapi?.baseUrl || (typeof server === 'string' ? server : null);
-}
 
 function audit(req, action, run, summary, details = {}) {
   req._auditLogged = true;
@@ -349,7 +400,7 @@ export default function registerAdminSwitchOverRoutes(app) {
     audit(req, 'create', run, `Read an export with ${run.assistants.length} assistants`, {
       assistants: run.assistants.length
     });
-    sendWithLocation(res, 201, `${BASE}/${segment(run.id)}`, await fullView(run));
+    sendWithLocation(res, 201, `${BASE}/${segment(run.id)}`, await fullView(run, req.user));
   });
 
   /**
@@ -371,7 +422,7 @@ export default function registerAdminSwitchOverRoutes(app) {
       limit: limitFrom(req.query.limit, { fallback: 50, max: 100 }),
       cursor: req.query.cursor
     });
-    res.json({ ...page, items: page.items.map(summaryView) });
+    res.json({ ...page, items: page.items.map(run => summaryView(run, req.user)) });
   });
 
   /**
@@ -392,7 +443,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    */
   app.get(route('/:switchOverId'), featureOn, contentAdminAuth, async (req, res) => {
     await switchOverJobs.recoverStale();
-    res.json(await fullView(await switchOverStore.get(req.params.switchOverId)));
+    res.json(await fullView(await switchOverStore.get(req.params.switchOverId), req.user));
   });
 
   /**
@@ -408,17 +459,37 @@ export default function registerAdminSwitchOverRoutes(app) {
    *     responses:
    *       204:
    *         description: Deleted
+   *       403:
+   *         description: "`FORBIDDEN`: the caller neither uploaded it nor is a full administrator"
    *       404:
    *         description: "`SWITCH_OVER_NOT_FOUND`"
    *       409:
-   *         description: "`SWITCH_OVER_STATE`: an import or comparison is waiting or running"
+   *         description: "`SWITCH_OVER_STATE`: `details.reason` is `jobActive` (an import or comparison is waiting or running) or `leftovers` (a failed import left something behind that could not be removed)"
    */
   app.delete(route('/:switchOverId'), featureOn, contentAdminAuth, async (req, res) => {
     req._auditLogged = true;
     const run = await switchOverStore.get(req.params.switchOverId);
+    if (!mayDelete(run, req.user)) {
+      throw new ServiceError(
+        'FORBIDDEN',
+        'Only who uploaded this export, or a full administrator, can delete it'
+      );
+    }
     await switchOverJobs.recoverStale();
     if ((await jobStore.list(run.id)).some(isActive)) {
       throw stateError('jobActive', 'An import or comparison of this switch-over is running');
+    }
+    // What a failed import left behind is known only here: it goes first.
+    await switchOverJobs.whenIdle(() => retryLeftovers(run.id));
+    const leftovers = (await jobStore.list(run.id)).flatMap(leftoversView);
+    if (leftovers.length > 0) {
+      throw stateError(
+        'leftovers',
+        `A failed import left something behind: ${leftovers
+          .map(({ type, id }) => `${type} "${id}"`)
+          .join(', ')}. Delete it by hand, then delete this export`,
+        { leftovers }
+      );
     }
     await switchOverStore.remove(run);
     audit(req, 'delete', run, 'Deleted a switch-over');
@@ -465,6 +536,7 @@ export default function registerAdminSwitchOverRoutes(app) {
           name: integration.name,
           source: integration.source,
           url: connectionUrl(integration),
+          host: connectionHost(integration),
           signIn: integration.signIn?.type || 'unknown',
           actions: integration.actions.map(({ name, description, sideEffect }) => ({
             name,
@@ -552,7 +624,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    * /api/admin/switch-overs/{switchOverId}/_import:
    *   post:
    *     summary: Import assistants as apps
-   *     description: "JSON `{ assistants: [key], language?, models?, credentials? }`. Runs in the background: for each assistant its connections, an admin project with its files and web pages, then the app, switched off. One that fails leaves nothing behind and does not stop the others. Connections are created only for a full administrator."
+   *     description: "JSON `{ assistants: [key], language?, models?, credentials? }`. `credentials` maps a planned connection to `{ credential, host }`: a stored credential and the host the connection leads to (`integrations[].host` of the assistant). Runs in the background: for each assistant its connections, an admin project with its files and web pages, then the app, all but the project switched off. One that fails is taken back and does not stop the others; `leftovers` names what could not be removed yet. Connections are created only for a full administrator."
    *     tags: [Admin - Switch-over]
    *     security:
    *       - bearerAuth: []
@@ -561,7 +633,7 @@ export default function registerAdminSwitchOverRoutes(app) {
    *       202:
    *         description: The import, with `Location`
    *       400:
-   *         description: "`VALIDATION_FAILED`: an unknown assistant, model or credential"
+   *         description: "`VALIDATION_FAILED`: an unknown assistant, model or credential, a model that cannot run the app, or a `host` the connection does not lead to"
    *       403:
    *         description: "`FORBIDDEN`: `credentials` without being a full administrator"
    *       404:
@@ -582,7 +654,11 @@ export default function registerAdminSwitchOverRoutes(app) {
       }
     }
     assertModels(body.models);
-    assertCredentials(req.user, body.credentials);
+    const assistants = (await switchOverStore.content(run)).assistants.filter(({ key }) =>
+      keys.includes(key)
+    );
+    assertModelsFit(req, assistants, body.models);
+    assertCredentials(req.user, assistants, body.credentials);
     const present = run.assistants.filter(
       ({ key, imported }) => keys.includes(key) && imported && isInUse(imported.appId)
     );
@@ -608,7 +684,9 @@ export default function registerAdminSwitchOverRoutes(app) {
             appId: null,
             projectId: null,
             integrationIds: [],
-            error: null
+            earlier: null,
+            error: null,
+            leftovers: []
           }))
         },
         importWork(run, req)

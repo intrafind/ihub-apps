@@ -15,6 +15,7 @@ import { startGoldenEnv } from '../golden/harness.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ensureMasterKey } from '../../crypto/KeyProvider.js';
+import configStore from '../../services/config/ConfigStore.js';
 import { getContentsPath } from '../../utils/contentsPath.js';
 import { MODEL } from './appRunEnv.js';
 import { scriptedModel } from './scriptedModel.js';
@@ -48,6 +49,8 @@ export async function startSwitchOverEnv() {
     groups: GROUPS,
     platform: { auth: {}, defaultLanguage: 'en' }
   });
+  // The configuration is written through the storage, which has a directory of its own here.
+  await configStore.writeJson('config/groups.json', GROUPS);
   return Object.assign(env, {
     modelId: MODEL.id,
     user: (id, groups) => env.principal({ id, name: id, groups }),

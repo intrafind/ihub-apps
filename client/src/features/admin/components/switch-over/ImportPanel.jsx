@@ -23,7 +23,15 @@ import {
   SECONDARY_BUTTON_CLASS
 } from '../formStyles';
 import { countLines } from './ReportLines';
-import { JobProgress, assistantName, isActive, langOf, switchOverError } from './switchOverUi';
+import {
+  JobProgress,
+  PartLinks,
+  assistantName,
+  isActive,
+  langOf,
+  partsOf,
+  switchOverError
+} from './switchOverUi';
 
 /** Which iHub model answers in place of each old one. */
 function ModelChoices({ names, value, onChange }) {
@@ -71,7 +79,10 @@ function ModelChoices({ names, value, onChange }) {
   );
 }
 
-/** Stored credentials for the connections that need a sign-in; full admins only. */
+/**
+ * Stored credentials for the connections that need a sign-in; full admins only. The address of a
+ * connection comes from the export, so it stands with each choice.
+ */
 function CredentialChoices({ runId, keys, language, value, onChange }) {
   const { t } = useTranslation();
   const id = useId();
@@ -84,13 +95,12 @@ function CredentialChoices({ runId, keys, language, value, onChange }) {
       Promise.all(wantedKeys.split('\n').map(key => fetchSwitchOverAssistant(runId, key)))
     ])
       .then(([credentials, assistants]) => {
-        const connections = new Map(
-          assistants
-            .flatMap(assistant => assistant.integrations)
-            .filter(integration => integration.signIn !== 'none')
-            .map(integration => [integration.id, integration])
+        const connections = assistants.flatMap(({ key, integrations }) =>
+          integrations
+            .filter(({ signIn }) => signIn !== 'none')
+            .map(integration => ({ ...integration, assistant: key }))
         );
-        if (wanted) setLoaded({ credentials, connections: [...connections.values()] });
+        if (wanted) setLoaded({ credentials, connections });
       })
       .catch(() => wanted && setLoaded({ credentials: [], connections: [] }));
     return () => {
@@ -114,8 +124,19 @@ function CredentialChoices({ runId, keys, language, value, onChange }) {
             <select
               id={`${id}-${index}`}
               className={INPUT_CLASS}
-              value={value[connection.id] || ''}
-              onChange={event => onChange({ ...value, [connection.id]: event.target.value })}
+              value={value[connection.id]?.credential || ''}
+              disabled={!connection.host}
+              aria-describedby={`${id}-${index}-host`}
+              onChange={event =>
+                onChange({
+                  ...value,
+                  [connection.id]: event.target.value && {
+                    credential: event.target.value,
+                    host: connection.host,
+                    assistant: connection.assistant
+                  }
+                })
+              }
             >
               <option value="">{t('admin.switchOver.import.noCredential')}</option>
               {loaded.credentials.map(credential => (
@@ -124,6 +145,11 @@ function CredentialChoices({ runId, keys, language, value, onChange }) {
                 </option>
               ))}
             </select>
+            <p id={`${id}-${index}-host`} className="mt-1 text-sm text-fg-muted wrap-anywhere">
+              {connection.host
+                ? t('admin.switchOver.import.leadsTo', { host: connection.host })
+                : t('admin.switchOver.import.leadsNowhere')}
+            </p>
           </div>
         ))}
       </div>
@@ -134,6 +160,8 @@ function CredentialChoices({ runId, keys, language, value, onChange }) {
 /** What the last import did, one line per assistant that failed or never started. */
 function ImportResult({ run, job }) {
   const { t, i18n } = useTranslation();
+  const connections = job.assistants.flatMap(({ integrationIds = [] }) => integrationIds);
+  const earlier = job.assistants.flatMap(entry => partsOf(entry.earlier || {}));
   const names = new Map(run.assistants.map(assistant => [assistant.key, assistant]));
   const done = job.assistants.filter(({ state }) => state === 'done').length;
   const rest = job.assistants.filter(({ state }) => state !== 'done');
@@ -146,6 +174,18 @@ function ImportResult({ run, job }) {
         {t('admin.switchOver.import.result', { count: job.assistants.length, done })}
       </p>
       {done > 0 && <p>{t('admin.switchOver.import.switchedOff')}</p>}
+      {connections.length > 0 && (
+        <div className="mt-2">
+          <p>{t('admin.switchOver.import.connectionsOff', { count: connections.length })}</p>
+          <PartLinks parts={connections.map(id => ({ type: 'integration', id }))} />
+        </div>
+      )}
+      {earlier.length > 0 && (
+        <div className="mt-2">
+          <p>{t('admin.switchOver.import.earlier')}</p>
+          <PartLinks parts={earlier} />
+        </div>
+      )}
       {rest.length > 0 && (
         <ul className="mt-2 list-disc space-y-1 pl-5 wrap-anywhere">
           {rest.map(entry => (
@@ -190,9 +230,13 @@ export default function ImportPanel({ run, chosen, lines, job, onJob }) {
 
   const fullAdmin = isFullAdmin(user);
   const keys = chosen.map(({ key }) => key);
-  const selection = keys.join('\n');
+  // The admin sees which key goes where before anything is sent.
+  const sent = Object.entries(credentials).filter(
+    ([, choice]) => choice && keys.includes(choice.assistant)
+  );
+  const selection = JSON.stringify([keys, sent]);
   const { lost, manual } = useMemo(() => countLines(lines), [lines]);
-  const mustRead = lost + manual > 0;
+  const mustRead = lost + manual + sent.length > 0;
   // A tick stands for the choice it was made for: another choice loses other things.
   const read = readFor === selection;
   const oldModels = [...new Set(chosen.map(({ model }) => model).filter(Boolean))];
@@ -219,7 +263,12 @@ export default function ImportPanel({ run, chosen, lines, job, onJob }) {
       const started = await startImport(run.id, {
         assistants: keys,
         models: withValues(Object.fromEntries(oldModels.map(name => [name, models[name]]))),
-        ...(fullAdmin && withConnections.length > 0 && { credentials: withValues(credentials) })
+        ...(fullAdmin &&
+          withConnections.length > 0 && {
+            credentials: Object.fromEntries(
+              sent.map(([id, { credential, host }]) => [id, { credential, host }])
+            )
+          })
       });
       announce(t('admin.switchOver.import.started'));
       return started;
@@ -250,6 +299,12 @@ export default function ImportPanel({ run, chosen, lines, job, onJob }) {
   return (
     <div className="space-y-4">
       {job && <ImportResult run={run} job={job} />}
+      {run.leftovers?.length > 0 && (
+        <div className={CALLOUT_CLASS.warning} data-testid="switch-over-leftovers">
+          <p>{t('admin.switchOver.import.leftovers')}</p>
+          <PartLinks parts={run.leftovers} />
+        </div>
+      )}
       {keys.length === 0 ? (
         <p className="text-sm text-fg-muted">{t('admin.switchOver.import.chooseFirst')}</p>
       ) : (
@@ -286,6 +341,13 @@ export default function ImportPanel({ run, chosen, lines, job, onJob }) {
                   .filter(Boolean)
                   .join(' ')}
               </p>
+              {sent.length > 0 && (
+                <ul className="mt-2 list-disc space-y-1 pl-5 wrap-anywhere">
+                  {sent.map(([id, { credential, host }]) => (
+                    <li key={id}>{t('admin.switchOver.import.sendsTo', { credential, host })}</li>
+                  ))}
+                </ul>
+              )}
               <label className="mt-2 flex items-start gap-2">
                 <input
                   type="checkbox"
@@ -293,7 +355,11 @@ export default function ImportPanel({ run, chosen, lines, job, onJob }) {
                   checked={read}
                   onChange={event => setReadFor(event.target.checked ? selection : null)}
                 />
-                {t('admin.switchOver.import.read')}
+                {t(
+                  sent.length > 0
+                    ? 'admin.switchOver.import.readWithCredentials'
+                    : 'admin.switchOver.import.read'
+                )}
               </label>
             </div>
           )}

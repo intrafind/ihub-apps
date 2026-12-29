@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import Badge from '../../../../shared/components/Badge';
 import Icon from '../../../../shared/components/Icon';
 import { CHECKBOX_CLASS, SECONDARY_BUTTON_CLASS } from '../formStyles';
-import { OUTCOME_TONES, assistantName, switchOverHref } from './switchOverUi';
+import { OUTCOME_TONES, PartLinks, assistantName, partsOf, switchOverHref } from './switchOverUi';
 
 /** Whether an assistant is an app now; its app may have been deleted since. */
 export const isImported = assistant => Boolean(assistant.imported?.appExists);
@@ -126,9 +126,15 @@ export default function AssistantList({ run, chosen, onChoose, onOpen, disabled 
                       ))}
                   </p>
                   {assistant.imported && !imported && (
-                    <p className="mt-1 text-sm text-fg-muted">
-                      {t('admin.switchOver.assistants.appDeleted')}
-                    </p>
+                    <div className="mt-1 text-sm text-fg-muted">
+                      <p>{t('admin.switchOver.assistants.appDeleted')}</p>
+                      {partsOf(assistant.imported.stillThere).length > 0 && (
+                        <>
+                          <p>{t('admin.switchOver.assistants.stillThere')}</p>
+                          <PartLinks parts={partsOf(assistant.imported.stillThere)} />
+                        </>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>

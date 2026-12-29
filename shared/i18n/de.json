@@ -13742,13 +13742,14 @@
         "questions_one": "{{count}} alte Frage",
         "questions_other": "{{count}} alte Fragen",
         "imported": "Importiert",
-        "appDeleted": "Die App wurde gelöscht. Sie können den Assistenten erneut importieren.",
+        "appDeleted": "Die App wurde gelöscht. Sie können den Assistenten erneut importieren. Dabei entstehen sein Projekt und seine Verbindungen ein zweites Mal.",
         "openApp": "App öffnen",
         "openAppOf": "App öffnen: {{name}}",
         "compare": "Antworten vergleichen",
         "compareOf": "Antworten vergleichen: {{name}}",
         "details": "Details",
-        "detailsOf": "Details zu {{name}}"
+        "detailsOf": "Details zu {{name}}",
+        "stillThere": "Vom früheren Import noch da:"
       },
       "preview": {
         "description": "Die App, die in $t(product.nameShort) aus diesem Assistenten wird, und der Bericht dazu.",
@@ -13806,7 +13807,7 @@
         "modelsHint": "Wählen Sie, welches Modell anstelle des alten antwortet.",
         "defaultModel": "Standardmodell",
         "credentials": "Anmeldung der Verbindungen",
-        "credentialsHint": "Ohne gespeicherte Zugangsdaten wird eine Verbindung ausgeschaltet angelegt. Sie können die Anmeldung später ergänzen.",
+        "credentialsHint": "Die Adresse einer Verbindung stammt aus dem Export. Wählen Sie Zugangsdaten nur, wenn Sie die Adresse kennen. Ohne Zugangsdaten können Sie die Anmeldung später ergänzen.",
         "noCredential": "Später ergänzen",
         "needsFullAdmin": "Nur ein vollständiger Administrator kann Verbindungen anlegen. Wenn Sie jetzt importieren, kommen die Apps ohne sie.",
         "started": "Import gestartet.",
@@ -13817,7 +13818,15 @@
         "result_one": "{{done}} von {{count}} Assistenten importiert.",
         "result_other": "{{done}} von {{count}} Assistenten importiert.",
         "switchedOff": "Die Apps sind ausgeschaltet. Öffnen, prüfen und veröffentlichen Sie sie. Der Bericht sagt jetzt, was wirklich geschehen ist.",
-        "notStarted": "Nicht importiert, weil der Import vorher zu Ende war."
+        "notStarted": "Nicht importiert, weil der Import vorher zu Ende war.",
+        "leadsTo": "Führt zu {{host}}",
+        "leadsNowhere": "Der Export nennt keine Adresse. Ergänzen Sie sie und die Anmeldung nach dem Import.",
+        "sendsTo": "Die Zugangsdaten „{{credential}}“ werden an {{host}} gesendet, sobald die Verbindung eingeschaltet ist.",
+        "readWithCredentials": "Ich habe gelesen, was verloren geht und was noch zu tun ist, und ich weiß, wohin die Zugangsdaten gesendet werden.",
+        "connectionsOff_one": "{{count}} Verbindung ist ausgeschaltet. Prüfen Sie die Adresse, testen Sie die Verbindung und schalten Sie sie ein:",
+        "connectionsOff_other": "{{count}} Verbindungen sind ausgeschaltet. Prüfen Sie die Adressen, testen Sie die Verbindungen und schalten Sie sie ein:",
+        "earlier": "Das hat ein früherer Import angelegt, und es ist noch da. Löschen Sie, was Sie nicht mehr brauchen:",
+        "leftovers": "Ein fehlgeschlagener Import hat etwas hinterlassen, das $t(product.nameShort) nicht entfernen konnte. Es wird erneut versucht. Sie können es auch von Hand löschen:"
       },
       "comparisons": {
         "title": "Vergleiche",
@@ -13925,7 +13934,13 @@
         "revealed": "Es wurde schon gezeigt, welche Antwort von wem ist. Eine blinde Bewertung ist nicht mehr möglich.",
         "notRatable": "Zu dieser Frage gibt es keine zwei Antworten zum Bewerten.",
         "ended": "Das ist bereits zu Ende.",
-        "tooDemanding": "Dieser Export ist zu viel, um ihn auf einmal zu lesen. Lassen Sie weg, was Sie nicht brauchen, zum Beispiel alte Chats, oder laden Sie die Assistenten in Teilen hoch."
+        "tooDemanding": "Dieser Export ist zu viel, um ihn auf einmal zu lesen. Lassen Sie weg, was Sie nicht brauchen, zum Beispiel alte Chats, oder laden Sie die Assistenten in Teilen hoch.",
+        "leftovers": "Ein fehlgeschlagener Import hat etwas hinterlassen, das $t(product.nameShort) nicht entfernen konnte. Öffnen Sie den Export, um es zu sehen, löschen Sie es von Hand und dann den Export."
+      },
+      "part": {
+        "app": "App",
+        "project": "Projekt",
+        "integration": "Verbindung"
       }
     }
   },

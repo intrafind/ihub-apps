@@ -12918,13 +12918,14 @@
         "questions_one": "{{count}} old question",
         "questions_other": "{{count}} old questions",
         "imported": "Imported",
-        "appDeleted": "The app was deleted. You can import the assistant again.",
+        "appDeleted": "The app was deleted. You can import the assistant again. That creates its project and connections a second time.",
         "openApp": "Open the app",
         "openAppOf": "Open the app {{name}}",
         "compare": "Compare answers",
         "compareOf": "Compare answers of {{name}}",
         "details": "Details",
-        "detailsOf": "Details of {{name}}"
+        "detailsOf": "Details of {{name}}",
+        "stillThere": "Still there from the earlier import:"
       },
       "preview": {
         "description": "The app this assistant becomes in $t(product.nameShort), and the report about it.",
@@ -12982,7 +12983,7 @@
         "modelsHint": "Choose which model answers in place of the old one.",
         "defaultModel": "Default model",
         "credentials": "Sign-in of the connections",
-        "credentialsHint": "Without a stored credential, a connection is created switched off. You can add the sign-in later.",
+        "credentialsHint": "The address of a connection comes from the export. Choose a credential only if you know the address. Without one, you can add the sign-in later.",
         "noCredential": "Add later",
         "needsFullAdmin": "Only a full administrator can create connections. If you import now, the apps come without them.",
         "started": "Import started.",
@@ -12993,7 +12994,15 @@
         "result_one": "{{done}} of {{count}} assistant imported.",
         "result_other": "{{done}} of {{count}} assistants imported.",
         "switchedOff": "The apps are switched off. Open them, check them and publish them. The report now says what really happened.",
-        "notStarted": "Not imported, because the import ended before."
+        "notStarted": "Not imported, because the import ended before.",
+        "leadsTo": "Leads to {{host}}",
+        "leadsNowhere": "The export names no address. Add it and the sign-in after the import.",
+        "sendsTo": "The credential \"{{credential}}\" is sent to {{host}} once the connection is on.",
+        "readWithCredentials": "I have read what gets lost and what is left to do, and I know where the credentials are sent.",
+        "connectionsOff_one": "{{count}} connection is switched off. Check its address, test it and switch it on:",
+        "connectionsOff_other": "{{count}} connections are switched off. Check their addresses, test them and switch them on:",
+        "earlier": "An earlier import made these, and they are still there. Delete what you no longer need:",
+        "leftovers": "A failed import left something behind that $t(product.nameShort) could not remove. It tries again. You can also delete it by hand:"
       },
       "comparisons": {
         "title": "Comparisons",
@@ -13101,7 +13110,13 @@
         "revealed": "The sides were shown already, so this would not be a blind rating.",
         "notRatable": "There are no two answers to rate for this question.",
         "ended": "It has ended already.",
-        "tooDemanding": "This export is too much to read at once. Leave out what you do not need, such as old chats, or upload the assistants in parts."
+        "tooDemanding": "This export is too much to read at once. Leave out what you do not need, such as old chats, or upload the assistants in parts.",
+        "leftovers": "A failed import left something behind that $t(product.nameShort) could not remove. Open the export to see it, delete it by hand, then delete the export."
+      },
+      "part": {
+        "app": "App",
+        "project": "Project",
+        "integration": "Connection"
       }
     }
   },
