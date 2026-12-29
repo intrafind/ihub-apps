@@ -24,6 +24,8 @@ import { chatContextInventory } from './chatContextTools.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { isClearedFor, isRouterId } from '../../../shared/routing/levels.js';
 import { applyProjectTestScope } from '../knowledge/projectTestScope.js';
+import { isKnowledgeInPrompt } from '../knowledge/KnowledgeScopePlanner.js';
+import PromptService from '../PromptService.js';
 import {
   isVoiceTurn,
   resolveVoiceInstruction,
@@ -894,6 +896,11 @@ class RequestBuilder {
         websearchEnabled,
         activeSkills,
         chatContext,
+        // The prompt already holds all the projects give the model: the
+        // knowledge tools would only find the same text again.
+        knowledgeInPrompt: isKnowledgeInPrompt(
+          PromptService.peekKnowledgeScope(preparationId)?.projects
+        ),
         offersDelegation: offersDelegation === true,
         offersFollowUps: offersFollowUps === true,
         offersNotify: offersFollowUps === true && offersNotify === true

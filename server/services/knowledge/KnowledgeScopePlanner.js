@@ -639,6 +639,25 @@ export async function planKnowledgeScope(
   };
 }
 
+/**
+ * Whether the prompt holds every document the request's projects give the
+ * model, so nothing is left for the knowledge tools: each project is loaded in
+ * full or gives its pinned documents only. A document that could not be read
+ * is missing from the prompt; the tools stay, so the model can name it.
+ *
+ * @param {Array<{mode: string, unavailable?: Array|number}>|null|undefined} projects - Of a
+ *   plan, or of its {@link scopeSummary}.
+ * @returns {boolean} `false` without a planned project.
+ */
+export function isKnowledgeInPrompt(projects) {
+  if (!projects?.length) return false;
+  return projects.every(({ mode, unavailable }) => {
+    if (mode === 'pinned') return true;
+    const missing = Array.isArray(unavailable) ? unavailable.length : unavailable;
+    return mode === 'loaded' && !missing;
+  });
+}
+
 function escapeAttribute(value) {
   return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 }

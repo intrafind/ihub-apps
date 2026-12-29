@@ -20,10 +20,11 @@
  * A project in `pinned` mode is left out of the scope the tools see: it has no
  * tools, and a request whose projects are all pinned is offered none.
  *
- * A project loaded in full (`mode: 'context'`, or one the planner loads
- * because it fits) still allows a search, which is harmless — and the planner
- * may have to cut such a project at the hard limit, when `knowledge_read` is
- * the only way to the omitted text.
+ * A chat turn whose prompt holds every project in full (`isKnowledgeInPrompt`
+ * of the planner) is not offered the tools: they would only return the text the
+ * model already has. They stay when the planner cut a project at the hard limit,
+ * where `knowledge_read` is the only way to the omitted text, when another
+ * project of the request is searched, and for a caller without a plan.
  *
  * @module services/knowledge/knowledgeTools
  */
