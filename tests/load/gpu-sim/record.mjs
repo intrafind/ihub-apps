@@ -176,7 +176,7 @@ async function scriptedChat(baseUrl, { topic, questions }) {
   });
   await ensureAiAcknowledged(client);
   const project = (await listProjects(client))
-    .filter(p => p.name.startsWith(`LT-chat ${topic} shared-`))
+    .filter(p => `${p.name}`.startsWith(`LT-chat ${topic} shared-`))
     .sort((a, b) => a.name.localeCompare(b.name))[0];
   if (!project) throw new Error(`no shared LT-chat project about ${topic}`);
   const config = { ...DEFAULTS, modelId: 'loadtest-gpu', thinking: false };
