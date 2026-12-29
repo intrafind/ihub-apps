@@ -131,9 +131,16 @@ export function fitCard(target, { params: card, ...workload }) {
     decodeMsPerRequest: params.decodeMsPerRequest * writing
   });
   const errorOf = factors => distance(simulated({ ...workload, params: at(factors) }), target);
-  let best = { reading: 1, writing: 1 };
-  let error = errorOf(best);
-  for (let step = 0.6; step > 0.03; step /= 2) {
+  let best = null;
+  let error = Infinity;
+  // The shares of steps jump at a bucket's edge: a search from one point can get stuck there.
+  for (const reading of [0.3, 0.55, 1, 1.8]) {
+    for (const writing of [0.7, 1, 1.4]) {
+      const startError = errorOf({ reading, writing });
+      if (startError < error) [best, error] = [{ reading, writing }, startError];
+    }
+  }
+  for (let step = 0.3; step > 0.03; step /= 2) {
     for (let moved = true; moved;) {
       moved = false;
       for (const name of ['reading', 'writing']) {

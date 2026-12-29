@@ -71,7 +71,8 @@ test('fits a card that names no step times of its own', () => {
   const { params } = cardParams('today');
   assert.equal(params.stepBaseMs, undefined);
   const target = measured(metricsText(new Engine(params), 'm'), metricsOf(params, 5));
-  const { params: found, error } = fitCard(target, { ...workload, params });
+  const start = { ...params, prefillMsPerToken: 0.06 };
+  const { params: found, error } = fitCard(target, { ...workload, params: start });
   assert.ok(Math.abs(found.prefillMsPerToken / 0.1211 - 1) < 0.15, `${found.prefillMsPerToken}`);
   assert.ok(error < 0.1, `${error}`);
 });
