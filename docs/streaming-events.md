@@ -542,7 +542,7 @@ client re-attaches with `resumeRun` (below).
 
 ### Re-attaching mid-step
 
-When a stream ends without the turn's end, the iHub page reads the chat
+When the stream of a kept chat ends without the turn's end, the iHub page reads the chat
 (`GET /api/chats/{chatId}`) with increasing waits for up to two minutes, and re-attaches when the
 run still counts as running. A client of your own can do the same for a kept chat. After a POST
 stream, do it only when its `stream/connected` said `durable: true`: the server stops the turn of a
