@@ -11,7 +11,7 @@ import {
   writeXmlPart
 } from '../ooxml/opcPackage.js';
 import { buildDocx } from './buildDocx.js';
-import { lookOf } from './restyleDocx.js';
+import { lookOf, tableOfContents } from './restyleDocx.js';
 import {
   bodyOf,
   headerFooterParts,
@@ -42,6 +42,16 @@ const withoutMarkdown = text =>
     .replace(/\*\*|__|`/g, '')
     .replace(/(^|[\s(„"])\*(?=\S)|(?<=\S)\*(?=$|[\s).,;:"“])/g, '$1')
     .replace(/\\([\\`*_{}[\]()#+\-.!|<>])/g, '$1');
+
+/** The outermost element around a node with a given local name. */
+function outermost(node, name) {
+  let found = null;
+  for (let at = node.parentNode; at; at = at.parentNode) if (at.localName === name) found = at;
+  return found;
+}
+
+/** Word keeps a text box twice; this is the copy for old versions. */
+const isFallback = ({ paragraph }) => Boolean(outermost(paragraph, 'Fallback'));
 
 const squash = text => text.replace(/[\s\u00a0]+/g, ' ').trim();
 
@@ -122,6 +132,36 @@ function removeIfEmpty(paragraph) {
   parent.removeChild(paragraph);
 }
 
+/**
+ * The matches that count when a text occurs more than once: not the copy of a
+ * text box, not a line of a generated table of contents, and before all others
+ * the one paragraph that is exactly this text (a heading that a typed table of
+ * contents repeats).
+ */
+function narrow(matches, text, body) {
+  const contents = new Set(
+    tableOfContents(body, true).flatMap(node => [node, ...descendants(node, 'p')])
+  );
+  const own = matches.filter(match => !isFallback(match));
+  const outside = own.filter(({ paragraph }) => !contents.has(paragraph));
+  const found = outside.length ? outside : own;
+  const wanted = squash(withoutMarkdown(text));
+  const exact = found.filter(
+    ({ paragraph }) =>
+      paragraph.parentNode === body &&
+      squash(
+        textsOf(paragraph)
+          .map(t => t.textContent)
+          .join('')
+      ) === wanted
+  );
+  return {
+    found: exact.length === 1 ? exact : found,
+    inContents: outside.length > 0 && outside.length < own.length
+  };
+}
+
+/** @returns {boolean} Whether a generated table of contents still shows the old text. */
 function applyEdit({ oldText, newText }, index, body, pages) {
   if (/\n/.test(oldText.trim()) || /\n/.test(newText.trim())) {
     throw new Error(
@@ -129,10 +169,21 @@ function applyEdit({ oldText, newText }, index, body, pages) {
     );
   }
   let { matches, plain } = find([body], oldText);
+  let inContents = false;
   if (matches.length > 1) {
-    throw new Error(
-      `edits[${index}].oldText occurs ${matches.length} times. Include enough surrounding text to make it unique. No change was made.`
+    const narrowed = narrow(matches, oldText, body);
+    const { found } = narrowed;
+    if (found.length !== 1) {
+      throw new Error(
+        `edits[${index}].oldText occurs ${found.length} times. Include enough surrounding text to make it unique. No change was made.`
+      );
+    }
+    ({ inContents } = narrowed);
+    const box = outermost(found[0].paragraph, 'AlternateContent');
+    const copies = matches.filter(
+      match => box && isFallback(match) && outermost(match.paragraph, 'AlternateContent') === box
     );
+    matches = [...found, ...copies];
   }
   if (!matches.length) {
     // Headers and footers repeat per section: the same text changes in all of them.
@@ -145,6 +196,7 @@ function applyEdit({ oldText, newText }, index, body, pages) {
     replaceRange(paragraph, range, plain ? withoutMarkdown(newText) : newText);
     if (!newText) removeIfEmpty(paragraph);
   }
+  return inContents;
 }
 
 /** Put the marker for new content where an insert wants it. */
@@ -161,19 +213,8 @@ function placeMarker(doc, insert, index) {
     body.insertBefore(marker, lastSectPr(body));
     return;
   }
-  const { matches } = find([body], anchor.split('\n')[0]);
-  // A heading that a typed table of contents repeats: the paragraph that is exactly this text wins.
-  const wanted = squash(withoutMarkdown(anchor.split('\n')[0]));
-  const exact = matches.filter(
-    ({ paragraph }) =>
-      paragraph.parentNode === body &&
-      squash(
-        textsOf(paragraph)
-          .map(t => t.textContent)
-          .join('')
-      ) === wanted
-  );
-  const found = exact.length === 1 ? exact : matches;
+  const [line] = anchor.split('\n');
+  const { found } = narrow(find([body], line).matches, line, body);
   if (found.length !== 1) {
     throw new Error(
       `insert[${index}]: the text of "${insert.after ? 'after' : 'before'}" ${found.length ? `occurs ${found.length} times; give more of the paragraph` : `does not occur in the document. ${READ_HINT}`}`
@@ -243,6 +284,7 @@ function matchLook(nodes, look) {
  */
 export async function editDocxInPlace({ edits = [], insert = [], language }, { document }) {
   let buffer = Buffer.from(document);
+  const warnings = [];
   if (edits.length) {
     const zip = await openPackage(buffer);
     const mainPart = await mainPartOf(zip);
@@ -252,7 +294,7 @@ export async function editDocxInPlace({ edits = [], insert = [], language }, { d
       const page = await readXmlPart(zip, part);
       if (page) pages.push({ part, page });
     }
-    edits.forEach((edit, index) =>
+    const inContents = edits.map((edit, index) =>
       applyEdit(
         edit,
         index,
@@ -260,11 +302,15 @@ export async function editDocxInPlace({ edits = [], insert = [], language }, { d
         pages.map(({ page }) => page.documentElement)
       )
     );
+    if (inContents.includes(true)) {
+      warnings.push(
+        'The table of contents still shows the old text of a changed heading. Tell the user to update it in Word (right-click it, "Update field").'
+      );
+    }
     writeXmlPart(zip, mainPart, doc);
     for (const { part, page } of pages) writeXmlPart(zip, part, page);
     buffer = await writePackage(zip);
   }
-  const warnings = [];
   for (const [index, item] of insert.entries()) {
     const zip = await openPackage(buffer);
     const mainPart = await mainPartOf(zip);

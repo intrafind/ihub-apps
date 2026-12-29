@@ -68,6 +68,9 @@ const TOP_NUMBER =
 const CONTENTS_HEADING =
   /^(inhalt|inhaltsverzeichnis|inhaltsübersicht|contents|table of contents)$/i;
 const MAX_HEADING_LENGTH = 150;
+/** Marks of tracked changes that hold no text of their own. */
+const CHANGE_MARK =
+  /Change$|^cell(Ins|Merge)$|^move(From|To)Range(Start|End)$|^customXml(Ins|Del|MoveFrom|MoveTo)Range(Start|End)$/;
 const LIGHT_GREY = 'F2F2F2';
 const RULE_GREY = 'D9D9D9';
 const EMU_PER_TWIP = 635;
@@ -470,32 +473,80 @@ function unwrap(element) {
   element.parentNode.removeChild(element);
 }
 
+/** The closest element around another one with a given local name. */
+function closest(element, name) {
+  let node = element.parentNode;
+  while (node && node.localName !== name) node = node.parentNode;
+  return node;
+}
+
+/** Remove a table row or cell, and what is left empty around it. */
+function removeFromTable(element) {
+  const parent = element?.parentNode;
+  if (!parent) return;
+  parent.removeChild(element);
+  if (parent.localName === 'tr' && !firstChild(parent, 'tc')) removeFromTable(parent);
+  if (parent.localName === 'tbl' && !firstChild(parent, 'tr')) removeFromTable(parent);
+}
+
+/** A paragraph whose end was deleted goes on in the next one. */
+function joinWithNext(paragraph) {
+  const properties = firstChild(paragraph, 'pPr');
+  if (!paragraph.parentNode || firstChild(properties, 'sectPr')) return;
+  let next = paragraph.nextSibling;
+  while (next && next.nodeType !== 1) next = next.nextSibling;
+  const rest = childElements(paragraph).filter(child => child !== properties);
+  if (next?.localName === 'p') {
+    const before =
+      firstChild(next, 'pPr')?.nextSibling || (firstChild(next, 'pPr') ? null : next.firstChild);
+    for (const child of rest) next.insertBefore(child, before);
+  } else if (rest.length || !next) return;
+  paragraph.parentNode.removeChild(paragraph);
+}
+
 /** Accept tracked changes and remove comments. Says what was there. */
 function acceptChanges(root) {
   let changes = 0;
   let comments = 0;
+  const joined = [];
   for (const element of descendants(root)) {
     if (element.namespaceURI !== NS.w || !element.parentNode) continue;
     const name = element.localName;
     if (name === 'del' || name === 'moveFrom') {
       changes += 1;
-      element.parentNode.removeChild(element);
+      const parent = element.parentNode;
+      // In the properties of a row or a paragraph mark it stands for the row or the mark itself.
+      if (parent.localName === 'trPr') removeFromTable(closest(element, 'tr'));
+      else if (parent.localName === 'rPr' && parent.parentNode?.localName === 'pPr') {
+        joined.push(closest(element, 'p'));
+      }
+      parent.removeChild(element);
+    } else if (name === 'cellDel') {
+      changes += 1;
+      removeFromTable(closest(element, 'tc'));
     } else if (name === 'ins' || name === 'moveTo') {
       changes += 1;
       unwrap(element);
-    } else if (/PrChange$|^move(From|To)Range(Start|End)$/.test(name)) {
+    } else if (CHANGE_MARK.test(name)) {
       element.parentNode.removeChild(element);
     } else if (/^comment(RangeStart|RangeEnd|Reference)$/.test(name)) {
       if (name === 'commentReference') comments += 1;
       element.parentNode.removeChild(element);
     } else if (name === 'dataBinding') element.parentNode.removeChild(element);
   }
+  joined.forEach(joinWithNext);
   return { changes, comments };
 }
 
-/** The body-level nodes of the document's own table of contents (a `TOC` field or Word's block). */
-function tableOfContents(body) {
+/**
+ * The body-level nodes of the document's own table of contents (a `TOC` field or Word's block).
+ *
+ * @param {Element} body
+ * @param {boolean} [figures] - Lists of figures and tables too: they are `TOC` fields with `\c` or `\a`.
+ */
+export function tableOfContents(body, figures = false) {
   const nodes = [];
+  let instruction = '';
   let depth = 0;
   let tocDepth = 0;
   for (const child of childElements(body)) {
@@ -510,23 +561,43 @@ function tableOfContents(body) {
     for (const element of descendants(child)) {
       if (element.localName === 'fldChar') {
         const type = wAttr(element, 'fldCharType');
-        if (type === 'begin') depth += 1;
+        if (type === 'begin') {
+          depth += 1;
+          instruction = '';
+        } else if (
+          !tocDepth &&
+          /^\s*TOC\s/.test(instruction) &&
+          (figures || !/\\[ac]\b/i.test(instruction))
+        ) {
+          tocDepth = depth;
+          inside = true;
+        }
+        if (type !== 'begin') instruction = '';
         if (type === 'end') {
           if (depth === tocDepth) tocDepth = 0;
           depth -= 1;
         }
-      } else if (
-        element.localName === 'instrText' &&
-        !tocDepth &&
-        /^\s*TOC\s/.test(element.textContent)
-      ) {
-        tocDepth = depth;
-        inside = true;
-      }
+      } else if (element.localName === 'instrText') instruction += element.textContent;
     }
     if (inside && !firstChild(firstChild(child, 'pPr'), 'sectPr')) nodes.push(child);
   }
   return nodes;
+}
+
+/** Remove the document's own table of contents, and the heading right above it. */
+function removeContents(body, nodes) {
+  const blocks = childElements(body);
+  const heading = blocks
+    .slice(0, blocks.indexOf(nodes[0]))
+    .findLast(node => node.localName !== 'p' || paragraphText(node).trim());
+  if (
+    heading?.localName === 'p' &&
+    CONTENTS_HEADING.test(paragraphText(heading).trim()) &&
+    !descendants(heading, 'sectPr').length
+  ) {
+    body.removeChild(heading);
+  }
+  for (const node of nodes) body.removeChild(node);
 }
 
 // --- Fitting the page -------------------------------------------------------------
@@ -569,7 +640,12 @@ function fitPictures(node, to) {
     const width = Number(extent?.getAttribute('cx'));
     const factor = (to * EMU_PER_TWIP) / width;
     if (!width || factor >= 1) continue;
-    for (const element of [extent, ...descendants(drawing, 'ext')]) {
+    // What is inside a group follows the size of the group. A canvas has none: it stays as wide as it is.
+    const shape = childElements(descendants(drawing, 'graphicData')[0])[0];
+    if (shape?.localName === 'wpc') continue;
+    const properties = firstChild(shape, 'spPr') || firstChild(shape, 'grpSpPr');
+    const own = firstChild(firstChild(properties, 'xfrm'), 'ext');
+    for (const element of own ? [extent, own] : [extent]) {
       for (const name of ['cx', 'cy']) {
         const value = Number(element.getAttribute(name));
         if (value) element.setAttribute(name, String(Math.round(value * factor)));
@@ -620,7 +696,7 @@ function headingStyle(stylesDoc, level) {
     `heading ${level}`,
     `Heading${level}`,
     `<w:pPr><w:keepNext/><w:spacing w:before="280" w:after="120"/><w:outlineLvl w:val="${level - 1}"/></w:pPr>` +
-      `<w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:color w:val="1F3864"/><w:sz w:val="${HEADING_SIZES[level - 1]}"/></w:rPr>`
+      `<w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:color w:val="1F3864"/><w:sz w:val="${HEADING_SIZES[level - 1] || HEADING_SIZES.at(-1)}"/></w:rPr>`
   );
 }
 
@@ -781,7 +857,8 @@ export async function normalizeForTemplate(source, options) {
   if (changes) warnings.push('The document had tracked changes: they were accepted.');
   if (comments) warnings.push(`${comments} comment(s) were removed.`);
   const ownToc = tableOfContents(body);
-  if (options.tocInTemplate) for (const node of ownToc) body.removeChild(node);
+  const replacesToc = Boolean(options.tocInTemplate && ownToc.length);
+  if (replacesToc) removeContents(body, ownToc);
 
   // Structure: paragraphs outside tables.
   const reader = styleReader(styles.doc);
@@ -789,7 +866,7 @@ export async function normalizeForTemplate(source, options) {
   const guessed = findHeadings(items, reader);
   const bodySize = bodySizeOf(items.filter(item => item.level === undefined));
   const headings = items.filter(item => item.level > 0);
-  const typedContents = headings.some(item => CONTENTS_HEADING.test(item.text));
+  const typedContents = !replacesToc && headings.some(item => CONTENTS_HEADING.test(item.text));
   const numberTyped = headings.some(
     item => DECIMAL_NUMBER.test(item.text) || /^(§|\d{1,2}\.?\s)/.test(item.text)
   );

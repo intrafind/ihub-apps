@@ -66,4 +66,11 @@ describe('styles_only and the sections of the old body', () => {
     );
     assert.equal(xml.match(/<w:sectPr/g).length, 2);
   });
+
+  it('keeps the sections of a template without text, such as a cover drawn in a header', async () => {
+    const template = await threeSections((one, two) => one + two);
+    const { xml } = await render(template, { templateMode: undefined });
+    assert.equal(xml.match(/<w:sectPr/g).length, 3);
+    assert.equal((await render(template)).xml.match(/<w:sectPr/g).length, 1);
+  });
 });

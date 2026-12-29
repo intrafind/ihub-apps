@@ -298,6 +298,141 @@ describe('renderDocxRestyle', () => {
     assert.equal((await restyle('oleObject', 'embeddings/a.bin')).length, 1);
   });
 
+  // Findings of the review of real Word files' structures.
+  const field = (instruction, inner) =>
+    `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>${instruction}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>${inner}</w:t></w:r></w:p>` +
+    '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+  const HEADING = '<w:style w:type="paragraph" w:styleId="H"><w:name w:val="heading 1"/></w:style>';
+  const real = text =>
+    `<w:p><w:pPr><w:pStyle w:val="H"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const restyled = async (spec, template) =>
+    open(
+      (
+        await renderDocxRestyle(
+          { title: 'x', colors: COLORS },
+          {
+            document: await rawDocx({ styles: HEADING, ...spec }),
+            wordTemplate: template || (await company())
+          }
+        )
+      ).buffer
+    );
+
+  it('replaces the table of contents with its heading, and keeps a table of figures', async () => {
+    const { xml } = await restyled(
+      {
+        body:
+          real('Contents') +
+          field('TOC \\o "1-3" \\h', 'One3') +
+          real('One') +
+          hand(LONG) +
+          real('Figures') +
+          field('TOC \\h \\z \\c "Figure"', 'Figure 1 Plan7')
+      },
+      await company('<w:p><w:r><w:t>{{toc}}</w:t></w:r></w:p>')
+    );
+    assert.doesNotMatch(xml, /One3/);
+    assert.match(xml, /Figure 1 Plan7/);
+    assert.equal(xml.match(/TOC \\o/g).length, 1);
+    assert.equal(xml.match(/>Contents</g).length, 1);
+  });
+
+  it('leaves no copy of the old headers, and numbers pages on across sections', async () => {
+    const template = await JSZip.loadAsync(await company());
+    const main = await template.file('word/document.xml').async('string');
+    template.file(
+      'word/document.xml',
+      main.replace('<w:titlePg/>', '<w:pgNumType w:fmt="decimal" w:start="1"/><w:titlePg/>')
+    );
+    const { buffer } = await renderDocxRestyle(
+      { title: 'x', colors: COLORS },
+      {
+        document: await policy(),
+        wordTemplate: await template.generateAsync({ type: 'nodebuffer' })
+      }
+    );
+    const { zip, read, xml } = await open(buffer);
+    for (const name of Object.keys(zip.files)) {
+      assert.doesNotMatch((await read(name)) || '', /Version 1\.11 internal/, name);
+    }
+    assert.deepEqual(
+      xml.match(/<w:sectPr.*?<\/w:sectPr>/gs).map(section => /w:start="1"/.test(section)),
+      [true, false, false]
+    );
+    assert.equal(xml.match(/<w:pgNumType w:fmt="decimal"/g).length, 3);
+  });
+
+  it('accepts deleted paragraphs, rows and cells whole', async () => {
+    const by = 'w:id="1" w:author="Reviewer Name"';
+    const gone = text => `<w:del ${by}><w:r><w:delText>${text}</w:delText></w:r></w:del>`;
+    const mark = `<w:pPr><w:rPr><w:del ${by}/></w:rPr></w:pPr>`;
+    const tc = (text, props = '') => `<w:tc><w:tcPr>${props}</w:tcPr>${hand(text)}</w:tc>`;
+    const { xml } = await restyled({
+      body:
+        real('One') +
+        `<w:p>${mark}${gone('X1')}</w:p>` +
+        `<w:p>${mark}<w:r><w:t>Joined </w:t></w:r></w:p>` +
+        `<w:p><w:r><w:t>text</w:t></w:r></w:p>` +
+        `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/><w:tblGridChange w:id="3"/></w:tblGrid>` +
+        `<w:tr>${tc('KEPT')}${tc('X2', `<w:cellDel ${by}/>`)}</w:tr>` +
+        `<w:tr><w:trPr><w:del ${by}/></w:trPr>${tc('X3')}</w:tr></w:tbl>` +
+        `<w:tbl><w:tblPr/><w:tr><w:trPr><w:del ${by}/></w:trPr>${tc('X4')}</w:tr></w:tbl>` +
+        hand(LONG)
+    });
+    assert.doesNotMatch(xml, /X\d|Reviewer Name|Change|cellDel/);
+    assert.match(xml, /KEPT/);
+    assert.equal(xml.match(/<w:tr>/g).length, 1);
+    assert.equal(xml.match(/<w:tbl>/g).length, 1);
+    const content = xml.slice(xml.indexOf('>One<'), xml.indexOf('<w:tbl>'));
+    assert.match(content, /^>One<\/w:t><\/w:r><\/w:p><w:p>.*Joined .*text<\/w:t><\/w:r><\/w:p>$/s);
+    assert.equal(content.match(/<w:p>/g).length, 1);
+  });
+
+  it('writes a size for a heading of any level', async () => {
+    const { read } = await restyled({
+      body: `<w:p><w:pPr><w:outlineLvl w:val="5"/></w:pPr><w:r><w:t>Deep</w:t></w:r></w:p>${hand(LONG)}`
+    });
+    assert.match(await read('word/styles.xml'), /heading 6/);
+    assert.doesNotMatch(await read('word/styles.xml'), /undefined/);
+  });
+
+  it('scales a group of shapes once, by its own size', async () => {
+    const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+    const ext = '<a:ext cx="12000000" cy="6000000"/>';
+    const { xml } = await restyled({
+      body:
+        real('One') +
+        `<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="12000000" cy="6000000"/>` +
+        `<a:graphic xmlns:a="${A}"><a:graphicData uri="g"><wpg:wgp xmlns:wpg="urn:wpg"><wpg:grpSpPr><a:xfrm>${ext}<a:chExt cx="12000000" cy="6000000"/></a:xfrm></wpg:grpSpPr>` +
+        `<wps:wsp xmlns:wps="urn:wps"><wps:spPr><a:xfrm><a:off x="1" y="1"/><a:ext cx="4000000" cy="2000000"/></a:xfrm></wps:spPr></wps:wsp></wpg:wgp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
+    });
+    assert.equal(xml.match(/cx="12000000"/g).length, 1);
+    assert.match(xml, /<a:chExt cx="12000000"/);
+    assert.match(xml, /<a:ext cx="4000000" cy="2000000"/);
+  });
+
+  it('carries the pictures and lists of footnotes', async () => {
+    const { read, zip } = await restyled({
+      body: `${real('One')}<w:p><w:r><w:footnoteReference w:id="2"/></w:r></w:p>`,
+      numbering:
+        '<w:abstractNum w:abstractNumId="0"/><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>',
+      rels: `<Relationship Id="rIdF" Type="${R}/footnotes" Target="footnotes.xml"/>`,
+      parts: {
+        'word/footnotes.xml': `<w:footnotes xmlns:w="${W}" xmlns:r="${R}"><w:footnote w:id="2"><w:p><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:object r:id="rId7"/></w:r></w:p></w:footnote></w:footnotes>`,
+        'word/_rels/footnotes.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId7" Type="${R}/image" Target="media/note.png"/></Relationships>`,
+        'word/media/note.png': 'x'
+      }
+    });
+    const notes = await read('word/footnotes.xml');
+    const id = /<w:object [^>]*r:id="([^"]+)"/.exec(notes)[1];
+    const target = new RegExp(
+      `Id="${id}"[^>]*Target="([^"]+)"|Target="([^"]+)"[^>]*Id="${id}"`
+    ).exec(await read('word/_rels/footnotes.xml.rels'));
+    assert.ok(zip.file(`word/${target[1] || target[2]}`));
+    const numId = /<w:numId w:val="(\d+)"/.exec(notes)[1];
+    assert.match(await read('word/numbering.xml'), new RegExp(`<w:num w:numId="${numId}"`));
+  });
+
   it("uses iHub's own design without a Word template", async () => {
     const { buffer } = await renderDocxRestyle(
       { title: 'x', colors: COLORS },
@@ -364,6 +499,42 @@ describe('renderDocxEdit', () => {
     assert.ok(xml.indexOf('1.1 Roles') < xml.indexOf('AFTER-HEADING'));
     assert.ok(xml.indexOf('AFTER-HEADING') < xml.indexOf('First point'));
     assert.ok(xml.indexOf('</w:tbl>') < xml.indexOf('AFTER-TABLE'));
+  });
+
+  it('changes a heading that a table of contents repeats, and says that the table is old', async () => {
+    const run = inner => `<w:r>${inner}</w:r>`;
+    const char = type => run(`<w:fldChar w:fldCharType="${type}"/>`);
+    const change = async (contents, oldText) => {
+      const document = await rawDocx({ body: contents + hand('Introduction') + hand(LONG) });
+      const spec = { edits: [{ oldText, newText: 'Overview' }] };
+      const result = await renderDocxEdit(spec, { document });
+      return { ...result, xml: (await open(result.buffer)).xml };
+    };
+    const generated = `<w:p>${char('begin')}${run('<w:instrText>TOC \\o "1-3"</w:instrText>')}${char('separate')}${run('<w:t>Introduction</w:t>')}${run('<w:tab/><w:t>3</w:t>')}${char('end')}</w:p>`;
+    for (const oldText of ['Introduction', 'Intro']) {
+      const { xml, warnings } = await change(generated, oldText);
+      assert.equal(xml.match(/Introduction/g).length, 1);
+      assert.match(xml, /Overview/);
+      assert.match(warnings.join(), /table of contents/);
+    }
+    const typed = await change(hand('Introduction ..... 3'), 'Introduction');
+    assert.match(typed.xml, /Introduction \.{5} 3/);
+    assert.match(typed.xml, />Overview</);
+  });
+
+  it('changes a text box in both copies Word keeps of it', async () => {
+    const box = text => `<w:txbxContent>${hand(text)}</w:txbxContent>`;
+    const both = text =>
+      `<w:p><w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="wps">${box(text)}</mc:Choice><mc:Fallback>${box(text)}</mc:Fallback></mc:AlternateContent></w:r></w:p>`;
+    const document = await rawDocx({ body: both('Cover 2025') + both('Side note') + hand(LONG) });
+    const spec = {
+      edits: [{ oldText: '2025', newText: '2026' }],
+      insert: [{ after: 'Side note', markdown: 'AFTER-BOX' }]
+    };
+    const { xml } = await open((await renderDocxEdit(spec, { document })).buffer);
+    assert.equal(xml.match(/Cover 2026/g).length, 2);
+    assert.doesNotMatch(xml, /2025/);
+    assert.ok(xml.indexOf('AFTER-BOX') > xml.lastIndexOf('Side note'));
   });
 
   it('leaves placeholders of the document alone', async () => {
@@ -455,6 +626,21 @@ describe('the tools', () => {
       assert.doesNotMatch((await read(name)) || '', /ihubSource/, name);
     }
     assert.match(edited.message, /filename "own-changed\.docx"/);
+  });
+
+  it('goes on from the version it made when the id of the upload comes along', async () => {
+    const fileId = await upload(await policy(), 'again.docx');
+    const change = (filename, oldText, newText) =>
+      runEditDocx({ fileId, filename, edits: [{ oldText, newText }], ...ctx });
+    const first = await change('again.docx', '§ 3 End', '§ 3 Closing');
+    assert.equal(first.file?.name, 'again.docx', first.error);
+    const second = await change('again.docx', 'First point', 'Point one');
+    const { xml } = await open(bytesOf(second));
+    assert.match(xml, /§ 3 Closing/);
+    assert.match(xml, /Point one/);
+    // A name this chat has no file of is not the name of the result.
+    const third = await change(fileId, 'First point', 'Point one');
+    assert.equal(third.file?.name, 'again.docx', third.error);
   });
 
   it('appends to a document made from Markdown and refuses "set" on an upload', async () => {

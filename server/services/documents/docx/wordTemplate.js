@@ -719,16 +719,16 @@ const NOTES = [
 
 /**
  * Carry the footnotes and endnotes the content refers to over to the template,
- * under new ids. Links inside a note keep their text.
+ * under new ids, with their links, pictures and lists.
  */
-async function mergeNotes(ctx, nodes, mapStyle) {
+async function mergeNotes(ctx, nodes, mapStyle, numbering) {
   for (const { root, note, reference } of NOTES) {
     const references = nodes.flatMap(node => descendants(node, reference));
     if (!references.length) continue;
     const relType = `${NS.r}/${root}`;
     const genRel = ctx.genRels.find(r => r.type === relType);
-    const genDoc =
-      genRel && (await readXmlPart(ctx.gen, resolveTarget(ctx.genMain, genRel.target)));
+    const genPart = genRel && resolveTarget(ctx.genMain, genRel.target);
+    const genDoc = genPart && (await readXmlPart(ctx.gen, genPart));
     if (!genDoc) {
       for (const node of references) node.parentNode.removeChild(node);
       continue;
@@ -758,6 +758,7 @@ async function mergeNotes(ctx, nodes, mapStyle) {
     const sources = new Map(
       childElements(genDoc.documentElement, note).map(node => [wAttr(node, 'id'), node])
     );
+    const copies = [];
     for (const node of references) {
       const source = sources.get(wAttr(node, 'id'));
       if (!source) {
@@ -768,17 +769,25 @@ async function mergeNotes(ctx, nodes, mapStyle) {
       const copy = doc.importNode(source, true);
       setWAttr(copy, 'id', next);
       setWAttr(node, 'id', next);
-      for (const link of descendants(copy, 'hyperlink')) {
-        while (link.firstChild) link.parentNode.insertBefore(link.firstChild, link);
-        link.parentNode.removeChild(link);
-      }
       for (const element of descendants(copy)) {
+        const value = wAttr(element, 'val');
         if (element.localName === 'pStyle' || element.localName === 'rStyle') {
-          setWAttr(element, 'val', mapStyle(wAttr(element, 'val')));
+          setWAttr(element, 'val', mapStyle(value));
+        } else if (element.localName === 'numId' && numbering.has(value)) {
+          setWAttr(element, 'val', numbering.get(value));
         }
       }
       doc.documentElement.appendChild(copy);
+      copies.push(copy);
     }
+    // The notes are a part of their own, with relationships of their own.
+    const tplRels = await readRels(ctx.tpl, partPath);
+    const genRels = await readRels(ctx.gen, genPart);
+    await remapRelationships(
+      { ...ctx, genMain: genPart, genRels, tplMain: partPath, tplRels },
+      copies
+    );
+    if (tplRels.length) writeRels(ctx.tpl, partPath, tplRels);
     writeXmlPart(ctx.tpl, partPath, doc);
   }
 }
@@ -832,20 +841,22 @@ function adaptSections(nodes, governing, lastOfContent) {
     for (const node of breaks) node.parentNode.removeChild(node);
     return;
   }
-  const dropFirstPage = sectPr => {
+  // Only the first section has the cover, and starts the page numbers.
+  const continueSection = sectPr => {
     const titlePage = firstChild(sectPr, 'titlePg');
     if (titlePage) sectPr.removeChild(titlePage);
+    firstChild(sectPr, 'pgNumType')?.removeAttributeNS(NS.w, 'start');
   };
   breaks.forEach((source, index) => {
     const copy = governing.cloneNode(true);
     followSection(copy, source);
     if (index > 0) {
       setSectionStart(copy, source);
-      dropFirstPage(copy);
+      continueSection(copy);
     }
     source.parentNode.replaceChild(copy, source);
   });
-  dropFirstPage(governing);
+  continueSection(governing);
   if (lastOfContent) {
     followSection(governing, lastOfContent);
     setSectionStart(governing, lastOfContent);
@@ -1035,9 +1046,8 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
     mapStyle = map;
     copiedStyles = copies;
   }
-  await mergeNotes(ctx, nodes, mapStyle);
-
   const numbering = await mergeNumbering(ctx);
+  await mergeNotes(ctx, nodes, mapStyle, numbering);
   // A copied style can be a list style: its list has a new id, too.
   for (const element of copiedStyles.flatMap(style => descendants(style, 'numId'))) {
     const id = numbering.get(wAttr(element, 'val'));
@@ -1045,6 +1055,13 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
   }
   if (genStyles && tplStyles) writeXmlPart(tpl, tplStyles.partPath, tplStyles.doc);
 
+  // The content's sections take the template's headers and footers (`adaptSections`):
+  // their own must not travel along as parts nobody sees.
+  for (const sectPr of nodes.flatMap(node => descendants(node, 'sectPr'))) {
+    for (const child of childElements(sectPr)) {
+      if (child.hasAttributeNS(NS.r, 'id')) sectPr.removeChild(child);
+    }
+  }
   await remapRelationships(ctx, nodes);
 
   let drawingId = 5000;
@@ -1081,12 +1098,16 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
   const governing = marker
     ? descendants(tplBody).slice(descendants(tplBody).indexOf(marker)).find(isSectPr)
     : sectPr;
-  if (!marker && (options.mode === 'styles_only' || !hasContent(tplBody))) {
-    // An empty body, or `styles_only` (an uploaded document used only for its
-    // look): drop the old body. The table of contents put at `{{toc}}` is not
-    // the old body, and only a section that holds it stays: the others would
-    // be empty pages before the content.
+  if (!marker && options.mode === 'styles_only') {
+    // An uploaded document used only for its look: drop the old body. The table
+    // of contents put at `{{toc}}` is not the old body, and only a section that
+    // holds it stays: the others would be empty pages before the content.
     clearBody(tplBody, toc);
+  } else if (!marker && !hasContent(tplBody)) {
+    // A template without text: its sections are meant, such as a cover that is
+    // drawn in the header of the first page.
+    const sections = childElements(tplBody).filter(node => descendants(node, 'sectPr').length);
+    clearBody(tplBody, [...toc, ...sections]);
   }
   adaptSections(nodes, governing || null, lastSectPr(bodyOf(genDoc)));
   // What is left of the template's own text, before the content goes in: a

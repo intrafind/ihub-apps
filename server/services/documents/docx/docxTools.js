@@ -450,7 +450,15 @@ export async function runEditDocx(params) {
         'invalid'
       );
     }
-    if (params.fileId) {
+    // A later edit often still carries the id of the upload: the version it names goes first.
+    const version =
+      params.fileId &&
+      params.filename &&
+      (await chatFileToEdit(params).catch(error => {
+        if (error.code === 'not-found') return null;
+        throw error;
+      }));
+    if (params.fileId && !version) {
       const uploaded = await loadUploadedFileOriginal({
         fileId: params.fileId,
         mimeTypes: [DOCX_FILE_MIME],
@@ -458,10 +466,14 @@ export async function runEditDocx(params) {
         chatId: params.chatId,
         parameter: 'fileId'
       });
-      const target = { name: params.filename || uploaded.name, data: uploaded.buffer };
-      return await editInPlace(target, edits, insert, params);
+      return await editInPlace(
+        { name: uploaded.name, data: uploaded.buffer },
+        edits,
+        insert,
+        params
+      );
     }
-    const stored = await chatFileToEdit(params);
+    const stored = version || (await chatFileToEdit(params));
     if (/\.docx$/i.test(stored.name) && !(await readSource(stored.data))) {
       return await editInPlace(stored, edits, insert, params);
     }
