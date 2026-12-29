@@ -226,7 +226,7 @@ function joinByContent(lists, archives) {
 }
 
 export const isCollection = entry =>
-  entry.type === 'collection' || (entry.type !== 'file' && !isObject(entry.file));
+  entry.type === 'collection' || (!['file', 'note'].includes(entry.type) && !isObject(entry.file));
 
 export const fileName = file =>
   firstText(file.filename, file.meta?.name, file.name) || asText(file.id ?? '');

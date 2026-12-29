@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { joined, say } from '../../messages.js';
-import { asText, canonical, pointer } from '../../ledger.js';
+import { asText, pointer } from '../../ledger.js';
+import { isHollow } from '../support.js';
 import { ACCESS_KEYS, describeAccess } from './access.js';
 import { readCapabilities, readParams, SAMPLING } from './settings.js';
 import { firstText, isObject, isText, listOf, lost, settleKeys, SWITCHED_OFF } from './values.js';
@@ -145,7 +146,7 @@ export function readRest(context, entry, assistant, settle) {
     ['tts', say`Voice`],
     ['voice_avatar', say`Speaking figure`]
   ]) {
-    if (!meta[key] || canonical(meta[key]) === '{}') continue;
+    if (isHollow(meta[key])) continue;
     settle(
       `/meta/${key}`,
       what,

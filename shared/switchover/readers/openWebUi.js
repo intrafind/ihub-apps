@@ -12,7 +12,8 @@ import { indexKnowledge } from './openWebUi/knowledgeIndex.js';
 import { isAssistant, readBaseModel, unwrapModel } from './openWebUi/models.js';
 import { readOtherFiles } from './openWebUi/otherFiles.js';
 import { readGroup, readPerson } from './openWebUi/people.js';
-import { readPrompt } from './openWebUi/prompts.js';
+import { readNotes } from './openWebUi/notes.js';
+import { readPrompt, readPromptVersions } from './openWebUi/prompts.js';
 import { enterDocuments, findRecords, KINDS, nameRecords, TELLING } from './openWebUi/records.js';
 import { readSkill } from './openWebUi/skills.js';
 import { firstText, PRODUCT } from './openWebUi/values.js';
@@ -27,7 +28,8 @@ import { firstText, PRODUCT } from './openWebUi/values.js';
  *   base, holding the text Open WebUI read from each file.
  * - From the API only: knowledge bases and their file lists, original files
  *   (`<id>_<name>`), groups, people, settings of tools, base models, the
- *   connections to tool servers, the server configuration.
+ *   connections to tool servers, the server configuration, notes, older
+ *   versions of prompts.
  *
  * Any number of them can be read together; they are joined by ID. A knowledge
  * ZIP and a file list do not say which knowledge base they belong to: see
@@ -59,6 +61,7 @@ export const openWebUi = {
     enterDocuments(context);
     nameRecords(context);
     for (const [kind] of KINDS) settleCopies(context, kind);
+    readPromptVersions(context);
     context.groups = new Map(context.of('group').map(({ value }) => [value.id, value.name]));
     context.people = peopleIn(context);
     indexServers(context);
@@ -82,6 +85,7 @@ export const openWebUi = {
     for (const record of context.of('person')) readPerson(context, record);
     readConfigs(context);
     readKnowledgeRecords(context);
+    readNotes(context);
     readOtherFiles(context);
     noteGaps(context, models);
     return context.assistants;

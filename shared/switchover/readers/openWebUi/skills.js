@@ -18,7 +18,15 @@ export function readModelSkills(context, { model }, settle) {
   const skills = new Map(context.of('skill').map(({ value }) => [value.id, value]));
   listOf(model.meta?.skillIds).forEach((id, index) => {
     const skill = skills.get(id);
-    settle(`/meta/skillIds/${index}`, say`Skill ${firstText(skill?.name) || asText(id)}`, {
+    const what = say`Skill ${firstText(skill?.name) || asText(id)}`;
+    if (skill?.is_active === false) {
+      settle(`/meta/skillIds/${index}`, what, {
+        outcome: 'info',
+        why: say`It was switched off in Open WebUI, so the assistant did not use it.`
+      });
+      return;
+    }
+    settle(`/meta/skillIds/${index}`, what, {
       outcome: 'manual',
       why: skill
         ? say`The app starts without this skill. ${SKILL_WHY}`

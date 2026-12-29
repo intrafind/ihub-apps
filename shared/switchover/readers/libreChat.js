@@ -1,14 +1,17 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { say } from '../messages.js';
 import { collectPeople } from './libreChat/access.js';
 import { readAgent } from './libreChat/agents.js';
 import { readChats } from './libreChat/chats.js';
 import { groupAgents, groupById, openDocuments, ownRecords } from './libreChat/documents.js';
 import { readLeftovers } from './libreChat/leftovers.js';
 import { collectUsers } from './libreChat/mcp.js';
+import { prepareSpecs, readModelSpecs } from './libreChat/modelSpecs.js';
 import { readPreset } from './libreChat/presets.js';
 import { findRecords, isProof, parseFile } from './libreChat/records.js';
+import { isTellingServerFile } from './libreChat/server.js';
 import { PRODUCT, textOf } from './libreChat/values.js';
 
 /**
@@ -20,7 +23,9 @@ import { PRODUCT, textOf } from './libreChat/values.js';
  *    document per line): `agents`, `actions`, `files`, `presets`, …
  * 3. **Preset files** of the Export button, one JSON object each.
  *
- * `librechat.yaml` adds the addresses of MCP servers, and exported chats (or
+ * `librechat.yaml` adds the addresses of MCP servers and the entries of the model
+ * menu; those with instructions of their own become apps, so the file is enough
+ * on its own. Exported chats (or
  * the `messages` collection) add questions with the answers people got.
  *
  * Skills, groups and the answers of `/permissions/…` add what an agent only
@@ -40,6 +45,7 @@ export const libreChat = {
 
   detect(files) {
     return files.paths.some(path => {
+      if (isTellingServerFile(files, path)) return true;
       const root = parseFile(files, path);
       return root !== undefined && findRecords(root).some(isProof);
     });
@@ -52,6 +58,7 @@ export const libreChat = {
       assistants: [],
       contents: [],
       of: {},
+      modelSpecs: [],
       specs: new Map(),
       takenContents: new Set()
     };
@@ -68,11 +75,19 @@ export const libreChat = {
       ])
     );
     collectPeople(context);
-    collectUsers(context, [...agents, ...presets]);
+    const specs = prepareSpecs(context);
+    collectUsers(context, [...agents, ...presets, ...specs]);
     for (const [id, group] of agents) readAgent(context, id, group);
     for (const [id, group] of presets) readPreset(context, id, group);
+    readModelSpecs(context);
     readChats(context);
     readLeftovers(context);
+    if (context.assistants.length === 0) {
+      ledger.note({
+        what: say`Assistants`,
+        why: say`These files hold no assistant. An entry of the model menu in librechat.yaml becomes an app when it has instructions of its own (promptPrefix). Upload the agents or presets of LibreChat beside this file.`
+      });
+    }
     ownRecords(context);
     return context.assistants;
   }

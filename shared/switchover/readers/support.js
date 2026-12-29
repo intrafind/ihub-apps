@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { joined, Message, say } from '../messages.js';
-import { plainText } from '../ledger.js';
+import { leavesOf, plainText } from '../ledger.js';
 
 /**
  * What readers share: naming the owner of a value nobody knows, and telling
@@ -44,6 +44,16 @@ export function nameSpareFile(files, ledger, path, why, assistant = null) {
   });
   entry.unknown = true;
 }
+
+/** Whether nothing is in a value: `{ "name": "", "email": "" }` is as empty as `""`. */
+export const isHollow = value =>
+  leavesOf(value).every(
+    ([, leaf]) =>
+      leaf === null ||
+      leaf === undefined ||
+      leaf === '' ||
+      (typeof leaf === 'object' && Object.keys(leaf).length === 0)
+  );
 
 const isWordCharacter = text => /[\p{L}\p{N}]/u.test(text);
 

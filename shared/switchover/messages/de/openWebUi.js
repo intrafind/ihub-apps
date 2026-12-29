@@ -19,8 +19,6 @@ export default {
   'it could be edited by {1}': 'bearbeiten durfte es {1}',
   'the right "{1}" had {2}': 'das Recht „{1}“ hatte {2}',
   'Not an assistant in Open WebUI': 'In Open WebUI kein Assistent',
-  'These are the settings an admin put on the base model {1} itself. They applied to everyone who picked that model. Because they hold {2}, they became an app too. Do not switch it on if you do not need it.':
-    'Das sind Einstellungen, die ein Administrator direkt am Basismodell {1} gesetzt hat. Sie galten für alle, die dieses Modell wählten. Weil sie {2} enthalten, wurde auch daraus eine App. Schalten Sie sie nicht ein, wenn Sie sie nicht brauchen.',
   'Base model': 'Basismodell',
   'Reasoning effort': 'Denkstufe',
   'Suggested question': 'Vorgeschlagene Frage',
@@ -320,8 +318,6 @@ export default {
   'It is in {1}. Open WebUI left this text as it is; iHub fills in a value.':
     'Fundstelle: {1}. Open WebUI ließ diesen Text stehen; iHub setzt einen Wert ein.',
   'Change it to {1}.': 'Ändern Sie ihn in {1}.',
-  'Change it to {{{1}}} and describe the field in the prompt.':
-    'Ändern Sie ihn in {{{1}}} und beschreiben Sie das Feld im Prompt.',
   'iHub has no such value. Remove it or reword it.':
     'iHub kennt diesen Wert nicht. Entfernen Sie ihn oder formulieren Sie den Text um.',
   'Remove it, or make it an input field of the app.':
@@ -389,8 +385,6 @@ export default {
   'In iHub each action of an integration says whether it asks first. Set it there.':
     'In iHub legt jede Aktion einer Integration fest, ob sie vorher fragt. Stellen Sie es dort ein.',
   'Linked note': 'Verknüpfte Notiz',
-  'Open WebUI notes are in no export. Copy the text into the instructions if it matters.':
-    'Notizen von Open WebUI stehen in keinem Export. Kopieren Sie den Text in die Anweisungen, wenn er wichtig ist.',
   'People could switch it on in a chat if the server offered it. It is off in iHub; switch it on in the app if you want it.':
     'Personen konnten es in einem Chat einschalten, wenn der Server es anbot. In iHub ist es ausgeschaltet. Schalten Sie es in der App ein, wenn Sie es wollen.',
   'People could switch it on in a chat if the server offered it. In iHub, pictures come from the model: pick one that creates images.':
@@ -482,5 +476,46 @@ export default {
   'The Open WebUI session of the person': 'Die Open-WebUI-Sitzung der Person',
   'The company sign-in of the person': 'Die Unternehmensanmeldung der Person',
   'OAuth 2.1': 'OAuth 2.1',
-  'OAuth 2.1 with a fixed client': 'OAuth 2.1 mit festem Client'
+  'OAuth 2.1 with a fixed client': 'OAuth 2.1 mit festem Client',
+  'These are the settings an admin put on the base model {1} itself. They applied to everyone who picked that model itself. Open WebUI does not pass them on to the assistants built on it{2}, so their apps lack nothing. Because they hold {3}, they became an app too. Do not switch it on if you do not need it.':
+    'Das sind Einstellungen, die ein Administrator direkt am Basismodell {1} gesetzt hat. Sie galten für alle, die dieses Modell selbst wählten. Open WebUI gibt sie nicht an die Assistenten weiter, die darauf aufbauen{2}. Deren Apps fehlt also nichts. Weil die Einstellungen {3} enthalten, wurde auch daraus eine App. Schalten Sie sie nicht ein, wenn Sie sie nicht brauchen.',
+  'The model could give parts of a task to other models by itself. This tool sets that up for no app: the app does the whole task alone.':
+    'Das Modell konnte Teile einer Aufgabe von selbst an andere Modelle geben. Dieses Werkzeug richtet das für keine App ein: Die App erledigt die ganze Aufgabe allein.',
+  'Handing parts of a task to helpers': 'Teile einer Aufgabe an Helfer geben',
+  'Note {1}': 'Notiz {1}',
+  Note: 'Notiz',
+  'The app gets the text of the note as a file. Later changes of the note do not reach it.':
+    'Die App bekommt den Text der Notiz als Datei. Spätere Änderungen der Notiz kommen dort nicht an.',
+  'The note is in the upload, but without any text.': 'Die Notiz ist im Upload, aber ohne Text.',
+  'The upload only names this note. The export buttons leave notes out. Open it under Notes in Open WebUI and download it as Markdown, or save the answer of /api/v1/notes/{id}. Add that file here, with its name unchanged, and import again.':
+    'Der Upload nennt diese Notiz nur. Die Export-Schaltflächen lassen Notizen weg. Öffnen Sie sie in Open WebUI unter „Notizen“ und laden Sie sie als Markdown herunter, oder speichern Sie die Antwort von /api/v1/notes/{id}. Fügen Sie diese Datei hier mit unverändertem Namen hinzu und importieren Sie noch einmal.',
+  'Differs from the text in {1}, which was used. Compare the two.':
+    'Weicht vom Text in {1} ab, der verwendet wurde. Vergleichen Sie beide.',
+  'Bookkeeping of the note': 'Verwaltungsdaten der Notiz',
+  'The app has this text.': 'Die App hat diesen Text.',
+  'Differs from the text of the note that was used. Compare the two.':
+    'Weicht vom verwendeten Text der Notiz ab. Vergleichen Sie beide.',
+  'The same text in another form.': 'Derselbe Text in anderer Form.',
+  '{1}: attached files': '{1}: angehängte Dateien',
+  'Files inside a note are not moved. Add them to the project of the app.':
+    'Dateien in einer Notiz ziehen nicht um. Fügen Sie sie dem Projekt der App hinzu.',
+  '{1}: its text': '{1}: ihr Text',
+  '{1}: page {2}': '{1}: Seite {2}',
+  '{1}: older versions': '{1}: ältere Versionen',
+  'Only the current text is imported.': 'Nur der aktuelle Text wird importiert.',
+  'No assistant in this export uses it, so it is not moved. iHub has no notes. Copy the text if somebody still needs it.':
+    'Kein Assistent in diesem Export verwendet sie, deshalb zieht sie nicht um. iHub hat keine Notizen. Kopieren Sie den Text, wenn ihn noch jemand braucht.',
+  '{1}: the current version in its history': '{1}: die aktuelle Version im Verlauf',
+  'The same text as the prompt itself.': 'Derselbe Text wie der Prompt selbst.',
+  '{1}: other versions': '{1}: andere Versionen',
+  'Only the current version matters for iHub. Other versions in this export: {1}. Keep the export if you may need another text.':
+    'Für iHub zählt nur die aktuelle Version. Andere Versionen in diesem Export: {1}. Heben Sie den Export auf, wenn Sie einen anderen Text noch brauchen könnten.',
+  'Keep it as it is and describe the field in the prompt.':
+    'Lassen Sie ihn, wie er ist, und beschreiben Sie das Feld im Prompt.',
+  'Change it to {1} and describe the field in the prompt.':
+    'Ändern Sie ihn in {1} und beschreiben Sie das Feld im Prompt.',
+  'The export of the models leaves the text of a note out. Copy it from Open WebUI into the instructions if it matters.':
+    'Der Export der Modelle lässt den Text einer Notiz weg. Kopieren Sie ihn aus Open WebUI in die Anweisungen, wenn er wichtig ist.',
+  'It was switched off in Open WebUI, so the assistant did not use it.':
+    'Er war in Open WebUI ausgeschaltet, deshalb hat der Assistent ihn nicht verwendet.'
 };

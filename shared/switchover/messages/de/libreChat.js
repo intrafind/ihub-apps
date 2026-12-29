@@ -455,10 +455,6 @@ export default {
     'Der Eintrag hat einen eigenen Text. Erstellen Sie eine App damit, wenn er gebraucht wird.',
   '{1}: conversation starters': '{1}: Einstiegsfragen',
   'Add them to the app you create for it.': 'Fügen Sie sie der App hinzu, die Sie dafür erstellen.',
-  'An entry of the model menu that opens an agent. Agents are imported by themselves.':
-    'Ein Eintrag des Modellmenüs, der einen Agenten öffnet. Agenten werden für sich importiert.',
-  'An entry of the model menu, set up by an admin. It is not imported.':
-    'Ein Eintrag des Modellmenüs, den ein Administrator eingerichtet hat. Er wird nicht importiert.',
   'iHub has skills too. Create it in the library (New → New skill) or import it as .zip under Admin → Skills, and choose it in the app.':
     'Auch iHub hat Skills. Erstellen Sie ihn in der Bibliothek („Neu → Neuer Skill“) oder importieren Sie ihn als ZIP-Datei unter „Admin → Skills“, und wählen Sie ihn in der App aus.',
   'It is on the list of the assistant, but skills were switched off for it.':
@@ -532,7 +528,6 @@ export default {
   'File {1} of the skill {2}': 'Datei {1} des Skills {2}',
   'Add it to the skill in iHub by hand. iHub takes text files and never runs scripts.':
     'Fügen Sie sie dem Skill in iHub von Hand hinzu. iHub nimmt Textdateien und führt nie Skripte aus.',
-  'the field "content" of this file': 'dem Feld „content“ dieser Datei',
   'Its content is in {1}. {2}': 'Ihr Inhalt steht in {1}. {2}',
   'The export names this file but does not contain it. Download it from the skill in LibreChat. {1}':
     'Der Export nennt diese Datei, enthält sie aber nicht. Laden Sie sie aus dem Skill in LibreChat herunter. {1}',
@@ -665,5 +660,50 @@ export default {
   'The API description in the export has no operation with this name.':
     'Die API-Beschreibung im Export hat keine Operation mit diesem Namen.',
   'It is built into LibreChat, and iHub has no tool of that name.':
-    'Es ist in LibreChat eingebaut, und iHub hat kein Tool mit diesem Namen.'
+    'Es ist in LibreChat eingebaut, und iHub hat kein Tool mit diesem Namen.',
+  'The upload only names this server: its address is not in librechat.yaml, so it may have been set up in LibreChat itself. Add the "mcpservers" collection and import again, or connect the server in iHub by hand.':
+    'Der Upload nennt diesen Server nur: Seine Adresse steht nicht in librechat.yaml. Vielleicht wurde er in LibreChat selbst eingerichtet. Fügen Sie die Sammlung „mcpservers“ hinzu und importieren Sie noch einmal, oder verbinden Sie den Server in iHub von Hand.',
+  'Display in LibreChat': 'Anzeige in LibreChat',
+  'iHub has a look of its own.': 'iHub hat eine eigene Darstellung.',
+  'How LibreChat runs its tools': 'Wie LibreChat die Werkzeuge ausführt',
+  'iHub decides itself how a tool runs.': 'iHub entscheidet selbst, wie ein Werkzeug läuft.',
+  'Group in the model menu': 'Gruppe im Modellmenü',
+  'Place in the model menu': 'Platz im Modellmenü',
+  'People could not switch its tools': 'Die Werkzeuge ließen sich nicht umschalten',
+  'In iHub people can switch some tools of an app off in the chat.':
+    'In iHub kann man manche Werkzeuge einer App im Chat ausschalten.',
+  'Hidden in the model menu': 'Im Modellmenü ausgeblendet',
+  'People did not see this entry. The app is in the list of everyone who may use it.':
+    'Dieser Eintrag war nicht sichtbar. Die App steht in der Liste aller, die sie verwenden dürfen.',
+  'Others may hand a chat to it': 'Andere dürfen einen Chat an ihn übergeben',
+  'Who enters the key of the provider': 'Wer den Schlüssel des Anbieters eingibt',
+  'In iHub an admin enters it once, with the provider.':
+    'In iHub gibt ihn ein Administrator einmal beim Anbieter ein.',
+  'Questions with buttons': 'Fragen mit Schaltflächen',
+  'Made from an entry of the model menu': 'Aus einem Eintrag des Modellmenüs',
+  'It is no agent in LibreChat but an entry of the model menu with instructions of its own ({1}). An admin wrote it into librechat.yaml. Do not switch the app on if you do not need it.':
+    'In LibreChat ist das kein Agent, sondern ein Eintrag des Modellmenüs mit eigenen Anweisungen ({1}). Ein Administrator hat ihn in librechat.yaml geschrieben. Schalten Sie die App nicht ein, wenn Sie sie nicht brauchen.',
+  'librechat.yaml does not say who could use this entry. LibreChat keeps the rights of roles and groups in its database. Look there before you switch the app on.':
+    'librechat.yaml sagt nicht, wer diesen Eintrag verwenden konnte. LibreChat hält die Rechte von Rollen und Gruppen in seiner Datenbank. Sehen Sie dort nach, bevor Sie die App einschalten.',
+  'Settings of the provider {1}': 'Einstellungen des Anbieters {1}',
+  '{1} runs on it, but this file only names it: its address, its models and its key are not here. Look them up in LibreChat.':
+    '{1} läuft darauf, aber diese Datei nennt ihn nur: Adresse, Modelle und Schlüssel fehlen hier. Sehen Sie in LibreChat nach.',
+  'An entry of the model menu without instructions of its own: it only opens a model. It is not imported.':
+    'Ein Eintrag des Modellmenüs ohne eigene Anweisungen: Er öffnet nur ein Modell. Er wird nicht importiert.',
+  'An entry of the model menu that opens the agent "{1}", which is imported itself.':
+    'Ein Eintrag des Modellmenüs, der den Agenten „{1}“ öffnet. Dieser wird selbst importiert.',
+  'An entry of the model menu that opens an agent. The agent is not in this upload: export it too.':
+    'Ein Eintrag des Modellmenüs, der einen Agenten öffnet. Der Agent ist nicht in diesem Upload: Exportieren Sie ihn auch.',
+  '{1}: its MCP servers': '{1}: seine MCP-Server',
+  'This file only names {1} and does not say where to reach them. Look them up in LibreChat if people need them.':
+    'Diese Datei nennt {1} nur und sagt nicht, wo sie zu erreichen sind. Sehen Sie in LibreChat nach, wenn sie gebraucht werden.',
+  'An admin had tied this preset to an entry of the model menu, which became the app "{1}".':
+    'Ein Administrator hatte dieses Preset an einen Eintrag des Modellmenüs gebunden. Daraus wurde die App „{1}“.',
+  'It could use every skill that the person in the chat could use. This file does not say which ones there are. Switch on Agent Skills under Admin → Features, then skills in the app editor.':
+    'Er konnte jeden Skill verwenden, den die Person im Chat verwenden durfte. Diese Datei sagt nicht, welche es gibt. Schalten Sie unter „Admin → Features“ Agent Skills ein und danach Skills im App-Editor.',
+  'The upload only names this skill; its text is not here. Copy it from LibreChat, or add the answer of /api/skills/{id} and import again. {1}':
+    'Der Upload nennt diesen Skill nur, sein Text fehlt hier. Kopieren Sie ihn aus LibreChat, oder fügen Sie die Antwort von /api/skills/{id} hinzu und importieren Sie noch einmal. {1}',
+  'the field "content" of {1}': 'dem Feld „content“ von {1}',
+  'These files hold no assistant. An entry of the model menu in librechat.yaml becomes an app when it has instructions of its own (promptPrefix). Upload the agents or presets of LibreChat beside this file.':
+    'Diese Dateien enthalten keinen Assistenten. Ein Eintrag des Modellmenüs in librechat.yaml wird zur App, wenn er eigene Anweisungen hat (promptPrefix). Laden Sie die Agenten oder Presets von LibreChat zusammen mit dieser Datei hoch.'
 };

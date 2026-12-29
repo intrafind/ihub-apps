@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { say } from '../../messages.js';
-import { asText, pointer } from '../../ledger.js';
+import { asText, plainText, pointer } from '../../ledger.js';
 import { baseName, count, firstText, isObject, settleKeys } from './values.js';
 
 /**
@@ -81,6 +81,19 @@ const isFolder = value =>
   typeof value.knowledge_id === 'string' &&
   'parent_id' in value;
 
+/** A note comes with its text in `data`; `name` belongs to a note that is an entry of an assistant. */
+const isNote = value =>
+  isObject(value) &&
+  typeof value.id === 'string' &&
+  typeof value.title === 'string' &&
+  'data' in value &&
+  'updated_at' in value &&
+  !['name', 'content', 'command', 'chat'].some(key => key in value);
+
+/** An entry of the history of a prompt: the whole prompt of that day in `snapshot`. */
+const isPromptVersion = value =>
+  isObject(value) && typeof value.prompt_id === 'string' && isObject(value.snapshot);
+
 /** The connections to tool servers: in the configuration, or alone as the admin page loads them. */
 const isConfig = value =>
   isObject(value) &&
@@ -96,16 +109,26 @@ export const KINDS = [
   ['function', isFunction],
   ['tool', isTool],
   ['prompt', isPrompt],
+  ['promptVersion', isPromptVersion],
   ['skill', isSkill],
   ['knowledge', isKnowledge],
   ['file', isFileRecord],
   ['group', isGroup],
   ['folder', isFolder],
-  ['person', isPerson]
+  ['person', isPerson],
+  ['note', isNote]
 ];
 
 /** Kinds no other product writes: one of them is enough to know the export. */
-export const TELLING = new Set(['config', 'model', 'function', 'tool', 'prompt', 'skill']);
+export const TELLING = new Set([
+  'config',
+  'model',
+  'function',
+  'tool',
+  'prompt',
+  'promptVersion',
+  'skill'
+]);
 
 /** The records of a JSON file, whether it is a list, a page of one or a single record. */
 export function findRecords(root) {
@@ -161,6 +184,7 @@ export function nameRecords({ ledger, records }) {
     if (kind === 'config' || kind === 'valves') continue;
     let name = recordName(kind)(value);
     if (kind === 'prompt') name = promptName(value);
+    if (kind === 'promptVersion') name = promptName(value.snapshot);
     if (kind === 'model') {
       const model = value.info || value;
       name = say`Base model ${firstText(value.name, model.name, value.id)}`;
@@ -179,6 +203,8 @@ export const KIND_NAME = {
   tool: say`Tool`,
   function: say`Function`,
   prompt: say`Prompt`,
+  promptVersion: say`Prompt`,
+  note: say`Note`,
   skill: say`Skill`,
   knowledge: say`Knowledge base`,
   group: say`Group`,
@@ -189,5 +215,5 @@ export const KIND_NAME = {
 
 export function promptName(value) {
   const title = firstText(value.name, value.title);
-  return say`Prompt ${value.command.replace(/^\/?/, '/')}${title ? ` (${title})` : ''}`;
+  return say`Prompt ${plainText(value.command).replace(/^\/?/, '/')}${title ? ` (${title})` : ''}`;
 }

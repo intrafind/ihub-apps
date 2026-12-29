@@ -374,7 +374,7 @@ export function readTools(context, assistant, record) {
   }
 }
 
-function readTool(context, assistant, record, at, tool) {
+export function readTool(context, assistant, record, at, tool) {
   const capability = (name, what) => {
     assistant.capabilities[name] = true;
     claim(context, assistant, record, at, `capability:${name}`, what, { reference: true });

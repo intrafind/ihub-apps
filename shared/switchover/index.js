@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { joined, say } from './messages.js';
+import { inLanguage, joined, say } from './messages.js';
 import { ExportError, openExport } from './exportFiles.js';
 import { Ledger } from './ledger.js';
 import { copilotStudio } from './readers/copilotStudio.js';
@@ -101,7 +101,7 @@ export async function convertExport(uploads, options) {
   if (parts.length === 0) {
     throw new ExportError(
       'unknownFormat',
-      `This is not an export this importer knows. It reads: ${READERS.map(r => r.label).join(', ')}.`
+      `This is not an export this importer knows. It reads: ${READERS.map(r => r.label).join(', ')}. ${inLanguage(customGpt.help(files), 'en')}`
     );
   }
   const shared = {
