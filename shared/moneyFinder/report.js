@@ -541,6 +541,14 @@ export function writeReport(result, approval) {
         'Diese Fälle wurden geprüft. Es gibt keine Forderung.'
       )
     ),
+    ...cases(
+      t('Notes of the fixed rules', 'Hinweise der festen Regeln'),
+      result.hints,
+      t(
+        'The rules noticed these cases. The model read the whole file of the supplier and saw no reason to claim or ask. Look here only when you know more about a supplier.',
+        'Diese Fälle sind den Regeln aufgefallen. Das Modell hat die ganze Akte des Lieferanten gelesen und keinen Anlass für eine Forderung oder Frage gesehen. Sehen Sie hier nur nach, wenn Sie über einen Lieferanten mehr wissen.'
+      )
+    ),
     ...(toLookAt.length
       ? [
           `## ${t('Documents to look at yourself', 'Dokumente, die Sie selbst ansehen sollten')}: ${n(toLookAt.length)}`,

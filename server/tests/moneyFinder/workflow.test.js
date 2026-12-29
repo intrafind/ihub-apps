@@ -198,6 +198,10 @@ describe('money-finder', () => {
     assert.doesNotMatch(report, /undefined|\bnull\b|NaN|\{\{/);
     assert.ok(!report.includes('Es wurde nicht alles gelesen'));
 
+    // The model saw what the rules asked about and had no question of its own.
+    assert.deepEqual([result.questions.length, result.hints.length], [0, direct.questions.length]);
+    assert.ok(report.includes(`## Hinweise der festen Regeln: ${direct.questions.length}`));
+
     // The model is told who the buyer is, and gets each document as data.
     const reads = service.calls.filter(call => call.stepId.startsWith('read_'));
     assert.equal(reads.length, archive.documents.length);
@@ -234,6 +238,16 @@ describe('money-finder', () => {
     const { findings, coverage } = state.steps.claims.output.result;
     assert.equal(findings.length, direct.findings.length);
     assert.ok(coverage.dropped > 0);
+  });
+
+  it('asks the questions of the rules itself when no model looked at the supplier', async () => {
+    const { state } = await run({
+      service: model({ propose: () => 'not a list' }),
+      answer: { decision: 'reject' }
+    });
+    const { questions, hints, coverage } = state.steps.claims.output.result;
+    assert.ok(coverage.notInvestigated > 0);
+    assert.deepEqual([questions.length, hints.length], [direct.questions.length, 0]);
   });
 
   it('writes no letter when the person rejects', async () => {

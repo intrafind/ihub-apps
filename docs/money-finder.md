@@ -27,7 +27,7 @@ You see the workflow if your administrator has turned on workflows and iFinder, 
 | Paid after the contract ended | The supplier charged for a time after the end of the contract. |
 | Index clause not used | The index fell, so the price had to go down, and it did not. |
 
-A claim needs a quote from the document. iHub looks up each quote in the text and calculates each amount itself. Then a second model call takes the side of the supplier and tries to refute the claim. Only what stands becomes a claim. If the documents do not settle a case, the report lists it as an open question, without a letter.
+A claim needs a quote from the document. iHub looks up each quote in the text and calculates each amount itself. Then a second model call takes the side of the supplier and tries to refute the claim. Only what stands becomes a claim. If the documents do not settle a case, the report lists it as an open question, without a letter. Notes at the end of the report are cases that a fixed rule noticed and that the model saw no reason to ask about.
 
 ## Prepare the files
 

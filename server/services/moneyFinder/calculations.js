@@ -220,6 +220,9 @@ function find(args, documents) {
     ...work.leftOut,
     ...work.files.filter(({ id }) => !looked.has(id)).map(({ supplier }) => supplier)
   ]);
+  const seenInPart = new Set(work.files.filter(file => file.cut).map(file => file.supplier));
+  const investigated = supplier => !notInvestigated.has(supplier) && !seenInPart.has(supplier);
+  const fromRules = stillOpen(result.questions, settled.findings);
   const known = {
     company,
     lang: language,
@@ -236,8 +239,12 @@ function find(args, documents) {
     questions: [
       ...settled.questions,
       ...questions,
-      ...stillOpen(result.questions, settled.findings)
+      ...fromRules.filter(({ supplier }) => supplier && !investigated(supplier))
     ].map(entry => describeCase(entry, known)),
+    // A model saw these notes with the whole file and neither claimed nor asked.
+    hints: fromRules
+      .filter(({ supplier }) => !supplier || investigated(supplier))
+      .map(entry => describeCase(entry, known)),
     cleared: [...settled.cleared, ...result.cleared].map(entry => describeCase(entry, known)),
     opportunities: result.opportunities.map(entry => describeCase(entry, known)),
     totals: { gross: sumOf(findings, 'gross'), worth: sumOf(findings, 'worth') },
@@ -247,7 +254,7 @@ function find(args, documents) {
       unclear,
       dropped: work.unproven + dropped.length,
       notInvestigated: notInvestigated.size,
-      cutFiles: new Set(work.files.filter(file => file.cut).map(file => file.supplier)).size,
+      cutFiles: seenInPart.size,
       notMatched: (args.matches?.coverage?.documents ?? 0) - answers.length,
       problemDocuments: [...problems].map(([id, count]) => ({
         ...nameOf(byId, id),
