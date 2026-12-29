@@ -7,19 +7,13 @@ import { Link } from 'react-router-dom';
 import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import LoadingSpinner from '../../../../shared/components/LoadingSpinner';
 import { getAdminApiErrorMessage } from '../../../../api/adminApi';
-import {
-  fetchInstallationProjects,
-  saveInstallationProjectSettings
-} from '../../../../api/integrationsAdminApi';
+import { fetchInstallationProjects } from '../../../../api/integrationsAdminApi';
 import { CONTENT_TRUST } from '../../../../../../shared/toolApproval.js';
-import { deepEqual } from '../../hooks/useUnsavedChanges';
-import { useSaveSection } from '../SaveSections';
 import { contentTrustLabel } from '../ToolApprovalFields';
 import { CALLOUT_CLASS, SECONDARY_BUTTON_CLASS } from '../formStyles';
 import {
   PROJECT_ACCESS,
   projectRows,
-  projectSettingsPayload,
   withDefaultAccess,
   withProjectField
 } from './jiraProjectSettings';
@@ -51,8 +45,10 @@ function accessLabel(t, access) {
  * @param {Object} props
  * @param {string} props.instanceId
  * @param {Object|null|undefined} props.settings - the stored `projectSettings`
+ * @param {Object|null} props.draft - the settings being edited, null without edits
+ * @param {(draft: Object) => void} props.onDraftChange - the page keeps the draft
+ *   (`useJiraProjectSettings`), because the card unmounts with its tab
  * @param {boolean} [props.disabled]
- * @param {() => Promise<void>} props.onSaved - reloads the installation
  * @param {string} props.className - of the card
  * @param {string} props.titleClassName - of its heading
  * @returns {JSX.Element}
@@ -60,8 +56,9 @@ function accessLabel(t, access) {
 export default function JiraProjectsCard({
   instanceId,
   settings,
+  draft,
+  onDraftChange,
   disabled = false,
-  onSaved,
   className,
   titleClassName
 }) {
@@ -69,14 +66,10 @@ export default function JiraProjectsCard({
   const announce = useAnnounce();
   const ids = useId();
   const stored = settings ?? NO_SETTINGS;
-  // null: no unsaved edits, the page shows what is stored.
-  const [draft, setDraft] = useState(null);
   const current = draft ?? stored;
   const [listing, setListing] = useState({ status: 'loading', items: [] });
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(null);
 
   const load = useCallback(async () => {
     setListing({ status: 'loading', items: [] });
@@ -91,38 +84,12 @@ export default function JiraProjectsCard({
     load();
   }, [load]);
 
-  const save = async () => {
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await saveInstallationProjectSettings(instanceId, projectSettingsPayload(current));
-      await onSaved();
-      setDraft(null);
-      return true;
-    } catch (error) {
-      setSaveError(getAdminApiErrorMessage(error));
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  };
-  useSaveSection('jiraProjects', {
-    dirty: draft !== null && !deepEqual(draft, stored),
-    saving,
-    save,
-    discard: () => {
-      setDraft(null);
-      setSaveError(null);
-    },
-    error: saveError
-  });
-
   const rows = useMemo(
     () => projectRows(listing.items, current, query),
     [listing.items, current, query]
   );
   const defaultAccess = current.defaultAccess ?? 'write';
-  const locked = disabled || saving;
+
   const notConnected = listing.error?.response?.data?.code === 'INTEGRATION_AUTH_REQUIRED';
   let problem = '';
   if (notConnected) {
@@ -159,9 +126,9 @@ export default function JiraProjectsCard({
         <select
           id={`${ids}-default`}
           value={defaultAccess}
-          disabled={locked}
+          disabled={disabled}
           aria-describedby={`${ids}-default-help`}
-          onChange={event => setDraft(withDefaultAccess(current, event.target.value))}
+          onChange={event => onDraftChange(withDefaultAccess(current, event.target.value))}
           className={SELECT_CLASS}
         >
           {PROJECT_ACCESS.map(access => (
@@ -236,7 +203,9 @@ export default function JiraProjectsCard({
           {rows.slice(0, limit).map(project => {
             const entry = current.projects?.[project.key] ?? NO_SETTINGS;
             const change = field => event =>
-              setDraft(withProjectField(current, project, field, event.target.value || undefined));
+              onDraftChange(
+                withProjectField(current, project, field, event.target.value || undefined)
+              );
             return (
               <li
                 key={project.key}
@@ -246,7 +215,7 @@ export default function JiraProjectsCard({
                 <div className="min-w-0">
                   <span className="text-sm font-medium">{project.name}</span>
                   <span className="ml-2 font-mono text-xs text-fg-muted">{project.key}</span>
-                  {project.unseen && listing.status === 'ready' && (
+                  {project.unseen && listing.status === 'ready' && !listing.truncated && (
                     <p className="text-xs text-fg-muted">
                       {t(
                         'admin.integrations.jiraProjects.unseen',
@@ -257,7 +226,7 @@ export default function JiraProjectsCard({
                 </div>
                 <select
                   value={entry.access ?? ''}
-                  disabled={locked}
+                  disabled={disabled}
                   onChange={change('access')}
                   aria-label={t(
                     'admin.integrations.jiraProjects.accessOf',
@@ -279,7 +248,7 @@ export default function JiraProjectsCard({
                 </select>
                 <select
                   value={entry.content ?? ''}
-                  disabled={locked || (entry.access ?? defaultAccess) === 'none'}
+                  disabled={disabled || (entry.access ?? defaultAccess) === 'none'}
                   onChange={change('content')}
                   aria-label={t(
                     'admin.integrations.jiraProjects.contentOf',

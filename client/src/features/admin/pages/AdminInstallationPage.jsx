@@ -66,6 +66,7 @@ import {
 import ActionReviewBadge from '../components/integrations/ActionReviewBadge';
 import IntegrationActionDrawer from '../components/integrations/IntegrationActionDrawer';
 import JiraProjectsCard from '../components/integrations/JiraProjectsCard';
+import { useJiraProjectSettings } from '../components/integrations/useJiraProjectSettings';
 import IntegrationInstructionsCard from '../components/integrations/IntegrationInstructionsCard';
 import { instructionsPayload, instructionsStartText } from '../utils/integrationInstructions';
 import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
@@ -300,9 +301,14 @@ function InstallationPageContent({ instanceId }) {
     Boolean(instance) &&
     instructionsDraft !== null &&
     (instructionsDraft !== instructionsStart || Boolean(instructionsError));
+  const jiraProjects = useJiraProjectSettings({
+    instanceId,
+    settings: instance?.projectSettings,
+    onSaved: load
+  });
   const { blocker, markSaved } = useUnsavedChanges(
     false,
-    settingsDirty || approvalDirty || instructionsDirty
+    settingsDirty || approvalDirty || instructionsDirty || jiraProjects.dirty
   );
 
   // The Settings editor hands its save over through this ref and its failure through the
@@ -973,8 +979,9 @@ function InstallationPageContent({ instanceId }) {
                   <JiraProjectsCard
                     instanceId={instance.id}
                     settings={instance.projectSettings}
-                    disabled={isMigrationBlocked(instance)}
-                    onSaved={load}
+                    draft={jiraProjects.draft}
+                    onDraftChange={jiraProjects.setDraft}
+                    disabled={isMigrationBlocked(instance) || jiraProjects.saving}
                     className={CARD_CLASS}
                     titleClassName={CARD_TITLE_CLASS}
                   />

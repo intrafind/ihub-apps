@@ -457,6 +457,31 @@ describe('installed instances', () => {
     await request(app).put(path).send({ settings: null }).expect(401);
   });
 
+  it('a save keeps project settings another process stored after it read the installation', async () => {
+    await admin(request(app).post('/api/admin/integrations/installed').send(payload)).expect(201);
+    const { default: service } =
+      await import('../../services/integrations/InstalledIntegrationService.js');
+    const prepare = service._prepare.bind(service);
+    const meanwhile = settings =>
+      jest.spyOn(service, '_prepare').mockImplementationOnce(async (...args) => {
+        const prepared = await prepare(...args);
+        if (settings) state.integrations.installed[0].projectSettings = settings;
+        else delete state.integrations.installed[0].projectSettings;
+        return prepared;
+      });
+    const saveIt = () =>
+      admin(request(app).put('/api/admin/integrations/installed/ckan-demo').send(payload)).expect(
+        200
+      );
+
+    meanwhile({ defaultAccess: 'none' });
+    await saveIt();
+    expect(state.integrations.installed[0].projectSettings).toEqual({ defaultAccess: 'none' });
+    meanwhile(null);
+    await saveIt();
+    expect(state.integrations.installed[0].projectSettings).toBeUndefined();
+  });
+
   it('rejects duplicates, unknown definitions, bad values and reserved ids', async () => {
     await admin(request(app).post('/api/admin/integrations/installed').send(payload)).expect(201);
     const dup = await admin(

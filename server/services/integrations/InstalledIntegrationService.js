@@ -182,6 +182,15 @@ function keepSkillApprovals(instance, stored) {
   else delete instance.skills;
 }
 
+/**
+ * Keep the settings per project of the installation as it is stored now: they
+ * are saved on their own, maybe since this save read the installation.
+ */
+function keepProjectSettings(instance, stored) {
+  if (stored?.projectSettings) instance.projectSettings = stored.projectSettings;
+  else delete instance.projectSettings;
+}
+
 function keepActionReview(instance, stored) {
   const { fingerprints, reviewedAt } = stored?.actions || {};
   if (!fingerprints && !reviewedAt) return;
@@ -802,6 +811,7 @@ export class InstalledIntegrationService {
         keepActionReview(instance, config.installed[index]);
         keepGuidance(instance, config.installed[index], payload);
         keepSkillApprovals(instance, config.installed[index]);
+        keepProjectSettings(instance, config.installed[index]);
         config.installed[index] = instance;
       });
       // Only once the file points elsewhere: a failed write must leave the

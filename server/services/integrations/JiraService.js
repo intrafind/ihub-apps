@@ -28,6 +28,9 @@ const JIRA_SCOPES = Object.freeze([
 
 /** How many projects one page of Jira's project search returns, and how many iHub lists. */
 const PROJECT_PAGE_SIZE = 50;
+/** How many issue types of a project one request asks for. */
+const ISSUE_TYPE_PAGE_SIZE = 100;
+
 export const MAX_LISTED_PROJECTS = 1000;
 
 /**
@@ -508,15 +511,23 @@ class JiraService {
    * @returns {Promise<string[]>} their names, sub-tasks left out
    */
   async getIssueTypes({ projectKey, userId }) {
-    const data = await this.makeApiRequest(
-      `/issue/createmeta/${encodeURIComponent(projectKey)}/issuetypes?maxResults=100`,
-      'GET',
-      null,
-      userId
-    );
-    return (data?.issueTypes ?? data?.values ?? [])
-      .filter(type => type.subtask !== true)
-      .map(type => type.name);
+    const types = [];
+    for (;;) {
+      const params = new URLSearchParams({
+        startAt: types.length,
+        maxResults: ISSUE_TYPE_PAGE_SIZE
+      });
+      const page = await this.makeApiRequest(
+        `/issue/createmeta/${encodeURIComponent(projectKey)}/issuetypes?${params}`,
+        'GET',
+        null,
+        userId
+      );
+      const values = page?.issueTypes ?? page?.values ?? [];
+      types.push(...values);
+      if (values.length === 0 || types.length >= (page.total ?? 0)) break;
+    }
+    return types.filter(type => type.subtask !== true).map(type => type.name);
   }
 
   /**

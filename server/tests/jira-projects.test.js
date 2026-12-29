@@ -15,6 +15,8 @@ import './helpers/scratchContents.js';
 import configCache from '../configCache.js';
 import JiraService from '../services/integrations/JiraService.js';
 import { getIntegrationConnectionService } from '../services/integrations/auth/IntegrationConnectionService.js';
+import { INTEGRATION_AUTH_REQUIRED } from '../services/integrations/auth/integrationAuthRequired.js';
+import connector from '../services/integrations/protocols/native/connectors/jira/index.js';
 import * as jira from '../tools/jira.js';
 import { projectSettingsSchema } from '../validators/integrationsConfigSchema.js';
 import { ToolRunner } from '../services/run/ToolRunner.js';
@@ -162,6 +164,21 @@ describe('creating an issue', () => {
     assert.equal(fields.description.content.length, 2);
   });
 
+  it('reads every page of issue types', async () => {
+    JiraService.makeApiRequest.mock.mockImplementation(async (endpoint, method, data) => {
+      if (!endpoint.startsWith('/issue/createmeta/')) return api(endpoint, method, data);
+      const at = Number(new URL(endpoint, 'http://jira').searchParams.get('startAt'));
+      return { total: 2, issueTypes: [{ name: at === 0 ? 'Task' : 'Late' }] };
+    });
+    const result = await jira.createTicket({
+      projectKey: 'DEMO',
+      summary: 's',
+      issueType: 'Late',
+      user
+    });
+    assert.equal(result.key, 'DEMO-9');
+  });
+
   it('names the types of the project when the asked one does not exist', async () => {
     const result = await jira.createTicket({
       projectKey: 'DEMO',
@@ -175,10 +192,37 @@ describe('creating an issue', () => {
   });
 });
 
+describe('a failure as the connector returns it', () => {
+  const run = (name, args) => connector.actions[name].run(args, { user });
+
+  it('is marked as every integration marks it, so a workflow step fails', async () => {
+    settings = { projects: { HR: { access: 'read' } } };
+    const refused = await run('addComment', { issueKey: 'HR-1', comment: 'c' });
+    assert.equal(refused.error, true);
+    assert.equal(refused.code, 'PROJECT_NOT_ALLOWED');
+    assert.equal((await run('getTicket', { issueKey: 'HR-1' })).error, undefined);
+  });
+
+  it('keeps the shape that offers to connect', async () => {
+    getIntegrationConnectionService().resolve.mock.mockImplementation(async () => ({
+      ok: false,
+      error: { reason: 'not_connected' }
+    }));
+    const result = await run('getTicket', { issueKey: 'HR-1' });
+    assert.equal(result.error, INTEGRATION_AUTH_REQUIRED);
+  });
+});
+
 describe('whose content a project holds', () => {
   /** Whether a run is tainted after a search through the real runner. */
   async function taintedAfterSearch(trust, keys) {
     pages = [keys];
+    return taintedAfter(trust, options =>
+      jira.searchTickets({ jql: 'x', user, reportContent: options.reportContent })
+    );
+  }
+
+  async function taintedAfter(trust, call) {
     const run = withToolGrant(
       createRunContext({
         principal: { id: 'ada', groups: [], permissions: {} },
@@ -187,10 +231,7 @@ describe('whose content a project holds', () => {
       ['jira_searchTickets'],
       { runId: 'jira-taint' }
     );
-    const runner = new ToolRunner({
-      runTool: (_id, _params, options) =>
-        jira.searchTickets({ jql: 'x', user, reportContent: options.reportContent })
-    });
+    const runner = new ToolRunner({ runTool: (_id, _params, options) => call(options) });
     runner._trustOf = async () => ({ sideEffect: 'read', dataFlow: 'external', ...trust });
     runner._integrationRefusal = async () => null;
     await runner.execute(
@@ -210,6 +251,14 @@ describe('whose content a project holds', () => {
     const trusted = { untrustedInput: false };
     assert.equal(await taintedAfterSearch(trusted, ['DEMO-1']), false);
     assert.equal(await taintedAfterSearch(trusted, ['DEMO-1', 'PORTAL-1']), true);
+  });
+
+  it('the name of a project from outside in a list taints too, unless it is left out', async () => {
+    const list = options => jira.listProjects({ user, reportContent: options.reportContent });
+    settings = { projects: { PORTAL: { content: 'outside' } } };
+    assert.equal(await taintedAfter({ untrustedInput: false }, list), true);
+    settings = { projects: { PORTAL: { content: 'outside', access: 'none' } } };
+    assert.equal(await taintedAfter({ untrustedInput: false }, list), false);
   });
 
   it('a trusted project does not taint in a Jira from outside, unless the action is marked', async () => {

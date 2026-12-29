@@ -143,9 +143,10 @@ async function searchAllowed({ jql, maxResults, userId }) {
  * @param {Object} params
  * @param {string} [params.query] - Part of a project's name or key
  * @param {Object} params.user - User object from authentication context
+ * @param {Function} [params.reportContent] - Told whose content the project names are
  * @returns {Object} The projects, with `readOnly` where nothing may be changed
  */
-export async function listProjects({ query, user }) {
+export async function listProjects({ query, user, reportContent }) {
   try {
     const missing = await jiraConnectionMissing(
       user,
@@ -158,6 +159,8 @@ export async function listProjects({ query, user }) {
       maxProjects: 200
     });
     const allowed = projects.filter(project => projectAccess(project.key) !== 'none');
+    const content = contentOfProjects(allowed.map(project => project.key));
+    if (content) reportContent?.(content);
     return {
       success: true,
       projects: allowed.map(({ key, name }) => ({
