@@ -4059,6 +4059,7 @@
           "requestDelayMs": "object",
           "routing": "object",
           "sampling": "object",
+          "shortPromptsFirst": "object",
           "streamIdleTimeoutMs": "object",
           "subAgents": "object",
           "supportsAudio": "object",
