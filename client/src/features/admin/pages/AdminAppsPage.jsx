@@ -5,6 +5,8 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useFilterState } from '../hooks/useFilterState';
+import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
+import { DELEGATION_LEVELS, delegationLevelOf } from '../../../../../shared/delegationLevels.js';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import AppDetailsPopup from '../../apps/components/AppDetailsPopup';
 import Icon from '../../../shared/components/Icon';
@@ -248,6 +250,11 @@ function AdminAppsPage() {
   const [searchTerm, setSearchTerm] = useFilterState('q', '');
   const [filterEnabled, setFilterEnabled] = useFilterState('enabled', 'all');
   const [selectedCategory, setSelectedCategory] = useFilterState('category', 'all');
+  // How much an app hands to sub-agents: a column and a filter while the feature is on.
+  const subAgentsOn = useFeatureFlags().isEnabled('subAgents', false);
+  const [storedDelegation, setFilterDelegation] = useFilterState('delegation', 'all');
+  const filterDelegation =
+    subAgentsOn && DELEGATION_LEVELS.includes(storedDelegation) ? storedDelegation : 'all';
   const [selectedApp, setSelectedApp] = useState(null);
   const [showAppDetails, setShowAppDetails] = useState(false);
   const [uiConfig, setUiConfig] = useState(null);
@@ -420,11 +427,18 @@ function AdminAppsPage() {
       selectedCategory === 'all' ||
       effectiveCategory(app, APP_FALLBACK_CATEGORY) === selectedCategory;
 
-    return matchesSearch && matchesFilter && matchesCategory;
+    const matchesDelegation =
+      filterDelegation === 'all' || delegationLevelOf(app) === filterDelegation;
+
+    return matchesSearch && matchesFilter && matchesCategory && matchesDelegation;
   });
 
   // Any narrowed view: the bulk actions then cover the rows shown and say so.
-  const isFiltered = query !== '' || filterEnabled !== 'all' || selectedCategory !== 'all';
+  const isFiltered =
+    query !== '' ||
+    filterEnabled !== 'all' ||
+    selectedCategory !== 'all' ||
+    filterDelegation !== 'all';
 
   /**
    * The label of a bulk action: "Publish all", or "Publish shown" while a
@@ -642,6 +656,28 @@ function AdminAppsPage() {
         );
       }
     },
+    ...(subAgentsOn
+      ? [
+          {
+            key: 'delegation',
+            header: t('admin.apps.table.delegation', 'Sub-agents'),
+            sortable: true,
+            sortAccessor: app => DELEGATION_LEVELS.indexOf(delegationLevelOf(app)),
+            hideBelow: 'lg',
+            render: app => {
+              const level = delegationLevelOf(app);
+              return (
+                <span
+                  className={`text-sm ${level === 'off' ? 'text-fg-muted' : 'text-fg'}`}
+                  data-testid={`app-delegation-${app.id}`}
+                >
+                  {t(`admin.apps.delegationLevel.${level}`)}
+                </span>
+              );
+            }
+          }
+        ]
+      : []),
     {
       key: 'order',
       header: t('admin.apps.table.order', 'Order'),
@@ -913,6 +949,20 @@ function AdminAppsPage() {
                       { value: 'disabled', label: t('admin.apps.filterDisabled') }
                     ]}
                   />
+                  {subAgentsOn && (
+                    <FilterSelect
+                      label={t('admin.apps.delegationLabel', 'Sub-agents')}
+                      value={filterDelegation}
+                      onChange={setFilterDelegation}
+                      options={[
+                        { value: 'all', label: t('admin.apps.delegationAll', 'Any level') },
+                        ...DELEGATION_LEVELS.map(level => ({
+                          value: level,
+                          label: t(`admin.apps.delegationLevel.${level}`)
+                        }))
+                      ]}
+                    />
+                  )}
                 </div>
 
                 {uiConfig?.appsList?.categories?.enabled && (

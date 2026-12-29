@@ -5703,6 +5703,13 @@
       "allCategories": "Alle Kategorien",
       "errorTitle": "Fehler",
       "filterAll": "Alle Apps",
+      "delegationLabel": "Sub-Agenten",
+      "delegationAll": "Jede Stufe",
+      "delegationLevel": {
+        "off": "Aus",
+        "normal": "Normal",
+        "extensive": "Umfangreich"
+      },
       "filterDisabled": "Nur nicht veröffentlichte",
       "filterEnabled": "Nur veröffentlichte",
       "loading": "Wird geladen...",
@@ -5711,6 +5718,7 @@
       "searchPlaceholder": "Apps durchsuchen...",
       "statusLabel": "Status",
       "table": {
+        "delegation": "Sub-Agenten",
         "app": "App",
         "category": "Kategorie",
         "model": "Modell",
@@ -19953,6 +19961,13 @@
       "ownNotes": {
         "label": "Agent führt eigene Notizen",
         "hint": "Der Agent notiert Fakten und was er zuletzt getan hat, für seine nächsten Chats. Ein Chat, der Inhalte von außen gelesen hat, oder der Chat einer Kollegin oder eines Kollegen mit einem Gedächtnis, das alle teilen, schlägt sie nur vor, und Sie geben sie frei."
+      },
+      "delegation": {
+        "label": "Sub-Agenten",
+        "off": "Keine",
+        "normal": "Normal: bis zu 3 pro Antwort",
+        "extensive": "Umfangreich: bis zu den Grenzen für Sub-Agenten",
+        "hint": "Der Agent kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit lesenden Tools und berichtet zurück. Das Modell des Agenten kann diese Stufe senken."
       },
       "memoryScope": {
         "label": "Gedächtnis",

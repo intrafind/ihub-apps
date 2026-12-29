@@ -4879,6 +4879,13 @@
       "allCategories": "All Categories",
       "errorTitle": "Error",
       "filterAll": "All Apps",
+      "delegationLabel": "Sub-agents",
+      "delegationAll": "Any level",
+      "delegationLevel": {
+        "off": "Off",
+        "normal": "Normal",
+        "extensive": "Extensive"
+      },
       "filterDisabled": "Not published only",
       "filterEnabled": "Published only",
       "loading": "Loading...",
@@ -4887,6 +4894,7 @@
       "searchPlaceholder": "Search apps...",
       "statusLabel": "Status",
       "table": {
+        "delegation": "Sub-agents",
         "app": "App",
         "category": "Category",
         "model": "Model",
@@ -19954,6 +19962,13 @@
       "ownNotes": {
         "label": "Agent keeps its own notes",
         "hint": "The agent writes down facts and what it did last, for its next chats. A chat that read content from outside, or a colleague’s chat on a memory shared by everyone, only proposes them for you to approve."
+      },
+      "delegation": {
+        "label": "Sub-agents",
+        "off": "None",
+        "normal": "Normal: up to 3 per answer",
+        "extensive": "Extensive: up to the sub-agent limits",
+        "hint": "The agent can hand parts of a task to sub-agents, which work with read-only tools and report back. The model of the agent can lower this level."
       },
       "memoryScope": {
         "label": "Memory",

@@ -13,7 +13,9 @@ import { defineWalkthrough } from './kit.js';
  * app that sets none is Off, the shipped Chat app is Normal); 4 the setting
  * **Sub-agents** of a model, which lowers the level for every chat on it; 5 the
  * switch for sub-agents that work on after the answer under Limits &
- * retention; 6 the limits a group lowers for its members.
+ * retention; 6 the limits a group lowers for its members; 7 the column and
+ * filter Sub-agents under Admin → Apps; 8 the field Sub-agents in the agent
+ * form.
  *
  * The cleanup switches the feature off, removes the group's limit, sets the
  * shipped Chat app back to Normal and removes the model's setting, so every
@@ -32,7 +34,9 @@ defineWalkthrough({
   title: 'Sub-agents: the preview feature and the delegation setting of an app',
   looks: ['phone', 'de'],
   cleanup: async ({ request }) => {
-    const off = await request.put('/api/admin/features', { data: { subAgents: false } });
+    const off = await request.put('/api/admin/features', {
+      data: { subAgents: false, agents: false }
+    });
     // Not signed in: the play stopped before the sign-in, so it changed nothing.
     if (off.status() === 401) return;
     if (!off.ok()) throw new Error(`Switching the feature off failed: HTTP ${off.status()}`);
@@ -55,7 +59,7 @@ defineWalkthrough({
     const saved = await request.put(`/api/admin/models/${MODEL_ID}`, { data: stored });
     if (!saved.ok()) throw new Error(`Resetting the model failed: HTTP ${saved.status()}`);
   },
-  journey: async ({ page, d, t }) => {
+  journey: async ({ page, d, t, look }) => {
     // An admin of a fresh install would be sent to the setup wizard first.
     await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
     const saveBar = page.getByRole('region', { name: t('admin.ui.saveBar.label') });
@@ -183,5 +187,42 @@ defineWalkthrough({
       (await groups.json()).groups?.[GROUP]?.runLimits?.subAgents,
       'the limit is stored'
     ).toEqual({ maxPerRun: 1 });
+
+    // 7 · Admin → Apps: which apps hand work to sub-agents.
+    await d.step(7, 'Admin → Apps lists the level of every app');
+    await page.goto('/admin/apps');
+    const level = page.getByTestId(`app-delegation-${APP_ID}`);
+    const filter = page.getByLabel(t('admin.apps.delegationLabel'), { exact: true });
+    await expect(filter).toBeVisible();
+    await filter.selectOption('extensive');
+    // The column is hidden on a phone; the filter is not.
+    if (look.id !== 'phone')
+      await expect(level).toHaveText(t('admin.apps.delegationLevel.extensive'));
+    await d.point(filter);
+    await d.pause();
+    await d.shot({
+      slug: '07-apps-list',
+      title: 'The apps that hand work to sub-agents',
+      description:
+        'Admin → Apps has the column Sub-agents and a filter for the level while the feature is on. Filtered to Extensive, the list shows the Chat app set in step 3.'
+    });
+
+    // 8 · The agent form: an agent sets its own level.
+    await d.step(8, 'An agent sets its own level');
+    const agentsOn = await page.request.put('/api/admin/features', { data: { agents: true } });
+    expect(agentsOn.ok(), 'switch agents on').toBe(true);
+    await page.goto('/agents/new');
+    const agentLevel = page.getByTestId('agent-delegation');
+    await expect(agentLevel).toBeVisible();
+    await expect(agentLevel.getByRole('combobox')).toHaveValue('normal');
+    await centre(agentLevel);
+    await d.point(agentLevel);
+    await d.pause();
+    await d.shot({
+      slug: '08-agent-form',
+      title: 'Sub-agents in the agent form',
+      description:
+        'The agent form has the field Sub-agents: None, Normal or Extensive. A new agent is Normal, and the level applies to every chat with the agent.'
+    });
   }
 });
