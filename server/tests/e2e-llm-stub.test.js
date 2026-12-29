@@ -19,6 +19,7 @@ import {
   STUB_TOOLS_MODEL_ID,
   checkGradingFor,
   goalVerdictFor,
+  switchOverReplyFor,
   parseMarker,
   planFor,
   startLlmStub
@@ -857,6 +858,30 @@ describe('the grading of a Check step', () => {
       ]
     );
     assert.equal(checkGradingFor({ messages: [{ role: 'user', content: 'hi' }] }), null);
+  });
+
+  test('answers the questions of the switch-over walkthrough and compares the answers', () => {
+    const ask = (system, content) =>
+      switchOverReplyFor({
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content }
+        ]
+      });
+    const flight = 'May I book a flight for a four-hour trip?';
+    const answer = ask('You are the travel desk of Example Ltd. Be brief.', flight);
+    assert.match(answer, /^No\. Take the train/);
+    const judge = (A, B) =>
+      JSON.parse(
+        ask(
+          'You compare two answers of AI assistants to the same request.',
+          `<request>\n"${flight}"\n</request>\n\n<answerA>\n${JSON.stringify(A)}\n</answerA>\n\n<answerB>\n${JSON.stringify(B)}\n</answerB>`
+        )
+      ).better;
+    assert.equal(judge(answer, 'Yes, you can.'), 'A');
+    assert.equal(judge('Yes, you can.', answer), 'B');
+    assert.equal(ask('You are someone else.', flight), null);
+    assert.equal(ask('You are the travel desk of Example Ltd.', 'hi'), null);
   });
 
   test('grades criteria with named ids too', () => {

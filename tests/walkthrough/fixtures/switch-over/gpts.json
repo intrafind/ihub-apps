@@ -1,0 +1,211 @@
+{
+  "object": "list",
+  "has_more": false,
+  "last_id": "g-demo-writing",
+  "data": [
+    {
+      "object": "compliance.workspace.gpt",
+      "id": "g-demo-travel",
+      "created_at": 1767225600,
+      "owner_id": "user-demo",
+      "owner_email": "demo.owner@example.com",
+      "builder_name": "Demo Owner",
+      "sharing": {
+        "visibility": "workspace",
+        "recipients": []
+      },
+      "latest_config": {
+        "object": "list",
+        "data": [
+          {
+            "object": "compliance.workspace.gpt.configuration",
+            "id": "gzm_cnf_g-demo-travel",
+            "created_at": 1767225600,
+            "name": "Travel desk",
+            "description": "Answers questions about business travel.",
+            "instructions": "You are the travel desk of Example Ltd.\n\nAnswer only from the travel policy. Name the section you used. When the policy does not say it, tell the person to ask the travel team.\n\nBe brief and friendly.",
+            "conversation_starters": [
+              "What is the hotel limit?",
+              "May I book a flight for a four-hour trip?"
+            ],
+            "files": {
+              "object": "list",
+              "data": [
+                {
+                  "object": "compliance.workspace.gpt.file",
+                  "id": "file-travel-policy-md",
+                  "name": "travel-policy.md",
+                  "created_at": 1767225600
+                },
+                {
+                  "object": "compliance.workspace.gpt.file",
+                  "id": "file-hotel-list-2026-xlsx",
+                  "name": "hotel-list-2026.xlsx",
+                  "created_at": 1767225600
+                }
+              ]
+            },
+            "tools": {
+              "object": "list",
+              "data": [
+                {
+                  "type": "browser",
+                  "created_at": 1767225600
+                },
+                {
+                  "type": "custom_action",
+                  "action_domain": "rooms.example.com",
+                  "action_openapi_raw": "{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"Room booking\",\"version\":\"1\"},\"servers\":[{\"url\":\"https://rooms.example.com\"}],\"paths\":{\"/rooms\":{\"get\":{\"operationId\":\"listRooms\",\"summary\":\"List the free meeting rooms\",\"parameters\":[{\"name\":\"date\",\"in\":\"query\",\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"The rooms\"}}}},\"/bookings\":{\"post\":{\"operationId\":\"bookRoom\",\"summary\":\"Book a meeting room\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"room\":{\"type\":\"string\"},\"date\":{\"type\":\"string\"}}}}}},\"responses\":{\"201\":{\"description\":\"Booked\"}}}}}}",
+                  "action_privacy_policy_url": "https://example.com/privacy",
+                  "auth_type": "service_http",
+                  "created_at": 1767225600
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "object": "compliance.workspace.gpt",
+      "id": "g-demo-onboarding",
+      "created_at": 1767225600,
+      "owner_id": "user-demo",
+      "owner_email": "demo.owner@example.com",
+      "builder_name": "Demo Owner",
+      "sharing": {
+        "visibility": "workspace",
+        "recipients": []
+      },
+      "latest_config": {
+        "object": "list",
+        "data": [
+          {
+            "object": "compliance.workspace.gpt.configuration",
+            "id": "gzm_cnf_g-demo-onboarding",
+            "created_at": 1767225600,
+            "name": "Onboarding guide",
+            "description": "Helps new colleagues in their first weeks.",
+            "instructions": "You help new colleagues of Example Ltd. in their first weeks. Answer in short steps.",
+            "conversation_starters": ["What do I do on my first day?"],
+            "files": {
+              "object": "list",
+              "data": [
+                {
+                  "object": "compliance.workspace.gpt.file",
+                  "id": "file-first-day-md",
+                  "name": "first-day.md",
+                  "created_at": 1767225600
+                },
+                {
+                  "object": "compliance.workspace.gpt.file",
+                  "id": "file-office-berlin-pdf",
+                  "name": "office-berlin.pdf",
+                  "created_at": 1767225600
+                },
+                {
+                  "object": "compliance.workspace.gpt.file",
+                  "id": "file-office-dublin-pdf",
+                  "name": "office-dublin.pdf",
+                  "created_at": 1767225600
+                },
+                {
+                  "object": "compliance.workspace.gpt.file",
+                  "id": "file-office-lisbon-pdf",
+                  "name": "office-lisbon.pdf",
+                  "created_at": 1767225600
+                },
+                {
+                  "object": "compliance.workspace.gpt.file",
+                  "id": "file-office-madrid-pdf",
+                  "name": "office-madrid.pdf",
+                  "created_at": 1767225600
+                },
+                {
+                  "object": "compliance.workspace.gpt.file",
+                  "id": "file-office-oslo-pdf",
+                  "name": "office-oslo.pdf",
+                  "created_at": 1767225600
+                },
+                {
+                  "object": "compliance.workspace.gpt.file",
+                  "id": "file-office-paris-pdf",
+                  "name": "office-paris.pdf",
+                  "created_at": 1767225600
+                },
+                {
+                  "object": "compliance.workspace.gpt.file",
+                  "id": "file-office-prague-pdf",
+                  "name": "office-prague.pdf",
+                  "created_at": 1767225600
+                },
+                {
+                  "object": "compliance.workspace.gpt.file",
+                  "id": "file-office-vienna-pdf",
+                  "name": "office-vienna.pdf",
+                  "created_at": 1767225600
+                },
+                {
+                  "object": "compliance.workspace.gpt.file",
+                  "id": "file-office-zurich-pdf",
+                  "name": "office-zurich.pdf",
+                  "created_at": 1767225600
+                }
+              ]
+            },
+            "tools": {
+              "object": "list",
+              "data": [
+                {
+                  "type": "dall-e",
+                  "created_at": 1767225600
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "object": "compliance.workspace.gpt",
+      "id": "g-demo-writing",
+      "created_at": 1767225600,
+      "owner_id": "user-demo",
+      "owner_email": "demo.owner@example.com",
+      "builder_name": "Demo Owner",
+      "sharing": {
+        "visibility": "workspace",
+        "recipients": []
+      },
+      "latest_config": {
+        "object": "list",
+        "data": [
+          {
+            "object": "compliance.workspace.gpt.configuration",
+            "id": "gzm_cnf_g-demo-writing",
+            "created_at": 1767225600,
+            "name": "Plain English editor",
+            "description": "Rewrites a text in plain English.",
+            "instructions": "Rewrite the text in plain English. Keep every fact. Use short sentences.",
+            "conversation_starters": [
+              "Rewrite this e-mail so that a new colleague understands it."
+            ],
+            "files": {
+              "object": "list",
+              "data": []
+            },
+            "tools": {
+              "object": "list",
+              "data": [
+                {
+                  "type": "canvas",
+                  "created_at": 1767225600
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,170 @@
+[
+  {
+    "id": "chat-1",
+    "title": "Demo chat 1",
+    "create_time": 1767315600,
+    "gizmo_id": "g-demo-travel",
+    "current_node": "m1-1",
+    "mapping": {
+      "m1-0": {
+        "id": "m1-0",
+        "parent": null,
+        "message": {
+          "author": {
+            "role": "user"
+          },
+          "content": {
+            "content_type": "text",
+            "parts": ["What is the hotel limit?"]
+          }
+        }
+      },
+      "m1-1": {
+        "id": "m1-1",
+        "parent": "m1-0",
+        "message": {
+          "author": {
+            "role": "assistant"
+          },
+          "content": {
+            "content_type": "text",
+            "parts": ["The limit is **150 euros per night**, breakfast included (section 2)."]
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "chat-2",
+    "title": "Demo chat 2",
+    "create_time": 1767319200,
+    "gizmo_id": "g-demo-travel",
+    "current_node": "m2-1",
+    "mapping": {
+      "m2-0": {
+        "id": "m2-0",
+        "parent": null,
+        "message": {
+          "author": {
+            "role": "user"
+          },
+          "content": {
+            "content_type": "text",
+            "parts": ["May I book a flight for a four-hour trip?"]
+          }
+        }
+      },
+      "m2-1": {
+        "id": "m2-1",
+        "parent": "m2-0",
+        "message": {
+          "author": {
+            "role": "assistant"
+          },
+          "content": {
+            "content_type": "text",
+            "parts": ["Yes, you can book a flight. Economy class is fine for trips of this length."]
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "chat-3",
+    "title": "Demo chat 3",
+    "create_time": 1767322800,
+    "gizmo_id": "g-demo-travel",
+    "current_node": "m3-3",
+    "mapping": {
+      "m3-0": {
+        "id": "m3-0",
+        "parent": null,
+        "message": {
+          "author": {
+            "role": "user"
+          },
+          "content": {
+            "content_type": "text",
+            "parts": ["Who approves a trip abroad?"]
+          }
+        }
+      },
+      "m3-1": {
+        "id": "m3-1",
+        "parent": "m3-0",
+        "message": {
+          "author": {
+            "role": "assistant"
+          },
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "Your manager approves trips abroad. Ask at least two weeks before you travel (section 4)."
+            ]
+          }
+        }
+      },
+      "m3-2": {
+        "id": "m3-2",
+        "parent": "m3-1",
+        "message": {
+          "author": {
+            "role": "user"
+          },
+          "content": {
+            "content_type": "text",
+            "parts": ["And if my manager is away?"]
+          }
+        }
+      },
+      "m3-3": {
+        "id": "m3-3",
+        "parent": "m3-2",
+        "message": {
+          "author": {
+            "role": "assistant"
+          },
+          "content": {
+            "content_type": "text",
+            "parts": ["Then the deputy approves it."]
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "chat-4",
+    "title": "Demo chat 4",
+    "create_time": 1767326400,
+    "gizmo_id": null,
+    "current_node": "m4-1",
+    "mapping": {
+      "m4-0": {
+        "id": "m4-0",
+        "parent": null,
+        "message": {
+          "author": {
+            "role": "user"
+          },
+          "content": {
+            "content_type": "text",
+            "parts": ["Write a birthday poem for a colleague."]
+          }
+        }
+      },
+      "m4-1": {
+        "id": "m4-1",
+        "parent": "m4-0",
+        "message": {
+          "author": {
+            "role": "assistant"
+          },
+          "content": {
+            "content_type": "text",
+            "parts": ["Roses are red …"]
+          }
+        }
+      }
+    }
+  }
+]
