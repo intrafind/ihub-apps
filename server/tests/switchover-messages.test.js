@@ -195,7 +195,7 @@ describe('a line in another language', () => {
   });
 
   it('shows no key in any language', () => {
-    const secret = 'sk-live-4f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c';
+    const secret = 'sk-live-4f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c'; // gitleaks:allow (made up)
     const ledger = new Ledger();
     ledger.addDocument('a.json', { x: 1 });
     ledger.settle('a.json', '/x', { what: say`File ${secret}`, outcome: 'lost', why: say`File` });

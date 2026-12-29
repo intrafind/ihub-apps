@@ -73,3 +73,9 @@ d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/patterns.test.j
 # (ChatExportService.js), in a commit already pushed. The constant is now named
 # READABLE_CHARACTERS.
 df42e22205e80e315e2f67488052bcc70d3cbb4f:server/services/chatExport/ChatExportService.js:generic-api-key:37
+
+# Test fixtures, not secrets: the made-up key and token of the switch-over
+# redaction tests in commits already pushed. The lines themselves now carry a
+# `gitleaks:allow` comment.
+e77f261290438d34fb37bd37cc3821822a5546f8:server/tests/switchover-messages.test.js:generic-api-key:198
+a802e5661fd81936dd62bef31bfb8a9cebce811d:server/tests/switchover-secrets.test.js:curl-auth-header:127

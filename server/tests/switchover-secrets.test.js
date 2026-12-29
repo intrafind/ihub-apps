@@ -125,7 +125,7 @@ test('keys inside a text are masked, and the text around them stays', () => {
       'see https://example.com/a?api_key=s3cret1&page=2.',
       'see https://example.com/a?api_key=••••&page=2.'
     ],
-    ['curl -H "Authorization: Bearer s3cret1abc"', 'curl -H "Authorization: ••••"'],
+    ['curl -H "Authorization: Bearer s3cret1abc"', 'curl -H "Authorization: ••••"'], // gitleaks:allow (made up)
     ['X-API-Key: s3cret1', 'X-API-Key: ••••'],
     ["authorization = 'Basic s3cret1aGk='", "authorization = '••••'"],
     ['use Bearer s3cret1abcdef', 'use Bearer ••••'],
