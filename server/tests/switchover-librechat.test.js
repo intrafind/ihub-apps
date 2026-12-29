@@ -886,6 +886,18 @@ describe('LibreChat reader', () => {
     assert.equal(result.totals.unknown, 0);
   });
 
+  it('makes one app of a preset that is there twice, and names what differs', async () => {
+    const preset = { presetId: 'p', title: 'Short', endpoint: 'openAI', promptPrefix: 'Be short.' };
+    const result = await convert(
+      file('a.json', { ...preset, greeting: 'Hi', model: 'gpt-4o' }),
+      file('b.json', { ...preset, model: 'gpt-4.1' })
+    );
+    assert.equal(result.assistants.length, 1);
+    const [other] = result.rows.filter(({ preview }) => preview === 'gpt-4.1');
+    assert.equal(other.outcome, 'lost');
+    assert.equal(result.totals.unknown, 0);
+  });
+
   it('says that an app is open to everyone signed in, also when the export has no sharing', async () => {
     const result = await convert(
       file('agent.json', agent()),
