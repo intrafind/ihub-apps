@@ -6,26 +6,14 @@
  *
  * @module services/documents/accessibility/engine/pdfObjects
  */
-import {
-  decodePDFRawStream,
-  PDFArray,
-  PDFDict,
-  PDFName,
-  PDFNull,
-  PDFRawStream,
-  PDFRef,
-  PDFStream
-} from 'pdf-lib';
+import { PDFArray, PDFDict, PDFName, PDFNull, PDFRef, PDFStream } from 'pdf-lib';
+import { unpack } from './unpack.js';
 
 export const name = value => PDFName.of(value);
 
 export const isName = (value, wanted) => value instanceof PDFName && value === name(wanted);
 
-/** The bytes of a stream without its filters. */
-export function contentOf(stream) {
-  if (stream instanceof PDFRawStream) return decodePDFRawStream(stream).decode();
-  return stream?.getUnencodedContents?.() || new Uint8Array();
-}
+export { unpack as contentOf };
 
 export function joinBytes(parts) {
   const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
@@ -48,7 +36,7 @@ export function pageContent(page) {
       ? contents.asArray().map(item => context.lookup(item))
       : [contents];
   return joinBytes(
-    streams.filter(item => item instanceof PDFStream).flatMap(item => [contentOf(item), NEW_LINE])
+    streams.filter(item => item instanceof PDFStream).flatMap(item => [unpack(item), NEW_LINE])
   );
 }
 
@@ -83,6 +71,10 @@ export function removeUnused(doc) {
   const { context } = doc;
   const seen = new Set();
   const open = Object.values(context.trailerInfo).filter(Boolean);
+  // One by one: a list can be longer than what a call takes.
+  const add = items => {
+    for (const item of items) open.push(item);
+  };
   while (open.length) {
     const item = open.pop();
     if (item instanceof PDFRef) {
@@ -90,9 +82,9 @@ export function removeUnused(doc) {
       seen.add(item);
       const object = context.lookup(item);
       if (object) open.push(object);
-    } else if (item instanceof PDFDict) open.push(...item.values());
-    else if (item instanceof PDFStream) open.push(...item.dict.values());
-    else if (item instanceof PDFArray) open.push(...item.asArray());
+    } else if (item instanceof PDFDict) add(item.values());
+    else if (item instanceof PDFStream) add(item.dict.values());
+    else if (item instanceof PDFArray) add(item.asArray());
   }
   for (const [ref] of context.enumerateIndirectObjects()) if (!seen.has(ref)) context.delete(ref);
   if (context.largestObjectNumber > SPARSE * seen.size) numberAgain(context);

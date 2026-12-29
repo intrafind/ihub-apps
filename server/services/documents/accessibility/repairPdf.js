@@ -173,7 +173,8 @@ export async function repairPdf(bytes, options = {}) {
     for (const { page, code } of describeAnnotations(doc, pages, placed)) reasons[page].add(code);
     for (const figure of withoutWords) reasons[pagesOf(figure)[0]]?.add('picture-text');
     const reading = readingView(plan, pages);
-    const marks = writeTags(doc, plan, pages);
+    const { incomplete, ...marks } = writeTags(doc, plan, pages);
+    for (const page of incomplete) reasons[page].add('unreadable-text');
     const fonts = await repairFonts(doc, { fontProgram, usage: readFontUsage(doc) });
     writeMetadata(doc, plan, fonts.fixes);
     for (const problem of fonts.problems) {

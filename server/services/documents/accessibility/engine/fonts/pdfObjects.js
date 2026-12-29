@@ -6,66 +6,13 @@
  *
  * @module services/documents/accessibility/engine/fonts/pdfObjects
  */
-import {
-  PDFArray,
-  PDFDict,
-  PDFName,
-  PDFNumber,
-  PDFRawStream,
-  PDFRef,
-  PDFStream,
-  decodePDFRawStream
-} from 'pdf-lib';
+import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRef, PDFStream } from 'pdf-lib';
+import { unpack } from '../unpack.js';
 import { CharacterMap, identityMap, readCharacterMap } from './characterMaps.js';
 
 export const name = text => PDFName.of(text);
 
-/** Some writers filter the rows of a compressed stream first, which pdf-lib leaves in. */
-function withoutPredictor(bytes, dict) {
-  let parms = dict.lookup(name('DecodeParms'));
-  if (parms instanceof PDFArray) parms = parms.size() === 1 ? parms.lookup(0) : null;
-  if (!(parms instanceof PDFDict)) return bytes;
-  const number = (key, otherwise) => {
-    const value = parms.lookup(name(key));
-    return value instanceof PDFNumber ? value.asNumber() : otherwise;
-  };
-  if (number('Predictor', 1) < 10) return bytes;
-  const size = Math.max(1, (number('Colors', 1) * number('BitsPerComponent', 8)) >> 3);
-  const width = Math.ceil(
-    (number('Columns', 1) * number('Colors', 1) * number('BitsPerComponent', 8)) / 8
-  );
-  const rows = Math.ceil(bytes.length / (width + 1));
-  const out = new Uint8Array(rows * width);
-  for (let row = 0; row < rows; row += 1) {
-    const kind = bytes[row * (width + 1)];
-    for (let index = 0; index < width; index += 1) {
-      const at = row * width + index;
-      const left = index >= size ? out[at - size] : 0;
-      const up = row ? out[at - width] : 0;
-      const corner = row && index >= size ? out[at - width - size] : 0;
-      let guess = 0;
-      if (kind === 1) guess = left;
-      else if (kind === 2) guess = up;
-      else if (kind === 3) guess = (left + up) >> 1;
-      else if (kind === 4) {
-        const sum = left + up - corner;
-        const [a, b, c] = [left, up, corner].map(each => Math.abs(sum - each));
-        guess = a <= b && a <= c ? left : b <= c ? up : corner;
-      }
-      out[at] = (bytes[row * (width + 1) + 1 + index] ?? 0) + guess;
-    }
-  }
-  return out;
-}
-
-/** @returns {Uint8Array} What a stream holds, unpacked. */
-export function bytesOfStream(stream) {
-  if (stream instanceof PDFRawStream) {
-    return withoutPredictor(decodePDFRawStream(stream).decode(), stream.dict);
-  }
-  if (typeof stream.getUnencodedContents === 'function') return stream.getUnencodedContents();
-  return stream.getContents();
-}
+export { unpack as bytesOfStream };
 
 /** @returns {number|null} */
 export function numberIn(dict, key) {
@@ -126,7 +73,7 @@ const SPACES = {
 export function codeMapOf(encoding, context, depth = 0) {
   const value = encoding instanceof PDFRef ? context.lookup(encoding) : encoding;
   if (value instanceof PDFStream) {
-    const map = readCharacterMap(bytesOfStream(value));
+    const map = readCharacterMap(unpack(value));
     const used = value.dict.get(name('UseCMap')) ?? (map.uses ? name(map.uses) : null);
     if (used && depth < 5) map.base = codeMapOf(used, context, depth + 1);
     map.isKnown = true;

@@ -353,6 +353,28 @@ function wrapAnnotations(plan, pages, make) {
 }
 
 /**
+ * An element for a field may hold that one field and nothing else, also in a
+ * picture or a line, where the parts were left as they are.
+ */
+function singleFields(node, make) {
+  if (!node.children) return;
+  node.children = node.children.flatMap(child => {
+    singleFields(child, make);
+    if (child.role !== 'Form') return [child];
+    const items = child.content || [];
+    const isField = ({ annotation }) => annotation !== undefined;
+    if (items.length === 1 && isField(items[0]) && !child.children?.length) return [child];
+    const { id: _, content: __, children = [], ...rest } = child;
+    const words = items.filter(item => !isField(item));
+    return [
+      ...(words.length ? [{ ...make('Span'), content: words }] : []),
+      ...children,
+      ...items.filter(isField).map(item => ({ ...rest, ...make('Form'), content: [item] }))
+    ];
+  });
+}
+
+/**
  * @param {Object} plan - Changed in place.
  * @param {Object[]} pages - From `readDocument`.
  */
@@ -360,6 +382,12 @@ export function normalizePlan(plan, pages) {
   const normalizer = new Normalizer(plan);
   wrapAnnotations(plan, pages, role => normalizer.make(role));
   plan.children = normalizer.blocks(plan.children);
+  plan.children.forEach(node =>
+    singleFields(node, role => {
+      const { id } = normalizer.make(role);
+      return { id, role };
+    })
+  );
   const pageOf = node =>
     node.content?.[0]?.page ?? node.children?.map(pageOf).find(page => page !== undefined);
   for (const table of new Set(normalizer.oddTables)) {

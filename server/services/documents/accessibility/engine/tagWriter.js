@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/engine/tagWriter
  */
 import { PDFDict, PDFHexString, PDFName, PDFStream } from 'pdf-lib';
+import { RepairRefusal } from '../errors.js';
 import { readDrawing, writeMarks } from './markContent.js';
 import { readMark } from './oldMarks.js';
 import { contentOf, dictAt, isName, listAt, name, pageContent } from './pdfObjects.js';
@@ -16,6 +17,8 @@ import { splitTexts } from './splitTexts.js';
 /** The owner of everything that is not read out. */
 const ARTIFACT = { node: null, rank: 0 };
 const DEEPEST = 12;
+/** The reading of the page goes no deeper; text below is not in any plan. */
+const DEEPEST_READ = 8;
 const MOST_DRAWINGS = 20_000;
 
 /**
@@ -25,7 +28,8 @@ const MOST_DRAWINGS = 20_000;
  * @param {Uint8Array} bytes
  * @param {Object} resources
  * @param {Object} run - `{ pageResources, left, cuts, stats }`, the same for the whole page. `cuts`:
- *   key of a text → `{ cuts, letters }` for texts that are divided.
+ *   key of a text → `{ cuts, letters }` for texts that are divided. `isPartial` says afterwards
+ *   that there is more on the page than was read.
  * @param {string} [prefix]
  * @param {number} [depth]
  */
@@ -69,9 +73,16 @@ export function readTree(context, bytes, resources, run, prefix = '', depth = 0)
       }
     }
   }
+  if (depth > DEEPEST_READ && drawing.atoms.some(({ kind }) => kind === 'text')) {
+    run.isPartial = true;
+  }
   const forms = new Map();
   for (const atom of drawing.atoms) {
-    if (atom.kind !== 'form' || depth >= DEEPEST || run.left <= 0) continue;
+    if (atom.kind !== 'form') continue;
+    if (depth >= DEEPEST || run.left <= 0) {
+      run.isPartial = true;
+      continue;
+    }
     run.left -= 1;
     const ref = objectAt(atom.drawing);
     const stream = context.lookup(ref);
@@ -110,6 +121,8 @@ export class TagWriter {
     /** For the parent tree: number → list of nodes, or one node for an annotation. */
     this.parents = [];
     this.stats = { marked: 0, artifacts: 0, missing: 0, unsplit: 0 };
+    /** Pages with text that no element could be given. */
+    this.incomplete = new Set();
     this.formNumber = 0;
   }
 
@@ -174,29 +187,33 @@ export class TagWriter {
       return rank;
     });
     this.doc.getPages().forEach((page, index) => {
-      this._page(page, owners[index] || new Map(), cuts[index]);
+      if (!this._page(page, owners[index] || new Map(), cuts[index])) this.incomplete.add(index);
       this._annotations(page, annotations[index] || new Map());
     });
     this._tree(plan);
-    return this.stats;
+    return { ...this.stats, incomplete: [...this.incomplete] };
   }
 
+  /** @returns {boolean} False when something on the page has no owner although it should. */
   _page(page, owners, cuts) {
     const { context } = this;
     const resources = page.node.Resources();
-    const tree = readTree(context, pageContent(page), resources, {
-      pageResources: resources,
-      left: MOST_DRAWINGS,
-      cuts,
-      stats: this.stats
-    });
+    const run = { pageResources: resources, left: MOST_DRAWINGS, cuts, stats: this.stats };
+    const tree = readTree(context, pageContent(page), resources, run);
     const known = new Set(keysOf(tree, ''));
+    let missing = 0;
     for (const key of owners.keys()) {
-      if (!known.has(key) && !key.endsWith('/') && !key.includes('#')) this.stats.missing += 1;
+      if (!known.has(key) && !key.endsWith('/') && !key.includes('#')) missing += 1;
+    }
+    this.stats.missing += missing;
+    if (missing && !known.size) {
+      // Written back, the page would be empty.
+      throw new RepairRefusal('damaged', 'The drawing of a page cannot be read');
     }
     const { bytes, changed } = this._mark(tree, '', owners, page.ref, null);
     if (changed) page.node.set(name('Resources'), changed);
     page.node.set(name('Contents'), context.register(context.flateStream(bytes)));
+    return !missing && !run.isPartial;
   }
 
   /** The owner of everything a form draws, or undefined when there are several. */

@@ -26,7 +26,7 @@ function orderOf(nodes) {
   const visit = node => {
     for (const { page, keys = [] } of node.content || []) {
       for (const key of keys) {
-        const place = `${page}:${key}`;
+        const place = placeOf(page, key);
         if (!order.has(place)) order.set(place, order.size);
       }
     }
@@ -115,11 +115,53 @@ export const isDescription = alt =>
     alt.trim()
   );
 
+/** A text that is divided is `5#0`, `5#1`; the old structure knows only the whole. */
+const placeOf = (page, key) => `${page}:${key.split('#')[0]}`;
+
+/**
+ * Texts of a paragraph that the old structure knows only in part, put beside
+ * their neighbours in it.
+ */
+function fillGaps(nodes, old) {
+  const isKnown = place => old.keys.has(place);
+  // Place → the entry of the old structure it stands in.
+  const entries = new Map();
+  const index = node => {
+    for (const item of node.content || []) {
+      for (const key of item.keys || []) entries.set(`${item.page}:${key}`, item);
+    }
+    node.children?.forEach(index);
+  };
+  old.children.forEach(index);
+  const keyOf = place => place.slice(place.indexOf(':') + 1);
+  const put = (place, neighbour, offset) => {
+    const item = entries.get(neighbour);
+    // A paragraph can go on to the next page, an entry cannot.
+    if (!item || !place.startsWith(`${item.page}:`)) return;
+    item.keys.splice(item.keys.indexOf(keyOf(neighbour)) + offset, 0, keyOf(place));
+    entries.set(place, item);
+    old.keys.set(place, old.keys.get(neighbour));
+  };
+  const visit = node => {
+    const places = [
+      ...new Set(
+        (node.content || []).flatMap(({ page, keys = [] }) => keys.map(key => placeOf(page, key)))
+      )
+    ];
+    for (let at = 1; at < places.length; at += 1) {
+      if (!isKnown(places[at]) && isKnown(places[at - 1])) put(places[at], places[at - 1], 1);
+    }
+    for (let at = places.length - 2; at >= 0; at -= 1) {
+      if (!isKnown(places[at]) && isKnown(places[at + 1])) put(places[at], places[at + 1], 0);
+    }
+    node.children?.forEach(visit);
+  };
+  nodes.forEach(visit);
+}
+
 /** The old plan, with the texts it has forgotten where they belong. */
 export function keepOldStructure(plan, old) {
-  const has = ({ content = [], children = [] }) =>
-    content.some(({ page, keys = [] }) => keys.some(key => old.keys.has(`${page}:${key}`))) ||
-    children.some(has);
+  fillGaps(plan.children, old);
   const topOf = new Map();
   const mapTop = (node, top) => {
     for (const { page, keys = [] } of node.content || []) {
@@ -134,18 +176,45 @@ export function keepOldStructure(plan, old) {
   level.forEach(node => mapTop(node, node));
   const after = new Map();
   let last = null;
-  for (const node of plan.children) {
-    const keys = [...orderOf([node]).keys()];
-    if (!has(node) && keys.length && node.role !== 'Figure') {
-      if (!after.has(last)) after.set(last, []);
-      after.get(last).push(node);
-      continue;
+  const add = node => {
+    if (!after.has(last)) after.set(last, []);
+    after.get(last).push(node);
+  };
+  const walk = node => {
+    const places = [];
+    const collect = ({ content = [], children = [] }) => {
+      for (const { page, keys = [] } of content) {
+        for (const key of keys) places.push(placeOf(page, key));
+      }
+      children.forEach(collect);
+    };
+    collect(node);
+    if (!places.length || node.role === 'Figure') return;
+    const known = places.filter(place => old.keys.has(place));
+    if (!known.length) add(node);
+    else {
+      // Only a part of a list or a table is missing: its texts follow what stands before them.
+      if (known.length < places.length) {
+        const own = (node.content || []).flatMap(item => {
+          const keys = (item.keys || []).filter(key => !old.keys.has(placeOf(item.page, key)));
+          return keys.length ? [{ ...item, keys }] : [];
+        });
+        if (own.length) add({ id: node.id, role: 'P', content: own });
+        node.children?.forEach(walk);
+      }
+      last = known.map(place => topOf.get(place)).findLast(Boolean) || last;
     }
-    last = keys.map(key => topOf.get(key)).findLast(Boolean) || last;
-  }
+  };
+  plan.children.forEach(walk);
   if (after.size) {
-    const next = level.flatMap(node => [node, ...(after.get(node) || [])]);
-    level.splice(0, level.length, ...(after.get(null) || []), ...next);
+    const plainly = nodes =>
+      nodes.map(node =>
+        /^(TR|TD|TH|THead|TBody|TFoot|LI|Lbl|LBody)$/.test(node.role || '') || !node.role
+          ? { ...node, role: 'P' }
+          : node
+      );
+    const next = level.flatMap(node => [node, ...plainly(after.get(node) || [])]);
+    level.splice(0, level.length, ...plainly(after.get(null) || []), ...next);
   }
   const visit = node => {
     if (node.role === 'Figure' && node.alt && !isDescription(node.alt)) delete node.alt;

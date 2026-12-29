@@ -63,10 +63,14 @@ async function withoutProtection(bytes) {
 }
 
 function isSigned(doc) {
+  // Rights that the maker of the file has signed, such as filling in with a plain reader.
+  if (dictAt(doc.catalog, 'Perms')?.keys().length) return true;
+  const seen = new Set();
   const visit = (fields, inherited, depth) =>
     (fields?.asArray() || []).some(ref => {
       const field = doc.context.lookup(ref);
-      if (!(field instanceof PDFDict) || depth > DEEPEST) return false;
+      if (!(field instanceof PDFDict) || depth > DEEPEST || seen.has(field)) return false;
+      seen.add(field);
       const type = field.lookup(name('FT')) || inherited;
       return (
         (isName(type, 'Sig') && field.has(name('V'))) ||

@@ -8,7 +8,10 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { deflateSync } from 'node:zlib';
 import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFString, StandardFonts } from 'pdf-lib';
+import { keptMetadata } from '../services/documents/accessibility/engine/oldMetadata.js';
+import { normalizePlan } from '../services/documents/accessibility/engine/normalizePlan.js';
 import { readDrawing } from '../services/documents/accessibility/engine/markContent.js';
 import { contentOf, pageContent } from '../services/documents/accessibility/engine/pdfObjects.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
@@ -199,7 +202,222 @@ describe('the tags of a repaired PDF', () => {
   });
 });
 
+describe('files that are written in an unusual way', () => {
+  const contentsOf = (doc, bytes, entries) =>
+    doc.context.register(doc.context.stream(bytes, entries));
+
+  it('reads a page whose compressed rows were filtered first', async () => {
+    const text = 'BT /F1 24 Tf 50 700 Td (Your notice) Tj ET\n';
+    const width = 8;
+    const rows = [];
+    for (let at = 0, above = Buffer.alloc(width); at < text.length; at += width) {
+      const row = Buffer.from(text.slice(at, at + width).padEnd(width));
+      rows.push(
+        Buffer.from([2]),
+        row.map((value, index) => value - above[index])
+      );
+      above = row;
+    }
+    const bytes = await letter({
+      change: async (doc, page) => {
+        const font = await doc.embedFont(StandardFonts.Helvetica);
+        page.node.setFontDictionary(name('F1'), font.ref);
+        page.node.set(
+          name('Contents'),
+          contentsOf(doc, deflateSync(Buffer.concat(rows)), {
+            Filter: 'FlateDecode',
+            DecodeParms: { Predictor: 12, Columns: width }
+          })
+        );
+      }
+    });
+    const result = await repairPdf(bytes);
+    const page = (await PDFDocument.load(result.bytes)).getPage(0);
+    assert.match(new TextDecoder().decode(pageContent(page)), /\(Your notice\) Tj/);
+    assert.ok(result.reading.some(({ text: words }) => words === 'Your notice'));
+  });
+
+  it('refuses a small file that unpacks to hundreds of megabytes', async () => {
+    const bomb = deflateSync(Buffer.alloc(140 * 1024 * 1024, 32), { level: 9 });
+    const bytes = await letter({
+      change: (doc, page) => {
+        const { context } = doc;
+        const own = page.node.get(name('Contents'));
+        const list = context.lookup(own).asArray?.() || [own];
+        page.node.set(
+          name('Contents'),
+          context.obj([...list, contentsOf(doc, bomb, { Filter: 'FlateDecode' })])
+        );
+      }
+    });
+    assert.equal(await refusedAs(bytes), 'too-large');
+  });
+
+  it('sends a page to a person when a text lies too deep to be read', async () => {
+    const bytes = await letter({
+      change: async (doc, page) => {
+        const { context } = doc;
+        const font = await doc.embedFont(StandardFonts.Helvetica);
+        const form = (text, Resources) =>
+          contentsOf(doc, text, {
+            Type: 'XObject',
+            Subtype: 'Form',
+            BBox: [0, 0, 600, 900],
+            Resources
+          });
+        let inner = form('BT /F1 12 Tf 50 300 Td (Deep down) Tj ET', { Font: { F1: font.ref } });
+        for (let at = 0; at < 9; at += 1) inner = form('/X Do', { XObject: { X: inner } });
+        page.node.setXObject(name('Deep'), inner);
+        const own = page.node.get(name('Contents'));
+        const list = context.lookup(own).asArray?.() || [own];
+        page.node.set(name('Contents'), context.obj([...list, contentsOf(doc, '/Deep Do', {})]));
+      }
+    });
+    const { report } = await repairPdf(bytes);
+    assert.ok(report.needsPerson[0].reasons.includes('unreadable-text'));
+  });
+
+  it('survives a list that is longer than a call can take', async () => {
+    const bytes = await letter({
+      change: doc => doc.catalog.set(name('Own'), doc.context.obj(Array(200_000).fill(1)))
+    });
+    assert.equal((await repairPdf(bytes)).report.refused, null);
+  });
+
+  it('keeps the metadata it does not write itself', async () => {
+    const xmp = `<x:xmpmeta xmlns:x="adobe:ns:meta/" xmlns:fx="urn:factur-x"><r:RDF
+      xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:Description r:about="uuid:1"
+      xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="3" pdfaid:conformance="B"/>
+      <r:Description r:about="uuid:1" xmlns:dc="http://purl.org/dc/elements/1.1/">
+      <fx:DocumentType>INVOICE</fx:DocumentType><dc:title>Old</dc:title></r:Description></r:RDF>
+      </x:xmpmeta>`;
+    const bytes = await letter({
+      change: doc =>
+        doc.catalog.set(
+          name('Metadata'),
+          contentsOf(doc, xmp, { Type: 'Metadata', Subtype: 'XML' })
+        )
+    });
+    const doc = await PDFDocument.load((await repairPdf(bytes)).bytes);
+    const text = new TextDecoder().decode(contentOf(doc.catalog.lookup(name('Metadata'))));
+    assert.match(text, /xmlns:fx="urn:factur-x"/);
+    assert.match(text, /<fx:DocumentType>INVOICE</);
+    assert.match(text, /<pdfaid:part>3</);
+    assert.doesNotMatch(text, /Old|uuid:1/);
+  });
+
+  it('takes over nothing from metadata that is not well formed', () => {
+    const nothing = { blocks: [], schemas: [] };
+    const rdf = inner =>
+      `<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:a="urn:a"><r:Description>${inner}</r:Description></r:RDF>`;
+    const kept = inner => keptMetadata(rdf(inner), () => false);
+    assert.equal(kept('<a:b>1</a:b>').blocks.length, 1);
+    for (const wrong of ['<a:b>1</a:c>', '<a:b>', '<a:b>&own;</a:b>', '<b:c>1</b:c>', '<']) {
+      assert.deepEqual(kept(wrong), nothing, wrong);
+    }
+    assert.deepEqual(
+      keptMetadata(`<!DOCTYPE x>${rdf('<a:b>1</a:b>')}`, () => false),
+      nothing
+    );
+    const started = Date.now();
+    keptMetadata('<a '.repeat(300_000), () => false);
+    assert.ok(Date.now() - started < 2000);
+  });
+
+  it('gives every field an element of its own', () => {
+    const plan = {
+      pages: [{}],
+      children: [
+        {
+          id: 1,
+          role: 'P',
+          children: [
+            {
+              id: 2,
+              role: 'Form',
+              children: [
+                { id: 3, role: 'Span', content: [{ page: 0, keys: ['1'] }] },
+                { id: 4, role: null, content: [{ page: 0, annotation: 0 }] }
+              ]
+            }
+          ]
+        }
+      ]
+    };
+    normalizePlan(plan, [{ index: 0, annotations: [{ index: 0, subtype: 'Widget' }] }]);
+    const forms = [];
+    const visit = node => {
+      if (node.role === 'Form') forms.push(node);
+      node.children?.forEach(visit);
+    };
+    plan.children.forEach(visit);
+    assert.equal(forms.length, 1);
+    assert.deepEqual(forms[0].content, [{ page: 0, annotation: 0 }]);
+    assert.ok(!forms[0].children?.length);
+  });
+
+  it('gives a text that the old tags forgot to the paragraph it stands in', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([595, 842]);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    page.node.setFontDictionary(name('F1'), font.ref);
+    const { context } = doc;
+    let text = '';
+    for (let line = 0; line < 40; line += 1) {
+      const y = 780 - line * 13;
+      const words =
+        line === 20 ? 'The amount you owe is' : `Line ${line} is long enough to be read`;
+      text += `/P <</MCID ${line}>> BDC BT /F1 11 Tf 50 ${y} Td (${words}) Tj ET EMC\n`;
+      if (line === 20) {
+        const x = 50 + font.widthOfTextAtSize(`${words} `, 11);
+        text += `BT /F1 11 Tf ${x} ${y} Td (4711 euros) Tj ET\n`;
+      }
+    }
+    page.node.set(name('Contents'), contentsOf(doc, text, {}));
+    const [root, top] = [context.nextRef(), context.nextRef()];
+    const kids = [0, 10, 20, 30].map(start =>
+      context.register(
+        context.obj({
+          Type: 'StructElem',
+          S: 'P',
+          P: top,
+          Pg: page.ref,
+          K: Array.from({ length: 10 }, (_, at) => start + at)
+        })
+      )
+    );
+    context.assign(top, context.obj({ Type: 'StructElem', S: 'Document', P: root, K: kids }));
+    context.assign(root, context.obj({ Type: 'StructTreeRoot', K: top }));
+    doc.catalog.set(name('StructTreeRoot'), root);
+    const { report, reading } = await repairPdf(await doc.save());
+    assert.equal(report.old.isKept, true);
+    assert.match(
+      reading.map(({ text: words }) => words).join(' '),
+      /The amount you owe is 4711 euros/
+    );
+  });
+});
+
 describe('files that are left alone', () => {
+  it('does not take part of a form that lists itself for a signature, and ends', async () => {
+    const bytes = await letter({
+      change: doc => {
+        const { context } = doc;
+        const field = context.nextRef();
+        context.assign(field, context.obj({ T: PDFString.of('x'), Kids: Array(10).fill(field) }));
+        doc.catalog.set(name('AcroForm'), context.obj({ Fields: [field] }));
+      }
+    });
+    assert.equal(await refusedAs(bytes), null);
+  });
+
+  it('leaves rights alone that the maker of the file has signed', async () => {
+    const bytes = await letter({
+      change: doc => doc.catalog.set(name('Perms'), doc.context.obj({ UR3: { Type: 'Sig' } }))
+    });
+    assert.equal(await refusedAs(bytes), 'signed');
+  });
+
   it('names what is no PDF or damaged', async () => {
     assert.equal(await refusedAs(new TextEncoder().encode('Kein PDF')), 'not-a-pdf');
     assert.equal(await refusedAs(new TextEncoder().encode('%PDF-1.7\nnothing more')), 'damaged');

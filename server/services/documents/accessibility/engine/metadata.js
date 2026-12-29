@@ -8,7 +8,12 @@
  * @module services/documents/accessibility/engine/metadata
  */
 import { PDFDict, PDFHexString, PDFStream } from 'pdf-lib';
+import { ARCHIVE, UA, keptMetadata } from './oldMetadata.js';
 import { contentOf, dictAt, listAt, name, textAt } from './pdfObjects.js';
+
+const DUBLIN = 'http://purl.org/dc/elements/1.1/';
+const PDF = 'http://ns.adobe.com/pdf/1.3/';
+const XMP = 'http://ns.adobe.com/xap/1.0/';
 
 const escaped = text =>
   text
@@ -30,25 +35,48 @@ function dateOf(text) {
   return `${year}-${month}-${day}T${hour}:${minute}:${second}${zone}`;
 }
 
+/** The old metadata as text, '' when there is none. */
+function oldPacket(doc) {
+  const stream = doc.catalog.lookup(name('Metadata'));
+  if (!(stream instanceof PDFStream)) return '';
+  try {
+    const bytes = contentOf(stream);
+    const isWide = (bytes[0] === 0xfe && bytes[1] === 0xff) || (!bytes[0] && bytes[1] === 0x3c);
+    const isTurned = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0x3c && !bytes[1]);
+    return new TextDecoder(isWide ? 'utf-16be' : isTurned ? 'utf-16le' : 'utf-8').decode(bytes);
+  } catch {
+    return '';
+  }
+}
+
 /** The part of PDF/A the file says it follows; it stays true for a file that is only tagged. */
 export function archiveClaim(doc) {
-  const stream = doc.catalog.lookup(name('Metadata'));
-  if (!(stream instanceof PDFStream)) return null;
-  let xmp = '';
-  try {
-    xmp = new TextDecoder().decode(contentOf(stream));
-  } catch {
-    return null;
-  }
+  const xmp = oldPacket(doc);
   const valueOf = key =>
     new RegExp(`pdfaid:${key}(?:>|=["'])\\s*([A-Za-z0-9]+)`).exec(xmp)?.[1] || '';
   return valueOf('part') ? { part: valueOf('part'), conformance: valueOf('conformance') } : null;
 }
 
 /** PDF/A wants every property it does not know to be described. */
-const UA_SCHEMA = `<rdf:Description rdf:about="" xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/" xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#" xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#"><pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType="Resource"><pdfaSchema:schema>PDF/UA identification schema</pdfaSchema:schema><pdfaSchema:namespaceURI>http://www.aiim.org/pdfua/ns/id/</pdfaSchema:namespaceURI><pdfaSchema:prefix>pdfuaid</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq><rdf:li rdf:parseType="Resource"><pdfaProperty:name>part</pdfaProperty:name><pdfaProperty:valueType>Integer</pdfaProperty:valueType><pdfaProperty:category>internal</pdfaProperty:category><pdfaProperty:description>PDF/UA version identifier</pdfaProperty:description></rdf:li></rdf:Seq></pdfaSchema:property></rdf:li></rdf:Bag></pdfaExtension:schemas></rdf:Description>`;
+const UA_SCHEMA = `<rdf:li rdf:parseType="Resource"><pdfaSchema:schema>PDF/UA identification schema</pdfaSchema:schema><pdfaSchema:namespaceURI>http://www.aiim.org/pdfua/ns/id/</pdfaSchema:namespaceURI><pdfaSchema:prefix>pdfuaid</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq><rdf:li rdf:parseType="Resource"><pdfaProperty:name>part</pdfaProperty:name><pdfaProperty:valueType>Integer</pdfaProperty:valueType><pdfaProperty:category>internal</pdfaProperty:category><pdfaProperty:description>PDF/UA version identifier</pdfaProperty:description></rdf:li></rdf:Seq></pdfaSchema:property></rdf:li>`;
+const explained = schemas =>
+  `<rdf:Description rdf:about="" xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/" xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#" xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#"><pdfaExtension:schemas><rdf:Bag>${schemas.join('')}</rdf:Bag></pdfaExtension:schemas></rdf:Description>`;
 
-function packet({ title, language, claim, info }) {
+/** Which entries the packet below has; the rest of the old ones stays. */
+const isWritten = info => (space, local) =>
+  space === UA ||
+  space === ARCHIVE ||
+  (space === DUBLIN &&
+    (['title', 'language'].includes(local) ||
+      (local === 'description' && Boolean(info('Subject'))) ||
+      (local === 'creator' && Boolean(info('Author'))))) ||
+  (space === PDF && ['Keywords', 'Producer'].includes(local) && Boolean(info(local))) ||
+  (space === XMP &&
+    ((local === 'CreatorTool' && Boolean(info('Creator'))) ||
+      (local === 'CreateDate' && Boolean(dateOf(info('CreationDate')))) ||
+      (local === 'ModifyDate' && Boolean(dateOf(info('ModDate'))))));
+
+function packet({ title, language, claim, info, kept }) {
   const alt = (tag, text) =>
     text
       ? `<dc:${tag}><rdf:Alt><rdf:li xml:lang="x-default">${escaped(text)}</rdf:li></rdf:Alt></dc:${tag}>`
@@ -66,9 +94,10 @@ ${plain('pdf:Keywords', info('Keywords'))}${plain('pdf:Producer', info('Producer
 </rdf:Description>
 ${
   claim
-    ? `<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"><pdfaid:part>${claim.part}</pdfaid:part>${plain('pdfaid:conformance', claim.conformance)}</rdf:Description>\n${UA_SCHEMA}`
+    ? `<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"><pdfaid:part>${claim.part}</pdfaid:part>${plain('pdfaid:conformance', claim.conformance)}</rdf:Description>\n`
     : ''
-}
+}${claim || kept.schemas.length ? explained([UA_SCHEMA, ...kept.schemas]) : ''}
+${kept.blocks.join('\n')}
 </rdf:RDF></x:xmpmeta>
 <?xpacket end="w"?>`;
 }
@@ -119,7 +148,9 @@ export function writeMetadata(doc, { title, language }, fixes = []) {
     context.trailerInfo.Info = context.register(info);
   }
   info.set(name('Title'), PDFHexString.fromText(title));
-  const xmp = packet({ title, language, claim, info: key => textAt(info, key) });
+  const inInfo = key => textAt(info, key);
+  const kept = keptMetadata(oldPacket(doc), isWritten(inInfo));
+  const xmp = packet({ title, language, claim, info: inInfo, kept });
   catalog.set(
     name('Metadata'),
     context.register(
