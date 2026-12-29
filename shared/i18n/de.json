@@ -303,6 +303,13 @@
     "undoMagicPrompt": "Magischen Prompt rückgängig machen"
   },
   "chat": {
+    "connection": {
+      "reconnecting": "Verbindung unterbrochen. Verbindung wird wiederhergestellt …",
+      "failed": "Die Verbindung konnte nicht wiederhergestellt werden. Die Antwort wird auf dem Server möglicherweise noch fertiggestellt.",
+      "retry": "Erneut versuchen",
+      "notStored": "Die Verbindung wurde unterbrochen, bevor Ihre Nachricht gespeichert war. Sie wurde nicht beantwortet.",
+      "sendAgain": "Erneut senden"
+    },
     "routingReview": {
       "withdrawn": "Ihre Anfrage wurde zurückgezogen. Die geteilte Kopie des Chats ist gelöscht.",
       "withdrawClosed": "Ein Administrator hat über diese Anfrage bereits entschieden. Sie kann nicht mehr zurückgezogen werden.",

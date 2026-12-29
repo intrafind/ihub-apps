@@ -542,6 +542,10 @@ client re-attaches with `resumeRun` (below).
 
 ### Re-attaching mid-step
 
+When a stream ends without the turn's end, the iHub page reads the chat
+(`GET /api/chats/{chatId}`) with increasing waits for up to two minutes, and re-attaches when the
+run still counts as running. A client of your own can do the same.
+
 The ledger has no `step/delta` frames and no thinking. A client that re-attaches
 to a running turn (a reload, a second tab, a POST stream that broke) replays the
 ledger, then opens the GET with `?resumeRun={runId}&afterLedgerSeq={last ledger seq replayed}`.

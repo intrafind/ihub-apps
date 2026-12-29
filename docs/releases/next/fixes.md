@@ -408,6 +408,15 @@ With many features on, the collapsed sidebar was taller than the window and did 
 not reach your account menu. Now the icons scroll, and the language, theme and account buttons stay
 at the bottom. **Prompts** also appeared twice there and now appears once.
 
+## Chat: an answer goes on after the connection was lost
+
+**For:** users
+
+When the server restarted during an answer, the page wrote "Stream reading error" into it and
+stopped. You had to reload to see the rest. Now the text stays, the page says **Connection lost.
+Reconnecting…**, and the answer goes on by itself. If your message was not saved, you can send it
+again with one click.
+
 ## Workflows: a Jira action that fails stops its step
 
 **For:** admins · users

@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import lazyWithRetry from '../../../utils/lazyWithRetry';
+import { holdReload } from '../../../shared/utils/reloadGuard';
 import Icon from '../../../shared/components/Icon';
 import { UnifiedUploader, CloudStoragePicker, AttachedFilesList } from '../../upload/components';
 import { pickerSkillToken } from '../../skills/utils/skillPicker';
@@ -830,6 +831,10 @@ function ChatInput({
   // a person typing in another field (the app search) keeps typing there. The
   // focus placed here is the page's, not the person's (`noteAutoFocus`): a card
   // that arrives a moment later, because the turn ended to ask, still takes it.
+  // Text not sent yet is lost when the page reloads itself.
+  const hasDraft = typeof value === 'string' && value.trim() !== '';
+  useEffect(() => (hasDraft ? holdReload() : undefined), [hasDraft]);
+
   const wasProcessingRef = useRef(isProcessing);
   useEffect(() => {
     const turnEnded = wasProcessingRef.current && !isProcessing;

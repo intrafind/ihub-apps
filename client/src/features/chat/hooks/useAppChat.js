@@ -24,7 +24,8 @@ import {
   getRun,
   RUN_EVENTS,
   getRuns,
-  continuesRun
+  continuesRun,
+  isRunFinished
 } from '../../../../../shared/run/runReducer.js';
 import { buildToolApproval, projectMessageRuns } from '../runToMessage';
 import { isToolApprovalInteraction } from '../../../shared/run/interactionToCheckpoint';
@@ -45,6 +46,19 @@ import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import { useGuardrailPrompt } from '../../../shared/contexts/guardrailPromptContextValue';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
 import { clearanceRefusalOf, maskedSendArgs, reviewRequestOf } from '../utils/clearanceRefusal';
+import { holdReload } from '../../../shared/utils/reloadGuard';
+import {
+  MISSING_READS,
+  RECOVERY_LIMIT_MS,
+  RECOVERY_READ_TIMEOUT_MS,
+  RECOVERY_STABLE_MS,
+  RECOVERY_WATCH_MS,
+  UNSURE_READS,
+  decideRecovery,
+  isPassingFailure,
+  isUnansweredSend,
+  recoveryDelay
+} from '../connectionRecovery';
 
 /** Refusals of a content guardrail before a turn started (#4432). */
 const GUARDRAIL_CODES = new Set(['GUARDRAIL_WARNING', 'GUARDRAIL_BLOCKED']);
@@ -127,21 +141,17 @@ export const LOST_REPLY_STATUS_RETRY_MS = [1000, 2000, 4000];
  */
 export const LOST_REPLY_STATUS_TIMEOUT_MS = 5000;
 
-/**
- * Whether a failed status check is worth repeating: it got no answer (the
- * network, a timeout; the API client reports those as 500), a server or proxy
- * error, or "try again later". Any other 4xx is the server's answer.
- *
- * @param {Error} error - As the API client throws it (`status`)
- * @returns {boolean}
- */
-function isPassingStatusFailure(error) {
-  const status = error?.status;
-  return !status || status >= 500 || status === 408 || status === 429;
-}
-
 /** Resolves after `ms` milliseconds. */
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/** The promise's outcome, or a failure without a status after `ms` milliseconds. */
+function within(promise, ms) {
+  let timer;
+  const limit = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('No answer in time')), ms);
+  });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
 
 /**
  * The exchange id a prepared send carries: the `messageId` of its new message.
@@ -304,6 +314,7 @@ function useAppChat({
   const openTurnRef = useRef(null);
   // Re-attach after a dropped POST stream; `reattachToRun` is declared below.
   const reattachToRunRef = useRef(null);
+  const restorePendingApprovalRef = useRef(null);
   // Read when a turn is sent, so switching the flag takes effect on the next send.
   const postStreamEnabled = useFeatureFlags().isEnabled(CHAT_POST_STREAM_FEATURE, false);
   const postStreamEnabledRef = useRef(postStreamEnabled);
@@ -375,6 +386,13 @@ function useAppChat({
   // The run this surface re-attached to after reopening the chat, and what to
   // do when it settles. Set by `reattachToRun`, consumed once by `handleEvent`.
   const reattachedRunRef = useRef(null);
+  // The answer whose connection is being restored (`startRecovery`), or null.
+  const recoveryRef = useRef(null);
+  const startRecoveryRef = useRef(null);
+  const endRecoveryRef = useRef(null);
+  // The send of the turn on screen, kept after the server took it: its message
+  // is what a broken turn is looked for by.
+  const turnSendRef = useRef(null);
   /**
    * A new turn or a Stop takes the stream: no earlier turn is followed any
    * more. The turn re-attached to on reopening is not either: its stream is
@@ -389,6 +407,7 @@ function useAppChat({
     followCheckRef.current = null;
     clearTimeout(followTimerRef.current);
     followTimerRef.current = null;
+    endRecoveryRef.current?.({ left: true });
   }, []);
 
   // Refs to keep mutable values between renders without relying on window
@@ -502,6 +521,8 @@ function useAppChat({
     // one chat's answer under another's prompt.
     lastUserMessageRef.current = null;
     pendingMessageDataRef.current = null;
+    turnSendRef.current = null;
+    endRecoveryRef.current?.();
     isCancellingRef.current = false;
   }, [chatId, markRunningRun]);
 
@@ -580,8 +601,10 @@ function useAppChat({
   const deleteFromMessage = useCallback(
     messageId => {
       const target = messagesRef.current.find(m => m.id === messageId);
-      pendingReplaceFromRef.current =
-        typeof target?.serverId === 'string'
+      pendingReplaceFromRef.current = target?.unsent
+        ? // The server never had it: what it was to replace itself is what is stored.
+          target.replacesFrom || null
+        : typeof target?.serverId === 'string'
           ? target.serverId
           : typeof target?.clientMessageId === 'string'
             ? target.clientMessageId
@@ -990,7 +1013,7 @@ function useAppChat({
    * What became of a turn whose POST reply was lost (`sendPendingMessage`).
    *
    * The server is asked whether the chat is producing. Its answer decides; a
-   * check that fails for a reason that may pass (`isPassingStatusFailure`) is
+   * check that fails for a reason that may pass (`isPassingFailure`) is
    * repeated after {@link LOST_REPLY_STATUS_RETRY_MS}, because one lost status
    * request says nothing about the turn. A check that gets no answer within
    * {@link LOST_REPLY_STATUS_TIMEOUT_MS} is such a failure, so the search has an
@@ -1025,7 +1048,7 @@ function useAppChat({
       // what Stop wrote under the answer is all there is to say.
       if (stopCountRef.current !== stopsBefore) return 'left';
       // An answer is final, and so is a refusal.
-      const again = failure && retryIn !== null && isPassingStatusFailure(failure);
+      const again = failure && retryIn !== null && isPassingFailure(failure);
       if (!again) return 'missing';
       await wait(retryIn);
       if (replaced()) return 'left';
@@ -1046,6 +1069,7 @@ function useAppChat({
     const pending = pendingMessageDataRef.current;
     if (!pending) return;
     const { appId, chatId, messages, params } = pending;
+    pending.posted = true;
     try {
       await sendAppChatMessage(
         appId,
@@ -1065,6 +1089,21 @@ function useAppChat({
       // reply, not the turn: the server keeps running it and the open stream
       // still carries every frame. Keep listening instead of reporting a failure.
       const lostReply = error?.isTimeout || error?.status === 502 || error?.status === 504;
+      const unanswered = !lostReply && isUnansweredSend(error);
+      if (pending.recovering) {
+        // The stream broke as well, and what became of the message is being
+        // found out. Only the server's own refusal still says something about it.
+        if (lostReply || unanswered || recoveryRef.current?.send !== pending) return;
+        endRecoveryRef.current?.();
+        pending.recovering = false;
+        pendingMessageDataRef.current = pending;
+      }
+      if (unanswered && pending.runStarted) {
+        // The stream showed the turn: it has it, and is still being read.
+        if (pendingMessageDataRef.current === pending) pendingMessageDataRef.current = null;
+        onMessageAcceptedRef.current?.(chatId);
+        return;
+      }
       if (lostReply && !isCancellingRef.current) {
         const turn = await findLostTurn(pending);
         if (turn === 'running') {
@@ -1084,6 +1123,10 @@ function useAppChat({
         // still hears of it, and can withdraw it.
         const filed = reviewRequestOf(error);
         if (filed) confirmReviewRequest(filed, { late: true });
+        return;
+      }
+      if ((lostReply || unanswered) && !isCancellingRef.current) {
+        startRecoveryRef.current?.({ send: pending, refuse: () => handleSendError(error) });
         return;
       }
       handleSendError(error);
@@ -1513,9 +1556,17 @@ function useAppChat({
         if (!runMessageMapRef.current.has(runId)) return;
       }
 
+      // The answer that was reconnected goes on: nothing to watch for any more.
+      if (!event.replay && recoveryRef.current?.watch && runId === recoveryRef.current.runId) {
+        clearInterval(recoveryRef.current.watch);
+        recoveryRef.current.watch = null;
+      }
+
       if (type === RUN_EVENTS.STREAM_CONNECTED) {
         const followed = followCheckRef.current;
         followCheckRef.current = null;
+        // The connection of a broken answer is back.
+        if (recoveryRef.current) endRecoveryRef.current?.({ connected: true });
         if (followed) void verifyFollowedTurn(followed);
         await sendPendingMessage();
         return;
@@ -1565,6 +1616,7 @@ function useAppChat({
       // Stream-level error (transport failure / error before any run started):
       // nothing to project, append the error message to the reply.
       if (type === RUN_EVENTS.STREAM_ERROR && !run) {
+        endRecoveryRef.current?.();
         // Before the early return below, which is what used to strand a
         // re-attached turn: the stream names the chat rather than the run, so
         // nothing further down could ever have matched it.
@@ -1714,6 +1766,8 @@ function useAppChat({
     []
   );
 
+  // Declared below, once everything it needs is.
+  const onStreamDroppedRef = useRef(null);
   const { initEventSource, startTurn, detachEventSource, stopEventSource } = useEventSource({
     appId,
     chatId: chatId,
@@ -1723,37 +1777,54 @@ function useAppChat({
     // is what makes the heartbeat's "nothing is running on this chat" answer
     // safe to act on. A turn this surface sent itself is briefly connected
     // before its POST lands, and acting on it there would cancel it.
-    isFollowingExistingRun: () => reattachedRunRef.current !== null,
+    // Nor for an answer reconnected after a break: the server may take minutes to
+    // pick it up again, and the chat is asked meanwhile (`endRecovery`).
+    isFollowingExistingRun: () => reattachedRunRef.current !== null && !recoveryRef.current?.watch,
     // Open past the turn's end while messages sent into it wait for their frame,
     // or while the switch to the next turn made of them waits.
-    holdAfterTurnEnd: holdAfterTurnEnd
+    holdAfterTurnEnd: holdAfterTurnEnd,
+    onStreamDropped: drop => onStreamDroppedRef.current?.(drop)
   });
 
   // Store the detach function in a ref for access in callbacks
   detachEventSourceRef.current = detachEventSource;
 
   /**
-   * Keep the drawn answer of a turn whose stream broke with nothing coming
-   * back to replace it: the error goes under what was drawn, and the turn no
-   * longer shows as running.
+   * Say under an answer what its connection is doing (`message.connection`,
+   * `ConnectionNotice`). The text of the answer stays as it is.
    *
    * @param {string|null} messageId
-   * @param {string} drawn - What the message showed when the stream broke
+   * @param {Object|undefined} connection - `{ state, onAction? }`, or nothing to say
+   * @param {Object} [extra] - Further fields of the message; `loading` stays as it is without it
+   */
+  const showConnection = useCallback(
+    (messageId, connection, { loading, ...extra } = {}) => {
+      const message = messagesRef.current.find(m => m.id === messageId);
+      if (!message) return;
+      updateAssistantMessage(messageId, message.content || '', loading ?? message.loading, {
+        ...extra,
+        connection
+      });
+    },
+    [messagesRef, updateAssistantMessage]
+  );
+
+  /**
+   * Keep the drawn answer of a turn whose stream broke with nothing coming
+   * back to replace it: it says so, and no longer shows as running.
+   *
+   * @param {string|null} messageId
+   * @param {string} [drawn] - What it showed when the stream broke, should a
+   *   replay have cleared it since
    */
   const keepDroppedAnswer = useCallback(
-    (messageId, drawn) => {
-      if (messageId) {
-        updateAssistantMessage(
-          messageId,
-          drawn +
-            '\n\n' +
-            t('error.connectionLost', 'The connection was lost before the answer was complete.'),
-          false
-        );
-      }
+    (messageId, drawn = '') => {
+      const now = messagesRef.current.find(m => m.id === messageId);
+      if (drawn && now && !now.content) updateAssistantMessage(messageId, drawn, false);
+      showConnection(messageId, { state: 'lost' }, { loading: false });
       setProcessing(false);
     },
-    [updateAssistantMessage, t]
+    [messagesRef, showConnection, updateAssistantMessage]
   );
 
   // Counts the re-reads of the stored transcript: only the one started last may
@@ -1820,15 +1891,353 @@ function useAppChat({
   rereadStoredChatRef.current = rereadStoredChat;
 
   /**
-   * Re-attach to a turn whose POST stream broke before its end. The turn may
-   * still be running (a kept chat's turn outlives its connection; a temporary
-   * one was stopped by the server, so its drawn answer is kept as it is). The
-   * same message is redrawn from the ledger plus the server's snapshot of the
-   * step in progress, so nothing is doubled; when the replay has nothing, what
-   * was drawn is put back. Once the turn has settled the stored transcript is
-   * re-read.
+   * Stop restoring the connection of an answer.
    *
-   * @param {string} runId - The turn's run
+   * @param {Object} [options]
+   * @param {boolean} [options.connected=false] - It is back. The recovery is kept
+   *   for a stream that breaks again at once (`RECOVERY_STABLE_MS`).
+   * @param {boolean} [options.left=false] - A new turn or a Stop took over: the
+   *   answer's "Try again" would reach into that turn, so it goes.
+   */
+  const endRecovery = useCallback(
+    ({ connected = false, left = false } = {}) => {
+      if (left) {
+        for (const message of messagesRef.current) {
+          if (message.connection?.state === 'failed') {
+            showConnection(message.id, { state: 'lost' });
+          }
+        }
+      }
+      const recovery = recoveryRef.current;
+      if (!recovery) return;
+      clearTimeout(recovery.timer);
+      clearTimeout(recovery.limit);
+      clearInterval(recovery.watch);
+      recovery.watch = null;
+      if (connected) {
+        recovery.connectedAt = Date.now();
+        // A restarted server may still have to pick the answer up, or find that it
+        // cannot continue it, and says nothing on the stream until then.
+        recovery.watch = setInterval(async () => {
+          const body = await fetchChat(chatId).catch(() => null);
+          if (recoveryRef.current !== recovery || !recovery.watch || !body) return;
+          const { runId, messageId, onSettled } = recovery;
+          if (decideRecovery(body, { runId }).action === 'follow') return;
+          startRecoveryRef.current?.({ runId, messageId, onSettled });
+        }, RECOVERY_WATCH_MS);
+      } else recoveryRef.current = null;
+      const shown = messagesRef.current.find(m => m.id === recovery.messageId)?.connection;
+      if (shown?.state === 'reconnecting') showConnection(recovery.messageId, undefined);
+    },
+    [chatId, messagesRef, showConnection]
+  );
+  endRecoveryRef.current = endRecovery;
+
+  /**
+   * Restore an answer whose connection broke before the answer ended.
+   *
+   * What is drawn stays, with "Connection lost. Reconnecting…" under it. The
+   * chat is read until the server answers (it may be restarting), and says what
+   * comes next (`decideRecovery`): the running answer is re-attached to like one
+   * found running when a chat opens, an ended one is taken from the store, and
+   * a message the server does not have is offered to be sent again. After
+   * `RECOVERY_LIMIT_MS` the person is asked to try again.
+   *
+   * @param {Object} turn
+   * @param {string|null} [turn.runId] - The turn's run, when a frame named it
+   * @param {string|null} [turn.messageId] - The answer on screen; the last one without it
+   * @param {Object|null} [turn.send] - The send whose message may not be stored
+   * @param {boolean} [turn.resend=false] - The person asked to send it again: it is
+   *   sent as soon as the server says that it does not have it
+   * @param {Function} [turn.onSettled] - See {@link reattachToRun}
+   * @param {Function} [turn.refuse] - Reports the failure as it is, when the chat
+   *   cannot say what became of the message
+   */
+  const startRecovery = useCallback(
+    ({ runId = null, messageId, send = null, resend = false, onSettled, refuse }) => {
+      const answerId = messageId || lastMessageIdRef.current;
+      const before = recoveryRef.current;
+      // A re-attach that failed, or a connection that broke again at once, goes on
+      // with the back-off and the limit of the recovery it belongs to.
+      const goesOn =
+        before?.messageId === answerId &&
+        (!before.connectedAt || Date.now() - before.connectedAt < RECOVERY_STABLE_MS);
+      if (before) {
+        clearTimeout(before.timer);
+        clearTimeout(before.limit);
+        clearInterval(before.watch);
+      }
+      detachEventSourceRef.current?.();
+      // A send still waiting for its reply is this recovery's from here on: left
+      // in place, it would go out a second time when the stream is connected again.
+      const inFlight = pendingMessageDataRef.current;
+      if (inFlight) {
+        inFlight.recovering = true;
+        pendingMessageDataRef.current = null;
+      }
+      const recovery = {
+        messageId: answerId,
+        runId: runId || (goesOn ? before.runId : null),
+        send,
+        resend,
+        onSettled: onSettled || (goesOn ? before.onSettled : null) || rereadStoredChat,
+        refuse,
+        drawn:
+          (goesOn && before.drawn) ||
+          messagesRef.current.find(m => m.id === answerId)?.content ||
+          '',
+        attempt: goesOn ? before.attempt : 0,
+        startedAt: goesOn ? before.startedAt : Date.now(),
+        absent: 0,
+        timer: null,
+        limit: null,
+        watch: null,
+        connectedAt: null
+      };
+      recoveryRef.current = recovery;
+      reattachedRunRef.current = null;
+      followCheckRef.current = null;
+      strayCheckRef.current = null;
+      markRunningRun(null);
+      setProcessing(true);
+      showConnection(answerId, { state: 'reconnecting' }, { loading: true });
+
+      const current = () => recoveryRef.current === recovery;
+      const again = () =>
+        startRecoveryRef.current?.({
+          runId: recovery.runId,
+          messageId: answerId,
+          send,
+          resend,
+          onSettled: recovery.onSettled
+        });
+      const giveUp = () => {
+        if (!current()) return;
+        endRecovery();
+        detachEventSourceRef.current?.();
+        reattachedRunRef.current = null;
+        followCheckRef.current = null;
+        showConnection(answerId, { state: 'failed', onAction: again }, { loading: false });
+        setProcessing(false);
+      };
+      recovery.limit = setTimeout(
+        giveUp,
+        Math.max(0, recovery.startedAt + RECOVERY_LIMIT_MS - Date.now())
+      );
+
+      // Whether the message and its empty answer exist on this page only: they
+      // then stay when the transcript is read again (`loadServerMessages`).
+      const markUnsent = unsent => {
+        for (const message of messagesRef.current) {
+          const asked = message.role === 'user' && message.clientMessageId === exchangeIdOf(send);
+          if (!asked && message.id !== answerId) continue;
+          updateAssistantMessage(message.id, message.content || '', message.loading === true, {
+            unsent,
+            ...(asked ? { replacesFrom: send.params?.replaceFromMessageId } : {})
+          });
+        }
+      };
+      const sendAgain = () => {
+        endRecovery();
+        setProcessing(true);
+        markUnsent(false);
+        lastMessageIdRef.current = answerId;
+        lastUserMessageRef.current = send.messages.at(-1)?.content ?? null;
+        // A send of its own: a late reply to the first one is not this one's.
+        const resent = { ...send, posted: false, recovering: false };
+        if (lastSendRef.current?.pending === send) lastSendRef.current.pending = resent;
+        pendingMessageDataRef.current = resent;
+        openTurnRef.current?.();
+      };
+      const offerSendAgain = () => {
+        endRecovery();
+        markUnsent(true);
+        showConnection(
+          answerId,
+          {
+            state: 'notStored',
+            onAction: () => {
+              if (processingRef.current) return;
+              takeOverStream();
+              startRecoveryRef.current?.({ messageId: answerId, send, resend: true });
+            }
+          },
+          { loading: false }
+        );
+        setProcessing(false);
+      };
+      /** The store has the turn: its transcript replaces what is drawn. */
+      const showStored = (body, since) => {
+        const takeovers = takeoverCountRef.current;
+        endRecovery();
+        // A re-read that is still out is older than this one.
+        storedReadRef.current += 1;
+        latestStoredReadRef.current = Promise.resolve(body);
+        steeringRef.current.adopt(body, { since });
+        loadServerMessages(body.messages);
+        invalidateChatsCache();
+        setProcessing(false);
+        const waiting = body.chat?.toolApproval?.pending?.runId;
+        if (waiting && toolApprovals) void restorePendingApprovalRef.current?.(waiting);
+        if (recovery.onSettled === rereadStoredChat) {
+          followTurnAfter(recovery.runId, body, takeovers);
+          return;
+        }
+        // The surface takes more of the chat than its messages.
+        void (async () => {
+          await recovery.onSettled();
+          followTurnAfter(recovery.runId, await latestStoredReadRef.current, takeovers);
+        })();
+      };
+
+      const schedule = () => {
+        if (!current()) return;
+        const delay = recoveryDelay(recovery.attempt);
+        recovery.attempt += 1;
+        if (delay === 0) void attempt();
+        else recovery.timer = setTimeout(attempt, delay);
+      };
+      const attempt = async () => {
+        if (!current()) return;
+        recovery.timer = null;
+        const since = steeringRef.current.revision?.() ?? null;
+        let body;
+        try {
+          body = await within(fetchChat(chatId), RECOVERY_READ_TIMEOUT_MS);
+        } catch (error) {
+          if (!current()) return;
+          if (isPassingFailure(error)) schedule();
+          else if (error.status !== 404) giveUp();
+          else if (send && !recovery.runId) body = { chat: null, messages: [] };
+          else {
+            // The chat is gone: what is drawn is all there is.
+            endRecovery();
+            keepDroppedAnswer(answerId, recovery.drawn);
+          }
+          if (!body) return;
+        }
+        if (!current()) return;
+        // Not a chat (an answer this page cannot read): the failure is told as it is.
+        if (!body && !recovery.runId && refuse) {
+          endRecovery();
+          refuse();
+          return;
+        }
+        // A continuation after a connect adds no message the store could show.
+        const exchangeId =
+          send && !send.messages?.at(-1)?.connectResume ? exchangeIdOf(send) : null;
+        const next = decideRecovery(body, { runId: recovery.runId, exchangeId });
+        if (next.action === 'missing' || next.action === 'unsure') {
+          if (!send) {
+            endRecovery();
+            keepDroppedAnswer(answerId, recovery.drawn);
+            return;
+          }
+          recovery.absent += 1;
+          const enough = next.action === 'unsure' ? UNSURE_READS : MISSING_READS;
+          // A message this page never got to send cannot appear a moment later.
+          if (send.posted && recovery.absent < enough) schedule();
+          else if (resend) sendAgain();
+          else offerSendAgain();
+          return;
+        }
+        // The server has the message: it must never be sent a second time.
+        if (send) {
+          recovery.send = null;
+          markUnsent(false);
+          onMessageAcceptedRef.current?.(chatId);
+        }
+        recovery.runId = next.runId;
+        if (next.action === 'stored') {
+          showStored(body, since);
+          return;
+        }
+        const attached = await reattachToRunRef.current?.(next.runId, {
+          replaceMessageId: answerId,
+          recovery: { live: next.action === 'follow' },
+          onSettled: recovery.onSettled,
+          onNothing: ({ stopped }) => {
+            if (!current()) return;
+            // The server says it runs: its journal is only not there yet.
+            if (!stopped && body?.chat?.status === 'running') {
+              schedule();
+              return;
+            }
+            endRecovery();
+            keepDroppedAnswer(answerId, recovery.drawn);
+          }
+        });
+        if (!current()) return;
+        // The journal has no text of an unfinished step: what was drawn stays until
+        // the server sends the step anew.
+        const redrawn = messagesRef.current.find(m => m.id === answerId);
+        if (attached === true && redrawn && !redrawn.content && recovery.drawn) {
+          updateAssistantMessage(answerId, recovery.drawn, true);
+        }
+        if (attached === 'unreachable') schedule();
+        // Ended or paused in the replay. A re-attached one ends on its stream's start.
+        else if (attached === false && !recovery.timer) endRecovery();
+      };
+      schedule();
+    },
+    [
+      chatId,
+      endRecovery,
+      followTurnAfter,
+      keepDroppedAnswer,
+      loadServerMessages,
+      markRunningRun,
+      messagesRef,
+      rereadStoredChat,
+      showConnection,
+      takeOverStream,
+      toolApprovals,
+      updateAssistantMessage
+    ]
+  );
+  startRecoveryRef.current = startRecovery;
+
+  // The chat's GET stream broke, or could not be opened.
+  onStreamDroppedRef.current = ({ runId }) => {
+    const attached = reattachedRunRef.current;
+    const dropped = runId || attached?.runId || runningRunIdRef.current;
+    const run = dropped ? getRun(streamStateRef.current, dropped) : null;
+    const answer = messagesRef.current.find(m => m.id === lastMessageIdRef.current);
+    // Stopped, ended, or waiting for the person: no frame is missing.
+    if (isCancellingRef.current || !answer?.loading || answer.awaitingInput || isRunFinished(run)) {
+      endRecovery();
+      setProcessing(false);
+      return;
+    }
+    const send = turnSendRef.current;
+    startRecovery({
+      runId: dropped,
+      send: !dropped && exchangeIdOf(send) === answer.id ? send : null,
+      onSettled: attached?.onSettled
+    });
+  };
+
+  useEffect(
+    () => () => {
+      clearTimeout(recoveryRef.current?.timer);
+      clearTimeout(recoveryRef.current?.limit);
+      clearInterval(recoveryRef.current?.watch);
+      recoveryRef.current = null;
+    },
+    []
+  );
+
+  // A page that reloads itself once the server is back would take away a
+  // message that was not sent, and the answer this hook is bringing back.
+  const reloadLoses = processing || messages.some(m => m.unsent || m.connection);
+  useEffect(() => (reloadLoses ? holdReload() : undefined), [reloadLoses]);
+
+  /**
+   * A turn's POST stream broke before the turn's end. A kept chat's turn goes
+   * on without it; a temporary one was stopped by the server, so its drawn
+   * answer is all there is.
+   *
+   * @param {string|null} runId - The turn's run, once named
    * @param {Object} [options]
    * @param {boolean} [options.durable] - What the server said on the stream's
    *   `stream/connected`: whether the turn outlives its connection. Unknown
@@ -1838,60 +2247,13 @@ function useAppChat({
   const resumeDroppedTurn = useCallback(
     (runId, { durable } = {}) => {
       const messageId = runMessageMapRef.current.get(runId) || lastMessageIdRef.current;
-      const drawn = messagesRef.current.find(m => m.id === messageId)?.content || '';
-      // The server stopped a temporary chat's turn when its stream closed:
-      // there is nothing to re-attach to, and what was drawn is all there is.
       if (typeof durable === 'boolean' ? !durable : ephemeral) {
-        keepDroppedAnswer(messageId, drawn);
+        keepDroppedAnswer(messageId);
         return;
       }
-      const runs = { ...streamStateRef.current.runs };
-      for (const [id, run] of Object.entries(runs)) {
-        if (id === runId || run.parentRunId === runId) {
-          delete runs[id];
-          runMessageMapRef.current.delete(id);
-        }
-      }
-      streamStateRef.current = { ...streamStateRef.current, runs };
-      // The replay redraws the same message; when it has nothing, what was
-      // drawn is put back, with the error under it.
-      void reattachToRunRef.current?.(runId, {
-        replaceMessageId: messageId,
-        onNothing: () => keepDroppedAnswer(messageId, drawn),
-        onSettled: rereadStoredChat
-      });
+      startRecovery({ runId, messageId, send: runId ? null : turnSendRef.current });
     },
-    [ephemeral, keepDroppedAnswer, messagesRef, rereadStoredChat]
-  );
-
-  /**
-   * A turn whose POST got no answer at all (a proxy's 502/504 while the server
-   * was still preparing it, a network failure, the accept timeout) may have
-   * been committed all the same. As the JSON path does for a lost reply: ask,
-   * and follow the chat's running turn instead of reporting a failure (a
-   * retry would run it twice).
-   *
-   * @param {Object} pending - The send this was
-   * @param {Function} refuse - Reports the failure as it is
-   */
-  const followLostTurn = useCallback(
-    async (pending, refuse) => {
-      const stored = isCancellingRef.current
-        ? null
-        : await fetchChat(pending.chatId).catch(() => null);
-      const runId = stored?.chat?.status === 'running' ? stored.chat.activeRunId : null;
-      if (!runId || currentChatIdRef.current !== pending.chatId) {
-        refuse();
-        return;
-      }
-      if (pendingMessageDataRef.current === pending) pendingMessageDataRef.current = null;
-      onMessageAcceptedRef.current?.(pending.chatId);
-      void reattachToRunRef.current?.(runId, {
-        replaceMessageId: lastMessageIdRef.current,
-        onSettled: rereadStoredChat
-      });
-    },
-    [rereadStoredChat]
+    [ephemeral, keepDroppedAnswer, startRecovery]
   );
 
   /**
@@ -1905,6 +2267,7 @@ function useAppChat({
   const openTurn = useCallback(() => {
     const pending = pendingMessageDataRef.current;
     if (!pending) return;
+    turnSendRef.current = pending;
     // The chat's GET stream; the POST goes to the route `chatTurnRequest` chooses.
     const url = buildApiUrl(`apps/${pending.appId}/chat/${pending.chatId}`);
     if (!postStreamEnabledRef.current) {
@@ -1913,6 +2276,7 @@ function useAppChat({
       return;
     }
     onPostStreamRef.current = true;
+    pending.posted = true;
     const params = toolApprovals
       ? { ...pending.params, toolApprovalCapable: true }
       : pending.params;
@@ -1941,8 +2305,12 @@ function useAppChat({
         initEventSource(url);
       },
       onDropped: resumeDroppedTurn,
-      // A turn that cannot be followed is reported as the failure it is.
-      onLost: refuse => followLostTurn(pending, refuse).catch(() => refuse())
+      // No answer to the POST at all (a proxy's 502/504, a network failure, the
+      // accept timeout): the server may have the turn all the same.
+      onLost: refuse => {
+        if (isCancellingRef.current || currentChatIdRef.current !== pending.chatId) refuse();
+        else startRecovery({ send: pending, refuse });
+      }
     }).catch(error => handleSendError(sendErrorOf(error)));
   }, [
     initEventSource,
@@ -1950,7 +2318,7 @@ function useAppChat({
     toolApprovals,
     handleSendError,
     resumeDroppedTurn,
-    followLostTurn
+    startRecovery
   ]);
   openTurnRef.current = openTurn;
 
@@ -2488,6 +2856,7 @@ function useAppChat({
         lastMessageIdRef.current = exchangeId;
         addAssistantMessage(exchangeId);
         connectResumeRef.current = { integration, placeholderId: exchangeId };
+        turnSendRef.current = null;
         pendingMessageDataRef.current = {
           appId,
           chatId,
@@ -2565,10 +2934,16 @@ function useAppChat({
    *   when the replay has no such run or the server stopped it because its
    *   client left (a temporary chat): there is nothing to come back.
    * @param {Function} [options.onSettled] - Called once the turn is no longer running
-   * @returns {Promise<boolean>} Whether the surface attached to a live turn
+   *   It is told `{ stopped }`: whether the server stopped the run.
+   * @param {{live: boolean}} [options.recovery] - Restoring a broken connection
+   *   (`startRecovery`): a journal that cannot be read is no reason to go on
+   *   without it, and a run that is not `live` is drawn without opening a stream.
+   * @returns {Promise<boolean|'unreachable'>} Whether the surface attached to a
+   *   live turn; `'unreachable'` (with `recovery` only) when the journal could not
+   *   be read, and nothing was changed
    */
   const reattachToRun = useCallback(
-    async (runId, { onSettled, replaceMessageId, onNothing } = {}) => {
+    async (runId, { onSettled, replaceMessageId, onNothing, recovery } = {}) => {
       if (!runId || !appId || !chatId) return false;
 
       // The replay needs somewhere to write. `bindRunToMessage` falls back to
@@ -2592,6 +2967,7 @@ function useAppChat({
 
       let ended = false;
       let pausedAgain = false;
+      let replayedEvents = false;
       // The last ledger seq replayed: the server resumes the stream after it.
       let lastLedgerSeq = 0;
       try {
@@ -2603,9 +2979,23 @@ function useAppChat({
             ),
             { method: 'GET', headers: { Accept: 'application/json' } }
           );
-          if (!res.ok) throw new Error(`Run replay failed (${res.status})`);
+          if (!res.ok) {
+            throw Object.assign(new Error(`Run replay failed (${res.status})`), {
+              status: res.status
+            });
+          }
           return res.json();
         });
+        // Read whole: the run is drawn anew from it, so nothing is doubled.
+        if (recovery && events.length > 0 && stillCurrent()) {
+          const runs = { ...streamStateRef.current.runs };
+          for (const [id, run] of Object.entries(runs)) {
+            if (id !== runId && run.parentRunId !== runId) continue;
+            delete runs[id];
+            runMessageMapRef.current.delete(id);
+          }
+          streamStateRef.current = { ...streamStateRef.current, runs };
+        }
         for (const envelope of events) {
           if (!stillCurrent()) return false;
           if (!envelope || envelope.v !== 2) continue;
@@ -2618,10 +3008,12 @@ function useAppChat({
         }
         // The last lifecycle frame says where the run is: a turn continued
         // after a pause keeps its id, so the replay may pass a pause.
+        replayedEvents = events.length > 0;
         const last = lastLifecycleType(events);
         ended = last === RUN_EVENTS.RUN_ENDED;
         pausedAgain = last === RUN_EVENTS.RUN_PAUSED;
       } catch (err) {
+        if (recovery && isPassingFailure(err)) return 'unreachable';
         // One line: the message can carry server text.
         console.warn(
           'Could not replay the running turn:',
@@ -2632,11 +3024,19 @@ function useAppChat({
       if (!stillCurrent()) return false;
 
       if (onNothing) {
-        const replayed = getRun(streamStateRef.current, runId);
-        if (!replayed || replayed.cause?.kind === 'client_disconnected') {
-          onNothing();
+        // Without events the state still holds what the broken stream drew.
+        const replayed = replayedEvents ? getRun(streamStateRef.current, runId) : null;
+        const stopped = replayed?.cause?.kind === 'client_disconnected';
+        if (!replayed || stopped) {
+          onNothing({ stopped });
           return false;
         }
+      }
+
+      if (recovery && !recovery.live && pausedAgain) {
+        // It waits for the person: its card is drawn, and no frame will come.
+        setProcessing(false);
+        return false;
       }
 
       if (ended) {
@@ -2732,6 +3132,7 @@ function useAppChat({
     },
     [chatId, addAssistantMessage, updateAssistantMessage, messagesRef]
   );
+  restorePendingApprovalRef.current = restorePendingApproval;
 
   return {
     chatId: chatId,

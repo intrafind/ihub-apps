@@ -113,6 +113,11 @@ function endsTurn(envelope, turnRunId) {
  *   server sends after it (what became of the messages the person sent into the
  *   turn, `steer/*`), at most {@link TURN_END_HOLD_MS}. A turn's own POST stream
  *   needs none: it ends when the server ends it.
+ * @param {(drop: {runId: string|null}) => void} [options.onStreamDropped] - The chat's GET
+ *   stream broke, could not be opened (no answer, a 5xx, 408 or 429), or ended without the
+ *   turn's end: the turn may still be running. `runId` is the turn's run when the stream
+ *   named it. The caller decides what happens next, `onProcessingChange` included. Without
+ *   it such a failure is a synthetic `stream/error`. A refusal (another 4xx) always is.
  */
 function useEventSource({
   appId,
@@ -121,8 +126,13 @@ function useEventSource({
   onEvent,
   onProcessingChange,
   isFollowingExistingRun,
-  holdAfterTurnEnd
+  holdAfterTurnEnd,
+  onStreamDropped
 }) {
+  // Read when a stream breaks, so a new callback does not re-create the stream functions.
+  const onStreamDroppedRef = useRef(onStreamDropped);
+  onStreamDroppedRef.current = onStreamDropped;
+
   // Stores the AbortController for the active fetch stream — non-null == connected
   const abortControllerRef = useRef(null);
   // Exposed as eventSourceRef for backward-compatible isConnected check by callers
@@ -268,29 +278,39 @@ function useEventSource({
    * write a terminal frame. Without this the SSE connects, no frame ever
    * arrives, and the chat renders as generating — with the composer disabled
    * behind a Stop button — on every single open, forever.
+   *
+   * @param {() => void} onGone - The server no longer holds this stream (it was
+   *   restarted, and a proxy kept this side of the connection open)
    */
-  const startHeartbeat = useCallback(() => {
-    if (heartbeatIntervalRef.current) {
-      clearInterval(heartbeatIntervalRef.current);
-    }
-    heartbeatIntervalRef.current = setInterval(async () => {
-      if (!abortControllerRef.current || !appId || !chatId) return;
-      try {
-        const status = await checkAppChatStatus(appId, chatId);
-        const idle =
-          status?.active && status.processing === false && isFollowingExistingRun?.() === true;
-        if (!status || !status.active || idle) {
-          // Detach only: the server has nothing running on this chat (or no
-          // longer holds this stream), so there is nothing to stop.
-          if (idle) serverRunActiveRef.current = false;
-          detachEventSource();
-          if (onProcessingChange) onProcessingChange(false);
-        }
-      } catch (err) {
-        console.warn('Error checking chat status:', err);
+  const startHeartbeat = useCallback(
+    onGone => {
+      if (heartbeatIntervalRef.current) {
+        clearInterval(heartbeatIntervalRef.current);
       }
-    }, 60000);
-  }, [appId, chatId, detachEventSource, onProcessingChange, isFollowingExistingRun]);
+      heartbeatIntervalRef.current = setInterval(async () => {
+        const checked = abortControllerRef.current;
+        if (!checked || !appId || !chatId) return;
+        try {
+          const status = await checkAppChatStatus(appId, chatId);
+          // Another stream was opened (or this one closed) while the check was out.
+          if (abortControllerRef.current !== checked) return;
+          const idle =
+            status?.active && status.processing === false && isFollowingExistingRun?.() === true;
+          if (!status || !status.active || idle) {
+            // Detach only: the server has nothing running on this chat (or no
+            // longer holds this stream), so there is nothing to stop.
+            if (idle) serverRunActiveRef.current = false;
+            detachEventSource();
+            if (!idle && onStreamDroppedRef.current) onGone();
+            else if (onProcessingChange) onProcessingChange(false);
+          }
+        } catch (err) {
+          console.warn('Error checking chat status:', err);
+        }
+      }, 60000);
+    },
+    [appId, chatId, detachEventSource, onProcessingChange, isFollowingExistingRun]
+  );
 
   /**
    * Open the SSE stream to the given URL.
@@ -334,6 +354,18 @@ function useEventSource({
         if (onEvent) onEvent({ type: envelope.type, envelope });
       };
 
+      // The turn's end came, or the server's last word on it: nothing after it is a drop.
+      let settled = false;
+      const dropped = () => {
+        if (stoppingRef.current === ac) return;
+        // The turn itself is over: only frames about what follows it were awaited.
+        if (settled) {
+          if (onProcessingChange) onProcessingChange(false);
+          return;
+        }
+        onStreamDroppedRef.current?.({ runId: turnRunId });
+      };
+
       const releaseSlot = () => {
         endHold();
         abortControllerRef.current = null;
@@ -353,6 +385,10 @@ function useEventSource({
         if (!connectionEstablished) {
           console.error('SSE connection timeout');
           detachEventSource();
+          if (onStreamDroppedRef.current) {
+            dropped();
+            return;
+          }
           emit(
             syntheticStreamError(
               chatId,
@@ -372,9 +408,12 @@ function useEventSource({
             connectionEstablished = true;
             clearTimeout(connectTimer);
             if (connectionTimeoutRef.current === connectTimer) connectionTimeoutRef.current = null;
-            startHeartbeat();
+            startHeartbeat(dropped);
           },
           onEvent: (name, data) => {
+            // The parser reports a broken read as an `error` frame and ends: a
+            // drop, decided once the stream is over.
+            if (name === 'error' && data?.v === undefined && onStreamDroppedRef.current) return;
             const envelope = toRunEnvelope(name, data, chatId);
             if (!envelope || !keep(envelope)) return;
 
@@ -384,6 +423,7 @@ function useEventSource({
             const starts = startsTurn(envelope, turnRunId);
             if (starts) {
               turnRunId = envelope.runId;
+              settled = false;
               // A turn that follows on this stream: it is followed like the first.
               endHold();
             }
@@ -391,6 +431,7 @@ function useEventSource({
             emit(envelope);
 
             if (envelope.type === RUN_EVENTS.STREAM_ERROR) {
+              settled = true;
               releaseSlot();
               return;
             }
@@ -401,6 +442,7 @@ function useEventSource({
             }
             if (!endsTurn(envelope, turnRunId)) return;
             serverRunActiveRef.current = false;
+            settled = true;
             if (holdAfterTurnEnd?.(envelope.runId) === true) {
               held = {
                 runId: envelope.runId,
@@ -414,11 +456,26 @@ function useEventSource({
             releaseSlot();
           }
         });
+        // Over while still this hook's stream: nobody closed it here, so the
+        // connection broke or the server ended it before the turn's end.
+        if (abortControllerRef.current === ac && !ac.signal.aborted) {
+          abortControllerRef.current = null;
+          clearTimers();
+          dropped();
+        }
       } catch (err) {
         endHold();
         // AbortError means we cancelled intentionally — not an error to report
-        if (err.name === 'AbortError') return;
+        if (err.name === 'AbortError' || abortControllerRef.current !== ac) return;
 
+        const passing =
+          !err.status || err.status >= 500 || err.status === 408 || err.status === 429;
+        if (passing && onStreamDroppedRef.current) {
+          abortControllerRef.current = null;
+          clearTimers();
+          dropped();
+          return;
+        }
         console.error('SSE stream error:', err);
         emit(
           syntheticStreamError(
@@ -460,6 +517,7 @@ function useEventSource({
     },
     [
       abortAndClearTimers,
+      clearTimers,
       chatId,
       detachEventSource,
       onProcessingChange,
@@ -489,11 +547,11 @@ function useEventSource({
    *   connection); the turn may still be running on the server and can be
    *   re-attached to. `durable` is what the server said on `stream/connected`
    *   (whether the turn outlives the connection), undefined if it said
-   *   nothing. Without a run id yet, a synthetic `stream/error` is emitted
-   *   instead. Never after Stop: that turn is over.
+   *   nothing. `runId` is null when the turn's run was not named yet. Never
+   *   after Stop: that turn is over.
    * - `onLost(refuse)` — the request was lost before the response headers: a
    *   502/504 (a proxy timed out while the server was still preparing the
-   *   turn), a network failure, or no answer within
+   *   turn), a proxy's 503, a network failure, or no answer within
    *   {@link TURN_ACCEPT_TIMEOUT_MS}. The server may have committed the turn
    *   all the same. The handler finds out; `refuse()` reports it as the
    *   failure it would otherwise be (`onRefused`, or the timeout error).
@@ -517,6 +575,8 @@ function useEventSource({
       const keep = createRseqFilter();
       let turnRunId = null;
       let durable;
+      // The turn's run as `stream/connected` named it, before its first frame.
+      let announcedRunId = null;
       let ended = false;
       let timedOut = false;
       let accepted = false;
@@ -576,7 +636,10 @@ function useEventSource({
             if (name === 'error') return;
             const envelope = toRunEnvelope(name, data, chatId);
             if (!envelope || !keep(envelope)) return;
-            if (envelope.type === RUN_EVENTS.STREAM_CONNECTED) durable = envelope.data?.durable;
+            if (envelope.type === RUN_EVENTS.STREAM_CONNECTED) {
+              durable = envelope.data?.durable;
+              announcedRunId = envelope.data?.turnRunId || null;
+            }
             if (startsTurn(envelope, turnRunId)) turnRunId = envelope.runId;
             const ownEnd =
               (envelope.type === RUN_EVENTS.RUN_ENDED || envelope.type === RUN_EVENTS.RUN_PAUSED) &&
@@ -624,7 +687,12 @@ function useEventSource({
         onRefused?.(failure);
       };
       if (timedOut || (current && failure)) {
-        const lost = timedOut || !failure.status || LOST_REPLY_STATUSES.has(failure.status);
+        const lost =
+          timedOut ||
+          !failure.status ||
+          LOST_REPLY_STATUSES.has(failure.status) ||
+          // A proxy with no server behind it; the server's own 503 names its reason.
+          (failure.status === 503 && !failure.body?.code);
         if (lost && onLost) onLost(refuse);
         else refuse();
         return;
@@ -642,8 +710,8 @@ function useEventSource({
       }
       // Stopped: the turn is over, there is nothing to re-attach to.
       if (stoppingRef.current === ac) return;
-      if (turnRunId && onDropped) {
-        onDropped(turnRunId, { durable });
+      if (onDropped) {
+        onDropped(turnRunId || announcedRunId, { durable });
         return;
       }
       serverRunActiveRef.current = false;

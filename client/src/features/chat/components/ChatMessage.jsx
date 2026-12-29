@@ -92,6 +92,7 @@ import ScheduledTaskProposalCards from '../../tasks/components/ScheduledTaskProp
 import ScheduleThisAction from '../../tasks/components/ScheduleThisAction';
 import GeneratedFiles from './GeneratedFiles';
 import NeedsAttentionCard from './NeedsAttentionCard';
+import ConnectionNotice from './ConnectionNotice';
 import WakeLine from './WakeLine';
 import { findSkillDraft } from '../../skills/utils/skillDraft';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
@@ -937,8 +938,9 @@ function ChatMessage({
             {/* The generic three-dot pulse is the fallback indicator only.
                 SearchStatusIndicator animates its own dots and names the phase
                 it is in, and the activity headline has its own spinner, so
-                showing either with these put two loaders on one message. */}
-            {!hasSearchStatus && !activityLineBusy && (
+                showing either with these put two loaders on one message. The
+                same goes for the line that says the page reconnects. */}
+            {!hasSearchStatus && !activityLineBusy && !message.connection && (
               <div className="flex mt-2">
                 <span className="inline-block w-2 h-2 bg-gray-500 rounded-full animate-pulse motion-reduce:animate-none"></span>
                 <span
@@ -1639,6 +1641,12 @@ function ChatMessage({
           </div>
         )}
 
+      {!isUser && message.connection && (
+        <ConnectionNotice
+          connection={message.connection}
+          disabled={mcpAppHost?.isProcessing === true}
+        />
+      )}
       {!isUser && message.resumedAfterRestart && (
         <div
           className="mb-1 flex items-start gap-1.5 text-xs text-fg-muted-strong"
