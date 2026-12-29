@@ -1,0 +1,347 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Consecutive turns of a chat start with the same bytes, so a model server with
+ * a prefix cache reads only what is new. Four turns of a stored chat go through
+ * the real path (history from the chat store, `RequestBuilder`, `PromptService`,
+ * the knowledge planner over a local project, the vLLM adapter) and each prompt
+ * is compared with the one before.
+ *
+ * Run: node --test server/tests/prompt-prefix-stability.test.js
+ */
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+
+import configCache from '../configCache.js';
+import { bootstrapStorage, getStorage, shutdownStorageBootstrap } from '../storage/bootstrap.js';
+import { resolveGroupInheritance } from '../utils/authorization.js';
+import { getChatRepository } from '../services/chat/ChatRepository.js';
+import { historyForPrompt } from '../services/chat/chatTurnStart.js';
+import {
+  hydrateHistoryForPrompt,
+  prepareTurnFiles
+} from '../services/chatFiles/ChatFileService.js';
+import RequestBuilder from '../services/chat/RequestBuilder.js';
+import { processMessageTemplates } from '../serverHelpers.js';
+import { ProjectRepository } from '../services/projects/ProjectRepository.js';
+import { setTextReader } from '../services/knowledge/ItemTextService.js';
+import { evictProjectIndex } from '../services/knowledge/LocalKnowledgeProvider.js';
+import { shutdownSearchPool } from '../services/knowledge/searchPool.js';
+import VLLMAdapter from '../adapters/vllm.js';
+import { comparePrompts } from './helpers/promptPrefix.js';
+
+const ADA = { id: 'user-ada', name: 'Ada', groups: ['authenticated'] };
+const TEXTS = {};
+let baseDir;
+let repo;
+let project;
+let counter = 0;
+
+const TOPICS = ['notice period', 'deposit', 'heating costs', 'subletting', 'repairs', 'pets'];
+
+/** A handbook with one section per topic, padded so that the project does not fit. */
+function handbook(topics) {
+  return topics
+    .map(
+      topic =>
+        `## About ${topic}\n\nThe rule for ${topic}: ${topic} is settled in writing. ` +
+        'General remarks without a bearing on the question follow here. '.repeat(20)
+    )
+    .join('\n\n');
+}
+
+function textItem(id, name, text) {
+  TEXTS[id] = text;
+  return {
+    id,
+    kind: 'upload',
+    name,
+    ref: { contentType: 'text/markdown' },
+    storage: 'text',
+    pinned: false,
+    status: 'ready',
+    error: null,
+    text: {
+      blobKey: `${id}__v1`,
+      bytes: text.length,
+      chars: text.length,
+      tokens: Math.ceil(text.length / 4),
+      sha256: id,
+      format: 'test',
+      key: { provider: 'test', keyId: 'k', wrapped: 'x' },
+      extractedAt: '2026-10-20T10:00:00Z',
+      original: { contentType: 'text/markdown', bytes: text.length }
+    },
+    provenance: { origin: 'uploaded', by: { id: ADA.id, name: ADA.name } },
+    createdAt: '2026-10-20T10:00:00Z',
+    updatedAt: '2026-10-20T10:00:00Z'
+  };
+}
+
+function setPlatform(projects = {}, extra = {}) {
+  configCache.setCacheEntry('config/platform.json', {
+    chats: { enabled: true },
+    // Search on the event loop: the pool's threads would outlive the test.
+    projects: { search: { threads: 0 }, ...projects },
+    ...extra
+  });
+}
+
+/** Run the turns of one chat and return the provider request of each. */
+async function runTurns(turns, { app = {}, model = {}, projectId = null } = {}) {
+  configCache.setCacheEntry('config/apps.json', [
+    {
+      id: 'chat',
+      name: { en: 'Chat' },
+      description: { en: 'Chat' },
+      system: { en: 'You help.' },
+      enabled: true,
+      ...app
+    }
+  ]);
+  const modelConfig = {
+    id: 'm',
+    modelId: 'served',
+    name: 'M',
+    provider: 'local',
+    url: 'http://127.0.0.1:1/v1/chat/completions',
+    enabled: true,
+    default: true,
+    contextWindow: 20000,
+    supportsTools: 'auto',
+    ...model
+  };
+  configCache.setCacheEntry('config/models.json', [modelConfig]);
+  const chatId = `prefix-chat-${++counter}`;
+  const repository = getChatRepository();
+  await repository.ensureChat({ chatId, ownerId: ADA.id, appId: 'chat', title: 'Prefix' });
+  const builder = new RequestBuilder();
+  builder.apiKeyVerifier = { verifyApiKey: async () => ({ success: true, apiKey: 'k' }) };
+  const bodies = [];
+  for (const [index, turn] of turns.entries()) {
+    const { messages: stored } = await repository.getMessages(chatId);
+    const { promptMessage, attachments } = await prepareTurnFiles({
+      chatId,
+      ownerId: ADA.id,
+      message: { role: 'user', ...turn.message }
+    });
+    const messages = [
+      ...historyForPrompt(await hydrateHistoryForPrompt(chatId, stored)),
+      promptMessage
+    ];
+    const prepared = await builder.prepareChatRequest({
+      appId: 'chat',
+      modelId: 'm',
+      messages,
+      language: 'en',
+      processMessageTemplates,
+      user: ADA,
+      chatId,
+      projectId
+    });
+    assert.equal(prepared.success, true, prepared.error?.message);
+    const { body } = await VLLMAdapter.createCompletionRequest(
+      prepared.data.model,
+      prepared.data.llmMessages,
+      'k',
+      { tools: prepared.data.tools, stream: true, maxTokens: 500 }
+    );
+    bodies.push(body);
+    await repository.appendMessage(chatId, {
+      role: 'user',
+      content: turn.message.content,
+      clientMessageId: `u${index}`,
+      ...(attachments.length ? { attachments } : {})
+    });
+    await repository.appendMessage(chatId, {
+      role: 'assistant',
+      content: turn.answer,
+      runId: `run-${index}`,
+      ...(turn.sources ? { sources: { items: turn.sources, queries: [] } } : {})
+    });
+  }
+  return bodies;
+}
+
+const compareAll = bodies =>
+  bodies.slice(1).map((body, index) => comparePrompts(bodies[index], body));
+
+const report = (t, name, steps) =>
+  steps.forEach((step, index) =>
+    t.diagnostic(
+      `${name} turn ${index + 1}->${index + 2}: ${step.sharedTokens} of ${step.beforeTokens} tokens kept` +
+        ` (next prompt ${step.afterTokens})${step.brokenBy ? `, broken by ${step.brokenBy}` : ''}`
+    )
+  );
+
+const ask = (content, answer = 'It is settled in writing.', extra = {}) => ({
+  message: { content },
+  answer,
+  ...extra
+});
+
+const PROJECT_TURNS = [
+  ask('What does the handbook say about the notice period and the deposit?'),
+  ask('Which rule applies to heating costs in the handbook, please?'),
+  ask('And the deposit?'),
+  ask('What is the rule for subletting and for pets in the handbook?')
+];
+
+const systemOf = body => body.messages.find(message => message.role === 'system').content;
+const usersOf = body =>
+  body.messages.filter(message => message.role === 'user').map(message => message.content);
+
+before(async () => {
+  baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-prompt-prefix-'));
+  await bootstrapStorage({
+    storage: { provider: 'filesystem', filesystem: { baseDir, flushIntervalMs: 25 } }
+  });
+  configCache.setCacheEntry('config/features.json', {
+    chatPersistence: true,
+    projects: true,
+    userProjects: true
+  });
+  configCache.setCacheEntry(
+    'config/groups.json',
+    resolveGroupInheritance({
+      groups: {
+        authenticated: {
+          id: 'authenticated',
+          name: 'Authenticated',
+          permissions: { apps: ['*'], projects: true }
+        }
+      }
+    })
+  );
+  for (const name of ['workflows', 'agents', 'projects', 'tools']) {
+    configCache.setCacheEntry(`config/${name}.json`, []);
+  }
+  setTextReader(async (_project, item) => {
+    if (TEXTS[item.id] === undefined) throw new Error('no text');
+    return TEXTS[item.id];
+  });
+  const { documents, blobs, locks } = getStorage();
+  repo = new ProjectRepository({ documents, blobs, locks });
+  project = await repo.createUser({ owner: ADA, content: { name: 'Tenancy' } });
+  project = await repo.mutate(project.id, stored => ({
+    ...stored,
+    items: [
+      textItem('itm_lease', 'Lease.md', handbook(TOPICS)),
+      textItem('itm_other', 'Other.md', handbook(Array.from({ length: 60 }, (_, i) => `topic${i}`)))
+    ]
+  }));
+});
+
+beforeEach(() => setPlatform());
+
+after(async () => {
+  setTextReader(null);
+  evictProjectIndex();
+  await shutdownSearchPool();
+  await shutdownStorageBootstrap();
+  await fs.rm(baseDir, { recursive: true, force: true });
+});
+
+describe('a normal chat', () => {
+  it('only ever appends to the prompt', async t => {
+    const steps = compareAll(
+      await runTurns([ask('Hello there'), ask('Tell me more'), ask('Why?'), ask('Thanks')])
+    );
+    report(t, 'chat', steps);
+    assert.deepEqual(
+      steps.map(step => step.appendOnly),
+      [true, true, true]
+    );
+  });
+});
+
+describe('a chat with a file', () => {
+  const file = {
+    fileName: 'report.txt',
+    name: 'report.txt',
+    fileType: 'text/plain',
+    type: 'document',
+    content: 'Quarterly report. '.repeat(400)
+  };
+
+  it('changes once, when the tools that read chat files appear', async t => {
+    const steps = compareAll(
+      await runTurns([
+        { message: { content: 'Summarize this', fileData: file }, answer: 'A report.' },
+        ask('Tell me more'),
+        ask('Why?'),
+        ask('Thanks')
+      ])
+    );
+    report(t, 'file', steps);
+    assert.equal(steps[0].brokenBy, 'tools');
+    assert.deepEqual(
+      steps.slice(1).map(step => step.appendOnly),
+      [true, true]
+    );
+  });
+});
+
+describe('a project chat that is searched', () => {
+  it('by default changes the system prompt with every question', async t => {
+    const bodies = await runTurns(PROJECT_TURNS, { projectId: project.id });
+    const steps = compareAll(bodies);
+    report(t, 'project, excerpts in the system prompt', steps);
+    assert.ok(steps.every(step => step.brokenBy === 'system[0]'));
+    assert.ok(bodies.every(body => systemOf(body).includes('excerpt="true"')));
+    assert.ok(bodies.every(body => !JSON.stringify(body).includes('project-excerpts')));
+  });
+
+  it('with the excerpts next to the questions only appends', async t => {
+    setPlatform({ excerpts: { placement: 'message', maxSections: 2 } });
+    const bodies = await runTurns(PROJECT_TURNS, { projectId: project.id });
+    const steps = compareAll(bodies);
+    report(t, 'project, excerpts next to the questions', steps);
+    assert.deepEqual(
+      steps.map(step => step.appendOnly),
+      [true, true, true]
+    );
+    const last = bodies.at(-1);
+    assert.ok(!systemOf(last).includes('excerpt="true"'));
+    assert.match(systemOf(last), /a user message can start with a <project-excerpts> block/);
+    const users = usersOf(last);
+    assert.match(users[0], /^<project-excerpts>\n/);
+    assert.match(users[0], /<document id="itm_lease" name="Lease\.md" project="[^"]+">/);
+    assert.match(users[0], /<section id="about-notice-period"/);
+    assert.ok(
+      users[0].endsWith(
+        '</project-excerpts>\n\nWhat does the handbook say about the notice period and the deposit?'
+      )
+    );
+    // "And the deposit?" asks for what the first message shows already.
+    assert.match(users[2], /No new sections for this question|match this question too/);
+    assert.equal(last.messages[1]._projectExcerpts, undefined, 'the mark stays in iHub');
+    // No section stands in the prompt twice.
+    const ids = users.join('\n').match(/<section id="[^"]+"/g);
+    assert.equal(new Set(ids).size, ids.length);
+  });
+
+  it('drops all older excerpts at once when they fill their room, then is stable again', async t => {
+    setPlatform({ excerpts: { placement: 'message', maxSections: 2 } });
+    const turns = Array.from({ length: 8 }, (_, i) =>
+      ask(`What is the rule for topic${i * 2} and for topic${i * 2 + 1} please?`)
+    );
+    const bodies = await runTurns(turns, {
+      projectId: project.id,
+      model: { contextWindow: 9000 }
+    });
+    const steps = compareAll(bodies);
+    report(t, 'project, small window', steps);
+    const breaks = steps.filter(step => !step.appendOnly);
+    assert.ok(breaks.length >= 1 && breaks.length <= 3, `${breaks.length} changes in 7 steps`);
+    const broken = steps.findIndex(step => !step.appendOnly);
+    const users = usersOf(bodies[broken + 1]);
+    assert.ok(users.slice(0, -1).every(text => !text.includes('<project-excerpts>')));
+    assert.match(users.at(-1), /<section /);
+    assert.equal(steps[broken + 1].appendOnly, true);
+  });
+});

@@ -101,6 +101,8 @@ export function renderExcerptSection(hit) {
  * @param {number} [request.limit]
  * @param {number} [request.budgetChars]
  * @param {string[]} [request.docIds]
+ * @param {number} [request.minRelativeScore] - Leave out what scores below this share
+ *   of the best match (the retrieval's own default without it)
  * @param {{maxEntries: number, maxChars: number}} request.limits
  * @param {boolean} [request.sections=false] - Add each hit's excerpt `section`
  *   and its `sectionTokens` (the planner's excerpts; counting them is the slow part)
@@ -110,7 +112,17 @@ export function renderExcerptSection(hit) {
  *   when the index came from the cache
  */
 export function searchIndex(cache, request) {
-  const { key, docs, query, limit, budgetChars, docIds, limits, sections = false } = request;
+  const {
+    key,
+    docs,
+    query,
+    limit,
+    budgetChars,
+    docIds,
+    limits,
+    sections = false,
+    minRelativeScore
+  } = request;
   let index = cache.get(key);
   let buildSeconds = null;
   let evicted = 0;
@@ -121,23 +133,25 @@ export function searchIndex(cache, request) {
     buildSeconds = (performance.now() - started) / 1000;
     evicted = cache.set(key, index, limits);
   }
-  const hits = collectHits(index, query, { limit, budgetChars, docIds }).map(hit => {
-    const found = {
-      docId: hit.docId,
-      sectionId: hit.sectionId,
-      title: hit.title,
-      path: hit.path,
-      part: `${hit.part}/${hit.partCount}`,
-      text: hit.text,
-      score: Math.round(hit.score * 100) / 100,
-      chars: hit.chars
-    };
-    if (sections) {
-      found.section = renderExcerptSection(found);
-      found.sectionTokens = estimateTokens(found.section);
+  const hits = collectHits(index, query, { limit, budgetChars, docIds, minRelativeScore }).map(
+    hit => {
+      const found = {
+        docId: hit.docId,
+        sectionId: hit.sectionId,
+        title: hit.title,
+        path: hit.path,
+        part: `${hit.part}/${hit.partCount}`,
+        text: hit.text,
+        score: Math.round(hit.score * 100) / 100,
+        chars: hit.chars
+      };
+      if (sections) {
+        found.section = renderExcerptSection(found);
+        found.sectionTokens = estimateTokens(found.section);
+      }
+      return found;
     }
-    return found;
-  });
+  );
   return {
     hits,
     totalSections: index.sections.length,

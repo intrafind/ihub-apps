@@ -8,6 +8,8 @@
  * @module services/knowledge/focusQuery
  */
 
+import { STEER_MARKER } from '../../../shared/steerMarker.js';
+
 /** Longest focus query, in characters; longer is cut, never refused. */
 export const MAX_FOCUS_CHARS = 500;
 
@@ -57,4 +59,36 @@ export function focusQueryFromMessages(messages) {
   const previous = users.slice(0, -1).map(userText).filter(Boolean).at(-1) || '';
   const query = isShort(latest) && previous ? `${latest} ${previous}` : latest;
   return normalizeFocus(query) || null;
+}
+
+/**
+ * The query of every user message of a chat, as {@link focusQueryFromMessages}
+ * gave it on the turn that message was the latest: what a turn asks depends only
+ * on the messages up to it, so the list of a later turn starts with the list of
+ * an earlier one.
+ *
+ * @param {Array<{role: string, content: unknown}>} [messages]
+ * @returns {Array<string|null>} One entry per message, by index: null for a
+ *   message that is not the user's, has no text, or was sent into a running
+ *   answer (it was never a turn of its own).
+ *
+ * @example
+ * focusQueriesFromMessages([
+ *   { role: 'user', content: 'How long is the notice period for tenants?' },
+ *   { role: 'assistant', content: 'Three months.' },
+ *   { role: 'user', content: 'And for landlords?' }
+ * ]);
+ * // ['How long is …?', null, 'And for landlords? How long is …?']
+ */
+export function focusQueriesFromMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+  let previous = [];
+  return messages.map(message => {
+    if (message?.role !== 'user') return null;
+    const query = focusQueryFromMessages([...previous, message]);
+    // Only the latest text before a message can join its query.
+    if (userText(message)) previous = [message];
+    const steered = typeof message.content === 'string' && message.content.startsWith(STEER_MARKER);
+    return steered ? null : query;
+  });
 }

@@ -22,6 +22,7 @@
  *
  * @module services/agents/planApproval
  */
+import { splitProjectExcerpts } from '../../../shared/projectExcerpts.js';
 import logger from '../../utils/logger.js';
 import { PLAN_SET_TOOL_ID } from './planToolIds.js';
 import { rememberRunEnd } from './agentRunEnd.js';
@@ -248,7 +249,8 @@ function textOf(content) {
  */
 export function planAnswerPayload(outcome, messages = []) {
   if (outcome === 'changes') {
-    const said = textOf((messages || []).findLast(message => message?.role === 'user')?.content);
+    const last = (messages || []).findLast(message => message?.role === 'user');
+    const said = splitProjectExcerpts(last, textOf(last?.content)).rest;
     return {
       error: true,
       code: PLAN_ANSWER_CODES.changes,

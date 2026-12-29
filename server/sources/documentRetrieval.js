@@ -546,7 +546,12 @@ export function searchCorpus(index, query, { docIds } = {}) {
 export function collectHits(
   index,
   query,
-  { limit = MAX_SEARCH_RESULTS, budgetChars = RESULT_BUDGET_CHARS, docIds } = {}
+  {
+    limit = MAX_SEARCH_RESULTS,
+    budgetChars = RESULT_BUDGET_CHARS,
+    docIds,
+    minRelativeScore = MIN_RELATIVE_SCORE
+  } = {}
 ) {
   const ranked = searchCorpus(index, query, { docIds });
   if (!ranked.length) return [];
@@ -555,7 +560,7 @@ export function collectHits(
   const hits = [];
   let used = 0;
   for (const { partIndex, score } of ranked) {
-    if (hits.length >= limit || score < best * MIN_RELATIVE_SCORE) break;
+    if (hits.length >= limit || score < best * minRelativeScore) break;
     if (included.has(partIndex)) continue;
     const hit = index.parts[partIndex];
     const section = index.sections[hit.sectionIndex];

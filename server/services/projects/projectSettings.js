@@ -69,6 +69,19 @@ export { MAX_FILES_CEILING, MAX_MEMBERS, PROJECT_TIERS, TIER_POLICIES };
 
 export { DEFAULT_INDEX_CACHE_ENTRIES };
 
+/** Where the excerpts of a searched project go: the system prompt, or the question they were found for. */
+export const EXCERPT_PLACEMENTS = Object.freeze(['system', 'message']);
+
+/** Most excerpt sections per question an admin may set. */
+export const MAX_EXCERPT_SECTIONS = 50;
+
+/** Built-in `platform.projects.excerpts` values. */
+export const DEFAULT_EXCERPT_SETTINGS = Object.freeze({
+  placement: 'system',
+  maxSections: 12,
+  minRelativeScore: 0.2
+});
+
 /** Built-in `platform.projects` values. */
 export const DEFAULT_PROJECT_SETTINGS = Object.freeze({
   tierPolicy: 'ihub',
@@ -90,6 +103,9 @@ export const DEFAULT_PROJECT_SETTINGS = Object.freeze({
   // The admin's upper bound of the load-all budget; null (the default) sets none:
   // the budget is 40 % of the model's context window (`loadAllBudget`).
   loadAllMaxTokens: null,
+  // The sections of a searched project the prompt carries for a question: where
+  // they stand, how many at most, and how close to the best match they must score.
+  excerpts: DEFAULT_EXCERPT_SETTINGS,
   // The knowledge modes users may choose for a project or a chat (#3538); absent offers all.
   knowledgeModes: allowedKnowledgeModes(null),
   // How long a downloaded file or a web page is taken as current (#3536):
@@ -151,7 +167,8 @@ function readOptionalPositive(value) {
  * @returns {{tierPolicy: string, defaultAppId: string, limits: {maxFiles: number, maxFileBytes: number,
  *   maxProjectBytes: number, maxProjectsPerUser: number, maxCrawlPages: number}, sharing: {allowUsers: boolean,
  *   allowGroups: boolean, allowEveryone: boolean, allowCatalog: boolean}, retentionDays: number,
- *   loadAllMaxTokens: number|null, knowledgeModes: string[], refreshTtl: number|'never',
+ *   loadAllMaxTokens: number|null, excerpts: {placement: 'system'|'message', maxSections: number,
+ *   minRelativeScore: number}, knowledgeModes: string[], refreshTtl: number|'never',
  *   refreshMode: 'auto'|'onDemand', refreshIdleDays: number, kinds: Object<string, boolean>, encryption: {keyProvider: string},
  *   scan: {provider: string, command: string, timeoutMs: number, onError: string},
  *   ingest: {concurrency: number, staleAfterMinutes: number}}}
@@ -197,6 +214,7 @@ export function projectSettings(platformConfig) {
     retentionDays: Math.max(0, Math.floor(readNumber(block.retentionDays, defaults.retentionDays))),
     // null: no platform cap (the default); the model's context window bounds the budget.
     loadAllMaxTokens: readOptionalPositive(block.loadAllMaxTokens),
+    excerpts: excerptSettings(block.excerpts),
     knowledgeModes: allowedKnowledgeModes(block.knowledgeModes),
     refreshTtl: normalizeRefreshTtl(block.refreshTtl) ?? defaults.refreshTtl,
     refreshMode: normalizeRefreshMode(block.refreshMode) ?? defaults.refreshMode,
@@ -246,6 +264,28 @@ export function projectSettings(platformConfig) {
           ? Math.min(block.search.threads, MAX_SEARCH_THREADS)
           : DEFAULT_SEARCH_THREADS
     }
+  };
+}
+
+/**
+ * The `excerpts` block: every value present and inside its bounds. A value that
+ * is absent or not usable is the default, which is what iHub did before the
+ * block existed.
+ *
+ * @param {Object} [block] - `platform.projects.excerpts`
+ * @returns {{placement: 'system'|'message', maxSections: number, minRelativeScore: number}}
+ */
+function excerptSettings(block) {
+  const defaults = DEFAULT_EXCERPT_SETTINGS;
+  const score = block?.minRelativeScore;
+  return {
+    placement: EXCERPT_PLACEMENTS.includes(block?.placement) ? block.placement : defaults.placement,
+    maxSections: Math.min(
+      MAX_EXCERPT_SECTIONS,
+      readPositive(block?.maxSections, defaults.maxSections)
+    ),
+    minRelativeScore:
+      Number.isFinite(score) && score >= 0 && score <= 1 ? score : defaults.minRelativeScore
   };
 }
 

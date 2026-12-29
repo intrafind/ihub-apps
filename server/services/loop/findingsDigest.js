@@ -35,6 +35,7 @@
  *
  * @module services/loop/findingsDigest
  */
+import { splitProjectExcerpts } from '../../../shared/projectExcerpts.js';
 import { estimateMessageTokens } from './contextTracker.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import { mergeMarks } from '../../../shared/guardrails/kinds.js';
@@ -1483,7 +1484,7 @@ export function taskOf(messages) {
     if (message?.role !== 'user' || message._nudge || message._steer || message._checkpoint) {
       continue;
     }
-    const text = textOf(message.content).trim();
+    const text = splitProjectExcerpts(message, textOf(message.content)).rest.trim();
     if (text) return truncate(text, MAX_TASK_CHARS);
   }
   return '';

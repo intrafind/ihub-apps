@@ -3,15 +3,17 @@
 
 import { getLocalizedContent } from '../../shared/localize.js';
 import { normalizeFiles, renderUserMessage } from '../../shared/promptContext.js';
-import { setKnownTokenParts } from '../../shared/tokenEstimator.js';
+import { prependProjectExcerpts } from '../../shared/projectExcerpts.js';
+import { knownTokenParts, setKnownTokenParts } from '../../shared/tokenEstimator.js';
 import configCache from '../configCache.js';
 import { isFeatureEnabled } from '../featureRegistry.js';
 import { describeSkillCatalog, prepareActiveSkills } from './skillAccess.js';
 import logger from '../utils/logger.js';
-import { focusQueryFromMessages } from './knowledge/focusQuery.js';
+import { focusQueriesFromMessages, focusQueryFromMessages } from './knowledge/focusQuery.js';
 import { resolveProjectScope } from './knowledge/ProjectScope.js';
 import {
   planKnowledgeScope,
+  renderExcerptsOfMessage,
   renderProjectInstructions,
   renderProjectsBlock,
   scopeSummary
@@ -232,13 +234,26 @@ class PromptService {
    * @param {{user: Object|null, chatId: string|null, lang: string, modelName: string|null,
    *   scopeKey: string|null, question?: string|null}} ctx - `scopeKey` is what the knowledge
    *   scope is noted under; `question` is what the turn asks (`focusQueryFromMessages`);
-   *   `knownParts` receives the injected document texts with their stored counts
+   *   `knownParts` receives the injected document texts with their stored counts;
+   *   `messages` are the chat's messages as the user typed them and `llmMessages` the same
+   *   ones prepared for the model, by index: excerpts that go next to the questions
+   *   (`projects.excerpts.placement`) are put into these
    * @returns {Promise<string>}
    */
   async _applyProjects(
     systemPrompt,
     app,
-    { user, chatId, lang, modelName, scopeKey, question = null, knownParts = null }
+    {
+      user,
+      chatId,
+      lang,
+      modelName,
+      scopeKey,
+      question = null,
+      knownParts = null,
+      messages = null,
+      llmMessages = null
+    }
   ) {
     const placeholder = '{{projects}}';
     const hasPlaceholder = systemPrompt.includes(placeholder);
@@ -263,8 +278,10 @@ class PromptService {
       model: findModel(configCache.getModels?.()?.data || [], modelName),
       settings,
       ctx: { user, chatId, language: lang, purpose: 'chat' },
-      question
+      question,
+      questions: llmMessages ? focusQueriesFromMessages(messages) : null
     });
+    if (plan.messageExcerpts) this._placeExcerpts(plan, llmMessages);
     const instructions = renderProjectInstructions(plan);
     const block = renderProjectsBlock(plan, knownParts);
     let out = systemPrompt;
@@ -273,7 +290,9 @@ class PromptService {
     else if (block) out += `\n\nProjects:\n${block}`;
     // Any injected text — a whole project or the pinned documents of a
     // searched one — can ground the answer without a tool call.
-    if (plan.projects.some(project => project.injected.length)) {
+    if (
+      plan.projects.some(project => project.injected.length || project.messageExcerpts?.sections)
+    ) {
       this.trackPromptSources(chatId);
     }
     this.trackKnowledgeScope(scopeKey, scopeSummary(plan));
@@ -284,6 +303,21 @@ class PromptService {
       tokens: plan.usedTokens
     });
     return out;
+  }
+
+  /**
+   * Put the excerpts of every question in front of its message, in place.
+   *
+   * @param {Awaited<ReturnType<typeof planKnowledgeScope>>} plan
+   * @param {Object[]} llmMessages - The prepared messages, without the system message.
+   */
+  _placeExcerpts(plan, llmMessages) {
+    llmMessages.forEach((message, index) => {
+      const { text, known } = renderExcerptsOfMessage(plan, index);
+      if (!text) return;
+      prependProjectExcerpts(message, text);
+      setKnownTokenParts(message, [...(knownTokenParts(message) || []), ...known]);
+    });
   }
 
   /**
@@ -597,7 +631,9 @@ class PromptService {
           modelName: modelId || modelName,
           scopeKey: preparationId || chatId,
           // The user's own words, not the expanded templates or file text of `llmMessages`.
-          question: focusQueryFromMessages(messages)
+          question: focusQueryFromMessages(messages),
+          messages,
+          llmMessages
         });
       } catch (error) {
         logger.error('Error applying the projects of the request', {

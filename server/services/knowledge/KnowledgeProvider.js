@@ -112,6 +112,27 @@ export class KnowledgeProvider {
   }
 
   /**
+   * The passages that match each of several questions: what {@link search} finds
+   * for them one by one. A provider that reads its documents per search
+   * overrides it to read them once.
+   *
+   * @param {Object} project
+   * @param {KnowledgeContext} ctx
+   * @param {Array<string|null>} queries
+   * @param {Object} options - As for {@link search}, without the query.
+   * @returns {Promise<Array<KnowledgePassage[]|null>>} Per query; null where there is none.
+   */
+  async searchMany(project, ctx, queries, options) {
+    const out = [];
+    for (const query of queries) {
+      out.push(
+        query ? (await this.search(project, { ...ctx, query }, { ...options, query })).hits : null
+      );
+    }
+    return out;
+  }
+
+  /**
    * One document's text, or a section of it, within a budget.
    *
    * @param {Object} _project
