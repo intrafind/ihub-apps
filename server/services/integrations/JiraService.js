@@ -455,7 +455,12 @@ class JiraService {
       ) {
         throw error;
       }
-      logger.error('JIRA API request failed', { component: 'JiraService', error });
+      // The code says why Jira was not reached (`ECONNREFUSED`, a TLS code); the message of a
+      // broken answer would quote it.
+      logger.error('JIRA API request failed', {
+        component: 'JiraService',
+        errorType: error.cause?.code ?? errorTypeOf(error)
+      });
       throw new Error(`JIRA API error: ${error.message}`);
     }
   }
