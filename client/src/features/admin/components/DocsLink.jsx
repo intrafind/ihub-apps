@@ -22,7 +22,8 @@ function topicLabels(t) {
     routing: t('admin.docs.helpTopics.routing', 'Set up automatic model choice'),
     apps: t('admin.docs.helpTopics.apps', 'Build your first app'),
     prompts: t('admin.docs.helpTopics.prompts', 'Manage prompts'),
-    access: t('admin.docs.helpTopics.access', 'Who can use apps, models and prompts')
+    access: t('admin.docs.helpTopics.access', 'Who can use apps, models and prompts'),
+    switchOver: t('admin.docs.helpTopics.switchOver', 'Move from another AI product')
   };
 }
 

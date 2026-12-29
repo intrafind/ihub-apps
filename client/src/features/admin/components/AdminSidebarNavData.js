@@ -27,6 +27,7 @@ import {
   LockClosedIcon,
   ArrowDownTrayIcon,
   ArrowPathIcon,
+  ArrowsRightLeftIcon,
   ExclamationTriangleIcon,
   ClipboardDocumentCheckIcon,
   NewspaperIcon,
@@ -158,6 +159,13 @@ export function getAdminNavSections({ t, showAdminPage, featureFlags, badges = {
           href: '/admin/marketplace',
           icon: SparklesIcon,
           visible: ff('marketplace', false)
+        },
+        {
+          key: 'switch-over',
+          label: t('admin.nav.switchOver', 'Switch-over'),
+          href: '/admin/switch-over',
+          icon: ArrowsRightLeftIcon,
+          visible: ff('switchOver', false)
         }
       ]
     },
@@ -469,12 +477,13 @@ const CONTENT_ADMIN_ITEMS = new Set([
   'skills',
   'projects',
   'workflows',
-  'marketplace'
+  'marketplace',
+  'switch-over'
 ]);
 
 /**
  * The sidebar of a content admin: the overview and the content pages of the AI
- * workspace (apps, prompts, skills, projects, workflows, marketplace). Models
+ * workspace (apps, prompts, skills, projects, workflows, marketplace, switch-over). Models
  * and every other section stay with full admins; the server refuses them too.
  *
  * @param {Array<object>} sections - The sections of {@link getAdminNavSections}

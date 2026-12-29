@@ -16,7 +16,8 @@ export const DOCS_HELP_TOPICS = Object.freeze({
   routing: { page: 'model-routing.md', section: 'set-up-routing-in-the-admin-ui' },
   apps: { page: 'app-quickstart.md' },
   prompts: { page: 'prompts.md', section: 'admin' },
-  access: { page: 'access-control.md' }
+  access: { page: 'access-control.md' },
+  switchOver: { page: 'switch-over.md' }
 });
 
 /**

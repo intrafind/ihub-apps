@@ -33,3 +33,12 @@ test('the AI workspace holds the content pages, not the models', () => {
   );
   expect(keys).not.toContain('models');
 });
+
+test('the switch-over is there only while its feature is on', () => {
+  const keysWith = isEnabled =>
+    contentAdminNavSections(
+      getAdminNavSections({ t, showAdminPage: () => true, featureFlags: { isEnabled } })
+    ).flatMap(section => section.items.map(item => item.key));
+  expect(keysWith(() => true)).toContain('switch-over');
+  expect(keysWith((_id, fallback) => fallback)).not.toContain('switch-over');
+});

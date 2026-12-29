@@ -196,6 +196,18 @@ const AdminTelemetryPage = lazyWithRetry(() => import('./features/admin/pages/Ad
 const AdminSystemResourcesPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminSystemResourcesPage')
 );
+const AdminSwitchOversPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminSwitchOversPage')
+);
+const AdminSwitchOverPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminSwitchOverPage')
+);
+const AdminSwitchOverComparePage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminSwitchOverComparePage')
+);
+const AdminSwitchOverComparisonPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminSwitchOverComparisonPage')
+);
 const AdminScheduledTasksPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminScheduledTasksPage')
 );
@@ -1080,6 +1092,22 @@ function App({ router = 'browser' } = {}) {
                 element={<LazyAdminRoute component={AdminChatHistoryPage} />}
               />
             )}
+            <Route
+              path="switch-over"
+              element={<LazyAdminRoute component={AdminSwitchOversPage} />}
+            />
+            <Route
+              path="switch-over/:switchOverId"
+              element={<LazyAdminRoute component={AdminSwitchOverPage} />}
+            />
+            <Route
+              path="switch-over/:switchOverId/compare"
+              element={<LazyAdminRoute component={AdminSwitchOverComparePage} />}
+            />
+            <Route
+              path="switch-over/:switchOverId/comparisons/:comparisonId"
+              element={<LazyAdminRoute component={AdminSwitchOverComparisonPage} />}
+            />
             <Route
               path="scheduled-tasks"
               element={<LazyAdminRoute component={AdminScheduledTasksPage} />}
