@@ -43,7 +43,9 @@ export const REPORT_WORDS = Object.freeze({
       time: 'The sub-agent ran out of time and stopped before it finished.',
       stopped: 'The sub-agent was stopped before it finished.',
       failed: 'The sub-agent failed before it finished.'
-    })
+    }),
+    restart:
+      'The server was restarted before the sub-agent finished. What it had not reported by then is lost. Start it again if it is still needed.'
   }),
   de: Object.freeze({
     title: 'Bericht des Sub-Agenten',
@@ -67,7 +69,9 @@ export const REPORT_WORDS = Object.freeze({
       time: 'Die Zeit des Sub-Agenten ist abgelaufen, bevor er fertig war.',
       stopped: 'Der Sub-Agent wurde gestoppt, bevor er fertig war.',
       failed: 'Der Sub-Agent ist fehlgeschlagen, bevor er fertig war.'
-    })
+    }),
+    restart:
+      'Der Server wurde neu gestartet, bevor der Sub-Agent fertig war. Was er bis dahin nicht berichtet hat, ist verloren. Starten Sie ihn erneut, wenn Sie ihn noch brauchen.'
   })
 });
 

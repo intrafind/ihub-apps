@@ -10,6 +10,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { CHILD_END_REASONS } from '../../../shared/runEvents.js';
 
 import {
@@ -129,6 +130,16 @@ describe('the end state of a child', () => {
       ),
       'stopped_by_admin'
     );
+    // The server's shutdown is neither: nobody stopped it.
+    assert.equal(
+      endReasonOf(
+        { status: 'error', aborted: true, stopCode: 'SUB_AGENT_SERVER_SHUTDOWN' },
+        'SUB_AGENT_CANCELLED',
+        'SUB_AGENT_STOPPED_BY_ADMIN',
+        'SUB_AGENT_SERVER_SHUTDOWN'
+      ),
+      'restart'
+    );
     for (const outcome of [
       { status: 'ok', budgetReason: 'rounds' },
       { status: 'error' },
@@ -136,6 +147,42 @@ describe('the end state of a child', () => {
     ]) {
       assert.ok(CHILD_END_REASONS.includes(endReasonOf(outcome)));
     }
+  });
+
+  it('has a text for the row and for Admin → Runs, in English and German', () => {
+    for (const language of ['en', 'de']) {
+      const texts = JSON.parse(
+        readFileSync(new URL(`../../../shared/i18n/${language}.json`, import.meta.url), 'utf8')
+      );
+      for (const reason of CHILD_END_REASONS) {
+        assert.ok(texts.chat.subAgent.reason[reason], `${language}: row text of ${reason}`);
+        assert.ok(
+          texts.admin.runs.subAgents.reasons[reason],
+          `${language}: admin text of ${reason}`
+        );
+      }
+    }
+  });
+});
+
+describe('the report of a sub-agent that a restart ended', () => {
+  it('says that the server restarted, in the language of the chat', () => {
+    const lost = buildReport({
+      task: 'Read the contracts',
+      outcome: { aborted: true },
+      restart: true
+    });
+    assert.equal(lost.state, 'stopped');
+    assert.ok(hasAllSections(lost.text));
+    assert.match(lost.text, /The server was restarted before the sub-agent finished/);
+    assert.doesNotMatch(lost.text, /was stopped before it finished/);
+    const german = buildReport({
+      task: 'Verträge lesen',
+      outcome: { aborted: true },
+      language: 'de',
+      restart: true
+    });
+    assert.match(german.text, /Der Server wurde neu gestartet/);
   });
 });
 

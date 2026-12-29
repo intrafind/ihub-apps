@@ -546,6 +546,7 @@
         "stopped_by_user": "Von Ihnen gestoppt.",
         "stopped_by_admin": "Von einem Administrator gestoppt.",
         "stopped_with_answer": "Zusammen mit der Antwort gestoppt.",
+        "restart": "Der Server wurde neu gestartet, bevor der Sub-Agent fertig war. Fragen Sie erneut, wenn Sie ihn noch brauchen.",
         "error": "Fehlgeschlagen. Fragen Sie erneut oder mit einer kleineren Aufgabe."
       },
       "steps": {
@@ -9005,6 +9006,7 @@
           "stopped_by_user": "Die Person, der er gehört, hat ihn gestoppt",
           "stopped_by_admin": "Ein Administrator hat ihn gestoppt",
           "stopped_with_answer": "Er wurde zusammen mit der Antwort gestoppt",
+          "restart": "Der Server wurde neu gestartet, bevor er fertig war",
           "error": "Er ist fehlgeschlagen"
         }
       },

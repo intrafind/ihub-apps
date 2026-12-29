@@ -143,6 +143,8 @@ export function subAgentReasonLabel(t, reason) {
         'admin.runs.subAgents.reasons.stopped_with_answer',
         'It was stopped together with the answer'
       );
+    case 'restart':
+      return t('admin.runs.subAgents.reasons.restart', 'The server restarted before it finished');
     case 'error':
       return t('admin.runs.subAgents.reasons.error', 'It failed');
     default:
