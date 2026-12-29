@@ -1424,20 +1424,27 @@ export class LLMClient {
       if (!streamIdleEnabled) return pending;
       return new Promise((resolve, reject) => {
         clearStreamIdle();
-        idleTimer = setTimeout(() => {
-          idleTimer = null;
+        // Its own handle: the read of an aborted attempt may settle late, and
+        // must not end the deadline of the read that replaced it.
+        const own = setTimeout(() => {
+          if (idleTimer === own) idleTimer = null;
           if (!attempt) streamIdleTimedOut = true;
           (attempt || idleController).abort(STREAM_IDLE_REASON);
           const idle = new Error('LLM stream went idle');
           reject(toLLMError(idle, { ...errCtx(), streamIdleTimedOut: true }));
         }, streamIdleTimeoutMs);
+        idleTimer = own;
+        const settled = () => {
+          clearTimeout(own);
+          if (idleTimer === own) idleTimer = null;
+        };
         pending.then(
           value => {
-            clearStreamIdle();
+            settled();
             resolve(value);
           },
           err => {
-            clearStreamIdle();
+            settled();
             reject(err);
           }
         );

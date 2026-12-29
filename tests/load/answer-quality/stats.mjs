@@ -40,9 +40,9 @@ export function bootstrap(rows, B = 5000) {
   };
 }
 /** B against A in correctness; margin fixed before the run. A degenerate interval (no pair differs) is never enough. */
-export function verdict({ low, high }, margin, n, discordant) {
-  // Rule of three keeps "no difference seen in a few questions" from passing as proof.
-  const floor = discordant === 0 ? -3 / n : low;
+export function verdict({ low, high }, margin, clusters, discordant) {
+  // Rule of three, over the articles and chats (questions of one are not independent), keeps "no difference seen in a few questions" from passing as proof.
+  const floor = discordant === 0 ? -3 / clusters : low;
   if (Math.min(low, floor) > -margin) return 'NON-INFERIOR';
   if (high < -margin) return 'WORSE THAN THE MARGIN';
   return 'INCONCLUSIVE';

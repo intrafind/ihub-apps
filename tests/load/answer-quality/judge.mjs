@@ -11,7 +11,8 @@ import crypto from 'node:crypto';
 import { bootstrap, verdict } from './stats.mjs';
 const [, , cmd, outFile, ...rest] = process.argv,
   sha = t => crypto.createHash('sha256').update(t).digest('hex'),
-  bit = t => parseInt(sha(t).slice(0, 2), 16) % 2;
+  bit = t => parseInt(sha(t).slice(0, 2), 16) % 2,
+  questionHash = r => sha(JSON.stringify([r.question, r.knownAnswer, r.history]));
 const MARGIN = 0.05,
   PER_SHEET = 30;
 // No usable known answer; chosen from question, chat and known answer alone, before any answer existed.
@@ -25,11 +26,13 @@ if (cmd === 'pack') {
     .split('\n')
     .filter(Boolean)
     .map(l => JSON.parse(l));
-  const pairs = {};
+  const pairs = {},
+    questions = {};
   for (const r of answers) {
     const label = (r.version === 'current') !== Boolean(bit('return ' + r.id)) ? 'x' : 'y';
     (pairs[sha(r.id).slice(0, 10)] ||= {})[label] =
       r.text + (r.finishReason === 'length' ? ' [cut off]' : '');
+    questions[sha(r.id).slice(0, 10)] = questionHash(r);
   }
   const stats = Object.fromEntries(
     ['current', 'passages'].map(v => {
@@ -52,6 +55,7 @@ if (cmd === 'pack') {
       model: answers[0].model,
       answers: answers.length,
       stats,
+      questions,
       pairs
     })
   );
@@ -69,6 +73,12 @@ if (all[0].promptHash !== data.promptHash)
   console.log(
     'NOTE: the prompts differ from the pairs file (another checkout); questions are matched by id.'
   );
+// An id can stand for another question after a change of the seed or the data.
+for (const r of all) {
+  const asked = data.questions?.[sha(r.id).slice(0, 10)];
+  if (asked && asked !== questionHash(r))
+    throw new Error(`${r.id}: the answers belong to another question than the pairs file`);
+}
 const rows = all
   .filter((_, i) => !UNUSABLE.includes(i))
   .map(r => ({ ...r, a: data.pairs[sha(r.id).slice(0, 10)] }))
@@ -80,6 +90,8 @@ const pool = rows.filter(german),
     .filter((_, i) => i % 9 === 0)
     .map((r, i) => {
       let k = (i * 9 + 37) % pool.length;
+      if (pool.every(other => other.topic === r.topic))
+        throw new Error('The controls need answered German questions of at least two articles');
       while (pool[k].topic === r.topic) k = (k + 1) % pool.length;
       return {
         ...r,
@@ -151,7 +163,7 @@ for (const p of [1, 2]) {
 const good = controls.flatMap(r => [1, 2].map(p => got.get(r.id)[p])),
   okGood = good.filter(v => v.x === 1).length,
   okBad = good.filter(v => v.y === 0).length,
-  reliable = okGood >= 0.9 * good.length && okBad >= 0.9 * good.length;
+  reliable = good.length > 0 && okGood >= 0.9 * good.length && okBad >= 0.9 * good.length;
 const curIsX = r => !bit('return ' + r.id),
   side = (r, v) => ((v === 'current') === curIsX(r) ? 'x' : 'y'),
   mean = l => l.reduce((a, b) => a + b, 0) / l.length,
@@ -192,6 +204,13 @@ const ci = bootstrap(d),
   auto = bootstrap(au.map(x => ({ cluster: x.cluster, v: x.auto[1] - x.auto[0] }))),
   disc = d.filter(x => x.v).length,
   cnt = v => d.filter(x => x.pref === v).length;
+const opposed = (ci.low > 0 && auto.high < 0) || (ci.high < 0 && auto.low > 0),
+  clusters = new Set(d.map(x => x.cluster)).size,
+  conclusion = !reliable
+    ? 'NONE, the judge fails its controls or has none'
+    : opposed
+      ? 'NONE, the automatic check clearly points the other way'
+      : verdict(ci, MARGIN, clusters, disc);
 const line = (l, t) =>
   `  ${t}: ${l.length} questions, current ${P(mean(l.map(x => x.cur)))} %, passages ${P(mean(l.map(x => x.pas)))} %`;
 const txt = [
@@ -207,7 +226,7 @@ const txt = [
   `Automatic check, German questions (at least 70 % of the known answer's words): current ${P(mean(au.map(x => +x.auto[0])))} %, passages ${P(mean(au.map(x => +x.auto[1])))} %; difference ${P(auto.mean)} [${P(auto.low)} to ${P(auto.high)}]`,
   `Judge: known answers accepted ${okGood}/${good.length}, foreign answers rejected ${okBad}/${good.length}; the two passes agree on ${d.filter(x => x.agree).length}/${d.length}`,
   `Means per answer: ${JSON.stringify(data.stats)}`,
-  `VERDICT at the margin of ${P(MARGIN)} points: ${reliable ? verdict(ci, MARGIN, d.length, disc) : 'NONE, the judge fails its controls'}`
+  `VERDICT at the margin of ${P(MARGIN)} points: ${conclusion}`
 ].join('\n');
 fs.writeFileSync(path.join(dir, 'result.txt'), txt + '\n');
 console.log(txt);

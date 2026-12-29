@@ -108,6 +108,19 @@ test('brings a few row groups of a table with its column names', () => {
   assert.ok(small.reduce((sum, hit) => sum + hit.chars, 0) <= 3000);
 });
 
+test('a second table keeps its own column names only', () => {
+  const rows = (n, row) => Array.from({ length: n }, (_, i) => row(i)).join('\n');
+  const staff = `| Employee | Salary |\n| --- | --- |\n${rows(50, i => `| Person ${i} | ${i * 10} |`)}`;
+  const goods = `| Product | Weight |\n| --- | --- |\n${rows(30, i => `| TARGET${i} | ${i} kg |`)}`;
+  const index = buildCorpusIndex([
+    { id: 'both', name: 'Both', text: `## Lists\n\n${staff}\n\n${goods}` }
+  ]);
+  const [hit] = collectPassages(index, 'TARGET15', { limit: 1 });
+  assert.match(hit.text, /TARGET15/);
+  assert.match(hit.text, /\| Product \| Weight \|/);
+  assert.doesNotMatch(hit.text, /\| Employee \|/);
+});
+
 test('finds a compound by the words it is made of', () => {
   assert.equal(collectPassages(index, 'Personenbahnhof')[0]?.docId, 'b');
 });

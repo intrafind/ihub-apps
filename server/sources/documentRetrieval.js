@@ -634,7 +634,8 @@ function isTableRows(text) {
  * nearest `|---|` line in the text before it. '' when the passage has them itself.
  */
 function tableHeaderOf(index, partIndex, passage) {
-  if (!TABLE_ROW.test(passage.split('\n', 1)[0])) return '';
+  const [first, second = ''] = passage.split('\n', 2);
+  if (!TABLE_ROW.test(first) || TABLE_RULE.test(second)) return '';
   const { sectionIndex, text } = index.parts[partIndex];
   const before = text.slice(0, Math.max(0, text.indexOf(passage)));
   for (let at = partIndex; index.parts[at]?.sectionIndex === sectionIndex; at--) {

@@ -101,14 +101,16 @@ test('a model on several servers counts on the smallest context window of them',
   const several = { id: 'several', endpoints: [{ url: a }, { url: b }] };
   const windows = modelDiscoveryService.endpointWindows;
   try {
-    windows.set(a, 131072);
+    windows.set(`several\n${a}`, 131072);
     // The other one is unknown: it may be smaller.
     assert.equal(modelDiscoveryService.getSafeContextWindow(several), null);
-    windows.set(b, 32768);
+    windows.set(`several\n${b}`, 32768);
     assert.equal(modelDiscoveryService.getSafeContextWindow(several), 32768);
-    windows.set(a, 131072);
+    windows.set(`several\n${a}`, 131072);
     assert.equal(modelDiscoveryService.getSafeContextWindow(several), 32768);
     assert.equal(chatCompactThresholdTokens(several), 16384);
+    modelDiscoveryService.clearCache('several');
+    assert.equal(modelDiscoveryService.getSafeContextWindow(several), null);
   } finally {
     windows.clear();
   }

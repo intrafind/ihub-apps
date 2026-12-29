@@ -28,6 +28,7 @@ import express from 'express';
 delete process.env.OPENAI_API_KEY;
 delete process.env.LOCAL_API_KEY;
 delete process.env.DEFAULT_API_KEY;
+delete process.env.MISTRAL_API_KEY;
 process.env.GATEWAY_API_KEY = 'gateway-env-key';
 process.env.ANTHROPIC_API_KEY = 'sk-ant-env';
 

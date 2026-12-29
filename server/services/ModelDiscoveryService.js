@@ -72,8 +72,9 @@ class ModelDiscoveryService {
     this.pendingRequests = new Map();
 
     /**
-     * Context length each endpoint of a model reported last, by its address.
-     * Without expiry: a chat may reach a server nobody asked for a while.
+     * Context length each endpoint of a model reported last, by model and address.
+     * Without expiry: a chat may reach a server nobody asked for a while. The next call
+     * to that server asks again once its discovery result is too old, and corrects this.
      * @type {Map<string, number|null>}
      */
     this.endpointWindows = new Map();
@@ -211,7 +212,8 @@ class ModelDiscoveryService {
         timestamp: Date.now()
       };
       this.cache.set(this._cacheKey(model), discovered);
-      if (model.endpoint) this.endpointWindows.set(model.url, discovered.maxModelLen);
+      if (model.endpoint)
+        this.endpointWindows.set(`${model.id}\n${model.url}`, discovered.maxModelLen);
 
       return discoveredModelId;
     } catch (error) {
@@ -328,7 +330,9 @@ class ModelDiscoveryService {
    */
   getSafeContextWindow(model) {
     if (!hasEndpoints(model)) return this.getDiscoveredContextWindow(model.id);
-    const windows = model.endpoints.map(({ url }) => this.endpointWindows.get(url));
+    const windows = model.endpoints.map(({ url }) =>
+      this.endpointWindows.get(`${model.id}\n${url}`)
+    );
     return windows.every(Boolean) ? Math.min(...windows) : null;
   }
 
@@ -351,12 +355,20 @@ class ModelDiscoveryService {
   clearCache(modelConfigId = null) {
     if (modelConfigId) {
       this.cache.delete(modelConfigId);
+      // A model with several servers has an entry for each of them.
+      for (const key of [...this.cache.keys()]) {
+        if (key.startsWith(`${modelConfigId}@`)) this.cache.delete(key);
+      }
+      for (const key of [...this.endpointWindows.keys()]) {
+        if (key.startsWith(`${modelConfigId}\n`)) this.endpointWindows.delete(key);
+      }
       logger.debug('Cleared model discovery cache', {
         component: 'ModelDiscoveryService',
         modelConfigId
       });
     } else {
       this.cache.clear();
+      this.endpointWindows.clear();
       logger.debug('Cleared all model discovery cache', {
         component: 'ModelDiscoveryService'
       });

@@ -3,10 +3,14 @@
 
 // node pairs.mjs CHECKOUT OUT.jsonl : the questions of collect.mjs (same seed) with known answers and the prompt hash
 import fs from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
-const [, , root, out] = process.argv;
-const { buildProjects } = await import(root + '/tests/load/answer-quality/data.mjs'),
-  { buildPairs } = await import(root + '/tests/load/answer-quality/prompts.mjs');
+import { pathToFileURL } from 'node:url';
+const [, , checkout, out] = process.argv;
+const root = path.resolve(checkout),
+  load = file => import(pathToFileURL(path.join(root, 'tests/load/answer-quality', file)));
+const { buildProjects } = await load('data.mjs'),
+  { buildPairs } = await load('prompts.mjs');
 const p = await buildPairs(
   await buildProjects({ cacheDir: root + '/tests/load/results/answer-quality/data', seed: 23 }),
   { perProject: id => (id.startsWith('german') ? 75 : 23), seed: 23 }
