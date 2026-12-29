@@ -11,6 +11,8 @@ import { getLocalizedContent } from '../../../utils/localizeContent';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
 import AdminLoadError from '../components/AdminLoadError';
 import AdminPageSkeleton from '../components/AdminPageSkeleton';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import {
   CALLOUT_CLASS,
   INPUT_CLASS,
@@ -41,6 +43,9 @@ const ANSWER_CHARS = 40_000;
 
 let nextId = 0;
 const emptyQuestion = () => ({ id: ++nextId, question: '', oldAnswer: '', variables: {} });
+
+/** Nothing typed in yet: the baseline of the check before leaving. */
+const NOTHING_TYPED = [];
 
 const withoutEmpty = values =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim()));
@@ -173,6 +178,8 @@ function CompareForm({ run, assistant, models }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const own = questions.filter(({ question }) => question.trim());
+  const typed = questions.filter(({ question, oldAnswer }) => question.trim() || oldAnswer.trim());
+  const { blocker, markSaved } = useUnsavedChanges(NOTHING_TYPED, typed);
 
   const start = async event => {
     event.preventDefault();
@@ -191,6 +198,7 @@ function CompareForm({ run, assistant, models }) {
         ...(modelId && { modelId }),
         ...(judgeModelId && { judgeModelId })
       });
+      markSaved();
       navigate(comparisonHref(run.id, comparison.id));
     } catch (failure) {
       const text = switchOverError(failure, t, i18n.language);
@@ -270,6 +278,7 @@ function CompareForm({ run, assistant, models }) {
       >
         {t('admin.switchOver.start.submit')}
       </button>
+      <UnsavedChangesDialog blocker={blocker} />
     </form>
   );
 }
