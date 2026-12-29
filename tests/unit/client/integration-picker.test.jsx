@@ -311,6 +311,28 @@ describe('the chips under the composer', () => {
     expect(screen.queryByText('enaio DMS')).toBeNull();
   });
 
+  it('show that sub-agents are off in the chat, and turn them on again', () => {
+    const onChange = jest.fn();
+    const { rerender } = render(
+      <IntegrationChips
+        rows={[]}
+        enabledTools={[]}
+        subAgents={{ available: true, enabled: false, onChange }}
+      />
+    );
+    fireEvent.click(screen.getByTestId('sub-agents-off-chip'));
+    expect(onChange).toHaveBeenCalledWith(true);
+    // On is the usual state: no chip.
+    rerender(
+      <IntegrationChips
+        rows={[]}
+        enabledTools={[]}
+        subAgents={{ available: true, enabled: true, onChange }}
+      />
+    );
+    expect(screen.queryByTestId('sub-agents-off-chip')).toBeNull();
+  });
+
   it('turn the scope into a dropdown for an app that shows it inline', () => {
     const onScopeChange = jest.fn();
     render(
