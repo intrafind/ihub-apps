@@ -19,14 +19,15 @@ const TEXT_KEYS = new Set([
   ...['activity', 'text', 'speak', 'prompt', 'title', 'displayName', 'triggerQueries']
 ]);
 
+/** Fields of a dialog that say nothing about what it does. */
+const NO_STEPS = new Set(['id', 'mcs.metadata', '#comments', '#remarks']);
+
 /** A dialog without what differs from agent to agent: step IDs, the agent's own name. */
 function comparable(value, withoutTexts, key) {
   if (withoutTexts && TEXT_KEYS.has(key) && !isObject(value)) return '';
   if (Array.isArray(value)) return value.map(item => comparable(item, withoutTexts));
   if (isObject(value)) {
-    const kept = Object.entries(value).filter(
-      ([name]) => name !== 'id' && name !== 'mcs.metadata' && name !== '#comments'
-    );
+    const kept = Object.entries(value).filter(([name]) => !NO_STEPS.has(name));
     // "None of these", the one text of a standard topic in a field called `value`.
     const label = withoutTexts && value.kind === 'SetTextVariable';
     return Object.fromEntries(

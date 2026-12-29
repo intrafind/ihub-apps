@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { joined, say } from '../../messages.js';
-import { pointer } from '../../ledger.js';
+import { plainText, pointer } from '../../ledger.js';
 import { each, isObject } from './load.js';
 
 /**
@@ -361,6 +361,26 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
     agent.web?.enableWebSearch
   );
   readSegments(context, assistant, file, `${at}${base}/instructions`, agent.instructions);
+  readStarters(
+    context,
+    assistant,
+    file,
+    `${at}${base}/conversationStarters`,
+    agent.conversationStarters
+  );
+  readSettingsGreeting(context, assistant, place(`${base}/greetingText`), agent.greetingText);
+  for (const path of ['', '/settings', base, `${base}/memory`]) {
+    const memory = place(`${path}/enableMemory`);
+    flag(
+      context,
+      assistant,
+      memory,
+      ledger.valueAt(...memory),
+      say`Memory`,
+      'lost',
+      say`The agent remembered what people told it in earlier chats. An iHub app starts every chat afresh. What the agent remembered is not in the export.`
+    );
+  }
   each(agent.a2A?.skills, `${base}/a2A/skills`).forEach(([skill, skillAt]) => {
     const what = say`How it introduces itself to other agents: ${skill?.name || ''}`;
     for (const key of ['name', 'description']) {
@@ -376,7 +396,7 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
     info(context, assistant, place(`${skillAt}/id`), say`ID`);
     info(context, assistant, place(`${skillAt}/$kind`), say`Kind of record`);
   });
-  for (const path of ['/web', '/a2A', '/instructions']) {
+  for (const path of ['/web', '/a2A', '/instructions', '/memory']) {
     info(context, assistant, place(`${base}${path}/$kind`), say`Kind of record`);
   }
 }
@@ -410,6 +430,58 @@ function readSegments(context, assistant, file, at, instructions) {
       });
     }
   });
+}
+
+/** `[{ title, text }]`: what people can click at the start of a chat. */
+function readStarters(context, assistant, file, at, list) {
+  each(list, at).forEach(([starter, starterAt]) => {
+    const isText = typeof starter === 'string';
+    const text = [isText ? starter : starter?.text, starter?.title].find(
+      one => typeof one === 'string' && one.trim()
+    );
+    if (!text) return;
+    const slot = `starter:${assistant.starters.length}`;
+    const what = say`Conversation starter`;
+    const claim = { assistant: assistant.key, slot, what };
+    assistant.starters.push(isText ? { text } : { title: plainText(starter.title), text });
+    if (isText) {
+      context.ledger.claim(file, starterAt, claim);
+      return;
+    }
+    context.ledger.claim(file, `${starterAt}/text`, claim);
+    // A title that is no text stays "not recognised".
+    if (typeof starter.title === 'string') {
+      context.ledger.claim(file, `${starterAt}/title`, { ...claim, reference: true });
+    }
+    for (const key of ['$kind', 'kind', 'id']) {
+      info(context, assistant, [file, `${starterAt}/${key}`], say`Kind of record`);
+    }
+  });
+}
+
+/** A greeting as iHub can show it, or `''`: a formula would stand there for everyone to see. */
+export function greetingText(assistant, text) {
+  const shown = text.replace(/\{+\s*System\.Bot\.Name\s*\}+/gi, assistant.name || '');
+  return /\{[^}]*\}/.test(shown) || shown.startsWith('=') ? '' : shown.trim() && shown;
+}
+
+function readSettingsGreeting(context, assistant, [file, at], text) {
+  if (typeof text !== 'string') return;
+  const shown = greetingText(assistant, text);
+  if (shown) {
+    assistant.greeting = shown;
+    const what = say`Greeting`;
+    context.ledger.claim(file, at, { assistant: assistant.key, slot: 'greeting', what });
+    return;
+  }
+  fate(
+    context,
+    assistant,
+    [file, at],
+    say`Greeting`,
+    'manual',
+    say`It holds a placeholder that only Copilot Studio fills in. Write the greeting again in the app editor, without it.`
+  );
 }
 
 const MICROSOFT_365 = {
@@ -453,13 +525,7 @@ export function readInstructions(context, assistant, file, at, value) {
   if (typeof value.instructions === 'string')
     claim('/instructions', 'instructions', say`Instructions`);
 
-  each(value.conversationStarters, '/conversationStarters').forEach(([starter, starterAt]) => {
-    if (typeof starter?.text !== 'string') return;
-    const slot = `starter:${assistant.starters.length}`;
-    assistant.starters.push({ title: starter.title, text: starter.text });
-    claim(`${starterAt}/text`, slot, say`Conversation starter`);
-    claim(`${starterAt}/title`, slot, say`Conversation starter`, { reference: true });
-  });
+  readStarters(context, assistant, file, `${at}/conversationStarters`, value.conversationStarters);
 
   const can = isObject(value.gptCapabilities) ? value.gptCapabilities : {};
   const inCan = key => place(`/gptCapabilities/${key}`);

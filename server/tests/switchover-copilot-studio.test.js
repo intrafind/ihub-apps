@@ -297,7 +297,9 @@ describe('Copilot Studio solutions', () => {
     );
     assert.equal(line('File Price list.pdf').outcome, 'moved');
     assert.equal(line('File Gone.pdf').outcome, 'lost');
-    assert.match(line('File data').why, /damaged/);
+    const broken = line('Topic "Broken"');
+    assert.equal(broken.assistant, BOT);
+    assert.equal(broken.preview, 'kind: [AdaptiveDialog');
     assert.equal(line('Topic "Old"').why, 'Switched off.');
   });
 
@@ -717,7 +719,7 @@ ${action}`;
     const setting = lines.find(row => row.what === 'Setting "Key"');
     assert.equal(setting.outcome, 'lost');
     assert.equal(setting.preview, '••••');
-    assert.equal(line('Tables, their forms and views').outcome, 'lost');
+    assert.equal(line('Table "x"').outcome, 'lost');
     assert.match(line('Parts the solution needs').what, /Account/);
     assert.equal(line('ImportExportXml › Novel').unknown, true);
   });

@@ -4,6 +4,7 @@
 import { joined, say } from '../messages.js';
 import {
   fate,
+  greetingText,
   info,
   readPlaceholders,
   readConfiguration,
@@ -11,6 +12,7 @@ import {
   readRecord,
   together
 } from './copilotStudio/agent.js';
+import { readCapability } from './copilotStudio/capabilities.js';
 import {
   each,
   enter,
@@ -19,10 +21,12 @@ import {
   isObject,
   isSolutionFile,
   isWorkspaceFile,
+  kindOf,
   loadSolution,
   loadWorkspace,
   textOf
 } from './copilotStudio/load.js';
+import { readSkill, skillFile, skillFolderOf } from './copilotStudio/skills.js';
 import {
   addHelper,
   finishConnectors,
@@ -43,6 +47,7 @@ import {
   stepsOf,
   triggerOf
 } from './copilotStudio/topics.js';
+import { leavesOf } from '../ledger.js';
 import { listed, nameLeftovers, nameSpareFile, savedName } from './support.js';
 
 /**
@@ -73,8 +78,9 @@ export const copilotStudio = {
   },
 
   read(files, ledger) {
-    const context = { files, ledger, assistants: [], agentKeys: new Map() };
+    const context = { files, ledger, assistants: [], agentKeys: new Map(), unread: new Map() };
     const roots = findRoots(files);
+    context.roots = roots;
     for (const root of roots) {
       if (root.workspace) loadWorkspace(context, root);
       else loadSolution(context, root);
@@ -95,6 +101,7 @@ export const copilotStudio = {
     for (const path of files.paths) {
       if (!ledger.has(path)) nameSpareFile(files, ledger, path, SPARE_FILE);
     }
+    settleRestUnread(context);
     noteLimits(context, roots);
     for (const assistant of context.assistants) delete assistant.connectorActions;
     return context.assistants;
@@ -161,6 +168,19 @@ function noteLimits(context, roots) {
       why: say`A solution holds only what was put into it. If "Add required objects" was not used before the export, tools, flows or files can be missing. Compare the lists in Copilot Studio with this report.`
     });
   }
+  if (roots.some(root => root.bots.length > 0)) {
+    ledger.note({
+      what: say`Settings of the channels`,
+      why: say`An export can lack the details of the channels, such as Teams or a website. Look them up in Copilot Studio under Channels if you still need them.`
+    });
+  }
+  const tables = roots.filter(root => !root.workspace).flatMap(tablesIn);
+  if (tables.length > 0) {
+    ledger.note({
+      what: say`Rows of the tables: ${listed([...new Set(tables)])}`,
+      why: say`A solution holds how its tables are built, never their rows. If the app needs the content, export the rows from Power Apps as Excel or CSV files and add them to the project.`
+    });
+  }
   if (roots.some(root => root.workspace)) {
     ledger.note({
       what: say`Uploaded files and connectors`,
@@ -183,12 +203,20 @@ function readRoot(context, root) {
     owners.set(part.schema, readChildAgent(context, bot.assistant, part));
   }
 
-  const parts = root.components.map(part => ({
-    part,
-    bot: byBot.get(part.bot),
-    assistant: owners.get(part.parent) || byBot.get(part.bot)?.assistant || null
-  }));
   const names = new Map(root.components.map(part => [part.schema, part]));
+  const parts = root.components.map(part => {
+    // A file can belong to a skill, and the skill to a child agent.
+    const above = [part];
+    while (names.has(above.at(-1).parent) && !above.includes(names.get(above.at(-1).parent))) {
+      above.push(names.get(above.at(-1).parent));
+    }
+    const bot = byBot.get(above.map(one => one.bot).find(Boolean));
+    const owner = above.map(one => owners.get(one.parent)).find(Boolean);
+    part.assistant = owner || bot?.assistant || null;
+    part.skill = above.slice(1).find(one => kindOf(one) === 'InlineAgentSkill');
+    return { part, bot, assistant: part.assistant };
+  });
+  for (const { part, assistant } of parts) settleRemarks(context, assistant, part);
   root.nameOf = schema => {
     const part = names.get(schema);
     return part && (part.data?.value.modelDisplayName || part.name || part.schema);
@@ -205,6 +233,7 @@ function readRoot(context, root) {
     readMainInstructions(context, bot, own);
   }
   for (const entry of parts) readPart(context, root, entry);
+  for (const { part, assistant } of parts) nameFlowOwner(root, assistant, part);
   for (const bot of root.bots) {
     readTopics(
       context,
@@ -213,6 +242,7 @@ function readRoot(context, root) {
       parts.filter(({ part, bot: owner }) => owner === bot && isTopic(part)).map(({ part }) => part)
     );
   }
+  readTests(context, parts);
   settleRecords(context, parts);
 
   for (const [schema, child] of owners) {
@@ -223,9 +253,9 @@ function readRoot(context, root) {
     finishConnectors(context, assistant);
     readPlaceholders(context, assistant, root.nameOf);
   }
+  settleUnusedConnectors(context, root);
   if (root.workspace) readWorkspaceRest(context, root);
   else readSolutionRest(context, root);
-  settleUnusedConnectors(context, root);
   readFlows(context, root);
   for (const { record, config, assistant } of root.bots) {
     for (const place of [record, config]) {
@@ -233,7 +263,7 @@ function readRoot(context, root) {
     }
   }
   for (const { part, assistant } of parts) {
-    for (const file of [part.data?.file, part.meta?.file]) {
+    for (const file of [part.source, part.meta?.file]) {
       if (!file) continue;
       if (assistant) nameLeftovers(context.ledger, file, '', assistant, ownName(part));
       else if (part.name) context.ledger.record(file, '', { name: part.name });
@@ -246,6 +276,74 @@ const ownName = ({ data, name, base }) =>
   data?.value.kind === 'GptComponentMetadata' || name === base ? '' : name;
 
 const isTopic = part => part.data?.value.kind === 'AdaptiveDialog';
+
+/** A flow or workflow a part names runs for the agent of this part. */
+function nameFlowOwner(root, assistant, part) {
+  if (!assistant || !part.data) return;
+  for (const [at, value] of leavesOf(part.data.value)) {
+    const flow = /\/(flow|workflow)Id$/i.test(at) && root.flows.get(idOf(value));
+    if (flow) flow.owner ||= assistant.key;
+  }
+}
+
+/** Lines whose end stands after a `#` without quotes, which YAML leaves out. */
+function settleRemarks(context, assistant, part) {
+  each(part.data?.value['#remarks'], '/#remarks').forEach(([, at]) =>
+    fate(
+      context,
+      assistant,
+      [part.data.file, at],
+      say`${titleOf(part)}: text after "#"`,
+      'manual',
+      say`This line holds a "#" without quotes. What stands after it counts as a remark in this file format, so it was left out. If it belongs to the text, add it by hand.`
+    )
+  );
+}
+
+const TITLES = {
+  AdaptiveDialog: name => say`Topic "${name}"`,
+  TaskDialog: name => say`Tool "${name}"`,
+  AgentDialog: name => say`Child agent "${name}"`,
+  GptComponentMetadata: () => say`Instructions`,
+  KnowledgeSourceConfiguration: name => say`Knowledge "${name}"`,
+  ExternalTriggerConfiguration: name => say`Trigger "${name}"`,
+  InlineAgentSkill: name => say`Skill "${name}"`,
+  AgentHook: name => say`Hook "${name}"`,
+  McpTool: name => say`MCP server "${name}"`,
+  ConnectorTool: name => say`Tool "${name}"`
+};
+
+/** What a part is, and its name. */
+function titleOf(part) {
+  const kind = kindOf(part);
+  const name = part.name || part.schema;
+  return Object.hasOwn(TITLES, kind)
+    ? TITLES[kind](name)
+    : say`"${name}" (${kind || say`part without a kind`})`;
+}
+
+const UNREAD = say`This importer cannot read how this file is written, so nothing in it was moved. Open this part in Copilot Studio and take over by hand what you need; the text of the file stands in the details of this line. Only if it is cut off there, export the agent again.`;
+
+/** A part whose file is no readable YAML: its text, under its own name. */
+function settleUnread(context, assistant, part) {
+  const { secret } = part.unread;
+  const isMain = part.unread.kind === 'GptComponentMetadata';
+  if (isMain && assistant && !part.off) {
+    assistant.whyNoInstructions = say`The export holds them, but this importer cannot read the file. Copy them from Copilot Studio. Without them it is a plain chat.`;
+  }
+  const what = titleOf(part);
+  if (part.off) info(context, assistant, [part.source, ''], what, say`Switched off.`);
+  else fate(context, assistant, [part.source, ''], what, 'lost', UNREAD, { secret });
+}
+
+/** Files that are no part of an agent, such as its settings. */
+function settleRestUnread(context) {
+  for (const [path, { secret }] of context.unread) {
+    const root = context.roots.find(({ paths }) => paths.includes(path));
+    const assistant = root?.workspace ? root.bots[0].assistant : null;
+    fate(context, assistant, [path, ''], say`File ${path}`, 'lost', UNREAD, { secret });
+  }
+}
 
 /** A component collection is shared by agents; its parts go to the first that uses it. */
 function attachCollections(context, root, byBot) {
@@ -387,12 +485,17 @@ function readMainInstructions(context, bot, own) {
 // Parts of an agent
 
 function readPart(context, root, { part, assistant }) {
+  if (part.known) return;
   part.known = true;
   if (part.type === FILE_ATTACHMENT) {
-    readAttachment(context, assistant, part);
+    part.claim = readAttachment(context, root, assistant, part);
     return;
   }
   const { data } = part;
+  if (part.unread) {
+    settleUnread(context, assistant, part);
+    return;
+  }
   if (!data) {
     // A data file that cannot be read has its own line.
     return;
@@ -400,9 +503,10 @@ function readPart(context, root, { part, assistant }) {
   const { file, value } = data;
   const whole = [file, ''];
   const name = part.name || part.schema;
-  const kind = String(value.kind || '');
+  const kind = kindOf(part);
   if (kind === 'GptComponentMetadata' && assistant) return;
   if (isTopic(part) && assistant) return;
+  if (part.type === TEST_CASE && assistant) return;
   if (!assistant) {
     fate(
       context,
@@ -419,6 +523,16 @@ function readPart(context, root, { part, assistant }) {
     if (part.off) info(context, assistant, whole, say`Child agent "${name}"`, say`Switched off.`);
   } else if (kind === 'TaskDialog') {
     part.known = readTool(context, root, assistant, part);
+  } else if (kind === 'InlineAgentSkill') {
+    const files = root.components.filter(
+      other => other.skill === part && other.type === FILE_ATTACHMENT
+    );
+    readSkill(context, root, assistant, part, files, file => {
+      readPart(context, root, { part: file, assistant });
+      return file.claim;
+    });
+  } else if (readCapability(context, root, assistant, part)) {
+    // It has its line.
   } else if (kind === 'KnowledgeSourceConfiguration') {
     part.known = readKnowledge(context, root, assistant, part);
   } else if (kind === 'ExternalTriggerConfiguration') {
@@ -491,16 +605,14 @@ function readPart(context, root, { part, assistant }) {
       'lost',
       say`It translates the texts of topics, and topics are not moved. Translations of the app are entered in the app editor.`
     );
-  } else if (part.type === TEST_CASE || part.type === METRIC) {
+  } else if (part.type === METRIC) {
     fate(
       context,
       assistant,
       whole,
-      part.type === TEST_CASE ? say`Test "${name}"` : say`Own statistic "${name}"`,
+      say`Own statistic "${name}"`,
       'lost',
-      part.type === TEST_CASE
-        ? say`Its questions are not imported. Use them for the comparison of old and new answers.`
-        : say`iHub counts other things. An app cannot bring its own.`
+      say`iHub counts other things. An app cannot bring its own.`
     );
   } else {
     // Another kind stays unclaimed, so that it shows as "not recognised".
@@ -508,16 +620,25 @@ function readPart(context, root, { part, assistant }) {
   }
 }
 
-function readAttachment(context, assistant, part) {
+/** @returns {object|null} The claim on the file, for whatever else belongs to it. */
+function readAttachment(context, root, assistant, part) {
   const { files, ledger } = context;
-  const { meta } = part;
+  const { meta, skill } = part;
+  const isOff = part.off || skill?.off;
+  // Every skill has a file of the same name: beside the export, nobody can tell whose it is.
+  const isClear = !skill || root.components.filter(other => other.skill).length === 1;
   const beside =
-    part.attachments.length === 0 && !part.off && assistant ? findBeside(context, part) : {};
+    part.attachments.length === 0 && !isOff && assistant && isClear
+      ? findBeside(context, part)
+      : {};
   const path = part.attachments[0] ?? beside.path;
   if (path && !ledger.has(path)) ledger.addFile(path, files.bytes(path));
-  const what = say`File ${part.name}`;
-  if (part.off || !assistant) {
-    const [outcome, why] = part.off
+  const own = fileName(part, meta.value.filedata);
+  const { what, ...named } = skill
+    ? skillFile(assistant ?? { files: [] }, skill.name || skill.schema, own)
+    : { name: own, what: say`File ${part.name}` };
+  if (isOff || !assistant) {
+    const [outcome, why] = isOff
       ? ['info', say`Switched off.`]
       : ['lost', say`It belongs to no agent of this export.`];
     const places = [
@@ -525,8 +646,10 @@ function readAttachment(context, assistant, part) {
       part.nameAt,
       [meta.file, '/botcomponent/filedata']
     ];
-    for (const [file, at] of places) ledger.settle(file, at, { what, outcome, why });
-    return;
+    for (const [file, at] of places) {
+      ledger.settle(file, at, { assistant: assistant?.key, what, outcome, why });
+    }
+    return null;
   }
   const claim = {
     assistant: assistant.key,
@@ -534,8 +657,12 @@ function readAttachment(context, assistant, part) {
     what
   };
   assistant.files.push({
-    name: fileName(part, meta.value.filedata),
-    ...(path && { bytes: files.bytes(path), ...(beside.why && { why: beside.why }) }),
+    ...(path && {
+      ...(skill && { todo: named.todo }),
+      bytes: files.bytes(path),
+      why: joined([beside.why, named.why])
+    }),
+    name: named.name,
     ...(!path && {
       why:
         beside.why ||
@@ -546,6 +673,7 @@ function readAttachment(context, assistant, part) {
   ledger.claim(...part.nameAt, { ...claim, reference: true });
   ledger.claim(meta.file, '/botcomponent/filedata', { ...claim, reference: true });
   settleRoutingHint(context, assistant, part, what);
+  return claim;
 }
 
 /** A file the solution only names, uploaded beside it under its own name. */
@@ -761,6 +889,41 @@ function readTrigger(context, root, assistant, part) {
   );
 }
 
+/** All tests of an agent are one line; its details hold each question under the name of the test. */
+function readTests(context, parts) {
+  for (const assistant of new Set(parts.map(entry => entry.assistant))) {
+    const tests = parts
+      .filter(({ part }) => assistant && part.assistant === assistant && part.type === TEST_CASE)
+      .map(({ part }) => part);
+    const inUse = tests.filter(part => !part.off && !part.unread);
+    const settle = (own, slot, outcome, why) =>
+      together(
+        context,
+        assistant,
+        slot,
+        own.flatMap(part => [
+          ...(part.data ? [[part.data.file, '']] : []),
+          ...(part.meta ? [[part.meta.file, `${part.meta.at}/category`]] : [])
+        ]),
+        say`Tests: ${listed(own.map(part => part.name || part.schema))}`,
+        outcome,
+        why
+      );
+    settle(
+      inUse,
+      'tests',
+      'lost',
+      say`Their questions are not imported. Use them for the comparison of old and new answers.`
+    );
+    settle(
+      tests.filter(part => part.off),
+      'tests:off',
+      'info',
+      say`Switched off.`
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Topics
 
@@ -768,7 +931,6 @@ function readTopics(context, root, bot, topics) {
   const { ledger } = context;
   const { assistant } = bot;
   const english = String(bot.record?.value.language ?? '1033') === '1033';
-  const present = new Set(root.components.map(part => part.schema));
   const missing = new Set();
   const standard = [];
   const translated = [];
@@ -786,7 +948,7 @@ function readTopics(context, root, bot, topics) {
       info(context, assistant, whole, name, say`Switched off.`);
       continue;
     }
-    for (const called of calledTopics(value)) if (!present.has(called)) missing.add(called);
+    for (const called of calledTopics(value)) if (!isHeld(root, called)) missing.add(called);
     for (const [step] of stepsOf(value)) {
       const flow = step.flowId && root.flows.get(idOf(step.flowId));
       if (flow) flow.owner ||= assistant.key;
@@ -862,13 +1024,28 @@ function readTopics(context, root, bot, topics) {
   }
 }
 
+/** Whether the export has a topic, under its full name or, in a folder, as a file. */
+function isHeld(root, schema) {
+  const wanted = schema.toLowerCase();
+  // Without its settings file a folder does not say how its agent is called inside.
+  const own = wanted.slice(wanted.indexOf('.'));
+  return (
+    root.components.some(part =>
+      [wanted, ...(root.bots[0]?.schema ? [] : [own])].includes(part.schema.toLowerCase())
+    ) ||
+    root.paths.some(path => {
+      const lower = path.slice(root.prefix.length).toLowerCase();
+      return lower.startsWith(`botcomponents/${wanted}/`);
+    })
+  );
+}
+
 /** A start topic that greets: its text is the greeting, its quick replies are starters. */
 function readGreeting(context, assistant, file, topic) {
   const greeting = greetingOf(topic);
   if (!greeting || assistant.greeting) return false;
-  const text = greeting.text.replace(/\{+\s*System\.Bot\.Name\s*\}+/gi, assistant.name || '');
-  // A formula in a greeting would stand there for everyone to see.
-  if (!text.trim() || /\{[^}]*\}/.test(text) || text.startsWith('=')) return false;
+  const text = greetingText(assistant, greeting.text);
+  if (!text) return false;
   assistant.greeting = text;
   const { ledger } = context;
   ledger.claim(file, greeting.at, {
@@ -956,7 +1133,8 @@ const OTHER_FOLDERS = {
   entities: say`Tables`,
   roles: say`Security roles`,
   dashboards: say`Dashboards`,
-  formulas: say`Table formulas`
+  formulas: say`Table formulas`,
+  optionsets: say`Choice lists of tables`
 };
 const OTHER_SECTIONS = {
   Entities: say`Tables, their forms and views`,
@@ -981,6 +1159,47 @@ const OTHER_SECTIONS = {
 };
 const NOT_AN_AGENT = say`Part of the Power Platform solution, not of an agent. iHub has no counterpart; keep the solution if you still need it.`;
 
+/** A table in the solution file by the name people see, else the one inside. */
+const tableName = entity =>
+  String(entity?.Name?.['@LocalizedName'] || textOf(entity?.Name) || '').trim();
+
+/** The tables a solution brings along: in its one large file, or a folder each. */
+function tablesIn(root) {
+  const names = new Map();
+  const add = name => name && !names.has(name.toLowerCase()) && names.set(name.toLowerCase(), name);
+  const { value } = root.customizations ?? {};
+  for (const [entity] of each(value?.Entities?.Entity, '')) add(tableName(entity));
+  for (const path of root.paths) {
+    add(/^entities\/([^/]+)\//i.exec(path.slice(root.prefix.length))?.[1]);
+  }
+  return [...names.values()];
+}
+
+/** What a file of an unpacked solution describes that is no part of an agent. */
+function describesOther(relative) {
+  if (/^other\/relationships(\.xml|\/)/i.test(relative)) return say`Relations between tables`;
+  const [folder, item, ...below] = relative.split('/');
+  const what =
+    Object.hasOwn(OTHER_FOLDERS, folder.toLowerCase()) && OTHER_FOLDERS[folder.toLowerCase()];
+  if (what && item) {
+    const name = below.length > 0 ? item : item.replace(/(\.data|\.meta)?\.xml$/i, '');
+    return folder.toLowerCase() === 'entities' ? say`Table "${name}"` : say`${what}: ${name}`;
+  }
+  return null;
+}
+
+/** The connector a file such as `Connector/new_tickets_script.csx` belongs to. */
+function connectorByFile(root, path) {
+  const stem = file =>
+    file
+      .slice(file.lastIndexOf('/') + 1)
+      .replace(/(_(script|openapidefinition|connectionparameters))?\.\w+$/i, '')
+      .toLowerCase();
+  return [...root.connectors.values()].find(({ definition, parameters }) =>
+    [definition, parameters].some(file => file && stem(file) === stem(path))
+  );
+}
+
 function readSolutionRest(context, root) {
   const { files, ledger } = context;
   const relative = path => path.slice(root.prefix.length).toLowerCase();
@@ -989,6 +1208,10 @@ function readSolutionRest(context, root) {
   if (root.customizations) {
     const { file, value } = root.customizations;
     const top = '/ImportExportXml';
+    for (const [entity, below] of each(value.Entities?.Entity, `${top}/Entities/Entity`)) {
+      const name = tableName(entity);
+      if (name) fate(context, null, at(file, below), say`Table "${name}"`, 'lost', NOT_AN_AGENT);
+    }
     for (const [section, what] of Object.entries(OTHER_SECTIONS)) {
       fate(context, null, at(file, `${top}/${section}`), what, 'lost', NOT_AN_AGENT);
     }
@@ -1036,19 +1259,49 @@ function readSolutionRest(context, root) {
       // A script of a connector, or a file the solution does not list.
       ledger.addFile(path, files.bytes(path));
       if (/\.csx?$/.test(name)) {
+        const connector = connectorByFile(root, path);
         fate(
           context,
-          null,
+          connector?.owner,
           at(path, ''),
-          say`Program code of a connector`,
+          say`Program code of connector "${connector?.name || files.nameOf(path)}"`,
           'lost',
           say`The connector changed requests or answers with code of its own. iHub does not run it; check whether the tool still works.`
         );
       }
-    } else if (!ledger.has(path) && OTHER_FOLDERS[name.split('/')[0]] && name.includes('/')) {
-      ledger.addFile(path, files.bytes(path));
-      fate(context, null, at(path, ''), OTHER_FOLDERS[name.split('/')[0]], 'lost', NOT_AN_AGENT);
+    } else if (!ledger.has(path)) {
+      readOtherFile(context, root, path);
     }
+  }
+}
+
+/** Files of an unpacked solution beside the agents. What it does not know stays for `nameSpareFile`. */
+function readOtherFile(context, root, path) {
+  const { files, ledger } = context;
+  const relative = path.slice(root.prefix.length);
+  const flowId = /^workflows\/.*?-([0-9a-f-]{36})\.json\.data\.xml$/i.exec(relative)?.[1];
+  const flow = flowId && root.flows.get(idOf(flowId));
+  const what = describesOther(relative);
+  if (flow) {
+    ledger.addFile(path, files.bytes(path));
+    const assistant = flow.owner ? { key: flow.owner } : null;
+    info(context, assistant, [path, ''], say`Flow "${flow.name}": entry in the solution`);
+  } else if (what) {
+    ledger.addFile(path, files.bytes(path));
+    // All files of one table are one line.
+    const [folder, item] = relative.toLowerCase().split('/');
+    const group = `solution:${folder}/${item}`;
+    fate(context, null, [path, ''], what, 'lost', NOT_AN_AGENT, { group });
+  } else if (/\.data\.xml$/i.test(relative) || /^other\/.*\.xml$/i.test(relative)) {
+    ledger.addFile(path, files.bytes(path));
+    fate(
+      context,
+      null,
+      [path, ''],
+      say`File ${relative}`,
+      'lost',
+      say`It describes a part of the Power Platform solution. This importer does not read it. It is no knowledge for an app, so do not add it to a project; keep the solution if you still need it.`
+    );
   }
 }
 
@@ -1179,6 +1432,17 @@ function readWorkspaceRest(context, root) {
       if (enter(context, path) !== undefined) {
         info(context, assistant, [path, ''], say`Flow "${name.split('/').at(-2)}": name and ID`);
       }
+    } else if (skillFolderOf(name)) {
+      const [, folder, file] = skillFolderOf(name);
+      const {
+        isMain: _isMain,
+        what,
+        ...entry
+      } = skillFile(assistant, folder, file.replace(/.*\//, ''));
+      ledger.addFile(path, files.bytes(path));
+      const slot = `file:${assistant.files.length}`;
+      ledger.claim(path, '', { assistant: assistant.key, slot, what });
+      assistant.files.push({ ...entry, bytes: files.bytes(path) });
     } else if (/(^|\/)knowledge\/files\/[^/]+$/i.test(name)) {
       const title = name.slice(name.lastIndexOf('/') + 1);
       ledger.addFile(path, files.bytes(path));

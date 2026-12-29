@@ -171,7 +171,40 @@ const SAMPLES = {
         'botcomponents/cr_desk.gpt.default/botcomponent.xml': gptXml,
         'botcomponents/cr_desk.gpt.default/data': gptComponent
       }
-    }
+    },
+    {
+      document: 'bots/cr_desk/configuration.json',
+      value: () => ({
+        $kind: 'BotConfiguration',
+        agentSettings: {
+          instructions: { segments: [{ $kind: 'StaticSegment', value: 'Be brief.' }] },
+          conversationStarters: [{ title: 'Hello', text: 'Hello there' }],
+          greetingText: 'Welcome.',
+          enableMemory: true
+        }
+      }),
+      beside: { 'bots/cr_desk/bot.xml': botXml }
+    },
+    // JSON is YAML too, so a part of an agent can be damaged like any other document.
+    ...[
+      { kind: 'InlineAgentSkill', description: 'Refunds', content: 'Ask for the number.' },
+      { kind: 'McpTool', connectorId: 'shared_rooms', toolPermissionMode: 'Ask' },
+      { kind: 'ConnectorTool', connectionReference: 'x.shared_mail.1', operationId: 'Send' },
+      { kind: 'ConnectedAgentTool', agentSchemaName: 'cr_other' },
+      { kind: 'AgentHook', event: 'PreTool', filteredTools: ['Send'], workflowId: 'f-1' },
+      { kind: 'IQCapability', level: 1 }
+    ].map(part => ({
+      document: 'botcomponents/cr_desk.part.one/data',
+      value: () => structuredClone(part),
+      beside: {
+        'bots/cr_desk/bot.xml': botXml,
+        'botcomponents/cr_desk.gpt.default/botcomponent.xml': gptXml,
+        'botcomponents/cr_desk.gpt.default/data': gptComponent,
+        'botcomponents/cr_desk.part.one/botcomponent.xml': gptXml
+          .replaceAll('gpt.default', 'part.one')
+          .replace(/<componenttype>\d+/, '<componenttype>9')
+      }
+    }))
   ]
 };
 

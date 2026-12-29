@@ -21,13 +21,14 @@ import { addressWithoutKey } from './secrets.js';
  * | `name`, `description`, `instructions` | same names |
  * | `enabled` (`false`: it was switched off) | none |
  * | `placeholders` `{ [name]: text }`: what iHub writes for the product's own `{{name}}`, see `placeholders.js`. Replaced in the instructions and the starters; a reader notes only those without an entry | none |
+ * | `whyNoInstructions`: why there are none, when the export is not to blame | none |
  * | `greeting` | `greeting` |
  * | `starters[]` `{ title?, text }` | `starter:<index>` |
  * | `model` | `model` |
  * | `temperature` | `temperature` |
  * | `thinkingLevel` `minimal`, `low`, `medium`, `high`, `xhigh` | `thinkingLevel` |
  * | `capabilities` `{ webSearch, codeInterpreter, imageGeneration, canvas, fileUpload, imageUpload }` (booleans; `imageUpload: false`: no pictures in a question) | `capability:<name>` |
- * | `files[]` `{ name, bytes?, why? }`; without `bytes` the export only names the file; `inPrompt`: it was sent in full with every request | `file:<index>` |
+ * | `files[]` `{ name, bytes?, why? }`; without `bytes` the export only names the file; `todo`: `why` is work for an admin; `inPrompt`: it was sent in full with every request | `file:<index>` |
  * | `links[]` `{ url, title? }` web pages used as knowledge | `link:<index>` |
  * | `actions[]` `{ name, openapi, auth: { type, scheme?, header? }, asksFirst? }`; `asksFirst: false` when writing calls ran without a confirmation, `why` when the reader rewrote it | `action:<index>`, `action:<index>:auth` |
  * | `mcpServers[]` `{ name, url, auth?, transport?, why? }`; `why`: what an admin has to know when connecting it | `mcp:<index>` |
@@ -311,7 +312,9 @@ export function toIhub(assistant, ledger, options) {
     ledger.note({
       assistant: assistant.key,
       what: say`Instructions`,
-      why: say`The export holds no instructions for this assistant. Without them it is a plain chat.`
+      why:
+        assistant.whyNoInstructions ||
+        say`The export holds no instructions for this assistant. Without them it is a plain chat.`
     });
   }
 
@@ -485,7 +488,7 @@ export function toIhub(assistant, ledger, options) {
         say`iHub keeps the first 10 million characters of a file.`
     ]);
     resolve(slot, {
-      outcome: why ? 'changed' : 'moved',
+      outcome: file.todo ? 'manual' : why ? 'changed' : 'moved',
       to,
       why:
         why ||

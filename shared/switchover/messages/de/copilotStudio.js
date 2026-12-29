@@ -66,10 +66,7 @@ export default {
   'Translation "{1}"': 'Übersetzung „{1}“',
   'It translates the texts of topics, and topics are not moved. Translations of the app are entered in the app editor.':
     'Sie übersetzt die Texte von Themen, und Themen werden nicht übernommen. Übersetzungen der App tragen Sie im App-Editor ein.',
-  'Test "{1}"': 'Test „{1}“',
   'Own statistic "{1}"': 'Eigene Statistik „{1}“',
-  'Its questions are not imported. Use them for the comparison of old and new answers.':
-    'Seine Fragen werden nicht importiert. Verwenden Sie sie für den Vergleich alter und neuer Antworten.',
   'iHub counts other things. An app cannot bring its own.':
     'iHub zählt andere Dinge. Eine App kann keine eigenen Statistiken mitbringen.',
   'File {1}': 'Datei {1}',
@@ -184,7 +181,6 @@ export default {
     'Welcher Agent welche Komponentensammlung verwendet',
   'Tables a knowledge source searches': 'Tabellen, die eine Wissensquelle durchsucht',
   'They are named at the knowledge source.': 'Sie stehen bei der Wissensquelle.',
-  'Program code of a connector': 'Programmcode eines Konnektors',
   'The connector changed requests or answers with code of its own. iHub does not run it; check whether the tool still works.':
     'Der Konnektor änderte Anfragen oder Antworten mit eigenem Code. iHub führt ihn nicht aus. Prüfen Sie, ob das Tool noch funktioniert.',
   unnamed: 'ohne Namen',
@@ -495,5 +491,73 @@ export default {
     '{1} Dieses Thema gab feste Antworten. Kopieren Sie sie in die Anweisungen oder in eine Datei der App.',
   ' If its messages hold facts, copy them into the instructions.':
     ' Wenn seine Nachrichten Fakten enthalten, kopieren Sie diese in die Anweisungen.',
-  '{1} This topic {2}.{3}': '{1} Dieses Thema {2}.{3}'
+  '{1} This topic {2}.{3}': '{1} Dieses Thema {2}.{3}',
+  'Settings of the channels': 'Einstellungen der Kanäle',
+  'An export can lack the details of the channels, such as Teams or a website. Look them up in Copilot Studio under Channels if you still need them.':
+    'In einem Export können Angaben zu den Kanälen fehlen, etwa zu Teams oder einer Website. Sehen Sie in Copilot Studio unter „Kanäle“ nach, wenn Sie sie noch brauchen.',
+  'Rows of the tables: {1}': 'Zeilen der Tabellen: {1}',
+  'A solution holds how its tables are built, never their rows. If the app needs the content, export the rows from Power Apps as Excel or CSV files and add them to the project.':
+    'Eine Lösung enthält den Aufbau ihrer Tabellen, nie deren Zeilen. Wenn die App den Inhalt braucht, exportieren Sie die Zeilen aus Power Apps als Excel- oder CSV-Dateien und fügen Sie sie dem Projekt hinzu.',
+  '{1}: text after "#"': '{1}: Text nach „#“',
+  'This line holds a "#" without quotes. What stands after it counts as a remark in this file format, so it was left out. If it belongs to the text, add it by hand.':
+    'Diese Zeile enthält ein „#“ ohne Anführungszeichen. Was danach steht, gilt in diesem Dateiformat als Bemerkung und wurde deshalb weggelassen. Wenn es zum Text gehört, ergänzen Sie es von Hand.',
+  'Trigger "{1}"': 'Auslöser „{1}“',
+  'Hook "{1}"': 'Hook „{1}“',
+  'This importer cannot read how this file is written, so nothing in it was moved. Open this part in Copilot Studio and take over by hand what you need; the text of the file stands in the details of this line. Only if it is cut off there, export the agent again.':
+    'Dieser Importer kann die Schreibweise dieser Datei nicht lesen, deshalb wurde nichts daraus übernommen. Öffnen Sie diesen Teil in Copilot Studio und übernehmen Sie von Hand, was Sie brauchen. Der Text der Datei steht in den Details dieser Zeile. Nur wenn er dort abgeschnitten ist, exportieren Sie den Agenten noch einmal.',
+  'The export holds them, but this importer cannot read the file. Copy them from Copilot Studio. Without them it is a plain chat.':
+    'Der Export enthält sie, aber dieser Importer kann die Datei nicht lesen. Kopieren Sie sie aus Copilot Studio. Ohne sie ist es ein einfacher Chat.',
+  'Tests: {1}': 'Tests: {1}',
+  'Their questions are not imported. Use them for the comparison of old and new answers.':
+    'Ihre Fragen werden nicht importiert. Verwenden Sie sie für den Vergleich alter und neuer Antworten.',
+  'Table "{1}"': 'Tabelle „{1}“',
+  'Program code of connector "{1}"': 'Programmcode des Konnektors „{1}“',
+  'It describes a part of the Power Platform solution. This importer does not read it. It is no knowledge for an app, so do not add it to a project; keep the solution if you still need it.':
+    'Sie beschreibt einen Teil der Power-Platform-Lösung. Dieser Importer liest sie nicht. Sie ist kein Wissen für eine App, fügen Sie sie deshalb keinem Projekt hinzu. Behalten Sie die Lösung, wenn Sie sie noch brauchen.',
+  'The agent remembered what people told it in earlier chats. An iHub app starts every chat afresh. What the agent remembered is not in the export.':
+    'Der Agent merkte sich, was Personen ihm in früheren Chats sagten. Eine iHub-App beginnt jeden Chat neu. Was der Agent sich gemerkt hat, ist nicht im Export.',
+  'It holds a placeholder that only Copilot Studio fills in. Write the greeting again in the app editor, without it.':
+    'Sie enthält einen Platzhalter, den nur Copilot Studio ausfüllt. Schreiben Sie die Begrüßung im App-Editor neu, ohne ihn.',
+  '{1}: permission "{2}"': '{1}: Berechtigung „{2}“',
+  'Copilot Studio used the tool under this permission. Set in the integration which of its actions need the approval of a person.':
+    'Copilot Studio verwendete das Tool mit dieser Berechtigung. Legen Sie in der Integration fest, welche seiner Aktionen eine Person freigeben muss.',
+  'before a tool runs': 'bevor ein Tool läuft',
+  'If it blocked calls, set the approval of these tools to "always" in the integration, or enforce the rule in the connected system.':
+    'Wenn er Aufrufe blockierte, stellen Sie die Freigabe dieser Tools in der Integration auf „immer“ oder setzen Sie die Regel im angebundenen System durch.',
+  'after a tool failed': 'nachdem ein Tool gescheitert ist',
+  'If it told the agent what to do then, add that to the instructions.':
+    'Wenn er dem Agenten sagte, was dann zu tun ist, ergänzen Sie das in den Anweisungen.',
+  'after a tool ran': 'nachdem ein Tool gelaufen ist',
+  'If it hid parts of a result, make sure that the connected system does not send them.':
+    'Wenn er Teile eines Ergebnisses verbarg, sorgen Sie dafür, dass das angebundene System sie nicht sendet.',
+  'If it gave the agent facts, add them to the instructions.':
+    'Wenn er dem Agenten Angaben lieferte, ergänzen Sie sie in den Anweisungen.',
+  'when someone sends a message': 'wenn jemand eine Nachricht sendet',
+  'If it changed or checked what people write, add a rule to the instructions.':
+    'Wenn er änderte oder prüfte, was Personen schreiben, ergänzen Sie eine Regel in den Anweisungen.',
+  'It ran the workflow "{1}" by itself, every time.':
+    'Er führte jedes Mal von selbst den Workflow „{1}“ aus.',
+  'It ran a workflow of Power Platform by itself, every time.':
+    'Er führte jedes Mal von selbst einen Workflow der Power Platform aus.',
+  'Only for these tools: {1}.': 'Nur für diese Tools: {1}.',
+  'An iHub app runs nothing by itself at this point.':
+    'Eine iHub-App führt an dieser Stelle nichts von selbst aus.',
+  'Microsoft IQ "{1}"': 'Microsoft IQ „{1}“',
+  'It gave the agent knowledge from Microsoft services, such as mails, meetings and files in Microsoft 365. iHub has no access to it. Add the documents that matter to the project of the app.':
+    'Es gab dem Agenten Wissen aus Microsoft-Diensten, etwa E-Mails, Besprechungen und Dateien in Microsoft 365. iHub hat keinen Zugriff darauf. Fügen Sie die wichtigen Dokumente dem Projekt der App hinzu.',
+  'It used an MCP server. The export names the address {1}. If that is the server, add it in iHub under Integrations.':
+    'Es verwendete einen MCP-Server. Der Export nennt die Adresse {1}. Wenn das der Server ist, fügen Sie ihn in iHub unter „Integrationen“ hinzu.',
+  'Its text is a file of the project now. The app can find it by search, but does not follow it like a skill. To have a skill again, save the text as SKILL.md in a folder named like the skill, and pack the folder as a ZIP file. Import it under Admin → Skills and add it to the app. Agent Skills has to be on (Admin → Features).':
+    'Sein Text ist jetzt eine Datei des Projekts. Die App kann ihn durch die Suche finden, folgt ihm aber nicht wie einem Skill. Damit es wieder ein Skill wird, speichern Sie den Text als SKILL.md in einem Ordner mit dem Namen des Skills und packen Sie den Ordner als ZIP-Datei. Importieren Sie sie unter Admin → Skills und fügen Sie den Skill der App hinzu. Agent Skills muss eingeschaltet sein (Admin → Features).',
+  'Skill "{1}": file {2}': 'Skill „{1}“: Datei {2}',
+  'The skill used this file. It is in the project now, where the app can find it by search. If you import the skill under Admin → Skills, put this file into its folder.':
+    'Der Skill verwendete diese Datei. Sie ist jetzt im Projekt, wo die App sie durch die Suche finden kann. Wenn Sie den Skill unter Admin → Skills importieren, legen Sie diese Datei in seinen Ordner.',
+  'Its files have lines of their own.': 'Seine Dateien haben eigene Zeilen.',
+  'The export names this skill but does not hold its text. Download it in Copilot Studio, import it under Admin → Skills and add it to the app.':
+    'Der Export nennt diesen Skill, enthält aber seinen Text nicht. Laden Sie ihn in Copilot Studio herunter, importieren Sie ihn unter Admin → Skills und fügen Sie ihn der App hinzu.',
+  '"{1}" uses it, but not in a way this importer can take over. It is not moved. If the app needs the service, add an integration under Admin → Integrations.':
+    '„{1}“ verwendet ihn, aber nicht auf eine Art, die dieser Importer übernehmen kann. Er wird nicht übernommen. Wenn die App den Dienst braucht, fügen Sie unter Admin → Integrationen eine Integration hinzu.',
+  'Flow "{1}": entry in the solution': 'Flow „{1}“: Eintrag in der Lösung',
+  'It used the custom connector {1}, which is not in this export. Export the solution that holds it as well.':
+    'Es verwendete den eigenen Konnektor {1}, der nicht in diesem Export ist. Exportieren Sie auch die Lösung, die ihn enthält.'
 };
