@@ -18,6 +18,7 @@ import {
 import { isActive } from '../caseStatus';
 import CaseReview from '../components/CaseReview';
 import CaseSetup from '../components/CaseSetup';
+import Spoken from '../components/Spoken';
 
 const POLL_EVERY_MS = 5000;
 
@@ -97,9 +98,9 @@ function Case({ id }) {
     if (!loadError) return <LoadingSpinner message={t('common.loading', 'Loading...')} />;
     return (
       <div className="px-4 py-10 text-center text-sm">
-        <p role="alert" className="text-danger">
+        <Spoken onAppear className="text-danger">
           {apiErrorMessage(loadError, t)}
-        </p>
+        </Spoken>
         <Link to="/investigations" className="mt-3 inline-block text-link underline">
           {t('investigation.page.back', 'All cases')}
         </Link>

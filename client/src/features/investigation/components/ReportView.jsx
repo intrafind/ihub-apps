@@ -13,6 +13,7 @@ import {
 import Button from '../../../shared/components/Button';
 import { reviewProgress, sectionLines, sentenceState } from '../logic';
 import { FIELD_CLASS, FOCUS_RING, SourceMarkers } from './parts';
+import Spoken from './Spoken';
 
 const newId = () => 'H' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -135,7 +136,7 @@ function ReportView({
     />
   );
   const key =
-    'rounded-xs border border-line bg-subtle px-1 font-mono text-[11px] text-fg-secondary-strong';
+    'rounded-xs border border-line bg-subtle px-1 font-mono text-xs text-fg-secondary-strong';
 
   return (
     <div ref={rootRef} className="pb-10">
@@ -177,9 +178,7 @@ function ReportView({
           )}
         </div>
       </div>
-      <p role="status" className="sr-only">
-        {message}
-      </p>
+      <Spoken className="sr-only">{message}</Spoken>
       <div lang={caseInfo.language} className="mx-auto max-w-3xl px-2">
         {sections.map(section => (
           <section key={section.id} aria-labelledby={`${hintId}-${section.id}`} className="pt-6">

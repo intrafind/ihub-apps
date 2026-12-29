@@ -5,6 +5,7 @@ import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDate } from '../logic';
 import { EmptyText, FIELD_CLASS, FOCUS_RING } from './parts';
+import Spoken from './Spoken';
 
 const STATES = ['open', 'explained', 'notAConflict'];
 
@@ -41,13 +42,13 @@ function ConflictsView({
   const decided = conflicts.filter(c => review.conflicts[c.id]).length;
   return (
     <div className="px-4 py-4">
-      <p role="status" className="text-sm text-fg-tertiary">
+      <Spoken className="text-sm text-fg-tertiary">
         {t('investigation.conflicts.progress', {
           done: decided,
           total: conflicts.length,
           defaultValue: '{{done}} of {{total}} decided'
         })}
-      </p>
+      </Spoken>
       <ol ref={listRef} className="divide-y divide-line">
         {conflicts.map(conflict => (
           <Conflict

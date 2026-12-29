@@ -12,6 +12,7 @@ import {
 } from '../../ifinder-browser/hooks/useIFinderProfiles';
 import { importFromIFinder } from '../api';
 import { FIELD_CLASS } from './parts';
+import Spoken from './Spoken';
 
 /** Adds the first hits of an iFinder search to a case. */
 export default function IFinderImport(props) {
@@ -114,12 +115,9 @@ function ImportForm({ id, disabled, onImported }) {
         )}
       </p>
       {message && (
-        <p
-          role={message.failed ? 'alert' : 'status'}
-          className={`mt-2 text-sm ${message.failed ? 'text-danger' : 'text-fg'}`}
-        >
+        <Spoken onAppear className={`mt-2 text-sm ${message.failed ? 'text-danger' : 'text-fg'}`}>
           {message.text}
-        </p>
+        </Spoken>
       )}
     </form>
   );

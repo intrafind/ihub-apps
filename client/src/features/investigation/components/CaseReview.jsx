@@ -9,6 +9,7 @@ import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { downloadReport, fetchCaseDocuments, fetchResult, fetchReview } from '../api';
 import { useReview } from '../hooks/useReview';
 import InvestigationWorkspace from '../InvestigationWorkspace';
+import Spoken from './Spoken';
 
 /** The result of a case in the workspace, with the review the server keeps. */
 export default function CaseReview(props) {
@@ -37,8 +38,10 @@ export default function CaseReview(props) {
 
   if (error) {
     return (
-      <div role="alert" className="px-4 py-10 text-center text-sm text-danger">
-        <p className="mb-3">{apiErrorMessage(error, t)}</p>
+      <div className="px-4 py-10 text-center text-sm text-danger">
+        <Spoken onAppear className="mb-3">
+          {apiErrorMessage(error, t)}
+        </Spoken>
         <Button variant="secondary" onClick={load}>
           {t('common.retry', 'Retry')}
         </Button>
@@ -107,21 +110,23 @@ function LoadedReview({
   return (
     <>
       {conflict && (
-        <div role="alert" className={`${banner} bg-warning-subtle text-fg`}>
-          <span className="min-w-0 flex-1 basis-60">
+        <div className={`${banner} bg-warning-subtle text-fg`}>
+          <Spoken onAppear as="span" className="min-w-0 flex-1 basis-60">
             {t(
               'investigation.review.conflict',
               'The review was changed somewhere else, so it was loaded again. Your last change was not saved: check it and make it again.'
             )}
-          </span>
+          </Spoken>
           <Button size="sm" variant="secondary" onClick={onConflictSeen}>
             {t('common.close', 'Close')}
           </Button>
         </div>
       )}
       {problem && (
-        <div role="alert" className={`${banner} text-danger`}>
-          <span className="min-w-0 flex-1 basis-60">{problem}</span>
+        <div className={`${banner} text-danger`}>
+          <Spoken onAppear as="span" className="min-w-0 flex-1 basis-60">
+            {problem}
+          </Spoken>
           {state === 'failed' && (
             <Button size="sm" variant="secondary" onClick={flush}>
               {t('investigation.review.saveAgain', 'Save again')}
@@ -152,7 +157,7 @@ function LoadedReview({
           onExport={exportReport}
           toolbar={
             <>
-              <span role="status" className="text-xs text-fg-tertiary">
+              <span className="text-xs text-fg-tertiary">
                 {state === 'saving' && t('investigation.review.saving', 'Saving…')}
                 {state === 'saved' && t('investigation.review.saved', 'Saved')}
                 {state === 'failed' && t('investigation.review.notSaved', 'Not saved')}

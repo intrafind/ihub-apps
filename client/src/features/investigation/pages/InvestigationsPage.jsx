@@ -13,6 +13,7 @@ import { fetchInvestigations } from '../api';
 import { STATUS_TONES, formatDay } from '../caseStatus';
 import NewCaseDialog from '../components/NewCaseDialog';
 import { EmptyText, FOCUS_RING } from '../components/parts';
+import Spoken from '../components/Spoken';
 
 /** `/investigations`: the cases of the signed-in person, the last changed first. */
 export default function InvestigationsPage() {
@@ -63,8 +64,10 @@ export default function InvestigationsPage() {
         </div>
 
         {error && (
-          <div role="alert" className="mt-6 flex flex-wrap items-center gap-3 text-sm text-danger">
-            {apiErrorMessage(error, t)}
+          <div className="mt-6 flex flex-wrap items-center gap-3 text-sm text-danger">
+            <Spoken onAppear as="span">
+              {apiErrorMessage(error, t)}
+            </Spoken>
             <Button size="sm" variant="secondary" onClick={() => load()}>
               {t('common.retry', 'Retry')}
             </Button>

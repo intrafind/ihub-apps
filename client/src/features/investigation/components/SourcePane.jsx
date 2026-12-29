@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import Button from '../../../shared/components/Button';
 import { citedSpans, formatDate, pageSegments } from '../logic';
+import Spoken from './Spoken';
 
 /**
  * The cited page with the cited lines marked. Beside the view in a wide container, under it in a
@@ -210,9 +211,9 @@ function Pager({ label, previous, next, onPrevious, onNext }) {
       >
         <ChevronLeftIcon className="h-4 w-4" aria-hidden="true" />
       </Button>
-      <span className="tabular-nums" aria-live="polite">
+      <Spoken as="span" className="tabular-nums">
         {label}
-      </span>
+      </Spoken>
       <Button
         variant="ghost"
         size="icon"

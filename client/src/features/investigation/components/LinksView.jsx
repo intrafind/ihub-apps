@@ -80,7 +80,7 @@ function LinksView({ result, docById, focus, showSources }) {
           aria-hidden="true"
         >
           {graph.columns.map(c => (
-            <text key={c.x} x={c.x} y={20} className="fill-fg-muted text-[11px]">
+            <text key={c.x} x={c.x} y={20} className="fill-fg-muted text-xs">
               {t(`investigation.links.columns.${c.kind}`, c.kind)}
             </text>
           ))}
@@ -182,7 +182,7 @@ function EdgeLabel({ edge, width }) {
         rx={4}
         className="fill-bg stroke-primary-fg"
       />
-      <text x={x + w / 2} y={edge.mid.y + 4} textAnchor="middle" className="fill-fg text-[11px]">
+      <text x={x + w / 2} y={edge.mid.y + 4} textAnchor="middle" className="fill-fg text-xs">
         {text}
       </text>
     </g>

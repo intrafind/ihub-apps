@@ -8,6 +8,7 @@ import Modal from '../../../shared/components/Modal';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { createInvestigation } from '../api';
 import { FIELD_CLASS } from './parts';
+import Spoken from './Spoken';
 
 /** Creates a case. Mount it only while open, so every opening starts empty. */
 export default function NewCaseDialog({ onClose, onCreated }) {
@@ -97,9 +98,9 @@ export default function NewCaseDialog({ onClose, onCreated }) {
             </select>
           </div>
           {error && (
-            <p id={`${formId}-error`} role="alert" className="text-sm text-danger">
+            <Spoken onAppear id={`${formId}-error`} className="text-sm text-danger">
               {error}
-            </p>
+            </Spoken>
           )}
         </div>
         <div className="flex justify-end gap-2 border-t border-line px-6 py-4">

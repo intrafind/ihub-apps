@@ -7,6 +7,7 @@ import { ChevronRightIcon } from '@heroicons/react/24/outline';
 import Button from '../../../shared/components/Button';
 import { filterEvents, formatDate, groupByDay } from '../logic';
 import { EmptyText, FIELD_CLASS, FOCUS_RING, SourceMarker, SourceMarkers } from './parts';
+import Spoken from './Spoken';
 
 const KINDS = ['event', 'measure', 'finding', 'statement', 'task'];
 const LINK = `rounded-xs text-left text-link underline underline-offset-2 ${FOCUS_RING}`;
@@ -71,13 +72,13 @@ function TimelineView({ result, conflicts, docById, focus, showSources, goTo }) 
             </option>
           ))}
         </select>
-        <p role="status" className="text-xs tabular-nums text-fg-tertiary">
+        <Spoken className="text-xs tabular-nums text-fg-tertiary">
           {t('investigation.timeline.count', {
             shown: shown.length,
             total: events.length,
             defaultValue: '{{shown}} of {{total}} events'
           })}
-        </p>
+        </Spoken>
       </div>
       {!shown.length && (
         <EmptyText>

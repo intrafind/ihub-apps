@@ -15,6 +15,7 @@ import { errorCodeOf, fetchCaseDocuments, removeCaseDocument, uploadCaseFile } f
 import { STATUS_TONES } from '../caseStatus';
 import IFinderImport from './IFinderImport';
 import { EmptyText, FIELD_CLASS } from './parts';
+import Spoken from './Spoken';
 
 const ACCEPT = '.pdf,.docx,.txt,.eml,.zip';
 /** After these no further file of the same choice can be added. */
@@ -138,9 +139,9 @@ export default function CaseSetup({
           <EndOfRun record={record} />
         )}
         {error && (
-          <p role="alert" className="mt-4 text-sm text-danger">
+          <Spoken onAppear className="mt-4 text-sm text-danger">
             {error}
-          </p>
+          </Spoken>
         )}
 
         <section className="mt-8" aria-labelledby="case-documents">
@@ -182,21 +183,21 @@ export default function CaseSetup({
               'PDF, Word (.docx), text, email (.eml), or a ZIP with a load file.'
             )}
           </p>
-          <p role="status" className="mt-2 text-sm text-fg-muted empty:hidden">
+          <Spoken className="mt-2 text-sm text-fg-muted empty:hidden">
             {upload &&
               t('investigation.setup.uploading', {
                 ...upload,
                 interpolation: { escapeValue: false },
                 defaultValue: 'Reading {{name}} ({{done}} of {{total}})…'
               })}
-          </p>
+          </Spoken>
           {failure && (
-            <p role="alert" className="mt-2 text-sm text-danger">
+            <Spoken onAppear className="mt-2 text-sm text-danger">
               {failure}
-            </p>
+            </Spoken>
           )}
           {skipped.length > 0 && (
-            <div role="alert" className="mt-2 text-sm text-danger">
+            <Spoken onAppear as="div" className="mt-2 text-sm text-danger">
               <p>{t('investigation.setup.skipped', 'These were not added:')}</p>
               <ul className="mt-1 list-disc pl-5">
                 {skipped.map(({ name, reason }, index) => (
@@ -205,7 +206,7 @@ export default function CaseSetup({
                   </li>
                 ))}
               </ul>
-            </div>
+            </Spoken>
           )}
           {record.canImportFromIFinder && !active && (
             <IFinderImport
@@ -297,8 +298,8 @@ function Progress({ record, onStop, stopping }) {
   return (
     <div className="mt-6 rounded-control border border-line bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-medium text-fg" role="status">
-          {label}
+        <p className="text-sm font-medium text-fg">
+          <Spoken as="span">{label}</Spoken>
           {total > 0 &&
             ' ' +
               t('investigation.setup.progress', {
@@ -344,14 +345,14 @@ function EndOfRun({ record }) {
       )
   }[record.status]();
   return (
-    <p
-      role={record.status === 'failed' ? 'alert' : 'status'}
+    <Spoken
+      onAppear
       className={`mt-6 border-l-2 pl-3 text-sm ${
         record.status === 'failed' ? 'border-danger text-danger' : 'border-line-control text-fg'
       }`}
     >
       {text}
-    </p>
+    </Spoken>
   );
 }
 

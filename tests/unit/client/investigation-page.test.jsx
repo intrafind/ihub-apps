@@ -133,7 +133,7 @@ test('lists the cases and opens a new one', async () => {
   expect(screen.getByText('New')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'New case' }));
   fireEvent.click(screen.getByRole('button', { name: 'Create case' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('Enter a title.');
+  expect(screen.getByText('Enter a title.')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Second' } });
   fireEvent.click(screen.getByRole('button', { name: 'Create case' }));
   await waitFor(() => expect(api.fetchInvestigation).toHaveBeenCalledWith('c2'));
@@ -168,7 +168,9 @@ test('runs a case, follows it every five seconds and opens the result', async ()
   jest.useFakeTimers();
   await act(async () => fireEvent.click(start));
   expect(api.runInvestigation).toHaveBeenCalledWith('c1', 'local');
-  expect(screen.getByText('Reading the pages (3 of 9)')).toBeInTheDocument();
+  expect(screen.getByText('Reading the pages').parentElement).toHaveTextContent(
+    'Reading the pages (3 of 9)'
+  );
   expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
   api.fetchInvestigation.mockResolvedValue({
     ...record,
@@ -187,7 +189,7 @@ test('says why a run failed', async () => {
     error: { code: 'INVESTIGATION_TIMED_OUT' }
   });
   open('/investigations/c1');
-  expect(await screen.findByRole('alert')).toHaveTextContent(en.apiErrors.INVESTIGATION_TIMED_OUT);
+  expect(await screen.findByText(en.apiErrors.INVESTIGATION_TIMED_OUT)).toBeInTheDocument();
 });
 
 describe('the review', () => {
