@@ -182,6 +182,7 @@ for (const g of flags['skip-models'] ? [] : cfg.setup.gpus) {
     // and the chat template's default applies. With it, thinking is on
     // unless a turn sends thinkingEnabled=false (LT_THINKING=off).
     thinking: { enabled: true, preserveThinking: g.preserveThinking === true },
+    ...(g.shortPromptsFirst === true ? { shortPromptsFirst: true } : {}),
     enabled: true,
     ...(g.apiKey ? { apiKey: g.apiKey } : {})
   });

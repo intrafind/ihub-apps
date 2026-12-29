@@ -466,6 +466,10 @@ const baseModelConfigSchema = z
     // app's level. It never raises a level (`shared/delegationLevels.js`).
     subAgents: z.enum(MODEL_SUB_AGENT_SETTINGS).optional(),
     supportsUsageTracking: z.boolean().optional(),
+    // vLLM (provider "local") only: send a `priority`, so short prompts overtake
+    // very long ones while the server is full. Opt-in because vLLM answers 400
+    // to it unless it runs with `--scheduling-policy priority`.
+    shortPromptsFirst: z.boolean().optional(),
     // Per-user token budget of this model per reset window — the ceiling
     // groups and users can only lower (services/quota/limitResolver.js).
     usageLimits: usageLimitBucketSchema.optional(),

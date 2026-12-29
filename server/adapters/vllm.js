@@ -114,6 +114,38 @@ function keepsEmptyThinking(model, kwargs) {
   );
 }
 
+// How long a prompt lets later, shorter ones pass, in ms per token: about 2.5 s
+// for 10,000 tokens and 30 s for 120,000. It is roughly the time one card needs
+// to read the prompt, so a long one waits a while but never forever.
+const WAIT_MS_PER_TOKEN = 0.25;
+const CHARS_PER_TOKEN = 4;
+
+/**
+ * The scheduling priority of a request, for `shortPromptsFirst`.
+ *
+ * vLLM takes requests in the order they arrive and admits one only when its
+ * whole prompt fits into the free cache. One 120,000-token file then holds up
+ * every short question behind it. Started with `--scheduling-policy priority`,
+ * vLLM orders by this number instead, smallest first. The number is the arrival
+ * time plus a wait that grows with the prompt, so that short prompts overtake
+ * long ones, and a long one keeps its place against whatever arrives later than
+ * its wait.
+ *
+ * @param {Array<Object>} messages - Formatted messages of the request
+ * @param {number} [now] - Arrival time in ms
+ * @returns {number} Integer priority
+ */
+export function shortFirstPriority(messages, now = Date.now()) {
+  let chars = 0;
+  for (const { content } of messages) {
+    if (typeof content === 'string') chars += content.length;
+    else if (Array.isArray(content)) {
+      for (const part of content) if (typeof part?.text === 'string') chars += part.text.length;
+    }
+  }
+  return Math.round(now + (chars / CHARS_PER_TOKEN) * WAIT_MS_PER_TOKEN);
+}
+
 class VLLMAdapterClass extends BaseAdapter {
   /**
    * Format messages for vLLM API (same as OpenAI, including audio support —
@@ -146,6 +178,9 @@ class VLLMAdapterClass extends BaseAdapter {
     if (sampling.temperature !== undefined) body.temperature = sampling.temperature;
     if (sampling.topP !== undefined) body.top_p = sampling.topP;
     if (sampling.topK !== undefined) body.top_k = sampling.topK;
+    // Opt-in: vLLM answers 400 to a priority unless it was started with
+    // `--scheduling-policy priority`.
+    if (model.shortPromptsFirst === true) body.priority = shortFirstPriority(formattedMessages);
     // iHub's own text watermark (#3331): decided from the model config alone.
     const marking = this.applyTextWatermark(body, model, options, sampling);
 

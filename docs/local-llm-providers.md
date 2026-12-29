@@ -500,6 +500,20 @@ To check the effect, compare `gen_ai.client.inference.usage.cache_read.input_tok
 tokens (see [Telemetry](telemetry.md)). vLLM reports cached tokens when it is started with
 `--enable-prompt-tokens-details`.
 
+### Let Short Questions Overtake Long Files
+
+A question with a very long file can fill most of the card's memory. By default vLLM serves requests
+in the order they arrive, so every short question behind the file waits until it is read.
+
+1. Start vLLM with `--scheduling-policy priority`. Without it, vLLM rejects every request of the
+   model with an error.
+2. In iHub, turn on **Admin → Models → Short questions first** (`shortPromptsFirst: true` in the
+   model). It is off by default.
+
+A long prompt then waits up to about 2.5 seconds longer per 10,000 tokens while the server is full. It
+is never held back for longer than that. Other programs that use the same server without a priority
+go before iHub.
+
 ### Limiting Reasoning on Your Own vLLM Server
 
 Reasoning models such as Qwen3 can think for thousands of tokens before they answer, which can

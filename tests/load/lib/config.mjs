@@ -114,6 +114,9 @@ export const DEFAULTS = {
       // Registers the model with `thinking.preserveThinking` (LT_PRESERVE_THINKING=on): with
       // LT_THINKING=off, earlier answers then stay byte-identical in the prompt cache.
       preserveThinking: false,
+      // Registers the model with `shortPromptsFirst` (LT_SHORT_FIRST=on); vLLM must run with
+      // --scheduling-policy priority.
+      shortPromptsFirst: false,
       // iHub's own queue in front of the model (1–100). The platform default of 5
       // would make iHub, not the GPU, the limit.
       concurrency: 100
@@ -272,6 +275,8 @@ export function loadConfig(argv = process.argv.slice(2), env = process.env) {
   set(['setup', 'gpu', 'concurrency'], num(env.LT_LLM_CONCURRENCY));
   if (['on', 'true'].includes(env.LT_PRESERVE_THINKING)) cfg.setup.gpu.preserveThinking = true;
   if (['off', 'false'].includes(env.LT_PRESERVE_THINKING)) cfg.setup.gpu.preserveThinking = false;
+  if (['on', 'true'].includes(env.LT_SHORT_FIRST)) cfg.setup.gpu.shortPromptsFirst = true;
+  if (['off', 'false'].includes(env.LT_SHORT_FIRST)) cfg.setup.gpu.shortPromptsFirst = false;
   set(['setup', 'gpu', 'contextWindow'], num(env.LT_LLM_CONTEXT_WINDOW));
   set(['scenarios', 'projectChat', 'preferShared'], num(env.LT_PREFER_SHARED));
   set(['scenarios', 'projectChat', 'hotShare'], num(env.LT_HOT_SHARE));
