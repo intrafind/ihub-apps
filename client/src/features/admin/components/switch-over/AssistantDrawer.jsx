@@ -46,7 +46,7 @@ function AppPreview({ assistant, language }) {
             className="max-h-64 overflow-y-auto rounded-md border border-line bg-surface-muted p-3 text-sm whitespace-pre-wrap text-fg wrap-anywhere"
             role="region"
             aria-label={t('admin.switchOver.preview.instructions')}
-            // A long text scrolls: the keyboard has to reach it.
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region must be keyboard reachable
             tabIndex={0}
           >
             {text(app.system)}
