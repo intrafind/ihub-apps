@@ -376,7 +376,7 @@ as shipped, one answer can use at most:
 
 | Signal | Where | What it tells you |
 | ------ | ----- | ----------------- |
-| `ihub.subagents.started` | [Telemetry → Metrics](telemetry.md#metrics) | How much the feature is used, apart for sub-agents in the background. |
+| `ihub.subagents.started` | [Telemetry → Metrics](telemetry.md#metrics) | How much the feature is used. It counts every start, split by `ihub.subagent.mode`: the answer waits, or the sub-agent goes on in the background. |
 | `ihub.subagents.refused` | Metrics, by reason | Calls that started no sub-agent. A steady count for one limit means that limit is too low for the load. |
 | `ihub.subagents.ended` | Metrics, by state | How sub-agents end. Watch the share of `time` and `failed`. |
 | `ihub.subagents.duration` | Metrics | How long a sub-agent runs. Compare it with the time limit. |
@@ -394,7 +394,7 @@ The person sees the reason in the row, and `ihub.subagents.refused` counts it.
 | Reason | What it means | What you can do |
 | ------ | ------------- | --------------- |
 | `level_off` | The app, its model or the person's chat allows no sub-agents. | Set **Delegation to sub-agents** in the app, and check **Sub-agents** in the model. |
-| `per_answer` | The answer started as many sub-agents as its level allows. | Set the app to **Extensive**, or raise **Sub-agents per answer**. |
+| `per_answer` | The answer started as many sub-agents as its level allows. | Set the app to **Extensive**: **Normal** never allows more than 3. At **Extensive**, raise **Sub-agents per answer**. The model's setting and a group's limit still apply. |
 | `per_answer_tokens` | The sub-agents of the answer used their tokens together. | Raise **Tokens of all sub-agents of one answer**. |
 | `per_user` | As many sub-agents work for the person as may work at once. | Raise **Sub-agents working at the same time per person**, or the group's limit. |
 | `per_model`, `installation` | Too many sub-agents work with this model or on this installation. | Raise or clear the limit. It protects a model with few places. |
@@ -449,14 +449,16 @@ has its own **Stop** there.
 
 | What | Where it is | How long |
 | ---- | ----------- | -------- |
-| The task and the report of a sub-agent | A hidden chat that is not listed anywhere | Until the chat it worked for is deleted |
+| The task and the report of a sub-agent | A hidden chat that is not listed anywhere | Until the chat it worked for is deleted, or until it is older than chats are kept (`retentionDays`), whichever comes first |
 | The report as a file | The files of the chat | As long as the chat |
 | The steps of a sub-agent | The record of the run | As long as runs are kept (`runLog.retentionDays`, 90 days when not set) |
 | The record of a working background sub-agent | Storage, filed under the person | Until the sub-agent ends; deleted with the user |
 | The count of working sub-agents | Storage | Until each sub-agent ends, at the latest its time limit plus two minutes |
 | Audit entries and usage | **Admin → Audit Log**, **Admin → Usage Reports** | As their own retention sets |
 
-Deleting a chat deletes the hidden chats of its sub-agents and stops those that still work.
+Deleting a chat deletes the hidden chats of its sub-agents and stops those that still work. A chat
+remembers its newest 1,000 sub-agents for this. An older hidden chat stays until it is older than
+chats are kept.
 
 ## Not yet available
 
