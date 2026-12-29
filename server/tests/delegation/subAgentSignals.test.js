@@ -8,6 +8,7 @@
  */
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { CHILD_REFUSAL_REASONS } from '../../../shared/runEvents.js';
 import {
   initializeMetrics,
   METRIC_LABEL_KEYS,
@@ -57,6 +58,10 @@ describe('the metrics of sub-agents', () => {
       recorded['ihub.subagents.refused'].map(([, labels]) => labels['ihub.subagent.refusal']),
       [...SUB_AGENT_REFUSALS]
     );
+  });
+
+  it('name a refusal to the chat with the same reasons', () => {
+    assert.deepEqual([...CHILD_REFUSAL_REASONS], [...SUB_AGENT_REFUSALS]);
   });
 
   it('count an end and its duration by state and mode', () => {

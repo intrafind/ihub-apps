@@ -118,7 +118,7 @@ export function filterRows(rows, query) {
  * @param {string} [input.query=''] - The filter text
  * @param {Object} [input.attach] - `{ localUploadEnabled, onUpload, cloudProviders, onCloudProviderSelect,
  *   onIFinder, magicPromptEnabled, onMagicPrompt, magicPromptLoading, showUndoMagicPrompt, onUndoMagicPrompt }`
- * @param {Object} [input.tools] - `{ rows, enabledTools, onEnabledToolsChange, websearch, onConnect, hasMore }`
+ * @param {Object} [input.tools] - `{ rows, enabledTools, onEnabledToolsChange, websearch, subAgents, onConnect, hasMore }`
  * @param {Array<{key: string, label: string, description?: string, enabled: boolean, onChange: Function}>} [input.context]
  * @param {Object[]} [input.prompts] - Prompt items (`_type: 'prompt'`), ordered
  * @param {Object[]} [input.skills] - Skill items (`_type: 'skill'`), ordered
@@ -211,6 +211,21 @@ export function buildCommandMenuSections({
       checked: Boolean(tools.websearch.enabled),
       disabled,
       run: () => tools.websearch.onChange(!tools.websearch.enabled)
+    });
+  }
+  if (tools?.subAgents?.available) {
+    toolRows.push({
+      id: 'tool-sub-agents',
+      label: t('chat.subAgent.switch.label', 'Sub-agents'),
+      description: t(
+        'chat.subAgent.switch.description',
+        'Let iHub hand parts of the work to sub-agents'
+      ),
+      icon: 'user-group',
+      kind: 'toggle',
+      checked: Boolean(tools.subAgents.enabled),
+      disabled,
+      run: () => tools.subAgents.onChange(!tools.subAgents.enabled)
     });
   }
   const pickerRows = Array.isArray(tools?.rows) ? tools.rows : [];

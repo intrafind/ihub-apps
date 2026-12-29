@@ -79,6 +79,8 @@ function useAppSettings(
   const [thinkingThoughts, setThinkingThoughts] = useState(null);
   const [enabledTools, setEnabledTools] = useState([]);
   const [websearchEnabled, setWebsearchEnabled] = useState(false);
+  // Off: the person wants no sub-agents in this chat. On leaves it to the model.
+  const [subAgentsEnabled, setSubAgentsEnabled] = useState(true);
   // Per-message host-context toggles. The Outlook taskpane and the
   // browser extension declare which toggles to surface via
   // EmbeddedHostAdapter.contextToggles; this is the user-visible state
@@ -237,6 +239,7 @@ function useAppSettings(
     setThinkingThoughts(initialState.thinkingThoughts);
     setEnabledTools(initialState.enabledTools);
     setWebsearchEnabled(initialState.websearchEnabled);
+    setSubAgentsEnabled(true);
     setImageAspectRatio(initialState.imageAspectRatio);
     setImageQuality(initialState.imageQuality);
     setIntegrationScopes(initialState.integrationScopes);
@@ -289,6 +292,8 @@ function useAppSettings(
       if (Array.isArray(chatSettings.enabledTools)) setEnabledTools(chatSettings.enabledTools);
       if (typeof chatSettings.websearchEnabled === 'boolean')
         setWebsearchEnabled(chatSettings.websearchEnabled);
+      if (typeof chatSettings.subAgentsEnabled === 'boolean')
+        setSubAgentsEnabled(chatSettings.subAgentsEnabled);
       if (chatSettings.imageAspectRatio) setImageAspectRatio(chatSettings.imageAspectRatio);
       if (chatSettings.imageQuality) setImageQuality(chatSettings.imageQuality);
       // Where the chat searched and whom it asked: a reopened chat continues
@@ -373,6 +378,7 @@ function useAppSettings(
     thinkingThoughts,
     enabledTools,
     websearchEnabled,
+    subAgentsEnabled,
     hostContextFlags,
     imageAspectRatio,
     imageQuality,
@@ -392,6 +398,7 @@ function useAppSettings(
     setThinkingThoughts,
     setEnabledTools,
     setWebsearchEnabled,
+    setSubAgentsEnabled,
     setHostContextFlags,
     setImageAspectRatio,
     setImageQuality,
