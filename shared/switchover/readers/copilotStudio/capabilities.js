@@ -50,7 +50,7 @@ function readMcp(context, root, assistant, part) {
   const { reference, connector } = connectorOf(root, value.connectionReference, value.connectorId);
   const operation = mcpOperationIn(connector, value.operationId);
   if (operation) {
-    readMcpTool(context, assistant, part, connector, operation);
+    if (!readMcpTool(context, assistant, part, connector, operation)) return;
     settlePermission(context, assistant, part, say`MCP server "${toolName(part)}"`);
     return;
   }
@@ -140,10 +140,11 @@ const EVENTS = [
 function readHook(context, root, assistant, part) {
   const { file, value } = part.data;
   const what = say`Hook "${part.name || part.schema}"`;
-  const event = plainText(value.event);
+  // The product writes `event.kind`, `event.filteredTools` and `action.workflowId`.
+  const event = plainText(value.event?.kind ?? value.event);
   const [, when, advice] = EVENTS.find(([pattern]) => pattern.test(event)) ?? [];
-  const flow = root.flows.get(idOf(value.workflowId));
-  const tools = leavesOf(value.filteredTools ?? [])
+  const flow = root.flows.get(idOf(value.action?.workflowId ?? value.workflowId));
+  const tools = leavesOf(value.event?.filteredTools ?? value.filteredTools ?? [])
     .map(([, name]) => name)
     .filter(name => typeof name === 'string' && name);
   const names = tools.map(name => root.nameOf(name) || name);
@@ -151,12 +152,12 @@ function readHook(context, root, assistant, part) {
     context,
     assistant,
     [file, ''],
-    say`${what} (${when || event || say`trigger ${say`not stated`}`})`,
+    say`${what} (${when || event || say`this importer did not find when it runs`})`,
     'lost',
     joined([
       flow
-        ? say`It ran the workflow "${flow.name}" by itself, every time.`
-        : say`It ran a workflow of Power Platform by itself, every time.`,
+        ? say`It ran the workflow "${flow.name}" by itself.`
+        : say`It ran a workflow of Power Platform by itself. This importer did not find which one.`,
       names.length > 0 && say`Only for these tools: ${listed(names)}.`,
       say`An iHub app runs nothing by itself at this point.`,
       advice

@@ -25,14 +25,23 @@ const indentOf = line => line.length - line.trimStart().length;
 /**
  * The one-line values of a text, as `{ at, start, value, isText }`: the line,
  * what stands before the value, and the value. What goes on over several
- * lines is left out.
+ * lines is not among them.
+ *
+ * `cut`: the other lines whose end YAML takes for a remark.
  */
-function oneLiners(lines) {
+function valuesIn(lines) {
   const found = [];
+  const cut = [];
   let list = null;
+  let isBelowKey = false;
   for (let at = 0; at < lines.length; at += 1) {
     const line = lines[at];
-    if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
+    if (line.trim() === '') continue;
+    if (line.trimStart().startsWith('#')) {
+      if (isBelowKey) cut.push(line.trim());
+      continue;
+    }
+    isBelowKey = false;
     const indent = indentOf(line);
     const isEntry = /^\s*-\s/.test(line);
     if (list && (indent < list.indent || (indent === list.indent && !isEntry))) list = null;
@@ -45,23 +54,68 @@ function oneLiners(lines) {
     const [, before, key, fieldValue] = (!isText && FIELD.exec(line)) || [];
     const [, dash, itemValue] = key ? [] : ITEM.exec(line) || [];
     const value = (fieldValue ?? itemValue)?.trimEnd();
-    if (value === undefined) continue;
+    if (value === undefined) {
+      isBelowKey = true;
+      if (hasRemark(line)) cut.push(line.trim());
+      continue;
+    }
     // The column the value belongs to: whatever is deeper goes on with it.
     const column = key ? before.length : dash.lastIndexOf('-');
     let next = at + 1;
     const isInside = other => other.trim() === '' || indentOf(other) > column;
     while (next < lines.length && isInside(lines[next])) next += 1;
     const goesOn = lines.slice(at + 1, next).some(other => other.trim() !== '');
+    if (goesOn && !BLOCK_TEXT.test(value)) {
+      const whole = lines.slice(at, next);
+      cut.push(...remarksOver(whole, value));
+    }
     if (goesOn || BLOCK_TEXT.test(value)) {
       at = next - 1;
       continue;
     }
     found.push({ at, start: key ? `${before}${key}: ` : dash, value, isText });
   }
-  return found;
+  return { found, cut };
 }
 
 const isPlain = value => !/^["'[{]/.test(value);
+
+/** Where a text in quotes ends, or -1. */
+function endOfQuotes(text, start) {
+  const quote = text[start];
+  let at = start + 1;
+  while (at < text.length && text[at] !== quote) at += quote === '"' && text[at] === '\\' ? 2 : 1;
+  return at < text.length ? at : -1;
+}
+
+/** Whether a text has a remark in it. In quotes a `#` is text. */
+function hasRemark(text) {
+  const open = new Set();
+  for (let at = 0; at < text.length; at += 1) {
+    const character = text[at];
+    const isStart = at === 0 || /[\s[{,:]/.test(text[at - 1]);
+    if (character === '#' && (at === 0 || /\s/.test(text[at - 1]))) return true;
+    if (!isStart || !/["']/.test(character) || open.has(character)) continue;
+    const end = endOfQuotes(text, at);
+    // A quote that nothing closes is an apostrophe, and so is every later one.
+    if (end < 0) open.add(character);
+    else at = end;
+  }
+  return false;
+}
+
+/** The lines of one value over several lines from which YAML drops an end. */
+function remarksOver(lines, value) {
+  if (/^["']/.test(value)) {
+    // Quotes go on over the lines too; what they hold is text.
+    const text = lines.join('\n');
+    const end = endOfQuotes(text, text.indexOf(value));
+    const rest = end < 0 ? '' : text.slice(end + 1);
+    return hasRemark(rest) ? [rest.trim()] : [];
+  }
+  const isCut = isPlain(value) ? line => /(^|\s)#/.test(line) : hasRemark;
+  return lines.map(line => line.trim()).filter(isCut);
+}
 
 /** Brackets and quotes that open are closed too: otherwise the file is cut off or damaged. */
 function isWhole(value) {
@@ -99,7 +153,7 @@ const quoteLines = (lines, values) => {
 /** Texts after ` #`, which YAML takes for a remark and leaves out without a word. */
 const remarksIn = values =>
   values
-    .filter(({ value }) => isPlain(value) && /\s#/.test(value))
+    .filter(({ value }) => (isPlain(value) ? /\s#/.test(value) : hasRemark(value)))
     .map(({ start, value }) => `${start.trim()} ${value}`);
 
 /**
@@ -111,15 +165,16 @@ export function readYaml(files, text) {
   // A file that names a value and points to it is no work of Copilot Studio.
   const hasReferences = /[:-][ \t]+&\S+/.test(text) && /[:-][ \t]+\*\S+[ \t]*$/m.test(text);
   const lines = text.split(/\r?\n/);
-  const values = hasReferences || /^\s*[{[]/.test(text) ? [] : oneLiners(lines);
+  const { found: values, cut } = /^\s*[{[]/.test(text) ? { found: [], cut: [] } : valuesIn(lines);
   const read = quoted => ({
     value: files.parseYaml(quoted.length > 0 ? quoteLines(lines, quoted) : text),
-    remarks: remarksIn(values.filter(one => !quoted.includes(one)))
+    remarks: [...remarksIn(values.filter(one => !quoted.includes(one))), ...cut]
   });
-  const apart = values.filter(isTakenApart);
+  const apart = hasReferences ? [] : values.filter(isTakenApart);
   try {
     return read(apart);
-  } catch {
+  } catch (error) {
+    if (hasReferences) throw error;
     return read(values.filter(one => apart.includes(one) || isRefused(files, one)));
   }
 }

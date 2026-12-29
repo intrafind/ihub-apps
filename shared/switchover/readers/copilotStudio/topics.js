@@ -149,8 +149,8 @@ const TRIGGERS = {
   OnToolSelected: say`when the model picks it`
 };
 
-/** When a topic starts, in words. */
-export function triggerOf(topic) {
+/** When a topic starts, in words. `isCalled`: another topic starts it by its name. */
+export function triggerOf(topic, isCalled = false) {
   const begin = topic?.beginDialog;
   const phrases = [begin?.intent?.triggerQueries].flat().filter(text => typeof text === 'string');
   if (begin?.kind === 'OnRecognizedIntent') {
@@ -158,11 +158,15 @@ export function triggerOf(topic) {
       const more = phrases.length > 1 ? say` or ${phrases.length - 1} similar` : '';
       return say`when someone writes ${quote(phrases[0])}${more}`;
     }
+    if (isCalled && !topic.modelDescription) return say`when another topic calls it`;
     return topic.modelDescription
       ? say`when the model picks it: ${quote(topic.modelDescription)}`
       : say`when the model picks it`;
   }
-  return TRIGGERS[begin?.kind] || say`trigger ${begin?.kind || say`not stated`}`;
+  return (
+    TRIGGERS[begin?.kind] ||
+    (begin?.kind ? say`trigger ${begin.kind}` : say`this importer did not find when it starts`)
+  );
 }
 
 const DOES = [

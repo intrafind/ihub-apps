@@ -192,8 +192,6 @@ export default {
   'The server belongs to the whole plugin, so this app has it too. An admin has to connect it once.':
     'Der Server gehört zum ganzen Plugin, deshalb hat auch diese App ihn. Ein Administrator muss ihn einmal verbinden.',
   'Key in the address of {1}': 'Schlüssel in der Adresse von {1}',
-  'The address held more than the server and path, which may be a key. The connection has it without that part. An admin has to add it.':
-    'Die Adresse enthielt mehr als Server und Pfad, möglicherweise einen Schlüssel. Die Verbindung hat sie ohne diesen Teil. Ein Administrator muss ihn ergänzen.',
   'It is a program on the computer of the person. An app in iHub connects to servers on the network only, unless an admin sets the program up on the iHub server.':
     'Es ist ein Programm auf dem Computer der Person. Eine App in iHub verbindet sich nur mit Servern im Netz, es sei denn, ein Administrator richtet das Programm auf dem iHub-Server ein.',
   'It has no complete web address, so an admin has to connect it by hand.':
@@ -290,16 +288,42 @@ export default {
   'No field with instructions was found in this TOML file. Remove from the instructions of the app what does not belong there.':
     'In dieser TOML-Datei wurde kein Feld mit Anweisungen gefunden. Entfernen Sie aus den Anweisungen der App, was nicht dorthin gehört.',
   'Name "{1}" is an assumption': 'Der Name „{1}“ ist eine Annahme',
-  'The files do not say what the GPT was called. The name comes from the file name. Change it in the app if it is wrong.':
-    'Die Dateien sagen nicht, wie der GPT hieß. Der Name stammt aus dem Dateinamen. Ändern Sie ihn in der App, wenn er falsch ist.',
-  'The files do not say what the GPT was called. The name comes from the folder. Change it in the app if it is wrong.':
-    'Die Dateien sagen nicht, wie der GPT hieß. Der Name stammt vom Ordner. Ändern Sie ihn in der App, wenn er falsch ist.',
-  'The files do not say what the GPT was called, and neither the file name nor a folder tells it. Give the app its name.':
-    'Die Dateien sagen nicht, wie der GPT hieß, und weder der Dateiname noch ein Ordner verrät es. Geben Sie der App ihren Namen.',
   'conversation starters': 'Einstiegsfragen',
   capabilities: 'Fähigkeiten',
   actions: 'Aktionen',
   'Settings not known: {1}': 'Nicht bekannte Einstellungen: {1}',
-  'Loose files do not hold them, so nobody can tell from the upload whether this GPT had them. Look them up in ChatGPT and add them by hand.':
-    'Lose Dateien enthalten sie nicht, daher lässt sich am Upload nicht erkennen, ob dieser GPT sie hatte. Sehen Sie in ChatGPT nach, und tragen Sie sie von Hand ein.'
+  'more about the GPT: {1}': 'mehr über den GPT: {1}',
+  'This file has headings like the fields of a GPT, so the text below each heading was taken as that field.':
+    'Diese Datei hat Überschriften wie die Felder eines GPT. Deshalb wurde der Text unter jeder Überschrift als dieses Feld übernommen.',
+  'This importer found no field with the name of the GPT. The name comes from the first heading. Change it in the app if it is wrong.':
+    'Der Import hat kein Feld mit dem Namen des GPT gefunden. Der Name kommt aus der ersten Überschrift. Ändern Sie ihn in der App, wenn er falsch ist.',
+  'This importer found no field with the name of the GPT. The name comes from the file name. Change it in the app if it is wrong.':
+    'Der Import hat kein Feld mit dem Namen des GPT gefunden. Der Name kommt aus dem Dateinamen. Ändern Sie ihn in der App, wenn er falsch ist.',
+  'This importer found no field with the name of the GPT. The name comes from the folder. Change it in the app if it is wrong.':
+    'Der Import hat kein Feld mit dem Namen des GPT gefunden. Der Name kommt vom Ordner. Ändern Sie ihn in der App, wenn er falsch ist.',
+  'This importer found no field with the name of the GPT, and neither the file name nor a folder tells it. Give the app its name.':
+    'Der Import hat kein Feld mit dem Namen des GPT gefunden, und weder der Dateiname noch ein Ordner nennt ihn. Geben Sie der App ihren Namen.',
+  'knowledge files': 'Wissensdateien',
+  'privacy policy of the action': 'Datenschutzerklärung der Aktion',
+  'This importer did not find them in the files. That does not mean that the GPT had none. Look them up in ChatGPT, and in your files, and add them by hand.':
+    'Der Import hat sie in den Dateien nicht gefunden. Das heißt nicht, dass der GPT keine hatte. Sehen Sie in ChatGPT und in Ihren Dateien nach und fügen Sie sie von Hand hinzu.',
+  'The file had no ending, so iHub could not tell how to read it. It holds text and is now called {1}.':
+    'Die Datei hatte keine Endung, deshalb könnte iHub nicht erkennen, wie sie zu lesen ist. Sie enthält Text und heißt jetzt {1}.',
+  'A file with this name is mostly about the folder, not about the GPT, so it was left out. If the GPT used it, add it to the project of the app by hand.':
+    'Eine Datei mit diesem Namen beschreibt meist den Ordner und nicht den GPT, deshalb wurde sie weggelassen. Wenn der GPT sie verwendete, fügen Sie sie dem Projekt der App von Hand hinzu.',
+  Capabilities: 'Fähigkeiten',
+  'The file says that there are none.': 'Laut der Datei gibt es keine.',
+  'This importer cannot tell which capability this means. Set it in the app editor.':
+    'Der Import erkennt nicht, welche Fähigkeit gemeint ist. Stellen Sie sie im App-Editor ein.',
+  'Knowledge files the text names': 'Wissensdateien, die der Text nennt',
+  'Compare them with the files of the project, and add what is missing.':
+    'Vergleichen Sie sie mit den Dateien des Projekts und fügen Sie hinzu, was fehlt.',
+  'Actions the text names': 'Aktionen, die der Text nennt',
+  'Compare them with the integrations of the app. An action moves only with its API description.':
+    'Vergleichen Sie sie mit den Integrationen der App. Eine Aktion wird nur mit ihrer API-Beschreibung übernommen.',
+  'Privacy policy of the action': 'Datenschutzerklärung der Aktion',
+  'The address held a part that may be a key. The connection has it without that part. An admin has to add it.':
+    'Die Adresse enthielt einen Teil, der ein Schlüssel sein kann. Die Verbindung hat sie ohne diesen Teil. Ein Administrator muss ihn ergänzen.',
+  'This upload seems to hold several GPTs: {1}.':
+    'Dieser Upload enthält anscheinend mehrere GPTs: {1}.'
 };

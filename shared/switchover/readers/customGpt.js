@@ -5,10 +5,13 @@ import { inLanguage, joined, say } from '../messages.js';
 import { splitFrontMatter } from '../exportFiles.js';
 import { canonical, fingerprint, leavesOf, plainText, pointer } from '../ledger.js';
 import { addressWithoutKey } from '../secrets.js';
+import { capabilityIn, entriesOf, saysNone } from './customGpt/fields.js';
 import {
   howToUploadLooseFiles,
+  knowledgeName,
   nameOfLooseFiles,
-  readInstructions,
+  readFieldFile,
+  readFields,
   sortLooseFiles
 } from './customGpt/looseFiles.js';
 import {
@@ -1393,34 +1396,67 @@ function enrichFromGizmo(context, assistant, { path, value, at }) {
 // ---------------------------------------------------------------------------
 // 4. Loose files
 
+/** Fields of a file as claims: what the ledger calls each. */
+const LOOSE_FIELDS = {
+  instructions: say`Instructions`,
+  name: say`Name`,
+  description: say`Description`,
+  model: say`Recommended model`
+};
+
 /** One GPT from files that do not say what they are; the report tells what was assumed. */
 function readLooseFiles(context) {
   const { files, ledger, used } = context;
-  const { instructions: path, api, knowledge } = sortLooseFiles(files);
+  const sorted = sortLooseFiles(files);
+  const { instructions: path, api, fields: fieldPaths, knowledge, skipped, empty } = sorted;
   if (!path) return;
-  const { fields, textKey, isWhole } = readInstructions(files, path);
-  const guess = nameOfLooseFiles(files, path);
-  const stated = plainText(fields.name).trim();
+  const main = readFields(files, path);
+  const sources = [
+    { path, ...main },
+    ...fieldPaths.map(own => ({ path: own, ...readFieldFile(files, own) }))
+  ];
+  /** The first file that states a field, and where. */
+  const placeOf = field => {
+    const source = sources.find(({ found }) => found[field]);
+    return source && { path: source.path, ...source.found[field] };
+  };
+  const textOf = field => plainText(placeOf(field)?.value).trim();
+  const guess = main.title
+    ? { name: main.title.trim(), from: 'heading' }
+    : nameOfLooseFiles(files, path);
+  const stated = textOf('name');
   const assistant = newAssistant(context, path, {
     name: stated || guess.name,
-    description: plainText(fields.description),
-    instructions: fields[textKey],
-    model: plainText(fields.model) || undefined
+    description: plainText(placeOf('description')?.value),
+    instructions: main.found.instructions.value,
+    model: textOf('model') || undefined
   });
   const note = (what, why, more) =>
     ledger.note({ assistant: assistant.key, what, outcome: 'manual', why, ...more });
-  ledger.addDocument(path, fields);
-  used.add(path);
-  context.owned.push([path, '', assistant]);
-  for (const [key, slot, what] of [
-    [textKey, 'instructions', say`Instructions`],
-    ['name', 'name', say`Name`],
-    ['description', 'description', say`Description`],
-    ['model', 'model', say`Recommended model`]
-  ]) {
-    ledger.claim(path, pointer(key), { assistant: assistant.key, slot, what });
+  for (const source of sources) {
+    ledger.addDocument(source.path, source.root);
+    used.add(source.path);
+    context.owned.push([source.path, '', assistant]);
   }
+  for (const [field, what] of Object.entries(LOOSE_FIELDS)) {
+    const place = placeOf(field);
+    if (place) {
+      ledger.claim(place.path, place.at, { assistant: assistant.key, slot: field, what });
+    }
+  }
+  if (!stated && guess.from === 'heading') {
+    ledger.claim(path, pointer('(title)'), {
+      assistant: assistant.key,
+      slot: 'name',
+      what: say`Name`
+    });
+  }
+  readLooseStarters(context, assistant, placeOf('starters'));
+  const known = readLooseCapabilities(context, assistant, placeOf('capabilities'));
+  settleLooseLists(context, assistant, placeOf);
+
   const others = [
+    fieldPaths.length > 0 && say`more about the GPT: ${listed(fieldPaths)}`,
     api && say`API description: ${api}`,
     knowledge.length > 0 && say`knowledge: ${listed(knowledge)}`
   ].filter(Boolean);
@@ -1428,12 +1464,14 @@ function readLooseFiles(context) {
     say`Read as one custom GPT, which is an assumption`,
     joined([
       say`The upload is no export of ChatGPT, only loose files. Read as instructions: ${path}.`,
+      main.hasHeadings &&
+        say`This file has headings like the fields of a GPT, so the text below each heading was taken as that field.`,
       others.length > 0 && say`Read as ${joined(others, '; ')}.`,
       say`Check that they belong together.`
     ]),
     { file: path }
   );
-  if (isWhole) {
+  if (main.isWhole) {
     note(
       say`The whole file became the instructions`,
       say`No field with instructions was found in this TOML file. Remove from the instructions of the app what does not belong there.`,
@@ -1441,27 +1479,30 @@ function readLooseFiles(context) {
     );
   }
   if (!stated) {
+    const why = {
+      heading: say`This importer found no field with the name of the GPT. The name comes from the first heading. Change it in the app if it is wrong.`,
+      file: say`This importer found no field with the name of the GPT. The name comes from the file name. Change it in the app if it is wrong.`,
+      folder: say`This importer found no field with the name of the GPT. The name comes from the folder. Change it in the app if it is wrong.`
+    }[guess.from];
     note(
       say`Name "${assistant.name}" is an assumption`,
-      guess.from === 'file'
-        ? say`The files do not say what the GPT was called. The name comes from the file name. Change it in the app if it is wrong.`
-        : guess.from === 'folder'
-          ? say`The files do not say what the GPT was called. The name comes from the folder. Change it in the app if it is wrong.`
-          : say`The files do not say what the GPT was called, and neither the file name nor a folder tells it. Give the app its name.`,
+      why ||
+        say`This importer found no field with the name of the GPT, and neither the file name nor a folder tells it. Give the app its name.`,
       { file: path }
     );
   }
   const unknown = [
-    !assistant.description && say`description`,
-    say`conversation starters`,
+    !assistant.description.trim() && say`description`,
+    assistant.starters.length === 0 && say`conversation starters`,
     !assistant.model && say`recommended model`,
-    say`capabilities`,
-    !api && say`actions`,
+    !known && say`capabilities`,
+    knowledge.length === 0 && say`knowledge files`,
+    api ? !placeOf('privacy') && say`privacy policy of the action` : say`actions`,
     say`picture`
   ].filter(Boolean);
   note(
     say`Settings not known: ${joined(unknown, ', ')}`,
-    say`Loose files do not hold them, so nobody can tell from the upload whether this GPT had them. Look them up in ChatGPT and add them by hand.`
+    say`This importer did not find them in the files. That does not mean that the GPT had none. Look them up in ChatGPT, and in your files, and add them by hand.`
   );
   if (api) readLooseApi(context, assistant, api);
   for (const file of knowledge) {
@@ -1472,16 +1513,144 @@ function readLooseFiles(context) {
       slot: `file:${assistant.files.length}`,
       what: say`File ${file}`
     });
-    assistant.files.push({ name: files.nameOf(file), bytes: files.bytes(file) });
+    const name = knowledgeName(files, file);
+    assistant.files.push({
+      name,
+      bytes: files.bytes(file),
+      ...(name !== files.nameOf(file) && {
+        why: say`The file had no ending, so iHub could not tell how to read it. It holds text and is now called ${name}.`
+      })
+    });
+  }
+  for (const [list, outcome, why] of [
+    [
+      skipped,
+      'lost',
+      say`A file with this name is mostly about the folder, not about the GPT, so it was left out. If the GPT used it, add it to the project of the app by hand.`
+    ],
+    [empty, 'info', say`Empty in the export.`]
+  ]) {
+    for (const file of list) {
+      ledger.addFile(file, files.bytes(file));
+      used.add(file);
+      ledger.settle(file, '', { assistant: assistant.key, what: say`File ${file}`, outcome, why });
+    }
   }
   noteUnknownSharing(context, assistant);
+}
+
+/** Starters as a list, or as one text with a line for each. */
+function readLooseStarters({ ledger }, assistant, place) {
+  if (!place) return;
+  const claim = (at, text) => {
+    ledger.claim(place.path, at, {
+      assistant: assistant.key,
+      slot: `starter:${assistant.starters.length}`,
+      what: say`Conversation starter`,
+      // One value can hold several lines, and only one of them is this starter.
+      ...(typeof place.value === 'string' && { reference: true })
+    });
+    assistant.starters.push({ text });
+  };
+  if (typeof place.value === 'string') {
+    for (const text of entriesOf(place.value)) claim(place.at, text);
+    return;
+  }
+  place.value.forEach((entry, index) => {
+    const key = ['text', 'prompt', 'message', 'title'].find(
+      one => isObject(entry) && plainText(entry[one]).trim()
+    );
+    const text = key ? entry[key] : plainText(entry);
+    if (text.trim()) claim(`${place.at}${pointer(index, ...(key ? [key] : []))}`, text);
+  });
+}
+
+const SWITCH = { true: 'on', false: 'off' };
+
+/** @returns {boolean} Whether the file says which capabilities the GPT had. */
+function readLooseCapabilities({ ledger }, assistant, place) {
+  if (!place) return false;
+  const { value, at, path } = place;
+  const entries =
+    typeof value === 'string'
+      ? entriesOf(value).map(text => [text, at])
+      : Array.isArray(value)
+        ? value.map((entry, index) => [plainText(entry), at + pointer(index)])
+        : Object.entries(value).map(([key, entry]) => [
+            [key, typeof entry === 'boolean' ? SWITCH[entry] : plainText(entry)].join(': '),
+            at + pointer(key)
+          ]);
+  const settle = (place, outcome, why) =>
+    ledger.settle(path, place, {
+      assistant: assistant.key,
+      what: say`Capabilities`,
+      outcome,
+      why
+    });
+  let isKnown = false;
+  for (const [text, entryAt] of entries) {
+    const found = capabilityIn(text);
+    if (found) {
+      isKnown = true;
+      const { capability, isOn } = found;
+      assistant.capabilities[capability] = assistant.capabilities[capability] || isOn;
+      ledger.claim(path, entryAt, {
+        assistant: assistant.key,
+        slot: `capability:${capability}`,
+        what: CAPABILITY_NAME[capability],
+        reference: true
+      });
+    } else if (saysNone(text)) {
+      isKnown = true;
+      settle(entryAt, 'info', say`The file says that there are none.`);
+    } else {
+      settle(
+        entryAt,
+        'manual',
+        say`This importer cannot tell which capability this means. Set it in the app editor.`
+      );
+    }
+  }
+  return isKnown;
+}
+
+/** Fields that only name something: the files, the actions and the privacy policy. */
+function settleLooseLists({ ledger }, assistant, placeOf) {
+  for (const [field, what, why] of [
+    [
+      'knowledge',
+      say`Knowledge files the text names`,
+      say`Compare them with the files of the project, and add what is missing.`
+    ],
+    [
+      'actions',
+      say`Actions the text names`,
+      say`Compare them with the integrations of the app. An action moves only with its API description.`
+    ],
+    [
+      'privacy',
+      say`Privacy policy of the action`,
+      say`An iHub integration has no field for it. Keep the address in your own records.`
+    ]
+  ]) {
+    const place = placeOf(field);
+    if (!place) continue;
+    const isNone = typeof place.value === 'string' && saysNone(place.value);
+    ledger.settle(place.path, place.at, {
+      assistant: assistant.key,
+      what,
+      outcome: isNone ? 'info' : 'manual',
+      why: isNone ? say`The file says that there are none.` : why
+    });
+  }
 }
 
 function readLooseApi(context, assistant, path) {
   const { files, ledger, used } = context;
   const root = /\.json$/i.test(path) ? files.json(path) : files.yaml(path);
   const name = plainText(root.info?.title) || files.nameOf(path);
-  ledger.addFile(path, files.bytes(path));
+  // As its text: a description that only is written differently is still the same.
+  ledger.addDocument(path, files.text(path));
   used.add(path);
   assistant.actions.push({ name, openapi: files.text(path), auth: { type: 'unknown' } });
   ledger.claim(path, '', {
@@ -1872,7 +2041,7 @@ function readMcpServer(context, assistants, path, at, name, config) {
         assistant: first.key,
         what: say`Key in the address of ${what}`,
         outcome: 'manual',
-        why: say`The address held more than the server and path, which may be a key. The connection has it without that part. An admin has to add it.`
+        why: say`The address held a part that may be a key. The connection has it without that part. An admin has to add it.`
       });
     }
     settleFacts(ledger, path, at, first, [['type', say`Kind of connection`]]);

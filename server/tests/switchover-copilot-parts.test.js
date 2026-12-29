@@ -182,6 +182,38 @@ beginDialog:
     assert.equal(row.preview, 'instructions: Press #1 first.');
   });
 
+  it('reports a text after "#" in a value over several lines', async () => {
+    const cut = async text => {
+      const { lines } = await convert(
+        workspace({ 'agent.mcs.yml': `kind: GptComponentMetadata\n${text}` })
+      );
+      return lines
+        .filter(({ what }) => what === 'Instructions: text after "#"')
+        .flatMap(({ parts, preview }) =>
+          parts.length > 0 ? parts.map(({ value }) => value) : preview
+        );
+    };
+    for (const [text, expected] of [
+      ['instructions: Call the desk\n  at # 7 now\n', ['at # 7 now']],
+      ['instructions: Call # 7\n', ['instructions: Call # 7']],
+      ['instructions:\n  Call the desk\n  at # 7 now\n', ['at # 7 now']],
+      ['instructions:\n  Call the desk\n  # 7 now\n', ['# 7 now']],
+      ['instructions: Call\n  # 7 now\n', ['# 7 now']],
+      ['instructions: "Call" # 7\n', ['instructions: "Call" # 7']],
+      ['instructions: "Call\n  at # 7" # now\n', ['# now']],
+      [
+        'displayName: &a Desk\ndescription: *a\ninstructions: Call # 7\n',
+        ['instructions: Call # 7']
+      ],
+      ['instructions: "Call\n  at # 7 now"\n', []],
+      ['instructions: "Call at # 7"\n', []],
+      ['instructions: |-\n  Call\n  at # 7 now\n', []],
+      ["instructions: It's a#b\n  and c#d\n", []]
+    ]) {
+      assert.deepEqual(await cut(text), expected, text);
+    }
+  });
+
   it('knows a called topic by its file when the settings are missing', async () => {
     const { lines } = await convert({
       'agent.mcs.yml': 'kind: GptComponentMetadata\ninstructions: Be brief.\n',
@@ -405,7 +437,188 @@ describe('Copilot Studio agents of the new generation', () => {
   });
 });
 
+describe('Copilot Studio: parts in the shape the product writes them', () => {
+  const stub = id =>
+    `kind: InlineAgentSkill\ncontent: |-\n  ---\n  name: ${id}\n  description: For ${id}\n  ---\n  <!-- bic:bundle=${BOT}.file.${id} -->\n`;
+  const file = (id, parent) => ({
+    ...component(`file.${id}`, 14, null, {
+      name: 'SKILL.md',
+      parent,
+      more: '<filedata>SKILL.md</filedata>'
+    }),
+    [`botcomponents/${BOT}.file.${id}/filedata/SKILL.md`]: `Steps of ${id}`
+  });
+
+  it('takes the text of a bundled skill from its file, and never the pointer', async () => {
+    const result = await convert(
+      solution(
+        {},
+        {},
+        component('skill.a', 9, stub('a'), { name: 'Refunds' }),
+        file('a', 'skill.a'),
+        component('skill.b', 9, stub('b'), { name: 'Returns' }),
+        file('b'),
+        component('skill.c', 9, stub('c'), { name: 'Lost one' })
+      )
+    );
+    assert.deepEqual(filesOf(result), { 'Refunds.md': 'Steps of a', 'Returns.md': 'Steps of b' });
+    const row = result.line('Skill "Returns"');
+    assert.equal(row.outcome, 'manual');
+    assert.match(
+      row.why,
+      /file of the export: botcomponents\/cr_desk\.file\.b\/filedata\/SKILL\.md/
+    );
+    const lost = result.line('Skill "Lost one"');
+    assert.equal(lost.outcome, 'lost');
+    assert.match(lost.why, /is the file cr_desk\.file\.c, which is not in the export/);
+  });
+
+  it('gives two files of one name different names', async () => {
+    const attachment = id => ({
+      ...component(`file.${id}`, 14, null, {
+        name: 'Prices.txt',
+        more: '<filedata>Prices.txt</filedata>'
+      }),
+      [`botcomponents/${BOT}.file.${id}/filedata/Prices.txt`]: `Prices ${id}`
+    });
+    const result = await convert(solution({}, {}, attachment('a'), attachment('b')));
+    assert.deepEqual(filesOf(result), { 'Prices.txt': 'Prices a', 'Prices (2).txt': 'Prices b' });
+    assert.ok(result.lines.some(({ why }) => /now called Prices \(2\)\.txt/.test(why)));
+  });
+
+  it('reads the event, the tools and the workflow of a hook', async () => {
+    const hook = (id, event, action = `{ kind: WorkflowHookAction, workflowId: ${FLOW} }`) =>
+      component(`hook.${id}`, 9, `kind: AgentHook\nevent: ${event}\naction: ${action}\n`, {
+        name: `Hook ${id}`
+      });
+    const { line, lines } = await convert(
+      solution(
+        {},
+        {},
+        component('tool.m', 9, 'kind: ConnectorTool\nconnectorId: shared_mail\n', { name: 'Mail' }),
+        hook('a', `{ kind: PreToolHookEvent, filteredTools: [${BOT}.tool.m] }`),
+        hook('b', '{ kind: SessionStartHookEvent }'),
+        hook('c', '{ kind: UserPromptSubmittedHookEvent }'),
+        hook('d', '{ kind: PostToolHookEvent }'),
+        hook('e', '{ kind: PostToolFailureHookEvent }'),
+        hook('f', '{ kind: ErrorHookEvent }'),
+        hook('g', '{ other: 1 }', '{ kind: Other }'),
+        { [`Workflows/Policy-${FLOW}.json`]: { properties: { definition: { actions: {} } } } }
+      )
+    );
+    assert.match(
+      line('Hook "Hook a" (before a tool runs)').why,
+      /workflow "Policy" by itself\. Only for these tools: Mail\./
+    );
+    line('Hook "Hook b" (at the start of a chat)');
+    line('Hook "Hook c" (when someone sends a message)');
+    line('Hook "Hook d" (after a tool ran)');
+    line('Hook "Hook e" (after a tool failed)');
+    line('Hook "Hook f" (after an error)');
+    assert.match(
+      line('Hook "Hook g" (this importer did not find when it runs)').why,
+      /did not find which one/
+    );
+    assert.ok(!lines.some(({ what, why }) => /not stated|every time/.test(what + why)));
+  });
+
+  it('makes no integration for an MCP server that is program code', async () => {
+    const tool = component(
+      'mcp.a',
+      9,
+      'kind: McpTool\nconnectorId: shared_new-rooms-5fee\ntoolPermissionMode: Ask\n',
+      { name: 'Room server' }
+    );
+    for (const [code, host] of [
+      ['class Script { /* "tools/list" */ }', 'rooms.example.com'],
+      ['class Script {}', 'example.com']
+    ]) {
+      const described = definition(MCP);
+      const [path] = Object.keys(described);
+      described[path] = { ...described[path], host, consumes: ['application/json'], produces: [] };
+      const { assistants, line, lines } = await convert(
+        solution({}, {}, CONNECTOR, described, tool, {
+          'Connector/new_rooms_script.csx': code
+        })
+      );
+      assert.deepEqual(assistants[0].integrations, []);
+      const servers = lines.filter(({ what }) => what === 'MCP server "Room server"');
+      assert.deepEqual(
+        servers.map(({ outcome }) => outcome),
+        ['lost']
+      );
+      assert.match(servers[0].why, /program code inside the connector "Rooms"/);
+      assert.match(line('Program code of connector').why, /is the MCP server itself/);
+      assert.ok(!lines.some(({ why }) => /address moved|changed requests/.test(why)));
+      assert.ok(!lines.some(({ unknown }) => unknown));
+    }
+  });
+
+  it('names the connector of the formats in an API description', async () => {
+    const described = definition(MCP);
+    Object.assign(Object.values(described)[0], {
+      consumes: ['application/json'],
+      produces: ['application/json']
+    });
+    const { line, lines } = await convert(
+      solution(
+        {},
+        {},
+        CONNECTOR,
+        described,
+        component('mcp.a', 9, 'kind: McpTool\nconnectorId: shared_new-rooms-5fee\n')
+      )
+    );
+    assert.equal(line('Connector "Rooms": formats of its data').count, 2);
+    assert.ok(!lines.some(({ unknown }) => unknown));
+  });
+
+  it('knows the bookkeeping of newer settings', async () => {
+    const { lines, line } = await convert(
+      solution(
+        {},
+        {
+          authoringModel: 'x',
+          deferredProvisioning: true,
+          authMode: 'Y',
+          syntax: { Elements: [{ PropertyName: 'a' }] },
+          channels: [{ channelId: 'msteams', id: 'c-1' }]
+        }
+      )
+    );
+    assert.ok(!lines.some(({ unknown }) => unknown));
+    assert.equal(line('Way of signing in').outcome, 'info');
+  });
+
+  it('says that a topic without phrases starts when another calls it', async () => {
+    const { line } = await convert(
+      workspace({
+        'topics/Hours.mcs.yml': `kind: AdaptiveDialog\nbeginDialog:\n  kind: OnRecognizedIntent\n  intent: {}\n  actions:\n    - kind: BeginDialog\n      dialog: ${BOT}.topic.Next\n`,
+        'topics/Next.mcs.yml':
+          'kind: AdaptiveDialog\nbeginDialog:\n  kind: OnRecognizedIntent\n  intent: {}\n  actions:\n    - kind: SendActivity\n      activity: Hi\n'
+      })
+    );
+    line('Topic "Next" (when another topic calls it)');
+    line('Topic "Hours" (when the model picks it)');
+  });
+});
+
 describe('Copilot Studio: fewer and truer lines about a solution', () => {
+  it('does not call the tables empty beside their own files', async () => {
+    const { lines, line } = await convert(
+      solution(
+        {},
+        {},
+        {
+          'customizations.xml': '<ImportExportXml><Entities/><Roles/></ImportExportXml>',
+          'Entities/new_desk/Entity.xml': '<Entity/>'
+        }
+      )
+    );
+    assert.ok(!lines.some(({ what }) => /^Tables, their/.test(what)));
+    assert.equal(line('Empty sections of the solution').outcome, 'info');
+  });
+
   it('puts all tests in one line, with the category', async () => {
     const test = (id, question) =>
       component(`test.${id}`, 19, `kind: TestCase\nquestion: ${question}\n`, {

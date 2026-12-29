@@ -17,6 +17,18 @@ import { fate, info } from './agent.js';
 
 const SKILL_WHY = say`Its text is a file of the project now. The app can find it by search, but does not follow it like a skill. To have a skill again, save the text as SKILL.md in a folder named like the skill, and pack the folder as a ZIP file. Import it under Admin → Skills and add it to the app. Agent Skills has to be on (Admin → Features).`;
 
+/** All there is in `content` when the text is a file component of its own. */
+const BUNDLE = /<!--\s*bic:bundle=([^\s<>]+)\s*-->/i;
+
+/** The schema name of the file that holds the text of a skill, or `''` when the skill holds it. */
+export function bundleOf(value) {
+  const text = typeof value?.content === 'string' ? value.content : '';
+  const [comment, file] = BUNDLE.exec(text) ?? [];
+  if (!file) return '';
+  const rest = text.replace(comment, '').replace(/^\s*---\r?\n[\s\S]*?\n---[ \t]*(?:\r?\n|$)/, '');
+  return rest.trim() === '' ? file : '';
+}
+
 const isSkillFile = name => /^skill\.md$/i.test(name);
 
 /** A file name nobody else in the app has. */
@@ -43,6 +55,10 @@ export function skillFile(assistant, skillName, fileName) {
       : say`The skill used this file. It is in the project now, where the app can find it by search. If you import the skill under Admin → Skills, put this file into its folder.`
   };
 }
+
+/** Whether a component is the file a skill names as its text. */
+export const isBundle = ({ schema }, bundle) =>
+  bundle !== '' && schema.toLowerCase() === bundle.toLowerCase();
 
 /** The text of a skill as a `SKILL.md` that iHub's import takes. */
 function asSkillFile(name, description, content) {
@@ -73,7 +89,8 @@ export function readSkill(context, root, assistant, part, files, readFile) {
     info(context, assistant, whole, what, say`Switched off.`);
     return;
   }
-  if (typeof value.content === 'string' && value.content.trim()) {
+  const bundle = bundleOf(value);
+  if (!bundle && typeof value.content === 'string' && value.content.trim()) {
     const { isMain: _isMain, what: _what, ...entry } = skillFile(assistant, name, 'SKILL.md');
     const slot = `file:${assistant.files.length}`;
     const text = asSkillFile(name, value.description || part.description, value.content);
@@ -81,7 +98,7 @@ export function readSkill(context, root, assistant, part, files, readFile) {
     ledger.claim(...whole, { assistant: assistant.key, slot, what, reference: true });
     return;
   }
-  const main = files.findIndex(({ name: own }) => isSkillFile(own));
+  const main = files.findIndex(one => isBundle(one, bundle) || isSkillFile(one.name));
   const claim = claims[Math.max(main, 0)];
   if (claim) {
     ledger.claim(...whole, { ...claim, reference: true });
@@ -101,6 +118,8 @@ export function readSkill(context, root, assistant, part, files, readFile) {
     whole,
     what,
     'lost',
-    say`The export names this skill but does not hold its text. Download it in Copilot Studio, import it under Admin → Skills and add it to the app.`
+    bundle
+      ? say`The text of this skill is the file ${bundle}, which is not in the export. Download the skill in Copilot Studio, import it under Admin → Skills and add it to the app.`
+      : say`The export names this skill but does not hold its text. Download it in Copilot Studio, import it under Admin → Skills and add it to the app.`
   );
 }

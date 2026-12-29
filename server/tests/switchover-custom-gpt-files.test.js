@@ -136,7 +136,7 @@ test('loose files become one GPT, and the report says what was assumed', async (
   assert.match(linesOf(result, 'Name "Travel desk"')[0].why, /from the folder/);
   assert.match(
     linesOf(result, 'Settings not known')[0].what,
-    /description, conversation starters, recommended model, capabilities, picture/
+    /description, conversation starters, recommended model, capabilities, privacy policy of the action, picture/
   );
   assert.equal(linesOf(result, 'Sharing').length, 1);
   assert.equal(linesOf(result, 'Sign-in of Rooms').length, 1);
@@ -177,7 +177,24 @@ test('plain TOML is read as written, everything else is refused', () => {
     },
     { a: 'C:\\n', b: ['1', '2'], c: true, d: 'xy\t""' }
   );
-  for (const text of ['[t]\na = 1', 'a = 1\na = 2', 'a = "x', 'a: 1', 'a = "\\q"']) {
+  assert.deepEqual(
+    JSON.parse(
+      JSON.stringify(
+        readTomlTexts('a = 1\n[t]\nb = [\n "x", # y\n \'z\',\n]\n[t.u]\n"c d" = """\nq"""\n')
+      )
+    ),
+    { a: 1, t: { b: ['x', 'z'], u: { 'c d': 'q' } } }
+  );
+  for (const text of [
+    '[[t]]\na = 1',
+    '[t]\na = 1\n[t]\nb = 1',
+    'a = 1979-05-27',
+    'a = 1\n[a]',
+    'a = 1\na = 2',
+    'a = "x',
+    'a: 1',
+    'a = "\\q"'
+  ]) {
     assert.equal(readTomlTexts(text), null, text);
   }
 });
@@ -203,6 +220,178 @@ test('files with more than one reading are refused with what to do', async () =>
       return true;
     });
   }
+});
+
+const FORM = `# Travel desk
+
+## NAME
+\`\`\`
+Trips
+\`\`\`
+
+## DESCRIPTION
+\`\`\`
+Plans trips
+\`\`\`
+
+## INSTRUCTIONS
+Copy this:
+\`\`\`markdown
+You plan trips.
+## Rules
+Be brief.
+\`\`\`
+
+## CONVERSATION STARTERS
+- "Plan a trip"
+- Find a hotel
+
+## TOOLS TO ENABLE
+- [x] Web search
+- [ ] Image generation
+- Teleporter
+
+## Remarks
+Made in May.
+`;
+const starterTexts = app => app.starterPrompts.map(({ message }) => message.en);
+
+test('a single Markdown file with the headings of a GPT', async () => {
+  for (const name of ['anything.md', 'README.md', 'Trips']) {
+    const result = await convert({ [name]: FORM });
+    const [{ app }] = result.assistants;
+    assert.equal(app.name.en, 'Trips');
+    assert.equal(app.description.en, 'Plans trips');
+    assert.equal(app.system.en, 'You plan trips.\n## Rules\nBe brief.');
+    assert.deepEqual(starterTexts(app), ['Plan a trip', 'Find a hotel']);
+    assert.equal(app.websearch.enabled, true);
+    assert.match(
+      linesOf(result, 'Read as one custom GPT')[0].why,
+      /headings like the fields of a GPT/
+    );
+    assert.equal(linesOf(result, 'is an assumption').length, 1);
+    assert.equal(linesOf(result, 'Remarks')[0].outcome, 'lost');
+    assert.equal(linesOf(result, 'around the block')[0].preview, 'Copy this:');
+    assert.equal(linesOf(result, 'Capabilities')[0].preview, 'Teleporter');
+    const [unknown] = linesOf(result, 'Settings not known');
+    assert.match(
+      unknown.what,
+      /^Settings not known: recommended model, knowledge files, actions, picture$/
+    );
+    assert.match(unknown.why, /did not find them/);
+    assert.ok(!result.report.some(({ why }) => /do not say|do not hold/.test(why)));
+  }
+});
+
+test('headings in the text of the instructions stay there', async () => {
+  const text = '# Instructions\nBe brief.\n## Tools\nUse none.\n## Name\nSay your name.\n';
+  const result = await convert({ 'instructions.md': text });
+  assert.equal(result.assistants[0].app.system.en, text);
+  const titled = await convert({
+    'a.md':
+      '# Trips\nmodel: gpt-x\n\n**Description:** Plans\n\n## Instructions\nBe brief.\n### Tools\nNone.\n'
+  });
+  const [{ app, model }] = titled.assistants;
+  assert.equal(app.name.en, 'Trips');
+  assert.equal(app.description.en, 'Plans');
+  assert.equal(app.system.en, 'Be brief.\n### Tools\nNone.');
+  assert.equal(model, 'gpt-x');
+  assert.match(linesOf(titled, 'Name "Trips"')[0].why, /from the first heading/);
+});
+
+test('fields in TOML tables, JSON and YAML', async () => {
+  const toml = await convert({
+    'gpt.toml':
+      '[author]\nname = "Ann"\n[prompt]\nname = "Trips"\ninstructions = "Be brief."\nconversation_starters = [\n  "Plan",\n  "Book",\n]\n[capabilities]\nweb_search = true\ncanvas = false\n'
+  });
+  const json = await convert({
+    'trips.json': {
+      name: 'Trips',
+      instructions: 'Be brief.',
+      conversation_starters: ['Plan', { title: 'x', prompt: 'Book' }],
+      capabilities: ['Web Browsing']
+    }
+  });
+  const yaml = await convert({
+    'trips.yaml':
+      'title: Trips\nsystem_prompt: Be brief.\nstarters:\n  - Plan\n  - Book\ntools: web search\n'
+  });
+  for (const result of [toml, json, yaml]) {
+    const [{ app }] = result.assistants;
+    assert.equal(app.name.en, 'Trips');
+    assert.equal(app.system.en, 'Be brief.');
+    assert.deepEqual(starterTexts(app), ['Plan', 'Book']);
+    assert.equal(app.websearch.enabled, true);
+  }
+  assert.equal(linesOf(toml, 'author')[0].preview, 'Ann');
+});
+
+test('files called like a field, files without an ending, and files about the folder', async () => {
+  const result = await convert({
+    'Trips/Instructions': 'Be brief.',
+    'Trips/Conversation Starters': '1. Plan\n2. Book\n',
+    'Trips/description.txt': 'Plans trips',
+    'Trips/capabilities.txt': 'Web search\n',
+    'Trips/actions': JSON.stringify(api()),
+    'Trips/knowledge/Policy': 'Hotels: 120 EUR.',
+    'Trips/knowledge/README.md': 'Read this.',
+    'Trips/LICENSE': 'MIT',
+    'Trips/NOTICE.md': 'x',
+    'Trips/README.md': 'About',
+    'Trips/.gitignore': 'x',
+    'Trips/empty.md': '\n'
+  });
+  const [{ app, project, integrations }] = result.assistants;
+  assert.equal(app.name.en, 'Trips');
+  assert.equal(app.description.en, 'Plans trips');
+  assert.deepEqual(starterTexts(app), ['Plan', 'Book']);
+  assert.equal(integrations.length, 1);
+  assert.deepEqual(project.files.map(({ name }) => name).sort(), ['Policy.txt', 'README.md']);
+  for (const name of ['LICENSE', 'NOTICE.md', 'README.md', '.gitignore']) {
+    assert.match(linesOf(result, `File Trips/${name}`)[0].why, /about the folder/);
+  }
+  assert.equal(linesOf(result, 'Trips/empty.md')[0].outcome, 'info');
+  assert.match(linesOf(result, 'knowledge/Policy')[0].why, /had no ending.*Policy\.txt/);
+  const named = await convert({
+    'instructions.txt': 'Be brief.',
+    name: 'Trips',
+    'meta.json': { description: 'Plans' }
+  });
+  assert.equal(named.assistants[0].app.name.en, 'Trips');
+  assert.equal(named.assistants[0].app.description.en, 'Plans');
+});
+
+test('a note beside a document is no GPT, a text to a model is one', async () => {
+  for (const contents of [
+    { 'meeting.txt': 'We met on Monday.', 'a.pdf': '%PDF-1.4' },
+    { 'meeting.txt': 'You are invited to the party.', 'a.pdf': '%PDF-1.4' },
+    { 'todo.md': '# Todo\n- buy milk', 'b.csv': 'a,b' },
+    { note: 'We met.', 'a.pdf': '%PDF-1.4' }
+  ]) {
+    await assert.rejects(convert(contents), /Nothing says that \S+ holds the instructions/);
+  }
+  const { assistants } = await convert({
+    'Trips.txt': 'You are a travel agent.',
+    'a.csv': 'a,b'
+  });
+  assert.equal(assistants[0].app.name.en, 'Trips');
+});
+
+test('several GPTs in one folder are named as the reason', async () => {
+  for (const contents of [
+    { 'a.md': FORM, 'b.md': FORM, LICENSE: 'MIT' },
+    { 'A/instructions.txt': 'x', 'B/instructions.txt': 'y', 'README.md': 'z' }
+  ]) {
+    await assert.rejects(convert(contents), /seems to hold several GPTs: \S+, \S+\./);
+  }
+});
+
+test('an API description that is only written differently has moved', async () => {
+  const text = `\n${JSON.stringify(api(), null, 4)}\n`;
+  const result = await convert({ 'instructions.txt': 'Be brief.', 'api.json': text });
+  const [line] = linesOf(result, 'Action Rooms');
+  assert.equal(line.outcome, 'moved');
+  assert.doesNotMatch(line.why, /not identical/);
 });
 
 test('loose files beside an export stay what they were', async () => {

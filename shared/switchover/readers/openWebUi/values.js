@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { say } from '../../messages.js';
-import { pointer } from '../../ledger.js';
+import { asText, pointer } from '../../ledger.js';
 
 /**
  * Small helpers for values of a damaged or unknown kind, and for the lines of the report.
@@ -14,6 +14,9 @@ export const PRODUCT = 'open-webui';
 
 export const isObject = value =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** A name as a browser saves it: a file name cannot hold every character. */
+export const inFileName = name => asText(name).replace(/[:/\\?*"<>|]/g, '_');
 
 export const isText = value => typeof value === 'string' && value.trim() !== '';
 

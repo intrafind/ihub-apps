@@ -1,0 +1,129 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { entriesOf, fieldOf } from './fields.js';
+
+/**
+ * A custom GPT written down in one Markdown file: a heading for each field of
+ * the editor, often with a block to copy below it.
+ *
+ * @module shared/switchover/readers/customGpt/headings
+ */
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+/** `{level, title}` of a heading, `# Name` or a line that is only bold, or `null`. */
+function headingOf(line) {
+  const [, signs, title] = /^ {0,3}(#{1,6})[ \t]+(\S.*)$/.exec(line) ?? [];
+  if (signs) return { level: signs.length, title: title.replace(/(?<![ \t#])[ \t]*#*$/, '') };
+  const [, bold] = /^ {0,3}\*\*([^*]+)\*\*:?[ \t]*$/.exec(line) ?? [];
+  return bold ? { level: 7, title: bold } : null;
+}
+
+/** The lines of a text with the heading each one is, outside of blocks. */
+function linesOf(text) {
+  let fence = '';
+  return text.split(/\r?\n/).map(line => {
+    const mark = FENCE.exec(line)?.[1] ?? '';
+    if (fence) {
+      if (mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = '';
+      return { line, heading: null };
+    }
+    if (mark) fence = mark;
+    return { line, heading: mark ? null : headingOf(line) };
+  });
+}
+
+/** `Name: Travel desk`, also in bold: a field on one line. */
+function fieldLine(line) {
+  const [, key, value] =
+    /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?([\p{L} ]{2,30})(?:\*\*)?:(?:\*\*)?[ \t]*(\S.*)$/u.exec(line) ??
+    [];
+  const field = key && fieldOf(key);
+  return field ? { field, value: value.trim() } : null;
+}
+
+/** The only block of a section and the text around it. Several blocks are the text itself. */
+function blockOf(lines) {
+  const blocks = [];
+  let open = null;
+  lines.forEach((line, at) => {
+    const mark = FENCE.exec(line)?.[1];
+    if (open) {
+      const { fence } = open;
+      if (mark && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) {
+        blocks.push({ from: open.at, to: at });
+        open = null;
+      }
+    } else if (mark) open = { fence: mark, at };
+  });
+  if (open || blocks.length === 0) return { blocks: [], around: '' };
+  const isInside = at => blocks.some(({ from, to }) => at >= from && at <= to);
+  return {
+    blocks: blocks.map(({ from, to }) => lines.slice(from + 1, to).join('\n')),
+    around: lines
+      .filter((_line, at) => !isInside(at))
+      .join('\n')
+      .trim()
+  };
+}
+
+/**
+ * The file as fields. Every text in it stands in one of them: what belongs to
+ * no field keeps its heading as its name.
+ *
+ * @returns {{root: object, title: string}|null} `null` when the headings are not
+ *   those of a GPT. `title` is the first heading when it is no field.
+ */
+export function readHeadings(text) {
+  const lines = linesOf(text);
+  const headings = lines.flatMap(({ heading }, at) =>
+    heading ? [{ ...heading, at, field: fieldOf(heading.title) }] : []
+  );
+  const main = headings.find(({ field }) => field === 'instructions');
+  if (!main) return null;
+  // Headings below this level belong to the text of the instructions.
+  const own = headings.filter(({ level }) => level <= main.level);
+  const start = own.find(({ field }) => field) ?? main;
+  const before = lines.slice(0, start.at);
+  const root = {};
+  const put = (name, value) => {
+    if (value.length === 0) return;
+    let free = name;
+    for (let n = 2; Object.hasOwn(root, free); n += 1) free = `${name} (${n})`;
+    Object.defineProperty(root, free, { value, enumerable: true });
+  };
+
+  let title = '';
+  const loose = [];
+  for (const { line, heading } of before) {
+    const stated = heading ? null : fieldLine(line);
+    if (heading && !title) title = heading.title;
+    else if (stated && ['name', 'description', 'model'].includes(stated.field)) {
+      put(stated.field, stated.value);
+    } else loose.push(line);
+  }
+  if (title) put('(title)', title);
+  put('(start)', loose.join('\n').trim());
+
+  own
+    .filter(({ at }) => at >= start.at)
+    .forEach(({ at, title: name, field }, index, all) => {
+      const inside = lines.slice(at + 1, all[index + 1]?.at).map(({ line }) => line);
+      const whole = inside.join('\n').trim();
+      const { blocks, around } = blockOf(inside);
+      if (field === 'starters' || field === 'capabilities') {
+        const list = blocks.length > 0 ? blocks.join('\n') : whole;
+        put(name, entriesOf(list));
+        if (blocks.length > 0) put(`${name} (around the block)`, around);
+      } else if (field && field !== 'knowledge' && field !== 'actions' && blocks.length === 1) {
+        put(name, blocks[0].trim() === '' ? '' : blocks[0]);
+        put(`${name} (around the block)`, around);
+      } else put(name, whole);
+    });
+
+  const has = Object.entries(root).filter(([key, value]) => fieldOf(key) && value.length > 0);
+  const fields = new Set(has.map(([key]) => fieldOf(key)));
+  const others = ['name', 'description', 'starters', 'capabilities'].filter(one => fields.has(one));
+  return fields.has('instructions') && others.length > 0 ? { root, title } : null;
+}

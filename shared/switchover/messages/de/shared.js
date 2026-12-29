@@ -155,8 +155,6 @@ export default {
     'Es lief ohne Rückfrage. In iHub bestätigt eine Person jeden Aufruf, der Daten ändert, bis ein Administrator das ausschaltet.',
   'The server address moved. An admin has to connect it once, sign in and pick its actions.':
     'Die Serveradresse wurde übernommen. Ein Administrator muss den Server einmal verbinden, sich anmelden und die Aktionen auswählen.',
-  'The address held more than the server and path, which may be a key. The connection has it without that part, so an admin has to enter it again.':
-    'Die Adresse enthielt mehr als Server und Pfad, möglicherweise einen Schlüssel. Die Verbindung hat sie ohne diesen Teil, deshalb muss ein Administrator ihn neu eingeben.',
   'app › variables › {1}': 'App › Variablen › {1}',
   'Now an input field of the app.': 'Jetzt ein Eingabefeld der App.',
   'This tool does not connect the two in iHub. "{1}" is {2}.':
@@ -177,5 +175,10 @@ export default {
     'iHub würde Teile der API-Beschreibung mit Einstellungen des eigenen Servers füllen, deshalb sind sie jetzt anders geschrieben: {1}',
   'This text seems to hold a key or a password. It is in iHub as it was, and people who use the app may get to see it. Take it out of the text, and replace the key where it is used.':
     'Dieser Text enthält anscheinend einen Schlüssel oder ein Passwort. Er steht unverändert in iHub, und wer die App nutzt, bekommt ihn möglicherweise zu sehen. Nehmen Sie den Schlüssel aus dem Text und ersetzen Sie ihn dort, wo er verwendet wird.',
-  'Texts put together from several parts': 'Aus mehreren Teilen zusammengesetzte Texte'
+  'Texts put together from several parts': 'Aus mehreren Teilen zusammengesetzte Texte',
+  'The address held a part that may be a key. The connection has it without that part, so an admin has to enter it again.':
+    'Die Adresse enthielt einen Teil, der ein Schlüssel sein kann. Die Verbindung hat sie ohne diesen Teil, deshalb muss ein Administrator ihn erneut eingeben.',
+  'this importer did not find it': 'der Import hat dazu nichts gefunden',
+  'This importer did not find how to sign in. An admin has to look it up and enter it.':
+    'Der Import hat nicht gefunden, wie die Anmeldung funktioniert. Ein Administrator muss es nachsehen und eingeben.'
 };

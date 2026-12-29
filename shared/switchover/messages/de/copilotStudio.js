@@ -181,8 +181,6 @@ export default {
     'Welcher Agent welche Komponentensammlung verwendet',
   'Tables a knowledge source searches': 'Tabellen, die eine Wissensquelle durchsucht',
   'They are named at the knowledge source.': 'Sie stehen bei der Wissensquelle.',
-  'The connector changed requests or answers with code of its own. iHub does not run it; check whether the tool still works.':
-    'Der Konnektor änderte Anfragen oder Antworten mit eigenem Code. iHub führt ihn nicht aus. Prüfen Sie, ob das Tool noch funktioniert.',
   unnamed: 'ohne Namen',
   'Parts the solution needs but does not hold: {1}':
     'Teile, die die Lösung braucht, aber nicht enthält: {1}',
@@ -535,10 +533,6 @@ export default {
   'when someone sends a message': 'wenn jemand eine Nachricht sendet',
   'If it changed or checked what people write, add a rule to the instructions.':
     'Wenn er änderte oder prüfte, was Personen schreiben, ergänzen Sie eine Regel in den Anweisungen.',
-  'It ran the workflow "{1}" by itself, every time.':
-    'Er führte jedes Mal von selbst den Workflow „{1}“ aus.',
-  'It ran a workflow of Power Platform by itself, every time.':
-    'Er führte jedes Mal von selbst einen Workflow der Power Platform aus.',
   'Only for these tools: {1}.': 'Nur für diese Tools: {1}.',
   'An iHub app runs nothing by itself at this point.':
     'Eine iHub-App führt an dieser Stelle nichts von selbst aus.',
@@ -559,5 +553,26 @@ export default {
     '„{1}“ verwendet ihn, aber nicht auf eine Art, die dieser Importer übernehmen kann. Er wird nicht übernommen. Wenn die App den Dienst braucht, fügen Sie unter Admin → Integrationen eine Integration hinzu.',
   'Flow "{1}": entry in the solution': 'Flow „{1}“: Eintrag in der Lösung',
   'It used the custom connector {1}, which is not in this export. Export the solution that holds it as well.':
-    'Es verwendete den eigenen Konnektor {1}, der nicht in diesem Export ist. Exportieren Sie auch die Lösung, die ihn enthält.'
+    'Es verwendete den eigenen Konnektor {1}, der nicht in diesem Export ist. Exportieren Sie auch die Lösung, die ihn enthält.',
+  'Way of signing in': 'Art der Anmeldung',
+  'People sign in to iHub the way iHub is set up, and an integration has a sign-in of its own.':
+    'Personen melden sich bei iHub so an, wie iHub eingerichtet ist, und eine Integration hat eine eigene Anmeldung.',
+  'The text of the skill is this file of the export: {1}.':
+    'Der Text des Skills ist diese Datei des Exports: {1}.',
+  'Empty sections of the solution': 'Leere Abschnitte der Lösung',
+  'This code is the MCP server itself. It runs only inside Power Platform, so it is not moved.':
+    'Dieser Code ist der MCP-Server selbst. Er läuft nur in Power Platform, deshalb wird er nicht übernommen.',
+  'The connector has program code of its own, which can change requests and answers. iHub does not run it; check whether the tool still works.':
+    'Der Konnektor hat eigenen Programmcode, der Anfragen und Antworten ändern kann. iHub führt ihn nicht aus. Prüfen Sie, ob das Tool trotzdem funktioniert.',
+  'this importer did not find when it runs': 'der Import hat nicht gefunden, wann er läuft',
+  'It ran the workflow "{1}" by itself.': 'Er startete den Workflow „{1}“ von selbst.',
+  'It ran a workflow of Power Platform by itself. This importer did not find which one.':
+    'Er startete von selbst einen Workflow von Power Platform. Der Import hat nicht gefunden, welchen.',
+  'The text of this skill is the file {1}, which is not in the export. Download the skill in Copilot Studio, import it under Admin → Skills and add it to the app.':
+    'Der Text dieses Skills ist die Datei {1}, die nicht im Export ist. Laden Sie den Skill in Copilot Studio herunter, importieren Sie ihn unter Admin → Skills und fügen Sie ihn der App hinzu.',
+  'This MCP server is program code inside the connector "{1}". The code runs only in Power Platform, and the address in the connector ({2}) may lead nowhere. So there is no integration for it. Ask the people who wrote the code to offer it as an MCP server that iHub can reach, then add that under Admin → Integrations.':
+    'Dieser MCP-Server ist Programmcode im Konnektor „{1}“. Der Code läuft nur in Power Platform, und die Adresse im Konnektor ({2}) führt vielleicht nirgendwohin. Deshalb gibt es dafür keine Integration. Bitten Sie die Autoren des Codes, ihn als MCP-Server anzubieten, den iHub erreichen kann. Fügen Sie diesen dann unter Admin → Integrationen hinzu.',
+  'Connector "{1}": formats of its data': 'Konnektor „{1}“: Formate seiner Daten',
+  'iHub sends and reads JSON.': 'iHub sendet und liest JSON.',
+  'this importer did not find when it starts': 'der Import hat nicht gefunden, wann es startet'
 };

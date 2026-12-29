@@ -77,7 +77,7 @@ export function readServerFile(context, path, root) {
     const names =
       key === 'endpoints' && isObject(root[key])
         ? [
-            ...Object.keys(root[key]).filter(name => name !== 'custom'),
+            ...Object.keys(root[key]).filter(name => !['custom', 'agents', 'all'].includes(name)),
             ...listOf(root[key].custom).map(entry => entry?.name)
           ].filter(isText)
         : [];

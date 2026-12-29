@@ -26,9 +26,10 @@ import {
   loadWorkspace,
   textOf
 } from './copilotStudio/load.js';
-import { readSkill, skillFile, skillFolderOf } from './copilotStudio/skills.js';
+import { bundleOf, isBundle, readSkill, skillFile, skillFolderOf } from './copilotStudio/skills.js';
 import {
   addHelper,
+  connectorStem,
   finishConnectors,
   loadSurroundings,
   readFlows,
@@ -48,7 +49,7 @@ import {
   triggerOf
 } from './copilotStudio/topics.js';
 import { leavesOf } from '../ledger.js';
-import { listed, nameLeftovers, nameSpareFile, savedName } from './support.js';
+import { isHollow, listed, nameLeftovers, nameSpareFile, savedName } from './support.js';
 
 /**
  * Microsoft Copilot Studio agents, from a solution (ZIP) or a workspace
@@ -204,6 +205,14 @@ function readRoot(context, root) {
   }
 
   const names = new Map(root.components.map(part => [part.schema, part]));
+  // A skill can name the file with its text, and the file its skill: one of the two is enough.
+  for (const skill of root.components.filter(part => kindOf(part) === 'InlineAgentSkill')) {
+    const bundle = bundleOf(skill.data?.value);
+    const file = root.components.find(part => isBundle(part, bundle));
+    if (!file) continue;
+    file.isBundle = true;
+    if (!names.has(file.parent)) file.parent = skill.schema;
+  }
   const parts = root.components.map(part => {
     // A file can belong to a skill, and the skill to a child agent.
     const above = [part];
@@ -254,6 +263,7 @@ function readRoot(context, root) {
     readPlaceholders(context, assistant, root.nameOf);
   }
   settleUnusedConnectors(context, root);
+  settleBookkeeping(context, root, parts);
   if (root.workspace) readWorkspaceRest(context, root);
   else readSolutionRest(context, root);
   readFlows(context, root);
@@ -274,6 +284,33 @@ function readRoot(context, root) {
 /** What people call a part of an agent. The part with the instructions is the agent itself. */
 const ownName = ({ data, name, base }) =>
   data?.value.kind === 'GptComponentMetadata' || name === base ? '' : name;
+
+/** Fields that say how a file is built or stored, wherever they stand, and say nothing about the agent. */
+const BOOKKEEPING =
+  /^(\/configuration)?\/(syntax|deferredProvisioning|authoringModel|channels\/\d+\/id)(\/|$)/;
+const AUTH_MODE = /\/authMode$/;
+
+function settleBookkeeping(context, root, parts) {
+  const { ledger } = context;
+  const own = new Map();
+  for (const { config, assistant } of root.bots) if (config) own.set(config.file, assistant);
+  for (const { part, assistant } of parts) if (part.data) own.set(part.data.file, assistant);
+  for (const [file, assistant] of own) {
+    for (const [at] of leavesOf(ledger.valueAt(file))) {
+      if (BOOKKEEPING.test(at)) {
+        info(context, assistant, [file, at], say`Bookkeeping of Power Platform`);
+      } else if (AUTH_MODE.test(at)) {
+        info(
+          context,
+          assistant,
+          [file, at],
+          say`Way of signing in`,
+          say`People sign in to iHub the way iHub is set up, and an integration has a sign-in of its own.`
+        );
+      }
+    }
+  }
+}
 
 const isTopic = part => part.data?.value.kind === 'AdaptiveDialog';
 
@@ -635,7 +672,11 @@ function readAttachment(context, root, assistant, part) {
   if (path && !ledger.has(path)) ledger.addFile(path, files.bytes(path));
   const own = fileName(part, meta.value.filedata);
   const { what, ...named } = skill
-    ? skillFile(assistant ?? { files: [] }, skill.name || skill.schema, own)
+    ? skillFile(
+        assistant ?? { files: [] },
+        skill.name || skill.schema,
+        part.isBundle ? 'SKILL.md' : own
+      )
     : { name: own, what: say`File ${part.name}` };
   if (isOff || !assistant) {
     const [outcome, why] = isOff
@@ -660,7 +701,11 @@ function readAttachment(context, root, assistant, part) {
     ...(path && {
       ...(skill && { todo: named.todo }),
       bytes: files.bytes(path),
-      why: joined([beside.why, named.why])
+      why: joined([
+        part.isBundle && say`The text of the skill is this file of the export: ${path}.`,
+        beside.why,
+        named.why
+      ])
     }),
     name: named.name,
     ...(!path && {
@@ -932,6 +977,11 @@ function readTopics(context, root, bot, topics) {
   const { assistant } = bot;
   const english = String(bot.record?.value.language ?? '1033') === '1033';
   const missing = new Set();
+  const called = new Set(
+    root.components
+      .flatMap(part => calledTopics(part.data?.value))
+      .map(schema => withoutAgent(schema))
+  );
   const standard = [];
   const translated = [];
 
@@ -948,7 +998,7 @@ function readTopics(context, root, bot, topics) {
       info(context, assistant, whole, name, say`Switched off.`);
       continue;
     }
-    for (const called of calledTopics(value)) if (!isHeld(root, called)) missing.add(called);
+    for (const schema of calledTopics(value)) if (!isHeld(root, schema)) missing.add(schema);
     for (const [step] of stepsOf(value)) {
       const flow = step.flowId && root.flows.get(idOf(step.flowId));
       if (flow) flow.owner ||= assistant.key;
@@ -979,9 +1029,17 @@ function readTopics(context, root, bot, topics) {
       continue;
     }
     const secret = stepsOf(value).some(([step]) => step.kind === 'HttpRequestAction');
-    fate(context, assistant, whole, say`${name} (${triggerOf(value)})`, 'lost', lossOf(value), {
-      secret
-    });
+    fate(
+      context,
+      assistant,
+      whole,
+      say`${name} (${triggerOf(value, called.has(withoutAgent(part.schema)))})`,
+      'lost',
+      lossOf(value),
+      {
+        secret
+      }
+    );
   }
 
   const list = parts => parts.map(part => (part.name || part.schema).trim()).join(', ');
@@ -1024,11 +1082,13 @@ function readTopics(context, root, bot, topics) {
   }
 }
 
+/** The name of a topic inside its agent: without its settings a folder does not say how that is called. */
+const withoutAgent = schema => schema.slice(schema.indexOf('.')).toLowerCase();
+
 /** Whether the export has a topic, under its full name or, in a folder, as a file. */
 function isHeld(root, schema) {
   const wanted = schema.toLowerCase();
-  // Without its settings file a folder does not say how its agent is called inside.
-  const own = wanted.slice(wanted.indexOf('.'));
+  const own = withoutAgent(schema);
   return (
     root.components.some(part =>
       [wanted, ...(root.bots[0]?.schema ? [] : [own])].includes(part.schema.toLowerCase())
@@ -1190,13 +1250,10 @@ function describesOther(relative) {
 
 /** The connector a file such as `Connector/new_tickets_script.csx` belongs to. */
 function connectorByFile(root, path) {
-  const stem = file =>
-    file
-      .slice(file.lastIndexOf('/') + 1)
-      .replace(/(_(script|openapidefinition|connectionparameters))?\.\w+$/i, '')
-      .toLowerCase();
-  return [...root.connectors.values()].find(({ definition, parameters }) =>
-    [definition, parameters].some(file => file && stem(file) === stem(path))
+  const stem = connectorStem(path);
+  return [...root.connectors.values()].find(
+    ({ code, definition, parameters }) =>
+      code === path || [definition, parameters].some(file => file && connectorStem(file) === stem)
   );
 }
 
@@ -1213,7 +1270,10 @@ function readSolutionRest(context, root) {
       if (name) fate(context, null, at(file, below), say`Table "${name}"`, 'lost', NOT_AN_AGENT);
     }
     for (const [section, what] of Object.entries(OTHER_SECTIONS)) {
-      fate(context, null, at(file, `${top}/${section}`), what, 'lost', NOT_AN_AGENT);
+      const place = at(file, `${top}/${section}`);
+      if (isHollow(ledger.valueAt(...place) ?? null)) {
+        info(context, null, place, say`Empty sections of the solution`, say`Empty.`);
+      } else fate(context, null, place, what, 'lost', NOT_AN_AGENT);
     }
     for (const key of Object.keys(value)) {
       if (key.startsWith('@'))
@@ -1266,7 +1326,9 @@ function readSolutionRest(context, root) {
           at(path, ''),
           say`Program code of connector "${connector?.name || files.nameOf(path)}"`,
           'lost',
-          say`The connector changed requests or answers with code of its own. iHub does not run it; check whether the tool still works.`
+          connector?.isServer
+            ? say`This code is the MCP server itself. It runs only inside Power Platform, so it is not moved.`
+            : say`The connector has program code of its own, which can change requests and answers. iHub does not run it; check whether the tool still works.`
         );
       }
     } else if (!ledger.has(path)) {

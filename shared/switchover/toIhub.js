@@ -235,6 +235,16 @@ const safeFileName = name =>
     .replace(/\p{Cc}/gu, '')
     .replace(/^\.+$/, '') || 'file';
 
+/** A name no other file of the project has: two of one name cannot be told apart. */
+function freeFileName(name, files) {
+  const taken = new Set(files.map(file => file.name.toLowerCase()));
+  const ending = extensionOf(name);
+  const stem = name.slice(0, name.length - ending.length);
+  let free = name;
+  for (let n = 2; taken.has(free.toLowerCase()); n += 1) free = `${stem} (${n})${ending}`;
+  return free;
+}
+
 /** Leave out what iHub's app schema refuses: a localized text must not be empty. */
 const localized = (language, text) => ({ [language]: text });
 
@@ -464,7 +474,7 @@ export function toIhub(assistant, ledger, options) {
   (assistant.files || []).forEach((file, index) => {
     const slot = `file:${index}`;
     const original = plainText(file.name) || 'file';
-    const fileName = withoutReferences(safeFileName(original));
+    const fileName = freeFileName(withoutReferences(safeFileName(original)), project.files);
     if (!file.bytes) {
       resolve(slot, {
         outcome: 'lost',
@@ -668,7 +678,7 @@ export function toIhub(assistant, ledger, options) {
       why: joined([
         say`The server address moved. An admin has to connect it once, sign in and pick its actions.`,
         withoutKey !== stated &&
-          say`The address held more than the server and path, which may be a key. The connection has it without that part, so an admin has to enter it again.`,
+          say`The address held a part that may be a key. The connection has it without that part, so an admin has to enter it again.`,
         referencesWhy(withoutKey),
         server.why
       ])
@@ -738,7 +748,7 @@ export function toIhub(assistant, ledger, options) {
   );
   resolve('access', {
     outcome: 'manual',
-    why: say`Who may use it is set per group in iHub. Before: ${assistant.access || say`not stated`}.`
+    why: say`Who may use it is set per group in iHub. Before: ${assistant.access || say`this importer did not find it`}.`
   });
 
   // Texts put together above can hold a reference that none of their parts had.
@@ -786,7 +796,7 @@ export function authResult(auth) {
     case 'unknown':
       return {
         outcome: 'manual',
-        why: say`The export does not say how to sign in. An admin has to look it up and enter it.`
+        why: say`This importer did not find how to sign in. An admin has to look it up and enter it.`
       };
     default:
       return {

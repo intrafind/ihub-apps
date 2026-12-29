@@ -322,15 +322,12 @@ export default {
   'HTTP headers of a single request': 'HTTP-Header einer einzelnen Anfrage',
   'HTTP headers of the sign-in': 'HTTP-Header der Anmeldung',
   'environment variables': 'Umgebungsvariablen',
-  'start arguments': 'Startargumente',
   'The export names this server but does not hold its address. Add librechat.yaml or the "mcpservers" collection and import again, or connect the server in iHub by hand.':
     'Der Export nennt diesen Server, enthält aber seine Adresse nicht. Fügen Sie librechat.yaml oder die Sammlung „mcpservers“ hinzu und importieren Sie noch einmal, oder verbinden Sie den Server in iHub von Hand.',
   'This MCP server runs inside LibreChat or uses a kind of connection that iHub does not take over. An admin has to set it up in iHub.':
     'Dieser MCP-Server läuft in LibreChat oder verwendet eine Art von Verbindung, die iHub nicht übernimmt. Ein Administrator muss ihn in iHub einrichten.',
   'The export describes this server without its address, which LibreChat shows only to people who may edit the server. Export it again as an admin, or connect the server in iHub by hand.':
     'Der Export beschreibt diesen Server ohne seine Adresse. LibreChat zeigt sie nur Personen, die den Server bearbeiten dürfen. Exportieren Sie ihn noch einmal als Administrator, oder verbinden Sie den Server in iHub von Hand.',
-  'The address held more than the server and path, which may be a key. The app got it without that part. An admin has to add it in iHub.':
-    'Die Adresse enthielt mehr als Server und Pfad, möglicherweise einen Schlüssel. Die App hat sie ohne diesen Teil bekommen. Ein Administrator muss ihn in iHub ergänzen.',
   ' It concerns {1}.': ' Es betrifft {1}.',
   'Set in iHub too.': 'Auch in iHub gesetzt.',
   'Second copy of {1}': '{1}: zweite Kopie',
@@ -587,8 +584,6 @@ export default {
   'Helpers ({1})': 'Unterstützende Assistenten ({1})',
   '{1} An iHub app does all of its work itself.':
     '{1} Eine iHub-App macht ihre ganze Arbeit selbst.',
-  'The export does not say how to sign in. An admin has to look it up and enter it.':
-    'Der Export sagt nicht, wie man sich anmeldet. Ein Administrator muss es nachsehen und eingeben.',
   'The export names this tool but does not hold its API description. Add the list of actions (/api/agents/actions, or the "actions" collection) and import again.':
     'Der Export nennt dieses Tool, enthält aber seine API-Beschreibung nicht. Fügen Sie die Liste der Aktionen hinzu (/api/agents/actions oder die Sammlung „actions“) und importieren Sie noch einmal.',
   'OAuth client of {1}': '{1}: OAuth-Client',
@@ -705,5 +700,10 @@ export default {
     'Der Upload nennt diesen Skill nur, sein Text fehlt hier. Kopieren Sie ihn aus LibreChat, oder fügen Sie die Antwort von /api/skills/{id} hinzu und importieren Sie noch einmal. {1}',
   'the field "content" of {1}': 'dem Feld „content“ von {1}',
   'These files hold no assistant. An entry of the model menu in librechat.yaml becomes an app when it has instructions of its own (promptPrefix). Upload the agents or presets of LibreChat beside this file.':
-    'Diese Dateien enthalten keinen Assistenten. Ein Eintrag des Modellmenüs in librechat.yaml wird zur App, wenn er eigene Anweisungen hat (promptPrefix). Laden Sie die Agenten oder Presets von LibreChat zusammen mit dieser Datei hoch.'
+    'Diese Dateien enthalten keinen Assistenten. Ein Eintrag des Modellmenüs in librechat.yaml wird zur App, wenn er eigene Anweisungen hat (promptPrefix). Laden Sie die Agenten oder Presets von LibreChat zusammen mit dieser Datei hoch.',
+  'The address held a part that may be a key. The app got it without that part. An admin has to add it in iHub.':
+    'Die Adresse enthielt einen Teil, der ein Schlüssel sein kann. Die App hat sie ohne diesen Teil bekommen. Ein Administrator muss ihn in iHub ergänzen.',
+  'Settings of {1}: start arguments': 'Einstellungen von {1}: Startargumente',
+  'An argument can hold a key, so only the names of scripts are shown. An admin has to enter them in iHub.{1}':
+    'Ein Argument kann einen Schlüssel enthalten, deshalb werden nur die Namen von Skripten gezeigt. Ein Administrator muss sie in iHub eingeben.{1}'
 };

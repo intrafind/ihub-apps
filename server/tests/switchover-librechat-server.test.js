@@ -247,7 +247,9 @@ test('only what cannot be a key is shown', () => {
     ['/models/default/0', 'vendor/model-4-20250101'],
     ['/title', 'Wiki'],
     ['/timeout', 3000],
-    ['/fetch', true]
+    ['/fetch', true],
+    ['/command', 'npx'],
+    ['/args/0', '/srv/wiki/server.js']
   ]) {
     assert.equal(isHarmless(at, value), true, `${at} ${value}`);
   }
@@ -263,6 +265,9 @@ test('only what cannot be a key is shown', () => {
     ['/headers/title', 's3cret'],
     ['/env/url', 'https://wiki.example.com'],
     ['/args/0', 'wiki'],
+    ['/args/0', '--key=s3cret/x.js'],
+    ['/args/0', 'a1b2c3d4e5f6a7b8c9d0e1f2.js'],
+    ['/command', 'WIKI_KEY=s3cret npx'],
     ['/apiKey', 's3cret'],
     ['/apiKey/title', 's3cret'],
     ['/password', 1234],
@@ -334,4 +339,92 @@ test('a file of a skill is one line with the name of the skill, in any order', a
       assert.ok(lines[0].why.includes(`the field "content" of ${names[0]}`));
     }
   }
+});
+
+/** Invented, in the form of the keys some services put into their address. */
+const PATH_KEY = 's3cret1a2b3c4d5e6f'; // gitleaks:allow
+
+test('a key in a field nobody knows is hidden, a plain value is not', async () => {
+  const result = await convert({
+    'agents.json': [
+      agent({
+        licence: 's3cretone',
+        license: 's3crettwo',
+        bearer: 's3cretthree',
+        licenceKey: 's3cretfour',
+        novelty: PATH_KEY,
+        origin: `https://hub.example.com/services/${PATH_KEY}`,
+        deep: { bearerToken: ['s3cretfive'], licence: 4711004711 },
+        flavour: 'plain-vanilla',
+        partnerId: 'a1b2c3d4e5f6a7b8c9d0'
+      })
+    ],
+    ...server({ version: '1' })
+  });
+  assert.doesNotMatch(JSON.stringify(result), /s3cret|4711004711/);
+  const shown = name => linesOf(result, name)[0].preview;
+  assert.equal(shown('licence'), '••••');
+  assert.equal(shown('origin'), 'https://hub.example.com/services/••••');
+  assert.equal(shown('flavour'), 'plain-vanilla');
+  assert.equal(shown('partnerId'), 'a1b2c3d4e5f6a7b8c9d0');
+});
+
+test('a key in the path of a server address is in no line and in no integration', async () => {
+  const result = await convert({
+    'agents.json': [agent({ tools: ['find_mcp_wiki'] })],
+    ...server({
+      mcpServers: {
+        wiki: { type: 'sse', url: `https://wiki.example.com/mcp/${PATH_KEY}/sse` },
+        spare: { type: 'sse', url: `https://spare.example.com/mcp/${PATH_KEY}/sse` }
+      }
+    })
+  });
+  assert.doesNotMatch(JSON.stringify(result), /s3cret/);
+  const [made] = result.assistants[0].integrations;
+  assert.equal(made.mcp.url, 'https://wiki.example.com/mcp/KEY/sse');
+  assert.match(linesOf(result, 'Key in the address')[0].why, /may be a key/);
+});
+
+test('names, programs and scripts of a server are shown, its arguments are not', async () => {
+  const result = await convert({
+    'agents.json': [agent({ tools: ['find_mcp_wiki'] })],
+    ...server({
+      endpoints: {
+        agents: { disableBuilder: true },
+        all: { titleModel: 'small' },
+        custom: [
+          {
+            name: 'Gateway',
+            customParams: { paramDefinitions: [{ key: 'reasoning', label: 'Thinking' }] }
+          }
+        ]
+      },
+      mcpServers: {
+        wiki: { command: 'node', args: ['/srv/wiki/server.js', '--team', 's3cret1'] },
+        spare: {
+          command: 'npx',
+          args: ['dist/spare.js', 's3cret2'],
+          customUserVars: { SPARE_API_KEY: { title: 'Spare key', description: 'From your page' } }
+        }
+      }
+    })
+  });
+  const text = JSON.stringify(result.report);
+  assert.doesNotMatch(text, /s3cret/);
+  const values = result.report.flatMap(({ parts, preview }) => [
+    preview,
+    ...parts.map(({ value }) => value)
+  ]);
+  for (const value of [
+    'reasoning',
+    '/srv/wiki/server.js',
+    'npx',
+    'dist/spare.js',
+    'Spare key',
+    'From your page'
+  ]) {
+    assert.ok(values.includes(value), value);
+  }
+  const [{ why }] = linesOf(result, 'Setting "endpoints"');
+  assert.match(why, /Providers of models: Gateway\./);
 });

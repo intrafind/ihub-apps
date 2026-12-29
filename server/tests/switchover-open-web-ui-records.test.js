@@ -106,6 +106,44 @@ test('a downloaded note is found by its title, also beside the record', async ()
   assert.match(copy.why, /Differs/);
 });
 
+test('a downloaded note is found by its title as a browser writes it', async () => {
+  const title = 'Desk: who/when?';
+  const text = 'We open at ten.';
+  const entry = withNote({ name: title });
+  const colleague = { ...entry, id: 'desk-2', name: 'Second desk' };
+  const only = await convert({
+    'models.json': [entry, colleague],
+    'Desk_ who_when_.md': text
+  });
+  for (const { project } of only.assistants) {
+    assert.equal(new TextDecoder().decode(project.files[0].bytes), text);
+  }
+  assert.doesNotMatch(all(only), /only names this note/);
+
+  const record = note({ title, data: { content: content(text) } });
+  for (const models of [[entry, colleague], [model()]]) {
+    const both = await convert({
+      'models.json': models,
+      'notes.json': [record],
+      'Desk_ who_when_.md': text
+    });
+    assert.equal(both.totals.unknown, 0);
+    const lines = both.report.filter(({ file }) => file.endsWith('.md'));
+    assert.ok(lines.length > 0);
+    assert.ok(lines.every(({ what }) => what.startsWith(`Note ${title}`)));
+  }
+});
+
+test('two notes of one title do not share a download', async () => {
+  const entries = ['note-1', 'note-2'].map(id => ({ id, name: 'Hours', type: 'note' }));
+  const result = await convert({
+    'models.json': [model({ meta: { knowledge: entries } })],
+    'Hours.md': 'Nine.',
+    'Hours (1).md': 'Ten.'
+  });
+  assert.deepEqual([textOfFile(result, 0), textOfFile(result, 1)].sort(), ['Nine.', 'Ten.']);
+});
+
 test('a note that is only named gets advice that works for a note', async () => {
   const result = await convert({ 'models.json': [withNote()] });
   const [line] = linesOf(result, 'Note Q1/Q2');

@@ -62,8 +62,10 @@ export function loadSurroundings(context, root) {
         parameters: file('connectionparameters'),
         policies: file('policytemplateinstances'),
         icon: file('iconblob'),
+        code: file('customcodeblobcontent'),
         used: new Set()
       };
+      entry.code ??= scriptOf(root, entry);
       if (entry.parameters) enter(context, entry.parameters);
       if (entry.policies) enter(context, entry.policies);
       root.connectors.set(idOf(connector.connectorid), entry);
@@ -114,6 +116,40 @@ export function loadSurroundings(context, root) {
       }
     }
   }
+}
+
+/** The name a file such as `Connector/new_tickets_script.csx` shares with the others of its connector. */
+export const connectorStem = path =>
+  path
+    .slice(path.lastIndexOf('/') + 1)
+    .replace(/(_(script|openapidefinition|connectionparameters))?\.\w+$/i, '')
+    .toLowerCase();
+
+const scriptOf = (root, { definition, parameters }) =>
+  root.paths.find(
+    path =>
+      /(^|\/)connectors?\/[^/]+\.csx?$/i.test(path) &&
+      [definition, parameters].some(file => file && connectorStem(file) === connectorStem(path))
+  );
+
+/** Hosts nobody can have: a connector has to name one, also when its code answers by itself. */
+const PLACEHOLDER_HOST =
+  /^(www\.|api\.)?(example|contoso)(\.\w+)?$|(^|\.)(invalid|test|local|localhost)$|placeholder|^127\./i;
+
+/**
+ * Whether the program code of a connector is the MCP server itself, not only
+ * something between the agent and a server elsewhere.
+ */
+function isServerCode(context, { code, document }) {
+  if (!code) return false;
+  if (/tools\/list|jsonrpc/i.test(context.files.text(code))) return true;
+  const [host] = baseUrlOf(document)
+    .replace(/^\w+:\/\//, '')
+    .split(/[/:]/);
+  return (
+    PLACEHOLDER_HOST.test(host) ||
+    /\b(inside|within|in) (the|this) connector\b/i.test(plainText(document.info?.description))
+  );
 }
 
 /** The configuration of an AI Builder prompt is JSON inside the XML. */
@@ -378,11 +414,24 @@ function readToolExtras(context, assistant, part, what) {
 /** Where the tools of newer agents say what they run on. */
 const NEW_FIELDS = ['/displayName', '/connectorId', '/connectionReference', '/operationId'];
 
+/** @returns {boolean} Whether there is an integration for it now. */
 export function readMcpTool(context, assistant, part, connector, [path, method, operation]) {
   const { ledger } = context;
   const { file, value } = part.data;
   const { document, definition } = connector;
   const what = say`MCP server "${toolName(part)}"`;
+  if (isServerCode(context, connector)) {
+    connector.isServer = true;
+    const why = say`This MCP server is program code inside the connector "${connector.name}". The code runs only in Power Platform, and the address in the connector (${baseUrlOf(document) || say`none`}) may lead nowhere. So there is no integration for it. Ask the people who wrote the code to offer it as an MCP server that iHub can reach, then add that under Admin → Integrations.`;
+    fate(context, assistant, [file, ''], what, 'lost', why);
+    for (const own of [definition, connector.parameters]) {
+      if (!own) continue;
+      const name = say`Connector "${connector.name}"`;
+      fate(context, assistant, [own, ''], name, 'lost', why, { secret: true });
+    }
+    readConnectorRest(context, assistant, connector, what);
+    return false;
+  }
   const index = assistant.mcpServers.length;
   const slot = `mcp:${index}`;
   const auth = connectorAuth(connector, context);
@@ -466,6 +515,7 @@ export function readMcpTool(context, assistant, part, connector, [path, method, 
   }
   readConnectorSignIn(context, assistant, connector, null, what);
   readConnectorRest(context, assistant, connector, what);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -763,6 +813,15 @@ function readConnectorRest(context, assistant, connector, what) {
   if (connector.icon && !ledger.has(connector.icon)) {
     ledger.addFile(connector.icon, context.files.bytes(connector.icon));
     info(context, assistant, [connector.icon, ''], say`${what}: picture`);
+  }
+  for (const key of ['consumes', 'produces']) {
+    info(
+      context,
+      assistant,
+      [connector.definition, `/${key}`],
+      say`Connector "${connector.name}": formats of its data`,
+      say`iHub sends and reads JSON.`
+    );
   }
   info(context, assistant, connector.entry, say`${what}: entry in the solution`);
 }

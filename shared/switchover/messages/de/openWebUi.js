@@ -105,8 +105,6 @@ export default {
     'Kein Assistent in diesem Export verwendet diese Verbindung, deshalb wird sie nicht übernommen. Ein Administrator kann sie in iHub als Integration einrichten.',
   'See the assistants that use it.': 'Siehe die Assistenten, die sie verwenden.',
   address: 'Adresse',
-  'Moved as {1}. It held parameters or a user name, which can be a password. Enter them in iHub if the server needs them.':
-    'Übernommen als {1}. Sie enthielt Parameter oder einen Benutzernamen, möglicherweise ein Passwort. Geben Sie sie in iHub ein, wenn der Server sie braucht.',
   'place of the API description': 'Ort der API-Beschreibung',
   'API description': 'API-Beschreibung',
   'where the API description comes from': 'woher die API-Beschreibung kommt',
@@ -449,8 +447,6 @@ export default {
     'Die Verbindung war in Open WebUI ausgeschaltet, deshalb konnte der Assistent sie nicht verwenden. Auch die App hat sie nicht.{1}',
   ' Its address was {1}.': ' Die Adresse war {1}.',
   'Address of {1}': '{1}: Adresse',
-  'It held parameters or a user name, which can be a password. They were left out: enter them in iHub if the server needs them.':
-    'Sie enthielt Parameter oder einen Benutzernamen, möglicherweise ein Passwort. Das wurde weggelassen. Geben Sie es in iHub ein, wenn der Server es braucht.',
   'Open WebUI also sent {1} {2}. Check whether the server needs {3}.':
     'Open WebUI sendete auch {1} {2}. Prüfen Sie, ob der Server {3} braucht.',
   'the header': 'den Header',
@@ -517,5 +513,9 @@ export default {
   'The export of the models leaves the text of a note out. Copy it from Open WebUI into the instructions if it matters.':
     'Der Export der Modelle lässt den Text einer Notiz weg. Kopieren Sie ihn aus Open WebUI in die Anweisungen, wenn er wichtig ist.',
   'It was switched off in Open WebUI, so the assistant did not use it.':
-    'Er war in Open WebUI ausgeschaltet, deshalb hat der Assistent ihn nicht verwendet.'
+    'Er war in Open WebUI ausgeschaltet, deshalb hat der Assistent ihn nicht verwendet.',
+  'Moved as {1}. It held a part that can be a password, such as a user name, a parameter or a key in the path. Enter it in iHub if the server needs it.':
+    'Übernommen als {1}. Die Adresse enthielt einen Teil, der ein Passwort sein kann, zum Beispiel einen Benutzernamen, einen Parameter oder einen Schlüssel im Pfad. Geben Sie ihn in iHub ein, wenn der Server ihn braucht.',
+  'It held a part that can be a password, such as a user name, a parameter or a key in the path. That part was left out: enter it in iHub if the server needs it.':
+    'Sie enthielt einen Teil, der ein Passwort sein kann, zum Beispiel einen Benutzernamen, einen Parameter oder einen Schlüssel im Pfad. Dieser Teil wurde weggelassen: Geben Sie ihn in iHub ein, wenn der Server ihn braucht.'
 };

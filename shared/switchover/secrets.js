@@ -26,6 +26,51 @@ const HARMLESS_IN_QUERY = /^(api[-_]?version|version|v|format|lang|language|loca
 
 export const isSecretName = name => SECRET_NAME.test(name);
 
+/** Names that hint at a key or a password when nobody knows what the field is for. */
+const SECRET_IN_UNKNOWN =
+  /(licen[cs]e|bearer|token|secret|passw(or)?d|passphrase|credential|authorization|cookie|signature|jwt|[a-z]key|[-_]key)s?$|^(auth|key|pin|pwd|pass|sig|licen[cs]e.*)$/i;
+/** The name of a public licence is no key: `license: MIT`. */
+const PUBLIC_LICENCE =
+  /^(MIT|ISC|Unlicense|Zlib|(Apache|BSD|A?GPL|LGPL|MPL|EPL|EUPL|CC)[- 0-9.v]*)\b/i;
+/** Names of fields that hold an ID, a date, an address or a choice, however it looks. */
+const HARMLESS_ENDING =
+  /(id|ids|hash|etag|version|date|time|timestamp|url|uri|name|model|type|kind|path|image|icon|colou?r)$/i;
+
+/** How often letters and digits change places without anything between them. */
+const turnsIn = text => (text.match(/[a-z](?=\d)|\d(?=[a-z])/gi) ?? []).length;
+
+/** Whether a word was made by chance, not by a person: `a1b2c3d4e5f6`. */
+function isRandom(word) {
+  const isMixed = (word.match(/[a-z\d]+/gi) ?? []).some(
+    run => (run.length >= 12 && turnsIn(run) >= 4) || (run.length >= 16 && turnsIn(run) >= 3)
+  );
+  if (isMixed) return true;
+  const hasAll = [/[a-z]/, /[A-Z]/, /\d/].every(kind => kind.test(word));
+  return word.length >= 24 && hasAll && turnsIn(word) >= 4;
+}
+
+/** An ID in the form most products use. It is long, but no secret. */
+const GUID = /^\{?[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}\}?$/i;
+
+/**
+ * Whether a value of a field nobody knows stays out of the report. In doubt it
+ * does. `keys` is the way to it: each name can say so, and the last one that
+ * it only looks like a key.
+ */
+export function isSecretUnknown(keys, value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return false;
+  const name = keys.findLast(key => !/^\d+$/.test(key)) ?? '';
+  if (keys.some(key => SECRET_IN_UNKNOWN.test(key))) {
+    // A count such as `max_tokens` is none.
+    if (typeof value === 'number') return !/tokens$/i.test(name);
+    return !PUBLIC_LICENCE.test(value.trim());
+  }
+  if (typeof value !== 'string' || HARMLESS_ENDING.test(name)) return false;
+  // What an address holds is hidden part by part.
+  if (value.includes('://')) return false;
+  return /^[\w.~+/=:-]{12,}$/.test(value) && !GUID.test(value) && isRandom(value);
+}
+
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** `user:password@` in front of the host. */
@@ -61,6 +106,23 @@ function withoutTokens(word) {
   }
   return shown.join('.');
 }
+
+function decoded(text) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+/** Each address in a text without the parts of its path that look like a key. */
+export const withoutKeysInPaths = (text, mask = HIDDEN) =>
+  text.replace(/:\/\/[^\s"'<>`)\]\\?#]+/g, address =>
+    address
+      .split('/')
+      .map((part, index) => (index > 2 && isRandom(decoded(part)) ? mask : part))
+      .join('/')
+  );
 
 const isJson = text => /^\s*[[{]/.test(text);
 
@@ -153,6 +215,37 @@ export function maskText(text) {
     .replace(DOTTED, withoutTokens);
 }
 
+/**
+ * Lists of fields that people or programs fill in: what each is called and
+ * said to be for is no secret, also when it is called `api_key`.
+ */
+const ABOUT_FIELDS = {
+  __proto__: null,
+  customUserVars: ['title', 'description'],
+  paramDefinitions: ['key', 'label', 'description']
+};
+
+/** Whether the way to a value ends at the name or the description of such a field. */
+export const isAboutField = keys =>
+  keys.length >= 3 && Boolean(ABOUT_FIELDS[keys.at(-3)]?.includes(keys.at(-1)));
+
+/** Such a list with every key in it hidden. */
+function maskAbout(list, open, named) {
+  const entry = (name, value) => {
+    if (!isObject(value)) return maskValue(value, isSecretName(name), named);
+    const shown = maskValue(value, isSecretName(name), named);
+    for (const key of open) {
+      if (typeof value[key] === 'string') shown[key] = maskText(value[key]);
+    }
+    return shown;
+  };
+  if (Array.isArray(list)) return list.map(value => entry('', value));
+  if (!isObject(list)) return maskValue(list, false, named);
+  return Object.fromEntries(
+    Object.entries(list).map(([name, value]) => [maskText(name), entry(name, value)])
+  );
+}
+
 /** A value with every key in it hidden, however deep it stands. `hidden`: all of it is one. */
 export function maskValue(value, hidden = false, named = false) {
   if (typeof value === 'string') {
@@ -163,10 +256,14 @@ export function maskValue(value, hidden = false, named = false) {
   if (!isObject(value)) return value;
   const inNamed = named || namesSecret(value);
   return Object.fromEntries(
-    Object.entries(value).map(([key, child]) => [
-      maskText(key),
-      maskValue(child, hidden || isSecretName(key) || (inNamed && isPreset(key)), inNamed)
-    ])
+    Object.entries(value).map(([key, child]) => {
+      const secret = isSecretName(key) || (inNamed && isPreset(key));
+      const shown =
+        !hidden && ABOUT_FIELDS[key]
+          ? maskAbout(child, ABOUT_FIELDS[key], inNamed)
+          : maskValue(child, hidden || secret, inNamed);
+      return [maskText(key), shown];
+    })
   );
 }
 
@@ -197,8 +294,8 @@ export function withoutContacts(value, name = '') {
 
 /**
  * The address of a server without what may be a key: a user name with a
- * password, and every part of the query whose name does not say that it is
- * harmless.
+ * password, every part of the query whose name does not say that it is
+ * harmless, and `KEY` in place of a part of the path that looks like a key.
  */
 export function addressWithoutKey(address) {
   const [start, query] = address.split(/\?(.*)/s);
@@ -206,7 +303,7 @@ export function addressWithoutKey(address) {
     .split('&')
     .filter(part => HARMLESS_IN_QUERY.test(part.split('=')[0]))
     .join('&');
-  return start.replace(SIGN_IN_OF_ADDRESS, '$1') + (kept && `?${kept}`);
+  return withoutKeysInPaths(start.replace(SIGN_IN_OF_ADDRESS, '$1'), 'KEY') + (kept && `?${kept}`);
 }
 
 /** Fields of an OpenAPI document that hold the address of a server. */

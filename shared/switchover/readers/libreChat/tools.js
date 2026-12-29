@@ -107,7 +107,7 @@ export function readActions(context, assistant, main) {
         assistant: assistant.key,
         what: say`Sign-in of ${name}`,
         outcome: 'manual',
-        why: say`The export does not say how to sign in. An admin has to look it up and enter it.`
+        why: say`This importer did not find how to sign in. An admin has to look it up and enter it.`
       });
     }
     return slot;

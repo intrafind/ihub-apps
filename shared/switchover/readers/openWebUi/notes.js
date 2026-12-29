@@ -6,7 +6,16 @@ import { plainText, pointer } from '../../ledger.js';
 import { savedName } from '../support.js';
 import { ACCESS_KEYS, describeAccess } from './access.js';
 import { attach } from './knowledgeFiles.js';
-import { baseName, firstText, isObject, isText, listOf, lost, settleKeys } from './values.js';
+import {
+  baseName,
+  firstText,
+  inFileName,
+  isObject,
+  isText,
+  listOf,
+  lost,
+  settleKeys
+} from './values.js';
 
 /**
  * Notes. An assistant can use a note as knowledge, and names it by ID. The
@@ -32,13 +41,23 @@ function textOf(note, { path, at }) {
   return null;
 }
 
-/** The download of a note: people get it under its title. */
-const downloadOf = ({ files, used }, title) =>
-  files.paths.find(
-    path =>
-      !used.has(path) &&
-      ['.md', '.txt'].some(ending => savedName(baseName(path)) === savedName(title + ending))
+/**
+ * The download of a note: people get it under its title. Several assistants
+ * can use one note, but two notes of one title have a file each.
+ */
+function downloadOf(context, id, title) {
+  const { files, used } = context;
+  if (!isText(title)) return undefined;
+  context.noteFiles ??= new Map();
+  const known = context.noteFiles.get(id);
+  if (known) return known;
+  const names = ['.md', '.txt'].map(ending => savedName(inFileName(title) + ending));
+  const found = files.paths.find(
+    path => !used.has(path) && names.includes(savedName(baseName(path)))
   );
+  if (found) context.noteFiles.set(id, found);
+  return found;
+}
 
 const plainOf = text => plainText(text).replace(/\r\n/g, '\n').trim();
 
@@ -53,7 +72,7 @@ export function readNoteEntry(context, assistant, entry, { path, here, nameAt, n
   const inRecord = record && textOf(record.value, record);
   const inEntry = textOf(entry, { path, at: here });
   const title = firstText(record?.value.title, entry.title, entry.name);
-  const download = isText(title) ? downloadOf(context, title) : undefined;
+  const download = downloadOf(context, entry.id, title);
   const best = inRecord || inEntry;
   const reference = { path, at: nameAt };
   const why = say`The app gets the text of the note as a file. Later changes of the note do not reach it.`;
@@ -83,6 +102,7 @@ export function readNoteEntry(context, assistant, entry, { path, here, nameAt, n
 
 /** The download of a note whose text came from another file. */
 function settleDownload({ files, ledger, used }, path, what, { text, textAt }, assistant) {
+  if (used.has(path)) return;
   const same = plainOf(files.text(path)) === plainOf(text);
   ledger.addFile(path, files.bytes(path));
   used.add(path);
@@ -179,11 +199,17 @@ function settleNote(context, path, at, note, { assistant, what, used }) {
 export function readNotes(context) {
   for (const { path, at, value, isUsed } of context.of('note')) {
     if (isUsed) continue;
-    context.ledger.settle(path, at, {
+    const fate = {
       what: say`Note ${value.title}`,
       ...lost(
         say`No assistant in this export uses it, so it is not moved. iHub has no notes. Copy the text if somebody still needs it.`
       )
-    });
+    };
+    context.ledger.settle(path, at, fate);
+    const download = downloadOf(context, value.id, value.title);
+    if (!download || context.used.has(download)) continue;
+    context.ledger.addFile(download, context.files.bytes(download));
+    context.used.add(download);
+    context.ledger.settle(download, '', fate);
   }
 }

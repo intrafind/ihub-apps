@@ -45,12 +45,18 @@ Check with OpenAI which date applies to your contract.
 
 **A custom GPT that you have only as files** works too. Upload one GPT at a time:
 
-- one text file with the instructions, called `instructions.txt` (`.md` and `.toml` work too)
+- one text file with the instructions, called `instructions.txt` (`.md`, `.toml` or no ending work
+  too)
+- if you have them, files called `name`, `description` and `conversation starters`
 - at most one OpenAPI file for its actions (`.json` or `.yaml`)
 - its documents, which become knowledge
 
-The report says what iHub assumed, for example the name of the GPT. Such files hold no settings, so
-look up the conversation starters, the model and the capabilities in ChatGPT.
+One single `.md` file is enough if it has headings such as **Name**, **Description**,
+**Instructions**, **Conversation starters** and **Capabilities**. A TOML, JSON or YAML file with
+these fields works in the same way. A README or a licence file is left out, and the report says so.
+
+The report says what iHub assumed, for example the name of the GPT, and which settings it did not
+find. Look those up in ChatGPT.
 
 ## Upload an export
 
