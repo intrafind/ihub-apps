@@ -20317,6 +20317,7 @@
         "busy": "This lesson is being checked already. The result shows here when it is done.",
         "draftChanged": "The check is of the proposed text, not of your edit.",
         "taskLink": "check task {{number}}",
+        "viaGovernance": "shown through your Governance access, and recorded",
         "tasksMissed_one": "1 check task could not be answered, so this result does not cover it. Check again to try it.",
         "tasksMissed_other": "{{count}} check tasks could not be answered, so this result does not cover them. Check again to try them."
       },

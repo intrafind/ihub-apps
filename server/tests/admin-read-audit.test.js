@@ -328,6 +328,32 @@ describe('auditAdminRead', () => {
     assert.equal((await readsOf('chat-hour')).length, 2);
   });
 
+  it('writes a durable read before it returns, and refuses it when it cannot be written', async () => {
+    const fs = await import('node:fs/promises');
+    const { getContentsPath } = await import('../utils/contentsPath.js');
+    const lessonRead = { user: USERS.governance, resource: 'chatLessonCheck', durable: true };
+    const day = getContentsPath('data/audit-log', `${new Date().toISOString().slice(0, 10)}.jsonl`);
+    await reads.auditAdminRead({ ...lessonRead, resourceId: 'chat-durable' });
+    // Read the file itself: the audit query would flush the buffer first.
+    const onDisk = await fs.readFile(day, 'utf8');
+    assert.ok(onDisk.includes('"resourceId":"chat-durable"'), 'on disk before the read returned');
+
+    // The day's file cannot be written: a folder stands in its place.
+    await audit.flushAuditLog();
+    const moved = `${day}.moved`;
+    await fs.rename(day, moved);
+    await fs.mkdir(day);
+    try {
+      await assert.rejects(
+        reads.auditAdminRead({ ...lessonRead, resourceId: 'chat-unwritable' }),
+        error => error.code === 'SERVICE_UNAVAILABLE'
+      );
+    } finally {
+      await fs.rm(day, { recursive: true, force: true });
+      await fs.rename(moved, day);
+    }
+  });
+
   it('asks each time whether the reader needs the role, and writes when nobody knows', async () => {
     const other = { ...read, resourceId: 'chat-member' };
     await reads.auditAdminRead({ ...other, alsoAllowed: async () => true });

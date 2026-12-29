@@ -37,7 +37,8 @@ const SUMMARIES = Object.freeze({
   run: 'Read a run of someone else',
   interaction: 'Read the open questions and approvals of other people',
   chatEvidence: "Read the evidence of an answer in another person's chat",
-  runEvidence: 'Read the evidence of a run of someone else'
+  runEvidence: 'Read the evidence of a run of someone else',
+  chatLessonCheck: "Read what a lesson check said about another person's chat"
 });
 
 /** The reads of the current clock hour, with the writing of their entry. */
@@ -58,15 +59,18 @@ export function resetAdminReadsForTests() {
  *
  * @param {Object} params
  * @param {Object} params.user - the reader (`req.user`)
- * @param {'chat'|'run'|'interaction'|'chatEvidence'|'runEvidence'} params.resource
+ * @param {'chat'|'run'|'interaction'|'chatEvidence'|'runEvidence'|'chatLessonCheck'} params.resource
  * @param {string} params.resourceId
  * @param {string} [params.accessId] - the access of the member of Governance it rests on
+ * @param {boolean} [params.durable] - write the entry durably and throw when it cannot be,
+ *   also without an access: for a read whose content is shown only once it is recorded
  * @param {() => Promise<boolean>} [params.alsoAllowed] - whether the reader could read it
  *   without governance or admin rights, as a member of its project for example: then there is no entry.
  *   Asked only when an entry would be written
  * @param {number} [params.now] - the clock (tests)
  * @returns {Promise<void>}
- * @throws {ServiceError} `SERVICE_UNAVAILABLE` when a read through an access cannot be recorded
+ * @throws {ServiceError} `SERVICE_UNAVAILABLE` when a read through an access, or a `durable`
+ *   read, cannot be recorded
  */
 export async function auditAdminRead({
   user,
@@ -74,6 +78,7 @@ export async function auditAdminRead({
   resourceId,
   accessId,
   alsoAllowed,
+  durable = false,
   now = Date.now()
 }) {
   const hour = Math.floor(now / HOUR_MS);
@@ -89,7 +94,7 @@ export async function auditAdminRead({
   ]);
   // Reads at the same time wait for one entry.
   if (!recorded.has(key)) {
-    const writing = record({ user, resource, resourceId, accessId, alsoAllowed }).then(
+    const writing = record({ user, resource, resourceId, accessId, alsoAllowed, durable }).then(
       written => {
         // Not remembered without an entry: the reader can lose the other right within the hour.
         if (!written && recorded.get(key) === writing) recorded.delete(key);
@@ -105,7 +110,7 @@ export async function auditAdminRead({
 }
 
 /** Write the entry. @returns {Promise<boolean>} Whether there is one */
-async function record({ user, resource, resourceId, accessId, alsoAllowed }) {
+async function record({ user, resource, resourceId, accessId, alsoAllowed, durable }) {
   if (alsoAllowed) {
     try {
       if (await alsoAllowed()) return false;
@@ -129,7 +134,7 @@ async function record({ user, resource, resourceId, accessId, alsoAllowed }) {
     summary: SUMMARIES[resource],
     ...(accessId ? { details: { accessId } } : {})
   };
-  if (!accessId) return Boolean(logAudit(entry));
+  if (!accessId && !durable) return Boolean(logAudit(entry));
   try {
     await logAuditDurably(entry);
     return true;
