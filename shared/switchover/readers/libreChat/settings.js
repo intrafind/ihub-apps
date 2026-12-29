@@ -46,7 +46,7 @@ export function isHarmless(at, value) {
   if (!HARMLESS.has(name) || maskText(value) !== value) return false;
   // Without a scheme (`${WIKI_URL}/mcp`, `wiki/mcp`) it is an address by the name of its field.
   if (/url$/i.test(name) && !value.includes('://')) return isPlainAddress(`http://${value}`);
-  return [...value.matchAll(/[a-z][\w+.-]*:\/\/[^\s"'<>`)\]]+/gi)].every(([address]) =>
+  return [...value.matchAll(/[a-z][\w+.-]{0,30}:\/\/[^\s"'<>`)\]]+/gi)].every(([address]) =>
     isPlainAddress(address)
   );
 }

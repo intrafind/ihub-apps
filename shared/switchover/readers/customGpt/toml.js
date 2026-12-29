@@ -4,7 +4,7 @@
 /** `key = """text"""`, `'''text'''`, `"text"`, `'text'`, or a list, number or switch on one line. */
 const ENTRY =
   /[ \t]*([\w-]+)[ \t]*=[ \t]*(?:"""([\s\S]*?)"""(?!")|'''([\s\S]*?)'''(?!')|("(?:[^"\\\r\n]|\\.)*")|'([^'\r\n]*)'|(\[[^\r\n]*\]|true|false|-?\d+(?:\.\d+)?))[ \t]*(?:#[^\r\n]*)?(?:\r?\n|$)/y;
-const SPACE = /(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*(?:[ \t]*(?:#[^\r\n]*)?$)?/y;
+const SPACE = /(?:[ \t\r\n]+|#[^\r\n]*)*/y;
 
 /** A text over several lines: the first line break does not count, `\` at the end of a line joins. */
 function longText(raw) {
