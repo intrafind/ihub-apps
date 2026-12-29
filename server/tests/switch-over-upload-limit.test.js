@@ -37,7 +37,6 @@ describe('the size of a switch-over upload', () => {
   it('may be larger than the installation accepts, up to its own limit', () => {
     assert.equal(refusal({ path, megabytes: 200 }), null);
     assert.equal(refusal({ path: `${path}/`, megabytes: 200 }), null);
-    assert.equal(refusal({ path: `/ihub${path}`, megabytes: 200 }), null);
     assert.equal(refusal({ path, megabytes: 202 }), 'PAYLOAD_TOO_LARGE');
   });
 
@@ -50,6 +49,8 @@ describe('the size of a switch-over upload', () => {
       { path, type: 'application/json' },
       { path, method: 'PUT' },
       { path: `${path}/swo_1/_import` },
+      // The base path was taken off before; anything else in front is another route.
+      { path: `/api/chat${path}` },
       { path: '/api/admin/apps' }
     ]) {
       assert.equal(

@@ -54,8 +54,11 @@ export function isWebhookCall(req) {
   return req.method === 'POST' && WEBHOOK_PATH.test(req.path || '');
 }
 
-/** The upload of an export on **Admin → Switch-over**, after the base path. */
-const SWITCH_OVER_UPLOAD_PATH = /\/api\/admin\/switch-overs\/?$/;
+/**
+ * The upload of an export on **Admin → Switch-over**. The base path is gone here
+ * (`basePathRewriteMiddleware`), as it is for the route itself.
+ */
+const SWITCH_OVER_UPLOAD_PATH = /^\/api\/admin\/switch-overs\/?$/;
 
 /** What a multipart body holds besides its files: boundaries, headers and the text fields. */
 const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
