@@ -98,6 +98,11 @@ its last step, and a group can set other limits for its members.
 | `maxTokens`             | `200000` | Tokens one sub-agent may use                                           |
 | `maxOutputChars`        | `4000`   | Characters of the summary the answer reads; the full report is kept    |
 
+The sub-agents of one user are counted in storage, so `maxConcurrentPerUser` holds for all server
+processes together. If a server process stops, its sub-agents stop counting after their time limit
+plus two minutes. With a storage provider that cannot do conditional writes, each server process
+counts on its own.
+
 Nothing waits for a free place. When a limit is reached, the model is told so and goes on without
 the sub-agent. It is also told when a task is shorter than 40 characters or repeats an earlier task
 of the same answer.

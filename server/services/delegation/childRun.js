@@ -55,6 +55,7 @@ import { MAX_RUN_DEPTH, isRunContext } from '../run/RunContext.js';
 import { boundCarriedBasis } from '../chat/answerBasis.js';
 import { reportedBasis } from './childBasis.js';
 import { HeadlessHost } from '../run/hosts/HeadlessHost.js';
+import { getWorkingStore, ttlOf } from './workingStore.js';
 import { currentRunScope } from '../../utils/runScope.js';
 import { delegationAllowanceOfApp } from './delegationLevel.js';
 import {
@@ -136,8 +137,6 @@ export const DELEGATION_CODES = Object.freeze({
 
 /** Per parent run: the sub-agents started and the tasks given. */
 const runs = new Map();
-/** Per principal: the sub-agents working now. */
-const working = new Map();
 /** Children in progress, by run id: a repeated call waits for the same one. */
 const inflight = new Map();
 /** Results of ended children, by run id. */
@@ -146,15 +145,18 @@ const settled = new Map();
 /** Forget everything counted. Tests only. */
 export function _resetDelegationState() {
   runs.clear();
-  working.clear();
+  getWorkingStore()._reset();
   inflight.clear();
   settled.clear();
   _resetChildOutcomes();
 }
 
-/** The sub-agents a principal has working now. */
+/**
+ * The sub-agents a principal has working in this process. The limit counts
+ * the ones of every process (`workingStore.js`).
+ */
 export function workingCount(principalId) {
-  return working.get(String(principalId)) || 0;
+  return getWorkingStore().localCount(String(principalId));
 }
 
 /**
@@ -505,6 +507,12 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
   const maxWorking = Number.isFinite(limits.maxConcurrentPerUser)
     ? limits.maxConcurrentPerUser
     : Infinity;
+  const perUserRefusal = () =>
+    refusal(
+      DELEGATION_CODES.LIMIT_REACHED,
+      'As many sub-agents are working for this user as allowed. Do the task yourself, or try again later.',
+      'per_user'
+    );
   // Checked again after anything awaited: calls of one step run side by side.
   const limitRefusal = () => {
     if (entry.started >= allowance.maxPerRun) {
@@ -514,13 +522,7 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
         'per_answer'
       );
     }
-    if (workingCount(principalId) >= maxWorking) {
-      return refusal(
-        DELEGATION_CODES.LIMIT_REACHED,
-        'As many sub-agents are working for this user as allowed. Do the task yourself, or try again later.',
-        'per_user'
-      );
-    }
+    if (workingCount(principalId) >= maxWorking) return perUserRefusal();
     return null;
   };
   const overLimit = limitRefusal();
@@ -553,18 +555,25 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
   // Counted before anything is awaited: a call that runs side by side sees it.
   entry.started += 1;
   entry.tasks.add(normalized);
-  working.set(principalId, workingCount(principalId) + 1);
+  const unreserve = () => {
+    entry.started -= 1;
+    entry.tasks.delete(normalized);
+  };
+  // The place of this user, among the sub-agents of every server process: this process counts
+  // it at once, the shared record decides.
+  const store = getWorkingStore();
+  const place = { cap: maxWorking, ttlMs: ttlOf(limits.maxWallClockMinutes) };
+  const taken = await store.take(principalId, childRunId, place);
+  if (!taken.ok) {
+    unreserve();
+    return perUserRefusal();
+  }
   let released = false;
   const release = () => {
     if (released) return;
     released = true;
-    const left = workingCount(principalId) - 1;
-    if (left > 0) working.set(principalId, left);
-    else working.delete(principalId);
-  };
-  const unreserve = () => {
-    entry.started -= 1;
-    entry.tasks.delete(normalized);
+    // Not awaited: an entry that stays ends by itself.
+    store.release(principalId, childRunId).catch(() => {});
   };
 
   const fileIds = Array.isArray(params.files) ? params.files : [];
@@ -596,12 +605,12 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
   // While it waits for the person, the child does not count as working.
   const slot = {
     release() {
-      const left = workingCount(principalId) - 1;
-      if (left > 0) working.set(principalId, left);
-      else working.delete(principalId);
+      store.release(principalId, childRunId).catch(() => {});
     },
+    // Taken back without a check: the sub-agent goes on with the person's answer.
     take() {
-      working.set(principalId, workingCount(principalId) + 1);
+      if (released) return;
+      store.take(principalId, childRunId, { ttlMs: place.ttlMs }).catch(() => {});
     }
   };
   const child = {

@@ -231,9 +231,9 @@ Every key is below `platform.json → runs`. *Scope* says what a limit is counte
 | `resumeMaxAgeMinutes` | `30` | 0–1440 | run | no | How long after its last sign of life an interrupted run may still continue after a restart; an older one ends (`RESUME_EXPIRED`), so a restored backup starts nothing. `0`: no run continues |
 | `principalMaxAgeDays` | `30` | 0–365 | user | no | Days without a request of an owner of an identity provider after which their scheduled tasks pause; `0` switches it off |
 | `maxGenerations` | `3` | 1–10 | chat | no | How many runs in a row a chat may start by itself (follow-ups, reports of background sub-agents) |
-| `maxWakesPerChatPerHour` | `10` | 0–100 | chat | no | How often per hour a chat may continue by itself |
+| `maxWakesPerChatPerHour` | `10` | 0–100 | chat | no | How often per hour a chat may continue by itself, in all server processes together |
 | `subAgents.maxPerRun` | — | 0–50 | run | yes | Sub-agents one answer may start; the app's **Delegation** setting starts fewer (3 at **Normal**) |
-| `subAgents.maxConcurrentPerUser` | `5` | 0–50 | user | yes | Sub-agents of one user that work at once; over it a new one is refused and the answer goes on without it |
+| `subAgents.maxConcurrentPerUser` | `5` | 0–50 | user | yes | Sub-agents of one user that work at once, in all server processes together; over it a new one is refused and the answer goes on without it |
 | `subAgents.maxToolRounds` | `20` | 1–200 | run | yes | Tool rounds of one sub-agent |
 | `subAgents.maxWallClockMinutes` | `10` | 1–120 | run | yes | Minutes one sub-agent may take |
 | `subAgents.maxTokens` | `200000` | 1–10000000 | run | yes | Tokens one sub-agent may use; at **Normal** delegation half of it |
