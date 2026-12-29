@@ -24,6 +24,8 @@ const WORKER_MEMORY_MB = 512;
 const FORMAT_LABELS = {
   pdf: 'PDF',
   docx: 'Word document',
+  docxRestyle: 'Word document',
+  docxEdit: 'Word document',
   pptx: 'presentation',
   pptxRestyle: 'presentation',
   webSlides: 'web presentation',
@@ -140,7 +142,7 @@ function runWorker(format, payload, timeoutMs) {
 /**
  * Render a document in a worker thread.
  *
- * @param {'pdf'|'docx'|'pptx'|'pptxRestyle'|'webSlides'|'translationRead'|'translationBuild'|'translationPictures'} format
+ * @param {'pdf'|'docx'|'docxRestyle'|'docxEdit'|'pptx'|'pptxRestyle'|'webSlides'|'translationRead'|'translationBuild'|'translationPictures'} format
  * @param {{ spec: Object, assets?: Object }} payload - Plain data; template
  *   files travel as buffers in `assets`.
  * @param {Object} [options]

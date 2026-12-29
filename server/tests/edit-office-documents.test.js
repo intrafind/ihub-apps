@@ -262,7 +262,7 @@ describe('edit_docx', () => {
     assert.match(res.note, /edit_docx/);
   });
 
-  it('refuses a document without a source, and an edit that changes nothing', async () => {
+  it('changes a document without a source in the file itself, and refuses an edit that changes nothing', async () => {
     const { buffer } = await createDocx(docxSpecFromToolArgs({ markdown: 'Old' }));
     holdGeneratedFile({ user, chatId, data: buffer, mimeType: DOCX_MIME, name: 'old' });
     const res = await runEditDocx({
@@ -270,9 +270,10 @@ describe('edit_docx', () => {
       edits: [{ oldText: 'Old', newText: 'New' }],
       ...ctx
     });
-    assert.equal(res.success, false);
-    assert.equal(res.code, 'not-editable');
-    assert.match(res.error, /Create it again with create_docx/);
+    assert.equal(res.success, true, res.error);
+    assert.equal(res.file.name, 'old.docx');
+    const changed = await JSZip.loadAsync(bytesOf(res));
+    assert.match(await changed.file('word/document.xml').async('string'), />New</);
 
     await runCreateDocx({ filename: 'same', title: 'Same', markdown: 'Text.', ...ctx });
     const none = await runEditDocx({ filename: 'same.docx', set: { title: 'Same' }, ...ctx });

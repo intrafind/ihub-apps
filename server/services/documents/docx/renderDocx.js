@@ -3,6 +3,8 @@
 
 import { assertWellFormed, openPackage } from '../ooxml/opcPackage.js';
 import { buildDocx, labelsFor } from './buildDocx.js';
+import { normalizeForTemplate } from './restyleDocx.js';
+import { editDocxInPlace } from './editDocxInPlace.js';
 import { mergeIntoWordTemplate, readWordTemplateLayout } from './wordTemplate.js';
 
 /** The year in a date such as `2026-11-26` or `26 November 2026`; this year when there is none. */
@@ -112,4 +114,68 @@ export async function renderDocx(spec, assets = {}) {
   // download.
   await assertWellFormed(await openPackage(buffer));
   return { buffer, meta: {}, warnings };
+}
+
+const hex = (value, fallback) =>
+  /^#?[0-9a-f]{6}$/i.test(value || '') ? value.replace('#', '').toUpperCase() : fallback;
+
+/**
+ * Move an existing Word document into the document template's Word template
+ * (or iHub's built-in design made from the brand), in the current thread (the
+ * render worker calls this).
+ *
+ * @param {Object} spec - `title` (used when the document has none), `subtitle`,
+ *   `author`, `company`, `date`, `language`, `fields`, `toc`, `colors`, `fonts`, `footer`.
+ * @param {Object} assets
+ * @param {Uint8Array} assets.document - The document to restyle.
+ * @param {Uint8Array} [assets.wordTemplate]
+ * @returns {Promise<{ buffer: Buffer, meta: { headings: number, listItems: number, tables: number }, warnings: string[] }>}
+ */
+export async function renderDocxRestyle(spec, assets = {}) {
+  if (!assets.document) throw new Error('A Word document is required.');
+  const template = assets.wordTemplate
+    ? Buffer.from(assets.wordTemplate)
+    : (await buildDocx({ ...spec, markdown: '{{content}}', showTitle: false })).buffer;
+  const layout = await readWordTemplateLayout(template);
+  const primary = hex(spec.colors?.primary, layout.accent || '1E3A8A');
+  const content = await normalizeForTemplate(Buffer.from(assets.document), {
+    setup: layout.setup,
+    primary,
+    accent: hex(spec.colors?.accent, primary),
+    titleOnCover: layout.placeholders.has('title'),
+    subtitleOnCover: layout.placeholders.has('subtitle'),
+    tocInTemplate: layout.tocMarker && spec.toc !== false
+  });
+  const title = content.title || spec.title || '';
+  const date = spec.date || new Date().toISOString().slice(0, 10);
+  // A table of contents the author typed stays; a second one would repeat it.
+  const toc = layout.tocMarker && spec.toc !== false && !content.typedContents;
+  const buffer = await mergeIntoWordTemplate(content.buffer, template, {
+    values: {
+      ...spec.fields,
+      title,
+      subtitle: spec.subtitle || content.subtitle,
+      author: spec.author || '',
+      date,
+      year: yearOf(date),
+      company: spec.company || ''
+    },
+    toc,
+    tocTitle: labelsFor(spec.language).contents,
+    updateFields: toc,
+    accent: primary,
+    properties: { title, author: spec.author, language: spec.language }
+  });
+  await assertWellFormed(await openPackage(buffer));
+  return { buffer, meta: content.meta, warnings: content.warnings };
+}
+
+/**
+ * Change a Word document in the file itself, in the current thread (the render
+ * worker calls this). See `editDocxInPlace.js`.
+ */
+export async function renderDocxEdit(spec, assets) {
+  const result = await editDocxInPlace(spec, assets);
+  await assertWellFormed(await openPackage(result.buffer));
+  return result;
 }

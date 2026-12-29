@@ -151,6 +151,28 @@ export async function readSource(buffer) {
 }
 
 /**
+ * Take the source out of a file whose document no longer matches it (it was
+ * changed in place): a later edit would otherwise bring the old text back.
+ *
+ * @param {Buffer} buffer
+ * @param {'docx'|'pptx'|'xlsx'} format
+ * @returns {Promise<Buffer>}
+ */
+export async function withoutSource(buffer, format) {
+  const zip = await JSZip.loadAsync(buffer);
+  if (!zip.file(SOURCE_PART)) return buffer;
+  zip.remove(SOURCE_PART);
+  const relsPath = relsPathOf(MAIN_PARTS[format]);
+  const rels = await zip.file(relsPath)?.async('string');
+  if (rels) {
+    zip.file(relsPath, rels.replace(/<Relationship\b[^>]*ihubSource\.xml"[^>]*\/>/g, ''));
+  }
+  const types = await zip.file('[Content_Types].xml').async('string');
+  zip.file('[Content_Types].xml', types.replace(/<Override\b[^>]*ihubSource\.xml"[^>]*\/>/g, ''));
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+}
+
+/**
  * The newest version of a file of this chat, for an edit: found by name or
  * id among the files this turn generated and the chat's stored artifacts.
  *

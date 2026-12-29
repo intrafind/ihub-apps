@@ -134,6 +134,7 @@ const SYSTEM_SKILL = {
   create_docx: ['write', 'creates a file of the chat'],
   edit_docx: ['write', 'creates a changed version of a file of the chat'],
   create_pptx: ['write', 'creates a file of the chat'],
+  restyle_docx: ['write', 'creates a changed version of a file of the chat'],
   restyle_pptx: ['write', 'creates a changed version of a file of the chat'],
   edit_pptx: ['write', 'creates a changed version of a file of the chat'],
   view_pdf_pages: ['read', 'renders pages of a PDF the chat already holds as an image'],
