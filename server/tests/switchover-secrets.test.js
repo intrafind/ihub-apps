@@ -652,3 +652,44 @@ test('the operations of a damaged API description keep their own paths', () => {
   const cut = JSON.stringify(document, null, 2).split('\n').slice(4).join('\n');
   assert.deepEqual(operationsIn(`{${cut}`).slice(0, 1), ['getRoom']);
 });
+
+test('what lets somebody in is hidden when the parameter is called a code', async () => {
+  const parameter = (name, more) => ({ name, in: 'query', schema: { default: 'sesame' }, ...more });
+  const api = parameters => ({ openapi: '3.0.0', paths: { '/rooms': { get: { parameters } } } });
+  for (const name of ['code', 'access_code', 'doorCode', 'passcode', 'pin', 'pwd']) {
+    const document = api([parameter(name)]);
+    for (const text of [
+      JSON.stringify(document),
+      yaml.dump(document),
+      yaml.dump(document, { flowLevel: 4 })
+    ]) {
+      assert.doesNotMatch(maskText(text), /sesame/, text);
+      assert.match(maskText(text), new RegExp(name));
+    }
+  }
+  const shown = [
+    parameter('country_code'),
+    parameter('code', { description: 'ISO 3166 country code' }),
+    parameter('code', { schema: { default: 'sesame', enum: ['sesame', 'poppy'] } })
+  ];
+  for (const one of shown) assert.match(maskText(JSON.stringify(api([one]))), /sesame/);
+  assert.equal(
+    maskText('"error_code": "none", "zip code": "81669"'),
+    '"error_code": "none", "zip code": "81669"'
+  );
+});
+
+test('a key behind an empty pair of quotation marks is hidden', () => {
+  for (const text of [
+    '"apiKey": ""s3cret"',
+    'password: ""s3cret""',
+    'api_key=""""s3cret"',
+    "password: ''s3cret'"
+  ]) {
+    assert.doesNotMatch(maskText(text), /s3cret/, text);
+  }
+  assert.equal(
+    maskText('{ "password": "", "mode": "fast" } x'),
+    '{ "password": "••••", "mode": "fast" } x'
+  );
+});

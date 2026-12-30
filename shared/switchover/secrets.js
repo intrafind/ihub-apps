@@ -17,7 +17,7 @@ export const HIDDEN = '••••';
 
 /** Names of fields whose text never belongs in a report. */
 const SECRET_NAME =
-  /(^key|secret|passw(or)?d|passphrase|token|credential|authorization|cookie|(api|private|access|subscription|shared|account|functions?)[-_]?key)s?$/i;
+  /(^key|secret|passw(or)?d|passphrase|token|credential|authorization|cookie|(api|private|access|subscription|shared|account|functions?)[-_]?key|(access|door|entry|security|unlock|login|pass|pin|auth(orization)?|verification)[-_]?code|^pin|^pwd)s?$/i;
 
 /** Names in the query of an address: here a short name is enough. */
 const SECRET_IN_QUERY =
@@ -27,6 +27,8 @@ const SECRET_IN_QUERY =
 const HARMLESS_IN_QUERY = /^(api[-_]?version|version|v|format|lang|language|locale)$/i;
 
 export const isSecretName = name => SECRET_NAME.test(name);
+/** The same for a parameter of an API: a `code` can be one that opens a door. */
+const isSecretParameter = name => isSecretName(name) || /^codes?$/i.test(name);
 
 /** Names that hint at a key or a password when nobody knows what the field is for. */
 const SECRET_IN_UNKNOWN =
@@ -88,10 +90,11 @@ const QUERY_PART = /([?&](?:amp;)?([^=&#?\s"'<>`]+)=)[^&#\s"'<>`)]+/g;
 
 /**
  * A header or a setting written as text: `Authorization: Bearer …`, `"x-api-key": "…"`.
- * Without the second quotation mark (a text cut off), everything up to the end of the line.
+ * Without the second quotation mark (a text cut off), or when the text goes on right behind
+ * it, everything up to the end of the line.
  */
 const HEADER =
-  /((?<![\w?&;-])(?:proxy-)?(?:authorization|(?:x-)?api[-_]?key|(?:x-)?auth[-_]token|(?:access|refresh|id)[-_]token|client[-_]secret|passw(?:or)?d|(?:set-)?cookie)\\?["']?\s*[:=]\s*)(?:(\\?["'])(?:(?!\2)[^\n])*(?=\2)|(?:(?:Bearer|Basic|Token)\s+)?\\?["'][^\n]*|[^\s"',][^\n"',]*)/gi;
+  /((?<![\w?&;-])(?:proxy-)?(?:authorization|(?:x-)?api[-_]?key|(?:x-)?auth[-_]token|(?:access|refresh|id)[-_]token|client[-_]secret|passw(?:or)?d|(?:set-)?cookie)\\?["']?\s*[:=]\s*)(?:(\\?["'])(?:(?!\2)[^\n])*(?=\2(?:[\s,;:.)\]}<>&|\\`]|$))|(?:(?:Bearer|Basic|Token)\s+)?\\?["'][^\n]*|[^\s"',][^\n"',]*)/gi;
 /** The scheme and a value with a digit in it: "bearer bonds" is no key. */
 const SCHEME = /\b(Bearer|Basic|Token)\s+(?=[\w.~+/=-]*\d)[\w.~+/=-]{8,}/gi;
 /** Keys that well-known services give out, whatever stands around them. */
@@ -219,7 +222,7 @@ const enumOf = owner =>
 export function isOrdinaryPreset(owner, value) {
   if (!namesSecret(owner)) return true;
   const isAmbiguous = [owner.name, owner.key]
-    .filter(name => typeof name === 'string' && isSecretName(name))
+    .filter(name => typeof name === 'string' && isSecretParameter(name))
     .every(name => AMBIGUOUS_NAME.test(name));
   if (!isAmbiguous) return false;
   const about = [owner.description, owner.schema?.description, owner.title]
@@ -236,7 +239,7 @@ export function isOrdinaryPreset(owner, value) {
 
 /** `{ name: 'api_key', … }`: what is set for it is a secret under the name of its neighbour. */
 const namesSecret = owner =>
-  [owner?.name, owner?.key].some(name => typeof name === 'string' && isSecretName(name));
+  [owner?.name, owner?.key].some(name => typeof name === 'string' && isSecretParameter(name));
 
 /** Whether the value under `keys` of `root` is one that is set for a parameter that is a key. */
 export function isPresetSecret(root, keys) {
@@ -281,7 +284,7 @@ function maskYamlPresets(text) {
   if (!/^[ \t]*["']?(openapi|swagger)["']?\s*:/m.test(text)) return text;
   const lines = text.split('\n').map(line => {
     const names = [...line.matchAll(/\b(?:name|key)["']?[ \t]*:[ \t]*["']?([\w.-]+)/g)];
-    return line.includes('{') && names.some(([, name]) => isSecretName(name))
+    return line.includes('{') && names.some(([, name]) => isSecretParameter(name))
       ? line.replace(PRESET_IN_LINE, `$1${HIDDEN}`)
       : line;
   });
@@ -302,7 +305,7 @@ function maskYamlPresets(text) {
   const done = new Map();
   lines.forEach((line, at) => {
     const name = line.match(/^\s*(?:-\s+)?name:\s*["']?([^"'\s#]+)/)?.[1];
-    if (!name || !isSecretName(name)) return;
+    if (!name || !isSecretParameter(name)) return;
     const { indent } = facts[at];
     if (at < done.get(indent)) return;
     let from = at;
