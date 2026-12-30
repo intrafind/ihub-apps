@@ -222,6 +222,22 @@ function isNameOnly(grid, column) {
 }
 
 /**
+ * Whether a column holds the second words of the names in the one before it: `A 10`, `A 12`. All
+ * gaps are those between two words, though they stand below each other as between two columns.
+ */
+function isNameCut(grid, column) {
+  if (column < 1) return false;
+  const pairs = grid.filter(row => row[column].length === 1 && row[column - 1].length === 1);
+  const isWord = row => {
+    const [[before], [line]] = [row[column - 1], row[column]];
+    const gap = line.u0 - before.u1;
+    return /\p{L}/u.test(before.text) && gap < 0.4 * line.size && before.base === line.base;
+  };
+  const alone = grid.filter(row => row[column].length && !row[column - 1].length).length;
+  return pairs.length > 2 && !alone && pairs.every(isWord);
+}
+
+/**
  * @param {Object[]} items - Of a group with gutters.
  * @param {Object[][]} columns - The items by column.
  * @returns {Object|null} An item with a table as atom.
@@ -249,11 +265,16 @@ export function textTableOf(
   const grid = rows.map(row =>
     columns.map((_, column) =>
       row.flatMap(({ entries }) =>
-        entries.filter(entry => entry.column === column).map(({ line }) => line)
+        entries
+          .filter(entry => entry.column === column)
+          .map(({ line }) => line)
+          .sort((a, b) => b.base - a.base || a.u0 - b.u0)
       )
     )
   );
-  const over = columns.findIndex((_, column) => isNameOnly(grid, column));
+  const over = columns.findIndex(
+    (_, column) => isNameOnly(grid, column) || isNameCut(grid, column)
+  );
   if (over > 0) {
     const fewer = columns.toSpliced(over - 1, 2, [...columns[over - 1], ...columns[over]]);
     return textTableOf(items, fewer, { level: rules, isSure, isStriped, fewest });

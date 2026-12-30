@@ -155,6 +155,7 @@ function placesOf(full) {
   for (const at of [...new Set(ends)].sort((a, b) => a - b)) {
     let [parted, amounts, crossing] = [0, 0, 0];
     let room = Infinity;
+    let isName = true;
     for (const { words } of full) {
       const next = words.findIndex(({ u0 }) => u0 > at);
       const word = words[next];
@@ -164,11 +165,13 @@ function placesOf(full) {
         parted += 1;
         if (word.isAmount) amounts += 1;
         room = Math.min(room, word.u0 - before.u1);
+        // The number of a name, as in `A 12`, follows each time with the gap between two words.
+        isName &&= /\p{L}/u.test(before.text) && word.u0 - before.u1 < 0.4 * size;
       }
     }
     // Between words a gap has to be wide, or it is one of a text.
     const isGap = amounts >= Math.max(FEWEST, 0.5 * parted) || room > 0.9 * size;
-    if (parted >= FEWEST && isGap && crossing <= allowed) found.push({ at, parted });
+    if (parted >= FEWEST && isGap && !isName && crossing <= allowed) found.push({ at, parted });
   }
   // Of places without a column of its own between them only the one that most rows share.
   const kept = [];

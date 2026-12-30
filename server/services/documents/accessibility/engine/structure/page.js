@@ -300,9 +300,31 @@ function restOfNames(words, free) {
   return more.filter(isBeside);
 }
 
+/** The names of rows: they stand below each other, and each has several values further away. */
+function rowNamesBeside([l, , r], free) {
+  const level = [...free].filter(({ turn }) => turn === 0);
+  const isRight = line => (line.u0 + line.u1) / 2 > r;
+  const names = level.filter(line => {
+    if (!isRight(line) && line.u1 > l) return false;
+    const values = level.filter(
+      other =>
+        other !== line &&
+        Math.abs(other.base - line.base) < 0.2 * line.size &&
+        (isRight(line)
+          ? other.u0 > line.u1 && other.u0 < line.u1 + 20 * line.size
+          : other.u1 < line.u0 && other.u1 > line.u0 - 20 * line.size)
+    );
+    return values.length > 1;
+  });
+  return new Set(
+    names.filter(line => names.filter(({ u0 }) => Math.abs(u0 - line.u0) < 1).length > 3)
+  );
+}
+
 /** The names and numbers around a chart are part of it. */
 function withLabels(figure, words, free, usual, parts) {
   const own = new Set(words);
+  const rowNames = rowNamesBeside(figure.box, free);
   if (figure.isChart) for (const line of axisNames(figure, free, usual)) own.add(line);
   const legend = legendOf(figure, free, parts);
   let { box } = figure;
@@ -311,6 +333,7 @@ function withLabels(figure, words, free, usual, parts) {
     const room = 1.6 * usual;
     const beside = [...free].filter(line => {
       if (own.has(line) || line.turn !== 0 || line.size > 1.25 * usual) return false;
+      if (rowNames.has(line) && !legend.has(line)) return false;
       if (legend.has(line)) {
         return Math.max(b - line.v1, line.v0 - t, l - line.u1, line.u0 - r) < 5 * usual;
       }
@@ -587,6 +610,36 @@ export function readPage(page, index) {
     isScan: letters < 20 && (wall.length > 0 || covered > 0.6 || outlines > 250),
     isRecognised: read.recognised > 20 && read.recognised > 0.5 * letters
   };
+}
+
+/**
+ * Boxes to tick that stand below each other start a column of their own, however close the
+ * question left of them comes: walls for `linesOf`, each as high as its line.
+ */
+function tickWalls(glyphs, marks) {
+  const ticks = glyphs.flatMap(({ form, place, turn, char, u0, base, size }) => {
+    if (form?.fieldType === 'Btn' && place && widthOf(place) < 30) return [place];
+    const isSign = !turn && /[☐☑☒□◻]/u.test(char);
+    return isSign ? [[u0, base - 0.1 * size, u0 + size, base + 0.8 * size]] : [];
+  });
+  for (const { box, hasCurves, isLine } of marks.length > 400 ? [] : marks) {
+    const [wide, high] = [widthOf(box), heightOf(box)];
+    const isBox = isLine && !hasCurves && wide > 5 && Math.abs(wide - high) < 2;
+    const isEmpty = () =>
+      !glyphs.some(
+        ({ isSpace, u0, u1, base }) =>
+          !isSpace && u1 > box[0] && u0 < box[2] - 1 && base > box[1] - 4 && base < box[3]
+      );
+    if (isBox && isEmpty()) ticks.push(box);
+  }
+  if (ticks.length > 400) return [];
+  return ticks
+    .filter(box =>
+      ticks.some(
+        other => Math.abs(other[0] - box[0]) < 1.2 && Math.abs(other[1] - box[1]) > heightOf(box)
+      )
+    )
+    .map(([u, v0, , v1]) => ({ u: u - 0.5, v0: v0 - 2, v1: v1 + 2 }));
 }
 
 /** Signs of a list that are drawn, not written: `line.bullet`. */
@@ -1657,7 +1710,11 @@ function widenMargin({ box, line }, margins = []) {
 }
 
 function layRegion(glyphs, atoms, boxes, state, context, notes) {
-  const { lines, doubles } = linesOf(glyphs, context.walls);
+  const ticks = tickWalls(glyphs, state.parts.marks);
+  const { lines, doubles } = linesOf(
+    glyphs,
+    ticks.length ? context.walls.concat(ticks) : context.walls
+  );
   for (const { drawn } of doubles) for (const glyph of drawn) glyph.isExtra = true;
   const isSign = line => (context.isCell ? BLANK : LONE).test(line.text);
   for (const line of lines) {
@@ -1882,10 +1939,10 @@ export function layPage(state) {
     if (tables.some(box => shareInside(grid.box, box) > 0.8)) continue;
     if (
       charts.some(
-        ({ box, isChart }) =>
+        ({ box, isChart, isPlain }) =>
           ((shareInside(box, grid.box) > 0.6 && areaOf(box) > 0.25 * areaOf(grid.box)) ||
             shareInside(grid.box, box) > 0.6) &&
-          (isChart || !isFull(grid, glyphs))
+          (isChart || isPlain || !isFull(grid, glyphs))
       )
     )
       continue;

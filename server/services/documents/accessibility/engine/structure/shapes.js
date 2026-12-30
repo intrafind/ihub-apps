@@ -430,6 +430,7 @@ export function figuresOf(parts, taken, glyphs) {
       figures.push({ box, shapes: group, isPicture: false, isRich: count >= 4 });
     }
   }
+  addTo(figures, lineDrawingsOf(parts, isTaken, glyphsIn));
   addTo(figures, lineChartsOf(drawn, level, sheet));
   addTo(figures, denseOf(parts, taken, glyphs));
   const free = areas.filter(shape => !shape.isBlank && !isSheet(shape.box) && !isTaken(shape.box));
@@ -440,6 +441,42 @@ export function figuresOf(parts, taken, glyphs) {
   for (const figure of figures)
     if (!figure.isPicture && figure.isRich) withNeighbours(figure, open);
   return joinedFigures(figures);
+}
+
+/**
+ * Drawings of level and upright lines alone, as a cupboard with its measurements. In a table the
+ * lines reach from edge to edge, and words name its rows and columns; here the lines end where
+ * the thing ends, and a few numbers stand at them.
+ */
+function lineDrawingsOf({ level, upright }, isTaken, glyphsIn) {
+  const rules = [
+    ...level.map(rule => ({ ...rule, isLevel: true })),
+    ...upright.map(rule => ({ ...rule, isLevel: false }))
+  ].filter(({ shape }) => shape && !shape.isBlank && !isTaken(shape.box));
+  const items = rules.map(rule => ({ rule, box: rule.shape.box }));
+  return clustersOf(items, 4).flatMap(group => {
+    const box = around(group.map(item => item.box));
+    const [l, b, r, t] = box;
+    if (Math.min(r - l, t - b) < 40) return [];
+    // The help lines of a measurement start a little off the edge they go on from.
+    const across = isLevel =>
+      mergedRules(
+        group
+          .filter(({ rule }) => rule.isLevel === isLevel)
+          .map(({ rule: { at, from, to } }) => ({ at, from: from + 1, to: to - 1 }))
+      );
+    const [lying, standing] = [across(true), across(false)];
+    if (Math.min(lying.length, standing.length) < 3) return [];
+    const isFull = (own, low, high) =>
+      own.filter(({ from, to }) => from < low + 3 && to > high - 3).length > 0.7 * own.length;
+    if (isFull(lying, l, r) || isFull(standing, b, t)) return [];
+    const chars = glyphsIn([l - 12, b - 12, r + 12, t + 12]).filter(({ turn }) => !turn);
+    const count = test => chars.filter(({ char }) => test.test(char)).length;
+    const digits = count(/\d/);
+    if (digits < 4 || digits > 90 || count(/\p{L}/u) > 0.8 * digits) return [];
+    const shapes = group.map(({ rule }) => rule.shape);
+    return [{ box, shapes, isPicture: false, isRich: true, isPlain: true }];
+  });
 }
 
 /** Level and upright strokes of one length, about as many of each: boxes to tick, not a picture. */
@@ -596,6 +633,20 @@ function standsInTable(box, bars, rows) {
   return beside.length >= 4;
 }
 
+/** Whether a line is drawn between each two bars: words somebody has blacked out in their rows. */
+function standInRows(bars, box, level) {
+  const sorted = bars.map(bar => bar.box).sort((a, b) => a[1] - b[1]);
+  const rules = level.filter(({ from, to }) => from < box[0] + 3 && to > box[2] - 3);
+  const parted = sorted
+    .slice(1)
+    .filter((own, no) => rules.some(({ at }) => at > sorted[no][3] - 1 && at < own[1] + 1));
+  // Two lines of one cell can be blacked out, and nobody draws the bars of a chart like that.
+  const isBlack = bars.every(({ shapes }) =>
+    shapes.every(({ color }) => color && mostOf(color) < 110 && mostOf(color) - leastOf(color) < 12)
+  );
+  return parted.length > (isBlack ? 0.4 : 0.7) * (sorted.length - 1);
+}
+
 /** Whether the parts of the bars end where those of all the others do: the rows of a table. */
 function endAlike(bars, end) {
   const ends = bars.map(({ shapes }) => new Set(shapes.map(({ box }) => Math.round(box[end]))));
@@ -661,6 +712,7 @@ function barChartsOf(parts, { glyphs, glyphsIn }, level) {
       const pieces = own.length;
       if (words > 10 * pieces || inside.length > 25 * pieces) continue;
       if (standsInTable(box, bars, rows)) continue;
+      if (side === 0 && standInRows(bars, box, level)) continue;
       // In and between the bars of a chart stand numbers, hardly any words.
       const named = inside.filter(glyph => !glyph.turn && /\p{L}/u.test(glyph.char));
       const between = named.filter(glyph => !own.some(shape => isOn(glyph, shape.box)));

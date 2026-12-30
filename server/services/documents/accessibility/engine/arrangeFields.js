@@ -778,10 +778,17 @@ class FormPage {
         const step = Math.abs(box[1] - other[1]);
         return Math.abs(box[0] - other[0]) < size && step > 0.7 * size && step < 1.4 * size;
       });
+    /** The first line of a numbered question whose next line starts below its first word. */
+    const isOfQuestion = text => {
+      if (!NUMBERED.test(this.spell(text.letters))) return false;
+      const below = readBeside(text, 1);
+      const indent = below ? below.box[0] - text.box[0] : 0;
+      return indent > 0 && indent < 3 * size && !hasButton(below);
+    };
     for (const text of texts) {
-      if (!used.has(text)) {
-        members.push({ box: text.box, forms: [], letters: text.letters, isOfText: isOfText(text) });
-      }
+      if (used.has(text)) continue;
+      const isPart = isOfText(text) || isOfQuestion(text);
+      members.push({ box: text.box, forms: [], letters: text.letters, isOfText: isPart });
     }
     for (const form of forms) {
       const { box } = form.field;

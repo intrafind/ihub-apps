@@ -15,6 +15,7 @@
  * @module services/documents/accessibility/engine/structure/layout
  */
 import {
+  around,
   isBold,
   last,
   lineOf,
@@ -27,6 +28,7 @@ import {
   mostOf
 } from './glyphs.js';
 import { entryNumber, MONTH } from './headings.js';
+import { clustersOf } from './shapes.js';
 import { isNumeric, textTableOf } from './textTable.js';
 
 const DEEPEST = 12;
@@ -208,6 +210,15 @@ export function isProse(items) {
   );
 }
 
+/** Lines that nearly all fill their column. Names, values and labels do not. */
+function isFilled(items) {
+  const lines = items.flatMap(({ line }) => (line ? [line] : []));
+  if (lines.length < 5) return false;
+  const [u0, u1] = [leastOf(lines.map(line => line.u0)), mostOf(lines.map(line => line.u1))];
+  const full = lines.filter(line => line.u1 - line.u0 > 0.75 * (u1 - u0));
+  return full.length >= 0.6 * lines.length && median(lines.map(({ text }) => text.length)) >= 24;
+}
+
 /** Whether two columns are read line by line: names and values, labels and fields. */
 function isRowwise(columns, notes) {
   const [first, ...others] = columns;
@@ -217,7 +228,7 @@ function isRowwise(columns, notes) {
   // Prices and sums at the right edge belong to the line beside them, whatever that is.
   if (isBesideAll(rest, first) && rest.length > 1 && share(rest, isAmount) >= 0.8) return true;
   if (isPaired(first, rest)) return true;
-  if (columns.some(isProse)) return false;
+  if (columns.some(isProse) || columns.every(isFilled)) return false;
   const shares = columns
     .slice(1)
     .map((column, index) => shareBefore(columns.slice(0, index + 1).flat(), column))
@@ -752,6 +763,89 @@ const asItem = line => ({
 });
 
 /**
+ * How far apart two columns are at least. Columns of justified text can stand closer than words
+ * of a title do: the lines on the left all end at one place, those beside them all start at one.
+ */
+function roomBetween(items, size) {
+  const usual = Math.max(5, 0.85 * size);
+  const lines = items.filter(({ line }) => line);
+  const starts = new Map();
+  for (const item of lines) {
+    const at = Math.round(item.box[0]);
+    if (!starts.has(at)) starts.set(at, []);
+    starts.get(at).push(item);
+  }
+  let room = usual;
+  for (const own of starts.values()) {
+    if (own.length < 6) continue;
+    const pairs = own.flatMap(item => {
+      const beside = lines.filter(
+        other =>
+          other.box[2] < item.box[0] &&
+          other.line.text.length > 14 &&
+          item.box[0] - other.box[2] < 1.3 * usual &&
+          Math.abs(other.line.base - item.line.base) < 0.7 * size
+      );
+      return beside.length ? [{ gap: item.box[0] - beside[0].box[2], end: beside[0].box[2] }] : [];
+    });
+    const end = median(pairs.map(pair => pair.end));
+    const even = pairs.filter(pair => Math.abs(pair.end - end) < 1);
+    if (even.length < 5 || even.length < 0.6 * pairs.length) continue;
+    const least = leastOf(pairs.map(({ gap }) => gap));
+    if (least > 0.4 * size) room = Math.min(room, 0.95 * least);
+  }
+  return room;
+}
+
+/**
+ * What was set into the middle of two columns of text, as a quotation in large letters: the lines
+ * beside it give way to it, and it is read after them, not between them.
+ *
+ * @returns {Object[]} Nothing when nothing stands there.
+ */
+function insetIn(items, size) {
+  const isUsual = ({ line }) => line && Math.abs(line.size - size) < 0.04 * size;
+  const usual = items.filter(isUsual);
+  const others = items.filter(item => !isUsual(item));
+  if (!others.length || usual.length < 20) return [];
+  for (const inset of clustersOf(others, 2.5 * size)) {
+    const [left, , right] = around(inset.map(({ box }) => box));
+    const middle = (left + right) / 2;
+    const base = around(inset.map(({ box }) => box))[1];
+    // Whose words they are stands right below, in small letters. More lines are a column.
+    const below = usual.filter(
+      ({ box }) =>
+        box[0] < middle && box[2] > middle && box[3] < base + size && box[3] > base - 5 * size
+    );
+    const isInside = ({ box }) => box[0] > left - size && box[2] < right + size;
+    if (below.length > 2 || !below.every(isInside)) continue;
+    addTo(inset, below);
+    const [, low, , high] = around(inset.map(({ box }) => box));
+    // Lines from the edge of the page to it, and from it to the other edge.
+    const beside = usual.filter(
+      item => item.box[1] < high && item.box[3] > low && !inset.includes(item)
+    );
+    const before = beside.filter(({ box }) => box[2] < middle);
+    const after = beside.filter(({ box }) => box[0] > middle);
+    if (Math.min(before.length, after.length) < 3) continue;
+    if (before.length + after.length < beside.length) continue;
+    // Above or below it the two columns come closer to each other than it is wide.
+    const near = usual.filter(({ box }) => box[1] > low - 20 * size && box[3] < high + 20 * size);
+    const wider = near.filter(({ box }) => box[2] > left + size && box[2] < middle + size);
+    const further = near.filter(({ box }) => box[0] < right - size && box[0] > middle - size);
+    const starts = leastOf(before.map(({ box }) => box[0]));
+    const ends = mostOf(after.map(({ box }) => box[2]));
+    const columns = [
+      wider.filter(({ box }) => Math.abs(box[0] - starts) < 2),
+      further.filter(({ box }) => Math.abs(box[2] - ends) < 2)
+    ];
+    const isText = own => own.length > 2 && median(own.map(({ line }) => line.text.length)) > 21;
+    if (columns.every(isText)) return inset;
+  }
+  return [];
+}
+
+/**
  * @param {Object[]} items
  * @param {{ level: Object[] }} context - Rules that part paragraphs and rows.
  * @param {{ doubt: number }} notes - Grows with every decision that was not clear.
@@ -760,7 +854,12 @@ const asItem = line => ({
 export function readingOrder(items, context, notes, depth = 0) {
   if (!items.length) return [];
   const size = sizeOf(items);
-  const room = Math.max(5, 0.85 * size);
+  const inset = insetIn(items, size);
+  if (inset.length) {
+    const rest = items.filter(item => !inset.includes(item));
+    return [rest, inset].flatMap(part => readingOrder(part, context, notes, depth + 1));
+  }
+  const room = roomBetween(items, size);
   const bands = bandsOf(items);
   const result = [];
   const tableIn = group => {
@@ -773,7 +872,12 @@ export function readingOrder(items, context, notes, depth = 0) {
     const paged = pagedColumns(columnsOf(own, guttersOf(group.spans, room)));
     return paged && { ...group, paged };
   };
-  const groups = groupsOf(bands, room, size, context.level).flatMap(group =>
+  // Questions with their boxes are read first; what stands around them is grouped as ever.
+  const parts = bands.some(({ items: own }) => own.some(isTick)) ? answeredBands(bands) : null;
+  const grouped = (parts || [{ bands }]).flatMap(part =>
+    part.answered ? [part] : groupsOf(part.bands, room, size, context.level)
+  );
+  const groups = grouped.flatMap(group =>
     group.isWide
       ? pagedIn(group) ||
         tableIn(group) ||
@@ -781,6 +885,10 @@ export function readingOrder(items, context, notes, depth = 0) {
       : [group]
   );
   for (const group of groups) {
+    if (group.answered) {
+      addTo(result, group.answered);
+      continue;
+    }
     const own = group.bands.flatMap(band => band.items);
     const gutters = guttersOf(group.spans, room);
     if (!group.isWide || !gutters.length || depth > DEEPEST) {
@@ -870,6 +978,102 @@ function bandInOrder(items) {
     else rows.push([item]);
   }
   return rows.flatMap(row => row.sort((a, b) => a.box[0] - b.box[0]));
+}
+
+/** A line that starts with a box to tick: a field, a sign, or a drawn square. */
+const isTick = ({ line }) => {
+  if (!line) return false;
+  const mark = markOf(line);
+  if (mark?.kind === 'form') return line.drawn[0].form.fieldType === 'Btn';
+  return mark?.kind === 'drawn' || /[☐☑☒□◻]/u.test(mark?.kind ?? '');
+};
+
+/** The questions of a form, from the top: lines close below each other, or with one number. */
+function questionsIn(items) {
+  const bands = [];
+  for (const item of bandInOrder(items)) {
+    if (bands.length && isLevelWith(last(bands)[0], item)) last(bands).push(item);
+    else bands.push([item]);
+  }
+  const steps = bands.slice(1).map((band, at) => bands[at][0].line.base - band[0].line.base);
+  const tight = leastOf(steps.filter((step, at) => step > 0.8 * bands[at][0].line.size));
+  const questions = [];
+  bands.forEach((band, at) => {
+    const [{ line }] = band;
+    const step = at ? bands[at - 1][0].line.base - line.base : Infinity;
+    const isNumbered = Boolean(markOf(line)) || SIGN.test(line.text);
+    const isNext = step < 1.5 * line.size && step < 1.25 * tight && !isNumbered;
+    if (isNext && isBold(line) === isBold(bands[at - 1][0].line)) last(questions).push(...band);
+    else questions.push([...band]);
+  });
+  return questions;
+}
+
+/**
+ * Questions with boxes to tick right of them: each is read to its end, then come its boxes. They
+ * stand level with its first or last line, or in the middle beside it, and would else be read
+ * between the lines of the question, or all of them after the last one.
+ *
+ * @returns {Object[][]|null} Null when the boxes are a list of their own beside a text.
+ */
+function answeredParts(items, edge) {
+  const [left, answers] = [[], []];
+  for (const item of items) (item.box[0] < edge - 1 ? left : answers).push(item);
+  const isClean = left.length > 0 && !left.some(isTick) && items.every(({ line }) => line);
+  if (!isClean || answers.filter(isTick).length < 0.6 * answers.length) return null;
+  const questions = questionsIn(left).map(lines => ({
+    lines,
+    top: lines[0].line.base,
+    low: last(lines).line.base,
+    answers: []
+  }));
+  for (const item of bandInOrder(answers)) {
+    const { base, size } = item.line;
+    const question = questions.findLast(({ top }) => top > base - 0.4 * size);
+    if (!question) return null;
+    question.answers.push(item);
+  }
+  const answered = questions.filter(question => question.answers.length);
+  const isBeside = ({ top, low, answers: [{ line }] }) =>
+    [top, low, (top + low) / 2].some(base => Math.abs(base - line.base) < 0.45 * line.size);
+  const hasRow = ({ answers: [first, ...more] }) => more.some(item => isLevelWith(first, item));
+  const isForm =
+    answered.every(isBeside) &&
+    (answered.every(hasRow) || (answered.length > 1 && answered.length > 0.7 * questions.length));
+  if (!isForm) return null;
+  return questions.flatMap(({ lines, answers: own }) => (own.length ? [lines, own] : [lines]));
+}
+
+/** Bands of a page in stretches, those with questions and their boxes to tick, or null. */
+function answeredBands(bands) {
+  // The boxes can come closer to the longest line of a question than two columns do.
+  const edges = bands.flatMap(({ items }) => {
+    const ticks = items.filter(isTick).map(({ box }) => box[0]);
+    const from = leastOf(ticks);
+    return items.some(({ line, box }) => line && box[2] < from) ? [from] : [];
+  });
+  if (!edges.length) return null;
+  const edge = leastOf(edges);
+  const isAcross = ({ items }) => items.some(({ box }) => box[0] < edge - 1 && box[2] > edge);
+  const parts = [];
+  for (const band of bands) {
+    const isOut = isAcross(band);
+    if (parts.length && last(parts).isOut === isOut) last(parts).bands.push(band);
+    else parts.push({ isOut, bands: [band] });
+  }
+  for (const part of parts) {
+    if (part.isOut) continue;
+    const items = part.bands.flatMap(band => band.items);
+    if (items.some(isTick)) part.answered = answeredParts(items, edge);
+  }
+  if (!parts.some(({ answered }) => answered)) return null;
+  // The rest is grouped as if there were no such questions.
+  return parts.reduce((joined, part) => {
+    const before = last(joined);
+    if (before && !before.answered && !part.answered) addTo(before.bands, part.bands);
+    else joined.push(part);
+    return joined;
+  }, []);
 }
 
 /** The lines of a group with one sign left of all of them, as the letter of a row, in order. */

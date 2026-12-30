@@ -23,6 +23,7 @@ import { bookmarksOf, metaTitleOf } from './structure/outline.js';
 import {
   gatherLists,
   joinBroken,
+  joinHeadings,
   joinTables,
   joinLabels,
   markCaptions,
@@ -105,7 +106,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   const tables = blocks.filter(({ kind }) => kind === 'table');
   markHeadings(texts, doc ? bookmarksOf(doc) : [], tables);
   markCaptions(blocks);
-  blocks = joinBroken(blocks);
+  blocks = joinBroken(joinHeadings(blocks));
   blocks = joinTables(blocks, cell => {
     for (const { lines = [] } of cell.blocks) {
       for (const { glyphs } of lines) for (const glyph of glyphs) glyph.isExtra = true;

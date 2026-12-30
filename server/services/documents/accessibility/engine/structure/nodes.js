@@ -260,6 +260,14 @@ export function nodeMaker(states, language) {
   function tableNode(table) {
     const { cells, rows, columns } = table;
     const head = headOf(table);
+    const isGroup = groupLinesOf(table, head.rows);
+    // The name of the first group right below the names of the columns is no part of the head.
+    if (
+      head.rows > 1 &&
+      [...isGroup].some(({ row, colSpan }) => row === head.rows - 1 && colSpan >= columns)
+    ) {
+      head.rows -= 1;
+    }
     const table_ = node('Table', { box: table.pageBox, children: [] });
     const groups = [];
     const taken = new Set();
@@ -286,8 +294,9 @@ export function nodeMaker(states, language) {
         for (let y = 0; y < rowSpan; y += 1) {
           for (let x = 0; x < colSpan; x += 1) taken.add(`${row + y}/${column + x}`);
         }
-        const isHead = row < head.rows;
-        const isRowHead = !isHead && column < head.columns && cell.blocks.length > 0;
+        const isName = isGroup.has(cell);
+        const isHead = row < head.rows && !isName;
+        const isRowHead = isName || (!isHead && column < head.columns && cell.blocks.length > 0);
         line.children.push(
           cellNode(cell, {
             role: isHead || isRowHead ? 'TH' : 'TD',
@@ -298,8 +307,13 @@ export function nodeMaker(states, language) {
         );
       }
       const isHead = row < head.rows;
-      if (!groups.length || last(groups).isHead !== isHead) groups.push({ isHead, lines: [] });
+      const isName = own.some(cell => isGroup.has(cell));
+      const before = groups.at(-1);
+      // Names under each other, as of a group and its first part, begin one group.
+      if (before?.isHead !== isHead || (isName && !before.isName))
+        groups.push({ isHead, lines: [] });
       last(groups).lines.push(line);
+      last(groups).isName = isName;
     }
     table_.children = groups.map(({ isHead, lines }) =>
       node(isHead ? 'THead' : 'TBody', { children: lines })
@@ -351,6 +365,55 @@ const numberingOf = ({ kind, mark }) => {
   if (/[■□▪▫◾◽\uF0A7]/.test(kind)) return 'Square';
   return 'Disc';
 };
+
+const CARRIED = /^\(?(?:fortsetzung|continued|übertrag|summe|gesamt|insgesamt|total)\b/iu;
+
+/**
+ * The cells that name the rows below them, over the whole width: `Men` above the ages of men.
+ *
+ * They are `TH` with the scope `Row`, each at the start of a `TBody` of its own. PDF has no scope
+ * for a group of rows, as HTML has. With `Column` or `Both` a screen reader says the name with
+ * every later cell of the table, also in the next groups and on the next pages. With `Row` it is
+ * read once, where it stands, and ends with its `TBody`. `Headers` at each cell would be exact,
+ * but the name would be said again with every value. PDF/UA and veraPDF accept all of them.
+ */
+function groupLinesOf({ cells, rows, columns }, head) {
+  const names = new Set();
+  if (columns < 3) return names;
+  const byRow = new Map();
+  for (const cell of cells) {
+    if (!cell.blocks.length) continue;
+    if (!byRow.has(cell.row)) byRow.set(cell.row, []);
+    byRow.get(cell.row).push(cell);
+  }
+  const isName = at => {
+    const [cell, ...more] = byRow.get(at) || [];
+    if (!cell || more.length || cell.rowSpan > 1) return false;
+    // Beside a name that reaches down from the row above, the line is one column less wide.
+    if (cell.colSpan < columns - (at < head ? 1 : 0)) return false;
+    if (!cell.blocks.every(({ kind, lines }) => kind === 'text' && lines)) return false;
+    const text = textOf(cell.blocks.flatMap(({ lines }) => lines));
+    const isSentence = text.length > 60 && /[.!?;]$/.test(text);
+    return (
+      /\p{L}{2}|^(?:19|20)\d\d$/u.test(text) &&
+      text.length < 160 &&
+      !isSentence &&
+      !CARRIED.test(text) &&
+      !UNIT.test(text) &&
+      !/^in (?:Mrd|Mio|Tsd|T€|TEUR|€|EUR|Euro|%|Prozent|1[. ]?000)/u.test(text) &&
+      !/^(?:[*†]+|\d{1,2}|\p{L})\)/u.test(text)
+    );
+  };
+  // A name needs rows below it.
+  let hasRows = false;
+  for (let at = rows - 1; at >= 0; at -= 1) {
+    const own = byRow.get(at) || [];
+    if (own.length > 1) hasRows = true;
+    // In the head it is one of a group only when the next groups have such a line, too.
+    else if (hasRows && isName(at) && (at >= head || names.size)) names.add(own[0]);
+  }
+  return names;
+}
 
 /** How many rows and columns of a table name the others. */
 export function headOf({ cells, rows, columns, headRows = 0 }) {
@@ -487,6 +550,15 @@ export function headOf({ cells, rows, columns, headRows = 0 }) {
     column(1).every(cell => /\p{L}{3}/u.test(textIn(cell))) &&
     cells.every(cell => cell.column < 2 || !textIn(cell) || isNumeric(textIn(cell)));
   if (isMarked) return { rows: 0, columns: 2 };
+  // `R 12` with a text and an amount: the code and the text name the row, also with a sum below.
+  const isCoded =
+    columns === 3 &&
+    names.length > 3 &&
+    names.filter(cell => /^\p{Lu}{1,3} ?\d{1,4}$/u.test(textIn(cell))).length >
+      0.8 * names.length &&
+    column(1).filter(cell => /\p{L}{3}/u.test(textIn(cell))).length > 0.8 * names.length &&
+    column(2).every(cell => cell.row < head || !textIn(cell) || isData(cell));
+  if (isCoded) return { rows: head, columns: 2 };
   if (!head && !isGroupRow(0)) {
     const isOnlyNames = columns === 2 && (isStrongColumn || isLabel);
     // `Room 3` above `Room 7` is one more row, not the name of the column.

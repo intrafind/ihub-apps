@@ -24,6 +24,33 @@ const isEmpty = node => !node.content?.length && !node.children?.length;
 const hasNoSense = node =>
   (!node.role || PLAIN.has(node.role)) && !node.alt && !node.actualText && !node.lang;
 
+/** Rows of a table with nothing but one name in them, for the rows below. */
+function groupLinesOf(lines, width) {
+  const names = new Set();
+  if (width < 3) return names;
+  const isName = ({ cells }) => {
+    const filled = cells.filter(cell => !isEmpty(cell));
+    if (filled.length !== 1 || filled[0].role !== 'TH' || filled[0].rowSpan > 1) return false;
+    const isWide = filled[0].colSpan === width;
+    return isWide || (filled[0] === cells[0] && cells.every(({ role }) => role === 'TH'));
+  };
+  let isBelowHead = false;
+  const inHead = lines.map(line => {
+    isBelowHead ||= line.group
+      ? line.group !== 'THead'
+      : line.cells.some(cell => cell.role === 'TD');
+    return !isBelowHead;
+  });
+  let hasRows = false;
+  for (let at = lines.length - 1; at >= 0; at -= 1) {
+    const line = lines[at];
+    if (line.cells.some(cell => cell.role === 'TD' && !isEmpty(cell))) hasRows = true;
+    // One line in the head can be the title or the unit of the whole table.
+    else if (hasRows && isName(line) && (!inHead[at] || names.size)) names.add(line);
+  }
+  return names;
+}
+
 class Normalizer {
   constructor(plan) {
     this.id = 0;
@@ -305,7 +332,18 @@ class Normalizer {
       this.oddTables.push(table);
       for (const cell of lines[0].cells) cell.role = 'TH';
     }
-    lines.forEach(({ cells }, at) => {
+    const names = groupLinesOf(lines, width);
+    lines.forEach((line, at) => {
+      const { cells } = line;
+      // The name of a group of rows ends with its group, see `structure/nodes.js`.
+      line.isGroup = names.has(line);
+      if (line.isGroup) {
+        const name = cells.find(cell => !isEmpty(cell));
+        for (const cell of cells) if (cell !== name && cell.role === 'TH') cell.role = 'TD';
+        for (const cell of cells) delete cell.scope;
+        name.scope = 'Row';
+        return;
+      }
       const isHeadRow = cells.every(({ role }) => role === 'TH') && width > 1;
       cells.forEach(cell => {
         if (cell.role === 'TH') cell.scope ||= isHeadRow || at === 0 ? 'Column' : 'Row';
@@ -317,6 +355,7 @@ class Normalizer {
     let heads = 0;
     while (
       heads < lines.length - 1 &&
+      !(heads && lines[heads].isGroup) &&
       (lines[heads].group === 'THead' ||
         (!lines[heads].group && lines[heads].cells.every(({ role }) => role === 'TH')))
     ) {
@@ -324,9 +363,14 @@ class Normalizer {
     }
     const rowsOf = part =>
       part.map(({ row, cells }) => ({ ...row, content: undefined, children: cells }));
+    const bodies = [[]];
+    lines.slice(heads).forEach((line, at, body) => {
+      if (at && line.isGroup && !body[at - 1].isGroup) bodies.push([]);
+      bodies.at(-1).push(line);
+    });
     return [
       ...(heads ? [this.make('THead', rowsOf(lines.slice(0, heads)))] : []),
-      this.make('TBody', rowsOf(lines.slice(heads)))
+      ...bodies.map(part => this.make('TBody', rowsOf(part)))
     ];
   }
 }

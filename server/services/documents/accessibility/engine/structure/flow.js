@@ -8,7 +8,7 @@
  *
  * @module services/documents/accessibility/engine/structure/flow
  */
-import { isBold, last, addTo, leastOf, mostOf } from './glyphs.js';
+import { isBold, last, sharesColor, addTo, leastOf, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 
 const ENDED = /[.!?:;…]["“”»)\]]*\d{0,3}$/;
@@ -247,6 +247,48 @@ function isOpenEnd(block) {
   if (ENDED.test(text)) return false;
   const { u1 } = block.column || line;
   return line.u1 > u1 - 4 * line.size;
+}
+
+/** Words and signs no title ends with: it goes on in the next line. */
+const GOES_ON =
+  /(?:\s[-–—]|[,&/]|\s(?:und|oder|der|die|das|des|dem|den|von|vom|für|zur|zum|im|in|mit|bei|auf|am|an|über|and|or|of|for|the|to|with))$/iu;
+
+/**
+ * Headings that go on in the line below: `The new office` and `in the old town`, or `Read and` and
+ * `Write`. Lines of one look so far apart were taken for two, or the second one for a text.
+ */
+export function joinHeadings(blocks) {
+  const result = [];
+  for (const block of blocks) {
+    const before = last(result);
+    if (before?.level && isGoingOn(before, block)) addTo(before.lines, block.lines);
+    else result.push(block);
+  }
+  return result;
+}
+
+function isGoingOn(before, block) {
+  if (!isFlow(before) || !isFlow(block) || block.isCaption || block.mark) return false;
+  const line = last(before.lines);
+  const [next] = block.lines;
+  const step = line.base - next.base;
+  const isOneLook =
+    Math.abs(line.size - next.size) < 0.02 * line.size &&
+    before.lines.every(isBold) &&
+    block.lines.every(isBold) &&
+    sharesColor(line, next);
+  const middle = ({ u0, u1 }) => (u0 + u1) / 2;
+  const isBelow =
+    line.page === next.page &&
+    step > 0.8 * line.size &&
+    step < 1.9 * line.size &&
+    (Math.abs(line.u0 - next.u0) < 2 || Math.abs(middle(line) - middle(next)) < line.size);
+  if (!isOneLook || !isBelow || line.isRow || next.isRow) return false;
+  // A whole sentence in the look of a heading is a text.
+  const isSentence = /\p{L}\.$/u.test(last(block.lines).text.trim());
+  if (before.lines.length > 3 || block.lines.length > 3 || isSentence) return false;
+  if (ENDED.test(line.text.trim())) return false;
+  return /^\p{Ll}{2}/u.test(next.text) || GOES_ON.test(line.text.trim());
 }
 
 /** Texts that go on in the next column or on the next page become one. */
