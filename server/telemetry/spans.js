@@ -238,14 +238,16 @@ export class SpanHandle {
    * ({@link isAbortError}) is recorded as {@link abort} instead.
    *
    * @param {unknown} err
+   * @param {Object} [options]
+   * @param {boolean} [options.confidential] - Never record the message, whatever an admin captures
    */
-  fail(err) {
+  fail(err, { confidential = false } = {}) {
     if (this.ended) return this;
     const type = errorTypeOf(err);
     if (!type) return this.abort();
     try {
       this.span.setAttribute('error.type', type);
-      if (includeOptInAttributes && err instanceof Error) {
+      if (includeOptInAttributes && !confidential && err instanceof Error) {
         this.span.recordException(err);
         this.span.setStatus({ code: SpanStatusCode.ERROR, message: err.message });
       } else {

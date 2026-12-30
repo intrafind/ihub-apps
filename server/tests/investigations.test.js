@@ -408,6 +408,27 @@ describe('the investigation workspace', () => {
     assert.equal((await ada.get(`/${id}`)).body.status, 'running');
   });
 
+  it('checks between two attempts to store the end that the run is still its own', async t => {
+    const id = await newCase();
+    let isOurs = true;
+    let failures = 0;
+    model.before = () => {
+      t.mock.method(getInvestigationRepository(), 'update', async () => {
+        failures += 1;
+        isOurs = false;
+        throw new Error('the disk is full');
+      });
+      throw new Error('the model went away');
+    };
+    const check = async () => {
+      if (!isOurs) throw new LeaseLostError({ runId: 'run', epoch: 1, highest: 2 });
+    };
+    executor.hold = Object.assign(Object.create(Hold.prototype), { check });
+    await ada.post(`/${id}/_run`).send({ modelId: 'own' }).expect(202);
+    assert.deepEqual(await executor.jobs.at(-1).ended, { state: 'failed', code: 'LEASE_LOST' });
+    assert.equal(failures, 1);
+  });
+
   it('stops, and leaves no answers behind', async () => {
     const id = await newCase();
     let reached;

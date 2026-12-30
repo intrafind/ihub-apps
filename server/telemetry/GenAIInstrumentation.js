@@ -61,7 +61,8 @@ export class LLMCallTelemetry {
    */
   constructor(config, call) {
     // A confidential call never puts its texts on the span, whatever an admin captures.
-    this.config = call.confidential ? {} : config || {};
+    this.confidential = call.confidential === true;
+    this.config = this.confidential ? {} : config || {};
     this.startedAt = call.startedAt ?? Date.now();
     this.ended = false;
     const modelId = call.model?.modelId;
@@ -171,7 +172,7 @@ export class LLMCallTelemetry {
         recordInferenceTokens(this.metricAttributes, usage, err);
         if (usage && this.span.isRecording) this.span.setAttributes(buildUsageAttributes(usage));
       }
-      this.span.fail(err);
+      this.span.fail(err, { confidential: this.confidential });
     } catch {
       /* telemetry must never break a call */
     } finally {

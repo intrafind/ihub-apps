@@ -78,7 +78,11 @@ export const fetchReview = id => dataOf(apiClient.get(of(id, '/review')));
 export const saveReview = (id, { revision, review }) =>
   dataOf(apiClient.put(of(id, '/review'), { revision, review }));
 
-/** Download the reviewed report as the server has it: save the review first. */
+/**
+ * Download the reviewed report as the server has it: save the review first.
+ *
+ * @returns {Promise<boolean>} Whether the browser could save the file
+ */
 export async function downloadReport(id) {
   try {
     const { data, headers } = await apiClient.post(
@@ -87,7 +91,7 @@ export async function downloadReport(id) {
       { responseType: 'blob', timeout: FILE_TIMEOUT_MS }
     );
     const name = filenameFromContentDisposition(headers?.['content-disposition']);
-    if (!saveBlobAs(data, name || 'report.docx')) throw new Error('The file could not be saved');
+    return saveBlobAs(data, name || 'report.docx');
   } catch (error) {
     // The problem body of a failed download arrives as a Blob too.
     if (error?.response?.data instanceof Blob) {

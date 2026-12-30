@@ -303,6 +303,10 @@ test('a compound name finds its events, and email addresses stay apart', () => {
     sources: []
   }));
   expect(filterEvents(events, { person: 'Anna Müller-Schmidt' }).map(e => e.id)).toEqual(['E0']);
+  const cars = ["Ann Reed's car arrived.", 'Reed’s van left.', 'Reeds grow there.'].map(
+    (words, i) => ({ id: `E${i}`, text: words, sources: [] })
+  );
+  expect(filterEvents(cars, { person: 'Ann Reed' }).map(e => e.id)).toEqual(['E0', 'E1']);
   const email = value => ({ type: 'email', value });
   const [a, b] = [email('mr.smith@example.com'), email('smith@example.com')];
   const { edges } = layoutLinks([{ id: 'M1', ...a }], [{ id: 'L1', a, b, sources: [] }]);

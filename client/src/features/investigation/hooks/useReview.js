@@ -12,6 +12,12 @@ const SAVE_AFTER_MS = 1000;
  */
 const left = new Map();
 
+/** The saves under way, by case: one goes on after its page was left. */
+const saving = new Map();
+
+/** Wait for a save of an earlier visit to the case, so that no two visits save the same review. */
+export const reviewSaved = id => saving.get(id) || Promise.resolve();
+
 const takeLeft = (id, { revision }) => {
   const kept = left.get(id);
   return kept?.revision === revision ? kept.review : null;
@@ -74,12 +80,15 @@ export function useReview(id, loaded, { onConflict }) {
   const flush = useCallback(() => {
     clearTimeout(timerRef.current);
     if (!runningRef.current) {
-      runningRef.current = saveAll().finally(() => {
+      const run = saveAll().finally(() => {
         runningRef.current = null;
+        if (saving.get(id) === run) saving.delete(id);
       });
+      runningRef.current = run;
+      saving.set(id, run);
     }
     return runningRef.current;
-  }, [saveAll]);
+  }, [saveAll, id]);
 
   const change = useCallback(
     next => {

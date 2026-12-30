@@ -247,6 +247,10 @@ const eventText = event =>
 /** Words, with a compound name such as Müller-Schmidt as one. */
 const WORDS = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
 
+/** Whether a text has a name as a word of its own, also with an 's: "Reed" in "Reed's car". */
+const hasName = (text, name) =>
+  (text.match(WORDS) || []).some(word => word === name || word.replace(/['’]s$/, '') === name);
+
 /** @param {{ kind?: string, person?: string, query?: string }} filter */
 export function filterEvents(events, { kind, person, query }) {
   const surname = person ? fold(person).split(/\s+/).pop() : '';
@@ -255,7 +259,7 @@ export function filterEvents(events, { kind, person, query }) {
     if (kind && event.kind !== kind) return false;
     if (!surname && !wanted.length) return true;
     const text = fold(eventText(event));
-    if (surname && !(text.match(WORDS) || []).includes(surname)) return false;
+    if (surname && !hasName(text, surname)) return false;
     return wanted.every(word => text.includes(word));
   });
 }

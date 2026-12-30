@@ -20890,6 +20890,7 @@
     },
     "report": {
       "progress": "{{done}} von {{total}} Sätzen geprüft",
+      "downloadFailed": "Der Bericht konnte nicht heruntergeladen werden. Versuchen Sie es erneut.",
       "exportState": "Entwurf. {{done}} von {{total}} Sätzen geprüft.",
       "unchecked": "nicht geprüft",
       "kept": "Behalten",

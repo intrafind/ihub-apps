@@ -55,12 +55,19 @@ function getAuditConfig() {
 }
 
 /**
+ * The path the request is routed by. Behind a reverse proxy `originalUrl` still has the forwarded
+ * prefix (`basePathRewriteMiddleware`), and that prefix can itself hold an `api` segment.
+ */
+const routedPath = req =>
+  (req.url ? `${req.baseUrl || ''}${req.url}` : req.originalUrl || '').split('?')[0];
+
+/**
  * Derive a coarse { resource, resourceId } from the request path.
  * e.g. /api/admin/apps/my-app -> { resource: 'apps', resourceId: 'my-app' }
  *      /api/integrations/jira  -> { resource: 'integrations', resourceId: 'jira' }
  */
 export function deriveResource(req) {
-  const path = (req.originalUrl || req.url || '').split('?')[0];
+  const path = routedPath(req);
   const segments = path.split('/').filter(Boolean);
   const apiIdx = segments.indexOf('api');
   const rest = apiIdx >= 0 ? segments.slice(apiIdx + 1) : segments;
@@ -74,7 +81,7 @@ export function deriveResource(req) {
 }
 
 function isExcluded(req) {
-  const path = (req.originalUrl || req.url || '').split('?')[0];
+  const path = routedPath(req);
   // Admin mutations are always audit-worthy; never exclude them (otherwise a
   // shared segment like 'pages' would silently skip /api/admin/pages CRUD).
   if (path.includes('/api/admin/')) return false;

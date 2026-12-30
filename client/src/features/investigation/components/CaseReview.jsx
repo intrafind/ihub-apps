@@ -7,7 +7,7 @@ import Button from '../../../shared/components/Button';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { downloadReport, fetchCaseDocuments, fetchResult, fetchReview } from '../api';
-import { useReview } from '../hooks/useReview';
+import { reviewSaved, useReview } from '../hooks/useReview';
 import InvestigationWorkspace from '../InvestigationWorkspace';
 import Spoken from './Spoken';
 
@@ -22,6 +22,7 @@ export default function CaseReview(props) {
   const load = useCallback(async () => {
     setError(null);
     try {
+      await reviewSaved(id);
       const [documents, result, review] = await Promise.all([
         fetchCaseDocuments(id),
         fetchResult(id),
@@ -95,7 +96,10 @@ function LoadedReview({
     // The server writes the file from the review it has.
     if (!(await flush())) return;
     try {
-      await downloadReport(record.id);
+      if (!(await downloadReport(record.id)))
+        setExportError(
+          t('investigation.report.downloadFailed', 'The report could not be downloaded. Try again.')
+        );
     } catch (failure) {
       setExportError(apiErrorMessage(failure, t));
     }

@@ -162,23 +162,39 @@ export function checkSentence({ sentence, sourceText, contextText = '', date, na
 export const PROTECTED =
   /(VS[\s-–]*(?:NfD|Nur für den Dienstgebrauch|vertraulich|geheim)|Verschlusssache|Sperrvermerk|Sperrerklärung|Quellenschutz|Vertrauensperson|§\s*96\s*StPO|Vertraulichkeitszusage)/i;
 
+/** The words of a classification: a heading of nothing else marks the paragraph after it. */
+const CLASSIFICATION_WORDS =
+  /nur für den Dienstgebrauch|amtlich geheim ?gehalten|streng|geheim|vertraulich/gi;
+const EVERY_MARK = new RegExp(PROTECTED.source, 'gi');
+
+/** A mark that is only a heading: short, and no sentence besides the classification itself. */
+function isMarkedHeading(text) {
+  if (text.length >= 90) return false;
+  if (!/[.!?]$/.test(text)) return true;
+  return words(text.replace(EVERY_MARK, ' ').replace(CLASSIFICATION_WORDS, ' ')).length <= 1;
+}
+
 /**
  * The units of a page that hold a marked passage: from the mark to the end of its paragraph, and the
- * paragraph after a mark that is only a heading.
+ * paragraph after a mark that is only a heading. One pass: a page can hold a whole file.
  *
- * @param {Array<{ n: number, paragraph: number, text: string }>} units
+ * @param {Array<{ n: number, paragraph: number, text: string }>} units - In the order of the page
  */
 export function protectedUnits(units) {
   const secret = new Set();
-  for (const mark of units.filter(u => PROTECTED.test(u.text))) {
-    const own = units.filter(u => u.paragraph === mark.paragraph && u.n >= mark.n);
-    own.forEach(u => secret.add(u));
-    const isSentence =
-      /[.!?]$/.test(mark.text) && words(mark.text.replace(PROTECTED, ' ')).length > 1;
-    if (own.length === 1 && mark.text.length < 90 && !isSentence) {
-      const next = units.find(u => u.n > mark.n)?.paragraph;
-      units.filter(u => u.paragraph === next).forEach(u => secret.add(u));
+  let isSecret = false;
+  let hidesNext = false;
+  units.forEach((unit, i) => {
+    if (i === 0 || units[i - 1].paragraph !== unit.paragraph) {
+      isSecret = hidesNext;
+      hidesNext = false;
     }
-  }
+    if (PROTECTED.test(unit.text)) {
+      isSecret = true;
+      const isLast = units[i + 1]?.paragraph !== unit.paragraph;
+      if (isLast && isMarkedHeading(unit.text)) hidesNext = true;
+    }
+    if (isSecret) secret.add(unit);
+  });
   return secret;
 }

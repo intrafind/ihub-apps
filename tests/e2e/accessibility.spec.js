@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from './helpers/axe.js';
 import { SHARE_ID, mockSharedChatWithArtifacts } from './helpers/sharedChatWithArtifacts.js';
@@ -1846,18 +1847,18 @@ test.describe('Accessibility — investigations', () => {
     }
   };
   let caseId;
-  let featureWasOn;
+  let title;
 
   test.beforeEach(async ({ page }) => {
     await signInAsAdmin(page);
     await page.addInitScript(() => {
       window.localStorage.setItem('ihub-disclaimer-acknowledged', 'true');
     });
-    const features = await (await page.request.get('/api/admin/features')).json();
-    featureWasOn = features.items?.find(({ id }) => id === 'investigations')?.enabled === true;
+    // Stays on: the browsers of a run share the server, and another one may still need it.
     await page.request.put('/api/admin/features', { data: { investigations: true } });
+    title = `Accessibility check case ${randomUUID()}`;
     const created = await page.request.post('/api/investigations', {
-      data: { title: 'Accessibility check case', reference: 'A-1', language: 'en' }
+      data: { title, reference: 'A-1', language: 'en' }
     });
     expect(created.status(), await created.text()).toBe(201);
     caseId = (await created.json()).id;
@@ -1871,9 +1872,6 @@ test.describe('Accessibility — investigations', () => {
 
   test.afterEach(async ({ page }) => {
     if (caseId) await page.request.delete(`/api/investigations/${caseId}`);
-    if (!featureWasOn) {
-      await page.request.put('/api/admin/features', { data: { investigations: false } });
-    }
   });
 
   test('has no critical or serious violations: the list, the setup and each view of a result', async ({
@@ -1881,7 +1879,7 @@ test.describe('Accessibility — investigations', () => {
   }) => {
     test.setTimeout(150_000);
     await gotoSettled(page, '/investigations');
-    await expect(page.getByText('Accessibility check case')).toBeVisible();
+    await expect(page.getByText(title)).toBeVisible();
     await expectNoBlockingViolations(page, 'Investigations — the list');
 
     await gotoSettled(page, `/investigations/${caseId}`);

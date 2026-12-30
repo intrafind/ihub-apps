@@ -35,6 +35,26 @@ function partsOf({ page, text }) {
   return parts;
 }
 
+/** The marked passages of a page as `[start, end]`, units that follow each other as one passage. */
+function protectedRanges(text) {
+  const units = splitUnits(text);
+  const secret = protectedUnits(units);
+  const ranges = [];
+  let current = null;
+  for (const unit of units) {
+    if (!secret.has(unit)) current = null;
+    else if (current) current[1] = unit.end;
+    else ranges.push((current = [unit.start, unit.end]));
+  }
+  return ranges;
+}
+
+/** The ranges that reach into a part, counted from its start. */
+const rangesIn = (ranges, { offset, text }) =>
+  ranges
+    .filter(([start, end]) => start < offset + text.length && end > offset)
+    .map(([start, end]) => [Math.max(0, start - offset), Math.min(text.length, end - offset)]);
+
 /**
  * @param {Array<{ id: string, title: string, pages: Array<{ page: number, text: string }> }>} documents
  * @returns {{ documents: Object[], restore: (result: Object, language: string) => Object }}
@@ -47,11 +67,11 @@ export function splitLongPages(documents) {
     const pages = document.pages.filter(({ text }) => text.trim());
     if (pages.every(({ text }) => text.length <= MAX_PART_CHARS)) return { ...document, pages };
     const parts = pages.flatMap(page => {
-      const marked = [...protectedUnits(splitUnits(page.text))];
+      const marked = protectedRanges(page.text);
       const read = partsOf(page).filter(({ text }) => text.trim());
       return read.map(part => ({
         ...part,
-        protected: marked.map(u => [u.start - part.offset, u.end - part.offset])
+        protected: rangesIn(marked, part)
       }));
     });
     places.set(document.id, parts);

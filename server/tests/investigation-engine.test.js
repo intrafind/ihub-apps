@@ -225,6 +225,26 @@ describe('investigation: what a source does not say', () => {
     const hidden = text => protectedUnits(splitUnits(text)).size;
     expect(hidden('VS-NfD: Private Angaben.\n\nDie Halle war leer.')).toBe(1);
     expect(hidden('VS-NfD\n\nHerr X gab den Hinweis.')).toBe(2);
+    expect(hidden('VS-NfD – Nur für den Dienstgebrauch.\n\nHerr X gab den Hinweis.')).toBe(2);
+    expect(hidden('Verschlusssache.\n\nHerr X gab den Hinweis.\n\nOffen.')).toBe(2);
+  });
+
+  test('a part of a long page gets its own marked passages only, as one range each', () => {
+    const splitOf = text =>
+      splitLongPages([{ id: 'D01', title: 'Vermerk', pages: [{ page: 1, text }] }]).documents[0]
+        .pages;
+    const marked = splitOf(`Quellenschutz:\n${'Eine geheime Angabe. '.repeat(2000)}`);
+    for (const { text, protected: ranges } of marked) {
+      expect(ranges).toHaveLength(1);
+      expect(ranges[0][1]).toBeLessThanOrEqual(text.length);
+    }
+    const open = splitOf(
+      `Quellenschutz: Private Angabe.\n\n${'Die Halle war leer. '.repeat(1000)}`
+    );
+    expect(open.map(({ protected: ranges }) => ranges.length)).toEqual([
+      1,
+      ...open.slice(1).map(() => 0)
+    ]);
   });
 
   test('a marked paragraph stays hidden when a long text is read in parts', () => {

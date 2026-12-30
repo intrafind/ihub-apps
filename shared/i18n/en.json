@@ -20891,6 +20891,7 @@
     },
     "report": {
       "progress": "{{done}} of {{total}} sentences checked",
+      "downloadFailed": "The report could not be downloaded. Try again.",
       "exportState": "Draft. {{done}} of {{total}} sentences checked.",
       "unchecked": "not checked",
       "kept": "Kept",

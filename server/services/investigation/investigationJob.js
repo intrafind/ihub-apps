@@ -234,7 +234,11 @@ export async function executeInvestigationJob(
       } catch {
         return { state: 'failed', code: 'LEASE_LOST' };
       }
-      isStored = await setEnd(repository, head, end, waits);
+      try {
+        isStored = await setEnd(repository, head, end, waits);
+      } catch {
+        return { state: 'failed', code: 'LEASE_LOST' };
+      }
       if (end.status === 'failed') {
         span.setAttributes({ 'error.type': end.code });
         logger.warn('A case could not be worked through', {
@@ -260,10 +264,12 @@ export async function executeInvestigationJob(
  * Store how a run ended. While that fails the case reads as running; its owner can still stop it.
  *
  * @returns {Promise<boolean>} Whether the case has it.
+ * @throws {LeaseLostError} When another server took the run over between two attempts.
  */
 async function setEnd(repository, head, { status, code }, waits = END_WAITS_MS) {
   for (let attempt = 0; ; attempt += 1) {
     try {
+      if (attempt > 0) await currentHold()?.check('step');
       await repository.update(head.recipe.investigationId, current =>
         current.jobRunId === head.runId && isActiveInvestigation(current.status)
           ? { status, step: null, error: { code } }
@@ -271,6 +277,7 @@ async function setEnd(repository, head, { status, code }, waits = END_WAITS_MS) 
       );
       return true;
     } catch (error) {
+      if (isLeaseLost(error)) throw error;
       if (attempt >= waits.length) {
         logger.error('The end of a case run could not be stored', {
           component: COMPONENT,
@@ -286,6 +293,8 @@ async function setEnd(repository, head, { status, code }, waits = END_WAITS_MS) 
 /** Remove the answers of an ended run, unless a new one has started on the same case. */
 async function forgetAnswers(repository, head) {
   try {
+    // After a takeover they are the answers of the other server, under the same run id.
+    await currentHold()?.check('step');
     await repository.removeAnswers(head.recipe.investigationId, head.runId);
   } catch (error) {
     // The next run, the retention or the deletion of the case removes them.

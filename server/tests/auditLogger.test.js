@@ -124,6 +124,16 @@ describe('redact', () => {
 describe('auditBodySummary', () => {
   test('never keeps the text of a case, whatever the spelling of the path', () => {
     const body = { title: 'Operation Kornblume' };
+    // As `basePathRewriteMiddleware` leaves a request behind the prefix `/api/ihub`.
+    const behindPrefix = {
+      originalUrl: '/api/ihub/api/investigations/inv_1',
+      url: '/api/investigations/inv_1'
+    };
+    expect(deriveResource(behindPrefix).resource).toBe('investigations');
+    // As a nested router sees it.
+    expect(deriveResource({ baseUrl: '/api', url: '/investigations/x' }).resource).toBe(
+      'investigations'
+    );
     for (const url of ['/api/investigations/inv_1', '/ihub/api/Investigations/inv_1/review']) {
       const { resource } = deriveResource({ originalUrl: url });
       expect(auditBodySummary(body, resource)).toBe('');

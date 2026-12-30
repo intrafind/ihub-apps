@@ -255,7 +255,7 @@ describe('the review', () => {
 
   test('is saved with its revision before the export', async () => {
     api.saveReview.mockResolvedValue({ revision: 5 });
-    api.downloadReport.mockResolvedValue();
+    api.downloadReport.mockResolvedValue(true);
     await openReport();
     keep();
     expect(api.saveReview).not.toHaveBeenCalled();
@@ -305,6 +305,30 @@ describe('the review', () => {
     await waitFor(() => expect(api.saveReview).toHaveBeenCalledTimes(3));
     expect(api.saveReview.mock.calls[2]).toEqual(['c1', written]);
     expect(await screen.findByText('Saved')).toBeInTheDocument();
+  });
+
+  test('waits for a save of the visit before, instead of saving twice', async () => {
+    let store;
+    api.saveReview.mockReturnValue(new Promise(resolve => (store = resolve)));
+    await openReport();
+    keep();
+    cleanup();
+    await waitFor(() => expect(api.saveReview).toHaveBeenCalledTimes(1));
+    const reads = api.fetchReview.mock.calls.length;
+    const reopened = openReport();
+    await waitFor(() => expect(api.fetchInvestigation).toHaveBeenCalledTimes(2));
+    expect(api.fetchReview).toHaveBeenCalledTimes(reads);
+    await act(async () => store({ revision: 5 }));
+    await reopened;
+    expect(api.fetchReview).toHaveBeenCalledTimes(reads + 1);
+    expect(api.saveReview).toHaveBeenCalledTimes(1);
+  });
+
+  test('says when the browser could not save the report', async () => {
+    api.downloadReport.mockResolvedValue(false);
+    await openReport();
+    fireEvent.click(screen.getByRole('button', { name: 'Export report' }));
+    expect(await screen.findByText(en.investigation.report.downloadFailed)).toBeInTheDocument();
   });
 
   test('offers a new run when the documents changed', async () => {
