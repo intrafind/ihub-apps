@@ -11,7 +11,7 @@
  */
 import { DATE } from './layout.js';
 import { headOf as namesOf } from './nodes.js';
-import { wrappedRows } from './textTable.js';
+import { TABLE_NAME, wrappedRows } from './textTable.js';
 import { around, last, linesOf, median, leastOf, mostOf } from './glyphs.js';
 
 /** Rows of amounts that make a table. */
@@ -84,10 +84,13 @@ function joinDate(words) {
 function rowsOf(glyphs) {
   const rows = [];
   let open = [];
+  // Nearly every glyph stands exactly where the one before it in its row does.
+  const level = new Map();
   for (const glyph of [...glyphs].sort((a, b) => a.u0 - b.u0)) {
-    let best = null;
+    let best = level.get(glyph.base);
+    if (best?.base !== glyph.base) best = null;
     let nearest = Infinity;
-    for (const row of open) {
+    for (const row of best ? [] : open) {
       const away = Math.abs(row.base - glyph.base);
       if (away < 0.35 * Math.min(row.size, glyph.size) + 0.5 && away < nearest) {
         [best, nearest] = [row, away];
@@ -102,6 +105,7 @@ function rowsOf(glyphs) {
       rows.push(best);
       open.push(best);
     }
+    level.set(best.base, best);
   }
   open = [];
   for (const row of rows) {
@@ -112,6 +116,8 @@ function rowsOf(glyphs) {
   }
   return rows.sort((a, b) => b.base - a.base);
 }
+
+const isCaption = ({ words: [first, second] }) => TABLE_NAME.test(`${first.text} ${second?.text}`);
 
 /** Rows with several amounts, one below the other; a few without can stand between them. */
 function stretchesOf(rows) {
@@ -127,7 +133,8 @@ function stretchesOf(rows) {
     if (own) {
       const before = last(own.rows);
       const isFar = before.base - row.base > 5 * row.size;
-      if (isFar || own.rows.length - own.rows.indexOf(last(own.full)) > 4) close();
+      if (isFar || isCaption(row) || own.rows.length - own.rows.indexOf(last(own.full)) > 4)
+        close();
     }
     if (own) own.rows.push(row);
     if (row.amounts > 1) {
@@ -283,6 +290,19 @@ function headOf(rows, stretch, places, left, furthest = 2.6) {
     head.unshift(row);
     before = row;
   }
+  // The values stand beside the middle of a name of several lines: as many above as below them.
+  const isLike = (above, below) => {
+    if (!above || !below || isCaption(above)) return false;
+    const [step, next] = [above.base - first.base, first.base - below.base];
+    return (
+      step < 3.6 * first.size &&
+      Math.abs(step - next) < 0.35 * first.size &&
+      [above, below].every(row => phrasesOf(row, places).length === 1) &&
+      Math.abs(above.words[0].u0 - below.words[0].u0) < 0.5 * first.size
+    );
+  };
+  for (let at = 1; head.length && isLike(last(head), rows[stretch.first + at]); at += 1)
+    stretch.rows.unshift(head.pop());
   // The name of the first rows stands apart from the names of the columns.
   const isFirstOnly = row => phrasesOf(row, places).every(({ u1 }) => u1 < places[0]);
   const isApart = () => head.at(-2).base - last(head).base > 1.7 * last(head).size;
@@ -295,7 +315,12 @@ function headOf(rows, stretch, places, left, furthest = 2.6) {
 /** Cells of the lines of a table below its head, a row for each. */
 function cellsIn(lines, places, start) {
   const cells = [];
-  const rows = wrappedRows(lines, ({ amounts }) => amounts > 0);
+  // A number among the words of a name is no value.
+  const hasValues = row => {
+    const phrases = row.amounts ? phrasesOf(row, places) : [];
+    return phrases.length > 1 || phrases.some(phrase => phrase.isAmount);
+  };
+  const rows = wrappedRows(lines, hasValues);
   rows.forEach((row, at) => {
     const open = Array.from({ length: places.length + 1 }, () => null);
     const phrases = row.flatMap(line =>
@@ -392,6 +417,18 @@ function namesIn(rows, places) {
   return { cells, rows: count };
 }
 
+/** All of a cell as one line, for as long as nobody has to read it. */
+const roughLines = ({ glyphs }) =>
+  glyphs.length
+    ? [
+        {
+          drawn: glyphs,
+          u0: leastOf(glyphs.map(({ u0 }) => u0)),
+          u1: mostOf(glyphs.map(({ u1 }) => u1))
+        }
+      ]
+    : [];
+
 /**
  * Tables of a page, or a part of it, that its amounts tell of.
  *
@@ -401,6 +438,8 @@ function namesIn(rows, places) {
  */
 export function amountTablesOf(glyphs) {
   const drawn = glyphs.filter(({ isSpace, turn, form }) => !isSpace && !turn && !form);
+  const digits = drawn.filter(({ char }) => char >= '0' && char <= '9').length;
+  if (digits < 2 * FEWEST) return [];
   const rows = rowsOf(drawn);
   return stretchesOf(rows).flatMap(stretch => {
     const places = placesOf(stretch.full);
@@ -408,7 +447,7 @@ export function amountTablesOf(glyphs) {
     for (const row of sumsBelow(rows, stretch, places)) stretch.rows.push(row);
     const left = leastOf(stretch.full.map(({ words }) => words[0].u0));
     const values = cellsIn(stretch.full, places, 0).cells;
-    for (const cell of values) cell.lines = linesOf(cell.glyphs).lines;
+    for (const cell of values) cell.lines = roughLines(cell);
     const above = rows.slice(Math.max(0, stretch.first - HEAD_LINES), stretch.first);
     // Names reach further into a gap than the numbers below them.
     const gaps =
@@ -417,7 +456,7 @@ export function amountTablesOf(glyphs) {
     const top = namesIn(head, gaps);
     const body = cellsIn(stretch.rows, places, top.rows);
     const cells = [...top.cells, ...body.cells];
-    for (const cell of cells) cell.lines = linesOf(cell.glyphs).lines;
+    for (const cell of cells) cell.lines = roughLines(cell);
     const own = cells.flatMap(cell => cell.glyphs);
     const between = stretch.rows.filter(row => !stretch.full.includes(row));
     const box = around(
@@ -452,55 +491,47 @@ export function amountTablesOf(glyphs) {
   });
 }
 
-/** How many of the tables have some of the amounts. */
-function partsOf(tables, amounts) {
-  const firsts = new Set(amounts.flat().map(([glyph]) => glyph));
-  return tables.filter(({ cells }) =>
-    cells.some(cell => linesIn(cell).some(({ drawn }) => drawn.some(glyph => firsts.has(glyph))))
-  ).length;
-}
-
-/** How many names of rows stand in a row of a table with their amount. */
-function namedIn(tables, names) {
-  const rowOf = new Map();
+/** Where each glyph stands: the table, the row, and how many glyphs its cell has. */
+function standingIn(tables) {
+  const places = new Map();
   for (const table of tables) {
     for (const cell of table.cells) {
-      const lines = linesIn(cell);
-      const place = `${tables.indexOf(table)}/${cell.row}`;
-      for (const line of lines) for (const glyph of line.drawn) rowOf.set(glyph, place);
+      const drawn = linesIn(cell).flatMap(line => line.drawn);
+      const place = { table, row: cell.row, count: drawn.length };
+      for (const glyph of drawn) places.set(glyph, place);
     }
   }
-  return names.filter(
-    ([[name], [amount]]) => rowOf.has(name) && rowOf.get(name) === rowOf.get(amount)
-  ).length;
+  return places;
 }
+
+/** How many tables have some of the amounts. */
+const partsOf = (places, amounts) =>
+  new Set(amounts.flat().flatMap(([glyph]) => places.get(glyph)?.table || [])).size;
+
+/** How many names of rows stand in a row of a table with their amount. */
+const namedIn = (places, names) =>
+  names.filter(([[name], [amount]]) => {
+    const [a, b] = [places.get(name), places.get(amount)];
+    return a && b && a.table === b.table && a.row === b.row;
+  }).length;
 
 /**
  * How many of the amounts stand alone in a cell, in one row of a table with those beside them.
  *
- * @param {Object[]} tables
+ * @param {Map<Object, Object>} places - From `standingIn`.
  * @param {Object[][][]} amounts - From `amountTablesOf`.
  */
-function placedIn(tables, amounts) {
-  const cellOf = new Map();
-  for (const table of tables) {
-    for (const cell of table.cells) {
-      const lines = linesIn(cell);
-      const drawn = lines.flatMap(line => line.drawn);
-      for (const glyph of drawn) cellOf.set(glyph, { table, row: cell.row, count: drawn.length });
-    }
-  }
-  return amounts.reduce((sum, row) => {
+const placedIn = (places, amounts) =>
+  amounts.reduce((sum, row) => {
     const alone = row.flatMap(glyphs => {
-      const cell = cellOf.get(glyphs[0]);
-      return cell && cell.count <= glyphs.length + 1 ? [cell] : [];
+      const place = places.get(glyphs[0]);
+      return place && place.count <= glyphs.length + 1 ? [place] : [];
     });
     const same = alone.map(
-      cell => alone.filter(other => other.table === cell.table && other.row === cell.row).length
+      one => alone.filter(other => other.table === one.table && other.row === one.row).length
     );
     return sum + mostOf([0, ...same]);
   }, 0);
-}
 
 /**
  * The tables of `amountTablesOf` that say more than those the page has been read with: amounts
@@ -510,16 +541,20 @@ function placedIn(tables, amounts) {
  * @param {Object[]} blocks - What was read, with the tables among it.
  */
 export function betterTables(glyphs, blocks) {
-  const read = blocks.filter(({ kind }) => kind === 'table');
-  return amountTablesOf(glyphs).filter(({ atom, amounts, names, isWhole }) => {
+  const read = standingIn(blocks.filter(({ kind }) => kind === 'table'));
+  const better = amountTablesOf(glyphs).filter(({ atom, amounts, names, isWhole }) => {
     const all = amounts.reduce((sum, row) => sum + row.length, 0);
-    const own = placedIn([atom], amounts);
+    const made = standingIn([atom]);
+    const own = placedIn(made, amounts);
     if (own < 0.85 * all || own < 8) return false;
-    const isNameless = names.length > 3 && namedIn(read, names) < 0.4 * namedIn([atom], names);
+    const isNameless = names.length > 3 && namedIn(read, names) < 0.4 * namedIn(made, names);
     // One table that was read as several.
     const isSplit = isWhole && own === all && partsOf(read, amounts) > 1;
     return isNameless || isSplit || placedIn(read, amounts) < 0.8 * own;
   });
+  for (const { atom } of better)
+    for (const cell of atom.cells) cell.lines = cell.lines.length ? linesOf(cell.glyphs).lines : [];
+  return better;
 }
 
 const linesIn = cell => cell.lines || (cell.blocks || []).flatMap(({ lines: own = [] }) => own);
@@ -594,7 +629,6 @@ export function withHeads(glyphs, blocks) {
   );
   if (!tables.length) return [];
   const drawn = glyphs.filter(({ isSpace, turn, form }) => !isSpace && !turn && !form);
-  const all = rowsOf(drawn);
   return tables.flatMap(table => {
     const lines = table.cells.flatMap(linesIn);
     if (!lines.length) return [];
@@ -602,7 +636,8 @@ export function withHeads(glyphs, blocks) {
     const top = mostOf(lines.map(({ base }) => base));
     const { size } = lines[0];
     // Only what stands over the table: there can be a text beside it.
-    const near = all
+    const above = drawn.filter(({ base }) => base > top && base < top + 15 * size);
+    const near = rowsOf(above)
       .filter(({ base }) => base > top + 0.5 * size && base < top + 14 * size)
       .map(row => {
         const words = row.words.filter(({ u0, u1 }) => u1 > left - size && u0 < right + 3 * size);

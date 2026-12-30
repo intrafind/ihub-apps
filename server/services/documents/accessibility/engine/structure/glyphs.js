@@ -437,6 +437,18 @@ function withInitials(lines) {
 /** The number of a chapter: `3.1.2`. */
 const SECTION = /^\d{1,2}(\.\d{1,2}){1,4}\.?$/;
 
+const sortedWalls = new WeakMap();
+
+/** The walls from left to right; a page asks for the same ones for every cell. */
+function wallsBySide(walls) {
+  if (!walls.length) return walls;
+  const known = sortedWalls.get(walls);
+  if (known?.length === walls.length) return known;
+  const sorted = [...walls].sort((a, b) => a.u - b.u);
+  sortedWalls.set(walls, sorted);
+  return sorted;
+}
+
 /**
  * Lines of text. What stands on one line but far apart (columns, cells) comes
  * as several.
@@ -445,14 +457,21 @@ const SECTION = /^\d{1,2}(\.\d{1,2}){1,4}\.?$/;
  * @param {Object[]} [walls] - Upright lines `{ u, v0, v1 }`: no line of text goes through one.
  */
 export function linesOf(glyphs, walls = []) {
-  const isParted = (a, b) =>
-    walls.some(
-      ({ u, v0, v1 }) =>
-        u > a.u1 - 0.3 * a.size &&
-        u < b.u0 + 0.3 * b.size &&
-        v0 < a.base + 0.2 * a.size &&
-        v1 > a.base + 0.4 * a.size
-    );
+  const sorted = wallsBySide(walls);
+  const isParted = (a, b) => {
+    const [from, to] = [a.u1 - 0.3 * a.size, b.u0 + 0.3 * b.size];
+    let [at, end] = [0, sorted.length];
+    while (at < end) {
+      const middle = (at + end) >> 1;
+      if (sorted[middle].u > from) end = middle;
+      else at = middle + 1;
+    }
+    for (; at < sorted.length && sorted[at].u < to; at += 1) {
+      const { v0, v1 } = sorted[at];
+      if (v0 < a.base + 0.2 * a.size && v1 > a.base + 0.4 * a.size) return true;
+    }
+    return false;
+  };
   const { kept, doubles } = withoutDoubles(runsOf(glyphs, isParted));
   const runs = joinRaised(kept).sort((a, b) => a.turn - b.turn || b.base - a.base || a.u0 - b.u0);
   const rows = [];

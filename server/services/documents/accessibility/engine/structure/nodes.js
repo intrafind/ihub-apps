@@ -350,16 +350,28 @@ const numberingOf = ({ kind, mark }) => {
 /** How many rows and columns of a table name the others. */
 export function headOf({ cells, rows, columns, headRows = 0 }) {
   const linesOf = cell => cell.blocks.flatMap(({ lines = [] }) => lines);
+  const texts = new Map();
   // A field to fill in says nothing.
-  const textIn = cell =>
-    textOf(linesOf(cell))
-      .replace(/\uFFFC/g, '')
-      .trim();
+  const textIn = cell => {
+    if (!texts.has(cell))
+      texts.set(
+        cell,
+        textOf(linesOf(cell))
+          .replace(/\uFFFC/g, '')
+          .trim()
+      );
+    return texts.get(cell);
+  };
   const isStrong = own => {
     const lines = own.flatMap(linesOf);
     return lines.length > 0 && lines.every(isBold);
   };
-  const row = at => cells.filter(cell => cell.row === at);
+  const byRow = new Map();
+  for (const cell of cells) {
+    if (!byRow.has(cell.row)) byRow.set(cell.row, []);
+    byRow.get(cell.row).push(cell);
+  }
+  const row = at => byRow.get(at) || [];
   const column = at => cells.filter(cell => cell.column === at && cell.colSpan === 1);
   const first = row(0);
   const filled = first.filter(cell => textIn(cell));

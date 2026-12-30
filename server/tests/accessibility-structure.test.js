@@ -1645,3 +1645,360 @@ describe('dates and pages beside a text', () => {
     assert.ok(places.every((place, at) => place >= 0 && (!at || place > places[at - 1])));
   });
 });
+
+describe('rows, groups and heads that no line parts', () => {
+  const MEASURES = [
+    [
+      ['Noise'],
+      ['Windows are kept shut during the', 'work and only quiet tools are used'],
+      ['Office']
+    ],
+    [['Dust'], ['The ground is kept wet when it is', 'dry'], ['Builder']],
+    [
+      ['Waste'],
+      ['What can be used again is sorted', 'on the site and brought', 'to the yard'],
+      ['Owner']
+    ],
+    [['Water'], ['Pipes are checked'], ['Works']],
+    [['Traffic'], ['Lorries come only between seven', 'and nine'], ['Police', 'and office']]
+  ];
+  const PLACES = [60, 150, 400];
+  const rowsOf = plan =>
+    all(plan, 'TR').map(({ children }) => children.map(cell => wordsOf(cell).trim()));
+
+  /** Names, measures and people, from the top; `rule` draws between them. */
+  const drawMeasures = ({ page, bold }, { gap, isMiddle, rule }) => {
+    const { page: sheet, write } = page();
+    ['Topic', 'Measure', 'Who'].forEach((text, at) => write(text, PLACES[at], 760, 10, bold));
+    let y = 742;
+    rule?.(sheet, 755);
+    for (const row of MEASURES) {
+      const high = Math.max(...row.map(({ length }) => length));
+      row.forEach((lines, at) => {
+        const start = isMiddle ? y - (high - lines.length) * 6 : y;
+        lines.forEach((line, no) => write(line, PLACES[at], start - no * 12, 10));
+      });
+      y -= high * 12 + gap;
+      rule?.(sheet, y + 9 + gap / 2);
+    }
+    return { sheet, end: y + 8 };
+  };
+  const line = (sheet, x, y, x2, y2 = y) =>
+    sheet.drawLine({ start: { x, y }, end: { x: x2, y: y2 }, thickness: 0.6 });
+  const assertMeasures = plan => {
+    const rows = rowsOf(plan);
+    assert.equal(rows.length, 6);
+    assert.deepEqual(rows[0], ['Topic', 'Measure', 'Who']);
+    assert.deepEqual(rows[5], [
+      'Traffic',
+      'Lorries come only between seven and nine',
+      'Police and office'
+    ]);
+    assert.equal(all(plan, 'TH').length, 3);
+  };
+
+  it('has the head above the first line, and one row for all between two lines', async () => {
+    const { plan } = await planOf(tools =>
+      drawMeasures(tools, {
+        gap: 4,
+        isMiddle: true,
+        rule: (sheet, y) => line(sheet, 55, y, 500)
+      })
+    );
+    assertMeasures(plan);
+  });
+
+  it('parts rows between upright lines by the names in the first column', async () => {
+    for (const gap of [0, 8]) {
+      const { plan } = await planOf(tools => {
+        const { sheet, end } = drawMeasures(tools, { gap });
+        for (const x of [55, 140, 390, 500]) line(sheet, x, 772, x, end);
+        for (const y of [772, 755, end]) line(sheet, 55, y, 500);
+      });
+      assertMeasures(plan);
+    }
+  });
+
+  it('parts groups of rows in one frame, with a name over two lines', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      const lines = [772, 754];
+      ['Item', '2031', '2032'].forEach((text, at) =>
+        write(text, [60, 280, 360][at], 760, 10, bold)
+      );
+      let y = 740;
+      let count = 2;
+      for (const group of [
+        ['Persons in all'],
+        ['of these:', 'men', 'women'],
+        ['Grants to towns']
+      ]) {
+        for (const name of group) {
+          write(name, 60, y, 10);
+          if (!name.endsWith(':')) {
+            count += 1;
+            [280, 360].forEach((x, at) => write(`${count}.${at + 1}45`, x, y, 10));
+          }
+          y -= 13;
+        }
+        lines.push(y + 9);
+        y -= 5;
+      }
+      for (const at of lines) line(sheet, 55, at, 420);
+      for (const x of [55, 260, 340, 420]) line(sheet, x, 772, x, lines.at(-1));
+    });
+    assert.deepEqual(rowsOf(plan).slice(1), [
+      ['Persons in all', '3.145', '3.245'],
+      ['of these:', '', ''],
+      ['men', '4.145', '4.245'],
+      ['women', '5.145', '5.245'],
+      ['Grants to towns', '6.145', '6.245']
+    ]);
+  });
+
+  it('takes a cell for one row when each line of its text has a ground of its own', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      const ground = rgb(0.85, 0.85, 0.85);
+      const fill = (x, y, width, height, color) =>
+        sheet.drawRectangle({ x, y, width, height, color });
+      const cells = [
+        ['Aim', PROSE.slice(0, 5)],
+        ['State', ['done']],
+        ['Costs', ['9.000 a year', 'and more later']]
+      ];
+      let y = 740;
+      cells.forEach(([name, lines], row) => {
+        const color = row % 2 ? rgb(0.95, 0.95, 0.95) : ground;
+        const height = lines.length * 14 + 6;
+        fill(55, y - height, 120, height, color);
+        fill(176, y - height, 320, height, color);
+        // The ground of the cell again, line by line.
+        fill(60, y - 17, 110, 14, color);
+        lines.forEach((_, at) => fill(181, y - 17 - at * 14, 310, 14, color));
+        write(name, 62, y - 13, 10);
+        lines.forEach((text, at) => write(text, 183, y - 13 - at * 14, 10));
+        y -= height;
+      });
+    });
+    assert.deepEqual(rowsOf(plan), [
+      ['Aim', PROSE.join(' ')],
+      ['State', 'done'],
+      ['Costs', '9.000 a year and more later']
+    ]);
+  });
+
+  it('parts columns before the amounts, not within them', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      ['Item', 'Sum', 'Plan', 'Is'].forEach((text, at) =>
+        write(text, [60, 285, 375, 465][at], 760, 10, bold)
+      );
+      ['Roads', 'Parks', 'Schools', 'In all'].forEach((name, row) => {
+        write(name, 60, 738 - row * 14, 10);
+        // Longer than the names of their columns, which stand over their ends.
+        [262, 352, 442].forEach((x, at) =>
+          write(`${row + 1}.03${at}.10${row}`, x, 738 - row * 14, 10)
+        );
+      });
+      for (const y of [772, 754, 688]) line(sheet, 55, y, 490);
+    });
+    assert.deepEqual(rowsOf(plan).at(-1), ['In all', '4.030.103', '4.031.103', '4.032.103']);
+    assert.deepEqual(rowsOf(plan)[0], ['Item', 'Sum', 'Plan', 'Is']);
+  });
+
+  it('puts one name over all rows it stands beside', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      ['Reason', 'Who', '2031', '2032'].forEach((text, at) =>
+        write(text, [60, 200, 280, 360][at], 760, 10, bold)
+      );
+      [
+        ['To help other', 'people in the town'],
+        ['To meet others', 'and to talk']
+      ].forEach((name, group) => {
+        const top = 738 - group * 48;
+        name.forEach((text, at) => write(text, 60, top - at * 13, 10));
+        ['Women', 'Men', 'All'].forEach((who, at) => {
+          write(who, 200, top - at * 13, 10);
+          [280, 360].forEach((x, no) =>
+            write(`${20 + group * 7 + at * 3 + no}`, x, top - at * 13, 10)
+          );
+        });
+      });
+      for (const y of [772, 754, 706, 658]) line(sheet, 55, y, 420);
+      for (const x of [55, 190, 260, 340, 420]) line(sheet, x, 772, x, 658);
+    });
+    const name = flat(plan.children).find(node => node.rowSpan === 3);
+    assert.equal(wordsOf(name), 'To help other people in the town');
+    assert.deepEqual(rowsOf(plan)[2], ['Men', '23', '24']);
+  });
+
+  it('spreads a year over the columns it stands for', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      write('2031', 285, 760, 9, bold);
+      write('2032', 425, 760, 9, bold);
+      ['Plan', 'Is', 'Plan', 'Is'].forEach((text, at) => write(text, 250 + at * 70, 748, 9, bold));
+      line(sheet, 55, 743, 500);
+      NAMES_OF_ROWS.forEach((text, row) => {
+        write(text, 60, 730 - row * 14, 9);
+        for (let at = 0; at < 4; at += 1)
+          write(`${(row + 2) * (at + 3)}.${100 + row * 7 + at}`, 245 + at * 70, 730 - row * 14, 9);
+      });
+      line(sheet, 55, 650, 500);
+    });
+    const years = all(plan, 'TH').filter(node => /^203/.test(wordsOf(node)));
+    assert.deepEqual(
+      years.map(({ colSpan }) => colSpan),
+      [2, 2]
+    );
+    assert.ok(rowsOf(plan)[0].slice(1).join() === '2031,2032');
+  });
+
+  const NAMES_OF_ROWS = [
+    'Schools',
+    'Roads',
+    'Parks and gardens',
+    'Water works',
+    'Housing',
+    'Other'
+  ];
+});
+
+describe('two columns', () => {
+  const ENTRIES = ['Our town', 'Schools', 'Parks', 'Roads', 'Water', 'Sports', 'Music', 'Waste'];
+
+  it('reads contents in two columns one after the other', async () => {
+    for (const isByRow of [false, true]) {
+      const { plan } = await planOf(({ page, bold }) => {
+        const { write } = page();
+        write('Contents', 60, 790, 16, bold);
+        const entries = ENTRIES.map((text, at) => ({ text, at, y: 750 - (at % 4) * 18 }));
+        if (isByRow) entries.sort((a, b) => b.y - a.y || a.at - b.at);
+        for (const { text, at, y } of entries) {
+          const x = at < 4 ? 60 : 320;
+          write(text, x, y, 10);
+          write(String(3 + at * 2), x + 210, y, 10);
+        }
+      });
+      assert.deepEqual(
+        all(plan, 'TOCI').map(wordsOf),
+        ENTRIES.map((text, at) => `${text} ${3 + at * 2}`)
+      );
+      assert.equal(all(plan, 'Table').length, 0);
+    }
+  });
+
+  it('reads each item of an agenda with its text, however the file goes on', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      const texts = [PROSE.slice(0, 2), ['Any other business'], PROSE.slice(2, 5), ['The end']];
+      const tops = [740, 700, 672, 616];
+      texts.forEach((_, at) => write(`Item ${at + 1}`, 60, tops[at]));
+      texts.forEach((lines, at) =>
+        lines.forEach((text, no) => write(text, 130, tops[at] - no * 14))
+      );
+    });
+    const text = plan.children.map(wordsOf).join(' ');
+    const places = ['Item 1', 'The office', 'Item 2', 'Any other', 'Item 3', 'because'].map(own =>
+      text.indexOf(own)
+    );
+    assert.ok(places.every((place, at) => place >= 0 && (!at || place > places[at - 1])));
+  });
+
+  it('reads the end of a longer left column before the right one', async () => {
+    const part = (no, count) =>
+      Array.from({ length: count }, (_, at) => {
+        if (!at) return `Part ${no} tells what the town has done in`;
+        return at === count - 1 ? `and this is the end of part ${no}.` : PROSE[at % 5].slice(0, 38);
+      });
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      const lines = [];
+      const draw = (parts, x) => {
+        let y = 750;
+        for (const [no, count] of parts) {
+          for (const text of part(no, count)) {
+            lines.push([text, x, y, 10]);
+            y -= 12;
+          }
+          y -= 8;
+        }
+        return y;
+      };
+      const end = draw(
+        [
+          [1, 8],
+          [2, 8],
+          [3, 10]
+        ],
+        60
+      );
+      draw(
+        [
+          [4, 7],
+          [5, 6]
+        ],
+        310
+      );
+      // Drawn line by line over both columns.
+      lines.sort((a, b) => b[2] - a[2] || a[1] - b[1]);
+      for (const own of lines) write(...own);
+      PROSE.slice(0, 3).forEach((text, at) => write(`${text} ${text}`, 60, end - 12 - at * 12, 9));
+    });
+    const text = outline(plan).join(' ');
+    const places = [1, 2, 3, 4, 5].flatMap(no => [
+      text.indexOf(`Part ${no} tells`),
+      text.indexOf(`the end of part ${no}`)
+    ]);
+    assert.ok(places.every((place, at) => place >= 0 && (!at || place > places[at - 1])));
+  });
+});
+
+describe('notes close to the text', () => {
+  /** Notes flush with a narrow gap beside a text, drawn line by line. */
+  const planOfNotes = isRight =>
+    planOf(({ page, plain }) => {
+      const { write } = page();
+      const lines = [];
+      const start = isRight ? 60 : 180;
+      const wide = plain.widthOfTextAtSize(PROSE[2], 11);
+      for (let part = 0; part < 4; part += 1) {
+        const top = 740 - part * 120;
+        for (let at = 0; at < 7; at += 1) {
+          const text = at === 6 ? 'and that is all.' : PROSE[(part + at) % 5];
+          const own = at ? text : `Part ${part} ${text}`.slice(0, 50);
+          const x = isRight && at < 6 ? start + wide - plain.widthOfTextAtSize(own, 11) : start;
+          lines.push([own, x, top - at * 14, 11]);
+        }
+        [`Note ${part} on`, 'the office'].forEach((text, at) => {
+          const x = isRight ? start + wide + 7 : start - 7 - plain.widthOfTextAtSize(text, 9);
+          lines.push([text, x, top - at * 12, 9]);
+        });
+      }
+      lines.sort((a, b) => b[2] - a[2] || a[1] - b[1]);
+      for (const line of lines) write(...line);
+    });
+
+  it('keeps them out of the lines beside them', async () => {
+    for (const isRight of [false, true]) {
+      const { plan } = await planOfNotes(isRight);
+      const texts = outline(plan);
+      for (let part = 0; part < 4; part += 1)
+        assert.ok(texts.includes(`P Note ${part} on the office`), `${isRight} ${part}`);
+    }
+  });
+
+  it('takes the numbers of paragraphs for no notes', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      for (let part = 0; part < 4; part += 1) {
+        write(`(${part + 1})`, 60, 740 - part * 90);
+        for (let at = 0; at < 5; at += 1) write(PROSE[at], 82, 740 - part * 90 - at * 14);
+      }
+    });
+    assert.equal(all(plan, 'LI').length + all(plan, 'P').length >= 4, true);
+    assert.match(plan.children.map(wordsOf).join(' '), /^\(1\) The office.*\(2\) The office/);
+  });
+});

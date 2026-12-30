@@ -8,8 +8,10 @@
  *
  * @module services/documents/accessibility/engine/structure/textTable
  */
-import { around, isBold, last, median, shareBefore, leastOf } from './glyphs.js';
+import { around, isBold, last, median, shareBefore, leastOf, mostOf } from './glyphs.js';
 
+/** The name of a table, with its number. */
+export const TABLE_NAME = /^(?:tab(?:elle|\.)?|table)\s?\d/i;
 const MARK = /^(?:[•◦▪▫‣●○■□\-–—*·\uE000-\uF8FF\uFFFD]|\(?\d{1,3}[.)]|\(?[a-zA-Z][.)])$/u;
 const MARKED = /^[•◦▪▫‣●○■□►▶➢➔✓\uE000-\uF8FF\uFFFD]\s?\S/u;
 const PAGE_NUMBER = /^(?:\d{1,4}|[ivxlcdm]{1,6})$/i;
@@ -60,6 +62,81 @@ export function wrappedRows(levels, hasValues) {
   return blocks.flatMap(block =>
     block.filter(hasValues).length === 1 ? [block] : block.map(level => [level])
   );
+}
+
+/**
+ * The rows that stand in one row of a drawn table without lines between them.
+ *
+ * @param {Object[][]} columns - The lines of text of each cell.
+ * @returns {Object[][]|null} The lines of each row, each with its `column`, from the top.
+ */
+export function rowsWithin(columns) {
+  const filled = columns.flatMap((lines, column) => (lines.length ? [column] : []));
+  if (filled.length < 2) return null;
+  const levels = levelsOf(columns.map(lines => lines.map(line => ({ line }))));
+  if (levels.length < 2) return null;
+  const isNumber = ({ line }) => isNumeric(line.text);
+  const [first, ...others] = filled;
+  const linesOf = row => row.flatMap(({ entries }) => entries);
+  const isNamed = row => linesOf(row).some(({ column }) => column === first);
+  // Columns of numbers: what stands level in most of them is a row.
+  const numeric = others.filter(column => {
+    const own = columns[column];
+    return own.length > 1 && own.filter(line => isNumeric(line.text)).length >= 0.7 * own.length;
+  });
+  const countOf = ({ entries }) =>
+    entries.filter(entry => numeric.includes(entry.column) && isNumber(entry)).length;
+  const hasValues = level => countOf(level) >= Math.max(1, 0.5 * numeric.length);
+  const values = levels.filter(hasValues).length;
+  if (numeric.length && values > 1) {
+    // Lines without a value and without a name go on in the row above them.
+    const rows = [];
+    for (const row of wrappedRows(levels, hasValues)) {
+      if (rows.length && !isNamed(row) && !row.some(hasValues)) last(rows).push(...row);
+      else rows.push(row);
+    }
+    const own = rows.filter(row => row.some(hasValues));
+    // The sums can stand below the last row without a name.
+    const isSum = !isNamed(last(own)) && linesOf(last(own)).every(isNumber);
+    const named = isSum ? own.slice(0, -1) : own;
+    if (own.length === values && named.filter(isNamed).length >= 0.75 * named.length) return rows;
+  }
+  if (levels.length < 3) return null;
+  // Wider gaps through all columns, with a name below each of them.
+  const steps = levels.slice(1).map((level, at) => levels[at].base - level.base);
+  const tight = leastOf(steps.filter((step, at) => step > 0.9 * levels[at].size));
+  const isWide = step => step > 1.35 * tight;
+  const starts = levels.filter((_, at) => !at || isWide(steps[at - 1]));
+  const isText = ({ entries }) =>
+    entries.some(({ column, line }) => column === first && !/^\p{Ll}/u.test(line.text));
+  const split = isStart => {
+    const rows = [];
+    for (const level of levels) {
+      if (isStart(level) || !rows.length) rows.push([level]);
+      else last(rows).push(level);
+    }
+    return rows;
+  };
+  const fits = rows =>
+    rows.length > 2 &&
+    rows.every(row => isNamed(row) && new Set(linesOf(row).map(({ column }) => column)).size > 1);
+  if (steps.some(step => !isWide(step))) {
+    const rows = split(level => starts.includes(level));
+    if (fits(rows)) return rows;
+  }
+  // Names at the first line of their rows, with more room below some of them than a text has.
+  const names = levels.filter(isText);
+  const between = names.slice(1).map((level, at) => names[at].base - level.base);
+  const isTold =
+    columns[first].length === names.length &&
+    names[0] === levels[0] &&
+    between.some(step => step > 1.8 * tight) &&
+    names.every(({ columns: own }) => filled.every(column => own.has(column)));
+  if (isTold) {
+    const rows = split(level => names.includes(level));
+    if (fits(rows)) return rows;
+  }
+  return null;
 }
 
 /** Rows between the edges of coloured stripes, but for those that hold several. */
@@ -118,10 +195,31 @@ function rowsOf(levels, rules, width, isStriped) {
     if (isNew) rows.push([level]);
     else row.push(level);
   });
-  return isStriped ? stripedRows(rows, isNumber) : rows;
+  if (isStriped) return stripedRows(rows, isNumber);
+  if (!isRuled) return rows;
+  // Lines between groups of rows: what stands between two of them can be more than one row.
+  return rows.flatMap(row => {
+    if (row.length < 2) return [row];
+    const columns = [];
+    for (const { entries } of row)
+      for (const { column, line } of entries) (columns[column] ??= []).push(line);
+    return rowsWithin(Array.from(columns, lines => lines || [])) || [row];
+  });
 }
 
 const textOf = lines => lines.map(({ text }) => text).join(' ');
+
+/**
+ * Whether a column holds nothing but a name in the head, above the gap between the names of its
+ * neighbours: `2031` over `Plan` and `Actual`. It is the name of both, not one more column.
+ */
+function isNameOnly(grid, column) {
+  const at = grid.findIndex(row => row[column].length > 0);
+  if (column < 1 || at < 0 || at > 2 || at > grid.length - 3) return false;
+  if (grid.slice(at + 1).some(row => row[column].length > 0)) return false;
+  const isBeside = row => row[column - 1]?.length > 0 && row[column + 1]?.length > 0;
+  return !grid[at][column - 1].length && !grid[at][column + 1]?.length && isBeside(grid[at + 1]);
+}
 
 /**
  * @param {Object[]} items - Of a group with gutters.
@@ -141,7 +239,12 @@ export function textTableOf(
   );
   const levels = levelsOf(columns);
   if (levels.length < fewest) return null;
-  const rows = rowsOf(levels, near, width, isStriped);
+  // The line below the last row ends it, though it stands outside of the text.
+  const end = box[1] - 1.5 * last(levels).size;
+  const bounds = rules.filter(
+    ({ at, from, to }) => at > end && at < box[3] && from < box[2] && to > box[0]
+  );
+  const rows = rowsOf(levels, bounds, width, isStriped);
   if (rows.length < fewest) return null;
   const grid = rows.map(row =>
     columns.map((_, column) =>
@@ -150,6 +253,11 @@ export function textTableOf(
       )
     )
   );
+  const over = columns.findIndex((_, column) => isNameOnly(grid, column));
+  if (over > 0) {
+    const fewer = columns.toSpliced(over - 1, 2, [...columns[over - 1], ...columns[over]]);
+    return textTableOf(items, fewer, { level: rules, isSure, isStriped, fewest });
+  }
   const texts = grid.map(row => row.map(textOf));
   const filled = texts.filter(row => row.filter(Boolean).length >= 2).length;
   if (filled < 0.6 * rows.length && !isSure) return null;
@@ -244,4 +352,48 @@ export function textTableOf(
     .every((column, at) => (shareBefore(columns.slice(0, at + 1).flat(), column) ?? 0) > 0.95);
   if (inColumns && !cuts && !numeric.some(Boolean)) return null;
   return table();
+}
+
+/**
+ * Names over several columns, one for each group of as many: `2031` over `Plan` and `Actual`,
+ * and `2032` over the next two. Without lines such a name was put into the one column it stands
+ * above; the groups show in the names below that come again, or in where the names stand.
+ */
+export function spreadNames(table) {
+  const linesIn = cell => cell.lines || [];
+  const text = cell => textOf(linesIn(cell));
+  const at = row => table.cells.filter(cell => cell.row === row && cell.column > 0);
+  const count = table.columns - 1;
+  for (let row = 0; row < Math.min(3, table.rows - 2); row += 1) {
+    const [names, below, next] = [at(row), at(row + 1), at(row + 2)];
+    if (names.length !== count || below.length !== count) return;
+    const isOne = cell => cell.colSpan === 1 && cell.rowSpan === 1;
+    if (!names.every(isOne) || !below.every(isOne) || !below.every(text)) return;
+    if (below.some(cell => isNumeric(text(cell)))) return;
+    if (!next.some(cell => isNumeric(text(cell)))) continue;
+    const filled = names.filter(text);
+    const wide = count / filled.length;
+    if (filled.length < 1 || wide < 2 || !Number.isInteger(wide)) return;
+    const blockOf = ({ column }) => Math.floor((column - 1) / wide);
+    if (filled.some((cell, index) => blockOf(cell) !== index)) return;
+    const lower = [...below].sort((a, b) => a.column - b.column);
+    const isAgain =
+      filled.length > 1 && lower.every((cell, index) => text(cell) === text(lower[index % wide]));
+    const middle = cells => {
+      const lines = cells.flatMap(linesIn);
+      return (leastOf(lines.map(({ u0 }) => u0)) + mostOf(lines.map(({ u1 }) => u1))) / 2;
+    };
+    const isCentred = filled.every((cell, index) => {
+      const own = lower.slice(index * wide, (index + 1) * wide);
+      const { size } = linesIn(cell)[0];
+      return Math.abs(middle([cell]) - middle(own)) < size;
+    });
+    if (!isAgain && !isCentred) return;
+    for (const cell of filled) {
+      cell.column = blockOf(cell) * wide + 1;
+      cell.colSpan = wide;
+    }
+    table.cells = table.cells.filter(cell => !names.includes(cell) || filled.includes(cell));
+    return;
+  }
 }

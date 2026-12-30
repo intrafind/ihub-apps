@@ -257,11 +257,37 @@ export function shapesOf(page, turn) {
   };
 }
 
+/**
+ * Areas but for those nobody can see: on a ground of their own colour. Some programs draw the
+ * ground of each line of text once more on the ground of its cell; that parts no rows.
+ */
+function withoutUnseen(areas) {
+  if (areas.length > MOST_AREAS) return areas;
+  const isPlain = ({ isLine, isShading }) => !isLine && !isShading;
+  const holds = (a, b) =>
+    a[0] <= b[0] + 1 && a[1] <= b[1] + 1 && a[2] >= b[2] - 1 && a[3] >= b[3] - 1;
+  const touches = (a, b) =>
+    a[0] < b[2] - 1 && a[2] > b[0] + 1 && a[1] < b[3] - 1 && a[3] > b[1] + 1;
+  const colors = areas.map(({ color }) => String(color));
+  return areas.filter((area, at) => {
+    if (area.isBlank || !isPlain(area)) return true;
+    // What was drawn last below it is what it is seen against.
+    for (let below = at - 1; below >= 0; below -= 1) {
+      const other = areas[below];
+      if (!touches(other.box, area.box)) continue;
+      const isSame = isPlain(other) && colors[below] === colors[at];
+      if (isSame && holds(other.box, area.box)) return false;
+      if (!isSame) return true;
+    }
+    return true;
+  });
+}
+
 /** The rules of tables: drawn lines and the edges of areas that are no page background. */
 export function gridRules({ sheet, level, upright, areas }) {
   const h = [...level];
   const v = [...upright];
-  for (const { box, isBlank } of areas) {
+  for (const { box, isBlank } of withoutUnseen(areas)) {
     const [l, b, r, t] = box;
     if (isBlank || areaOf(box) > 0.8 * areaOf(sheet)) continue;
     h.push({ at: b, from: l, to: r, isEdge: true }, { at: t, from: l, to: r, isEdge: true });
@@ -277,21 +303,22 @@ export function visibleRules({ sheet, level, areas }) {
     .filter(
       ({ box, isBlank }) => !isBlank && widthOf(box) > 30 && areaOf(box) < 0.8 * areaOf(sheet)
     )
-    .slice(0, MOST_AREAS);
+    .slice(0, MOST_AREAS)
+    .map(area => ({ box: area.box, isLine: area.isLine, color: String(area.color) }));
   const edges = [];
   for (const area of seenAreas) {
     const [l, b, r, t] = area.box;
     for (const at of [b, t]) {
       const isInner = seenAreas.some(
         other =>
-          other !== area &&
-          String(other.color) === String(area.color) &&
-          !other.isLine &&
-          !area.isLine &&
+          other.box[1] < at + 1.2 &&
+          other.box[3] > at - 1.2 &&
           other.box[0] <= l + 3 &&
           other.box[2] >= r - 3 &&
-          other.box[1] < at + 1.2 &&
-          other.box[3] > at - 1.2
+          other !== area &&
+          !other.isLine &&
+          !area.isLine &&
+          other.color === area.color
       );
       if (!isInner) edges.push({ at, from: l, to: r, isEdge: true });
     }

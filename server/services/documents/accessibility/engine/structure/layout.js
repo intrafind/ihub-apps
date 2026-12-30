@@ -130,25 +130,43 @@ const isRuledOff = (level, high, low, gutter, size) =>
       to > gutter[1] + 2 * size
   );
 
-/** A heading below two columns belongs to what comes after them, not to the left column. */
+/**
+ * A heading below two columns belongs to what comes after them, not to the left column. The end
+ * of a longer left column does not: it goes on without a gap wider than those above it.
+ */
 function moveTail(group, next, room, size, level) {
-  while (group.bands.length > 1) {
-    const tail = last(group.bands);
-    const before = group.bands[group.bands.length - 2];
-    const gutter = guttersOf(group.spans, room)[0];
-    const isLeft = gutter && last(tail.spans)[1] <= gutter[0] + 0.1;
-    if (!isLeft) return;
-    const above = group.bands.slice(0, -1).flatMap(({ items }) => items);
-    const right = above.filter(({ box }) => box[0] >= gutter[1] - 0.1);
-    const share = shareBefore(right, tail.items);
-    const gap = before.low - tail.top;
+  const { bands } = group;
+  const gutter = guttersOf(group.spans, room)[0];
+  if (!gutter) return;
+  const isLeft = ({ spans }) => last(spans)[1] <= gutter[0] + 0.1;
+  const final = bands.findLastIndex(band => !isLeft(band));
+  if (final < 0 || final === bands.length - 1) return;
+  const above = bands.slice(0, final + 1).flatMap(({ items }) => items);
+  const columns = columnsOf(above, [gutter]);
+  const right = columns[1];
+  const woven = shareBefore(...columns) ?? 1;
+  const isWoven = woven > 0.2 && woven < 0.8 && columns.every(isProse);
+  const gapAt = at => bands[at - 1].low - bands[at].top;
+  const usual = median(bands.slice(1).map((_, at) => gapAt(at + 1)));
+  const isText = isProse(columns[0]);
+  const least = Math.max(
+    0.4 * size,
+    isText ? usual + 0.15 * size : 0,
+    isWoven ? paragraphGaps(columns) : 0
+  );
+  // Rows with a gap of their own are no text below the columns.
+  const wide = bands.findLastIndex(({ spans }) => guttersOf(spans, room).length > 0);
+  for (let at = Math.max(final, wide) + 1; at < bands.length; at += 1) {
+    const [before, tail] = [bands[at - 1], bands[at]];
+    const gap = gapAt(at);
     const isApart = gap > 2.4 * size || isRuledOff(level, before.low, tail.top, gutter, size);
+    const share = shareBefore(right, tail.items);
     const isAfter = isApart || (share === null ? gap > 1.2 * size : share > 0.95);
-    if (!isAfter || gap < 0.4 * size) return;
-    group.bands.pop();
-    next.bands.unshift(tail);
-    group.spans = mergedSpans(group.bands.flatMap(({ spans }) => spans));
-    next.spans = mergedSpans([...next.spans, ...tail.spans]);
+    if (!isAfter || gap < (isApart ? 0.4 * size : least)) continue;
+    next.bands.unshift(...bands.splice(at));
+    group.spans = mergedSpans(bands.flatMap(({ spans }) => spans));
+    next.spans = mergedSpans(next.bands.flatMap(({ spans }) => spans));
+    return;
   }
 }
 
@@ -327,6 +345,19 @@ function placeNotes(parts, labels, rest, size) {
   return true;
 }
 
+/** `Item 1`, `Item 2`: one word with a number that grows. */
+function isCounted(labels) {
+  const found = bandInOrder(labels).map(({ line }) =>
+    /^(\p{L}+\.?) ?(\d{1,3})[.:)]?$/u.exec(line.text)
+  );
+  return (
+    found.length > 2 &&
+    found.every(
+      (own, at) => own && (!at || (own[1] === found[0][1] && +own[2] > +found[at - 1][2]))
+    )
+  );
+}
+
 /**
  * A narrow column of labels and what belongs to each of them: names with a
  * colon and their values, questions and the fields for the answers.
@@ -343,7 +374,7 @@ function labelledParts([labels, ...others], size, isRight = false) {
     return null;
   const isNamed = labels.filter(({ line }) => /[:?]$/.test(line.text)).length > 0.5 * labels.length;
   const isForm = rest.filter(hasFields).length >= 0.3 * rest.length;
-  const isMarked = labels.every(({ line }) => SIGN.test(line.text));
+  const isMarked = labels.every(({ line }) => SIGN.test(line.text)) || isCounted(labels);
   const isAside = (isRight || (!isNamed && !isMarked)) && isMarginal(labels, rest, size);
   if (isRight && !isAside) return null;
   if (!isNamed && !isMarked && !isAside && !(isForm && !isProse(labels))) return null;
@@ -485,6 +516,51 @@ function pagedRows(columns) {
   );
 }
 
+const COUNTED = /^\d{1,3}$/;
+const PAGED = /\p{L}{2}.*?(?:\s|[.·…_]\s?)(\d{1,3})$/u;
+const STARTED = /^(\d{1,3})\.?\s.*\p{L}{2}/u;
+
+/**
+ * A list of entries that goes on in the next column, as a table of contents or an index: the
+ * numbers grow down the first column and on from there down the next one.
+ *
+ * @returns {Object[][]|null} The lines of each column, a line for each entry.
+ */
+function pagedColumns(columns) {
+  if (columns.length < 2 || columns.length > 8) return null;
+  if (columns.some(column => column.length < 3 || column.some(({ line }) => !line))) return null;
+  const isPages = column => column.every(({ line }) => COUNTED.test(line.text));
+  const isNames = column => share(column, ({ line }) => /\p{L}{2}/u.test(line.text)) >= 0.9;
+  const parts = [];
+  if (isPages(columns[0]) || isPages(columns[1])) {
+    // The numbers stand in a column of their own, on the same side of all names.
+    const at = isPages(columns[0]) ? 0 : 1;
+    if (columns.length < 4 || columns.length % 2) return null;
+    for (let index = 0; index < columns.length; index += 2) {
+      const [pages, names] = [columns[index + at], columns[index + 1 - at]];
+      if (!isPages(pages) || !isNames(names)) return null;
+      const own = [columns[index], columns[index + 1]];
+      const lines = (at === 1 && pagedRows(own)) || rowsIn(own.flat());
+      parts.push({ lines, pages: bandInOrder(pages).map(({ line }) => Number(line.text)) });
+    }
+  } else {
+    const form = [PAGED, STARTED].find(own =>
+      columns.every(column => share(column, ({ line }) => own.test(line.text)) > 0.6)
+    );
+    if (!form) return null;
+    for (const column of columns) {
+      const lines = bandInOrder(column);
+      const found = lines.map(({ line }) => form.exec(line.text)?.[1]).filter(Boolean);
+      parts.push({ lines, pages: found.map(Number) });
+    }
+  }
+  const pages = parts.flatMap(part => part.pages);
+  const falls = pages.slice(1).filter((page, at) => page < pages[at]).length;
+  const isOn = parts.slice(1).every((part, at) => part.pages[0] >= last(parts[at].pages));
+  const isMore = parts.every(part => last(part.pages) > part.pages[0]);
+  return isOn && isMore && falls <= 0.05 * pages.length ? parts.map(({ lines }) => lines) : null;
+}
+
 /** The rows of names and texts that lines over all columns part, or null. */
 function ruledRows(items, level, gutters) {
   const [first, final] = [gutters[0], last(gutters)];
@@ -550,6 +626,18 @@ function runsOn(above, below, gutters, size) {
   });
 }
 
+/** How wide a gap must be that is more than one between the paragraphs of these columns. */
+function paragraphGaps(columns) {
+  const wide = columns.flatMap(column => {
+    const lines = bandInOrder(column.filter(({ line }) => line));
+    const gaps = lines.slice(1).map(({ box }, at) => lines[at].box[1] - box[3]);
+    const usual = median(gaps);
+    const { size } = lines[0].line;
+    return gaps.filter(gap => gap > usual + 0.3 * size && gap < usual + 2 * size);
+  });
+  return wide.length > 1 ? 1.3 * median(wide) : 0;
+}
+
 /** Level gaps in a group of columns at which the file goes on below only after all columns above. */
 function splitByOrder(group, room, size, level) {
   const { bands } = group;
@@ -563,9 +651,12 @@ function splitByOrder(group, room, size, level) {
   const isUpright = leastOf(upright) > 0.97;
   const gaps = bands.slice(1).map((band, index) => bands[index].low - band.top);
   const usual = median(gaps);
+  // Drawn line by line over all columns: only a gap wider than those between paragraphs parts.
+  const isWoven = columns.every(isProse) && upright.some(value => value > 0.2 && value < 0.8);
+  const between = isWoven ? paragraphGaps(columns) : 0;
   for (let at = 0; at < gaps.length; at += 1) {
     const isRuled = isRuledOff(level, bands[at].low, bands[at + 1].top, gutters[0], size);
-    if (!isRuled && (isUpright || gaps[at] < Math.max(1.4 * usual, 0.45 * size))) continue;
+    if (!isRuled && (isUpright || gaps[at] < Math.max(1.4 * usual, 0.45 * size, between))) continue;
     const above = bands.slice(0, at + 1);
     const below = bands.slice(at + 1);
     const isWide = part =>
@@ -624,9 +715,15 @@ export function readingOrder(items, context, notes, depth = 0) {
     const table = textTableOf(own, columnsOf(own, guttersOf(group.spans, room)), context);
     return table && { ...group, table };
   };
+  const pagedIn = group => {
+    const own = group.bands.flatMap(band => band.items);
+    const paged = pagedColumns(columnsOf(own, guttersOf(group.spans, room)));
+    return paged && { ...group, paged };
+  };
   const groups = groupsOf(bands, room, size, context.level).flatMap(group =>
     group.isWide
-      ? tableIn(group) ||
+      ? pagedIn(group) ||
+        tableIn(group) ||
         splitByOrder(group, room, size, context.level).map(own => tableIn(own) || own)
       : [group]
   );
@@ -635,6 +732,10 @@ export function readingOrder(items, context, notes, depth = 0) {
     const gutters = guttersOf(group.spans, room);
     if (!group.isWide || !gutters.length || depth > DEEPEST) {
       result.push(signFirst(own) || group.bands.flatMap(band => bandInOrder(band.items)));
+      continue;
+    }
+    if (group.paged) {
+      addTo(result, group.paged);
       continue;
     }
     const read = part => readingOrder(part, context, notes, depth + 1);
