@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import '@testing-library/jest-dom';
 import i18next from 'i18next';
@@ -289,6 +289,22 @@ describe('the review', () => {
     expect(api.saveReview).toHaveBeenCalledTimes(2);
     const [[, refused], [, repeated]] = api.saveReview.mock.calls;
     expect(repeated.review).toEqual(refused.review);
+  });
+
+  test('is not lost when the page is left before it could be saved', async () => {
+    api.saveReview.mockRejectedValue(failure(503, 'STORAGE_UNAVAILABLE'));
+    await openReport();
+    keep();
+    fireEvent.click(screen.getByRole('button', { name: 'Documents and model' }));
+    expect(await screen.findByRole('button', { name: 'Save again' })).toBeInTheDocument();
+    const written = api.saveReview.mock.calls[0][1];
+    cleanup();
+    await waitFor(() => expect(api.saveReview).toHaveBeenCalledTimes(2));
+    api.saveReview.mockResolvedValue({ revision: 5 });
+    await openReport();
+    await waitFor(() => expect(api.saveReview).toHaveBeenCalledTimes(3));
+    expect(api.saveReview.mock.calls[2]).toEqual(['c1', written]);
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
   });
 
   test('offers a new run when the documents changed', async () => {

@@ -7,6 +7,17 @@ import { errorCodeOf, saveReview } from '../api';
 const SAVE_AFTER_MS = 1000;
 
 /**
+ * Reviews that could not be saved before their page was left, by case. In memory only: text of a
+ * case is not written to the browser's storage.
+ */
+const left = new Map();
+
+const takeLeft = (id, { revision }) => {
+  const kept = left.get(id);
+  return kept?.revision === revision ? kept.review : null;
+};
+
+/**
  * Holds the review of a case and saves all of it a moment after the last change. One save runs at a
  * time, each with the revision the one before returned.
  *
@@ -19,12 +30,13 @@ const SAVE_AFTER_MS = 1000;
  *   the server has everything.
  */
 export function useReview(id, loaded, { onConflict }) {
-  const [review, setReview] = useState(loaded.review);
-  const [state, setState] = useState('saved');
+  const [kept] = useState(() => takeLeft(id, loaded));
+  const [review, setReview] = useState(kept || loaded.review);
+  const [state, setState] = useState(kept ? 'saving' : 'saved');
   const [error, setError] = useState(null);
   const revisionRef = useRef(loaded.revision);
   // What the server does not have yet.
-  const unsavedRef = useRef(null);
+  const unsavedRef = useRef(kept);
   const runningRef = useRef(null);
   const timerRef = useRef(null);
   const conflictRef = useRef(onConflict);
@@ -36,10 +48,16 @@ export function useReview(id, loaded, { onConflict }) {
       try {
         const stored = await saveReview(id, { revision: revisionRef.current, review: sent });
         revisionRef.current = stored.revision;
-        if (unsavedRef.current === sent) unsavedRef.current = null;
+        if (unsavedRef.current === sent) {
+          unsavedRef.current = null;
+          left.delete(id);
+        } else if (left.has(id)) {
+          left.set(id, { revision: stored.revision, review: unsavedRef.current });
+        }
       } catch (failure) {
         if (errorCodeOf(failure) === 'INVESTIGATION_REVIEW_CONFLICT') {
           unsavedRef.current = null;
+          left.delete(id);
           conflictRef.current();
           return false;
         }
@@ -75,15 +93,19 @@ export function useReview(id, loaded, { onConflict }) {
   );
 
   useEffect(() => {
+    // Written before this page was last left, and not on the server yet.
+    if (unsavedRef.current) flush();
     const warn = event => {
       if (unsavedRef.current) event.preventDefault();
     };
     window.addEventListener('beforeunload', warn);
     return () => {
       window.removeEventListener('beforeunload', warn);
-      if (unsavedRef.current) flush();
+      if (!unsavedRef.current) return;
+      left.set(id, { revision: revisionRef.current, review: unsavedRef.current });
+      flush();
     };
-  }, [flush]);
+  }, [flush, id]);
 
   return { review, change, flush, state, error };
 }

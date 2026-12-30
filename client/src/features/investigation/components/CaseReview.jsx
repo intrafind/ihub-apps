@@ -103,6 +103,9 @@ function LoadedReview({
   const runAgain = async () => {
     if (await flush()) onRunAgain();
   };
+  const showDocuments = async () => {
+    if (await flush()) onShowDocuments();
+  };
   const problem = exportError || runError || (error && apiErrorMessage(error, t));
   const banner =
     'flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2 text-sm';
@@ -162,7 +165,7 @@ function LoadedReview({
                 {state === 'saved' && t('investigation.review.saved', 'Saved')}
                 {state === 'failed' && t('investigation.review.notSaved', 'Not saved')}
               </span>
-              <Button size="sm" variant="ghost" onClick={onShowDocuments}>
+              <Button size="sm" variant="ghost" onClick={showDocuments}>
                 {t('investigation.review.documents', 'Documents and model')}
               </Button>
             </>
