@@ -84,7 +84,8 @@ const ADVICE = {
     'the table also stands on another page: only rows of this page can change, and only with as many columns as there',
   'no-place': 'a text with an orange frame got a role, but no place in "order"',
   'no-table-before': 'no table at the end of the page before is followed by a table here',
-  'would-be-silent': 'a text that is no page number and no repeated head or foot must be read'
+  'would-be-silent':
+    'only a page number, or a head or foot that is read on another page as well, may be silent'
 };
 const noteOf = (step, { code, detail }) => `${step}: ${detail || ADVICE[code] || 'not possible'}`;
 
@@ -346,10 +347,14 @@ class Correction {
     if (role === 'Artifact') {
       const block = this.blocks.get(id);
       const isText = TEXTS.has(node.role);
-      if (!isText || (!block?.isRunning && !this.isPerson)) {
+      // A head that repeats must still be read somewhere, also after the looks at other pages.
+      const isKept = block?.copies?.some(({ isSilenced }) => !isSilenced);
+      const maySilence = block?.maySilence && (block.isPageNumber || isKept);
+      if (!isText || (!maySilence && !this.isPerson)) {
         if (id > 1) this.behind.set(id, id - 1);
         refuse('would-be-silent');
       }
+      if (block) block.isSilenced = true;
       this.silenced.push(node);
       this.units.set(id, []);
       this.gone.add(id);

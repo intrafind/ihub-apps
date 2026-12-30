@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/reviewPlan
  */
 import { adviceOf, applyReview, continueTable, whyApart } from './applyReview.js';
+import { hasDrawnBlanks } from './drawnBlanks.js';
 import { normalizePlan } from './normalizePlan.js';
 import { blocksOf, describeBlocks, marksOf, needsLook } from './reviewBlocks.js';
 
@@ -245,6 +246,8 @@ export async function reviewPlan(plan, pages, reviewPages) {
   const views = blocksOf(plan, pages).filter(needsLook);
   stats.skipped = pages.length - views.length;
   if (!views.length) return stats;
+  // Nobody hears that something has to be written or ticked there, and the look takes it for small.
+  for (const { index } of views) if (hasDrawnBlanks(pages[index])) leave(index, ['form-label']);
   const answers = (await ask(views)) || new Map();
   const changed = new Map();
   /** What was not possible, by page: said when the page is shown again. */

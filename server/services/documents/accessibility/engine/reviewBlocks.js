@@ -9,7 +9,7 @@
  * @module services/documents/accessibility/engine/reviewBlocks
  */
 import { gathererOf } from './readingView.js';
-import { linerOf } from './reviewLines.js';
+import { linerOf, turned } from './reviewLines.js';
 
 /** Letters of a block that are shown, from its start and its end. */
 const START = 90;
@@ -66,6 +66,8 @@ const patternsOf = ({ text, role, box }) => {
 /** `12`, `- 3 -`, `Seite 4 von 9` */
 const PAGE_NUMBER =
   /^[-–—|\s]*(?:(?:seite|page|s\.|p\.)\s*)?\d{1,4}(?:\s*(?:von|of|\/)\s*\d{1,4})?[-–—|\s]*$/i;
+
+const PAGE_WORD = /(?:^|[^\p{L}])(?:seite|page|s\.|p\.)[\s:]*\d/iu;
 
 /**
  * The parts of a plan that can be moved: an entry of a list or of a table of
@@ -287,12 +289,49 @@ function hiddenOn({ index, characters, shapes, pageBox }, used) {
 }
 
 /**
+ * Which blocks may fall silent: the number of a page, also with words around it, and a head or foot
+ * that is still read elsewhere. A single number at the edge can be a sum, and words that differ in a
+ * number can be titles.
+ */
+function markSilent(views) {
+  const lettersOf = ({ text }) => text.replace(/\s+/g, '').toLowerCase();
+  const read = new Map();
+  /** How far the printed numbers are from those of the pages, with the pages where it is so. */
+  const shifts = new Map();
+  const shiftOf = ({ text }, index) => Number(/\d+/.exec(text)[0]) - index;
+  for (const { index, blocks, hidden } of views) {
+    for (const block of blocks) {
+      if (!read.has(lettersOf(block))) read.set(lettersOf(block), []);
+      read.get(lettersOf(block)).push(block);
+    }
+    for (const block of [...blocks, ...hidden]) {
+      if (!block.isAtEdge || !PAGE_NUMBER.test(block.text)) continue;
+      const shift = shiftOf(block, index);
+      if (!shifts.has(shift)) shifts.set(shift, new Set());
+      shifts.get(shift).add(index);
+    }
+  }
+  for (const { index, blocks } of views) {
+    for (const block of blocks) {
+      if (!block.isRunning) continue;
+      const isOwn = block.text.match(/\d+/g)?.some(number => Number(number) === index + 1);
+      block.isPageNumber = PAGE_NUMBER.test(block.text)
+        ? isOwn || shifts.get(shiftOf(block, index)).size > 1
+        : Boolean(isOwn) && PAGE_WORD.test(block.text);
+      block.copies = read.get(lettersOf(block)).filter(other => other !== block);
+      block.maySilence = block.isPageNumber || block.copies.length > 0;
+    }
+  }
+}
+
+/**
  * Looks at a plan page by page.
  *
  * @param {Object} plan - After `normalizePlan`.
  * @param {Object[]} pages - From `readDocument`.
  * @returns {Object[]} One entry per page: `{ index, blocks, hidden, before, under }`. A block is
- *   `{ number, id, role, box, text, depth?, rows?, isRunning }`; `hidden` has what is not read, with
+ *   `{ number, id, role, box, text, depth?, rows?, isRunning, maySilence }`; `hidden` has what is not
+ *   read, with
  *   numbers that go on after the blocks; `before` has blocks that began on an earlier page, and
  *   `under` the headings the page stands under. `isScan`: its words were recognised;
  *   `tableBefore`: a table at the end of the page before that may go on here. `lines` of a block are
@@ -415,6 +454,7 @@ export function blocksOf(plan, pages) {
       if (entry.role === 'Figure') entry.isRunning = pictures.get(placeOf(entry)) > 1;
     }
   }
+  markSilent(views);
   views.forEach((view, at) => {
     view.isScan = Boolean(plan.pages[at]?.reasons?.includes('read-from-scan'));
     // Two tables in the plan can be one for the eye: whoever looks has to know its heads.
@@ -525,6 +565,26 @@ function tableLines({ rows, headRows, headColumns, groupRows, number, heard = []
 }
 
 const REPEATED = ' (page number, or also on other pages)';
+const APART = ' (its lines stand far apart: "split" it when they are not one text)';
+/** So many heights of a line without a letter lie between two parts of a text that is not one. */
+const FAR = 6;
+const SHORT = 120;
+
+/** Whether the lines of a text stand in places of the page that have nothing to do with each other. */
+function isApart({ role, text, lines = [] }) {
+  // A longer text goes on in the next column.
+  if (!TEXTS.test(role) || text.length > SHORT) return false;
+  const words = lines.filter(({ kind }) => !kind);
+  return words.some(({ box, turn }, at) => {
+    const last = words[at - 1];
+    if (!last || last.turn !== turn) return false;
+    const [own, before] = [turned(box, turn), turned(last.box, turn)];
+    const gap = (from, to) => Math.max(own[from] - before[to], before[from] - own[to]);
+    const height = Math.min(own[3] - own[1], before[3] - before[1]);
+    // Beside each other a wide gap is usual, such as before the page in a table of contents.
+    return gap(1, 3) > FAR * height;
+  });
+}
 const NAMES = { LI: 'list item', TOCI: 'contents entry', Table: 'table', Figure: 'picture' };
 
 const namesOf = ({ heads }) =>
@@ -564,7 +624,7 @@ export function describeBlocks({ blocks, before, hidden, under, isScan, tableBef
   }
   lines.push('Read in this order:');
   for (const block of blocks) {
-    const { number, role, depth, text, rows, alt, isRunning } = block;
+    const { number, role, depth, text, rows, alt, maySilence } = block;
     const kind = `${NAMES[role] || role}${depth > 1 ? ` level ${depth}` : ''}`;
     if (rows) {
       const table = tableLines(block);
@@ -572,12 +632,14 @@ export function describeBlocks({ blocks, before, hidden, under, isScan, tableBef
       continue;
     }
     if (block.hasLines) {
-      lines.push(`${number}  ${kind} in lines: ${numbered(block.lines)}`);
+      lines.push(
+        `${number}  ${kind} in lines: ${numbered(block.lines)}${isApart(block) ? APART : ''}`
+      );
       continue;
     }
     const words = text || role !== 'Figure' ? ` ${quoted(text, START, END)}` : '';
     lines.push(
-      `${number}  ${kind}${words}${alt ? `, described as ${quoted(alt, 300)}` : ''}${isRunning ? REPEATED : ''}`
+      `${number}  ${kind}${words}${alt ? `, described as ${quoted(alt, 300)}` : ''}${maySilence ? REPEATED : ''}${isApart(block) ? APART : ''}`
     );
   }
   const shown = hidden.slice(0, MOST_HIDDEN);

@@ -236,6 +236,63 @@ describe('corrections of a page', () => {
     );
   });
 
+  describe('texts at the edge of a page', () => {
+    /** Pages with a text of their own; `edges` has what stands at the top of each. */
+    async function withEdges(...edges) {
+      const doc = await PDFDocument.create();
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      edges.forEach((edge, at) => {
+        const page = doc.addPage([595, 842]);
+        page.drawText(edge, { x: 60, y: 800, size: 10, font });
+        page.drawText(`Body number ${at} is about parks.`, { x: 60, y: 500, size: 10, font });
+      });
+      const { doc: opened, bytes } = await openPdf(
+        new Uint8Array(await doc.save({ useObjectStreams: false }))
+      );
+      const pages = await readDocument(bytes, opened);
+      const nodes = pages.flatMap(({ characters, index }) =>
+        [...new Set(characters.map(({ text }) => text.key))].map(key => ({
+          role: 'P',
+          content: [{ page: index, keys: [key] }]
+        }))
+      );
+      const plan = normalizePlan({ children: nodes, pages: pages.map(() => ({})) }, pages);
+      return { plan, pages, views: blocksOf(plan, pages) };
+    }
+    const silence = ({ plan, pages, views }, page) => {
+      const roles = [{ id: 1, role: 'Artifact', level: 0 }];
+      return applyReview(plan, pages, views[page], { ...NOTHING, roles }).refused;
+    };
+    const REFUSED = ['would-be-silent'];
+
+    it('keep the last one of a title that repeats', async () => {
+      const made = await withEdges('District data', 'District data');
+      assert.match(describeBlocks(made.views[0]), /1 {2}P "District data" \(page number, or/);
+      assert.deepEqual(silence(made, 0), []);
+      assert.deepEqual(silence(made, 1), REFUSED);
+      // The rules left out the head of the second page, so the first one is the only one.
+      const { plan, pages } = await plannedPages();
+      const [view] = blocksOf(plan, pages);
+      const { number } = view.blocks.find(({ isRunning }) => isRunning);
+      const roles = [{ id: number, role: 'Artifact', level: 0 }];
+      assert.deepEqual(applyReview(plan, pages, view, { ...NOTHING, roles }).refused, REFUSED);
+    });
+
+    it('are silent when they are the number of the page, and no other number or title', async () => {
+      for (const [edges, isNumber] of [
+        [['1', '2'], true],
+        [['- 17 -', '- 18 -'], true],
+        [['Report, page 1', 'Report, page 2'], true],
+        [['120', '95'], false],
+        [['Annex 4', 'Annex 5'], false]
+      ]) {
+        const made = await withEdges(...edges);
+        for (const page of [0, 1])
+          assert.deepEqual(silence(made, page), isNumber ? [] : REFUSED, edges.join());
+      }
+    });
+  });
+
   it('leaves out a step that is not possible and does the others', async () => {
     const made = await corrected(({ view, numberOf }) => {
       const silent = numberOf('All parks');
@@ -615,6 +672,71 @@ describe('tables that are laid again', () => {
       lines.map(({ text }) => text),
       ['from the 1.', 'all', '484 euros a month', '4 persons', 'wide words in one line']
     );
+  });
+
+  it('parts two amounts at the border a text recognition took for a letter', async () => {
+    const pages = await drawn([
+      ['7,00 - 12,00 (9,00) 1 5,00 - 11,00 (8,00)', 60, 700],
+      ['7,001 6,00', 60, 680],
+      ['Part 1 5 rooms', 60, 660]
+    ]);
+    const leaf = leafOf(pages);
+    const plan = planOf(pages, [table([cell('TD', leaf(0, '7,00 - 12', '7,001', 'Part'))])]);
+    const [{ lines }] = blocksOf(plan, pages)[0].blocks;
+    assert.deepEqual(
+      lines.map(({ text }) => text),
+      ['7,00 - 12,00 (9,00) 1', '5,00 - 11,00 (8,00)', '7,001', '6,00', 'Part 1 5 rooms']
+    );
+  });
+
+  it('says when the lines of a short text stand far apart', async () => {
+    const pages = await drawn([
+      ['8 to 12 years', 60, 700],
+      ['Register now', 300, 200],
+      ['Rent and', 60, 640],
+      ['heating', 60, 628]
+    ]);
+    const leaf = leafOf(pages);
+    const plan = planOf(pages, [leaf(0, '8 to', 'Register'), leaf(0, 'Rent', 'heating')]);
+    const [first, second] = describeBlocks(blocksOf(plan, pages)[0]).split('\n').slice(-2);
+    assert.match(first, /its lines stand far apart/);
+    assert.doesNotMatch(second, /far apart/);
+  });
+
+  it('keeps an entry that goes on over the page when its list changes', async () => {
+    const pages = await drawn(
+      [
+        ['1. Set up an office', 60, 200],
+        ['o Neutral office', 80, 150],
+        ['o Driving school or', 80, 100]
+      ],
+      [
+        ['its deputy', 80, 780],
+        ['o The choice matters', 80, 740]
+      ]
+    );
+    const leaf = leafOf(pages);
+    const entry = (...leaves) => ({ role: 'LI', children: [{ role: 'LBody', children: leaves }] });
+    const inner = {
+      role: 'L',
+      children: [
+        entry(leaf(0, 'o Neutral')),
+        entry(leaf(0, 'o Driving'), leaf(1, 'its deputy')),
+        entry(leaf(1, 'o The choice'))
+      ]
+    };
+    const plan = planOf(pages, [{ role: 'L', children: [entry(leaf(0, '1. Set'), inner)] }]);
+    const roles = [
+      { id: 1, role: 'H3', level: 0 },
+      { id: 2, role: 'LI', level: 1 },
+      { id: 3, role: 'LI', level: 1 }
+    ];
+    const made = change(plan, pages, 0, () => ({ roles }));
+    assert.deepEqual(made, { isChanged: true, refused: [] });
+    const texts = readingView(plan, pages).map(({ page, text }) => `${page} ${text}`);
+    assert.deepEqual(texts.slice(0, 2), ['0 1. Set up an office', '0 o Neutral office']);
+    assert.match(texts[2], /^0 o Driving school or/);
+    assert.ok(texts.join(' ').includes('its deputy'));
   });
 
   it('puts a head over the middle of its columns, and the name of a group over all', async () => {
@@ -1132,6 +1254,41 @@ describe('the second look in a repair', () => {
       ['unsure-table']
     );
     assert.deepEqual((await looked(request => asHeading(request, 'H2'), silence)).reasons, []);
+  });
+
+  it('flags a form whose places to write on are only drawn, whatever the look says', async () => {
+    const reasonsWith = async (change, answer) => {
+      const { plan, pages } = await plannedPages();
+      plan.pages[1].reasons = [];
+      change(pages[1]);
+      await reviewPlan(plan, pages, async () => new Map([[1, answer]]));
+      return plan.pages[1].reasons;
+    };
+    const boxes = (page, more = {}) => {
+      // Left of three texts, where nothing else is drawn.
+      for (const y of [719, 639, 669])
+        page.shapes.push({
+          box: [40, y, 52, y + 12],
+          points: 5,
+          color: [255, 255, 255],
+          lineColor: [0, 0, 0],
+          isLine: true,
+          isFilled: false,
+          ...more
+        });
+    };
+    const small = { ...NOTHING, problems: ['letters'], harm: 'small' };
+    for (const answer of [small, RIGHT])
+      assert.deepEqual(await reasonsWith(boxes, answer), ['form-label']);
+    // The squares of a legend have a colour, and a real field says its name.
+    const legend = page => boxes(page, { isFilled: true, color: [200, 40, 40] });
+    assert.deepEqual(await reasonsWith(legend, RIGHT), []);
+    const fields = page => {
+      boxes(page);
+      for (const { box } of page.shapes.slice(-3))
+        page.annotations.push({ index: 0, subtype: 'Widget', box });
+    };
+    assert.deepEqual(await reasonsWith(fields, RIGHT), []);
   });
 
   it('does not flag a page called wrong without a mistake that can be checked', async () => {

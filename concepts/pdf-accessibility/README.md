@@ -50,8 +50,8 @@ headings.
 2. **Answer.** Right, wrong or unsure, and corrections: order, roles, blocks to join or split, heads of a table,
    a table laid again, a table that goes on from the page before, a table that is none.
 3. **Check.** Each step is checked for itself. One that is not possible is left out, the others are done. In the
-   end the page must have the same letters as before, or nothing is changed. Only page numbers and heads or feet
-   that repeat may fall silent.
+   end the page must have the same letters as before, or nothing is changed. Only the number of the page may fall
+   silent, and a head or foot that is still read on another page: the last one stays.
 4. **Second question.** A corrected page is shown once more, and so is one of which nothing could be corrected. The
    list then says what was not possible and why. When such an unchanged page is suddenly right, a person decides. When it is then right, it needs no person. There is
    no third look. When only headings, lists or paragraphs are left and all of it can be corrected, that is done
@@ -68,6 +68,8 @@ headings.
    away. It does not count for tables, letters, missing pictures, and pages with a chart, a map or a diagram (a figure
    with at least three words or numbers in it): in the tests most faults there were called small and were not. An
    answer without the grade counts as `misleads`.
+   A page with three or more places to write on or to tick that are only drawn (`drawnBlanks.js`) always gets
+   `form-label`: no reader says them, and a look takes that for small.
 7. **Picture.** 1,400 pixels on the longest side. Numbers stand where they cover no letters. Letters smaller than
    about 7 points on A4 are hard to read in it.
 

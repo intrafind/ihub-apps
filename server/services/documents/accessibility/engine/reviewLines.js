@@ -17,6 +17,9 @@ const WIDER = 2.2;
 /** Between two words, when a line has no other gaps to compare with. */
 const USUAL_GAP = 0.3;
 const LEAST_GAP = 0.12;
+/** The line between two cells, which a text recognition took for a letter: `9,00) 1 5,00`, `7,001 6,00`. */
+const BORDER = /(?:\d[,.]\d\d\)? [|1Il!]|\d[,.]\d\d[|1Il!])$/;
+const AMOUNT = /^\d+[,.]\d\d(?!\d)/;
 
 const around = (box, other) =>
   box
@@ -58,8 +61,20 @@ function cutLine({ turn, size, letters }) {
   const words = gaps.filter(gap => gap > LEAST_GAP).sort((a, b) => a - b);
   const usual = words.length > 2 ? words[Math.floor((words.length - 1) / 2)] : USUAL_GAP;
   const parts = [];
+  const textOf = (from, to) =>
+    letters
+      .slice(from, to)
+      .map(
+        ({ code }, at) =>
+          (at && gaps[from + at] > LEAST_GAP ? ' ' : '') + String.fromCodePoint(code)
+      )
+      .join('');
+  const isBorder = index =>
+    gaps[index] > LEAST_GAP &&
+    BORDER.test(textOf(0, index)) &&
+    AMOUNT.test(textOf(index, index + 12));
   letters.forEach(({ box, page, key, at }, index) => {
-    if (!index || gaps[index] > Math.max(NARROW_GAP, WIDER * usual)) {
+    if (!index || gaps[index] > Math.max(NARROW_GAP, WIDER * usual) || isBorder(index)) {
       parts.push({ box: null, turn, content: [] });
     }
     const part = parts.at(-1);
@@ -129,7 +144,7 @@ export function linerOf(pages) {
       }
       line.last = letter.box;
       line.size = Math.max(line.size, size);
-      line.letters.push({ box: letter.box, page, key, at });
+      line.letters.push({ box: letter.box, code: letter.code, page, key, at });
     };
     const visit = part => {
       if (part.role === 'Figure') {
