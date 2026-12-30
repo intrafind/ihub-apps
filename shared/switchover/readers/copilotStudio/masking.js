@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { plainText, segmentsOf } from '../../ledger.js';
-import { HIDDEN, isSecretUnknown } from '../../secrets.js';
+import { HIDDEN, isAboutField, isSecretUnknown } from '../../secrets.js';
 
 /**
  * What stays out of the report in the parts nobody can take over: flows,
@@ -36,6 +36,7 @@ export function secretsIn(root) {
   return (path, value) => {
     const keys = segmentsOf(path);
     const last = keys.findLast(key => !/^\d+$/.test(key)) ?? '';
+    if (isAboutField(keys)) return false;
     if (isSecretUnknown(keys, value)) return true;
     const isInBlock = keys.slice(0, -1).some(key => SIGN_IN_BLOCK.test(key));
     if (isInBlock && !HARMLESS_IN_BLOCK.test(last)) return value !== '' && value !== null;

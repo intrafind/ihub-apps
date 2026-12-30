@@ -356,7 +356,9 @@ test('the place of a key in a documentation is no key', () => {
     'Authorization: Bearer <token>',
     'Send `X-API-Key: YOUR_API_KEY`',
     'Authorization: Bearer {token}',
-    'X-API-Key: ask the desk for it.'
+    'Authorization: Bearer <your access token>',
+    'api_key: ${WIKI_API_KEY}',
+    'client_secret: <client-secret>'
   ]) {
     assert.equal(maskText(text), text);
     const { values } = withoutKeys({ info: { description: text } });
@@ -367,8 +369,128 @@ test('the place of a key in a documentation is no key', () => {
     'X-API-Key: s3cret',
     'password: my s3cret word',
     'password: correct horse battery',
-    'X-API-Key: YOUR_s3cret'
+    'X-API-Key: YOUR_s3cret',
+    'X-API-Key: YOUR_QWERTZ',
+    'X-API-Key: ask the desk for it',
+    'client_secret: correct horse battery staple',
+    'cookie: ...abcdefg',
+    'api_key: {hunter}',
+    'api_key: ${HORSEBATTERY}',
+    'Authorization: Bearer <token> more words'
   ]) {
-    assert.match(maskText(text), /••••$/, text);
+    assert.match(maskText(text), /: ••••$/, text);
   }
+});
+
+test('a random key is hidden in every form of brackets', () => {
+  // A generator with a fixed start, so that a failure can be repeated.
+  let seed = 7;
+  const next = most => {
+    seed = (seed * 48271) % 2147483647;
+    return seed % most;
+  };
+  const ALPHABETS = [
+    'abcdefghijklmnopqrstuvwxyz',
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+    'abcdef0123456789',
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZ_',
+    'abcdefghijklmnopqrstuvwxyz-_ .'
+  ];
+  const FORMS = [
+    ...['K', '<K>', '{K}', '{{K}}', '${K}', '${{K}}', '[K]', '(K)', '"K"', '`K`', '%K%', '<<K>>'],
+    ...[
+      'YOUR_K',
+      'YOUR-K',
+      '...K',
+      '…K',
+      '<token>K',
+      '<token> K',
+      '{api_key}K',
+      'xxxK',
+      '<your K>'
+    ],
+    ...['${K_KEY', '{key K}', 'Bearer K', 'Bearer <K>', 'Basic {K}', 'Token ${K}']
+  ];
+  const NAMES = [
+    'Authorization',
+    'x-api-key',
+    'api_key',
+    'client_secret',
+    'access_token',
+    'cookie'
+  ];
+  for (let round = 0; round < 4000; round += 1) {
+    const alphabet = ALPHABETS[round % ALPHABETS.length];
+    const length = 14 + next(20);
+    const key = Array.from({ length }, () => alphabet[next(alphabet.length)])
+      .join('')
+      .trim();
+    for (const form of [FORMS[next(FORMS.length)], FORMS[round % FORMS.length]]) {
+      const text = `${NAMES[next(NAMES.length)]}: ${form.replace('K', () => key)}`;
+      // No piece of six characters may be left.
+      const shown = maskText(text);
+      for (let at = 0; at + 6 <= key.length; at += 1) {
+        assert.ok(!shown.includes(key.slice(at, at + 6)), `${text} → ${shown}`);
+      }
+    }
+  }
+});
+
+test('the preset of a parameter called token is hidden only when it can be a key', () => {
+  const api = preset => ({
+    openapi: '3.0.0',
+    paths: {
+      '/a': { get: { parameters: [{ name: 'token', in: 'query', schema: { default: preset } }] } }
+    }
+  });
+  assert.equal(withoutKeys(api('coin')).values, false);
+  assert.match(JSON.stringify(withoutKeys(api('coin')).document), /coin/);
+  assert.match(maskText(JSON.stringify(api('coin'))), /coin/);
+  assert.match(maskText(yaml.dump(api('coin'))), /coin/);
+  for (const preset of ['s3cret', 'qwrtzpsdf', 'SECRETS', 'two words', 4711]) {
+    assert.equal(withoutKeys(api(preset)).values, true, String(preset));
+    assert.ok(!maskText(JSON.stringify(api(preset))).includes(preset), String(preset));
+    assert.ok(!maskText(yaml.dump(api(preset))).includes(preset), String(preset));
+  }
+});
+
+test('how a connector signs in is shown, what is entered there is not', async () => {
+  const about = {
+    type: 'securestring',
+    uiDefinition: { displayName: 'Key', constraints: { required: 'true' } },
+    default: 'hush-hush-1',
+    value: 'hush-hush-2'
+  };
+  const document = {
+    securityDefinitions: {
+      api_key: { type: 'apiKey', in: 'header', name: 'X-Rooms', 'x-token': 'hush-hush-3' },
+      token: {
+        type: 'oauth2',
+        tokenUrl: 'https://a.example.com/t',
+        scopes: { 'rooms.read': 'Read' }
+      }
+    },
+    connectionParameters: { api_key: about }
+  };
+  const ledger = new Ledger();
+  ledger.addDocument('a.json', document);
+  for (const key of Object.keys(document)) {
+    ledger.settle('a.json', `/${key}`, { what: 'Sign-in', outcome: 'manual', why: key });
+  }
+  const shown = JSON.stringify(ledger.lines());
+  for (const text of [
+    'apiKey',
+    'header',
+    'X-Rooms',
+    'rooms.read',
+    'securestring',
+    '/t',
+    'oauth2'
+  ]) {
+    assert.ok(shown.includes(text), text);
+  }
+  assert.doesNotMatch(shown, /hush-hush/);
+  const [first] = ledger.lines();
+  assert.match(first.preview, /"in":"header","name":"X-Rooms"/);
 });

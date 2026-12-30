@@ -258,7 +258,7 @@ paths:
             default: one
         - schema:
             default: two
-          name: token
+          name: access_token
         - name: page
           schema:
             default: 3`;

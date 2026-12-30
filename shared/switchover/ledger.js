@@ -9,7 +9,7 @@ import {
   isSecretName,
   isSecretUnknown,
   maskText,
-  maskValue,
+  maskNamed,
   withoutContacts,
   withoutKeysInPaths
 } from './secrets.js';
@@ -154,7 +154,7 @@ function cutText(text, length) {
 
 /** A value on one line; a list or object with a single value in it as that value. */
 function preview(value, { hidden, name = '', contact, length = PREVIEW_LENGTH }) {
-  let shown = maskValue(contact ? value : withoutContacts(value, name), hidden);
+  let shown = maskNamed(name, contact ? value : withoutContacts(value, name), hidden);
   if (isContainer(shown)) {
     const filled = leavesOf(shown).filter(([, leaf]) => !isEmpty(leaf));
     shown = filled.length === 1 ? filled[0][1] : shown;
@@ -222,6 +222,8 @@ export class Ledger {
   /** The documents that are files, known by size and checksum. */
   #files = new Set();
   #entries = [];
+  /** file → what its root is called elsewhere: names tell what is a secret. */
+  #rootNames = new Map();
   #slots = new Map();
   #notes = [];
   #failures = [];
@@ -241,6 +243,11 @@ export class Ledger {
       leavesOf(root, kept).map(([path, value]) => [path, { value, entry: null }])
     );
     this.#documents.set(file, { root, whole: kept, leaves });
+  }
+
+  /** Say what the whole of a document is called where it stands in a larger one. */
+  nameRoot(file, name) {
+    this.#rootNames.set(file, name);
   }
 
   /** Enter a file as one value, known by its size and a checksum of its bytes. */
@@ -307,7 +314,11 @@ export class Ledger {
 
   /** Whether a value stands below a name that says it is a secret. */
   #isSecret(file, path) {
-    return isSecretPath(path) || isPresetSecret(this.valueAt(file), segmentsOf(path));
+    const root = this.#rootNames.get(file);
+    return (
+      isSecretPath(root ? pointer(root) + path : path) ||
+      isPresetSecret(this.valueAt(file), segmentsOf(path))
+    );
   }
 
   /**
@@ -489,7 +500,7 @@ export class Ledger {
     else if (secret) own = hiddenIn(value, path, secret);
     return preview(own, {
       hidden: this.#isSecret(file, path),
-      name: segmentsOf(path).findLast(key => !/^\d+$/.test(key)),
+      name: segmentsOf(path).findLast(key => !/^\d+$/.test(key)) ?? this.#rootNames.get(file),
       contact
     });
   }

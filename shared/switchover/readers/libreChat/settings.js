@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { isSecretPath, leavesOf } from '../../ledger.js';
-import { isAboutField, isPlainWords, maskText } from '../../secrets.js';
+import { isAboutField, isPlainWords, isVariableName, maskText } from '../../secrets.js';
 import { settle } from './fates.js';
 import { isEmpty, unescapeKey } from './values.js';
 
@@ -45,7 +45,12 @@ const SCRIPT = /^[\w@~.:\\/-]+\.(?:[cm]?js|ts|py|sh|jar|exe|rb|php)$/i;
 
 /** Only the name of a place where the key is, or what LibreChat fills in: `Bearer ${WIKI_TOKEN}`. */
 const PLACE_OF_KEY =
-  /^(?:(?:Bearer|Basic|Token)\s+)?(?:\$\{\w{1,80}\}|\{\{\w{1,80}\}\})$|^user_provided$/i;
+  /^(?:(?:Bearer|Basic|Token)\s+)?(?:\$\{([A-Z]\w{0,80})\}|\{\{([A-Z]\w{0,80})\}\})$/;
+const isPlaceOfKey = text => {
+  if (/^user_provided$/i.test(text)) return true;
+  const [, variable, field] = PLACE_OF_KEY.exec(text) ?? [];
+  return isVariableName(variable ?? field ?? '');
+};
 /** Headers and environment variables that never hold a key. */
 const PLAIN_HEADER = /^(accept(-language|-encoding)?|content-type|user-agent)$/i;
 const PLAIN_VARIABLE =
@@ -61,7 +66,7 @@ function isPlainSetting(name, value) {
 /** Whether a setting can be shown in the report. In doubt it can not. */
 export function isHarmless(at, value) {
   if (typeof value !== 'string') return !isSecretPath(at);
-  if (PLACE_OF_KEY.test(value.trim())) return true;
+  if (isPlaceOfKey(value.trim())) return true;
   const keys = at.split('/').slice(1).map(unescapeKey);
   const name = keys.findLast(key => !/^\d+$/.test(key)) ?? '';
   if (isSecretPath(at)) return false;
