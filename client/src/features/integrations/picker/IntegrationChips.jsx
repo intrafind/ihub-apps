@@ -85,6 +85,8 @@ function ScopeLabel({ integration, disabled, onScopeChange }) {
  * @param {Object[]} props.rows - Picker rows (server)
  * @param {string[]|null} props.enabledTools
  * @param {{available: boolean, enabled: boolean, onChange: Function}|null} [props.websearch]
+ * @param {{available: boolean, enabled: boolean, onChange: Function}|null} [props.subAgents] -
+ *   The chat's switch for sub-agents: a chip while it is off
  * @param {Object[]} [props.scopeIntegrations] - `useIntegrationScopes().integrations`
  * @param {Function|null} [props.onScopeChange]
  * @param {boolean} [props.disabled]
@@ -93,6 +95,7 @@ export default function IntegrationChips({
   rows = [],
   enabledTools,
   websearch = null,
+  subAgents = null,
   scopeIntegrations = [],
   onScopeChange = null,
   disabled = false
@@ -126,6 +129,42 @@ export default function IntegrationChips({
         >
           <Icon name="globe-alt" size="sm" />
           <span className={HOVER_LABEL}>{label}</span>
+          <Icon name="x" size="xs" className={HOVER_LABEL} aria-hidden="true" />
+        </button>
+      )
+    });
+  }
+
+  // Off is the unusual state, and it holds for the whole chat: show it.
+  if (subAgents?.available && !subAgents.enabled) {
+    const label = t('chat.subAgent.switch.offChip', 'No sub-agents');
+    items.push({
+      key: 'sub-agents-off',
+      label,
+      node: (
+        <button
+          key="sub-agents-off"
+          type="button"
+          onClick={() => subAgents.onChange(true)}
+          disabled={disabled}
+          aria-pressed="false"
+          aria-label={t(
+            'chat.subAgent.switch.offChipLabel',
+            'Sub-agents are off in this chat. Turn them on'
+          )}
+          title={t(
+            'chat.subAgent.switch.offChipTitle',
+            'Sub-agents are off in this chat. Click to turn them on.'
+          )}
+          data-testid="sub-agents-off-chip"
+          className={`${CHIP} transition-opacity hover:opacity-80 disabled:opacity-50`}
+        >
+          {/* Struck through: the icon alone would read as "sub-agents are on". */}
+          <span className="relative inline-flex after:absolute after:inset-x-0 after:top-1/2 after:h-0.5 after:-rotate-45 after:rounded after:bg-current after:content-['']">
+            <Icon name="user-group" size="sm" />
+          </span>
+          {/* Worded where there is room; a phone keeps the room for the model's name. */}
+          <span className="ml-1 hidden sm:inline">{label}</span>
           <Icon name="x" size="xs" className={HOVER_LABEL} aria-hidden="true" />
         </button>
       )

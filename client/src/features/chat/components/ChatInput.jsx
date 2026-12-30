@@ -151,6 +151,9 @@ function ChatInput({
   onHandOffToAgent = null,
   websearchEnabled = false,
   onWebsearchEnabledChange = null,
+  // Sub-agents (#4668): off means the person wants none in this chat.
+  subAgentsEnabled = true,
+  onSubAgentsEnabledChange = null,
   // Integration scopes (#3050), from `useIntegrationScopes`: picked in the
   // "+" menu, shown as a chip under the composer.
   integrationScopes = null,
@@ -750,6 +753,10 @@ function ChatInput({
     app?.websearch?.enabled === true &&
     typeof onWebsearchEnabledChange === 'function' &&
     modelSupportsWebSearch(app, model) !== false;
+  const subAgentsSwitch =
+    typeof onSubAgentsEnabledChange === 'function'
+      ? { available: true, enabled: subAgentsEnabled !== false, onChange: onSubAgentsEnabledChange }
+      : null;
   const hasPicker =
     hasTools ||
     websearchAvailable ||
@@ -1515,6 +1522,7 @@ function ChatInput({
                         onChange: onWebsearchEnabledChange
                       }
                     : null,
+                  subAgents: subAgentsSwitch,
                   onConnect: picker.connect || null,
                   hasMore: hasPicker
                 }}
@@ -1595,6 +1603,7 @@ function ChatInput({
                     }
                   : null
               }
+              subAgents={subAgentsSwitch}
               scopeIntegrations={visibleScopes}
               onScopeChange={onIntegrationScopeChange}
               disabled={isInputDisabled || isProcessing}

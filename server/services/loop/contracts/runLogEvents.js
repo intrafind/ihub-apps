@@ -30,7 +30,8 @@ import {
   TOOL_ROW_KINDS,
   CHILD_RUN_STATES,
   CHILD_END_STATES,
-  CHILD_END_REASONS
+  CHILD_END_REASONS,
+  CHILD_REFUSAL_REASONS
 } from '../../../../shared/runEvents.js';
 import { interactionSchema, interactionAnswerSchema, humanEventSchema } from './interaction.js';
 import { MAX_PLACES, MAX_PLACE_NAME } from '../../../../shared/run/places.js';
@@ -437,7 +438,13 @@ export const childEndedSchema = z.object({
   reason: z.enum(CHILD_END_REASONS).optional(),
   report: z.object({ id: z.string(), name: z.string(), mimeType: z.string() }).optional(),
   openQuestions: z.number().int().nonnegative().optional(),
-  refusal: z.object({ code: z.string(), title: z.string() }).optional(),
+  refusal: z
+    .object({
+      code: z.string(),
+      title: z.string(),
+      reason: z.enum(CHILD_REFUSAL_REASONS).optional()
+    })
+    .optional(),
   tokens: z
     .object({
       inputTokens: z.number().int().nonnegative(),

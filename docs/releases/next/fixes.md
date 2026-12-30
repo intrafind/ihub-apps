@@ -6,6 +6,18 @@
 
 Text files that Excel saves as CSV now keep their umlauts and other special letters when you upload them. Before, these letters were shown as question marks.
 
+## Projects: no search for documents the model already has
+
+**For:** users · admins
+
+When all documents of a chat's projects fit into the request, iHub still offered the model the
+tools that search them. The model then often searched text it already had, which took longer and
+used more tokens. Now it answers directly. The answer names the project it is based on, but no
+longer lists single passages, because nothing was searched. Projects that do not fit are searched
+as before.
+
+**Learn more:** [Projects → The knowledge tools](../../projects.md#the-knowledge-tools)
+
 ## Chat: the first message after "New Chat" is no longer lost
 
 **For:** users

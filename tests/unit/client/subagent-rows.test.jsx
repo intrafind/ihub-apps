@@ -87,7 +87,7 @@ const completed = (seq, callId, title, child) =>
   });
 
 /** An answer that started three sub-agents: one done with a report, one running, one refused. */
-function answerRun({ finished = false } = {}) {
+function answerRun({ finished = false, refusalReason = null } = {}) {
   const events = [
     env(1, 'run/started', { kind: 'chat' }),
     started(2, 'c1', 'Find the 2025 travel policy'),
@@ -100,7 +100,11 @@ function answerRun({ finished = false } = {}) {
     }),
     completed(6, 'c3', 'x', {
       state: 'refused',
-      refusal: { code: 'DELEGATION_BRIEF_REJECTED', title: 'The task was too short.' }
+      refusal: {
+        code: 'DELEGATION_BRIEF_REJECTED',
+        title: 'The task was too short.',
+        ...(refusalReason ? { reason: refusalReason } : {})
+      }
     })
   ];
   if (finished) {
@@ -155,10 +159,17 @@ describe('the run reducer and the activity rows', () => {
 describe('the sub-agent rows', () => {
   beforeEach(() => fetchRunEvents.mockReset());
 
-  function renderRows({ viewer = { openArtifact: jest.fn() }, finished = false } = {}) {
+  function renderRows({
+    viewer = { openArtifact: jest.fn() },
+    finished = false,
+    refusalReason = null
+  } = {}) {
     render(
       <ArtifactViewerContext.Provider value={viewer}>
-        <ToolActivity activity={buildToolActivity(answerRun({ finished }))} loading={!finished} />
+        <ToolActivity
+          activity={buildToolActivity(answerRun({ finished, refusalReason }))}
+          loading={!finished}
+        />
       </ArtifactViewerContext.Provider>
     );
     return viewer;
@@ -173,6 +184,12 @@ describe('the sub-agent rows', () => {
     // The refused call says why, by its code, with the server's title as fallback.
     expect(within(rows[2]).getByText('The task was too short.')).toBeInTheDocument();
     expect(within(rows[0]).getByText('chat.subAgent.openQuestions|2')).toBeInTheDocument();
+  });
+
+  it("says why a sub-agent did not start, in the server's word", () => {
+    renderRows({ refusalReason: 'per_user' });
+    const rows = screen.getAllByTestId('subagent-row');
+    expect(within(rows[2]).getByText('chat.subAgent.refusal.per_user')).toBeInTheDocument();
   });
 
   it("says why a sub-agent ended early, in the server's word", () => {

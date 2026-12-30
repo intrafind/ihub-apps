@@ -118,6 +118,7 @@ export const chatPostSchema = {
     thinkingThoughts: z.boolean().optional(),
     enabledTools: z.array(z.string()).optional(),
     websearchEnabled: z.boolean().optional(),
+    subAgentsEnabled: z.boolean().optional(),
     imageAspectRatio: z.string().optional(),
     imageQuality: z.string().optional(),
     requestedSkills: z.array(z.string().max(64)).max(10).optional(),
