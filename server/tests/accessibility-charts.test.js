@@ -280,6 +280,24 @@ describe('charts', () => {
     assert.match(charts[1].text, /Gruppe 2 Gruppe 3/);
   });
 
+  it('takes a name with the number of its bar right behind it', () => {
+    const page = sheet();
+    const bars = [0, 1, 2, 3, 4].map(at =>
+      page.draw([at === 2 ? 210 : 300, 500 + 24 * at, at === 2 ? 300 : 340 + 9 * at, 512 + 24 * at])
+    );
+    const chart = page.figure([210, 500, 376, 608], bars);
+    ['Personal', 'Versorgung', 'Dienstleistungen -2,18', 'Zinsen', 'Umlagen'].forEach((text, at) =>
+      page.write(text, 200 - 4 * text.replace(' -2,18', '').length, 502 + 24 * at)
+    );
+    ['1,19', '1,39', '0,37', '1,94'].forEach((text, at) =>
+      page.write(text, 380, 502 + 24 * (at + Number(at > 1)))
+    );
+    const text = page.write('Die Aufwendungen steigen gegenüber dem Plan um 12,5', 100, 440);
+    const { plan } = page.gather();
+    assert.deepEqual(plan.children, [chart, text]);
+    assert.match(chart.text, /Dienstleistungen -2,18/);
+  });
+
   it('completes a column of names and the numbers of an axis, but takes no title', () => {
     const page = sheet();
     const bars = [0, 1, 2, 3, 4].map(at =>

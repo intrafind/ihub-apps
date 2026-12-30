@@ -544,6 +544,21 @@ function takeLabels(chart, labels, isFree, page) {
   }
 }
 
+/** `Services -2.18`: the number of a bar that goes to the left stands right behind the name. */
+const NAME_AND_NUMBER = /^.*?\p{L}{3}.*?\s([-−–]?\d[\d.,]*\s?%?)$/u;
+
+/** The name in front of such a number, as a label of its own. */
+function nameIn({ letters, size }, text) {
+  const [, number] = NAME_AND_NUMBER.exec(text) || [];
+  const own = number && letters.slice(0, -number.replace(/\s/g, '').length);
+  if (!own?.length) return null;
+  return {
+    size,
+    box: own.map(({ box }) => box).reduce(join),
+    text: text.slice(0, -number.length).trim()
+  };
+}
+
 /** Texts of about one line that no rule took, because one of them is long or stands alone. */
 function restOf(nodes, page, taken) {
   return nodes.flatMap(node => {
@@ -556,7 +571,8 @@ function restOf(nodes, page, taken) {
       return [];
     const kind = NUMBER.test(text) ? 'number' : 'name';
     if (kind === 'name' && isListed(text)) return [];
-    return [{ ...seen, text, kind, names: 1, reach: seen.box, isLegend: false }];
+    const name = nameIn(seen, text);
+    return [{ ...seen, text, name, kind, names: 1, reach: seen.box, isLegend: false }];
   });
 }
 
@@ -659,6 +675,7 @@ function completeLines(chart, nodes, taken, page) {
       const isLevel = [0, 1].some(axis => isBeside(label.box, chart.box, axis, label.size));
       const isMissing =
         isInLine(label, peers) ||
+        (label.name && isInLine(label.name, peers)) ||
         isColumnBeside(label, rest, chart) ||
         isOnFreeAxis(label, rest, chart) ||
         isAmongNames(label, peers, chart);

@@ -278,17 +278,29 @@ function checkedSentences(text, allowed) {
   return { text: kept.join(' '), isWhole: kept.length === sentences.length };
 }
 
-/** `Werte in %: CDU: 2018 32,0, 2023 29,2; SPD: …` */
-function spokenValues(values, unit, words) {
+/** The years an axis goes through, also those between its numbers. */
+function yearsOf(labels) {
+  const years = labels
+    .filter(({ text, isAxis }) => isAxis && YEAR.test(text))
+    .map(({ text }) => Number(text));
+  const first = Math.min(...years);
+  return years.length < 2
+    ? []
+    : Array.from({ length: Math.max(...years) - first + 1 }, (_, at) => first + at);
+}
+
+/** `Werte in %: CDU: 2018 32,0, 2023 29,2; SPD: …`; `by`: which of the two names is said once. */
+function spokenValues(values, unit, words, by = 'series') {
+  const other = by === 'series' ? 'category' : 'series';
   const say = ({ value, from }) =>
     value === null ? words.unreadable : from === 'estimate' ? `${words.about} ${value}` : value;
   const rows = new Map();
   for (const value of values) {
-    if (!rows.has(value.series)) rows.set(value.series, []);
-    rows.get(value.series).push([value.category, say(value)].filter(Boolean).join(' '));
+    if (!rows.has(value[by])) rows.set(value[by], []);
+    rows.get(value[by]).push([value[other], say(value)].filter(Boolean).join(' '));
   }
-  const parts = [...rows].map(([series, entries]) =>
-    [series, entries.join('; ')].filter(Boolean).join(': ')
+  const parts = [...rows].map(([name, entries]) =>
+    [name, entries.join('; ')].filter(Boolean).join(': ')
   );
   return `${words.values}${unit ? ` (${unit})` : ''}: ${parts.join('. ')}.`;
 }
@@ -313,6 +325,7 @@ function chartWords(answer, { near = '', facts = {}, most = MAX_ALT_LENGTH }, wo
     ].map(list => new Set(list.filter(Boolean)).size),
     ...labels.flatMap(({ text }) => [sizeOf(text), ...numbersOf(text)]),
     ...numbersOf(`${facts.title || ''} ${near}`),
+    ...yearsOf(labels),
     ...values.flatMap(({ value, category, series }) =>
       numbersOf(`${value ?? ''} | ${category} | ${series}`)
     )
@@ -320,13 +333,17 @@ function chartWords(answer, { near = '', facts = {}, most = MAX_ALT_LENGTH }, wo
   const said = canCompare
     ? checkedSentences(tidy(answer.description), allowed)
     : { text: tidy(answer.description), isWhole: false };
+  // Long names of many bars are said once each when that saves room.
+  const lengthBy = by => spokenValues(values, tidy(answer.unit), words, by).length;
+  const isLong = said.text.length + lengthBy('series') + 1 > most;
+  const by = isLong && lengthBy('category') < lengthBy('series') ? 'category' : 'series';
   let list = values;
   let alt = '';
   // A list that is too long is cut between two values, never within one.
   for (;;) {
     const gone = missing + values.length - list.length;
     const note = gone === 1 ? words.oneMissing : gone ? words.missing(gone) : '';
-    alt = [said.text, list.length ? spokenValues(list, tidy(answer.unit), words) : '', note]
+    alt = [said.text, list.length ? spokenValues(list, tidy(answer.unit), words, by) : '', note]
       .filter(Boolean)
       .join(' ');
     if (alt.length <= most || !list.length) break;

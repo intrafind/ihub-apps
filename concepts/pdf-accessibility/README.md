@@ -211,6 +211,7 @@ or a table beside several small Figures.
 - **Said once.** The name of an axis, its unit, an average and the legend are part of the Figure and no text beside it.
 - **Rows and columns are completed.** When a chart has three names or numbers in one line, the text at the next step of
   that line is its label too, however long. A title over the names is wider and stays text.
+  A name with the number of its bar right behind it, as at a bar that goes to the left, counts as a name.
 - **A legend goes to the chart it stands closest to** (`engine/sortLegends.js`). Between two charts under each other, the
   signs of the upper legend were often taken for a part of the lower chart.
 - A file that keeps the tags of its author, and a scanned page, are left alone.
@@ -272,6 +273,8 @@ explain it.
 | A number behind its name in one label: `Raps (22 %)` | It proves the value of that name only |
 | Two numbers at one bar | The one that the file ties to the bar stays. The other one is dropped, and the page goes to a person |
 | Values that were left out, or did not fit into 2,000 characters | The description ends with how many are missing |
+| More values than fit | The longer names are said once each, when that is shorter |
+| A sentence with a year between two years of the axis | It stays |
 | A number at the point where one curve ends and the next begins | It may be given for both |
 | A chart whose numbers are no letters in the file | Nothing to compare with: the page always goes to a person |
 | A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names. Of a map, only its sentences are added |

@@ -347,6 +347,30 @@ describe('an answer about a chart', () => {
     assert.equal(isSure(wrong), false);
   });
 
+  it('may name a year between two of the axis, and none beyond it', () => {
+    const labels = ['0', '50', '1970', '1980', '1990'].map(text => ({
+      text,
+      place: [1, 1],
+      isNumber: true,
+      isAxis: true
+    }));
+    const tell = text =>
+      wordsOf(answer([entry('', '1970', '12', 'estimate')], text), { facts: { labels } });
+    assert.ok(isSure(tell('Der Wert fällt bis 1987.')));
+    assert.equal(isSure(tell('Der Wert fällt bis 1997.')), false);
+  });
+
+  it('says long names once when the values would not fit otherwise', () => {
+    const values = ['2018', '2023', '2024'].flatMap(year =>
+      Array.from({ length: 18 }, (_, at) =>
+        entry(year, `Verfügbarkeit von Fachkräften in Bereich ${at}`, '12', 'estimate')
+      )
+    );
+    const { alt } = say(values);
+    assert.match(alt, /Bereich 0: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12\./);
+    assert.doesNotMatch(alt, /fehl/);
+  });
+
   it('says how many values are missing', () => {
     const more = ['2023', '2024'].map(year => entry('Mieter', year, '77'));
     assert.match(say([...all, ...more]).alt, /2 weitere Werte fehlen hier\.$/);
