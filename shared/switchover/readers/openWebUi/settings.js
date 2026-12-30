@@ -239,11 +239,11 @@ export function readCapabilities(model, settle, claim) {
       );
     }
   }
-  if (!claim) settle('/meta/capabilities/file_upload', say`File upload`, SWITCHED_OFF);
   if (!claim) {
     // On a base model these describe the model and change no assistant.
     for (const [key, what] of [
       ['vision', say`Pictures in a question`],
+      ['file_upload', say`File upload`],
       ['citations', DISPLAY.citations[0]],
       ['file_context', DISPLAY.file_context[0]],
       ['status_updates', DISPLAY.status_updates[0]]

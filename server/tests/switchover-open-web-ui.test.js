@@ -849,3 +849,44 @@ describe('Open WebUI reader: every line names its assistant', () => {
     assert.equal(find('Model Helper, second copy: params › system').preview, 'Old text.');
   });
 });
+
+describe('capabilities of a base model in Open WebUI', () => {
+  const switches = [
+    'web_search',
+    'image_generation',
+    'code_interpreter',
+    'file_upload',
+    'vision',
+    'citations',
+    'file_context',
+    'status_updates',
+    'usage',
+    'builtin_tools',
+    'memory',
+    'terminal'
+  ];
+  const read = async on => {
+    const { report } = await full({
+      'models.json': [
+        model({}),
+        model(
+          { id: 'base-1', name: 'Base', base_model_id: null, params: {} },
+          { capabilities: Object.fromEntries(switches.map(key => [key, on])) }
+        )
+      ]
+    });
+    return report.filter(({ parts, path }) =>
+      JSON.stringify([parts, path]).includes('capabilities')
+    );
+  };
+
+  it('are called switched off only when they are off', async () => {
+    const on = await read(true);
+    assert.ok(on.length > 0);
+    for (const { what, why } of on) assert.doesNotMatch(why, /Switched off/, what);
+    assert.match(on.map(({ what }) => what).join(), /File upload/);
+    const off = await read(false);
+    assert.ok(off.some(({ why }) => /Switched off/.test(why)));
+    for (const { what, why } of off) assert.doesNotMatch(why, /could switch it on/, what);
+  });
+});
