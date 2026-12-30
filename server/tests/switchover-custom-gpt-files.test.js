@@ -203,7 +203,14 @@ test('files with more than one reading are refused with what to do', async () =>
   const cases = [
     [{ 'a.txt': 'x', 'b.txt': 'y' }, /Each of these may be the instructions: a\.txt, b\.txt/],
     [{ 'A/instructions.txt': 'x', 'B/instructions.txt': 'y' }, /one GPT at a time/],
-    [{ 'instructions.txt': 'x', 'a.json': api(), 'b.json': api() }, /There are 2 API/],
+    [
+      {
+        'instructions.txt': 'x',
+        'a.json': api(),
+        'b.json': api({ paths: { '/desks': { get: { operationId: 'listDesks' } } } })
+      },
+      /There are 2 API descriptions: a\.json, b\.json/
+    ],
     [{ 'instructions.txt': ' ' }, /is empty/],
     [{ 'api.json': api() }, /No text file with instructions/],
     [{ 'readme.md': 'x', 'a.pdf': 'y' }, /Nothing says that readme\.md holds/],

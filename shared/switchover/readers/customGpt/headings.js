@@ -77,18 +77,38 @@ export function fieldsNamed(text) {
 }
 
 /**
+ * A file of lines such as `Display name: Trips` as fields, or `null` when it
+ * has not at least two of them, the wanted one among them.
+ */
+export function readFieldLines(text, wanted) {
+  const root = {};
+  const rest = [];
+  for (const line of text.split(/\r?\n/)) {
+    const stated = fieldLine(line);
+    if (stated && !Object.hasOwn(root, stated.field)) root[stated.field] = stated.value;
+    else if (line.trim()) rest.push(line);
+  }
+  if (!Object.hasOwn(root, wanted) || Object.keys(root).length < 2) return null;
+  return rest.length > 0 ? { ...root, '(text)': rest.join('\n') } : root;
+}
+
+/**
  * The file as fields. Every text in it stands in one of them: what belongs to
  * no field keeps its heading as its name.
  *
+ * @param {string} [wanted] - The field the text has to have.
  * @returns {{root: object, title: string}|null} `null` when the headings are not
  *   those of a GPT. `title` is the first heading when it is no field.
  */
-export function readHeadings(text) {
+export function readHeadings(text, wanted = 'instructions') {
   const lines = linesOf(text);
   const headings = lines.flatMap(({ heading }, at) =>
     heading ? [{ ...heading, at, field: fieldOf(heading.title) }] : []
   );
-  const main = headings.find(({ field }) => field === 'instructions');
+  const [first, ...later] = headings.filter(({ field }) => field === wanted);
+  // `# Description` can be the title of a file with "Short description" further down.
+  const main =
+    (wanted !== 'instructions' && later.find(({ level }) => level > first.level)) || first;
   if (!main) return null;
   // Headings below this level belong to the text of the instructions.
   const own = headings.filter(({ level }) => level <= main.level);
@@ -132,6 +152,11 @@ export function readHeadings(text) {
 
   const has = Object.entries(root).filter(([key, value]) => fieldOf(key) && value.length > 0);
   const fields = new Set(has.map(([key]) => fieldOf(key)));
+  if (wanted !== 'instructions') return fields.has(wanted) ? { root, title } : null;
   const others = ['name', 'description', 'starters', 'capabilities'].filter(one => fields.has(one));
-  return fields.has('instructions') && others.length > 0 ? { root, title } : null;
+  // A text to a model can have a heading "Knowledge" or "Actions" too, but hardly both.
+  const more = ['knowledge', 'actions', 'model', 'privacy'].filter(one => fields.has(one));
+  return fields.has('instructions') && (others.length > 0 || more.length > 1)
+    ? { root, title }
+    : null;
 }

@@ -5,8 +5,10 @@ import { inLanguage, joined, say } from '../messages.js';
 import { splitFrontMatter } from '../exportFiles.js';
 import { canonical, fingerprint, leavesOf, plainText, pointer } from '../ledger.js';
 import { addressWithoutKey } from '../secrets.js';
-import { capabilityIn, entriesOf, saysNone } from './customGpt/fields.js';
+import { settleBrokenApi } from './customGpt/apiFiles.js';
+import { capabilityIn, entriesOf, fieldOf, saysNone } from './customGpt/fields.js';
 import {
+  HEADINGS,
   aboutTheSetup,
   howToUploadLooseFiles,
   knowledgeName,
@@ -15,12 +17,14 @@ import {
   readFields,
   sortLooseFiles
 } from './customGpt/looseFiles.js';
+import { settingsIn } from './customGpt/places.js';
 import { keysInDescription, sayKeys, signInField, signInInText } from './customGpt/signIn.js';
 import {
   attemptRecord,
   foldersOf,
   holdsId,
   listed,
+  mayBeSecret,
   nameLeftovers,
   nameSpareFile,
   savedName,
@@ -143,6 +147,20 @@ function manifestPaths(files) {
   });
 }
 
+/**
+ * What an upload with a skill and no manifest is. OpenAI's plugin always has
+ * one, so a skill alone may be anything: the instructions of a GPT beside it count.
+ *
+ * @returns {'gpt'|'skill'|'unclear'|''} `unclear`: instructions are there, but
+ *   nobody can tell which file of them counts.
+ */
+function kindOfSkillFolder(files) {
+  if (!files.paths.some(isSkill) || manifestPaths(files).length > 0) return '';
+  const { instructions, isSure, isInstructionsLike } = sortLooseFiles(files);
+  if (instructions && isSure) return 'gpt';
+  return !instructions && isInstructionsLike ? 'unclear' : 'skill';
+}
+
 function hasRecords(files, path) {
   if (!/\.json$/i.test(path)) return false;
   const root = files.json(path);
@@ -155,8 +173,8 @@ export const customGpt = {
 
   detect(files) {
     if (manifestPaths(files).length > 0) return true;
-    if (files.paths.some(isSkill)) return true;
     if (files.paths.some(path => hasRecords(files, path))) return true;
+    if (files.paths.some(isSkill)) return kindOfSkillFolder(files) !== 'unclear';
     return Boolean(sortLooseFiles(files).instructions);
   },
 
@@ -233,7 +251,9 @@ export const customGpt = {
     for (const assistant of context.assistants) step(() => noteUnknownSharing(context, assistant));
     for (const { path, root } of records) step(() => claimListFields(ledger, path, root));
 
-    step(() => readPlugins(context));
+    const isGpt =
+      context.used.size === 0 && chats.length === 0 && kindOfSkillFolder(files) === 'gpt';
+    if (!isGpt) step(() => readPlugins(context));
     if (context.used.size === 0 && chats.length === 0) step(() => readLooseFiles(context));
     for (const { path, root } of chats) step(() => readChats(context, path, root));
 
@@ -242,13 +262,15 @@ export const customGpt = {
     }
     for (const path of files.paths) {
       if (!context.used.has(path) && !ledger.has(path))
-        nameSpareFile(files, ledger, path, SPARE_FILE);
+        nameSpareFile(files, ledger, path, context.isOnlySkill ? BESIDE_SKILL : SPARE_FILE);
     }
     return context.assistants;
   }
 };
 
 const SPARE_FILE = say`No GPT in this upload names this file, so no app got it. If it belongs to one, add it to the project of that app by hand.`;
+
+const BESIDE_SKILL = say`It lies outside the folder of the skill that was imported, so no app got it. If it belongs to a GPT, put the instructions of that GPT into a file called "instructions.txt" and upload the files again.`;
 
 /** The GPTs and knowledge files the records name, before anything is matched to them. */
 function noteNames(context, records) {
@@ -673,13 +695,16 @@ function readSharedUsers(context, path, root) {
 }
 
 /** Say so when nothing in the upload tells who could use a GPT. */
-function noteUnknownSharing({ ledger }, assistant) {
+function noteUnknownSharing({ ledger }, assistant, texts = []) {
   if (assistant.access) return;
   ledger.note({
     assistant: assistant.key,
     what: say`Sharing`,
     outcome: 'manual',
-    why: say`The export does not say who could use this GPT. Look it up in ChatGPT before you switch the app on.`
+    why:
+      texts.length > 0
+        ? say`Words about sharing or publishing stand in ${listed(texts)}. Look there, and in ChatGPT, who could use this GPT before you switch the app on.`
+        : say`The export does not say who could use this GPT. Look it up in ChatGPT before you switch the app on.`
   });
 }
 
@@ -1466,7 +1491,10 @@ function unknownFields(sources) {
         const at = pointer(key);
         const isTaken = known.some(place => place === at || place.startsWith(`${at}/`));
         // `(start)` and the like are names this importer gave.
-        return !isTaken && !/\)$/.test(key) && !signInField({ [key]: root[key] });
+        const isKnown =
+          /^(gpt[-_ ]?)?store([-_ ]?(listing|settings))?$/i.test(key) ||
+          (fieldOf(key) === 'actions' && typeof root[key] === 'object');
+        return !isTaken && !isKnown && !/\)$/.test(key) && !signInField({ [key]: root[key] });
       })
       .map(key => (key.length > 60 ? `${key.slice(0, 59)}…` : key));
   });
@@ -1478,6 +1506,7 @@ function readLooseFiles(context) {
   const sorted = sortLooseFiles(files);
   const { instructions: path, api, fields: fieldPaths, skipped, empty } = sorted;
   if (!path) return;
+  const textIn = file => (/\.(txt|md|markdown)$/i.test(file) ? files.text(file) : '');
   const about = new Map(sorted.knowledge.map(file => [file, aboutTheSetup(files, file)]));
   /** Notes about the GPT itself: headings such as "Conversation starters". */
   const notes = sorted.knowledge.filter(file => about.get(file).fields.length > 0);
@@ -1536,6 +1565,15 @@ function readLooseFiles(context) {
     });
   }
   readLooseStarters(context, assistant, placeOf('starters'));
+  for (const { path: file, root } of sources) {
+    if (!Object.hasOwn(root, HEADINGS)) continue;
+    ledger.settle(file, pointer(HEADINGS), {
+      assistant: assistant.key,
+      what: say`Headings between the conversation starters`,
+      outcome: 'lost',
+      why: say`The starters of an app have no headings. The starters below them moved.`
+    });
+  }
   const known = readLooseCapabilities(context, assistant, placeOf('capabilities'));
   settleLooseLists(context, assistant, placeOf);
 
@@ -1566,7 +1604,8 @@ function readLooseFiles(context) {
     const why = {
       heading: say`This importer found no field with the name of the GPT. The name comes from the first heading. Change it in the app if it is wrong.`,
       file: say`This importer found no field with the name of the GPT. The name comes from the file name. Change it in the app if it is wrong.`,
-      folder: say`This importer found no field with the name of the GPT. The name comes from the folder. Change it in the app if it is wrong.`
+      folder: say`This importer found no field with the name of the GPT. The name comes from the folder. Change it in the app if it is wrong.`,
+      readme: say`This importer found no field with the name of the GPT. The name comes from the title of the README file. Change it in the app if it is wrong.`
     }[guess.from];
     note(
       say`Name "${assistant.name}" is an assumption`,
@@ -1576,20 +1615,48 @@ function readLooseFiles(context) {
     );
   }
   const spare = unknownFields(sources);
-  const unknown = [
-    !assistant.description.trim() && say`description`,
-    assistant.starters.length === 0 && say`conversation starters`,
-    !assistant.model && say`recommended model`,
-    !known && say`capabilities`,
-    knowledge.length === 0 && say`knowledge files`,
-    api ? !placeOf('privacy') && say`privacy policy of the action` : say`actions`,
-    say`picture`
+  const actions = readLooseActions(context, assistant, sources);
+  const missing = [
+    !stated && 'name',
+    !assistant.description.trim() && 'description',
+    assistant.starters.length === 0 && 'starters',
+    !assistant.model && 'model',
+    !known && 'capabilities',
+    knowledge.length === 0 && 'knowledge',
+    api ? !placeOf('privacy') && !actions.hasPrivacy && 'privacy' : 'actions'
   ].filter(Boolean);
+  const unknown = [
+    ...missing.filter(field => field !== 'name').map(field => SETUP_FIELD[field]),
+    say`picture`
+  ];
+  /** The texts that tell of a setting, and of which. */
+  const tellers = [...skipped, ...sorted.knowledge]
+    .map(file => {
+      const isAbout =
+        skipped.includes(file) || notes.includes(file) || Boolean(about.get(file)?.isAdvice);
+      return { file, isAbout, fields: settingsIn(textIn(file), isAbout) };
+    })
+    .filter(({ fields }) => fields.length > 0);
+  const tell = field =>
+    tellers.filter(({ fields }) => fields.includes(field)).map(({ file }) => file);
+  /** `README.md (conversation starters, capabilities)` */
+  const hints = tellers.flatMap(({ file, isAbout, fields }) => {
+    const found = missing.filter(field => fields.includes(field));
+    if (notes.includes(file) || (!isAbout && found.length < 2) || found.length === 0) return [];
+    return [
+      say`${file} (${joined(
+        found.map(field => SETUP_FIELD[field]),
+        ', '
+      )})`
+    ];
+  });
   note(
     say`Settings not known: ${joined(unknown, ', ')}`,
     joined([
       say`This importer did not find them in the files. That does not mean that the GPT had none. Look them up in ChatGPT, or in the product the files come from, and in your files, and add them by hand.`,
       notes.length > 0 && say`Look first in ${listed(notes)}, which seems to describe the setup.`,
+      hints.length > 0 &&
+        say`Words for some of them stand in ${joined(hints, ', ')}. Look there too.`,
       spare.length > 0 &&
         say`The files also have fields this importer does not know: ${listed(spare, 10)}. One of them may be what is missing.`
     ])
@@ -1598,10 +1665,15 @@ function readLooseFiles(context) {
     const field = signInField(root);
     return field ? [{ ...field, path: file }] : [];
   });
+  signIns.push(...actions.signIns);
   const texts = sorted.knowledge.filter(
     file => /\.(txt|md|markdown)$/i.test(file) && signInInText(files.text(file)).length > 0
   );
-  if (api) readLooseApi(context, assistant, api, { signIns, texts });
+  if (api) {
+    const words = tell('signIn').filter(file => !texts.includes(file));
+    readLooseApi(context, assistant, api, { signIns, texts, words });
+  }
+  actions.settleRest();
   for (const file of knowledge) {
     ledger.addFile(file, files.bytes(file));
     used.add(file);
@@ -1633,11 +1705,26 @@ function readLooseFiles(context) {
       why: say`This file seems to describe how the GPT was set up. It has headings for: ${joined(names, ', ')}. Copy from there what is missing in the app. It was left out of the knowledge. If the GPT used it as knowledge, add it to the project of the app by hand.`
     });
   }
+  for (const file of sorted.brokenApis) settleBrokenApi(context, assistant, file);
+  for (const file of sorted.versions) {
+    ledger.addDocument(file, readFields(files, file).root);
+    used.add(file);
+    ledger.settle(file, '', {
+      assistant: assistant.key,
+      what: say`Instructions, another version: ${file}`,
+      outcome: 'manual',
+      why: say`The upload holds longer and shorter versions of the instructions. ${path} was used: it is the longest one that fits the 8,000 characters a GPT takes, or the shortest if none fits. iHub takes longer texts too, so put this version into the app if it is the better one.`
+    });
+  }
+  settleSkills(context, assistant, sorted.skills);
+  noteOpenPlaces(context, assistant);
   for (const [list, outcome, why] of [
     [
-      sorted.brokenApis,
-      'lost',
-      say`It starts like an API description, but this importer cannot read it: it is damaged, or it has no paths. No integration was made from it. Export it again from the editor of the GPT.`
+      sorted.apiParts,
+      'info',
+      sorted.isNamedApi
+        ? say`Another API description. The configuration of the GPT names ${api}, so only that one was used.`
+        : say`A part of ${api}, which holds all of its operations, so only that one was used.`
     ],
     [
       sorted.unknown,
@@ -1654,10 +1741,132 @@ function readLooseFiles(context) {
     for (const file of list) {
       ledger.addFile(file, files.bytes(file));
       used.add(file);
-      ledger.settle(file, '', { assistant: assistant.key, what: say`File ${file}`, outcome, why });
+      const told = tellers.find(teller => teller.file === file)?.fields ?? [];
+      const names = told.map(field => SETUP_FIELD[field]).filter(Boolean);
+      ledger.settle(file, '', {
+        assistant: assistant.key,
+        what: say`File ${file}`,
+        outcome,
+        why:
+          list === skipped && names.length > 0
+            ? joined([why, say`It has words for these settings: ${joined(names, ', ')}.`])
+            : why
+      });
     }
   }
-  noteUnknownSharing(context, assistant);
+  noteUnknownSharing(context, assistant, tell('sharing'));
+}
+
+/** The files of skills beside a GPT: iHub takes skills in another place. */
+function settleSkills({ files, ledger, used }, assistant, paths) {
+  for (const path of paths) {
+    const isText = isSkill(path);
+    if (isText) {
+      const { data, body } = splitFrontMatter(files, files.text(path));
+      ledger.addDocument(path, { ...data, '(text)': body });
+    } else ledger.addFile(path, files.bytes(path));
+    used.add(path);
+    ledger.settle(path, '', {
+      assistant: assistant.key,
+      what: isText ? say`Skill ${path}` : say`File of a skill: ${path}`,
+      outcome: 'manual',
+      why: say`It is a skill beside the GPT, not a part of its instructions, so the app did not get it. If you need it, add it under Admin → Skills.`
+    });
+  }
+}
+
+/** `[NAME]`, `[insert your company]`, `{{company}}`: something the maker of a GPT fills in. */
+const OPEN_PLACE =
+  /\[(?:[A-ZÄÖÜ][A-ZÄÖÜ\d _/-]{2,40}|(?:insert|your|enter|add|ihr|name|hier) [^\]\n[]{1,60})\](?![(:])|\{\{[ \t]?[\w -]{1,40}\}\}/gi;
+/** The name of a document in a text. */
+const FILE_IN_TEXT = /[\p{L}\d][\p{L}\d_.-]{0,80}\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|md|json)\b/giu;
+
+/** What in the instructions points to something that is not there. */
+function noteOpenPlaces({ files, ledger }, assistant) {
+  const text = assistant.instructions;
+  const isOpen = place =>
+    /^\{|^\[(?:insert|your|enter|add|ihr|name|hier) /i.test(place) || !/[a-zäöü]/.test(place);
+  const open = [...new Set(text.match(OPEN_PLACE) ?? [])].filter(isOpen);
+  if (open.length > 0) {
+    ledger.note({
+      assistant: assistant.key,
+      slot: 'instructions',
+      what: say`Open placeholders in the instructions`,
+      outcome: 'manual',
+      why: say`The instructions seem to hold placeholders that somebody has to fill in: ${listed(open, 10)}. The text moved as it is. Fill them in in the app, unless the model is meant to write them.`
+    });
+  }
+  const known = new Set(files.paths.map(path => savedName(files.nameOf(path)).toLowerCase()));
+  const names = [...new Set(text.match(FILE_IN_TEXT) ?? [])].filter(
+    name => !known.has(savedName(name).toLowerCase())
+  );
+  if (names.length > 0) {
+    ledger.note({
+      assistant: assistant.key,
+      slot: 'instructions',
+      what: say`Files the instructions name`,
+      outcome: 'manual',
+      why: say`The instructions name files that the upload does not hold under this name: ${listed(names, 10)}. Compare them with the files of the project, and correct the name or add the file.`
+    });
+  }
+}
+
+/**
+ * Fields of a configuration file that belong to the store or to an action. An
+ * action itself moves with its API description.
+ */
+function readLooseActions({ ledger }, assistant, sources) {
+  const signIns = [];
+  let hasPrivacy = false;
+  for (const { path, root } of sources) {
+    for (const key of Object.keys(root)) {
+      const at = pointer(key);
+      if (/^(gpt[-_ ]?)?store([-_ ]?(listing|settings))?$/i.test(key)) {
+        ledger.settle(path, at, {
+          assistant: assistant.key,
+          what: say`Entry in the GPT store`,
+          outcome: 'lost',
+          why: say`iHub has no store. An app has a name, a description and categories.`,
+          secret: mayBeSecret
+        });
+      }
+      if (fieldOf(key) !== 'actions' || typeof root[key] !== 'object') continue;
+      const actions = Array.isArray(root[key])
+        ? root[key].map((action, index) => [action, at + pointer(index)])
+        : [[root[key], at]];
+      for (const [action, actionAt] of actions) {
+        if (!isObject(action)) continue;
+        const field = signInField(action);
+        if (field) signIns.push({ ...field, at: actionAt + field.at, path });
+        const privacy = Object.keys(action).find(name => fieldOf(name) === 'privacy');
+        if (privacy) {
+          hasPrivacy = true;
+          ledger.settle(path, actionAt + pointer(privacy), {
+            assistant: assistant.key,
+            what: say`Privacy policy of the action`,
+            outcome: 'manual',
+            why: say`An iHub integration has no field for it. Keep the address in your own records.`
+          });
+        }
+      }
+    }
+  }
+  /** What is left of the actions once the sign-in has its line. */
+  const settleRest = () => {
+    for (const { path, root } of sources) {
+      for (const key of Object.keys(root).filter(name => fieldOf(name) === 'actions')) {
+        if (root[key] === null || typeof root[key] !== 'object') continue;
+        ledger.settle(path, pointer(key), {
+          assistant: assistant.key,
+          what: say`Actions as ${path} has them`,
+          outcome: 'manual',
+          why: say`Compare them with the integrations of the app. An action moves only with its API description.`,
+          secret: mayBeSecret
+        });
+      }
+    }
+  };
+  return { signIns, hasPrivacy, settleRest };
 }
 
 /** Starters as a list, or as one text with a line for each. */
@@ -1770,7 +1979,7 @@ function settleLooseLists({ ledger }, assistant, placeOf) {
  * The sign-in of the only action of loose files: by its API description, by a
  * field of the files, or by a document that names its settings.
  */
-function looseSignIn(context, assistant, root, { signIns, texts }) {
+function looseSignIn(context, assistant, root, { signIns, texts, words }) {
   const keys = keysInDescription(root);
   const oauth = oauthInDescription(context, root);
   const stated = signIns.find(({ auth }) => auth.type !== 'unknown');
@@ -1780,7 +1989,9 @@ function looseSignIn(context, assistant, root, { signIns, texts }) {
     signIns.length > 0 &&
       say`${listed([...new Set(signIns.map(({ path }) => path))])} says how the action signed in. See the line on it.`,
     texts.length > 0 &&
-      say`The settings of the sign-in seem to stand in ${listed(texts)}. Look there for its addresses, the scope and the client ID.`
+      say`The settings of the sign-in seem to stand in ${listed(texts)}. Look there for its addresses, the scope and the client ID.`,
+    words.length > 0 &&
+      say`Words about signing in stand in ${listed(words)}. Look there how the action signed in, and compare it with the editor of the GPT.`
   ]);
   const inDescription = keys && !oauth ? keys.auth : { type: 'unknown' };
   return {
@@ -1854,6 +2065,7 @@ function readPlugins(context) {
   }
 
   const skills = files.paths.filter(path => isSkill(path) && !used.has(path));
+  context.isOnlySkill = skills.length > 0 && plugins.size === 0 && used.size === 0;
   const folders = skills.map(dirOf);
   const roots = [...plugins.keys()];
   const skillsOf = root => skills.filter(skill => nearest(roots, skill) === root);
@@ -1986,11 +2198,20 @@ function readSkill(context, skillPath, plugin, onlySkill, folders) {
       why: say`The upload holds "${twin.name}" twice: as a plugin and as a record of the GPT with more settings. Each became an app. If both are the same GPT, keep the one from the record.`
     });
   } else {
+    if (!plugin) {
+      ledger.note({
+        assistant: assistant.key,
+        what: say`Skill read as a custom GPT, which is an assumption`,
+        outcome: 'manual',
+        file: skillPath,
+        why: say`The upload has no "plugin.json", which every plugin of OpenAI's migration has. Its skill became an app. If it is only a skill, delete the app and add the skill under Admin → Skills.`
+      });
+    }
     ledger.note({
       assistant: assistant.key,
       what: say`Actions, recommended model, capabilities${assistant.starters.length > 0 ? '' : say`, conversation starters`} and sharing`,
       outcome: 'lost',
-      why: say`OpenAI's migration does not put them into the plugin. If this GPT had them, look them up in ChatGPT before 28 February 2027 and add them by hand.`
+      why: say`${plugin ? say`OpenAI's migration does not put them into the plugin.` : say`A skill does not hold them.`} If this GPT had them, look them up in ChatGPT before 28 February 2027 and add them by hand.`
     });
   }
   return assistant;

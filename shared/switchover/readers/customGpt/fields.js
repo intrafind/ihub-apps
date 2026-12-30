@@ -13,16 +13,16 @@ import { spoken } from '../support.js';
 
 const NAMES = {
   instructions:
-    'instructions instruction developerinstructions systeminstructions systemprompt prompt anweisung anweisungen instruktionen hinweise'.split(
+    'instructions instruction developerinstructions systeminstructions systemprompt prompt anweisung anweisungen instruktionen hinweise instrucciones istruzioni'.split(
       ' '
     ),
-  name: 'name title titel'.split(' '),
+  name: 'name title titel displayname botname assistantname anzeigename nom nombre nome'.split(' '),
   description:
-    'description shortdescription displaydescription summary tagline subtitle beschreibung kurzbeschreibung untertitel'.split(
+    'description shortdescription displaydescription summary tagline subtitle beschreibung kurzbeschreibung untertitel descripción descrizione'.split(
       ' '
     ),
   starters:
-    'conversationstarters conversationstarter starters promptstarters starterprompts starterquestions conversationopeners openers icebreakers exampleprompts sampleprompts examplequestions samplequestions suggestedprompts suggestedquestions beispielfragen beispielprompts gesprächsaufhänger gesprächseinstiege gesprächsstarter unterhaltungsstarter'.split(
+    'conversationstarters conversationstarter starters promptstarters starterprompts starterquestions conversationopeners openers icebreakers exampleprompts sampleprompts examplequestions samplequestions suggestedprompts suggestedquestions beispielfragen beispielprompts gesprächsaufhänger gesprächseinstiege gesprächsstarter unterhaltungsstarter amorces'.split(
       ' '
     ),
   capabilities:
@@ -40,11 +40,21 @@ const FIELD_OF = new Map(
   Object.entries(NAMES).flatMap(([field, names]) => names.map(name => [name, field]))
 );
 /** Words around such a name: `GPT Name`, `Name of the GPT`, `1. Name`. */
-const AROUND = new Set('gpt gpts custom the of for your my its des der dein ihr'.split(' '));
+const AROUND = new Set(
+  'gpt gpts custom the of for your my its des der dein ihr du step schritt'.split(' ')
+);
 
 /** The field a heading, a key or a file name stands for, or `undefined`. */
 export function fieldOf(text) {
   if (text.length > 60) return undefined;
+  // `Instructions / System prompt` says one thing twice.
+  const names = text.split(/ [/|&] /);
+  if (names.length === 1) return fieldNamed(text);
+  const [first, ...others] = names.map(fieldNamed);
+  return others.every(field => field === first) ? first : undefined;
+}
+
+function fieldNamed(text) {
   const words = spoken(text)
     .replace(/\([^()]*\)/g, ' ')
     .split(/[^\p{L}\p{N}]+/u)
@@ -108,7 +118,7 @@ const IS_OFF =
 
 /** `Web search: off` as `{capability, isOn}`, or `null` when the words are none of ChatGPT's. */
 export function capabilityIn(text) {
-  const words = text.replace(/_/g, ' ');
+  const words = text.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
   const known = CAPABILITIES.filter(([, pattern]) => pattern.test(words));
   // A sentence about two of them says something this cannot read.
   return known.length === 1 ? { capability: known[0][0], isOn: !IS_OFF.test(words) } : null;
@@ -117,16 +127,32 @@ export function capabilityIn(text) {
 /** "None", said where a list could stand. */
 export const saysNone = text => /^\W*(none|n\/a|nothing|keine?|nichts)?\W*$/i.test(text);
 
+/** `Prompt 1:` in front of a starter, also in bold. */
+const ENTRY_LABEL =
+  /^(?:\*\*|__)?(?:(?:conversation )?starter|(?:example |sample )?(?:prompt|question)|example|beispiel|(?:beispiel)?frage)[ \t]?\d{0,3}(?:(?:\*\*|__)[:.)]|[:.)](?:\*\*|__)?|[ \t]-)[ \t]{0,4}(?=\S)/i;
+/** A line between the entries: a rule, or a heading. */
+const NO_ENTRY = /^(?:([-*_=])(?:[ \t]*\1){2,}|#{1,6}[ \t].*)$/;
+
+/** The headings between the entries of a list that are no name of the list itself. */
+export const headingsAmong = text =>
+  text
+    .split(/\r?\n/)
+    .map(line => /^#{1,6}[ \t]+(\S.*)$/.exec(line.trim())?.[1])
+    .filter(title => title && !fieldOf(title));
+
 /** The entries of a list as people write it: one on each line, with or without a sign before it. */
 export function entriesOf(text) {
   return text
     .split(/\r?\n/)
-    .filter(line => !/^\s*(```|~~~)/.test(line))
+    .filter(line => !/^\s*(```|~~~)/.test(line) && !NO_ENTRY.test(line.trim()))
     .map(line =>
       line
         .trim()
+        .replace(/^>[ \t]*/, '')
         .replace(/^(?:[-*+\u2022]|\d{1,3}[.)])[ \t]+/, '')
-        .replace(/^(["“„])(.*)["”“]$/, '$2')
+        .replace(ENTRY_LABEL, '')
+        .replace(/^\*\*([^*]+)\*\*$/, '$1')
+        .replace(/^(["“„«])(.*)["”“»]$/, '$2')
         .trim()
     )
     .filter(Boolean);

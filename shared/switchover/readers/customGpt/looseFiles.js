@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { splitFrontMatter } from '../../exportFiles.js';
+import { plainText } from '../../ledger.js';
 import { joined, say } from '../../messages.js';
 import { foldersOf, listed, spoken } from '../support.js';
-import { entriesOf, fieldOf, fieldsIn } from './fields.js';
-import { fieldsNamed, readHeadings } from './headings.js';
+import { chooseApi } from './apiFiles.js';
+import { entriesOf, fieldOf, fieldsIn, headingsAmong } from './fields.js';
+import { fieldsNamed, readFieldLines, readHeadings } from './headings.js';
 import { readTomlTexts } from './toml.js';
 
 /**
@@ -41,23 +43,59 @@ const ABOUT_THE_FOLDER =
   /^(readme|licen[sc]e|copying|copyright|notice|changelog|changes|contributing|contributors|authors|code[_-]of[_-]conduct|security)([._-][\w-]+)?(\.(txt|md|markdown|rst))?$/i;
 /** What is left of a name such as `gpt-instructions.txt` is no name of a GPT. */
 const SAYS_NOTHING = new Set('gpt custom my the of for text txt'.split(' '));
+/** Folders of a project that are called the same everywhere. */
+const TECHNICAL_FOLDER =
+  /^(src|source|app|main|master|root|repo|project|config|configs?|configuration|settings|chatgpt|openai|gpts?|custom[-_ ]?gpts?|prompts?|instructions?|docs?|documents|data|files|assets|resources|export|exports|import|build|dist|public|content|knowledge|new[-_ ]folder|neuer[-_ ]ordner)$/i;
+/** Words that tell one version of a text from another one of the same GPT. */
+const SAYS_LENGTH = new Set(
+  'full complete long extended detailed original short shortened compact condensed concise compressed lite light mini small trimmed 8k 8000 chars characters limit version variant voll vollständig lang ausführlich kurz gekürzt kompakt kurzfassung langfassung kurzversion langversion'.split(
+    ' '
+  )
+);
+/** What the field for the instructions of a GPT holds. */
+const FIELD_LENGTH = 8000;
+/** A collection of prompts for people, not the text to a model. */
+const IS_LIBRARY =
+  /(librar|collection|bibliothek|sammlung|examples?|beispiele?|templates?|vorlagen?|catalog|katalog|cheat ?sheet|user prompts|starter)/;
+const SAYS_DESCRIPTION = new Set(
+  'description descriptions beschreibung kurzbeschreibung'.split(' ')
+);
 const KNOWLEDGE_FOLDER = /^(knowledge|files|documents|docs|wissen|dateien|dokumente)$/;
 /** How a text to a model starts, and hardly any other. */
 const TO_A_MODEL =
   /^\W*(you are|act as|du bist|sie sind|your (role|task|job) is|deine (rolle|aufgabe) ist) (an?|the|my|our|ein|eine|der|die|das|to|es)\b/i;
 
 const stemOf = name => name.replace(ENDING, '');
+const isLengthWord = word => SAYS_LENGTH.has(word.toLowerCase());
 const isInstructionWord = word => SAYS_INSTRUCTIONS.has(word.toLowerCase());
 const isNamedSo = name => wordsIn(stemOf(name)).some(isInstructionWord);
+
+/** A path without the words that only say which version of the instructions a file holds. */
+const withoutLength = path =>
+  path
+    .split('/')
+    .map(part =>
+      wordsIn(stemOf(part))
+        .filter(word => word && !isLengthWord(word) && !isInstructionWord(word))
+        .filter(word => !SAYS_NOTHING.has(word))
+        .join(' ')
+    )
+    .filter(Boolean)
+    .join('/');
+
+/** Whether these are versions of one text: their names differ only in how long it is. */
+const areVersions = paths =>
+  new Set(paths.map(withoutLength)).size === 1 &&
+  paths.some(path => path.split('/').some(part => wordsIn(stemOf(part)).some(isLengthWord)));
 
 /** The name of the GPT as its file says it, without the words for "instructions". */
 function nameInFile(name) {
   const words = stemOf(name)
     .split(/[\s_.-]+/)
     .filter(word => word && !isInstructionWord(word));
-  return words.every(word => SAYS_NOTHING.has(word.toLowerCase())) || fieldOf(words.join(' '))
-    ? ''
-    : words.join(' ');
+  if (words.length > 1 && isLengthWord(words.at(-1))) words.pop();
+  const saysNothing = word => SAYS_NOTHING.has(word.toLowerCase()) || isLengthWord(word);
+  return words.every(saysNothing) || fieldOf(words.join(' ')) ? '' : words.join(' ');
 }
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -91,6 +129,15 @@ function dataOf(files, path) {
   return isData ? files.yaml(path) : undefined;
 }
 
+/** A text without the ``` marks around the whole of it. */
+function withoutFence(text) {
+  const [first, ...lines] = text.trim().split(/\r?\n/);
+  const [, mark] = /^(`{3,}|~{3,})[\w-]*$/.exec(first) ?? [];
+  if (!mark || lines.at(-1) !== mark) return text;
+  const inside = lines.slice(0, -1);
+  return inside.some(line => line.startsWith(mark)) ? text : inside.join('\n');
+}
+
 /**
  * What one file says of a GPT.
  *
@@ -118,7 +165,8 @@ export function readFields(files, path) {
       isWhole: true
     };
   }
-  const { data: front, body } = splitFrontMatter(files, text);
+  const { data: front, body: whole } = splitFrontMatter(files, text);
+  const body = withoutFence(whole);
   const form = readHeadings(body);
   if (form) {
     const root = { ...front, ...form.root };
@@ -131,7 +179,7 @@ export function readFields(files, path) {
   while (Object.hasOwn(front, key)) key = `(${key})`;
   const { instructions: _other, ...found } = fieldsIn(front);
   return {
-    root: { ...front, [key]: body },
+    root: { ...front, [key]: whole },
     found: { ...found, instructions: { at: `/${key}`, value: body } },
     isClear: TO_A_MODEL.test(body)
   };
@@ -193,21 +241,54 @@ function fieldFile(files, path) {
   if (inKnowledgeFolder(path) || (ENDING.test(name) && !TEXT.test(name) && !DATA.test(name))) {
     return undefined;
   }
-  const field = fieldOf(stemOf(name));
+  // `prompt-description-short.md` tells about the prompt.
+  const words = wordsIn(stemOf(name)).filter(word => word && !isLengthWord(word));
+  const others = words.filter(word => !isInstructionWord(word));
+  const field =
+    fieldOf(stemOf(name)) ??
+    fieldOf(words.join(' ')) ??
+    (fieldOf(others.join(' ')) === 'description' ? 'description' : undefined);
   return ['name', 'description', 'starters', 'capabilities', 'model'].includes(field)
     ? field
     : undefined;
 }
 
+/** Whether a text is called like another one, only that it is the description: `trips-description.md`. */
+function isDescriptionBeside(files, path, others) {
+  const plain = file =>
+    wordsIn(stemOf(files.nameOf(file)))
+      .filter(word => word && !isLengthWord(word) && !isInstructionWord(word))
+      .filter(word => !SAYS_DESCRIPTION.has(word))
+      .join(' ');
+  return (
+    wordsIn(stemOf(files.nameOf(path))).some(word => SAYS_DESCRIPTION.has(word)) &&
+    others.some(
+      other =>
+        plain(other) === plain(path) &&
+        !wordsIn(stemOf(files.nameOf(other))).some(word => SAYS_DESCRIPTION.has(word))
+    )
+  );
+}
+
+/** Where the headings between the entries of a list stand in what {@link readFieldFile} returns. */
+export const HEADINGS = '(headings)';
+
 /** The fields of a file that stands beside the instructions, as {@link readFields} has them. */
 export function readFieldFile(files, path) {
   const data = dataOf(files, path);
   if (isObject(data)) return { root: data, found: fieldsIn(data) };
-  const field = fieldFile(files, path);
+  const field = fieldFile(files, path) ?? 'description';
   const text = files.text(path);
   const isList = field === 'starters' || field === 'capabilities';
+  const form = isList || !TEXT.test(path) ? null : readHeadings(text, field)?.root;
+  const own = form ?? (isList || data !== undefined ? null : readFieldLines(text, field));
+  if (own) return { root: own, found: fieldsIn(own) };
   const value = Array.isArray(data) ? data : isList ? entriesOf(text) : text.trim();
-  return { root: { [field]: value }, found: { [field]: { at: `/${field}`, value } } };
+  const headings = isList && !Array.isArray(data) ? headingsAmong(text) : [];
+  return {
+    root: { [field]: value, ...(headings.length > 0 && { [HEADINGS]: headings }) },
+    found: { [field]: { at: `/${field}`, value } }
+  };
 }
 
 /**
@@ -215,14 +296,19 @@ export function readFieldFile(files, path) {
  *
  * @returns {{instructions?: string, api?: string, fields?: string[], skipped?: string[],
  *   empty?: string[], knowledge?: string[], brokenApis?: string[], unknown?: string[],
- *   problem?: Message|string}}
+ *   versions?: string[], apiParts?: string[], isNamedApi?: boolean, skills?: string[],
+ *   isInstructionsLike?: boolean, problem?: Message|string}}
  *   `fields` say more about the GPT, `skipped` are about the folder, `brokenApis` are API
  *   descriptions nobody can read, `unknown` are files of a kind ChatGPT does not take.
+ *   `versions` are longer or shorter texts of the same instructions, `apiParts` the API
+ *   descriptions that were not chosen, `skills` the files of skills beside the GPT.
+ *   `isInstructionsLike`: a file called like instructions is there, also with a `problem`.
  *   `problem` is why the files cannot be read as one GPT, or `''` when
  *   nothing suggests that they are one.
  */
 export function sortLooseFiles(files) {
-  const all = files.paths;
+  const skills = skillFiles(files);
+  const all = files.paths.filter(path => !skills.includes(path));
   const empty = all.filter(
     path => files.bytes(path).length < 100 && /^\s*$/.test(files.text(path))
   );
@@ -238,25 +324,43 @@ export function sortLooseFiles(files) {
   const apis = paths.filter(path => isData(path) && isApi(dataOf(files, path)));
   const rest = paths.filter(path => !apis.includes(path));
   const isText = path => TEXT.test(path) || (!hasEnding(path) && shortText(files, path) !== '');
-  const named = rest.filter(path => fieldFile(files, path));
+  const named = rest.filter(
+    path =>
+      fieldFile(files, path) ||
+      (isText(path) &&
+        !inKnowledgeFolder(path) &&
+        isDescriptionBeside(files, path, rest.filter(isText)))
+  );
   const candidates = rest.filter(
     path =>
       !named.includes(path) &&
       !inKnowledgeFolder(path) &&
       (isText(path) || (DATA.test(path) && fieldsIn(dataOf(files, path)).instructions))
   );
-  // A README can be the GPT itself, when it is all there is.
-  if (candidates.length === 0) {
-    const [readme] = skipped.filter(path => isText(path) && readFields(files, path).hasHeadings);
-    if (readme) {
-      candidates.push(readme);
-      skipped.splice(skipped.indexOf(readme), 1);
+  const isForm = path => isText(path) && readFields(files, path).hasHeadings;
+  // One document can hold the whole GPT under its headings, in a folder for
+  // documents or as the README, when no file looks like the instructions.
+  if (!candidates.some(path => isNamedSo(files.nameOf(path)) || isForm(path))) {
+    const inside = rest.filter(path => inKnowledgeFolder(path) && isForm(path));
+    const readmes = skipped.filter(isForm);
+    const [form, ...more] = inside.length > 0 ? inside : readmes;
+    if (form && more.length === 0) {
+      candidates.push(form);
+      if (skipped.includes(form)) skipped.splice(skipped.indexOf(form), 1);
     }
   }
   if (candidates.length === 0) {
     const [blank] = empty.filter(path => isNamedSo(files.nameOf(path)));
     if (blank) return { problem: say`${blank} is empty.` };
     const [about] = skipped;
+    const [section] = filled.filter(
+      path => isText(path) && fieldsNamed(readableText(files, path)).includes('instructions')
+    );
+    if (section) {
+      return {
+        problem: say`${section} has a heading for the instructions, but this importer cannot tell which text belongs to it. Copy the instructions into a file of their own.`
+      };
+    }
     if (about && apis.length === 0) {
       return { problem: say`Nothing says that ${about} holds the instructions of a GPT.` };
     }
@@ -265,30 +369,64 @@ export function sortLooseFiles(files) {
         apis.length > 0 ? say`No text file with instructions lies beside the API description.` : ''
     };
   }
-  if (apis.length > 1) return { problem: say`There are ${apis.length} API descriptions.` };
+  const isInstructionsLike = candidates.some(path => isNamedSo(files.nameOf(path)));
+  const configs = rest.filter(path => DATA.test(path) || /\.toml$/i.test(path));
+  const chosen =
+    apis.length > 1
+      ? chooseApi(
+          apis.map(path => ({ path, root: dataOf(files, path) })),
+          configs.map(path => dataOf(files, path))
+        )
+      : { path: apis[0], others: [], isNamed: false };
+  if (!chosen) {
+    return {
+      isInstructionsLike,
+      problem: say`There are ${apis.length} API descriptions: ${listed(apis, 5)}. Leave only the one of the GPT, or one that holds the operations of all.`
+    };
+  }
 
   const readable = new Map(candidates.map(path => [path, readFields(files, path)]));
   const forms = candidates.filter(
     path => readable.get(path).hasHeadings || (DATA.test(path) && readable.get(path).isClear)
   );
-  const byName = candidates.filter(path => isNamedSo(files.nameOf(path)));
-  const [instructions, ...rivals] = [byName, forms, candidates].find(list => list.length > 0);
+  const called = candidates.filter(path => isNamedSo(files.nameOf(path)));
+  const isLibrary = path =>
+    IS_LIBRARY.test(wordsIn(stemOf(files.nameOf(path))).join(' ')) ||
+    (stemOf(files.nameOf(path)).toLowerCase() === 'prompts' && called.length > 1);
+  const real = called.filter(path => !isLibrary(path));
+  const byName = real.length > 0 ? real : called;
+  let [instructions, ...rivals] = [byName, forms, candidates].find(list => list.length > 0);
+  let versions = [];
+  if (rivals.length > 0 && areVersions([instructions, ...rivals])) {
+    [instructions, ...versions] = byFit(
+      [instructions, ...rivals],
+      path => plainText(readable.get(path).found.instructions?.value).trim().length
+    );
+    rivals = [];
+  }
   const folders = new Set([instructions, ...rivals].map(path => foldersOf(path).join('/')));
-  const areSeveral = byName.length > 1 ? folders.size > 1 : forms.length > 1;
+  const areSeveral =
+    versions.length > 0 ? false : byName.length > 1 ? folders.size > 1 : forms.length > 1;
   if (areSeveral) {
     return {
+      isInstructionsLike,
       problem: say`This upload seems to hold several GPTs: ${listed([instructions, ...rivals], 5)}.`
     };
   }
   if (rivals.length > 0) {
-    return { problem: say`Each of these may be the instructions: ${instructions}, ${rivals[0]}.` };
+    return {
+      isInstructionsLike,
+      problem: say`Each of these may be the instructions: ${instructions}, ${rivals[0]}.`
+    };
   }
   const { isClear } = readable.get(instructions);
   const hasSign = isClear || byName.length > 0 || apis.length > 0 || named.length > 0;
   if (!hasSign) {
     return { problem: say`Nothing says that ${instructions} holds the instructions of a GPT.` };
   }
-  const spare = rest.filter(path => path !== instructions && !named.includes(path));
+  const spare = rest.filter(
+    path => path !== instructions && !named.includes(path) && !versions.includes(path)
+  );
   const metadata = spare.filter(path => isAboutTheGpt(files, path));
   const others = spare.filter(path => !metadata.includes(path));
   const brokenApis = others.filter(path => isBrokenApi(files, path));
@@ -296,7 +434,13 @@ export function sortLooseFiles(files) {
   const left = [...brokenApis, ...unknown];
   return {
     instructions,
-    api: apis[0],
+    versions,
+    skills,
+    isSure: isClear || byName.length > 0,
+    isInstructionsLike,
+    api: chosen.path,
+    apiParts: chosen.others,
+    isNamedApi: chosen.isNamed,
     fields: [...named, ...metadata],
     knowledge: others.filter(path => !left.includes(path)),
     brokenApis,
@@ -304,6 +448,36 @@ export function sortLooseFiles(files) {
     skipped,
     empty
   };
+}
+
+/** The text that fits the field for the instructions first: the longest that does, else the shortest. */
+function byFit(paths, lengthOf) {
+  const fits = path => lengthOf(path) <= FIELD_LENGTH;
+  return [...paths].sort((a, b) => {
+    if (fits(a) !== fits(b)) return fits(a) ? -1 : 1;
+    return fits(a) ? lengthOf(b) - lengthOf(a) : lengthOf(a) - lengthOf(b);
+  });
+}
+
+const dirOf = path => path.slice(0, path.lastIndexOf('/') + 1);
+/** The folders a skill keeps its own files in. */
+const IN_SKILL = /^(references?|scripts|agents|assets|templates|examples)\//i;
+
+/**
+ * The files of skills in the upload. One at the top of it has only the
+ * folders skills have: the rest may be the GPT.
+ */
+function skillFiles(files) {
+  const skills = files.paths.filter(path => /(^|\/)SKILL\.md$/i.test(path));
+  const isTop = folder => files.paths.every(path => path.startsWith(folder));
+  return files.paths.filter(path =>
+    skills.some(skill => {
+      const folder = dirOf(skill);
+      if (path === skill) return true;
+      if (!path.startsWith(folder)) return false;
+      return !isTop(folder) || IN_SKILL.test(path.slice(folder.length));
+    })
+  );
 }
 
 /** What to do with a GPT that exists only as files, for the message of a refused upload. */
@@ -325,13 +499,21 @@ export function knowledgeName(files, path) {
   return !ENDING.test(name) && shortText(files, path) !== '' ? `${name}.txt` : name;
 }
 
-/** `{name, from}`: the name of the GPT, and where it was found: `file`, `folder` or nowhere. */
+/** `{name, from}`: the name of the GPT, and where it was found: `file`, `folder`, `readme` or nowhere. */
 export function nameOfLooseFiles(files, path) {
   const inFile = nameInFile(files.nameOf(path));
   if (inFile) return { name: inFile, from: 'file' };
   const folder = foldersOf(path)
     .map(part => part.replace(/\.zip$/i, ''))
     .reverse()
-    .find(part => nameInFile(`${part}.`));
-  return folder ? { name: folder, from: 'folder' } : { name: 'Imported GPT', from: '' };
+    .find(part => nameInFile(`${part}.`) && !TECHNICAL_FOLDER.test(part));
+  if (folder) return { name: folder, from: 'folder' };
+  const [title] = files.paths
+    .filter(file => /^readme(\.\w+)?$/i.test(files.nameOf(file)))
+    .sort((a, b) => a.length - b.length)
+    .map(file => /^#[ \t]+(\S.*)$/m.exec(shortText(files, file))?.[1].trim())
+    .filter(Boolean);
+  return title && title.length <= 80 && !fieldOf(title)
+    ? { name: title, from: 'readme' }
+    : { name: 'Imported GPT', from: '' };
 }

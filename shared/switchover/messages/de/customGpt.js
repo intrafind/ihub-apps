@@ -161,8 +161,6 @@ export default {
   'Actions, recommended model, capabilities{1} and sharing':
     'Aktionen, empfohlenes Modell, Fähigkeiten{1} und Freigabe',
   ', conversation starters': ', Einstiegsfragen',
-  "OpenAI's migration does not put them into the plugin. If this GPT had them, look them up in ChatGPT before 28 February 2027 and add them by hand.":
-    'Die Umstellung von OpenAI nimmt sie nicht in das Plugin auf. Wenn dieses GPT sie hatte, sehen Sie vor dem 28. Februar 2027 in ChatGPT nach und tragen Sie sie von Hand ein.',
   'Bookkeeping of the plugin': 'Verwaltungsangaben des Plugins',
   'short description': 'kurze Beschreibung',
   'long description': 'lange Beschreibung',
@@ -246,7 +244,6 @@ export default {
     'Dieses GPT wurde verwendet, aber keine Konfiguration in diesem Upload hat seine ID.',
   'No text file with instructions lies beside the API description.':
     'Neben der API-Beschreibung liegt keine Textdatei mit Anweisungen.',
-  'There are {1} API descriptions.': 'Es gibt {1} API-Beschreibungen.',
   'Each of these may be the instructions: {1}, {2}.':
     'Jede dieser Dateien kann die Anweisungen enthalten: {1}, {2}.',
   'Nothing says that {1} holds the instructions of a GPT.':
@@ -336,8 +333,6 @@ export default {
     'Nach Name und Text beschreibt diese Datei wohl, wie man einen GPT einrichtet oder veröffentlicht, und nicht, was der GPT wissen soll. Entfernen Sie sie in diesem Fall aus dem Projekt der App.',
   'This file seems to describe how the GPT was set up. It has headings for: {1}. Copy from there what is missing in the app. It was left out of the knowledge. If the GPT used it as knowledge, add it to the project of the app by hand.':
     'Diese Datei scheint zu beschreiben, wie der GPT eingerichtet war. Sie hat Überschriften für: {1}. Kopieren Sie von dort, was in der App fehlt. Sie wurde nicht als Wissen übernommen. Hat der GPT sie als Wissen verwendet, fügen Sie sie dem Projekt der App von Hand hinzu.',
-  'It starts like an API description, but this importer cannot read it: it is damaged, or it has no paths. No integration was made from it. Export it again from the editor of the GPT.':
-    'Die Datei beginnt wie eine API-Beschreibung, aber der Import kann sie nicht lesen: Sie ist beschädigt oder hat keine Pfade. Daraus wurde keine Integration. Kopieren Sie die Beschreibung noch einmal aus dem Editor des GPT.',
   'ChatGPT and iHub do not read this kind of file as knowledge, so it was left out. The import works without it.':
     'ChatGPT und iHub lesen diese Art von Datei nicht als Wissen, deshalb wurde sie weggelassen. Der Import funktioniert ohne sie.',
   '{1} says how the action signed in. See the line on it.':
@@ -360,5 +355,64 @@ export default {
   'No export holds the key. An admin chooses the sign-in in the integration and enters the key there.':
     'Kein Export enthält den Schlüssel. Ein Administrator muss die Anmeldung in der Integration wählen und den Schlüssel dort eingeben.',
   'The integration in iHub is prepared for it. No export holds the key, so an admin has to enter it there.':
-    'Die Integration in iHub ist darauf vorbereitet. Kein Export enthält den Schlüssel, deshalb muss ein Administrator ihn dort eingeben.'
+    'Die Integration in iHub ist darauf vorbereitet. Kein Export enthält den Schlüssel, deshalb muss ein Administrator ihn dort eingeben.',
+  'It lies outside the folder of the skill that was imported, so no app got it. If it belongs to a GPT, put the instructions of that GPT into a file called "instructions.txt" and upload the files again.':
+    'Die Datei liegt außerhalb des Ordners des Skills, der importiert wurde. Deshalb hat keine App sie bekommen. Wenn sie zu einem GPT gehört, legen Sie dessen Anweisungen in eine Datei mit dem Namen „instructions.txt“ und laden Sie die Dateien erneut hoch.',
+  'Words about sharing or publishing stand in {1}. Look there, and in ChatGPT, who could use this GPT before you switch the app on.':
+    'Etwas über Freigabe oder Veröffentlichung steht in {1}. Sehen Sie dort und in ChatGPT nach, wer dieses GPT nutzen konnte, bevor Sie die App einschalten.',
+  'Headings between the conversation starters': 'Überschriften zwischen den Einstiegsfragen',
+  'The starters of an app have no headings. The starters below them moved.':
+    'Die Einstiegsfragen einer App haben keine Überschriften. Die Fragen darunter wurden übernommen.',
+  'This importer found no field with the name of the GPT. The name comes from the title of the README file. Change it in the app if it is wrong.':
+    'Der Import hat kein Feld mit dem Namen des GPT gefunden. Der Name stammt aus dem Titel der README-Datei. Ändern Sie ihn in der App, wenn er falsch ist.',
+  'Words for some of them stand in {1}. Look there too.':
+    'Etwas zu einigen davon steht in {1}. Sehen Sie auch dort nach.',
+  'Instructions, another version: {1}': 'Anweisungen, andere Fassung: {1}',
+  'The upload holds longer and shorter versions of the instructions. {1} was used: it is the longest one that fits the 8,000 characters a GPT takes, or the shortest if none fits. iHub takes longer texts too, so put this version into the app if it is the better one.':
+    'Die Dateien enthalten längere und kürzere Fassungen der Anweisungen. Verwendet wurde {1}: die längste, die in die 8.000 Zeichen eines GPT passt, oder die kürzeste, wenn keine passt. iHub nimmt auch längere Texte an. Tragen Sie diese Fassung in die App ein, wenn sie die bessere ist.',
+  'Another API description. The configuration of the GPT names {1}, so only that one was used.':
+    'Eine weitere API-Beschreibung. Die Konfiguration des GPT nennt {1}, deshalb wurde nur diese verwendet.',
+  'A part of {1}, which holds all of its operations, so only that one was used.':
+    'Ein Teil von {1}. Dort stehen alle Operationen dieser Datei, deshalb wurde nur jene verwendet.',
+  'It has words for these settings: {1}.': 'Sie enthält etwas zu diesen Einstellungen: {1}.',
+  'File of a skill: {1}': 'Datei eines Skills: {1}',
+  'Skill {1}': 'Skill {1}',
+  'It is a skill beside the GPT, not a part of its instructions, so the app did not get it. If you need it, add it under Admin → Skills.':
+    'Das ist ein Skill neben dem GPT und kein Teil seiner Anweisungen, deshalb hat die App ihn nicht bekommen. Wenn Sie ihn brauchen, fügen Sie ihn unter Admin → Skills hinzu.',
+  'Open placeholders in the instructions': 'Offene Platzhalter in den Anweisungen',
+  'The instructions seem to hold placeholders that somebody has to fill in: {1}. The text moved as it is. Fill them in in the app, unless the model is meant to write them.':
+    'Die Anweisungen enthalten anscheinend Platzhalter, die jemand ausfüllen muss: {1}. Der Text wurde unverändert übernommen. Füllen Sie die Platzhalter in der App aus, außer das Modell soll sie selbst schreiben.',
+  'Files the instructions name': 'Dateien, die die Anweisungen nennen',
+  'The instructions name files that the upload does not hold under this name: {1}. Compare them with the files of the project, and correct the name or add the file.':
+    'Die Anweisungen nennen Dateien, die unter diesem Namen nicht hochgeladen wurden: {1}. Vergleichen Sie sie mit den Dateien des Projekts und korrigieren Sie den Namen oder fügen Sie die Datei hinzu.',
+  'Entry in the GPT store': 'Eintrag im GPT Store',
+  'iHub has no store. An app has a name, a description and categories.':
+    'iHub hat keinen Store. Eine App hat einen Namen, eine Beschreibung und Kategorien.',
+  'Actions as {1} has them': 'Aktionen, wie sie in {1} stehen',
+  'Words about signing in stand in {1}. Look there how the action signed in, and compare it with the editor of the GPT.':
+    'Etwas über die Anmeldung steht in {1}. Sehen Sie dort nach, wie sich die Aktion angemeldet hat, und vergleichen Sie es mit dem Editor des GPT.',
+  'Skill read as a custom GPT, which is an assumption':
+    'Skill als Custom GPT gelesen – das ist eine Annahme',
+  'The upload has no "plugin.json", which every plugin of OpenAI\'s migration has. Its skill became an app. If it is only a skill, delete the app and add the skill under Admin → Skills.':
+    'Die Datei „plugin.json“ fehlt, die jedes Plugin aus der Umstellung von OpenAI hat. Der Skill wurde trotzdem zu einer App. Wenn es nur ein Skill ist, löschen Sie die App und fügen Sie den Skill unter Admin → Skills hinzu.',
+  '{1} If this GPT had them, look them up in ChatGPT before 28 February 2027 and add them by hand.':
+    '{1} Wenn dieses GPT sie hatte, sehen Sie sie vor dem 28. Februar 2027 in ChatGPT nach und tragen Sie sie von Hand ein.',
+  "OpenAI's migration does not put them into the plugin.":
+    'Die Umstellung von OpenAI nimmt sie nicht in das Plugin auf.',
+  'A skill does not hold them.': 'Ein Skill enthält sie nicht.',
+  'A field stands twice in it.': 'Ein Feld steht doppelt darin.',
+  'It has no paths, so there is nothing to call.':
+    'Sie hat keine Pfade, also gibt es nichts aufzurufen.',
+  'It is damaged. The first error is in line {1}.':
+    'Sie ist beschädigt. Der erste Fehler steht in Zeile {1}.',
+  'It is damaged.': 'Sie ist beschädigt.',
+  'It starts like an API description, but this importer cannot read it.':
+    'Die Datei beginnt wie eine API-Beschreibung, aber der Import kann sie nicht lesen.',
+  'It names these operations: {1}.': 'Sie nennt diese Operationen: {1}.',
+  'No integration was made from it. The details show its text without its keys. Repair it, or export it again from the editor of the GPT.':
+    'Es wurde keine Integration daraus. Die Details zeigen den Text ohne Schlüssel. Reparieren Sie die Datei, oder exportieren Sie sie erneut aus dem Editor des GPT.',
+  '{1} has a heading for the instructions, but this importer cannot tell which text belongs to it. Copy the instructions into a file of their own.':
+    '{1} hat eine Überschrift für die Anweisungen, aber der Import kann nicht erkennen, welcher Text dazugehört. Kopieren Sie die Anweisungen in eine eigene Datei.',
+  'There are {1} API descriptions: {2}. Leave only the one of the GPT, or one that holds the operations of all.':
+    'Es gibt {1} API-Beschreibungen: {2}. Lassen Sie nur die des GPT übrig, oder eine, die die Operationen aller enthält.'
 };
