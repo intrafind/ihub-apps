@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { say } from '../../messages.js';
+import { joined, say } from '../../messages.js';
 import { pointer } from '../../ledger.js';
 import { lost, manual, settleMany } from './fates.js';
-import { settleSettings } from './settings.js';
-import { baseName, isEmpty, isObject, isText, listOf } from './values.js';
+import { listed } from '../support.js';
+import { isHarmless, settleSettings } from './settings.js';
+import { baseName, isEmpty, isObject, isText, listOf, textOf } from './values.js';
 
 /**
  * The settings of the server, `librechat.yaml`.
@@ -18,18 +19,106 @@ const SERVER_FILE = /^librechat[^/]*\.ya?ml$/i;
 /** The parts of the file that hold something for an app. */
 const TELLING = ['modelSpecs', 'mcpServers', 'endpoints'];
 
+/** `modelSpecs:` without anything below it, and its `list` beside it. */
+const isBareList = root =>
+  'modelSpecs' in root && isEmpty(root.modelSpecs) && Array.isArray(root.list);
+
 /** The server file by its name, or under another name by its list of model specifications. */
+/** What an entry of the model menu holds in its `preset`. */
+const IN_PRESET = ['promptPrefix', 'endpoint', 'agent_id', 'modelLabel', 'maxContextTokens'];
+
+/** An entry of the model menu, also when its `preset` came out empty. */
+const isSpec = value =>
+  isObject(value) &&
+  (isObject(value.preset) || ('preset' in value && isEmpty(value.preset)) || isFlat(value));
+/** Its `preset` and what belongs in it stand side by side. */
+const isFlat = value =>
+  isObject(value) && !isObject(value.preset) && IN_PRESET.some(key => !isEmpty(value[key]));
+
+/**
+ * Entries of the model menu that broken indentation has put where LibreChat does not look: a list
+ * of them in another place, or entries of the right list whose `preset` is empty.
+ *
+ * @returns {{at: string, value: unknown, count: number}[]}
+ */
+function misplacedSpecs(root) {
+  const found = [];
+  const visit = (value, at, depth) => {
+    if (depth > 4 || value === null || typeof value !== 'object') return;
+    if (at === '/modelSpecs/list') {
+      listOf(value).forEach((entry, index) => {
+        if (isFlat(entry)) found.push({ at: at + pointer(index), value: entry, count: 1 });
+      });
+      return;
+    }
+    const isList = Array.isArray(value) && value.some(isSpec) && value.every(isObject);
+    if (isList && value.some(entry => 'preset' in entry || isText(entry.promptPrefix))) {
+      found.push({ at, value, count: value.length });
+      return;
+    }
+    for (const [key, child] of Object.entries(value)) visit(child, at + pointer(key), depth + 1);
+  };
+  visit(root, '', 0);
+  // A `preset` that ended up beside the list it belongs to.
+  const above = [
+    ['', root],
+    ['/modelSpecs', root.modelSpecs]
+  ];
+  for (const [at, value] of above) {
+    if (isObject(value?.preset)) found.push({ at: `${at}/preset`, value: value.preset, count: 0 });
+  }
+  return found;
+}
+
+/** One line for all of them: what is wrong, where they belong, and what they hold. */
+function settleMisplaced({ ledger }, path, places) {
+  const names = places
+    .flatMap(({ value }) => (Array.isArray(value) ? value : [value]))
+    .map(entry => textOf(entry.label) || textOf(entry.name))
+    .filter(isText);
+  const lists = places.map(({ at }) => at.slice(1).replaceAll('/', ' › '));
+  const why = joined([
+    say`The indentation of this file is broken, so entries of the model menu stand at the wrong level: ${listed(lists, 5)}. LibreChat expects them below "modelSpecs", in "list", each with its settings in "preset", two spaces further in for each level.`,
+    names.length > 0 && say`Entries: ${listed(names, 20)}.`,
+    say`No app was made from them. Correct the indentation and import the file again.`
+  ]);
+  for (const { at } of places) {
+    ledger.settle(path, at, {
+      ...lost(say`Model menu at the wrong level`, why),
+      group: 'misplaced',
+      secret: (where, value) => !isHarmless(where, value) && !isInstructions(where)
+    });
+  }
+}
+
+/** A text of an assistant, which an admin may want to copy. The ledger hides keys in it. */
+const isInstructions = at => /\/(promptPrefix|instructions|system|greeting)$/.test(at);
+
 export function serverFileOf(files, path) {
   if (!/\.ya?ml$/i.test(path)) return undefined;
   const root = files.yaml(path);
   if (!isObject(root)) return undefined;
   const isNamed = SERVER_FILE.test(baseName(path));
-  return isNamed || Array.isArray(root.modelSpecs?.list) ? root : undefined;
+  return isNamed || Array.isArray(root.modelSpecs?.list) || isBareList(root) ? root : undefined;
 }
 
 /** Whether this file is enough to know that the upload comes from LibreChat. */
-export const isTellingServerFile = (files, path) =>
-  TELLING.some(key => isObject(serverFileOf(files, path)?.[key]));
+export function isTellingServerFile(files, path) {
+  const root = serverFileOf(files, path);
+  if (!root) return false;
+  return TELLING.some(key => isObject(root[key])) || misplacedSpecs(root).length > 0;
+}
+
+/** What to say when a file called `librechat.yaml` is no YAML at all. */
+export function hintOnServerFile(files) {
+  const path = files.paths.find(
+    one =>
+      SERVER_FILE.test(baseName(one)) && !isObject(files.yaml(one)) && files.text(one).trim() !== ''
+  );
+  return path
+    ? say`${path} is not valid YAML, most likely because its indentation is broken. Each level needs two more spaces than the one above it. Correct it, for example with a YAML checker, and import it again.`
+    : '';
+}
 
 /** Settings of the whole server in librechat.yaml. An admin of iHub makes them there. */
 const SERVER_SETTINGS =
@@ -55,8 +144,12 @@ export function readServerFile(context, path, root) {
         of.mcp.push({ kind: 'mcp', path, value, at: pointer('mcpServers', name) });
     }
   }
+  const misplaced = misplacedSpecs(root);
+  const isMisplaced = index => misplaced.some(({ at }) => at === `/modelSpecs/list/${index}`);
+  if (misplaced.length > 0) settleMisplaced(context, path, misplaced);
   listOf(root.modelSpecs?.list).forEach((value, index) => {
-    if (isObject(value)) context.modelSpecs.push({ path, value, index, root });
+    if (isObject(value) && !isMisplaced(index))
+      context.modelSpecs.push({ path, value, index, root });
   });
   if (isObject(root.modelSpecs)) {
     settleMany(
@@ -77,7 +170,10 @@ export function readServerFile(context, path, root) {
     const names =
       key === 'endpoints' && isObject(root[key])
         ? [
-            ...Object.keys(root[key]).filter(name => !['custom', 'agents', 'all'].includes(name)),
+            // `allowedAddresses` and the like are lists, no providers.
+            ...Object.keys(root[key]).filter(
+              name => !['custom', 'agents', 'all'].includes(name) && !Array.isArray(root[key][name])
+            ),
             ...listOf(root[key].custom).map(entry => entry?.name)
           ].filter(isText)
         : [];

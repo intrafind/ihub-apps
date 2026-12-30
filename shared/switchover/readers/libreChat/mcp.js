@@ -225,7 +225,21 @@ function addMcpServer(context, assistant, server) {
         reference: true,
         secret: addressOf(ledger.valueAt(record.path, `${record.at}${base}/url`) || '').hidden
       });
-      claim(context, assistant, record, `${base}/title`, `mcp:${index}`, what, { reference: true });
+      const title = textOf(ledger.valueAt(record.path, `${record.at}${base}/title`));
+      const isFirst = claim(context, assistant, record, `${base}/title`, `mcp:${index}`, what, {
+        reference: true
+      });
+      // The line on the value stands at the first assistant with this server.
+      if (title && !isFirst && record === best) {
+        ledger.note({
+          assistant: assistant.key,
+          slot: `mcp:${index}`,
+          what: say`Title of ${what}: ${title}`,
+          outcome: 'info',
+          why: say`Another assistant uses the same server. The lines on its address and its settings stand there.`,
+          file: record.path
+        });
+      }
       settle(
         context,
         assistant,
@@ -259,7 +273,8 @@ function settleSecondMcp(context, assistant, record, best, { what }) {
         ...info(say`Second copy of ${what}`, say`The same is in ${best.path}.`),
         secret:
           hidesKey(at, value) ||
-          [...Object.keys(HIDDEN_MCP_FIELDS), 'args'].includes(at.split('/')[1])
+          ([...Object.keys(HIDDEN_MCP_FIELDS), 'args'].includes(at.split('/')[1]) &&
+            !isHarmless(at, value))
       });
     } else if (at === '/url' && isText(first.config.url)) {
       settle(context, assistant, record, `${second.base}/url`, {
@@ -272,6 +287,10 @@ function settleSecondMcp(context, assistant, record, best, { what }) {
     }
   }
 }
+
+/** For the ledger: hide what is not known to be harmless, by its place below the server. */
+const hidesUnless = (record, base) => (path, value) =>
+  !isHarmless(path.slice(record.at.length + base.length), value);
 
 function settleMcpSettings(context, assistant, record, base, about) {
   const { ledger } = context;
@@ -290,9 +309,9 @@ function settleMcpSettings(context, assistant, record, base, about) {
     one(key, {
       ...manual(
         say`Settings of ${what}: ${label} (${key})`,
-        say`They may hold keys, so the values are not shown.${names} An admin has to enter them in iHub.${more}`
+        say`They may hold keys, so only values that are none are shown.${names} An admin has to enter them in iHub.${more}`
       ),
-      secret: true
+      secret: hidesUnless(record, base)
     });
   }
   // The name of a script tells which server it is; any other argument can be a key.

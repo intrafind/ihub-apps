@@ -7,6 +7,7 @@ import { info, lost, nobody, PICTURE_WHY, settle, settleByRules } from './fates.
 import { FILE_METADATA_RULES, FILE_RULES } from './files.js';
 import { mcpName } from './mcp.js';
 import { settlePrompts } from './prompts.js';
+import { hintOnServerFile } from './server.js';
 import { settleSettings } from './settings.js';
 import { settleSkills, skillOfFile } from './skills.js';
 import { settleSecrets, withoutScheme } from './tools.js';
@@ -135,6 +136,12 @@ export function readLeftovers(context) {
           say`Database file ${baseName(path)}`,
           say`This importer cannot read the BSON files of mongodump. Export the collection with mongoexport as JSON.`
         )
+      );
+    } else if (hintOnServerFile(files.only([path]))) {
+      ledger.settle(
+        path,
+        '',
+        lost(say`Settings of the server (${baseName(path)})`, hintOnServerFile(files.only([path])))
       );
     } else if (pictureOwner(context, path) !== undefined) {
       const owner = pictureOwner(context, path) || say`an assistant`;

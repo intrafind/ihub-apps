@@ -242,8 +242,9 @@ const SIGN_IN_FIELD = {
 export function settleSignIn(context, assistant, record, at, name, more = '') {
   const value = context.ledger.valueAt(record.path, record.at + at);
   if (isEmpty(value)) return;
-  const key = at.slice(at.lastIndexOf('/') + 1);
-  const secret = isSecret(at.slice(at.lastIndexOf('/')), value) || /Preview$/.test(key);
+  // An entry of a list is named after the list.
+  const key = at.split('/').findLast(name => !/^\d+$/.test(name));
+  const secret = isSecret(`/${key}`, value) || /Preview$/.test(key);
   const about = Object.hasOwn(SIGN_IN_FIELD, key) ? say`${SIGN_IN_FIELD[key]} (${key})` : key;
   const url = typeof value === 'string' ? addressOf(value) : { hidden: false };
   settle(context, assistant, record, at, {

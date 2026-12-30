@@ -27,6 +27,7 @@ import { PRESET_RULES, readTexts } from './presets.js';
 import { readNamedSkills } from './skills.js';
 import { readTeam } from './team.js';
 import { readTool, readTools } from './tools.js';
+import { attemptRecord } from '../support.js';
 import { isEmpty, isObject, isText, listOf, textOf } from './values.js';
 
 /**
@@ -107,8 +108,9 @@ export function prepareSpecs(context) {
 
 export function readModelSpecs(context) {
   for (const entry of context.modelSpecs) {
-    if (entry.isApp) readSpec(context, entry);
-    else settleSpec(context, entry);
+    attemptRecord(context, entry.main, () =>
+      entry.isApp ? readSpec(context, entry) : settleSpec(context, entry)
+    );
   }
 }
 

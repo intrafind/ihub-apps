@@ -50,31 +50,43 @@ export function settleCopies(context, kind) {
     );
     for (const other of others) {
       spare.add(other);
+      const isHere = other.path === main.path;
+      const isNewer = age(main) > age(other);
+      const same = isHere
+        ? say`The same as in the other copy in this file.`
+        : say`The same as in ${main.path}.`;
+      const differs = isHere
+        ? isNewer
+          ? say`Differs from the other copy in this file, which is newer and was used.`
+          : say`Differs from the other copy in this file, which is more complete or stands first and was used.`
+        : isNewer
+          ? say`Differs from ${main.path}, which is newer and was used.`
+          : say`Differs from ${main.path}, which is more complete or stands first and was used.`;
       const name = say`${KIND_NAME[kind]} ${firstText(other.value.name) || asText(id)}`;
       // Code and its settings can hold a password somebody typed into them.
       const secret = kind === 'tool' || kind === 'function';
       const compare = (mine, theirs, where, words) => {
         for (const [key, value] of Object.entries(mine)) {
           const at = where + pointer(key);
-          const same = canonical(value) === canonical(theirs[key]);
-          if (!same && isObject(value) && isObject(theirs[key])) {
+          const isSame = canonical(value) === canonical(theirs[key]);
+          if (!isSame && isObject(value) && isObject(theirs[key])) {
             compare(value, theirs[key], at, [...words, key]);
             continue;
           }
           const isDate = SAFE_IN_COPY.has(key);
           // A field only the copy has: nobody knows it, so it is left to the ledger.
-          if (!same && !(key in theirs) && !isDate) continue;
+          if (!isSame && !(key in theirs) && !isDate) continue;
           ledger.settle(other.path, at, {
-            ...(same || isDate
+            ...(isSame || isDate
               ? {
                   what: say`${name}, second copy`,
                   outcome: 'info',
-                  why: say`The same as in ${main.path}.`
+                  why: same
                 }
               : {
                   what: say`${name}, second copy: ${[...words, key].join(' › ')}`,
                   outcome: 'lost',
-                  why: say`Differs from ${main.path}, which is newer or more complete and was used.`
+                  why: differs
                 }),
             secret
           });

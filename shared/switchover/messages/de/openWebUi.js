@@ -80,10 +80,6 @@ export default {
   'Bookkeeping of Open WebUI': 'Verwaltungsangaben von Open WebUI',
   '{1}, settings': '{1}, Einstellungen',
   'It had these settings: {1}. {2}{3}': 'Es hatte diese Einstellungen: {1}. {2}{3}',
-  'Their values are in the export but not shown here, because they can hold passwords.':
-    'Ihre Werte stehen im Export, werden hier aber nicht gezeigt, weil sie Passwörter enthalten können.',
-  'Exports do not hold their values. Write them down in Open WebUI before you switch it off.':
-    'Exporte enthalten ihre Werte nicht. Notieren Sie sie in Open WebUI, bevor Sie es abschalten.',
   ' People could also have settings of their own.':
     ' Personen konnten auch eigene Einstellungen haben.',
   'Tool {1} (code)': 'Tool {1} (Code)',
@@ -145,8 +141,6 @@ export default {
   'setting {1}': 'Einstellung {1}',
   'This importer does not know this setting. Its value is not shown, because it can be a password.':
     'Dieser Import kennt diese Einstellung nicht. Ihr Wert wird nicht gezeigt, weil er ein Passwort sein kann.',
-  'Differs from {1}, which is newer or more complete and was used.':
-    'Weicht von {1} ab. Diese Datei ist neuer oder vollständiger und wurde verwendet.',
   'Setting {1} of {2}': 'Einstellung {1} von {2}',
   'a tool': 'einem Tool',
   'It belongs to Python code that is not moved. Enter it again if you rebuild the tool.':
@@ -233,8 +227,6 @@ export default {
     'Geben Sie ihr den Namen der Wissensdatenbank und importieren Sie noch einmal.',
   'The export names this file but does not contain it. Download it in Open WebUI (Workspace → Knowledge) and add it to the project of this app.':
     'Der Export nennt diese Datei, enthält sie aber nicht. Laden Sie sie in Open WebUI herunter („Workspace → Knowledge“) und fügen Sie sie dem Projekt dieser App hinzu.',
-  'The project in iHub gets no description. Add it there if it helps people to find the right one.':
-    'Das Projekt in iHub bekommt keine Beschreibung. Tragen Sie dort eine ein, wenn sie beim Finden hilft.',
   'Entry of the model list': 'Eintrag der Modellliste',
   instructions: 'Anweisungen',
   knowledge: 'Wissen',
@@ -517,5 +509,23 @@ export default {
   'Moved as {1}. It held a part that can be a password, such as a user name, a parameter or a key in the path. Enter it in iHub if the server needs it.':
     'Übernommen als {1}. Die Adresse enthielt einen Teil, der ein Passwort sein kann, zum Beispiel einen Benutzernamen, einen Parameter oder einen Schlüssel im Pfad. Geben Sie ihn in iHub ein, wenn der Server ihn braucht.',
   'It held a part that can be a password, such as a user name, a parameter or a key in the path. That part was left out: enter it in iHub if the server needs it.':
-    'Sie enthielt einen Teil, der ein Passwort sein kann, zum Beispiel einen Benutzernamen, einen Parameter oder einen Schlüssel im Pfad. Dieser Teil wurde weggelassen: Geben Sie ihn in iHub ein, wenn der Server ihn braucht.'
+    'Sie enthielt einen Teil, der ein Passwort sein kann, zum Beispiel einen Benutzernamen, einen Parameter oder einen Schlüssel im Pfad. Dieser Teil wurde weggelassen: Geben Sie ihn in iHub ein, wenn der Server ihn braucht.',
+  '{1} is a list of knowledge of Open WebUI. It holds no assistant. Add the export of the models (in Open WebUI: Workspace, Models, Export) and upload both together.':
+    '{1} ist eine Wissensliste aus Open WebUI. Sie enthält keinen Assistenten. Fügen Sie den Export der Modelle hinzu (in Open WebUI: Workspace, Models, Export) und laden Sie beides zusammen hoch.',
+  '{1} (default: {2})': '{1} (Standard: {2})',
+  'Their values are in the export. This report hides those that may be a password.':
+    'Ihre Werte sind im Export. Dieser Bericht verbirgt diejenigen, die ein Passwort sein können.',
+  'Exports do not hold the values an admin has set. Write them down in Open WebUI before you switch it off.':
+    'Exporte enthalten nicht die Werte, die ein Administrator eingestellt hat. Schreiben Sie sie in Open WebUI ab, bevor Sie es abschalten.',
+  'The same as in the other copy in this file.': 'Wie in der anderen Kopie in dieser Datei.',
+  'Differs from the other copy in this file, which is newer and was used.':
+    'Weicht von der anderen Kopie in dieser Datei ab, die neuer ist und verwendet wurde.',
+  'Differs from the other copy in this file, which is more complete or stands first and was used.':
+    'Weicht von der anderen Kopie in dieser Datei ab, die vollständiger ist oder zuerst steht und verwendet wurde.',
+  'Differs from {1}, which is newer and was used.':
+    'Weicht von {1} ab; diese Kopie ist neuer und wurde verwendet.',
+  'Differs from {1}, which is more complete or stands first and was used.':
+    'Weicht von {1} ab; diese Kopie ist vollständiger oder steht zuerst und wurde verwendet.',
+  'The import does not take it over. If iHub now has a project with these files, you can add it there.':
+    'Der Import übernimmt sie nicht. Wenn iHub jetzt ein Projekt mit diesen Dateien hat, können Sie sie dort ergänzen.'
 };

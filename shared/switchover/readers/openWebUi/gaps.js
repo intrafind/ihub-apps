@@ -5,7 +5,7 @@ import { joined, say } from '../../messages.js';
 import { asText, pointer } from '../../ledger.js';
 import { NAME_IT } from './knowledgeFiles.js';
 import { WHERE_SERVERS } from './tools.js';
-import { baseName, firstText, listOf } from './values.js';
+import { baseName, firstText, hidesSetting, listOf } from './values.js';
 
 /**
  * What no export shows.
@@ -24,7 +24,7 @@ export function noteGaps(context, models) {
         what: say`Setting ${key} of ${owner ? firstText(owner.value.name, owner.value.id) : say`a tool`}`,
         outcome: 'lost',
         why: say`It belongs to Python code that is not moved. Enter it again if you rebuild the tool.`,
-        secret: true
+        secret: hidesSetting
       });
     }
   }

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { isSecretPath, leavesOf } from '../../ledger.js';
-import { isAboutField, maskText } from '../../secrets.js';
+import { isAboutField, isPlainWords, maskText } from '../../secrets.js';
 import { settle } from './fates.js';
 import { isEmpty, unescapeKey } from './values.js';
 
@@ -43,15 +43,36 @@ const isPathOf = (text, ending) =>
 const PROGRAM = /^(?:[\w@~.:\\/-]*[\\/])?[a-z][\w.-]{0,30}$/i;
 const SCRIPT = /^[\w@~.:\\/-]+\.(?:[cm]?js|ts|py|sh|jar|exe|rb|php)$/i;
 
+/** Only the name of a place where the key is, or what LibreChat fills in: `Bearer ${WIKI_TOKEN}`. */
+const PLACE_OF_KEY =
+  /^(?:(?:Bearer|Basic|Token)\s+)?(?:\$\{\w{1,80}\}|\{\{\w{1,80}\}\})$|^user_provided$/i;
+/** Headers and environment variables that never hold a key. */
+const PLAIN_HEADER = /^(accept(-language|-encoding)?|content-type|user-agent)$/i;
+const PLAIN_VARIABLE =
+  /^(?:\w+_)?(?:log_?level|env|region|tz|lang|language|locale|timeout|debug|port|mode)$/i;
+
+/** Whether a header or an environment variable can be shown. */
+function isPlainSetting(name, value) {
+  if (maskText(value) !== value) return false;
+  if (PLAIN_HEADER.test(name)) return true;
+  return PLAIN_VARIABLE.test(name) && value.length <= 30 && !LOOKS_LIKE_KEY.test(value);
+}
+
 /** Whether a setting can be shown in the report. In doubt it can not. */
 export function isHarmless(at, value) {
   if (typeof value !== 'string') return !isSecretPath(at);
+  if (PLACE_OF_KEY.test(value.trim())) return true;
   const keys = at.split('/').slice(1).map(unescapeKey);
-  if (isSecretPath(at) || keys.some(key => HOLDS_KEYS.has(key))) return false;
   const name = keys.findLast(key => !/^\d+$/.test(key)) ?? '';
+  if (isSecretPath(at)) return false;
+  if (keys.some(key => HOLDS_KEYS.has(key))) {
+    const holder = keys.at(-2);
+    return ['headers', 'requestHeaders', 'env'].includes(holder) && isPlainSetting(name, value);
+  }
   if (keys.includes('args')) return isPathOf(value, SCRIPT) && maskText(value) === value;
   if (name === 'command') return isPathOf(value, PROGRAM) && maskText(value) === value;
-  if (!(HARMLESS.has(name) || isAboutField(keys)) || maskText(value) !== value) return false;
+  if (!(HARMLESS.has(name) || isAboutField(keys) || isPlainWords(keys, value))) return false;
+  if (maskText(value) !== value) return false;
   // Without a scheme (`${WIKI_URL}/mcp`, `wiki/mcp`) it is an address by the name of its field.
   if (/url$/i.test(name) && !value.includes('://')) return isPlainAddress(`http://${value}`);
   return [...value.matchAll(/[a-z][\w+.-]{0,30}:\/\/[^\s"'<>`)\]]+/gi)].every(([address]) =>

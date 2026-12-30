@@ -336,8 +336,6 @@ export default {
     'Zwei Dateien nennen für diesen Server verschiedene Adressen. Verwendet wurde die andere. Prüfen Sie, welche stimmt.',
   ' Names: {1}.': ' Namen: {1}.',
   'Settings of {1}: {2} ({3})': '{1}: Einstellungen ({3}): {2}',
-  'They may hold keys, so the values are not shown.{1} An admin has to enter them in iHub.{2}':
-    'Sie können Schlüssel enthalten, deshalb zeigt der Bericht die Werte nicht.{1} Ein Administrator muss sie in iHub eingeben.{2}',
   'Personal values of {1}': '{1}: persönliche Werte',
   'Each person entered a value of their own in LibreChat, for example a key: {1}.{2}':
     'Jede Person gab in LibreChat einen eigenen Wert ein, zum Beispiel einen Schlüssel: {1}.{2}',
@@ -705,5 +703,19 @@ export default {
     'Die Adresse enthielt einen Teil, der ein Schlüssel sein kann. Die App hat sie ohne diesen Teil bekommen. Ein Administrator muss ihn in iHub ergänzen.',
   'Settings of {1}: start arguments': 'Einstellungen von {1}: Startargumente',
   'An argument can hold a key, so only the names of scripts are shown. An admin has to enter them in iHub.{1}':
-    'Ein Argument kann einen Schlüssel enthalten, deshalb werden nur die Namen von Skripten gezeigt. Ein Administrator muss sie in iHub eingeben.{1}'
+    'Ein Argument kann einen Schlüssel enthalten, deshalb werden nur die Namen von Skripten gezeigt. Ein Administrator muss sie in iHub eingeben.{1}',
+  'Settings of the server ({1})': 'Einstellungen des Servers ({1})',
+  'Title of {1}: {2}': 'Titel von {1}: {2}',
+  'Another assistant uses the same server. The lines on its address and its settings stand there.':
+    'Ein anderer Assistent verwendet denselben Server. Die Zeilen zu seiner Adresse und seinen Einstellungen stehen dort.',
+  'They may hold keys, so only values that are none are shown.{1} An admin has to enter them in iHub.{2}':
+    'Sie können Schlüssel enthalten, deshalb werden nur Werte gezeigt, die keine sind.{1} Ein Administrator muss sie in iHub eingeben.{2}',
+  'The indentation of this file is broken, so entries of the model menu stand at the wrong level: {1}. LibreChat expects them below "modelSpecs", in "list", each with its settings in "preset", two spaces further in for each level.':
+    'Die Einrückung dieser Datei ist fehlerhaft, deshalb stehen Einträge des Modellmenüs auf der falschen Ebene: {1}. LibreChat erwartet sie unter „modelSpecs“ in „list“, jeweils mit ihren Einstellungen in „preset“ und mit zwei Leerzeichen mehr je Ebene.',
+  'Entries: {1}.': 'Einträge: {1}.',
+  'No app was made from them. Correct the indentation and import the file again.':
+    'Aus ihnen wurde keine App. Korrigieren Sie die Einrückung und importieren Sie die Datei noch einmal.',
+  'Model menu at the wrong level': 'Modellmenü auf der falschen Ebene',
+  '{1} is not valid YAML, most likely because its indentation is broken. Each level needs two more spaces than the one above it. Correct it, for example with a YAML checker, and import it again.':
+    '{1} ist kein gültiges YAML, wahrscheinlich weil die Einrückung fehlerhaft ist. Jede Ebene braucht zwei Leerzeichen mehr als die darüber. Korrigieren Sie sie, zum Beispiel mit einem YAML-Prüfprogramm, und importieren Sie die Datei noch einmal.'
 };

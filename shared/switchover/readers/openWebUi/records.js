@@ -3,6 +3,7 @@
 
 import { say } from '../../messages.js';
 import { asText, plainText, pointer } from '../../ledger.js';
+import { attemptRecord } from '../support.js';
 import { baseName, count, firstText, isObject, settleKeys } from './values.js';
 
 /**
@@ -168,7 +169,9 @@ export function enterDocuments(context) {
           why: say`Entries in the list: ${root.total}, in this file: ${listed}. Export the other pages too.`
         });
       }
-      settleKeys(ledger, path, '', null, say`Paging of the list`, ['total', 'page', 'limit']);
+      attemptRecord(context, null, () =>
+        settleKeys(ledger, path, '', null, say`Paging of the list`, ['total', 'page', 'limit'])
+      );
     }
   }
 }

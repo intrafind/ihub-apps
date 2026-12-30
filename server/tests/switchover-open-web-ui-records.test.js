@@ -262,3 +262,76 @@ test('a voice without a name is empty', async () => {
     ['Empty in the export.']
   );
 });
+
+const filter = more => ({
+  id: 'mask',
+  name: 'Mask',
+  type: 'filter',
+  content: '',
+  meta: { description: 'Hides names' },
+  is_active: true,
+  is_global: true,
+  ...more
+});
+
+test('settings of a filter are shown unless they may be a password', async () => {
+  const code = [
+    'class Filter:',
+    '    class Valves(BaseModel):',
+    '        priority: int = 5',
+    '        mode: str = Field(default="strict", description="How")',
+    '        limit: int = Field(',
+    '            default=20,',
+    '            description="Most",',
+    '        )',
+    '        api_key: str = "hush-hush"',
+    '        note: str = Field(default="", description="x")',
+    ''
+  ].join('\n');
+  const result = await convert({
+    'models.json': [model()],
+    'functions.json': [
+      filter({
+        content: code,
+        valves: { priority: 7, mode: 'soft', api_key: 'hush-hush', other: 'swordfish9' }
+      })
+    ]
+  });
+  const [line] = linesOf(result, 'Filter Mask (code), settings');
+  assert.match(
+    line.why,
+    /: priority \(default: 5\), mode \(default: strict\), limit \(default: 20\), api_key, note, other\./
+  );
+  const text = all(result);
+  assert.match(text, /"soft"/);
+  assert.doesNotMatch(text, /hush-hush|swordfish9/);
+});
+
+test('two copies in one file are not said to be in different ones', async () => {
+  const both = await convert({
+    'models.json': [model({ updated_at: 2 }), model({ updated_at: 1, name: 'Old desk' })]
+  });
+  const [line] = linesOf(both, 'second copy: name');
+  assert.match(line.why, /Differs from the other copy in this file, which is newer/);
+  const alike = await convert({
+    'a.json': [model({ updated_at: 1 })],
+    'b.json': [model({ updated_at: 1, name: 'Old' })]
+  });
+  const [other] = linesOf(alike, 'second copy: name');
+  assert.match(other.why, /Differs from a\.json, which is more complete or stands first/);
+});
+
+test('nothing speaks of a project where none was made', async () => {
+  const knowledge = [{ id: 'k', name: 'Rules', type: 'collection', description: 'All rules' }];
+  const result = await convert({ 'models.json': [model({ meta: { knowledge } })] });
+  assert.equal(result.assistants[0].project, null);
+  assert.match(linesOf(result, 'Description of Rules')[0].why, /If iHub now has a project/);
+});
+
+test('knowledge without the models says what to add', async () => {
+  const base = { id: 'k', name: 'Rules', description: '', access_control: null, files: [] };
+  await assert.rejects(
+    convert({ 'knowledge.json': { items: [base], total: 1 } }),
+    /knowledge\.json is a list of knowledge of Open WebUI\. It holds no assistant\. Add the export/
+  );
+});

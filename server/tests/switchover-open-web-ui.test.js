@@ -387,7 +387,7 @@ describe('Open WebUI reader: code and shared things', () => {
     assert.match(row('Tool Calculator').why, /total \(Adds VAT\)/);
     assert.match(row('Tool gone').why, /not in this export/);
     assert.equal(row('MCP server erp').outcome, 'manual');
-    assert.match(row('Tool Calculator (code), settings').why, /api_key, digits\./);
+    assert.match(row('Tool Calculator (code), settings').why, /api_key, digits \(default: 2\)\./);
   });
 
   it('says what filters did, for one assistant or for all', async () => {

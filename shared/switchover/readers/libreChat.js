@@ -11,8 +11,9 @@ import { collectUsers } from './libreChat/mcp.js';
 import { prepareSpecs, readModelSpecs } from './libreChat/modelSpecs.js';
 import { readPreset } from './libreChat/presets.js';
 import { findRecords, isProof, parseFile } from './libreChat/records.js';
-import { isTellingServerFile } from './libreChat/server.js';
+import { hintOnServerFile, isTellingServerFile } from './libreChat/server.js';
 import { PRODUCT, textOf } from './libreChat/values.js';
+import { attemptRecord } from './support.js';
 
 /**
  * LibreChat has no export of agents, so they come from one of three places:
@@ -51,18 +52,22 @@ export const libreChat = {
     });
   },
 
-  read(files, ledger) {
+  /** For an upload no reader knows. */
+  hint: hintOnServerFile,
+
+  read(files, ledger, assistants = []) {
     const context = {
       files,
       ledger,
-      assistants: [],
+      assistants,
       contents: [],
       of: {},
       modelSpecs: [],
       specs: new Map(),
       takenContents: new Set()
     };
-    openDocuments(context);
+    const step = read => attemptRecord(context, null, read);
+    step(() => openDocuments(context));
     const agents = groupAgents(context);
     const presets = groupById(
       context.of.preset,
@@ -74,21 +79,25 @@ export const libreChat = {
         textOf(main.value.name) || textOf(main.value.title)
       ])
     );
-    collectPeople(context);
-    const specs = prepareSpecs(context);
-    collectUsers(context, [...agents, ...presets, ...specs]);
-    for (const [id, group] of agents) readAgent(context, id, group);
-    for (const [id, group] of presets) readPreset(context, id, group);
-    readModelSpecs(context);
-    readChats(context);
-    readLeftovers(context);
+    step(() => collectPeople(context));
+    const specs = attemptRecord(context, null, () => prepareSpecs(context), []);
+    step(() => collectUsers(context, [...agents, ...presets, ...specs]));
+    for (const [id, group] of agents) {
+      attemptRecord(context, group.main, () => readAgent(context, id, group));
+    }
+    for (const [id, group] of presets) {
+      attemptRecord(context, group.main, () => readPreset(context, id, group));
+    }
+    step(() => readModelSpecs(context));
+    step(() => readChats(context));
+    step(() => readLeftovers(context));
     if (context.assistants.length === 0) {
       ledger.note({
         what: say`Assistants`,
         why: say`These files hold no assistant. An entry of the model menu in librechat.yaml becomes an app when it has instructions of its own (promptPrefix). Upload the agents or presets of LibreChat beside this file.`
       });
     }
-    ownRecords(context);
+    step(() => ownRecords(context));
     return context.assistants;
   }
 };

@@ -19,11 +19,31 @@ const AGENT_FIELDS = [
   'instructions'
 ];
 
+/** Fields no other product has in an assistant. */
+const OWN_FIELDS = [
+  'model_parameters',
+  'tool_resources',
+  'tool_kwargs',
+  'agent_ids',
+  'end_after_tools',
+  'hide_sequential_outputs',
+  'recursion_limit'
+];
+
+/** An agent somebody wrote down or cut out, without its ID. */
+const isAgentWithoutId = value =>
+  !('id' in value) &&
+  !('_id' in value) &&
+  typeof value.name === 'string' &&
+  typeof value.instructions === 'string' &&
+  (OWN_FIELDS.some(key => key in value) ||
+    (typeof value.provider === 'string' && typeof value.model === 'string'));
 const isAgent = value =>
   isObject(value) &&
-  typeof value.id === 'string' &&
-  value.id.startsWith('agent_') &&
-  AGENT_FIELDS.some(key => key in value);
+  ((typeof value.id === 'string' &&
+    value.id.startsWith('agent_') &&
+    AGENT_FIELDS.some(key => key in value)) ||
+    isAgentWithoutId(value));
 /** An entry of an agent's history: the whole agent, often without any ID. */
 const isSnapshot = value =>
   isObject(value) &&

@@ -172,7 +172,7 @@ export function attach(context, assistant, found, what, reference, inPrompt) {
 
 const MISSING_FILE = say`The export names this file but does not contain it. Download it in Open WebUI (Workspace → Knowledge) and add it to the project of this app.`;
 
-export const NO_DESCRIPTION = say`The project in iHub gets no description. Add it there if it helps people to find the right one.`;
+export const NO_DESCRIPTION = say`The import does not take it over. If iHub now has a project with these files, you can add it there.`;
 
 const FILE_FACTS = [
   'id',

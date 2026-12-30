@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { say } from '../../messages.js';
+import { segmentsOf } from '../../ledger.js';
+import { isPlainWords, isSecretUnknown } from '../../secrets.js';
 import { asText, pointer } from '../../ledger.js';
 
 /**
@@ -29,6 +31,13 @@ export const count = value => (typeof value === 'number' ? value : 0);
 export const listOf = value => (Array.isArray(value) ? value : []);
 
 export const baseName = path => path.slice(path.lastIndexOf('/') + 1);
+
+/** For the ledger: whether a setting of Python code stays hidden. Numbers and plain words do not. */
+export function hidesSetting(path, value) {
+  const keys = segmentsOf(path);
+  if (typeof value === 'string') return !isPlainWords(keys, value);
+  return isSecretUnknown(keys, value);
+}
 
 /** Fields that are not part of what an assistant does. Missing ones are skipped. */
 export function settleKeys(ledger, path, at, assistant, what, keys, why = '') {

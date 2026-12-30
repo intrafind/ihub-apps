@@ -428,3 +428,92 @@ test('names, programs and scripts of a server are shown, its arguments are not',
   const [{ why }] = linesOf(result, 'Setting "endpoints"');
   assert.match(why, /Providers of models: Gateway\./);
 });
+
+const entry = (indent, label) =>
+  ['- name: x', `  label: ${label}`, '  preset:', '    endpoint: openAI', '    promptPrefix: Help.']
+    .map(line => `${indent}${line}\n`)
+    .join('');
+
+test('entries of the model menu at the wrong level are one line that says so', async () => {
+  const cases = [
+    [`modelSpecs:\nlist:\n${entry('  ', 'Desk')}${entry('  ', 'Shop')}`, 'list'],
+    [
+      'modelSpecs:\n  list:\n  - name: x\n    label: Desk\n    preset:\n    endpoint: openAI\n    promptPrefix: Help.\n',
+      'modelSpecs › list › 0'
+    ],
+    [`interface:\n  modelSpecs:\n    list:\n${entry('      ', 'Desk')}`, 'interface › modelSpecs']
+  ];
+  for (const [text, place] of cases) {
+    const result = await convert({ 'librechat.yaml': `version: '1'\n${text}` });
+    assert.equal(result.assistants.length, 0);
+    const lines = linesOf(result, 'Model menu at the wrong level');
+    assert.equal(lines.length, 1);
+    assert.match(lines[0].why, /indentation of this file is broken/);
+    assert.ok(lines[0].why.includes(place), lines[0].why);
+    assert.match(lines[0].why, /Entries: Desk/);
+    assert.ok(!result.report.some(({ unknown }) => unknown));
+  }
+  const right = await convert({
+    'librechat.yaml': `version: '1'\nmodelSpecs:\n  list:\n${entry('    ', 'Desk')}`
+  });
+  assert.equal(right.assistants.length, 1);
+  assert.equal(linesOf(right, 'wrong level').length, 0);
+});
+
+test('a librechat.yaml that is no YAML says that its indentation is broken', async () => {
+  await assert.rejects(
+    convert({ 'librechat.yaml': 'modelSpecs:\n list:\n   - name: a\n  label: x\n' }),
+    /librechat\.yaml is not valid YAML, most likely because its indentation is broken/
+  );
+});
+
+test('an agent without its ID is read as one of LibreChat', async () => {
+  const { id: _id, _id: _own, author: _author, ...rest } = agent({ model_parameters: {} });
+  const result = await convert({ 'agent.json': rest });
+  assert.equal(result.product, 'librechat');
+  assert.equal(result.assistants[0].app.name.en, 'Desk');
+  assert.ok(!result.report.some(({ why }) => /ChatGPT/.test(why)));
+});
+
+test('harmless settings of servers are shown, and a list of addresses is no provider', async () => {
+  const result = await convert({
+    'agents.json': [
+      agent({ tools: ['find_mcp_wiki'] }),
+      agent({ id: 'agent_b', _id: 'b', name: 'Shop', tools: ['find_mcp_wiki'] })
+    ],
+    ...server({
+      endpoints: {
+        allowedAddresses: ['10.0.0.1'],
+        openAI: { titlePrompt: 'Make a title' },
+        custom: [
+          {
+            name: 'Mist',
+            headers: { 'x-user': '{{LIBRECHAT_USER_ID}}' },
+            addParams: { plan: 'gold' }
+          }
+        ]
+      },
+      mcpServers: {
+        wiki: {
+          type: 'streamable-http',
+          url: 'https://wiki.example.com/mcp',
+          title: 'Wiki search',
+          oauth: { scopes: ['read', 'write'] },
+          env: { LOG_LEVEL: 'debug', DESK: 's3cret' }
+        }
+      }
+    })
+  });
+  const [endpoints] = linesOf(result, 'Setting "endpoints"');
+  assert.match(endpoints.why, /Providers of models: openAI, Mist\./);
+  const shown = endpoints.parts.map(({ value }) => value);
+  assert.ok(shown.includes('Make a title'));
+  assert.ok(shown.includes('{{LIBRECHAT_USER_ID}}'));
+  assert.ok(!shown.includes('gold'));
+  assert.match(linesOf(result, 'environment variables')[0].preview, /debug/);
+  assert.doesNotMatch(JSON.stringify(result.report), /s3cret/);
+  assert.equal(linesOf(result, 'Sign-in of MCP server wiki: 0').length, 0);
+  assert.equal(linesOf(result, 'rights it asks for (scopes)').length, 2);
+  const [title] = linesOf(result, 'Title of MCP server wiki: Wiki search');
+  assert.equal(title.assistantName, 'Shop');
+});

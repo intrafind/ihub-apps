@@ -17,6 +17,8 @@ import { readPrompt, readPromptVersions } from './openWebUi/prompts.js';
 import { enterDocuments, findRecords, KINDS, nameRecords, TELLING } from './openWebUi/records.js';
 import { readSkill } from './openWebUi/skills.js';
 import { firstText, PRODUCT } from './openWebUi/values.js';
+import { say } from '../messages.js';
+import { attemptRecord } from './support.js';
 
 /**
  * Open WebUI. Its export buttons write one JSON file per kind of thing, and
@@ -49,45 +51,68 @@ export const openWebUi = {
     });
   },
 
-  read(files, ledger) {
+  /** For an upload no reader knows: answers of the API that are of no use alone. */
+  hint(files) {
+    const isKnowledge = path =>
+      /\.json$/i.test(path) &&
+      findRecords(files.json(path) ?? null).some(({ kind }) =>
+        ['knowledge', 'folder'].includes(kind)
+      );
+    const path = files.paths.find(isKnowledge);
+    return path
+      ? say`${path} is a list of knowledge of Open WebUI. It holds no assistant. Add the export of the models (in Open WebUI: Workspace, Models, Export) and upload both together.`
+      : '';
+  },
+
+  read(files, ledger, assistants = []) {
     const context = {
       files,
       ledger,
-      assistants: [],
+      assistants,
       of: kind => context.records.filter(record => record.kind === kind),
       records: [],
       used: new Set()
     };
-    enterDocuments(context);
-    nameRecords(context);
-    for (const [kind] of KINDS) settleCopies(context, kind);
-    readPromptVersions(context);
+    const step = read => attemptRecord(context, null, read);
+    step(() => enterDocuments(context));
+    step(() => nameRecords(context));
+    for (const [kind] of KINDS) step(() => settleCopies(context, kind));
+    step(() => readPromptVersions(context));
     context.groups = new Map(context.of('group').map(({ value }) => [value.id, value.name]));
-    context.people = peopleIn(context);
-    indexServers(context);
-    indexKnowledge(context);
+    context.people = attemptRecord(context, null, () => peopleIn(context), new Map());
+    step(() => indexServers(context));
+    step(() => indexKnowledge(context));
 
-    const models = context.of('model').map(record => unwrapModel(context, record));
+    const models = context
+      .of('model')
+      .map(record => attemptRecord(context, record, () => unwrapModel(context, record)))
+      .filter(Boolean);
     context.modelNames = new Map(
       models.map(({ model }) => [model.id, firstText(model.name, model.id)])
     );
     context.assistantIds = new Set(models.filter(isAssistant).map(({ model }) => model.id));
     for (const entry of models) {
-      if (isAssistant(entry)) readAssistant(context, entry);
-      else readBaseModel(context, entry);
+      attemptRecord(context, entry, () =>
+        isAssistant(entry) ? readAssistant(context, entry) : readBaseModel(context, entry)
+      );
     }
 
-    for (const record of context.of('tool')) readTool(context, record);
-    for (const record of context.of('function')) readFunction(context, record);
-    for (const record of context.of('prompt')) readPrompt(context, record);
-    for (const record of context.of('skill')) readSkill(context, record);
-    for (const record of context.of('group')) readGroup(context, record);
-    for (const record of context.of('person')) readPerson(context, record);
-    readConfigs(context);
-    readKnowledgeRecords(context);
-    readNotes(context);
-    readOtherFiles(context);
-    noteGaps(context, models);
+    for (const [kind, read] of [
+      ['tool', readTool],
+      ['function', readFunction],
+      ['prompt', readPrompt],
+      ['skill', readSkill],
+      ['group', readGroup],
+      ['person', readPerson]
+    ]) {
+      for (const record of context.of(kind)) {
+        attemptRecord(context, record, () => read(context, record));
+      }
+    }
+    for (const read of [readConfigs, readKnowledgeRecords, readNotes, readOtherFiles]) {
+      step(() => read(context));
+    }
+    step(() => noteGaps(context, models));
     return context.assistants;
   }
 };

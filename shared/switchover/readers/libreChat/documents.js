@@ -7,6 +7,7 @@ import { nameLeftovers } from '../support.js';
 import { info } from './fates.js';
 import { KINDS, findRecords, parseFile } from './records.js';
 import { readServerFile, serverFileOf } from './server.js';
+import { attemptRecord } from '../support.js';
 import { baseName, isEmpty, isObject, isText, textOf } from './values.js';
 
 /**
@@ -37,7 +38,7 @@ export function openDocuments(context) {
     }
     const server = serverFileOf(files, path);
     if (server) {
-      readServerFile(context, path, server);
+      attemptRecord(context, null, () => readServerFile(context, path, server));
       continue;
     }
     const root = parseFile(files, path);
@@ -61,7 +62,7 @@ export function openDocuments(context) {
       root,
       records.filter(({ kind }) => kind === 'chat').map(({ at }) => at)
     );
-    settleListFields(ledger, path, root);
+    attemptRecord(context, null, () => settleListFields(ledger, path, root));
     for (const record of records) {
       of[record.kind].push({ ...record, path });
       const name = nameOfRecord(record);
@@ -155,7 +156,10 @@ export function groupById(records, idOf) {
 }
 
 export function groupAgents(context) {
-  const groups = groupById(context.of.agent, ({ value }) => value.id);
+  const groups = groupById(
+    context.of.agent,
+    ({ value, path, at }) => textOf(value.id) || path + at
+  );
   for (const history of context.of.history) {
     const newest = history.value.at(-1);
     const id =

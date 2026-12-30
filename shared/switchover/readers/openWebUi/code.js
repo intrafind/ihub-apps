@@ -8,6 +8,7 @@ import {
   baseName,
   cut,
   firstText,
+  hidesSetting,
   isObject,
   isText,
   listOf,
@@ -44,21 +45,51 @@ export function describeCode(value) {
   ]);
 }
 
-/** The names of the settings a Python tool declares; their values are not in its code. */
+/** A number, a switch or a text in Python code. */
+const LITERAL = /^(-?\d[\d_.]{0,20}|True|False|"[^"\\]{0,60}"|'[^'\\]{0,60}')\s*(?:[,)#]|$)/;
+
+/** The default of a setting as the code has it, or `''` when it is none to show. */
+function defaultOf(name, lines, at) {
+  const own = lines[at].slice(lines[at].indexOf('=') + 1).trim();
+  if (!lines[at].includes('=')) return '';
+  const [, first] = /^Field\(\s*(.*)$/.exec(own) ?? [];
+  // The call can go on in the next lines.
+  const places =
+    first === undefined
+      ? [own]
+      : [first, ...lines.slice(at + 1, at + 6)].map(line => line.trim()).slice(0, first ? 1 : 6);
+  for (const place of places) {
+    const said = place.replace(/^default\s*=\s*/, '');
+    const value = LITERAL.exec(said)?.[1];
+    if (value === undefined) continue;
+    const plain = value.replace(/^(["'])(.*)\1$/, '$2');
+    if (plain === '') return '';
+    const isHidden =
+      plain === value ? hidesSetting(pointer(name), 0) : hidesSetting(pointer(name), plain);
+    return isHidden ? '' : plain;
+  }
+  return '';
+}
+
+/**
+ * The settings a Python tool declares, as `name (default 5)`. The values an
+ * admin has set are not in its code.
+ */
 function settingsOf(source) {
-  const names = [];
+  const names = new Map();
   let inside = null;
-  for (const line of asText(source || '').split('\n')) {
+  const lines = asText(source || '').split('\n');
+  for (const [at, line] of lines.entries()) {
     if (!line.trim()) continue;
     const depth = line.length - line.trimStart().length;
     if (inside !== null && depth <= inside) inside = null;
     if (/^\s*class (User)?Valves\b/.test(line)) inside = depth;
     else if (inside !== null) {
       const field = /^\s+([A-Za-z]\w*)\s*:\s*[A-Za-z]/.exec(line);
-      if (field) names.push(field[1]);
+      if (field && !names.has(field[1])) names.set(field[1], defaultOf(field[1], lines, at));
     }
   }
-  return [...new Set(names)];
+  return names;
 }
 
 export const REBUILD = say`Rebuild it as an integration in iHub, or run it as an MCP server and connect that.`;
@@ -188,7 +219,7 @@ function settleCode(context, { path, value, at }, what, fate) {
   }
   // The code can hold a password somebody typed into it.
   settle('/content', { secret: true });
-  settle('/valves', { secret: true });
+  settle('/valves', { secret: hidesSetting });
   settle('/is_active');
   settle('/is_global');
   settleKeys(ledger, path, at, null, say`Bookkeeping of Open WebUI`, [
@@ -207,15 +238,19 @@ function settleCode(context, { path, value, at }, what, fate) {
     .of('valves')
     .filter(record => baseName(record.path).includes(value.id))
     .flatMap(record => Object.keys(record.value));
-  if (fate.outcome !== 'info' && (settings.length > 0 || given.length > 0)) {
+  if (fate.outcome !== 'info' && (settings.size > 0 || given.length > 0)) {
+    const named = [...new Set([...settings.keys(), ...given])].map(name => {
+      const preset = settings.get(name);
+      return preset ? say`${name} (default: ${preset})` : name;
+    });
     const held = given.length > 0 || files.length > 0;
     ledger.note({
       what: say`${what}, settings`,
       outcome: 'manual',
-      why: say`It had these settings: ${[...new Set([...settings, ...given])].join(', ')}. ${
+      why: say`It had these settings: ${joined(named, ', ')}. ${
         held
-          ? say`Their values are in the export but not shown here, because they can hold passwords.`
-          : say`Exports do not hold their values. Write them down in Open WebUI before you switch it off.`
+          ? say`Their values are in the export. This report hides those that may be a password.`
+          : say`Exports do not hold the values an admin has set. Write them down in Open WebUI before you switch it off.`
       }${meta.has_user_valves ? say` People could also have settings of their own.` : ''}`
     });
   }
