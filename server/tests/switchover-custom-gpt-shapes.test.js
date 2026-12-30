@@ -716,3 +716,110 @@ test('without an action there is no line on its sign-in', async () => {
     assert.equal(linesOf(result, 'Sign-in of the action').length, 0, JSON.stringify(more));
   }
 });
+
+test('headings below blocks inside blocks are seen, and those in a block are not', async () => {
+  const [three, four] = ['```', '````'];
+  const inside = {
+    nested: `${three}md\n# a\n${three}bash\nls\n${three}\n${three}`,
+    'nested twice': `${three}md\n${three}bash\nls\n${three}\n\n${three}js\nx\n${three}\n${three}`,
+    longer: `${four}md\n${three}\n## Capabilities\n${three}\n${four}`,
+    'another sign': `~~~md\n${three}\n## Capabilities\n~~~`,
+    'no end': `${three}md\n# a\nText`,
+    'an inner one without an end': `${three}md\n${three}bash\nls\n${three}\nText`,
+    'a closing one too many': `${three}\nls\n${three}\nText\n${three}`,
+    'a sign with words behind': `${three}\nls\n${three} not the end\n${three}`
+  };
+  for (const [name, block] of Object.entries(inside)) {
+    const instructions = `${TEXT}\n\n${block}\n\nBe kind.`;
+    for (const copy of [three, `${three}text`]) {
+      const result = await convert({
+        'gpt.md': `## NAME (copy this)\n\nTrip Desk\n\n## INSTRUCTIONS (copy this)\n\n${instructions}\n\n## CONVERSATION STARTERS (copy this)\n\n${copy}\nWhere to go?\n${three}\n\n## TOOLS TO ENABLE (copy this)\n\n- Web search: on\n`
+      });
+      const app = appOf(result);
+      assert.equal(app.system.en, instructions, name);
+      assert.deepEqual(
+        app.starterPrompts.map(({ message }) => message.en),
+        ['Where to go?'],
+        name
+      );
+      assert.equal(app.websearch?.enabled, true, name);
+      assert.doesNotMatch(only(result, HINTS).what, /starters|capabilities/, name);
+    }
+  }
+});
+
+test('one block of code among rules is an example, not the instructions', async () => {
+  const rules = `${TEXT}\n\n${'Name the source of each price. '.repeat(20).trim()}`;
+  const block = '```\nHotel: …\nPrice: …\n```';
+  const read = async (section, title = 'Instructions') =>
+    appOf(await convert({ 'gpt.md': `# Name\nTrip Desk\n\n# ${title}\n\n${section}\n` })).system.en;
+  for (const section of [`${rules}\n\n${block}\n\nBe kind.`, `${block}\n\n${rules}`]) {
+    assert.equal(await read(section), section);
+    assert.equal(await read(section, 'Instructions (copy this)'), section);
+  }
+  const text = `\`\`\`\n${rules}\n\`\`\``;
+  for (const [section, title] of [
+    [text],
+    [`Copy this text:\n\n${text}\n\n${'It has fewer than 8,000 characters. '.repeat(5)}`],
+    [`${text}\n\nThat is all.`],
+    [`Paste this:\n\n${text}`, 'Instructions (copy this)']
+  ]) {
+    assert.equal(await read(section, title), rules);
+  }
+});
+
+test('starters that moved do not count as missing', async () => {
+  const note = 'It shows what the desk does for people who travel by train. '.repeat(5).trim();
+  for (const list of [
+    '1. Where to eat?\n2. When to go?',
+    '- Prompt 1: Where to eat?\n- Prompt 2: When to go?',
+    '1. "Where to eat?"\n2. "When to go?"'
+  ]) {
+    const result = await convert({
+      'instructions.md': TEXT,
+      'conversation starters.md': `# Conversation starters\n\n${list}\n\n## Notes\n\n- ${note}\n`
+    });
+    assert.equal(linesOf(result, 'outside the fields').length, 0, list);
+    assert.match(only(result, 'Rest of').why, /They start with "## Notes"/, list);
+    assert.doesNotMatch(only(result, 'Rest of').why, /: 0 of/, list);
+  }
+  const whole = await convert({
+    'instructions.md': TEXT,
+    'conversation starters.md': `1. **Food**: Where to eat?\n   ${note}\n`
+  });
+  assert.equal(linesOf(whole, 'Rest of').length + linesOf(whole, 'outside').length, 0);
+});
+
+test('a privacy policy beside a damaged API file belongs to the action', async () => {
+  for (const damaged of ['{"openapi":"3.0.0","paths":{"/a":', 'openapi: 3.0.0\npaths: [\n']) {
+    const result = await convert({
+      'instructions.md': TEXT,
+      [damaged[0] === '{' ? 'openapi.json' : 'openapi.yaml']: damaged,
+      'privacy-policy.md': 'We keep no data.'
+    });
+    assert.match(only(result, 'File privacy-policy.md').why, /privacy policy of the action/);
+  }
+});
+
+test('custom-gpt.md is the GPT wherever the skill lies, whatever its first words are', async () => {
+  const plain = '# Trip Desk\n\nPlans trips for a team.\n\n## Rules\n\n- Be kind.\n';
+  for (const [file, skillAt, plugin] of [
+    ['custom-gpt.md', 'SKILL.md'],
+    ['custom-gpt.md', 'skills/helper/SKILL.md'],
+    ['skills/helper/custom-gpt.md', 'skills/helper/SKILL.md'],
+    ['chatgpt/custom-gpt.md', 'SKILL.md'],
+    ['custom-gpt.md', 'skills/helper/SKILL.md', '.claude-plugin/plugin.json'],
+    ['kit/custom-gpt.md', 'kit/skills/helper/SKILL.md', 'kit/plugin.json'],
+    ['kit/skills/helper/custom-gpt.md', 'kit/skills/helper/SKILL.md', 'kit/plugin.json']
+  ]) {
+    for (const text of [TEXT, plain]) {
+      const result = await convert({
+        [file]: text,
+        [skillAt]: skill('helper'),
+        ...(plugin && { [plugin]: { name: 'kit' } })
+      });
+      assert.equal(appOf(result).system.en, text, `${file}, ${skillAt}`);
+      assert.equal(only(result, `Skill ${skillAt}`).outcome, 'manual');
+    }
+  }
+});

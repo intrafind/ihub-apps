@@ -57,18 +57,88 @@ function withoutFrame(text) {
 export const SAYS_COPY =
   /(?<![\p{L}\d])(?:copy|paste|kopier\p{L}*|einfügen|copiar|copie[rz]?|colar|cole|pegar|copia|incolla)(?![\p{L}\d])/iu;
 
+/** Whether a line closes a block: the same sign, as many of them or more, and nothing behind. */
+const closes = (fence, open) =>
+  fence.isBare && fence.mark[0] === open.mark[0] && fence.mark.length >= open.mark.length;
+
+/** `## STARTERS (copy this)`: a field of the form, whatever block was left open above it. */
+const isCopyHeading = line => {
+  const heading = /^ {0,3}#/.test(line) ? headingOf(line) : null;
+  return Boolean(heading && SAYS_COPY.test(heading.title) && fieldOf(heading.title));
+};
+
+/**
+ * The blocks of code in a text, the outer ones only. A fence with a language inside
+ * an open block starts a block in it, when each has its end. Otherwise the first fence
+ * that can close the open one does. Without one, the block ends at the next `## … (copy this)`,
+ * or the fence is a line like any other.
+ *
+ * @returns {{from: number, to: number}[]} The first and the last line of each.
+ */
+function blocksIn(lines) {
+  const blocks = [];
+  let fences = [];
+  const isField = at => {
+    const heading = headingOf(lines[at]);
+    return Boolean(heading && fieldOf(heading.title));
+  };
+  /** @param {number} [stop] - The heading that ends whatever is open. */
+  const findIn = stop => {
+    /** By sign the shortest fence that nothing below closes. */
+    const unclosed = {};
+    let tries = 0;
+    for (let at = 0; at < fences.length; at += 1) {
+      const open = fences[at];
+      if (open.mark.length >= (unclosed[open.mark[0]] ?? Infinity)) continue;
+      let first = at + 1;
+      while (first < fences.length && !closes(fences[first], open)) first += 1;
+      if (first === fences.length) {
+        if (stop !== undefined) {
+          blocks.push({ from: open.at, to: stop - 1 });
+          break;
+        }
+        unclosed[open.mark[0]] = open.mark.length;
+        continue;
+      }
+      let end = first;
+      // Only a language inside says that blocks may be nested.
+      if (tries < 100 && fences.slice(at + 1, first).some(({ isBare }) => !isBare)) {
+        tries += 1;
+        const inner = [open];
+        let next = at;
+        while (inner.length > 0 && (next += 1) < fences.length) {
+          if (closes(fences[next], inner.at(-1))) inner.pop();
+          else if (!fences[next].isBare) inner.push(fences[next]);
+        }
+        const isNested = inner.length === 0;
+        const between = isNested ? fences[next].at - fences[first].at : 0;
+        const hasField = Array.from({ length: between }, (_, n) => fences[first].at + n).some(
+          isField
+        );
+        if (isNested && !hasField) end = next;
+      }
+      blocks.push({ from: open.at, to: fences[end].at });
+      at = end;
+    }
+    fences = [];
+  };
+  lines.forEach((line, at) => {
+    const mark = FENCE.exec(line)?.[1];
+    if (mark) fences.push({ at, mark, isBare: line.trim() === mark });
+    else if (fences.length > 0 && isCopyHeading(line)) findIn(at);
+  });
+  findIn();
+  return blocks;
+}
+
 /** The lines of a text with the heading each one is, outside of blocks. */
 function linesOf(text, readHeading = headingOf) {
-  let fence = '';
-  return text.split(/\r?\n/).map(line => {
-    const mark = FENCE.exec(line)?.[1] ?? '';
-    if (fence) {
-      if (mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = '';
-      return { line, heading: null };
-    }
-    if (mark) fence = mark;
-    return { line, heading: mark ? null : readHeading(line) };
-  });
+  const lines = text.split(/\r?\n/);
+  const inBlock = new Set();
+  for (const { from, to } of blocksIn(lines)) {
+    for (let at = from; at <= to; at += 1) inBlock.add(at);
+  }
+  return lines.map((line, at) => ({ line, heading: inBlock.has(at) ? null : readHeading(line) }));
 }
 
 /** `Name: Travel desk`, also in bold: a field on one line. */
@@ -80,28 +150,19 @@ function fieldLine(line) {
   return field ? { field, value: value.trim() } : null;
 }
 
-/** The only block of a section and the text around it. Several blocks are the text itself. */
+/** The blocks of a section, the text around them, and the text in front of the first. */
 function blockOf(lines) {
-  const blocks = [];
-  let open = null;
-  lines.forEach((line, at) => {
-    const mark = FENCE.exec(line)?.[1];
-    if (open) {
-      const { fence } = open;
-      if (mark && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) {
-        blocks.push({ from: open.at, to: at });
-        open = null;
-      }
-    } else if (mark) open = { fence: mark, at };
-  });
-  if (open || blocks.length === 0) return { blocks: [], around: '' };
-  const isInside = at => blocks.some(({ from, to }) => at >= from && at <= to);
+  const blocks = blocksIn(lines);
+  if (blocks.length === 0) return { blocks: [], around: '', before: '' };
+  const inBlock = new Set();
+  for (const { from, to } of blocks) for (let at = from; at <= to; at += 1) inBlock.add(at);
   return {
     blocks: blocks.map(({ from, to }) => lines.slice(from + 1, to).join('\n')),
     around: lines
-      .filter((_line, at) => !isInside(at))
+      .filter((_line, at) => !inBlock.has(at))
       .join('\n')
-      .trim()
+      .trim(),
+    before: lines.slice(0, blocks[0].from).join('\n').trim()
   };
 }
 
@@ -249,12 +310,19 @@ function readForm(lines, wanted) {
     .forEach(({ at, title: name, field }, index, all) => {
       const inside = lines.slice(at + 1, all[index + 1]?.at).map(({ line }) => line);
       const whole = inside.join('\n').trim();
-      const { blocks, around } = blockOf(inside);
+      const { blocks, around, before } = blockOf(inside);
+      // One block among rules is an example, and the section is the text. `(copy this)` in the
+      // heading speaks of the section.
+      const isToCopy =
+        blocks.length === 1 &&
+        (field !== 'instructions' ||
+          around.length <= Math.min(100, blocks[0].length) ||
+          (before.length <= 300 && SAYS_COPY.test(before)));
       if (field === 'starters' || field === 'capabilities') {
         const list = listOf(whole, field);
         put(name, list.entries);
         put(`${name} (around the block)`, list.around);
-      } else if (field && field !== 'knowledge' && field !== 'actions' && blocks.length === 1) {
+      } else if (field && field !== 'knowledge' && field !== 'actions' && isToCopy) {
         put(name, blocks[0].trim() === '' ? '' : blocks[0]);
         put(`${name} (around the block)`, around);
       } else put(name, whole);

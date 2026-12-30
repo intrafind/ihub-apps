@@ -1592,8 +1592,10 @@ function readLooseFiles(context) {
     sorted.knowledge.filter(file => !notes.includes(file))
   );
   const knowledge = sorted.knowledge.filter(file => !notes.includes(file) && !twins.has(file));
+  let hasActions = false;
   /** Without an action, a privacy policy is a document like any other. */
-  const isPolicy = file => Boolean(api) && about.get(file).isPrivacy;
+  const isPolicy = file =>
+    Boolean(api || sorted.brokenApis.length > 0 || hasActions) && about.get(file).isPrivacy;
   /** Whether nothing says that a file is something else than knowledge. */
   const isPlain = file => {
     const { isAdvice, isAddition, isStarters } = about.get(file);
@@ -1793,6 +1795,7 @@ function readLooseFiles(context) {
   }
   const spare = unknownFields(sources);
   const actions = readLooseActions(context, assistant, sources);
+  hasActions = actions.hasActions;
   const policies = knowledge.filter(isPolicy);
   const missing = [
     !stated && 'name',
@@ -1951,7 +1954,7 @@ function readLooseFiles(context) {
       { slot: 'instructions' }
     );
   }
-  const hasAction = sorted.brokenApis.length > 0 || actions.hasActions;
+  const hasAction = sorted.brokenApis.length > 0 || hasActions;
   if (!api && (hasAction || (tell('actions').length > 0 && tell('signIn').length > 0))) {
     note(
       say`Sign-in of the action`,

@@ -244,8 +244,15 @@ function withRest(text, root, found, titles = []) {
   }
   // An entry lost its label or its marks, or was several lines.
   const few = entries.length <= 200 ? entries.filter(({ letters }) => letters) : [];
-  const inEntry = letters =>
-    few.find(one => one.letters.includes(letters) || letters.endsWith(one.letters))?.known;
+  const inEntry = (letters, line) =>
+    few.find(
+      one =>
+        (letters.length > 11 && one.letters.includes(letters)) ||
+        (letters.endsWith(one.letters) &&
+          // `Prompt 1:` in front of it.
+          (letters.length - one.letters.length < 4 ||
+            /starter|prompt|question|example|beispiel|frage/i.test(line.slice(0, 60))))
+    )?.known;
   const missing = [];
   const rest = { all: 0, left: 0, first: '' };
   for (const line of text.split(/\r?\n/)) {
@@ -257,12 +264,15 @@ function withRest(text, root, found, titles = []) {
     const value = lettersOf(line.slice(line.search(/[:：]/) + 1));
     const known =
       [used, other].find(set => set.has(letters)) ??
-      (isName && [used, other].find(set => set.has(value))) ??
-      inEntry(letters);
+      (isName ? [used, other].find(set => set.has(value)) : undefined) ??
+      inEntry(lettersOf(line.replace(/^[ \t]*\d{1,3}[.)][ \t]/, '')), line);
     if (known === used) continue;
     // The name of a part, also `INSTRUCTIONS (copy this)`.
-    const isBare = names.has(letters) || (SAYS_COPY.test(line) && line.trim().length <= 60);
-    if (!known && (shownNames.has(letters) || (isName && isBare))) continue;
+    const isBare =
+      names.has(letters) ||
+      (!line.includes('(') && Object.hasOwn(found, fieldOf(line) ?? '')) ||
+      (SAYS_COPY.test(line) && line.trim().length <= 60);
+    if (!known && (shownNames.has(letters) || ((isName || fieldOf(line)) && isBare))) continue;
     rest.left += size;
     rest.first ||= line.trim().slice(0, 80);
     if (!known) missing.push(line.trim());
@@ -649,6 +659,8 @@ export function sortLooseFiles(files) {
     IS_LIBRARY.test(wordsIn(stemOf(files.nameOf(path))).join(' ')) ||
     (stemOf(files.nameOf(path)).toLowerCase() === 'prompts' && called.length > 1);
   const real = called.filter(path => !isLibrary(path));
+  // `custom-gpt.md` says so too, when no file is called like instructions.
+  const ofGpt = candidates.filter(path => isNamedForGpt(files, path));
   // The record of a GPT, or the text its configuration names, is one, whatever lies beside it.
   const records = candidates.filter(path => isFlatRecord(dataOf(files, path)));
   const stated = namedByConfig(files, candidates, configs);
@@ -657,9 +669,7 @@ export function sortLooseFiles(files) {
       ? records
       : stated
         ? [stated, ...called.filter(path => path !== stated)]
-        : real.length > 0
-          ? real
-          : called;
+        : ([real, called, ofGpt].find(list => list.length > 0) ?? []);
   const [first, ...more] = [byName, forms, candidates].find(list => list.length > 0);
   const textOf = path => plainText(readable.get(path)?.found.instructions?.value).trim();
   const plainOf = path => textOf(path).replace(/[\s#*_`]+/g, '');
