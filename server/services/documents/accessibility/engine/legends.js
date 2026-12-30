@@ -74,7 +74,15 @@ export function linesOf(letters) {
       const { box } = last.letter;
       const [dx, dy] = [letter.x - last.letter.x, letter.y - last.letter.y];
       const width = Math.abs(cos) * widthOf(box) + Math.abs(sin) * heightOf(box);
-      const isOnLine = Math.abs(dy * cos - dx * sin) < 0.4 * size;
+      const across = Math.abs(dy * cos - dx * sin);
+      // Numbers at two points of a map can touch. Each is a text of its own, and a little higher.
+      const isOther =
+        letter.text.key !== last.letter.text.key &&
+        across > 0.15 * size &&
+        Math.abs(size - last.size) < 0.05 * size &&
+        /^\d$/.test(char) &&
+        /\d$/.test(last.text);
+      const isOnLine = across < 0.4 * size && !isOther;
       const along = dx * cos + dy * sin;
       if (isOnLine && along > -0.2 * size) gap = along - width;
     }

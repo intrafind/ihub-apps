@@ -27,6 +27,9 @@ const NAMES_FIGURE =
 const NAMES_SOURCE = /^\W*(?:Quelle|Source|Grafik|Foto|Stand|©|Daten|Karten)/iu;
 /** Letters of a text that is about more than one picture. */
 const LONG_TEXT = 200;
+/** Share of a text that lies on the picture when it is a text box on it, and its fewest words. */
+const ON_PICTURE = 0.4;
+const FEWEST_IN_BOX = 5;
 /** Points between a title and its picture. */
 const TITLE_GAP = 90;
 const SMALLEST_AREA = 5000;
@@ -48,6 +51,21 @@ const LARGER = 1.25;
 
 const gapOf = (a, b) =>
   Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3]));
+
+/** Share of the first box that lies in the second. */
+function shareIn(own, other) {
+  const [width, height] = [0, 1].map(axis =>
+    Math.max(0, Math.min(own[axis + 2], other[axis + 2]) - Math.max(own[axis], other[axis]))
+  );
+  return (width * height) / Math.max(1, widthOf(own) * heightOf(own));
+}
+
+/** Words, and not only the numbers and names at the points of a map. */
+function isSentence(text) {
+  const parts = text.split(/\s+/);
+  const words = parts.filter(part => /\p{L}{2}/u.test(part));
+  return words.length >= FEWEST_IN_BOX && words.length > (2 / 3) * parts.length;
+}
 
 const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
 const pageOf = node => contentOf(node)[0]?.page;
@@ -440,10 +458,11 @@ function figuresOf(nodes, found = []) {
  * @param {Object} plan
  * @param {Object[]} [pages] - From `readDocument`. Without them only titles are found.
  * @returns {Map<number, { title?: string, foreign: Set<Object>, legend?: string[], isMap?: boolean,
- *   scale?: string, inside?: string,
+ *   scale?: string, inside?: string, boxes?: string[],
  *   labels: Array<{ text: string, place: number[], isNumber: boolean, isAxis?: boolean,
  *   isSum?: boolean, series?: string, category?: string }> }>}
- *   `colors`: the legend, when it stands outside of the drawing. `inside`: the title that stands in the drawing. `foreign`: nodes with a short text that belongs to another picture of the page.
+ *   `colors`: the legend, when it stands outside of the drawing. `inside`: the title that stands in the drawing. `boxes`: the texts of the page that
+ *   lie on the picture. `foreign`: nodes with a short text that belongs to another picture of the page.
  */
 export function factsOf(figures, plan, pages = []) {
   const texts = textsOf(plan.children);
@@ -481,8 +500,18 @@ export function factsOf(figures, plan, pages = []) {
           Number(NAMES_FIGURE.test(b.text)) - Number(NAMES_FIGURE.test(a.text)) ||
           distanceTo(a, figure) - distanceTo(b, figure)
       );
+    const boxes = own
+      .filter(
+        ({ text, box, role }) =>
+          !HEADING.test(role) &&
+          !NAMES_SOURCE.test(text) &&
+          isSentence(text) &&
+          shareIn(box, figure.box) > ON_PICTURE
+      )
+      .map(({ text }) => text);
     facts.set(figure.id, {
       ...(title ? { title: title.text } : {}),
+      ...(boxes.length ? { boxes } : {}),
       foreign,
       ...(pages[page] ? factsOfOne(figure, pages[page]) : { labels: [] })
     });

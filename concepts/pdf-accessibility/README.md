@@ -272,13 +272,21 @@ explain it.
 | A gap where the file knows number and name | The value is added |
 | A number behind its name in one label: `Raps (22 %)` | It proves the value of that name only |
 | Two numbers at one bar | The one that the file ties to the bar stays. The other one is dropped, and the page goes to a person |
-| Values that were left out, or did not fit into 2,000 characters | The description ends with how many are missing |
-| More values than fit | The longer names are said once each, when that is shorter |
+| Values that were left out, or did not fit | The description ends with how many are missing |
+| A list of values that makes the text longer than 2,000 characters | It is said in the shortest of three ways: by series, by category, or name by name with the measures said once: `Capital cities, trust and safety: Rome 38 and 49; …` |
+| A list that is still too long | The highest, the lowest, the first and the last value of each series stay. The others go from the end of the list |
+| A text that is too long, or breaks off after a comma or a word such as "sodass" | It ends with its last whole sentence, and the page goes to a person |
 | A sentence with a year between two years of the axis | It stays |
 | A number at the point where one curve ends and the next begins | It may be given for both |
 | A chart whose numbers are no letters in the file | Nothing to compare with: the page always goes to a person |
 | A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names. Of a map, only its sentences are added |
+| A map with a text box on it, whose numbers and dates the answer leaves out | They are added from the file, each with its word: `Ende 2017; circa 9.500 Wohnungen`. The text box also stays a paragraph of its own |
+| A map with at least eight numbers at its marks, of which the answer names a few | How many there are, the highest and the lowest are added. When the answer names none, they can be numbers of houses, and nothing is added |
 | A title, a scale or an entry of the legend in the picture that the answer leaves out | It is added from the file |
+
+A description has room for 2,000 characters, and for 4,000 (`MAX_ALT_LENGTH`) when the numbers of the chart stand in the file.
+Of 64 real answers, four had lost 85 of their 222 values to the limit, among them the clear outliers. Now all 700 values of
+the 64 are said, and the longest text has about 1,850 characters.
 
 On 65 development files, 53 charts have at least three numbers at their bars, and for 29 charts the file proves names. Of 199 pairs
 of values that were swapped on purpose in those, all were found, and so was each invented number. In the other
@@ -375,12 +383,32 @@ they came from becomes an artifact.
   4,000 pieces, most of them not of the size of a letter, are a map. It is read in half its size, which shows where the picture
   is. The picture is then painted white, and only the rest is read with all pixels. Squares whose ink looks like letters
   are not painted over. A map with words in this first look is not turned, and no map is read in a second language.
-  Large maps of real files took 17 and 47 seconds then, 52 and 92 before. A sheet on its side with a large legend still
-  takes 90. A legend with letters of about 3 points beside the map can be lost.
+  Large maps of real files took 17 and 47 seconds then, 52 and 92 before. A map without words in the first look may lie
+  on its side: the other ways are looked at before it is read with all pixels. One such map takes 41 seconds, 106 before. A legend with letters of about 3 points beside the map can be lost.
+- **Which way a page lies is measured before it is read** (`layOf` in `scanPicture.js`, about 20 ms). The rows of
+  text differ much more from each other than its columns: the ratio was above 2 on every upright page of text and below 0.65 on
+  sheets on their side. Such a sheet was first read as it lay, which took the longest of all and gave nothing. Now it is
+  turned at once, the same way as the sheet before it. When it is not read well then, the old way follows.
+- **A page that is mostly dark or grey is a photo.** It is looked at in half its size first. Without a sure word in
+  this look it is not read further.
 - **No page takes longer than two minutes.** Then its recognition is ended and a new one reads the next page. The page
   stays a picture without text and goes to a person. The time left for the file ends a page as well.
 - The size of the letters is measured from the boxes and evened out. Bold letters are not known, so
   headings that differ only in weight are missed.
+
+Time for all scanned pages of a file, one after the other, on a machine that did other work as well. All words, their
+boxes and the doubts are the same as before on the 145 scanned pages of 14 development files:
+
+| File | Before | After |
+| --- | --- | --- |
+| 44 pages with tables, on their side | 673 s | 234 s |
+| 40 pages with tables, on their side | 513 s | 209 s |
+| 8 pages, 7 of them photos | 181 s | 43 s |
+| 26 upright pages of text | 176 s | 154 s |
+
+Upright pages of text gain nothing. The work on them is the same, so the 12 % in the last row are the other work
+of the machine. Nine tenths of their time is one reading of the page. Reading them with 240 dpi would take
+7 % less and changes a few letters, so they stay at 300.
 
 Test: printed pages of public files were made into scans, each once clean and once with strong grain and pale
 print, and the words compared with the file. These are the pages that were kept for measuring (69 pages, 138 scans).

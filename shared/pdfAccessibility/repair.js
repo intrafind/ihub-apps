@@ -73,5 +73,5 @@ export const PAGE_REASONS = Object.freeze([
 export const LANGUAGE_TAG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
 
 /** The longest description of a picture. */
-export const MAX_ALT_LENGTH = 2000;
+export const MAX_ALT_LENGTH = 4000;
 export const MAX_TITLE_LENGTH = 500;

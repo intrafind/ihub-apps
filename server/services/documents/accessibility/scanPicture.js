@@ -323,3 +323,62 @@ export function withoutSquares({ width, height, data }, squares, size, keep) {
   }
   return { width, height, data: out };
 }
+
+/** Pieces in which the lines of a page are measured, in pixels at 300 dpi: a few lines high. */
+const PIECE = 256;
+/** Share of dark pixels in a piece with text. */
+const TEXT_SHARE = [0.01, 0.4];
+/** Pieces of a page that must agree. A photo has few. */
+const LEAST_PIECES = 40;
+/** How much more the rows of text differ from each other than its columns. It is above 2 for text. */
+const IS_UPRIGHT = 1.6;
+const IS_LYING = 0.65;
+/** Share of a page that is paper. A photo that fills the page has less. */
+const LEAST_WHITE = 0.6;
+const LIGHTEST = 200;
+
+const spreadOf = counts => {
+  const mean = counts.reduce((sum, count) => sum + count, 0) / counts.length;
+  return Math.sqrt(counts.reduce((sum, count) => sum + (count - mean) ** 2, 0));
+};
+
+/**
+ * Tells from the ink alone which way the lines of a page run, and whether it is a photo. It takes
+ * some 20 ms, where recognition needs seconds to fail.
+ *
+ * @param {{ width: number, height: number, data: Uint8Array }} picture
+ * @returns {{ lines: 'upright'|'lying'|null, isPhoto: boolean }} `upright` can be upside down, too.
+ */
+export function layOf({ width, height, data }) {
+  let [inRows, inColumns, pieces, white] = [0, 0, 0, 0];
+  for (let top = 0; top + PIECE <= height; top += PIECE) {
+    for (let left = 0; left + PIECE <= width; left += PIECE) {
+      const [rows, columns] = [new Uint32Array(PIECE), new Uint32Array(PIECE)];
+      let dark = 0;
+      for (let y = 0; y < PIECE; y += 1) {
+        const start = (top + y) * width + left;
+        for (let x = 0; x < PIECE; x += 1) {
+          const value = data[start + x];
+          if (value >= LIGHTEST) white += 1;
+          if (value >= DARK) continue;
+          dark += 1;
+          rows[y] += 1;
+          columns[x] += 1;
+        }
+      }
+      const share = dark / PIECE ** 2;
+      if (share < TEXT_SHARE[0] || share > TEXT_SHARE[1]) continue;
+      inRows += spreadOf(rows);
+      inColumns += spreadOf(columns);
+      pieces += 1;
+    }
+  }
+  const measured = Math.floor(width / PIECE) * Math.floor(height / PIECE) * PIECE ** 2;
+  const isPhoto = measured > 0 && white < LEAST_WHITE * measured;
+  if (isPhoto || pieces < LEAST_PIECES) return { lines: null, isPhoto };
+  const ratio = inRows / Math.max(1, inColumns);
+  return {
+    lines: ratio > IS_UPRIGHT ? 'upright' : ratio < IS_LYING ? 'lying' : null,
+    isPhoto
+  };
+}

@@ -16,7 +16,7 @@ import { mainLanguage } from './engine/structure/language.js';
 import { SQUARE, outside, squaresToSkip, withoutPictures } from './scanAreas.js';
 import { LAW, checkLines } from './scanCheck.js';
 import { brokenNumbers, isHeadingUnsure, leftOut } from './scanDoubts.js';
-import { inkPieces, withoutGrain, withoutRules, withoutSquares } from './scanPicture.js';
+import { inkPieces, layOf, withoutGrain, withoutRules, withoutSquares } from './scanPicture.js';
 
 /** Recognition is this sure of a word that is taken as it is, of 100. */
 const SURE = 60;
@@ -30,6 +30,9 @@ const LONGEST_SIDE = 7000;
 const LEAST_TURNED = 40;
 const SURE_WORD = 80;
 const FEW_LETTERS = 200;
+const MANY_LETTERS = 600;
+/** A page that is read as well as this lies the right way up. */
+const WELL_READ = 85;
 /**
  * So many pieces of ink, most of them not as large as a letter, are a map or a plan. Recognition
  * needs a minute or two for the thousands of scraps it finds there.
@@ -261,6 +264,8 @@ function createRecogniser({ start, languageDir, checkers }) {
   let recognition = null;
   let language = null;
   let isStopped = false;
+  /** How the last sheet that lay on its side was turned. The next one mostly lies the same way. */
+  let turnBefore = 0;
 
   async function use(wanted) {
     if (language === wanted) return;
@@ -340,25 +345,48 @@ function createRecogniser({ start, languageDir, checkers }) {
    * A sheet that was laid on the scanner sideways or upside down. The small numbers of a large table
    * cannot be read in the small picture, but its headings show which way it lies.
    */
-  async function readTurned(picture, isMap) {
+  async function readTurned(picture, isMap, ways = [1, 3, 2]) {
     const tried = [];
     let best = null;
-    for (const quarters of [1, 3, 2]) {
+    for (const quarters of ways) {
       const lines = await linesIn(turned(picture, quarters, 2));
-      tried.push({ quarters, lines, words: wordLettersIn(lines) });
+      const words = wordLettersIn(lines);
+      tried.push({ quarters, lines, words });
       const good = goodWords(lines);
       if (good && good.letters > (best?.letters || 0))
         best = { quarters, lines, letters: good.letters };
-      if (good?.confidence > 85) break;
+      if (good?.confidence > WELL_READ) break;
+      // A page that lies the wrong way has hardly a sure word.
+      if (words >= MANY_LETTERS) {
+        best = { quarters, lines };
+        break;
+      }
     }
     if (!best) {
       const [first, second] = tried.sort((one, other) => other.words - one.words);
-      if (first.words >= LEAST_TURNED && first.words >= 3 * second.words) best = first;
+      if (first.words >= LEAST_TURNED && first.words >= 3 * (second?.words ?? 0)) best = first;
     }
     if (!best) return null;
     const good = await readPicture(turned(picture, best.quarters), isMap, { look: best.lines });
     return good && { ...good, quarters: best.quarters };
   }
+
+  /** A sheet whose lines run up or down. It is not read as it lies first: that takes the longest. */
+  async function readLying(picture) {
+    const isRead = good => good?.letters >= FEW_LETTERS && good.confidence > WELL_READ;
+    if (turnBefore) {
+      const good = await readPicture(turned(picture, turnBefore), false);
+      if (isRead(good)) return { ...good, quarters: turnBefore };
+    }
+    const good = await readTurned(picture, false, [1, 3]);
+    if (!isRead(good)) return null;
+    turnBefore = good.quarters;
+    return good;
+  }
+
+  /** Whether a photo has words at all. In half the size that takes a quarter of the time. */
+  const hasWords = async picture =>
+    wordLettersIn(await linesIn(turned(picture, 0, 2))) >= LEAST_LETTERS;
 
   return {
     /** @returns {Promise<{ good: Object|null, language: string }>} `language`: the one it was read in. */
@@ -366,12 +394,25 @@ function createRecogniser({ start, languageDir, checkers }) {
       await use(wanted);
       const picture = withoutRules(withoutGrain(drawn));
       const isMap = !isStrip && isMapLike(inkPieces(picture, SQUARE));
+      const { lines: way, isPhoto } = isStrip || isMap ? {} : layOf(picture);
+      if (isPhoto && !(await hasWords(picture))) return { good: null, language };
+      const look = isMap ? await linesIn(turned(picture, 0, 2)) : undefined;
+      // A map without words in the first look can lie on its side. The other ways are looked at before
+      // all of it is read as it lies, which takes the longest.
+      const lying =
+        isMap && wordLettersIn(look) < LEAST_TURNED ? await readTurned(picture, true) : undefined;
+      if (lying?.letters >= FEW_LETTERS) return { good: lying, language };
       let isUpright = false;
       const readUpright = async () =>
         isStrip
           ? goodWords(await linesIn(picture))
-          : readPicture(picture, isMap, { tell: found => (isUpright = found) });
-      let good = await readUpright();
+          : readPicture(picture, isMap, { look, tell: found => (isUpright = found) });
+      let isLying = way === 'lying';
+      let good = isLying ? await readLying(picture) : null;
+      if (!good) {
+        isLying = false;
+        good = await readUpright();
+      }
       if (good) {
         const found = mainLanguage(
           good.lines.map(({ words }) => words.map(({ text }) => text).join(' ')).join('\n')
@@ -380,17 +421,22 @@ function createRecogniser({ start, languageDir, checkers }) {
         // The names on a map are the same in every language.
         if (better && better !== language && !isMap) {
           await use(better);
-          good = (await readUpright()) || good;
+          good = (await (isLying ? readLying(picture) : readUpright())) || good;
         }
       }
       // The scraps of a sheet that lies on its side look like a picture with a few words.
       if (
         !isStrip &&
+        !isLying &&
         !isUpright &&
         (!good || (good.pictures?.length && good.letters < FEW_LETTERS))
       ) {
-        const lying = await readTurned(picture, isMap);
-        if (lying && lying.letters > 2 * (good?.letters ?? 0)) good = lying;
+        // Lines that run from side to side can only be upside down.
+        const other =
+          lying === undefined
+            ? await readTurned(picture, isMap, way === 'upright' ? [2] : undefined)
+            : lying;
+        if (other && other.letters > 2 * (good?.letters ?? 0)) good = other;
       }
       return { good, language };
     },

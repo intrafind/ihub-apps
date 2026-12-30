@@ -8,7 +8,7 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { degrees, PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
+import { degrees, PDFDocument, PDFName, rgb, StandardFonts } from 'pdf-lib';
 import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import { usePdfium } from '../services/documents/accessibility/engine/readDocument.js';
@@ -32,6 +32,7 @@ import {
 } from '../services/documents/accessibility/scanDoubts.js';
 import {
   inkPieces,
+  layOf,
   withoutGrain,
   withoutRules,
   withoutSquares
@@ -672,6 +673,22 @@ describe('a second look at a scan', () => {
     );
   });
 
+  it('tells by the ink which way the lines of a page run, and a photo', () => {
+    const size = { width: 2100, height: 2100 };
+    const draw = color => {
+      const picture = { ...size, data: Buffer.alloc(size.width * size.height, 255) };
+      for (let y = 0; y < size.height; y += 1)
+        for (let x = 0; x < size.width; x += 1) picture.data[y * size.width + x] = color(x, y);
+      return picture;
+    };
+    // Lines of letters: 25 of 50 rows, with a gap between two letters.
+    const page = draw((x, y) => (y % 50 < 25 && (x + 13 * Math.floor(y / 50)) % 20 < 9 ? 0 : 255));
+    assert.deepEqual(layOf(page), { lines: 'upright', isPhoto: false });
+    assert.deepEqual(layOf(turned(page, 1)), { lines: 'lying', isPhoto: false });
+    assert.deepEqual(layOf(draw((x, y) => (x + y) % 190)), { lines: null, isPhoto: true });
+    assert.deepEqual(layOf(draw(() => 255)), { lines: null, isPhoto: false });
+  });
+
   it('takes the lines of a table away, and no letter', () => {
     const line = { x0: 100, y0: 200, x1: 800, y1: 203 };
     const letter = { x0: 300, y0: 230, x1: 320, y1: 260 };
@@ -816,6 +833,53 @@ describe('the reader of the server', () => {
         [25, false]
       ]
     );
+  });
+
+  it('reads a sheet on its side the right way at once, and a photo only in half its size', async () => {
+    const doc = await PDFDocument.create();
+    const text = 'die Gemeinde und der Ort sind für alle nicht weit von hier '.repeat(6).trim();
+    for (let page = 0; page < 2; page += 1) {
+      const sheet = doc.addPage([595, 842]);
+      for (let x = 30; x < 560; x += 12)
+        for (let y = 30; y < 800; y += 10)
+          sheet.drawRectangle({
+            x,
+            y: y + ((x * 0.6) % 10),
+            width: 6,
+            height: 4,
+            color: rgb(0, 0, 0)
+          });
+    }
+    const photo = doc.addPage([595, 842]);
+    photo.drawRectangle({ x: 0, y: 0, width: 595, height: 842, color: rgb(0.5, 0.5, 0.5) });
+    const looks = [];
+    const start = async () => ({
+      read: async file => {
+        const [, width, height] = /^P5\n(\d+) (\d+)/
+          .exec(file.toString('latin1', 0, 20))
+          .map(Number);
+        looks.push([Math.round(width / 100), Math.round(height / 100)]);
+        const isRight = width > height;
+        return { lines: isRight ? [lineOf(text.split(' ').map(own => word(own)))] : [] };
+      },
+      close: async () => {}
+    });
+    const scans = createScanReader({ start });
+    const bytes = await doc.save();
+    const reads = [];
+    for (let page = 0; page < 3; page += 1) reads.push(await scans.readScan({ page, bytes }));
+    await scans.close();
+    assert.deepEqual(
+      reads.map(read => read?.turn),
+      [1, 1, undefined]
+    );
+    // The first sheet is looked at in half its size, the next one lies the same way.
+    assert.deepEqual(looks, [
+      [18, 12],
+      [35, 25],
+      [35, 25],
+      [12, 18]
+    ]);
   });
 
   it('finds the same words when it reads pages side by side', async () => {

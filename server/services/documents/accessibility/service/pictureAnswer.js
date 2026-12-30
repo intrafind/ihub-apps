@@ -19,7 +19,17 @@ const UNSURE = 0.4;
 /** With fewer numbers of its own in the file, a chart is a picture nobody can compare with. */
 const FEWEST_NUMBERS = 3;
 /** Values one description can hold. */
-const MOST_VALUES = 120;
+const MOST_VALUES = 250;
+/** Letters of a description. A chart whose values stand in the file gets all that can be kept. */
+const USUAL_LENGTH = 2000;
+/** Values that are said together for one name: `Rom 38 und 49`. */
+const MOST_TOGETHER = 4;
+/** Numbers at the marks of a map that are summed up, and how many of them the model has to name. */
+const MANY_MARKS = 8;
+const FEWEST_NAMED = 2;
+const FEWEST_UNNAMED = 5;
+/** Numbers and dates that are taken from a text box. */
+const MOST_FROM_BOX = 12;
 /** Share of the words in a drawing that a description may leave out. */
 const MOST_MISSING = 0.1;
 /** Words in one line of a drawing that are a text and no name on a map. */
@@ -35,6 +45,20 @@ const NUMBERS = /(?<![\p{L}\d.,])[-−–]?\d(?:[\d.,’']|\s(?=\d{3}(?!\d)))*\d
 const ABOUT =
   /(?:etwa|ungefähr|rund|knapp|gut|circa|ca\.|geschätzt|about|around|roughly|approximately|estimated)\s*$/iu;
 const YEAR = /^(?:19|20)\d\d$/;
+/** A date, or a number with the word it counts, in a text. */
+const MONTH =
+  '(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|May|June|July|October|December)';
+const DATE_OR_AMOUNT = new RegExp(
+  `(?<![\\p{L}\\d.,/§-])(?:\\d{1,2}\\.\\s?\\d{1,2}\\.\\s?(?:19|20)\\d\\d` +
+    `|(?:(?:\\d{1,2}\\.?\\s)?${MONTH}\\s|(?:Ende|Anfang|Mitte|Stand|[Ee]nd of|[Ss]tart of)\\s)?(?:19|20)\\d\\d(?![\\d.,]*\\d)` +
+    `|(?:(?:circa|ca\\.|rund|etwa|knapp|über|about|around|over)\\s)?[-+−–]?\\d+(?:[.,]\\d+)*(?:\\s\\d{3}(?!\\d))*\\s?(?:%|€|(?:(?:Mio|Mrd|Tsd)\\.?\\s?)?(?:€|(?!(?:und|oder|bis|rund|circa|etwa|in|im|am|der|die|das|and|or|to|of|the|about)(?!\\p{L}))\\p{L}[\\p{L}²³-]+)))`,
+  'gu'
+);
+/** Before a number that names something and counts nothing. */
+const NAMES_NUMBER = /(?:§§?|Nr\.|No\.|DIN|Abs\.|Art\.|Abb\.|Seite|page|Tel\.?:?)\s*$/iu;
+/** A sentence that breaks off: after a comma, a hyphen or a word that needs another one. */
+const BROKEN_OFF =
+  /(?:[,;:(–-]|(?<!\p{L})(?:sodass|dass|weil|und|oder|sowie|der|die|das|den|dem|des|ein|eine|einer|mit|für|von|zur|zum|that|because|and|or|the|an|of|with|for|to))$/iu;
 const YEARS = /(?<!\d)(?:19|20)\d\d(?!\d)/g;
 /** A number that is no year. */
 const VALUE = /(?<![\d.,])(?!(?:19|20)\d\d(?![\d.,]*\d))\d/;
@@ -49,6 +73,12 @@ const WORDS = {
     about: 'etwa',
     unreadable: 'nicht lesbar',
     text: 'Text im Bild',
+    box: 'Textfeld im Bild',
+    marks: (count, high, low) =>
+      `Zahlen im Bild: ${count}, die höchste ist ${high}, die niedrigste ${low}.`,
+    and: ' und ',
+    estimated: 'alle geschätzt',
+    cut: 'Weitere Angaben fehlen hier.',
     oneMissing: 'Ein weiterer Wert fehlt hier.',
     missing: count => `${count} weitere Werte fehlen hier.`
   },
@@ -61,6 +91,12 @@ const WORDS = {
     about: 'about',
     unreadable: 'not readable',
     text: 'Text in the picture',
+    box: 'Text box in the picture',
+    marks: (count, high, low) =>
+      `Numbers in the picture: ${count}, the highest is ${high}, the lowest ${low}.`,
+    and: ' and ',
+    estimated: 'all estimated',
+    cut: 'More details are missing here.',
     oneMissing: 'One more value is missing here.',
     missing: count => `${count} more values are missing here.`
   }
@@ -305,6 +341,116 @@ function spokenValues(values, unit, words, by = 'series') {
   return `${words.values}${unit ? ` (${unit})` : ''}: ${parts.join('. ')}.`;
 }
 
+/** `Skopje – material help` as its two names. */
+const PARTS = /^(.+?)\s[–—-]\s(.+)$/u;
+
+/**
+ * The same names with the same few measures: `Rom` with `Vertrauen` and `Sicherheit`. Such values
+ * are said name by name, and the measures only once.
+ *
+ * @returns {{ groups: Object[], rest: Object[] }|null} A group has a `name`, its `columns`, and its
+ *   `rows` as pairs of a name and its values in the order of the columns.
+ */
+function togetherOf(values) {
+  const ways = [
+    ({ series, category }) => ({ group: '', row: category, column: series }),
+    ({ series, category }) => {
+      const [, row, column] = category.match(PARTS) || [];
+      return { group: series, row, column };
+    }
+  ];
+  let best = null;
+  for (const way of ways) {
+    const groups = new Map();
+    const rest = [];
+    for (const value of values) {
+      const { group, row, column } = way(value);
+      if (!row || !column) {
+        rest.push(value);
+        continue;
+      }
+      if (!groups.has(group))
+        groups.set(group, { name: group, columns: new Set(), rows: new Map() });
+      const { columns, rows } = groups.get(group);
+      columns.add(column);
+      if (!rows.has(row)) rows.set(row, new Map());
+      if (rows.get(row).has(column)) rest.push(value);
+      else rows.get(row).set(column, value);
+    }
+    const found = [];
+    for (const { name, columns, rows } of groups.values()) {
+      const isFew = columns.size > 1 && columns.size <= MOST_TOGETHER;
+      const whole = [];
+      for (const [row, cells] of rows) {
+        if (isFew && cells.size === columns.size) {
+          whole.push([row, [...columns].map(column => cells.get(column))]);
+        } else rest.push(...cells.values());
+      }
+      if (whole.length) found.push({ name, columns: [...columns], rows: whole });
+    }
+    if (found.length && (!best || rest.length < best.rest.length)) best = { groups: found, rest };
+  }
+  return best && { ...best, rest: values.filter(value => best.rest.includes(value)) };
+}
+
+/** As `spokenValues`, name by name: `Capital cities, material help und trust: Rom 38 und 49; …`. */
+function spokenTogether(values, unit, words) {
+  const together = togetherOf(values);
+  if (!together) return null;
+  const { groups, rest } = together;
+  const areEstimated = values.every(({ value, from }) => value !== null && from === 'estimate');
+  const say = ({ value, from }) =>
+    value === null
+      ? words.unreadable
+      : from === 'estimate' && !areEstimated
+        ? `${words.about} ${value}`
+        : value;
+  const list = texts =>
+    texts.length < 2
+      ? texts.join('')
+      : `${texts.slice(0, -1).join(', ')}${words.and}${texts.at(-1)}`;
+  const parts = groups.map(({ name, columns, rows }) => {
+    const entries = rows.map(([row, cells]) => `${row} ${list(cells.map(say))}`);
+    return `${[name, list(columns)].filter(Boolean).join(', ')}: ${entries.join('; ')}`;
+  });
+  for (const [name, own] of Map.groupBy(rest, ({ series }) => series)) {
+    const entries = own.map(value => [value.category, say(value)].filter(Boolean).join(' '));
+    parts.push([name, entries.join('; ')].filter(Boolean).join(': '));
+  }
+  const head = [unit, areEstimated ? words.estimated : ''].filter(Boolean).join(', ');
+  return `${words.values}${head ? ` (${head})` : ''}: ${parts.join('. ')}.`;
+}
+
+/**
+ * The values in packs that are left out together, those that matter most first: the highest, the
+ * lowest, the first and the last of each series.
+ */
+function byWeight(values) {
+  const together = togetherOf(values);
+  const columnOf = new Map();
+  const packs = [];
+  for (const { name, columns, rows } of together?.groups || []) {
+    for (const [, cells] of rows) {
+      packs.push(cells);
+      cells.forEach((cell, at) => columnOf.set(cell, `${name}|${columns[at]}`));
+    }
+  }
+  packs.push(...(together?.rest || values).map(value => [value]));
+  const seriesOf = value => columnOf.get(value) ?? value.series;
+  const weighty = new Set();
+  for (const own of Map.groupBy(
+    values.filter(({ value }) => value !== null),
+    seriesOf
+  ).values()) {
+    const sorted = [...own].sort((a, b) => valueOf(a.value) - valueOf(b.value));
+    for (const value of [sorted.at(-1), sorted[0], own[0], own.at(-1)]) weighty.add(value);
+  }
+  const isWeighty = pack => pack.some(value => weighty.has(value));
+  const isRead = pack => pack.some(({ value }) => value !== null);
+  const rank = pack => (isWeighty(pack) ? 0 : isRead(pack) ? 1 : 2);
+  return packs.sort((a, b) => rank(a) - rank(b));
+}
+
 const entryOf = value => ({
   series: tidy(value?.series),
   category: tidy(value?.category),
@@ -312,11 +458,13 @@ const entryOf = value => ({
   from: ['label', 'estimate', 'unreadable'].includes(value?.from) ? value.from : 'label'
 });
 
-function chartWords(answer, { near = '', facts = {}, most = MAX_ALT_LENGTH }, words) {
+function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
   const given = (Array.isArray(answer.values) ? answer.values : []).map(entryOf);
   const { values, isWhole, missing } = checkedValues(given, facts);
   const labels = facts.labels || [];
   const canCompare = canBeCompared(given, labels, shownNumbers(labels, facts.legend || []));
+  const room = canCompare ? MAX_ALT_LENGTH : USUAL_LENGTH;
+  const most = room - taken;
   const allowed = new Set([
     // `four parties`: how many there are of something.
     ...[
@@ -334,23 +482,33 @@ function chartWords(answer, { near = '', facts = {}, most = MAX_ALT_LENGTH }, wo
     ? checkedSentences(tidy(answer.description), allowed)
     : { text: tidy(answer.description), isWhole: false };
   // Long names of many bars are said once each when that saves room.
-  const lengthBy = by => spokenValues(values, tidy(answer.unit), words, by).length;
-  const isLong = said.text.length + lengthBy('series') + 1 > most;
-  const by = isLong && lengthBy('category') < lengthBy('series') ? 'category' : 'series';
+  const unit = tidy(answer.unit);
+  const ways = [
+    list => spokenValues(list, unit, words),
+    list => spokenValues(list, unit, words, 'category'),
+    list => spokenTogether(list, unit, words)
+  ];
+  const shortest = list =>
+    ways
+      .map(way => way(list))
+      .filter(Boolean)
+      .reduce((one, other) => (other.length < one.length ? other : one));
+  const isLong = said.text.length + ways[0](values).length + taken + 1 > USUAL_LENGTH;
   let list = values;
   let alt = '';
-  // A list that is too long is cut between two values, never within one.
+  const packs = isLong ? byWeight(values) : [];
+  // A list that is too long loses whole values, and the highest and the lowest last.
   for (;;) {
     const gone = missing + values.length - list.length;
     const note = gone === 1 ? words.oneMissing : gone ? words.missing(gone) : '';
-    alt = [said.text, list.length ? spokenValues(list, tidy(answer.unit), words, by) : '', note]
-      .filter(Boolean)
-      .join(' ');
-    if (alt.length <= most || !list.length) break;
-    list = list.slice(0, -1);
+    const spoken = list.length ? (isLong ? shortest : ways[0])(list) : '';
+    alt = [said.text, spoken, note].filter(Boolean).join(' ');
+    if (alt.length <= most || !packs.length) break;
+    const left = new Set(packs.pop());
+    list = list.filter(value => !left.has(value));
   }
   const isComplete = isWhole && said.isWhole && list.length === values.length;
-  return { alt, isSure: isComplete && !saysNoValue(alt, near) };
+  return { alt, room, isSure: isComplete && !saysNoValue(alt, near) };
 }
 
 /** Letters of a word that says something. */
@@ -364,10 +522,65 @@ function isNamed(text, said) {
 }
 
 /**
+ * The numbers and dates of the text boxes on a picture that a description leaves out, each with the
+ * word it counts.
+ */
+function fromBoxes(alt, { boxes = [], labels = [], isMap }) {
+  if (!isMap) return [];
+  // A line that begins with a number is the name of a place with its value.
+  const long = labels.filter(
+    ({ text }) => text.split(/\s+/).length >= SENTENCE_WORDS && !/^[-+−–]?\d/.test(text)
+  );
+  const said = new Set(numbersOf(alt));
+  const found = [];
+  for (const text of [...boxes, ...long.map(label => label.text)]) {
+    for (const { 0: part, index } of text.matchAll(DATE_OR_AMOUNT)) {
+      const numbers = numbersOf(part);
+      // A year alone says nothing.
+      if (YEAR.test(part) || NAMES_NUMBER.test(text.slice(0, index))) continue;
+      if (numbers.every(number => said.has(number))) continue;
+      numbers.forEach(number => said.add(number));
+      found.push(part);
+    }
+  }
+  return found.slice(0, MOST_FROM_BOX);
+}
+
+/** Numbers that count up from one are the keys of a legend. */
+function areKeys(sizes) {
+  const own = new Set(sizes);
+  return [...own].every(Number.isInteger) && own.size >= 0.6 * Math.max(...own);
+}
+
+/**
+ * How many numbers stand at the marks of a map, with the highest and the lowest one. Only where the
+ * model names some of them for what they count: numbers of houses and plots have no highest one.
+ */
+function marksOf(alt, { labels = [], isMap }, words) {
+  if (!isMap) return '';
+  const unitOf = ({ text }) =>
+    lettersOf(text.replace(NUMBERS, '')) + (/[%‰€°]/u.exec(text)?.[0] || '');
+  const marks = labels.filter(
+    ({ text, isNumber, isAxis, category }) => isNumber && !isAxis && !category && !YEAR.test(text)
+  );
+  const [own = []] = [...Map.groupBy(marks, unitOf).values()].sort((a, b) => b.length - a.length);
+  const sizes = own.map(({ text }) => sizeOf(text));
+  if (own.length < MANY_MARKS || areKeys(sizes)) return '';
+  const said = new Set(numbersOf(alt));
+  const all = [...new Set(sizes)];
+  const named = all.filter(size => said.has(size)).length;
+  if (named < FEWEST_NAMED || all.length - named < FEWEST_UNNAMED) return '';
+  const sorted = [...own].sort((a, b) => valueOf(a.text) - valueOf(b.text));
+  return words.marks(own.length, sorted.at(-1).text, sorted[0].text);
+}
+
+/**
  * The title and the scale in a drawing and each entry of its legend are said. What the model left
  * out is added from the file.
  */
-function withLegend(alt, { legend = [], scale, inside, title }, words) {
+function withLegend(alt, facts, words) {
+  const { legend = [], scale, inside, title } = facts;
+  const fromBox = fromBoxes(alt, facts);
   const said = lettersOf(alt);
   const missing = legend.filter(entry => lettersOf(entry) && !isNamed(entry, said));
   const isAll = missing.length > 0.5 * legend.length;
@@ -375,6 +588,8 @@ function withLegend(alt, { legend = [], scale, inside, title }, words) {
   const parts = [
     hasTitle ? '' : `${words.title}: ${inside}.`,
     alt,
+    marksOf(alt, facts, words),
+    fromBox.length ? `${words.box}: ${fromBox.join('; ')}.` : '',
     missing.length ? `${isAll ? words.legend : words.more}: ${missing.join('; ')}.` : '',
     scale && !said.includes(lettersOf(scale)) ? `${words.scale}: ${scale}.` : ''
   ];
@@ -406,6 +621,32 @@ function contentWords(answer, { facts = {} }, words) {
   return { alt: `${said} ${words.text}: „${found.text}“`, isSure: true };
 }
 
+/** Without a last sentence that breaks off. Of a single one, what stands before the break is kept. */
+function withoutBrokenEnd(text, words) {
+  if (!BROKEN_OFF.test(text)) return text;
+  const whole = sentencesOf(text).slice(0, -1);
+  if (whole.length) return whole.join(' ');
+  let kept = text;
+  while (BROKEN_OFF.test(kept)) kept = kept.replace(BROKEN_OFF, '').trim();
+  return kept && `${kept}. ${words.cut}`;
+}
+
+/** A text that is too long ends with its last whole sentence, or at least between two entries. */
+function shortened(alt, most, words) {
+  if (alt.length <= most) return alt;
+  const room = most - words.cut.length - 2;
+  let kept = '';
+  for (const sentence of sentencesOf(alt)) {
+    const longer = kept ? `${kept} ${sentence}` : sentence;
+    if (longer.length > room) break;
+    kept = longer;
+  }
+  if (kept) return `${kept} ${words.cut}`;
+  const start = alt.slice(0, room);
+  const end = Math.max(start.lastIndexOf('; '), start.lastIndexOf(', '), start.lastIndexOf(' '));
+  return `${start.slice(0, end > 0 ? end : room).replace(/[,;:]$/, '')}. ${words.cut}`;
+}
+
 /**
  * The answer of the model as `repairPdf` takes it, or null when it is none.
  *
@@ -425,20 +666,25 @@ export function wordsOf(content, picture = {}) {
   if (answer.kind === 'decoration' && answer.sure === true && !facts.labels?.length) {
     return { decorative: true, by: 'model' };
   }
+  const words = wordsIn(language);
+  const description = tidy(answer.description);
+  const whole = withoutBrokenEnd(description, words);
   const say = answer.kind === 'chart' ? chartWords : contentWords;
-  const spoken = more => {
-    const { alt: said, isSure } = say(answer, { near, facts, ...more }, wordsIn(language));
-    return { said, isSure, alt: said && withLegend(said, facts, wordsIn(language)) };
+  const spoken = taken => {
+    const {
+      alt: said,
+      isSure,
+      room = USUAL_LENGTH
+    } = say({ ...answer, description: whole }, { near, facts, taken }, words);
+    return { said, isSure, room, alt: said && withLegend(said, facts, words) };
   };
-  let { said, isSure, alt } = spoken();
+  let { said, isSure, room, alt } = spoken(0);
   if (!said) return null;
   // The legend is not cut off for the last values.
-  if (alt.length > MAX_ALT_LENGTH) {
-    ({ alt, isSure } = spoken({ most: MAX_ALT_LENGTH - (alt.length - said.length) }));
-  }
-  const isWhole = alt.length <= MAX_ALT_LENGTH && answer.kind !== 'decoration';
+  if (alt.length > room) ({ alt, isSure } = spoken(alt.length - said.length));
+  const isWhole = alt.length <= room && whole === description && answer.kind !== 'decoration';
   return {
-    alt: alt.slice(0, MAX_ALT_LENGTH),
+    alt: shortened(alt, room, words),
     confidence: answer.sure === true && isSure && isWhole ? SURE : UNSURE,
     by: 'model'
   };

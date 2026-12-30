@@ -122,6 +122,7 @@ page leaves it.
   the default, and more when the server has free processors. The other pages stay pictures and are on the list. For longer scans, raise **Longest repair of one file**.
 - A large map, drawing or photo on a scanned page becomes a picture that needs a description. Several on one
   page are one picture. Stamps and signatures are not described. Most words on a large map are not read.
+- Sheets that were scanned on their side are turned and read. They take about as long as upright ones.
 - Reading one page stops after two minutes. The page then stays a picture and is on the list.
 
 To switch the reading off, set `pdfAccessibility.readScans` to `false` in `platform.json`.
@@ -157,13 +158,19 @@ iHub compares each value with the numbers in the file:
 
 - A number that does not stand in the chart, or belongs to another bar, is left out. The page is on your list.
 - When values are left out, the description says how many are missing.
+- A long list is said in a short form: the names of the measures come once, then each place with its values.
+  When it is still too long, the highest, the lowest, the first and the last value of each series stay.
 - A value the model read off the axis is called "about". One it cannot read is called "not readable".
 - When the chart is a photo or a scan, there is nothing to compare with. Its page is always on your list.
 
 **Curves.** The description names the first, the last, the highest and the lowest value, and clear peaks and slumps.
 
 **Maps.** A map is one picture together with the names on it, its scale and its legend. Its description says each entry
-of the legend. When the model leaves out an entry, the scale or the title in the picture, iHub adds it from the file.
+of the legend. When the model leaves out an entry, the scale or the title in the picture, iHub adds it from the file. The same goes for
+the numbers and dates of a text box on the map. Of many numbers on a map, the description says how many there are, the
+highest and the lowest.
+
+**Long descriptions** always end with a whole sentence. When something had to be left out, the page is on your list.
 
 **Text in a picture**, such as a date or an address, is part of the description word for word.
 

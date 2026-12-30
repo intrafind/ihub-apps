@@ -4,6 +4,7 @@
 /** What the file says about a chart, the check of an answer about it, and descriptions that say nothing. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { MAX_ALT_LENGTH } from '../../shared/pdfAccessibility/repair.js';
 import { factsOf, labelsText } from '../services/documents/accessibility/engine/chartFacts.js';
 import { findEmptyWords } from '../services/documents/accessibility/engine/emptyWords.js';
 import {
@@ -371,6 +372,39 @@ describe('an answer about a chart', () => {
     assert.doesNotMatch(alt, /fehl/);
   });
 
+  it('says two measures of many places place by place', () => {
+    const values = Array.from({ length: 40 }, (_, at) => [
+      entry('Hauptstädte', `Stadt ${at} – Vertrauen in die Menschen`, `${10 + at}`, 'estimate'),
+      entry('Hauptstädte', `Stadt ${at} – Sicherheit in der Nacht`, `${20 + at}`, 'estimate')
+    ]).flat();
+    const { alt } = wordsOf(answer(values), { facts: {} });
+    assert.match(
+      alt,
+      /Hauptstädte, Vertrauen in die Menschen und Sicherheit in der Nacht: Stadt 0 10 und 20; /
+    );
+    assert.match(alt, /Stadt 39 49 und 59\.$/);
+  });
+
+  it('keeps the highest, the lowest, the first and the last value of a list that is too long', () => {
+    const numbers = Array.from({ length: 150 }, (_, at) => (at === 70 ? 95 : at === 90 ? 2 : 50));
+    const values = numbers.map((number, at) =>
+      entry('Bund', `${at}. Woche mit einem recht langen Namen`, `${number}`, 'estimate')
+    );
+    const { alt, confidence } = wordsOf(answer(values), { facts: {} });
+    assert.ok(alt.length <= 2000);
+    for (const [at, number] of [
+      [0, 50],
+      [70, 95],
+      [90, 2],
+      [149, 50]
+    ]) {
+      assert.ok(alt.includes(` ${at}. Woche mit einem recht langen Namen etwa ${number}`), `${at}`);
+    }
+    const said = alt.match(/Woche/g).length;
+    assert.ok(alt.endsWith(` ${150 - said} weitere Werte fehlen hier.`));
+    assert.ok(confidence < 0.7);
+  });
+
   it('says how many values are missing', () => {
     const more = ['2023', '2024'].map(year => entry('Mieter', year, '77'));
     assert.match(say([...all, ...more]).alt, /2 weitere Werte fehlen hier\.$/);
@@ -378,12 +412,13 @@ describe('an answer about a chart', () => {
     const twice = say([...all, all[0]]);
     assert.doesNotMatch(twice.alt, /fehl/);
     assert.ok(isSure(twice));
-    const long = Array.from({ length: 110 }, (_, at) =>
+    const long = Array.from({ length: 160 }, (_, at) =>
       entry('Mieter', `${at}. Woche mit einem langen Namen`, '12', 'estimate')
     );
     const cut = say(long);
-    assert.ok(cut.alt.length <= 2000);
-    assert.match(cut.alt, /\d+ weitere Werte fehlen hier\. Auch in der Legende: Eigentümer\.$/);
+    // The numbers of this chart stand in the file, so it gets more room.
+    assert.ok(cut.alt.length > 3500 && cut.alt.length <= MAX_ALT_LENGTH);
+    assert.match(cut.alt, /Eigentümer: 2008 24; .* \d+ weitere Werte fehlen hier\.$/);
   });
 
   it('says what nobody can read instead of guessing it', () => {
@@ -456,6 +491,82 @@ describe('an answer about a picture with text', () => {
     assert.match(
       requestOf({ near: '', facts }),
       /Title in the picture: Verkehr 2025\nScale: 1:750/
+    );
+  });
+
+  it('ends with a whole sentence', () => {
+    const tell = description =>
+      wordsOf({ kind: 'content', description, sure: true }, { facts: {}, language: 'de' });
+    const first = 'Stadtplan mit vielen Nummern.';
+    const long = `${first} ${'Dann folgt die Kirche am Markt, '.repeat(80)}sodass die Einträge fehlen.`;
+    const broken = [long, `${first} Die Legende ist abgeschnitten, sodass`];
+    for (const [at, alt] of [`${first} Weitere Angaben fehlen hier.`, first].entries()) {
+      const words = tell(broken[at]);
+      assert.equal(words.alt, alt);
+      assert.equal(isSure(words), false);
+    }
+    const only = tell('Stadtplan, dessen Legende abgeschnitten ist, sodass');
+    assert.equal(
+      only.alt,
+      'Stadtplan, dessen Legende abgeschnitten ist. Weitere Angaben fehlen hier.'
+    );
+    assert.equal(isSure(only), false);
+  });
+
+  it('gets the numbers and dates of a text box on a map', () => {
+    const page = sheet();
+    const keys = [page.letters('Hafen', 120, 520)];
+    const map = page.add('Figure', [80, 459, 310, 630], {
+      isMap: true,
+      content: [{ page: 0, keys }]
+    });
+    const text =
+      'Das Kataster wies Ende 2017 Flächen für circa 9.500 Wohnungen auf, davon nach § 34 rund 2.900 Wohnungen.';
+    page.add('P', [90, 465, 300, 490], { text });
+    page.add('P', [80, 300, 310, 440], {
+      text: `Im Jahr 2011 waren es noch 700 Wohnungen. ${text}`
+    });
+    const facts = page.facts(map);
+    assert.deepEqual(facts.boxes, [text]);
+    const tell = description =>
+      wordsOf({ kind: 'content', description, sure: true }, { facts, language: 'de' }).alt;
+    assert.equal(
+      tell('Karte der Flächen.'),
+      'Karte der Flächen. Textfeld im Bild: Ende 2017; circa 9.500 Wohnungen; rund 2.900 Wohnungen.'
+    );
+    const whole = 'Karte: Ende 2017 war Platz für 9.500 Wohnungen, 2.900 davon in Lücken.';
+    assert.equal(tell(whole), whole);
+  });
+
+  it('says how many numbers stand on a map, with the highest and the lowest', () => {
+    const mapOf = numbers => ({
+      isMap: true,
+      labels: numbers.map(text => ({ text: `${text}`, place: [1, 1], isNumber: true }))
+    });
+    const tell = (numbers, description) =>
+      wordsOf(
+        { kind: 'content', description, sure: true },
+        { facts: mapOf(numbers), language: 'de' }
+      ).alt;
+    const numbers = [84, 750, 15, 800, 112, 65, 350, 98, 98];
+    const named = 'Die größten Vorhaben haben 800 und 750 Wohnungen.';
+    assert.equal(
+      tell(numbers, named),
+      `${named} Zahlen im Bild: 9, die höchste ist 800, die niedrigste 15.`
+    );
+    // Nobody says what they count: they can be the numbers of houses.
+    assert.equal(tell(numbers, 'Lageplan der Siedlung.'), 'Lageplan der Siedlung.');
+    const places = 'Stadtplan: 1 Kirche, 2 Markt.';
+    assert.equal(tell([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], places), places);
+  });
+
+  it('keeps two numbers apart that touch at two points of a map', () => {
+    const page = sheet();
+    const keys = [page.letters('110', 100, 500), page.letters('140', 111, 502)];
+    const map = page.add('Figure', [80, 459, 310, 630], { content: [{ page: 0, keys }] });
+    assert.deepEqual(
+      page.facts(map).labels.map(({ text }) => text),
+      ['110', '140']
     );
   });
 
