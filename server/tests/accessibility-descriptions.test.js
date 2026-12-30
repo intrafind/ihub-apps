@@ -150,6 +150,49 @@ describe('what the file says about a chart', () => {
     );
   });
 
+  it('knows an axis with a break, and one with a value beside it', () => {
+    const axisOf = (texts, placeOf) => {
+      const page = sheet();
+      const keys = texts.map((text, at) => page.letters(text, 80, placeOf(text, at)));
+      const chart = page.add('Figure', [80, 400, 400, 640], { content: [{ page: 0, keys }] });
+      return page
+        .facts(chart)
+        .labels.filter(({ isAxis }) => isAxis)
+        .map(({ text }) => text);
+    };
+    const broken = ['0', '92', '94', '96', '98'];
+    assert.deepEqual(
+      axisOf(broken, (_, at) => 400 + 40 * at + (at ? 12 : 0)),
+      broken.slice(1)
+    );
+    const mixed = ['40.000', '45.000', '50.000', '53.960', '55.000', '60.000'];
+    assert.deepEqual(
+      axisOf(mixed, text => 400 + 40 * (Number(text) - 40) * 0.2),
+      mixed.filter(text => text !== '53.960')
+    );
+  });
+
+  it('keeps equal numbers of two bars, and takes one with its unit for a number', () => {
+    const page = sheet();
+    const keys = [
+      page.letters('33,3', 100, 500),
+      page.letters('33,3', 112, 506),
+      page.letters('20,0', 160, 500),
+      page.letters('20,0', 161, 496.4),
+      page.letters('112,4 Mio. Euro', 220, 500)
+    ];
+    const chart = page.add('Figure', [80, 400, 400, 640], { content: [{ page: 0, keys }] });
+    assert.deepEqual(
+      page.facts(chart).labels.map(({ text, isNumber }) => [text, isNumber]),
+      [
+        ['33,3', true],
+        ['33,3', true],
+        ['20,0', true],
+        ['112,4 Mio. Euro', true]
+      ]
+    );
+  });
+
   it('names the title, and keeps the texts of the chart beside it away', () => {
     const page = sheet();
     const title = page.add('Caption', [80, 640, 300, 650], {
@@ -262,6 +305,24 @@ describe('an answer about a chart', () => {
       });
     assert.match(curve('105').alt, /1990 etwa 105/);
     assert.doesNotMatch(curve('1500').alt, /1500/);
+  });
+
+  it('compares a small chart, dates, and the point where one curve becomes another', () => {
+    const labels = ['17', '10', '22.03.1998', '14.05.2023'].map((text, at) => ({
+      text,
+      place: [at, 1],
+      isNumber: at < 2
+    }));
+    const tell = (description, ...values) =>
+      wordsOf(answer(values, description), { facts: { labels } });
+    const both = [entry('', 'CDU', '17'), entry('', 'SPD', '10')];
+    assert.ok(isSure(tell('Die Sitze von 1998 bis 2023.', ...both)));
+    assert.equal(isSure(tell('Die Sitze.', both[0], entry('', 'SPD', '11'))), false);
+    const curves = [entry('Register', '2008', '17'), entry('Prognose', '2008', '17')];
+    assert.ok(isSure(tell('Einwohner.', ...curves)));
+    // One number for two bars of one series is a mistake.
+    const twice = [entry('Register', '2008', '17'), entry('Register', '2009', '17')];
+    assert.equal(tell('Einwohner.', ...twice, both[1]).alt.match(/17/g).length, 1);
   });
 
   it('says what nobody can read instead of guessing it', () => {

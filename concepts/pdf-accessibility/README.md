@@ -245,12 +245,17 @@ left out. Where the file proves it, a number also has its names:
 | An estimated value | It is said with "about". Dropped when it lies outside of the axis |
 | A value nobody can read | "not readable", and the page goes to a person |
 | A gap where the file knows number and name | The value is added |
+| A number at the point where one curve ends and the next begins | It may be given for both |
 | A chart whose numbers are no letters in the file | Nothing to compare with: the page always goes to a person |
 | A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names, as on a map |
 
-On 65 development files, 54 charts have at least three numbers at their bars, and for 29 charts the file proves names. Of 197 pairs
+On 65 development files, 53 charts have at least three numbers at their bars, and for 29 charts the file proves names. Of 199 pairs
 of values that were swapped on purpose in those, all were found, and so was each invented number. In the other
 charts a number under the wrong name is only found when the number does not exist at all.
+
+The check was too strict at first. Of 86 real answers of a model it dropped 72 values and flagged 19 pages without need: it did not know
+an axis that begins with a break (`0`, `92`, `94`), nor the year in `22.03.1998`, and took two equal numbers side by side
+for one. Now it drops none of these answers' values. The 9 pages it still flags are those the model itself is not sure of.
 
 **A description in the file counts as missing** when it is a file name, was written by an office program, or only
 repeats the caption within 100 points (`engine/emptyWords.js`). The old words stay until there are better ones, and the page goes to a

@@ -12,7 +12,9 @@
 import { isSolid } from './drawnBars.js';
 import { isSign, signOf } from './gatherCharts.js';
 
-const NUMBER = /^[^\p{L}\d]{0,3}\d[\d\s.,’']*\s?(?:%|‰|€|°)?$/u;
+/** `12,5 %`, `112,4 Mio. Euro`. */
+const NUMBER =
+  /^[^\p{L}\d]{0,3}\d[\d\s.,’']*\s?(?:(?:Tsd|Mio|Mill|Mrd)\.?)?\s?(?:%|‰|€|°|Euro|EUR|Prozent|km|ha|m²)?$/u;
 const YEAR = /^(?:19|20)\d\d$/;
 /** Names a bar and is no value. */
 const DATE = /^\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{2}|\d{4})?$/;
@@ -29,6 +31,9 @@ const SMALLEST_AREA = 5000;
 const AT_BAR = 1.3;
 /** Points. */
 const LARGEST_POINT = 14;
+/** Numbers on one axis. More in one line are those of a map. */
+const FEWEST_ON_AXIS = 4;
+const MOST_ON_AXIS = 60;
 /** Labels a model gets of a drawing. A map can have thousands. */
 const MOST_LABELS = 250;
 
@@ -91,11 +96,18 @@ function labelsOf(letters) {
   }));
 }
 
-/** Letters with a shadow are there twice. */
+/** Letters with a shadow are there twice. Equal numbers of two bars stand further apart. */
 const withoutShadows = labels =>
   labels.filter(
-    ({ text, box }, at) =>
-      !labels.slice(0, at).some(other => other.text === text && gapOf(other.box, box) === 0)
+    ({ text, box, size }, at) =>
+      !labels
+        .slice(0, at)
+        .some(
+          other =>
+            other.text === text &&
+            Math.abs(other.box[0] - box[0]) < 0.5 * size &&
+            Math.abs(other.box[1] - box[1]) < 0.5 * size
+        )
   );
 
 /** What a label says as a number, or NaN. A point or a space can stand between thousands. */
@@ -110,41 +122,52 @@ export function valueOf(text) {
   return Number(`${found.slice(0, last).replace(/[.,]/g, '')}.${found.slice(last + 1)}`);
 }
 
+/**
+ * The numbers of a line that count evenly at even distances. A value can stand among them, and an
+ * axis can begin with a break: `0`, `92`, `94`, `96`.
+ */
+function evenNumbers(line, axis) {
+  const points = line.map(label => ({
+    label,
+    at: middleOf(label.box, axis),
+    value: valueOf(label.text)
+  }));
+  let best = [];
+  points.forEach((first, index) => {
+    for (const second of points.slice(index + 1, index + 4)) {
+      const [room, step] = [second.at - first.at, second.value - first.value];
+      if (!step || room < 0.5 * first.label.size) continue;
+      const found = points.filter(({ label, at, value }) => {
+        const count = Math.round((at - first.at) / room);
+        return (
+          Math.abs(at - first.at - count * room) < 0.3 * label.size &&
+          Math.abs(value - first.value - count * step) < 1e-6 * Math.abs(step)
+        );
+      });
+      if (found.length > best.length) best = found;
+    }
+  });
+  const isAxis =
+    best.length >= FEWEST_ON_AXIS || (best.length === 3 && best.some(({ value }) => value === 0));
+  return isAxis ? best.map(({ label }) => label) : [];
+}
+
 /** Marks the numbers of an axis: in one column or row, at the same distance, and counting evenly. */
 function markAxes(labels) {
   const numbers = labels.filter(({ isNumber }) => isNumber);
   for (const axis of [0, 1]) {
     const across = 1 - axis;
+    const placesOf = ({ box }) => [box[across], box[across + 2], middleOf(box, across)];
     for (const first of numbers) {
       if (first.isAxis) continue;
+      const places = placesOf(first);
       const line = numbers
-        .filter(({ box, size }) =>
-          [box[across], box[across + 2], middleOf(box, across)].some(
-            (place, at) =>
-              Math.abs(
-                place - [first.box[across], first.box[across + 2], middleOf(first.box, across)][at]
-              ) <
-              0.15 * size
-          )
+        .filter(label =>
+          placesOf(label).some((place, at) => Math.abs(place - places[at]) < 0.15 * label.size)
         )
         .sort((a, b) => middleOf(a.box, axis) - middleOf(b.box, axis));
-      if (line.length < 3 || (line.length === 3 && !line.some(({ text }) => valueOf(text) === 0)))
-        continue;
-      const steps = pick => line.slice(1).map((label, at) => pick(label) - pick(line[at]));
-      const isEven = (values, room) =>
-        values.every(value => value && Math.abs(value - values[0]) <= room(values[0]));
-      if (
-        isEven(
-          steps(({ box }) => middleOf(box, axis)),
-          () => 0.6 * first.size
-        ) &&
-        isEven(
-          steps(({ text }) => valueOf(text)),
-          step => 1e-6 * Math.abs(step)
-        )
-      ) {
-        for (const label of line) label.isAxis = true;
-      }
+      if (line.length > MOST_ON_AXIS) continue;
+      for (const label of evenNumbers(line, axis)) label.isAxis = true;
     }
   }
 }

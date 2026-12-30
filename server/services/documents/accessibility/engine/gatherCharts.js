@@ -372,7 +372,7 @@ function candidatesOf(nodes, page) {
   return found;
 }
 
-/** Texts of the page that no node holds: entries of a legend that were taken for the foot of the page. */
+/** Texts of the page that no node holds: a legend or a number that was taken for the foot of the page. */
 function leftOut(page) {
   const said = letters => letters.map(({ code }) => String.fromCodePoint(code || 32)).join('');
   const known = new Set();
@@ -735,9 +735,17 @@ function chartsOf(nodes, page) {
       return { node, ...page.drawnBy(node), labels: [], pieces: [] };
     })
     .sort((a, b) => areaOf(b.box) - areaOf(a.box));
+  // The `1` on a slice at the foot of the page is no page number.
+  const isOnDrawing = ({ box }) =>
+    figures.some(
+      ({ node, core }) =>
+        !node.isPicture && areaOf(core) < 0.4 * page.area && shareIn(box, core) > 0.9
+    );
   const labels = [
     ...candidatesOf(nodes, page),
-    ...candidatesOf(leftOut(page), page).filter(label => label.isLegend)
+    ...candidatesOf(leftOut(page), page).filter(
+      label => label.isLegend || (label.kind === 'number' && isOnDrawing(label))
+    )
   ];
   const known = new Set(labels.map(({ node }) => node));
   const running = nodes

@@ -219,6 +219,18 @@ describe('charts', () => {
     assert.ok(figures[0].box[1] >= 600 && figures[1].box[3] <= 530);
   });
 
+  it('takes back a number on the drawing that was held for a page number', () => {
+    const page = sheet();
+    const chart = withBars(page);
+    ['40', '90', '60'].forEach((text, at) => page.write(text, 108 + 50 * at, 510));
+    page.write('1', 262, 510);
+    page.write('7', 562, 30);
+    page.children.splice(-2);
+    const { plan } = page.gather();
+    assert.deepEqual(plan.children, [chart]);
+    assert.equal(chart.text, '40 90 60 1');
+  });
+
   it('makes a figure of bars that no figure holds', () => {
     const page = sheet();
     [40, 90, 60, 75].forEach((height, at) => {

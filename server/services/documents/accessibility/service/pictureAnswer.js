@@ -33,6 +33,7 @@ const NUMBERS = /(?<![\p{L}\d.,])[-−–]?\d(?:[\d.,’']|\s(?=\d{3}(?!\d)))*\d
 const ABOUT =
   /(?:etwa|ungefähr|rund|knapp|gut|circa|ca\.|geschätzt|about|around|roughly|approximately|estimated)\s*$/iu;
 const YEAR = /^(?:19|20)\d\d$/;
+const YEARS = /(?<!\d)(?:19|20)\d\d(?!\d)/g;
 /** A number that is no year. */
 const VALUE = /(?<![\d.,])(?!(?:19|20)\d\d(?![\d.,]*\d))\d/;
 
@@ -51,7 +52,11 @@ const saysNoValue = (alt, near) => !VALUE.test(alt) || lettersOf(near).includes(
 
 /** The size of a number, without its sign: `–5,2` is written in many ways. */
 const sizeOf = text => Math.abs(valueOf(text));
-const numbersOf = text => (text.match(NUMBERS) || []).map(sizeOf).filter(Number.isFinite);
+/** The year of `22.03.1998` as well. */
+const numbersOf = text =>
+  [...(text.match(NUMBERS) || []).map(sizeOf), ...(text.match(YEARS) || []).map(Number)].filter(
+    Number.isFinite
+  );
 
 /** Sentences; the point of `2. Quartal`, `Nr. 5` or `12.956` ends none. */
 const sentencesOf = text =>
@@ -59,6 +64,14 @@ const sentencesOf = text =>
 
 /** Whether two names say the same: `Mieter` and `Mieterhaushalte (in %)` do not. */
 const isSameName = (one, other) => lettersOf(one) === lettersOf(other);
+
+/** Whether the numbers of a chart are letters in the file, and not only in its picture. */
+function canBeCompared(values, labels) {
+  const own = new Set(labels.filter(({ isNumber }) => isNumber).map(({ text }) => valueOf(text)));
+  if (labels.filter(({ isNumber }) => isNumber).length >= FEWEST_NUMBERS) return true;
+  const read = values.filter(({ from }) => from === 'label');
+  return read.length > 0 && read.every(({ value }) => own.has(valueOf(value)));
+}
 
 /**
  * The values of the answer that the file does not speak against.
@@ -68,11 +81,10 @@ const isSameName = (one, other) => lettersOf(one) === lettersOf(other);
 function checkedValues(values, { labels = [], legend = [] }) {
   const numbers = labels.filter(({ isNumber }) => isNumber);
   const own = numbers.filter(({ isAxis }) => !isAxis);
-  const canCompare = numbers.length >= FEWEST_NUMBERS;
+  const canCompare = canBeCompared(values, labels);
   // The years below a curve are no measure of its values.
   const axis = numbers.filter(({ isAxis }) => isAxis).map(({ text }) => text);
-  const measure = axis.filter(text => !YEAR.test(text));
-  const scale = (measure.length > 1 ? measure : axis).map(valueOf);
+  const scale = axis.filter(text => !YEAR.test(text)).map(valueOf);
   const [low, high] = [Math.min(...scale), Math.max(...scale)];
   const room = BEYOND_AXIS * (high - low);
   const namesOf = key => new Set(own.map(label => label[key]).filter(Boolean));
@@ -116,9 +128,17 @@ function checkedValues(values, { labels = [], legend = [] }) {
       continue;
     }
     const size = valueOf(value.value);
-    const label = own.find(
-      entry => !used.has(entry) && valueOf(entry.text) === size && !contradicts(entry, value)
+    const fitting = own.filter(entry => valueOf(entry.text) === size && !contradicts(entry, value));
+    // Where one curve ends and the next begins, one number belongs to both.
+    const isShared = kept.some(
+      other =>
+        other.value === value.value &&
+        other.category === value.category &&
+        other.series !== value.series
     );
+    const label =
+      fitting.find(entry => !used.has(entry)) ||
+      (isShared && fitting.find(({ series }) => !series));
     if (!label) {
       isWhole = false;
       continue;
@@ -179,12 +199,10 @@ const entryOf = value => ({
 });
 
 function chartWords(answer, { near = '', facts = {} }, words) {
-  const { values, isWhole } = checkedValues(
-    (Array.isArray(answer.values) ? answer.values : []).map(entryOf),
-    facts
-  );
+  const given = (Array.isArray(answer.values) ? answer.values : []).map(entryOf);
+  const { values, isWhole } = checkedValues(given, facts);
   const labels = facts.labels || [];
-  const canCompare = labels.filter(({ isNumber }) => isNumber).length >= FEWEST_NUMBERS;
+  const canCompare = canBeCompared(given, labels);
   const allowed = new Set([
     // `four parties`: how many there are of something.
     ...[
