@@ -121,6 +121,7 @@ page leaves it.
   the default, and more when the server has free processors. The other pages stay pictures and are on the list. For longer scans, raise **Longest repair of one file**.
 - A large map, drawing or photo on a scanned page becomes a picture that needs a description. Several on one
   page are one picture. Stamps and signatures are not described. Most words on a large map are not read.
+- Reading one page stops after two minutes. The page then stays a picture and is on the list.
 
 To switch the reading off, set `pdfAccessibility.readScans` to `false` in `platform.json`.
 
@@ -148,10 +149,21 @@ A picture without a description goes to a model only when both are true:
 - There is a model that reads images and that the person may use.
 
 The model gets the picture and the words close to it, not the whole file. It describes only what it sees.
-A chart is one picture together with its numbers and names, and the model gets those as text too.
-A chart needs at least
-one value that the words around it do not say. Otherwise its page is on your list.
-When it is not sure, the picture stays on the list for a person. [Guardrails](guardrails.md) and usage
+When it is not sure, the picture stays on the list for a person.
+
+**Charts.** A chart is one picture together with its numbers and names. Its description is a sentence and a list of its values.
+iHub compares each value with the numbers in the file:
+
+- A number that does not stand in the chart, or belongs to another bar, is left out. The page is on your list.
+- A value the model read off the axis is called "about". One it cannot read is called "not readable".
+- When the chart is a photo or a scan, there is nothing to compare with. Its page is always on your list.
+
+**Text in a picture**, such as a date or an address, is part of the description word for word.
+
+**Descriptions in the file.** One that only repeats the caption or is a file name counts as missing. It stays until
+you or the model write a better one.
+
+[Guardrails](guardrails.md) and usage
 limits apply as in a chat. Without such a model, a person writes all descriptions.
 
 iHub takes the model named in the app's configuration (`preferredModel`). Without one, it takes

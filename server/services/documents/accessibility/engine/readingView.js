@@ -168,6 +168,24 @@ export function gathererOf(pages) {
 }
 
 /**
+ * Gives the pictures and texts of the structure an author made their places. It only knows which
+ * parts of a page they are, and a picture without a place cannot be shown to anybody.
+ */
+export function findPlaces(plan, pages) {
+  const gather = gathererOf(pages);
+  const visit = node => {
+    const isPicture = node.role === 'Figure';
+    if (!node.box && (isPicture || (node.content?.length && !node.children?.length))) {
+      const { box, text } = gather(node);
+      if (box) node.box = box;
+      if (text) node.text ||= text;
+    }
+    if (!isPicture) node.children?.forEach(visit);
+  };
+  plan.children.forEach(visit);
+}
+
+/**
  * @param {Object} plan
  * @param {Object[]} pages - From `readDocument`.
  * @returns {Object[]} `{ id, role, page, box, text, alt?, lang?, depth, rows? }`; a table is one entry

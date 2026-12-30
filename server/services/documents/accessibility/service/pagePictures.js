@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/service/pagePictures
  */
 import { PNG } from 'pngjs';
+import { factsOf } from '../engine/chartFacts.js';
 import { usePdfium } from '../engine/readDocument.js';
 
 /** Longest side of the picture of a figure, in pixels. */
@@ -21,8 +22,6 @@ const MARGIN = 4;
 const LONGEST_MARKED_SIDE = 1400;
 /** Words around a figure that go with it. */
 const NEAR_LENGTH = 800;
-/** Letters of a drawing that go with it: the numbers at its axes, its legend. */
-const LABELS_LENGTH = 1500;
 
 /** A channel that differs by less is the soft edge of a letter, not another drawing. */
 const VISIBLE = 128;
@@ -92,21 +91,22 @@ function textsOf(nodes, found = []) {
   for (const node of nodes) {
     // The labels of a drawing are no words around another one.
     if (node.role === 'Figure') continue;
-    if (node.text && node.box) found.push({ text: node.text, box: node.box, page: pageOf(node) });
-    else if (node.children) textsOf(node.children, found);
+    if (node.text && node.box) {
+      found.push({ node, text: node.text, box: node.box, page: pageOf(node) });
+    } else if (node.children) textsOf(node.children, found);
   }
   return found;
 }
 
 /** The words closest to a figure on its page, in reading order. */
-function wordsNear(figure, page, texts) {
+function wordsNear(figure, page, texts, { foreign }) {
   const [left, bottom, right, top] = figure.box;
   const distance = ({ box }) =>
     Math.max(0, box[1] - top, bottom - box[3]) + Math.max(0, box[0] - right, left - box[2]);
   const chosen = new Set();
   let length = 0;
   for (const entry of texts
-    .filter(candidate => candidate.page === page)
+    .filter(candidate => candidate.page === page && !foreign.has(candidate.node))
     .sort((a, b) => distance(a) - distance(b))) {
     if (length >= NEAR_LENGTH) break;
     chosen.add(entry);
@@ -120,15 +120,18 @@ function wordsNear(figure, page, texts) {
 }
 
 /**
- * The pictures of figures, each with the words around it and the letters in it.
+ * The pictures of figures, each with the words around it and what the file says about it.
  *
  * @param {Uint8Array} bytes
  * @param {Object[]} figures - Nodes of the plan.
  * @param {Object} plan
- * @returns {Promise<Array<{ id: number, page: number, png: Uint8Array, near: string, labels?: string }>>}
+ * @param {Object[]} [pages] - From `readDocument`, for the labels in a drawing.
+ * @returns {Promise<Array<{ id: number, page: number, png: Uint8Array, near: string, facts: Object }>>}
+ *   `facts`: see `engine/chartFacts.js`.
  */
-export function picturesOf(bytes, figures, plan) {
+export function picturesOf(bytes, figures, plan, pages) {
   const texts = textsOf(plan.children);
+  const known = factsOf(figures, plan, pages);
   return withDocument(bytes, async (document, module) => {
     const pictures = [];
     for (const figure of figures) {
@@ -145,12 +148,13 @@ export function picturesOf(bytes, figures, plan) {
       const image = await page.render({ scale, render: 'bitmap' });
       const area = pixelsOf(module, page, image, figure.box);
       if (area.right - area.x < 1 || area.bottom - area.y < 1) continue;
+      const { foreign, ...facts } = known.get(figure.id);
       pictures.push({
         id: figure.id,
         page: index + 1,
         png: cut(image, area),
-        near: wordsNear(figure, index, texts),
-        ...(figure.text ? { labels: figure.text.slice(0, LABELS_LENGTH) } : {})
+        near: wordsNear(figure, index, texts, { foreign }),
+        facts
       });
     }
     return pictures;

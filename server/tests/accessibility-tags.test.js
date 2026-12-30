@@ -159,6 +159,28 @@ describe('the tags of a repaired PDF', () => {
     );
   });
 
+  it('asks again for the words of a picture that only repeat the text beside it', async () => {
+    const sayAs = alt => async figures => new Map(figures.map(({ id }) => [id, { alt }]));
+    const withWords = async alt =>
+      (await repairPdf(await letter(), { describeFigures: sayAs(alt) })).bytes;
+    const isOpen = ({ report }) =>
+      report.needsPerson.some(({ reasons }) => reasons.includes('picture-text'));
+    const altOf = ({ reading }) => reading.find(({ role }) => role === 'Figure').alt;
+
+    const empty = await withWords('Mehr dazu steht auf der Seite der Stadt');
+    const open = await repairPdf(empty);
+    // Until somebody has better ones, the old words stay.
+    assert.deepEqual(
+      [isOpen(open), altOf(open)],
+      [true, 'Mehr dazu steht auf der Seite der Stadt']
+    );
+    const described = await repairPdf(empty, { describeFigures: sayAs('Das Rathaus von vorn') });
+    assert.deepEqual([isOpen(described), altOf(described)], [false, 'Das Rathaus von vorn']);
+
+    const good = await repairPdf(await withWords('Das Rathaus von vorn'));
+    assert.deepEqual([isOpen(good), altOf(good)], [false, 'Das Rathaus von vorn']);
+  });
+
   it('takes a picture out of the reading when it is only decoration', async () => {
     const { bytes, reading } = await repairPdf(await letter(), {
       describeFigures: async figures => new Map(figures.map(({ id }) => [id, { decorative: true }]))

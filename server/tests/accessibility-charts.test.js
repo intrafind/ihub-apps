@@ -67,7 +67,7 @@ function sheet() {
     }
     return node('L', { children: entries });
   };
-  return { write, draw, figure, list, gather };
+  return { children, write, draw, figure, list, gather };
 }
 
 /** Four bars between x 100 and 300, y 500 and 600. */
@@ -97,6 +97,7 @@ describe('charts', () => {
     page.write('Erwachsene mit Karte', 330, 539);
     page.write('Kinder und Jugendliche bis zum Alter von 17', 330, 525);
     page.write('Quelle: eigene Zählung', 100, 460);
+    page.write('101 Mio. Euro (siehe die Abbildung).', 104, 594);
     page.write('Im Sommer kommen mehr Menschen als im Winter.', 100, 440);
     const { plan, stats } = page.gather();
     assert.deepEqual(rolesOf(plan), [
@@ -104,6 +105,7 @@ describe('charts', () => {
       'P Besuche nach Monaten',
       `Figure ${chart.text}`,
       'P Quelle: eigene Zählung',
+      'P 101 Mio. Euro (siehe die Abbildung).',
       'P Im Sommer kommen mehr Menschen als im Winter.'
     ]);
     assert.equal(
@@ -173,6 +175,73 @@ describe('charts', () => {
     assert.equal(stats.pieces, 3);
     assert.equal(left.box[1], 480);
     assert.ok(left.box[2] < right.box[0]);
+  });
+
+  it('takes the name of the axis and the bars that were left out', () => {
+    const page = sheet();
+    const chart = withBars(page);
+    // Of the same color and width, and in no figure.
+    page.draw([300, 500, 330, 555]);
+    ['0', '50', '100'].forEach((text, at) => page.write(text, 84, 498 + 45 * at));
+    page.write('Anzahl der Besuche', 72, 510, { turned: true });
+    page.write('Mio. Euro', 84, 604);
+    const { plan } = page.gather();
+    assert.deepEqual(plan.children, [chart]);
+    assert.match(chart.text, /Anzahl der Besuche/);
+    assert.match(chart.text, /Mio\. Euro/);
+    assert.ok(chart.box[2] >= 330);
+    assert.ok(chart.content.some(({ keys }) => keys.includes('p5')));
+  });
+
+  it('makes two figures of two charts that came as one, each with its own words', () => {
+    const page = sheet();
+    const keys = [];
+    for (const low of [600, 380]) {
+      keys.push(page.draw([80, low, 340, low + 150], { color: [240, 240, 240] }));
+      [40, 90, 60, 75].forEach((height, at) =>
+        keys.push(page.draw([120 + 50 * at, low + 20, 150 + 50 * at, low + 20 + height]))
+      );
+    }
+    for (const [at, low] of [600, 380].entries()) {
+      [1, 2, 3, 4, 5, 6].forEach((number, row) => {
+        const { content } = page.write(`${number}${at}`, 90, low + 20 + 20 * row);
+        keys.push(...content[0].keys);
+      });
+    }
+    page.children.length = 0;
+    page.figure([80, 380, 340, 750], keys);
+    const { plan } = page.gather();
+    const figures = plan.children.filter(({ role }) => role === 'Figure');
+    assert.deepEqual(
+      figures.map(({ text }) => text),
+      ['10 20 30 40 50 60', '11 21 31 41 51 61']
+    );
+    assert.ok(figures[0].box[1] >= 600 && figures[1].box[3] <= 530);
+  });
+
+  it('makes a figure of bars that no figure holds', () => {
+    const page = sheet();
+    [40, 90, 60, 75].forEach((height, at) => {
+      page.draw([100 + 50 * at, 500, 130 + 50 * at, 500 + height]);
+      page.write(`${height}`, 108 + 50 * at, 502 + height);
+    });
+    const { plan } = page.gather();
+    assert.deepEqual(
+      plan.children.map(({ role, text }) => [role, text]),
+      [['Figure', '40 90 60 75']]
+    );
+  });
+
+  it('leaves cards with texts alone that stand in a row like bars', () => {
+    const page = sheet();
+    const words = [0, 1, 2, 3].flatMap(at => {
+      page.draw([100 + 90 * at, 400, 180 + 90 * at, 500 + 25 * at]);
+      return [`Messe ${at} in Leipzig`, `seit 200${at}`, `${at}5`].map((text, row) =>
+        page.write(text, 104 + 90 * at, 480 - 20 * row, { size: 7 })
+      );
+    });
+    const { plan } = page.gather();
+    assert.deepEqual(plan.children, words);
   });
 
   it('gives each chart its own part of a legend that stands in one list', () => {

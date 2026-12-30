@@ -64,7 +64,7 @@ headings.
 7. **Picture.** 1,400 pixels on the longest side. Numbers stand where they cover no letters. Letters smaller than
    about 7 points on A4 are hard to read in it.
 
-A chart counts as described only with a value that the words around it do not say (`describePictures.js`).
+A chart counts as described only with a value that the words around it do not say, see [Descriptions of pictures](#descriptions-of-pictures).
 
 The names and texts of a page are material from outside. An instruction in them can at worst lead to a wrong
 order or a wrong role, never to other words.
@@ -151,7 +151,7 @@ fonts and pictures come in through functions. `repairPdf(bytes, options)` in `re
 /**
  * options: {
  *   fontProgram(name) => Promise<Uint8Array|null>,  // free font with the metrics of a font not embedded
- *   describeFigures?(figures) => Promise<Map<id, { alt, decorative, confidence }>>,
+ *   describeFigures?(figures, plan, pages) => Promise<Map<id, { alt, decorative, confidence }>>,
  *   reviewPages?(requests, plan) => Promise<Map<page, answer>>,  // requests: [{ page, text, marks }]
  *   readScan?({ page, bytes, width, height, language, part? }) => Promise<{ lines, turn?, confidence, pictures?, unsureNumbers? }|null>,
  *     // part: { bottom, top }, only this strip is needed; a reader may read the whole page
@@ -205,6 +205,10 @@ or a table beside several small Figures.
   right beside it. They stay in the file as text inside the Figure. The model that describes the chart gets them as well.
 - **Text stays text:** titles, captions, sources, sentences, lines that go on in the next line, and entries of a list.
 - **A table stays a table** when it has more than two rows and at least 85 % of its cells are filled.
+- **What belongs to one frame stays together.** Bars that were left out join their chart when they have its color and
+  width. Two charts in one Figure become two, and each gets the texts on its own ground. Bars that no Figure
+  holds become one when at least three numbers stand on them.
+- **Said once.** The name of an axis, its unit, an average and the legend are part of the Figure and no text beside it.
 - A file that keeps the tags of its author, and a scanned page, are left alone.
 
 | Drawn Figures with numbers | 140 files it was written with | 75 other files |
@@ -213,7 +217,44 @@ or a table beside several small Figures.
 | Loose labels and pieces, before → after | 525 → 210 | 691 → 317 |
 
 One rule, that of the filled cells, came after a look at the 75 other files, where a real table had become a chart.
-A chart that the structure step does not see as a Figure at all stays loose words.
+Later rules (axis names, frames, left-out bars) brought the development files from 14 charts with 32 loose labels or
+pieces to 8 with 24. Most of the 24 are names on one map and titles that stay text on purpose. In 55 other files,
+7 Figures that held two charts were split and 7 charts without a Figure were found. Cards with texts that stand in a
+row like bars, and the areas of a map, had to be told apart from charts. Those files are no longer unseen.
+Curves without any bars that the structure step does not see as a Figure stay loose words.
+
+### Descriptions of pictures
+
+**What the model gets.** One picture, the words around it, and what the file says about it (`engine/chartFacts.js`): its
+title, its legend, and each label with its place. Short texts that stand closer to another picture of the page are
+left out. Where the file proves it, a number also has its names:
+
+- its series, when the color of its bar stands in the legend with one name only;
+- its category, when one name of the row below the bars is clearly the closest;
+- whether it is a number of the axis or a sum above a pile of bars.
+
+**What it answers.** One or two sentences and a list of values: series, category, value, and where the value comes from:
+`label`, `estimate` (read off the axis) or `unreadable`. It may not guess.
+
+**What the server checks** (`service/pictureAnswer.js`):
+
+| The answer has | What happens |
+| --- | --- |
+| A number that is no label of the chart | The value is dropped, and so is a sentence with such a number. The page goes to a person |
+| A number under another name than the file proves | The same |
+| An estimated value | It is said with "about". Dropped when it lies outside of the axis |
+| A value nobody can read | "not readable", and the page goes to a person |
+| A gap where the file knows number and name | The value is added |
+| A chart whose numbers are no letters in the file | Nothing to compare with: the page always goes to a person |
+| A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names, as on a map |
+
+On 65 development files, 54 charts have at least three numbers at their bars, and for 29 charts the file proves names. Of 197 pairs
+of values that were swapped on purpose in those, all were found, and so was each invented number. In the other
+charts a number under the wrong name is only found when the number does not exist at all.
+
+**A description in the file counts as missing** when it is a file name, was written by an office program, or only
+repeats the caption within 100 points (`engine/emptyWords.js`). The old words stay until there are better ones, and the page goes to a
+person. A logo may be called like the name beside it.
 
 ### The plan
 
@@ -297,6 +338,8 @@ they came from becomes an artifact.
   are not painted over. A map with words in this first look is not turned, and no map is read in a second language.
   Large maps of real files took 17 and 47 seconds then, 52 and 92 before. A sheet on its side with a large legend still
   takes 90. A legend with letters of about 3 points beside the map can be lost.
+- **No page takes longer than two minutes.** Then its recognition is ended and a new one reads the next page. The page
+  stays a picture without text and goes to a person. The time left for the file ends a page as well.
 - The size of the letters is measured from the boxes and evened out. Bold letters are not known, so
   headings that differ only in weight are missed.
 

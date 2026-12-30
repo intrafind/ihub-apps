@@ -692,6 +692,24 @@ describe('the reader of the server', () => {
     assert.equal(await late.readScan({ page: 0, bytes }), null);
     assert.equal(late.stats.skipped, 1);
 
+    // A page that takes too long is given up with its recognition, and the next one is read.
+    let isStuck = true;
+    const slow = createScanReader({
+      pageMs: 50,
+      start: async options => {
+        const recognition = await start(options);
+        const isFirst = isStuck;
+        isStuck = false;
+        return isFirst ? { ...recognition, read: () => new Promise(() => {}) } : recognition;
+      }
+    });
+    closed = 0;
+    assert.equal(await slow.readScan({ page: 0, bytes }), null);
+    assert.deepEqual([slow.stats.stopped, slow.stats.empty, closed], [1, 0, 1]);
+    assert.ok(await slow.readScan({ page: 0, bytes }));
+    await slow.close();
+    assert.deepEqual([slow.stats.read, slow.stats.failed, closed], [1, 0, 2]);
+
     const broken = createScanReader({
       start: async () => {
         throw new TypeError('no data');

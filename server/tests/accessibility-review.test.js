@@ -1026,11 +1026,15 @@ describe('the description of a chart', () => {
   it('is sure only with a value that its surroundings do not say', () => {
     const say = (kind, description) => JSON.stringify({ kind, description, sure: true });
     const near = 'Abb. 3: Einwohner 2010 bis 2020 in 12 Orten';
-    const isSure = (...args) => wordsOf(say(...args), near).confidence > 0.7;
+    const labels = ['4.300', '4.700', '5.100'].map(text => ({ text, isNumber: true }));
+    const isSure = (...args) => wordsOf(say(...args), { near, facts: { labels } }).confidence > 0.7;
     assert.equal(isSure('chart', 'Einwohner 2010 bis 2020 in 12 Orten'), false);
     assert.equal(isSure('chart', 'Balkendiagramm der Einwohner von 2010 bis 2020'), false);
     assert.equal(isSure('chart', 'Einwohner: 2010 waren es 4.300, 2020 waren es 5.100'), true);
-    assert.equal(isSure('content', 'Wappen der Stadt'), true);
+    // A picture of a chart: nobody can compare its numbers.
+    const seen = wordsOf(say('chart', 'Einwohner: 2010 waren es 4.300'), near);
+    assert.ok(seen.alt.includes('4.300') && seen.confidence < 0.7);
+    assert.equal(wordsOf(say('content', 'Wappen der Stadt'), near).confidence > 0.7, true);
   });
 });
 

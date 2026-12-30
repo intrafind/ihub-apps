@@ -91,12 +91,12 @@ async function repair({
   if (givenPlan) forgetWords(givenPlan.children, words);
   // Kept as it is before decorative pictures are taken out, so that a person can take one back.
   let plan = null;
-  const describeFigures = async (figures, current) => {
+  const describeFigures = async (figures, current, pages) => {
     plan = structuredClone(current);
     const missing = askForWords ? figures.filter(({ id }) => !words.has(id)) : [];
     for (let at = 0; at < missing.length; at += PICTURES_AT_ONCE) {
       const group = missing.slice(at, at + PICTURES_AT_ONCE);
-      const pictures = await picturesOf(bytes, group, current);
+      const pictures = await picturesOf(bytes, group, current, pages);
       if (!pictures.length) continue;
       const { descriptions: found } = await ask('pictures', {
         pictures,

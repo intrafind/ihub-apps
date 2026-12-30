@@ -35,6 +35,11 @@ const FEW_LETTERS = 200;
  */
 const MAP_PIECES = 4000;
 const MAP_LETTERS = 0.48;
+/**
+ * Milliseconds. A normal page takes three to five seconds, a large map that lies on its side up to
+ * ninety.
+ */
+const LONGEST_PAGE = 120_000;
 
 const WORD = /^[(„"‚'»]*\p{L}[\p{L}\-/]+[)“"‘'«.,;:!?]*$/u;
 const HAS_SENSE = /[\p{L}\p{N}]/u;
@@ -246,6 +251,7 @@ async function lineIn(recognition, cut) {
 function createRecogniser({ start, languageDir, checkers }) {
   let recognition = null;
   let language = null;
+  let isStopped = false;
 
   async function use(wanted) {
     if (language === wanted) return;
@@ -253,7 +259,12 @@ function createRecogniser({ start, languageDir, checkers }) {
     recognition = null;
     language = null;
     // With two languages at once "ü" and "ö" come out as "ii" and "d".
-    recognition = await start({ languages: [wanted], languageDir });
+    const started = await start({ languages: [wanted], languageDir });
+    if (isStopped) {
+      await started.close();
+      throw new Error('Stopped');
+    }
+    recognition = started;
     language = wanted;
   }
 
@@ -369,18 +380,36 @@ function createRecogniser({ start, languageDir, checkers }) {
       }
       return { good, language };
     },
+    /** Ends a page that is being read, too: what waits for its recognition gets no answer. */
     async close() {
-      await recognition?.close();
+      isStopped = true;
+      const last = recognition;
       recognition = null;
       language = null;
+      await last?.close();
     }
   };
 }
+
+/** The answer of `work`, or `late` when it takes longer. */
+async function within(ms, work, late) {
+  if (!Number.isFinite(ms)) return work;
+  let timer;
+  const end = new Promise(resolve => (timer = setTimeout(resolve, Math.max(0, ms), late)));
+  try {
+    return await Promise.race([work, end]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const LATE = Symbol('late');
 
 /**
  * @param {Object} [options]
  * @param {number} [options.budgetMs] - Time for all pages of the file. Pages after it are not read
  *   and stay on the list of a person; the file is repaired all the same.
+ * @param {number} [options.pageMs] - Time for one page. It is not read when it takes longer.
  * @param {string} [options.languageDir] - Where the language files are put together.
  * @param {number} [options.atOnce] - So many pages are read side by side when `readScan` is asked for
  *   the next before the last is done. Each takes a processor and some hundred MB. The words found are
@@ -388,16 +417,17 @@ function createRecogniser({ start, languageDir, checkers }) {
  * @param {() => boolean} [options.hasRoom] - Asked before a further recognition starts.
  * @param {Function} [options.start] - Tests
  * @returns {{ readScan: Function, close: () => Promise<void>, stats: { read: number, empty: number,
- *   skipped: number, failed: number, error: string|null } }} `close` it when the file is done.
+ *   skipped: number, stopped: number, failed: number, error: string|null } }} `close` it when the file is done.
  */
 export function createScanReader({
   budgetMs = Infinity,
+  pageMs = LONGEST_PAGE,
   languageDir,
   atOnce = 1,
   hasRoom = () => true,
   start = startRecognition
 } = {}) {
-  const stats = { read: 0, empty: 0, skipped: 0, failed: 0, error: null };
+  const stats = { read: 0, empty: 0, skipped: 0, stopped: 0, failed: 0, error: null };
   /** Pages of which a strip was read. When the rest follows, it is still one page. */
   const inPart = new Set();
   const recognisers = [];
@@ -420,13 +450,15 @@ export function createScanReader({
     return checking.get(language);
   }
 
+  function addRecogniser() {
+    const recogniser = createRecogniser({ start, languageDir, checkers });
+    recognisers.push(recogniser);
+    return recogniser;
+  }
+
   async function take() {
     if (free.length) return free.pop();
-    if (!recognisers.length || (recognisers.length < atOnce && hasRoom())) {
-      const recogniser = createRecogniser({ start, languageDir, checkers });
-      recognisers.push(recogniser);
-      return recogniser;
-    }
+    if (!recognisers.length || (recognisers.length < atOnce && hasRoom())) return addRecogniser();
     return new Promise(resolve => waiting.push(resolve));
   }
 
@@ -434,6 +466,15 @@ export function createScanReader({
     const next = waiting.shift();
     if (next) next(recogniser);
     else free.push(recogniser);
+  }
+
+  const spentUntilNow = () => spent + (busy ? performance.now() - since : 0);
+
+  /** Nothing else ends a recognition than to end its thread. */
+  async function replace(recogniser) {
+    recognisers.splice(recognisers.indexOf(recogniser), 1);
+    await recogniser.close().catch(() => {});
+    return addRecogniser();
   }
 
   function documentOf(bytes) {
@@ -464,7 +505,7 @@ export function createScanReader({
   }
 
   async function readIn({ page: index, bytes, part }, language) {
-    const recogniser = await take();
+    let recogniser = await take();
     let page = null;
     try {
       const { document, module } = await documentOf(bytes);
@@ -472,11 +513,18 @@ export function createScanReader({
       const picture = await draw(page);
       const placeOf = placesOn(module, page, picture);
       const [from, to] = part ? rowsBetween(part, picture, placeOf) : [0, picture.height];
-      const { good, language: used } = await recogniser.read(
+      const reading = recogniser.read(
         part ? rowsOf(picture, from, to) : picture,
         language,
         Boolean(part)
       );
+      reading.catch(() => {});
+      const answer = await within(Math.min(pageMs, budgetMs - spentUntilNow()), reading, LATE);
+      if (answer === LATE) {
+        recogniser = await replace(recogniser);
+        return { found: null, language, isLate: true };
+      }
+      const { good, language: used } = answer;
       if (!good) return { found: null, language: used };
       const { quarters = 0 } = good;
       const rotation = module._FPDFPage_GetRotation(page.pageIdx);
@@ -516,10 +564,8 @@ export function createScanReader({
     const guess = lastLanguage ?? first;
     const result = await readIn(request, guess);
     const right = (await before) ?? first;
-    return right === guess ? result : readIn(request, right);
+    return right === guess || result.isLate ? result : readIn(request, right);
   }
-
-  const spentUntilNow = () => spent + (busy ? performance.now() - since : 0);
 
   return {
     stats,
@@ -541,13 +587,14 @@ export function createScanReader({
       try {
         const reading = read(request, before);
         languageOfFirst ??= languageBefore;
-        const { found, language } = await reading;
+        const { found, language, isLate } = await reading;
         lastLanguage = language;
         tell(language);
         if (found) {
           if (!inPart.delete(page)) stats.read += 1;
           if (part) inPart.add(page);
-        } else if (!part) stats.empty += 1;
+        } else if (isLate) stats.stopped += 1;
+        else if (!part) stats.empty += 1;
         return found;
       } catch (error) {
         // Without recognition the file is still repaired; its scans wait for a person.

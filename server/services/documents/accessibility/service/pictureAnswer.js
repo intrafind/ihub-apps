@@ -1,0 +1,265 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Turns the answer of a model about a picture into the words of that picture.
+ * What the answer says about a chart is compared with the labels of the chart
+ * in the file: a number that does not stand there, or stands at another name,
+ * is left out, and a person looks at the page.
+ *
+ * @module services/documents/accessibility/service/pictureAnswer
+ */
+import { MAX_ALT_LENGTH } from '../../../../../shared/pdfAccessibility/repair.js';
+import { extractJson } from '../../../loop/extractJson.js';
+import { valueOf } from '../engine/chartFacts.js';
+
+/** `repairPdf` asks a person below 0.7. */
+const SURE = 0.9;
+const UNSURE = 0.4;
+/** With fewer numbers of its own in the file, a chart is a picture nobody can compare with. */
+const FEWEST_NUMBERS = 3;
+/** Values one description can hold. */
+const MOST_VALUES = 120;
+/** Share of the words in a drawing that a description may leave out. */
+const MOST_MISSING = 0.1;
+/** Words in one line of a drawing that are a text and no name on a map. */
+const SENTENCE_WORDS = 5;
+const FEW_WORDS = 25;
+/** How far a value read from the axis may lie beyond its last number. */
+const BEYOND_AXIS = 0.1;
+
+/** A number with its sign; the ordinal of a quarter or a chapter is one too. */
+const NUMBERS = /(?<![\p{L}\d.,])[-−–]?\d(?:[\d.,’']|\s(?=\d{3}(?!\d)))*\d|(?<![\d.,])[-−–]?\d/gu;
+const ABOUT =
+  /(?:etwa|ungefähr|rund|knapp|gut|circa|ca\.|geschätzt|about|around|roughly|approximately|estimated)\s*$/iu;
+const YEAR = /^(?:19|20)\d\d$/;
+/** A number that is no year. */
+const VALUE = /(?<![\d.,])(?!(?:19|20)\d\d(?![\d.,]*\d))\d/;
+
+const WORDS = {
+  de: { values: 'Werte', about: 'etwa', unreadable: 'nicht lesbar', text: 'Text im Bild' },
+  en: { values: 'Values', about: 'about', unreadable: 'not readable', text: 'Text in the picture' }
+};
+const wordsIn = language => WORDS[String(language).slice(0, 2).toLowerCase()] || WORDS.en;
+
+const tidy = text =>
+  typeof text === 'string' ? text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim() : '';
+const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** Only says what the words around it say already, or names no value. */
+const saysNoValue = (alt, near) => !VALUE.test(alt) || lettersOf(near).includes(lettersOf(alt));
+
+/** The size of a number, without its sign: `–5,2` is written in many ways. */
+const sizeOf = text => Math.abs(valueOf(text));
+const numbersOf = text => (text.match(NUMBERS) || []).map(sizeOf).filter(Number.isFinite);
+
+/** Sentences; the point of `2. Quartal`, `Nr. 5` or `12.956` ends none. */
+const sentencesOf = text =>
+  text.split(/(?<=[^\d\s]{3}[.!?]|\d{3,}[.!?]|[%€)][.!?])\s+(?=[\p{Lu}„"“])/u);
+
+/** Whether two names say the same: `Mieter` and `Mieterhaushalte (in %)` do not. */
+const isSameName = (one, other) => lettersOf(one) === lettersOf(other);
+
+/**
+ * The values of the answer that the file does not speak against.
+ *
+ * @returns {{ values: Object[], isWhole: boolean }} `isWhole`: nothing was left out.
+ */
+function checkedValues(values, { labels = [], legend = [] }) {
+  const numbers = labels.filter(({ isNumber }) => isNumber);
+  const own = numbers.filter(({ isAxis }) => !isAxis);
+  const canCompare = numbers.length >= FEWEST_NUMBERS;
+  // The years below a curve are no measure of its values.
+  const axis = numbers.filter(({ isAxis }) => isAxis).map(({ text }) => text);
+  const measure = axis.filter(text => !YEAR.test(text));
+  const scale = (measure.length > 1 ? measure : axis).map(valueOf);
+  const [low, high] = [Math.min(...scale), Math.max(...scale)];
+  const room = BEYOND_AXIS * (high - low);
+  const namesOf = key => new Set(own.map(label => label[key]).filter(Boolean));
+  const known = {
+    series: new Set([...legend, ...namesOf('series')]),
+    category: namesOf('category')
+  };
+  // A name the file does not know is no contradiction: `Q2 2024` for two labels.
+  // Which of its two names is the series is a matter of taste.
+  const contradicts = (label, value) => {
+    const said = [value.series, value.category].filter(Boolean);
+    return ['series', 'category'].some(
+      key =>
+        label[key] &&
+        !said.some(name => isSameName(label[key], name)) &&
+        said.some(name => [...known[key]].some(other => isSameName(other, name)))
+    );
+  };
+  const used = new Set();
+  const kept = [];
+  let isWhole = true;
+  for (const value of values.slice(0, MOST_VALUES)) {
+    if (
+      value.from === 'unreadable' ||
+      !VALUE.test(`${value.value} `.replace(/^(?=\d{4}\s$)/, '0'))
+    ) {
+      if (value.from === 'unreadable') kept.push({ ...value, value: null });
+      isWhole = false;
+      continue;
+    }
+    if (value.from === 'estimate') {
+      const size = valueOf(value.value);
+      const isOnScale = scale.length < 2 || (size >= low - room && size <= high + room);
+      if (isOnScale) kept.push(value);
+      else isWhole = false;
+      continue;
+    }
+    if (!canCompare) {
+      kept.push(value);
+      isWhole = false;
+      continue;
+    }
+    const size = valueOf(value.value);
+    const label = own.find(
+      entry => !used.has(entry) && valueOf(entry.text) === size && !contradicts(entry, value)
+    );
+    if (!label) {
+      isWhole = false;
+      continue;
+    }
+    used.add(label);
+    // The file knows the name, the model only a part of it.
+    kept.push({
+      ...value,
+      series: value.series || label.series || '',
+      category: value.category || label.category || ''
+    });
+  }
+  // Where the file says itself which bar a number stands on, no value is lost.
+  if (kept.length) {
+    const isOnlyOne = ({ series, category }) =>
+      own.filter(other => other.series === series && other.category === category).length === 1;
+    for (const label of own) {
+      if (used.has(label) || label.isSum || !label.category) continue;
+      if ((legend.length && !label.series) || !isOnlyOne(label)) continue;
+      const { text, series = '', category } = label;
+      kept.push({ series, category, value: text, from: 'label' });
+    }
+  }
+  return { values: kept, isWhole: isWhole && values.length <= MOST_VALUES };
+}
+
+/** The sentences whose numbers stand in the file or in the values, or are said to be estimated. */
+function checkedSentences(text, allowed) {
+  const sentences = sentencesOf(text);
+  const kept = sentences.filter(sentence =>
+    [...sentence.matchAll(NUMBERS)].every(
+      ({ 0: number, index }) => allowed.has(sizeOf(number)) || ABOUT.test(sentence.slice(0, index))
+    )
+  );
+  return { text: kept.join(' '), isWhole: kept.length === sentences.length };
+}
+
+/** `Werte in %: CDU: 2018 32,0, 2023 29,2; SPD: …` */
+function spokenValues(values, unit, words) {
+  const say = ({ value, from }) =>
+    value === null ? words.unreadable : from === 'estimate' ? `${words.about} ${value}` : value;
+  const rows = new Map();
+  for (const value of values) {
+    if (!rows.has(value.series)) rows.set(value.series, []);
+    rows.get(value.series).push([value.category, say(value)].filter(Boolean).join(' '));
+  }
+  const parts = [...rows].map(([series, entries]) =>
+    [series, entries.join('; ')].filter(Boolean).join(': ')
+  );
+  return `${words.values}${unit ? ` (${unit})` : ''}: ${parts.join('. ')}.`;
+}
+
+const entryOf = value => ({
+  series: tidy(value?.series),
+  category: tidy(value?.category),
+  value: tidy(typeof value?.value === 'number' ? String(value.value) : value?.value),
+  from: ['label', 'estimate', 'unreadable'].includes(value?.from) ? value.from : 'label'
+});
+
+function chartWords(answer, { near = '', facts = {} }, words) {
+  const { values, isWhole } = checkedValues(
+    (Array.isArray(answer.values) ? answer.values : []).map(entryOf),
+    facts
+  );
+  const labels = facts.labels || [];
+  const canCompare = labels.filter(({ isNumber }) => isNumber).length >= FEWEST_NUMBERS;
+  const allowed = new Set([
+    // `four parties`: how many there are of something.
+    ...[
+      facts.legend || [],
+      ...['series', 'category'].map(key => values.map(value => value[key]))
+    ].map(list => new Set(list.filter(Boolean)).size),
+    ...labels.flatMap(({ text }) => [sizeOf(text), ...numbersOf(text)]),
+    ...numbersOf(`${facts.title || ''} ${near}`),
+    ...values.flatMap(({ value, category, series }) =>
+      numbersOf(`${value ?? ''} | ${category} | ${series}`)
+    )
+  ]);
+  const said = canCompare
+    ? checkedSentences(tidy(answer.description), allowed)
+    : { text: tidy(answer.description), isWhole: false };
+  let list = values;
+  let alt = '';
+  // A list that is too long is cut between two values, never within one.
+  for (;;) {
+    alt = [said.text, list.length ? spokenValues(list, tidy(answer.unit), words) : '']
+      .filter(Boolean)
+      .join(' ');
+    if (alt.length <= MAX_ALT_LENGTH || !list.length) break;
+    list = list.slice(0, -1);
+  }
+  const isComplete = isWhole && said.isWhole && list.length === values.length;
+  return { alt, isSure: isComplete && !saysNoValue(alt, near) };
+}
+
+/** The text of a drawing that is more than names: a date, an address, paragraphs. */
+function textIn({ labels = [] }) {
+  const words = labels.flatMap(({ text }) => text.split(/\s+/)).filter(word => lettersOf(word));
+  const isText =
+    words.length <= FEW_WORDS ||
+    labels.some(({ text }) => text.split(/\s+/).length >= SENTENCE_WORDS);
+  return isText ? { words, text: labels.map(({ text }) => text).join(' ') } : null;
+}
+
+function contentWords(answer, { facts = {} }, words) {
+  const said = tidy(answer.description);
+  const found = textIn(facts);
+  if (!said || !found?.words.length) return { alt: said, isSure: true };
+  const letters = lettersOf(said);
+  const missing = found.words.filter(word => !letters.includes(lettersOf(word)));
+  if (missing.length <= MOST_MISSING * found.words.length) return { alt: said, isSure: true };
+  // The file knows its own letters better than anybody who looks at them.
+  return { alt: `${said} ${words.text}: „${found.text}“`, isSure: true };
+}
+
+/**
+ * The answer of the model as `repairPdf` takes it, or null when it is none.
+ *
+ * @param {string|Object} content
+ * @param {Object|string} [picture] - `{ near, facts, language }`; `facts` as `engine/chartFacts.js`
+ *   finds them. A string is `near`, the words around the picture.
+ */
+export function wordsOf(content, picture = {}) {
+  const {
+    near = '',
+    facts = {},
+    language = 'de'
+  } = typeof picture === 'string' ? { near: picture } : picture;
+  const answer = typeof content === 'string' ? extractJson(content) : content;
+  if (!answer || typeof answer !== 'object') return null;
+  // A picture nobody is told about must be a clear case.
+  if (answer.kind === 'decoration' && answer.sure === true && !facts.labels?.length) {
+    return { decorative: true, by: 'model' };
+  }
+  const say = answer.kind === 'chart' ? chartWords : contentWords;
+  const { alt, isSure } = say(answer, { near, facts }, wordsIn(language));
+  if (!alt) return null;
+  const isWhole = alt.length <= MAX_ALT_LENGTH && answer.kind !== 'decoration';
+  return {
+    alt: alt.slice(0, MAX_ALT_LENGTH),
+    confidence: answer.sure === true && isSure && isWhole ? SURE : UNSURE,
+    by: 'model'
+  };
+}

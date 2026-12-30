@@ -11,6 +11,7 @@
 import { describeAnnotations, placeAnnotations } from './engine/annotationNodes.js';
 import { arrangeFields } from './engine/arrangeFields.js';
 import { judgeOldStructure, keepOldStructure, takeOverWords } from './engine/chooseStructure.js';
+import { findEmptyWords } from './engine/emptyWords.js';
 import { takeFinalLetters } from './engine/finalLetters.js';
 import { repairFonts } from './engine/fontRepair.js';
 import { readFontUsage } from './engine/fontUsage.js';
@@ -23,7 +24,7 @@ import { removeUnused } from './engine/pdfObjects.js';
 import { planStructure } from './engine/planStructure.js';
 import { openPdf, readDocument } from './engine/readDocument.js';
 import { sayRaisedNumbers } from './engine/raisedNumbers.js';
-import { readingView } from './engine/readingView.js';
+import { findPlaces, readingView } from './engine/readingView.js';
 import { reviewPlan } from './engine/reviewPlan.js';
 import { sideBySide } from './engine/sideBySide.js';
 import { writeTags } from './engine/tagWriter.js';
@@ -42,20 +43,21 @@ const everyNode = (nodes, visit) => {
 };
 
 /** Pictures get their words from a person or a model, and are named when nobody has any. */
-async function describe(plan, describeFigures) {
+async function describe(plan, pages, describeFigures) {
   const figures = [];
   everyNode(plan.children, node => {
-    if (node.role === 'Figure' && !node.alt) figures.push(node);
+    if (node.role === 'Figure' && (!node.alt || node.isUnsaid)) figures.push(node);
   });
   if (!figures.length) return [];
-  const words = (await describeFigures?.(figures, plan)) || new Map();
+  const words = (await describeFigures?.(figures, plan, pages)) || new Map();
   const open = [];
   const decorative = new Set();
   for (const figure of figures) {
     const { alt, decorative: isDecorative, confidence = 1 } = words.get(figure.id) || {};
     if (isDecorative) decorative.add(figure);
     else if (alt?.trim()) figure.alt = alt.trim();
-    if (!isDecorative && (!figure.alt || confidence < 0.7)) open.push(figure);
+    const isOpen = !alt?.trim() || confidence < 0.7;
+    if (!isDecorative && isOpen) open.push(figure);
   }
   const without = nodes =>
     nodes
@@ -208,7 +210,9 @@ export async function repairPdf(bytes, options = {}) {
     plan.title ||= options.title || options.fileName?.replace(/\.pdf$/i, '') || 'Dokument';
     if (first) sayRaisedNumbers(plan, pages);
     onProgress({ step: 'figures' });
-    const withoutWords = await describe(plan, describeFigures);
+    if (old.isKept) findPlaces(plan, pages);
+    if (first) findEmptyWords(plan.children);
+    const withoutWords = await describe(plan, pages, describeFigures);
     const placed = placeAnnotations(plan, pages);
     onProgress({ step: 'write' });
     const isFirstArchive = archiveClaim(doc)?.part === '1';

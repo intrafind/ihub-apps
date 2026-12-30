@@ -44,13 +44,20 @@ function boxOf(node) {
 /** Whether a person has to write or confirm the words of a picture. */
 const isOpenPicture = words => !words.decorative && (!words.alt || (words.confidence ?? 1) < 0.7);
 
+/** Words that only repeat the caption are none, but better than nothing. */
+const wordsOfFile = ({ alt, isUnsaid }) => ({
+  alt,
+  by: 'file',
+  ...(isUnsaid ? { confidence: 0 } : {})
+});
+
 /** The words of every picture: what a person or a model said, else what the file says itself. */
 export function picturesOf({ plan, descriptions = [] }) {
   const known = new Map(descriptions);
   const pictures = [];
   everyNode(plan.children, node => {
     if (node.role !== 'Figure') return;
-    const words = known.get(node.id) || (node.alt ? { alt: node.alt, by: 'file' } : {});
+    const words = known.get(node.id) || (node.alt ? wordsOfFile(node) : {});
     pictures.push({
       id: node.id,
       page: (pageOf(node) ?? 0) + 1,

@@ -12,9 +12,11 @@
  * only the report.
  *
  * `--save-pictures` writes every picture without a description as
- * `<file>-<id>.png` and `<file>-<id>.txt`, the words around it. `--descriptions`
+ * `<file>-<id>.png`, `<file>-<id>.txt`, the words around it, and
+ * `<file>-<id>.labels`, what the file says about a drawing. `--descriptions`
  * takes the words for them: `{ "<id>": { "alt": "…", "confidence": 1 } }`, or
- * `{ "decorative": true }`.
+ * `{ "decorative": true }`. An entry with a `kind` is an answer as a model gives
+ * it, and is checked as on the server.
  *
  * Scanned pages are read with text recognition, a few seconds each. `--no-ocr`
  * leaves them as pictures.
@@ -49,15 +51,34 @@ const descriptions = flags.get('descriptions')
 const source = await readFile(from);
 const base = path.basename(from, '.pdf');
 
-async function savePictures(figures, usedPlan) {
+/** The words for the pictures; the answers of a model are compared with the file first. */
+async function wordsFor(figures, usedPlan, pages) {
   const folder = flags.get('save-pictures');
-  const { picturesOf } =
-    await import('../server/services/documents/accessibility/service/pagePictures.js');
-  await mkdir(folder, { recursive: true });
-  for (const { id, png, near } of await picturesOf(source, figures, usedPlan)) {
-    await writeFile(path.join(folder, `${base}-${id}.png`), png);
-    await writeFile(path.join(folder, `${base}-${id}.txt`), near);
+  const answers = [...(descriptions || [])].filter(([, words]) => words.kind);
+  if (!folder && !answers.length) return descriptions;
+  const [{ picturesOf }, { labelsText }, { wordsOf }] = await Promise.all([
+    import('../server/services/documents/accessibility/service/pagePictures.js'),
+    import('../server/services/documents/accessibility/engine/chartFacts.js'),
+    import('../server/services/documents/accessibility/service/pictureAnswer.js')
+  ]);
+  const pictures = await picturesOf(source, figures, usedPlan, pages);
+  if (folder) await mkdir(folder, { recursive: true });
+  const words = new Map(descriptions || []);
+  for (const { id, png, near, facts } of pictures) {
+    if (folder) {
+      const name = path.join(folder, `${base}-${id}`);
+      await writeFile(`${name}.png`, png);
+      await writeFile(`${name}.txt`, near);
+      const labels = labelsText(facts);
+      if (labels) await writeFile(`${name}.labels`, labels);
+    }
+    if (words.get(id)?.kind) {
+      const own = wordsOf(words.get(id), { near, facts, language: usedPlan.language });
+      if (own) words.set(id, own);
+      else words.delete(id);
+    }
   }
+  return words;
 }
 
 /** Scanned pages that are read side by side. */
@@ -75,16 +96,13 @@ const {
   report
 } = await repairPdf(source, {
   fontProgram,
-  describeFigures: async (figures, usedPlan) => {
-    if (flags.get('save-pictures')) await savePictures(figures, usedPlan);
-    return descriptions;
-  },
+  describeFigures: wordsFor,
   ...(scans ? { readScan: scans.readScan, scansAtOnce: SCANS_AT_ONCE } : {}),
   plan,
   fileName: path.basename(from)
 });
 await scans?.close();
-if (scans?.stats.failed) report.scans = scans.stats;
+if (scans?.stats.failed || scans?.stats.stopped) report.scans = scans.stats;
 report.milliseconds = Math.round(performance.now() - start);
 if (bytes) await writeFile(to, bytes);
 await writeFile(`${to}.json`, JSON.stringify(report, null, 2));
