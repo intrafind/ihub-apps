@@ -99,16 +99,21 @@ export function splitUnits(text) {
   return units;
 }
 
+/** A line as compared between pages: without its page number, but with every other number. */
+export const plainLine = line =>
+  line
+    .replace(/\b(Seite|Blatt|Page|S\.|p\.)\s*\d+(?:\s*(?:von|of|\/)\s*\d+)?/gi, '$1 #')
+    .replace(/^[\s–-]*\d+(?:\s*\/\s*\d+)?[\s–-]*$/, '#')
+    .replace(/\s+/g, ' ')
+    .trim();
+
 /** Lines that stand on most pages of a document (letterhead, footer); they say nothing about the matter. */
 export function repeatedLines(pages) {
   if (pages.length < 3) return new Set();
   const count = new Map();
   for (const page of pages) {
-    const lines = page.text
-      .split('\n')
-      .map(line => line.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
-    // Only at the edges of a page: rows of a table look alike too once their numbers are gone.
+    const lines = page.text.split('\n').map(plainLine).filter(Boolean);
+    // Only at the edges of a page.
     for (const line of new Set([...lines.slice(0, 6), ...lines.slice(-4)]))
       count.set(line, (count.get(line) || 0) + 1);
   }

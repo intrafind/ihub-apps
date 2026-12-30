@@ -4,7 +4,7 @@ import { splitUnits, repeatedLines } from '../services/investigation/units.js';
 import { findDates, dateIsIn, isRealDate } from '../services/investigation/dates.js';
 import { checkSentence, protectedUnits } from '../services/investigation/checks.js';
 import { splitLongPages } from '../services/investigation/longPages.js';
-import { buildWorkspace } from '../services/investigation/pipeline.js';
+import { buildWorkspace, placeOfRole } from '../services/investigation/pipeline.js';
 
 describe('investigation: lines of a page', () => {
   const page = `Prüfstelle Musterstadt                                   Blatt 12
@@ -204,6 +204,9 @@ describe('investigation: what a source does not say', () => {
 
   test('an amount is not found in a part of another one', () => {
     expect(check('Anna erhielt 250 Euro.', 'Anna erhielt 1.250 Euro.')).toEqual(['number:250']);
+    expect(check('Anna erhielt 25 Euro.', 'Anna erhielt 1,25 Euro.')).toEqual(['number:25']);
+    expect(check('Anna erhielt 40 Euro.', 'Anna erhielt 21.40 Euro.')).toEqual(['number:40']);
+    expect(check('Um 21 Uhr 40 kam Anna.', 'Anna kam um 21.40 Uhr.')).toEqual([]);
     expect(check('Am 14.03. um 8.15 Uhr.', 'Am 14.03. um 08.15 Uhr.')).toEqual([]);
     expect(check('She counted thirteen boxes.', 'She counted fifteen boxes.')).toEqual([
       'number:13'
@@ -265,6 +268,26 @@ describe('investigation: what a source does not say', () => {
     }));
     const repeated = repeatedLines(pages);
     expect(repeated.has('Amt Brennfelde')).toBe(true);
-    expect(repeated.has('Lieferung vom #.#.#')).toBe(false);
+    expect([...repeated].some(line => line.startsWith('Lieferung'))).toBe(false);
+    // On a page of one line, every line is at the edge.
+    const short = [1, 2, 3].map(n => ({
+      page: n,
+      text: `${n}0 Geräte geliefert\nSeite ${n} von 3`
+    }));
+    expect([...repeatedLines(short)]).toEqual(['Seite #']);
+  });
+
+  test('a role counts only where the document names the person with it', () => {
+    const page = (n, text) => ({ page: n, open: splitUnits(text) });
+    const filler = Array.from({ length: 12 }, (_, i) => `Punkt ${i + 1}: ohne Belang.`).join('\n');
+    const doc = {
+      pages: [
+        page(1, `Zeuge: Peter Beispiel\n${filler}\nBeschuldigte: Anna Muster`),
+        page(2, 'Dolmetscher: Peter Beispiel')
+      ]
+    };
+    expect(placeOfRole(doc, 'Peter Beispiel', 'Beschuldigte')).toBe(null);
+    expect(placeOfRole(doc, 'Muster, Anna', 'Beschuldigte').units[0].text).toContain('Anna');
+    expect(placeOfRole(doc, 'Peter Beispiel', 'Dolmetscher').page).toBe(2);
   });
 });

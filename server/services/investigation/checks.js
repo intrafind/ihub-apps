@@ -75,6 +75,20 @@ const tidy = raw =>
     .replace(/^0+(?=\d)/, '');
 
 /**
+ * Whether digits with dots are a date ("14.03.", "14.03.2025") or a time ("21.40 Uhr"), whose pieces
+ * are numbers of their own. Those of an amount are not: neither 1.250 nor 1,25 holds 25.
+ */
+function isDateOrTime(raw, after) {
+  const [first, second, ...rest] = raw.split('.');
+  if (raw.includes(',') || !second || first.length > 2 || second.length > 2) return false;
+  if (first <= 31 && second <= 12 && (rest.length || after[0] === '.' || second.length === 2))
+    return true;
+  return (
+    first <= 24 && second <= 59 && /^(?:\s*(?:[-–]|bis)\s*\d+\.\d+)?\s*(?:Uhr|h\b)/.test(after)
+  );
+}
+
+/**
  * Every number in a text, thousands separators and leading zeros removed. With `parts`, also the
  * pieces of a longer number ("14.03." holds 14 and 3), which is what a source may be matched by.
  */
@@ -82,10 +96,8 @@ export function numbersIn(text, { parts = false } = {}) {
   const out = new Set();
   for (const m of String(text).matchAll(/\d+(?:[.,]\d+)*/g)) {
     out.add(canonical(m[0]));
-    // The pieces of a date or a time, never those of an amount: 1.250 does not hold 250.
-    const pieces = m[0].split(/[.,]/).map(part => part.replace(/^0+(?=\d)/, ''));
-    const isDateOrTime = pieces[0] <= 31 && (pieces.length === 1 || pieces[1] <= 59);
-    if (parts && isDateOrTime && !/[.,]\d{3}(?!\d)/.test(m[0])) pieces.forEach(p => out.add(p));
+    if (parts && isDateOrTime(m[0], m.input.slice(m.index + m[0].length)))
+      m[0].split('.').forEach(part => out.add(part.replace(/^0+(?=\d)/, '')));
   }
   for (const word of String(text)
     .toLowerCase()

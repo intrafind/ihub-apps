@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { splitUnits, repeatedLines } from './units.js';
+import { plainLine, repeatedLines, splitUnits } from './units.js';
 import { findDates, hasDate, dateIsIn, weekdaysIn, weekdayOf, isRealDate } from './dates.js';
 import { checkSentence, protectedUnits } from './checks.js';
 import * as P from './prompts.js';
@@ -284,7 +284,6 @@ async function pool(items, size, work) {
 
 function prepareDocument(d) {
   const repeated = repeatedLines(d.pages);
-  const plain = line => line.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
   return {
     id: d.id,
     title: d.title,
@@ -298,7 +297,7 @@ function prepareDocument(d) {
         for (const u of units) if (u.start < end && u.end > start) secret.add(u);
       for (const u of units) {
         if (secret.has(u)) hidden.push(u);
-        else if (d.pages.length < 3 || !repeated.has(plain(p.text.slice(u.start, u.end))))
+        else if (d.pages.length < 3 || !repeated.has(plainLine(p.text.slice(u.start, u.end))))
           open.push(u);
       }
       return { page: p.page, units, open, hidden };
@@ -317,14 +316,40 @@ function groundedHeader(header, doc) {
   const text = doc.pages.flatMap(p => p.open.map(u => u.text)).join('\n');
   const said = value => (value && carries(text, value) ? value : null);
   const { type, date, author, person, role, status } = header;
+  const heard = said(person);
+  const roleAt = heard && role ? placeOfRole(doc, heard, role) : null;
   return {
     type,
     status,
     author: said(author),
-    person: said(person),
-    role: said(role),
+    person: heard,
+    role: roleAt && role,
+    roleAt,
     date: date && isRealDate(date) && dateIsIn(date, text) ? date : null
   };
+}
+
+/** How many units may lie between a name and the role: the lines of a form. */
+const ROLE_REACH = 3;
+
+/**
+ * Where a document gives the person the role: the closest units that name the two. A role that stands
+ * somewhere else in the document may be that of another person.
+ */
+export function placeOfRole(doc, person, role) {
+  const surname = person.includes(',') ? person.split(',')[0] : person.trim().split(/\s+/).pop();
+  let best = null;
+  for (const { page, open } of doc.pages) {
+    const named = open.filter(u => carries(u.text, surname));
+    const given = open.filter(u => carries(u.text, role));
+    for (const a of named)
+      for (const b of given) {
+        const distance = Math.abs(a.n - b.n);
+        if (distance <= ROLE_REACH && distance < (best?.distance ?? Infinity))
+          best = { distance, page, units: a === b ? [a] : [a, b].sort((x, y) => x.n - y.n) };
+      }
+  }
+  return best;
 }
 
 /** Whether the text holds the value: whole, or all its longer words. */
@@ -739,11 +764,14 @@ function buildEntities(links, docs) {
   }
   for (const d of docs)
     if (d.person) {
+      const named = d.pages
+        .flatMap(p => p.open.map(unit => ({ page: p.page, unit })))
+        .find(({ unit }) => carries(unit.text, d.person));
       const e = add('person', d.person, {
         docId: d.id,
-        page: d.pages[0].page,
-        quote: d.pages[0].open.find(u => carries(u.text, d.person))?.text || d.title,
-        spans: []
+        page: named?.page ?? d.pages[0].page,
+        quote: named?.unit.text || d.title,
+        spans: named ? [[named.unit.start, named.unit.end]] : []
       });
       // Roles change in the course of a file: keep each with its document.
       if (d.role) (e.roles ||= []).push({ role: d.role, docId: d.id, date: d.date });

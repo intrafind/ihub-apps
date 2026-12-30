@@ -118,13 +118,11 @@ export function buildReport({
       ]),
       sources: e.roles.map(r => {
         const d = docs.find(x => x.id === r.docId);
-        const u = d.pages[0].open
-          .filter(x => x.text.includes(e.value.split(/\s+/).pop()) || x.text.includes(r.role))
-          .slice(0, 3);
+        const { page, units: u } = d.roleAt;
         return {
           docId: d.id,
-          page: d.pages[0].page,
-          quote: u.map(x => x.text).join(' ') || d.title,
+          page,
+          quote: u.map(x => x.text).join(' '),
           spans: u.map(x => [x.start, x.end])
         };
       })
