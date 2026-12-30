@@ -380,6 +380,9 @@ export default {
   'The instructions seem to hold placeholders that somebody has to fill in: {1}. The text moved as it is. Fill them in in the app, unless the model is meant to write them.':
     'Die Anweisungen enthalten anscheinend Platzhalter, die jemand ausfüllen muss: {1}. Der Text wurde unverändert übernommen. Füllen Sie die Platzhalter in der App aus, außer das Modell soll sie selbst schreiben.',
   'Files the instructions name': 'Dateien, die die Anweisungen nennen',
+  'Files that may be made later': 'Dateien, die vielleicht später entstehen',
+  'The instructions also name files that the upload does not hold: {1}. The GPT, a person or a program may make them. If one of them is a document the GPT read, add it to the project.':
+    'Die Anweisungen nennen auch Dateien, die im Upload fehlen: {1}. Vielleicht erstellt sie der GPT, eine Person oder ein Programm. Wenn eine davon ein Dokument ist, das der GPT gelesen hat, fügen Sie sie dem Projekt hinzu.',
   'The instructions name files that the upload does not hold under this name: {1}. Compare them with the files of the project, and correct the name or add the file.':
     'Die Anweisungen nennen Dateien, die unter diesem Namen nicht hochgeladen wurden: {1}. Vergleichen Sie sie mit den Dateien des Projekts und korrigieren Sie den Namen oder fügen Sie die Datei hinzu.',
   'Entry in the GPT store': 'Eintrag im GPT Store',

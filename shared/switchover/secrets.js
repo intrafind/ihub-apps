@@ -98,7 +98,7 @@ const QUERY_PART = /([?&](?:amp;)?([^=&#?\s"'<>`]+)=)[^&#\s"'<>`)]+/g;
  * it, everything up to the end of the line.
  */
 const HEADER =
-  /((?<![\w?&;-])(?:proxy-)?(?:authorization|(?:x-)?api[-_]?key|(?:x-)?auth[-_]token|(?:access|refresh|id)[-_]token|client[-_]secret|passw(?:or)?d|(?:set-)?cookie)\\?["']?\s*[:=]\s*)(?:(\\?["'])(?:(?!\2)[^\n])*(?=\2(?:[\s,;:.)\]}<>&|\\`]|$))|(?:(?:Bearer|Basic|Token)\s+)?\\?["'][^\n]*|[^\s"',][^\n"',]*)/gi;
+  /((?<![\w?&;-])(?:proxy-)?(?:authorization|(?:x-)?api[-_]?key|(?:x-)?auth[-_]token|(?:access|refresh|id)[-_]token|client[-_]secret|passw(?:or)?d|(?:set-)?cookie)\\?["']?\s*[:=]\s*)(?:(\\?["'])(?:(?!\2)[^\n])*(?=\2(?:[\s,;:.)\]}<>&|\\`]|$))|(?:(?:Bearer|Basic|Token)\s+)?\\?["'][^\n]*|[^\s"',][^\n"',`]*)/gi;
 /** The scheme and a value with a digit in it: "bearer bonds" is no key. */
 const SCHEME = /\b(Bearer|Basic|Token)\s+(?=[\w.~+/=-]*\d)[\w.~+/=-]{8,}/gi;
 /** Keys that well-known services give out, whatever stands around them. */
@@ -469,7 +469,7 @@ const isBlank = value => value === '' || value === null || typeof value === 'boo
 
 /** After these words a sentence goes on. After any other, the key itself can stand. */
 const GOES_ON = new Set(
-  'a all also an and any are as at available be both by case-sensitive created different each either expired field for found free from generated given granted has header here hidden how if in invalid issued it like limited linked listed long mandatory missing must needed never no not obtained of on one only optional or part passed personal private provided public query read required same scoped see sent short should shown stored that the their then there this tied to unique used valid visible what when where which with you your als auf bei das dem den der die ein eine einen erforderlich für geheim gültig hier im ist nicht nötig notwendig nur optional per siehe und unter von zu browser email e-mail http https postman saml sso'.split(
+  'a all also an and any are as ask at available be both by case case-sensitive created different each either expired field for found free from generated given granted has header here hidden how if in invalid issued it like limited linked listed long long-lived mandatory missing must needed never no not obtained of on one only optional or part passed personal private provided public query read refreshed renewed required rotated same scoped see sent short short-lived should shown stored that the their then there this tied to unique used valid visible what when where which with you your als auf bei das dem den der die ein eine einen erforderlich für geheim gültig hier im ist nicht nötig notwendig nur optional per siehe und unter von zu browser email e-mail http https postman saml sso'.split(
     ' '
   )
 );
@@ -490,6 +490,11 @@ const TAKES_WORD = new RegExp(
 );
 const OR_TAKES_WORD = new RegExp(
   `(?<![\\p{L}\\d])(or[ \\t]+(?:use|try|enter|take)[ \\t]+)${WORD}(?=[ \\t]*(?:[.,;!)\\n]|$))`,
+  'giu'
+);
+/** `Use … to sign in`, `… as the key`. */
+const SIGNS_IN_WITH = new RegExp(
+  `(?<![\\p{L}\\d])((?:use|try|enter|take|send)[ \\t]+)${WORD}(?=[ \\t]+(?:to[ \\t]+(?:sign|log|authenticate)|as[ \\t]+(?:(?:the|a|your)[ \\t]+)?${KEY_NOUN}))`,
   'giu'
 );
 const SPEAKS_OF_KEY = new RegExp(`(?<![\\p{L}\\d])${KEY_NOUN}`, 'iu');
@@ -525,7 +530,8 @@ function maskProse(text, keys) {
       return !/\d/.test(all) || isTerm(all) ? all : HIDDEN;
     })
     .replace(SAYS_KEY, hideWord)
-    .replace(OR_TAKES_WORD, hideWord);
+    .replace(OR_TAKES_WORD, hideWord)
+    .replace(SIGNS_IN_WITH, hideWord);
   return SPEAKS_OF_KEY.test(clean) ? clean.replace(TAKES_WORD, hideWord) : clean;
 }
 

@@ -900,3 +900,42 @@ test('a file that a command makes later is not missing, in any layout', async ()
     assert.equal(linesOf(result, 'Files the instructions name').length, 0, text);
   }
 });
+
+test('every file that the instructions name and the upload does not hold gets a line', async () => {
+  const missing = [
+    'See prices.md.',
+    'Run a search in your knowledge. Then read prices.md.',
+    'You help with running shoes.\nSee prices.md for the sizes.',
+    'You are a Python tutor.\nUse prices.md for the style.',
+    'When the user asks for prices, see prices.md.',
+    'To create a plan, use prices.md.',
+    'Wenn der Nutzer nach Preisen fragt, lies prices.md.',
+    'Check **prices.md** for the limits.'
+  ];
+  for (const text of missing) {
+    const result = await convert({ 'instructions.md': `${TEXT}\n\n${text}` });
+    assert.match(only(result, 'Files the instructions name').why, /name: prices\.md\./, text);
+  }
+  const doubtful = [
+    'The rules are in prices.md.',
+    'Knowledge: prices.md',
+    'Save the plan as prices.md.',
+    'Read the prices.md the user uploads.',
+    'Use these files:\n- prices.md'
+  ];
+  for (const text of doubtful) {
+    const result = await convert({ 'instructions.md': `${TEXT}\n\n${text}` });
+    assert.equal(linesOf(result, 'Files the instructions name').length, 0, text);
+    assert.match(only(result, 'Files that may be made later').why, /: prices\.md\./, text);
+  }
+  for (const beside of [
+    { 'README.md': '# Desk\n\n```\ndesk/\n  instructions.md\n  prices.md\n```\n' },
+    { 'README.md': '# Desk\n\nUpload the documents as knowledge.\n' },
+    { 'tools/report.py': 'text = open("prices.md").read()' }
+  ]) {
+    const result = await convert({ 'instructions.md': `${TEXT}\n\nSee prices.md.`, ...beside });
+    assert.match(only(result, 'Files the instructions name').why, /name: prices\.md\./);
+  }
+  const all = await convert({ 'instructions.md': `${TEXT} See prices.md.`, 'prices.md': 'x' });
+  assert.equal(linesOf(all, 'Files the').length + linesOf(all, 'Files that may').length, 0);
+});

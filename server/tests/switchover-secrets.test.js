@@ -919,7 +919,13 @@ test('a sentence that says how to sign in stays as it is', () => {
     'Key: see settings page',
     'A token signed with RS256',
     'The API key of version 2024-10-01',
-    'Use OAuth. The token is sent in the header.'
+    'Use OAuth. The token is sent in the header.',
+    'The token is short-lived',
+    'Tokens are rotated weekly',
+    'Token: ask your admin',
+    'The key is case sensitive',
+    'Use OAuth to sign in',
+    'Send `Authorization: Bearer YOUR_API_KEY`. The token expires after an hour.'
   ]) {
     assert.deepEqual(describedAs(text), [text, text]);
   }
@@ -935,6 +941,8 @@ test('a plain word that is the key is hidden in the description of a sign-in', (
     'Das Kennwort lautet sesame',
     'Get a key, or take sesame.',
     'Use sesame as the key',
+    'Use sesame to sign in',
+    'Send sesame as password',
     'The key is optional. Default: sesame'
   ]) {
     for (const shown of describedAs(text)) assert.doesNotMatch(shown, /sesame/);

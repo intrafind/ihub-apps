@@ -1907,16 +1907,28 @@ const COMMAND =
 /** `npm run report > plan.json`, `export --out plan.json` */
 const MADE_BY_COMMAND = /(?:>|(?<![\w-])(?:-o|--out(?:put)?(?:-file)?))[ \t=]{0,3}["']?$/;
 
+/** "Run the script", in a line above the name of its result. */
+const RUNS_COMMAND =
+  /(?<![\p{L}\d])(?:runs?|executes?|starts?)[ \t]+(?:the|a|this|your)[ \t]+(?:[\w-]+[ \t]+)?(?:command|script|program)(?![\p{L}\d])/iu;
+/** A program that writes: `open('a.csv', 'w')`, `df.to_csv('a.csv')`. A line that only names a file reads it. */
+const PROGRAM_WRITES = /(?:["']w[bt+]?["']|write|dump|save|to_(?:csv|excel|json)|creat|export|>)/i;
+
+/** Where the last match in a text starts, or -1. */
+const lastOf = (pattern, text) =>
+  [...text.matchAll(new RegExp(pattern.source, `${pattern.flags}g`))].at(-1)?.index ?? -1;
+
 /**
- * The names of documents the instructions tell the model to read. One that the
- * model, a person or a command makes, by any line of the texts, is not missing.
+ * The names of documents in the instructions: `read` are those the model is
+ * told to read. `other` are those that the model, a person or a command may
+ * make, by any line of the texts, or of which the instructions say nothing.
  */
-function filesToRead(text, others) {
+function filesNamed(text, others) {
   const names = [];
+  const read = new Set();
   const made = new Set();
   const isIn = [text, ...others].flatMap((one, at) => {
     let isCode = false;
-    const lines = one.split('\n').map(line => line.slice(0, 2000));
+    const lines = one.split('\n').map(line => line.slice(0, 2000).replaceAll('**', ''));
     return lines.map((line, index) => {
       if (/^[ \t]*(?:```|~~~)/.test(line)) isCode = !isCode;
       return {
@@ -1935,19 +1947,26 @@ function filesToRead(text, others) {
       const before = line.slice(Math.max(0, index - 100), index);
       const sentence = before.split(/[.!?;]\s/).pop();
       const after = line.slice(index + name.length, index + name.length + 40);
+      const isRun = isOwn
+        ? COMMAND.test(line) && !(READS.test(sentence) && !COMMAND.test(sentence))
+        : [line, ...above].some(one => COMMAND.test(one));
+      if (isOwn) names.push(name);
       if (
-        WRITES.test(sentence) ||
+        (WRITES.test(sentence) && lastOf(WRITES, sentence) > lastOf(READS, sentence)) ||
         BROUGHT.test(after) ||
         IS_MADE.test(after) ||
         MADE_BY_COMMAND.test(before) ||
-        [line, ...above].some(one => COMMAND.test(one)) ||
-        (isCode && !isOwn)
+        isRun ||
+        (isOwn && above.some(one => RUNS_COMMAND.test(one))) ||
+        (isCode && !isOwn && PROGRAM_WRITES.test(line))
       ) {
         made.add(name.toLowerCase());
-      } else if (isOwn && READS.test(sentence)) names.push(name);
+      } else if (isOwn && READS.test(sentence)) read.add(name.toLowerCase());
     }
   }
-  return [...new Set(names)].filter(name => !made.has(name.toLowerCase()));
+  const isRead = name => read.has(name.toLowerCase()) && !made.has(name.toLowerCase());
+  const all = [...new Set(names)];
+  return { read: all.filter(isRead), other: all.filter(name => !isRead(name)) };
 }
 
 /** What in the instructions points to something that is not there. `notes` tell how to set up the GPT. */
@@ -1975,7 +1994,10 @@ function noteOpenPlaces({ files, ledger }, assistant, notes) {
     // All of a program is code, so it stands here as a block of it.
     .map(path => (IS_TEXT.test(path) ? '' : '```\n') + files.text(path))
     .filter(one => one.trim() !== text.trim());
-  const names = filesToRead(text, programs).filter(name => !known.has(nameOf(name)));
+  const isMissing = name => !known.has(nameOf(name));
+  const named = filesNamed(text, programs);
+  const names = named.read.filter(isMissing);
+  const doubtful = named.other.filter(isMissing);
   if (names.length > 0) {
     ledger.note({
       assistant: assistant.key,
@@ -1983,6 +2005,15 @@ function noteOpenPlaces({ files, ledger }, assistant, notes) {
       what: say`Files the instructions name`,
       outcome: 'manual',
       why: say`The instructions name files that the upload does not hold under this name: ${listed(names, 10)}. Compare them with the files of the project, and correct the name or add the file.`
+    });
+  }
+  if (doubtful.length > 0) {
+    ledger.note({
+      assistant: assistant.key,
+      slot: 'instructions',
+      what: say`Files that may be made later`,
+      outcome: 'info',
+      why: say`The instructions also name files that the upload does not hold: ${listed(doubtful, 10)}. The GPT, a person or a program may make them. If one of them is a document the GPT read, add it to the project.`
     });
   }
 }
