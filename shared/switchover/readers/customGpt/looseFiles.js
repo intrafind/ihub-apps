@@ -234,7 +234,7 @@ const ABOUT_SETUP = new Set(
  *   instructions. `isStarters`: it is called like the starters, and `starters` are those in
  *   it when its list is clear.
  */
-export function aboutTheSetup(files, path) {
+export function aboutTheSetup(files, path, instructions = '') {
   const text = readableText(files, path);
   const named = text ? fieldsNamed(text) : [];
   const isForm =
@@ -253,7 +253,7 @@ export function aboutTheSetup(files, path) {
   const isStarters =
     SAYS_STARTERS.test(wordsIn(stem).join(' ')) ||
     (inKnowledgeFolder(path) && fieldOf(stem) === 'starters');
-  const isAdded = isAddition(text);
+  const isAdded = isAddition(text, instructions && files.nameOf(instructions));
   return {
     fields: isForm ? named : [],
     isAdvice:

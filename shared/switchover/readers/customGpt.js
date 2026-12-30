@@ -17,7 +17,13 @@ import {
   readFields,
   sortLooseFiles
 } from './customGpt/looseFiles.js';
-import { hasOpening, settingsIn, settingsInHeadings } from './customGpt/places.js';
+import {
+  hasOpening,
+  isAboutElse,
+  settingsIn,
+  settingsInHeadings,
+  tellsSignIn
+} from './customGpt/places.js';
 import { keysInDescription, sayKeys, signInField, signInInText } from './customGpt/signIn.js';
 import {
   attemptRecord,
@@ -1512,7 +1518,7 @@ function readLooseFiles(context) {
   const { instructions: path, api, fields: fieldPaths, skipped, empty } = sorted;
   if (!path) return;
   const textIn = file => (/\.(txt|md|markdown)$/i.test(file) ? files.text(file) : '');
-  const about = new Map(sorted.knowledge.map(file => [file, aboutTheSetup(files, file)]));
+  const about = new Map(sorted.knowledge.map(file => [file, aboutTheSetup(files, file, path)]));
   /** Notes about the GPT itself: headings such as "Conversation starters". */
   const notes = sorted.knowledge.filter(file => about.get(file).fields.length > 0);
   const knowledge = sorted.knowledge.filter(file => !notes.includes(file));
@@ -1678,7 +1684,19 @@ function readLooseFiles(context) {
   const readmes = skipped.filter(file => /^readme/i.test(files.nameOf(file)));
   const setups = sorted.knowledge.filter(file => notes.includes(file) || about.get(file).isAdvice);
   const tellers = [
-    ...[...readmes, ...setups].map(file => ({ file, fields: settingsIn(textIn(file)) })),
+    ...readmes.map(file => {
+      // A server or a collection has a name and a description of its own.
+      const isElse = isAboutElse(textIn(file));
+      const fields = settingsIn(textIn(file));
+      return {
+        file,
+        fields: isElse ? fields.filter(field => !['name', 'description'].includes(field)) : fields
+      };
+    }),
+    ...setups.map(file => ({ file, fields: settingsIn(textIn(file)) })),
+    ...sorted.knowledge
+      .filter(file => !setups.includes(file) && tellsSignIn(textIn(file)))
+      .map(file => ({ file, fields: ['signIn'] })),
     // The instructions can have a heading for the sign-in or for publishing. What they say
     // to the model is about something else.
     {
@@ -1873,10 +1891,19 @@ const READS =
 const WRITES =
   /(?<![\p{L}\d])(writes?|creates?|saves?|generates?|exports?|outputs?|produces?|names?|call(?:ed)?|updates?|appends?|return|download|user(?:'?s)?|their|uploads?|uploaded|runs?|commands?|results?|schreib\p{L}*|erstell\p{L}*|speicher\p{L}*|erzeug\p{L}*|nutzer\p{L}*)(?![\p{L}\d])/iu;
 
+const MAY_MAKE_FILES =
+  /(?:\.(?:md|markdown|txt|rst|py|js|mjs|cjs|ts|sh|bash|ps1|bat|toml|ya?ml)|(?:^|\/)(?:package\.json|Makefile))$/i;
+const IS_TEXT = /\.(?:md|markdown|txt|rst|ya?ml)$/i;
 /** `budget.xlsx the user uploads` */
 const BROUGHT =
   /^[`"'“”„*]{0,3} (?:(?:that|which) )?(?:(?:the |your )?(?:users?|customers?|clients?)|they|der nutzer|die nutzer)(?![\p{L}\d])/iu;
 
+/** `rows.csv is created by the script`, `rows.csv (generated)` */
+const IS_MADE =
+  /^[^\p{L}\d.!?]{0,4}(?:(?:is|are|was|will|be|gets?|file|that|which|then|later|automatically|wird|wurde|ist|später)[ \t]+){0,4}(?:generated|created|written|built|produced|made|exported|saved|updated|erstellt|erzeugt|geschrieben|gespeichert)(?![\p{L}\d])/iu;
+/** A command a person runs: `/export`, `python make.py`, "run the script". */
+const COMMAND =
+  /(?<![\p{L}\d/._-])(?:\/[a-z][\w-]*(?![\w/.])|(?:run|running|execute|command|script|terminal|befehl|skript|ausführen|python3?|node|npm|npx|yarn|pnpm|bash|curl|uv|pip)(?![\p{L}\d_-]))/iu;
 /** `npm run report > plan.json`, `export --out plan.json` */
 const MADE_BY_COMMAND = /(?:>|(?<![\w-])(?:-o|--out(?:put)?(?:-file)?))[ \t=]{0,3}["']?$/;
 
@@ -1884,18 +1911,38 @@ const MADE_BY_COMMAND = /(?:>|(?<![\w-])(?:-o|--out(?:put)?(?:-file)?))[ \t=]{0,
  * The names of documents the instructions tell the model to read. One that the
  * model, a person or a command makes, by any line of the texts, is not missing.
  */
-function filesToRead(text, notes) {
+function filesToRead(text, others) {
   const names = [];
   const made = new Set();
-  const isIn = [text, ...notes].flatMap((one, at) =>
-    one.split('\n').map(line => ({ line: line.slice(0, 2000), isOwn: at === 0 }))
-  );
-  for (const { line, isOwn } of isIn) {
+  const isIn = [text, ...others].flatMap((one, at) => {
+    let isCode = false;
+    const lines = one.split('\n').map(line => line.slice(0, 2000));
+    return lines.map((line, index) => {
+      if (/^[ \t]*(?:```|~~~)/.test(line)) isCode = !isCode;
+      return {
+        line,
+        isOwn: at === 0,
+        isCode,
+        above: lines
+          .slice(Math.max(0, index - 6), index)
+          .filter(one => one.trim())
+          .slice(-3)
+      };
+    });
+  });
+  for (const { line, isOwn, isCode, above } of isIn) {
     for (const { 0: name, index } of line.matchAll(FILE_IN_TEXT)) {
       const before = line.slice(Math.max(0, index - 100), index);
       const sentence = before.split(/[.!?;]\s/).pop();
       const after = line.slice(index + name.length, index + name.length + 40);
-      if (WRITES.test(sentence) || BROUGHT.test(after) || MADE_BY_COMMAND.test(before)) {
+      if (
+        WRITES.test(sentence) ||
+        BROUGHT.test(after) ||
+        IS_MADE.test(after) ||
+        MADE_BY_COMMAND.test(before) ||
+        [line, ...above].some(one => COMMAND.test(one)) ||
+        (isCode && !isOwn)
+      ) {
         made.add(name.toLowerCase());
       } else if (isOwn && READS.test(sentence)) names.push(name);
     }
@@ -1922,7 +1969,13 @@ function noteOpenPlaces({ files, ledger }, assistant, notes) {
   }
   const nameOf = path => savedName(path.slice(path.lastIndexOf('/') + 1)).toLowerCase();
   const known = new Set(files.paths.map(path => savedName(files.nameOf(path)).toLowerCase()));
-  const names = filesToRead(text, notes).filter(name => !known.has(nameOf(name)));
+  // What a command makes stands in any text beside the instructions, or in the program itself.
+  const programs = files.paths
+    .filter(path => MAY_MAKE_FILES.test(path) && files.bytes(path).length < 300_000)
+    // All of a program is code, so it stands here as a block of it.
+    .map(path => (IS_TEXT.test(path) ? '' : '```\n') + files.text(path))
+    .filter(one => one.trim() !== text.trim());
+  const names = filesToRead(text, programs).filter(name => !known.has(nameOf(name)));
   if (names.length > 0) {
     ledger.note({
       assistant: assistant.key,

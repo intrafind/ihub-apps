@@ -690,3 +690,213 @@ test('a file that a command makes is not missing', async () => {
   });
   assert.match(only(result, 'Files the instructions name').why, /under this name: hotels\.pdf\./);
 });
+
+test('the sharing in a Chinese README is found, in any layout', async () => {
+  for (const line of [
+    '> 只连接你信任的私有 GPT。',
+    '> **注意**：请仅连接您信任的**私有 GPT**',
+    '- 将 GPT 设为私密',
+    '> Connect only a private GPT you trust.',
+    '> ⚠️ Connect only a **private** `GPT` you trust.',
+    '把这个 GPT 分享给团队',
+    '仅限自己使用'
+  ]) {
+    const { sharing } = await hintsOf(`# 旅行助手\n\n计划旅行。\n\n${line}\n`);
+    assert.match(sharing, /stand in README/, line);
+  }
+  for (const line of [
+    '> 分享数据库给 GPT',
+    '密钥由所有 GPT 用户共享',
+    '发布新的帖子。GPT 会写标题'
+  ]) {
+    const { sharing } = await hintsOf(`# 旅行助手\n\n${line}\n`);
+    assert.match(sharing, /does not say who could use/, line);
+  }
+});
+
+test('a file tree, a common key and a shared database say nothing of the sharing', async () => {
+  for (const text of [
+    '```\ndesk/\n├── public/   # Public GPT\n└── private/  # Private GPT\n```',
+    '├── instructions.md   Public GPT',
+    'gpts/public/desk.md  # Public GPT',
+    'All users of the GPT share one API key.',
+    '**Sharing**: everyone uses the same key',
+    'The key is shared: anyone with the link can use up your quota.',
+    'Share the database with your GPT integration.',
+    'Share the page with the integration of the GPT.',
+    'In Notion, choose **Share** and invite the integration "Desk GPT".',
+    'The GPT reads the public pages of the city.',
+    'Publish the server before you connect the GPT.'
+  ]) {
+    const { sharing } = await hintsOf(`# Desk\n\nPlans trips by train.\n\n${text}\n`);
+    assert.match(sharing, /does not say who could use/, text);
+  }
+  for (const text of [
+    'Keep the GPT **private**.',
+    'This is a public custom GPT.',
+    'Share the link to your GPT with the team.',
+    'Das GPT ist nur für das Team freigegeben.',
+    'O GPT é privado.',
+    '| Visibility | Only me |\n|---|---|\n| Sharing | Anyone with the link |'
+  ]) {
+    const { sharing } = await hintsOf(`# Desk\n\nPlans trips by train.\n\n${text}\n`);
+    assert.match(sharing, /stand in README/, text);
+  }
+});
+
+test('a sentence about a custom GPT that does something is its description', async () => {
+  const offered = /first sentence in README\.md/;
+  for (const text of [
+    'Configuration repo for a custom GPT that plans trips by train.',
+    'Files and prompts of the custom GPT for travellers in Europe.',
+    'Everything about our GPT, which knows each train.',
+    'Configuration repo for a **custom GPT**\nthat plans trips by train.',
+    '> Setup of a [custom GPT](https://example.com) that plans trips.',
+    'Konfiguration für ein Custom GPT, das Reisen mit dem Zug plant.',
+    '## Overview\n\nPlans trips by train and by ship.'
+  ]) {
+    for (const start of [
+      '# Trip Desk',
+      '\\# Trip Desk',
+      '\\# \\*\\*Trip Desk\\*\\*',
+      'Trip Desk\n=====',
+      '<h1>Trip Desk</h1>',
+      '\uFEFF# Trip Desk'
+    ]) {
+      assert.match((await hintsOf(`${start}\n\n${text}\n`)).settings, offered, `${start} ${text}`);
+    }
+  }
+  const escaped =
+    '\\# Trip Desk\n\n\\## About\n\nPlans trips by train \\& ship\\.\n\n\\## Files\n\n\\- a\\_b\\.md\n';
+  assert.match((await hintsOf(escaped)).settings, offered);
+  for (const text of [
+    'This repository contains a custom GPT that plans trips.',
+    'This repo includes all files for the travel desk.',
+    'The repository also holds what you need for trips.',
+    'In this repository you will find a travel desk.',
+    'Dieses Repository enthält ein GPT für Reisen mit dem Zug.',
+    'Este repositório contém um GPT que planeja viagens.',
+    '## Installation\n\nCreate a new GPT and paste the text.'
+  ]) {
+    assert.doesNotMatch((await hintsOf(`# Trip Desk\n\n${text}\n`)).settings, offered, text);
+  }
+});
+
+test('a README of a server or a collection gives no name and no description', async () => {
+  for (const readme of [
+    '# Railways\n\nAn MCP server for your custom GPT.\n\n**Name**: railways\n',
+    '# Railways – an MCP server for ChatGPT\n\nPlans trips by train.\n',
+    '# Railways\n\nRailways is a server that lets ChatGPT find trains.\n\n| Name | railways |\n|---|---|\n| Name | rail |\n',
+    '# Travel kit\n\nSkills and plugins for a custom GPT and other agents.\n\n- **Name**: kit\n',
+    '# Travel kit\n\nAll for your trips.\n\n## Skills\n\n- a\n\n## MCP server\n\n- b\n\nName: kit\n',
+    '\\# Railways\n\nA self-hosted server with an API for trains.\n'
+  ]) {
+    const { name, settings } = await hintsOf(readme);
+    assert.equal(name, 'Imported GPT', readme);
+    assert.doesNotMatch(settings, /README\.md \([^)]*(?:name|description)|first sentence/, readme);
+  }
+  for (const readme of [
+    '# Trip Desk\n\nA custom GPT for trips, with its own server.\n',
+    '# Trip Desk\n\nConfiguration repo for a custom GPT that plans trips.\n',
+    '# Trip Desk\n\nPlans trips.\n\n## Actions server\n\nx\n'
+  ]) {
+    assert.equal((await hintsOf(readme)).name, 'Trip Desk', readme);
+  }
+});
+
+test('a text for the instructions is named, in any wording and layout', async () => {
+  const texts = [
+    'Add the following block to the bottom of `instructions.md`:\n\nBe kind.',
+    '# Setup of the GPT\n\nAdd the following block to the **bottom** of the GPT\'s "Instructions" field.\n\nBe kind.',
+    'Add the following block\nto the bottom\nof your custom GPT configuration, in the field for the instructions:\n\nBe kind.',
+    '> Add the following block to the bottom of [`desk/instructions.md`](./instructions.md).',
+    'Put this at the top of the system prompt of the GPT.',
+    'Append this block to the GPT instructions.',
+    'At the end of the instructions of the GPT, paste this:',
+    'Fügen Sie den Block am Ende der Anweisungen des GPT ein.',
+    'Cole o bloco no final das instruções do GPT.',
+    '## Description\nx\n\n## Conversation starters\n- a\n\n## Capabilities\n- Web search\n\nAdd this to the end of the GPT instructions.'
+  ];
+  for (const text of texts) {
+    for (const name of ['gpt-actions-setup.md', 'desk/docs/publish.md']) {
+      const result = await convert({ 'desk/instructions.md': TEXT, [name]: text });
+      assert.equal(only(result, `Addition to the instructions: ${name}`).outcome, 'manual', text);
+      assert.doesNotMatch(only(result, `File ${name}`).why, /tell how to set up/, text);
+    }
+  }
+  // The file with the instructions can have a name of its own.
+  const named = await convert({
+    'desk/Trip_Desk_GPT.md': `# Trips\n\n## Instructions\n${TEXT}\n\n## Conversation starters\n- Where?\n`,
+    'desk/actions-setup.md':
+      'Add the following block to the bottom of **Trip_Desk_GPT.md** (custom GPT):\n\nBe kind.'
+  });
+  assert.equal(linesOf(named, 'Addition to the instructions').length, 1);
+  for (const text of [
+    'Copy the instructions into the editor of the GPT. Then scroll to the bottom of the page.',
+    'Add a source at the end of each answer, as the GPT instructions say.',
+    'Open the GPT, start of the setup: paste the schema.'
+  ]) {
+    const result = await convert({ 'desk/instructions.md': TEXT, 'desk/gpt-setup.md': text });
+    assert.equal(linesOf(result, 'Addition to').length, 0, text);
+    assert.match(only(result, 'File desk/gpt-setup.md').why, /tell how to set up/, text);
+  }
+});
+
+test('the label of the sign-in inside a sentence is found', async () => {
+  const layouts = [
+    'Em "Autenticação" (no painel das ações do editor), coloque o tipo API Key e cole a chave que você recebeu por e-mail do serviço.',
+    '4. Na seção **Autenticação**, clique no ícone e coloque o tipo como API Key, com o cabeçalho X-Desk.',
+    'Em “Autenticação” escolha: API Key',
+    'Under "Authentication", in the panel that opens when you click on the gear, choose the type API Key and enter your own.'
+  ];
+  for (const line of layouts) {
+    for (const [name, start] of [
+      ['guia.md', '# Guia do GPT\n\n## Passo 4: criar as Actions do GPT personalizado\n\n'],
+      ['docs/passo-a-passo.md', 'Como criar o Custom GPT\n\nCole o schema.\n\n']
+    ]) {
+      const result = await convert({
+        'instructions.md': TEXT,
+        'openapi.json': api('/trips'),
+        [name]: `${start}${line}\n`
+      });
+      const { why } = only(result, 'Sign-in of Trips');
+      assert.ok(why.includes(`stand in ${name}`), `${line} ${why}`);
+    }
+  }
+  const other = await convert({
+    'instructions.md': TEXT,
+    'openapi.json': api('/trips'),
+    'hotels.md': 'The "authentication" of guests needs no API key.'
+  });
+  assert.match(only(other, 'Sign-in of Trips').why, /found nothing/);
+});
+
+test('a file that a command makes later is not missing, in any layout', async () => {
+  const makers = [
+    { 'README.md': '# Desk\n\n```bash\nnode report.js plan.json\n```\n' },
+    { 'README.md': '# Desk\n\nLater, `plan.json` is created by the script.\n' },
+    { 'README.md': '# Desk\n\n| plan.json | generated |\n' },
+    { 'tools/report.py': 'open("plan.json", "w")' },
+    { 'package.json': { scripts: { plan: 'report --out plan.json' } } },
+    { 'notes.md': 'Run the report first.\n\nIt gives you plan.json.' }
+  ];
+  for (const maker of makers) {
+    const result = await convert({
+      'instructions.md': `${TEXT} Read plan.json first.\n\nSee hotels.pdf.`,
+      ...maker
+    });
+    assert.match(
+      only(result, 'Files the instructions name').why,
+      /under this name: hotels\.pdf\./,
+      JSON.stringify(maker)
+    );
+  }
+  for (const text of [
+    'After /export, read plan.json.',
+    'The user runs a command:\n\n    desk plan\n\nThen read plan.json.',
+    'Use plan.json, which is generated later.'
+  ]) {
+    const result = await convert({ 'instructions.md': `${TEXT}\n${text}` });
+    assert.equal(linesOf(result, 'Files the instructions name').length, 0, text);
+  }
+});
