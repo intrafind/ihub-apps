@@ -71,6 +71,13 @@ export function isSecretUnknown(keys, value) {
   return /^[\w.~+/=:-]{12,}$/.test(value) && !GUID.test(value) && isRandom(value);
 }
 
+/** Words without a digit, and no address. */
+const PLAIN_WORDS = /^[a-z]+(?:[ _./,-]{1,2}[a-z]+)*[.:?!]?$/i;
+
+/** Whether a setting is plain words under a name that says nothing of a key: `mode: fast`. */
+export const isPlainWords = (keys, value) =>
+  typeof value === 'string' && PLAIN_WORDS.test(value) && !isSecretUnknown(keys, value);
+
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** `user:password@` in front of the host. */
@@ -85,6 +92,26 @@ const SCHEME = /\b(Bearer|Basic|Token)\s+(?=[\w.~+/=-]*\d)[\w.~+/=-]{8,}/gi;
 /** Keys that well-known services give out, whatever stands around them. */
 const KNOWN_KEYS =
   /\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|xox[abeprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}|AIza[\w-]{30,})/g;
+
+/** Where a key belongs, in the words of a documentation: `<token>`, `{api_key}`, `YOUR_API_KEY`. */
+const PLACEHOLDER =
+  /^(?:<[^<>\n]{1,60}>|\$?\{[\w .-]{1,60}\}|YOUR[-_][A-Z][A-Z_-]{0,40}(?![\w-])|\.{3}|…)/;
+/** At least three plain words: "ask the desk for it". A password can look like this, a key not. */
+const isProse = text =>
+  /^[a-z]{1,14}(?: [a-z]{1,14}){2,}\W*$/i.test(text) &&
+  text.length < 200 &&
+  !/[A-Z]/.test(text.slice(1));
+
+/** Whether a header is only explained, so that nothing is in its place that could be a key. */
+function isNoKey(start, value) {
+  const text = value.replace(/^(?:Bearer|Basic|Token)\s+/i, '').trimEnd();
+  const mark = PLACEHOLDER.exec(text)?.[0];
+  if (mark) {
+    const rest = text.slice(mark.length).trim();
+    return !/\d/.test(rest) && !/[\w-]{15,}/.test(rest);
+  }
+  return !/passw/i.test(start) && isProse(text);
+}
 
 /** Words joined by dots, in which a JSON Web Token (`eyJ….….…`) can stand. */
 const DOTTED = /[\w-]+(?:\.[\w-]*)*/g;
@@ -209,7 +236,9 @@ export function maskText(text) {
   return maskYamlPresets(text)
     .replace(SIGN_IN_OF_ADDRESS, `$1${HIDDEN}@`)
     .replace(QUERY_PART, (all, start, name) => (SECRET_IN_QUERY.test(name) ? start + HIDDEN : all))
-    .replace(HEADER, (_all, start, quote = '') => start + quote + HIDDEN)
+    .replace(HEADER, (all, start, quote = '') =>
+      isNoKey(start, all.slice(start.length + quote.length)) ? all : start + quote + HIDDEN
+    )
     .replace(SCHEME, `$1 ${HIDDEN}`)
     .replace(KNOWN_KEYS, HIDDEN)
     .replace(DOTTED, withoutTokens);

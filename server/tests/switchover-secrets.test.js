@@ -350,3 +350,25 @@ test('an empty secret is empty, not a secret', () => {
   }
   assert.equal(ledger.lines()[3].preview, '••••');
 });
+
+test('the place of a key in a documentation is no key', () => {
+  for (const text of [
+    'Authorization: Bearer <token>',
+    'Send `X-API-Key: YOUR_API_KEY`',
+    'Authorization: Bearer {token}',
+    'X-API-Key: ask the desk for it.'
+  ]) {
+    assert.equal(maskText(text), text);
+    const { values } = withoutKeys({ info: { description: text } });
+    assert.equal(values, false, text);
+  }
+  for (const text of [
+    'Authorization: Bearer <token> s3cret12345',
+    'X-API-Key: s3cret',
+    'password: my s3cret word',
+    'password: correct horse battery',
+    'X-API-Key: YOUR_s3cret'
+  ]) {
+    assert.match(maskText(text), /••••$/, text);
+  }
+});

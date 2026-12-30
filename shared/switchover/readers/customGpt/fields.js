@@ -17,9 +17,12 @@ const NAMES = {
       ' '
     ),
   name: 'name title titel'.split(' '),
-  description: 'description shortdescription beschreibung kurzbeschreibung'.split(' '),
+  description:
+    'description shortdescription displaydescription summary tagline subtitle beschreibung kurzbeschreibung untertitel'.split(
+      ' '
+    ),
   starters:
-    'conversationstarters conversationstarter starters promptstarters starterprompts gesprächsaufhänger gesprächseinstiege gesprächsstarter unterhaltungsstarter'.split(
+    'conversationstarters conversationstarter starters promptstarters starterprompts starterquestions conversationopeners openers icebreakers exampleprompts sampleprompts examplequestions samplequestions suggestedprompts suggestedquestions beispielfragen beispielprompts gesprächsaufhänger gesprächseinstiege gesprächsstarter unterhaltungsstarter'.split(
       ' '
     ),
   capabilities:

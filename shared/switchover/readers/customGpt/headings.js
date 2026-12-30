@@ -68,6 +68,14 @@ function blockOf(lines) {
   };
 }
 
+/** The fields of a GPT a text has a heading or a line of its own for. */
+export function fieldsNamed(text) {
+  const named = linesOf(text).map(({ line, heading }) =>
+    heading ? fieldOf(heading.title) : fieldLine(line)?.field
+  );
+  return [...new Set(named.filter(Boolean))];
+}
+
 /**
  * The file as fields. Every text in it stands in one of them: what belongs to
  * no field keeps its heading as its name.

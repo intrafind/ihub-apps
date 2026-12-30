@@ -36,7 +36,7 @@ Then get the export from the other product:
 | Product | What to upload |
 | --- | --- |
 | Custom GPTs (ChatGPT) | The responses of the Compliance API as JSON files, with the knowledge files. The plugin ZIP that OpenAI creates works too. Add `conversations.json` to compare answers later. |
-| Microsoft Copilot Studio | An exported solution as a ZIP file, or a ZIP file of a workspace folder with `.mcs.yml` files. |
+| Microsoft Copilot Studio | An exported solution as a ZIP file, or a ZIP file of a workspace folder with `.mcs.yml` files, also one with the folders `behaviors` and `capabilities`. |
 | Langdock | The responses of the Langdock API as JSON files, with the knowledge files you downloaded. |
 | Open WebUI | The JSON files of the export buttons for models, tools, prompts and skills. Add the ZIP files of the knowledge bases and the notes you downloaded. |
 | LibreChat | The agents as JSON, from the API or the database, with their files. Add `librechat.yaml` and exported chats if you have them. `librechat.yaml` alone works too: each model spec with instructions becomes an app. |
@@ -51,7 +51,8 @@ Check with OpenAI which date applies to your contract.
   too)
 - if you have them, files called `name`, `description` and `conversation starters`
 - at most one OpenAPI file for its actions (`.json` or `.yaml`)
-- its documents, which become knowledge
+- its documents, which become knowledge; code and data files such as `.py`, `.csv` and `.json` work too
+- if you have one, a `config.json` with the name, description, conversation starters and capabilities
 
 One single `.md` file is enough if it has headings such as **Name**, **Description**,
 **Instructions**, **Conversation starters** and **Capabilities**. A TOML, JSON or YAML file with

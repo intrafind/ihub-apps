@@ -246,7 +246,6 @@ export default {
     'Dieses GPT wurde verwendet, aber keine Konfiguration in diesem Upload hat seine ID.',
   'No text file with instructions lies beside the API description.':
     'Neben der API-Beschreibung liegt keine Textdatei mit Anweisungen.',
-  'Nothing says what this file is: {1}.': 'Nichts sagt, was diese Datei ist: {1}.',
   'There are {1} API descriptions.': 'Es gibt {1} API-Beschreibungen.',
   'Each of these may be the instructions: {1}, {2}.':
     'Jede dieser Dateien kann die Anweisungen enthalten: {1}, {2}.',
@@ -305,8 +304,6 @@ export default {
     'Der Import hat kein Feld mit dem Namen des GPT gefunden, und weder der Dateiname noch ein Ordner nennt ihn. Geben Sie der App ihren Namen.',
   'knowledge files': 'Wissensdateien',
   'privacy policy of the action': 'Datenschutzerklärung der Aktion',
-  'This importer did not find them in the files. That does not mean that the GPT had none. Look them up in ChatGPT, and in your files, and add them by hand.':
-    'Der Import hat sie in den Dateien nicht gefunden. Das heißt nicht, dass der GPT keine hatte. Sehen Sie in ChatGPT und in Ihren Dateien nach und fügen Sie sie von Hand hinzu.',
   'The file had no ending, so iHub could not tell how to read it. It holds text and is now called {1}.':
     'Die Datei hatte keine Endung, deshalb könnte iHub nicht erkennen, wie sie zu lesen ist. Sie enthält Text und heißt jetzt {1}.',
   'A file with this name is mostly about the folder, not about the GPT, so it was left out. If the GPT used it, add it to the project of the app by hand.':
@@ -325,5 +322,43 @@ export default {
   'The address held a part that may be a key. The connection has it without that part. An admin has to add it.':
     'Die Adresse enthielt einen Teil, der ein Schlüssel sein kann. Die Verbindung hat sie ohne diesen Teil. Ein Administrator muss ihn ergänzen.',
   'This upload seems to hold several GPTs: {1}.':
-    'Dieser Upload enthält anscheinend mehrere GPTs: {1}.'
+    'Dieser Upload enthält anscheinend mehrere GPTs: {1}.',
+  'Instructions, second copy': 'Anweisungen, zweite Kopie',
+  'Differs from {1}, which was used. Check which text is right.':
+    'Weicht von {1} ab; diese Datei wurde verwendet. Prüfen Sie, welcher Text richtig ist.',
+  'This importer did not find them in the files. That does not mean that the GPT had none. Look them up in ChatGPT, or in the product the files come from, and in your files, and add them by hand.':
+    'Der Import hat sie in den Dateien nicht gefunden. Das heißt nicht, dass der GPT keine hatte. Sehen Sie in ChatGPT oder in dem Produkt nach, aus dem die Dateien stammen, und in Ihren Dateien, und ergänzen Sie sie von Hand.',
+  'Look first in {1}, which seems to describe the setup.':
+    'Sehen Sie zuerst hier nach, denn dort scheint die Einrichtung beschrieben zu sein: {1}.',
+  'The files also have fields this importer does not know: {1}. One of them may be what is missing.':
+    'Die Dateien haben auch Felder, die der Import nicht kennt: {1}. Eines davon kann das Fehlende sein.',
+  'By its name and its text, this file seems to tell how to set up or publish a GPT, not what the GPT should know. If so, remove it from the project of the app.':
+    'Nach Name und Text beschreibt diese Datei wohl, wie man einen GPT einrichtet oder veröffentlicht, und nicht, was der GPT wissen soll. Entfernen Sie sie in diesem Fall aus dem Projekt der App.',
+  'This file seems to describe how the GPT was set up. It has headings for: {1}. Copy from there what is missing in the app. It was left out of the knowledge. If the GPT used it as knowledge, add it to the project of the app by hand.':
+    'Diese Datei scheint zu beschreiben, wie der GPT eingerichtet war. Sie hat Überschriften für: {1}. Kopieren Sie von dort, was in der App fehlt. Sie wurde nicht als Wissen übernommen. Hat der GPT sie als Wissen verwendet, fügen Sie sie dem Projekt der App von Hand hinzu.',
+  'It starts like an API description, but this importer cannot read it: it is damaged, or it has no paths. No integration was made from it. Export it again from the editor of the GPT.':
+    'Die Datei beginnt wie eine API-Beschreibung, aber der Import kann sie nicht lesen: Sie ist beschädigt oder hat keine Pfade. Daraus wurde keine Integration. Kopieren Sie die Beschreibung noch einmal aus dem Editor des GPT.',
+  'ChatGPT and iHub do not read this kind of file as knowledge, so it was left out. The import works without it.':
+    'ChatGPT und iHub lesen diese Art von Datei nicht als Wissen, deshalb wurde sie weggelassen. Der Import funktioniert ohne sie.',
+  '{1} says how the action signed in. See the line on it.':
+    'Wie sich die Aktion angemeldet hat, steht hier: {1}. Dazu gibt es eine eigene Zeile.',
+  'The settings of the sign-in seem to stand in {1}. Look there for its addresses, the scope and the client ID.':
+    'Die Einstellungen der Anmeldung scheinen hier zu stehen: {1}. Suchen Sie dort nach den Adressen, den Berechtigungen und der Client-ID.',
+  'This importer found nothing in the files that says how this action signed in. Look it up in the editor of the GPT.':
+    'Der Import hat in den Dateien nichts gefunden, was sagt, wie sich diese Aktion angemeldet hat. Sehen Sie im Editor des GPT nach.',
+  'Sign-in of {1}, as {2} has it': 'Anmeldung von {1}, wie sie in {2} steht',
+  'An admin compares it with the sign-in of the integration. Keys are never taken over.':
+    'Ein Administrator muss sie mit der Anmeldung der Integration vergleichen. Schlüssel werden nie übernommen.',
+  'a Bearer key{1} in the header Authorization': 'ein Bearer-Schlüssel{1} im Header Authorization',
+  'a user name and a password (Basic)': 'ein Benutzername und ein Passwort (Basic)',
+  'a key in the header {1}': 'ein Schlüssel im Header {1}',
+  'a key in the address, as the parameter {1}': 'ein Schlüssel in der Adresse, als Parameter {1}',
+  'a key called {1} ({2})': 'ein Schlüssel mit dem Namen {1} ({2})',
+  'the HTTP scheme {1}': 'das HTTP-Verfahren {1}',
+  'The API description says how: {1}. ChatGPT may have been set up in another way, so compare it with the editor of the GPT.':
+    'Die API-Beschreibung sagt, wie: {1}. In ChatGPT kann es anders eingestellt gewesen sein. Vergleichen Sie es deshalb mit dem Editor des GPT.',
+  'No export holds the key. An admin chooses the sign-in in the integration and enters the key there.':
+    'Kein Export enthält den Schlüssel. Ein Administrator muss die Anmeldung in der Integration wählen und den Schlüssel dort eingeben.',
+  'The integration in iHub is prepared for it. No export holds the key, so an admin has to enter it there.':
+    'Die Integration in iHub ist darauf vorbereitet. Kein Export enthält den Schlüssel, deshalb muss ein Administrator ihn dort eingeben.'
 };

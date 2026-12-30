@@ -5,7 +5,7 @@ import { splitFrontMatter } from '../../exportFiles.js';
 import { joined, say } from '../../messages.js';
 import { foldersOf, listed, spoken } from '../support.js';
 import { entriesOf, fieldOf, fieldsIn } from './fields.js';
-import { readHeadings } from './headings.js';
+import { fieldsNamed, readHeadings } from './headings.js';
 import { readTomlTexts } from './toml.js';
 
 /**
@@ -18,8 +18,13 @@ import { readTomlTexts } from './toml.js';
 
 const TEXT = /\.(txt|md|markdown|toml)$/i;
 const DATA = /\.(json|ya?ml)$/i;
-const DOCUMENT =
-  /\.(txt|md|markdown|pdf|docx?|pptx?|xlsx?|csv|tsv|html?|rtf|od[tsp]|png|jpe?g|gif|webp)$/i;
+/** What people give a GPT to read. ChatGPT takes code and data too. */
+const DOCUMENTS = new Set(
+  'txt text log md markdown rst tex pdf doc docx ppt pptx xls xlsx csv tsv htm html xhtml rtf odt ods odp epub eml msg png jpg jpeg gif webp svg json jsonl ndjson yml yaml toml xml ini cfg conf properties ipynb parquet py js mjs cjs ts tsx jsx java kt go rs rb php c h cc cpp hpp cs swift scala r m sh bash ps1 sql css scss'.split(
+    ' '
+  )
+);
+const isDocument = path => DOCUMENTS.has(/\.([a-z\d]+)$/i.exec(path)?.[1].toLowerCase());
 const ENDING = /\.[a-z0-9]{1,8}$/i;
 /** A longer text is no configuration of a GPT: its instructions have 8,000 characters at most. */
 const MAX_TEXT = 1_000_000;
@@ -58,6 +63,12 @@ function nameInFile(name) {
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isApi = root =>
   isObject(root) && ('openapi' in root || 'swagger' in root) && isObject(root.paths);
+
+/** An API description that is cut off, or has nothing to call. */
+const isBrokenApi = (files, path) =>
+  DATA.test(path) &&
+  !isApi(dataOf(files, path)) &&
+  /^\s*(\{\s*)?["']?(openapi|swagger)["']?\s*:/.test(shortText(files, path));
 
 const inKnowledgeFolder = path =>
   foldersOf(path).some(folder => KNOWLEDGE_FOLDER.test(spoken(folder)));
@@ -126,6 +137,56 @@ export function readFields(files, path) {
   };
 }
 
+/** Files called like this say how the GPT is set up, also when they say nothing else. */
+const IS_SETUP =
+  /^(gpt|config|configuration|konfiguration|settings|einstellungen|meta|metadata|profile)$/;
+
+/** A JSON, YAML or TOML file beside the instructions that says more about the GPT. */
+function isAboutTheGpt(files, path) {
+  if (inKnowledgeFolder(path) || !(DATA.test(path) || /\.toml$/i.test(path))) return false;
+  const data = dataOf(files, path);
+  if (!isObject(data) || isApi(data)) return false;
+  const keys = Object.keys(data);
+  if (keys.length > 0 && keys.every(fieldOf)) return true;
+  const fields = Object.keys(fieldsIn(data));
+  const stem = spoken(stemOf(files.nameOf(path))).replace(/[^\p{L}]+/gu, '');
+  return (
+    (IS_SETUP.test(stem) && fields.length > 0) ||
+    (fields.length > 1 && fields.some(field => ['starters', 'capabilities'].includes(field)))
+  );
+}
+
+/** The text of a document that is one, whatever its folder. */
+const readableText = (files, path) => (TEXT.test(path) ? shortText(files, path) : '');
+
+/** Words that tell of the setup of a GPT, not of what it should know. */
+const ABOUT_SETUP = new Set(
+  'publish publishing publication deploy deployment setup build building builder install installation configure configuration config apikey apikeys oauth authentication veröffentlichen veröffentlichung einrichten einrichtung konfiguration bereitstellung anmeldung'.split(
+    ' '
+  )
+);
+
+/**
+ * Whether a document tells how the GPT was made, not what it should know.
+ *
+ * @returns {{fields: string[], isAdvice: boolean}} `fields` are the settings it
+ *   has headings for. `isAdvice`: it is about publishing, keys or building.
+ */
+export function aboutTheSetup(files, path) {
+  const text = readableText(files, path);
+  const named = text ? fieldsNamed(text) : [];
+  const isForm =
+    named.length > 2 && named.some(field => ['starters', 'capabilities'].includes(field));
+  const words = wordsIn(stemOf(files.nameOf(path)));
+  const isNamedFor =
+    words.some(word => ABOUT_SETUP.has(word)) || /\bapi keys?\b/.test(words.join(' '));
+  return {
+    fields: isForm ? named : [],
+    isAdvice:
+      !isForm && isNamedFor && /\b(custom gpts?|chatgpt|gpt (editor|builder|store))\b/i.test(text)
+  };
+}
+
 /** A file that holds one field and is called like it, such as `Conversation Starters`. */
 function fieldFile(files, path) {
   const name = files.nameOf(path);
@@ -153,8 +214,10 @@ export function readFieldFile(files, path) {
  * Which file is what.
  *
  * @returns {{instructions?: string, api?: string, fields?: string[], skipped?: string[],
- *   empty?: string[], knowledge?: string[], problem?: Message|string}}
- *   `fields` say more about the GPT, `skipped` are about the folder.
+ *   empty?: string[], knowledge?: string[], brokenApis?: string[], unknown?: string[],
+ *   problem?: Message|string}}
+ *   `fields` say more about the GPT, `skipped` are about the folder, `brokenApis` are API
+ *   descriptions nobody can read, `unknown` are files of a kind ChatGPT does not take.
  *   `problem` is why the files cannot be read as one GPT, or `''` when
  *   nothing suggests that they are one.
  */
@@ -202,24 +265,6 @@ export function sortLooseFiles(files) {
         apis.length > 0 ? say`No text file with instructions lies beside the API description.` : ''
     };
   }
-  /** Fields in JSON, YAML or TOML beside the instructions, and nothing else. */
-  const isMetadata = path => {
-    const data = (DATA.test(path) || /\.toml$/i.test(path)) && dataOf(files, path);
-    const fields = isObject(data) ? Object.keys(data) : [];
-    return fields.length > 0 && fields.every(fieldOf);
-  };
-  const metadata = rest.filter(
-    path => !named.includes(path) && !candidates.includes(path) && isMetadata(path)
-  );
-  const strange = rest.filter(
-    path =>
-      hasEnding(path) &&
-      ![...named, ...metadata, ...candidates].includes(path) &&
-      !DOCUMENT.test(path)
-  );
-  if (strange.length > 0) {
-    return { problem: say`Nothing says what this file is: ${strange[0]}.` };
-  }
   if (apis.length > 1) return { problem: say`There are ${apis.length} API descriptions.` };
 
   const readable = new Map(candidates.map(path => [path, readFields(files, path)]));
@@ -227,27 +272,38 @@ export function sortLooseFiles(files) {
     path => readable.get(path).hasHeadings || (DATA.test(path) && readable.get(path).isClear)
   );
   const byName = candidates.filter(path => isNamedSo(files.nameOf(path)));
-  const [instructions, ...others] = [byName, forms, candidates].find(list => list.length > 0);
-  const folders = new Set([instructions, ...others].map(path => foldersOf(path).join('/')));
+  const [instructions, ...rivals] = [byName, forms, candidates].find(list => list.length > 0);
+  const folders = new Set([instructions, ...rivals].map(path => foldersOf(path).join('/')));
   const areSeveral = byName.length > 1 ? folders.size > 1 : forms.length > 1;
   if (areSeveral) {
     return {
-      problem: say`This upload seems to hold several GPTs: ${listed([instructions, ...others], 5)}.`
+      problem: say`This upload seems to hold several GPTs: ${listed([instructions, ...rivals], 5)}.`
     };
   }
-  if (others.length > 0) {
-    return { problem: say`Each of these may be the instructions: ${instructions}, ${others[0]}.` };
+  if (rivals.length > 0) {
+    return { problem: say`Each of these may be the instructions: ${instructions}, ${rivals[0]}.` };
   }
   const { isClear } = readable.get(instructions);
   const hasSign = isClear || byName.length > 0 || apis.length > 0 || named.length > 0;
   if (!hasSign) {
     return { problem: say`Nothing says that ${instructions} holds the instructions of a GPT.` };
   }
-  const fields = [...named, ...metadata];
-  const knowledge = rest.filter(path => path !== instructions && !fields.includes(path));
-  const toml = knowledge.find(path => /\.toml$/i.test(path));
-  if (toml) return { problem: say`Nothing says what this file is: ${toml}.` };
-  return { instructions, api: apis[0], fields, knowledge, skipped, empty };
+  const spare = rest.filter(path => path !== instructions && !named.includes(path));
+  const metadata = spare.filter(path => isAboutTheGpt(files, path));
+  const others = spare.filter(path => !metadata.includes(path));
+  const brokenApis = others.filter(path => isBrokenApi(files, path));
+  const unknown = others.filter(path => hasEnding(path) && !isDocument(path));
+  const left = [...brokenApis, ...unknown];
+  return {
+    instructions,
+    api: apis[0],
+    fields: [...named, ...metadata],
+    knowledge: others.filter(path => !left.includes(path)),
+    brokenApis,
+    unknown,
+    skipped,
+    empty
+  };
 }
 
 /** What to do with a GPT that exists only as files, for the message of a refused upload. */

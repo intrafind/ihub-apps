@@ -204,8 +204,6 @@ test('files with more than one reading are refused with what to do', async () =>
     [{ 'a.txt': 'x', 'b.txt': 'y' }, /Each of these may be the instructions: a\.txt, b\.txt/],
     [{ 'A/instructions.txt': 'x', 'B/instructions.txt': 'y' }, /one GPT at a time/],
     [{ 'instructions.txt': 'x', 'a.json': api(), 'b.json': api() }, /There are 2 API/],
-    [{ 'instructions.txt': 'x', 'a.json': { a: 1 } }, /Nothing says what this file is: a\.json/],
-    [{ 'instructions.txt': 'x', 'a.json': '{"openapi":' }, /what this file is: a\.json/],
     [{ 'instructions.txt': ' ' }, /is empty/],
     [{ 'api.json': api() }, /No text file with instructions/],
     [{ 'readme.md': 'x', 'a.pdf': 'y' }, /Nothing says that readme\.md holds/],
@@ -400,4 +398,185 @@ test('loose files beside an export stay what they were', async () => {
     'instructions.txt': 'Be brief.'
   });
   assert.equal(assistants.length, 1);
+});
+
+const filesOf = result => (result.assistants[0].project?.files ?? []).map(({ name }) => name);
+
+test('code and data are knowledge, what nobody reads is left out with a line', async () => {
+  const result = await convert({
+    'desk/instructions.txt': 'You plan trips.',
+    'desk/openapi.json': api(),
+    'desk/docs/fares.py': 'print(1)',
+    'desk/docs/fares.csv': 'a,b',
+    'desk/rates.json': { a: 1 },
+    'desk/notes.toml': 'a = 1',
+    'desk/setup.exe': 'MZ',
+    'desk/old-api.json': '{"openapi": "3.0.0", "paths":'
+  });
+  assert.deepEqual(filesOf(result).sort(), ['fares.csv', 'fares.py', 'notes.toml', 'rates.json']);
+  const [strange] = linesOf(result, 'File desk/setup.exe');
+  assert.equal(strange.outcome, 'lost');
+  assert.match(strange.why, /import works without it/);
+  const [broken] = linesOf(result, 'File desk/old-api.json');
+  assert.equal(broken.outcome, 'lost');
+  assert.match(broken.why, /starts like an API description/);
+});
+
+test('a configuration file beside the instructions is read', async () => {
+  const result = await convert({
+    'gpt/instructions.txt': 'You plan trips.',
+    'gpt/config.json': {
+      name: 'Trips',
+      description: 'Plans trips',
+      instructions: 'You plan trips.',
+      conversation_starters: ['Plan a trip'],
+      capabilities: { web_browsing: true, code_interpreter: false },
+      visibility: 'team'
+    }
+  });
+  const [{ app }] = result.assistants;
+  assert.equal(app.name.en, 'Trips');
+  assert.equal(app.description.en, 'Plans trips');
+  assert.equal(app.system.en, 'You plan trips.');
+  assert.deepEqual(starterTexts(app), ['Plan a trip']);
+  assert.equal(app.websearch.enabled, true);
+  assert.deepEqual(filesOf(result), []);
+  const [copy] = linesOf(result, 'Instructions, second copy');
+  assert.equal(copy.outcome, 'info');
+  assert.match(linesOf(result, 'Settings not known')[0].why, /does not know: visibility\./);
+  // A package file has a name too, but nothing of a GPT.
+  const other = await convert({
+    'instructions.txt': 'You plan trips.',
+    'package.json': { name: 'tools', description: 'Scripts', version: '1' }
+  });
+  assert.deepEqual(filesOf(other), ['package.json']);
+});
+
+test('a second, different text of the instructions is a loss', async () => {
+  const result = await convert({
+    'instructions.txt': 'You plan trips.',
+    'config.json': { name: 'Trips', instructions: 'You sell shoes.' }
+  });
+  const [copy] = linesOf(result, 'Instructions, second copy');
+  assert.equal(copy.outcome, 'lost');
+  assert.equal(copy.preview, 'You sell shoes.');
+});
+
+test('other names of the fields are read, so they are not reported as unknown', async () => {
+  const result = await convert({
+    'instructions.txt': 'You plan trips.',
+    'gpt.yaml': 'summary: Plans trips\nexample_prompts:\n  - Plan a trip\n'
+  });
+  const [{ app }] = result.assistants;
+  assert.equal(app.description.en, 'Plans trips');
+  assert.deepEqual(starterTexts(app), ['Plan a trip']);
+  assert.doesNotMatch(linesOf(result, 'Settings not known')[0].what, /description|starters/);
+});
+
+test('notes on how the GPT was built are named, not used as knowledge', async () => {
+  const result = await convert({
+    'instructions.txt': 'You plan trips.',
+    'docs/gpt-setup.md':
+      '# Setup\n## 1. Name\nTrips\n## 2. Description\nPlans\n## 3. Conversation starters\n- Go\n## 4. Recommended model\nx\n',
+    'docs/publishing.md': '# Publish\nOpen the GPT editor of ChatGPT and choose Publish.',
+    'docs/building-rules.md': '# Rules\nThe building closes at six.',
+    'docs/fares.md': '# Name\nFares\n# Description\nAll fares\n'
+  });
+  assert.deepEqual(filesOf(result).sort(), ['building-rules.md', 'fares.md', 'publishing.md']);
+  const [notes] = linesOf(result, 'File docs/gpt-setup.md');
+  assert.equal(notes.outcome, 'manual');
+  assert.match(notes.why, /headings for: name, description, conversation starters, recommended/);
+  assert.match(linesOf(result, 'Settings not known')[0].why, /Look first in docs\/gpt-setup\.md/);
+  const [advice] = linesOf(result, 'File docs/publishing.md');
+  assert.equal(advice.outcome, 'changed');
+  assert.match(advice.why, /not what the GPT should know/);
+  assert.equal(linesOf(result, 'File docs/building-rules.md')[0].outcome, 'moved');
+});
+
+const scheme = (value, more = {}) => ({
+  components: { securitySchemes: { key: value } },
+  security: [{ key: [] }],
+  ...more
+});
+
+test('the kind of sign-in in an API description is reported and set', async () => {
+  const cases = [
+    [
+      scheme({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }),
+      { mode: 'service-account', kind: 'bearer' },
+      /a Bearer key \(JWT\) in the header Authorization/
+    ],
+    [
+      scheme({ type: 'apiKey', in: 'header', name: 'X-Desk-Key', description: 'API key: <key>' }),
+      { mode: 'service-account', kind: 'header', header: 'X-Desk-Key' },
+      /a key in the header X-Desk-Key/
+    ],
+    [
+      scheme({ type: 'apiKey', in: 'query', name: 'key' }),
+      { mode: 'service-account', kind: 'credential' },
+      /as the parameter key/
+    ],
+    [
+      { securityDefinitions: { login: { type: 'basic' } } },
+      { mode: 'service-account', kind: 'basic' },
+      /user name and a password/
+    ],
+    [
+      {
+        components: {
+          securitySchemes: {
+            a: { type: 'http', scheme: 'basic' },
+            b: { type: 'http', scheme: 'bearer' }
+          }
+        }
+      },
+      { mode: 'none' },
+      /Basic\); a Bearer key .* An admin chooses the sign-in/
+    ]
+  ];
+  for (const [more, auth, why] of cases) {
+    const loose = await convert({ 'instructions.txt': 'Be brief.', 'api.json': api(more) });
+    assert.deepEqual(loose.assistants[0].integrations[0].auth, auth);
+    const [line] = linesOf(loose, 'Sign-in of Rooms');
+    assert.match(line.why, why);
+    assert.doesNotMatch(line.why, /does not say/);
+    // Nothing was removed, so nothing says so.
+    assert.ok(!loose.report.some(row => /held a key/.test(row.why)));
+
+    const export_ = compliance(api(more));
+    export_.data[0].latest_config.data[0].tools.data[0].auth_type = 'service_http';
+    const answers = await convert({ 'gpts.json': export_ });
+    assert.deepEqual(answers.assistants[0].integrations[0].auth, auth);
+    assert.match(linesOf(answers, 'Sign-in of rooms.example.com')[0].why, why);
+  }
+});
+
+test('a sign-in in the front matter or in a document about the setup is named', async () => {
+  const result = await convert({
+    'instructions.md':
+      '---\nname: Trips\nauthentication:\n  type: bearer\n  secret: hush-hush\n---\nYou plan trips.',
+    'api.json': api(),
+    'docs/connect.md':
+      '## Authorization URL\nhttps://a.example.com\n## Token URL\nhttps://b.example.com\n'
+  });
+  assert.equal(result.assistants[0].integrations[0].auth.kind, 'bearer');
+  const line = result.report.find(({ what }) => what === 'Sign-in of Rooms');
+  assert.match(line.why, /instructions\.md says how the action signed in/);
+  assert.match(line.why, /seem to stand in docs\/connect\.md/);
+  const [stated] = linesOf(result, 'Sign-in of Rooms, as instructions.md has it');
+  assert.match(stated.preview, /bearer/);
+  assert.ok(!JSON.stringify(result.report).includes('hush-hush'));
+  const nothing = await convert({ 'instructions.txt': 'Be brief.', 'api.json': api() });
+  assert.match(linesOf(nothing, 'Sign-in of Rooms')[0].why, /found nothing in the files/);
+});
+
+test('a key in an API description is still removed and reported', async () => {
+  const result = await convert({
+    'instructions.txt': 'Be brief.',
+    'api.json': api({
+      info: { title: 'Rooms', version: '1', description: 'X-API-Key: a1b2c3d4e5' } // gitleaks:allow
+    })
+  });
+  assert.ok(result.report.some(({ why }) => /The API description held a key/.test(why)));
+  assert.ok(!JSON.stringify(result.assistants).includes('a1b2c3d4e5'));
 });
