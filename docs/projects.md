@@ -544,7 +544,8 @@ The block opens with what the projects are to the conversation: a request about 
 "the files" means the documents of these projects, unless the user names others or attaches files to
 the message. The second line is only there when a project is searched and the model can call tools.
 A document carries its `id` only while the [knowledge tools](#the-knowledge-tools) are offered, which
-take it; otherwise it is known by its name.
+take it; otherwise it is known by its name, with its address (`url`) and the date of its copy
+(`snapshot`) if it has them.
 An app prompt that limits what the model answers from (for example "answer only from the FAQ
 project") is not contradicted by it: the note says which documents a request means, not which ones
 to answer from.

@@ -821,7 +821,8 @@ export function renderProjectsBlock(plan, knownParts = null) {
     lines.push(SCOPE_NOTE_TOOLS);
   }
   // An id is what `knowledge_read` takes. Without the tools it is of no use to
-  // the model, which would repeat it in its answer.
+  // the model, which would repeat it in its answer. What `knowledge_list` tells
+  // about a document's source is then only known from here.
   const withIds = !isKnowledgeInPrompt(plan.projects);
   for (const project of plan.projects) {
     const attrs = [
@@ -863,6 +864,10 @@ export function renderProjectsBlock(plan, knownParts = null) {
         `name="${escapeAttribute(doc.name)}"`,
         `origin="${escapeAttribute(doc.provenance?.origin || 'linked')}"`
       ];
+      if (!withIds && doc.url) docAttrs.push(`url="${escapeAttribute(doc.url)}"`);
+      if (!withIds && doc.snapshotAt) {
+        docAttrs.push(`snapshot="${escapeAttribute(doc.snapshotAt)}"`);
+      }
       if (doc.pinned) docAttrs.push('pinned="true"');
       if (truncated) docAttrs.push('truncated="true"');
       if (excerpt) docAttrs.push('excerpt="true"');

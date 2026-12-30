@@ -24,7 +24,10 @@ import { ProjectRepository } from '../services/projects/ProjectRepository.js';
 import { setTextReader, evictItemText } from '../services/knowledge/ItemTextService.js';
 import { evictProjectIndex } from '../services/knowledge/LocalKnowledgeProvider.js';
 import { KNOWLEDGE_TOOL_IDS, isKnowledgeTool } from '../services/knowledge/knowledgeTools.js';
-import { isKnowledgeInPrompt } from '../services/knowledge/KnowledgeScopePlanner.js';
+import {
+  isKnowledgeInPrompt,
+  renderProjectsBlock
+} from '../services/knowledge/KnowledgeScopePlanner.js';
 import { getToolsForApp } from '../services/tools/appTools.js';
 import PromptService from '../services/PromptService.js';
 import RequestBuilder, { UNTRUSTED_CONTENT_GUIDANCE } from '../services/chat/RequestBuilder.js';
@@ -266,6 +269,29 @@ describe('projects with something left to look up', () => {
         .sort(),
       ALL_TOOLS
     );
+  });
+});
+
+describe('the source of a document in the prompt', () => {
+  const doc = {
+    id: 'itm_pdf',
+    name: 'Terms.pdf',
+    url: 'https://docs.example/terms?a=1&b="2"',
+    snapshotAt: '2026-10-20T10:00:00Z'
+  };
+  const render = mode =>
+    renderProjectsBlock({
+      projects: [{ id: 'prj', name: 'Terms', mode, docs: [doc], injected: [{ doc, text: 'Text' }] }]
+    });
+
+  it('names its address and date when no tool can list them', () => {
+    const block = render('loaded');
+    assert.match(block, / url="https:\/\/docs\.example\/terms\?a=1&amp;b=&quot;2&quot;"/);
+    assert.match(block, / snapshot="2026-10-20T10:00:00Z"/);
+  });
+
+  it('leaves them to knowledge_list while the tools are offered', () => {
+    assert.doesNotMatch(render('searched'), / (url|snapshot)="/);
   });
 });
 
