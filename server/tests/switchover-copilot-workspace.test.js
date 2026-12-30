@@ -156,7 +156,12 @@ describe('Copilot Studio folders with behaviors, capabilities and infrastructure
     const flow = line('Flow "Nightly run"');
     assert.match(flow.why, /Call service.*switched off/);
     const shown = values('Flow "Nightly run"');
-    assert.ok(shown.includes('https://api.example.com/run') && shown.includes('application/json'));
+    for (const value of ['https://api.example.com/run', 'application/json']) {
+      assert.ok(
+        shown.some(one => one === value),
+        value
+      );
+    }
     assert.ok(!JSON.stringify(report).includes('hush-hush'));
     const prompt = assistants.find(({ name }) => name === 'Sum up');
     assert.equal(prompt.app.system.en, 'Sum up {{my_text}}.');
