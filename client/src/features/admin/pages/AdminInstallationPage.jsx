@@ -65,6 +65,8 @@ import {
 } from '../components/integrations/installationApproval';
 import ActionReviewBadge from '../components/integrations/ActionReviewBadge';
 import IntegrationActionDrawer from '../components/integrations/IntegrationActionDrawer';
+import JiraProjectsCard from '../components/integrations/JiraProjectsCard';
+import { useJiraProjectSettings } from '../components/integrations/useJiraProjectSettings';
 import IntegrationInstructionsCard from '../components/integrations/IntegrationInstructionsCard';
 import { instructionsPayload, instructionsStartText } from '../utils/integrationInstructions';
 import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
@@ -82,6 +84,9 @@ const IntegrationTestPanel = lazy(() => import('../components/integrations/Integ
 
 /** The tabs of the page; Releases only when the definition has a release history. */
 const TABS = new Set(['overview', 'settings', 'skills', 'releases']);
+
+/** The one integration with settings per project. */
+const JIRA_DEFINITION_ID = 'com.intrafind/jira';
 
 /** On the page the facts list everything known, not only the tile's top four. */
 const PAGE_FACT_LIMIT = 12;
@@ -296,9 +301,14 @@ function InstallationPageContent({ instanceId }) {
     Boolean(instance) &&
     instructionsDraft !== null &&
     (instructionsDraft !== instructionsStart || Boolean(instructionsError));
+  const jiraProjects = useJiraProjectSettings({
+    instanceId,
+    settings: instance?.projectSettings,
+    onSaved: load
+  });
   const { blocker, markSaved } = useUnsavedChanges(
     false,
-    settingsDirty || approvalDirty || instructionsDirty
+    settingsDirty || approvalDirty || instructionsDirty || jiraProjects.dirty
   );
 
   // The Settings editor hands its save over through this ref and its failure through the
@@ -450,6 +460,9 @@ function InstallationPageContent({ instanceId }) {
     },
     error: approvalError
   });
+  // After the Settings: saving the projects reloads the installation, which gives the
+  // Settings editor the stored values.
+  useSaveSection('jiraProjects', jiraProjects.section);
 
   const saveInstructions = async () => {
     setBusy(true);
@@ -964,6 +977,18 @@ function InstallationPageContent({ instanceId }) {
                     </ul>
                   )}
                 </section>
+
+                {!unusable && instance.definition === JIRA_DEFINITION_ID && (
+                  <JiraProjectsCard
+                    instanceId={instance.id}
+                    settings={instance.projectSettings}
+                    draft={jiraProjects.draft}
+                    onDraftChange={jiraProjects.setDraft}
+                    disabled={isMigrationBlocked(instance) || jiraProjects.saving}
+                    className={CARD_CLASS}
+                    titleClassName={CARD_TITLE_CLASS}
+                  />
+                )}
 
                 {!unusable && (
                   <IntegrationInstructionsCard

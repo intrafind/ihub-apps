@@ -892,6 +892,29 @@
       "openReportOf": "Open the report of “{{title}}”",
       "openQuestions_one": "Report lists {{count}} open point",
       "openQuestions_other": "Report lists {{count}} open points",
+      "refusal": {
+        "unavailable": "Not started: sub-agents are not available here.",
+        "depth": "Not started: a sub-agent cannot start a sub-agent of its own.",
+        "task_rejected": "Not started: its task was too short.",
+        "duplicate_task": "Not started: it repeated an earlier task.",
+        "agent_paused": "Not started: the agent is paused.",
+        "level_off": "Not started: this app does not use sub-agents.",
+        "per_answer": "Not started: this answer has started as many sub-agents as it may.",
+        "per_answer_tokens": "Not started: the sub-agents of this answer have used their tokens.",
+        "per_user": "Not started: as many sub-agents are working for you as you may have at once.",
+        "per_model": "Not started: too many sub-agents are using this model right now.",
+        "installation": "Not started: too many sub-agents are working on this server right now.",
+        "background_not_allowed": "Not started: work cannot continue in the background here.",
+        "background_outside_content": "Not started in the background: this answer read content from outside iHub.",
+        "file_not_allowed": "Not started: it was given a file that cannot be read."
+      },
+      "switch": {
+        "label": "Sub-agents",
+        "description": "Let iHub hand parts of the work to sub-agents",
+        "offChip": "No sub-agents",
+        "offChipLabel": "Sub-agents are off in this chat. Turn them on",
+        "offChipTitle": "Sub-agents are off in this chat. Click to turn them on."
+      },
       "reason": {
         "time": "Ran out of time before it finished.",
         "rounds": "Used all its steps. The report has what it found until then.",
@@ -899,6 +922,7 @@
         "stopped_by_user": "You stopped it.",
         "stopped_by_admin": "An administrator stopped it.",
         "stopped_with_answer": "Stopped together with the answer.",
+        "restart": "The server restarted before it finished. Ask again if you still need it.",
         "error": "Failed. Ask again, or with a smaller task."
       },
       "steps": {
@@ -6291,6 +6315,31 @@
         "binaryFile": "Not a text file.",
         "truncated": "Only the start of the file is shown.",
         "changedSinceListed": "The server changed this skill since the list was loaded. Review it again before you approve it."
+      },
+      "jiraProjects": {
+        "title": "Projects",
+        "intro": "Decide what chats, agents and workflows may do in each Jira project. A person never gets more than their own Jira account allows.",
+        "default": "All other projects",
+        "defaultHelp": "Holds for every project without its own setting, also for new ones.",
+        "access": {
+          "write": "Read and change",
+          "read": "Read only",
+          "none": "Not used"
+        },
+        "loading": "Loading the projects…",
+        "connectFirst": "Everybody signs in to Jira with their own account. Connect yours to see its projects here.",
+        "connect": "Connect Jira",
+        "retry": "Try again",
+        "truncated": "Your account sees more projects than the {{count}} listed here. The default holds for the others.",
+        "search": "Search projects",
+        "noMatch": "No project matches your search.",
+        "none": "Your Jira account sees no projects.",
+        "unseen": "Your account does not see this project.",
+        "accessOf": "Access to {{project}}",
+        "accessDefault": "Default: {{access}}",
+        "contentOf": "Content of {{project}}",
+        "contentDefault": "Content: as the integration",
+        "more": "Show more ({{count}} left)"
       }
     },
     "sidebar": {
@@ -8181,6 +8230,7 @@
           "stopped_by_user": "Its owner stopped it",
           "stopped_by_admin": "An administrator stopped it",
           "stopped_with_answer": "It was stopped together with the answer",
+          "restart": "The server restarted before it finished",
           "error": "It failed"
         }
       },
@@ -18290,6 +18340,7 @@
     "ID_CHANGE": "The ID of an installation cannot be changed.",
     "INCOMPATIBLE_DEFINITION": "This integration is not compatible with this version of $t(product.nameShort).",
     "INVALID_APPROVAL": "The approval settings are not valid.",
+    "INVALID_PROJECT_SETTINGS": "The project settings are not valid.",
     "INVALID_AUTH_MODE": "The sign-in mode is not valid.",
     "INVALID_CONFIG": "The integration configuration is not valid.",
     "INVALID_ID": "The integration ID is not valid.",
@@ -18340,6 +18391,7 @@
     "REASON_TOO_LONG": "The reason is too long.",
     "INTEGRATION_NOT_FOUND": "The integration was not found.",
     "SKILLS_NOT_SUPPORTED": "This integration does not offer skills.",
+    "PROJECTS_NOT_SUPPORTED": "Only the Jira integration has settings per project.",
     "SERVER_SKILL_NOT_FOUND": "The server does not offer this skill.",
     "SKILL_NOT_APPROVABLE": "This skill cannot be approved.",
     "SKILL_UNREADABLE": "The skill's files could not be read from the server.",
@@ -20288,6 +20340,7 @@
         "busy": "This lesson is being checked already. The result shows here when it is done.",
         "draftChanged": "The check is of the proposed text, not of your edit.",
         "taskLink": "check task {{number}}",
+        "viaGovernance": "shown through your Governance access, and recorded",
         "tasksMissed_one": "1 check task could not be answered, so this result does not cover it. Check again to try it.",
         "tasksMissed_other": "{{count}} check tasks could not be answered, so this result does not cover them. Check again to try them."
       },

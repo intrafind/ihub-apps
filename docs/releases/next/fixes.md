@@ -6,6 +6,18 @@
 
 A new Word document made in the look of an uploaded file could start with empty pages. This happened when the upload had several sections, for example a landscape page. The document now starts with its content.
 
+## Projects: no search for documents the model already has
+
+**For:** users · admins
+
+When all documents of a chat's projects fit into the request, iHub still offered the model the
+tools that search them. The model then often searched text it already had, which took longer and
+used more tokens. Now it answers directly. The answer names the project it is based on, but no
+longer lists single passages, because nothing was searched. Projects that do not fit are searched
+as before.
+
+**Learn more:** [Projects → The knowledge tools](../../projects.md#the-knowledge-tools)
+
 ## Chat: the first message after "New Chat" is no longer lost
 
 **For:** users
@@ -413,3 +425,10 @@ every click counts, and the question stays open until you answer it.
 With many features on, the collapsed sidebar was taller than the window and did not scroll. You could
 not reach your account menu. Now the icons scroll, and the language, theme and account buttons stay
 at the bottom. **Prompts** also appeared twice there and now appears once.
+
+## Workflows: a Jira action that fails stops its step
+
+**For:** admins · users
+
+An **Action** step that could not comment on a Jira issue or change its status counted as done, and the
+workflow went on. The step now fails and shows the reason, or follows its setting for errors.

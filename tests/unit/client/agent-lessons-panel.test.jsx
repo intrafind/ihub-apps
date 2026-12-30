@@ -785,6 +785,40 @@ describe('AgentLessonsPanel', () => {
     expect(updateAgent.mock.calls[0][1].learning.minRuns).toBe(5);
   });
 
+  it('marks a reason shown through a Governance access', async () => {
+    fetchProvidedAgentLessons.mockResolvedValue(
+      lessonsWith([
+        {
+          ...PROPOSAL,
+          ownRuns: [],
+          check: {
+            status: 'done',
+            current: true,
+            checkedAt: '2026-12-22T10:00:00Z',
+            verdict: 'better',
+            better: 2,
+            same: 0,
+            worse: 0,
+            cases: [
+              { verdict: 'better', reason: 'It names the customer.', viaGovernance: true },
+              { verdict: 'better' }
+            ]
+          }
+        }
+      ])
+    );
+    render(
+      <MemoryRouter>
+        <AgentLessonsPanel agent={AGENT} provided onAgentChange={jest.fn()} />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText(/It names the customer\./)).toBeInTheDocument();
+    expect(screen.getAllByText(/shown through your Governance access, and recorded/)).toHaveLength(
+      1
+    );
+    expect(screen.queryByRole('link', { name: /run 1/i })).not.toBeInTheDocument();
+  });
+
   it('says when a check task could not be answered', async () => {
     fetchAgentLessons.mockResolvedValue(
       lessonsWith([

@@ -421,7 +421,11 @@ function childOf(child) {
       : null;
   const refusal =
     child.refusal && typeof child.refusal.code === 'string'
-      ? { code: child.refusal.code, title: textOrNull(child.refusal.title) }
+      ? {
+          code: child.refusal.code,
+          title: textOrNull(child.refusal.title),
+          ...(typeof child.refusal.reason === 'string' ? { reason: child.refusal.reason } : {})
+        }
       : null;
   const tokens =
     Number.isInteger(child.tokens?.inputTokens) && Number.isInteger(child.tokens?.outputTokens)

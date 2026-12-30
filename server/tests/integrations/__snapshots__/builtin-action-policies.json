@@ -108,12 +108,20 @@
     }
   },
   "com.intrafind/jira": {
+    "listProjects": {
+      "sideEffect": "read",
+      "dataFlow": "external"
+    },
     "searchTickets": {
       "sideEffect": "read",
       "dataFlow": "external"
     },
     "getTicket": {
       "sideEffect": "read",
+      "dataFlow": "external"
+    },
+    "createTicket": {
+      "sideEffect": "write",
       "dataFlow": "external"
     },
     "addComment": {

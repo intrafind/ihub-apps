@@ -70,6 +70,7 @@ select the person and give a reason in **Admin → Governance**.
 - An access ends after 1, 7 or 30 days. You can limit it to a period of chats.
 - The audit log records the person, the reason and each chat you open.
 - All members see the open accesses and can end them.
+- Members who also publish agents see why a lesson check of a provided agent found a run better or worse.
 - iHub does not tell the person. Agree on the rules with your works council first.
 
 ![A chat of another person, opened with a reason](../../assets/screenshots/releases/governance-chat.png)
@@ -1000,26 +1001,36 @@ You can now add a skill to every app at once, instead of listing it in each app.
 
 **Learn more:** [Skills → Admin](../../skills.md#admin)
 
-## Chats Delegate Work to Sub-Agents (Preview)
+## Chats Hand Parts of a Task to Sub-Agents (Preview)
 
-**For:** users · admins · **Available:** when an admin switches on **Admin → Features → Sub-agents**
+**For:** users · **Available:** when your administrator switches on sub-agents for an app
 
-A chat can now hand parts of a task to sub-agents. Each sub-agent reads on its own with the chat's
-read tools and writes a report; the answer uses the reports.
+For research that takes many searches, a chat can now hand parts of the task to sub-agents. Each
+sub-agent reads on its own and writes a report; the answer uses the reports.
 
-- Above the answer, one line says what the sub-agents came to: **3 sub-agents · 2 done · 1 running**.
-- Each sub-agent has a row with its task, its state and how long it worked. Open a row to see its
-  steps; **Report** opens its report beside the chat, and the row says how many questions it left
-  open.
-- A sub-agent can ask you a question or ask you to approve a call, on a card under the answer.
-- A sub-agent knows the current date, searches the web when the chat has web search on, and can use
-  the app's skills.
-- **Stop answer and 2 sub-agents** stops the answer and its sub-agents together.
-- The **Notifications** page lists the sub-agents that work under their answer.
-- An admin sets per app how many sub-agents it may start (**Delegation to sub-agents**).
-- With `platform.runs.subAgents.background` on, a sub-agent can go on after the answer. Its report
-  comes back to the same chat and the chat continues with it. A chip above the message box shows it
-  while it works, with **Stop**.
+- A line above the answer says what the sub-agents came to: **3 sub-agents · 2 done · 1 running**.
+- Select it to see a row per sub-agent, with its steps. **Report** opens its report beside the chat.
+- A sub-agent can ask you a question, on a card under the answer.
+- **Stop answer and 2 sub-agents** stops them together. The switch **Sub-agents** in the **+** menu
+  turns them off for one chat.
+
+![A chat with two finished sub-agents and the report of one beside it](../../assets/screenshots/releases/chat-sub-agents.png)
+
+**Learn more:** [User Guide → Sub-agents](../../user-guide.md#sub-agents)
+
+## Sub-Agents: Decide Which Apps Use Them and What They May Cost (Preview)
+
+**For:** admins · **Available:** off; switch on **Admin → Features → Sub-agents**
+
+You decide per app how much a chat may hand to sub-agents, and you set the limits.
+
+- **Admin → Apps → an app → Knowledge and tools → Tools → Delegation to sub-agents**: **Off**,
+  **Normal** or **Extensive**. Only **Chat** and **Web Chat** start at **Normal**.
+- A model can lower the level for its chats, and a group can lower the limits for its members.
+- With the shipped limits, the sub-agents of one answer use at most about 300,000 tokens at
+  **Normal** and 2,000,000 at **Extensive**.
+- **Admin → Runs**, the audit log and four metrics show what sub-agents do. A sub-agent can also go
+  on after the answer, when you allow it under **Admin → Platform → Limits & retention**.
 
 **Learn more:** [Sub-agents](../../sub-agents.md)
 
@@ -1830,3 +1841,19 @@ on without the call.
 ![A run asks whether an Agent step may call an action, with Run it and Don't run it](../../assets/screenshots/releases/workflow-agent-approval.png)
 
 **Learn more:** [When a run asks before it changes something](../../workflows.md#when-a-run-asks-before-it-changes-something)
+
+## Jira: Decide What iHub May Do in Each Project
+
+**For:** admins · **Available:** on by default, nothing changes until you set something
+
+You can now decide per Jira project what chats, agents and workflows may do. Open **Admin → Integrations → Atlassian Jira**. The **Projects** card lists the projects your own Jira account sees.
+
+- Choose **Read and change**, **Read only** or **Not used** for a project, and one default for all others.
+- Mark a project as **From outside**, such as a customer portal. An unwatched run then asks before it changes another system.
+- The new action **Create an issue** is off until you switch it on under **Settings → Actions**.
+
+Nobody gets more rights than their own Jira account has.
+
+![The Projects card of the Jira integration, with access and content for three projects](../../assets/screenshots/releases/jira-projects.png)
+
+**Learn more:** [Settings per project](../../JIRA_INTEGRATION.md#settings-per-project)

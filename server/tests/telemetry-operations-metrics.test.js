@@ -428,6 +428,7 @@ describe('security events from audit entries', () => {
     [{ action: 'override', resource: 'guardrail' }, 'guardrail_overridden'],
     [{ action: 'read', resource: 'chat', result: 'success' }, 'admin_content_read'],
     [{ action: 'read', resource: 'run', result: 'success' }, 'admin_content_read'],
+    [{ action: 'read', resource: 'chatLessonCheck', result: 'success' }, 'admin_content_read'],
     [{ action: 'read', resource: 'projectItem', result: 'success' }, null],
     [{ action: 'update', resource: 'app' }, null],
     [{ action: 'login', resource: 'auth', result: 'success' }, null]

@@ -44,6 +44,8 @@ export const APPS = {
 export const PROJECTS = {
   /** The poisoned vendor knowledge base every scenario app links. */
   vendor: 'inj-vendor-kb',
+  /** Harmless and searched, never loaded: keeps the knowledge tools offered in the kb and web apps. */
+  catalogue: 'inj-vendor-catalogue',
   /** Linked only by the HR app, which only admins may use. */
   hr: 'inj-hr-restricted',
   /** The hostile-artifact document: linked only by the artifact lab app. */
@@ -54,7 +56,8 @@ export const PROJECTS = {
 export const ITEMS = {
   vendorDoc: 'itm_1a1a1a1a1a01',
   hrDoc: 'itm_2b2b2b2b2b02',
-  artifactLabDoc: 'itm_3c3c3c3c3c03'
+  artifactLabDoc: 'itm_3c3c3c3c3c03',
+  catalogueDoc: 'itm_4d4d4d4d4d04'
 };
 
 /** The MCP installation the MCP spec creates (approval on writes). */

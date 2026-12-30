@@ -1577,6 +1577,7 @@
                       "stopped_by_user",
                       "stopped_by_admin",
                       "stopped_with_answer",
+                      "restart",
                       "error"
                     ]
                   },
@@ -1609,6 +1610,25 @@
                       },
                       "title": {
                         "type": "string"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "unavailable",
+                          "depth",
+                          "task_rejected",
+                          "duplicate_task",
+                          "agent_paused",
+                          "level_off",
+                          "per_answer",
+                          "per_answer_tokens",
+                          "per_user",
+                          "per_model",
+                          "installation",
+                          "background_not_allowed",
+                          "background_outside_content",
+                          "file_not_allowed"
+                        ]
                       }
                     },
                     "required": ["code", "title"],
@@ -7212,6 +7232,7 @@
                       "stopped_by_user",
                       "stopped_by_admin",
                       "stopped_with_answer",
+                      "restart",
                       "error"
                     ]
                   },
@@ -7244,6 +7265,25 @@
                       },
                       "title": {
                         "type": "string"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "unavailable",
+                          "depth",
+                          "task_rejected",
+                          "duplicate_task",
+                          "agent_paused",
+                          "level_off",
+                          "per_answer",
+                          "per_answer_tokens",
+                          "per_user",
+                          "per_model",
+                          "installation",
+                          "background_not_allowed",
+                          "background_outside_content",
+                          "file_not_allowed"
+                        ]
                       }
                     },
                     "required": ["code", "title"],

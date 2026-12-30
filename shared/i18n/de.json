@@ -539,6 +539,29 @@
       "openReportOf": "Bericht von „{{title}}“ öffnen",
       "openQuestions_one": "Bericht nennt {{count}} offenen Punkt",
       "openQuestions_other": "Bericht nennt {{count}} offene Punkte",
+      "refusal": {
+        "unavailable": "Nicht gestartet: Sub-Agenten sind hier nicht verfügbar.",
+        "depth": "Nicht gestartet: Ein Sub-Agent kann keinen eigenen Sub-Agenten starten.",
+        "task_rejected": "Nicht gestartet: Die Aufgabe war zu kurz.",
+        "duplicate_task": "Nicht gestartet: Die Aufgabe wiederholte eine frühere.",
+        "agent_paused": "Nicht gestartet: Der Agent ist pausiert.",
+        "level_off": "Nicht gestartet: Diese App verwendet keine Sub-Agenten.",
+        "per_answer": "Nicht gestartet: Diese Antwort hat so viele Sub-Agenten gestartet, wie sie darf.",
+        "per_answer_tokens": "Nicht gestartet: Die Sub-Agenten dieser Antwort haben ihre Tokens verbraucht.",
+        "per_user": "Nicht gestartet: Für Sie arbeiten bereits so viele Sub-Agenten, wie gleichzeitig erlaubt sind.",
+        "per_model": "Nicht gestartet: Gerade verwenden zu viele Sub-Agenten dieses Modell.",
+        "installation": "Nicht gestartet: Auf diesem Server arbeiten gerade zu viele Sub-Agenten.",
+        "background_not_allowed": "Nicht gestartet: Arbeit im Hintergrund ist hier nicht möglich.",
+        "background_outside_content": "Nicht im Hintergrund gestartet: Diese Antwort hat Inhalte von außerhalb von iHub gelesen.",
+        "file_not_allowed": "Nicht gestartet: Eine mitgegebene Datei kann nicht gelesen werden."
+      },
+      "switch": {
+        "label": "Sub-Agenten",
+        "description": "iHub darf Teile der Arbeit an Sub-Agenten übergeben",
+        "offChip": "Keine Sub-Agenten",
+        "offChipLabel": "Sub-Agenten sind in diesem Chat aus. Einschalten",
+        "offChipTitle": "Sub-Agenten sind in diesem Chat aus. Klicken, um sie einzuschalten."
+      },
       "reason": {
         "time": "Die Zeit ist abgelaufen, bevor der Sub-Agent fertig war.",
         "rounds": "Alle Schritte sind verbraucht. Der Bericht enthält, was bis dahin gefunden wurde.",
@@ -546,6 +569,7 @@
         "stopped_by_user": "Von Ihnen gestoppt.",
         "stopped_by_admin": "Von einem Administrator gestoppt.",
         "stopped_with_answer": "Zusammen mit der Antwort gestoppt.",
+        "restart": "Der Server wurde neu gestartet, bevor der Sub-Agent fertig war. Fragen Sie erneut, wenn Sie ihn noch brauchen.",
         "error": "Fehlgeschlagen. Fragen Sie erneut oder mit einer kleineren Aufgabe."
       },
       "steps": {
@@ -7115,6 +7139,31 @@
         "binaryFile": "Keine Textdatei.",
         "truncated": "Nur der Anfang der Datei wird angezeigt.",
         "changedSinceListed": "Der Server hat diesen Skill geändert, seit die Liste geladen wurde. Prüfen Sie ihn erneut, bevor Sie ihn freigeben."
+      },
+      "jiraProjects": {
+        "title": "Projekte",
+        "intro": "Legen Sie fest, was Chats, Agenten und Workflows in jedem Jira-Projekt dürfen. Niemand erhält mehr Rechte als das eigene Jira-Konto.",
+        "default": "Alle anderen Projekte",
+        "defaultHelp": "Gilt für jedes Projekt ohne eigene Einstellung, auch für neue.",
+        "access": {
+          "write": "Lesen und ändern",
+          "read": "Nur lesen",
+          "none": "Nicht verwendet"
+        },
+        "loading": "Projekte werden geladen…",
+        "connectFirst": "Jede Person meldet sich mit dem eigenen Konto bei Jira an. Verbinden Sie Ihres, um dessen Projekte hier zu sehen.",
+        "connect": "Jira verbinden",
+        "retry": "Erneut versuchen",
+        "truncated": "Ihr Konto sieht mehr Projekte als die {{count}} hier aufgeführten. Für die anderen gilt der Standard.",
+        "search": "Projekte suchen",
+        "noMatch": "Kein Projekt passt zu Ihrer Suche.",
+        "none": "Ihr Jira-Konto sieht keine Projekte.",
+        "unseen": "Ihr Konto sieht dieses Projekt nicht.",
+        "accessOf": "Zugriff auf {{project}}",
+        "accessDefault": "Standard: {{access}}",
+        "contentOf": "Inhalte von {{project}}",
+        "contentDefault": "Inhalte: wie die Integration",
+        "more": "Mehr anzeigen (noch {{count}})"
       }
     },
     "sidebar": {
@@ -9005,6 +9054,7 @@
           "stopped_by_user": "Die Person, der er gehört, hat ihn gestoppt",
           "stopped_by_admin": "Ein Administrator hat ihn gestoppt",
           "stopped_with_answer": "Er wurde zusammen mit der Antwort gestoppt",
+          "restart": "Der Server wurde neu gestartet, bevor er fertig war",
           "error": "Er ist fehlgeschlagen"
         }
       },
@@ -18289,6 +18339,7 @@
     "ID_CHANGE": "Die ID einer Installation kann nicht geändert werden.",
     "INCOMPATIBLE_DEFINITION": "Diese Integration ist mit dieser Version von $t(product.nameShort) nicht kompatibel.",
     "INVALID_APPROVAL": "Die Freigabeeinstellungen sind ungültig.",
+    "INVALID_PROJECT_SETTINGS": "Die Projekteinstellungen sind ungültig.",
     "INVALID_AUTH_MODE": "Der Anmeldemodus ist ungültig.",
     "INVALID_CONFIG": "Die Integrationskonfiguration ist ungültig.",
     "INVALID_ID": "Die Integrations-ID ist ungültig.",
@@ -18339,6 +18390,7 @@
     "REASON_TOO_LONG": "Die Begründung ist zu lang.",
     "INTEGRATION_NOT_FOUND": "Die Integration wurde nicht gefunden.",
     "SKILLS_NOT_SUPPORTED": "Diese Integration bietet keine Skills an.",
+    "PROJECTS_NOT_SUPPORTED": "Nur die Jira-Integration hat Einstellungen je Projekt.",
     "SERVER_SKILL_NOT_FOUND": "Der Server bietet diesen Skill nicht an.",
     "SKILL_NOT_APPROVABLE": "Dieser Skill kann nicht freigegeben werden.",
     "SKILL_UNREADABLE": "Die Dateien des Skills konnten nicht vom Server gelesen werden.",
@@ -20287,6 +20339,7 @@
         "busy": "Diese Lektion wird schon geprüft. Das Ergebnis erscheint hier, wenn es fertig ist.",
         "draftChanged": "Die Prüfung gilt dem vorgeschlagenen Text, nicht Ihrer Änderung.",
         "taskLink": "Prüfaufgabe {{number}}",
+        "viaGovernance": "über Ihren Governance-Zugriff angezeigt und protokolliert",
         "tasksMissed_one": "1 Prüfaufgabe konnte nicht beantwortet werden, das Ergebnis deckt sie also nicht ab. Prüfen Sie erneut, um sie zu versuchen.",
         "tasksMissed_other": "{{count}} Prüfaufgaben konnten nicht beantwortet werden, das Ergebnis deckt sie also nicht ab. Prüfen Sie erneut, um sie zu versuchen."
       },

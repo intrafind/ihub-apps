@@ -20,7 +20,7 @@ const PERMISSION_RESOURCES = new Set(['group', 'credential', 'agentConsent']);
 /** Audit resources of OAuth clients (iHub as authorization server). */
 const OAUTH_CLIENT_RESOURCES = new Set(['oauthClient', 'oauthCimdClient', 'oauthCimd']);
 /** What an admin reads of another person (`services/run/adminReadAudit.js`). */
-const ADMIN_READ_RESOURCES = new Set(['chat', 'run', 'interaction']);
+const ADMIN_READ_RESOURCES = new Set(['chat', 'run', 'interaction', 'chatLessonCheck']);
 /** Audit resources of sharing something with others. */
 const SHARE_RESOURCES = new Set([
   'chatShare',

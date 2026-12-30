@@ -1008,7 +1008,9 @@ single person. It reads how the runs of the people who use it ended, never what 
 the runs of its own identity it also reads the result. A proposal counts the
 runs but links none of them. Its check answers only runs of the agent's own identity again, so an
 agent without an identity of its own cannot be checked. The check shows whether each run got
-better, the same or worse, without the reason, which comes from what the run was asked.
+better, the same or worse, without the reason, which comes from what the run was asked. Publishers
+who are also members of [Governance](governance.md) see the reason, and each one they see is
+recorded in the audit log.
 
 The daily look runs as the agent's own identity, on its model and limits. Without an identity of
 its own, it runs as the publisher who last saved its learning settings, charged to them, as long

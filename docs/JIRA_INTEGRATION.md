@@ -17,6 +17,8 @@ The JIRA Connector provides comprehensive integration with Atlassian JIRA, enabl
 - **Comment Management**: Add comments to tickets with user confirmation
 - **Status Management**: Get available transitions and change ticket status
 - **Attachment Access**: Download and access ticket attachments
+- **Create Tickets**: Create a ticket in a project. This action is off until an admin switches it on
+- **Settings per Project**: An admin decides for each project whether iHub may read and change it, only read it, or not use it
 - **User-Scoped Access**: Users can only access tickets they have permissions for
 
 ### Security & Authentication
@@ -86,6 +88,60 @@ every user's connection: tokens issued to the old client are deleted and users c
 installed list follows connects and disconnects as they happen and is re-counted from the token
 files in the background at most every 30 seconds, so every cluster worker shows the same number.
 
+### Settings per project
+
+You decide in which Jira projects chats, agents and workflows may work. Until you change something,
+iHub may read and change every project that the person's own Jira account allows.
+
+1. Open **Admin → Integrations → Atlassian Jira**. The **Projects** card lists the projects that
+   **your own** Jira account sees. If you are not connected yet, select **Connect Jira** first.
+2. Set **All other projects**. It holds for every project without its own setting, also for projects
+   that are created later. For a short list of allowed projects, choose **Not used** here.
+3. Set the access for single projects:
+
+   | Setting | What iHub may do |
+   | --- | --- |
+   | **Read and change** | Search, read, comment, change the status and, if switched on, create issues |
+   | **Read only** | Search and read |
+   | **Not used** | Nothing. Issues of the project are missing from searches, and iHub refuses to open them |
+
+4. Set whose content the project holds. **From outside** fits a customer portal: after an unwatched
+   run read such an issue, it asks before it changes another system. See
+   [Tool Approval](tool-approval.md).
+5. Select **Save Changes**.
+
+Good to know:
+
+- These settings only take rights away. Nobody gets more than their own Jira account allows.
+- A setting counts for the project an issue is in now, also when somebody uses an old key of the
+  issue or of the project. It also stays when somebody renames the project's key in Jira.
+- Every refused action is in the audit log (**Admin → Audit log**).
+- If most projects are **Not used**, a search can stop before it found every allowed issue. The
+  result then says that there may be more.
+- A project with a setting that your account does not see stays in the list, with a note.
+- The settings do not cover a person who opens an attachment link in the browser. That person uses
+  their own Jira rights.
+- The settings hold for this built-in integration, not for Atlassian's own server
+  (**Atlassian Rovo**).
+
+In `contents/config/integrations.json` the settings are `projectSettings` of the installation:
+
+```json
+{
+  "id": "jira",
+  "projectSettings": {
+    "defaultAccess": "read",
+    "projects": {
+      "DEMO": { "id": "10001", "name": "Demo product", "access": "write" },
+      "PORTAL": { "id": "10002", "name": "Customer portal", "content": "outside" }
+    }
+  }
+}
+```
+
+`id` is the number Jira gives the project. Without it, a setting is lost when the project's key is
+renamed. The admin page fills it in.
+
 ### Apps
 
 An app binds the installation under **Admin → Apps → Edit → Installed integrations**, or in
@@ -95,7 +151,7 @@ JSON:
 "integrations": { "jira": { "actions": ["searchTickets", "getTicket"] } }
 ```
 
-Leave `actions` out for all six. The tools keep their ids (`jira_searchTickets`,
+Leave `actions` out for all actions that are switched on. The tools keep their ids (`jira_searchTickets`,
 `jira_getTicket`, `jira_addComment`, `jira_getTransitions`, `jira_transitionTicket`,
 `jira_getAttachment`), so prompts are unchanged. An app has no `tools` list any more:
 the binding is the only way in (migration V229 turned remaining `jira` / `jira_*` entries into bindings). An app that binds Jira is
@@ -109,6 +165,15 @@ former `JIRA_*` variables are not read; the installation is the configuration.
 ## Usage
 
 ### Available Functions
+
+#### listProjects
+List the projects the user can see, with their keys. Projects an admin left out are not in the list.
+
+```javascript
+{
+  "query": "demo"
+}
+```
 
 #### searchTickets
 Search for JIRA tickets using JQL queries.
@@ -129,6 +194,23 @@ Get detailed information about a specific ticket.
   "includeComments": true
 }
 ```
+
+#### createTicket
+Create a ticket. The action is off by default: switch on **Create an issue** under
+**Admin → Integrations → Atlassian Jira → Settings → Actions**.
+
+```javascript
+{
+  "projectKey": "PROJ",
+  "summary": "Printer on the second floor is broken",
+  "description": "Reported by mail.",
+  "issueType": "Task",
+  "labels": ["hardware"]
+}
+```
+
+Without `issueType` it creates a **Task**. If the project has no such type, the action returns the
+types it has. Fields that a project requires beyond these are not supported.
 
 #### addComment
 Add a comment to a ticket (requires confirmation).
@@ -163,11 +245,14 @@ Change the status of a ticket (requires confirmation).
 ```
 
 #### getAttachment
-Download ticket attachments.
+Download ticket attachments. `issueKey` is needed once an admin set anything
+[per project](#settings-per-project), because Jira does not say which project an attachment
+belongs to.
 
 ```javascript
 {
   "attachmentId": "12345",
+  "issueKey": "PROJ-123",
   "returnBase64": false
 }
 ```

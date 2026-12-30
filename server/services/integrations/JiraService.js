@@ -4,6 +4,8 @@
 import tokenStorage from '../TokenStorageService.js';
 import { httpFetch } from '../../utils/httpConfig.js';
 import { JIRA_INSTANCE_ID, getJiraConfig, isJiraConfigured } from './jiraConfig.js';
+import { errorTypeOf, isJiraIssueKey, projectRefOf } from './jiraProjects.js';
+import { PROJECT_KEY_PATTERN } from '../../validators/integrationsConfigSchema.js';
 import credentialService from '../CredentialService.js';
 import logger from '../../utils/logger.js';
 import { ServiceError } from '../../utils/ServiceError.js';
@@ -24,6 +26,52 @@ const JIRA_SCOPES = Object.freeze([
   'write:jira-work',
   'offline_access'
 ]);
+
+/** How many projects one page of Jira's project search returns, and how many iHub lists. */
+const PROJECT_PAGE_SIZE = 50;
+/** How many issue types of a project one request asks for. */
+const ISSUE_TYPE_PAGE_SIZE = 100;
+
+export const MAX_LISTED_PROJECTS = 1000;
+
+/**
+ * Text as the Atlassian document format Jira Cloud requires: a paragraph per
+ * line, blank lines left out.
+ * @param {string} text
+ * @returns {Object}
+ */
+function adfText(text) {
+  const lines = String(text)
+    .split(/\r?\n/)
+    .filter(line => line.trim());
+  return {
+    version: 1,
+    type: 'doc',
+    content: lines.map(line => ({ type: 'paragraph', content: [{ type: 'text', text: line }] }))
+  };
+}
+
+/**
+ * The issue key, once it is known to be one: any other text would change
+ * which Jira API path the user's token is sent to.
+ * @param {unknown} issueKey
+ * @returns {string}
+ * @throws {ServiceError} `BAD_REQUEST`
+ */
+function requireIssueKey(issueKey) {
+  if (!isJiraIssueKey(issueKey)) {
+    throw new ServiceError('BAD_REQUEST', 'The issue key must look like DEMO-42');
+  }
+  return issueKey;
+}
+
+/** The same for the key of a project. */
+function requireProjectKey(projectKey) {
+  if (!PROJECT_KEY_PATTERN.test(projectKey)) {
+    throw new ServiceError('BAD_REQUEST', 'The project key must look like DEMO');
+  }
+  return projectKey;
+}
 
 /**
  * The security event of an attachment address outside the user's Jira
@@ -385,8 +433,14 @@ class JiraService {
         }
 
         const errorData = await response.json().catch(() => ({}));
-        logger.error('JIRA API request failed', { component: 'JiraService', error: errorData });
-        throw new Error(`JIRA API error: ${errorData.errorMessages?.[0] || response.statusText}`);
+        // Jira's own words can quote what a person wrote; they stay out of the log.
+        logger.error('JIRA API request failed', {
+          component: 'JiraService',
+          status: response.status
+        });
+        throw new Error(
+          `JIRA API error: ${errorData.errorMessages?.[0] || Object.values(errorData.errors ?? {})[0] || response.statusText}`
+        );
       }
 
       if (response.status === 204) return null;
@@ -401,22 +455,150 @@ class JiraService {
       ) {
         throw error;
       }
-      logger.error('JIRA API request failed', { component: 'JiraService', error });
+      // The code says why Jira was not reached (`ECONNREFUSED`, a TLS code); the message of a
+      // broken answer would quote it.
+      logger.error('JIRA API request failed', {
+        component: 'JiraService',
+        errorType: error.cause?.code ?? errorTypeOf(error)
+      });
       throw new Error(`JIRA API error: ${error.message}`);
     }
   }
 
   /**
+   * The projects the person's Atlassian account can see, by name.
+   *
+   * @param {Object} params
+   * @param {string} params.userId
+   * @param {string} [params.query] - part of a project's name or key
+   * @param {number} [params.maxProjects] - stop after this many
+   * @returns {Promise<{projects: Array<{key: string, id: string, name: string, type: string|null}>,
+   *   truncated: boolean}>}
+   */
+  async listProjects({ userId, query, maxProjects = MAX_LISTED_PROJECTS }) {
+    const projects = [];
+    let startAt = 0;
+    for (;;) {
+      const params = new URLSearchParams({
+        startAt,
+        maxResults: PROJECT_PAGE_SIZE,
+        orderBy: 'name',
+        ...(query ? { query } : {})
+      });
+      const page = await this.makeApiRequest(`/project/search?${params}`, 'GET', null, userId);
+      const values = page?.values ?? [];
+      projects.push(
+        ...values.map(project => ({
+          ...projectRefOf(project),
+          name: project.name,
+          type: project.projectTypeKey ?? null
+        }))
+      );
+      const last = page?.isLast !== false || values.length === 0;
+      if (last || projects.length >= maxProjects) {
+        return {
+          projects: projects.slice(0, maxProjects),
+          truncated: !last || projects.length > maxProjects
+        };
+      }
+      startAt += values.length;
+    }
+  }
+
+  /**
+   * The project an issue is in now, and the ids of its attachments. An old key of a moved issue names another one.
+   * @param {{issueKey: string, userId: string}} params
+   * @returns {Promise<{project: {key: string, id?: string}, attachmentIds: string[]}>}
+   */
+  async getIssueProject({ issueKey, userId }) {
+    const data = await this.makeApiRequest(
+      `/issue/${requireIssueKey(issueKey)}?fields=project,attachment`,
+      'GET',
+      null,
+      userId
+    );
+    return {
+      project: projectRefOf(data.fields.project),
+      attachmentIds: (data.fields.attachment ?? []).map(attachment => String(attachment.id))
+    };
+  }
+
+  /**
+   * A project with the key it has now. Jira also takes the keys it had before.
+   * @param {{projectKey: string, userId: string}} params
+   * @returns {Promise<{key: string, id?: string}>}
+   */
+  async getProject({ projectKey, userId }) {
+    const project = await this.makeApiRequest(
+      `/project/${requireProjectKey(projectKey)}`,
+      'GET',
+      null,
+      userId
+    );
+    return projectRefOf(project);
+  }
+
+  /**
+   * The issue types a person can create in a project.
+   * @param {{projectKey: string, userId: string}} params
+   * @returns {Promise<string[]>} their names, sub-tasks left out
+   */
+  async getIssueTypes({ projectKey, userId }) {
+    const types = [];
+    for (;;) {
+      const params = new URLSearchParams({
+        startAt: types.length,
+        maxResults: ISSUE_TYPE_PAGE_SIZE
+      });
+      const page = await this.makeApiRequest(
+        `/issue/createmeta/${requireProjectKey(projectKey)}/issuetypes?${params}`,
+        'GET',
+        null,
+        userId
+      );
+      const values = page?.issueTypes ?? page?.values ?? [];
+      types.push(...values);
+      if (values.length === 0 || types.length >= (page.total ?? 0)) break;
+    }
+    return types.filter(type => type.subtask !== true).map(type => type.name);
+  }
+
+  /**
+   * Create an issue.
+   * @param {{projectKey: string, issueType: string, summary: string, description?: string,
+   *   labels?: string[], userId: string}} params
+   * @returns {Promise<{id: string, key: string}>}
+   */
+  async createTicket({ projectKey, issueType, summary, description, labels, userId }) {
+    const created = await this.makeApiRequest(
+      '/issue',
+      'POST',
+      {
+        fields: {
+          project: { key: projectKey },
+          issuetype: { name: issueType },
+          summary,
+          ...(description ? { description: adfText(description) } : {}),
+          ...(labels?.length ? { labels } : {})
+        }
+      },
+      userId
+    );
+    return { id: created.id, key: created.key };
+  }
+
+  /**
    * Search JIRA tickets using JQL
    */
-  async searchTickets({ jql, maxResults = 50, userId }) {
+  async searchTickets({ jql, maxResults = 50, pageToken, userId }) {
     try {
       const params = new URLSearchParams({
         jql,
         maxResults: Math.min(maxResults, 100),
         fields:
-          'key,summary,status,assignee,reporter,created,updated,priority,issuetype,description',
-        expand: 'renderedFields'
+          'key,summary,status,assignee,reporter,created,updated,priority,issuetype,description,project',
+        expand: 'renderedFields',
+        ...(pageToken ? { nextPageToken: pageToken } : {})
       });
 
       const data = await this.makeApiRequest(`/search/jql?${params}`, 'GET', null, userId);
@@ -425,8 +607,10 @@ class JiraService {
         total: data.total,
         startAt: data.startAt,
         maxResults: data.maxResults,
+        ...(data.nextPageToken ? { nextPageToken: data.nextPageToken } : {}),
         issues: data.issues.map(issue => ({
           key: issue.key,
+          projectRef: issue.fields.project,
           summary: issue.fields.summary,
           status: issue.fields.status?.name,
           assignee: issue.fields.assignee?.displayName,
@@ -439,7 +623,10 @@ class JiraService {
         }))
       };
     } catch (error) {
-      logger.error('Error searching JIRA tickets', { component: 'JiraService', error });
+      logger.error('Error searching JIRA tickets', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }
@@ -451,7 +638,7 @@ class JiraService {
     try {
       const expand = includeComments ? 'renderedFields,comments' : 'renderedFields';
       const data = await this.makeApiRequest(
-        `/issue/${issueKey}?expand=${expand}`,
+        `/issue/${requireIssueKey(issueKey)}?expand=${expand}`,
         'GET',
         null,
         userId
@@ -459,6 +646,7 @@ class JiraService {
 
       const ticket = {
         key: data.key,
+        projectRef: data.fields.project,
         summary: data.fields.summary,
         description: data.renderedFields?.description || data.fields.description,
         status: data.fields.status?.name,
@@ -495,7 +683,10 @@ class JiraService {
 
       return ticket;
     } catch (error) {
-      logger.error('Error getting JIRA ticket', { component: 'JiraService', error });
+      logger.error('Error getting JIRA ticket', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }
@@ -505,27 +696,10 @@ class JiraService {
    */
   async addComment({ issueKey, comment, userId }) {
     try {
-      // JIRA Cloud requires comments in Atlassian Document Format (ADF)
-      const commentData = {
-        body: {
-          version: 1,
-          type: 'doc',
-          content: [
-            {
-              type: 'paragraph',
-              content: [
-                {
-                  type: 'text',
-                  text: comment
-                }
-              ]
-            }
-          ]
-        }
-      };
+      const commentData = { body: adfText(comment) };
 
       const response = await this.makeApiRequest(
-        `/issue/${issueKey}/comment`,
+        `/issue/${requireIssueKey(issueKey)}/comment`,
         'POST',
         commentData,
         userId
@@ -548,7 +722,12 @@ class JiraService {
    */
   async getTransitions({ issueKey, userId }) {
     try {
-      const data = await this.makeApiRequest(`/issue/${issueKey}/transitions`, 'GET', null, userId);
+      const data = await this.makeApiRequest(
+        `/issue/${requireIssueKey(issueKey)}/transitions`,
+        'GET',
+        null,
+        userId
+      );
 
       return {
         transitions: data.transitions.map(transition => ({
@@ -562,7 +741,10 @@ class JiraService {
         }))
       };
     } catch (error) {
-      logger.error('Error getting JIRA ticket transitions', { component: 'JiraService', error });
+      logger.error('Error getting JIRA ticket transitions', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }
@@ -579,33 +761,15 @@ class JiraService {
       };
 
       if (comment) {
-        // JIRA Cloud requires comments in Atlassian Document Format (ADF)
-        transitionData.update = {
-          comment: [
-            {
-              add: {
-                body: {
-                  version: 1,
-                  type: 'doc',
-                  content: [
-                    {
-                      type: 'paragraph',
-                      content: [
-                        {
-                          type: 'text',
-                          text: comment
-                        }
-                      ]
-                    }
-                  ]
-                }
-              }
-            }
-          ]
-        };
+        transitionData.update = { comment: [{ add: { body: adfText(comment) } }] };
       }
 
-      await this.makeApiRequest(`/issue/${issueKey}/transitions`, 'POST', transitionData, userId);
+      await this.makeApiRequest(
+        `/issue/${requireIssueKey(issueKey)}/transitions`,
+        'POST',
+        transitionData,
+        userId
+      );
 
       // Get updated ticket information
       const updatedTicket = await this.getTicket({ issueKey, includeComments: false, userId });
@@ -616,7 +780,10 @@ class JiraService {
         message: `Ticket ${issueKey} successfully transitioned to ${updatedTicket.status}`
       };
     } catch (error) {
-      logger.error('Error transitioning JIRA ticket', { component: 'JiraService', error });
+      logger.error('Error transitioning JIRA ticket', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }
@@ -670,7 +837,10 @@ class JiraService {
         stream: contentResponse.body
       };
     } catch (error) {
-      logger.error('Error getting JIRA attachment for proxy', { component: 'JiraService', error });
+      logger.error('Error getting JIRA attachment for proxy', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }
@@ -751,7 +921,10 @@ class JiraService {
         clearTimeout(timeoutId);
       }
     } catch (error) {
-      logger.error('Error getting JIRA attachment', { component: 'JiraService', error });
+      logger.error('Error getting JIRA attachment', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }
@@ -799,7 +972,10 @@ class JiraService {
         accountType: data.accountType
       };
     } catch (error) {
-      logger.error('Error getting JIRA user info', { component: 'JiraService', error });
+      logger.error('Error getting JIRA user info', {
+        component: 'JiraService',
+        errorType: errorTypeOf(error)
+      });
       throw error;
     }
   }

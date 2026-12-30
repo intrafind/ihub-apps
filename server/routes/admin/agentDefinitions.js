@@ -112,6 +112,7 @@ import { AGENT_LEARNING_FEATURE, learningOf } from '../../../shared/agentLearnin
 import { getAgentLessonStore, isLessonId } from '../../services/agents/agentLessons.js';
 import { decideLesson, runLearningPass } from '../../services/agents/learningJob.js';
 import { checkLesson } from '../../services/agents/lessonCheck.js';
+import { governanceReasons } from '../../services/agents/lessonGovernance.js';
 import {
   LESSON_ORDER,
   lessonApprovalSchema,
@@ -1126,7 +1127,7 @@ export default function registerAdminAgentDefinitionRoutes(app) {
    *   get:
    *     summary: The lessons the learning job found in a provided agent's runs
    *     description: >-
-   *       Needs `publishAgents` and the feature `agentLearning`. Answers `{ items, nextCursor, learning, lastPassAt, lastOutcome }` as for a personal agent. A provided agent learns only instructions, and every run is a count (`othersRuns`): its runs belong to the people who use it or to its own identity.
+   *       Needs `publishAgents` and the feature `agentLearning`. Answers `{ items, nextCursor, learning, lastPassAt, lastOutcome }` as for a personal agent. A provided agent learns only instructions, and every run is a count (`othersRuns`): its runs belong to the people who use it or to its own identity. A check shows verdicts, not reasons; a member of Governance also sees the reason (`viaGovernance: true`) of a run of the agent's own identity, or of a person's run that an open access of theirs covers; each such read is audited (`chatLessonCheck`).
    *     tags:
    *       - Admin - Agents
    * /api/admin/agents/{agentId}/lessons/_collect:
@@ -1170,8 +1171,10 @@ export default function registerAdminAgentDefinitionRoutes(app) {
       const store = getAgentLessonStore();
       const [lessons, state] = await Promise.all([store.list(agent.id), store.getState(agent.id)]);
       const learning = learningOf(agent.content);
+      // A member of Governance reads a reason through an open access, audited.
+      const governance = await governanceReasons(req.user, agent, lessons);
       const items = lessons
-        .map(lesson => lessonView(lesson, learning, { links: false }))
+        .map(lesson => lessonView(lesson, learning, { links: false, governance }))
         .sort(
           (a, b) =>
             (LESSON_ORDER[a.status] ?? 9) - (LESSON_ORDER[b.status] ?? 9) ||
@@ -1219,8 +1222,11 @@ export default function registerAdminAgentDefinitionRoutes(app) {
         user: req.user,
         trigger: 'owner'
       });
+      const governance = await governanceReasons(req.user, agent, [lesson]);
       res.setHeader('Cache-Control', 'private, no-store');
-      res.json({ lesson: lessonView(lesson, learningOf(agent.content), { links: false }) });
+      res.json({
+        lesson: lessonView(lesson, learningOf(agent.content), { links: false, governance })
+      });
     }
   );
 
@@ -1250,9 +1256,13 @@ export default function registerAdminAgentDefinitionRoutes(app) {
           resourceId: agent.id,
           summary: `${decision === 'approve' ? 'Approved' : 'Rejected'} lesson ${result.lesson.id} of provided agent ${agent.id}`
         });
+        const governance = await governanceReasons(req.user, result.agent, [result.lesson]);
         res.setHeader('Cache-Control', 'private, no-store');
         res.json({
-          lesson: lessonView(result.lesson, learningOf(result.agent.content), { links: false }),
+          lesson: lessonView(result.lesson, learningOf(result.agent.content), {
+            links: false,
+            governance
+          }),
           ...(decision === 'approve' ? { agentVersion: result.agent.version } : {})
         });
       }
