@@ -15,7 +15,6 @@ import AnnouncedError from '../../../shared/components/AnnouncedError';
 import Button from '../../../shared/components/Button';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import Icon from '../../../shared/components/Icon';
-import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import Choice from '../../translation/components/Choice';
@@ -27,6 +26,7 @@ import { reasonText } from '../utils/speech';
 import DownloadButton from './DownloadButton';
 import FileDetails from './FileDetails';
 import { CheckResult, FileStatus } from './FileStatus';
+import Loading from './Loading';
 import PageEditor from './PageEditor';
 import PagePicture from './PagePicture';
 import PicturePanel from './PicturePanel';
@@ -48,8 +48,8 @@ function OpenPages({ file, page, onPage }) {
             type="button"
             aria-current={number === page ? 'page' : undefined}
             onClick={() => onPage(number)}
-            className={`flex w-full flex-wrap gap-x-3 px-4 py-2 text-left text-sm text-fg hover:bg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
-              number === page ? 'bg-subtle-strong' : ''
+            className={`flex w-full flex-wrap gap-x-3 py-2 pr-4 text-left text-sm text-fg hover:bg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
+              number === page ? 'border-l-4 border-primary bg-subtle-strong pl-3' : 'pl-4'
             }`}
           >
             <span className="font-medium underline">
@@ -92,17 +92,12 @@ function CheckBox({ file }) {
 
 function Pager({ page, pages, onPage }) {
   const { t } = useTranslation();
-  const announce = useAnnounce();
   const id = useId();
   const [typed, setTyped] = useState(null);
-  const turn = number => {
-    onPage(number);
-    announce(t('accessibilityRepair.file.pageOf', { page: number, pages }));
-  };
   const go = event => {
     event.preventDefault();
     const number = Number.parseInt(typed, 10);
-    if (number >= 1 && number <= pages) turn(number);
+    if (number >= 1 && number <= pages) onPage(number);
     setTyped(null);
   };
   return (
@@ -112,7 +107,7 @@ function Pager({ page, pages, onPage }) {
         size="icon"
         aria-disabled={page <= 1}
         aria-label={t('accessibilityRepair.file.previous')}
-        onClick={() => page > 1 && turn(page - 1)}
+        onClick={() => page > 1 && onPage(page - 1)}
       >
         <Icon name="chevron-left" size="sm" />
       </Button>
@@ -124,7 +119,7 @@ function Pager({ page, pages, onPage }) {
         size="icon"
         aria-disabled={page >= pages}
         aria-label={t('accessibilityRepair.file.next')}
-        onClick={() => page < pages && turn(page + 1)}
+        onClick={() => page < pages && onPage(page + 1)}
       >
         <Icon name="chevron-right" size="sm" />
       </Button>
@@ -240,6 +235,7 @@ function FileCheck({ id, file, onChange, onCorrect, onBuilt, onDraft, onLeave })
       setIsCorrecting(false);
       setPage(number);
       setSelected(null);
+      announce(t('accessibilityRepair.file.pageOf', { page: number, pages: file.pages }));
     });
   const correct = () => {
     setSelected(null);
@@ -447,7 +443,7 @@ function FilePage({ app, id, fileId, onOpen }) {
               message={apiErrorMessage(error, t, t('accessibilityRepair.failed'))}
             />
           ) : (
-            <LoadingSpinner />
+            <Loading />
           )}
         </div>
       )}

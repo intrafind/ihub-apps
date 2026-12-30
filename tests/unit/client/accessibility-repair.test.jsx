@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -63,6 +63,7 @@ jest.mock('react-i18next', () => {
   return { useTranslation: () => ({ t, i18n }) };
 });
 
+import { AnnouncerProvider } from '../../../client/src/shared/announce/AnnouncerProvider';
 import AccessibilityRepairApp from '../../../client/src/features/accessibility-repair/AccessibilityRepairApp';
 import {
   correctionOf,
@@ -148,7 +149,9 @@ const READING = [
 const open = (address = '/') =>
   render(
     <MemoryRouter initialEntries={[address]}>
-      <AccessibilityRepairApp app={APP} />
+      <AnnouncerProvider>
+        <AccessibilityRepairApp app={APP} />
+      </AnnouncerProvider>
     </MemoryRouter>
   );
 const key = name => `accessibilityRepair.${name}`;
@@ -210,8 +213,33 @@ describe('the start', () => {
   test('refuses other files before the upload', () => {
     open();
     choose([pdf('a.pdf'), new File(['x'], 'a.docx')]);
-    expect(screen.getByText(key('start.wrongType'))).toBeInTheDocument();
+    expect(screen.getByText(key('start.wrongType'), { selector: 'p' })).toBeInTheDocument();
     expect(mockApi.createRepair).not.toHaveBeenCalled();
+  });
+
+  test('says how the upload goes, and keeps the focus when it fails', async () => {
+    let fail;
+    mockApi.createRepair.mockImplementation(
+      ({ onProgress }) =>
+        new Promise((_, reject) => {
+          onProgress(40);
+          fail = reject;
+        })
+    );
+    open();
+    const field = document.querySelector('input[type=file]');
+    field.focus();
+    choose([pdf('a.pdf')]);
+    expect(await screen.findByRole('progressbar')).toHaveAccessibleName(key('start.uploading:40'));
+    expect(screen.getByTestId('announcer')).toHaveTextContent(key('start.uploading'));
+    // No second upload beside the first one.
+    expect(field).toHaveAttribute('aria-disabled', 'true');
+    choose([pdf('b.pdf')]);
+    expect(mockApi.createRepair).toHaveBeenCalledTimes(1);
+    await act(async () => fail(new Error('gone')));
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(field).toHaveFocus();
+    expect(field).not.toHaveAttribute('aria-disabled', 'true');
   });
 });
 
@@ -240,11 +268,29 @@ describe('a repair', () => {
     open('/?repair=ar_1');
     expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
     expect(screen.getByText(/progress\.page:3\/9/)).toBeInTheDocument();
+    screen.getByRole('button', { name: key('stop') }).focus();
     fireEvent.click(screen.getByRole('button', { name: key('stop') }));
-    expect(await screen.findByText(key('result.stopped'))).toBeInTheDocument();
+    // The button is gone: the focus is on what is there now.
+    expect(await screen.findByRole('heading', { name: key('result.stopped') })).toHaveFocus();
     expect(screen.getByRole('button', { name: key('resume') })).toBeInTheDocument();
     // The counts are the same, but a file can have been written since they were read.
     expect(mockApi.fetchRepairFiles).toHaveBeenCalledTimes(2);
+  });
+
+  test('puts the focus on the first new file, also when there are no more', async () => {
+    const files = Array.from({ length: 52 }, (_, at) => ({
+      ...FILE,
+      id: `f${at}`,
+      path: `${at}.pdf`
+    }));
+    mockApi.fetchRepairFiles.mockImplementation(async (_, { count }) => ({
+      files: files.slice(0, count),
+      hasMore: count < files.length
+    }));
+    open('/?repair=ar_1');
+    fireEvent.click(await screen.findByRole('button', { name: key('table.more') }));
+    await waitFor(() => expect(screen.getByText('50.pdf')).toHaveFocus());
+    expect(screen.queryByRole('button', { name: key('table.more') })).toBeNull();
   });
 
   test('says when it is gone', async () => {
@@ -290,6 +336,7 @@ describe('a file', () => {
     fireEvent.click(within(picture).getByRole('button'));
     expect(await within(picture).findByText(key('pictures.missing'))).toBeInTheDocument();
     expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveFocus();
     fireEvent.change(field, { target: { value: 'A map of the city' } });
     fireEvent.click(within(picture).getByRole('button'));
     await waitFor(() =>
@@ -299,6 +346,39 @@ describe('a file', () => {
     );
     // What is read out is fetched again.
     await waitFor(() => expect(mockApi.fetchReadingList).toHaveBeenCalledTimes(2));
+  });
+
+  test('keeps the focus on the button after saving the title', async () => {
+    mockApi.changeRepairedFile.mockResolvedValue({ ...DETAILS, title: 'Closed on Monday' });
+    open(ADDRESS);
+    const save = await screen.findByRole('button', { name: key('details.save') });
+    expect(save).toHaveAttribute('aria-disabled', 'true');
+    // Nothing to save.
+    fireEvent.click(save);
+    fireEvent.change(screen.getByLabelText(key('details.name')), {
+      target: { value: 'Closed on Monday' }
+    });
+    save.focus();
+    fireEvent.click(save);
+    await waitFor(() => expect(save).toHaveAttribute('aria-disabled', 'true'));
+    expect(save).toHaveFocus();
+    expect(mockApi.changeRepairedFile).toHaveBeenCalledTimes(1);
+  });
+
+  test('says which page it opens from the list of pages', async () => {
+    open(ADDRESS);
+    const pages = await screen.findByRole('region', { name: key('file.toCheck') });
+    fireEvent.click(within(pages).getByRole('button'));
+    expect(screen.getByTestId('announcer')).toHaveTextContent(key('file.pageOf:2/2'));
+  });
+
+  test('keeps the focus when the picture of a page is tried again', async () => {
+    mockApi.fetchRepairPages.mockRejectedValue(new Error('gone'));
+    open(ADDRESS);
+    const [again] = await screen.findAllByRole('button', { name: 'common.tryAgain' });
+    again.focus();
+    fireEvent.click(again);
+    await waitFor(() => expect(screen.getByText(key('file.before'))).toHaveFocus());
   });
 
   test('says that the last changes are not in the copy', async () => {
@@ -415,6 +495,14 @@ describe('the correction of a page', () => {
     fireEvent.click(screen.getByRole('button', { name: key('file.previous') }));
     expect(screen.queryByTestId('repair-editor')).toBeNull();
     expect(mockApi.correctRepairedPage).not.toHaveBeenCalled();
+  });
+
+  test('says where a block is after several quick steps, not each place on the way', async () => {
+    await edit();
+    fireEvent.click(button('down', 1));
+    fireEvent.click(button('down', 2));
+    const said = screen.getByTestId('announcer');
+    await waitFor(() => expect(said).toHaveTextContent(key('correct.placed:3/3')));
   });
 
   test('stays open with its steps when the server refuses it', async () => {

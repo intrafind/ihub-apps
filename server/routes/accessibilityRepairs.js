@@ -78,13 +78,15 @@ const REFUSED_UPLOAD_MS = 3000;
 const AUDIT_RESOURCE = 'pdfAccessibilityRepair';
 /** Blocks of one page that can be corrected. */
 const MAX_BLOCKS = 5000;
+/** Faults named in an answer; a body full of them must not make a huge one. */
+const MAX_NAMED_FAULTS = 20;
 const RESOURCE = '/api/services/documents/accessibility-repairs';
 
 const languageSchema = z.string().regex(LANGUAGE_TAG, 'Use a language code such as "de"');
 
 const uploadSchema = z
   .object({
-    appId: z.string().max(200).optional(),
+    appId: z.string().min(1).max(200),
     language: z.union([z.literal(''), languageSchema]).optional(),
     describePictures: z.enum(['true', 'false']).optional(),
     reviewPages: z.enum(['true', 'false']).optional()
@@ -116,6 +118,15 @@ const editSchema = z
   .refine(body => Object.keys(body).length > 0, { message: 'Send at least one change' });
 
 const blockId = z.number().int().min(1).max(MAX_BLOCKS);
+/** Counted before each id is looked at: a list of lists can hold millions of them. */
+const joinSchema = z
+  .custom(
+    join =>
+      Array.isArray(join) &&
+      join.reduce((sum, ids) => sum + (Array.isArray(ids) ? ids.length : 1), 0) <= MAX_BLOCKS,
+    `Send lists with at most ${MAX_BLOCKS} blocks together`
+  )
+  .pipe(z.array(z.array(blockId).min(2)));
 const correctionSchema = z
   .object({
     order: z.array(blockId).max(MAX_BLOCKS),
@@ -123,7 +134,7 @@ const correctionSchema = z
       .array(z.object({ id: blockId, role: z.enum(REVIEW_ROLES) }).strict())
       .max(MAX_BLOCKS)
       .optional(),
-    join: z.array(z.array(blockId).min(2).max(MAX_BLOCKS)).max(MAX_BLOCKS).optional(),
+    join: joinSchema.optional(),
     tables: z
       .array(
         z
@@ -153,8 +164,19 @@ function parsed(schema, body) {
   const result = schema.safeParse(body ?? {});
   if (result.success) return result.data;
   throw new ServiceError('VALIDATION_FAILED', 'The request is not valid', {
-    details: result.error.issues.map(({ path: at, message }) => ({ field: at.join('.'), message }))
+    details: result.error.issues
+      .slice(0, MAX_NAMED_FAULTS)
+      .map(({ path: at, message }) => ({ field: at.join('.'), message }))
   });
+}
+
+/** The app of a repair, while the person may use it: the right to repair PDFs is the right to its app. */
+async function repairAppFor(user, appId) {
+  const repairApp = await usableAppFor(user, appId);
+  if (repairApp.type !== APP_TYPE) {
+    throw new ServiceError('BAD_REQUEST', 'This app does not repair PDFs');
+  }
+  return repairApp;
 }
 
 /** What the owner sees of a repair. */
@@ -339,16 +361,17 @@ export default function registerAccessibilityRepairRoutes(
    *         multipart/form-data:
    *           schema:
    *             type: object
-   *             required: [files]
+   *             required: [files, appId]
    *             properties:
    *               files: { type: array, items: { type: string, format: binary } }
    *               language: { type: string, example: de-DE, description: "Of all files. Without it, each file is looked at." }
    *               describePictures: { type: boolean, default: true, description: "Let a model of this installation describe pictures that have no description" }
    *               reviewPages: { type: boolean, description: "Let a model of this installation look at each page and correct how it is read. Without it, the value of `describePictures`" }
-   *               appId: { type: string }
+   *               appId: { type: string, description: "The app to repair with, of the type `accessibility-repair`; you need access to it" }
    *     responses:
    *       202: { description: The repair waits for its turn or runs }
-   *       400: { description: "`REPAIR_NOTHING_TO_REPAIR` or `REPAIR_ARCHIVE_UNREADABLE`" }
+   *       400: { description: "`REPAIR_NOTHING_TO_REPAIR` or `REPAIR_ARCHIVE_UNREADABLE`, or `VALIDATION_FAILED` without `appId`" }
+   *       404: { description: "The app does not exist, or you have no access to it" }
    *       409: { description: "`REPAIR_LIMIT_REACHED`: remove an older repair first" }
    *       413: { description: "`REPAIR_TOO_LARGE` or `REPAIR_TOO_MANY_FILES`" }
    */
@@ -362,10 +385,7 @@ export default function registerAccessibilityRepairRoutes(
       if (!req.files?.length)
         throw new ServiceError('BAD_REQUEST', 'Send files in the "files" field');
       const { appId, language, describePictures, reviewPages } = parsed(uploadSchema, req.body);
-      const repairApp = appId ? await usableAppFor(req.user, appId) : null;
-      if (repairApp && repairApp.type !== APP_TYPE) {
-        throw new ServiceError('BAD_REQUEST', 'This app does not repair PDFs');
-      }
+      const repairApp = await repairAppFor(req.user, appId);
       const record = await service.create(req.user, {
         uploads: req.files,
         app: repairApp,
@@ -457,9 +477,12 @@ export default function registerAccessibilityRepairRoutes(
    *     tags: [PDF accessibility repairs]
    *     responses:
    *       202: { description: The repair waits for its turn or runs }
+   *       404: { description: "The repair does not exist or belongs to somebody else, or you have no access to its app any more" }
    *       409: { description: "`REPAIR_ALREADY_STARTED`: it runs, or nothing is left to do" }
    */
   app.post(at('/:id/_resume'), guards, aiAcknowledgementRequired, async (req, res) => {
+    const { appId } = await service.get(req.user, req.params.id);
+    await repairAppFor(req.user, appId);
     const record = await service.resume(req.user, req.params.id);
     audit(req, 'update', record, 'Continued a repair of PDFs');
     return sendWithLocation(res, 202, `${RESOURCE}/${segment(record.id)}`, viewOf(record));
@@ -694,7 +717,7 @@ export default function registerAccessibilityRepairRoutes(
    *                   properties:
    *                     id: { type: integer }
    *                     role: { type: string, enum: [H1, H2, H3, H4, H5, H6, P, LI, TOCI, Caption, Figure, Artifact] }
-   *               join: { type: array, items: { type: array, items: { type: integer } }, description: "Blocks that are one, in their order" }
+   *               join: { type: array, items: { type: array, items: { type: integer } }, description: "Blocks that are one, in their order; at most 5000 ids together" }
    *               tables:
    *                 type: array
    *                 items:

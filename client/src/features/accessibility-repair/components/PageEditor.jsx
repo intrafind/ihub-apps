@@ -7,8 +7,8 @@ import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import AnnouncedError from '../../../shared/components/AnnouncedError';
 import Button from '../../../shared/components/Button';
 import Icon from '../../../shared/components/Icon';
-import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
+import Loading from './Loading';
 import {
   canJoin,
   canSilence,
@@ -29,6 +29,20 @@ const MOST_HEAD_ROWS = 5;
 const MOST_HEAD_COLUMNS = 3;
 /** The bar at the end stays in view and must not cover the control that has the focus. */
 const CLEAR = 'scroll-mb-24 scroll-mt-4';
+
+/** Steps closer together than this are one message: where the block is now, not each place on the way. */
+const SETTLED_MS = 400;
+
+/** Says only the last of several quick messages. */
+function useSettledAnnounce() {
+  const announce = useAnnounce();
+  const timerRef = useRef(null);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+  return message => {
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => announce(message), SETTLED_MS);
+  };
+}
 
 /** How a table is read: as one, or its cells as texts. */
 function TableChoice({ item, name, onChange }) {
@@ -144,7 +158,9 @@ function Block({ item, index, read, language, isSelected, onSelect, steps }) {
       onMouseLeave={() => onSelect(null)}
       onFocus={() => onSelect(index)}
       className={`rounded-control border px-3 py-2 ${
-        isSelected ? 'border-focus bg-subtle' : 'border-line'
+        isSelected
+          ? 'border-focus bg-subtle forced-colors:border-2 forced-colors:border-[color:Highlight]'
+          : 'border-line'
       }`}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -258,7 +274,7 @@ function SilentBlock({ item, language, onRead }) {
  */
 function PageEditor({ correction, language, selected, onSelect, onSave, onCancel }) {
   const { t } = useTranslation();
-  const announce = useAnnounce();
+  const announce = useSettledAnnounce();
   const { page, version, draft, error, isChanged, canUndo, change, undo } = correction;
   const rootRef = useRef(null);
   const headingRef = useRef(null);
@@ -318,7 +334,11 @@ function PageEditor({ correction, language, selected, onSelect, onSave, onCancel
 
   return (
     <div ref={rootRef} data-testid="repair-editor">
-      <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold text-fg outline-hidden">
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-base font-semibold text-fg focus:outline-hidden"
+      >
         {text('title')}
       </h2>
       <p className="mt-1 text-sm text-fg-muted">{text('hint')}</p>
@@ -327,7 +347,7 @@ function PageEditor({ correction, language, selected, onSelect, onSave, onCancel
           <AnnouncedError message={apiErrorMessage(error, t, t('accessibilityRepair.failed'))} />
         </div>
       )}
-      {!error && !draft && <LoadingSpinner />}
+      {!error && !draft && <Loading />}
       {draft && (
         <>
           {page.hasTextBefore && <p className="mt-3 text-sm text-fg">{text('goesOn')}</p>}
@@ -361,7 +381,9 @@ function PageEditor({ correction, language, selected, onSelect, onSave, onCancel
           )}
         </>
       )}
-      <div className="sticky bottom-0 mt-4 border-t border-line bg-surface py-3">
+      <div // On a low or much enlarged screen it would hide the blocks.
+        className="bottom-0 mt-4 border-t border-line bg-surface py-3 [@media(min-height:32rem)]:sticky"
+      >
         {state.error && <AnnouncedError message={state.error} />}
         <div className="flex flex-wrap gap-2">
           {draft && (

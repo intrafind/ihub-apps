@@ -18,14 +18,15 @@ import AnnouncedError from '../../../shared/components/AnnouncedError';
 import Button from '../../../shared/components/Button';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import Icon from '../../../shared/components/Icon';
-import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { LinkButton } from '../../translation/components/DeleteLine';
 import TranslationHeader from '../../translation/components/TranslationHeader';
+import { useKeptFocus } from '../hooks/useKeptFocus';
 import { useServerState } from '../hooks/useServerState';
 import DownloadButton from './DownloadButton';
 import FileTable from './FileTable';
+import Loading from './Loading';
 
 const isMoving = ({ status }) => isActiveRepair(status);
 
@@ -50,7 +51,7 @@ function CurrentFiles({ files }) {
   );
 }
 
-function RepairProgress({ record, onStop, busy }) {
+function RepairProgress({ headingRef, record, onStop, busy }) {
   const { t } = useTranslation();
   const { files: total, waiting, running } = record.counts;
   const done = total - waiting - running;
@@ -60,7 +61,12 @@ function RepairProgress({ record, onStop, busy }) {
       : t('accessibilityRepair.progress.files', { done, total });
   return (
     <section data-testid="repair-progress" aria-labelledby="repair-state">
-      <h2 id="repair-state" className="text-xl font-semibold text-fg">
+      <h2
+        ref={headingRef}
+        id="repair-state"
+        tabIndex={-1}
+        className="text-xl font-semibold text-fg focus:outline-hidden"
+      >
         {said}
       </h2>
       <div
@@ -70,10 +76,10 @@ function RepairProgress({ record, onStop, busy }) {
         aria-valuemax={total}
         aria-valuenow={done}
         aria-valuetext={said}
-        className="mt-4 h-2 overflow-hidden rounded-full bg-subtle-strong"
+        className="mt-4 h-2 overflow-hidden rounded-full bg-subtle-strong forced-colors:border"
       >
         <div
-          className="h-full rounded-full bg-primary transition-[width]"
+          className="h-full rounded-full bg-primary motion-safe:transition-[width] forced-colors:bg-[color:Highlight]"
           style={{ width: `${(100 * done) / total}%` }}
         />
       </div>
@@ -97,7 +103,7 @@ const FACTS = [
 ];
 
 /** What came out, in facts: the files somebody has to look at first. */
-function RepairSummary({ record, onGoOn, busy }) {
+function RepairSummary({ headingRef, record, onGoOn, busy }) {
   const { t, i18n } = useTranslation();
   const { id, status, counts, error } = record;
   const title = { cancelled: 'stopped', failed: 'error' }[status] || 'title';
@@ -105,7 +111,12 @@ function RepairSummary({ record, onGoOn, busy }) {
   const isUnfinished = counts.waiting + counts.running > 0;
   return (
     <section data-testid="repair-result" aria-labelledby="repair-state">
-      <h2 id="repair-state" className="text-xl font-semibold text-fg">
+      <h2
+        ref={headingRef}
+        id="repair-state"
+        tabIndex={-1}
+        className="text-xl font-semibold text-fg focus:outline-hidden"
+      >
         {t(`accessibilityRepair.result.${title}`)}
       </h2>
       {status === 'failed' && error?.code && (
@@ -163,6 +174,8 @@ function RepairPage({ app, id, onOpen }) {
   const [deletion, setDeletion] = useState(null);
   const status = record?.status;
   const wasActiveRef = useRef(false);
+  // Stop, go on and the end of the repair replace the buttons.
+  const { headingRef, area } = useKeptFocus(status && isActiveRepair(status) ? 'moving' : 'still');
 
   // The end is said, not every file.
   useEffect(() => {
@@ -213,17 +226,29 @@ function RepairPage({ app, id, onOpen }) {
               message={apiErrorMessage(error, t, t('accessibilityRepair.failed'))}
             />
           ) : (
-            <LoadingSpinner />
+            <Loading />
           )}
         </div>
       )}
       {record && (
         <div className="mx-auto w-full max-w-5xl px-4 py-8">
-          {isActiveRepair(status) ? (
-            <RepairProgress record={record} busy={action.busy} onStop={act(cancelRepair)} />
-          ) : (
-            <RepairSummary record={record} busy={action.busy} onGoOn={act(resumeRepair)} />
-          )}
+          <div {...area}>
+            {isActiveRepair(status) ? (
+              <RepairProgress
+                headingRef={headingRef}
+                record={record}
+                busy={action.busy}
+                onStop={act(cancelRepair)}
+              />
+            ) : (
+              <RepairSummary
+                headingRef={headingRef}
+                record={record}
+                busy={action.busy}
+                onGoOn={act(resumeRepair)}
+              />
+            )}
+          </div>
           {action.error && (
             <AnnouncedError className="mt-3 text-sm text-danger" message={action.error} />
           )}

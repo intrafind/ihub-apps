@@ -57,6 +57,7 @@ function PictureForm({ number, picture, language, document, onSave }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
   const id = useId();
+  const altRef = useRef(null);
   const [draft, setDraft] = useState({ alt: picture.alt, isDecorative: picture.isDecorative });
   const [state, setState] = useState({});
   const isChanged = draft.alt !== picture.alt || draft.isDecorative !== picture.isDecorative;
@@ -65,6 +66,7 @@ function PictureForm({ number, picture, language, document, onSave }) {
     event.preventDefault();
     if (!draft.isDecorative && !draft.alt.trim()) {
       setState({ error: t('accessibilityRepair.pictures.missing') });
+      altRef.current.focus();
       return;
     }
     setState({ busy: true });
@@ -104,6 +106,7 @@ function PictureForm({ number, picture, language, document, onSave }) {
           {t('accessibilityRepair.pictures.alt')}
         </label>
         <textarea
+          ref={altRef}
           id={`${id}-alt`}
           rows={3}
           lang={language}

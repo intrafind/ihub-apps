@@ -4,9 +4,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Button from '../../../shared/components/Button';
-import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import PageCanvas from '../../translation/components/PageCanvas';
+import { useKeptFocus } from '../hooks/useKeptFocus';
 import { usePageGeometry } from '../hooks/usePageGeometry';
+import Loading from './Loading';
 
 /** The same in light and dark mode, like the page below; the white line keeps it visible. */
 const FRAME = {
@@ -39,10 +40,14 @@ function ReadingMarks({ list, geometry, selected, onSelect }) {
         tabIndex={-1}
         aria-hidden="true"
         data-mark={index}
+        // Not for a screen reader, so a click must not put the focus here.
+        onMouseDown={event => event.preventDefault()}
         onClick={() => onSelect(index)}
         className="absolute cursor-pointer"
         style={{
           ...FRAME[selected === index ? 'selected' : 'plain'],
+          // The page below keeps its colours too.
+          forcedColorAdjust: 'none',
           ...geometry.placeOf(box)
         }}
       >
@@ -77,11 +82,18 @@ function PagePicture({ pages, page, title, label, list, selected, onSelect }) {
   const [ref, width] = useWidth();
   const geometry = usePageGeometry(pages.document, page);
   const ratio = geometry?.ratio || pages.ratio;
+  const { headingRef, area } = useKeptFocus(pages.hasFailed ? 'failed' : 'page');
   return (
-    <figure ref={ref} className="min-w-0 flex-1">
-      <figcaption className="mb-1 text-sm font-medium text-fg">{title}</figcaption>
+    <figure ref={ref} {...area} className="min-w-0 flex-1">
+      <figcaption
+        ref={headingRef}
+        tabIndex={-1}
+        className="mb-1 text-sm font-medium text-fg focus:outline-hidden"
+      >
+        {title}
+      </figcaption>
       <div
-        className="relative ring-1 ring-line-control"
+        className="relative ring-1 ring-line-control forced-colors:border"
         style={{ width: width || undefined, height: width ? width * ratio : undefined }}
       >
         <PageCanvas
@@ -102,7 +114,7 @@ function PagePicture({ pages, page, title, label, list, selected, onSelect }) {
                 </Button>
               </>
             ) : (
-              <LoadingSpinner />
+              <Loading isOnPaper />
             )}
           </div>
         )}

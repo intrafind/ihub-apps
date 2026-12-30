@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   FILE_REASONS,
@@ -14,10 +14,10 @@ import {
 } from '../../../api/endpoints/accessibilityRepairs';
 import AnnouncedError from '../../../shared/components/AnnouncedError';
 import Button from '../../../shared/components/Button';
-import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import useMediaQuery from '../../../shared/hooks/useMediaQuery';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import DownloadButton from './DownloadButton';
+import Loading from './Loading';
 import { CheckResult, FileStatus } from './FileStatus';
 
 const FILES_AT_ONCE = 50;
@@ -43,7 +43,13 @@ function FileName({ path }) {
   return (
     <>
       {folder && <span className="block text-xs text-fg-muted wrap-anywhere">{folder}</span>}
-      <span className="wrap-anywhere">{name}</span>
+      <span
+        data-file-name
+        tabIndex={-1}
+        className="rounded-xs wrap-anywhere focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        {name}
+      </span>
     </>
   );
 }
@@ -142,10 +148,19 @@ function FileTable({ record, onOpen }) {
   const [count, setCount] = useState(FILES_AT_ONCE);
   const { files, hasMore, error } = useFiles(record, status, count);
   const states = FILE_STATUSES.filter(name => record.counts[name] > 0 || name === status);
+  const rootRef = useRef(null);
+  /** The first of the files a person asked for; the button may be gone with the last ones. */
+  const firstNewRef = useRef(null);
+  const shown = files?.length;
+  useEffect(() => {
+    if (firstNewRef.current === null || !(shown > firstNewRef.current)) return;
+    rootRef.current.querySelectorAll('[data-file-name]')[firstNewRef.current]?.focus();
+    firstNewRef.current = null;
+  }, [shown]);
   const columns = ['name', 'status', 'pages', 'check'];
 
   return (
-    <div className="mt-10">
+    <div ref={rootRef} className="mt-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 id={`${filterId}-title`} className="text-base font-semibold text-fg">
           {t('accessibilityRepair.table.title')}
@@ -159,6 +174,7 @@ function FileTable({ record, onOpen }) {
               id={filterId}
               value={status}
               onChange={event => {
+                firstNewRef.current = null;
                 setStatus(event.target.value);
                 setCount(FILES_AT_ONCE);
               }}
@@ -182,7 +198,7 @@ function FileTable({ record, onOpen }) {
           message={apiErrorMessage(error, t, t('accessibilityRepair.failed'))}
         />
       )}
-      {!files && !error && <LoadingSpinner />}
+      {!files && !error && <Loading />}
       {files?.length === 0 && (
         <p className="mt-3 text-sm text-fg-muted">{t('accessibilityRepair.table.none')}</p>
       )}
@@ -227,7 +243,10 @@ function FileTable({ record, onOpen }) {
         <Button
           variant="secondary"
           className="mt-3"
-          onClick={() => setCount(shown => shown + FILES_AT_ONCE)}
+          onClick={() => {
+            firstNewRef.current = shown;
+            setCount(count + FILES_AT_ONCE);
+          }}
         >
           {t('accessibilityRepair.table.more')}
         </Button>

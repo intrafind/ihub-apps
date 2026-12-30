@@ -4,6 +4,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createRepair, fetchRepairs } from '../../../api/endpoints/accessibilityRepairs';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import AnnouncedError from '../../../shared/components/AnnouncedError';
 import Badge from '../../../shared/components/Badge';
 import Button, { buttonClassName } from '../../../shared/components/Button';
@@ -50,12 +51,14 @@ function DropZone({ percent, onFiles }) {
       }`}
     >
       <Icon name="upload" size="xl" className="text-fg-muted" />
-      <p className="font-medium text-fg">{said()}</p>
+      <p id={`${id}-state`} className="font-medium text-fg">
+        {said()}
+      </p>
       {isBusy && (
         <progress
           max={100}
           value={percent < 100 ? percent : undefined}
-          aria-label={t('accessibilityRepair.start.unpacking')}
+          aria-labelledby={`${id}-state`}
           className="w-full max-w-xs"
         />
       )}
@@ -65,7 +68,9 @@ function DropZone({ percent, onFiles }) {
         multiple
         accept=".pdf,.zip"
         aria-describedby={id}
-        disabled={isBusy}
+        // Not `disabled`: the focus stays here when the upload fails.
+        aria-disabled={isBusy}
+        onClick={event => isBusy && event.preventDefault()}
         className="peer sr-only"
         onChange={event => {
           const { files } = event.target;
@@ -79,7 +84,7 @@ function DropZone({ percent, onFiles }) {
         aria-disabled={isBusy}
         className={buttonClassName({
           className:
-            'cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-focus peer-focus-visible:ring-offset-2'
+            'cursor-pointer peer-focus-visible:outline-hidden peer-focus-visible:ring-2 peer-focus-visible:ring-focus peer-focus-visible:ring-offset-2'
         })}
       >
         {t('accessibilityRepair.start.choose')}
@@ -162,10 +167,18 @@ function RepairStart({ app, onOpen }) {
   const { t, i18n } = useTranslation();
   const [repairs, setRepairs] = useState(null);
   const [error, setError] = useState(null);
+  /** The same refusal a second time is a new message. */
+  const refuse = message => setError({ message, at: Date.now() });
   const [percent, setPercent] = useState(null);
   const [language, setLanguage] = useState('');
   const [describePictures, setDescribePictures] = useState(true);
   const [reviewPages, setReviewPages] = useState(true);
+  const announce = useAnnounce();
+  /** The start of the upload and the wait after it are said, not every percent. */
+  const step = percent === null ? null : percent < 100 ? 'uploading' : 'unpacking';
+  useEffect(() => {
+    if (step) announce(t(`accessibilityRepair.start.${step}`, { percent: 0 }));
+  }, [step, announce, t]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -179,7 +192,7 @@ function RepairStart({ app, onOpen }) {
   const upload = async files => {
     setError(null);
     if (!files.every(isTaken)) {
-      setError(t('accessibilityRepair.start.wrongType'));
+      refuse(t('accessibilityRepair.start.wrongType'));
       return;
     }
     setPercent(0);
@@ -194,7 +207,7 @@ function RepairStart({ app, onOpen }) {
       });
       onOpen({ repair: id });
     } catch (cause) {
-      setError(apiErrorMessage(cause, t, t('accessibilityRepair.failed')));
+      refuse(apiErrorMessage(cause, t, t('accessibilityRepair.failed')));
       setPercent(null);
     }
   };
@@ -210,7 +223,11 @@ function RepairStart({ app, onOpen }) {
         {error && (
           <div className="mb-4 flex items-start gap-2 rounded-control border border-danger px-4 py-3 text-sm text-fg">
             <Icon name="x-circle" size="sm" className="mt-0.5 shrink-0 text-danger" />
-            <AnnouncedError message={error} className="min-w-0 break-words" />
+            <AnnouncedError
+              key={error.at}
+              message={error.message}
+              className="min-w-0 break-words"
+            />
           </div>
         )}
         {/* Before the files: the repair starts with the upload. */}

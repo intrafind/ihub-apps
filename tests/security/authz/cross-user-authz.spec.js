@@ -222,6 +222,7 @@ const LISTS = [
   { url: '/api/chats' },
   { url: '/api/chats?limit=100' },
   { url: '/api/chat-exports' },
+  { url: '/api/services/documents/accessibility-repairs' },
   { url: '/api/shares/with-me', carol: false },
   { url: '/api/shortlinks' },
   { url: '/api/shortlinks?ownerId=user_authz_alice' },
@@ -282,6 +283,7 @@ function aliceMarkers() {
     'requestId',
     'jobId',
     'chatExportId',
+    'repairId',
     'privateUserAppId',
     'userWorkflowId'
   ];
@@ -343,6 +345,7 @@ test('the owner sees her items in the same lists (the list checks are not vacuou
   const expectations = [
     ['/api/chats', ids.chatId],
     ['/api/chat-exports', ids.chatExportId],
+    ['/api/services/documents/accessibility-repairs', ids.repairId],
     ['/api/shortlinks', ids.code],
     ['/api/prompts?scope=mine', ids.promptId],
     ['/api/user-skills', ids.skillId],

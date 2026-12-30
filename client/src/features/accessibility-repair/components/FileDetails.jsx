@@ -22,8 +22,11 @@ function FileDetails({ file, onSave }) {
     ...(draft.language !== file.language ? { language: draft.language } : {})
   };
 
+  const canSave = Object.keys(changes).length > 0 && Boolean(draft.title.trim());
+
   const save = async event => {
     event.preventDefault();
+    if (!canSave || state.busy) return;
     setState({ busy: true });
     try {
       await onSave(changes);
@@ -65,7 +68,8 @@ function FileDetails({ file, onSave }) {
         size="sm"
         variant="secondary"
         loading={state.busy}
-        disabled={!Object.keys(changes).length || !draft.title.trim()}
+        // Not `disabled`: after saving the focus stays on it.
+        aria-disabled={!canSave}
       >
         {t('accessibilityRepair.details.save')}
       </Button>

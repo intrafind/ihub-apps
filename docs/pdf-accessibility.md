@@ -249,13 +249,13 @@ All repairs of a person are deleted with their account.
 The endpoints need a signed-in user. Every endpoint returns `404` for a repair of another person.
 
 ```bash
-curl -b cookies.txt -F "files=@archive.zip" -F "language=de" \
+curl -b cookies.txt -F "appId=repair-pdfs" -F "files=@archive.zip" -F "language=de" \
   https://ihub.example.com/api/services/documents/accessibility-repairs
 ```
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/services/documents/accessibility-repairs` | Uploads PDF files or ZIP archives and starts (`multipart/form-data` with `files`, optional `language`, `describePictures`, `reviewPages`, `appId`). Without `reviewPages`, the value of `describePictures` counts. Returns `202` |
+| `POST /api/services/documents/accessibility-repairs` | Uploads PDF files or ZIP archives and starts (`multipart/form-data` with `files` and `appId`, the app you use, optional `language`, `describePictures`, `reviewPages`). Without `reviewPages`, the value of `describePictures` counts. Returns `202` |
 | `GET /api/services/documents/accessibility-repairs` | Lists your repairs, with `limit` and `cursor` |
 | `GET /api/services/documents/accessibility-repairs/{id}` | Status, counts, and where it is now |
 | `POST /api/services/documents/accessibility-repairs/{id}/_cancel` | Stops it and keeps the finished files |
