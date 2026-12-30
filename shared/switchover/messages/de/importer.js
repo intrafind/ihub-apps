@@ -30,5 +30,10 @@ export default {
   'The text is longer than iHub keeps of one file. Its end was cut.':
     'Der Text ist länger, als iHub von einer Datei behält. Das Ende wurde abgeschnitten.',
   'iHub read this page now and keeps its text. It reads the page again when it is outdated.':
-    'iHub hat diese Seite jetzt gelesen und behält ihren Text. Ist er veraltet, liest iHub die Seite neu.'
+    'iHub hat diese Seite jetzt gelesen und behält ihren Text. Ist er veraltet, liest iHub die Seite neu.',
+  'Rest of the export': 'Rest des Exports',
+  App: 'App',
+  'This importer ran into an error of its own here, so it could not read this part. Compare it with the other product and take over by hand what you need. The rest of the export was read.':
+    'Hier ist im Import selbst ein Fehler aufgetreten, deshalb konnte er diesen Teil nicht lesen. Vergleichen Sie ihn mit dem anderen Produkt und übernehmen Sie von Hand, was Sie brauchen. Der Rest des Exports wurde gelesen.',
+  'Part of the export': 'Teil des Exports'
 };

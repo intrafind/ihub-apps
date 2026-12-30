@@ -11,6 +11,7 @@ import configCache from '../../configCache.js';
 import { ExportError } from '../../../shared/switchover/exportFiles.js';
 import installedIntegrationService from '../integrations/InstalledIntegrationService.js';
 import { withSpan } from '../../telemetry/spans.js';
+import logger from '../../utils/logger.js';
 import { recordSwitchOver } from '../../telemetry/metrics.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { convertInProcess } from './convertProcess.js';
@@ -105,6 +106,15 @@ export async function createSwitchOver(uploads, { language, models, userId }) {
         integrationIds: installedIntegrationService.list().map(instance => instance.id)
       });
       product = converted.product;
+      // The report says which part is missing; the log says where the code went wrong.
+      for (const { name, where } of converted.failures ?? []) {
+        logger.error('A part of an export could not be read', {
+          component: 'SwitchOver',
+          product,
+          errorType: name,
+          where
+        });
+      }
       const createdAt = new Date().toISOString();
       const id = newSwitchOverId();
       const run = await switchOverStore.create(

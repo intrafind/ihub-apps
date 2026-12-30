@@ -30,14 +30,11 @@ export const REPORT_LANGUAGES = ['en', ...Object.keys(CATALOGUES)];
 /** A pattern without a word, such as `{1} ({2})`, is the same in every language. */
 export const hasWords = pattern => /\p{L}/u.test(pattern);
 
-function write(value, language) {
-  if (value instanceof Message) return value.in(language);
+function write(value, language, change = text => text) {
+  if (value instanceof Message) return value.in(language, change);
   // A damaged export can hold an object where a name belongs.
-  return typeof value === 'object'
-    ? value === null
-      ? ''
-      : JSON.stringify(value)
-    : String(value ?? '');
+  if (value === null || value === undefined) return '';
+  return change(typeof value === 'object' ? JSON.stringify(value) : String(value));
 }
 
 /** A text whose words are the importer's, with values of the export in its gaps. */
@@ -51,9 +48,10 @@ export class Message {
     this.values = values;
   }
 
-  in(language) {
+  /** @param {(text: string) => string} [change] - What is done to each value of the export. */
+  in(language, change) {
     const pattern = CATALOGUES[language]?.[this.pattern] ?? this.pattern;
-    return pattern.replace(/\{(\d+)\}/g, (_gap, n) => write(this.values[n - 1], language));
+    return pattern.replace(/\{(\d+)\}/g, (_gap, n) => write(this.values[n - 1], language, change));
   }
 
   /** The English text, for a place that knows no language. */
@@ -81,8 +79,11 @@ export function joined(parts, separator = ' ') {
   return new Message(values.map((_value, index) => `{${index + 1}}`).join(''), values);
 }
 
-/** A text of the report in a language. A plain string stays as it is. */
-export const inLanguage = (text, language) => write(text, language);
+/**
+ * A text of the report in a language. A plain string stays as it is, unless
+ * `change` says what is done to a text that is not the importer's own.
+ */
+export const inLanguage = (text, language, change) => write(text, language, change);
 
 /**
  * A finished line with other fields, such as what an import really did with a

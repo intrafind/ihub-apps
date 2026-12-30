@@ -201,9 +201,6 @@ export default {
     'iHub-Apps haben ein Symbol und eine Farbe. Wählen Sie beides im App-Editor.',
   'Version of the folder layout': 'Version des Ordneraufbaus',
   'Flow "{1}"': 'Flow „{1}“',
-  'A Power Automate flow. iHub cannot run it. It keeps running in Power Automate as long as you have that.':
-    'Ein Power-Automate-Flow. iHub kann ihn nicht ausführen. Er läuft in Power Automate weiter, solange Sie das haben.',
-  'Flow "{1}": name and ID': 'Flow „{1}“: Name und ID',
   German: 'Deutsch',
   English: 'Englisch',
   French: 'Französisch',
@@ -411,8 +408,6 @@ export default {
   'Whoever connects this service needs them again: {1}. The client secret is in no export.':
     'Wer diesen Dienst verbindet, braucht sie wieder: {1}. Das Client-Geheimnis steht in keinem Export.',
   'Sign-in of {1}': 'Anmeldung bei {1}',
-  'Another agent of this export uses the same connector. Each app has a connection of its own, so an administrator enters the sign-in for this one too.':
-    'Ein anderer Agent dieses Exports verwendet denselben Konnektor. Jede App hat eine eigene Verbindung, deshalb gibt ein Administrator die Anmeldung auch hier ein.',
   '{1}: sign-in': '{1}: Anmeldung',
   'The server asks for a sign-in. Exports never hold it, so an administrator has to enter it when connecting the server.':
     'Der Server verlangt eine Anmeldung. Exporte enthalten sie nie, deshalb muss ein Administrator sie beim Verbinden des Servers eingeben.',
@@ -423,8 +418,6 @@ export default {
   '{1}: entry in the solution': '{1}: Eintrag in der Lösung',
   'No agent of this export uses it as a tool; a topic or a flow may. It is not moved.':
     'Kein Agent dieses Exports verwendet es als Tool; ein Thema oder ein Flow vielleicht schon. Es wird nicht übernommen.',
-  'A Power Automate flow{1}. iHub cannot run it. It keeps running in Power Automate as long as you have that.':
-    'Ein Power-Automate-Flow{1}. iHub kann ihn nicht ausführen. Er läuft in Power Automate weiter, solange Sie das haben.',
   'The solution names this workflow but does not hold it in a form this importer reads. iHub cannot run it.':
     'Die Lösung nennt diesen Workflow, enthält ihn aber nicht in einer Form, die der Import liest. iHub kann ihn nicht ausführen.',
   'AI model "{1}"': 'KI-Modell „{1}“',
@@ -574,5 +567,80 @@ export default {
     'Dieser MCP-Server ist Programmcode im Konnektor „{1}“. Der Code läuft nur in Power Platform, und die Adresse im Konnektor ({2}) führt vielleicht nirgendwohin. Deshalb gibt es dafür keine Integration. Bitten Sie die Autoren des Codes, ihn als MCP-Server anzubieten, den iHub erreichen kann. Fügen Sie diesen dann unter Admin → Integrationen hinzu.',
   'Connector "{1}": formats of its data': 'Konnektor „{1}“: Formate seiner Daten',
   'iHub sends and reads JSON.': 'iHub sendet und liest JSON.',
-  'this importer did not find when it starts': 'der Import hat nicht gefunden, wann es startet'
+  'this importer did not find when it starts': 'der Import hat nicht gefunden, wann es startet',
+  'List of the parts of the export': 'Liste der Teile des Exports',
+  'Program code of a user interface. iHub apps have a screen of their own, so no app got it. It is no knowledge for an app either; keep the export if you still need it.':
+    'Programmcode einer Benutzeroberfläche. iHub-Apps haben eine eigene Oberfläche, deshalb bekam ihn keine App. Er ist auch kein Wissen für eine App; heben Sie den Export auf, wenn Sie ihn noch brauchen.',
+  'A workspace folder holds an uploaded file or a custom connector only if someone downloaded it. If one is missing, export the agent as a solution.':
+    'Ein Arbeitsbereich-Ordner enthält eine hochgeladene Datei oder einen eigenen Konnektor nur, wenn jemand sie heruntergeladen hat. Fehlt etwas, exportieren Sie den Agenten als Lösung.',
+  'Settings of the agent': 'Einstellungen des Agenten',
+  Topics: 'Themen',
+  Tests: 'Tests',
+  Placeholders: 'Platzhalter',
+  'Other parts of the export': 'Andere Teile des Exports',
+  'This file is damaged: the lines of this text have lost their indent. It was read all the same, up to the field "{1}". Compare it with the other product.':
+    'Diese Datei ist beschädigt: Die Zeilen dieses Textes haben ihre Einrückung verloren. Er wurde trotzdem gelesen, bis zum Feld „{1}“. Vergleichen Sie ihn mit dem anderen Produkt.',
+  'This file is damaged: the lines of this text have lost their indent. It was read all the same, up to the end of the file. Compare it with the other product.':
+    'Diese Datei ist beschädigt: Die Zeilen dieses Textes haben ihre Einrückung verloren. Er wurde trotzdem gelesen, bis zum Ende der Datei. Vergleichen Sie ihn mit dem anderen Produkt.',
+  '{1}: the text "{2}"': '{1}: der Text „{2}“',
+  'This file is empty in the export, so there was nothing to move. Look at this part in Copilot Studio.':
+    'Diese Datei ist im Export leer, es gab also nichts zu übernehmen. Sehen Sie sich diesen Teil in Copilot Studio an.',
+  'Settings without a value: {1}': 'Einstellungen ohne Wert: {1}',
+  'Flows, connectors and skills read these settings. They have no default value, and their current value is not in the export. Look it up in Power Apps under Solutions when you set up an integration.':
+    'Flows, Konnektoren und Skills lesen diese Einstellungen. Sie haben keinen Standardwert, und ihr aktueller Wert ist nicht im Export. Sehen Sie in Power Apps unter „Lösungen“ nach, wenn Sie eine Integration einrichten.',
+  'This file holds only remarks and no settings, so there was nothing to move. Look at this part in Copilot Studio if the remarks matter.':
+    'Diese Datei enthält nur Anmerkungen und keine Einstellungen, es gab also nichts zu übernehmen. Sehen Sie sich diesen Teil in Copilot Studio an, wenn die Anmerkungen wichtig sind.',
+  '{1}: its name in Copilot Studio': '{1}: der Name in Copilot Studio',
+  'Connector "{1}": file {2}': 'Konnektor „{1}“: Datei {2}',
+  'This importer does not read this file of the connector.':
+    'Der Import liest diese Datei des Konnektors nicht.',
+  'It points to a part of the agent. Now reads "{1}", the name of that part. If it was not moved, take the sentence out.':
+    'Der Platzhalter verweist auf einen Teil des Agenten. Dort steht jetzt „{1}“, der Name dieses Teils. Wurde der Teil nicht übernommen, streichen Sie den Satz.',
+  'Names and values stand in place of formulas now; each has a line of its own. All other text moved word for word.':
+    'Statt der Formeln stehen jetzt Namen und Werte da; jede hat eine eigene Zeile. Der übrige Text wurde wörtlich übernommen.',
+  'No agent of this export uses it, so no app got it. If you need it in iHub, write it again as a skill and add it to an app.':
+    'Kein Agent dieses Exports verwendet ihn, deshalb bekam ihn keine App. Wenn Sie ihn in iHub brauchen, schreiben Sie ihn neu als Skill und fügen Sie ihn einer App hinzu.',
+  'No agent of this export uses it, so no app got it. Its text stands in the details of this line. To have it in iHub, save the text as SKILL.md in a folder named like the skill, and pack the folder as a ZIP file. Import it under Admin → Skills and add it to an app.':
+    'Kein Agent dieses Exports verwendet ihn, deshalb bekam ihn keine App. Sein Text steht in den Details dieser Zeile. Um ihn in iHub zu haben, speichern Sie den Text als SKILL.md in einem Ordner, der wie der Skill heißt, und packen Sie den Ordner als ZIP-Datei. Importieren Sie sie unter Admin → Skills und fügen Sie den Skill einer App hinzu.',
+  '{1}: ID and bookkeeping': '{1}: ID und Verwaltungsdaten',
+  '{1}: file {2}': '{1}: Datei {2}',
+  'A file of a skill that no agent of this export uses, so no app got it.':
+    'Eine Datei eines Skills, den kein Agent dieses Exports verwendet. Deshalb bekam sie keine App.',
+  'It talked to another agent through the custom connector "{1}". An iHub app cannot do this.':
+    'Es sprach über den eigenen Konnektor „{1}“ mit einem anderen Agenten. Eine iHub-App kann das nicht.',
+  'It used the custom connector "{1}", but the description of this connector does not hold the action the tool names.':
+    'Es verwendete den eigenen Konnektor „{1}“, aber die Beschreibung dieses Konnektors enthält die Aktion nicht, die das Tool nennt.',
+  'The export uses this connector more than once. Each integration has a connection of its own, so an administrator enters the sign-in for this one too.':
+    'Der Export verwendet diesen Konnektor mehrmals. Jede Integration hat eine eigene Verbindung, deshalb gibt ein Administrator die Anmeldung auch für diese ein.',
+  '{1}: missing files': '{1}: fehlende Dateien',
+  'The export names these files of the connector, but they are not in it: {1}. Export the connector again if you need them.':
+    'Der Export nennt diese Dateien des Konnektors, enthält sie aber nicht: {1}. Exportieren Sie den Konnektor noch einmal, wenn Sie sie brauchen.',
+  'It was switched off when the agent was exported.':
+    'Er war beim Export des Agenten ausgeschaltet.',
+  'It keeps running in Power Automate as long as you have that.':
+    'Er läuft in Power Automate weiter, solange Sie es haben.',
+  'A Power Automate flow{1}. iHub cannot run it. {2}':
+    'Ein Flow aus Power Automate{1}. iHub kann ihn nicht ausführen. {2}',
+  'An older workflow of Dataverse. iHub cannot run it. {1}':
+    'Ein älterer Workflow aus Dataverse. iHub kann ihn nicht ausführen. {1}',
+  'It keeps running in Power Platform as long as you have that.':
+    'Er läuft in Power Platform weiter, solange Sie es haben.',
+  'The solution names the file {1} of this workflow, but it is not in the ZIP. iHub cannot run it in any case.':
+    'Die Lösung nennt die Datei {1} dieses Workflows, aber sie ist nicht im ZIP. iHub kann ihn ohnehin nicht ausführen.',
+  'Prompt "{1}"': 'Prompt „{1}“',
+  'Formulas of the prompt': 'Formeln des Prompts',
+  'The prompt worked these values out with Power Fx. iHub has no such formulas. Write what they meant into the instructions.':
+    'Der Prompt berechnete diese Werte mit Power Fx. iHub hat keine solchen Formeln. Schreiben Sie in die Anweisungen, was sie bedeuteten.',
+  'Limits of the prompt': 'Grenzen des Prompts',
+  'They say, for example, how many rows of a table the prompt read. iHub has no counterpart.':
+    'Sie sagen zum Beispiel, wie viele Zeilen einer Tabelle der Prompt las. iHub hat dafür nichts Entsprechendes.',
+  'Examples of the prompt': 'Beispiele des Prompts',
+  'Setting "{1}" of the prompt': 'Einstellung „{1}“ des Prompts',
+  'They showed the model what a good answer looks like. Add them to the instructions of the app if they still matter.':
+    'Sie zeigten dem Modell, wie eine gute Antwort aussieht. Nehmen Sie sie in die Anweisungen der App auf, wenn sie noch wichtig sind.',
+  'The inputs in this text have the names iHub allows. All other text moved word for word.':
+    'Die Eingaben in diesem Text haben Namen, die iHub erlaubt. Der übrige Text wurde wörtlich übernommen.',
+  'Fields of the answer': 'Felder der Antwort',
+  'The answers of the prompt had these fields. Set the output format of the app in iHub.':
+    'Die Antworten des Prompts hatten diese Felder. Stellen Sie in iHub das Ausgabeformat der App ein.'
 };

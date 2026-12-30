@@ -7,6 +7,7 @@ import { addressWithoutKey } from '../../secrets.js';
 import { listed } from '../support.js';
 import { fate, info } from './agent.js';
 import { idOf, kindOf } from './load.js';
+import { secretsIn } from './masking.js';
 import {
   addHelper,
   connectorOf,
@@ -91,6 +92,24 @@ function readConnector(context, root, assistant, part) {
     say`Tool "${toolName(part)}"`,
     'lost',
     whyNotReached(value, reference, connector)
+  );
+}
+
+/** A tool that runs a flow: the same line as a flow in an older agent. */
+function readWorkflow(context, root, assistant, part) {
+  const { file, value } = part.data;
+  const flow = root.flows.get(idOf(value.workflowId));
+  if (flow) flow.owner ||= assistant.key;
+  fate(
+    context,
+    assistant,
+    [file, ''],
+    say`Tool "${toolName(part)}"`,
+    'lost',
+    flow
+      ? say`It ran the Power Automate flow "${flow.name}". iHub cannot run flows.`
+      : say`It ran a Power Automate flow that is not in this export. iHub cannot run flows.`,
+    { secret: secretsIn(value) }
   );
 }
 
@@ -185,6 +204,7 @@ function readIq(context, assistant, part) {
 const READERS = {
   McpTool: readMcp,
   ConnectorTool: readConnector,
+  WorkflowTool: readWorkflow,
   ConnectedAgentTool: (context, _root, assistant, part) =>
     readConnectedAgent(context, assistant, part),
   AgentHook: readHook,
@@ -194,6 +214,7 @@ const READERS = {
 const NAMES = {
   McpTool: name => say`MCP server "${name}"`,
   ConnectorTool: name => say`Tool "${name}"`,
+  WorkflowTool: name => say`Tool "${name}"`,
   ConnectedAgentTool: name => say`Other agent "${name}"`,
   AgentHook: name => say`Hook "${name}"`,
   IQCapability: name => say`Microsoft IQ "${name}"`

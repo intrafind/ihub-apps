@@ -10,6 +10,7 @@ import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
 import { ExportError, openExport } from '../../../shared/switchover/exportFiles.js';
 import { Ledger, leavesOf } from '../../../shared/switchover/ledger.js';
+import { assertDetailsHold } from './switchoverTexts.js';
 import { toIhub } from '../../../shared/switchover/toIhub.js';
 import { appConfigSchema } from '../../validators/appConfigSchema.js';
 import { builderDraftSchema } from '../../validators/integrationBuilderSchema.js';
@@ -57,6 +58,8 @@ async function convertWith(reader, contents) {
   const assistants = read.map(assistant => toIhub(assistant, ledger, shared));
   const totals = ledger.totals();
   assert.equal(totals.entered, totals.accounted);
+  assert.deepEqual(ledger.failures, []);
+  assertDetailsHold(ledger.lines());
   for (const { app, integrations } of assistants) {
     const checked = appConfigSchema.safeParse(app);
     assert.ok(checked.success, JSON.stringify(checked.error?.issues));
@@ -230,5 +233,77 @@ export async function assertDamageAccounted(reader, { document, value, beside },
       error.message = `seed ${seed}: ${error.message}`;
       throw error;
     }
+  }
+}
+
+/** Every version of a value with one field or entry less. */
+function* withoutEach(value) {
+  if (value === null || typeof value !== 'object') return;
+  for (const key of Object.keys(value)) {
+    const copy = structuredClone(value);
+    if (Array.isArray(copy)) copy.splice(key, 1);
+    else delete copy[key];
+    yield [key, copy];
+    for (const [below, child] of withoutEach(value[key])) {
+      const other = structuredClone(value);
+      other[key] = child;
+      yield [`${key}/${below}`, other];
+    }
+  }
+}
+
+/** Every version of an XML text with one element or attribute less. */
+function* withoutElements(text) {
+  for (const { index, 0: tag, 1: name } of text.matchAll(/<([A-Za-z][\w.-]*)[^>]*>/g)) {
+    let end = index + tag.length;
+    if (!tag.endsWith('/>')) {
+      let depth = 1;
+      for (const { index: at, 0: next } of text
+        .slice(end)
+        .matchAll(new RegExp(`<${name}[\\s>][^>]*|</${name}>`, 'g'))) {
+        depth += next.startsWith('</') ? -1 : next.endsWith('/') ? 0 : 1;
+        if (depth > 0) continue;
+        end += at + next.length;
+        break;
+      }
+    }
+    if (index > 0) yield [`<${name}>`, text.slice(0, index) + text.slice(end)];
+    for (const { index: at, 0: attribute } of tag.matchAll(/\s[\w.-]+="[^"]*"/g)) {
+      const from = index + at;
+      yield [`${name}@${attribute}`, text.slice(0, from) + text.slice(from + attribute.length)];
+    }
+  }
+}
+
+/** Every version of a YAML text with one field or entry less, and all below it. */
+function* withoutLines(text) {
+  const lines = text.split('\n');
+  const indentOf = line => line.length - line.trimStart().length;
+  for (let at = 0; at < lines.length; at += 1) {
+    if (lines[at].trim() === '') continue;
+    let end = at + 1;
+    while (
+      end < lines.length &&
+      lines[end].trim() !== '' &&
+      indentOf(lines[end]) > indentOf(lines[at])
+    )
+      end += 1;
+    yield [lines[at].trim(), [...lines.slice(0, at), ...lines.slice(end)].join('\n')];
+  }
+}
+
+/**
+ * Every version of an export with one thing less: a file, a field, an element.
+ * What another file of the export names is then missing.
+ */
+export function* withOneLess(contents) {
+  for (const [file, value] of Object.entries(contents)) {
+    const { [file]: _gone, ...rest } = contents;
+    if (Object.keys(rest).length > 0) yield [file, rest];
+    let versions = [];
+    if (typeof value !== 'string') versions = withoutEach(value);
+    else if (value.startsWith('<')) versions = withoutElements(value);
+    else if (/\.ya?ml$|\/data$/i.test(file)) versions = withoutLines(value);
+    for (const [what, version] of versions) yield [`${file} ${what}`, { ...rest, [file]: version }];
   }
 }

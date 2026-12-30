@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { joined, Message, say } from '../messages.js';
-import { leavesOf, plainText } from '../ledger.js';
+import { ExportError } from '../exportFiles.js';
+import { leavesOf, plainText, segmentsOf } from '../ledger.js';
+import { isSecretUnknown } from '../secrets.js';
 
 /**
  * What readers share: naming the owner of a value nobody knows, and telling
@@ -10,6 +12,78 @@ import { leavesOf, plainText } from '../ledger.js';
  *
  * @module shared/switchover/readers/support
  */
+
+const NOT_READ = say`This importer ran into an error of its own here, so it could not read this part. Compare it with the other product and take over by hand what you need. The rest of the export was read.`;
+
+/** What JavaScript says when an upload is too large or too deep for it. That is no error of one part. */
+const TOO_LARGE = /call stack|string length|array length|maximum size|allocation/i;
+
+/** Whether a value nobody has looked at stays out of the report. */
+export const mayBeSecret = (path, value) => isSecretUnknown(segmentsOf(path), value);
+
+/**
+ * Read one part of an export. An error of the importer costs this part and no
+ * other: what nobody has taken yet gets one line that says so.
+ *
+ * @param {object} context - `{ files, ledger }`
+ * @param {object} part
+ * @param {[string, string][]} part.places - Where it stands: file and pointer
+ * @param {string} part.what - The part in the words of the report
+ * @param {string} [part.assistant] - Key of the assistant it belongs to
+ * @param {() => T} read
+ * @param {T} [otherwise] - The result when it could not be read
+ * @returns {T}
+ * @template T
+ */
+export function attempt({ files, ledger }, { places, what, assistant = null }, read, otherwise) {
+  try {
+    return read();
+  } catch (error) {
+    // Too much for one upload is no matter of a part.
+    if (error instanceof ExportError) throw error;
+    if (error instanceof RangeError && TOO_LARGE.test(error.message)) throw error;
+    ledger.failed(error);
+    let isSaid = false;
+    for (const [file, at] of places) {
+      if (!file) continue;
+      if (!ledger.has(file)) ledger.addFile(file, files.bytes(file));
+      const group = JSON.stringify(places[0]);
+      const fate = {
+        assistant,
+        what,
+        outcome: 'lost',
+        why: NOT_READ,
+        secret: mayBeSecret,
+        group
+      };
+      isSaid = Boolean(ledger.settle(file, at, fate)) || isSaid;
+    }
+    if (!isSaid) ledger.note({ assistant, what, why: NOT_READ, file: places[0]?.[0] ?? '' });
+    return otherwise;
+  }
+}
+
+/**
+ * {@link attempt} for one record of an export, `{ path, at, value }`, or
+ * without one for a step that looks at many: then the values keep the lines
+ * they get anyway, and one line says that something is missing.
+ */
+export function attemptRecord(context, record, read, otherwise) {
+  const { path, at = '', value } = record ?? {};
+  const name = [value?.name, value?.title, value?.display?.name]
+    .map(plainText)
+    .find(text => text.trim());
+  return attempt(
+    context,
+    {
+      places: path === undefined ? [] : [[path, at]],
+      what: name ? say`"${name}"` : say`Part of the export`,
+      assistant: record?.owner?.key ?? null
+    },
+    read,
+    otherwise
+  );
+}
 
 /**
  * Give a record to its assistant: every line about a value in it names the

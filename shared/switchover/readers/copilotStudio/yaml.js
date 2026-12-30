@@ -8,6 +8,10 @@
  * YAML on their own, or that YAML would take apart, get quotes, and then the
  * normal parser reads the file. Nothing else is touched, so no value changes.
  *
+ * A file that is no YAML even then is read once more with its texts put right
+ * (`repaired`): those over several lines get quotes too, and a block text
+ * whose lines lost their indent gets it back when its end is clear.
+ *
  * @module shared/switchover/readers/copilotStudio/yaml
  */
 
@@ -156,12 +160,157 @@ const remarksIn = values =>
     .filter(({ value }) => (isPlain(value) ? /\s#/.test(value) : hasRemark(value)))
     .map(({ start, value }) => `${start.trim()} ${value}`);
 
+/** Fields at the start of a line that end a block text without an indent: no prose starts like this. */
+const ENDS_BLOCK =
+  /^(kind|mcs\.metadata|conversationStarters|gptCapabilities|aISettings|responseInstructions|displayName|schemaName|instructions|modelDisplayName|modelDescription|beginDialog|inputType|outputType|outputMode|triggerQueries|startBehavior|knowledgeSources|authoringSource|agentSettings):(\s|$)/;
+/** Fields that can end it as well as be a line of the text. */
+const MAY_END_BLOCK =
+  /^(name|description|content|text|title|model|source|settings|inputs|outputs|action|actions|capabilities|tools|id|type|condition|priority|extensionData):(\s|$)/;
+const OWN_KEY = /^(\s*(?:-\s+)*)(@[\w.$@-]+):(\s.*)?$/;
+const OPENED = /^(\s*(?:-\s+)*)([\w.$@-]+):(?:[ \t]+(\S.*))?$/;
+/** A line of a file, not of a text: a field, an entry of a list, a remark. */
+const isStructure = line => /^\s*(#|-(\s|$)|[\w.$@-]+:(\s|$)|["'][^"']*["']:(\s|$))/.test(line);
+
+const quoted = text => `'${text.replaceAll("'", "''")}'`;
+
+/** The lines of a plain text as YAML joins them: an empty line is a line break. */
+const folded = lines =>
+  lines
+    .map(line => line.trim())
+    .join('\n')
+    .replace(/(?<!\n)\n(?!\n)/g, ' ')
+    .replace(/\n\n/g, '\n');
+
 /**
- * @returns {{ value: unknown, remarks: string[] }} `remarks`: the lines of
- *   which the parser dropped an end that starts with `#`.
+ * The lines with their texts put right, and the fields whose block text had
+ * lost its indent, each with the field that ended it.
+ *
+ * @throws When nobody can tell where such a text ends.
+ */
+function repaired(files, lines) {
+  const result = [];
+  const lenient = [];
+  let at = 0;
+  const copy = end => {
+    while (at < end) {
+      result.push(lines[at]);
+      at += 1;
+    }
+  };
+  const isRefusedText = own => {
+    try {
+      files.parseYaml(own.join('\n'));
+      return false;
+    } catch {
+      return true;
+    }
+  };
+  while (at < lines.length) {
+    const own = OWN_KEY.exec(lines[at]);
+    if (own) {
+      result.push(`${own[1]}${quoted(own[2])}:${own[3] ?? ''}`);
+      at += 1;
+      continue;
+    }
+    const [, before, key, ofField = ''] = OPENED.exec(lines[at]) ?? [];
+    const [, dash, ofEntry] = (key === undefined && ITEM.exec(lines[at])) || [];
+    if (key === undefined && dash === undefined) {
+      copy(at + 1);
+      continue;
+    }
+    const value = ofEntry ?? ofField;
+    const column = dash === undefined ? before.length : dash.lastIndexOf('-');
+    const isBlank = index => lines[index].trim() === '';
+    let next = at + 1;
+    while (next < lines.length && (isBlank(next) || indentOf(lines[next]) > column)) next += 1;
+    let first = at + 1;
+    while (first < lines.length && isBlank(first)) first += 1;
+
+    if (dash === undefined && BLOCK_TEXT.test(value)) {
+      const isEmpty = first >= next;
+      const after = lines[next] ?? '';
+      const isEnd = line => ENDS_BLOCK.test(line.slice(Math.min(indentOf(line), column)));
+      const goesOn =
+        next < lines.length &&
+        !isEnd(after) &&
+        (isEmpty
+          ? !MAY_END_BLOCK.test(after.trim())
+          : !isStructure(after) || /^(#|-\s)/.test(after));
+      if (!goesOn) {
+        copy(next);
+        continue;
+      }
+      let end = next;
+      while (end < lines.length && !(indentOf(lines[end]) <= column && isEnd(lines[end]))) {
+        if (MAY_END_BLOCK.test(lines[end])) throw new Error('Unclear where the text ends.');
+        end += 1;
+      }
+      const indent = isEmpty ? 0 : indentOf(lines[first]);
+      const chomping = /^[|>]\d*([-+]?)\d*/.exec(value)?.[1] ?? '';
+      result.push(`${before}${key}: ${value[0]}2${chomping}`);
+      for (const line of lines.slice(at + 1, end)) {
+        const text = line.slice(Math.min(indentOf(line), indent));
+        result.push(text.trim() === '' ? '' : ' '.repeat(column + 2) + text);
+      }
+      lenient.push({ key, until: /^\s*([\w.]+):/.exec(lines[end] ?? '')?.[1] ?? '' });
+      at = end;
+      continue;
+    }
+
+    // A plain text that goes on, or starts, below its field.
+    const below = lines.slice(at + 1, next).filter(line => line.trim() !== '');
+    const [opening = ''] = value ? [value] : below.map(line => line.trim());
+    const isText =
+      !/^["'|>[&]/.test(opening) &&
+      (value !== '' || /^\{\s*[A-Za-z][\w.]*\s*\}/.test(opening)) &&
+      !below.slice(value ? 0 : 1).some(isStructure);
+    const all = lines.slice(at, next);
+    if (below.length > 0 && isText && isRefusedText(all)) {
+      const text = folded([value, ...lines.slice(at + 1, next)]).trim();
+      const start = dash ?? `${before}${key}: `;
+      result.push(start + quoted(text.replaceAll('\n', `\n\n${' '.repeat(column + 2)}`)));
+      at = next;
+      continue;
+    }
+    copy(at + 1);
+  }
+  return { lines: result, lenient };
+}
+
+/**
+ * Whether the file is valid YAML only because the first line of a text without
+ * an indent looks like a field (`Note: …`). Fields start with a small letter.
+ */
+const hasOutdentedText = text =>
+  /^[ \t]*[\w.$]+:[ \t]*[|>][-+\d]*[ \t]*\r?\n(?:[ \t]*\r?\n)*[A-Z][\w ]*:/m.test(text);
+
+/**
+ * @returns {{ value: unknown, remarks: string[], lenient: {key: string, until: string}[] }}
+ *   `remarks`: the lines of which the parser dropped an end that starts with
+ *   `#`. `lenient`: the fields whose text had no indent, and the field it was
+ *   read up to (`''`: to the end of the file).
  * @throws When the text is no YAML with quotes either.
  */
 export function readYaml(files, text) {
+  try {
+    const read = readQuoted(files, text);
+    if (!hasOutdentedText(text)) return { ...read, lenient: [] };
+    throw new Error('A text has no indent.');
+  } catch (error) {
+    let fixed;
+    try {
+      const { lines, lenient } = repaired(files, text.split(/\r?\n/));
+      fixed = { ...readQuoted(files, lines.join('\n')), lenient };
+    } catch {
+      // It is read as YAML reads it when nothing better is known.
+      if (!hasOutdentedText(text)) throw error;
+      return { ...readQuoted(files, text), lenient: [] };
+    }
+    return fixed;
+  }
+}
+
+function readQuoted(files, text) {
   // A file that names a value and points to it is no work of Copilot Studio.
   const hasReferences = /[:-][ \t]+&\S+/.test(text) && /[:-][ \t]+\*\S+[ \t]*$/m.test(text);
   const lines = text.split(/\r?\n/);
@@ -173,9 +322,11 @@ export function readYaml(files, text) {
   const apart = hasReferences ? [] : values.filter(isTakenApart);
   try {
     return read(apart);
-  } catch (error) {
-    if (hasReferences) throw error;
-    return read(values.filter(one => apart.includes(one) || isRefused(files, one)));
+  } catch {
+    const isReference = ({ value }) => hasReferences && /^[&*]/.test(value);
+    return read(
+      values.filter(one => apart.includes(one) || (!isReference(one) && isRefused(files, one)))
+    );
   }
 }
 

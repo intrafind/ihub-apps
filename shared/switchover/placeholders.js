@@ -45,22 +45,25 @@ const inWords = changes => [...changes].map(([before, after]) => `${before} → 
  *
  * @param {string} original
  * @param {Record<string, string>} [map] - The placeholders of the product.
+ * @param {import('./messages.js').Message|string} [rewritten] - What the reader changed in
+ *   the text before, when it did: then the text did not move word for word.
  * @returns {{ text: string, fate: object|null }} `fate` is what the report says
  *   when iHub holds another text or fills in what the old product left alone.
  */
-export function convertPlaceholders(original, map = {}) {
+export function convertPlaceholders(original, map = {}, rewritten = '') {
   const { text, changes } = convert(original, map);
   const known = name => changes.has(`{{${name}}}`);
   const filled = extractVariableNames(original).filter(name => FILLED.has(name) && !known(name));
-  const why = [];
+  const why = rewritten ? [rewritten] : [];
   if (changes.size > 0) {
     why.push(say`Placeholders now have the names iHub fills in: ${inWords(changes)}.`);
     if ([...changes.values()].some(after => after.includes('{{location}}'))) {
       why.push(say`iHub fills in the location only for people whose profile has one.`);
     }
-    why.push(say`All other text moved word for word.`);
+    if (!rewritten) why.push(say`All other text moved word for word.`);
   }
-  if (filled.length > 0) {
+  // A name the reader has put there has its own line.
+  if (filled.length > 0 && !rewritten) {
     const names = filled.map(name => `{{${name}}}`).join(', ');
     why.push(
       changes.size > 0

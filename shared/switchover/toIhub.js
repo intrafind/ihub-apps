@@ -27,6 +27,8 @@ import { addressWithoutKey, maskText } from './secrets.js';
  * | `enabled` (`false`: it was switched off) | none |
  * | `placeholders` `{ [name]: text }`: what iHub writes for the product's own `{{name}}`, see `placeholders.js`. Replaced in the instructions and the starters; a reader notes only those without an entry | none |
  * | `whyNoInstructions`: why there are none, when the export is not to blame | none |
+ * | `whyInstructions`: what a person has to check in them | none |
+ * | `rewritten`: what the reader has changed in the instructions | none |
  * | `greeting` | `greeting` |
  * | `starters[]` `{ title?, text }` | `starter:<index>` |
  * | `model` | `model` |
@@ -304,7 +306,8 @@ export function toIhub(assistant, ledger, options) {
   const original = plainText(assistant.instructions);
   const { text: instructions, fate: instructionsFate } = convertPlaceholders(
     original,
-    placeholders
+    placeholders,
+    assistant.rewritten
   );
   const greetingBefore = plainText(assistant.greeting);
   const greeting = withoutReferences(greetingBefore);
@@ -341,7 +344,11 @@ export function toIhub(assistant, ledger, options) {
       outcome: 'moved',
       to: say`app › system`,
       proof: instructions,
-      ...instructionsFate
+      ...instructionsFate,
+      ...(assistant.whyInstructions && {
+        outcome: 'manual',
+        why: joined([assistant.whyInstructions, instructionsFate?.why])
+      })
     });
   } else {
     ledger.note({

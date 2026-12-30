@@ -165,6 +165,7 @@ export function readRecord(context, assistant, bot) {
     ['@schemaname', say`Name inside Power Platform`],
     ['schemaName', say`Name inside Power Platform`],
     ['synchronizationstatus', say`When it was last published`],
+    ['publishedOn', say`When it was last published`],
     ['template', say`Template it was made from`],
     ['agentlifecycle', say`Bookkeeping of Power Platform`],
     ['runtimeprovider', say`Bookkeeping of Power Platform`],
@@ -422,6 +423,9 @@ function readSegments(context, assistant, file, at, instructions) {
       });
       info(context, assistant, [file, `${segmentAt}/$kind`], say`Kind of record`);
       info(context, assistant, [file, `${segmentAt}/kind`], say`Kind of record`);
+    } else if (/^StaticSegment$/.test(segment?.$kind ?? segment?.kind) && !segment.value) {
+      // Fixed text that nobody has written yet.
+      info(context, assistant, [file, segmentAt], say`Kind of record`);
     } else {
       context.ledger.note({
         assistant: assistant.key,
@@ -666,16 +670,18 @@ export function readPlaceholders(context, assistant, nameOf) {
   for (const { whole, inner } of formulas) {
     if (seen.has(whole)) continue;
     seen.add(whole);
-    const reference = /^Topic\.Components\.(\w+)\.'([^']+)'/.exec(inner);
+    const reference = /^(?:Topic|System\.Bot)\.Components\.(\w+)\.'([^']+)'/.exec(inner.trim());
     const [, filled, differs] = COUNTERPART.find(([test]) => test.test(inner.trim())) ?? [];
-    const name = reference && /\.DisplayName$/i.test(inner.trim()) && nameOf(reference[2]);
+    const name = reference && nameOf(reference[2]);
     if (name) {
       written.set(whole, name);
       context.ledger.note({
         assistant: assistant.key,
         what: say`Instructions: ${whole}`,
         outcome: 'changed',
-        why: say`Now reads "${name}", the name Copilot Studio puts here as well. If that part was not moved, take the sentence out.`
+        why: /\.DisplayName$/i.test(inner.trim())
+          ? say`Now reads "${name}", the name Copilot Studio puts here as well. If that part was not moved, take the sentence out.`
+          : say`It points to a part of the agent. Now reads "${name}", the name of that part. If it was not moved, take the sentence out.`
       });
       continue;
     }
@@ -707,6 +713,7 @@ export function readPlaceholders(context, assistant, nameOf) {
     from = at + whole.length;
   }
   assistant.instructions = pieces.join('') + text.slice(from);
+  assistant.rewritten = say`Names and values stand in place of formulas now; each has a line of its own. All other text moved word for word.`;
 }
 
 function ledgerNote(context, assistant, what, why) {

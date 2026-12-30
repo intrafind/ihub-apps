@@ -10,6 +10,21 @@ import { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { Message } from '../../../shared/switchover/messages.js';
 
+/**
+ * A line that sends people to its details has to show something there: a value
+ * that is neither empty nor all dots.
+ */
+export function assertDetailsHold(lines) {
+  for (const { what, why, preview, parts } of lines) {
+    if (!/stands in the details/.test(why)) continue;
+    const shown = [preview, ...parts.map(({ value }) => value)];
+    assert.ok(
+      shown.some(value => /[^\s•…,]/.test(value)),
+      `${what}: its details are empty or hidden`
+    );
+  }
+}
+
 const places = new Map();
 
 Message.prototype.toString = function toString() {

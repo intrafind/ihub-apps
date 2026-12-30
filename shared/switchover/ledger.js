@@ -141,7 +141,7 @@ export function fingerprint(bytes) {
   return `${bytes.length} bytes, checksum ${(hash >>> 0).toString(16).padStart(8, '0')}`;
 }
 
-const segmentsOf = path =>
+export const segmentsOf = path =>
   path
     .split('/')
     .slice(1)
@@ -189,14 +189,32 @@ const withoutEmpty = (all, textOf) => {
   return filled.length > 0 ? filled : all;
 };
 
+const withoutKey = text => withoutKeysInPaths(maskText(text));
+
+/**
+ * A text of the report without a key in it. Only values of the export can hold
+ * one: with the words around it, `Flow "Authorization": …` would look like one.
+ */
+const spokenIn = (text, language) =>
+  withoutKeysInPaths(inLanguage(text, language, value => withoutKey(value)));
+
 /** The texts of a line in a language, without a key in them. */
 const inWordsOf = (texts, language) =>
-  Object.fromEntries(
-    Object.entries(texts).map(([key, text]) => [
+  Object.fromEntries(Object.entries(texts).map(([key, text]) => [key, spokenIn(text, language)]));
+
+/** A value whose parts are shown or hidden one by one. */
+function hiddenIn(value, path, isHidden) {
+  if (!isContainer(value)) return isHidden(path, value) ? HIDDEN : value;
+  if (Array.isArray(value)) {
+    return value.map((child, index) => hiddenIn(child, `${path}/${index}`, isHidden));
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, child]) => [
       key,
-      withoutKeysInPaths(maskText(inLanguage(text, language)))
+      hiddenIn(child, path + pointer(key), isHidden)
     ])
   );
+}
 
 export class Ledger {
   /** file → { root, whole, leaves: Map<pointer, { value, entry }> } */
@@ -206,6 +224,7 @@ export class Ledger {
   #entries = [];
   #slots = new Map();
   #notes = [];
+  #failures = [];
   /** `file` + newline + pointer → { assistant, name } */
   #records = new Map();
 
@@ -345,6 +364,10 @@ export class Ledger {
    * A value whose fate the reader knows already. `secret` keeps the value out
    * of the report. An empty secret is none: there was nothing to take over.
    *
+   * @param {boolean|((path: string, value: unknown) => boolean)} [fate.secret] - A
+   *   function decides for each value below `path`.
+   * @param {Map<string, string>} [fate.shown] - Pointer → what the report shows
+   *   in place of the value there, when a reader has hidden the keys in it.
    * @param {string} [fate.group] - Values with the same `what`, fate and group
    *   are one line of the report, also when they stand far apart.
    * @param {boolean} [fate.contact] - The value is an e-mail address an admin
@@ -353,14 +376,14 @@ export class Ledger {
   settle(
     file,
     path,
-    { assistant = null, what, outcome, why = '', to = '', secret = false, group, contact }
+    { assistant = null, what, outcome, why = '', to = '', secret = false, shown, group, contact }
   ) {
     if (!OUTCOMES.includes(outcome)) throw new Error(`Unknown outcome: ${outcome}`);
     const fate =
       secret && isBlank(this.valueAt(file, path))
         ? { outcome: 'info', why: EMPTY, to: '', secret: false }
         : { outcome, why, to, secret };
-    return this.#take(file, path, { assistant, what, group, contact, ...fate });
+    return this.#take(file, path, { assistant, what, group, contact, shown, ...fate });
   }
 
   /**
@@ -404,24 +427,42 @@ export class Ledger {
    * there are. What the writer took over as a whole (an API description, a
    * file) stays one value.
    */
-  #partsOf({ file, path, value, taken, slot, secret, contact, outcome }, most = PARTS_KEPT) {
+  #partsOf({ file, path, value, taken, slot, secret, shown, contact, outcome }, most = PARTS_KEPT) {
     const whole = slot && ['moved', 'changed'].includes(outcome);
     const filled = whole ? [] : taken.filter(([, leaf]) => !isEmpty(leaf));
     const all = filled.length > 0 ? filled : [[path, value]];
+    const isHidden = (at, leaf) => (typeof secret === 'function' ? secret(at, leaf) : secret);
     const first = all.slice(0, most).map(([at, leaf]) => ({
       path: at,
       value:
         // A password can be a number. The mask of a name keeps numbers: `max_tokens`.
-        secret && typeof leaf === 'number'
+        isHidden(at, leaf) && typeof leaf === 'number'
           ? HIDDEN
-          : preview(leaf, {
-              hidden: secret || this.#isSecret(file, at),
+          : preview(shown?.get(at) ?? leaf, {
+              hidden: isHidden(at, leaf) || this.#isSecret(file, at),
               name: segmentsOf(at).findLast(key => !/^\d+$/.test(key)),
               contact,
               length: PART_LENGTH
             })
     }));
     return { first, count: all.length };
+  }
+
+  /**
+   * An error of the importer itself, for the log of the server: its kind and
+   * where it happened. Its message can hold a value of the export.
+   */
+  failed(error) {
+    const where = String(error?.stack ?? '')
+      .split('\n')
+      .filter(line => /^\s*at /.test(line))
+      .slice(0, 3)
+      .map(line => line.trim());
+    this.#failures.push({ name: String(error?.name ?? 'Error'), where });
+  }
+
+  get failures() {
+    return [...this.#failures];
   }
 
   /** Every line of the report. Nothing entered is missing from it. */
@@ -441,8 +482,12 @@ export class Ledger {
     });
   }
 
-  #preview(file, path, value, contact) {
-    return preview(value, {
+  #preview({ file, path, value, contact, secret, shown }) {
+    if (secret === true) return HIDDEN;
+    let own = value;
+    if (shown) own = [...shown.values()].join('\n');
+    else if (secret) own = hiddenIn(value, path, secret);
+    return preview(own, {
       hidden: this.#isSecret(file, path),
       name: segmentsOf(path).findLast(key => !/^\d+$/.test(key)),
       contact
@@ -451,16 +496,16 @@ export class Ledger {
 
   #allRows() {
     const rows = this.#entries.map(
-      ({ value, reference: _r, expect: _e, taken, contact, ...entry }) => {
+      ({ value, reference: _r, expect: _e, taken, contact, shown, ...entry }) => {
         const outcome = entry.outcome || (isEmpty(value) ? 'info' : 'lost');
         return {
           ...entry,
           outcome,
           why: entry.outcome ? entry.why : isEmpty(value) ? EMPTY : NOT_WRITTEN,
           to: entry.to || '',
-          preview: entry.secret ? HIDDEN : this.#preview(entry.file, entry.path, value, contact),
+          preview: this.#preview({ ...entry, value, contact, shown }),
           record: this.#recordAt(entry.file, entry.path)?.name ?? '',
-          parts: most => this.#partsOf({ ...entry, value, taken, contact, outcome }, most)
+          parts: most => this.#partsOf({ ...entry, value, taken, contact, shown, outcome }, most)
         };
       }
     );
@@ -485,7 +530,7 @@ export class Ledger {
           outcome: empty ? 'info' : 'lost',
           why: empty ? EMPTY : NOT_RECOGNISED,
           to: '',
-          preview: secret ? HIDDEN : this.#preview(file, path, value),
+          preview: this.#preview({ file, path, value, secret }),
           record: record?.name ?? '',
           parts: most => this.#partsOf({ file, path, value, secret, taken: [[path, value]] }, most),
           unknown: !empty
@@ -564,7 +609,7 @@ export class Ledger {
       ({ path, value, record, file }) => ({
         path,
         value: shown(file, path, value),
-        record: withoutKeysInPaths(maskText(inLanguage(record, language))),
+        record: spokenIn(record, language),
         file
       })
     );

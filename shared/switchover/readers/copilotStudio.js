@@ -20,13 +20,21 @@ import {
   idOf,
   isObject,
   isSolutionFile,
-  isWorkspaceFile,
+  isWorkspace,
   kindOf,
   loadSolution,
   loadWorkspace,
   textOf
 } from './copilotStudio/load.js';
-import { bundleOf, isBundle, readSkill, skillFile, skillFolderOf } from './copilotStudio/skills.js';
+import { secretsIn } from './copilotStudio/masking.js';
+import {
+  bundleOf,
+  isBundle,
+  readDataverseSkills,
+  readSkill,
+  skillFile,
+  skillFolderOf
+} from './copilotStudio/skills.js';
 import {
   addHelper,
   connectorStem,
@@ -48,8 +56,8 @@ import {
   stepsOf,
   triggerOf
 } from './copilotStudio/topics.js';
-import { leavesOf } from '../ledger.js';
-import { isHollow, listed, nameLeftovers, nameSpareFile, savedName } from './support.js';
+import { leavesOf, plainText } from '../ledger.js';
+import { attempt, isHollow, listed, nameLeftovers, nameSpareFile, savedName } from './support.js';
 
 /**
  * Microsoft Copilot Studio agents, from a solution (ZIP) or a workspace
@@ -75,17 +83,25 @@ export const copilotStudio = {
   label: 'Microsoft Copilot Studio',
 
   detect(files) {
-    return files.paths.some(path => isSolutionFile(path) || isWorkspaceFile(path));
+    return files.paths.some(isSolutionFile) || isWorkspace(files.paths);
   },
 
-  read(files, ledger) {
-    const context = { files, ledger, assistants: [], agentKeys: new Map(), unread: new Map() };
+  read(files, ledger, assistants = []) {
+    const context = {
+      files,
+      ledger,
+      assistants,
+      agentKeys: new Map(),
+      unread: new Map(),
+      lenient: new Map()
+    };
     const roots = findRoots(files);
     context.roots = roots;
     for (const root of roots) {
-      if (root.workspace) loadWorkspace(context, root);
-      else loadSolution(context, root);
-      loadSurroundings(context, root);
+      const load = root.workspace ? loadWorkspace : loadSolution;
+      const what = say`List of the parts of the export`;
+      attempt(context, { places: [], what }, () => load(context, root));
+      attempt(context, { places: [], what }, () => loadSurroundings(context, root));
     }
     // All agents first: one can hand work to another of a later solution.
     for (const root of roots) {
@@ -99,8 +115,10 @@ export const copilotStudio = {
     noteTwins(context, roots);
     for (const root of roots) readRoot(context, root);
 
+    settleLenient(context);
     for (const path of files.paths) {
-      if (!ledger.has(path)) nameSpareFile(files, ledger, path, SPARE_FILE);
+      if (!ledger.has(path))
+        nameSpareFile(files, ledger, path, SCREEN_CODE.test(path) ? SCREEN_FILE : SPARE_FILE);
     }
     settleRestUnread(context);
     noteLimits(context, roots);
@@ -131,6 +149,10 @@ function newAssistant(context, key, value) {
 }
 
 const SPARE_FILE = say`Nothing in the export names this file, so no app got it. If it belongs to an agent, add it to the project of that app by hand.`;
+
+/** Program code of a user interface that came with an agent. */
+const SCREEN_CODE = /(^|\/)uxagentprojects\/|\.(tsx|jsx|vue|compiled|map)$/i;
+const SCREEN_FILE = say`Program code of a user interface. iHub apps have a screen of their own, so no app got it. It is no knowledge for an app either; keep the export if you still need it.`;
 
 /** One agent in two exports, such as a solution and a workspace folder, becomes two apps. */
 function noteTwins({ ledger }, roots) {
@@ -186,7 +208,9 @@ function noteLimits(context, roots) {
     ledger.note({
       what: say`Uploaded files and connectors`,
       outcome: 'manual',
-      why: say`A workspace folder holds an uploaded file only if someone downloaded it, and never the description of a custom connector. Export the agent as a solution to get both.`
+      why: roots.some(root => root.workspace && root.connectors.size > 0)
+        ? say`A workspace folder holds an uploaded file or a custom connector only if someone downloaded it. If one is missing, export the agent as a solution.`
+        : say`A workspace folder holds an uploaded file only if someone downloaded it, and never the description of a custom connector. Export the agent as a solution to get both.`
     });
   }
 }
@@ -201,7 +225,12 @@ function readRoot(context, root) {
     if (part.data?.value.kind !== 'AgentDialog' || part.off) continue;
     const bot = byBot.get(part.bot);
     if (!bot) continue;
-    owners.set(part.schema, readChildAgent(context, bot.assistant, part));
+    const before = context.assistants.length;
+    const child = onPart(context, bot.assistant, part, () =>
+      readChildAgent(context, bot.assistant, part)
+    );
+    part.own = child ?? context.assistants[before] ?? null;
+    if (part.own) owners.set(part.schema, part.own);
   }
 
   const names = new Map(root.components.map(part => [part.schema, part]));
@@ -225,7 +254,9 @@ function readRoot(context, root) {
     part.skill = above.slice(1).find(one => kindOf(one) === 'InlineAgentSkill');
     return { part, bot, assistant: part.assistant };
   });
-  for (const { part, assistant } of parts) settleRemarks(context, assistant, part);
+  for (const { part, assistant } of parts) {
+    onPart(context, assistant, part, () => settleRemarks(context, assistant, part));
+  }
   root.nameOf = schema => {
     const part = names.get(schema);
     return part && (part.data?.value.modelDisplayName || part.name || part.schema);
@@ -233,26 +264,41 @@ function readRoot(context, root) {
 
   for (const bot of root.bots) {
     const own = parts.filter(entry => entry.bot === bot);
-    readRecord(context, bot.assistant, bot);
-    readConfiguration(context, bot.assistant, bot, {
-      hasMicrosoftSources: own.some(({ part }) =>
-        MICROSOFT_SOURCES.has(part.data?.value.source?.kind)
-      )
-    });
-    readMainInstructions(context, bot, own);
-  }
-  for (const entry of parts) readPart(context, root, entry);
-  for (const { part, assistant } of parts) nameFlowOwner(root, assistant, part);
-  for (const bot of root.bots) {
-    readTopics(
-      context,
-      root,
-      bot,
-      parts.filter(({ part, bot: owner }) => owner === bot && isTopic(part)).map(({ part }) => part)
+    const assistant = bot.assistant.key;
+    const of = place => (place ? [[place.file, place.at]] : []);
+    const settings = { places: of(bot.record), what: say`Settings of the agent`, assistant };
+    attempt(context, settings, () => readRecord(context, bot.assistant, bot));
+    attempt(context, { ...settings, places: of(bot.config) }, () =>
+      readConfiguration(context, bot.assistant, bot, {
+        hasMicrosoftSources: own.some(({ part }) =>
+          MICROSOFT_SOURCES.has(part.data?.value.source?.kind)
+        )
+      })
+    );
+    const places = own
+      .filter(({ part }) => kindOf(part) === 'GptComponentMetadata' && part.data)
+      .map(({ part }) => [part.data.file, '']);
+    attempt(context, { places, what: say`Instructions`, assistant }, () =>
+      readMainInstructions(context, bot, own)
     );
   }
-  readTests(context, parts);
-  settleRecords(context, parts);
+  for (const entry of parts) {
+    onPart(context, entry.assistant, entry.part, () => readPart(context, root, entry));
+  }
+  for (const { part, assistant } of parts) nameFlowOwner(root, assistant, part);
+  for (const bot of root.bots) {
+    const topics = parts
+      .filter(({ part, bot: owner }) => owner === bot && isTopic(part))
+      .map(({ part }) => part);
+    const places = topics.map(part => [part.data.file, '']);
+    attempt(context, { places, what: say`Topics`, assistant: bot.assistant.key }, () =>
+      readTopics(context, root, bot, topics)
+    );
+  }
+  const places = [];
+  attempt(context, { places, what: say`Tests` }, () => readTests(context, parts));
+  const records = { places, what: say`Names and descriptions of its parts` };
+  attempt(context, records, () => settleRecords(context, parts));
 
   for (const [schema, child] of owners) {
     // A child agent runs on the model of its agent.
@@ -260,13 +306,17 @@ function readRoot(context, root) {
   }
   for (const assistant of [...root.bots.map(bot => bot.assistant), ...owners.values()]) {
     finishConnectors(context, assistant);
-    readPlaceholders(context, assistant, root.nameOf);
+    const placeholders = { places, what: say`Placeholders`, assistant: assistant.key };
+    attempt(context, placeholders, () => readPlaceholders(context, assistant, root.nameOf));
   }
   settleUnusedConnectors(context, root);
-  settleBookkeeping(context, root, parts);
-  if (root.workspace) readWorkspaceRest(context, root);
-  else readSolutionRest(context, root);
+  const rest = { places, what: say`Other parts of the export` };
+  attempt(context, rest, () => settleBookkeeping(context, root, parts));
   readFlows(context, root);
+  attempt(context, rest, () => {
+    if (root.workspace) readWorkspaceRest(context, root);
+    else readSolutionRest(context, root);
+  });
   for (const { record, config, assistant } of root.bots) {
     for (const place of [record, config]) {
       if (place) nameLeftovers(context.ledger, place.file, place.at, assistant);
@@ -281,13 +331,19 @@ function readRoot(context, root) {
   }
 }
 
+/** Read something about one part of an agent. An error costs this part only. */
+function onPart(context, assistant, part, read) {
+  const places = [part.source, part.meta?.file].filter(Boolean).map(file => [file, '']);
+  return attempt(context, { places, what: titleOf(part), assistant: assistant?.key ?? null }, read);
+}
+
 /** What people call a part of an agent. The part with the instructions is the agent itself. */
 const ownName = ({ data, name, base }) =>
   data?.value.kind === 'GptComponentMetadata' || name === base ? '' : name;
 
 /** Fields that say how a file is built or stored, wherever they stand, and say nothing about the agent. */
 const BOOKKEEPING =
-  /^(\/configuration)?\/(syntax|deferredProvisioning|authoringModel|channels\/\d+\/id)(\/|$)/;
+  /^(\/configuration)?\/(mcs\.metadata\/(schemaName|bundle|manifestSchemaName)|syntax|deferredProvisioning|authoringModel|channels\/\d+\/id)(\/|$)/;
 const AUTH_MODE = /\/authMode$/;
 
 function settleBookkeeping(context, root, parts) {
@@ -337,6 +393,33 @@ function settleRemarks(context, assistant, part) {
   );
 }
 
+/** A text that was read although its lines had lost their indent: people have to compare it. */
+function settleLenient(context) {
+  for (const [path, fields] of context.lenient) {
+    const root = context.roots.find(({ paths }) => paths.includes(path));
+    const part = root?.components.find(({ source }) => source === path);
+    const assistant =
+      part?.own ?? part?.assistant ?? (root?.workspace ? root.bots[0]?.assistant : null) ?? null;
+    for (const { key, until } of fields) {
+      const why = until
+        ? say`This file is damaged: the lines of this text have lost their indent. It was read all the same, up to the field "${until}". Compare it with the other product.`
+        : say`This file is damaged: the lines of this text have lost their indent. It was read all the same, up to the end of the file. Compare it with the other product.`;
+      if (key === 'instructions' && assistant?.instructions && !part?.off) {
+        assistant.whyInstructions = why;
+        continue;
+      }
+      const title = part ? titleOf(part) : say`File ${path}`;
+      context.ledger.note({
+        assistant: assistant?.key ?? null,
+        what: say`${title}: the text "${key}"`,
+        outcome: 'manual',
+        file: path,
+        why
+      });
+    }
+  }
+}
+
 const TITLES = {
   AdaptiveDialog: name => say`Topic "${name}"`,
   TaskDialog: name => say`Tool "${name}"`,
@@ -347,7 +430,8 @@ const TITLES = {
   InlineAgentSkill: name => say`Skill "${name}"`,
   AgentHook: name => say`Hook "${name}"`,
   McpTool: name => say`MCP server "${name}"`,
-  ConnectorTool: name => say`Tool "${name}"`
+  ConnectorTool: name => say`Tool "${name}"`,
+  WorkflowTool: name => say`Tool "${name}"`
 };
 
 /** What a part is, and its name. */
@@ -361,24 +445,29 @@ function titleOf(part) {
 
 const UNREAD = say`This importer cannot read how this file is written, so nothing in it was moved. Open this part in Copilot Studio and take over by hand what you need; the text of the file stands in the details of this line. Only if it is cut off there, export the agent again.`;
 
+const BLANK = say`This file is empty in the export, so there was nothing to move. Look at this part in Copilot Studio.`;
+
 /** A part whose file is no readable YAML: its text, under its own name. */
 function settleUnread(context, assistant, part) {
-  const { secret } = part.unread;
+  const { shown, isBlank } = part.unread;
   const isMain = part.unread.kind === 'GptComponentMetadata';
   if (isMain && assistant && !part.off) {
     assistant.whyNoInstructions = say`The export holds them, but this importer cannot read the file. Copy them from Copilot Studio. Without them it is a plain chat.`;
   }
   const what = titleOf(part);
   if (part.off) info(context, assistant, [part.source, ''], what, say`Switched off.`);
-  else fate(context, assistant, [part.source, ''], what, 'lost', UNREAD, { secret });
+  else
+    fate(context, assistant, [part.source, ''], what, 'lost', isBlank ? BLANK : UNREAD, { shown });
 }
 
 /** Files that are no part of an agent, such as its settings. */
 function settleRestUnread(context) {
-  for (const [path, { secret }] of context.unread) {
+  for (const [path, { shown, isBlank }] of context.unread) {
     const root = context.roots.find(({ paths }) => paths.includes(path));
-    const assistant = root?.workspace ? root.bots[0].assistant : null;
-    fate(context, assistant, [path, ''], say`File ${path}`, 'lost', UNREAD, { secret });
+    const assistant = root?.workspace ? root.bots[0]?.assistant : null;
+    fate(context, assistant, [path, ''], say`File ${path}`, 'lost', isBlank ? BLANK : UNREAD, {
+      shown
+    });
   }
 }
 
@@ -1028,7 +1117,6 @@ function readTopics(context, root, bot, topics) {
       translated.push(part);
       continue;
     }
-    const secret = stepsOf(value).some(([step]) => step.kind === 'HttpRequestAction');
     fate(
       context,
       assistant,
@@ -1036,9 +1124,7 @@ function readTopics(context, root, bot, topics) {
       say`${name} (${triggerOf(value, called.has(withoutAgent(part.schema)))})`,
       'lost',
       lossOf(value),
-      {
-        secret
-      }
+      { secret: secretsIn(value) }
     );
   }
 
@@ -1258,8 +1344,8 @@ function connectorByFile(root, path) {
 }
 
 function readSolutionRest(context, root) {
-  const { files, ledger } = context;
-  const relative = path => path.slice(root.prefix.length).toLowerCase();
+  const { ledger } = context;
+  const relative = path => path.slice(root.prefix.length);
   const at = (path, pointer) => [path, pointer];
 
   if (root.customizations) {
@@ -1289,51 +1375,60 @@ function readSolutionRest(context, root) {
     );
   }
 
+  readDataverseSkills(context, root);
+  settleBareSettings(context, root);
   for (const path of root.paths) {
-    const name = relative(path);
-    if (name === 'solution.xml' || name === 'other/solution.xml') readManifest(context, path);
-    else if (name === '[content_types].xml') {
-      if (enter(context, path) !== undefined)
-        info(context, null, at(path, ''), say`File list of the ZIP`);
-    } else if (/^assets\/botcomponent_[^/]+\.xml$/.test(name)) {
-      if (enter(context, path) !== undefined) {
-        info(context, null, at(path, ''), say`Which tool uses which connection, flow or table`);
-      }
-    } else if (/^assets\/bot_botcomponentcollectionset\.xml$/.test(name)) {
-      if (enter(context, path) !== undefined) {
-        info(context, null, at(path, ''), say`Which agent uses which component collection`);
-      }
-    } else if (/^dvtablesearch(s|entities)\//.test(name)) {
-      if (enter(context, path) !== undefined) {
-        info(
-          context,
-          null,
-          at(path, ''),
-          say`Tables a knowledge source searches`,
-          say`They are named at the knowledge source.`
-        );
-      }
-    } else if (/^environmentvariabledefinitions\//.test(name)) {
-      readEnvironmentVariable(context, path);
-    } else if (/^connectors?\//.test(name) && !ledger.has(path)) {
-      // A script of a connector, or a file the solution does not list.
-      ledger.addFile(path, files.bytes(path));
-      if (/\.csx?$/.test(name)) {
-        const connector = connectorByFile(root, path);
-        fate(
-          context,
-          connector?.owner,
-          at(path, ''),
-          say`Program code of connector "${connector?.name || files.nameOf(path)}"`,
-          'lost',
-          connector?.isServer
-            ? say`This code is the MCP server itself. It runs only inside Power Platform, so it is not moved.`
-            : say`The connector has program code of its own, which can change requests and answers. iHub does not run it; check whether the tool still works.`
-        );
-      }
-    } else if (!ledger.has(path)) {
-      readOtherFile(context, root, path);
+    const part = { places: [[path, '']], what: say`File ${relative(path)}` };
+    attempt(context, part, () => readSolutionFile(context, root, path));
+  }
+}
+
+function readSolutionFile(context, root, path) {
+  const { files, ledger } = context;
+  const name = path.slice(root.prefix.length).toLowerCase();
+  const at = (file, pointer) => [file, pointer];
+  if (name === 'solution.xml' || name === 'other/solution.xml') readManifest(context, path);
+  else if (name === '[content_types].xml') {
+    if (enter(context, path) !== undefined)
+      info(context, null, at(path, ''), say`File list of the ZIP`);
+  } else if (/^assets\/botcomponent_[^/]+\.xml$/.test(name)) {
+    if (enter(context, path) !== undefined) {
+      info(context, null, at(path, ''), say`Which tool uses which connection, flow or table`);
     }
+  } else if (/^assets\/bot_botcomponentcollectionset\.xml$/.test(name)) {
+    if (enter(context, path) !== undefined) {
+      info(context, null, at(path, ''), say`Which agent uses which component collection`);
+    }
+  } else if (/^dvtablesearch(s|entities)\//.test(name)) {
+    if (enter(context, path) !== undefined) {
+      info(
+        context,
+        null,
+        at(path, ''),
+        say`Tables a knowledge source searches`,
+        say`They are named at the knowledge source.`
+      );
+    }
+  } else if (/^environmentvariabledefinitions\//.test(name)) {
+    readEnvironmentVariable(context, path);
+  } else if (/^connectors?\//.test(name) && !ledger.has(path)) {
+    // A script of a connector, or a file the solution does not list.
+    ledger.addFile(path, files.bytes(path));
+    if (/\.csx?$/.test(name)) {
+      const connector = connectorByFile(root, path);
+      fate(
+        context,
+        connector?.owner,
+        at(path, ''),
+        say`Program code of connector "${connector?.name || files.nameOf(path)}"`,
+        'lost',
+        connector?.isServer
+          ? say`This code is the MCP server itself. It runs only inside Power Platform, so it is not moved.`
+          : say`The connector has program code of its own, which can change requests and answers. iHub does not run it; check whether the tool still works.`
+      );
+    }
+  } else if (!ledger.has(path)) {
+    readOtherFile(context, root, path);
   }
 }
 
@@ -1411,6 +1506,33 @@ function readManifest(context, path) {
   }
 }
 
+const VARIABLE_FILE =
+  /^environmentvariabledefinitions\/[^/]+\/environmentvariabledefinition\.xml$/i;
+
+/** Settings without a default value: what they are set to is in no export either. */
+function settleBareSettings(context, root) {
+  const own = path => path.slice(root.prefix.length);
+  const names = root.paths
+    .filter(path => VARIABLE_FILE.test(own(path)))
+    .filter(path => {
+      const folder = path.slice(0, path.lastIndexOf('/') + 1).toLowerCase();
+      return !root.paths.some(other =>
+        /^environmentvariablevalues\.(json|xml)$/i.test(
+          other.toLowerCase().startsWith(folder) ? other.slice(folder.length) : ''
+        )
+      );
+    })
+    .map(path => enter(context, path)?.environmentvariabledefinition)
+    .filter(entry => isObject(entry) && textOf(entry.defaultvalue).trim() === '')
+    .map(entry => textOf(entry.displayname) || textOf(entry['@schemaname']));
+  if (names.length === 0) return;
+  context.ledger.note({
+    what: say`Settings without a value: ${listed([...new Set(names)])}`,
+    outcome: 'manual',
+    why: say`Flows, connectors and skills read these settings. They have no default value, and their current value is not in the export. Look it up in Power Apps under Solutions when you set up an integration.`
+  });
+}
+
 function readEnvironmentVariable(context, path) {
   const value = enter(context, path);
   if (value === undefined) return;
@@ -1441,79 +1563,127 @@ function readEnvironmentVariable(context, path) {
   );
   for (const key of [
     ...['@schemaname', 'displayname', 'description', 'introducedversion', 'iscustomizable'],
-    ...['isrequired', 'secretstore', 'type', 'valueschema', 'hint', 'apiid']
+    ...['isrequired', 'secretstore', 'type', 'valueschema', 'hint', 'apiid'],
+    ...['parameterkey', 'parentdefinitionid']
   ]) {
     info(context, null, [path, `${at}/${key}`], say`Setting "${name}": name and type`);
   }
 }
 
 function readWorkspaceRest(context, root) {
-  const { files, ledger } = context;
+  const { ledger } = context;
   const assistant = root.bots[0]?.assistant;
-  if (root.connectionFile) {
+  for (const file of root.connectionFiles) {
+    if (context.unread.has(file)) continue;
     info(
       context,
       assistant,
-      [root.connectionFile, ''],
+      [file, ''],
       say`Names of the connections`,
       say`The sign-ins themselves are never in an export.`
     );
   }
+  for (const { path, value } of root.companions) settleCompanion(context, assistant, path, value);
+  const skills = new Map(
+    root.components
+      .filter(part => kindOf(part) === 'InlineAgentSkill' && skillFolderOf(part.source))
+      .map(part => [skillFolderOf(part.source)[1], part])
+  );
   for (const path of root.paths) {
     if (ledger.has(path)) continue;
-    const name = path.slice(root.prefix.length);
-    if (/^\.mcs\//i.test(name)) {
+    const part = { places: [[path, '']], what: say`File ${path}`, assistant: assistant?.key };
+    attempt(context, part, () => readWorkspaceFile(context, root, assistant, skills, path));
+  }
+}
+
+/** A file that only says how the file beside it is called, or holds nothing but remarks. */
+function settleCompanion(context, assistant, path, value) {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const metadata = value['mcs.metadata'];
+  if (!isObject(metadata)) {
+    fate(
+      context,
+      assistant,
+      [path, ''],
+      say`File ${path}`,
+      'manual',
+      say`This file holds only remarks and no settings, so there was nothing to move. Look at this part in Copilot Studio if the remarks matter.`
+    );
+    return;
+  }
+  const own = plainText(metadata.componentName).replace(/^\.\//, '') || name;
+  const what = say`File ${own}`;
+  const part = {
+    description: plainText(metadata.description),
+    descriptionAt: [path, '/mcs.metadata/description']
+  };
+  settleRoutingHint(context, assistant, part, what);
+  info(context, assistant, [path, ''], say`${what}: its name in Copilot Studio`);
+}
+
+function readWorkspaceFile(context, root, assistant, skills, path) {
+  const { files, ledger } = context;
+  const name = path.slice(root.prefix.length);
+  if (/^\.mcs\//i.test(name)) {
+    ledger.addFile(path, files.bytes(path));
+    info(context, assistant, [path, ''], say`Working files of Visual Studio Code`);
+  } else if (/^icon\.\w+$/i.test(name)) {
+    ledger.addFile(path, files.bytes(path));
+    fate(
+      context,
+      assistant,
+      [path, ''],
+      say`Picture`,
+      'lost',
+      say`iHub apps use an icon and a colour. Choose them in the app editor.`
+    );
+  } else if (/^agent\.sync\.ya?ml$/i.test(name)) {
+    if (enter(context, path) !== undefined)
+      info(context, assistant, [path, ''], say`Version of the folder layout`);
+  } else if (/^connectors\/[^/]+\//i.test(name)) {
+    ledger.addFile(path, files.bytes(path));
+    const [, folder] = name.split('/');
+    const connector = [...root.connectors.values()].find(one =>
+      [one.definition, one.entry?.[0]].some(file =>
+        file?.startsWith(`${root.prefix}connectors/${folder}/`)
+      )
+    );
+    fate(
+      context,
+      connector?.owner,
+      [path, ''],
+      say`Connector "${connector?.name ?? folder}": file ${files.nameOf(path)}`,
+      'lost',
+      /\.csx?$/i.test(name)
+        ? say`The connector has program code of its own, which can change requests and answers. iHub does not run it; check whether the tool still works.`
+        : say`This importer does not read this file of the connector.`
+    );
+  } else if (skillFolderOf(name)) {
+    const [, inFolder, file] = skillFolderOf(name);
+    const skill = skills.get(inFolder);
+    const folder = skill?.name || inFolder;
+    if (skill?.off) {
       ledger.addFile(path, files.bytes(path));
-      info(context, assistant, [path, ''], say`Working files of Visual Studio Code`);
-    } else if (/^icon\.\w+$/i.test(name)) {
-      ledger.addFile(path, files.bytes(path));
-      fate(
-        context,
-        assistant,
-        [path, ''],
-        say`Picture`,
-        'lost',
-        say`iHub apps use an icon and a colour. Choose them in the app editor.`
-      );
-    } else if (/^agent\.sync\.ya?ml$/i.test(name)) {
-      if (enter(context, path) !== undefined)
-        info(context, assistant, [path, ''], say`Version of the folder layout`);
-    } else if (/(^|\/)workflows\/[^/]+\/workflow\.json$/i.test(name)) {
-      const flow = name.split('/').at(-2);
-      if (enter(context, path) === undefined) continue;
-      fate(
-        context,
-        assistant,
-        [path, ''],
-        say`Flow "${flow}"`,
-        'lost',
-        say`A Power Automate flow. iHub cannot run it. It keeps running in Power Automate as long as you have that.`,
-        { secret: true }
-      );
-    } else if (/(^|\/)workflows\/[^/]+\/metadata\.ya?ml$/i.test(name)) {
-      if (enter(context, path) !== undefined) {
-        info(context, assistant, [path, ''], say`Flow "${name.split('/').at(-2)}": name and ID`);
-      }
-    } else if (skillFolderOf(name)) {
-      const [, folder, file] = skillFolderOf(name);
-      const {
-        isMain: _isMain,
-        what,
-        ...entry
-      } = skillFile(assistant, folder, file.slice(file.lastIndexOf('/') + 1));
-      ledger.addFile(path, files.bytes(path));
-      const slot = `file:${assistant.files.length}`;
-      ledger.claim(path, '', { assistant: assistant.key, slot, what });
-      assistant.files.push({ ...entry, bytes: files.bytes(path) });
-    } else if (/(^|\/)knowledge\/files\/[^/]+$/i.test(name)) {
-      const title = name.slice(name.lastIndexOf('/') + 1);
-      ledger.addFile(path, files.bytes(path));
-      ledger.claim(path, '', {
-        assistant: assistant.key,
-        slot: `file:${assistant.files.length}`,
-        what: say`File ${title}`
-      });
-      assistant.files.push({ name: title, bytes: files.bytes(path) });
+      info(context, assistant, [path, ''], say`Skill "${folder}"`, say`Switched off.`);
+      return;
     }
+    const {
+      isMain: _isMain,
+      what,
+      ...entry
+    } = skillFile(assistant, folder, file.slice(file.lastIndexOf('/') + 1));
+    ledger.addFile(path, files.bytes(path));
+    const slot = `file:${assistant.files.length}`;
+    ledger.claim(path, '', { assistant: assistant.key, slot, what });
+    assistant.files.push({ ...entry, bytes: files.bytes(path) });
+  } else if (/(^|\/)knowledge\/files\/[^/]+$/i.test(name)) {
+    const title = name.slice(name.lastIndexOf('/') + 1);
+    ledger.addFile(path, files.bytes(path));
+    ledger.claim(path, '', {
+      assistant: assistant.key,
+      slot: `file:${assistant.files.length}`,
+      what: say`File ${title}`
+    });
+    assistant.files.push({ name: title, bytes: files.bytes(path) });
   }
 }

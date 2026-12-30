@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
 import { convertExport } from '../../../shared/switchover/index.js';
+import { assertDetailsHold } from './switchoverTexts.js';
 
 const encode = value =>
   value instanceof Uint8Array
@@ -17,6 +18,8 @@ export async function convert(contents) {
   const uploads = Object.entries(contents).map(([name, value]) => ({ name, bytes: encode(value) }));
   const result = await convertExport(uploads, { JSZip, yaml });
   assert.equal(result.totals.entered, result.totals.accounted);
+  assert.deepEqual(result.failures, []);
+  assertDetailsHold(result.report);
   return result;
 }
 

@@ -4,7 +4,14 @@
 import { joined, say } from '../messages.js';
 import { BUILTIN_AUTO_VARIABLES, extractVariableNames } from '../../promptVariables.js';
 import { asText, canonical, fingerprint, leavesOf, plainText, pointer } from '../ledger.js';
-import { holdsId, listed as inWords, nameLeftovers, nameSpareFile, savedName } from './support.js';
+import {
+  attemptRecord,
+  holdsId,
+  listed as inWords,
+  nameLeftovers,
+  nameSpareFile,
+  savedName
+} from './support.js';
 
 /**
  * Langdock agents, from the answers of Langdock's API saved as JSON files.
@@ -139,11 +146,11 @@ export const langdock = {
     });
   },
 
-  read(files, ledger) {
+  read(files, ledger, assistants = []) {
     const context = {
       files,
       ledger,
-      assistants: [],
+      assistants,
       records: Object.fromEntries(RECORD_KINDS.map(([kind]) => [kind, []])),
       /** Files a person downloaded: path → what took it. */
       loose: new Map()
@@ -163,25 +170,29 @@ export const langdock = {
         if (name)
           ledger.record(path, at, { name: say`${RECORD_NAME[kind] || say`Record`} ${name}` });
       }
-      settleEnvelopes(ledger, path, records);
+      attemptRecord(context, null, () => settleEnvelopes(ledger, path, records));
     }
 
     context.names = namesOf(context);
     context.people = peopleOf(context);
-    readAgents(context);
-    readKnowledge(context);
-    readAttachments(context);
-    readIntegrations(context);
-    readSkills(context);
-    settleWorkflows(context);
-    readTests(context);
-    settleLists(context);
-    noteUnseen(context);
+    for (const step of [
+      readAgents,
+      readKnowledge,
+      readAttachments,
+      readIntegrations,
+      readSkills,
+      settleWorkflows,
+      readTests,
+      settleLists,
+      noteUnseen
+    ]) {
+      attemptRecord(context, null, () => step(context));
+    }
     for (const assistant of context.assistants) {
       const { path, at } = assistant.record;
       nameLeftovers(ledger, path, at, assistant);
     }
-    settleLooseFiles(context);
+    attemptRecord(context, null, () => settleLooseFiles(context));
     return context.assistants.map(({ record: _record, ...assistant }) => assistant);
   }
 };
@@ -277,7 +288,10 @@ function readAgents(context) {
     byId.set(assistant.key, assistant);
     assistants.push(assistant);
   }
-  for (const assistant of assistants) readAgent(context, assistant);
+  for (const assistant of assistants) {
+    const record = { ...assistant.record, owner: assistant };
+    attemptRecord(context, record, () => readAgent(context, assistant));
+  }
 }
 
 /** A second answer for one agent: what is the same is one value, what differs is reported. */

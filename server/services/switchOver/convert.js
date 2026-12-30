@@ -38,8 +38,9 @@ function summaryOf(assistant, report) {
  * @param {{name: string, bytes: Uint8Array}[]} uploads
  * @param {object} options - Of `convertExport`, without the parsers
  * @returns {Promise<{product: string, label: string, assistants: object[], totals: object,
- *   content: Uint8Array, files: Map<string, Uint8Array>}>} The document's part, the assistants
- *   and the report as JSON (`content`), and the files the assistants name by `blob`
+ *   failures: {name: string, where: string[]}[], content: Uint8Array, files: Map<string, Uint8Array>}>} The document's part, the assistants
+ *   and the report as JSON (`content`), and the files the assistants name by `blob`.
+ *   `failures` are errors of the importer itself, for the log
  * @throws {import('../../../shared/switchover/exportFiles.js').ExportError}
  */
 export async function convertUpload(uploads, options) {
@@ -64,6 +65,7 @@ export async function convertUpload(uploads, options) {
       JSON.stringify(assistants.map(assistant => summaryOf(assistant, report)))
     ),
     totals: { ...converted.totals, byOutcome: countOutcomes(report) },
+    failures: converted.failures,
     content: new TextEncoder().encode(JSON.stringify({ assistants, report })),
     files
   };

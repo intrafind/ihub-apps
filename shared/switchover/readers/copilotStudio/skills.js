@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { say } from '../../messages.js';
+import { pointer } from '../../ledger.js';
 import { slugifyAppId } from '../../../appId.js';
-import { savedName } from '../support.js';
+import { attempt, savedName } from '../support.js';
 import { fate, info } from './agent.js';
+import { enter, inPieces, isObject, textOf } from './load.js';
 
 /**
  * Skills of an agent (`InlineAgentSkill`). The text of one stands in the
@@ -71,8 +73,8 @@ function asSkillFile(name, description, content) {
   return `---\nname: ${id}\ndescription: ${JSON.stringify(description || name)}\n---\n${content}`;
 }
 
-/** Skill files that lie in a workspace folder of their own, `skills/<name>/…`. */
-export const skillFolderOf = path => /(?:^|\/)skills\/([^/]+)\/(.+)$/i.exec(path);
+/** Skill files that lie in a workspace folder of their own: `behaviors/<name>/…`, `skills/<name>/…`. */
+export const skillFolderOf = path => /(?:^|\/)(?:behaviors|skills)\/([^/]+)\/(.+)$/i.exec(path);
 
 /**
  * @param {object[]} files - The file components that belong to the skill.
@@ -106,7 +108,9 @@ export function readSkill(context, root, assistant, part, files, readFile) {
   }
   const isInFolder = context.files.paths.some(path => {
     const [, folder] = (root.workspace && skillFolderOf(path)) || [];
-    return folder && [name, part.base].some(own => own && savedName(own) === savedName(folder));
+    if (!folder || path === file || /\.mcs\.ya?ml$/i.test(path)) return false;
+    const isBeside = skillFolderOf(file) && path.startsWith(root.prefix + part.folder);
+    return isBeside || [name, part.base].some(own => own && savedName(own) === savedName(folder));
   });
   if (isInFolder) {
     info(context, assistant, whole, what, say`Its files have lines of their own.`);
@@ -122,4 +126,57 @@ export function readSkill(context, root, assistant, part, files, readFile) {
       ? say`The text of this skill is the file ${bundle}, which is not in the export. Download the skill in Copilot Studio, import it under Admin → Skills and add it to the app.`
       : say`The export names this skill but does not hold its text. Download it in Copilot Studio, import it under Admin → Skills and add it to the app.`
   );
+}
+
+const TEXT_FILE = /\.(md|markdown|txt|html?)$|(^|\/)[^./]+$/i;
+
+/**
+ * Skills of Dataverse, which a solution holds in `skills/<ID>/skill.xml` with
+ * their files beside it. No agent of the export names them.
+ */
+export function readDataverseSkills(context, root) {
+  const { files, ledger } = context;
+  for (const path of root.paths) {
+    const [, folder] = /^((?:.*\/)?skills\/[^/]+\/)skill\.xml$/i.exec(path) ?? [];
+    if (!folder) continue;
+    const beside = root.paths.filter(other => other !== path && other.startsWith(folder));
+    const part = { places: [path, ...beside].map(file => [file, '']), what: say`Skill` };
+    attempt(context, part, () => {
+      const value = enter(context, path);
+      const [holder, skill] = Object.entries(value ?? {}).find(([, one]) => isObject(one)) ?? [
+        '',
+        {}
+      ];
+      const name = textOf(skill.name) || textOf(skill.uniquename) || folder.split('/').at(-2);
+      const what = say`Skill "${name}"`;
+      const lost = say`No agent of this export uses it, so no app got it. If you need it in iHub, write it again as a skill and add it to an app.`;
+      const why = say`No agent of this export uses it, so no app got it. Its text stands in the details of this line. To have it in iHub, save the text as SKILL.md in a folder named like the skill, and pack the folder as a ZIP file. Import it under Admin → Skills and add it to an app.`;
+      const hasText = textOf(skill.body).trim() !== '';
+      if (value !== undefined) {
+        for (const key of ['name', 'description', 'body']) {
+          const place = [path, `${pointer(holder)}/${key}`];
+          fate(context, null, place, what, 'lost', hasText ? why : lost, { group: folder });
+        }
+        info(context, null, [path, ''], say`${what}: ID and bookkeeping`);
+      }
+      for (const file of beside) {
+        if (ledger.has(file)) continue;
+        const text = TEXT_FILE.test(file) ? files.text(file) : '\0';
+        const isText = !/[\0\uFFFD]/.test(text);
+        if (isText) ledger.addDocument(file, inPieces(text));
+        else ledger.addFile(file, files.bytes(file));
+        const own = say`${what}: file ${file.slice(folder.length)}`;
+        fate(
+          context,
+          null,
+          [file, ''],
+          own,
+          'lost',
+          isText && text.trim()
+            ? why
+            : say`A file of a skill that no agent of this export uses, so no app got it.`
+        );
+      }
+    });
+  }
 }

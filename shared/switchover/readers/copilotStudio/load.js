@@ -4,6 +4,7 @@
 import { say } from '../../messages.js';
 import { plainText } from '../../ledger.js';
 import { parseXml } from '../../xml.js';
+import { maskLines } from './masking.js';
 import { glimpse, readYaml } from './yaml.js';
 
 /**
@@ -21,9 +22,18 @@ import { glimpse, readYaml } from './yaml.js';
 const SOLUTION_FILE =
   /^(.*?)(?:bots\/[^/]+\/bot|botcomponents\/[^/]+\/botcomponent|botcomponentcollections\/[^/]+\/botcomponentcollection)\.xml$/i;
 const WORKSPACE_FILE = /\.mcs\.ya?ml$/i;
+/** The file that marks a workspace folder since 2026. */
+const LAYOUT_FILE = /(^|\/)agent\.sync\.ya?ml$/i;
+/** What only a folder with an agent has beside it. */
+const AGENT_FOLDER = /(^|\/)(behaviors|capabilities)\//i;
 
 export const isSolutionFile = path => SOLUTION_FILE.test(path);
 export const isWorkspaceFile = path => WORKSPACE_FILE.test(path);
+
+/** Whether the paths hold a workspace, also one without a single `*.mcs.yml`. */
+export const isWorkspace = paths =>
+  paths.some(isWorkspaceFile) ||
+  (paths.some(path => LAYOUT_FILE.test(path)) && paths.some(path => AGENT_FOLDER.test(path)));
 
 export const isObject = value =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -76,7 +86,7 @@ export function enter(context, path, prepare) {
     } else if (/\.json$/i.test(path)) {
       value = files.json(path);
       if (value === undefined) throw new Error('Not valid JSON.');
-    } else value = parseYamlWithComments(files, files.text(path));
+    } else value = parseYamlWithComments(context, path);
     value = prepare ? prepare(value) : value;
   } catch {
     if (!/\.(xml|json)$/i.test(path)) {
@@ -99,10 +109,17 @@ export function enter(context, path, prepare) {
  * YAML, with the comment lines at its top (`# Name: …`) kept as `#comments`,
  * and lines whose end the parser took for a remark as `#remarks`.
  */
-function parseYamlWithComments(files, text) {
-  const { value, remarks } = readYaml(files, text);
-  if (!isObject(value)) return value;
+function parseYamlWithComments({ files, lenient }, path) {
+  const text = files.text(path);
+  // A file of remarks only is no damaged file, and no empty one.
+  const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
+  if (lines.length > 0 && lines.every(line => line.trimStart().startsWith('#'))) {
+    return { '#comments': inPieces(text.trim()) };
+  }
+  const { value, remarks, lenient: without } = readYaml(files, text);
+  if (without.length > 0) lenient.set(path, without);
   const comments = /^(?:#.*(?:\r?\n|$))+/.exec(text)?.[0].trim();
+  if (!isObject(value)) return value;
   return {
     ...(comments && { '#comments': comments }),
     ...value,
@@ -113,7 +130,7 @@ function parseYamlWithComments(files, text) {
 /** A longer text in pieces: the report cuts a value that is too long. */
 const PIECE = 1800;
 
-function inPieces(text) {
+export function inPieces(text) {
   if (text.length <= PIECE) return text;
   const pieces = [''];
   for (const line of text.split(/(?<=\n)/)) {
@@ -123,20 +140,16 @@ function inPieces(text) {
   return pieces.flatMap(piece => piece.match(new RegExp(`[^]{1,${PIECE}}`, 'g')) ?? []);
 }
 
-/** What an unread text can hold as the value of a field, away from the name that says so. */
-function mayHoldKey(text) {
-  if (/HttpRequestAction/i.test(text)) return true;
-  return text.split('\n').some(line => {
-    const at = line.search(/(name|key):/i);
-    return at >= 0 && /secret|passw|api[-_ ]?key|token|authorization/i.test(line.slice(at));
-  });
-}
-
 /** A YAML file nobody can parse is entered as its text; `settleUnread` gives it a line. */
 function enterUnread(context, path) {
   const text = context.files.text(path);
   context.ledger.addDocument(path, inPieces(text));
-  context.unread.set(path, { ...glimpse(text), secret: mayHoldKey(text) });
+  // The same pieces with their keys hidden: what the report shows.
+  const masked = inPieces(maskLines(text));
+  const shown = new Map(
+    typeof masked === 'string' ? [['', masked]] : masked.map((piece, at) => [`/${at}`, piece])
+  );
+  context.unread.set(path, { ...glimpse(text), shown, isBlank: text.trim() === '' });
 }
 
 /** The kind of a part, also of one whose file could not be read. */
@@ -167,8 +180,10 @@ export function findRoots(files) {
     );
     if (!inside) roots.set(prefix, { prefix, workspace: true });
   }
-  if (roots.size === 0 && files.paths.some(isWorkspaceFile)) {
-    roots.set('', { prefix: '', workspace: true });
+  if (roots.size === 0 && isWorkspace(files.paths)) {
+    const marker = files.paths.find(path => LAYOUT_FILE.test(path)) ?? '';
+    const prefix = marker.slice(0, marker.lastIndexOf('/') + 1);
+    roots.set(prefix, { prefix, workspace: true });
   }
   // The longest prefix first: a file belongs to the innermost root.
   const list = [...roots.values()].sort((a, b) => b.prefix.length - a.prefix.length);
@@ -258,6 +273,9 @@ function dataOf(context, file) {
   return isObject(value) ? { file, value } : null;
 }
 
+/** The settings of a skill, which lie in a folder named like it. */
+const SKILL_PART = /(?:^|\/)(?:behaviors|skills)\/([^/]+)\/skill\.mcs\.ya?ml$/i;
+
 /** What a folder of a workspace is called in the schema name of its parts. */
 const FOLDER_KIND = {
   topics: 'topic',
@@ -265,6 +283,8 @@ const FOLDER_KIND = {
   knowledge: 'knowledge',
   entities: 'entity',
   skills: 'skill',
+  behaviors: 'skill',
+  tools: 'tool',
   agents: 'agent',
   trigger: 'ExternalTriggerComponent',
   triggers: 'ExternalTriggerComponent',
@@ -276,6 +296,12 @@ export function loadWorkspace(context, root) {
   root.collections = [];
   const bot = { schema: '', name: '', record: null, config: null };
   root.bots = [bot];
+  root.connectionFiles = root.paths.filter(path =>
+    /^infrastructure\/connections\/[^/]+\.sync\.ya?ml$/i.test(path.slice(root.prefix.length))
+  );
+  for (const path of root.connectionFiles) enter(context, path);
+  // What says how a file beside it is called, and has no settings.
+  root.companions = [];
   const parts = root.paths.filter(isWorkspaceFile);
 
   for (const path of parts) {
@@ -296,19 +322,24 @@ export function loadWorkspace(context, root) {
       continue;
     }
     if (/^connectio?n?references\.mcs\.ya?ml$/i.test(relative)) {
-      root.connectionFile = path;
+      root.connectionFiles.push(path);
       continue;
     }
     if (!isObject(value) && !unread) continue;
+    if (value && Object.keys(value).every(key => key === 'mcs.metadata' || key === '#comments')) {
+      root.companions.push({ path, value });
+      continue;
+    }
     const metadata = isObject(value?.['mcs.metadata']) ? value['mcs.metadata'] : {};
     const base = baseName(path).replace(WORKSPACE_FILE, '');
     const folder = relative.slice(0, relative.lastIndexOf('/') + 1);
     const comment = /^#\s*Name:\s*(.+)$/im.exec(value?.['#comments'] || '')?.[1].trim();
+    const isSkill = SKILL_PART.exec(relative);
     root.components.push({
       base,
       folder,
-      schema: base,
-      name: plainText(metadata.componentName) || comment || unread?.name || base,
+      schema: plainText(metadata.schemaName) || base,
+      name: plainText(metadata.componentName) || comment || unread?.name || (isSkill?.[1] ?? base),
       description: plainText(metadata.description),
       bot: null,
       parent: '',
@@ -332,10 +363,13 @@ export function loadWorkspace(context, root) {
       child => child !== part && child.folder && part.folder.startsWith(child.folder)
     );
     const kind = FOLDER_KIND[part.folder.split('/').filter(Boolean).at(-1)?.toLowerCase()];
+    const hasOwnName = isObject(part.data?.value['mcs.metadata'])
+      ? plainText(part.data.value['mcs.metadata'].schemaName) !== ''
+      : false;
     if (kindOf(part) === 'AgentDialog' && part.base.toLowerCase() === 'agent') {
       part.schema = `${bot.schema}.agent.${part.folder.split('/').at(-2) || part.base}`;
       if (part.name === part.base) part.name = part.folder.split('/').at(-2) || part.name;
-    } else if (kind && !part.base.startsWith(`${bot.schema}.`)) {
+    } else if (kind && !hasOwnName && !part.base.startsWith(`${bot.schema}.`)) {
       part.schema = `${bot.schema}.${kind}.${part.base}`;
     }
     part.home = home;

@@ -9,6 +9,7 @@ import { customGpt } from './readers/customGpt.js';
 import { langdock } from './readers/langdock.js';
 import { libreChat } from './readers/libreChat.js';
 import { openWebUi } from './readers/openWebUi.js';
+import { attempt } from './readers/support.js';
 import { OPEN_ONCE_ON, SKILLS_ARE_OFF, toIhub } from './toIhub.js';
 
 /**
@@ -32,12 +33,34 @@ export const READERS = [copilotStudio, openWebUi, libreChat, langdock, customGpt
 const isAmong = (reader, files) => (reader.detectSpare || reader.detect).call(reader, files);
 
 /**
+ * What a reader makes of its files. Every reader catches an error where it
+ * happens; one it missed costs the values nobody has taken yet, and leaves the
+ * assistants it had found.
+ */
+function readWith(reader, files, ledger) {
+  const found = [];
+  const rest = { places: files.paths.map(path => [path, '']), what: say`Rest of the export` };
+  const read = attempt({ files, ledger }, rest, () => reader.read(files, ledger, found), found);
+  if (ledger.failures.length > 0) {
+    // A step that failed can have left a file nobody has looked at since.
+    const isLeft = path => !ledger.has(path);
+    if (files.paths.some(isLeft)) {
+      const places = files.paths.filter(isLeft).map(path => [path, '']);
+      attempt({ files, ledger }, { ...rest, places }, () => {
+        throw new Error('Not read.');
+      });
+    }
+  }
+  return read;
+}
+
+/**
  * The files a reader has no use for: it knows nothing in them, or takes them
  * for a file no assistant uses.
  */
 function leftBy(reader, files) {
   const ledger = new Ledger();
-  reader.read(files, ledger);
+  readWith(reader, files, ledger);
   const used = new Set(
     ledger
       .rows()
@@ -89,8 +112,9 @@ const add = (one, other) =>
  * @param {Iterable<string>} [options.appIds] - App IDs in use.
  * @param {Iterable<string>} [options.integrationIds] - Integration IDs in use.
  * @param {Record<string, string>} [options.models] - Old model name → iHub model ID.
- * @returns {Promise<{product: string, label: string, assistants: object[], report: object[], totals: object}>}
- *   `product` is that of the first export in the upload, `label` names all;
+ * @returns {Promise<{product: string, label: string, assistants: object[], report: object[], totals: object,
+ *   failures: {name: string, where: string[]}[]}>}
+ *   `failures` are errors of the importer itself, for the log. `product` is that of the first export in the upload, `label` names all;
  *   each assistant has its own `product`.
  */
 export async function convertExport(uploads, options) {
@@ -101,7 +125,7 @@ export async function convertExport(uploads, options) {
   if (parts.length === 0) {
     throw new ExportError(
       'unknownFormat',
-      `This is not an export this importer knows. It reads: ${READERS.map(r => r.label).join(', ')}. ${inLanguage(customGpt.help(files), 'en')}`
+      `This is not an export this importer knows. It reads: ${READERS.map(r => r.label).join(', ')}. ${inLanguage(joined([...READERS.map(reader => reader.hint?.(files)), customGpt.help(files)]), 'en')}`
     );
   }
   const shared = {
@@ -113,11 +137,12 @@ export async function convertExport(uploads, options) {
   };
   const assistants = [];
   const report = [];
+  const failures = [];
   let saidSkills = false;
   let totals;
   for (const { reader, files: own } of parts) {
     const ledger = new Ledger();
-    const read = reader.read(own, ledger);
+    const read = readWith(reader, own, ledger);
     files.assertRoom();
     if (read.length > 0 && assistants.length === 0) ledger.note(OPEN_ONCE_ON);
     const names = new Map(read.map(({ key, name }) => [key, name]));
@@ -128,9 +153,12 @@ export async function convertExport(uploads, options) {
       keys.set(key, taken ? `${reader.id}:${key}` : key);
     }
     for (const assistant of read) {
-      const made = toIhub(assistant, ledger, shared);
-      assistants.push({ ...made, key: keys.get(made.key) });
+      const own = { places: [], what: say`App`, assistant: assistant.key };
+      const make = () => toIhub(assistant, ledger, shared);
+      const made = attempt({ files, ledger }, own, make, null);
+      if (made) assistants.push({ ...made, key: keys.get(made.key) });
     }
+    failures.push(...ledger.failures);
     if (!saidSkills && WITH_SKILLS.has(reader) && ledger.rows().some(isAboutSkill)) {
       ledger.note(SKILLS_ARE_OFF);
       saidSkills = true;
@@ -166,6 +194,7 @@ export async function convertExport(uploads, options) {
     label: parts.map(({ reader }) => reader.label).join(' + '),
     assistants,
     report,
-    totals
+    totals,
+    failures
   };
 }

@@ -3,9 +3,10 @@
 
 import { say } from '../../messages.js';
 import { leavesOf, plainText, pointer } from '../../ledger.js';
-import { listed, nameLeftovers } from '../support.js';
+import { attempt, isHollow, listed, nameLeftovers } from '../support.js';
 import { fate, info } from './agent.js';
 import { each, enter, findPath, idOf, isObject, textOf } from './load.js';
+import { secretsIn } from './masking.js';
 import { baseUrlOf, connectorToOpenApi, operationsOf, parametersOf } from './swagger.js';
 
 /**
@@ -47,10 +48,13 @@ export function loadSurroundings(context, root) {
       top.Connectors?.Connector,
       '/ImportExportXml/Connectors/Connector'
     )) {
+      const missing = [];
       const file = field => {
         const named = textOf(connector[field]);
-        const found = named && findPath(root, named);
-        return found || undefined;
+        if (!named) return undefined;
+        const found = findPath(root, named);
+        if (!found) missing.push(named);
+        return found;
       };
       const definition = file('openapidefinition');
       const entry = {
@@ -63,6 +67,7 @@ export function loadSurroundings(context, root) {
         policies: file('policytemplateinstances'),
         icon: file('iconblob'),
         code: file('customcodeblobcontent'),
+        missing,
         used: new Set()
       };
       entry.code ??= scriptOf(root, entry);
@@ -82,7 +87,10 @@ export function loadSurroundings(context, root) {
       root.flows.set(idOf(flow['@WorkflowId']), {
         name: flow['@Name'] || '',
         entry: [path, at],
-        file: findPath(root, textOf(flow.JsonFileName))
+        isOff: textOf(flow.StateCode) === '0',
+        file: findPath(root, textOf(flow.JsonFileName) || '?'),
+        steps: findPath(root, textOf(flow.XamlFileName) || '?'),
+        named: textOf(flow.JsonFileName) || textOf(flow.XamlFileName)
       });
     }
     for (const [model, at] of each(top.AIModels?.AIModel, '/ImportExportXml/AIModels/AIModel')) {
@@ -104,8 +112,9 @@ export function loadSurroundings(context, root) {
     if (known) known.file ||= file;
     else root.flows.set(id, { name: match[1], file });
   }
-  if (root.connectionFile) {
-    const value = context.ledger.valueAt(root.connectionFile);
+  if (root.workspace) loadFolders(context, root);
+  for (const file of root.connectionFiles ?? []) {
+    const value = context.ledger.has(file) ? context.ledger.valueAt(file) : null;
     for (const [reference] of each(value?.connectionReferences, '/connectionReferences')) {
       const name = reference?.connectionReferenceLogicalName;
       if (name) {
@@ -115,6 +124,84 @@ export function loadSurroundings(context, root) {
         });
       }
     }
+  }
+}
+
+const GUID_AT_END = /-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+
+/** What stands in the folders `connectors/`, `workflows/` and `prompts/` of a workspace. */
+function loadFolders(context, root) {
+  const inFolder = name => {
+    const folders = new Map();
+    for (const path of root.paths) {
+      const [, folder, item, file] =
+        new RegExp(`^((?:[^/]+/)*?${name}/([^/]+)/)([^/]+)$`, 'i').exec(
+          path.slice(root.prefix.length)
+        ) ?? [];
+      if (!folder) continue;
+      const entry = folders.get(folder) ?? { item, files: new Map() };
+      entry.files.set(file.toLowerCase(), path);
+      folders.set(folder, entry);
+    }
+    return [...folders.values()];
+  };
+  const metadataOf = files => {
+    const file =
+      files.get('metadata.yml') ?? files.get('metadata.yaml') ?? files.get('metadata.json');
+    const value = file && enter(context, file);
+    return { file, value: isObject(value) ? value : {} };
+  };
+
+  for (const { item, files } of inFolder('connectors')) {
+    const definition = files.get('openapidefinition.json');
+    const metadata = metadataOf(files);
+    if (!definition && !metadata.file) continue;
+    const entry = {
+      name: plainText(metadata.value.displayname) || plainText(metadata.value.name) || item,
+      internal: plainText(metadata.value.name) || item.replace(GUID_AT_END, ''),
+      apiName: productOf(metadata.value.connectorinternalid),
+      entry: metadata.file && [metadata.file, ''],
+      definition,
+      document: definition && enter(context, definition),
+      parameters: files.get('connectionparameters.json'),
+      policies: files.get('policytemplateinstances.json'),
+      icon: [...files].find(([name]) => name.startsWith('iconblob.'))?.[1],
+      code: [...files].find(([name]) => /\.csx?$/.test(name))?.[1],
+      missing: definition ? [] : [`${item}/openapidefinition.json`],
+      used: new Set()
+    };
+    if (entry.parameters) enter(context, entry.parameters);
+    if (entry.policies) enter(context, entry.policies);
+    const id = plainText(metadata.value.connectorid) || GUID_AT_END.exec(item)?.[1] || item;
+    root.connectors.set(idOf(id), entry);
+  }
+
+  for (const { item, files } of inFolder('workflows')) {
+    const file = files.get('workflow.json');
+    const metadata = metadataOf(files);
+    if (!file && !metadata.file) continue;
+    const id = plainText(metadata.value.workflowId) || GUID_AT_END.exec(item)?.[1] || item;
+    root.flows.set(idOf(id), {
+      name: plainText(metadata.value.name) || item,
+      entry: metadata.file && [metadata.file, ''],
+      isOff: metadata.value.stateCode === 0,
+      file
+    });
+  }
+
+  for (const { item, files } of inFolder('prompts')) {
+    const file = files.get('prompt.json');
+    const metadata = metadataOf(files);
+    const value = file && enter(context, file);
+    if (!isObject(value)) continue;
+    const id = plainText(metadata.value.aIModelId) || GUID_AT_END.exec(item)?.[1] || item;
+    root.prompts.set(idOf(id), {
+      name: plainText(metadata.value.name) || plainText(value.name) || item,
+      value,
+      at: [file, ''],
+      metadata: metadata.file,
+      isFile: true
+    });
   }
 }
 
@@ -189,7 +276,10 @@ export function connectorOf(root, connectionReference, connectorId = '') {
     )
     .sort((a, b) => b.internal.length - a.internal.length);
   const connector =
-    root.connectors.get(reference.custom) || root.connectors.get(idOf(connectorId)) || named;
+    root.connectors.get(reference.custom) ||
+    root.connectors.get(idOf(connectorId)) ||
+    [...root.connectors.values()].find(({ apiName }) => apiName && apiName === reference.product) ||
+    named;
   return { reference, connector: connector || null };
 }
 
@@ -292,16 +382,19 @@ export function readTool(context, root, assistant, part) {
 
 function lose(context, assistant, part, why) {
   const { value } = part.data;
-  const secret = [value.inputs]
-    .flat()
-    .some(input => input?.value && SECRET_NAME.test(input.propertyName || ''));
   fate(context, assistant, [part.data.file, ''], say`Tool "${toolName(part)}"`, 'lost', why, {
-    secret
+    secret: secretsIn(value)
   });
 }
 
 export function whyNotReached(action, reference, connector) {
   const product = describeConnection(reference, action.connectionReference);
+  if (connector && action.operationDetails?.kind === 'ActivityProtocolMetadata') {
+    return say`It talked to another agent through the custom connector "${connector.name}". An iHub app cannot do this.`;
+  }
+  if (connector && isObject(connector.document)) {
+    return say`It used the custom connector "${connector.name}", but the description of this connector does not hold the action the tool names.`;
+  }
   if (connector) {
     return say`It used the custom connector "${connector.name}", but the export holds no usable description of it.`;
   }
@@ -628,48 +721,65 @@ function inputsOf(document, operation, item) {
 
 /** After all tools are read: one API description per connector, cut to what the agent used. */
 export function finishConnectors(context, assistant) {
-  const { ledger } = context;
-  for (const { connector, index, tools } of assistant.connectorActions) {
-    const slot = `action:${index}`;
+  for (const action of [...assistant.connectorActions]) {
+    const { connector } = action;
     const what = say`Connector "${connector.name}"`;
-    const wanted = new Set(tools.map(tool => tool.operationId));
-    const { document, unusable } = connectorToOpenApi(connector.document, wanted);
-    for (const tool of tools) applyTool(document, tool);
-    assistant.actions[index].openapi = document;
-    assistant.actions[index].auth = connectorAuth(connector, context);
-    assistant.actions[index].asksFirst = tools.some(tool => tool.asks);
-    for (const operationId of unusable) {
-      ledger.note({
-        assistant: assistant.key,
-        what: say`${what}: ${operationId}`,
-        file: connector.definition,
-        why: say`This operation sends a form or a file. An iHub integration sends JSON only.`
-      });
-    }
-
-    for (const [path, method, operation] of operationsOf(connector.document)) {
-      if (connector.used.has(operation.operationId)) continue;
-      info(
-        context,
-        null,
-        [connector.definition, `/paths${pointer(path, method)}`],
-        say`${what}: operations no agent used`,
-        say`Left out, so that the app can do no more than the agent.`
-      );
-    }
-    const kept = wanted.size === 1 ? say`the one operation` : say`the ${wanted.size} operations`;
-    assistant.actions[index].why = connector.document.openapi
-      ? say`Cut to ${kept} the agent used.`
-      : say`Rewritten as OpenAPI 3, the form iHub reads, with ${kept} the agent used.`;
-    readConnectorSignIn(context, assistant, connector, slot, what);
-    ledger.claim(connector.definition, '', {
-      assistant: assistant.key,
-      slot,
-      what,
-      reference: true
+    const places = [connector.definition, connector.parameters]
+      .filter(Boolean)
+      .map(file => [file, '']);
+    const done = attempt(context, { places, what, assistant: assistant.key }, () => {
+      finishConnector(context, assistant, action);
+      return true;
     });
-    readConnectorRest(context, assistant, connector, what);
+    // Without a description there is no integration, and its line says so.
+    if (!done) {
+      connector.taken = true;
+      assistant.actions[action.index].openapi = null;
+    }
   }
+}
+
+function finishConnector(context, assistant, { connector, index, tools }) {
+  const { ledger } = context;
+  const slot = `action:${index}`;
+  const what = say`Connector "${connector.name}"`;
+  const wanted = new Set(tools.map(tool => tool.operationId));
+  const { document, unusable } = connectorToOpenApi(connector.document, wanted);
+  for (const tool of tools) applyTool(document, tool);
+  assistant.actions[index].openapi = document;
+  assistant.actions[index].auth = connectorAuth(connector, context);
+  assistant.actions[index].asksFirst = tools.some(tool => tool.asks);
+  for (const operationId of unusable) {
+    ledger.note({
+      assistant: assistant.key,
+      what: say`${what}: ${operationId}`,
+      file: connector.definition,
+      why: say`This operation sends a form or a file. An iHub integration sends JSON only.`
+    });
+  }
+
+  for (const [path, method, operation] of operationsOf(connector.document)) {
+    if (connector.used.has(operation.operationId)) continue;
+    info(
+      context,
+      null,
+      [connector.definition, `/paths${pointer(path, method)}`],
+      say`${what}: operations no agent used`,
+      say`Left out, so that the app can do no more than the agent.`
+    );
+  }
+  const kept = wanted.size === 1 ? say`the one operation` : say`the ${wanted.size} operations`;
+  assistant.actions[index].why = connector.document.openapi
+    ? say`Cut to ${kept} the agent used.`
+    : say`Rewritten as OpenAPI 3, the form iHub reads, with ${kept} the agent used.`;
+  readConnectorSignIn(context, assistant, connector, slot, what);
+  ledger.claim(connector.definition, '', {
+    assistant: assistant.key,
+    slot,
+    what,
+    reference: true
+  });
+  readConnectorRest(context, assistant, connector, what);
 }
 
 /** The description, hints and fixed values of a tool, written into its operation. */
@@ -767,7 +877,7 @@ function readConnectorSignIn(context, assistant, connector, slot, what) {
       what: say`Sign-in of ${connector.name}`,
       outcome: 'manual',
       file: connector.definition,
-      why: say`Another agent of this export uses the same connector. Each app has a connection of its own, so an administrator enters the sign-in for this one too.`
+      why: say`The export uses this connector more than once. Each integration has a connection of its own, so an administrator enters the sign-in for this one too.`
     });
   }
   connector.signedIn = true;
@@ -789,7 +899,7 @@ function readConnectorSignIn(context, assistant, connector, slot, what) {
         say`${what}: sign-in`,
         'manual',
         say`The server asks for a sign-in. Exports never hold it, so an administrator has to enter it when connecting the server.`,
-        { secret: true }
+        { secret: secretsIn(ledger.valueAt(file)) }
       );
     }
   }
@@ -807,14 +917,22 @@ function readConnectorRest(context, assistant, connector, what) {
       say`${what}: rules that change its requests`,
       'lost',
       say`The connector rewrote requests, for example their address or a header. iHub sends them as described; check whether the tool still works.`,
-      { secret: true }
+      { secret: secretsIn(ledger.valueAt(connector.policies)) }
     );
+  }
+  if (connector.missing.length > 0) {
+    ledger.note({
+      assistant: assistant?.key ?? null,
+      what: say`${what}: missing files`,
+      file: connector.entry?.[0] ?? '',
+      why: say`The export names these files of the connector, but they are not in it: ${listed(connector.missing)}. Export the connector again if you need them.`
+    });
   }
   if (connector.icon && !ledger.has(connector.icon)) {
     ledger.addFile(connector.icon, context.files.bytes(connector.icon));
     info(context, assistant, [connector.icon, ''], say`${what}: picture`);
   }
-  for (const key of ['consumes', 'produces']) {
+  for (const key of connector.definition ? ['consumes', 'produces'] : []) {
     info(
       context,
       assistant,
@@ -823,7 +941,9 @@ function readConnectorRest(context, assistant, connector, what) {
       say`iHub sends and reads JSON.`
     );
   }
-  info(context, assistant, connector.entry, say`${what}: entry in the solution`);
+  if (connector.entry) {
+    info(context, assistant, connector.entry, say`${what}: entry in the solution`);
+  }
 }
 
 /** The first part of an agent that names a connector or one of its connections. */
@@ -844,43 +964,71 @@ export function settleUnusedConnectors(context, root) {
   for (const connector of root.connectors.values()) {
     if (connector.taken) continue;
     const what = say`Connector "${connector.name}"`;
-    const user = userOf(context, root, connector);
-    const assistant = user?.assistant ?? null;
-    const why = user
-      ? say`"${user.name || user.schema}" uses it, but not in a way this importer can take over. It is not moved. If the app needs the service, add an integration under Admin → Integrations.`
-      : say`No agent of this export uses it as a tool; a topic or a flow may. It is not moved.`;
-    for (const file of [connector.definition, connector.parameters]) {
-      if (file) fate(context, assistant, [file, ''], what, 'lost', why, { secret: true });
-    }
-    readConnectorRest(context, assistant, connector, what);
+    const files = [connector.definition, connector.parameters].filter(Boolean);
+    attempt(context, { places: files.map(file => [file, '']), what }, () =>
+      settleUnusedConnector(context, root, connector, what)
+    );
   }
+}
+
+function settleUnusedConnector(context, root, connector, what) {
+  const user = userOf(context, root, connector);
+  const assistant = user?.assistant ?? null;
+  const why = user
+    ? say`"${user.name || user.schema}" uses it, but not in a way this importer can take over. It is not moved. If the app needs the service, add an integration under Admin → Integrations.`
+    : say`No agent of this export uses it as a tool; a topic or a flow may. It is not moved.`;
+  for (const file of [connector.definition, connector.parameters]) {
+    if (!file) continue;
+    fate(context, assistant, [file, ''], what, 'lost', why, {
+      secret: secretsIn(context.ledger.valueAt(file))
+    });
+  }
+  readConnectorRest(context, assistant, connector, what);
 }
 
 // ---------------------------------------------------------------------------
 // Flows and AI Builder prompts
 
 export function readFlows(context, root) {
-  const { ledger } = context;
   for (const flow of root.flows.values()) {
-    const assistant = flow.owner ? { key: flow.owner } : null;
     const what = say`Flow "${flow.name}"`;
-    if (flow.file && !ledger.has(flow.file)) {
-      const definition = enter(context, flow.file)?.properties?.definition;
-      const steps = Object.keys(definition?.actions || {}).map(name => name.replace(/_/g, ' '));
-      const shown = steps.slice(0, 4).join(', ');
-      const why = say`A Power Automate flow${steps.length > 0 ? ` (${shown}${steps.length > 4 ? ', …' : ''})` : ''}. iHub cannot run it. It keeps running in Power Automate as long as you have that.`;
-      // A flow can hold keys in its steps, so its content stays out of the report.
-      fate(context, assistant, [flow.file, ''], what, 'lost', why, { secret: true });
-    } else if (!flow.file) {
-      ledger.note({
-        assistant: assistant?.key ?? null,
-        what,
-        file: flow.entry?.[0],
-        why: say`The solution names this workflow but does not hold it in a form this importer reads. iHub cannot run it.`
-      });
-    }
-    if (flow.entry) info(context, assistant, flow.entry, say`${what}: entry in the solution`);
+    const places = [flow.file, flow.steps].filter(Boolean).map(file => [file, '']);
+    attempt(context, { places, what, assistant: flow.owner ?? null }, () =>
+      readFlow(context, flow, what)
+    );
   }
+}
+
+function readFlow(context, flow, what) {
+  const { files, ledger } = context;
+  const assistant = flow.owner ? { key: flow.owner } : null;
+  const state = flow.isOff
+    ? say`It was switched off when the agent was exported.`
+    : say`It keeps running in Power Automate as long as you have that.`;
+  if (flow.file && !ledger.has(flow.file)) {
+    const value = enter(context, flow.file);
+    const definition = value?.properties?.definition ?? value?.definition;
+    const steps = Object.keys(definition?.actions || {}).map(name => name.replace(/_/g, ' '));
+    const shown = steps.slice(0, 4).join(', ');
+    const why = say`A Power Automate flow${steps.length > 0 ? ` (${shown}${steps.length > 4 ? ', …' : ''})` : ''}. iHub cannot run it. ${state}`;
+    fate(context, assistant, [flow.file, ''], what, 'lost', why, { secret: secretsIn(value) });
+  }
+  if (flow.steps && !ledger.has(flow.steps)) {
+    ledger.addFile(flow.steps, files.bytes(flow.steps));
+    const why = say`An older workflow of Dataverse. iHub cannot run it. ${flow.isOff ? state : say`It keeps running in Power Platform as long as you have that.`}`;
+    fate(context, assistant, [flow.steps, ''], what, 'lost', why);
+  }
+  if (!flow.file && !flow.steps) {
+    ledger.note({
+      assistant: assistant?.key ?? null,
+      what,
+      file: flow.entry?.[0],
+      why: flow.named
+        ? say`The solution names the file ${flow.named} of this workflow, but it is not in the ZIP. iHub cannot run it in any case.`
+        : say`The solution names this workflow but does not hold it in a form this importer reads. iHub cannot run it.`
+    });
+  }
+  if (flow.entry) info(context, assistant, flow.entry, say`${what}: entry in the solution`);
 }
 
 /** The same rule as `toIhub` has for the names of input fields. */
@@ -896,76 +1044,167 @@ const AI_BUILDER_FACTS =
 /** Every AI Builder prompt becomes an assistant: a form with its inputs, and its text. */
 export function readPrompts(context, root, newAssistant) {
   for (const [id, prompt] of root.prompts) {
-    const [file, at] = prompt.at;
-    const configurations = each(
-      prompt.value.AIConfigurations?.AIConfiguration,
-      `${at}/AIConfigurations/AIConfiguration`
+    const what = say`Prompt "${prompt.name}"`;
+    attempt(context, { places: [prompt.at], what }, () =>
+      prompt.isFile
+        ? readPromptFile(context, id, prompt, newAssistant)
+        : readPromptEntry(context, id, prompt, newAssistant)
     );
-    const active = idOf(textOf(prompt.value.msdyn_activerunconfigurationid));
-    const withText = configurations.filter(([entry]) =>
-      Array.isArray(entry.msdyn_customconfiguration?.prompt)
-    );
-    const chosen =
-      withText.find(([entry]) => idOf(textOf(entry.msdyn_aiconfigurationid)) === active) ||
-      withText[0];
-    if (!chosen) {
-      fate(
-        context,
-        null,
-        prompt.at,
-        say`AI model "${prompt.name}"`,
-        'lost',
-        say`A model of AI Builder that is not a prompt. iHub cannot run it.`
-      );
-      continue;
-    }
-    const assistant = newAssistant(`prompt/${id}`, {
-      name: prompt.name,
-      description: 'A prompt of AI Builder'
-    });
-    prompt.key = assistant.key;
-    readPrompt(
-      context,
-      assistant,
-      file,
-      `${chosen[1]}/msdyn_customconfiguration`,
-      chosen[0].msdyn_customconfiguration
-    );
-    context.ledger.claim(file, `${at}/msdyn_name`, {
-      assistant: assistant.key,
-      slot: 'name',
-      what: say`Name`
-    });
-    for (const [, configurationAt] of configurations) {
-      if (configurationAt === chosen[1]) continue;
-      info(
-        context,
-        assistant,
-        [file, configurationAt],
-        say`Other version of the prompt`,
-        say`It was not in use.`
-      );
-    }
-    for (const key of Object.keys(chosen[0])) {
-      if (key === 'msdyn_customconfiguration' || !AI_BUILDER_FACTS.test(key)) continue;
-      info(
-        context,
-        assistant,
-        [file, `${chosen[1]}${pointer(key)}`],
-        say`Bookkeeping of AI Builder`
-      );
-    }
-    for (const key of Object.keys(prompt.value)) {
-      if (!AI_BUILDER_FACTS.test(key)) continue;
-      info(context, assistant, [file, `${at}${pointer(key)}`], say`Bookkeeping of AI Builder`);
-    }
-    nameLeftovers(context.ledger, file, at, assistant);
   }
 }
 
-function readPrompt(context, assistant, file, at, configuration) {
+/** A prompt of a workspace: `prompt.json`, with `{{input}}` in its text. */
+function readPromptFile(context, id, prompt, newAssistant) {
   const { ledger } = context;
-  const inputs = each(configuration.definitions?.inputs, `${at}/definitions/inputs`);
+  const { value } = prompt;
+  const [file] = prompt.at;
+  const assistant = newAssistant(`prompt/${id}`, {
+    name: prompt.name,
+    description: 'A prompt of AI Builder'
+  });
+  prompt.key = assistant.key;
+  nameLeftovers(ledger, file, '', assistant);
+  const pieces = plainText(value.instruction)
+    .split(/(\{\{[^{}]+\}\})/)
+    .map(text => {
+      const [, name] = /^\{\{([^{}]+)\}\}$/.exec(text) ?? [];
+      return name ? { type: 'inputVariable', id: name.trim() } : { type: 'literal', text };
+    });
+  readPrompt(context, assistant, file, {
+    pieces,
+    textAt: '/instruction',
+    inputs: each(value.inputs, '/inputs'),
+    model: value.model,
+    modelAt: '/model',
+    parameters: value.modelParameters,
+    parametersAt: '/modelParameters',
+    output: value.output,
+    outputAt: '/output',
+    data: '/data'
+  });
+  ledger.claim(file, '/name', { assistant: assistant.key, slot: 'name', what: say`Name` });
+  info(context, assistant, [file, '/version'], say`Version of the format`);
+  if (prompt.metadata) {
+    info(context, assistant, [prompt.metadata, ''], say`Bookkeeping of AI Builder`);
+  }
+  settlePromptRest(context, assistant, file, '', value);
+}
+
+const PROMPT_PARTS = {
+  formulas: [
+    say`Formulas of the prompt`,
+    say`The prompt worked these values out with Power Fx. iHub has no such formulas. Write what they meant into the instructions.`
+  ],
+  settings: [
+    say`Limits of the prompt`,
+    say`They say, for example, how many rows of a table the prompt read. iHub has no counterpart.`
+  ]
+};
+
+/** What a prompt holds beside its text, inputs and model: one line for each kind of thing. */
+function settlePromptRest(context, assistant, file, at, configuration) {
+  for (const [key, value] of Object.entries(isObject(configuration) ? configuration : {})) {
+    if (isHollow(value)) continue;
+    const place = [file, at + pointer(key)];
+    const secret = secretsIn(context.ledger.valueAt(file));
+    if (Object.hasOwn(PROMPT_PARTS, key)) {
+      const [what, why] = PROMPT_PARTS[key];
+      fate(context, assistant, place, what, 'lost', why, { secret });
+      continue;
+    }
+    const entry = /example/i.test(key)
+      ? fate(context, assistant, place, say`Examples of the prompt`, 'lost', EXAMPLES, { secret })
+      : fate(
+          context,
+          assistant,
+          place,
+          say`Setting "${key}" of the prompt`,
+          'lost',
+          say`This importer does not know this part of the export.`,
+          { secret }
+        );
+    if (entry && entry.why !== EXAMPLES) entry.unknown = true;
+  }
+}
+
+const EXAMPLES = say`They showed the model what a good answer looks like. Add them to the instructions of the app if they still matter.`;
+
+function readPromptEntry(context, id, prompt, newAssistant) {
+  const [file, at] = prompt.at;
+  const configurations = each(
+    prompt.value.AIConfigurations?.AIConfiguration,
+    `${at}/AIConfigurations/AIConfiguration`
+  );
+  const active = idOf(textOf(prompt.value.msdyn_activerunconfigurationid));
+  const withText = configurations.filter(([entry]) =>
+    Array.isArray(entry.msdyn_customconfiguration?.prompt)
+  );
+  const chosen =
+    withText.find(([entry]) => idOf(textOf(entry.msdyn_aiconfigurationid)) === active) ||
+    withText[0];
+  if (!chosen) {
+    fate(
+      context,
+      null,
+      prompt.at,
+      say`AI model "${prompt.name}"`,
+      'lost',
+      say`A model of AI Builder that is not a prompt. iHub cannot run it.`
+    );
+    return;
+  }
+  const assistant = newAssistant(`prompt/${id}`, {
+    name: prompt.name,
+    description: 'A prompt of AI Builder'
+  });
+  prompt.key = assistant.key;
+  nameLeftovers(context.ledger, file, at, assistant);
+  const inAt = `${chosen[1]}/msdyn_customconfiguration`;
+  const configuration = chosen[0].msdyn_customconfiguration;
+  readPrompt(context, assistant, file, {
+    pieces: configuration.prompt,
+    textAt: `${inAt}/prompt`,
+    inputs: each(configuration.definitions?.inputs, `${inAt}/definitions/inputs`),
+    model: configuration.modelParameters?.modelType,
+    modelAt: `${inAt}/modelParameters/modelType`,
+    parameters: configuration.modelParameters,
+    parametersAt: `${inAt}/modelParameters`,
+    output: configuration.definitions?.output,
+    outputAt: `${inAt}/definitions/output`,
+    data: `${inAt}/definitions/data`
+  });
+  info(context, assistant, [file, `${inAt}/version`], say`Version of the format`);
+  settlePromptRest(context, assistant, file, `${inAt}/definitions`, configuration.definitions);
+  settlePromptRest(context, assistant, file, inAt, configuration);
+  context.ledger.claim(file, `${at}/msdyn_name`, {
+    assistant: assistant.key,
+    slot: 'name',
+    what: say`Name`
+  });
+  for (const [, configurationAt] of configurations) {
+    if (configurationAt === chosen[1]) continue;
+    info(
+      context,
+      assistant,
+      [file, configurationAt],
+      say`Other version of the prompt`,
+      say`It was not in use.`
+    );
+  }
+  for (const key of Object.keys(chosen[0])) {
+    if (key === 'msdyn_customconfiguration' || !AI_BUILDER_FACTS.test(key)) continue;
+    info(context, assistant, [file, `${chosen[1]}${pointer(key)}`], say`Bookkeeping of AI Builder`);
+  }
+  for (const key of Object.keys(prompt.value)) {
+    if (!AI_BUILDER_FACTS.test(key)) continue;
+    info(context, assistant, [file, `${at}${pointer(key)}`], say`Bookkeeping of AI Builder`);
+  }
+}
+
+/** The text, inputs, model and form of answer of a prompt, wherever its format keeps them. */
+function readPrompt(context, assistant, file, prompt) {
+  const { ledger } = context;
+  const { inputs } = prompt;
   const names = new Map();
   inputs.forEach(([input], index) => {
     let name = fieldName(input?.id ?? input?.text, index);
@@ -973,7 +1212,7 @@ function readPrompt(context, assistant, file, at, configuration) {
     names.set(input?.id, name);
   });
   const missing = [];
-  const text = configuration.prompt
+  const text = prompt.pieces
     .map(piece => {
       if (piece?.type === 'literal') return piece.text ?? '';
       if (piece?.type === 'inputVariable' && names.has(piece.id))
@@ -983,7 +1222,11 @@ function readPrompt(context, assistant, file, at, configuration) {
     })
     .join('');
   assistant.instructions = text;
-  ledger.claim(file, `${at}/prompt`, {
+  const whole = ledger.valueAt(file, prompt.textAt);
+  if (typeof whole === 'string' && whole !== text) {
+    assistant.rewritten = say`The inputs in this text have the names iHub allows. All other text moved word for word.`;
+  }
+  ledger.claim(file, prompt.textAt, {
     assistant: assistant.key,
     slot: 'instructions',
     what: say`Text of the prompt`,
@@ -1030,45 +1273,58 @@ function readPrompt(context, assistant, file, at, configuration) {
     }
   });
 
-  const model = configuration.modelParameters;
-  if (typeof model?.modelType === 'string') {
-    assistant.model = model.modelType;
-    ledger.claim(file, `${at}/modelParameters/modelType`, {
+  if (typeof prompt.model === 'string') {
+    assistant.model = prompt.model;
+    ledger.claim(file, prompt.modelAt, {
       assistant: assistant.key,
       slot: 'model',
       what: say`Model`,
       reference: true
     });
   }
-  if (typeof model?.gptParameters?.temperature === 'number') {
-    assistant.temperature = model.gptParameters.temperature;
-    ledger.claim(file, `${at}/modelParameters/gptParameters/temperature`, {
+  const temperature = prompt.parameters?.gptParameters?.temperature;
+  if (typeof temperature === 'number') {
+    assistant.temperature = temperature;
+    ledger.claim(file, `${prompt.parametersAt}/gptParameters/temperature`, {
       assistant: assistant.key,
       slot: 'temperature',
       what: say`Temperature`,
       reference: true
     });
   }
-  const formats = [configuration.definitions?.output?.formats].flat().filter(Boolean);
+  const { output, outputAt } = prompt;
+  const formats = [output?.formats].flat().filter(Boolean);
   if (formats.every(format => format === 'text')) {
-    info(context, assistant, [file, `${at}/definitions/output/formats`], say`Answers with text`);
+    info(context, assistant, [file, `${outputAt}/formats`], say`Answers with text`);
   } else {
     fate(
       context,
       assistant,
-      [file, `${at}/definitions/output/formats`],
-      say`Form of the answer: ${formats.join(', ')}`,
+      [file, `${outputAt}/formats`],
+      say`Form of the answer: ${formats.map(format => plainText(format)).join(', ')}`,
       'manual',
       say`The prompt answered in a fixed form. Set the output format of the app in iHub.`
     );
   }
+  for (const key of Object.keys(isObject(output) ? output : {})) {
+    if (!/example/i.test(key)) continue;
+    const place = [file, outputAt + pointer(key)];
+    fate(context, assistant, place, say`Examples of the prompt`, 'lost', EXAMPLES);
+  }
   fate(
     context,
     assistant,
-    [file, `${at}/definitions/data`],
+    [file, outputAt],
+    say`Fields of the answer`,
+    'manual',
+    say`The answers of the prompt had these fields. Set the output format of the app in iHub.`
+  );
+  fate(
+    context,
+    assistant,
+    [file, prompt.data],
     say`Tables the prompt read from`,
     'lost',
     say`The prompt looked things up in Dataverse. iHub has no access to it.`
   );
-  info(context, assistant, [file, `${at}/version`], say`Version of the format`);
 }
