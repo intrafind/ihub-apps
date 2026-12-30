@@ -55,7 +55,8 @@ const AROUND = new Set(
 
 /** The field a heading, a key or a file name stands for, or `undefined`. */
 export function fieldOf(text) {
-  if (text.length > 60) return undefined;
+  // A remark such as `(copy this block into the Instructions field)` does not count.
+  if (text.length > 200 || text.replace(/\([^()]*\)/g, '').length > 60) return undefined;
   // `Instructions / System prompt` says one thing twice.
   const names = text.split(/ [/|&] /);
   if (names.length === 1) return fieldNamed(text);

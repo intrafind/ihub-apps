@@ -249,17 +249,24 @@ function withoutContent(headings, main, lines) {
   for (const { line } of lines) upTo.push(upTo.at(-1) + line.trim().length);
   const taken = new Set();
   const isNew = one => one.field && !taken.has(one.field) && (!main.isLoud || one.isLoud);
-  /** Where the next heading of a field stands, by the heading in front of it. */
+  /** The next heading of a field, by the heading in front of it. */
   const nextField = [];
-  for (let at = headings.length - 1, next = lines.length; at >= 0; at -= 1) {
+  for (let at = headings.length - 1, next = { at: lines.length }; at >= 0; at -= 1) {
     nextField[at] = next;
-    if (headings[at].field) next = headings[at].at;
+    if (headings[at].field) next = headings[at];
   }
+  /** Whether the next field is one more of the same form, and not the start of a second GPT. */
+  const goesOn = index => {
+    const next = nextField[index];
+    return next.level === main.level && !taken.has(next.field);
+  };
   let isInside = false;
   return headings.filter((one, index) => {
     if (isInside) {
+      // `# Role` below `## INSTRUCTIONS`, with `## STARTERS` still to come, was pasted there.
+      if (!one.field && one.level > 0 && one.level < main.level && goesOn(index)) return false;
       if (one.field ? !isNew(one) : isLabel(one)) return false;
-      const isMost = upTo[nextField[index]] - upTo[one.at] > upTo.at(-1) / 2;
+      const isMost = upTo[nextField[index].at] - upTo[one.at] > upTo.at(-1) / 2;
       if (isLabel(one) && isMost) return false;
     }
     if (one.field) taken.add(one.field);

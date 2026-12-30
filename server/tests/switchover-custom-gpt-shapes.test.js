@@ -823,3 +823,27 @@ test('custom-gpt.md is the GPT wherever the skill lies, whatever its first words
     }
   }
 });
+
+test('a long remark in brackets does not hide which field a heading names', async () => {
+  for (const remark of [
+    '(copy this)',
+    '(copy this entire block into the Instructions field of the editor):',
+    '(paste all of the text below into the box, up to the next heading of this file)'
+  ]) {
+    const result = await convert({
+      'gpt.md': `## NAME\n\nTrip Desk\n\n## INSTRUCTIONS ${remark}\n\n# Role\n\nYou plan trips for guests and answer briefly.\n\n## CONVERSATION STARTERS ${remark}\n\n- Where to go?\n- When to go?\n`
+    });
+    const app = JSON.stringify(result.assistants[0]);
+    assert.match(app, /Where to go\?/, remark);
+    assert.doesNotMatch(app, /CONVERSATION STARTERS/, remark);
+    assert.match(app, /You plan trips/, remark);
+  }
+});
+
+test('a second GPT in the same file does not become a part of the instructions', async () => {
+  const one = (name, topic) =>
+    `# ${name}\n\n## Name\n\n${name}\n\n## Instructions\n\n${`You answer questions about ${topic}. `.repeat(8)}\n\n`;
+  const result = await convert({ 'gpt.md': one('Trips', 'trips') + one('Invoices', 'invoices') });
+  assert.doesNotMatch(result.assistants[0].app.system.en, /invoices/);
+  assert.match(JSON.stringify(result.report), /questions about invoices/);
+});
