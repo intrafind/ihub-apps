@@ -50,6 +50,8 @@ const CAPTION_NUMBER = /^(?:abb(?:ildung)?|bild|grafik|schaubild|karte|fig(?:ure
 /** Lines made of letters, and signs that stand alone: fold marks, ends of lists. */
 const BLANK = /^[_.…·\s]{4,}$/;
 const LONE = /^(?:[_.…·\s=–—-]{2,}|[•●○■□▪▫|\-–—_.·\uE000-\uF8FF\uFFFD\s]{1,4})$/u;
+const TABLE_NOTE =
+  /^(?:\*{1,3}|[¹²³⁴])\s?\)?\s?\p{L}|^(?:\*{1,3}|\d{1,2}|[a-z])\)\s?\p{L}|^\S{1,3} ?= ?\p{L}|^(?:daten)?quellen?\s?:|^(?:source|anmerkung|hinweis|note)s?\s?:/iu;
 const LETTERS = /[\p{L}\p{N}]/u;
 /** From here on a picture is the page itself or its background. */
 
@@ -58,6 +60,13 @@ export const centreOf = ({ place, u0, u1, base, size }) =>
   place
     ? [(place[0] + place[2]) / 2, (place[1] + place[3]) / 2]
     : [(u0 + u1) / 2, base + 0.3 * size];
+
+/** The same, also for a letter of a name that runs up the page. */
+function placeOf(glyph, turn) {
+  if (!glyph.turn || !glyph.box) return centreOf(glyph);
+  const [l, b, r, t] = boxAlong(turn, glyph.box);
+  return [(l + r) / 2, (b + t) / 2];
+}
 
 /** Form fields as letters of the text around them. */
 function addForms(glyphs, forms, turn) {
@@ -321,9 +330,22 @@ function rowNamesBeside([l, , r], free) {
   );
 }
 
+/** Names set upright side by side right below a chart, one for each of its bars. */
+function uprightNames([l, b, r], free, turn) {
+  const names = [...free]
+    .filter(line => line.turn && line.text.length < 40)
+    .map(line => itemOf(line, turn))
+    .filter(({ box: [u, , v, top], line: { size } }) => {
+      const middle = (u + v) / 2;
+      return middle > l && middle < r && top < b + size && top > b - 3 * size;
+    });
+  return names.length > 2 ? names : [];
+}
+
 /** The names and numbers around a chart are part of it. */
-function withLabels(figure, words, free, usual, parts) {
+function withLabels(figure, words, free, usual, parts, turn) {
   const own = new Set(words);
+  const upright = uprightNames(figure.box, free, turn);
   const rowNames = rowNamesBeside(figure.box, free);
   if (figure.isChart) for (const line of axisNames(figure, free, usual)) own.add(line);
   const legend = legendOf(figure, free, parts);
@@ -350,6 +372,10 @@ function withLabels(figure, words, free, usual, parts) {
     if (!beside.length) break;
     for (const line of beside) own.add(line);
     box = around([box, ...beside.map(line => [line.u0, line.v0, line.u1, line.v1])]);
+  }
+  for (const { line, box: at } of upright) {
+    own.add(line);
+    box = around([box, at]);
   }
   figure.box = box;
   return [...own];
@@ -960,6 +986,9 @@ function wordsOf(glyphs) {
   return words;
 }
 
+/** Whether a cell has a name that runs up or down the page, whose lines are no rows. */
+const isUpright = ({ glyphs }) => glyphs.some(({ turn, isSpace }) => turn && !isSpace);
+
 /** A cell over several rows with one line in each of them is as many cells: only a line is missing. */
 function splitSpans(table, walls) {
   const { cells } = table;
@@ -970,7 +999,7 @@ function splitSpans(table, walls) {
     rows.set(row, [Math.min(range[0], box[1]), Math.max(range[1], box[3])]);
   }
   const split = cells.flatMap(cell => {
-    if (cell.rowSpan < 2 || !cell.glyphs.length) return [cell];
+    if (cell.rowSpan < 2 || !cell.glyphs.length || isUpright(cell)) return [cell];
     const { lines } = linesOf(cell.glyphs, walls);
     if (lines.length !== cell.rowSpan) return [cell];
     const own = lines.map(line => {
@@ -1245,7 +1274,7 @@ function startsOf(cells, columns) {
 }
 
 /** A grid as a table with its glyphs, or null when it only frames or parts text. */
-function tableIn(all, glyphs, fields) {
+function tableIn(all, glyphs, fields, turn) {
   const grid = withoutEdges(withoutStrikes(all, glyphs), glyphs);
   const found = cellsOf(grid);
   if (!found) return null;
@@ -1276,7 +1305,7 @@ function tableIn(all, glyphs, fields) {
   for (const cell of cells) cell.glyphs = [];
   let inside = 0;
   for (const word of wordsOf(glyphs)) {
-    const places = word.map(glyph => finder(...centreOf(glyph)));
+    const places = word.map(glyph => finder(...placeOf(glyph, turn)));
     // A word that reaches over a line stays in one cell.
     const count = cell => places.filter(place => place === cell).length;
     const main = places.reduce(
@@ -1372,8 +1401,23 @@ function tableIn(all, glyphs, fields) {
     full.every(
       ({ column, glyphs: own }) => column || /^\W?\d/.test(own.map(({ char }) => char).join(''))
     );
+  // Below a name for each of two columns: numbers, and what each of them stands for.
+  const isKey =
+    columns === 2 &&
+    rows > 3 &&
+    full.length === 2 * rows &&
+    full.every(({ row, column, glyphs: own }) => {
+      const text = own.map(({ char }) => char).join('');
+      if (!row) return own.length < 40 && /\p{L}{3}/u.test(text);
+      return column > 0 || /^\s*\d{1,3}\s*$/.test(text);
+    });
+  // A paragraph in every cell, and no name of a column or a row: boxes that touch each other.
+  const isBoxes =
+    full.length > 2 &&
+    full.every(({ glyphs: own }) => own.filter(({ isSpace }) => !isSpace).length > 60);
   const isLayout =
-    (isMargin && !isNamed && !isNumbered) ||
+    isBoxes ||
+    (isMargin && !isNamed && !isNumbered && !isKey) ||
     isOptions ||
     (longest > 900 && full.length <= 6) ||
     (longest > 0.5 * inside && inside > 300 && full.length <= 6 && !isNamed && !isNumbered) ||
@@ -1511,6 +1555,10 @@ function splitRows(table, walls) {
     if (left) {
       left -= 1;
       added -= 1;
+      continue;
+    }
+    if (row.some(isUpright)) {
+      for (const cell of row) cells.push({ ...cell, row: cell.row + added });
       continue;
     }
     left = shortenCells(row, rows, at);
@@ -1851,6 +1899,30 @@ function inOrder(items, state, context, notes) {
   return blocks.flatMap(block => (block.kind === 'group' ? block.blocks : [block]));
 }
 
+/** Coloured stripes of one width behind every other row of a table: they frame no text. */
+function stripesOf({ areas, sheet }) {
+  const flat = areas
+    .filter(
+      ({ isBlank, box }) =>
+        !isBlank && heightOf(box) > 7 && heightOf(box) < 45 && widthOf(box) > 0.3 * widthOf(sheet)
+    )
+    .map(({ box }) => box);
+  if (flat.length > 300) return [];
+  const isNext = (a, b) => {
+    const gap = Math.max(a[1] - b[3], b[1] - a[3]);
+    return (
+      Math.abs(a[0] - b[0]) < 1.5 &&
+      Math.abs(a[2] - b[2]) < 1.5 &&
+      gap > 6 &&
+      gap < 2.7 * Math.min(heightOf(a), heightOf(b))
+    );
+  };
+  return flat.filter(box => {
+    const near = flat.filter(other => isNext(box, other));
+    return near.length > 1 || near.some(other => flat.filter(own => isNext(other, own)).length > 1);
+  });
+}
+
 /** Frames around text: sidebars, notes, cells of a grid that is no table. */
 function boxesOf(parts, tables, grids, sheet) {
   const boxes = [
@@ -1860,7 +1932,9 @@ function boxesOf(parts, tables, grids, sheet) {
     ...grids
   ];
   const unique = [];
+  const stripes = stripesOf(parts);
   for (const box of boxes) {
+    if (stripes.some(stripe => shareInside(box, stripe) > 0.9)) continue;
     if (areaOf(box) > 0.75 * areaOf(sheet) || heightOf(box) < 20 || widthOf(box) < 40) continue;
     if (tables.some(table => shareInside(box, table) > 0.8)) continue;
     if (unique.some(other => other.every((value, at) => Math.abs(value - box[at]) < 3))) continue;
@@ -1879,7 +1953,8 @@ function boxesOf(parts, tables, grids, sheet) {
 export function layPage(state) {
   const { parts, turn } = state;
   const { sheet } = parts;
-  let glyphs = state.glyphs.filter(({ isRunning, isExtra }) => !isRunning && !isExtra);
+  const readable = state.glyphs.filter(({ isRunning, isExtra }) => !isRunning && !isExtra);
+  let glyphs = readable.filter(({ isFootNote }) => !isFootNote);
   const notes = { doubt: 0, unsureTable: false };
   const rules = gridRules(parts);
   const letters = glyphs.filter(({ isSpace, form, turn: own }) => !isSpace && !form && own === 0);
@@ -1950,7 +2025,7 @@ export function layPage(state) {
       known = taken.size;
       open = open.filter(glyph => !taken.has(glyph));
     }
-    let table = tableIn(withSides(grid, open), open, state.forms);
+    let table = tableIn(withSides(grid, open), open, state.forms, turn);
     if (!table) continue;
     if (!table.isTable) {
       if (table.cells.length > 1 || areaOf(grid.box) < 0.75 * areaOf(sheet)) {
@@ -2108,7 +2183,7 @@ export function layPage(state) {
       if (isHuge && count(words) < 200) words = [];
       if (count(words) > 500 && !isHuge) words = [];
       if (figure.isChart || figure.shapes.length > 5) {
-        words = withLabels(figure, words, free, usual, parts);
+        words = withLabels(figure, words, free, usual, parts, turn);
       }
       words = onlyLabels(words, {
         isHuge,
@@ -2169,7 +2244,8 @@ export function layPage(state) {
     return joinHeads(layRegion(glyphs, atoms, boxes, state, context, notes));
   };
   let blocks = lay();
-  for (const find of [betterTables, withHeads]) {
+  const turnedHeads = (_, read) => withTurned(read, turn);
+  for (const find of [betterTables, withHeads, turnedHeads]) {
     const isBetter = find === betterTables;
     const better = find(
       isBetter ? [...glyphs, ...[...openAtoms.values()].flat()] : glyphs,
@@ -2191,6 +2267,9 @@ export function layPage(state) {
     blocks = lay();
   }
 
+  blocks = withoutRepeated(blocks.flatMap(cutNotes));
+  const footNotes = linesOf(readable.filter(({ isFootNote }) => isFootNote)).lines;
+  for (const line of footNotes) blocks.push({ kind: 'text', lines: [line], mark: null });
   for (const lines of askewLines(state.askew)) {
     blocks.push({ kind: 'text', lines, mark: null, isAskew: true });
   }
@@ -2380,6 +2459,151 @@ function columnsOf({ cells, columns }) {
       .filter(({ isSpace }) => !isSpace)
       .map(({ u0, u1, base, size }) => [u0, base, u1, base + size]);
     return boxes.length ? around(boxes) : null;
+  });
+}
+
+/**
+ * A table without the notes below its last row: `*) without the branch offices`, a source, or
+ * `- = nothing`. They stand in line with its first column, and are read after it.
+ */
+function cutNotes(block) {
+  if (block.kind !== 'table' || block.isDrawn || !block.cells.every(cell => cell.lines))
+    return [block];
+  const lined = Array.from({ length: block.rows }, () => []);
+  for (const cell of block.cells) if (cell.lines.length) lined[cell.row]?.push(cell);
+  const isNote = own =>
+    own.length > 0 &&
+    own[0].column === 0 &&
+    TABLE_NOTE.test(own[0].lines[0].text) &&
+    !own.some(({ lines }) => lines.some(({ text }) => isNumeric(text)));
+  const from = lined.findIndex((own, at) => at > 2 && isNote(own));
+  const isEnd = from > 0 && lined.slice(from).every(own => own.length < 2 || isNote(own));
+  if (!isEnd) return [block];
+  const notes = lined
+    .slice(from)
+    .flatMap(own =>
+      own
+        .sort((a, b) => a.column - b.column)
+        .map(({ lines }) => ({ kind: 'text', lines, mark: null }))
+    );
+  const cells = block.cells.filter(({ row }) => row < from);
+  const low = leastOf(cells.flatMap(({ lines }) => lines.map(({ v0 }) => v0)));
+  const [left, , right, top] = block.box;
+  return [{ ...block, cells, rows: from, box: [left, low, right, top] }, ...notes];
+}
+
+/**
+ * Names of columns that come back on every page are only read again as the head of a table. Where
+ * the page was read as text, they say nothing new.
+ */
+function withoutRepeated(blocks) {
+  const isInTable = blocks.some(
+    ({ kind, cells }) =>
+      kind === 'table' &&
+      cells.some(({ glyphs, lines }) =>
+        (glyphs || lines.flatMap(line => line.glyphs)).some(glyph => glyph.isRepeatedHead)
+      )
+  );
+  if (isInTable) return blocks;
+  return blocks.filter(({ kind, lines }) => {
+    if (kind !== 'text') return true;
+    const glyphs = lines.flatMap(line => line.glyphs);
+    if (!glyphs.every(({ isSpace, isRepeatedHead }) => isSpace || isRepeatedHead)) return true;
+    for (const glyph of glyphs) glyph.isRunning = true;
+    return false;
+  });
+}
+
+/**
+ * Names of columns that run up the page, right above a table that has no head, as its first row.
+ *
+ * @returns {Object[]} As `withHeads` does.
+ */
+function withTurned(blocks, turn) {
+  const upright = blocks.flatMap(block =>
+    block.kind === 'text' && block.isTurned ? block.lines.map(line => itemOf(line, turn)) : []
+  );
+  if (upright.length < 2) return [];
+  const taken = new Set();
+  return blocks.flatMap(table => {
+    if (table.kind !== 'table' || table.headRows || !table.cells.every(cell => cell.lines))
+      return [];
+    const first = table.cells.filter(({ row, lines }) => row === 0 && lines.length);
+    if (first.filter(({ lines }) => lines.some(({ text }) => isNumeric(text))).length < 2)
+      return [];
+    const columns = Array.from({ length: table.columns }, (_, at) => {
+      const lines = table.cells
+        .filter(({ column, colSpan }) => column === at && (colSpan ?? 1) === 1)
+        .flatMap(cell => cell.lines);
+      return lines.length ? [leastOf(lines.map(l => l.u0)), mostOf(lines.map(l => l.u1))] : null;
+    });
+    if (columns.includes(null)) return [];
+    const top = mostOf(first.flatMap(({ lines }) => lines.map(({ v1 }) => v1)));
+    const columnAt = ([l, , r]) => {
+      const middle = (l + r) / 2;
+      const away = columns.map(([from, to]) => Math.max(from - middle, middle - to, 0));
+      const at = away.indexOf(leastOf(away));
+      return away[at] < r - l ? at : -1;
+    };
+    const names = columns.map(() => []);
+    for (const item of upright) {
+      const at = columnAt(item.box);
+      const { size } = item.line;
+      const isAbove = item.box[1] > top - 0.5 * size && item.box[1] < top + 3 * size;
+      if (at >= 0 && isAbove && !taken.has(item.line)) names[at].push(item);
+    }
+    if (names.filter(({ length }) => length).length < Math.max(2, 0.6 * (table.columns - 1)))
+      return [];
+    const high = mostOf(names.flat().map(({ box }) => box[3]));
+    // The names beside them that run along the page as usual.
+    const level = blocks.flatMap(({ kind, lines, isTurned }) =>
+      kind === 'text' && !isTurned ? lines : []
+    );
+    for (const line of level) {
+      const isAbove = line.v0 > top - 0.5 * line.size && line.v1 < high + 0.5 * line.size;
+      const at = columns.findIndex(
+        ([from, to], index) =>
+          !names[index].some(({ line: own }) => own.turn) && line.u0 < to && line.u1 > from
+      );
+      const next = names.findIndex((own, index) => index > at && own.length);
+      const isWithin = next < 0 || line.u1 < columns[next][0] + line.size;
+      if (isAbove && at >= 0 && isWithin && line.text.length < 40)
+        names[at].push(itemOf(line, turn));
+    }
+    const added = names.map((own, column) => {
+      // The lines of a name that runs up the page follow each other from left to right.
+      const isUp = own.some(({ line }) => line.turn === 1);
+      own.sort((a, b) =>
+        own.some(({ line }) => line.turn)
+          ? (isUp ? 1 : -1) * (a.box[0] - b.box[0])
+          : b.box[3] - a.box[3]
+      );
+      const lines = own.map(({ line }) => line);
+      for (const line of lines) taken.add(line);
+      return {
+        row: 0,
+        column,
+        rowSpan: 1,
+        colSpan: 1,
+        box: own.length
+          ? around(own.map(({ box }) => box))
+          : [columns[column][0], top, columns[column][1], high],
+        glyphs: lines.flatMap(({ glyphs }) => glyphs),
+        lines,
+        blocks: lines.length ? [{ kind: 'text', lines, mark: null }] : []
+      };
+    });
+    const atom = {
+      ...table,
+      box: around([table.box, ...added.map(({ box }) => box)]),
+      cells: [...added, ...table.cells.map(cell => ({ ...cell, row: cell.row + 1 }))],
+      rows: table.rows + 1,
+      headRows: 1
+    };
+    const glyphs = [...added, ...(table.isDrawn ? [] : table.cells)].flatMap(cell =>
+      cell.lines.flatMap(line => line.glyphs)
+    );
+    return [{ table, atom, glyphs }];
   });
 }
 

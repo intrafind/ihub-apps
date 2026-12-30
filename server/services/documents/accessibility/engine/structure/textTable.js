@@ -207,6 +207,55 @@ function rowsOf(levels, rules, width, isStriped) {
   });
 }
 
+/**
+ * A name of a column over two lines beside names of one line gives the head a line with fewer
+ * names: it is a part of the row that its other line stands in.
+ */
+function joinHeadLines(rows) {
+  const isSame = ({ line: a }, { line: b }) =>
+    isBold(a) === isBold(b) &&
+    Math.abs(a.size - b.size) < 0.1 * a.size &&
+    (Math.abs(a.u0 - b.u0) < 0.3 * a.size ||
+      Math.abs(a.u1 - b.u1) < 0.3 * a.size ||
+      Math.abs(a.u0 + a.u1 - b.u0 - b.u1) < 0.6 * a.size);
+  const isPart = (few, many) => {
+    const others = many.flatMap(({ entries }) => entries);
+    return (
+      few.length === 1 &&
+      few[0].columns.size < new Set(others.map(({ column }) => column)).size &&
+      few[0].entries.every(
+        entry =>
+          !isNumeric(entry.line.text) &&
+          others.some(
+            other =>
+              other.column === entry.column &&
+              Math.abs(entry.line.base - other.line.base) < 1.45 * entry.line.size &&
+              isSame(entry, other)
+          )
+      )
+    );
+  };
+  const isHead = row =>
+    row.every(({ entries }) => entries.every(({ line }) => isBold(line) && !isNumeric(line.text)));
+  // Names of one, two and three lines in the middle of the head stand on many different levels.
+  const levels = rows.flat();
+  const isClose = (level, at) => levels[at].base - level.base < 0.95 * level.size;
+  const end = 1 + levels.slice(1).findIndex((level, at) => !isClose(level, at));
+  const top = levels.slice(0, end);
+  const count = rows.findIndex(([first]) => first === levels[end]);
+  const isOne =
+    end > 2 &&
+    count > 1 &&
+    rows.length > count + 1 &&
+    top.at(-1).base - levels[end].base > 1.2 * levels[end].size &&
+    top.every(({ entries }) => entries.every(({ line }) => !isNumeric(line.text)));
+  if (isOne) return [top, ...rows.slice(count)];
+  if (rows.length < 4 || !isHead(rows[0]) || !isHead(rows[1]) || isHead(rows[3])) return rows;
+  const [first, second, ...others] = rows;
+  if (isPart(first, second) || isPart(second, first)) return [[...first, ...second], ...others];
+  return rows;
+}
+
 const textOf = lines => lines.map(({ text }) => text).join(' ');
 
 /**
@@ -260,7 +309,7 @@ export function textTableOf(
   const bounds = rules.filter(
     ({ at, from, to }) => at > end && at < box[3] && from < box[2] && to > box[0]
   );
-  const rows = rowsOf(levels, bounds, width, isStriped);
+  const rows = joinHeadLines(rowsOf(levels, bounds, width, isStriped));
   if (rows.length < fewest) return null;
   const grid = rows.map(row =>
     columns.map((_, column) =>

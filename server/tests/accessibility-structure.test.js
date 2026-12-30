@@ -2592,3 +2592,252 @@ describe('headings of two lines', () => {
     assert.ok(outline(plan).some(text => /^H\d Opening hours$/.test(text)));
   });
 });
+
+describe('tables with heads that are hard to place', () => {
+  const NAMES = ['Office', 'Visitors', 'Letters', 'Calls', 'Mails'];
+  const amounts = row => ['12', '44', '310', '7'].map((value, at) => `${+value + row * (at + 1)}`);
+  const cellsOf = table =>
+    all(table, 'TR').map(({ children }) => children.map(cell => `${cell.role} ${wordsOf(cell)}`));
+
+  for (const isRuled of [true, false]) {
+    it(`puts names that run up the page over their columns, ${isRuled ? 'with' : 'without'} lines`, async () => {
+      const { plan, pages } = await planOf(({ page, bold }) => {
+        const { page: sheet, write } = page();
+        write('Office', 60, 702, 10, bold);
+        NAMES.slice(1).forEach((name, at) =>
+          sheet.drawText(name, {
+            x: 215 + at * 70,
+            y: 700,
+            size: 10,
+            font: bold,
+            rotate: degrees(90)
+          })
+        );
+        for (let row = 0; row < 7; row += 1) {
+          write(`Office ${row}`, 60, 680 - row * 16, 10);
+          amounts(row).forEach((text, at) => write(text, 205 + at * 70, 680 - row * 16, 10));
+        }
+        if (!isRuled) return;
+        for (let at = 0; at <= 8; at += 1) {
+          const y = at ? 694 - (at - 1) * 16 : 760;
+          sheet.drawLine({ start: { x: 54, y }, end: { x: 480, y }, thickness: 0.6 });
+        }
+        for (const x of [54, 195, 265, 335, 405, 480])
+          sheet.drawLine({ start: { x, y: 760 }, end: { x, y: 582 }, thickness: 0.6 });
+      });
+      normalizePlan(plan, pages);
+      const [table, ...others] = all(plan, 'Table');
+      assert.equal(others.length, 0);
+      const [head, first] = cellsOf(table);
+      assert.deepEqual(
+        head,
+        NAMES.map(name => `TH ${name}`)
+      );
+      assert.deepEqual(first, ['TH Office 0', 'TD 12', 'TD 44', 'TD 310', 'TD 7']);
+      assert.equal(plan.children.length, 1);
+    });
+  }
+
+  it('reads names of one and of two lines as one row', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { write } = page();
+      write('Office', 60, 740, 10, bold);
+      write('Number of', 200, 746, 10, bold);
+      write('visitors', 200, 734, 10, bold);
+      write('Letters', 300, 740, 10, bold);
+      write('Calls in', 400, 746, 10, bold);
+      write('the year', 400, 734, 10, bold);
+      for (let row = 0; row < 7; row += 1) {
+        write(`Office ${row}`, 60, 712 - row * 16, 10);
+        amounts(row)
+          .slice(0, 3)
+          .forEach((text, at) => write(text, 200 + at * 100, 712 - row * 16, 10));
+      }
+    });
+    const [head] = cellsOf(all(plan, 'Table')[0]);
+    assert.deepEqual(head, [
+      'TH Office',
+      'TH Number of visitors',
+      'TH Letters',
+      'TH Calls in the year'
+    ]);
+  });
+
+  it('reads the notes below a table after it, not as its last rows', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { write } = page();
+      const rows = [
+        ['Office', 'Visitors', 'Letters', 'Calls *)'],
+        ...['North', 'South', 'West', 'East'].map((name, at) => [name, ...amounts(at).slice(0, 3)])
+      ];
+      rows.forEach((row, at) =>
+        row.forEach((text, column) =>
+          write(text, 60 + column * 110, 745 - at * 16, 10, at ? undefined : bold)
+        )
+      );
+      write('*) without mobile phones', 60, 665, 8);
+      write('1) provisional', 60, 655, 8);
+    });
+    assert.equal(all(plan, 'TR').length, 5);
+    assert.ok(!all(plan, 'Table').some(table => /mobile|provisional/.test(wordsOf(table))));
+    assert.match(outline(plan).slice(1).join(' '), /without mobile phones.*provisional/);
+  });
+});
+
+describe('boxes with texts and key figures', () => {
+  it('reads boxes that touch each other as texts, not as a table', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      for (const [at, [x, y]] of [
+        [50, 620],
+        [330, 620],
+        [50, 500],
+        [330, 500]
+      ].entries()) {
+        sheet.drawRectangle({ x, y, width: 280, height: 120, borderWidth: 0.8 });
+        write(`Card ${at}`, x + 8, y + 100, 11, bold);
+        PROSE.forEach((line, row) => write(line, x + 8, y + 82 - row * 12, 9));
+      }
+    });
+    assert.equal(all(plan, 'Table').length, 0);
+    const said = plan.children.map(wordsOf).join(' ');
+    assert.equal(said.split(PROSE.join(' ')).length, 5);
+  });
+
+  const FIGURES = [
+    ['248.300', 'inhabitants'],
+    ['1.204', 'births'],
+    ['37 %', 'green areas'],
+    ['12', 'libraries']
+  ];
+  const isPaired = plan => {
+    const said = plan.children.map(wordsOf).join(' ');
+    for (const pair of FIGURES) assert.ok(said.includes(pair.join(' ')), said);
+  };
+
+  it('reads each number with the name beside it', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      FIGURES.forEach(([number], at) => write(number, 60, 740 - at * 34, 18));
+      FIGURES.forEach(([, name], at) => write(name, 170, 740 - at * 34, 10));
+      [...PROSE, ...PROSE].forEach((line, at) => write(line, 300, 760 - at * 14, 10));
+    });
+    isPaired(plan);
+  });
+
+  it('reads each number with the name below it', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      FIGURES.forEach(([number], at) => write(number, 60 + at * 125, 740, 18));
+      FIGURES.forEach(([, name], at) => write(name, 60 + at * 125, 724, 10));
+      PROSE.forEach((line, at) => write(line, 60, 680 - at * 14, 10));
+    });
+    isPaired(plan);
+  });
+
+  it('reads the end of a paragraph and the source beside it one after the other', async () => {
+    const source = ['Source: town office,', 'survey of the visitors', 'in spring, own table'];
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      PROSE.forEach((line, at) => write(`${line} ${line.slice(0, 30)}`, 50, 780 - at * 14));
+      PROSE.slice(0, 3).forEach((line, at) => {
+        write(line, 50, 690 - at * 14);
+        write(source[at], 340, 690 - at * 14, 8);
+      });
+    });
+    const said = outline(plan).join(' ');
+    assert.ok(said.includes(PROSE.slice(0, 3).join(' ')), said);
+    assert.ok(said.includes(source.join(' ')), said);
+  });
+});
+
+describe('text that comes back on several pages', () => {
+  const draw = ({ page, bold }) => {
+    for (let at = 0; at < 4; at += 1) {
+      const { write } = page();
+      write('State of 31.12.2025', 60, 805, 9);
+      ['Office', 'Visitors', 'Letters', 'Calls *)'].forEach((name, column) =>
+        write(name, 60 + column * 110, 775, 10, bold)
+      );
+      for (let row = 0; row < 40; row += 1)
+        [`Office ${at * 40 + row}`, ...['12', '44', '310'].map((v, k) => `${+v + row * (k + 1)}`)]
+          .map((text, column) => [text, 60 + column * 110])
+          .forEach(([text, x]) => write(text, x, 757 - row * 16, 10));
+      write('*) without mobile phones', 60, 95, 8);
+      write('Source: town office', 60, 83, 8);
+      write(`Page ${at + 1}`, 280, 40, 9);
+    }
+  };
+
+  it('says the day, the notes and the source, and leaves out the page number', async () => {
+    const { plan } = await planOf(draw);
+    const said = plan.children.map(wordsOf).join(' ');
+    const count = text => said.split(text).length - 1;
+    assert.ok(count('31.12.2025') > 0);
+    assert.equal(count('without mobile phones'), 4);
+    assert.equal(count('Source: town office'), 4);
+    assert.equal(count('Page 1'), 0);
+  });
+
+  it('does not take the number of a chart for that of a page', async () => {
+    const { plan } = await planOf(({ page }) => {
+      for (let at = 1; at < 5; at += 1) {
+        const { write } = page();
+        write(`Chart ${at}`, 60, 800, 10);
+        PROSE.forEach((line, row) => write(`${line} ${at}`, 60, 700 - row * 14));
+      }
+    });
+    const said = plan.children.map(wordsOf).join(' ');
+    for (let at = 1; at < 5; at += 1) assert.ok(said.includes(`Chart ${at}`), said);
+  });
+});
+
+describe('a table without names of its columns', () => {
+  const planWith = (rows, isOldStructure) => {
+    const plan = {
+      isOldStructure,
+      pages: [{ index: 0, reasons: [] }],
+      children: [
+        {
+          role: 'Table',
+          children: rows.map(row => ({
+            role: 'TR',
+            children: row.map((text, at) => ({
+              role: 'TD',
+              text,
+              content: [{ page: 0, start: at, end: at + 1 }]
+            }))
+          }))
+        }
+      ]
+    };
+    normalizePlan(plan, [{ index: 0, annotations: [] }]);
+    return all(plan, 'TR')
+      .slice(0, 2)
+      .map(({ children }) =>
+        children.map(({ role, scope, text }) => `${role} ${scope ?? '-'} ${text}`)
+      );
+  };
+  const ROWS = [
+    ['Births', '1.204', '1.180'],
+    ['Libraries', '12', '11'],
+    ['Schools', '96', '95']
+  ];
+
+  it('gets the names of its rows, and its first values stay values', () => {
+    for (const isOldStructure of [true, false]) {
+      assert.deepEqual(planWith(ROWS, isOldStructure), [
+        ['TH Row Births', 'TD - 1.204', 'TD - 1.180'],
+        ['TH Row Libraries', 'TD - 12', 'TD - 11']
+      ]);
+    }
+  });
+
+  it('keeps the first row of an author as its head when that has names', () => {
+    const [head] = planWith([['Office', 'This year', 'Last year'], ...ROWS], true);
+    assert.deepEqual(
+      head.map(cell => cell.slice(0, 9)),
+      ['TH Column', 'TH Column', 'TH Column']
+    );
+  });
+});

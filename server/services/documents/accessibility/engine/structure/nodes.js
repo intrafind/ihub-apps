@@ -6,7 +6,7 @@
  *
  * @module services/documents/accessibility/engine/structure/nodes
  */
-import { around, isBold, last, mostOf } from './glyphs.js';
+import { around, isBold, last, median, mostOf } from './glyphs.js';
 import { entryOf } from './flow.js';
 import { textOf } from './headings.js';
 import { ownLanguage } from './language.js';
@@ -574,6 +574,16 @@ export function headOf({ cells, rows, columns, headRows = 0 }) {
       numbers <= 0.2 * filled.length &&
       // The corner can hold the whole question that the table answers.
       filled.every(cell => cell.column === 0 || textIn(cell).length < 80);
+    // `Goal` beside a sentence on it, as in the rows below: the first of the names, not a head.
+    const isFirstName =
+      columns === 2 &&
+      isNamed &&
+      rows > 3 &&
+      names.every(cell => textIn(cell).length < 40) &&
+      column(0).every(cell => cell.row > 0 || textIn(cell).length < 40) &&
+      first.some(cell => cell.column === 1 && textIn(cell).length > 45) &&
+      median(others.map(cell => textIn(cell).length)) > 25;
+    if (isFirstName) return { rows: 0, columns: 1 };
     // `Name:`, `First name:` are to be filled in beside or below, each cell for itself.
     const isAsked = filled.every(cell => /:$/.test(textIn(cell)));
     if (looksSo && !isAsked && !isOnlyNames && !isOneMore && !isValues(0))

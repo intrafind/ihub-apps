@@ -7,13 +7,21 @@
  *
  * @module services/documents/accessibility/engine/structure/running
  */
-import { heightOf, isInside, last, linesOf, median, leastOf, mostOf } from './glyphs.js';
+import { around, heightOf, isInside, last, linesOf, median, leastOf, mostOf } from './glyphs.js';
 import { gridRules, gridsOf } from './shapes.js';
 
 const EDGE = 0.13;
 const PAGE_NUMBER =
   /^[-–—|•·\s]*((seite|page|blatt|s\.|p\.|pag\.|strona|sayfa)\s*)?\d{1,4}(\s*(von|of|\/|\||de|di|sur|z)\s*\d{1,4})?[-–—|•·\s]*$/i;
 const CALLED = /(seite|page|blatt|strona|sayfa|pagina|página)\s*\d{1,4}/i;
+const DAY = /\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}|\d{4}-\d\d-\d\d/;
+/** What a chart or a table is called: the number in it counts them, not the pages. */
+const NAMED =
+  /^(?:abb(?:ildung)?|tab(?:elle)?|schaubild|grafik|karte|fig(?:ure)?|table|chart)\.?\s?\d/i;
+/** The source or the key of the table or chart on this page. */
+const SOURCE = /^(?:(?:daten)?quellen?(?:angabe)?|sources?|legende|zeichenerklärung)\s?:/i;
+/** The note to a mark in the table on this page. */
+const MARKED = /^(?:\*{1,3}|[¹²³])\s?\)?\s?\p{L}|^(?:\*{1,3}|\d)\)\s?\p{L}/u;
 const ROMAN = /^[-–—\s]*[ivxlc]{1,7}[-–—\s]*$/i;
 
 export const normal = text =>
@@ -66,6 +74,19 @@ function withoutRows(lines) {
   });
 }
 
+/** Without the sources of charts and tables, and the lines right below that go on with them. */
+function withoutSources(lines) {
+  const own = new Set(lines.filter(({ line }) => SOURCE.test(line.text)));
+  for (const { line } of own) {
+    const next = lines.find(({ line: { base, size, u0 } }) => {
+      const step = line.base - base;
+      return step > 0.5 * size && step < 1.5 * size && Math.abs(u0 - line.u0) < size;
+    });
+    if (next) own.add(next);
+  }
+  return lines.filter(entry => !own.has(entry));
+}
+
 /** Lines at the edges of a page. */
 function edgeLines(state) {
   const { glyphs, parts } = state;
@@ -86,7 +107,7 @@ function edgeLines(state) {
       key: normal(line.text)
     };
   });
-  return withoutRows(lines);
+  return withoutSources(withoutRows(lines));
 }
 
 /** Marks the glyphs of headers, footers and page numbers with `isRunning`. */
@@ -119,7 +140,9 @@ export function markRunning(states) {
     }
   }
   const drop = entry => {
-    for (const glyph of entry.line.glyphs) glyph.isRunning = true;
+    // What a mark on this page stands for is read on every page, after its text.
+    const isNote = MARKED.test(entry.line.text);
+    for (const glyph of entry.line.glyphs) glyph[isNote ? 'isFootNote' : 'isRunning'] = true;
     entry.isGone = true;
   };
   markNumbers(edges, drop);
@@ -137,7 +160,8 @@ export function markRunning(states) {
     return body.some((text, index) => index <= page + 1 && index !== page && text.includes(key));
   };
   const all = [...groups.values()].flat().flatMap(group => {
-    if (countsPages(group.entries)) return [group];
+    const isName = NAMED.test(group.entries[0].line.text);
+    if (!isName && countsPages(group.entries)) return [group];
     const byText = new Map();
     for (const entry of group.entries) {
       const { text } = entry.line;
@@ -191,10 +215,12 @@ export function markRunning(states) {
   // Only now: until all have been left out, each would be found again on the next page.
   for (const first of firsts) {
     const letters = first.key.replace(/#/g, '').length;
-    if (letters < 4 || isElsewhere(first.key, first.page)) drop(first);
+    if ((letters < 4 && !DAY.test(first.line.text)) || isElsewhere(first.key, first.page))
+      drop(first);
     else for (const glyph of first.line.glyphs) glyph.isKept = true;
   }
   for (const [index, lines] of edges.entries()) keepNear(states[index], lines);
+  for (const state of states) keepHeads(state);
   for (const [index, lines] of edges.entries()) keepTitle(states[index], lines);
 }
 
@@ -233,6 +259,62 @@ function keepNear({ glyphs }, lines) {
       if (at > gone[first].at - 3) for (const glyph of line.glyphs) glyph.isRunning = false;
     }
   }
+}
+
+/**
+ * The names of the columns can stand at the edge of a page, the same ones on several pages. They
+ * belong to the row of the table right below them, not to the header: going up from the first
+ * row, every line that is close to the one below it, when several of them stand side by side.
+ */
+function keepHeads({ glyphs, parts: { sheet } }) {
+  const top = glyphs.filter(
+    ({ base, turn, form, isExtra }) =>
+      !turn && !form && !isExtra && base > sheet[3] - 2.5 * EDGE * heightOf(sheet)
+  );
+  if (!top.some(({ isRunning }) => isRunning)) return;
+  const isGone = line => line.drawn.some(({ isRunning }) => isRunning);
+  const keep = line => {
+    for (const glyph of line.glyphs) {
+      if (glyph.isRunning) glyph.isRepeatedHead = true;
+      glyph.isRunning = false;
+    }
+  };
+  const { lines } = linesOf(top);
+  // The second line of a name whose first one is read.
+  for (const line of lines.toSorted((a, b) => b.base - a.base)) {
+    const goesOn = ({ base, u0, u1 }) =>
+      base - line.base > 0.5 * line.size &&
+      base - line.base < 1.5 * line.size &&
+      Math.min(u1, line.u1) > Math.max(u0, line.u0);
+    if (isGone(line) && lines.some(other => !isGone(other) && goesOn(other))) keep(line);
+  }
+  const levels = [];
+  for (const line of lines) {
+    const level = levels.find(({ base, size }) => Math.abs(base - line.base) < 0.4 * size);
+    if (level) level.lines.push(line);
+    else levels.push({ base: line.base, size: line.size, lines: [line] });
+  }
+  levels.sort((a, b) => b.base - a.base);
+  const lowest = levels.findLastIndex(({ lines }) => lines.some(isGone));
+  if (lowest < 0) return;
+  const isRow = ({ lines: own }) => own.length > 2;
+  // Up from a row, with more room below names in the middle of a high cell.
+  const headAbove = (row, room) => {
+    let first = row;
+    while (first > 0) {
+      const [above, below] = [levels[first - 1], levels[first]];
+      const reach = (first === row ? room : 2.2) * Math.max(above.size, below.size);
+      if (above.base - below.base > reach) break;
+      first -= 1;
+    }
+    const own = levels.slice(first, row);
+    return own.some(isRow) ? own : [];
+  };
+  const row = levels.findIndex((level, at) => at > lowest && isRow(level));
+  const wide = row < 0 ? [] : headAbove(row, 3.6);
+  // Some columns can be empty in the first row; then it has to stand close below its head.
+  const own = wide.length || !levels[lowest + 1] ? wide : headAbove(lowest + 1, 2.8);
+  for (const level of own) level.lines.forEach(keep);
 }
 
 /** A page with nothing but a picture keeps its title, also when the page before has the same one. */
@@ -295,10 +377,21 @@ export function dropRepeated(blocks, states) {
     const span = last(own).page - own[0].page + 1;
     return isSmall ? own.length >= 0.3 * span : own.length > 4 && own.length >= 0.6 * span;
   };
+  // Turned names of columns, bars and axes stand further in, or right beside their chart.
+  const figures = blocks.filter(({ kind }) => kind === 'figure');
+  const isAtEdge = ({ page, lines }) => {
+    const [l, b, r, t] = around(lines.flatMap(({ drawn }) => drawn.map(({ box }) => box)));
+    const [left, low, right, high] = states[page].page.pageBox;
+    const [wide, tall] = [0.1 * (right - left), 0.1 * (high - low)];
+    const isOut = r < left + wide || l > right - wide || t < low + tall || b > high - tall;
+    const isBeside = ({ page: other, pageBox: [x, y, u, v] }) =>
+      other === page && l < u + 15 && r > x - 15 && b < v + 15 && t > y - 15;
+    return isOut && !figures.some(isBeside);
+  };
   const groups = new Map();
   for (const block of blocks) {
     let key = null;
-    if (block.kind === 'text' && (block.isTurned || block.isAskew)) {
+    if (block.kind === 'text' && (block.isAskew || (block.isTurned && isAtEdge(block)))) {
       key = normal(block.lines.map(({ text }) => text).join(' '));
     } else if (block.kind === 'figure' && !block.links && !block.isScan && !isLarge(block)) {
       key = block.pageBox.map(value => Math.round(value / 3)).join('|');

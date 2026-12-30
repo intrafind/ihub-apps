@@ -17,7 +17,7 @@ import { around, last, linesOf, median, leastOf, mostOf } from './glyphs.js';
 /** Rows of amounts that make a table. */
 const FEWEST = 3;
 /** Lines above the first amounts that can still be its head. */
-const HEAD_LINES = 14;
+const HEAD_LINES = 26;
 
 /** A number as in a table, also with a line that recognition has read as a sign; no `31.`, no `0441`. */
 const AMOUNT = /^[|([{]?[-–—+±]?(?:\d[\d.,']*|[xX*])(?:%|€)?[)\]}|]{0,2}$/;
@@ -284,7 +284,15 @@ function headOf(rows, stretch, places, left, furthest = 2.6) {
     const isText = row.words.every(
       ({ u0 }, no) => !no || u0 - row.words[no - 1].u1 < 0.6 * row.size
     );
+    // Beside the lines of a higher name the only one of its line is a name as well.
+    const isBeside = rows.some(
+      other =>
+        other !== row &&
+        Math.abs(other.base - row.base) < 0.9 * row.size &&
+        other.words[0].u0 > last(row.words).u1 + row.size
+    );
     const isTitle =
+      !isBeside &&
       (phrases.length === 1 || (isText && row.words.length > 3)) &&
       phrases[0].u0 < left + 2 * row.size &&
       columnsUnder({ u0: phrases[0].u0, u1: last(phrases).u1 }, places, row.size)[1] > 0;
@@ -621,18 +629,29 @@ function placesIn(table, rows) {
  *   and what is in it.
  */
 export function withHeads(glyphs, blocks) {
-  const tables = blocks.filter(
+  const tables = blocks.flatMap(whole => {
     // What stands above the frame of a drawn table does not belong to it.
-    table =>
-      table.kind === 'table' &&
-      !table.isDrawn &&
-      table.columns > 2 &&
-      table.rows > 2 &&
-      !namesOf(table).rows
-  );
+    if (whole.kind !== 'table' || whole.isDrawn || whole.columns < 3 || whole.rows < 3) return [];
+    if (!namesOf(whole).rows) return [{ whole, table: whole, more: [] }];
+    // The last line of one name alone: the others stand above it.
+    const first = whole.cells.filter(cell => cell.row === 0 && linesIn(cell).length);
+    const isEnd =
+      whole.rows > 3 &&
+      first.length === 1 &&
+      first[0].column > 0 &&
+      linesIn(first[0]).length === 1 &&
+      !linesIn(first[0]).some(({ text }) => isAmount(text));
+    if (!isEnd) return [];
+    const cells = whole.cells
+      .filter(({ row }) => row > 0)
+      .map(cell => ({ ...cell, row: cell.row - 1 }));
+    const table = { ...whole, cells, rows: whole.rows - 1 };
+    return [{ whole, table, more: linesIn(first[0]).flatMap(line => line.drawn) }];
+  });
   if (!tables.length) return [];
-  const drawn = glyphs.filter(({ isSpace, turn, form }) => !isSpace && !turn && !form);
-  return tables.flatMap(table => {
+  const outside = glyphs.filter(({ isSpace, turn, form }) => !isSpace && !turn && !form);
+  return tables.flatMap(({ whole, table, more }) => {
+    const drawn = [...outside, ...more];
     const lines = table.cells.flatMap(linesIn);
     if (!lines.length) return [];
     const [left, right] = [leastOf(lines.map(({ u0 }) => u0)), mostOf(lines.map(({ u1 }) => u1))];
@@ -690,6 +709,7 @@ export function withHeads(glyphs, blocks) {
       headRows: names.rows,
       order: Math.min(table.order ?? Infinity, leastOf(taken.map(({ order }) => order)))
     };
-    return [{ table, atom, glyphs: [...taken, ...lines.flatMap(line => line.glyphs)] }];
+    if (more.some(glyph => !taken.includes(glyph))) return [];
+    return [{ table: whole, atom, glyphs: [...taken, ...lines.flatMap(line => line.glyphs)] }];
   });
 }

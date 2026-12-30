@@ -20,6 +20,7 @@ const HEADING = /^H[1-6]$/;
 const ROW_GROUPS = new Set(['THead', 'TBody', 'TFoot']);
 
 const isEmpty = node => !node.content?.length && !node.children?.length;
+const wordsOf = ({ text, children = [] }) => text || children.map(wordsOf).join(' ');
 /** A node whose only sense is to hold others. */
 const hasNoSense = node =>
   (!node.role || PLAIN.has(node.role)) && !node.alt && !node.actualText && !node.lang;
@@ -69,6 +70,7 @@ class Normalizer {
     plan.children.forEach(number);
     /** Tables that had to be changed, for a person to look at. */
     this.oddTables = [];
+    this.isOfAuthor = Boolean(plan.isOldStructure);
     this.level = 0;
   }
 
@@ -325,12 +327,33 @@ class Normalizer {
     return grid.width;
   }
 
+  /**
+   * The cells that stand in as heads where nothing says which ones are. A row of values is no
+   * head: a screen reader would say it with every value of the table. The first text of each row
+   * is said with that row alone. Only an author can have left out to mark a real head.
+   */
+  addNames(lines, width) {
+    const first = lines[0].cells;
+    const isValue = cell => {
+      const text = wordsOf(cell).trim();
+      return /^[^\p{L}]*\d[^\p{L}]*(?:\p{L}{1,4}\.?)?$/u.test(text) || text.length > 80;
+    };
+    const isNamed = first.every(cell => !isEmpty(cell));
+    const names = lines.flatMap(({ cells }) => cells.filter(cell => !isEmpty(cell)).slice(0, 1));
+    const isHead = this.isOfAuthor && isNamed && !first.slice(1).some(isValue);
+    if (width < 2 || isHead || !names.length) {
+      for (const cell of first) cell.role = 'TH';
+      return;
+    }
+    for (const cell of names) Object.assign(cell, { role: 'TH', scope: 'Row' });
+  }
+
   /** Every cell needs a head that says what it is. */
   addHead(lines, width, table) {
     const heads = lines.flatMap(({ cells }) => cells.filter(({ role }) => role === 'TH'));
     if (!heads.length) {
       this.oddTables.push(table);
-      for (const cell of lines[0].cells) cell.role = 'TH';
+      this.addNames(lines, width);
     }
     const names = groupLinesOf(lines, width);
     lines.forEach((line, at) => {

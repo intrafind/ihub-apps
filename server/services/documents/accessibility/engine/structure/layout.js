@@ -219,12 +219,50 @@ function isFilled(items) {
   return full.length >= 0.6 * lines.length && median(lines.map(({ text }) => text.length)) >= 24;
 }
 
+/** The first words of where the figures of a chart or table come from. */
+const SOURCE = /^(?:(?:daten)?quellen?(?:angabe)?|sources?)\s?:/i;
+
+/** Whether a sentence goes on from one line to the next. */
+function hasSentence(items) {
+  const lines = bandInOrder(items).map(({ line }) => line);
+  return lines
+    .slice(1)
+    .some(({ text }, at) => /^\p{Ll}{2}/u.test(text) && !ENDED.test(lines[at].text));
+}
+
+/** The last lines of a paragraph and a note beside them, as the source of a chart. */
+function isBesideNote(text, note) {
+  if (text.length < 2 || !note.length || !hasSentence(text)) return false;
+  if (median(text.map(({ line }) => line.text.length)) < 28) return false;
+  const sizeIn = items => median(items.map(({ line }) => line.size));
+  if (note.every(isAmount)) return false;
+  return (
+    SOURCE.test(bandInOrder(note)[0].line.text) ||
+    (note.length > 1 && (hasSentence(note) || sizeIn(note) < 0.9 * sizeIn(text)))
+  );
+}
+
+/** Whether each number on the left has its name beside it, as in a box with key figures. */
+function isFigures(numbers, names) {
+  const isName = ({ line }) => /\p{L}{3}/u.test(line.text) && line.text.length < 60;
+  return (
+    numbers.length > 1 &&
+    numbers.length === names.length &&
+    numbers.every(isAmount) &&
+    names.every(isName) &&
+    isBesideAll(numbers, names) &&
+    isBesideAll(names, numbers)
+  );
+}
+
 /** Whether two columns are read line by line: names and values, labels and fields. */
 function isRowwise(columns, notes) {
   const [first, ...others] = columns;
   const rest = others.flat();
   const all = columns.flat();
   if (all.some(({ atom }) => atom)) return false;
+  if (isFigures(first, rest)) return true;
+  if (columns.length === 2 && isBesideNote(first, rest)) return false;
   // Prices and sums at the right edge belong to the line beside them, whatever that is.
   if (isBesideAll(rest, first) && rest.length > 1 && share(rest, isAmount) >= 0.8) return true;
   if (isPaired(first, rest)) return true;
@@ -647,7 +685,9 @@ function joinPairs(columns, notes) {
     const isNumbers =
       column.length > 1 &&
       column.every(({ line }) => line && /^[\p{N}\p{P}\p{S}\s]+$/u.test(line.text));
+    const isLines = [...(before || []), ...column].every(({ line }) => line);
     if (before && isNumbers && isRowwise([before, column], notes)) addTo(before, column);
+    else if (before && isLines && isFigures(before, column)) addTo(before, column);
     else result.push([...column]);
   }
   return result;
@@ -873,7 +913,9 @@ export function readingOrder(items, context, notes, depth = 0) {
     return paged && { ...group, paged };
   };
   // Questions with their boxes are read first; what stands around them is grouped as ever.
-  const parts = bands.some(({ items: own }) => own.some(isTick)) ? answeredBands(bands) : null;
+  const parts = bands.some(({ items: own }) => own.some(isTick))
+    ? answeredBands(bands)
+    : figureBands(bands);
   const grouped = (parts || [{ bands }]).flatMap(part =>
     part.answered ? [part] : groupsOf(part.bands, room, size, context.level)
   );
@@ -1042,6 +1084,76 @@ function answeredParts(items, edge) {
     (answered.every(hasRow) || (answered.length > 1 && answered.length > 0.7 * questions.length));
   if (!isForm) return null;
   return questions.flatMap(({ lines, answers: own }) => (own.length ? [lines, own] : [lines]));
+}
+
+/**
+ * Key figures side by side: numbers in large letters, and right below or above each of them what
+ * it counts. Each number is read with its name, not all numbers first.
+ *
+ * @returns {Object[][]|null} The lines of each figure.
+ */
+function keyFigures(items) {
+  if (items.length < 4 || !items.every(({ line }) => line)) return null;
+  const [numbers, names] = [[], []];
+  for (const item of items) (isAmount(item) ? numbers : names).push(item);
+  if (numbers.length < 2 || names.length < numbers.length || names.length > 4 * numbers.length)
+    return null;
+  numbers.sort((a, b) => a.box[0] - b.box[0]);
+  const least = leastOf(numbers.map(({ line }) => line.size));
+  if (!numbers.every(item => isLevelWith(item, numbers[0]))) return null;
+  if (names.some(({ line }) => line.size > 0.85 * least || line.text.length > 40)) return null;
+  const figures = numbers.map(number => [number]);
+  for (const name of names) {
+    const own = numbers.filter(
+      ({ box }) => Math.min(box[2], name.box[2]) > Math.max(box[0], name.box[0])
+    );
+    if (own.length !== 1) return null;
+    figures[numbers.indexOf(own[0])].push(name);
+  }
+  return figures.every(({ length }) => length > 1) ? figures.map(bandInOrder) : null;
+}
+
+/** Whether the columns of the figures go on below them: then they are the heads of columns. */
+function goesOnBelow(figures, end, next) {
+  if (!next || end.low - next.top > 5 * figures[0][0].line.size) return false;
+  const starts = next.items.filter(({ line, box }) =>
+    figures.some(own => line && own.some(item => Math.abs(item.box[0] - box[0]) < line.size))
+  );
+  return starts.length > 1;
+}
+
+/** Bands with key figures apart from those around them, or null. */
+function figureBands(bands) {
+  const parts = [];
+  let isFound = false;
+  for (let at = 0; at < bands.length; at += 1) {
+    let figures = null;
+    let end = at;
+    // A number and the lines of its name can be bands of their own.
+    for (let count = 1; !figures && count < 5 && at + count <= bands.length; count += 1) {
+      const own = bands.slice(at, at + count);
+      const { size } = own[0].items[0].line || {};
+      if (count > 1 && !(own.at(-2).low - own.at(-1).top < size)) break;
+      figures = keyFigures(own.flatMap(({ items }) => items));
+      end = at + count - 1;
+    }
+    if (figures) {
+      // Further lines of the names.
+      for (let more = end + 1; more < bands.length && more < end + 4; more += 1) {
+        const longer = keyFigures(bands.slice(at, more + 1).flatMap(({ items }) => items));
+        const gap = bands[more - 1].low - bands[more].top;
+        if (!longer || gap > 0.6 * bands[more].items[0].line.size) break;
+        figures = longer;
+        end = more;
+      }
+      if (goesOnBelow(figures, bands[end], bands[end + 1])) return null;
+      isFound = true;
+      parts.push({ answered: figures, bands: bands.slice(at, end + 1) });
+      at = end;
+    } else if (parts.length && !last(parts).answered) last(parts).bands.push(bands[at]);
+    else parts.push({ bands: [bands[at]] });
+  }
+  return isFound ? parts : null;
 }
 
 /** Bands of a page in stretches, those with questions and their boxes to tick, or null. */
