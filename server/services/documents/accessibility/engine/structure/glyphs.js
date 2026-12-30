@@ -197,6 +197,30 @@ export function lineOf(glyphs) {
   };
 }
 
+/** Letters set apart have a gap of this much of their size between nearly all of them. */
+const TRACKED = 0.07;
+
+/** `M E R K B L A T T`: a gap between letters set apart is no gap between words, a wider one is. */
+function markTracked(line) {
+  const { drawn, size } = line;
+  if (drawn.length < 5 || drawn.some(({ form }) => form)) return line;
+  const letters = drawn.filter(({ char }) => /\p{L}/u.test(char)).map(({ char }) => char);
+  if (letters.length < 0.7 * drawn.length || new Set(letters).size < 3) return line;
+  // `A B C D` names columns.
+  const isAlphabet = letters.every(
+    (char, at) => !at || char.charCodeAt(0) === letters[at - 1].charCodeAt(0) + 1
+  );
+  if (isAlphabet) return line;
+  const gaps = drawn.slice(1).map(({ u0 }, at) => (u0 - drawn[at].u1) / size);
+  if (gaps.filter(gap => gap > TRACKED).length < 0.85 * gaps.length) return line;
+  const usual = median(gaps);
+  drawn.forEach((glyph, at) => {
+    glyph.isTracked = true;
+    if (at) glyph.isWord = gaps[at - 1] > usual + 0.15;
+  });
+  return { ...line, text: plain(drawn) };
+}
+
 const SAME_BASE = 0.12;
 /** Wider than this many times the letter height, and it is another column or cell. */
 const GAP = 1.05;
@@ -235,6 +259,7 @@ function runsOf(glyphs, isParted) {
   let spaces = [];
   for (const glyph of glyphs) {
     glyph.isRaised = 0;
+    glyph.isTracked = false;
     if (glyph.isSpace) {
       spaces.push(glyph);
       continue;
@@ -295,10 +320,16 @@ function joinRaised(runs) {
     let best = null;
     let nearest = Infinity;
     const look = host => {
-      if (gone.has(host) || host.turn !== run.turn || run.size > 0.86 * host.size) return;
-      if (host.size > 3.5 * run.size) return;
+      if (gone.has(host) || host.turn !== run.turn || host.size > 3.5 * run.size) return;
       const lift = (run.base - host.base) / host.size;
-      if (lift < -0.35 || lift > 0.62) return;
+      // The digit of m² stands right behind its letter; a scan gives its size and height roughly.
+      const isPower =
+        /^[23]$/.test(run.text) &&
+        /\p{L}$/u.test(host.text) &&
+        Math.abs(run.u0 - host.u1) < 0.2 * host.size &&
+        lift > 0.2;
+      if (run.size > (isPower ? 1.05 : 0.86) * host.size) return;
+      if (lift < -0.35 || lift > (isPower ? 0.85 : 0.62)) return;
       const gap = Math.max(run.u0 - host.u1, host.u0 - run.u1);
       if (gap > 0.45 * host.size) return;
       // Between two words of a line, not above or below its letters.
@@ -521,7 +552,7 @@ export function linesOf(glyphs, walls = []) {
     }
     if (line) lines.push(line);
   });
-  return { lines: withInitials(lines), doubles };
+  return { lines: withInitials(lines.map(markTracked)), doubles };
 }
 
 export const isBold = ({ drawn }) => {

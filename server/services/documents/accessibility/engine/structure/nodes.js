@@ -10,6 +10,7 @@ import { around, isBold, last, mostOf } from './glyphs.js';
 import { entryOf } from './flow.js';
 import { textOf } from './headings.js';
 import { ownLanguage } from './language.js';
+import { UNIT } from './tableNames.js';
 import { isNumeric } from './textTable.js';
 
 const isSameTarget = (a, b) =>
@@ -86,6 +87,10 @@ export function nodeMaker(states, language) {
       .join('')
       .trim();
 
+  /** Letters set apart are heard one by one: their words are said instead. */
+  const saidOf = (glyphs, text = textIn(glyphs)) =>
+    glyphs.some(({ glyph }) => glyph.isTracked) ? { actualText: text } : {};
+
   function pieceNode(piece, role = 'Span') {
     const { form, links, glyphs } = piece;
     const [{ page }] = glyphs;
@@ -94,7 +99,7 @@ export function nodeMaker(states, language) {
       return formNode(form, page);
     }
     if (links.size) {
-      const own = drawing('Link', glyphs, { text: textIn(glyphs) });
+      const own = drawing('Link', glyphs, { text: textIn(glyphs), ...saidOf(glyphs) });
       own.content = [];
       for (const link of links) {
         if (usedAnnotations.has(link)) continue;
@@ -106,7 +111,7 @@ export function nodeMaker(states, language) {
       }
       return own;
     }
-    return drawing(role, glyphs, { text: textIn(glyphs) });
+    return drawing(role, glyphs, { text: textIn(glyphs), ...saidOf(glyphs) });
   }
   const usedAnnotations = new Set();
 
@@ -127,7 +132,7 @@ export function nodeMaker(states, language) {
     const lang = role === 'Lbl' ? null : ownLanguage(own.text, language);
     if (lang) own.lang = lang;
     if (pieces.length === 1 && !pieces[0].form && !pieces[0].link) {
-      return drawing(role, pieces[0].glyphs, own);
+      return drawing(role, pieces[0].glyphs, { ...own, ...saidOf(pieces[0].glyphs, own.text) });
     }
     const result = node(role, own);
     result.children = pieces.map(piece => pieceNode(piece));
@@ -451,7 +456,10 @@ export function headOf({ cells, rows, columns, headRows = 0 }) {
   };
   const isCovered = at =>
     !cells.some(cell => cell.column === 0 && cell.row === at && textIn(cell)) &&
-    row(at).filter(cell => textIn(cell)).length > 0.5 * (columns - 1) &&
+    row(at)
+      .filter(cell => textIn(cell))
+      .reduce((sum, cell) => sum + (UNIT.test(textIn(cell)) ? cell.colSpan : 1), 0) >
+      0.5 * (columns - 1) &&
     (isCounted(at) ||
       row(at).every(cell => !textIn(cell) || (!isData(cell) && textIn(cell).length < 40)));
   while (head && head < Math.min(rows - 1, 5) && isCovered(head)) head += 1;
@@ -494,7 +502,10 @@ export function headOf({ cells, rows, columns, headRows = 0 }) {
       numbers <= 0.2 * filled.length &&
       // The corner can hold the whole question that the table answers.
       filled.every(cell => cell.column === 0 || textIn(cell).length < 80);
-    if (looksSo && !isOnlyNames && !isOneMore && !isValues(0)) head = Math.min(reach, rows - 1);
+    // `Name:`, `First name:` are to be filled in beside or below, each cell for itself.
+    const isAsked = filled.every(cell => /:$/.test(textIn(cell)));
+    if (looksSo && !isAsked && !isOnlyNames && !isOneMore && !isValues(0))
+      head = Math.min(reach, rows - 1);
   }
   const numeric = others.filter(cell => isNumeric(textIn(cell))).length;
   const isShort = names.every(cell => textIn(cell).length < 120);

@@ -43,6 +43,8 @@ const ONLY_WHEN = new RegExp(
 const WEEKDAY =
   /^(?:mo|di|mi|do|fr|sa|so|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|sonnabend|(?:mon|tues|wednes|thurs|fri|satur|sun)day)[.,]*\s(?:den\s)?\d{1,2}\.\s?(?:\d|\p{L}{3})/iu;
 const ONLY_MONTH = new RegExp(`^(?:${MONTH})\\s\\d{4}$`, 'i');
+const STATEMENT = /^(?:ich|wir|i|we)\s\p{Ll}/iu;
+const ANSWERS = /[\s□☐☑☒■](?:ja|yes)\b.{0,16}\b(?:nein|no)$/iu;
 /** One sentence ends and the next one begins. */
 const SENTENCES =
   /(?:\p{Ll}{4,}|\s(?:ist|hat|war|is|was))[.!?]["“”]?\s+["„“]?\p{Lu}\p{Ll}+\s\p{L}/u;
@@ -60,11 +62,15 @@ export const textOf = lines =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/** Names of a part of a file that are its heading in any look, alone in their line. */
+const STANDING =
+  /^(tagesordnung|agenda|vorwort|preface|foreword|inhalt|(table of )?contents|\p{L}*verzeichnis|inhaltsübersicht)\s?:?$/iu;
+
 const spelled = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const lettersIn = text => text.match(/\p{L}/gu)?.length || 0;
 
 /** The size most of the running text has. */
-function bodyOf(blocks) {
+function bodyOf(blocks, tables = []) {
   const sizes = new Map();
   let bold = 0;
   let all = 0;
@@ -84,7 +90,57 @@ function bodyOf(blocks) {
       if (isBold(line)) bold += line.drawn.length;
     }
   }
+  // Where the text of a page stands in its tables, the headings above them are most of the rest.
+  for (const { cells } of tables) {
+    for (const line of cells.flatMap(cell => cell.blocks.flatMap(({ lines = [] }) => lines))) {
+      if (Math.abs(line.size - size) > 0.06 * size) continue;
+      all += line.drawn.length;
+      if (isBold(line)) bold += line.drawn.length;
+    }
+  }
   return { size, isBold: bold > 0.5 * all };
+}
+
+const sizeOf = ({ lines }) => mostOf(lines.map(({ size }) => size));
+
+/**
+ * How much larger the letters of each page would be at the size of the whole file: a page that was
+ * made smaller, as for notes in its margin, has the same headings as the others.
+ */
+function scalesOf(blocks, body) {
+  const byPage = new Map();
+  const pagesOf = new Map();
+  for (const block of blocks) {
+    if (!byPage.has(block.page)) byPage.set(block.page, []);
+    byPage.get(block.page).push(block);
+    const size = Math.round(sizeOf(block) * 5);
+    if (!pagesOf.has(size)) pagesOf.set(size, new Set());
+    pagesOf.get(size).add(block.page);
+  }
+  const isKnown = (size, page) =>
+    [-1, 0, 1].some(more => {
+      const pages = pagesOf.get(Math.round(size * 5) + more);
+      return pages && pages.size > (pages.has(page) ? 1 : 0);
+    });
+  const scales = new Map();
+  for (const [page, own] of byPage) {
+    const lines = own.flatMap(block => block.lines);
+    const count = some => some.reduce((sum, { drawn }) => sum + drawn.length, 0);
+    const { size } = bodyOf(own);
+    const usual = count(lines.filter(line => Math.abs(line.size - size) < 0.06 * size));
+    const scale = body.size / size;
+    // Every size of the file comes back smaller there, not only that of its text.
+    const isSmaller =
+      scale > 1.08 &&
+      count(lines) > 400 &&
+      usual > 0.6 * count(lines) &&
+      own
+        .map(sizeOf)
+        .filter(larger => larger > 1.08 * size)
+        .every(larger => isKnown(scale * larger, page) && !isKnown(larger, page));
+    scales.set(page, isSmaller ? scale : 1);
+  }
+  return scales;
 }
 
 /** `ERKLÄRUNG on something small`: the big word is the heading. */
@@ -105,7 +161,7 @@ function textAfter(blocks, index, size) {
 }
 
 /** What a block looks like, for the comparison with others. */
-function styleOf(block) {
+function styleOf(block, scale) {
   const [line] = block.lines;
   const text = textOf(block.lines);
   const isCapital = lettersIn(text) > 4 && text === text.toUpperCase();
@@ -114,7 +170,7 @@ function styleOf(block) {
   const words = NUMBERING.test(text) && named > 0 ? { drawn: line.drawn.slice(named) } : line;
   return {
     text,
-    size: mostOf([...block.lines.map(({ size }) => size), firstWordSize(line)]),
+    size: scale * mostOf([...block.lines.map(({ size }) => size), firstWordSize(line)]),
     isBold: isBold(words) && block.lines.slice(1).every(isBold),
     isCapital,
     color: colorOf(line)
@@ -128,7 +184,7 @@ function couldBe(block, style, body) {
   if (lines.length > 4 || text.length > 220 || (lettersIn(text) < 3 && !PARAGRAPH_ALONE.test(text)))
     return false;
   if (PARAGRAPH_ALONE.test(text)) return !lines[0].drawn[0].isKept;
-  if (lettersIn(text) < 0.45 * text.replace(/\s/g, '').length) return false;
+  if (lettersIn(text) < 0.45 * text.replace(NUMBERING, '').replace(/\s/g, '').length) return false;
   if (new Set(text.toLowerCase().match(/\p{L}/gu)).size < 3) return false;
   // A header that comes back on every page, or an address.
   if (lines[0].drawn[0].isKept || /\b\d{5}\s\p{Lu}/u.test(text)) return false;
@@ -142,6 +198,7 @@ function couldBe(block, style, body) {
     (/[.]$/.test(text) && !/\b(etc|ff|u\.\s?a|z\.\s?b)\.$/i.test(text) && ratio < 1.5)
   )
     return false;
+  if (STANDING.test(text)) return true;
   if (/[:]$/.test(text) && ratio < 1.15 && !NUMBERING.test(text)) return false;
   if (/^\p{Ll}/u.test(text) && !block.mark && ratio < 1.5) return false;
   if (
@@ -153,6 +210,10 @@ function couldBe(block, style, body) {
   }
   if (ratio < 1.6 && DATE.test(text) && lettersIn(text.replace(DATE_WORDS, '')) < 8) return false;
   if (WEEKDAY.test(text)) return false;
+  // `I have …`, `… yes no`, and a question with boxes for the answers are to be filled in.
+  if (STATEMENT.test(text.replace(NUMBERING, '')) || ANSWERS.test(text)) return false;
+  if (/^\(.*\)$/.test(text) && ratio < 1.6) return false;
+  if (block.isOnForm && /\?$/.test(text) && ratio < 1.6) return false;
   if (ONLY_WHEN.test(text) && !/^(anlage|teil|kapitel|abschnitt|part)/i.test(text)) return false;
   if (SENTENCES.test(text.replace(/[„“"][^„“”"]*[“”"]/g, '')) && text.length > 60 && ratio < 2)
     return false;
@@ -202,8 +263,65 @@ function markBookmarks(candidates, bookmarks) {
   return found;
 }
 
+/** Whether the numbers stand before paragraphs, as in a law: a short one among them is no heading. */
+function numbersText(own, blocks) {
+  const { size } = own[0].block.lines[0];
+  const texts = blocks.filter(
+    ({ lines, isEntry }) =>
+      !isEntry &&
+      Math.abs(lines[0].size - size) < 0.05 * size &&
+      !isBold(lines[0]) &&
+      /^\d{1,2}(?:\.\d{1,2})+\.?\s/.test(lines[0].text) &&
+      (textOf(lines).length > 120 || /[.,;]$/.test(last(lines).text))
+  );
+  return texts.length > 0.3 * own.length;
+}
+
+/** The number before the last one of a heading, and the last one: `3.2.` and `4` of `3.2.4`. */
+const placeOf = number => {
+  const parts = number.split('.');
+  return { value: Number(parts.pop()), parent: parts.join('.') };
+};
+
+/**
+ * Texts whose number stands between those of headings: `2.6` after `2.5`, `c.` after `b.`. They
+ * look like them, or only lack the bold letters or a text below.
+ */
+function addSiblings(headings, candidates, blocks) {
+  const known = new Set(headings);
+  const open = candidates.filter(entry => {
+    const { block, number, style } = entry;
+    if (known.has(entry) || block.lines.length > 2 || style.text.length > 110) return false;
+    if (block.lines.some(entryNumber)) return false;
+    // A line that ends with a colon says what follows, unless the headings end like this, too.
+    if (/:$/.test(style.text) && !headings.some(other => /:$/.test(other.style.text))) return false;
+    return number?.includes('.') || (block.mark?.value !== undefined && entry.key);
+  });
+  if (!open.length) return headings;
+  const isBefore = (entry, other) => {
+    if (Math.abs(entry.style.size - other.style.size) > 0.08 * entry.style.size) return false;
+    if (entry.number?.includes('.')) {
+      if (!other.number) return false;
+      const [a, b] = [placeOf(entry.number), placeOf(other.number)];
+      return a.parent === b.parent && b.value === a.value + (other.index > entry.index ? 1 : -1);
+    }
+    const [a, b] = [entry.block.mark, other.block.mark];
+    if (!b || a.kind !== b.kind || entry.key !== other.key) return false;
+    return b.value === a.value + (other.index > entry.index ? 1 : -1);
+  };
+  const free = new Set(open.filter(entry => entry.style.isBold || !numbersText([entry], blocks)));
+  // The one after a text that turned out to be a heading is one, too.
+  const all = [...headings];
+  for (let from = 0; from < all.length && free.size; from += 1) {
+    for (const entry of free) {
+      if (isBefore(entry, all[from]) && free.delete(entry)) all.push(entry);
+    }
+  }
+  return all.sort((a, b) => a.index - b.index);
+}
+
 /** How often a style stands for a heading, not for running text. */
-function trustedStyles(entries, body, blocks) {
+function trustedStyles(entries, body, blocks, tables) {
   const styles = new Map();
   for (const entry of entries) {
     const { size, isBold: bold } = entry.style;
@@ -213,7 +331,7 @@ function trustedStyles(entries, body, blocks) {
     if (!styles.has(entry.key)) styles.set(entry.key, []);
     styles.get(entry.key).push(entry);
   }
-  const all = blocks.length;
+  const all = blocks.length + tables.length;
   for (const own of styles.values()) {
     const { isBold: bold } = own[0].style;
     const ratio = mostOf(own.map(entry => entry.ratio));
@@ -225,7 +343,13 @@ function trustedStyles(entries, body, blocks) {
     if (isLarger) isTrusted ||= own.length < 0.5 * all || own.length <= 3;
     else if (bold && !body.isBold && ratio > 0.92) {
       isTrusted ||= followed >= 0.6 && own.length < 0.4 * all;
-    } else if (numbered >= 0.8 * own.length && numbered >= 3 && followed >= 0.7 && ratio > 0.98) {
+    } else if (
+      numbered >= 0.8 * own.length &&
+      numbered >= 3 &&
+      followed >= 0.7 &&
+      ratio > 0.98 &&
+      !numbersText(own, blocks)
+    ) {
       isTrusted ||= own.every(({ number }) => number?.includes('.') || bold);
     }
     for (const entry of own) entry.isHeading = isTrusted;
@@ -237,29 +361,33 @@ function trustedStyles(entries, body, blocks) {
  *
  * @param {Object[]} blocks - Texts outside tables, in reading order.
  * @param {{ title: string, depth: number }[]} bookmarks
+ * @param {Object[]} [tables]
  */
-export function markHeadings(blocks, bookmarks) {
+export function markHeadings(blocks, bookmarks, tables = []) {
   if (!blocks.length) return;
-  const body = bodyOf(blocks);
+  const body = bodyOf(blocks, tables);
+  const scales = scalesOf(blocks, body);
   const candidates = [];
   blocks.forEach((block, index) => {
-    const style = styleOf(block);
+    const scale = scales.get(block.page);
+    const style = styleOf(block, scale);
     if (!couldBe(block, style, body)) return;
     const [, number] = NUMBERING.exec(style.text) || [];
-    const after = textAfter(blocks, index, style.size);
+    const size = style.size / scale;
+    const after = textAfter(blocks, index, size);
     // A page can be set in smaller letters than the rest of the file.
     const isLocal =
       style.isBold &&
       (number || block.mark) &&
       after?.lines.length > 1 &&
       !isBold(after.lines[0]) &&
-      Math.abs(after.lines[0].size - style.size) < 0.05 * style.size;
+      Math.abs(after.lines[0].size - size) < 0.05 * size;
     const ratio = isLocal ? Math.max(1, style.size / body.size) : style.size / body.size;
     // A heading has a text: more of the same look below it is a list of names, not a heading.
     const next =
       after &&
-      (!isBold(after.lines[0]) || after.lines[0].size < 0.95 * style.size || !style.isBold) &&
-      after.lines[0].size < 1.05 * style.size;
+      (!isBold(after.lines[0]) || after.lines[0].size < 0.95 * size || !style.isBold) &&
+      after.lines[0].size < 1.05 * size;
     // The last line of a page has nothing to be the heading of.
     const isLast = blocks[index + 1]?.page !== block.page && index + 1 < blocks.length;
     if (isLast && block.isLow && ratio < 1.6) return;
@@ -271,6 +399,17 @@ export function markHeadings(blocks, bookmarks) {
   const hasDepths = new Set(bookmarks.map(({ depth }) => depth)).size > 1;
   const hasBookmarks = found >= 3 && found >= 0.5 * bookmarks.length;
   if (!hasBookmarks) for (const entry of candidates) entry.depth = undefined;
+  // A name that comes again and again is that of a page or of a part of an entry.
+  const names = candidates.filter(({ style }) => STANDING.test(style.text));
+  const countOf = ({ style }) => names.filter(other => other.style.text === style.text).length;
+  const standing = new Set(
+    names.filter(
+      entry => countOf(entry) === 1 && blocks[entry.index + 1]?.page === entry.block.page
+    )
+  );
+  const repeated = new Set(
+    names.filter(entry => /:$/.test(entry.style.text) && countOf(entry) > 3)
+  );
   const styled = candidates.filter(
     ({ ratio, style, number, depth, block }) =>
       depth !== undefined ||
@@ -283,8 +422,11 @@ export function markHeadings(blocks, bookmarks) {
       (number && block.lines.length <= 2 && style.text.length < 110) ||
       (number?.includes('.') && block.lines.length <= 3 && style.text.length < 170)
   );
-  trustedStyles(styled, body, blocks);
-  const headings = styled.filter(({ isHeading, next, ratio, depth, block, number, style }) => {
+  trustedStyles(styled, body, blocks, tables);
+  const seen = candidates.filter(entry => {
+    if (standing.has(entry)) return true;
+    if (repeated.has(entry)) return false;
+    const { isHeading, next, ratio, depth, block, number, style } = entry;
     if (!isHeading) return false;
     if (depth !== undefined) return true;
     if (block.isInList && !((number || block.mark) && (style.isBold || ratio >= 1.14)))
@@ -293,6 +435,7 @@ export function markHeadings(blocks, bookmarks) {
     if (ONLY_MONTH.test(style.text) && (!next || block.page === 0)) return false;
     return ratio >= 1.14 || next;
   });
+  const headings = addSiblings(seen, candidates, blocks);
   // Bookmarks without levels name headings, not their order.
   if (!hasDepths) for (const entry of headings) entry.depth = undefined;
   setLevels(headings);

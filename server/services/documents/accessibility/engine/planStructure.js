@@ -11,6 +11,7 @@ import { textAt } from './pdfObjects.js';
 import { markGrounds } from './structure/shapes.js';
 import {
   boxOnPage,
+  isBold,
   markStrong,
   median,
   shareInside,
@@ -34,6 +35,7 @@ import { declaredLanguage, mainLanguage } from './structure/language.js';
 import { headOf, nodeMaker } from './structure/nodes.js';
 import { layPage, readPage } from './structure/page.js';
 import { dropRepeated, markRunning } from './structure/running.js';
+import { nameTables } from './structure/tableNames.js';
 import { isNumeric } from './structure/textTable.js';
 
 const DOUBTFUL = 0.25;
@@ -80,10 +82,13 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
     hasScans && letters < 300 && pictures.some(({ box }) => shareInside(sheet, box) > 0.85);
   for (const state of states) {
     const { index } = state;
-    const { blocks: own, doubt } = layPage(state);
+    const { blocks: laid, doubt } = layPage(state);
+    const own = nameTables(laid);
     setPage(own, index, state.turn);
     const { sheet } = state.parts;
+    const isForm = isToFill(state);
     for (const block of own) {
+      block.isOnForm = isForm;
       if (block.lines) block.isLow = block.lines[0].base < sheet[1] + 0.12 * (sheet[3] - sheet[1]);
     }
     confidence.push(Math.max(0, Math.min(1, 1 - doubt)));
@@ -97,7 +102,8 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   const bodySize = weightedSize(texts);
   markContents(blocks);
   markNotes(blocks, bodySize);
-  markHeadings(texts, doc ? bookmarksOf(doc) : []);
+  const tables = blocks.filter(({ kind }) => kind === 'table');
+  markHeadings(texts, doc ? bookmarksOf(doc) : [], tables);
   markCaptions(blocks);
   blocks = joinBroken(blocks);
   blocks = joinTables(blocks, cell => {
@@ -150,6 +156,17 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   };
 }
 
+/** Whether a page is a form: fields, or boxes to tick. */
+function isToFill({ glyphs, forms, parts }) {
+  const fields = forms.length + glyphs.filter(({ form }) => form).length;
+  const signs = glyphs.filter(({ char }) => /[☐☑☒□◻]/u.test(char)).length;
+  const boxes = parts.marks.filter(
+    ({ box: [l, b, r, t], lineColor, hasCurves }) =>
+      lineColor && !hasCurves && r - l > 6 && Math.abs(r - l - (t - b)) < 2
+  ).length;
+  return fields + signs + boxes > 5;
+}
+
 const allText = states =>
   states
     .map(({ glyphs }) => glyphs.map(({ char, isSpace }) => (isSpace ? ' ' : char)).join(''))
@@ -186,7 +203,10 @@ function tornTables(blocks) {
     const before = tables[at];
     const [a, b] = [before.lastBox || before.box, table.box];
     const gap = a[1] - b[3];
-    const isBelow = (before.endPage ?? before.page) === table.page && gap > -8 && gap < 8;
+    // Without names of its own the lower one goes on with the columns of the one above.
+    const isHeadless = table.columns === before.columns && !headOf(table).rows;
+    const isBelow =
+      (before.endPage ?? before.page) === table.page && gap > -8 && gap < (isHeadless ? 30 : 8);
     const shared = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
     const isSame = shared > 0.9 * Math.max(a[2] - a[0], b[2] - b[0]);
     return isBelow && isSame ? [table.page] : [];
@@ -229,7 +249,7 @@ function besideTables(blocks) {
 
 /** A first row with one text over all columns is the title of a table, not the head of its columns. */
 function titled(block) {
-  if (block.kind !== 'table' || block.rows < 4 || block.columns < 3) return [block];
+  if (block.kind !== 'table' || block.rows < 4 || block.columns < 2) return [block];
   const rowOf = at => block.cells.filter(cell => cell.row === at);
   const [title, ...others] = rowOf(0);
   const isTitle =
@@ -238,11 +258,12 @@ function titled(block) {
     !others.length &&
     title.blocks.length > 0 &&
     title.blocks.every(({ kind }) => kind === 'text') &&
-    rowOf(1).filter(({ blocks }) => blocks.length).length > 1;
+    [1, 2].some(at => rowOf(at).filter(({ blocks }) => blocks.length).length > 1);
   if (!isTitle) return [block];
   block.cells = block.cells.filter(cell => cell !== title);
   for (const cell of block.cells) cell.row -= 1;
   block.rows -= 1;
+  if (block.headRows) block.headRows -= 1;
   const [first] = title.blocks;
   const lines = title.blocks.flatMap(own => own.lines);
   return [{ ...first, lines, mark: null, isCaption: true, captionOf: block }, block];
@@ -321,10 +342,17 @@ function holdsText({ cells, isDrawn }) {
       .join(' ')
       .trim();
   const texts = new Map(cells.map(cell => [`${cell.row}/${cell.column}`, textIn(cell)]));
+  const values = new Map();
+  for (const [place, text] of texts) {
+    const row = parseInt(place, 10);
+    if (isNumeric(text)) values.set(row, (values.get(row) || 0) + 1);
+  }
   const torn = cells.filter(({ row, column, rowSpan }) => {
     const text = texts.get(`${row}/${column}`);
     const next = texts.get(`${row + rowSpan}/${column}`);
     if (!next || !/^\p{Ll}/u.test(next)) return false;
+    // A row with values of its own is no second line of the one above.
+    if (values.get(row + rowSpan) > 1) return false;
     return /\p{Ll}-$/u.test(text) || (!isDrawn && text.length > 14 && /[\p{L},]$/u.test(text));
   }).length;
   return torn > 1;
@@ -358,10 +386,50 @@ function lacksValues({ cells, rows, columns }) {
   return own.length > 1 && full.length > 2 && full.some(isGap);
 }
 
+/** Whether a cell holds a table, or a heading in the middle of other text: the page itself, not a value. */
+function holdsPage({ cells, isDrawn }) {
+  const isHeading = ({ lines }, usual) =>
+    lines && isBold(lines[0]) && lines.length < 3 && lines[0].size > 1.12 * usual;
+  const sizes = cells.flatMap(({ blocks }) =>
+    blocks.flatMap(({ lines = [] }) => lines.map(({ size }) => size))
+  );
+  const usual = median(sizes);
+  return cells.some(
+    ({ row, blocks }) =>
+      (isDrawn && blocks.some(({ kind }) => kind === 'table')) ||
+      (row > 0 &&
+        blocks.length > 2 &&
+        blocks.slice(1).some((block, at) => isHeading(block, usual) && blocks[at + 2]))
+  );
+}
+
+/** Whether columns of values stand below a head that has no name for them. */
+function lacksNames(table) {
+  const { cells, columns } = table;
+  const { rows: head } = headOf(table);
+  if (!head || columns < 3) return false;
+  const isFilled = ({ blocks }) =>
+    blocks.some(({ kind, lines }) => kind !== 'text' || /[\p{L}\p{N}%€]/u.test(textOf(lines)));
+  const named = new Set();
+  const used = new Map();
+  for (const cell of cells) {
+    if (!isFilled(cell)) continue;
+    for (let at = cell.column; at < cell.column + cell.colSpan; at += 1) {
+      if (cell.row < head) named.add(at);
+      else if (cell.colSpan === 1 && isNumeric(textOf(cell.blocks.flatMap(own => own.lines || []))))
+        used.set(at, (used.get(at) || 0) + 1);
+    }
+  }
+  // The numbers and names of the rows need no name themselves.
+  const first = leastOf([...named].filter(at => at > 0));
+  return [...used].some(([at, count]) => at > first && count > 1 && !named.has(at));
+}
+
 /** The pages on which a person should look at a table. */
 function oddPages(table, isRecognised) {
   const { page: start, endPage = start } = table;
-  if (isOddTable(table) || hasNoHead(table) || (isRecognised(start) && lacksValues(table)))
+  const isOdd = isOddTable(table) || hasNoHead(table) || lacksNames(table) || holdsPage(table);
+  if (isOdd || (isRecognised(start) && lacksValues(table)))
     return [start, ...oddParts(table, start, endPage)];
   return oddParts(table, start, endPage);
 }
@@ -385,8 +453,13 @@ function oddParts({ cells, isDrawn }, start, end) {
 function isOddTable({ cells, rows, columns, isDrawn }) {
   const filled = cells.filter(({ blocks }) => blocks.length).length;
   const covered = cells.reduce((sum, { rowSpan, colSpan }) => sum + rowSpan * colSpan, 0);
+  // The name of a group of rows fills its row.
+  const groups = cells.filter(
+    ({ row, colSpan, blocks }) => row > 0 && colSpan === columns && blocks.length === 1
+  );
+  const isGroup = at => groups.some(({ row }) => row === at);
   if (!isDrawn) {
-    if (filled >= 0.75 * rows * columns) return false;
+    if (filled >= 0.75 * (rows - groups.length) * columns) return false;
     // Empty cells are fine below a full head, as long as every row says something about its name.
     const inRow = at => cells.filter(({ row, blocks }) => row === at && blocks.length).length;
     // A head can have two or three levels.
@@ -394,9 +467,11 @@ function isOddTable({ cells, rows, columns, isDrawn }) {
       cells.filter(({ row, blocks }) => row < 3 && blocks.length).map(({ column }) => column)
     );
     const isSparse =
-      filled >= 0.5 * rows * columns &&
+      filled >= 0.5 * (rows - groups.length) * columns &&
       headed.size >= columns - 1 &&
-      Array.from({ length: rows }, (_, at) => inRow(at)).every(count => count > 1);
+      Array.from({ length: rows }, (_, at) => inRow(at)).every(
+        (count, at) => count > 1 || isGroup(at)
+      );
     return !isSparse;
   }
   return covered !== rows * columns || filled < 0.35 * cells.length;

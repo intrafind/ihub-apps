@@ -112,7 +112,11 @@ function groupsOf(bands, room, size, level) {
       if (!group.bands.length) groups.pop();
       else group.spans = mergedSpans(group.bands.flatMap(({ spans }) => spans));
     }
-    if (group?.isWide && !next.isWide) moveTail(group, next, room, size, level);
+    if (group?.isWide && !next.isWide) {
+      // Names and values far below the left column alone are columns of their own.
+      const tail = moveTail(group, next, room, size, level);
+      if (tail) addTo(groups, groupsOf(tail, room, size, level));
+    }
     group = next;
     groups.push(group);
   }
@@ -133,14 +137,16 @@ const isRuledOff = (level, high, low, gutter, size) =>
 /**
  * A heading below two columns belongs to what comes after them, not to the left column. The end
  * of a longer left column does not: it goes on without a gap wider than those above it.
+ *
+ * @returns {Object[]|null} Bands far below that have gaps of their own: they are no part of either.
  */
 function moveTail(group, next, room, size, level) {
   const { bands } = group;
   const gutter = guttersOf(group.spans, room)[0];
-  if (!gutter) return;
+  if (!gutter) return null;
   const isLeft = ({ spans }) => last(spans)[1] <= gutter[0] + 0.1;
   const final = bands.findLastIndex(band => !isLeft(band));
-  if (final < 0 || final === bands.length - 1) return;
+  if (final < 0 || final === bands.length - 1) return null;
   const above = bands.slice(0, final + 1).flatMap(({ items }) => items);
   const columns = columnsOf(above, [gutter]);
   const right = columns[1];
@@ -156,9 +162,15 @@ function moveTail(group, next, room, size, level) {
   );
   // Rows with a gap of their own are no text below the columns.
   const wide = bands.findLastIndex(({ spans }) => guttersOf(spans, room).length > 0);
-  for (let at = Math.max(final, wide) + 1; at < bands.length; at += 1) {
+  for (let at = final + 1; at < bands.length; at += 1) {
     const [before, tail] = [bands[at - 1], bands[at]];
     const gap = gapAt(at);
+    if (at <= wide) {
+      if (gap < 4 * size) continue;
+      const own = bands.splice(at);
+      group.spans = mergedSpans(bands.flatMap(({ spans }) => spans));
+      return own;
+    }
     const isApart = gap > 2.4 * size || isRuledOff(level, before.low, tail.top, gutter, size);
     const share = shareBefore(right, tail.items);
     const isAfter = isApart || (share === null ? gap > 1.2 * size : share > 0.95);
@@ -166,8 +178,9 @@ function moveTail(group, next, room, size, level) {
     next.bands.unshift(...bands.splice(at));
     group.spans = mergedSpans(bands.flatMap(({ spans }) => spans));
     next.spans = mergedSpans(next.bands.flatMap(({ spans }) => spans));
-    return;
+    return null;
   }
+  return null;
 }
 
 /** Items of a group by the columns its gutters make. */
@@ -345,17 +358,38 @@ function placeNotes(parts, labels, rest, size) {
   return true;
 }
 
+const COUNTED_NAME = /^(\p{L}+\.?) ?(\d{1,3})[.:)]?$/u;
+
 /** `Item 1`, `Item 2`: one word with a number that grows. */
 function isCounted(labels) {
-  const found = bandInOrder(labels).map(({ line }) =>
-    /^(\p{L}+\.?) ?(\d{1,3})[.:)]?$/u.exec(line.text)
-  );
+  const found = bandInOrder(labels).map(({ line }) => COUNTED_NAME.exec(line.text));
   return (
     found.length > 2 &&
     found.every(
       (own, at) => own && (!at || (own[1] === found[0][1] && +own[2] > +found[at - 1][2]))
     )
   );
+}
+
+/** Puts a label into the line that starts beside it; the next lines of the text start there, too. */
+function joinLabel(part) {
+  if (part.label.length > 1) return;
+  const [label] = part.label;
+  const joined = line => ({ ...joinedLine([label, { line }]), hang: line.u0, isRow: false });
+  const [start] = part.rest
+    .filter(item => item.line && isLevelWith(label, item))
+    .sort((a, b) => a.box[0] - b.box[0]);
+  if (start) {
+    part.rest[part.rest.indexOf(start)] = asItem(joined(start.line));
+    part.label = [];
+    return;
+  }
+  // A text in a box of its own is put together already.
+  const [first] = part.rest;
+  const [block] = first?.atom?.kind === 'group' ? first.atom.blocks : [];
+  if (block?.kind !== 'text' || block.mark || !isLevelWith(label, { line: block.lines[0] })) return;
+  block.lines = [joined(block.lines[0]), ...block.lines.slice(1)];
+  part.label = [];
 }
 
 /**
@@ -399,11 +433,14 @@ function labelledParts([labels, ...others], size, isRight = false) {
     parts.unshift({ label: [], rest: [], top: Infinity });
   }
   if (parts.length < 2) return null;
+  const isJoined = isCounted(labels);
   for (const item of rest) {
     const own = parts.filter(({ top }) => topOf(item) < top);
     (last(own) || parts[0]).rest.push(item);
   }
   const used = parts.filter(part => part.rest.length);
+  // `Item 1` and its title are one entry, as in a list of tables.
+  if (isJoined) for (const part of used) joinLabel(part);
   if (isAside) return parts.filter(part => part.label.length || part.rest.length);
   return used.length >= 0.6 * parts.length ? parts : null;
 }
@@ -665,6 +702,22 @@ function splitByOrder(group, room, size, level) {
         gutters
       ).filter(column => column.length).length > 1;
     if (!isWide(above) || !isWide(below)) continue;
+    // One name above each column, close to a text or a list below it: read with its column.
+    const names = columnsOf(bands[0].items, gutters);
+    const isNames =
+      at === 0 &&
+      !isRuled &&
+      gaps[0] < 2.5 * size &&
+      names.every(own => own.length === 1 && own[0].line && own[0].line.text.length < 40) &&
+      columnsOf(
+        below.flatMap(band => band.items),
+        gutters
+      ).every(
+        own =>
+          own.some(({ atom }) => atom?.kind === 'group') ||
+          (own.length > 3 && own.some(({ line }) => line?.text.length > 20))
+      );
+    if (isNames) continue;
     if (runsOn(above, below, gutters, size)) continue;
     const share = shareBefore(
       above.flatMap(band => band.items),
@@ -1008,8 +1061,10 @@ function goesOn(paragraph, next, column, context) {
   }
   if (hasHyphen && goesOnSmall) return true;
   // The lines of a title are broken where it looks good, not where they are full.
+  const isSmallTitle =
+    size > 1.1 * context.body && lineBold && nextBold && line.text.length > 15 && lines.length < 3;
   const isTitle =
-    size > 1.3 * context.body &&
+    (size > 1.3 * context.body || isSmallTitle) &&
     step < 1.45 * size &&
     Math.abs(ratio - 1) < 0.03 &&
     lines.length < 5 &&

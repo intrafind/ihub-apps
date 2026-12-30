@@ -222,7 +222,11 @@ export function joinLabels(blocks) {
 export function markCaptions(blocks) {
   blocks.forEach((block, at) => {
     if (block.kind !== 'figure' && block.kind !== 'table') return;
-    for (const other of [blocks[at + 1], blocks[at - 1]]) {
+    // The name of a table stands above it, that of a figure below; the other one can be of the next.
+    const [above, below] = [blocks[at - 1], blocks[at + 1]];
+    const isTable = block.kind === 'table';
+    const isOfNext = blocks[at + 2]?.kind === 'table' && blocks[at + 2].page === block.page;
+    for (const other of isTable ? [above, ...(isOfNext ? [] : [below])] : [below, above]) {
       if (other?.kind !== 'text' || other.isCaption || other.level || other.lines.length > 5)
         continue;
       const text = textOf(other.lines);

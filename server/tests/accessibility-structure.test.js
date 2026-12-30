@@ -2002,3 +2002,228 @@ describe('notes close to the text', () => {
     assert.match(plan.children.map(wordsOf).join(' '), /^\(1\) The office.*\(2\) The office/);
   });
 });
+
+describe('names and numbers that were read wrongly', () => {
+  /** Rows of texts at the given places, each `step` below the one before. */
+  const writeRows = (write, rows, places, top, step = 16, size = 10, font) =>
+    rows.forEach((row, no) =>
+      row.forEach((text, at) => text && write(text, places[at], top - no * step, size, font))
+    );
+  const rowTexts = plan =>
+    all(plan, 'TR').map(({ children }) => children.map(cell => wordsOf(cell).trim()));
+
+  it('reads letters set apart as words', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      let x = 60;
+      for (const char of 'GARTEN FEST') {
+        if (char !== ' ') sheet.drawText(char, { x, y: 740, size: 18, font: bold });
+        x += (char === ' ' ? 0 : bold.widthOfTextAtSize(char, 18)) + (char === ' ' ? 9 : 4);
+      }
+      PROSE.forEach((line, at) => write(line, 60, 700 - at * 14));
+    });
+    const [heading] = plan.children;
+    assert.equal(heading.role, 'H1');
+    assert.equal(heading.actualText ?? wordsOf(heading), 'GARTEN FEST');
+  });
+
+  it('keeps the raised digit of a unit in the short line below a picture', async () => {
+    const { plan } = await planOf(({ page, plain, picture }) => {
+      const { page: sheet, write } = page();
+      PROSE.forEach((line, at) => write(line, 60, 760 - at * 14));
+      sheet.drawImage(picture, { x: 60, y: 402, width: 200, height: 200 });
+      write('80 m', 60, 400);
+      write('2', 60.3 + plain.widthOfTextAtSize('80 m', 11), 404, 10);
+    });
+    assert.match(outline(plan).at(-1), /80 m ?2$/);
+  });
+
+  it('takes a numbered text between headings as one, but no statement and no answers', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { write } = page();
+      ['2.1 Paths', '2.2 Trees', '2.3 Benches', '2.4 Lamps'].forEach((text, part) => {
+        write(text, 60, 760 - part * 110, 11, part === 2 ? undefined : bold);
+        PROSE.forEach((line, at) => write(line, 60, 742 - part * 110 - at * 14));
+      });
+      write('I have read the rules', 60, 300, 11, bold);
+      PROSE.forEach((line, at) => write(line, 60, 282 - at * 14));
+    });
+    const headings = flat(plan.children).filter(({ role }) => /^H\d/.test(role));
+    assert.deepEqual(headings.map(wordsOf), ['2.1 Paths', '2.2 Trees', '2.3 Benches', '2.4 Lamps']);
+  });
+
+  it('takes the name of an agenda as a heading in any look', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      PROSE.forEach((line, at) => write(line, 60, 760 - at * 14));
+      write('Agenda:', 60, 660);
+      PROSE.forEach((line, at) => write(line, 60, 630 - at * 14));
+    });
+    assert.ok(outline(plan).includes('H1 Agenda:'));
+  });
+
+  it('keeps a heading over two lines together', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { write } = page();
+      write('Election of the board in 2031', 60, 760, 13, bold);
+      write('Results of the vote in all parts of the town of Musterstadt', 60, 744, 13, bold);
+      PROSE.forEach((line, at) => write(line, 60, 715 - at * 14));
+    });
+    assert.equal(
+      outline(plan)[0],
+      'H1 Election of the board in 2031 Results of the vote in all parts of the town of Musterstadt'
+    );
+  });
+
+  it('gives one unit below the names to all columns', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { write } = page();
+      const places = [60, 220, 300, 380, 460];
+      writeRows(write, [['Kind', 'North', 'South', 'East', 'West']], places, 700, 16, 10, bold);
+      write('[EUR]', 340, 686, 10, bold);
+      writeRows(
+        write,
+        ['Paper', 'Glass', 'Metal', 'Wood'].map((name, no) => [
+          name,
+          `${12 + no},4`,
+          `${31 + no},5`,
+          `${47 + no},1`,
+          `${58 + no},9`
+        ]),
+        places,
+        666
+      );
+    });
+    const unit = flat(plan.children).find(({ role, colSpan }) => role === 'TH' && colSpan === 4);
+    assert.equal(wordsOf(unit).trim(), '[EUR]');
+  });
+
+  it('reads the rows of a table whose body was drawn as one box', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      const widths = [160, 80, 80, 80];
+      drawGrid(sheet, { x: 60, top: 760, widths, height: 20, rows: 1 });
+      drawGrid(sheet, { x: 60, top: 740, widths: [400], height: 180, rows: 1 });
+      const places = [66, 240, 320, 400];
+      writeRows(write, [['Group', 'Yes', 'No', 'All']], places, 746, 16, 10, bold);
+      write('Age of the persons', 200, 720);
+      const rows = ['up to 20', 'up to 40', 'up to 60', 'older'].map((name, no) => [
+        name,
+        `${20 + no}`,
+        `${50 + no}`,
+        `${70 + 2 * no}`
+      ]);
+      writeRows(write, rows, places, 700);
+    });
+    const rows = rowTexts(plan);
+    assert.deepEqual(rows[1], ['Age of the persons']);
+    assert.deepEqual(rows[2], ['up to 20', '20', '50', '70']);
+    assert.equal(rows.length, 6);
+    assert.deepEqual(reasonsOf(plan), []);
+  });
+
+  it('keeps a numbered table with one wide column', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      drawGrid(sheet, { x: 60, top: 760, widths: [30, 370, 70], height: 80, rows: 4 });
+      for (let no = 0; no < 4; no += 1) {
+        const top = 746 - no * 80;
+        write(`1.${no + 1}`, 64, top);
+        PROSE.forEach((line, at) => write(`${line} and`, 96, top - at * 14));
+        write(`${no + 3},50`, 470, top);
+      }
+    });
+    const rows = rowTexts(plan);
+    assert.equal(rows.length, 4);
+    assert.ok(rows.every(row => row.length === 3));
+  });
+
+  it('parts two tables with a heading between them', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { write } = page();
+      const places = [60, 260, 340, 420];
+      const names = ['Men', 'Women', 'Children', 'Guests'];
+      const body = names.map((name, no) => [name, `${100 + no}`, `${200 + no}`, `${300 + no}`]);
+      writeRows(write, [['Persons', '2031', '2032', '2033']], places, 740, 16, 10, bold);
+      writeRows(write, body, places, 724);
+      write('Out of work', 60, 652, 10, bold);
+      writeRows(write, [['Persons', '2030', '2031', '2032']], places, 636, 16, 10, bold);
+      writeRows(write, body, places, 620);
+    });
+    assert.equal(all(plan, 'Table').length, 2);
+    assert.ok(outline(plan).some(text => /^(H\d|P|Caption) Out of work$/.test(text)));
+  });
+
+  it('marks a table whose cells hold headings of the page', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      drawGrid(sheet, { x: 60, top: 760, widths: [100, 320, 70], height: 180, rows: 4 });
+      ['Office', 'Rules', 'State'].forEach((name, at) =>
+        write(name, [66, 166, 490][at], 740, 10, bold)
+      );
+      ['First', 'Second', 'Third'].forEach((name, no) => {
+        const top = 560 - no * 180;
+        write(name, 66, top);
+        write('open', 490, top);
+        PROSE.slice(0, 3).forEach((line, at) => write(line, 166, top - at * 13, 10));
+        write('A heading', 166, top - 62, 14, bold);
+        PROSE.slice(0, 3).forEach((line, at) => write(line, 166, top - 84 - at * 13, 10));
+      });
+    });
+    assert.equal(all(plan, 'Table').length, 1);
+    assert.ok(reasonsOf(plan).includes('unsure-table'));
+  });
+
+  it('says the names of the bars of a chart with the chart, also when they are drawn twice', async () => {
+    const names = [
+      'North',
+      'Old town',
+      'River side',
+      'Hill',
+      'Harbour',
+      'West end',
+      'Upper fields'
+    ];
+    const { plan } = await planOf(({ page, plain }) => {
+      const { page: sheet, write } = page();
+      PROSE.forEach((line, at) => write(line, 60, 780 - at * 14));
+      for (let time = 0; time < 2; time += 1)
+        names.forEach((name, at) =>
+          write(name, 156 - plain.widthOfTextAtSize(name, 9), 640 - at * 20, 9)
+        );
+      names.forEach((_, at) => {
+        const width = 300 - at * 31;
+        sheet.drawRectangle({
+          x: 160,
+          y: 636 - at * 20,
+          width,
+          height: 14,
+          color: rgb(0.3, 0.6, 0.8)
+        });
+        write(`${90 - at * 9},${at + 1}`, 165 + width, 640 - at * 20, 9);
+      });
+    });
+    const said = plan.children.filter(({ role }) => role !== 'Figure').map(wordsOf);
+    assert.equal(all(plan, 'Figure').length, 1);
+    assert.ok(!said.some(text => names.some(name => text.includes(name))), said.join(' | '));
+  });
+
+  it('says a sentence that stands on a drawing', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      PROSE.forEach((line, at) => write(line, 60, 780 - at * 14));
+      for (let at = 0; at < 9; at += 1)
+        sheet.drawEllipse({
+          x: 120 + at * 30,
+          y: 560,
+          xScale: 60,
+          yScale: 60,
+          borderColor: rgb(0.2, 0.4, 0.8),
+          borderWidth: 1
+        });
+      write('"Who is going to pay for that?"', 150, 556, 12);
+    });
+    const said = flat(plan.children).filter(({ role }) => role !== 'Figure');
+    assert.ok(said.some(node => /Who is going to pay/.test(node.text ?? '')));
+  });
+});
