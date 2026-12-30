@@ -107,6 +107,21 @@ it called three right at once and two after a correction that was not complete. 
 because it held only the rest of a table from the page before. Such pages are shown now, which is not in the
 numbers.
 
+### How far the judges can be trusted
+
+The verdicts on order, tables and forms come from AI judges, so they were checked against a public benchmark with
+known faults (arXiv 2509.18965; 30 pages, each in a version labelled good and one damaged on purpose, 120 verdicts).
+
+- **Reading order:** none of 24 verdicts passed a damaged page. In 11 of 12 pairs the damaged version was judged worse.
+- **All but pictures:** 4 of 48 verdicts passed a damaged page. The judges are stricter than the labels: about half of the
+  pages labelled good were called wrong, mostly for headings or paragraphs that are really missing there.
+- **Two judges on the same page** agree in 58 of 60 cases, which says that they are steady, not that they are right.
+- **Picture descriptions:** 5 of 12 verdicts passed a poor description, because the caption beside it said enough. The judges
+  are not a measure for the quality of descriptions.
+
+The pages are English scholarly papers without forms or scans, and the benchmark names one specialist for its labels.
+It does not replace people who use a screen reader.
+
 ## The correction of a person
 
 A person corrects a page with the same steps as a model, and `applyReview.js` checks them in the same way. There are
