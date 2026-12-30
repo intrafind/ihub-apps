@@ -387,7 +387,10 @@ describe('Open WebUI reader: code and shared things', () => {
     assert.match(row('Tool Calculator').why, /total \(Adds VAT\)/);
     assert.match(row('Tool gone').why, /not in this export/);
     assert.equal(row('MCP server erp').outcome, 'manual');
-    assert.match(row('Tool Calculator (code), settings').why, /api_key, digits \(default: 2\)\./);
+    assert.match(row('Tool Calculator (code), settings').why, /settings: api_key\./);
+    const own = row('Tool Calculator (code), settings of each person');
+    assert.equal(own.outcome, 'manual');
+    assert.match(own.why, /values of their own: digits \(default: 2\)\. Exports do not hold them/);
   });
 
   it('says what filters did, for one assistant or for all', async () => {

@@ -717,5 +717,12 @@ export default {
     'Aus ihnen wurde keine App. Korrigieren Sie die Einrückung und importieren Sie die Datei noch einmal.',
   'Model menu at the wrong level': 'Modellmenü auf der falschen Ebene',
   '{1} is not valid YAML, most likely because its indentation is broken. Each level needs two more spaces than the one above it. Correct it, for example with a YAML checker, and import it again.':
-    '{1} ist kein gültiges YAML, wahrscheinlich weil die Einrückung fehlerhaft ist. Jede Ebene braucht zwei Leerzeichen mehr als die darüber. Korrigieren Sie sie, zum Beispiel mit einem YAML-Prüfprogramm, und importieren Sie die Datei noch einmal.'
+    '{1} ist kein gültiges YAML, wahrscheinlich weil die Einrückung fehlerhaft ist. Jede Ebene braucht zwei Leerzeichen mehr als die darüber. Korrigieren Sie sie, zum Beispiel mit einem YAML-Prüfprogramm, und importieren Sie die Datei noch einmal.',
+  'Variables of the LibreChat server': 'Variablen des LibreChat-Servers',
+  'The values of these variables stand in the ".env" file of the server, not in this file: {1}. An admin enters those iHub needs, such as keys and addresses, in the provider or the integration.':
+    'Die Werte dieser Variablen stehen in der Datei „.env“ des Servers, nicht in dieser Datei: {1}. Was iHub davon braucht, zum Beispiel Schlüssel und Adressen, muss ein Administrator beim Anbieter oder in der Integration eintragen.',
+  'Providers the model menu uses without settings here: {1}':
+    'Anbieter, die das Modellmenü nutzt und die hier keine Einstellungen haben: {1}',
+  'This file has no entry for them under "endpoints". Their keys, and often their address and their models, stand in the ".env" file of the server. An admin connects the same providers in iHub.':
+    'Diese Datei hat für sie keinen Eintrag unter „endpoints“. Ihre Schlüssel und oft auch ihre Adresse und ihre Modelle stehen in der Datei „.env“ des Servers. Ein Administrator muss dieselben Anbieter in iHub verbinden.'
 };

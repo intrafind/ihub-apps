@@ -60,7 +60,7 @@ export const openWebUi = {
       );
     const path = files.paths.find(isKnowledge);
     return path
-      ? say`${path} is a list of knowledge of Open WebUI. It holds no assistant. Add the export of the models (in Open WebUI: Workspace, Models, Export) and upload both together.`
+      ? say`${path} is a list of knowledge of Open WebUI. It holds no assistant. Add the export of the models (in Open WebUI: Workspace, Models, Export) and upload both together. No export holds the content of the files: download them in Open WebUI and add them to the upload.`
       : '';
   },
 

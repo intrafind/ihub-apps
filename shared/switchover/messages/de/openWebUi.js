@@ -79,9 +79,7 @@ export default {
     'Bisher: {1}. Beachten Sie das, wenn Sie es neu bauen.',
   'Bookkeeping of Open WebUI': 'Verwaltungsangaben von Open WebUI',
   '{1}, settings': '{1}, Einstellungen',
-  'It had these settings: {1}. {2}{3}': 'Es hatte diese Einstellungen: {1}. {2}{3}',
-  ' People could also have settings of their own.':
-    ' Personen konnten auch eigene Einstellungen haben.',
+  'It had these settings: {1}. {2}': 'Es hatte diese Einstellungen: {1}. {2}',
   'Tool {1} (code)': 'Tool {1} (Code)',
   'Python code that runs only inside Open WebUI. It was not run or converted.':
     'Python-Code, der nur in Open WebUI läuft. Er wurde weder ausgeführt noch umgewandelt.',
@@ -510,8 +508,8 @@ export default {
     'Übernommen als {1}. Die Adresse enthielt einen Teil, der ein Passwort sein kann, zum Beispiel einen Benutzernamen, einen Parameter oder einen Schlüssel im Pfad. Geben Sie ihn in iHub ein, wenn der Server ihn braucht.',
   'It held a part that can be a password, such as a user name, a parameter or a key in the path. That part was left out: enter it in iHub if the server needs it.':
     'Sie enthielt einen Teil, der ein Passwort sein kann, zum Beispiel einen Benutzernamen, einen Parameter oder einen Schlüssel im Pfad. Dieser Teil wurde weggelassen: Geben Sie ihn in iHub ein, wenn der Server ihn braucht.',
-  '{1} is a list of knowledge of Open WebUI. It holds no assistant. Add the export of the models (in Open WebUI: Workspace, Models, Export) and upload both together.':
-    '{1} ist eine Wissensliste aus Open WebUI. Sie enthält keinen Assistenten. Fügen Sie den Export der Modelle hinzu (in Open WebUI: Workspace, Models, Export) und laden Sie beides zusammen hoch.',
+  '{1} is a list of knowledge of Open WebUI. It holds no assistant. Add the export of the models (in Open WebUI: Workspace, Models, Export) and upload both together. No export holds the content of the files: download them in Open WebUI and add them to the upload.':
+    '{1} ist eine Wissensliste aus Open WebUI. Sie enthält keinen Assistenten. Fügen Sie den Export der Modelle hinzu (in Open WebUI: Workspace, Models, Export) und laden Sie beides zusammen hoch. Kein Export enthält den Inhalt der Dateien: Laden Sie sie in Open WebUI herunter und fügen Sie sie hinzu.',
   '{1} (default: {2})': '{1} (Standard: {2})',
   'Their values are in the export. This report hides those that may be a password.':
     'Ihre Werte sind im Export. Dieser Bericht verbirgt diejenigen, die ein Passwort sein können.',
@@ -527,5 +525,11 @@ export default {
   'Differs from {1}, which is more complete or stands first and was used.':
     'Weicht von {1} ab; diese Kopie ist vollständiger oder steht zuerst und wurde verwendet.',
   'The import does not take it over. If iHub now has a project with these files, you can add it there.':
-    'Der Import übernimmt sie nicht. Wenn iHub jetzt ein Projekt mit diesen Dateien hat, können Sie sie dort ergänzen.'
+    'Der Import übernimmt sie nicht. Wenn iHub jetzt ein Projekt mit diesen Dateien hat, können Sie sie dort ergänzen.',
+  '{1}, settings of each person': '{1}, Einstellungen jeder Person',
+  '{1} Exports do not hold them. Ask the people who use it to write them down before you switch Open WebUI off.':
+    '{1} Exporte enthalten diese Werte nicht. Bitten Sie die Personen, die es nutzen, sie aufzuschreiben, bevor Sie Open WebUI abschalten.',
+  'Each person could enter values of their own: {1}.':
+    'Jede Person konnte eigene Werte eintragen: {1}.',
+  'Each person could enter values of their own.': 'Jede Person konnte eigene Werte eintragen.'
 };

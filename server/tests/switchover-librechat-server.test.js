@@ -517,3 +517,25 @@ test('harmless settings of servers are shown, and a list of addresses is no prov
   const [title] = linesOf(result, 'Title of MCP server wiki: Wiki search');
   assert.equal(title.assistantName, 'Shop');
 });
+
+test('variables and built-in providers of the server are named, their values are elsewhere', async () => {
+  const entry = helper();
+  const root = {
+    ...specs({ ...entry, preset: { ...entry.preset, endpoint: 'azureOpenAI' } }),
+    endpoints: {
+      custom: [{ name: 'Hub', apiKey: '${HUB_KEY}', baseURL: '${HUB_URL:-x}/v1' }],
+      openAI: { titleConvo: true }
+    },
+    mcpServers: { wiki: { url: 'https://wiki.example.com', headers: { a: '${s3cretQ9x8}' } } }
+  };
+  const result = await convert(server(root));
+  const [variables, ...none] = linesOf(result, 'Variables of the LibreChat server');
+  assert.equal(none.length, 0);
+  assert.match(variables.why, /"\.env" file of the server, not in this file: HUB_KEY, HUB_URL\./);
+  const [provider] = linesOf(result, 'without settings here');
+  assert.match(provider.what, /: azureOpenAI$/);
+  assert.doesNotMatch(JSON.stringify(result.report), /s3cretQ9x8/);
+  const plain = await convert(server({ ...root, mcpServers: {}, endpoints: { azureOpenAI: {} } }));
+  assert.equal(linesOf(plain, 'Variables of').length, 0);
+  assert.equal(linesOf(plain, 'without settings here').length, 0);
+});

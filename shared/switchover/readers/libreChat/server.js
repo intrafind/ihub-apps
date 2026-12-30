@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { joined, say } from '../../messages.js';
-import { pointer } from '../../ledger.js';
+import { leavesOf, pointer } from '../../ledger.js';
 import { lost, manual, settleMany } from './fates.js';
 import { listed } from '../support.js';
 import { isHarmless, settleSettings } from './settings.js';
@@ -133,11 +133,54 @@ const CAN_HOLD_KEYS = new Set(
   )
 );
 
+/** The name of a variable of the server: short words in capital letters. */
+const VARIABLE = /\$\{([A-Z]{1,16}\d{0,2}(?:_[A-Z]{1,16}\d{0,2}|_\d{1,2}){0,7})(?=[}:])/g;
+
+/** What `${WIKI_TOKEN}` stands for is in no export: LibreChat reads it from its `.env` file. */
+function noteVariables(ledger, path, root) {
+  const texts = leavesOf(root)
+    .map(([, value]) => value)
+    .filter(isText);
+  const names = [
+    ...new Set(texts.flatMap(text => [...text.matchAll(VARIABLE)].map(([, name]) => name)))
+  ];
+  if (names.length === 0) return;
+  ledger.note({
+    file: path,
+    what: say`Variables of the LibreChat server`,
+    outcome: 'manual',
+    why: say`The values of these variables stand in the ".env" file of the server, not in this file: ${listed(names)}. An admin enters those iHub needs, such as keys and addresses, in the provider or the integration.`
+  });
+}
+
+/** Providers LibreChat knows by itself and that need no more than a key, by the name in the file. */
+const BUILT_IN = 'openAI azureOpenAI google anthropic bedrock assistants azureAssistants'.split(
+  ' '
+);
+
+/** Providers the model menu names and `endpoints` does not set up. */
+function noteBuiltInProviders(ledger, path, root) {
+  const inFile = new Set(Object.keys(isObject(root.endpoints) ? root.endpoints : {}));
+  const named = new Set(
+    listOf(root.modelSpecs?.list).map(spec => textOf(isObject(spec) ? spec.preset?.endpoint : ''))
+  );
+  const missing = BUILT_IN.filter(name => named.has(name) && !inFile.has(name));
+  if (missing.length === 0) return;
+  ledger.note({
+    file: path,
+    what: say`Providers the model menu uses without settings here: ${listed(missing)}`,
+    outcome: 'manual',
+    why: say`This file has no entry for them under "endpoints". Their keys, and often their address and their models, stand in the ".env" file of the server. An admin connects the same providers in iHub.`
+  });
+}
+
 /** librechat.yaml: addresses of MCP servers, and a list of what else the server offered. */
 export function readServerFile(context, path, root) {
   const { ledger, of } = context;
   ledger.addDocument(path, root);
   context.hasServerFile = true;
+  noteVariables(ledger, path, root);
+  noteBuiltInProviders(ledger, path, root);
   if (isObject(root.mcpServers)) {
     for (const [name, value] of Object.entries(root.mcpServers)) {
       if (isObject(value))

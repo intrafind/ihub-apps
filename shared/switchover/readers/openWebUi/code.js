@@ -74,8 +74,10 @@ function defaultOf(name, lines, at) {
 /**
  * The settings a Python tool declares, as `name (default 5)`. The values an
  * admin has set are not in its code.
+ *
+ * @param {RegExp} start - The line their class starts with.
  */
-function settingsOf(source) {
+function settingsOf(source, start) {
   const names = new Map();
   let inside = null;
   const lines = asText(source || '').split('\n');
@@ -83,7 +85,7 @@ function settingsOf(source) {
     if (!line.trim()) continue;
     const depth = line.length - line.trimStart().length;
     if (inside !== null && depth <= inside) inside = null;
-    if (/^\s*class (User)?Valves\b/.test(line)) inside = depth;
+    if (start.test(line)) inside = depth;
     else if (inside !== null) {
       const field = /^\s+([A-Za-z]\w*)\s*:\s*[A-Za-z]/.exec(line);
       if (field && !names.has(field[1])) names.set(field[1], defaultOf(field[1], lines, at));
@@ -91,6 +93,16 @@ function settingsOf(source) {
   }
   return names;
 }
+
+/** `digits (default: 2)` */
+const withPresets = (settings, names) =>
+  [...names].map(name => {
+    const preset = settings.get(name);
+    return preset ? say`${name} (default: ${preset})` : name;
+  });
+
+const FOR_ADMINS = /^\s*class Valves\b/;
+const FOR_PEOPLE = /^\s*class UserValves\b/;
 
 export const REBUILD = say`Rebuild it as an integration in iHub, or run it as an MCP server and connect that.`;
 
@@ -232,17 +244,22 @@ function settleCode(context, { path, value, at }, what, fate) {
     'write_access',
     'has_user_valves'
   ]);
-  const settings = settingsOf(value.content);
+  const settings = settingsOf(value.content, FOR_ADMINS);
+  const own = settingsOf(value.content, FOR_PEOPLE);
+  if (fate.outcome !== 'info' && (own.size > 0 || meta.has_user_valves)) {
+    ledger.note({
+      what: say`${what}, settings of each person`,
+      outcome: 'manual',
+      why: say`${own.size > 0 ? say`Each person could enter values of their own: ${joined(withPresets(own, own.keys()), ', ')}.` : say`Each person could enter values of their own.`} Exports do not hold them. Ask the people who use it to write them down before you switch Open WebUI off.`
+    });
+  }
   const given = Object.keys(isObject(value.valves) ? value.valves : {});
   const files = context
     .of('valves')
     .filter(record => baseName(record.path).includes(value.id))
     .flatMap(record => Object.keys(record.value));
   if (fate.outcome !== 'info' && (settings.size > 0 || given.length > 0)) {
-    const named = [...new Set([...settings.keys(), ...given])].map(name => {
-      const preset = settings.get(name);
-      return preset ? say`${name} (default: ${preset})` : name;
-    });
+    const named = withPresets(settings, new Set([...settings.keys(), ...given]));
     const held = given.length > 0 || files.length > 0;
     ledger.note({
       what: say`${what}, settings`,
@@ -251,7 +268,7 @@ function settleCode(context, { path, value, at }, what, fate) {
         held
           ? say`Their values are in the export. This report hides those that may be a password.`
           : say`Exports do not hold the values an admin has set. Write them down in Open WebUI before you switch it off.`
-      }${meta.has_user_valves ? say` People could also have settings of their own.` : ''}`
+      }`
     });
   }
 }
