@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { plainLine, repeatedLines, splitUnits } from './units.js';
+import { cleanLink, formLinks, plainName, sameNames } from './links.js';
+import { plainLine, repeatedLines, splitUnits, squash } from './units.js';
 import {
   dateIsIn,
   findDates,
@@ -25,6 +26,7 @@ import { buildReport, texts } from './report.js';
  * @param {Array<{ id: string, title: string, pages: Array<{ page: number, text: string }> }>} args.documents
  * @param {(request: { messages: object[], schema: object, maxTokens: number, step: string }) => Promise<object>} args.complete
  * @param {(texts: string[]) => Promise<number[][]>} [args.embed]
+ * @param {(request: object) => Promise<object>} [args.recheck] - A larger model that has the last word on what counts as a conflict
  * @param {number} [args.concurrency]
  * @param {(progress: { step: string, done: number, total: number }) => void} [args.onProgress]
  */
@@ -32,6 +34,7 @@ export async function buildWorkspace({
   caseInfo,
   documents,
   complete,
+  recheck,
   embed,
   concurrency = 1,
   onProgress = () => {}
@@ -39,8 +42,8 @@ export async function buildWorkspace({
   const language = caseInfo.language || 'de';
   const system = P.SYSTEM(language);
   const dropped = [];
-  const ask = (step, content, { task, schema }, maxTokens = 2500) =>
-    complete({
+  const ask = (step, content, { task, schema }, maxTokens = 2500, call = complete) =>
+    call({
       step,
       schema,
       maxTokens,
@@ -160,13 +163,19 @@ export async function buildWorkspace({
       const quote = units.map(n => byNumber.get(n).text).join(' ');
       const inText = v => carries(quote + '\n' + docContext(doc), v);
       if (!units.length || !inText(l.a) || !inText(l.b) || squash(l.a) === squash(l.b)) continue;
-      links.push({
-        a: { type: l.at, value: l.a.trim() },
-        b: { type: l.bt, value: l.b.trim() },
-        relation: l.r.trim(),
-        sources: [sourceOf(doc, page, units)]
-      });
+      const link = cleanLink(
+        {
+          a: { type: l.at, value: l.a },
+          b: { type: l.bt, value: l.b },
+          relation: l.r.trim(),
+          sources: [sourceOf(doc, page, units)]
+        },
+        page.open.map(u => u.text).join('\n')
+      );
+      if (link) links.push(link);
     }
+    for (const { units, ...link } of formLinks(page.open, doc.person))
+      links.push({ ...link, sources: [sourceOf(doc, page, units)] });
     statements.push(...own);
     onProgress({ step: 'pages', done: ++read, total: pageTotal });
   });
@@ -222,6 +231,7 @@ export async function buildWorkspace({
     docs,
     order,
     ask,
+    recheck,
     embed,
     concurrency,
     onProgress,
@@ -252,8 +262,9 @@ export async function buildWorkspace({
         .slice(0, max)
     );
   });
-  const entities = buildEntities(links, docs);
-  const mergedLinks = mergeLinks(links);
+  const namedLinks = sameNames(links, docs);
+  const entities = buildEntities(namedLinks, docs);
+  const mergedLinks = mergeLinks(namedLinks);
   const report = buildReport({
     caseInfo,
     docs,
@@ -334,10 +345,6 @@ const isQuestion = text => /^(?:F|Frage|Q)\s*:/i.test(text) || /\?["“»]?$/.te
 /** Not a question, a label or a rest of a line. */
 const saysSomething = text => !isQuestion(text) && text.length >= 12 && /\p{L}{3}/u.test(text);
 
-const squash = v =>
-  String(v)
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]/gu, '');
 /** What the header says about a document is only used if the document says it. */
 function groundedHeader(header, doc) {
   const text = doc.pages.flatMap(p => p.open.map(u => u.text)).join('\n');
@@ -662,6 +669,7 @@ async function findConflicts({
   docs,
   order,
   ask,
+  recheck,
   embed,
   concurrency,
   onProgress,
@@ -761,6 +769,11 @@ async function findConflicts({
     if (!conflict(r)) return;
     // The other way round as well: a real conflict does not depend on the order.
     if (!conflict(await ask('conflict', '', P.conflictCheck(passage(b), passage(a)), 300))) return;
+    if (recheck) {
+      const claim = P.conflictVerdict(r.question, passage(a), passage(b));
+      const { verdict } = await ask('verdict', '', claim, 300, recheck);
+      if (verdict !== 'contradiction') return;
+    }
     const side = s => ({ text: s.text, statement: s.id, source: s.source });
     found.push({
       topic: r.topic,
@@ -841,7 +854,7 @@ function buildEntities(links, docs) {
       const named = d.pages
         .flatMap(p => p.open.map(unit => ({ page: p.page, unit })))
         .find(({ unit }) => carries(unit.text, d.person));
-      const e = add('person', d.person, {
+      const e = add('person', plainName(d.person), {
         docId: d.id,
         page: named?.page ?? d.pages[0].page,
         quote: named?.unit.text || d.title,
@@ -855,7 +868,9 @@ function buildEntities(links, docs) {
 
 const entityKey = (type, value) => {
   if (type !== 'person') return squash(value);
-  return squash(String(value).replace(/\b(Herrn?|Frau|Dr\.?|Prof\.?|Mr\.?|Mrs\.?|Ms\.?)\s+/gi, ''));
+  return squash(
+    plainName(value).replace(/\b(Herrn?|Frau|Dr\.?|Prof\.?|Mr\.?|Mrs\.?|Ms\.?)\s+/gi, '')
+  );
 };
 
 function mergeLinks(links) {

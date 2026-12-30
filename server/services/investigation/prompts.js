@@ -175,6 +175,41 @@ Compare what they say about the world, not their wording.
   })
 });
 
+/** The last word on a conflict, for a model that is better than the one that found it. */
+export const conflictVerdict = (question, a, b) => ({
+  task: `Somebody claims that two passages of a file contradict each other on: ${question} Check the claim.
+
+A) ${a}
+
+B) ${b}
+
+- aboutA: what exactly does A speak of: which thing, which event, which day, whose act, and what does it say of it? One clause.
+- aboutB: the same for B.
+- verdict:
+  "contradiction": both speak of the same thing at the same time, and one of them must be wrong;
+  "different things or events": an order and a delivery, a delivery and a later stock, two calls, two days, two vehicles, two documents;
+  "part and whole": one is a part, a share, or the same amount in other units (12 pallets of 2 are 24 pieces);
+  "same answer": both say the same;
+  "later change": something changed between the two;
+  "question or silence": one is only a question, a heading, or does not say it.
+In doubt it is not a contradiction.`,
+  schema: obj({
+    aboutA: str,
+    aboutB: str,
+    verdict: {
+      type: 'string',
+      enum: [
+        'contradiction',
+        'different things or events',
+        'part and whole',
+        'same answer',
+        'later change',
+        'question or silence'
+      ]
+    }
+  })
+});
+
 export const coreFacts = (doc, items, max) => ({
   task: `Notes from "${doc.title}":
 ${items.map((s, i) => `${i + 1}. ${s}`).join('\n')}

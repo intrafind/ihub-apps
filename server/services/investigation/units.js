@@ -121,3 +121,9 @@ export function repeatedLines(pages) {
     [...count].filter(([, n]) => n >= Math.max(3, pages.length * 0.7)).map(([l]) => l)
   );
 }
+
+/** A text without case, spaces and punctuation, to compare values. */
+export const squash = v =>
+  String(v)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '');

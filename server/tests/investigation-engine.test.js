@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 import { splitUnits, repeatedLines } from '../services/investigation/units.js';
+import { cleanLink, formLinks, sameNames } from '../services/investigation/links.js';
 import { findDates, dateIsIn, isRealDate, namesDay } from '../services/investigation/dates.js';
 import { checkSentence, protectedUnits } from '../services/investigation/checks.js';
 import { splitLongPages } from '../services/investigation/longPages.js';
@@ -187,6 +188,26 @@ describe('investigation: workspace', () => {
     expect(r.report.sections.find(s => s.human)).toMatchObject({ id: 'conclusion', sentences: [] });
   });
 
+  test('a larger model has the last word on a conflict when there is one', async () => {
+    const conflicts = async verdict => {
+      const steps = [];
+      const { contradictions } = await buildWorkspace({
+        caseInfo: { caseId: 'c', language: 'de' },
+        documents,
+        complete,
+        recheck: async ({ step }) => {
+          steps.push(step);
+          return { verdict };
+        }
+      });
+      expect(new Set(steps)).toEqual(new Set(['verdict']));
+      return contradictions.length;
+    };
+    expect(await conflicts('contradiction')).toBe(1);
+    expect(await conflicts('part and whole')).toBe(0);
+    expect(await conflicts(undefined)).toBe(0);
+  });
+
   test('keeps a classified passage away from the model and out of the result', async () => {
     const r = await buildWorkspace({
       caseInfo: { caseId: 'c', language: 'de' },
@@ -196,6 +217,68 @@ describe('investigation: workspace', () => {
     expect(seen.join('\n')).not.toMatch(/Meyer/);
     expect(JSON.stringify(r)).not.toMatch(/Meyer/);
     expect(r.protectedPassages).toHaveLength(1);
+  });
+});
+
+describe('investigation: links', () => {
+  const link = (a, at, r, b, bt, text = '') =>
+    cleanLink({ a: { value: a, type: at }, relation: r, b: { value: b, type: bt } }, text);
+
+  test('the way a value is written decides what it is', () => {
+    expect(link('Ost, Jan', 'phone', 'nutzt', '0171 3920014', 'address')).toMatchObject({
+      a: { type: 'person', value: 'Jan Ost' },
+      b: { type: 'phone' }
+    });
+    expect(
+      link('Nord GMBH', 'address', 'hat', 'DE00 9999 0000 0002 2310 40', 'phone')
+    ).toMatchObject({
+      a: { type: 'company' },
+      b: { type: 'account' }
+    });
+  });
+
+  test('field names, things, places alone and denials are no links', () => {
+    expect(link('U. Ost', 'person', 'ist', 'Fahrer', 'person', 'Fahrer: U. Ost')).toBeNull();
+    expect(link('Handscanner 03', 'person', 'hat', 'Jan Ost', 'person')).toBeNull();
+    expect(link('Rechnung', 'account', 'an', 'Jan Ost', 'person')).toBeNull();
+    expect(link('Hafen', 'address', 'in', 'Kiel', 'address')).toBeNull();
+    expect(link('Jan Ost', 'person', 'sprach nicht mit', 'Eva Nord', 'person')).toBeNull();
+  });
+
+  test('a form names the person it is about, a mail address its owner', () => {
+    const open = [
+      'Zeuge: Ost, Jan, 44 Jahre',
+      'Wohnhaft: Kiel, Am Deich 6',
+      'Beschäftigt: Nord GmbH, seit 2017',
+      'Von: Eva Nord <e.nord@nord.example>'
+    ].map((text, i) => ({ n: i + 1, text }));
+    expect(formLinks(open, 'Ost, Jan').map(l => [l.a.value, l.b.value, l.units])).toEqual([
+      ['Eva Nord', 'e.nord@nord.example', [4]],
+      ['Jan Ost', 'Kiel, Am Deich 6', [1, 2]],
+      ['Jan Ost', 'Nord GmbH', [1, 3]]
+    ]);
+  });
+
+  test('a surname becomes the full name only where there is one person of that name', () => {
+    const names = (docId, a, b) => ({
+      a: { type: 'person', value: a },
+      b: { type: 'person', value: b },
+      relation: 'kennt',
+      sources: [{ docId }]
+    });
+    const ends = links => sameNames(links, []).map(({ a, b }) => [a.value, b.value]);
+    expect(ends([names('D1', 'Jan Ost', 'Eva Nord'), names('D1', 'Herr Ost', 'Chef')])).toEqual([
+      ['Jan Ost', 'Eva Nord']
+    ]);
+    expect(
+      ends([names('D1', 'Jan Ost', 'Ina Ost'), names('D1', 'Frau Ost', 'Jan Ost')])[1]
+    ).toEqual(['Frau Ost', 'Jan Ost']);
+    expect(
+      ends([names('D1', 'Jan Ost', 'Eva Nord'), names('D2', 'Herr Ost', 'Eva Nord')])[1]
+    ).toEqual(['Herr Ost', 'Eva Nord']);
+    expect(
+      ends([names('D1', 'Jan Ost', 'Eva Nord'), names('D1', 'Herr Ost', 'Eva Nord')])[1]
+    ).toEqual(['Jan Ost', 'Eva Nord']);
   });
 });
 
