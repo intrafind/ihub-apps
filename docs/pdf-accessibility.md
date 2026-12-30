@@ -171,11 +171,12 @@ The model gets a picture of the whole page and a list of its texts. Use a model 
   correction, and refuses one that would lose or repeat a text.
 - **A corrected page is looked at again.** When the model then finds it right, the page is not on your list.
 - **Small last wishes are applied.** When only headings, lists or paragraphs are left to correct after the
-  second look, iHub corrects them, and does not put the page on your list for it. Order, tables, pictures and letters put it there.
+  second look, iHub corrects them, and does not put the page on your list for it. Order, tables, pictures and letters put it there, and so does a mistake that misleads a listener.
 - **It can take a page off your list.** This happens when the page was there only because iHub doubted the order
-  or a table, and the model finds it right. Pages with form fields or with several reasons stay on your list.
+  or a table, and the model finds it right. Pages with form fields or with another reason stay on your list.
 - **Small mistakes need nobody.** When the model says that a mistake does not mislead a listener, the page is not
-  put on your list for it. A page that iHub doubted itself stays there. Wrong letters and missing pictures always put it there.
+  put on your list for it. A page that iHub doubted itself stays there. Mistakes in tables, wrong letters, missing
+  pictures and mistakes on pages with a chart always put it there.
 - **Pages it is not sure about** are on your list, also when the rules had no doubt.
 - **A wrong letter needs an example.** The model must name the wrong word and the word in the picture. iHub
   checks that the wrong word is on the page. The word of the model is never written into the file.

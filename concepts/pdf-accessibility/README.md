@@ -52,13 +52,15 @@ headings.
 5. **Proof.** Wrong letters need the wrong word and the word in the picture. They count only when the wrong word
    stands in that block and the other one differs in more than hyphens, quotation marks or capitals. The word of the
    model is only compared, never kept. An answer without anything to check is `unfounded` and adds no flag.
-   Nor does a refused wish to silence a text (`would-be-silent`).
-6. **Flags.** Only a page found right loses `unsure-order` or `unsure-table` when that is its only reason. It keeps every
-   other reason, such as letters, scans, pictures and fields. A page with two or more reasons, or with form fields,
-   keeps them all: in the tests a look missed too much there.
-   For a mistake the model says whether it `misleads` or is `small`. A small one adds no flag, but it takes none
-   away either: in the last test, 4 of the 5 wrong tables that lost their flag had been called small. Letters and
-   missing pictures are never small, and an answer without the grade counts as `misleads`.
+   Nor does a refused wish to silence a text (`would-be-silent`). Both only when the model does not say `misleads`.
+6. **Flags.** A page found right loses `unsure-order` and `unsure-table`, also when it has other reasons. These stay:
+   letters, scans, unsure numbers, pictures without a description. A page with form fields keeps everything: in the
+   tests a look missed too much there.
+   The model says what a mistake does to a listener. `misleads` in its last answer always leaves a flag, also when the
+   mistake cannot be checked (rule 5) or could be corrected in the end (rule 4). `small` adds no flag, but takes none
+   away. It does not count for tables, letters, missing pictures, and pages with a chart, a map or a diagram (a figure
+   with at least three words or numbers in it): in the tests most faults there were called small and were not. An
+   answer without the grade counts as `misleads`.
 7. **Picture.** 1,400 pixels on the longest side. Numbers stand where they cover no letters. Letters smaller than
    about 7 points on A4 are hard to read in it.
 
@@ -93,13 +95,17 @@ The test found 8 needless flags afterwards; one came from spaces that were missi
 | Right, but with a flag | 3 → 7 |
 
 A third test, on 60 other pages: 45 with a doubt about the order (24) or a table (21), and 15 without a flag. In it
-a mistake called small still took a flag away; the last column shows the same answers with rule 6 as it is now.
+a mistake called small still took a flag away; the last column shows the same answers with a rule 6 that keeps it.
 
 | | Order | Table | Without a flag | Order and table, rule 6 |
 | --- | --- | --- | --- | --- |
 | Read wrongly, before → after | 24 → 18 | 20 → 17 | 8 → 3 | 44 → 35 |
 | Flags taken away, of them from a wrong page | 5, 1 | 8, 5 | none | 9, 2 |
 | Better / worse | 14 / 0 | 7 / 0 | 5 / 0 | 21 / 0 |
+
+The answers of all three tests (190 pages) were played again with rule 6 as it is now. No page lost a flag, and one got
+one, rightly: a wrong page with a chart that had been called small. None of the 95 pages found right in the end had
+both doubts at once, so the tests do not show how safe it is to take both away.
 
 What it could not repair in this test: values in wrong columns, words without spaces, and labels of charts and maps.
 Labels of charts are part of their picture since then, see [Charts](#charts). Such pages are flagged when the model names the mistake. Of the 6 wrong pages left without a flag,

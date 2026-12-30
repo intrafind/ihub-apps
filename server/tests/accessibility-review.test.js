@@ -729,7 +729,7 @@ describe('the second look in a repair', () => {
     assert.deepEqual([reasons, review.unfounded], [[], 1]);
   });
 
-  it('takes a doubt away only when it is the one doubt, and never in a form', async () => {
+  it('takes away every doubt about order and tables, nothing else, and never in a form', async () => {
     const reasonsAfter = async (reasons, { answer = RIGHT, change = () => {} } = {}) => {
       const { plan, pages } = await plannedPages();
       plan.pages[1].reasons = [...reasons];
@@ -746,12 +746,16 @@ describe('the second look in a repair', () => {
     ]) {
       for (const reason of ['unsure-order', 'unsure-table'])
         assert.deepEqual(await reasonsAfter([reason], { answer }), isLifted ? [] : [reason]);
-      for (const reasons of [
-        ['unsure-order', 'unsure-table'],
-        ['unsure-order', 'read-from-scan'],
-        ['unreadable-text']
-      ])
-        assert.deepEqual(await reasonsAfter(reasons, { answer }), reasons);
+      for (const kept of [
+        [],
+        ['read-from-scan', 'unsure-numbers'],
+        ['unreadable-text'],
+        ['picture-text']
+      ]) {
+        const reasons = ['unsure-order', ...kept, 'unsure-table'];
+        assert.deepEqual(await reasonsAfter(reasons, { answer }), isLifted ? kept : reasons);
+        assert.deepEqual(await reasonsAfter(kept, { answer }), kept);
+      }
     }
     // Corrected, and called small or left with a heading to correct in the second look
     const doubted = async second => {
@@ -771,7 +775,71 @@ describe('the second look in a repair', () => {
     const addField = (_, pages) => {
       pages[1].annotations.push({ index: 0, subtype: 'Widget', box: [60, 100, 200, 120] });
     };
-    assert.deepEqual(await reasonsAfter(['unsure-order'], { change: addField }), ['unsure-order']);
+    for (const reasons of [['unsure-order'], ['unsure-order', 'unsure-table']])
+      assert.deepEqual(await reasonsAfter(reasons, { change: addField }), reasons);
+  });
+
+  it('always flags a page that misleads in the last look, whatever else is said of it', async () => {
+    const first = request => asHeading(request, 'H2');
+    const harmful = { ...NOTHING, harm: 'misleads' };
+    const silence = request => ({
+      ...harmful,
+      roles: [{ id: numberIn(request, 'All parks'), role: 'Artifact', level: 0 }]
+    });
+    const cases = [
+      // Nothing that is wrong was named, or only a word nobody finds.
+      () => harmful,
+      () => ({ ...harmful, problems: ['letters'], misread: [{ id: 1, word: 'x', right: 'y' }] }),
+      silence,
+      () => ({ ...harmful, verdict: 'right' }),
+      () => ({ ...harmful, verdict: 'unsure' })
+    ];
+    for (const say of cases) {
+      assert.deepEqual((await looked(say)).reasons, ['unsure-order'], say.toString());
+      assert.deepEqual((await looked(first, say)).reasons, ['unsure-order'], say.toString());
+    }
+    // The last look can still correct it, but nobody sees whether that was enough.
+    const { result, reasons } = await looked(first, request => ({
+      ...harmful,
+      ...asHeading(request, 'H3'),
+      harm: 'misleads',
+      problems: ['headings']
+    }));
+    assert.deepEqual(reasons, ['unsure-order']);
+    assert.equal(roleOf(result, 'All parks'), 'H3');
+  });
+
+  it('does not take a fault for small in a table or on a page with a chart', async () => {
+    const small = { ...NOTHING, harm: 'small' };
+    const inTable = [
+      () => ({ ...small, problems: ['tables'] }),
+      request => ({
+        ...small,
+        tables: [
+          { id: Number(/(\d+) {2}table/.exec(request.text)[1]), headRows: 9, headColumns: 9 }
+        ]
+      })
+    ];
+    for (const say of inTable)
+      assert.deepEqual((await looked(say)).reasons, ['unsure-table'], say.toString());
+
+    const withLabels = async (count, change = { problems: ['lists'] }) => {
+      const { plan, pages } = await plannedPages();
+      const text = plan.children.findLast(({ role }) => role === 'P');
+      const picture = {
+        role: 'Figure',
+        id: 900,
+        content: text.content.map(item => ({ ...item, from: 0, to: count }))
+      };
+      plan.children[plan.children.indexOf(text)] = picture;
+      const page = text.content[0].page;
+      await reviewPlan(plan, pages, async () => new Map([[page, { ...small, ...change }]]));
+      return plan.pages[page].reasons || [];
+    };
+    assert.deepEqual(await withLabels(1), []);
+    assert.deepEqual(await withLabels(30), ['unsure-order']);
+    // Not even when nothing that is wrong was named.
+    assert.deepEqual([await withLabels(1, {}), await withLabels(30, {})], [[], ['unsure-order']]);
   });
 
   it('does not doubt a table again on a page that was found right', async () => {
@@ -1065,5 +1133,6 @@ describe('the model that looks at a page', () => {
       ),
       ['small', 'misleads', 'misleads']
     );
+    assert.equal(answerOf('{"verdict":"right"}').harm, 'none');
   });
 });

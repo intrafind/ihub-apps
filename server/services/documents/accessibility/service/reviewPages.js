@@ -92,7 +92,11 @@ const SYSTEM_PROMPT = [
   'Answer with JSON only. For a right page:',
   '{"verdict":"right","harm":"none","problems":[],"order":[],"roles":[],"join":[],"split":[],"tables":[],"newTables":[],"misread":[],"isPictureMissing":false}',
   '',
-  '"harm" says what the page does, as it is read now, to somebody who only hears it. "misleads": they would get something wrong, miss something or lose their way: a wrong digit or word, a value without its head or under a wrong one, a sentence torn apart, a text in the wrong place, a label apart from its field, a heading that is not one or not said. "small": they get everything, right and in order, and only the form is not good: a wrong level of a list or a heading, a list in two parts, a caption said twice. When in doubt it is "misleads". "none" for a right page.',
+  '"harm" says what the page does to somebody who only hears it, as it is read now and before your corrections. Ask yourself what they would believe after hearing it.',
+  '- "misleads": they would get something wrong, miss something that matters, or not know what belongs together. You can say what it is. Example: the table says 120 under "Benches", and on the picture the 120 stands under "Trees". The same goes for a wrong digit or word, a text or a title of a section that is never said, a sentence with another text in the middle of it, a label apart from its field, or loose numbers of a chart.',
+  '- "small": they get everything, right and in an order that makes sense, and only the form is not good. Example: a list of five entries is read as two lists, one after the other. The same goes for a wrong level of a list or a heading, a title that is read right before its text but as a paragraph, a paragraph in two parts one after the other, or a caption said twice.',
+  '- "none": only for a right page. Example: a heading is H3 where H2 would do as well.',
+  'What only sounds clumsy does not mislead. When you cannot name what they would get wrong or miss, it is "small". A value in the wrong place of a table or without its head always misleads.',
   '"verdict" is "wrong" when something has to change, and "unsure" when you cannot make out the page or cannot say what is right. Say "unsure" rather than guess. "problems" names what is wrong, only with these words and never with a sentence: "order", "headings", "lists", "tables", "paragraphs", "letters", "pictures".',
   '',
   'Correct what you can with these. Leave a list empty when there is nothing to do. Use only numbers that are on the page.',
@@ -126,7 +130,11 @@ export function answerOf(content) {
   const list = name => (Array.isArray(answer[name]) ? answer[name] : []);
   return {
     verdict: answer.verdict,
-    harm: HARMS.includes(answer.harm) ? answer.harm : 'misleads',
+    harm: HARMS.includes(answer.harm)
+      ? answer.harm
+      : answer.verdict === 'right'
+        ? 'none'
+        : 'misleads',
     problems: list('problems').filter(problem => REVIEW_PROBLEMS.includes(problem)),
     ...Object.fromEntries(
       ['order', 'roles', 'join', 'split', 'tables', 'newTables', 'misread'].map(name => [

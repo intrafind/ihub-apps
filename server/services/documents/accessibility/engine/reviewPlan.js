@@ -29,10 +29,16 @@ const SMALL = new Set(['headings', 'lists', 'paragraphs']);
 /** What a wish to silence something can mean that has to be read. */
 const OF_SILENCE = new Set([...SMALL, 'order']);
 
+/** A picture with so many words or numbers in it is a chart, a map or a diagram. */
+const LABELS = 3;
+
 const listOf = value => (Array.isArray(value) ? value : []);
 const hasCorrections = answer => CORRECTIONS.some(name => answer[name]?.length);
+/** Called harmful, whatever else is said: this never passes without a person. */
+const isMisleading = ({ harm }) => harm === 'misleads';
 const isRight = answer =>
   answer.verdict === 'right' &&
+  !isMisleading(answer) &&
   !answer.problems.length &&
   !hasCorrections(answer) &&
   !answer.isPictureMissing;
@@ -109,21 +115,35 @@ function concernsOf({ blocks }, answer) {
   return concerns;
 }
 
-/** Faults that keep nobody from understanding the page. Letters and pictures are never small. */
-const isSmall = answer =>
-  answer.verdict === 'wrong' &&
-  answer.harm === 'small' &&
-  !answer.isPictureMissing &&
-  !answer.problems.some(problem => problem === 'letters' || problem === 'pictures');
-
 const isOnly = (concerns, allowed) => [...concerns].every(concern => allowed.has(concern));
 
+const hasChart = ({ before, blocks }) =>
+  [...before, ...blocks].some(
+    ({ role, text }) => role === 'Figure' && (text.match(/[\p{L}\p{N}]+/gu)?.length || 0) >= LABELS
+  );
+
+/** Never without a person. On a page with a chart too many faults were called small that were not. */
+const isForPerson = (view, answer) =>
+  isMisleading(answer) || (answer.harm === 'small' && hasChart(view));
+
+/**
+ * Faults that keep nobody from understanding the page. Not what is said of letters, pictures and
+ * tables: a value under a wrong head was called small as well.
+ */
+const isSmall = (view, answer) =>
+  answer.verdict === 'wrong' &&
+  answer.harm === 'small' &&
+  !isForPerson(view, answer) &&
+  isOnly(concernsOf(view, answer), OF_SILENCE);
+
 /** Why a person has to look at a page, after what was said about it. */
-const reasonsOf = answer => [
-  ...new Set([
-    ...answer.problems.map(problem => REASONS[problem]),
-    ...(answer.isPictureMissing ? ['picture-text'] : [])
-  ])
+const reasonsOf = (view, answer) => [
+  ...new Set(
+    // What it wants to correct says it too, when it names no fault.
+    [...(answer.problems.length ? answer.problems : concernsOf(view, answer))]
+      .map(problem => REASONS[problem])
+      .concat(answer.isPictureMissing ? ['picture-text'] : [])
+  )
 ];
 
 /** What a corrected structure does not settle. */
@@ -172,16 +192,13 @@ export async function reviewPlan(plan, pages, reviewPages) {
   const hasFields = page =>
     pages[page].annotations.some(({ subtype, isHidden }) => subtype === 'Widget' && !isHidden);
   /**
-   * What we doubted ourselves is settled, but only when it is the one doubt about the page: where
-   * several things are odd, and in forms, a look overlooks too much.
+   * What we doubted ourselves about the order and the tables is settled, but not in forms: there a
+   * look overlooks too much. Every other reason stays.
    */
   const settle = (page, more = []) => {
-    const { reasons = [] } = plan.pages[page];
-    const isSettled = reasons.length < 2 && reasons.every(reason => DOUBTS.has(reason));
-    if (isSettled && !hasFields(page)) {
-      plan.pages[page].isConfirmed = true;
-      setReasons(page, () => more);
-    } else setReasons(page, own => [...own, ...more]);
+    const isSettled = !hasFields(page);
+    if (isSettled) plan.pages[page].isConfirmed = true;
+    setReasons(page, own => [...own.filter(reason => !isSettled || !DOUBTS.has(reason)), ...more]);
   };
   /** Nothing new to look at, but only a page that was found right loses what we doubted. */
   const leave = (page, more) => setReasons(page, own => [...own, ...more]);
@@ -225,11 +242,13 @@ export async function reviewPlan(plan, pages, reviewPages) {
     const concerns = concernsOf(view, answer);
     const isUnfounded =
       !isUnsure &&
+      !isForPerson(view, answer) &&
       (made.isSilenceOnly && made.isDone ? isOnly(concerns, OF_SILENCE) : !concerns.size);
-    // Called wrong, but nothing that is wrong was named: what we doubted stays in doubt.
+    // Called wrong, but nothing that is wrong was named and nobody is misled: what we doubted stays
+    // in doubt.
     if (isUnfounded) stats.unfounded += 1;
-    else if (isSmall(answer)) stats.small += 1;
-    else doubt(index, reasonsOf(answer));
+    else if (isSmall(view, answer)) stats.small += 1;
+    else doubt(index, reasonsOf(view, answer));
   }
   if (!changed.size) return stats;
 
@@ -247,7 +266,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
       continue;
     }
     if (!answer || answer.verdict === 'unsure') {
-      doubt(index, [...reasonsOf(answer || first), ...lasting(first)]);
+      doubt(index, [...reasonsOf(view, answer || first), ...lasting(first)]);
       continue;
     }
     const concerns = concernsOf(view, answer);
@@ -255,18 +274,19 @@ export async function reviewPlan(plan, pages, reviewPages) {
     isChanged ||= made.isChanged;
     const isSettled =
       made.isDone &&
+      !isForPerson(view, answer) &&
       (hasCorrections(answer)
         ? isOnly(concerns, made.isSilenceOnly ? OF_SILENCE : SMALL)
         : !concerns.size);
     if (isSettled) {
       stats.corrected += 1;
       leave(index, lasting(first));
-    } else if (isSmall(answer) && (!made.isChanged || isOnly(concerns, SMALL))) {
+    } else if (isSmall(view, answer) && (!made.isChanged || isOnly(concerns, SMALL))) {
       stats.small += 1;
       leave(index, lasting(first));
     }
     // Better, but nobody has seen it.
-    else doubt(index, [...reasonsOf(answer), ...lasting(first)]);
+    else doubt(index, [...reasonsOf(view, answer), ...lasting(first)]);
   }
   if (isChanged) normalizePlan(plan, pages);
   return stats;
