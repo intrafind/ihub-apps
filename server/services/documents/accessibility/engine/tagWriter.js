@@ -436,7 +436,9 @@ export class TagWriter {
           addMarks(child);
         } else kids.push(write(child, ref));
       }
-      const element = context.obj({ Type: 'StructElem', S: node.role, P: parent, K: kids });
+      // Old tags may have a part with a type nobody knows around parts with good ones.
+      const role = node.role || 'Span';
+      const element = context.obj({ Type: 'StructElem', S: role, P: parent, K: kids });
       if (first) element.set(name('Pg'), first);
       if (node.alt) element.set(name('Alt'), PDFHexString.fromText(node.alt));
       if (node.actualText) {

@@ -303,7 +303,9 @@ export function repairComposite(repair, { font, fontName, use, embedded, reader 
         },
         isBlank: program.isBlank(glyph),
         width: widths.of(cids.get(code)),
-        key: program.outlineKey(glyph)
+        key: program.outlineKey(glyph),
+        glyph,
+        program
       };
     }
   });

@@ -21,6 +21,7 @@ import {
 import { CharacterMap, readCharacterMap, writeTexts } from './characterMaps.js';
 import { isListed, listedText } from './glyphNames.js';
 import { readableText } from './symbolFonts.js';
+import { joinedReader } from './joinedLetters.js';
 
 export const SYMBOLIC = 4;
 export const NONSYMBOLIC = 32;
@@ -201,7 +202,7 @@ export class RepairContext {
    *
    * @param {Object} work
    * @param {(code: number) => { name?: string|null, guesses: () => Iterable<string|null>,
-   *   isBlank: boolean, width: number, key?: string }} work.about - `name` is the glyph name a
+   *   isBlank: boolean, width: number, key?: string, program?: Object, glyph?: number }} work.about - `name` is the glyph name a
    *   reader sees in the font. `guesses` are texts the font gives a reason for, best one first.
    * @param {{ textOf: (code: number) => string|null, isUnsure: boolean }} [work.reading] - Reads the
    *   outlines, for codes without any other reason.
@@ -241,6 +242,16 @@ export class RepairContext {
         named += 1;
       }
       texts.set(code, text);
+    }
+    const readJoined = unknown.length ? joinedReader({ texts, about, runs: use.runs }) : null;
+    for (const code of [...unknown]) {
+      const text = readJoined(code);
+      if (!text) continue;
+      texts.set(code, text);
+      unknown.splice(unknown.indexOf(code), 1);
+      read.push(code);
+      isWrong = true;
+      named += 1;
     }
     const verdict = reading?.verdictOn?.(code => texts.get(code));
     if (verdict) {

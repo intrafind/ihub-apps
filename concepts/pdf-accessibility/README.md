@@ -147,7 +147,7 @@ fonts and pictures come in through functions. `repairPdf(bytes, options)` in `re
  *   fontProgram(name) => Promise<Uint8Array|null>,  // free font with the metrics of a font not embedded
  *   describeFigures?(figures) => Promise<Map<id, { alt, decorative, confidence }>>,
  *   reviewPages?(requests, plan) => Promise<Map<page, answer>>,  // requests: [{ page, text, marks }]
- *   readScan?({ page, bytes, width, height, language, part? }) => Promise<{ lines, turn?, confidence }|null>,
+ *   readScan?({ page, bytes, width, height, language, part? }) => Promise<{ lines, turn?, confidence, pictures?, unsureNumbers? }|null>,
  *     // part: { bottom, top }, only this strip is needed; a reader may read the whole page
  *   scansAtOnce?,             // so many calls of readScan side by side, 1 without it
  *   language?, title?, fileName?, onProgress?
@@ -218,6 +218,12 @@ path, `i` = picture (image XObject or inline image), `s` = shading. A bare `0/` 
 What no node names becomes an artifact. A key stands in one node only. `readPages` already gives keys to
 texts and paths; pictures and shadings get theirs in the same walk.
 
+### Raised numbers
+
+A raised 2 behind `m` reads as "m2", and the year 2024 with the footnote 39 as "202439". `raisedNumbers.js` puts such
+digits into a Span whose `ActualText` is `²` or `³⁹`. It does so for digits right behind another digit, and for a 2
+or 3 behind a unit of length. A raised number behind a word stays as it is: nothing is lost there.
+
 ### Scanned pages
 
 `planStructure` names pages without text `scanned`: one picture, or letters drawn as outlines. For these
@@ -226,8 +232,11 @@ writes them onto the page as text that is not drawn, one text per word and fitte
 document is read again. The structure is then found from the words as if they were printed; the picture
 they came from becomes an artifact.
 
-- The page gets the reason `read-from-scan` instead of `scanned`: a person has to compare it. Pictures
-  that are part of a scan are not found.
+- The page gets the reason `read-from-scan` instead of `scanned`: a person has to compare it.
+- `readScan` may also return `pictures`, the boxes of maps, drawings and photos on the page, and
+  `unsureNumbers`, how many numbers nobody could read for sure. The picture of the scan then becomes one
+  Figure around these boxes (the file has only one picture, so several boxes are one Figure), and the page
+  gets the reason `unsure-numbers`.
 - The words are kept in `plan.scans`. Writing the copy again from the plan needs no second reading, and the
   keys of the plan stay right.
 - On the server `scanReader.js` reads with tesseract.js, which runs in the process: no page leaves the
@@ -239,8 +248,33 @@ they came from becomes an artifact.
 - Pages are drawn at 300 dpi. With 200 dpi, reading 27 test pages took 13 % less time and found as many
   letters, but on a development file (d024) the words on a cover page were lost.
 - German and English data are used one at a time. With both at once, umlauts came out wrong.
+- **The picture is cleaned first** (`scanPicture.js`), on light paper only. Grain is smoothed out and thin long
+  lines are taken away: recognition took grain for thousands of letters, needed minutes for it, and read
+  neither the line nor the number next to it. The pages of the file stay as they are.
+- **Second looks** (`scanCheck.js`). Numbers that are not sure, short lines that were missed, and gaps in columns of
+  numbers are cut out and read again, also with the data of the other language. A number counts when two readings
+  have the same digits. Otherwise it is left out, or kept with a doubt when the same data read it twice; both
+  give `unsure-numbers`. Digits alone are not enough: `5,01` without its comma is `501`. So the room between the
+  digits is measured, and in a column of amounts a number that shows neither a comma nor its absence is left out.
+  The second looks share one more recognition per file (about 85 MB). They take a tenth more time on a page of text
+  and up to twice the time on a large table.
+- **`§`** is not in the German data, which read it as `8`, `5` or `S`. The English data know it. `§ 5` is also settled
+  by its neighbours `§ 4` or `§ 6`.
+- **Maps, drawings and photos** (`scanAreas.js`): where at least 40 scraps nobody is sure of fill 12 % of the page or more, with
+  few good words between them, the area is a picture. Lines that are text for sure stay text there too: titles,
+  labels of a legend. Stamps and signatures are smaller than that.
 - The size of the letters is measured from the boxes and evened out. Bold letters are not known, so
   headings that differ only in weight are missed.
+
+Test: printed pages of public files were made into scans, each once clean and once with strong grain and pale
+print, and the words compared with the file. These are the pages that were kept for measuring (69 pages, 138 scans).
+
+| | Before | After |
+| --- | --- | --- |
+| Numbers with three digits or more: right / wrong / not read, of 1,916 | 1,115 / 160 / 641 | 1,584 / 86 / 246 |
+| Lines with `§` and a number: right, of 42 | 0 | 38 |
+| Letters of pages of text that were lost | 5.6 % | 2.0 % |
+| Pages with maps, plans and large tables that gave no text at all, of 64 | 35 | 11 |
 
 ### Fonts that do not say what their letters are
 
@@ -272,6 +306,12 @@ The code is in `engine/fonts/`: `readers.js` finds free fonts to compare with, `
    agreement on, a candidate also counts when the text reads like German or English. `wordTest.js` knows
    about 150 usual pairs of letters and no word list: in real text they make up at least 70 % of all pairs, in
    mixed up text less than half. For a shift, the capitals, small letters and digits each need their own proof. A letter whose outline clearly shows another one stays unknown.
+
+8. **Two letters in one glyph** (`joinedLetters.js`). Programs often list every letter and call `fi` and `fl`
+   unknown. The outlines of the single letters side by side show what the glyph can be. `fi` and `fl` look alike, so
+   the words decide: no word has `fl` before a consonant or `fi` before `ä`. One word that cannot be, and nothing is
+   said. With each known glyph hidden in turn, this read 167 of 335 joined letters right, none wrong, and took
+   none of 68,243 other glyphs for one.
 
 #### Files that are wrong about their letters
 

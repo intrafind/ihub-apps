@@ -42,7 +42,8 @@ function indexOf(pages) {
 }
 
 /** A sign of a picture font has a private code; the repaired file says the real character. */
-function signOf({ code, text }) {
+function signOf({ code, text, words }) {
+  if (words !== undefined) return words;
   if (code === 2) return '-';
   const char = String.fromCodePoint(code || 0xfffd);
   return code >= 0xe000 && code <= 0xf8ff ? readableText(char, text.font.name) || char : char;
@@ -65,7 +66,9 @@ function spell(letters) {
       const along = dx * cos + dy * sin;
       // As `structure/glyphs.js` finds words. Of `fl` in one sign only half of the width is known.
       const room = letter.isAfterGap ? 0.06 : isPair ? Infinity : 0.2;
-      const isNewLine = Math.abs(dy * cos - dx * sin) > 0.5 * size || along < -size;
+      // A raised number is small, and stands far above the line for its size.
+      const isRaised = letter.words !== undefined && Math.abs(along) < 6 * size;
+      const isNewLine = !isRaised && (Math.abs(dy * cos - dx * sin) > 0.5 * size || along < -size);
       const [width, height] = [before.box[2] - before.box[0], before.box[3] - before.box[1]];
       const gap = along - (Math.abs(cos) * width + Math.abs(sin) * height);
       if (isNewLine && HYPHEN.test(text) && /\p{Ll}/u.test(char)) {
@@ -117,7 +120,7 @@ export function gathererOf(pages) {
     const boxes = new Map();
     const words = [];
     const visit = part => {
-      if (part.actualText) words.push(part.actualText);
+      const start = letters.length;
       for (const { page, keys = [], annotation, from = 0, to = Infinity } of part.content || []) {
         if (only !== undefined && page !== only) continue;
         if (annotation !== undefined) {
@@ -134,6 +137,11 @@ export function gathererOf(pages) {
         }
       }
       part.children?.forEach(visit);
+      if (!part.actualText) return;
+      // Its words stand for its letters.
+      const [first] = letters.splice(start);
+      if (first) letters.push({ ...first, words: part.actualText });
+      else words.push(part.actualText);
     };
     visit(node);
     const [page, box] = [...boxes][0] || [];
@@ -141,7 +149,7 @@ export function gathererOf(pages) {
       page,
       box: box?.map(round),
       areas: areasOf(letters),
-      text: tidy((only === undefined && node.text) || words.join(' ') || spell(letters))
+      text: tidy((only === undefined && node.text) || [spell(letters), ...words].join(' '))
     };
   };
 }

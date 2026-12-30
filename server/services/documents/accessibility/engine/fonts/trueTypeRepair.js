@@ -238,7 +238,9 @@ export function repairTrueType(repair, { font, descriptor, fontName, use, bytes,
         guesses: guessesFor(code, glyph),
         isBlank: program.isBlank(glyph),
         width: widths.of(code) ?? widths.added.get(code),
-        key: program.outlineKey(glyph)
+        key: program.outlineKey(glyph),
+        glyph,
+        program
       };
     }
   });

@@ -23,6 +23,9 @@ import {
   turned,
   turnedBack
 } from '../services/documents/accessibility/scanReader.js';
+import { withoutPictures } from '../services/documents/accessibility/scanAreas.js';
+import { checkLines } from '../services/documents/accessibility/scanCheck.js';
+import { withoutGrain, withoutRules } from '../services/documents/accessibility/scanPicture.js';
 import { repairSettings } from '../services/documents/accessibility/service/repairSettings.js';
 import { renderPreviewPage } from '../services/guardrails/redaction/pdfPages.js';
 import { readPages } from '../services/translation/engine/pdfPages.js';
@@ -101,6 +104,9 @@ const reader = (extra = {}) => {
   };
   return { calls, readScan };
 };
+
+const reasonsOf = ({ report }) =>
+  report.needsPerson.flatMap(({ reasons }) => reasons).filter(code => code !== 'picture-text');
 
 describe('text on a scanned page', () => {
   it('is written as words that nobody sees, in reading order', async () => {
@@ -227,6 +233,20 @@ describe('text on a scanned page', () => {
     assert.equal(written(await pageOf(result.bytes)).match(/Die/g).length, 1);
   });
 
+  it('leaves a map or a photo a picture that needs a description, in its place', async () => {
+    const pictures = [[60, 200, 400, 600]];
+    const result = await repairPdf(await scan(), { fontProgram, ...reader({ pictures }) });
+    const [figure, ...others] = result.reading.filter(({ role }) => role === 'Figure');
+    assert.deepEqual([figure.box, others], [[60, 200, 400, 600], []]);
+    assert.equal(textOf(result.plan.children).join(' '), WHOLE);
+    assert.deepEqual(result.report.needsPerson[0].reasons, ['read-from-scan', 'picture-text']);
+  });
+
+  it('names a page with numbers nobody could read for sure', async () => {
+    const result = await repairPdf(await scan(), { fontProgram, ...reader({ unsureNumbers: 2 }) });
+    assert.deepEqual(reasonsOf(result), ['read-from-scan', 'unsure-numbers']);
+  });
+
   it('leaves the page a picture when nothing could be read', async () => {
     for (const readScan of [undefined, async () => null, async () => ({ lines: [] })]) {
       const { plan, report } = await repairPdf(await scan(), { fontProgram, readScan });
@@ -242,6 +262,7 @@ const word = (text, confidence = 95, x0 = 0) => ({
   confidence,
   bbox: { x0, y0: 0, x1: x0 + 100, y1: 30 }
 });
+const lineOf = words => ({ words, bbox: { x0: 0, y0: 0, x1: 300, y1: 30 } });
 const said = result => result?.lines.map(({ words }) => words.map(({ text }) => text).join(' '));
 
 describe('a scan with the text of an old recognition', () => {
@@ -258,8 +279,6 @@ describe('a scan with the text of an old recognition', () => {
   const otherWords = text =>
     ({ Weg: 'Steg', Bach: 'Dach', alle: 'alte', Amt: 'Arm' })[text] ?? text;
   /** With so little text the picture of the page counts as a picture too. That is not the point here. */
-  const reasonsOf = ({ report }) =>
-    report.needsPerson.flatMap(({ reasons }) => reasons).filter(code => code !== 'picture-text');
   const textOnPage = async ({ bytes }) =>
     written(await pageOf(bytes))
       .replace(/\s+/g, ' ')
@@ -456,6 +475,150 @@ describe('what recognition found', () => {
   });
 });
 
+describe('a second look at a scan', () => {
+  const place = (text, x0, y0, confidence = 96) => ({
+    text,
+    confidence,
+    bbox: { x0, y0, x1: x0 + 20 * text.length, y1: y0 + 30 }
+  });
+  const lineAt = (y0, ...words) => ({ words, bbox: { x0: 0, y0, x1: 1000, y1: y0 + 30 } });
+  /** White paper with ink where the boxes are. */
+  const paper = (boxes = [], [width, height] = [1000, 1000]) => {
+    const data = Buffer.alloc(width * height, 255);
+    for (const { x0, y0, x1, y1 } of boxes) {
+      for (let y = y0; y < y1; y += 1) data.fill(0, y * width + x0, y * width + x1);
+    }
+    return { width, height, data };
+  };
+  const says = text => async () => ({ text, confidence: 95 });
+  const textsOf = found => found.map(({ words }) => words.map(({ text }) => text).join(' '));
+
+  it('keeps a number two readings agree on, and leaves out one they do not', async () => {
+    const lines = [lineAt(100, place('Summe', 100, 100), place('1.234,56', 400, 100, 60))];
+    const picture = paper([lines[0].words[1].bbox]);
+    const agreed = await checkLines(lines, picture, {
+      own: says('1.234,56'),
+      other: says('1.234,56'),
+      signs: null
+    });
+    assert.equal(agreed[0].words[1].text, '1.234,56');
+    assert.ok(agreed[0].words[1].confidence > 90 && !agreed[0].words[1].isUnsure);
+    const kept = await checkLines([lineAt(100, place('(25,-', 400, 100, 60))], picture, {
+      own: says('25'),
+      other: says('25'),
+      signs: null
+    });
+    assert.equal(kept[0].words[0].text, '(25,-');
+    const [{ words }] = await checkLines(lines, picture, {
+      own: says('1.834,56'),
+      other: says('1.284,56'),
+      signs: null
+    });
+    assert.deepEqual([words[1].confidence, words[1].isUnsure], [0, true]);
+  });
+
+  it('sees by the room between the digits that a comma was not read', async () => {
+    const digit = (x, y) => ({ x0: x, y0: y, x1: x + 14, y1: y + 30 });
+    const rows = [100, 200, 300, 400, 500];
+    // Four digits, with room for a comma before the last two but in the last row.
+    const placesIn = y => (y === 500 ? [400, 420, 440, 460] : [392, 412, 440, 460]);
+    const texts = ['12,34', '56.78', '43,21', '9012', '2.100'];
+    const lines = rows.map((y, at) =>
+      lineAt(y, {
+        text: texts[at],
+        confidence: 96,
+        bbox: { x0: placesIn(y)[0], y0: y, x1: 474, y1: y + 30 }
+      })
+    );
+    lines.push(
+      lineAt(600, { ...place('77,88', 374, 600), bbox: { x0: 392, y0: 600, x1: 474, y1: 630 } })
+    );
+    const picture = paper([...rows, 600].flatMap(y => placesIn(y).map(x => digit(x, y))));
+    const readers = { own: says(''), other: says(''), signs: null };
+    assert.deepEqual(textsOf(await checkLines(lines, picture, readers)), [
+      '12,34',
+      '56,78',
+      '43,21',
+      '90,12',
+      '2.100',
+      '77,88'
+    ]);
+    // Where the digits run into each other, nothing says which amount it is.
+    const [{ bbox }] = lines[3].words;
+    const [, , , blurred] = await checkLines(lines, paper([bbox]), readers);
+    assert.deepEqual([blurred.words[0].confidence, blurred.words[0].isUnsure], [0, true]);
+  });
+
+  it('finds the sign of a paragraph again, by a second look or by the numbers around it', async () => {
+    const lines = ['84', '85', '86'].map((text, at) =>
+      lineAt(100 * at, place(text, 480, 100 * at))
+    );
+    const picture = paper(lines.map(({ words: [{ bbox }] }) => bbox));
+    const readers = found => ({ own: says('85'), other: says('85'), signs: found });
+    let looks = 0;
+    const first = async () => ({ text: (looks += 1) === 1 ? '\u00a7 4' : '85', confidence: 90 });
+    assert.deepEqual(textsOf(await checkLines(lines, picture, readers(first))), [
+      '\u00a7 4',
+      '\u00a7 5',
+      '\u00a7 6'
+    ]);
+    assert.deepEqual(textsOf(await checkLines(lines, picture, readers(says('85')))), [
+      '84',
+      '85',
+      '86'
+    ]);
+  });
+
+  it('takes a map for a picture, and keeps its title and the text next to it', () => {
+    const title = lineAt(20, place('\u00dcbersicht', 100, 20), place('der', 300, 20));
+    title.words.push(place('Bauflächen', 400, 20));
+    const scraps = [];
+    for (let y = 300; y < 1500; y += 60) {
+      const words = [];
+      for (let x = 100; x < 900; x += 90) words.push(place('xj'[(x / 10) % 2], x, y, 25));
+      scraps.push({ words, bbox: { x0: 100, y0: y, x1: 900, y1: y + 30 } });
+    }
+    const size = { width: 2000, height: 2000 };
+    const found = withoutPictures([title, ...scraps], size);
+    assert.deepEqual(textsOf(found.lines), ['\u00dcbersicht der Bauflächen']);
+    assert.equal(found.pictures.length, 1);
+    const [{ x0, y0, x1, y1 }] = found.pictures;
+    assert.ok(x0 <= 100 && x1 >= 820 && x1 < 1200 && y0 >= 200 && y0 <= 300 && y1 >= 1440);
+    // The same in a corner is a stamp, and scraps between good words are bad printing.
+    const few = [title, ...scraps.slice(0, 4)];
+    assert.deepEqual(withoutPictures(few, size), { lines: few, pictures: [] });
+    const mixed = scraps.map(({ words, bbox }) => ({
+      bbox,
+      words: words.map((word, at) => (at % 2 ? { ...word, text: 'Haus', confidence: 95 } : word))
+    }));
+    assert.deepEqual(withoutPictures(mixed, size).pictures, []);
+  });
+
+  it('takes the lines of a table away, and no letter', () => {
+    const line = { x0: 100, y0: 200, x1: 800, y1: 203 };
+    const letter = { x0: 300, y0: 230, x1: 320, y1: 260 };
+    const clean = withoutRules(paper([line, letter]));
+    assert.deepEqual(clean.data, paper([letter]).data);
+  });
+
+  it('takes grain off white paper, and leaves a dark page as it is', () => {
+    const letter = { x0: 300, y0: 230, x1: 320, y1: 260 };
+    const grainy = value => {
+      const picture = paper([letter]);
+      let random = 1;
+      picture.data.forEach((own, at) => {
+        random = (random * 48271) % 0x7fffffff;
+        if (own) picture.data[at] = value + (random % 41) - 20;
+      });
+      return picture;
+    };
+    const { data } = withoutGrain(grainy(225));
+    assert.ok(data[500 * 1000 + 500] === 255 && data[245 * 1000 + 310] === 0);
+    const dark = grainy(130);
+    assert.equal(withoutGrain(dark), dark);
+  });
+});
+
 describe('the reader of the server', () => {
   const picture = { width: 3, height: 2, data: Buffer.from([1, 2, 3, 4, 5, 6]) };
 
@@ -478,7 +641,7 @@ describe('the reader of the server', () => {
       started.push(languages);
       const words = 'die Gemeinde und der Ort sind für alle nicht weit von hier'.split(' ');
       return {
-        read: async () => ({ lines: [{ words: words.map(text => word(text)) }], confidence: 90 }),
+        read: async () => ({ lines: [lineOf(words.map(text => word(text)))], confidence: 90 }),
         close: async () => {
           closed += 1;
         }
@@ -524,7 +687,7 @@ describe('the reader of the server', () => {
         running -= 1;
         const own = texts[pages[page]] ?? '1234567 '.repeat(5).trim();
         const words = [...own.split(' '), `9000${language === 'eng' ? 1 : 2}`];
-        return { lines: [{ words: words.map(text => word(text)) }] };
+        return { lines: [lineOf(words.map(text => word(text)))] };
       },
       close: async () => {}
     });

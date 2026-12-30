@@ -1798,6 +1798,7 @@
       "unsure-heading": "Eine Überschrift hat vielleicht die falsche Ebene",
       "scanned": "Die Seite ist ein Bild ohne Text",
       "read-from-scan": "Der Text wurde aus einem Scan gelesen und kann Fehler enthalten",
+      "unsure-numbers": "Zahlen im Scan ließen sich nicht sicher lesen. Einige können fehlen oder falsch sein",
       "picture-text": "Ein Bild braucht eine Beschreibung",
       "form-label": "Ein Formularfeld hat keinen eindeutigen Namen",
       "link-text": "Ein Link sagt nicht, wohin er führt",

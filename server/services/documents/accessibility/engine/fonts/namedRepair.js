@@ -182,7 +182,9 @@ export function repairNamed(
         },
         isBlank: program.isBlank(glyph),
         width: widths.of(code) ?? widths.added.get(code),
-        key: program.outlineKey(glyph)
+        key: program.outlineKey(glyph),
+        glyph,
+        program
       };
     }
   });

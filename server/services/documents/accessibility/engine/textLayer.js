@@ -60,9 +60,10 @@ const middleOf = ([left, bottom, right, top]) => [(left + right) / 2, (bottom + 
  * What was read on a page, without words the page has as text already and
  * without what stands in form fields.
  *
- * @param {{ lines: Array<{ words: Array<{ text: string, box: number[] }> }>, turn?: number }|null}
- *   read - `turn`: how the text runs on the page, in quarters counterclockwise; when left out it is
- *   upright on the page as it is shown.
+ * @param {{ lines: Array<{ words: Array<{ text: string, box: number[] }> }>, turn?: number,
+ *   pictures?: number[][] }|null} read - `turn`: how the text runs on the page, in quarters
+ *   counterclockwise; when left out it is upright on the page as it is shown. `pictures`: where maps,
+ *   drawings and photos are, not text.
  * @param {Object} page - From `readDocument`.
  * @returns {{ page: number, turn: number, lines: Object[] }|null} Plain data, for the plan. Null when
  *   there is too little to call it text.
@@ -88,7 +89,16 @@ export function scanOf(read, page) {
     }))
     .filter(({ words }) => words.length);
   if (lettersIn(lines) < LEAST_LETTERS) return null;
-  return { page: page.index, turn: (read.turn ?? page.rotation / 90) % 4, lines };
+  const pictures = (read.pictures || []).filter(
+    box => box?.length === 4 && box.every(Number.isFinite) && box[2] > box[0] && box[3] > box[1]
+  );
+  return {
+    page: page.index,
+    turn: (read.turn ?? page.rotation / 90) % 4,
+    lines,
+    ...(pictures.length ? { pictures: pictures.map(box => box.map(Math.round)) } : {}),
+    ...(read.unsureNumbers ? { unsureNumbers: read.unsureNumbers } : {})
+  };
 }
 
 /** The middle one of values that count more or less. */
@@ -337,6 +347,30 @@ export async function addTextLayer(doc, scans, { fontProgram }) {
   return true;
 }
 
+const areaOf = ([left, bottom, right, top]) =>
+  Math.max(0, right - left) * Math.max(0, top - bottom);
+
+/**
+ * The page with the picture of the scan cut to the map, drawing or photo on it, so that this gets a
+ * description of its own. Several of them are one, because the file has only one picture.
+ *
+ * @param {Object} page - From `readDocument`.
+ * @param {Object} scan - From `scanOf`.
+ */
+export function withPicturePlace(page, { pictures }) {
+  if (!pictures?.length) return page;
+  const area = areaOf(page.pageBox);
+  const whole = page.shapes
+    .filter(({ isPicture, box }) => isPicture && areaOf(box) > 0.5 * area)
+    .sort((a, b) => areaOf(b.box) - areaOf(a.box))[0];
+  if (!whole) return page;
+  const box = [0, 1, 2, 3].map(at =>
+    (at < 2 ? Math.min : Math.max)(...pictures.map(picture => picture[at]))
+  );
+  const cut = { ...whole, box, clip: box, isCut: true };
+  return { ...page, shapes: page.shapes.map(shape => (shape === whole ? cut : shape)) };
+}
+
 /**
  * The page as its structure is read: the words as if they were drawn, without
  * the picture or the outlines they were read from. What this leaves out gets no
@@ -345,15 +379,17 @@ export async function addTextLayer(doc, scans, { fontProgram }) {
  * @param {Object} page - From `readDocument`, with the text layer.
  * @param {Object} scan - From `scanOf`.
  */
-export function pageOfWords(page, { lines }) {
-  if (lettersIn(lines) < TEXT_PAGE_LETTERS) return page;
+export function pageOfWords(page, scan) {
+  const { lines, pictures = [] } = scan;
+  if (!pictures.length && lettersIn(lines) < TEXT_PAGE_LETTERS) return page;
   const boxes = lines.flatMap(({ words }) => words.map(({ box }) => box));
   const [left, bottom, right, top] = page.pageBox;
   const area = (right - left) * (top - bottom);
   const sizeOf = box => (box[2] - box[0]) * (box[3] - box[1]);
   // Next to a picture of the whole page others can be real pictures; without one they are its parts.
   const hasWhole = page.shapes.some(({ isPicture, box }) => isPicture && sizeOf(box) > 0.5 * area);
-  const isRead = ({ isPicture, box }) => {
+  const isRead = ({ isPicture, box, isCut }) => {
+    if (isCut) return false;
     if (isPicture) {
       return (
         !hasWhole ||

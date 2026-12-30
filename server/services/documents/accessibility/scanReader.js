@@ -13,6 +13,9 @@
 import { MAX_WIDTH, OCR_DPI, startRecognition } from '../ocr/textRecognition.js';
 import { usePdfium } from './engine/readDocument.js';
 import { mainLanguage } from './engine/structure/language.js';
+import { withoutPictures } from './scanAreas.js';
+import { LAW, checkLines } from './scanCheck.js';
+import { withoutGrain, withoutRules } from './scanPicture.js';
 
 /** Recognition is this sure of a word that is taken as it is, of 100. */
 const SURE = 60;
@@ -22,6 +25,10 @@ const LEAST_LETTERS = 20;
 /** Share of the letters that must be in words worth keeping, or it is a picture, not a text. */
 const LEAST_SHARE = 0.5;
 const LONGEST_SIDE = 7000;
+/** So many letters in sure words show which way up a page is, when the rest cannot be read yet. */
+const LEAST_TURNED = 40;
+const SURE_WORD = 80;
+const FEW_LETTERS = 200;
 
 const WORD = /^[(„"‚'»]*\p{L}[\p{L}\-/]+[)“"‘'«.,;:!?]*$/u;
 const HAS_SENSE = /[\p{L}\p{N}]/u;
@@ -31,6 +38,14 @@ const LEADERS = /[.…·]{4,}.*$/;
 
 const lettersIn = words =>
   words.reduce((sum, { text }) => sum + (text.match(/[\p{L}\p{N}]/gu)?.length || 0), 0);
+
+/** Letters in words that recognition is sure of. */
+const wordLettersIn = lines =>
+  lettersIn(
+    lines
+      .flatMap(({ words = [] }) => words)
+      .filter(({ text, confidence }) => confidence >= SURE_WORD && /\p{L}{3}/u.test(text))
+  );
 
 /** A word without the dots behind it; its box ends with it. */
 function withoutLeaders(word) {
@@ -63,8 +78,6 @@ function cleanBox({ bbox, symbols = [] }, { rowAttributes } = {}) {
 
 const EIGHT = /^(\(?)(8|88)$/;
 const NUMBER = /^\d+[a-z]?,?$/;
-/** `Abs. 1`, `Satz 2`, `Nr. 3`, `BGB`, `VwGO`: what stands behind the number of a paragraph of a law. */
-const LAW = /^(der|des|Abs|Absatz|Satz|Nr|Nrn|Buchst|ff?)\b|^[A-Z][A-Za-z]*[A-Z]{1,}[A-Za-z]*\b/;
 
 /**
  * The German data reads `§` as `8`. `8 100 Abs. 1` is no number anybody writes,
@@ -96,13 +109,14 @@ export function goodWords(lines) {
       .map(word => withoutLeaders({ ...word, text: word.text.trim(), bbox: cleanBox(word, line) }));
     all += lettersIn(words);
     const sure = words.filter(({ text, confidence }) => confidence >= SURE && HAS_SENSE.test(text));
-    if (!sure.length) continue;
+    if (!sure.length && !words.some(({ isSure }) => isSure)) continue;
     const isGood = lettersIn(sure) > 0.6 * lettersIn(words) && lettersIn(sure) > 3;
     // Next to letters nobody can read, only what cannot be chance.
     const isPlain = ({ text, confidence }) =>
       text.length > 3 || (confidence >= 90 && /\d/.test(text));
     const own = words.filter(
       word =>
+        word.isSure ||
         (sure.includes(word) && (isGood || isPlain(word))) ||
         (isGood &&
           (SIGN.test(word.text)
@@ -207,8 +221,18 @@ function rowsBetween({ bottom, top }, { width, height }, placeOf) {
   return [Math.max(0, rowAt(top)), Math.min(height, rowAt(bottom))];
 }
 
+/** One line of text, cut out of a page. */
+async function lineIn(recognition, cut) {
+  const { lines } = await recognition.read(pictureFile(cut), { isLine: true });
+  const words = lines.flatMap(line => line.words || []);
+  return {
+    text: words.map(({ text }) => text).join(' '),
+    confidence: words.length ? Math.min(...words.map(({ confidence }) => confidence)) : 0
+  };
+}
+
 /** One recognition, which reads one page after the other in one language at a time. */
-function createRecogniser({ start, languageDir }) {
+function createRecogniser({ start, languageDir, checkers }) {
   let recognition = null;
   let language = null;
 
@@ -222,18 +246,43 @@ function createRecogniser({ start, languageDir }) {
     language = wanted;
   }
 
+  const linesIn = async picture => (await recognition.read(pictureFile(picture))).lines;
+
+  /** The words of a page, with a second look at what is often wrong. */
   async function readPicture(picture) {
-    const { lines } = await recognition.read(pictureFile(picture));
-    return goodWords(lines);
+    const lines = await linesIn(picture);
+    const other = language === 'eng' ? 'deu' : 'eng';
+    const readers = {
+      own: cut => lineIn(recognition, cut),
+      other: async cut => lineIn(await checkers(other), cut),
+      // Only the English data know this sign.
+      signs: language === 'eng' ? null : async cut => lineIn(await checkers('eng'), cut)
+    };
+    const checked = await checkLines(lines, picture, readers);
+    const { lines: texts, pictures } = withoutPictures(checked, picture);
+    // The numbers on a map are part of its picture.
+    const unsureNumbers = texts.flatMap(({ words }) => words.filter(word => word.isUnsure)).length;
+    const good = goodWords(texts);
+    return good && { ...good, pictures, unsureNumbers };
   }
 
-  /** A sheet that was laid on the scanner sideways or upside down. */
+  /**
+   * A sheet that was laid on the scanner sideways or upside down. The small numbers of a large table
+   * cannot be read in the small picture, but its headings show which way it lies.
+   */
   async function readTurned(picture) {
+    const tried = [];
     let best = null;
     for (const quarters of [1, 3, 2]) {
-      const good = await readPicture(turned(picture, quarters, 2));
+      const lines = await linesIn(turned(picture, quarters, 2));
+      tried.push({ quarters, words: wordLettersIn(lines) });
+      const good = goodWords(lines);
       if (good && good.letters > (best?.letters || 0)) best = { quarters, letters: good.letters };
       if (good?.confidence > 85) break;
+    }
+    if (!best) {
+      const [first, second] = tried.sort((one, other) => other.words - one.words);
+      if (first.words >= LEAST_TURNED && first.words >= 3 * second.words) best = first;
     }
     if (!best) return null;
     const good = await readPicture(turned(picture, best.quarters));
@@ -242,9 +291,12 @@ function createRecogniser({ start, languageDir }) {
 
   return {
     /** @returns {Promise<{ good: Object|null, language: string }>} `language`: the one it was read in. */
-    async read(picture, wanted, isStrip) {
+    async read(drawn, wanted, isStrip) {
       await use(wanted);
-      let good = await readPicture(picture);
+      const picture = withoutRules(withoutGrain(drawn));
+      const readUpright = async () =>
+        isStrip ? goodWords(await linesIn(picture)) : readPicture(picture);
+      let good = await readUpright();
       if (good) {
         const found = mainLanguage(
           good.lines.map(({ words }) => words.map(({ text }) => text).join(' ')).join('\n')
@@ -252,9 +304,14 @@ function createRecogniser({ start, languageDir }) {
         const better = { en: 'eng', de: 'deu' }[found];
         if (better && better !== language) {
           await use(better);
-          good = (await readPicture(picture)) || good;
+          good = (await readUpright()) || good;
         }
-      } else if (!isStrip) good = await readTurned(picture);
+      }
+      // The scraps of a sheet that lies on its side look like a picture with a few words.
+      if (!isStrip && (!good || (good.pictures?.length && good.letters < FEW_LETTERS))) {
+        const lying = await readTurned(picture);
+        if (lying && lying.letters > 2 * (good?.letters ?? 0)) good = lying;
+      }
       return { good, language };
     },
     async close() {
@@ -289,6 +346,8 @@ export function createScanReader({
   /** Pages of which a strip was read. When the rest follows, it is still one page. */
   const inPart = new Set();
   const recognisers = [];
+  /** For second looks: one for each language, shared by all. */
+  const checking = new Map();
   const free = [];
   const waiting = [];
   let opened = null;
@@ -300,10 +359,16 @@ export function createScanReader({
   let languageOfFirst = null;
   let lastLanguage = null;
 
+  function checkers(language) {
+    if (!checking.has(language))
+      checking.set(language, start({ languages: [language], languageDir }));
+    return checking.get(language);
+  }
+
   async function take() {
     if (free.length) return free.pop();
     if (!recognisers.length || (recognisers.length < atOnce && hasRoom())) {
-      const recogniser = createRecogniser({ start, languageDir });
+      const recogniser = createRecogniser({ start, languageDir, checkers });
       recognisers.push(recogniser);
       return recogniser;
     }
@@ -367,6 +432,8 @@ export function createScanReader({
       const found = {
         turn: (rotation + quarters) % 4,
         confidence: Math.round(good.confidence),
+        ...(good.pictures?.length ? { pictures: good.pictures.map(boxOf) } : {}),
+        ...(good.unsureNumbers ? { unsureNumbers: good.unsureNumbers } : {}),
         lines: good.lines.map(({ words }) => ({
           words: words.map(({ text, confidence, bbox }) => ({
             text,
@@ -442,6 +509,9 @@ export function createScanReader({
       const last = opened?.loaded;
       opened = null;
       (await last?.catch(() => null))?.document.destroy();
+      const used = [...checking.values()].map(async started => (await started).close());
+      checking.clear();
+      await Promise.allSettled(used);
       await Promise.all(recognisers.splice(0).map(recogniser => recogniser.close()));
       free.length = 0;
     }

@@ -698,6 +698,28 @@ describe('fonts that do not say what their codes mean', () => {
     return { ...found, codes, text: textsIn(found.font, codes) };
   }
 
+  test('reads two letters in one glyph that the file calls unknown, where outline and words agree', async () => {
+    const readAs = async text => {
+      const letters = [...new Set(text)];
+      const numberOf = letter => letters.indexOf(letter) + 1;
+      const claims = [...text].map(letter => (/[ﬁﬂ]/.test(letter) ? '\ufffd' : letter));
+      const found = await compositeFont(text, numberOf, 'Arial', 'Arial', claims);
+      return { text: found.text, problems: found.result.problems };
+    };
+    const good = await readAs('filﬁnden Fﬂäche');
+    assert.equal(good.text, 'filfinden Ffläche');
+    assert.deepEqual(good.problems, []);
+    // No word has "fi" before "n" and before "ä".
+    const odd = await readAs('filﬁnden Fﬁäche');
+    assert.equal(odd.text, 'fil\ufffdnden F\ufffdäche');
+    assert.deepEqual(
+      odd.problems.map(({ code }) => code),
+      ['unknown-character']
+    );
+    // Without the single letters there is nothing to compare it with.
+    assert.equal((await readAs('Lﬁnden')).text, 'L\ufffdnden');
+  });
+
   const macCode = letter =>
     ({ Ü: 0x86, ä: 0x8a, ö: 0x9a, ß: 0xa7 })[letter] ?? letter.charCodeAt(0);
   const byOrder = shift => letter => letter.charCodeAt(0) + shift;

@@ -20,11 +20,12 @@ import { readOldStructure } from './engine/oldStructure.js';
 import { removeUnused } from './engine/pdfObjects.js';
 import { planStructure } from './engine/planStructure.js';
 import { openPdf, readDocument } from './engine/readDocument.js';
+import { sayRaisedNumbers } from './engine/raisedNumbers.js';
 import { readingView } from './engine/readingView.js';
 import { reviewPlan } from './engine/reviewPlan.js';
 import { sideBySide } from './engine/sideBySide.js';
 import { writeTags } from './engine/tagWriter.js';
-import { addTextLayer, pageOfWords, scanOf } from './engine/textLayer.js';
+import { addTextLayer, pageOfWords, scanOf, withPicturePlace } from './engine/textLayer.js';
 import { RepairRefusal } from './errors.js';
 
 const DEFAULT_LANGUAGE = 'de-DE';
@@ -67,6 +68,7 @@ async function describe(plan, describeFigures) {
 
 const NOT_READ = 'scanned';
 const READ = 'read-from-scan';
+const UNSURE_NUMBERS = 'unsure-numbers';
 
 /** `readScan` for one page of the file. */
 const pageReader =
@@ -99,6 +101,9 @@ function noteScans(plan, scans, doubtful) {
     const own = plan.pages[page];
     if (own)
       own.reasons = [...own.reasons.filter(code => code !== NOT_READ && code !== READ), READ];
+  }
+  for (const { page, unsureNumbers } of scans) {
+    if (unsureNumbers) plan.pages[page]?.reasons.push(UNSURE_NUMBERS);
   }
   if (scans.length) plan.scans = scans;
 }
@@ -167,8 +172,11 @@ export async function repairPdf(bytes, options = {}) {
     if (scans.length && (await addTextLayer(doc, scans, { fontProgram }))) {
       const withText = await doc.save({ updateFieldAppearances: false, addDefaultPage: false });
       pages = await readDocument(withText, doc);
+      const read = new Map(scans.map(scan => [scan.page, scan]));
+      pages = pages.map(page =>
+        read.has(page.index) ? withPicturePlace(page, read.get(page.index)) : page
+      );
       if (first) {
-        const read = new Map(scans.map(scan => [scan.page, scan]));
         const seen = page =>
           read.has(page.index) ? pageOfWords(page, read.get(page.index)) : page;
         first = planStructure(pages.map(seen), { doc, ...options });
@@ -195,6 +203,7 @@ export async function repairPdf(bytes, options = {}) {
     }
     plan.language ||= options.language || DEFAULT_LANGUAGE;
     plan.title ||= options.title || options.fileName?.replace(/\.pdf$/i, '') || 'Dokument';
+    if (first) sayRaisedNumbers(plan, pages);
     onProgress({ step: 'figures' });
     const withoutWords = await describe(plan, describeFigures);
     const placed = placeAnnotations(plan, pages);

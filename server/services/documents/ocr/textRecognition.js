@@ -84,8 +84,8 @@ export function languageDirOf(base) {
  * @param {{createWorker?: Function, languages?: readonly string[], languageDir?: string}} [options] - `languages`: from
  *   `OCR_LANGUAGES`; the first one decides where a sign can be read in more than one way.
  *   `languageDir`: see `languageDirOf`. `createWorker`: tests.
- * @returns {Promise<{ read: (picture: Uint8Array) => Promise<{ lines: Object[], confidence: number }>,
- *   close: () => Promise<void> }>} `read` takes a picture file, such as PNG or PGM. Its lines have
+ * @returns {Promise<{ read: (picture: Uint8Array, options?: { isLine?: boolean }) => Promise<{ lines: Object[], confidence: number }>,
+ *   close: () => Promise<void> }>} `read` takes a picture file, such as PNG or PGM; with `isLine` it is one line of text. Its lines have
  *   `words: [{ text, confidence, bbox: { x0, y0, x1, y1 } }]` in pixels from the top left;
  *   `confidence` goes from 0 to 100.
  */
@@ -104,8 +104,9 @@ export async function startRecognition({
     errorHandler: () => {}
   });
   return {
-    async read(picture) {
-      const { data } = await worker.recognize(picture, {}, { blocks: true });
+    async read(picture, { isLine = false } = {}) {
+      const options = isLine ? { tessedit_pageseg_mode: tesseract.PSM.SINGLE_LINE } : {};
+      const { data } = await worker.recognize(picture, options, { blocks: true });
       return {
         lines: (data.blocks || []).flatMap(block =>
           (block.paragraphs || []).flatMap(paragraph => paragraph.lines || [])

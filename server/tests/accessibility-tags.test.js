@@ -14,6 +14,7 @@ import { keptMetadata } from '../services/documents/accessibility/engine/oldMeta
 import { normalizePlan } from '../services/documents/accessibility/engine/normalizePlan.js';
 import { readDrawing } from '../services/documents/accessibility/engine/markContent.js';
 import { contentOf, pageContent } from '../services/documents/accessibility/engine/pdfObjects.js';
+import { sayRaisedNumbers } from '../services/documents/accessibility/engine/raisedNumbers.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 
 const name = value => PDFName.of(value);
@@ -421,6 +422,53 @@ describe('files that are left alone', () => {
   it('names what is no PDF or damaged', async () => {
     assert.equal(await refusedAs(new TextEncoder().encode('Kein PDF')), 'not-a-pdf');
     assert.equal(await refusedAs(new TextEncoder().encode('%PDF-1.7\nnothing more')), 'damaged');
+  });
+
+  it('says a raised number as one, and leaves other small numbers alone', async () => {
+    const bytes = await letter({
+      change: async (doc, page) => {
+        const font = await doc.embedFont(StandardFonts.Helvetica);
+        const write = (text, x, y, size = 11) => page.drawText(text, { x, y, size, font });
+        const put = (before, raised, after, y) => {
+          write(before, 60, y);
+          const end = 60 + font.widthOfTextAtSize(before, 11);
+          write(raised, end, y + 4, 7);
+          write(after, end + font.widthOfTextAtSize(`${raised} `, 7) + 2, y);
+        };
+        put('Die Wohnung hat 80 m', '2', 'und vier Zimmer, wie es im Antrag steht.', 360);
+        put('Der Stand ist 2024', '39', 'und gilt für alle Wohnungen in der Stadt.', 345);
+        put('Das sagt das Amt', '2', 'in seinem Schreiben an alle Mieter.', 330);
+      }
+    });
+    const { reading } = await repairPdf(bytes);
+    const text = reading.map(each => each.text).join(' ');
+    assert.match(text, /80 m²/);
+    assert.match(text, /2024³⁹/);
+    assert.match(text, /das Amt ?2/);
+  });
+
+  it('gives a part of a list entry a role before it is divided', () => {
+    const text = { key: '0', fontSize: 11, matrix: [1, 0, 0, 1, 0, 0] };
+    const raised = { ...text, key: '1', fontSize: 7 };
+    const signs = [...'80 m'].map((sign, at) => ({
+      text,
+      code: sign.charCodeAt(0),
+      x: 60 + 6 * at,
+      y: 100
+    }));
+    signs.push({ text: raised, code: 50, x: 84, y: 104 });
+    const characters = signs.map(sign => ({ ...sign, box: [sign.x, 100, sign.x + 6, 110] }));
+    const part = { id: 3, content: [{ page: 0, keys: ['0', '1'] }] };
+    const plan = { children: [{ id: 1, role: 'LBody', children: [part] }] };
+    assert.equal(sayRaisedNumbers(plan, [{ characters }]), 1);
+    assert.equal(part.role, 'Span');
+    assert.deepEqual(
+      part.children.map(({ role, actualText }) => [role, actualText]),
+      [
+        ['Span', undefined],
+        ['Span', '²']
+      ]
+    );
   });
 
   it('does not break a signature', async () => {
