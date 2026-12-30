@@ -379,6 +379,9 @@ const SIGN_IN_LIST = /^(securityDefinitions|securitySchemes|connectionParameters
 const ABOUT_SIGN_IN =
   /^(type|in|name|scheme|bearerFormat|flow|description|displayName|tooltip|identityProvider|redirectMode|redirectUrl|clientId|required|clearText|tabIndex|capability|authorizationUrl|tokenUrl|refreshUrl|openIdConnectUrl)$/;
 
+/** The ways to sign in with OAuth. Below `flows` these are names of the standard, not of keys. */
+const FLOWS = new Set(['authorizationCode', 'clientCredentials', 'implicit', 'password']);
+
 /** What no name below it makes harmless: presets, examples, and fields outside the standard. */
 const IS_ENTERED = /^(default|const|enum|value|examples?|x-.*)$/i;
 
@@ -394,7 +397,9 @@ function isAboutSignIn(keys) {
   if (last === undefined || keys.slice(0, list).some(isSecretName)) return false;
   // `scopes: { "rooms.read": "Read" }` and `scopes: ["rooms.read"]`.
   const isScope = inside.some(key => /^scopes?$/.test(key));
-  const way = inside.filter(key => key !== last);
+  const way = inside.filter(
+    (key, at) => key !== last && !(inside[at - 1] === 'flows' && FLOWS.has(key))
+  );
   if (inside.some(key => IS_ENTERED.test(key))) return false;
   return (isScope || ABOUT_SIGN_IN.test(last)) && !way.some(isSecretName);
 }

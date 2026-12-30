@@ -693,3 +693,30 @@ test('a key behind an empty pair of quotation marks is hidden', () => {
     '{ "password": "••••", "mode": "fast" } x'
   );
 });
+
+test('the ways to sign in that the standard names are no keys', () => {
+  const flow = {
+    authorizationUrl: 'https://login.example.com/authorize',
+    tokenUrl: 'https://login.example.com/token',
+    refreshUrl: 'https://login.example.com/refresh',
+    scopes: { 'rooms.read': 'Read rooms' }
+  };
+  const flows = {
+    authorizationCode: flow,
+    clientCredentials: flow,
+    implicit: flow,
+    password: flow
+  };
+  const document = {
+    openapi: '3.0.0',
+    components: { securitySchemes: { login: { type: 'oauth2', flows } } }
+  };
+  assert.deepEqual(withoutKeys(document), { document, addresses: false, values: false });
+  assert.deepEqual(maskValue(document), document);
+  // What is entered beside them is hidden as before.
+  const entered = structuredClone(document);
+  entered.components.securitySchemes.login.flows.password.default = 's3cret';
+  entered.components.securitySchemes.login.password = 's3cret';
+  assert.doesNotMatch(JSON.stringify(withoutKeys(entered)), /s3cret/);
+  assert.doesNotMatch(JSON.stringify(maskValue(entered)), /s3cret/);
+});
