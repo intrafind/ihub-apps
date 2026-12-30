@@ -28,6 +28,7 @@ import { readOutlined, withoutSaid, withOutlinedWords } from './engine/outlinedT
 import { findPlaces, readingView } from './engine/readingView.js';
 import { reviewPlan } from './engine/reviewPlan.js';
 import { sideBySide } from './engine/sideBySide.js';
+import { silentLines } from './engine/silentText.js';
 import { writeTags } from './engine/tagWriter.js';
 import { addTextLayer, pageOfWords, scanOf, withPicturePlace } from './engine/textLayer.js';
 import { RepairRefusal } from './errors.js';
@@ -75,6 +76,7 @@ const NOT_READ = 'scanned';
 const READ = 'read-from-scan';
 const UNSURE_NUMBERS = 'unsure-numbers';
 const UNREADABLE = 'unreadable-text';
+const SILENT = 'silent-text';
 
 /** `readScan` for one page of the file. */
 const pageReader =
@@ -232,6 +234,7 @@ export async function repairPdf(bytes, options = {}) {
     if (isFirstArchive) plan.children = withoutTableParts(plan.children);
     const reasons = pages.map(({ index }) => new Set(plan.pages[index]?.reasons || []));
     for (const { page, code } of describeAnnotations(doc, pages, placed)) reasons[page].add(code);
+    for (const { page } of silentLines(plan, pages)) reasons[page]?.add(SILENT);
     for (const figure of withoutWords) reasons[pagesOf(figure)[0]]?.add('picture-text');
     const { incomplete, ...marks } = writeTags(doc, plan, pages);
     for (const page of incomplete) reasons[page].add(UNREADABLE);

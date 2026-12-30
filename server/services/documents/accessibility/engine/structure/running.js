@@ -88,6 +88,40 @@ function withoutSources(lines) {
 }
 
 /** Lines at the edges of a page. */
+/**
+ * A table without lines can run down to the foot of the page, with the same words in its last rows
+ * on several pages: from the text down, each line with three pieces or more that begin where those
+ * of the line above do.
+ */
+function withoutLastRows({ glyphs, parts: { sheet } }, lines, room) {
+  const edge = sheet[1] + room;
+  const isLow = ({ isTop }) => !isTop;
+  if (lines.filter(isLow).length < 3) return lines;
+  const low = glyphs.filter(({ base, turn, form }) => !turn && !form && base < edge + 0.5 * room);
+  const levels = [];
+  for (const line of linesOf(low).lines.sort((a, b) => b.base - a.base)) {
+    const level = last(levels);
+    if (level && level.base - line.base < 0.4 * line.size) level.lines.push(line);
+    else levels.push({ base: line.base, lines: [line] });
+  }
+  const isNext = (above, below) => {
+    if (!above || above.base - below.base > 2.5 * below.lines[0].size) return false;
+    const level = below.lines.filter(own =>
+      above.lines.some(other => Math.abs(own.u0 - other.u0) < 2 || Math.abs(own.u1 - other.u1) < 2)
+    );
+    return level.length > 2 && level.length >= 0.7 * below.lines.length;
+  };
+  const rows = [];
+  let at = levels.findIndex(({ base }) => base < edge);
+  while (at > 0 && at < levels.length && isNext(levels[at - 1], levels[at])) {
+    rows.push(levels[at].base);
+    at += 1;
+  }
+  return lines.filter(
+    entry => !isLow(entry) || !rows.some(base => Math.abs(base - entry.line.base) < 1)
+  );
+}
+
 function edgeLines(state) {
   const { glyphs, parts } = state;
   const { sheet } = parts;
@@ -107,7 +141,7 @@ function edgeLines(state) {
       key: normal(line.text)
     };
   });
-  return withoutSources(withoutRows(lines));
+  return withoutSources(withoutLastRows(state, withoutRows(lines), room));
 }
 
 /** Marks the glyphs of headers, footers and page numbers with `isRunning`. */
@@ -326,6 +360,13 @@ function keepTitle({ glyphs, isScan }, lines) {
   for (const glyph of title?.line.glyphs || []) glyph.isRunning = false;
 }
 
+/** Whether a number stands in the line right above or below another one, as in a column. */
+const standsOver = ({ line, at }, { line: own, at: ownAt }) =>
+  /^\d[\d.,/]*$/.test(line.text) &&
+  Math.abs(at - ownAt) > 0.8 * own.size &&
+  Math.abs(at - ownAt) < 2.2 * own.size &&
+  Math.min(line.u1, own.u1) > Math.max(line.u0, own.u0);
+
 /** Numbers of pages: they grow with the page, or say what they are. */
 function markNumbers(edges, drop) {
   const plain = [];
@@ -336,6 +377,8 @@ function markNumbers(edges, drop) {
       for (const entry of own) {
         const { text } = entry.line;
         if (!PAGE_NUMBER.test(text) && !ROMAN.test(text)) continue;
+        // Right below another number: it is one of a column.
+        if (!CALLED.test(text) && own.some(other => standsOver(other, entry))) continue;
         if (CALLED.test(text)) drop(entry);
         else
           plain.push({
@@ -350,11 +393,16 @@ function markNumbers(edges, drop) {
   for (const { entry, value } of plain) {
     if (!Number.isFinite(value)) continue;
     const shift = value - entry.page;
-    shifts.set(shift, (shifts.get(shift) || 0) + 1);
+    if (!shifts.has(shift)) shifts.set(shift, new Set());
+    shifts.get(shift).add(entry.page);
   }
   for (const { entry, isOuter, value } of plain) {
-    const count = shifts.get(value - entry.page) || 0;
-    if (count >= 2 || (isOuter && entry.at < 60) || (!Number.isFinite(value) && isOuter))
+    const count = shifts.get(value - entry.page)?.size || 0;
+    if (
+      (count >= 2 && (isOuter || count > 0.3 * edges.length)) ||
+      (isOuter && entry.at < 60) ||
+      (!Number.isFinite(value) && isOuter)
+    )
       drop(entry);
   }
 }
@@ -394,7 +442,9 @@ export function dropRepeated(blocks, states) {
     if (block.kind === 'text' && (block.isAskew || (block.isTurned && isAtEdge(block)))) {
       key = normal(block.lines.map(({ text }) => text).join(' '));
     } else if (block.kind === 'figure' && !block.links && !block.isScan && !isLarge(block)) {
-      key = block.pageBox.map(value => Math.round(value / 3)).join('|');
+      // Charts at the same place have numbers of their own.
+      const words = (block.glyphs || []).map(({ char }) => char).join('');
+      key = `${block.pageBox.map(value => Math.round(value / 3)).join('|')}|${words}`;
     }
     if (!key) continue;
     if (!groups.has(key)) groups.set(key, []);

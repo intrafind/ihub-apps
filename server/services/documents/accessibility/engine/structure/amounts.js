@@ -532,7 +532,7 @@ const roughLines = ({ glyphs }) =>
  * @returns {Object[]} `{ atom, glyphs, amounts }`: the table, what is in it, and the letters of each
  *   amount by the row it stands in.
  */
-export function amountTablesOf(glyphs) {
+function amountTablesOf(glyphs) {
   const drawn = glyphs.filter(({ isSpace, turn, form }) => !isSpace && !turn && !form);
   const digits = drawn.filter(({ char }) => char >= '0' && char <= '9').length;
   if (digits < 2 * FEWEST) return [];

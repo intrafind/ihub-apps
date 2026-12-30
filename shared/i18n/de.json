@@ -1799,6 +1799,7 @@
       "scanned": "Die Seite ist ein Bild ohne Text",
       "read-from-scan": "Der Text wurde aus einem Scan gelesen und kann Fehler enthalten",
       "outlined-text": "Ein Text ist als Form gezeichnet. Ein Screenreader kann ihn nicht vorlesen",
+      "silent-text": "Ein Text auf der Seite wird vielleicht nicht vorgelesen",
       "unsure-numbers": "Zahlen im Scan ließen sich nicht sicher lesen. Einige können fehlen oder falsch sein",
       "picture-text": "Ein Bild braucht eine Beschreibung",
       "form-label": "Ein Formularfeld hat keinen eindeutigen Namen",

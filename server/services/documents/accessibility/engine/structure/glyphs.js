@@ -568,7 +568,7 @@ export const isBold = ({ drawn }) => {
   );
 };
 /** The colours of a line; a link inside a text has one of its own. */
-export const colorsOf = line =>
+const colorsOf = line =>
   (line.colors ??= new Set(
     line.drawn.filter(({ form }) => !form).map(({ text }) => text.color.join())
   ));

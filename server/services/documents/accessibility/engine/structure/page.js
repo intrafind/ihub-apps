@@ -58,7 +58,7 @@ const LETTERS = /[\p{L}\p{N}]/u;
 /** From here on a picture is the page itself or its background. */
 
 /** Where a glyph stands on the page. */
-export const centreOf = ({ place, u0, u1, base, size }) =>
+const centreOf = ({ place, u0, u1, base, size }) =>
   place
     ? [(place[0] + place[2]) / 2, (place[1] + place[3]) / 2]
     : [(u0 + u1) / 2, base + 0.3 * size];
@@ -180,7 +180,7 @@ function dropWhite(glyphs, { all }) {
       if (isBelow && (!ground || shape.order > ground.order)) ground = shape;
     }
     const isPlain = ground && !ground.isPicture && !ground.isShading && isWhite(ground.color);
-    if (!ground || (isPlain && !ground.hasCurves)) glyph.isExtra = true;
+    if (!ground || (isPlain && !ground.hasCurves)) glyph.isExtra = glyph.isUnseen = true;
   }
 }
 

@@ -23,6 +23,8 @@ import {
 import { arrangeFields } from '../services/documents/accessibility/engine/arrangeFields.js';
 import { normalizePlan } from '../services/documents/accessibility/engine/normalizePlan.js';
 import { planStructure } from '../services/documents/accessibility/engine/planStructure.js';
+import { silentLines } from '../services/documents/accessibility/engine/silentText.js';
+import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 
 const PIXEL =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -3205,6 +3207,176 @@ describe('tables of files nobody has seen before', () => {
       sheet.node.addContentStream(doc.context.register(empty));
     });
     assert.equal(outline(plan).join(), 'P The office is open today.');
+  });
+});
+
+describe('text that nobody hears', () => {
+  const silentOf = async draw => {
+    const { plan, pages } = await planOf(draw);
+    normalizePlan(plan, pages);
+    return { plan, pages, lines: silentLines(plan, pages).map(({ page, text }) => [page, text]) };
+  };
+  const drawPages =
+    (count, more = () => {}) =>
+    ({ page, bold }) => {
+      for (let at = 0; at < count; at += 1) {
+        const tools = page();
+        tools.write('Report of the town', 60, 800, 9);
+        PROSE.forEach((line, no) => tools.write(line, 60, 700 - no * 14));
+        tools.write(`Page ${at + 1} of ${count}`, 270, 30, 9);
+        more({ ...tools, at, bold });
+      }
+    };
+
+  it('has no line for headers, page numbers and white letters', async () => {
+    const { lines } = await silentOf(
+      drawPages(3, ({ page }) =>
+        page.drawText('hidden words', { x: 60, y: 400, size: 10, color: rgb(1, 1, 1) })
+      )
+    );
+    assert.deepEqual(lines, []);
+  });
+
+  it('finds a paragraph that a step has left out, and only that', async () => {
+    const { plan, pages } = await silentOf(
+      drawPages(2, ({ write, at }) => at || write('Only the first page says so', 60, 300))
+    );
+    const without = nodes =>
+      nodes
+        .filter(node => !/Only the first page/.test(wordsOf(node)))
+        .map(node => ({ ...node, ...(node.children ? { children: without(node.children) } : {}) }));
+    const lines = silentLines({ ...plan, children: without(plan.children) }, pages);
+    assert.deepEqual(
+      lines.map(({ page, text }) => [page, text]),
+      [[0, 'Only the first page says so']]
+    );
+  });
+
+  it('says so in the report', async () => {
+    const made = await PDFDocument.create();
+    const plain = await made.embedFont(StandardFonts.Helvetica);
+    const page = made.addPage([595, 842]);
+    PROSE.forEach((line, at) =>
+      page.drawText(line, { x: 60, y: 700 - at * 14, size: 11, font: plain })
+    );
+    const bytes = await made.save();
+    const { plan } = await planOfBytes(bytes);
+    const whole = await repairPdf(bytes);
+    const isSilent = ({ report: { needsPerson } }) =>
+      needsPerson.some(({ reasons }) => reasons.includes('silent-text'));
+    assert.ok(!isSilent(whole));
+    assert.ok(isSilent(await repairPdf(bytes, { plan: { ...plan, children: [] } })));
+  });
+
+  it('reads the number of a row at the foot of a page', async () => {
+    const { lines, plan, pages } = await silentOf(({ page, bold }) => {
+      for (let at = 0; at < 3; at += 1) {
+        const { write } = page();
+        const places = [60, 200, 300, 400];
+        writeRows(write, [['Town', 'Part', 'Field', 'Lot']], places, 760, 16, 10, bold);
+        for (let row = 0; row < 43; row += 1) {
+          const cells = ['Berg', 'North', `${at + 7}`, `${at * 50 + row + 100}/${row + 1}`];
+          writeRows(write, [cells], places, 744 - row * 16);
+        }
+      }
+    });
+    assert.deepEqual(lines, []);
+    assert.deepEqual(all(plan, 'TR').at(-1).children.map(wordsOf), [
+      'Berg',
+      'North',
+      '9',
+      '242/43'
+    ]);
+    // A word that is lost in that row is no footer, although it stands on every page.
+    for (const row of all(plan, 'TR')) {
+      if (wordsOf(row).includes('/43'))
+        row.children[0] = { ...row.children[0], content: [], children: [] };
+    }
+    const lost = silentLines(plan, pages).map(({ page, text }) => [page, text]);
+    assert.deepEqual(
+      lost,
+      [0, 1, 2].map(page => [page, 'Berg'])
+    );
+  });
+});
+
+describe('tables that a person has to look at', () => {
+  const PLACES = [56, 230, 320, 410];
+  const drawTable = (sheet, write, rows, bold) => {
+    drawLines(sheet, [
+      ...Array.from({ length: rows.length + 1 }, (_, at) => [
+        50,
+        760 - at * 20,
+        500,
+        760 - at * 20
+      ]),
+      ...[50, 220, 310, 400, 500].map(x => [x, 760, x, 760 - rows.length * 20])
+    ]);
+    rows.forEach((row, at) =>
+      writeRows(write, [row], PLACES, 746 - at * 20, 20, 10, row === HEAD ? bold : undefined)
+    );
+  };
+  const HEAD = ['Kind', '2024', '2025', '2026'];
+  const ROWS = KINDS.map((name, at) => [name, `${at + 11}`, `${at + 31}`, `${at + 51}`]);
+  const reasonsFor = async rows => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      drawTable(sheet, write, rows, bold);
+    });
+    assert.equal(all(plan, 'Table').length, 1);
+    return reasonsOf(plan);
+  };
+
+  it('has no doubt about a whole table', async () => {
+    assert.deepEqual(await reasonsFor([HEAD, ...ROWS]), []);
+  });
+
+  it('doubts one without names of its columns', async () => {
+    assert.deepEqual(await reasonsFor(ROWS), ['unsure-table']);
+  });
+
+  it('doubts a row with nothing but one value', async () => {
+    const rows = [HEAD, ...ROWS.slice(0, 3), ['', '', '77', ''], ...ROWS.slice(3)];
+    assert.deepEqual(await reasonsFor(rows), ['unsure-table']);
+  });
+});
+
+describe('charts with groups of bars', () => {
+  const drawBars =
+    (count = 1) =>
+    ({ page }) => {
+      for (let no = 0; no < count; no += 1) {
+        const { page: sheet, write } = page();
+        PROSE.forEach((line, at) => write(line, 60, 780 - at * 14));
+        sheet.drawRectangle({
+          x: 60,
+          y: 380,
+          width: 440,
+          height: 210,
+          color: rgb(0.93, 0.93, 0.93)
+        });
+        for (let group = 0; group < 5; group += 1) {
+          for (let bar = 0; bar < 3; bar += 1) {
+            const height = 40 + ((group * 37 + bar * 23) % 90);
+            const x = 90 + group * 80 + bar * 18;
+            const color = [rgb(0.7, 0.1, 0.2), rgb(0.4, 0.4, 0.4), rgb(0.6, 0.6, 0.6)][bar];
+            sheet.drawRectangle({ x, y: 420, width: 18, height, color });
+            write(`${height + no},${bar}`, x + 1, 423 + height, 7);
+          }
+          write(`Part ${group + 1}`, 100 + group * 80, 405, 8);
+        }
+      }
+    };
+
+  it('are one figure and no table, also when the bars of a group touch', async () => {
+    const { plan } = await planOf(drawBars());
+    assert.equal(all(plan, 'Table').length, 0);
+    assert.equal(all(plan, 'Figure').length, 1);
+  });
+
+  it('are read on each page when their numbers are not the same', async () => {
+    const { plan } = await planOf(drawBars(4));
+    assert.equal(all(plan, 'Figure').length, 4);
   });
 });
 

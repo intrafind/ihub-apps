@@ -197,7 +197,7 @@ function columnsOf(items, gutters) {
 }
 
 /** Lines that fill their column and go on in the next: a text, not a list of entries. */
-export function isProse(items) {
+function isProse(items) {
   const lines = items.flatMap(({ line }) => (line ? [line] : []));
   if (lines.length < 4) return false;
   const u0 = leastOf(lines.map(line => line.u0));
@@ -1302,7 +1302,7 @@ function firstWord({ drawn }) {
 const DAY = new RegExp(`^\\d{1,2}\\.\\s(?:${MONTH})(?:$|\\s\\d{4}|\\s?[-–,])`, 'i');
 
 /** The mark of a list entry at the start of a line, and where its text starts. */
-export function markOf(line) {
+function markOf(line) {
   const { drawn } = line;
   if (line.bullet) return line.bullet;
   if (drawn[0].form && drawn[1] && !drawn[1].form && drawn[0].u1 - drawn[0].u0 < 2.5 * line.size) {

@@ -62,6 +62,7 @@ export const PAGE_REASONS = Object.freeze([
   'scanned',
   'read-from-scan',
   'outlined-text',
+  'silent-text',
   'unsure-numbers',
   'picture-text',
   'form-label',

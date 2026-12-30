@@ -36,7 +36,7 @@ import { declaredLanguage, mainLanguage } from './structure/language.js';
 import { headOf, nodeMaker } from './structure/nodes.js';
 import { layPage, readPage } from './structure/page.js';
 import { dropRepeated, markRunning } from './structure/running.js';
-import { nameTables } from './structure/tableNames.js';
+import { nameTables, partsOf } from './structure/tableNames.js';
 import { isNumeric } from './structure/textTable.js';
 
 const DOUBTFUL = 0.25;
@@ -125,6 +125,10 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
     for (const page of odd) reasons[page].push('unsure-table');
     if (!odd.length) labelCells(block);
   }
+  blocks.forEach((block, at) => {
+    if (block.kind === 'table' && hasHeadOutside(block, blocks[at - 1]))
+      reasons[block.page].push('unsure-table');
+  });
   for (const page of [...tornTables(blocks), ...besideTables(blocks)])
     reasons[page].push('unsure-table');
   blocks = gatherContents(gatherLists(blocks));
@@ -137,6 +141,12 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   const maker = nodeMaker(states, own.split('-')[0]);
   const children = blocks.map(block => maker.blockNode(block));
   const stats = maker.finish();
+  // White letters on white: they are not read, and nobody misses them.
+  const unseen = states.flatMap(({ index, glyphs }) =>
+    [...new Set(glyphs.filter(({ isUnseen }) => isUnseen).map(({ text }) => text.key))].map(
+      key => ({ page: index, key })
+    )
+  );
   // The largest one at the start: a small box can come before the title.
   const sizeOf = ({ lines }) => mostOf(lines.map(({ size }) => size));
   const first = texts.find(({ level }) => level === 1);
@@ -159,6 +169,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
     })),
     children,
     ...(outlined.length ? { outlined } : {}),
+    ...(unseen.length ? { unseen } : {}),
     stats
   };
 }
@@ -298,9 +309,9 @@ function titled(block) {
   return [{ ...first, lines, mark: null, isCaption: true, captionOf: block }, block];
 }
 
-/** Whether nothing names the columns of numbers: the head is missing or on another page. */
+/** Whether nothing names three columns or more: the head is missing or on another page. */
 function hasNoHead(table) {
-  const { cells, columns, headRows = 0 } = table;
+  const { cells, rows, columns, headRows = 0 } = table;
   const textIn = ({ blocks }) => blocks.map(({ lines }) => (lines ? textOf(lines) : '')).join(' ');
   if (headRows) {
     // The names above the table were put to its columns by their place: each has to have one.
@@ -311,9 +322,7 @@ function hasNoHead(table) {
     );
     return Array.from({ length: columns - 1 }, (_, at) => at + 1).some(at => !named.has(at));
   }
-  if (columns < 4 || headOf(table).rows) return false;
-  const own = cells.filter(cell => cell.column > 0 && textIn(cell).trim());
-  return own.filter(cell => isNumeric(textIn(cell).trim())).length > 0.6 * own.length;
+  return columns > 2 && rows > 3 && !headOf(table).rows;
 }
 
 /** Whether a cell has two numbers side by side: a line between two columns was not found. */
@@ -454,17 +463,118 @@ function lacksNames(table) {
   return [...used].some(([at, count]) => at > first && count > 1 && !named.has(at));
 }
 
+/** Whether the head says the same kind of thing as the row below it: `May 1` over `June 15`. */
+function hasValuesAsHead(table) {
+  const { cells, columns } = table;
+  const { rows: head } = headOf(table);
+  if (head !== 1 || columns < 2) return false;
+  const shapeAt = row => column => {
+    const cell = cells.find(own => own.row === row && own.column === column && own.colSpan === 1);
+    const text = cell ? textOf(cell.blocks.flatMap(({ lines }) => lines || [])) : '';
+    return text.replace(/\d+/g, '#').replace(/\p{L}+/gu, 'x');
+  };
+  const places = Array.from({ length: columns - 1 }, (_, at) => at + 1);
+  const [names, values] = [places.map(shapeAt(0)), places.map(shapeAt(1))];
+  const same = names.filter((shape, at) => shape.includes('#') && shape === values[at]).length;
+  // Years over years are the names of columns of years.
+  const isPlain = names.every(shape => !shape || shape === '#');
+  return !isPlain && same > 0.5 * places.length;
+}
+
+/** Whether names with gaps between them stand right above a table: its head was not found. */
+function hasHeadOutside(table, above) {
+  if (above?.kind !== 'text' || above.page !== table.page || above.isCaption) return false;
+  const lines = table.cells
+    .filter(({ row }) => row === 0)
+    .flatMap(({ blocks }) => blocks.flatMap(own => own.lines || []));
+  const line = above.lines.at(-1);
+  if (!lines.length || line.turn || lines[0].turn) return false;
+  const gap = line.base - mostOf(lines.map(({ base }) => base));
+  const names = partsOf(line);
+  return (
+    gap > 0 &&
+    gap < 3 * line.size &&
+    names.length > 1 &&
+    names.length <= table.columns &&
+    // `Table 3:` with its title behind a gap is no name of a column.
+    !/^\p{L}+\.?\s?\d+[:.]?$/u.test(names[0].text) &&
+    names.every(({ text }) => /\p{L}{2}/u.test(text) && text.length < 40)
+  );
+}
+
+/**
+ * Whether bold lines stand apart between the rows of a table without lines and without a head: the
+ * headings of a text, and what stands below each is a table or a list of its own.
+ */
+function holdsHeadings(table) {
+  const { cells, rows, isDrawn } = table;
+  if (isDrawn || rows < 5 || headOf(table).rows) return false;
+  const all = Array.from({ length: rows }, () => ({ cells: 0, column: 0, lines: [] }));
+  for (const { row, column, blocks } of cells) {
+    const lines = blocks.flatMap(own => own.lines || []).filter(({ turn }) => !turn);
+    if (!lines.length) continue;
+    all[row].cells += 1;
+    all[row].column = column;
+    addTo(all[row].lines, lines);
+  }
+  const gaps = all.map(({ lines }, at) => {
+    const above = all[at - 1]?.lines;
+    if (!above?.length || !lines.length || above[0].page !== lines[0].page) return null;
+    return leastOf(above.map(({ base }) => base)) - mostOf(lines.map(({ base }) => base));
+  });
+  const usual = median(gaps.filter(gap => gap !== null)) || 0;
+  return all.some(
+    ({ cells: count, column, lines }, at) =>
+      at > 1 &&
+      count === 1 &&
+      !column &&
+      gaps[at] > 1.7 * usual &&
+      lines.every(isBold) &&
+      !all[at - 1].lines.every(isBold)
+  );
+}
+
+/** Whether a row below the head has nothing but one value, without the name it belongs to. */
+function holdsLoneValue(cells, head) {
+  const rows = new Map();
+  for (const cell of cells) {
+    if (cell.row < head || !cell.blocks.some(({ lines }) => lines?.length)) continue;
+    if (!rows.has(cell.row)) rows.set(cell.row, []);
+    rows.get(cell.row).push(cell);
+  }
+  // A name over several rows stands in the first of them.
+  const isNamed = at =>
+    cells.some(({ row, rowSpan, column }) => !column && row < at && row + rowSpan > at);
+  return [...rows].some(
+    ([at, [first, ...more]]) => !more.length && first.column > 0 && !isNamed(at)
+  );
+}
+
+/** Whether a line has two numbers with a gap between them as wide as the one between columns. */
+const holdsGap = ({ blocks }) =>
+  blocks.some(({ lines }) =>
+    lines?.some(line => partsOf(line).filter(({ text }) => isNumeric(text)).length > 1)
+  );
+
 /** The pages on which a person should look at a table. */
 function oddPages(table, isRecognised) {
   const { page: start, endPage = start } = table;
-  const isOdd = isOddTable(table) || hasNoHead(table) || lacksNames(table) || holdsPage(table);
+  const isOdd =
+    isOddTable(table) ||
+    hasNoHead(table) ||
+    hasValuesAsHead(table) ||
+    holdsHeadings(table) ||
+    lacksNames(table) ||
+    holdsPage(table);
   if (isOdd || (isRecognised(start) && lacksValues(table)))
     return [start, ...oddParts(table, start, endPage)];
   return oddParts(table, start, endPage);
 }
 
 /** The pages with cells of a table that were read wrongly. */
-function oddParts({ cells, isDrawn }, start, end) {
+function oddParts(table, start, end) {
+  const { cells, isDrawn } = table;
+  const { rows: head } = headOf(table);
   const pageOf = ({ blocks }) => blocks.find(({ page }) => page !== undefined)?.page;
   const parts = Array.from({ length: end - start + 1 }, (_, at) => start + at);
   return parts.filter(page => {
@@ -473,6 +583,8 @@ function oddParts({ cells, isDrawn }, start, end) {
       own.filter(holdsColumns).length > 2 ||
       own.filter(holdsPair).length > 2 ||
       holdsRows(own) ||
+      own.some(holdsGap) ||
+      holdsLoneValue(own, head) ||
       holdsText({ cells: own, isDrawn })
     );
   });

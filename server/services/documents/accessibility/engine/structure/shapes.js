@@ -657,6 +657,24 @@ function endAlike(bars, end) {
   return shared.length > 0.7 * all.length;
 }
 
+/** Bars that touch in groups of two and more, one colour for each: the years of each kind. */
+function standInGroups(bars, from, to, room) {
+  const groups = [];
+  for (const bar of [...bars].sort((a, b) => a.box[from] - b.box[from])) {
+    const group = last(groups);
+    if (group && bar.box[from] - last(group).box[to] <= room) group.push(bar);
+    else groups.push([bar]);
+  }
+  const colours = group => group.map(({ shapes: [{ color }] }) => String(color)).join('|');
+  const [first] = groups;
+  return (
+    groups.length > 2 &&
+    first.length > 1 &&
+    new Set(colours(first).split('|')).size === first.length &&
+    groups.every(group => colours(group) === colours(first))
+  );
+}
+
 /** Bars that stand on one line, equally wide and not equally long. */
 function barChartsOf(parts, { glyphs, glyphsIn }, level) {
   const charts = [];
@@ -700,7 +718,8 @@ function barChartsOf(parts, { glyphs, glyphsIn }, level) {
       );
       const sides = bars.map(({ box }) => [box[from], box[to]]).sort((a, b) => a[0] - b[0]);
       const gaps = sides.slice(1).filter(([start], index) => start - sides[index][1] > 0.08 * wide);
-      if (gaps.length < 0.6 * (sides.length - 1)) continue;
+      const isApart = gaps.length >= 0.6 * (sides.length - 1);
+      if (!isApart && !standInGroups(bars, from, to, 0.08 * wide)) continue;
       if (places.size < 3 || lengths.size < 3 || wide < 3) continue;
       if (endAlike(bars, end)) continue;
       const box = around(bars.map(bar => bar.box));
