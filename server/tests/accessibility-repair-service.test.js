@@ -19,6 +19,16 @@ import request from 'supertest';
 import { pdf } from './helpers/pdfFixture.js';
 
 const contents = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-pdf-repair-test-'));
+
+/** The folder of an upload is removed after the answer went out, so this waits a moment for it. */
+async function nothingIsLeft() {
+  const isLeft = async () =>
+    (await fs.readdir(os.tmpdir())).some(name => /^ihub-pdf-repair-(?!test-)/.test(name));
+  for (let look = 0; look < 100 && (await isLeft()); look += 1) {
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  assert.equal(await isLeft(), false);
+}
 process.env.CONTENTS_DIR = contents;
 
 const { default: configCache } = await import('../configCache.js');
@@ -423,13 +433,7 @@ describe('a PDF accessibility repair', () => {
         'REPAIR_TOO_LARGE'
       ]);
       assert.deepEqual((await as('ada', 'get', '')).body.items, []);
-      const leftovers = (await fs.readdir(os.tmpdir())).filter(name =>
-        name.startsWith('ihub-pdf-repair-')
-      );
-      assert.deepEqual(
-        leftovers.filter(name => !name.startsWith('ihub-pdf-repair-test-')),
-        []
-      );
+      await nothingIsLeft();
     });
 
     it('names a file that is larger than allowed instead of reading it', async () => {
@@ -576,12 +580,7 @@ describe('a PDF accessibility repair', () => {
       server.close();
       assert.deepEqual(code, [413, 'REPAIR_TOO_LARGE']);
       assert.ok(sent < 30 * 1024 * 1024);
-      const isLeft = async () =>
-        (await fs.readdir(os.tmpdir())).some(name => /^ihub-pdf-repair-(?!test-)/.test(name));
-      for (let look = 0; look < 50 && (await isLeft()); look += 1) {
-        await new Promise(resolve => setTimeout(resolve, 20));
-      }
-      assert.equal(await isLeft(), false);
+      await nothingIsLeft();
     });
 
     it('is a list of files, whatever a caller sends', async () => {
