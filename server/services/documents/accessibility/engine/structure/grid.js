@@ -33,6 +33,13 @@ const isCovered = (rules, at, from, to) => {
   return covered >= need;
 };
 
+/** Whether a cell has lines on its sides, also at the edge of its grid; one side can be open. */
+export const isFramed = ({ level, upright }, [l, b, r, t]) =>
+  [
+    ...[b, t].map(at => isCovered(level, at, l, r)),
+    ...[l, r].map(at => isCovered(upright, at, b, t))
+  ].filter(Boolean).length > 2;
+
 /**
  * The cells of a group of rules.
  *

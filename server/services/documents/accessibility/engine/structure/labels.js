@@ -7,7 +7,7 @@
  *
  * @module services/documents/accessibility/engine/structure/labels
  */
-import { median } from './glyphs.js';
+import { median, leastOf, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { headOf } from './nodes.js';
 
@@ -69,7 +69,7 @@ function captionOf([l, b, r, t], letters, size, side) {
   if (!under.length) return null;
   const [closest] = [...under].sort((a, b) => away(a) - away(b));
   const row = near.filter(({ base }) => Math.abs(base - closest.base) < 0.4 * size);
-  const start = Math.min(...under.filter(glyph => row.includes(glyph)).map(({ u0 }) => u0));
+  const start = leastOf(under.filter(glyph => row.includes(glyph)).map(({ u0 }) => u0));
   // Words that begin further left belong to the field there.
   if (row.some(({ u0, u1 }) => u0 < start && u1 > start - 1.2 * size)) return null;
   const found = nearest(
@@ -88,7 +88,7 @@ function isCut({ base, size }, edge, letters) {
   const before = row.filter(({ u0 }) => u0 < edge - 1).map(({ u1 }) => u1);
   const after = row.filter(({ u0 }) => u0 >= edge - 1).map(({ u0 }) => u0);
   // In the middle of a word: a gap means that other words begin here.
-  return before.length > 0 && Math.min(...after) - Math.max(...before) < 0.17 * size;
+  return before.length > 0 && leastOf(after) - mostOf(before) < 0.17 * size;
 }
 
 /** The text beside, above or below each form field of a page. */
@@ -154,7 +154,7 @@ export function labelFields(state) {
           !isCut(glyph, start, letters)
       );
       // A word that goes on beyond a narrow field is read whole.
-      const end = Math.max(...above.map(({ u1 }) => u1));
+      const end = mostOf(above.map(({ u1 }) => u1));
       const isOpen = above.length > 0 && isCut(above[0], end, letters);
       const over = isOpen && upper ? upper : { text: wordsOf(above), glyphs: above };
       const beside = left && isName(left.text) && isFree(left.edge, l) ? left : null;

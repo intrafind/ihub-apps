@@ -7,7 +7,7 @@
  *
  * @module services/documents/accessibility/engine/structure/running
  */
-import { heightOf, isInside, linesOf, median } from './glyphs.js';
+import { heightOf, isInside, last, linesOf, median, leastOf, mostOf } from './glyphs.js';
 import { gridRules, gridsOf } from './shapes.js';
 
 const EDGE = 0.13;
@@ -179,7 +179,7 @@ export function markRunning(states) {
     // A title in large letters is read on every page, a small header once.
     if (group.entries[0].line.size > 1.35 * usual) continue;
     const pages = [...group.pages];
-    const span = Math.max(...pages) - Math.min(...pages) + 1;
+    const span = mostOf(pages) - leastOf(pages) + 1;
     // On two pages of many it is chance or the same chart twice, unless it is the first line.
     if (size === 2 && states.length > 4 && !(span < 4 && group.entries.every(isFirst))) continue;
     if (size / span < 0.3) continue;
@@ -210,8 +210,8 @@ function keepNear({ glyphs }, lines) {
       .filter(entry => entry.isTop === isTop && entry.line.glyphs.some(glyph => glyph.isRunning))
       .sort((a, b) => a.at - b.at);
     const inner = ({ line }) =>
-      Math.min(
-        ...text
+      leastOf(
+        text
           .filter(({ u0, base }) => {
             const isInner = isTop ? base < line.base - 2 : base > line.base + 2;
             return isInner && u0 > line.u0 - 40 && u0 < line.u1 + 40;
@@ -239,7 +239,7 @@ function keepNear({ glyphs }, lines) {
 function keepTitle({ glyphs, isScan }, lines) {
   if (isScan || glyphs.some(({ isSpace, isRunning }) => !isSpace && !isRunning)) return;
   const titles = lines.filter(({ isTop, key }) => isTop && key.replace(/#/g, '').length > 7);
-  const size = Math.max(...titles.map(({ line }) => line.size));
+  const size = mostOf(titles.map(({ line }) => line.size));
   const title = titles.find(({ line }) => line.size === size);
   for (const glyph of title?.line.glyphs || []) glyph.isRunning = false;
 }
@@ -250,7 +250,7 @@ function markNumbers(edges, drop) {
   for (const lines of edges) {
     for (const isTop of [true, false]) {
       const own = lines.filter(entry => entry.isTop === isTop);
-      const outer = Math.min(...own.map(({ at }) => at));
+      const outer = leastOf(own.map(({ at }) => at));
       for (const entry of own) {
         const { text } = entry.line;
         if (!PAGE_NUMBER.test(text) && !ROMAN.test(text)) continue;
@@ -287,6 +287,14 @@ export function dropRepeated(blocks, states) {
     const [left, low, right, high] = states[page].parts.sheet;
     return (r - l) * (t - b) > 0.2 * (right - left) * (high - low);
   };
+  // A logo comes back on most pages. Photos at one place of some pages are different ones.
+  const isLogo = own => {
+    const [l, b, r, t] = own[0].pageBox;
+    const [left, low, right, high] = states[own[0].page].parts.sheet;
+    const isSmall = (r - l) * (t - b) < 0.03 * (right - left) * (high - low);
+    const span = last(own).page - own[0].page + 1;
+    return isSmall ? own.length >= 0.3 * span : own.length > 4 && own.length >= 0.6 * span;
+  };
   const groups = new Map();
   for (const block of blocks) {
     let key = null;
@@ -318,7 +326,7 @@ export function dropRepeated(blocks, states) {
     if (pages < 2 || pages !== own.length) continue;
     if (own[0].kind === 'figure') {
       const shapes = new Set(own.map(block => block.shapes.length));
-      if (pages < 3 || shapes.size > 1) continue;
+      if (pages < 3 || shapes.size > 1 || !isLogo(own)) continue;
     }
     for (const block of own.slice(1)) gone.add(block);
   }

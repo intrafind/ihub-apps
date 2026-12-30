@@ -8,13 +8,17 @@
  *
  * @module services/documents/accessibility/engine/structure/textTable
  */
-import { around, isBold, last, median, shareBefore } from './glyphs.js';
+import { around, isBold, last, median, shareBefore, leastOf } from './glyphs.js';
 
 const MARK = /^(?:[•◦▪▫‣●○■□\-–—*·\uE000-\uF8FF\uFFFD]|\(?\d{1,3}[.)]|\(?[a-zA-Z][.)])$/u;
 const MARKED = /^[•◦▪▫‣●○■□►▶➢➔✓\uE000-\uF8FF\uFFFD]\s?\S/u;
 const PAGE_NUMBER = /^(?:\d{1,4}|[ivxlcdm]{1,6})$/i;
-const NUMERIC =
-  /^[\p{N}\p{P}\p{S}\s]*(?:€|EUR|%|Mio\.?|Mrd\.?|T€|km|kg|m²|ha|St\.)?[\p{P}\s\d²³]*$/u;
+const UNIT =
+  '(?:€|EUR|Euro|%|Prozent|Mio\\.?|Mrd\\.?|Tsd\\.?|T€|TEUR|kWh|km|kg|qm|m²|m³|m|cm|mm|t|l|ha|St\\.|Std\\.|v\\.\\s?H\\.)';
+const NUMERIC = new RegExp(
+  `^[\\p{N}\\p{P}\\p{S}\\s]*(?:${UNIT}(?:[\\s/]\\s?${UNIT}){0,2})?[\\p{P}\\s\\d²³]*$`,
+  'u'
+);
 export const isNumeric = text => /\d|^[-–—x*.]$/i.test(text) && NUMERIC.test(text);
 
 /** Lines beside each other, from the top; each knows its column. */
@@ -110,7 +114,7 @@ export function textTableOf(items, columns, { level: rules = [], isSure = false,
     );
     return {
       box,
-      order: Math.min(...items.map(({ order }) => order)),
+      order: leastOf(items.map(({ order }) => order)),
       atom: {
         kind: 'table',
         box,

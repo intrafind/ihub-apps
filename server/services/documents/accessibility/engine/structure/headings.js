@@ -8,7 +8,7 @@
  *
  * @module services/documents/accessibility/engine/structure/headings
  */
-import { colorOf, isBold, last } from './glyphs.js';
+import { colorOf, isBold, last, mostOf } from './glyphs.js';
 
 const DEEPEST = 6;
 /** `§ 1` on a line of its own. */
@@ -18,13 +18,34 @@ const CHAPTER =
   /^(?:teil|kapitel|abschnitt|anlage|anhang|artikel|part|chapter|annex|appendix)\s+[\dA-Z]{1,4}\b/i;
 const PARAGRAPH = /^§+\s?\d+/;
 const CAPTION =
-  /^(abb(ildung|\.)?|tab(elle|\.)?|bild|grafik|foto|quelle|figure|fig\.|table|source|hinweis|anmerkung)\s*\d*[:.\s]/i;
+  /^(abb(ildung|\.)?|tab(elle|\.)?|bild|grafik|foto|quelle|figure|fig\.|table|source)\s*\d*[:.\s]|^(hinweis|anmerkung)\s*\d*[:.]/i;
 const NO_HEADING =
   /^(\*|seite \d|stand:|datum|tel|fax|e-?mail|www\.|https?:|telefon|herausgeber:?$|isbn)/i;
 const DATE =
   /\d{1,2}\.\s?(\d{1,2}\.|jan|feb|mär|apr|mai|jun|jul|aug|sep|okt|nov|dez)|\d{1,2}[.:]\d{2} uhr/i;
 const DATE_WORDS =
   /(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|bis|von|uhr|und|ab|den|der|jan|feb|mrz|apr|aug|sept?|okt|nov|dez|mo|di|mi|do|fr|sa|so)\b)/gi;
+
+export const MONTH =
+  'januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|january|february|march|may|june|july|october|december';
+/** `Town, 3.4.2026`, `Town, May 2026`, `9 bis 18 Uhr`, `Volume 2026`: when, not what. */
+const ONLY_WHEN = new RegExp(
+  [
+    `\\p{Lu}[\\p{L}\\s/.()-]{2,40},?\\s(?:den\\s|im\\s)?(?:\\d{1,2}\\.\\s?\\d{1,2}\\.\\s?\\d{2,4}|(?:\\d{1,2}\\.\\s?)?(?:${MONTH})\\s\\d{4})`,
+    '(?:(?:ab|von)\\s)?\\d{1,2}(?:[.:]\\d\\d)?(?:\\s?(?:uhr\\s)?(?:bis|-|–)\\s?\\d{1,2}(?:[.:]\\d\\d)?)?\\s(?:uhr|a\\.?m\\.?|p\\.?m\\.?)',
+    '(?:jahrgang|volume|ausgabe|issue)\\s\\d{1,4}(?:\\s?[/|,]\\s?(?:nr\\.?\\s?)?\\d{1,4})?'
+  ]
+    .map(form => `^(?:${form})$`)
+    .join('|'),
+  'iu'
+);
+/** `Mon 3. April …`, `Tuesday, 4.5.`: when something takes place, with or without where. */
+const WEEKDAY =
+  /^(?:mo|di|mi|do|fr|sa|so|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|sonnabend|(?:mon|tues|wednes|thurs|fri|satur|sun)day)[.,]*\s(?:den\s)?\d{1,2}\.\s?(?:\d|\p{L}{3})/iu;
+const ONLY_MONTH = new RegExp(`^(?:${MONTH})\\s\\d{4}$`, 'i');
+/** One sentence ends and the next one begins. */
+const SENTENCES =
+  /(?:\p{Ll}{4,}|\s(?:ist|hat|war|is|was))[.!?]["“”]?\s+["„“]?\p{Lu}\p{Ll}+\s\p{L}/u;
 
 export const textOf = lines =>
   lines
@@ -88,10 +109,13 @@ function styleOf(block) {
   const [line] = block.lines;
   const text = textOf(block.lines);
   const isCapital = lettersIn(text) > 4 && text === text.toUpperCase();
+  // The number before bold words can be a plain one.
+  const named = line.drawn.findIndex(({ char }) => /\p{L}/u.test(char));
+  const words = NUMBERING.test(text) && named > 0 ? { drawn: line.drawn.slice(named) } : line;
   return {
     text,
-    size: Math.max(...block.lines.map(({ size }) => size), firstWordSize(line)),
-    isBold: block.lines.every(isBold),
+    size: mostOf([...block.lines.map(({ size }) => size), firstWordSize(line)]),
+    isBold: isBold(words) && block.lines.slice(1).every(isBold),
     isCapital,
     color: colorOf(line)
   };
@@ -128,8 +152,25 @@ function couldBe(block, style, body) {
     return false;
   }
   if (ratio < 1.6 && DATE.test(text) && lettersIn(text.replace(DATE_WORDS, '')) < 8) return false;
+  if (WEEKDAY.test(text)) return false;
+  if (ONLY_WHEN.test(text) && !/^(anlage|teil|kapitel|abschnitt|part)/i.test(text)) return false;
+  if (SENTENCES.test(text.replace(/[„“"][^„“”"]*[“”"]/g, '')) && text.length > 60 && ratio < 2)
+    return false;
+  // A quotation, or the first line of one.
+  if (/^["„“»]/.test(text) && text.length > 60 && ratio < 1.5) return false;
+  // Entries of a table of contents.
+  if (lines.length > 1 && lines.filter(line => entryNumber(line)).length > 1) return false;
   // `@` and addresses are no headings.
   return !/\S@\S|www\.|https?:/.test(text);
+}
+
+/** The number of a page that stands apart at the end of a line. */
+export function entryNumber({ text, drawn, size, isRow }) {
+  const found = /^.*\p{L}.*?\s(\d{1,4})$/u.exec(text);
+  if (!found) return null;
+  const at = drawn.length - found[1].length;
+  const gap = drawn[at].u0 - (drawn[at - 1]?.u1 ?? 0);
+  return isRow || gap > 1.5 * size ? found[1] : null;
 }
 
 /** Headings the bookmarks name, by text. */
@@ -174,8 +215,8 @@ function trustedStyles(entries, body, blocks) {
   }
   const all = blocks.length;
   for (const own of styles.values()) {
-    const { size, isBold: bold } = own[0].style;
-    const ratio = size / body.size;
+    const { isBold: bold } = own[0].style;
+    const ratio = mostOf(own.map(entry => entry.ratio));
     const isLarger = ratio >= 1.14;
     const followed = own.filter(({ next }) => next).length / own.length;
     const named = own.filter(({ depth }) => depth !== undefined).length;
@@ -205,8 +246,15 @@ export function markHeadings(blocks, bookmarks) {
     const style = styleOf(block);
     if (!couldBe(block, style, body)) return;
     const [, number] = NUMBERING.exec(style.text) || [];
-    const ratio = style.size / body.size;
     const after = textAfter(blocks, index, style.size);
+    // A page can be set in smaller letters than the rest of the file.
+    const isLocal =
+      style.isBold &&
+      (number || block.mark) &&
+      after?.lines.length > 1 &&
+      !isBold(after.lines[0]) &&
+      Math.abs(after.lines[0].size - style.size) < 0.05 * style.size;
+    const ratio = isLocal ? Math.max(1, style.size / body.size) : style.size / body.size;
     // A heading has a text: more of the same look below it is a list of names, not a heading.
     const next =
       after &&
@@ -230,7 +278,7 @@ export function markHeadings(blocks, bookmarks) {
       (style.isBold &&
         !body.isBold &&
         ratio > 0.92 &&
-        block.lines.length <= 3 &&
+        block.lines.length <= (number ? 4 : 3) &&
         style.text.length < 180) ||
       (number && block.lines.length <= 2 && style.text.length < 110) ||
       (number?.includes('.') && block.lines.length <= 3 && style.text.length < 170)
@@ -239,8 +287,10 @@ export function markHeadings(blocks, bookmarks) {
   const headings = styled.filter(({ isHeading, next, ratio, depth, block, number, style }) => {
     if (!isHeading) return false;
     if (depth !== undefined) return true;
-    if (block.isInList && !(number && (style.isBold || ratio >= 1.14))) return false;
+    if (block.isInList && !((number || block.mark) && (style.isBold || ratio >= 1.14)))
+      return false;
     // Bold text of the usual size without a text after it is emphasis.
+    if (ONLY_MONTH.test(style.text) && (!next || block.page === 0)) return false;
     return ratio >= 1.14 || next;
   });
   // Bookmarks without levels name headings, not their order.
@@ -300,5 +350,5 @@ function nearRaw(headings, rank) {
     return same.map(({ depth }) => depth).sort((a, b) => a - b)[Math.floor(same.length / 2)] + 0.25;
   const above = headings.filter(entry => entry.depth !== undefined && entry.rank < rank);
   if (!above.length) return 0;
-  return Math.max(...above.map(({ depth }) => depth)) + 0.75;
+  return mostOf(above.map(({ depth }) => depth)) + 0.75;
 }

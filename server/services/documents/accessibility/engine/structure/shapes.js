@@ -16,7 +16,10 @@ import {
   isInside,
   last,
   shareInside,
-  widthOf
+  widthOf,
+  addTo,
+  leastOf,
+  mostOf
 } from './glyphs.js';
 
 const THIN = 2.6;
@@ -359,7 +362,8 @@ export function figuresOf(parts, taken, glyphs) {
       figures.push({ box, shapes: group, isPicture: false, isRich: count >= 4 });
     }
   }
-  figures.push(...lineChartsOf(drawn, level, sheet));
+  addTo(figures, lineChartsOf(drawn, level, sheet));
+  addTo(figures, denseOf(parts, taken, glyphs));
   const free = areas.filter(shape => !shape.isBlank && !isSheet(shape.box) && !isTaken(shape.box));
   for (const chart of barChartsOf(free, glyphs, level)) figures.push(chart);
   const open = areas.filter(
@@ -368,6 +372,41 @@ export function figuresOf(parts, taken, glyphs) {
   for (const figure of figures)
     if (!figure.isPicture && figure.isRich) withNeighbours(figure, open);
   return joinedFigures(figures);
+}
+
+/** Fields of many small marks: the points of a chart, the squares of a code to scan. */
+function denseOf({ all }, taken, glyphs) {
+  const STEP = 12;
+  const small = all.filter(
+    ({ box, isPicture, isFilled, color }) =>
+      !isPicture &&
+      !(isFilled !== false && color?.every(value => value > 246)) &&
+      Math.min(widthOf(box), heightOf(box)) < 8 &&
+      Math.max(widthOf(box), heightOf(box)) < 45
+  );
+  if (small.length < 80) return [];
+  const fields = new Map();
+  for (const shape of small) {
+    const [column, row] = [Math.floor(shape.box[0] / STEP), Math.floor(shape.box[1] / STEP)];
+    const key = `${column}/${row}`;
+    if (!fields.has(key)) {
+      const corner = [column * STEP, row * STEP];
+      fields.set(key, { box: [...corner, corner[0] + STEP, corner[1] + STEP], shapes: [] });
+    }
+    fields.get(key).shapes.push(shape);
+  }
+  return clustersOf([...fields.values()], 1).flatMap(group => {
+    const shapes = group.flatMap(field => field.shapes);
+    const box = around(shapes.map(shape => shape.box));
+    const count = (widthOf(box) / STEP) * (heightOf(box) / STEP);
+    const isField = Math.min(widthOf(box), heightOf(box)) > 25 && group.length > 0.4 * count;
+    if (shapes.length < 80 || !isField) return [];
+    if (taken.some(table => shareInside(box, table) > 0.5)) return [];
+    const letters = glyphs.filter(({ isSpace, u0, base }) => !isSpace && isInside(box, u0, base));
+    return letters.length > 30
+      ? []
+      : [{ box, shapes, isPicture: false, isRich: true, isDense: true }];
+  });
 }
 
 const near = (a, b, room = 1.2) => Math.abs(a - b) <= room;
@@ -557,7 +596,7 @@ function barChartsOf(parts, glyphs, level) {
       );
       // The next chart above has lines as well, but not in the same steps.
       lines.sort((a, b) => a.at - b.at);
-      const step = Math.max(0, ...lines.slice(1, 4).map(({ at }, index) => at - lines[index].at));
+      const step = mostOf([0, ...lines.slice(1, 4).map(({ at }, index) => at - lines[index].at)]);
       const stop = lines.findIndex(
         ({ at }, index) => index > 2 && at > box[3] && at - lines[index - 1].at > 1.4 * step
       );
@@ -625,7 +664,7 @@ export function besideText(figure, lines) {
   const shapes = figure.shapes.filter(
     ({ box }) => !lines.some(line => shareInside(line, box) > 0.5)
   );
-  return clustersOf(shapes, 2)
+  const parts = clustersOf(shapes, 2)
     .map(group => ({ ...figure, shapes: group, box: around(group.map(({ box }) => box)) }))
     .filter(
       ({ box, shapes: group }) =>
@@ -634,6 +673,15 @@ export function besideText(figure, lines) {
         group.length > 3 &&
         !lines.some(line => shareInside(line, box) > 0.5)
     );
+  // A map with its title beside it on the same ground stays one drawing.
+  const curves = figure.shapes.filter(
+    shape => kindOf(shape) === 'drawing' && Math.max(widthOf(shape.box), heightOf(shape.box)) > 15
+  );
+  if (curves.length < 12) return parts;
+  const box = around(curves.map(shape => shape.box));
+  const kept = parts.reduce((sum, part) => sum + areaOf(part.box), 0);
+  const own = figure.shapes.filter(shape => shareInside(shape.box, box) > 0.9);
+  return kept > 0.3 * areaOf(box) ? parts : [{ ...figure, shapes: own, box }];
 }
 
 /** Whether an area is the ground of a text, not a box with a name in it. */
@@ -715,7 +763,7 @@ const overlap = (a, b) =>
 
 const join = (host, figure) => {
   host.hasDrawing ||= figure.hasDrawing || host.isPicture !== figure.isPicture;
-  host.shapes.push(...figure.shapes);
+  addTo(host.shapes, figure.shapes);
   host.box = around([host.box, figure.box]);
   host.isChart ||= figure.isChart;
   host.isRich ||= figure.isRich;
@@ -747,7 +795,7 @@ function withNeighbours(figure, areas) {
   let isMore = true;
   const own = new Set(figure.shapes);
   const orders = figure.shapes.map(({ order }) => order);
-  const [first, final] = [Math.min(...orders), Math.max(...orders)];
+  const [first, final] = [leastOf(orders), mostOf(orders)];
   while (isMore) {
     isMore = false;
     for (const shape of areas) {
@@ -770,7 +818,11 @@ export function onOneGround(figures, grounds, glyphs) {
   let open = figures;
   for (const { box } of grounds) {
     const own = open.filter(
-      figure => !figure.isPicture && !figure.isChart && shareInside(figure.box, box) > 0.8
+      figure =>
+        !figure.isPicture &&
+        !figure.isChart &&
+        !figure.isDense &&
+        shareInside(figure.box, box) > 0.8
     );
     if (own.length < 3) continue;
     // Arrows in the cells of a table have words between them.
@@ -816,7 +868,7 @@ function hiddenPictures(pictures, kept) {
 /** Pictures on many pages at one place, too large for a logo, are the paper they are printed on. */
 export function markGrounds(states) {
   const groups = [];
-  for (const { parts, letters } of states) {
+  for (const { parts, letters, glyphs } of states) {
     const { sheet, pictures } = parts;
     // A picture can be stored in stripes.
     for (const shapes of clustersOf(pictures, 1.2, { joins: isOnePicture })) {
@@ -838,22 +890,30 @@ export function markGrounds(states) {
           other.measure.every((value, at) => near(value, measure[at], isLarge ? 6 : 1.2))
       );
       if (!group) {
-        group = { measure, isLarge, pages: new Set(), entries: [] };
+        group = { measure, isLarge, pages: new Set(), entries: [], written: 0 };
         groups.push(group);
       }
       group.pages.add(parts);
+      const isOn = ({ isSpace, isRunning, turn, u0, base }) =>
+        !isSpace && !isRunning && !turn && isInside(box, u0, base);
+      const isBand = Math.min(width / widthOf(sheet), height / heightOf(sheet)) < 0.1;
+      const usual = glyphs.filter(({ isSpace, isRunning }) => !isSpace && !isRunning).length;
+      if (isBand || glyphs.filter(isOn).length > 0.5 * usual) group.written += 1;
       // A picture that lies on a larger one is no part of the ground.
       const isOnTop = own =>
         shapes.some(
           other => areaOf(other.box) > 2 * areaOf(own.box) && shareInside(own.box, other.box) > 0.9
         );
-      group.entries.push(
-        ...shapes.filter(shape => !isLarge || !isOnTop(shape)).map(shape => ({ parts, shape }))
+      addTo(
+        group.entries,
+        shapes.filter(shape => !isLarge || !isOnTop(shape)).map(shape => ({ parts, shape }))
       );
     }
   }
-  for (const { pages, entries, isLarge } of groups) {
+  for (const { pages, entries, isLarge, written } of groups) {
     if (pages.size < 3) continue;
+    // Paper is written on. Photos and charts can stand at one place of many pages as well.
+    if (isLarge && written < 0.5 * pages.size) continue;
     for (const { parts, shape } of entries) {
       parts.pictures = parts.pictures.filter(other => other !== shape);
       if (isLarge) parts.grounds.push(shape);

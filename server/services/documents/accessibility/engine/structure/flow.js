@@ -8,7 +8,7 @@
  *
  * @module services/documents/accessibility/engine/structure/flow
  */
-import { isBold, last } from './glyphs.js';
+import { isBold, last, addTo, leastOf } from './glyphs.js';
 import { textOf } from './headings.js';
 
 const ENDED = /[.!?:;…]["“”»)\]]*\d{0,3}$/;
@@ -139,6 +139,27 @@ export function markNotes(blocks, bodySize) {
   }
 }
 
+/** `Fig. 3` and its title, set apart in one line, are one text. */
+export function joinLabels(blocks) {
+  return blocks.filter((block, at) => {
+    const label = blocks[at - 1];
+    const isLabel =
+      block.kind === 'text' &&
+      label?.kind === 'text' &&
+      label.page === block.page &&
+      label.lines.length === 1 &&
+      /^(?:Abb(?:ildung)?|Tab(?:elle)?|Fig(?:ure)?|Table|Karte)\.?\s?\d+(?:[.-]\d+)*[.:]?$/.test(
+        textOf(label.lines).trim()
+      ) &&
+      Math.abs(label.lines[0].base - block.lines[0].base) < 0.2 * label.lines[0].size &&
+      block.lines[0].u0 > label.lines[0].u1 &&
+      block.lines[0].u0 - label.lines[0].u1 < 8 * label.lines[0].size;
+    if (!isLabel) return true;
+    addTo(label.lines, block.lines);
+    return false;
+  });
+}
+
 /** Marks captions beside figures and tables. */
 export function markCaptions(blocks) {
   blocks.forEach((block, at) => {
@@ -172,7 +193,7 @@ export function joinBroken(blocks) {
   for (const block of blocks) {
     const before = findOpen(result, block);
     if (before) {
-      before.lines.push(...block.lines);
+      addTo(before.lines, block.lines);
       before.column = block.column;
       before.isJoined = true;
     } else result.push(block);
@@ -276,7 +297,7 @@ function continues(before, block) {
   if (Math.abs(a[0] - b[0]) > 12 || Math.abs(a[2] - b[2]) > 12) return false;
   const placesOf = ({ cells }) =>
     Array.from({ length: before.columns }, (_, column) =>
-      Math.min(...cells.filter(cell => cell.column === column && cell.box).map(({ box }) => box[0]))
+      leastOf(cells.filter(cell => cell.column === column && cell.box).map(({ box }) => box[0]))
     );
   if (!block.isDrawn) return true;
   const [x, y] = [placesOf(before), placesOf(block)];
@@ -319,7 +340,15 @@ export function gatherLists(blocks) {
       // Below the entry before it; in the next column or on the next page only the indent counts.
       const samePage =
         open.length && last(open).page === block.page && block.lines[0].base < last(open).base;
-      while (open.length) {
+      // The next number of an outer list goes on there, wherever the inner one stands.
+      const next = open.findLastIndex(
+        ({ mark, u0, page }) =>
+          isNext(mark, block.mark) &&
+          (page !== block.page || Math.abs(u0 - block.mark.u0) < 3 * block.lines[0].size)
+      );
+      const isOuter = next >= 0 && next < open.length - 1;
+      if (isOuter) open.length = next + 1;
+      while (open.length && !isOuter) {
         const list = last(open);
         const isSame = follows(list.mark, block.mark);
         const shift = samePage ? block.mark.u0 - list.u0 : place - list.place;
@@ -375,10 +404,40 @@ export function gatherLists(blocks) {
       result.push(block);
       return;
     }
+    const host = open.findLastIndex(list => isWithin(blocks, index, list));
+    if (host >= 0) {
+      open.length = host + 1;
+      last(open[host].items).more.push(block);
+      return;
+    }
     close();
     result.push(block);
   });
   return result;
+}
+
+const isNext = (a, b) => a.kind === b.kind && a.value !== undefined && b.value === a.value + 1;
+
+/** Whether something set in from the sign of an entry stands between it and the next entry. */
+function isWithin(blocks, index, list) {
+  const block = blocks[index];
+  const isText = block.kind === 'text';
+  if (!isText && !['figure', 'table'].includes(block.kind)) return false;
+  if (block.level || block.isCaption || block.isAskew || block.isTurned || block.isEntry) {
+    return false;
+  }
+  if (block.page !== list.page) return false;
+  const size = isText ? block.lines[0].size : 10;
+  const left = isText ? leastOf(block.lines.map(({ u0 }) => u0)) : block.box[0];
+  if (left < list.u0 + 0.6 * size) return false;
+  const top = isText ? block.lines[0].base : block.box[3];
+  if (top > list.base + size) return false;
+  for (const other of blocks.slice(index + 1, index + 12)) {
+    if (other.level || other.page !== block.page) return false;
+    if (other.kind !== 'text' || !other.mark || !isNext(list.mark, other.mark)) continue;
+    return Math.abs(other.mark.u0 - list.u0) < 0.7 * size;
+  }
+  return false;
 }
 
 /** A text below an entry that starts where the text of the entry starts. */

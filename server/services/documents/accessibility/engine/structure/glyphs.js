@@ -31,6 +31,26 @@ export const heightOf = box => box[3] - box[1];
 export const areaOf = box => Math.max(0, widthOf(box)) * Math.max(0, heightOf(box));
 export const last = list => list[list.length - 1];
 
+/** `Math.min` of a list of any length: a page can have more shapes than a call takes values. */
+export function leastOf(values) {
+  let least = Infinity;
+  for (const value of values) least = Math.min(least, value);
+  return least;
+}
+
+/** `Math.max` of a list of any length. */
+export function mostOf(values) {
+  let most = -Infinity;
+  for (const value of values) most = Math.max(most, value);
+  return most;
+}
+
+/** `list.push(...more)` for lists of any length. */
+export function addTo(list, more) {
+  // A copy first: `more` can be the list itself.
+  for (const value of [...more]) list.push(value);
+}
+
 /** The smallest box around boxes. */
 export function around(boxes) {
   const box = [Infinity, Infinity, -Infinity, -Infinity];
@@ -86,7 +106,7 @@ export function glyphsOf({ characters, shapes }, pageBox) {
     const { turn } = placed.get(text);
     if (turn !== null) counts[turn] += 1;
   }
-  const turn = counts.indexOf(Math.max(...counts));
+  const turn = counts.indexOf(mostOf(counts));
   const glyphs = [];
   const askew = [];
   let hidden = 0;
@@ -250,7 +270,7 @@ function runsOf(glyphs, isParted) {
     glyph.isWord = goesOn
       ? (isNear && gap > -0.1 * size) || gap > (glyph.isAfterGap ? 0.06 : 0.17) * glyph.size
       : false;
-    if (goesOn) run.glyphs.push(...spaces);
+    if (goesOn) addTo(run.glyphs, spaces);
     spaces = [];
     run.glyphs.push(glyph);
     run.end = !goesOn || glyph.u1 >= before.u1 ? glyph : before;
@@ -368,9 +388,9 @@ function isJustified(row, rows, at) {
   // The number before a text stands apart from it.
   const isNumbered = /^(\d+(\.\d+)*\.?|\S{1,3})$/.test(row[0].text);
   const own = isNumbered && gaps.length > 1 ? gaps.slice(1) : gaps;
-  const widest = Math.max(...own);
+  const widest = mostOf(own);
   if (own.length === 1 && widest > 2.5 * size) return false;
-  if (own.length > 1 && widest > 1.5 * Math.min(...own) + 0.3 * size) return false;
+  if (own.length > 1 && widest > 1.5 * leastOf(own) + 0.3 * size) return false;
   const starts = isNumbered ? [row[0].u0, row[1].u0] : [row[0].u0];
   const { u1 } = last(row);
   const words = row.filter(({ text }) => /\p{L}/u.test(text)).length;

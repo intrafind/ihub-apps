@@ -8,12 +8,21 @@
  * @module services/documents/accessibility/engine/planStructure
  */
 import { markGrounds } from './structure/shapes.js';
-import { boxOnPage, markStrong, median, shareInside } from './structure/glyphs.js';
+import {
+  boxOnPage,
+  markStrong,
+  median,
+  shareInside,
+  addTo,
+  leastOf,
+  mostOf
+} from './structure/glyphs.js';
 import { bookmarksOf, metaTitleOf } from './structure/outline.js';
 import {
   gatherLists,
   joinBroken,
   joinTables,
+  joinLabels,
   markCaptions,
   markContents,
   markNotes
@@ -79,10 +88,10 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
     confidence.push(Math.max(0, Math.min(1, 1 - doubt)));
     if (doubt > DOUBTFUL || isTorn(own)) reasons[index].push('unsure-order');
     if (state.isScan || isPartScan(state)) reasons[index].push('scanned');
-    blocks.push(...own);
+    addTo(blocks, own);
   }
 
-  blocks = dropRepeated(blocks, states);
+  blocks = joinLabels(dropRepeated(blocks, states));
   const texts = blocks.filter(({ kind }) => kind === 'text');
   const bodySize = weightedSize(texts);
   markContents(blocks);
@@ -95,6 +104,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
       for (const { glyphs } of lines) for (const glyph of glyphs) glyph.isExtra = true;
     }
   });
+  blocks = blocks.flatMap(block => titled(block));
   for (const block of blocks) {
     if (block.kind !== 'table') continue;
     for (const cell of block.cells) cell.blocks = gatherLists(cell.blocks);
@@ -113,7 +123,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   const children = blocks.map(block => maker.blockNode(block));
   const stats = maker.finish();
   // The largest one at the start: a small box can come before the title.
-  const sizeOf = ({ lines }) => Math.max(...lines.map(({ size }) => size));
+  const sizeOf = ({ lines }) => mostOf(lines.map(({ size }) => size));
   const first = texts.find(({ level }) => level === 1);
   const heading = texts
     .filter(({ level, page }) => level === 1 && page === first.page)
@@ -194,8 +204,8 @@ function besideTables(blocks) {
     }));
   });
   return tables.flatMap(({ page, isDrawn, rows }) => {
-    const high = Math.max(...rows.map(({ base }) => base));
-    const low = Math.min(...rows.map(({ base }) => base));
+    const high = mostOf(rows.map(({ base }) => base));
+    const low = leastOf(rows.map(({ base }) => base));
     const near = blocks
       .filter(block => block.kind === 'text' && block.page === page && !block.level)
       .flatMap(({ lines }) => lines)
@@ -212,6 +222,27 @@ function besideTables(blocks) {
       isOne && /\d$|[€%]$/.test(text) && base < high + 5 * size && base > low - 5 * size;
     return beside > 2 || (!isDrawn && near.filter(isRow).length > 1) ? [page] : [];
   });
+}
+
+/** A first row with one text over all columns is the title of a table, not the head of its columns. */
+function titled(block) {
+  if (block.kind !== 'table' || block.rows < 4 || block.columns < 3) return [block];
+  const rowOf = at => block.cells.filter(cell => cell.row === at);
+  const [title, ...others] = rowOf(0);
+  const isTitle =
+    title?.colSpan === block.columns &&
+    title.rowSpan === 1 &&
+    !others.length &&
+    title.blocks.length > 0 &&
+    title.blocks.every(({ kind }) => kind === 'text') &&
+    rowOf(1).filter(({ blocks }) => blocks.length).length > 1;
+  if (!isTitle) return [block];
+  block.cells = block.cells.filter(cell => cell !== title);
+  for (const cell of block.cells) cell.row -= 1;
+  block.rows -= 1;
+  const [first] = title.blocks;
+  const lines = title.blocks.flatMap(own => own.lines);
+  return [{ ...first, lines, mark: null, isCaption: true, captionOf: block }, block];
 }
 
 /** Whether nothing names the columns of numbers: the head is missing or on another page. */

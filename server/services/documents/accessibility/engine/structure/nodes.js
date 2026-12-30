@@ -6,7 +6,7 @@
  *
  * @module services/documents/accessibility/engine/structure/nodes
  */
-import { around, isBold, last } from './glyphs.js';
+import { around, isBold, last, mostOf } from './glyphs.js';
 import { entryOf } from './flow.js';
 import { textOf } from './headings.js';
 import { ownLanguage } from './language.js';
@@ -365,10 +365,10 @@ export function headOf({ cells, rows, columns }) {
   const numbers = first.filter(cell => isNumeric(textIn(cell)) && !DATE.test(textIn(cell))).length;
   const isBoldRest = isStrong(rest);
   let head = 0;
-  const reach = Math.max(
+  const reach = mostOf([
     1,
     ...first.filter(({ colSpan }) => colSpan < columns).map(({ rowSpan }) => rowSpan)
-  );
+  ]);
   // Every head starts in bold letters, with a hint in small ones below; no other row does.
   const startsStrong = own => {
     const starts = own.filter(cell => linesOf(cell).length);
@@ -454,12 +454,20 @@ export function headOf({ cells, rows, columns }) {
   if (isMarked) return { rows: 0, columns: 2 };
   if (!head && !isGroupRow(0)) {
     const isOnlyNames = columns === 2 && (isStrongColumn || isLabel);
+    // `Room 3` above `Room 7` is one more row, not the name of the column.
+    const shapeOf = cell => textIn(cell).replace(/\d+/g, '#');
+    const isOneMore = filled.some(
+      cell =>
+        /\p{L}{3}.*\d/u.test(textIn(cell)) &&
+        !isData(cell) &&
+        rest.some(other => other.column === cell.column && shapeOf(other) === shapeOf(cell))
+    );
     const looksSo =
       filled.length >= 0.7 * first.filter(cell => cell.column > 0 || textIn(cell)).length &&
       numbers <= 0.2 * filled.length &&
       // The corner can hold the whole question that the table answers.
       filled.every(cell => cell.column === 0 || textIn(cell).length < 80);
-    if (looksSo && !isOnlyNames) head = Math.min(reach, rows - 1);
+    if (looksSo && !isOnlyNames && !isOneMore) head = Math.min(reach, rows - 1);
   }
   const numeric = others.filter(cell => isNumeric(textIn(cell))).length;
   const isShort = names.every(cell => textIn(cell).length < 120);

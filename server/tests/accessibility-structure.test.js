@@ -10,6 +10,11 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { degrees, PDFDocument, PDFName, PDFString, rgb, StandardFonts } from 'pdf-lib';
 import { openPdf, readDocument } from '../services/documents/accessibility/engine/readDocument.js';
+import {
+  addTo,
+  leastOf,
+  mostOf
+} from '../services/documents/accessibility/engine/structure/glyphs.js';
 import { isTorn } from '../services/documents/accessibility/engine/structure/labels.js';
 import { planStructure } from '../services/documents/accessibility/engine/planStructure.js';
 
@@ -1014,5 +1019,237 @@ describe('wide tables', () => {
     assert.equal(all(plan, 'Table').length, 1);
     assert.equal(headsOf(plan).length, 5);
     assert.doesNotMatch(wordsOf(all(plan, 'Table')[0]), /2\)/);
+  });
+});
+
+describe('what is no heading, and what is one', () => {
+  const headingsOf = plan =>
+    plan.children.filter(({ role }) => /^H/.test(role)).map(({ text }) => text);
+  /** Bold lines of the usual size, each above a text. */
+  const above = titles =>
+    planOf(({ page, bold }) => {
+      const { write } = page();
+      titles.forEach((title, at) => {
+        write(title, 60, 760 - at * 130, 11, bold);
+        PROSE.forEach((line, no) => write(line, 60, 740 - at * 130 - no * 14));
+      });
+    });
+
+  it('takes places with a date, times and volumes as text', async () => {
+    const { plan } = await above([
+      'Opening hours',
+      'Musterstadt, den 03.04.2031',
+      '9 bis 18 Uhr',
+      'Do 14. Mai 2031, Rathaus',
+      'Jahrgang 2031'
+    ]);
+    assert.deepEqual(headingsOf(plan), ['Opening hours']);
+  });
+
+  it('takes two sentences in bold letters as text', async () => {
+    const { plan } = await above([
+      'Opening hours',
+      'The hall will be closed all summer. Visitors use the old one instead'
+    ]);
+    assert.deepEqual(headingsOf(plan), ['Opening hours']);
+  });
+
+  it('knows bold words after a plain number as a heading', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { write } = page();
+      ['Applications', 'Payment', 'Appeals'].forEach((title, at) => {
+        write(`${at + 1}`, 60, 760 - at * 200);
+        write(title, 90, 760 - at * 200, 11, bold);
+        PROSE.forEach((line, no) => write(line, 90, 740 - at * 200 - no * 14));
+        PROSE.forEach((line, no) => write(line, 90, 655 - at * 200 - no * 14));
+      });
+    });
+    assert.deepEqual(headingsOf(plan), ['1 Applications', '2 Payment', '3 Appeals']);
+  });
+});
+
+describe('titles of tables', () => {
+  it('puts a title row before the table and keeps the real heads', async () => {
+    const { plan } = await planOf(({ page, plain, bold }) => {
+      const { page: sheet, write } = page();
+      const box = { x: 60, y: 700, width: 320, height: 20, borderWidth: 0.7 };
+      sheet.drawRectangle({ ...box, borderColor: rgb(0, 0, 0) });
+      drawGrid(sheet, { x: 60, top: 700, widths: [120, 100, 100], height: 20, rows: 4 });
+      write('People and homes in the districts', 65, 706, 11, bold);
+      ROWS.forEach((row, at) =>
+        row.forEach((text, column) =>
+          write(text, [65, 185, 285][column], 686 - at * 20, 11, at ? plain : bold)
+        )
+      );
+    });
+    const heads = all(plan, 'TH').filter(({ scope }) => scope === 'Column');
+    assert.deepEqual(heads.map(wordsOf), ROWS[0]);
+    assert.deepEqual(all(plan, 'Caption').map(wordsOf), ['People and homes in the districts']);
+    assert.equal(all(plan, 'TR').length, 4);
+  });
+
+  it('does not take one more row for the head', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      drawGrid(sheet, { x: 60, top: 700, widths: [120, 120, 120], height: 20, rows: 4 });
+      for (let row = 0; row < 4; row += 1) {
+        [`Office ${row + 3}`, `Floor ${row + 1}`, ['Red', 'Green', 'Blue', 'White'][row]].forEach(
+          (text, at) => write(text, 65 + at * 120, 686 - row * 20)
+        );
+      }
+    });
+    assert.equal(all(plan, 'TD').length, 12);
+    assert.equal(all(plan, 'TH').length, 0);
+  });
+
+  it('closes a table without lines at its sides', async () => {
+    const { plan } = await planOf(({ page, plain, bold }) => {
+      const { page: sheet, write } = page();
+      for (let row = 0; row <= 4; row += 1) {
+        const y = 700 - row * 20;
+        sheet.drawLine({ start: { x: 60, y }, end: { x: 380, y }, thickness: 0.7 });
+      }
+      for (const x of [180, 280]) {
+        sheet.drawLine({ start: { x, y: 700 }, end: { x, y: 620 }, thickness: 0.7 });
+      }
+      ROWS.forEach((row, at) =>
+        row.forEach((text, column) =>
+          write(text, [65, 185, 285][column], 686 - at * 20, 11, at ? plain : bold)
+        )
+      );
+    });
+    assert.equal(all(plan, 'TR').length, 4);
+    assert.equal(all(plan, 'TH').length + all(plan, 'TD').length, 12);
+  });
+
+  it('finds the head above the first line when only rows have a line below them', async () => {
+    const rows = [['Household', 'Level one', 'Level two', 'Level three']].concat(
+      [1, 2, 3, 4].map(at => [`${at} persons`, `1.${at}10 €`, `1.${at}90 €`, `2.${at}70 €`])
+    );
+    const { plan } = await planOf(({ page, plain, bold }) => {
+      const { page: sheet, write } = page();
+      write('The table shows the limits of the income for each month.', 60, 740);
+      rows.forEach((row, at) => {
+        const y = 690 - at * 26;
+        row.forEach((text, column) => write(text, 65 + column * 115, y, 10.5, at ? plain : bold));
+        for (let column = 0; column < 4; column += 1) {
+          const x = 60 + column * 115;
+          sheet.drawLine({
+            start: { x, y: y - 9 },
+            end: { x: x + 115, y: y - 9 },
+            thickness: 0.7
+          });
+        }
+      });
+    });
+    const heads = all(plan, 'TH').filter(({ scope }) => scope === 'Column');
+    assert.deepEqual(heads.map(wordsOf), rows[0]);
+    assert.deepEqual(plan.pages[0].reasons, []);
+  });
+
+  it('joins the number of a figure with the title in the same line', async () => {
+    const { plan } = await planOf(({ page, plain, bold }) => {
+      const { page: sheet, write } = page();
+      write('Tab. 4.3', 60, 715, 11, bold);
+      write('Homes in the districts', 130, 715, 11, bold);
+      drawGrid(sheet, { x: 60, top: 700, widths: [120, 100, 100], height: 20, rows: 4 });
+      ROWS.forEach((row, at) =>
+        row.forEach((text, column) =>
+          write(text, [65, 185, 285][column], 686 - at * 20, 11, at ? plain : bold)
+        )
+      );
+    });
+    assert.deepEqual(all(plan, 'Caption').map(wordsOf), ['Tab. 4.3 Homes in the districts']);
+  });
+});
+
+describe('names beside their texts', () => {
+  it('reads names and addresses line by line, also when the values start small', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      const names = ['Street', 'Town', 'Phone', 'Mail', 'Homepage'];
+      const values = [
+        'Example Road 92 b',
+        '99999 Exampletown',
+        '0000 - 11 22 33 000',
+        'office-of-the-example@example.org',
+        'www.office-of-the-example.example'
+      ];
+      // Drawn column by column.
+      names.forEach((name, at) => write(name, 60, 700 - at * 22));
+      values.forEach((value, at) => write(value, 170, 700 - at * 22));
+    });
+    const text = plan.children.map(wordsOf).join(' ');
+    assert.match(text, /Street Example Road 92 b Town 99999/);
+    assert.match(text, /Mail office-of-the-example@example\.org Homepage www/);
+  });
+});
+
+describe('pictures at one place of many pages', () => {
+  /** A large picture below the text of three pages. */
+  const onPages = count =>
+    planOf(({ page, picture }) => {
+      for (let at = 0; at < count; at += 1) {
+        const { page: sheet, write } = page();
+        PROSE.forEach((line, no) => write(line, 60, 760 - no * 14));
+        sheet.drawImage(picture, { x: 60, y: 200, width: 460, height: 380 });
+        write(`Photo ${at}: example`, 70, 210, 7);
+      }
+    });
+
+  it('keeps them when hardly anything is written on them', async () => {
+    const { plan } = await onPages(4);
+    assert.equal(all(plan, 'Figure').length, 4);
+  });
+
+  it('has a figure for a field of many points', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      PROSE.forEach((line, no) => write(line, 60, 760 - no * 14));
+      for (let at = 0; at < 900; at += 1) {
+        const [x, y] = [100 + ((at * 37) % 300), 300 + ((at * 53) % 290)];
+        sheet.drawCircle({ x, y, size: 1.4, color: rgb(0.2, 0.3, 0.7) });
+      }
+    });
+    assert.equal(all(plan, 'Figure').length, 1);
+  });
+});
+
+describe('dates and lists', () => {
+  it('does not take a day for the number of an entry', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      ['17. Mai 2031', '18. Mai 2031', '19. Mai 2031'].forEach((day, at) => {
+        write(day, 60, 740 - at * 60);
+        write('Concert in the old hall', 60, 726 - at * 60);
+      });
+    });
+    assert.equal(all(plan, 'LI').length, 0);
+  });
+
+  it('keeps a text between two entries with the first one', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      write('1.', 60, 740);
+      write('The rental contract.', 80, 740);
+      write('Copies are not enough here.', 86, 705);
+      write('2.', 60, 670);
+      write('The last three bills.', 80, 670);
+    });
+    const lists = all(plan, 'L');
+    assert.equal(lists.length, 1);
+    assert.equal(lists[0].children.length, 2);
+    assert.match(wordsOf(lists[0].children[0]), /Copies/);
+  });
+});
+
+describe('very many shapes', () => {
+  it('takes lists that are too long for the arguments of one call', () => {
+    const many = Array.from({ length: 400000 }, (_, at) => at);
+    const list = [];
+    addTo(list, many);
+    assert.equal(list.length, many.length);
+    assert.deepEqual([leastOf(many), mostOf(many)], [0, 399999]);
+    assert.deepEqual([leastOf([]), mostOf([])], [Infinity, -Infinity]);
   });
 });
