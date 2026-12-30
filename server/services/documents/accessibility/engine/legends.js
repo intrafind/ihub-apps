@@ -330,9 +330,9 @@ function linesUnder(heading, lines) {
   return own.length <= MOST_UNDER ? own : [];
 }
 
-/** More than two signs under each other at one edge: the points of a chart never are. */
+/** Four or more signs under each other at one edge: the points of a chart never are. */
 const isColumn = signs =>
-  signs.length > 2 &&
+  signs.length > 3 &&
   [0, 2].some(side => signs.every(sign => Math.abs(sign[side] - signs[0][side]) < 0.5));
 
 const groupOf = entries => ({

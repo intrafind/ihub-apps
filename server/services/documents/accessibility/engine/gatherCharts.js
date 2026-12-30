@@ -30,6 +30,7 @@ import {
 import { barsOf, isSolid } from './drawnBars.js';
 import { gatherMaps } from './gatherMaps.js';
 import { linesOf } from './legends.js';
+import { sortLegends } from './sortLegends.js';
 import { gathererOf } from './readingView.js';
 
 const HEADING = /^H[1-6]?$/;
@@ -1013,6 +1014,10 @@ export function gatherCharts(plan, pages) {
         before = node;
       }
     }
+    sortLegends(
+      [...nodes, ...added].filter(({ role }) => role === 'Figure'),
+      page
+    );
     const charts = chartsOf([...nodes, ...added], page);
     for (const node of added) {
       const chart = charts.find(own => own.node === node);

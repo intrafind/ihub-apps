@@ -4,7 +4,7 @@
 /** Drawn charts are one figure with their labels, and the reading list shows the letters of the new file. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { factsOf } from '../services/documents/accessibility/engine/chartFacts.js';
+import { factsOf, labelsText } from '../services/documents/accessibility/engine/chartFacts.js';
 import { compareLetters } from '../services/documents/accessibility/engine/finalLetters.js';
 import { gatherCharts } from '../services/documents/accessibility/engine/gatherCharts.js';
 import { legendsIn } from '../services/documents/accessibility/engine/legends.js';
@@ -300,6 +300,78 @@ describe('charts', () => {
     assert.deepEqual(plan.children, [chart, title]);
     assert.match(chart.text, /zusammenlebend mit Kindern unter 6/);
     assert.match(chart.text, /geantwortet haben/);
+  });
+});
+
+describe('a legend', () => {
+  const RED = [200, 0, 0];
+  const GREEN = [0, 150, 0];
+  /** Two half circles under each other, each with its legend below. */
+  function twoCharts(page) {
+    const slices = low =>
+      [RED, GREEN].map((color, at) =>
+        page.draw([200 + 90 * at, low, 280 + 90 * at, low + 90], { points: 9, color })
+      );
+    const sign = (x, y, color) => page.draw([x, y, x + 5, y + 5], { color });
+    const upper = page.figure([200, 400, 370, 490], slices(400));
+    ['18', '3', '4'].forEach((text, at) => page.write(text, 220 + 45 * at, 440));
+    const signs = [sign(205, 388, RED), sign(300, 388, GREEN)];
+    page.write('SPD', 213, 387);
+    page.write('GRÜNE', 308, 387);
+    page.write('Sitze nach der Liste', 80, 350, { role: 'H3' });
+    // The signs of the upper legend came with the lower chart.
+    const lower = page.figure(
+      [200, 220, 370, 393],
+      [...signs, ...slices(220), sign(205, 208, RED), sign(300, 208, GREEN)]
+    );
+    ['17', '5', '6'].forEach((text, at) => page.write(text, 220 + 45 * at, 260));
+    page.write('CDU', 213, 207);
+    page.write('FDP', 308, 207);
+    return { upper, lower };
+  }
+
+  it('goes to the chart it stands closest to', () => {
+    const page = sheet();
+    const { upper, lower } = twoCharts(page);
+    const { plan, pages } = page.gather();
+    const facts = factsOf([upper, lower], plan, pages);
+    assert.deepEqual(facts.get(upper.id).legend, ['SPD', 'GRÜNE']);
+    assert.deepEqual(facts.get(lower.id).legend, ['CDU', 'FDP']);
+    assert.ok(lower.box[3] < 320);
+  });
+
+  it('is told with its colors when it stands elsewhere, unless one color has two names', () => {
+    const tell = names => {
+      const page = sheet();
+      const chart = page.figure(
+        [100, 600, 220, 700],
+        [RED, GREEN].map((color, at) =>
+          page.draw([100 + 60 * at, 600, 150 + 60 * at, 700], { points: 9, color })
+        )
+      );
+      chart.content[0].keys.push(page.write('18', 110, 650).content[0].keys[0]);
+      names.forEach((pair, row) =>
+        pair.forEach((name, at) => {
+          page.draw([100 + 90 * at, 300 - 90 * row, 105 + 90 * at, 305 - 90 * row], {
+            color: [RED, GREEN][at]
+          });
+          page.write(name, 110 + 90 * at, 299 - 90 * row);
+        })
+      );
+      const { plan, pages } = page.gather();
+      return labelsText(factsOf([chart], plan, pages).get(chart.id));
+    };
+    assert.match(
+      tell([['SPD', 'GRÜNE']]),
+      /outside of the picture: #c80000 = SPD; #009600 = GRÜNE/
+    );
+    assert.doesNotMatch(
+      tell([
+        ['SPD', 'GRÜNE'],
+        ['Mieter', 'Eigentümer']
+      ]),
+      /Legend/
+    );
   });
 });
 

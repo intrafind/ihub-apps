@@ -155,6 +155,7 @@ When it is not sure, the picture stays on the list for a person.
 iHub compares each value with the numbers in the file:
 
 - A number that does not stand in the chart, or belongs to another bar, is left out. The page is on your list.
+- When values are left out, the description says how many are missing.
 - A value the model read off the axis is called "about". One it cannot read is called "not readable".
 - When the chart is a photo or a scan, there is nothing to compare with. Its page is always on your list.
 

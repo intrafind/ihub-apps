@@ -15,9 +15,9 @@ import { isSign, signOf } from './gatherCharts.js';
 import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
 
-/** `12,5 %`, `112,4 Mio. Euro`. */
+/** `12,5 %`, `(0,1%)`, `112,4 Mio. Euro`, `670 €/ha`. */
 const NUMBER =
-  /^[^\p{L}\d]{0,3}\d[\d\s.,’']*\s?(?:(?:Tsd|Mio|Mill|Mrd)\.?)?\s?(?:%|‰|€|°|Euro|EUR|Prozent|km|ha|m²)?$/u;
+  /^[^\p{L}\d]{0,3}\d[\d\s.,’']*\s?(?:(?:Tsd|Mio|Mill|Mrd)\.?)?\s?(?:%|‰|°|(?:€|Euro|EUR|Prozent|km|ha|m²|m³|t|kg|Mg|[kMGT]?Wh?|Kfz|Pkw)(?:\/(?:\p{L}+|m²|24\s?h))?)?[)*¹²³]{0,2}$/u;
 const YEAR = /^(?:19|20)\d\d$/;
 /** Names a bar and is no value. */
 const DATE = /^\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{2}|\d{4})?$/;
@@ -109,8 +109,11 @@ function evenNumbers(line, axis) {
       if (found.length > best.length) best = found;
     }
   });
+  // `2 %`, `1 %`, `0 %` on the last bars go down: an axis of three goes up from zero.
+  const isRising = best.every(({ value }, at) => !at || value > best[at - 1].value);
   const isAxis =
-    best.length >= FEWEST_ON_AXIS || (best.length === 3 && best.some(({ value }) => value === 0));
+    best.length >= FEWEST_ON_AXIS ||
+    (best.length === 3 && isRising && best.some(({ value }) => value === 0));
   return isAxis ? best.map(({ label }) => label) : [];
 }
 
@@ -134,6 +137,10 @@ function markAxes(labels) {
   }
 }
 
+/** Grounds and shadows are gray, and so are some bars: a legend outside need not name it. */
+const isGray = color =>
+  !Array.isArray(color) || Math.max(...color) - Math.min(...color) < 0.05 * Math.max(...color, 1);
+
 /** The names of the legend by the color of their sign. A color with two names says nothing. */
 function legendOf(labels, shapes) {
   const signs = shapes.filter(isSign);
@@ -151,6 +158,44 @@ function legendOf(labels, shapes) {
   if (legend.length < 2) return { names: new Map(), used: new Set() };
   for (const { label } of legend) label.isLegend = true;
   return { names: new Map(legend.map(({ label, color }) => [color, label.text])), used };
+}
+
+/** The legends of a page, each as its names by the colors of their signs. */
+const legendsOfPages = new WeakMap();
+function legendOfPage(page) {
+  if (!legendsOfPages.has(page)) {
+    const labels = labelsOf(page.characters);
+    const found = legendsIn(labels, page.shapes, { widest: MOST_SIGN_WIDTH });
+    const legends = found.map(({ box, entries }) => {
+      const isIn = ({ box: own }) => gapOf(own, box) === 0;
+      const { names } = legendOf(labels.filter(isIn), page.shapes.filter(isIn));
+      // An entry can have two lines.
+      const whole = text => entries.find(entry => entry.startsWith(text)) || text;
+      return new Map([...names].map(([color, text]) => [color, whole(text)]));
+    });
+    legendsOfPages.set(page, legends);
+  }
+  return legendsOfPages.get(page);
+}
+
+/**
+ * The names of the colors of a drawing, from a legend that stands elsewhere on its page. It must
+ * name them all, and no other legend of the page may name one of them in another way.
+ */
+function outerLegend(drawn, legends) {
+  const colors = [
+    ...new Set(
+      drawn
+        .filter(shape => isSolid(shape, Infinity) && !isGray(shape.color))
+        .map(({ color }) => String(color))
+    )
+  ];
+  if (colors.length < 2) return [];
+  const namesOf = color => new Set(legends.map(names => names.get(color)).filter(Boolean));
+  const found = colors.map(color => ({ color, names: [...namesOf(color)] }));
+  if (found.some(({ names }) => names.length !== 1)) return [];
+  if (!legends.some(names => colors.every(color => names.has(color)))) return [];
+  return found.map(({ color, names: [name] }) => ({ color, name }));
 }
 
 /** The points on a curve are small and all alike; bars are not. */
@@ -294,7 +339,8 @@ const placeIn = (box, [left, bottom, right, top]) => [
   Math.round((100 * (top - middleOf(box, 1))) / Math.max(1, top - bottom))
 ];
 
-function factsOfOne(figure, { characters, shapes }) {
+function factsOfOne(figure, page) {
+  const { characters, shapes } = page;
   const keys = new Set(contentOf(figure).flatMap(({ keys: own = [] }) => own));
   const byKey = new Map();
   for (const letter of characters) {
@@ -310,7 +356,11 @@ function factsOfOne(figure, { characters, shapes }) {
   const labels = withoutShadows(labelsOf(letters));
   if (!labels.length) return { labels };
   const near = shapes.filter(({ box }) => gapOf(box, figure.box) < 1);
-  const { names, used } = legendOf(labels, near);
+  const drawnOn = shapes.filter(shape => keys.has(shape.key));
+  const inner = legendOf(labels, near);
+  const outer = inner.names.size ? [] : outerLegend(drawnOn, legendOfPage(page));
+  const names = outer.length ? new Map(outer.map(({ color, name }) => [color, name])) : inner.names;
+  const { used } = inner;
   const largest = 0.6 * widthOf(figure.box) * heightOf(figure.box);
   const drawn = shapes
     .filter(
@@ -361,7 +411,8 @@ function factsOfOne(figure, { characters, shapes }) {
       ...(series ? { series } : {}),
       ...(category ? { category } : {})
     })),
-    legend: entries.length > 1 || isMap ? entries : [...names.values()]
+    legend: entries.length > 1 || isMap ? entries : [...names.values()],
+    ...(outer.length && !isMap && entries.length < 2 ? { colors: outer } : {})
   };
 }
 
@@ -392,7 +443,7 @@ function figuresOf(nodes, found = []) {
  *   scale?: string, inside?: string,
  *   labels: Array<{ text: string, place: number[], isNumber: boolean, isAxis?: boolean,
  *   isSum?: boolean, series?: string, category?: string }> }>}
- *   `inside`: the title that stands in the drawing. `foreign`: nodes with a short text that belongs to another picture of the page.
+ *   `colors`: the legend, when it stands outside of the drawing. `inside`: the title that stands in the drawing. `foreign`: nodes with a short text that belongs to another picture of the page.
  */
 export function factsOf(figures, plan, pages = []) {
   const texts = textsOf(plan.children);
@@ -450,14 +501,26 @@ function lineOf({ text, place, series, category, isAxis, isSum }) {
   return `${text} (${place.join(', ')})${more.length ? ` ${more.join(', ')}` : ''}`;
 }
 
+/** `224,0,26` as `#e0001a`. */
+const hexOf = color =>
+  `#${color
+    .split(',')
+    .map(value => Math.round(Number(value)).toString(16).padStart(2, '0'))
+    .join('')}`;
+
 /** What the file says about a drawing, or nothing when it has no letters. */
-export function labelsText({ title, inside, scale, legend = [], labels = [] } = {}) {
+export function labelsText({ title, inside, scale, legend = [], colors, labels = [] } = {}) {
   if (!labels.length) return '';
   return [
     ...(title ? [`Title: ${title}`] : []),
     ...(inside && inside !== title ? [`Title in the picture: ${inside}`] : []),
     ...(scale ? [`Scale: ${scale}`] : []),
-    ...(legend.length ? [`Legend: ${legend.join('; ')}`] : []),
+    ...(legend.length && !colors ? [`Legend: ${legend.join('; ')}`] : []),
+    ...(colors
+      ? [
+          `Legend, outside of the picture: ${colors.map(({ color, name }) => `${hexOf(color)} = ${name}`).join('; ')}`
+        ]
+      : []),
     ...labels.slice(0, MOST_LABELS).map(lineOf)
   ].join('\n');
 }

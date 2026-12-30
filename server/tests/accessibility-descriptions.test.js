@@ -325,6 +325,43 @@ describe('an answer about a chart', () => {
     assert.equal(tell('Einwohner.', ...twice, both[1]).alt.match(/17/g).length, 1);
   });
 
+  it('knows a value that stands behind its name, and two in one line', () => {
+    const labels = ['Personal (19,2%)', 'Zinsen und', 'Gebühren (7,3 %)', '39,18 Mio. 35,82 Mio.'];
+    const own = labels.map(text => ({ text, place: [1, 1], isNumber: false }));
+    const tell = (...values) =>
+      wordsOf(answer(values, 'Die Ausgaben.'), {
+        facts: {
+          labels: [...own, ...['1', '2', '3'].map(text => ({ ...own[0], text, isNumber: true }))]
+        }
+      });
+    const right = [
+      entry('', 'Personal', '19,2'),
+      entry('', 'Zinsen und Gebühren', '7,3'),
+      entry('2026', 'Schulen', '39,18'),
+      entry('2027', 'Schulen', '35,82')
+    ];
+    assert.ok(isSure(tell(...right)));
+    const wrong = tell(entry('', 'Personal', '7,3'), ...right.slice(2));
+    assert.doesNotMatch(wrong.alt, /7,3/);
+    assert.match(wrong.alt, /Ein weiterer Wert fehlt hier\.$/);
+    assert.equal(isSure(wrong), false);
+  });
+
+  it('says how many values are missing', () => {
+    const more = ['2023', '2024'].map(year => entry('Mieter', year, '77'));
+    assert.match(say([...all, ...more]).alt, /2 weitere Werte fehlen hier\.$/);
+    // Said twice is not missing.
+    const twice = say([...all, all[0]]);
+    assert.doesNotMatch(twice.alt, /fehl/);
+    assert.ok(isSure(twice));
+    const long = Array.from({ length: 110 }, (_, at) =>
+      entry('Mieter', `${at}. Woche mit einem langen Namen`, '12', 'estimate')
+    );
+    const cut = say(long);
+    assert.ok(cut.alt.length <= 2000);
+    assert.match(cut.alt, /\d+ weitere Werte fehlen hier\. Auch in der Legende: Eigentümer\.$/);
+  });
+
   it('says what nobody can read instead of guessing it', () => {
     const words = say([...all, entry('Mieter', '2023', '', 'unreadable')]);
     assert.match(words.alt, /2023 nicht lesbar/);

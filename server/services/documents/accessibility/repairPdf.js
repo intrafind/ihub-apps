@@ -73,6 +73,7 @@ async function describe(plan, pages, describeFigures) {
 const NOT_READ = 'scanned';
 const READ = 'read-from-scan';
 const UNSURE_NUMBERS = 'unsure-numbers';
+const UNREADABLE = 'unreadable-text';
 
 /** `readScan` for one page of the file. */
 const pageReader =
@@ -106,8 +107,9 @@ function noteScans(plan, scans, doubtful) {
     if (own)
       own.reasons = [...own.reasons.filter(code => code !== NOT_READ && code !== READ), READ];
   }
-  for (const { page, unsureNumbers } of scans) {
+  for (const { page, unsureNumbers, isTextUnsure } of scans) {
     if (unsureNumbers) plan.pages[page]?.reasons.push(UNSURE_NUMBERS);
+    if (isTextUnsure) plan.pages[page]?.reasons.push(UNREADABLE);
   }
   if (scans.length) plan.scans = scans;
 }
@@ -221,14 +223,14 @@ export async function repairPdf(bytes, options = {}) {
     for (const { page, code } of describeAnnotations(doc, pages, placed)) reasons[page].add(code);
     for (const figure of withoutWords) reasons[pagesOf(figure)[0]]?.add('picture-text');
     const { incomplete, ...marks } = writeTags(doc, plan, pages);
-    for (const page of incomplete) reasons[page].add('unreadable-text');
+    for (const page of incomplete) reasons[page].add(UNREADABLE);
     const fonts = await repairFonts(doc, { fontProgram, usage: readFontUsage(doc) });
     writeMetadata(doc, plan, fonts.fixes);
     for (const problem of fonts.problems) {
       for (const page of problem.pages || []) {
         // Odd words, such as names of parts, that a second reading found too.
         if (problem.code === 'badly-recognised' && layers.checked.includes(page)) continue;
-        reasons[page]?.add(LOOKS.has(problem.code) ? 'looks-different' : 'unreadable-text');
+        reasons[page]?.add(LOOKS.has(problem.code) ? 'looks-different' : UNREADABLE);
       }
     }
     removeUnused(doc);

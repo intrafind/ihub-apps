@@ -15,6 +15,7 @@ import { usePdfium } from './engine/readDocument.js';
 import { mainLanguage } from './engine/structure/language.js';
 import { SQUARE, outside, squaresToSkip, withoutPictures } from './scanAreas.js';
 import { LAW, checkLines } from './scanCheck.js';
+import { brokenNumbers, isHeadingUnsure, leftOut } from './scanDoubts.js';
 import { inkPieces, withoutGrain, withoutRules, withoutSquares } from './scanPicture.js';
 
 /** Recognition is this sure of a word that is taken as it is, of 100. */
@@ -110,10 +111,12 @@ function withParagraphSigns(words) {
  *
  * @param {Object[]} lines - From `startRecognition().read`.
  * @param {boolean} [isMap] - Scraps are no sign that the good words are chance.
- * @returns {{ lines: Object[], confidence: number }|null} Null for a page that is no text.
+ * @returns {{ lines: Object[], confidence: number, lost: { numbers: number, words: number } }|null}
+ *   `lost`: words of good lines nobody could read. Null for a page that is no text.
  */
 export function goodWords(lines, isMap = false) {
   let all = 0;
+  const lost = { numbers: 0, words: 0 };
   const kept = [];
   for (const line of lines) {
     const words = (line.words || [])
@@ -135,7 +138,13 @@ export function goodWords(lines, isMap = false) {
             ? word.confidence >= SURE
             : word.confidence >= LIKELY && WORD.test(word.text)))
     );
-    if (own.length) kept.push({ words: own });
+    if (!own.length) continue;
+    kept.push({ words: own });
+    if (isGood) {
+      const gone = leftOut(words, own);
+      lost.numbers += gone.numbers;
+      lost.words += gone.words;
+    }
   }
   const words = kept.flatMap(line => line.words);
   withParagraphSigns(words);
@@ -144,7 +153,7 @@ export function goodWords(lines, isMap = false) {
   // Single letters all over the page are the grain of a photo.
   if (lettersIn(words.filter(({ text }) => text.length > 2)) < 0.6 * letters) return null;
   const sum = words.reduce((total, word) => total + word.confidence * lettersIn([word]), 0);
-  return { lines: kept, confidence: sum / letters, letters };
+  return { lines: kept, confidence: sum / letters, letters, lost };
 }
 
 /** A grey picture as a file recognition can read. */
@@ -317,9 +326,14 @@ function createRecogniser({ start, languageDir, checkers }) {
     const { lines: texts, pictures: found } = withoutPictures(checked, picture);
     const pictures = [...known, ...found];
     // The numbers on a map are part of its picture.
-    const unsureNumbers = texts.flatMap(({ words }) => words.filter(word => word.isUnsure)).length;
     const good = goodWords(texts, known.length > 0);
-    return good && { ...good, pictures, unsureNumbers };
+    if (!good) return null;
+    const { lost, lines: own } = good;
+    const unsureNumbers =
+      texts.flatMap(({ words }) => words.filter(word => word.isUnsure)).length +
+      (isMap ? 0 : lost.numbers + brokenNumbers(own));
+    const isTextUnsure = !isMap && (lost.words > 0 || isHeadingUnsure(own));
+    return { ...good, pictures, unsureNumbers, isTextUnsure };
   }
 
   /**
@@ -537,6 +551,7 @@ export function createScanReader({
         confidence: Math.round(good.confidence),
         ...(good.pictures?.length ? { pictures: good.pictures.map(boxOf) } : {}),
         ...(good.unsureNumbers ? { unsureNumbers: good.unsureNumbers } : {}),
+        ...(good.isTextUnsure ? { isTextUnsure: true } : {}),
         lines: good.lines.map(({ words }) => ({
           words: words.map(({ text, confidence, bbox }) => ({
             text,

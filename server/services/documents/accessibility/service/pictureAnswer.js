@@ -48,7 +48,9 @@ const WORDS = {
     values: 'Werte',
     about: 'etwa',
     unreadable: 'nicht lesbar',
-    text: 'Text im Bild'
+    text: 'Text im Bild',
+    oneMissing: 'Ein weiterer Wert fehlt hier.',
+    missing: count => `${count} weitere Werte fehlen hier.`
   },
   en: {
     legend: 'Legend',
@@ -58,7 +60,9 @@ const WORDS = {
     values: 'Values',
     about: 'about',
     unreadable: 'not readable',
-    text: 'Text in the picture'
+    text: 'Text in the picture',
+    oneMissing: 'One more value is missing here.',
+    missing: count => `${count} more values are missing here.`
   }
 };
 const wordsIn = language => WORDS[String(language).slice(0, 2).toLowerCase()] || WORDS.en;
@@ -85,10 +89,54 @@ const sentencesOf = text =>
 /** Whether two names say the same: `Mieter` and `Mieterhaushalte (in %)` do not. */
 const isSameName = (one, other) => lettersOf(one) === lettersOf(other);
 
+/** A name in a label with its value: `Gymnasien; 33,5 %`, `Raps (22 %)`. */
+const LEAST_NAME = 3;
+const UNITS = /(?<!\p{L})(?:Tsd|Mio|Mill|Mrd|EUR|Euro)(?!\p{L})/gu;
+const PER_LINE = /(?<![\p{L}\d.,])[-−–]?\d[\d.,]*(?:\s\d{3}(?!\d))*/gu;
+
+/**
+ * The numbers a chart shows as values, each with the label it stands in. Of a label with words the
+ * words are kept, as its number only proves a value of that name.
+ */
+function shownNumbers(labels, legend) {
+  const shown = [];
+  const texts = new Set(legend);
+  for (const label of labels) {
+    if (label.isAxis) continue;
+    const numbers = label.text.match(PER_LINE) || [];
+    if (label.isNumber && numbers.length < 2) shown.push({ ...label, size: valueOf(label.text) });
+    else if (label.isNumber || !lettersOf(label.text.replace(PER_LINE, '').replace(UNITS, ''))) {
+      shown.push(...numbers.map(text => ({ text, size: valueOf(text) })));
+    } else texts.add(label.text);
+  }
+  for (const text of texts) {
+    const words = lettersOf(text.replace(NUMBERS, ''));
+    if (words.length < LEAST_NAME) continue;
+    for (const number of text.match(NUMBERS) || []) {
+      shown.push({ text: number, size: valueOf(number), words });
+    }
+  }
+  return shown;
+}
+
+/** Whether a label with words speaks of one of the names of a value. */
+const speaksOf = (words, { series, category }) =>
+  [series, category].some(name => {
+    const letters = lettersOf((name || '').replace(NUMBERS, ''));
+    return (
+      letters.length >= LEAST_NAME &&
+      (letters === words || letters.endsWith(words) || words.startsWith(letters))
+    );
+  });
+
 /** Whether the numbers of a chart are letters in the file, and not only in its picture. */
-function canBeCompared(values, labels) {
-  const own = new Set(labels.filter(({ isNumber }) => isNumber).map(({ text }) => valueOf(text)));
+function canBeCompared(values, labels, shown) {
   if (labels.filter(({ isNumber }) => isNumber).length >= FEWEST_NUMBERS) return true;
+  if (shown.filter(({ words }) => words).length >= FEWEST_NUMBERS) {
+    if (values.some(value => shown.some(({ words }) => words && speaksOf(words, value))))
+      return true;
+  }
+  const own = new Set(labels.filter(({ isNumber }) => isNumber).map(({ text }) => valueOf(text)));
   const read = values.filter(({ from }) => from === 'label');
   return read.length > 0 && read.every(({ value }) => own.has(valueOf(value)));
 }
@@ -96,12 +144,13 @@ function canBeCompared(values, labels) {
 /**
  * The values of the answer that the file does not speak against.
  *
- * @returns {{ values: Object[], isWhole: boolean }} `isWhole`: nothing was left out.
+ * @returns {{ values: Object[], isWhole: boolean, missing: number }} `isWhole`: each value is said,
+ *   and the file can prove it. `missing`: values that were left out.
  */
 function checkedValues(values, { labels = [], legend = [] }) {
   const numbers = labels.filter(({ isNumber }) => isNumber);
-  const own = numbers.filter(({ isAxis }) => !isAxis);
-  const canCompare = canBeCompared(values, labels);
+  const own = shownNumbers(labels, legend);
+  const canCompare = canBeCompared(values, labels, own);
   // The years below a curve are no measure of its values.
   const axis = numbers.filter(({ isAxis }) => isAxis).map(({ text }) => text);
   const scale = axis.filter(text => !YEAR.test(text)).map(valueOf);
@@ -124,7 +173,9 @@ function checkedValues(values, { labels = [], legend = [] }) {
     );
   };
   const used = new Set();
-  const kept = [];
+  const provenBy = new Map();
+  let kept = [];
+  const dropped = values.slice(MOST_VALUES);
   let isWhole = true;
   for (const value of values.slice(0, MOST_VALUES)) {
     if (
@@ -139,7 +190,7 @@ function checkedValues(values, { labels = [], legend = [] }) {
       const size = valueOf(value.value);
       const isOnScale = scale.length < 2 || (size >= low - room && size <= high + room);
       if (isOnScale) kept.push(value);
-      else isWhole = false;
+      else dropped.push(value);
       continue;
     }
     if (!canCompare) {
@@ -148,7 +199,11 @@ function checkedValues(values, { labels = [], legend = [] }) {
       continue;
     }
     const size = valueOf(value.value);
-    const fitting = own.filter(entry => valueOf(entry.text) === size && !contradicts(entry, value));
+    const fitting = own.filter(
+      entry =>
+        entry.size === size &&
+        (entry.words ? speaksOf(entry.words, value) : !contradicts(entry, value))
+    );
     // Where one curve ends and the next begins, one number belongs to both.
     const isShared = kept.some(
       other =>
@@ -160,29 +215,56 @@ function checkedValues(values, { labels = [], legend = [] }) {
       fitting.find(entry => !used.has(entry)) ||
       (isShared && fitting.find(({ series }) => !series));
     if (!label) {
-      isWhole = false;
+      dropped.push(value);
       continue;
     }
     used.add(label);
     // The file knows the name, the model only a part of it.
-    kept.push({
+    const named = {
       ...value,
       series: value.series || label.series || '',
       category: value.category || label.category || ''
-    });
+    };
+    provenBy.set(named, label);
+    kept.push(named);
   }
+  // Two numbers at one bar: the one that the file ties to the bar is right, the other one is not.
+  const isTied = ({ series, category }, own) =>
+    category && own?.category === category && (own.series || '') === series;
+  const isTaken = value =>
+    provenBy.has(value) &&
+    !isTied(value, provenBy.get(value)) &&
+    kept.some(
+      other =>
+        other !== value &&
+        other.series === value.series &&
+        other.category === value.category &&
+        isTied(other, provenBy.get(other)) &&
+        valueOf(other.value) !== valueOf(value.value)
+    );
+  const wrong = kept.filter(isTaken);
+  if (wrong.length) isWhole = false;
+  kept = kept.filter(value => !wrong.includes(value));
   // Where the file says itself which bar a number stands on, no value is lost.
   if (kept.length) {
     const isOnlyOne = ({ series, category }) =>
       own.filter(other => other.series === series && other.category === category).length === 1;
     for (const label of own) {
-      if (used.has(label) || label.isSum || !label.category) continue;
+      if (used.has(label) || label.isSum || label.words || !label.category) continue;
       if ((legend.length && !label.series) || !isOnlyOne(label)) continue;
       const { text, series = '', category } = label;
       kept.push({ series, category, value: text, from: 'label' });
     }
   }
-  return { values: kept, isWhole: isWhole && values.length <= MOST_VALUES };
+  // Said twice is not left out. A bar that got another number from the file is not missing, but the
+  // picture was not read well.
+  const sayingOf = value =>
+    kept.filter(other => other.series === value.series && other.category === value.category);
+  const missing = wrong.length + dropped.filter(value => !sayingOf(value).length).length;
+  const isTwice = value =>
+    sayingOf(value).some(other => sizeOf(`${other.value}`) === sizeOf(value.value));
+  isWhole &&= dropped.every(isTwice);
+  return { values: kept, isWhole, missing };
 }
 
 /** The sentences whose numbers stand in the file or in the values, or are said to be estimated. */
@@ -218,11 +300,11 @@ const entryOf = value => ({
   from: ['label', 'estimate', 'unreadable'].includes(value?.from) ? value.from : 'label'
 });
 
-function chartWords(answer, { near = '', facts = {} }, words) {
+function chartWords(answer, { near = '', facts = {}, most = MAX_ALT_LENGTH }, words) {
   const given = (Array.isArray(answer.values) ? answer.values : []).map(entryOf);
-  const { values, isWhole } = checkedValues(given, facts);
+  const { values, isWhole, missing } = checkedValues(given, facts);
   const labels = facts.labels || [];
-  const canCompare = canBeCompared(given, labels);
+  const canCompare = canBeCompared(given, labels, shownNumbers(labels, facts.legend || []));
   const allowed = new Set([
     // `four parties`: how many there are of something.
     ...[
@@ -242,10 +324,12 @@ function chartWords(answer, { near = '', facts = {} }, words) {
   let alt = '';
   // A list that is too long is cut between two values, never within one.
   for (;;) {
-    alt = [said.text, list.length ? spokenValues(list, tidy(answer.unit), words) : '']
+    const gone = missing + values.length - list.length;
+    const note = gone === 1 ? words.oneMissing : gone ? words.missing(gone) : '';
+    alt = [said.text, list.length ? spokenValues(list, tidy(answer.unit), words) : '', note]
       .filter(Boolean)
       .join(' ');
-    if (alt.length <= MAX_ALT_LENGTH || !list.length) break;
+    if (alt.length <= most || !list.length) break;
     list = list.slice(0, -1);
   }
   const isComplete = isWhole && said.isWhole && list.length === values.length;
@@ -325,9 +409,16 @@ export function wordsOf(content, picture = {}) {
     return { decorative: true, by: 'model' };
   }
   const say = answer.kind === 'chart' ? chartWords : contentWords;
-  const { alt: said, isSure } = say(answer, { near, facts }, wordsIn(language));
+  const spoken = more => {
+    const { alt: said, isSure } = say(answer, { near, facts, ...more }, wordsIn(language));
+    return { said, isSure, alt: said && withLegend(said, facts, wordsIn(language)) };
+  };
+  let { said, isSure, alt } = spoken();
   if (!said) return null;
-  const alt = withLegend(said, facts, wordsIn(language));
+  // The legend is not cut off for the last values.
+  if (alt.length > MAX_ALT_LENGTH) {
+    ({ alt, isSure } = spoken({ most: MAX_ALT_LENGTH - (alt.length - said.length) }));
+  }
   const isWhole = alt.length <= MAX_ALT_LENGTH && answer.kind !== 'decoration';
   return {
     alt: alt.slice(0, MAX_ALT_LENGTH),

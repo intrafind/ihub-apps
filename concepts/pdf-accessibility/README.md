@@ -211,6 +211,8 @@ or a table beside several small Figures.
 - **Said once.** The name of an axis, its unit, an average and the legend are part of the Figure and no text beside it.
 - **Rows and columns are completed.** When a chart has three names or numbers in one line, the text at the next step of
   that line is its label too, however long. A title over the names is wider and stays text.
+- **A legend goes to the chart it stands closest to** (`engine/sortLegends.js`). Between two charts under each other, the
+  signs of the upper legend were often taken for a part of the lower chart.
 - A file that keeps the tags of its author, and a scanned page, are left alone.
 
 | Drawn Figures with numbers | 140 files it was written with | 75 other files |
@@ -250,6 +252,9 @@ left out. Where the file proves it, a number also has its names:
 - its category, when one name of the row below the bars is clearly the closest;
 - whether it is a number of the axis or a sum above a pile of bars.
 
+When a chart has no legend of its own, but one elsewhere on the page names all of its colors, the model gets that legend with
+its colors: `#e0001a = SPD`. A color with two names on the page is not told.
+
 **What it answers.** One or two sentences and a list of values: series, category, value, and where the value comes from:
 `label`, `estimate` (read off the axis) or `unreadable`. It may not guess. Of a curve it gives the first, the last, the highest and the lowest value, and clear turning points. When
 the slices of one chart are different kinds of things, such as a sex beside parties, it says that the picture does not
@@ -264,6 +269,9 @@ explain it.
 | An estimated value | It is said with "about". Dropped when it lies outside of the axis |
 | A value nobody can read | "not readable", and the page goes to a person |
 | A gap where the file knows number and name | The value is added |
+| A number behind its name in one label: `Raps (22 %)` | It proves the value of that name only |
+| Two numbers at one bar | The one that the file ties to the bar stays. The other one is dropped, and the page goes to a person |
+| Values that were left out, or did not fit into 2,000 characters | The description ends with how many are missing |
 | A number at the point where one curve ends and the next begins | It may be given for both |
 | A chart whose numbers are no letters in the file | Nothing to compare with: the page always goes to a person |
 | A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names. Of a map, only its sentences are added |
@@ -275,7 +283,7 @@ charts a number under the wrong name is only found when the number does not exis
 
 The check was too strict at first. Of 86 real answers of a model it dropped 72 values and flagged 19 pages without need: it did not know
 an axis that begins with a break (`0`, `92`, `94`), nor the year in `22.03.1998`, and took two equal numbers side by side
-for one. Now it drops none of these answers' values. The 9 pages it still flags are those the model itself is not sure of.
+for one. Later it turned out that it also did not know numbers behind a name, with a unit such as `€/ha`, and two in one line. Now it drops none of these answers' values. The 9 pages it still flags are those the model itself is not sure of.
 
 **A description in the file counts as missing** when it is a file name, was written by an office program, or only
 repeats the caption within 100 points (`engine/emptyWords.js`). The old words stay until there are better ones, and the page goes to a
@@ -331,6 +339,9 @@ they came from becomes an artifact.
   `unsureNumbers`, how many numbers nobody could read for sure. The picture of the scan then becomes one
   Figure around these boxes (the file has only one picture, so several boxes are one Figure), and the page
   gets the reason `unsure-numbers`.
+- `scanDoubts.js` looks for signs that something was not read. A year that was left out of a good line, or a number of a section
+  that leaves its row (`3.2`, `3.3`, `3.9`), gives `unsure-numbers`. A word that was left out of a good line, or a
+  heading in large letters nobody was sure of, gives `unreadable-text`. Nothing is corrected.
 - The words are kept in `plan.scans`. Writing the copy again from the plan needs no second reading, and the
   keys of the plan stay right.
 - On the server `scanReader.js` reads with tesseract.js, which runs in the process: no page leaves the

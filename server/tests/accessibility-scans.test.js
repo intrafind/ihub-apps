@@ -26,6 +26,11 @@ import {
 import { squaresToSkip, withoutPictures } from '../services/documents/accessibility/scanAreas.js';
 import { checkLines } from '../services/documents/accessibility/scanCheck.js';
 import {
+  brokenNumbers,
+  isHeadingUnsure,
+  leftOut
+} from '../services/documents/accessibility/scanDoubts.js';
+import {
   inkPieces,
   withoutGrain,
   withoutRules,
@@ -250,6 +255,14 @@ describe('text on a scanned page', () => {
   it('names a page with numbers nobody could read for sure', async () => {
     const result = await repairPdf(await scan(), { fontProgram, ...reader({ unsureNumbers: 2 }) });
     assert.deepEqual(reasonsOf(result), ['read-from-scan', 'unsure-numbers']);
+  });
+
+  it('names a page with words that were left out', async () => {
+    const result = await repairPdf(await scan(), {
+      fontProgram,
+      ...reader({ isTextUnsure: true })
+    });
+    assert.deepEqual(reasonsOf(result), ['read-from-scan', 'unreadable-text']);
   });
 
   it('leaves the page a picture when nothing could be read', async () => {
@@ -477,6 +490,36 @@ describe('what recognition found', () => {
     const dirty = { ...word('Weser'), bbox: { x0: 0, y0: 0, x1: 99, y1: 50 }, symbols };
     const result = goodWords([good, { words: [dirty], rowAttributes: { rowHeight: 30 } }]);
     assert.deepEqual(result.lines[1].words[0].bbox, { x0: 0, y0: 10, x1: 99, y1: 30 });
+  });
+});
+
+describe('doubts about a scan', () => {
+  const lines = (...texts) =>
+    texts.map(text => ({ words: text.split(' ').map(each => ({ text: each })) }));
+
+  it('rise with a number of a section that leaves its row', () => {
+    assert.equal(brokenNumbers(lines('1. Ort', '2. Zeit', '3. Dauer', '4. Kosten')), 0);
+    assert.equal(brokenNumbers(lines('3.1. Ort', '3.2. Zeit', '3.3. Dauer', '3.9. Kosten')), 1);
+    assert.equal(brokenNumbers(lines('§ 1 Ort', '§ 2 Zeit', '§ 3 Dauer', '§ 5 Kosten')), 1);
+    // A second list begins again, and amounts in lines of a text are no numbers of sections.
+    assert.equal(brokenNumbers(lines('1. a', '2. b', '3. c', '1. d', '2. e')), 0);
+    assert.equal(brokenNumbers(lines('12 Euro', '13 Euro', '14 Euro', '80 Euro')), 0);
+  });
+
+  it('rise with a year or a word that was left out of a good line', () => {
+    const [year, name, dirt] = [word('2023', 10), word('Schmitt', 5), word('|', 90)];
+    const all = [word('Kassel,'), year, name, dirt];
+    assert.deepEqual(leftOut(all, all.slice(0, 1)), { numbers: 1, words: 1 });
+  });
+
+  it('rise with a heading nobody was sure of', () => {
+    const line = (height, confidence, ...texts) => ({
+      words: texts.map(text => ({ text, confidence, bbox: { x0: 0, x1: 9, y0: 0, y1: height } }))
+    });
+    const text = [line(10, 60, 'Die', 'Gemeinde'), line(10, 95, 'gibt'), line(10, 95, 'bekannt')];
+    assert.equal(isHeadingUnsure([line(24, 50, 'Bekanmtnachung'), ...text]), true);
+    assert.equal(isHeadingUnsure([line(24, 95, 'Bekanntmachung'), ...text]), false);
+    assert.equal(isHeadingUnsure(text), false);
   });
 });
 

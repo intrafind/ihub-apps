@@ -97,7 +97,8 @@ export function scanOf(read, page) {
     turn: (read.turn ?? page.rotation / 90) % 4,
     lines,
     ...(pictures.length ? { pictures: pictures.map(box => box.map(Math.round)) } : {}),
-    ...(read.unsureNumbers ? { unsureNumbers: read.unsureNumbers } : {})
+    ...(read.unsureNumbers ? { unsureNumbers: read.unsureNumbers } : {}),
+    ...(read.isTextUnsure ? { isTextUnsure: true } : {})
   };
 }
 
