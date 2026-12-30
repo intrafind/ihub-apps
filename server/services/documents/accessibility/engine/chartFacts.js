@@ -160,12 +160,12 @@ const isGray = color =>
   !Array.isArray(color) || Math.max(...color) - Math.min(...color) < 0.05 * Math.max(...color, 1);
 
 /** The names of the legend by the color of their sign. A color with two names says nothing. */
-function legendOf(labels, shapes) {
+function legendOf(labels, shapes, years = []) {
   const signs = shapes.filter(isSign);
   const names = new Map();
   const used = new Set();
   for (const label of labels) {
-    if (label.isNumber || isLegendHeading(label.text)) continue;
+    if ((label.isNumber && !years.includes(label)) || isLegendHeading(label.text)) continue;
     const sign = signOf(label, signs);
     if (!sign) continue;
     const color = String(sign.isFilled === false ? sign.lineColor : sign.color);
@@ -178,6 +178,16 @@ function legendOf(labels, shapes) {
   return { names: new Map(legend.map(({ label, color }) => [color, label.text])), used };
 }
 
+/** Years that are the names of a legend, and not those of an axis. */
+const yearsIn = (labels, legends) =>
+  labels.filter(
+    ({ text, box }) =>
+      YEAR.test(text) &&
+      legends.some(
+        legend => legend.entries.every(entry => YEAR.test(entry)) && gapOf(legend.box, box) === 0
+      )
+  );
+
 /** The legends of a page, each as its names by the colors of their signs. */
 const legendsOfPages = new WeakMap();
 function legendOfPage(page) {
@@ -186,7 +196,11 @@ function legendOfPage(page) {
     const found = legendsIn(labels, page.shapes, { widest: MOST_SIGN_WIDTH });
     const legends = found.map(({ box, entries }) => {
       const isIn = ({ box: own }) => gapOf(own, box) === 0;
-      const { names } = legendOf(labels.filter(isIn), page.shapes.filter(isIn));
+      const { names } = legendOf(
+        labels.filter(isIn),
+        page.shapes.filter(isIn),
+        yearsIn(labels, found)
+      );
       // An entry can have two lines.
       const whole = text => entries.find(entry => entry.startsWith(text)) || text;
       return new Map([...names].map(([color, text]) => [color, whole(text)]));
@@ -375,7 +389,7 @@ function factsOfOne(figure, page) {
   if (!labels.length) return { labels };
   const near = shapes.filter(({ box }) => gapOf(box, figure.box) < 1);
   const drawnOn = shapes.filter(shape => keys.has(shape.key));
-  const inner = legendOf(labels, near);
+  const inner = legendOf(labels, near, yearsIn(labels, legendsOf(labels, near, false)));
   const outer = inner.names.size ? [] : outerLegend(drawnOn, legendOfPage(page));
   const names = outer.length ? new Map(outer.map(({ color, name }) => [color, name])) : inner.names;
   const { used } = inner;
@@ -393,7 +407,9 @@ function factsOfOne(figure, page) {
   // `1`, `2`, `3` before the names of a map are no axis.
   const keyed = figure.isMap ? legendsOf(labels, near, true).filter(({ isKeys }) => isKeys) : [];
   const isKey = ({ box }) => keyed.some(legend => gapOf(legend.box, box) === 0);
-  markAxes(labels.filter(label => !categories?.row.includes(label) && !isKey(label)));
+  markAxes(
+    labels.filter(label => !label.isLegend && !categories?.row.includes(label) && !isKey(label))
+  );
   for (const label of labels) {
     // A year on a bar is its name.
     if (!label.isNumber || label.isAxis || YEAR.test(label.text)) continue;

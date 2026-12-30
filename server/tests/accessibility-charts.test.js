@@ -83,6 +83,44 @@ function withBars(page, left = 100) {
 
 const rolesOf = ({ children }) => children.map(({ role, text }) => `${role} ${text ?? ''}`.trim());
 
+describe('pieces of one drawing', () => {
+  it('are one figure when they are the letters of a logo', () => {
+    const page = sheet();
+    const letter = (left, more = {}) => {
+      const box = [left, 700, left + 20, 724];
+      return page.figure(box, [page.draw(box, { points: 9, ...more })]);
+    };
+    const [first] = [letter(100), letter(124)];
+    const [red, far] = [letter(148, { color: [200, 0, 0] }), letter(220)];
+    assert.deepEqual(page.gather().plan.children, [first, red, far]);
+    assert.deepEqual(first.box, [100, 700, 144, 724]);
+    assert.equal(first.content.length, 2);
+  });
+
+  it('are one figure when a line of the letters stands in the logo', () => {
+    const page = sheet();
+    const add = box => page.figure(box, [page.draw(box, { points: 9 })]);
+    add([140, 700, 238, 710]);
+    const logo = add([100, 700, 237, 748]);
+    const other = add([140, 640, 238, 650]);
+    assert.deepEqual(page.gather().plan.children, [logo, other]);
+    assert.deepEqual(logo.box, [100, 700, 238, 748]);
+  });
+
+  it('are one figure when they share one description and stand close', () => {
+    const page = sheet();
+    const alt = 'Säulendiagramm der Ausfälle in zwölf Ländern';
+    const bar = (left, more) => {
+      const box = [left, 500, left + 20, 620];
+      return page.figure(box, [page.draw(box)], { alt, ...more });
+    };
+    const [first, , far] = [bar(100), bar(140), bar(400)];
+    const [one, two] = [bar(100, { alt: 'Logo' }), bar(130, { alt: 'Logo' })];
+    assert.deepEqual(page.gather().plan.children, [first, far, one, two]);
+    assert.deepEqual(first.box, [100, 500, 160, 620]);
+  });
+});
+
 describe('charts', () => {
   it('puts the numbers, names and the legend of a chart into its figure', () => {
     const page = sheet();
@@ -298,6 +336,49 @@ describe('charts', () => {
     assert.match(chart.text, /Dienstleistungen -2,18/);
   });
 
+  it('takes one more name with a number beside a pie', () => {
+    const page = sheet();
+    const slices = [0, 1, 2, 3].map(at =>
+      page.draw(
+        [100 + 40 * (at % 2), 500 + 40 * (at >> 1), 140 + 40 * (at % 2), 540 + 40 * (at >> 1)],
+        {
+          points: 9,
+          color: [60 * at, 9, 9]
+        }
+      )
+    );
+    const pie = page.figure([100, 500, 180, 580], slices);
+    ['Erdbeeren 12,0 %', 'Himbeeren 22,5 %', 'Rest 65,5 %'].forEach((text, at) =>
+      pie.content[0].keys.push(page.write(text, 102, 510 + 20 * at).content[0].keys[0])
+    );
+    page.children.splice(1, 3);
+    page.write('Johannisbeeren 7,2 %', 110, 590);
+    const text = page.write('Im Jahr 2025 waren es 7,2 % der Flächen.', 100, 620);
+    assert.deepEqual(page.gather().plan.children, [pie, text]);
+    assert.match(pie.text, /Johannisbeeren/);
+  });
+
+  it('takes the names over the numbers of a pie that is a picture', () => {
+    const page = sheet();
+    const box = [100, 500, 300, 640];
+    const pie = page.figure(box, [page.draw(box, { isPicture: true })], { isPicture: true });
+    const places = [
+      ['12 %', 110, 620],
+      ['30 %', 270, 610],
+      ['58 %', 130, 510]
+    ];
+    const keys = places.flatMap(([text, x, y]) => page.write(text, x, y).content[0].keys);
+    pie.content[0].keys.push(...keys);
+    page.children.splice(1, 3);
+    page.write('bestanden', 100, 629);
+    page.write(['gut', 'sehr gut'], 265, 628.4);
+    page.write('nicht erschienen', 106, 519);
+    const text = page.write('Die Prüfung war im Herbst.', 100, 470);
+    const other = page.write('Prüfungen', 200, 660);
+    assert.deepEqual(page.gather().plan.children, [pie, text, other]);
+    assert.match(pie.text, /bestanden/);
+  });
+
   it('completes a column of names and the numbers of an axis, but takes no title', () => {
     const page = sheet();
     const bars = [0, 1, 2, 3, 4].map(at =>
@@ -358,6 +439,32 @@ describe('a legend', () => {
     assert.ok(lower.box[3] < 320);
   });
 
+  it('can be made of years, and those are no axis', () => {
+    const page = sheet();
+    const years = ['2011', '2012', '2013'];
+    const colors = [RED, GREEN, [0, 0, 200]];
+    const chart = page.figure(
+      [100, 500, 260, 600],
+      colors.map((color, at) =>
+        page.draw([100 + 40 * at, 500, 130 + 40 * at, 540 + 20 * at], { color })
+      )
+    );
+    ['17', '25', '46'].forEach((text, at) => page.write(text, 110 + 40 * at, 520));
+    years.forEach((text, at) => {
+      page.draw([270, 562 - 14 * at, 275, 567 - 14 * at], { color: colors[at] });
+      page.write(text, 280, 560 - 14 * at);
+    });
+    const { plan, pages } = page.gather();
+    const { legend, labels } = factsOf([chart], plan, pages).get(chart.id);
+    assert.deepEqual(legend, years);
+    const tied = labels.filter(({ series }) => series).map(({ text, series }) => [text, series]);
+    assert.deepEqual(tied, [
+      ['17', '2011'],
+      ['25', '2012'],
+      ['46', '2013']
+    ]);
+  });
+
   it('is told with its colors when it stands elsewhere, unless one color has two names', () => {
     const tell = names => {
       const page = sheet();
@@ -394,9 +501,9 @@ describe('a legend', () => {
 });
 
 /** Areas with many corners, in rows of 20. */
-const withAreas = page =>
+const withAreas = (page, from = 80) =>
   Array.from({ length: 120 }, (_, at) => {
-    const [left, low] = [80 + 15 * (at % 20), 400 + 40 * Math.floor(at / 20)];
+    const [left, low] = [from + 15 * (at % 20), 400 + 40 * Math.floor(at / 20)];
     return page.draw([left, low, left + 13, low + 30], { points: 12, color: [at, 99, 9] });
   });
 
@@ -421,6 +528,38 @@ describe('maps', () => {
     const { legend, scale, isMap } = factsOf([map], plan, pages).get(map.id);
     assert.deepEqual(legend, ['Straßen für Autos und Fahrräder', 'Fußgängerzone', 'Häfen']);
     assert.deepEqual([scale, isMap], ['300 m', true]);
+  });
+
+  /** A legend 100 points left of a map, whose names stand there twice. */
+  const besideMap = color => {
+    const page = sheet();
+    const map = page.figure([250, 400, 550, 630], withAreas(page, 250));
+    page.write('Entwicklung der Einwohner', 60, 610);
+    ['Abnahme', 'unter 2%', '2% und mehr', 'Zunahme', 'unter 2%', '2% und mehr'].forEach(
+      (text, at) => {
+        const isHead = at % 3 === 0;
+        page.write(text, isHead ? 65 : 75, 600 - 10 * at);
+        if (isHead) return;
+        page.draw([65, 601 - 10 * at, 71, 606 - 10 * at], { color: color(at) });
+        page.write(`(${at}2)`, 132, 600 - 10 * at);
+      }
+    );
+    const source = page.write('Quelle: Stadt', 60, 370);
+    return { map, source, ...page.gather() };
+  };
+
+  it('take a legend that stands far away when it explains their colors', () => {
+    const { map, source, plan, pages } = besideMap(at => [at, 99, 9]);
+    assert.deepEqual(plan.children, [map, source]);
+    assert.deepEqual(factsOf([map], plan, pages).get(map.id).legend, [
+      'Abnahme: unter 2%',
+      'Abnahme: 2% und mehr',
+      'Zunahme: unter 2%',
+      'Zunahme: 2% und mehr'
+    ]);
+    const other = besideMap(at => [at, 0, 200]);
+    assert.ok(other.plan.children.length > 2);
+    assert.ok(other.map.box[0] >= 250);
   });
 
   it('are made of a picture nobody took, the areas on it and the legend in it', () => {

@@ -35,6 +35,8 @@ const MOST_MISSING = 0.1;
 /** Words in one line of a drawing that are a text and no name on a map. */
 const SENTENCE_WORDS = 5;
 const FEW_WORDS = 25;
+/** Letters of a logo. A shorter description counts as none. */
+const FEW_LETTERS = 3;
 /** Share of the names of a map that are longer. More is a page of information. */
 const MOST_LONG = 0.1;
 /** How far a value read from the axis may lie beyond its last number. */
@@ -73,6 +75,7 @@ const WORDS = {
     about: 'etwa',
     unreadable: 'nicht lesbar',
     text: 'Text im Bild',
+    lettering: said => `Schriftzug „${said}“`,
     box: 'Textfeld im Bild',
     marks: (count, high, low) =>
       `Zahlen im Bild: ${count}, die höchste ist ${high}, die niedrigste ${low}.`,
@@ -91,6 +94,7 @@ const WORDS = {
     about: 'about',
     unreadable: 'not readable',
     text: 'Text in the picture',
+    lettering: said => `Lettering “${said}”`,
     box: 'Text box in the picture',
     marks: (count, high, low) =>
       `Numbers in the picture: ${count}, the highest is ${high}, the lowest ${low}.`,
@@ -621,6 +625,12 @@ function contentWords(answer, { facts = {} }, words) {
   return { alt: `${said} ${words.text}: „${found.text}“`, isSure: true };
 }
 
+/** `S` or `LG` alone sounds like a mistake, and counts as no description. */
+function spelledOut(alt, words) {
+  const said = alt.replace(/^[„“”"'\s]+|[„“”"'.\s]+$/gu, '');
+  return said && said.length <= FEW_LETTERS ? words.lettering(said) : alt;
+}
+
 /** Without a last sentence that breaks off. Of a single one, what stands before the break is kept. */
 function withoutBrokenEnd(text, words) {
   if (!BROKEN_OFF.test(text)) return text;
@@ -668,7 +678,8 @@ export function wordsOf(content, picture = {}) {
   }
   const words = wordsIn(language);
   const description = tidy(answer.description);
-  const whole = withoutBrokenEnd(description, words);
+  const whole = spelledOut(withoutBrokenEnd(description, words), words);
+  const isUnbroken = withoutBrokenEnd(description, words) === description;
   const say = answer.kind === 'chart' ? chartWords : contentWords;
   const spoken = taken => {
     const {
@@ -682,7 +693,7 @@ export function wordsOf(content, picture = {}) {
   if (!said) return null;
   // The legend is not cut off for the last values.
   if (alt.length > room) ({ alt, isSure } = spoken(alt.length - said.length));
-  const isWhole = alt.length <= room && whole === description && answer.kind !== 'decoration';
+  const isWhole = alt.length <= room && isUnbroken && answer.kind !== 'decoration';
   return {
     alt: shortened(alt, room, words),
     confidence: answer.sure === true && isSure && isWhole ? SURE : UNSURE,

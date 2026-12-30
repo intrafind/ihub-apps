@@ -86,6 +86,14 @@ const LEGEND_ROOM = 220;
 const LARGEST_FRAME = 0.6;
 /** Share of the parts of two charts that lie in their two frames. */
 const LEAST_FRAMED = 0.8;
+/** Letters of a description that two drawings share by chance, and points between two of its pieces. */
+const SHORT_ALT = 20;
+const TWIN_GAP = 40;
+/** Points a line of a logo is high, and how much lower one of its letters may be. */
+const HIGHEST_LOGO = 80;
+const LOWEST_LETTER = 0.6;
+/** Of its height, between two letters of a logo. */
+const LETTER_GAP = 0.3;
 /** Points from a chart to a piece of it that looks like its others. */
 const LIKE_GAP = 30;
 
@@ -662,12 +670,52 @@ const isAmongNames = ({ box, size, kind, count }, peers, { core }) =>
       shareIn(peer.box, core) > 0.9
   ).length >= MANY_NAMES;
 
+const isShare = ({ text }) => /%$/.test(text) && NUMBER.test(text);
+
+const isSameSize = (a, b) => Math.abs(a.size - b.size) < 0.15 * b.size;
+
+const isNamedShare = ({ text }) => /%$/.test(text) && NAME_AND_NUMBER.test(text);
+
+/** `Himbeeren 7,2 %` beside a pie whose other slices have such labels. */
+const isNamedNumber = (label, peers, { box }) =>
+  isNamedShare(label) &&
+  label.count <= LONGEST_LABEL &&
+  Math.max(...gapsOf(label.box, box)) < 2.5 * label.size &&
+  peers.filter(peer => isSameSize(peer, label) && isNamedShare(peer)).length >= 2;
+
+/** Whether each line of a text stands right over or under a number of its size. */
+const isAtNumbers = (label, numbers, page) =>
+  label.kind === 'name' &&
+  label.count <= LONGEST_LABEL &&
+  linesOf(page.lettersOf(label.node)).every(line =>
+    numbers.some(number => {
+      const [across, up] = gapsOf(line.box, number.box);
+      const isOver = Math.abs(middleOf(line.box, 0) - middleOf(number.box, 0)) < 2 * line.size;
+      return isSameSize(line, number) && across === 0 && up < 0.6 * line.size && isOver;
+    })
+  );
+
+/** The names of slices, each over or under its number, when the numbers are labels already. */
+function nameNumbers(chart, rest, peers, page) {
+  const numbers = peers.filter(isShare);
+  if (numbers.length < FEWEST_LABELS) return;
+  const names = rest.filter(
+    label => !chart.labels.includes(label) && isAtNumbers(label, numbers, page)
+  );
+  if (names.length < 2) return;
+  for (const label of names) {
+    if (grow(chart, { ...label, isLegend: true })) chart.labels.push(label);
+  }
+}
+
 /** The labels that are missing in the rows and columns of a chart. */
 function completeLines(chart, nodes, taken, page) {
   const rest = restOf(nodes, page, taken);
   if (!rest.length) return;
   const own = [chart.node, ...chart.labels.map(({ node }) => node)];
   const peers = own.flatMap(node => linesOf(page.lettersOf(node)));
+  nameNumbers(chart, rest, peers, page);
+  if (chart.node.isPicture) return;
   for (let isMore = true; isMore;) {
     isMore = false;
     for (const label of rest) {
@@ -678,6 +726,7 @@ function completeLines(chart, nodes, taken, page) {
         (label.name && isInLine(label.name, peers)) ||
         isColumnBeside(label, rest, chart) ||
         isOnFreeAxis(label, rest, chart) ||
+        isNamedNumber(label, peers, chart) ||
         isAmongNames(label, peers, chart);
       if (!isLevel || !isMissing) continue;
       if (!grow(chart, { ...label, isLegend: true })) continue;
@@ -855,6 +904,90 @@ function addCharts(nodes, page, nextId) {
   return added;
 }
 
+/** The first figure takes what the others draw. */
+function mergeAll([first, ...others]) {
+  first.content = [first, ...others].flatMap(contentOf);
+  first.box = [first, ...others].map(({ box }) => box).reduce(join);
+  first.isPicture &&= others.every(({ isPicture }) => isPicture);
+  return others;
+}
+
+const isWholeOn = ({ role, box, children, content = [] }, { index }) =>
+  role === 'Figure' && box && !children?.length && content.every(({ page }) => page === index);
+
+/** Pieces of one drawing that all got its one description from the old structure. */
+function joinTwins(nodes, page) {
+  const gone = [];
+  const byAlt = Map.groupBy(
+    nodes.filter(node => isWholeOn(node, page) && node.alt?.length > SHORT_ALT),
+    ({ alt }) => alt
+  );
+  for (const pieces of byAlt.values()) {
+    const left = new Set(pieces);
+    for (const first of pieces) {
+      if (!left.delete(first)) continue;
+      const own = [first];
+      for (const piece of own) {
+        for (const other of left) {
+          if (Math.max(...gapsOf(piece.box, other.box)) > TWIN_GAP) continue;
+          left.delete(other);
+          own.push(other);
+        }
+      }
+      if (own.length > 1) gone.push(...mergeAll(own));
+    }
+  }
+  return gone;
+}
+
+/**
+ * The letters of a logo, drawn one by one, are one figure: level, close and of one color. So is a
+ * line of drawn letters with the logo it stands in.
+ */
+function joinLogos(nodes, page) {
+  const isPlain = node => isWholeOn(node, page) && !node.alt && heightOf(node.box) <= HIGHEST_LOGO;
+  const parts = nodes
+    .filter(node => isPlain(node) && !node.isPicture && !page.look(node))
+    .map(node => ({ node, box: node.box, shapes: page.shapesOf(node) }))
+    .filter(({ shapes }) => shapes.length && shapes.every(({ isPicture }) => !isPicture))
+    .map(part => ({ ...part, colors: new Set(part.shapes.map(({ color }) => String(color))) }))
+    .sort((a, b) => a.box[0] - b.box[0]);
+  const isNext = (last, part) => {
+    const high = Math.max(heightOf(last.box), heightOf(part.box));
+    const isLevel = [1, 3].some(side => Math.abs(last.box[side] - part.box[side]) < 0.1 * high);
+    return (
+      isLevel &&
+      Math.min(heightOf(last.box), heightOf(part.box)) > LOWEST_LETTER * high &&
+      Math.abs(part.box[0] - last.box[2]) < LETTER_GAP * high &&
+      [...part.colors].every(color => last.colors.has(color))
+    );
+  };
+  const gone = [];
+  for (const { node, box } of parts) {
+    const logo = parts.find(
+      other =>
+        other.node !== node &&
+        !gone.includes(other.node) &&
+        areaOf(other.box) > areaOf(box) &&
+        shareIn(box, other.box) > 0.8
+    );
+    if (!logo) continue;
+    gone.push(...mergeAll([logo.node, node]));
+    logo.box = logo.node.box;
+  }
+  for (const part of parts) {
+    if (gone.includes(part.node)) continue;
+    const row = [part];
+    for (const other of parts) {
+      if (!row.includes(other) && !gone.includes(other.node) && isNext(row.at(-1), other))
+        row.push(other);
+    }
+    if (row.length < 2) continue;
+    gone.push(...mergeAll(row.map(({ node }) => node)));
+  }
+  return gone;
+}
+
 function chartsOf(nodes, page) {
   const figures = nodes
     .filter(
@@ -919,8 +1052,12 @@ function chartsOf(nodes, page) {
     takeLabels(figure, own, isFree, page);
     const inside = (page.spelled(figure.node).match(WORD) || []).length;
     const numbers = figure.labels.filter(({ kind }) => kind === 'number').length;
+    // Shares that stand on the picture of a pie can be a part of it already.
+    const onPicture = figure.node.isPicture
+      ? linesOf(page.lettersOf(figure.node)).filter(isShare).length
+      : 0;
     const isChart = figure.node.isPicture
-      ? numbers >= FEWEST_LABELS
+      ? numbers + onPicture >= FEWEST_LABELS
       : inside + figure.labels.reduce((sum, label) => sum + label.names, 0) >= FEWEST_LABELS;
     if (!isChart) continue;
     for (const other of others) {
@@ -930,7 +1067,7 @@ function chartsOf(nodes, page) {
       taken.add(other.node);
     }
     takeLabels(figure, own, isFree, page);
-    if (!figure.node.isPicture) {
+    if (!figure.node.isPicture || inside) {
       const held = new Set([...taken, ...figure.labels.map(({ node }) => node)]);
       const isCloser = node =>
         others.some(({ core, node: other }) => {
@@ -1019,6 +1156,10 @@ export function gatherCharts(plan, pages) {
         list.splice(list.indexOf(before) + 1, 0, node);
       }
     };
+    for (const node of joinTwins(nodes, page)) {
+      gone.add(node);
+      nodes.splice(nodes.indexOf(node), 1);
+    }
     const own = nodes.filter(({ role }) => role === 'Figure');
     for (const [figure, frame] of sortParts(own, page)) {
       const title = titleIn(nodes, figure, frame);
@@ -1050,6 +1191,10 @@ export function gatherCharts(plan, pages) {
       stats.labels += chart.labels.length;
       stats.pieces += chart.pieces.length;
     }
+    joinLogos(
+      nodes.filter(node => !gone.has(node)),
+      page
+    ).forEach(node => gone.add(node));
     const left = nodes.filter(node => !gone.has(node));
     for (const map of gatherMaps(left, page, kindOf)) {
       const { node, box, parts, keys } = map;

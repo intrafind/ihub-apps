@@ -570,6 +570,15 @@ describe('an answer about a picture with text', () => {
     );
   });
 
+  it('is called a lettering when it says only some letters', () => {
+    const tell = (description, language = 'de') =>
+      wordsOf({ kind: 'content', description, sure: true }, { language });
+    assert.equal(tell('„LG“.').alt, 'Schriftzug „LG“');
+    assert.equal(tell('S', 'en').alt, 'Lettering “S”');
+    assert.equal(tell('S').confidence, 0.9);
+    assert.equal(tell('Rathaus').alt, 'Rathaus');
+  });
+
   it('is never taken for an ornament', () => {
     assert.equal(isSure(say('Ornament', 'decoration')), false);
     const plain = wordsOf({ kind: 'decoration', description: '', sure: true }, { facts: {} });

@@ -36,8 +36,13 @@ const ENTRY_GAP = 60;
 const COLUMN_GAP = 160;
 /** In heights of a letter. */
 const SIGN_GAP = 4;
+const COUNT_GAP = 10;
 const LINE_STEP = 1.75;
 const FEWEST_KEYS = 4;
+/** From one entry of a small legend to the next, in heights of a letter. */
+const TIGHT = 2.2;
+const COUNT = /^\(\s?\d[\d.\s]*\)$/;
+const YEARS = /^(?:19|20)\d\d$/;
 /** Shapes of one look and size. More are the points of a chart. */
 const MOST_ALIKE = 12;
 const MOST_POINTS = 5;
@@ -145,7 +150,10 @@ function signAt({ box, size }, signs) {
   if (!own.length) return null;
   return {
     box: own.map(({ box: sign }) => sign).reduce(join),
-    look: [...new Set(own.map(lookOf))].sort().join(' ')
+    look: [...new Set(own.map(lookOf))].sort().join(' '),
+    colors: own
+      .filter(({ isPicture, isFilled, color }) => !isPicture && isFilled !== false && color)
+      .map(({ color }) => String(color))
   };
 }
 
@@ -230,6 +238,19 @@ const isCard = ({ place, sign }, shapes) =>
       heightOf(box) < 6 * heightOf(place)
   );
 
+/** Different signs right under each other. Points of a chart or a map lie anywhere. */
+const isTight = entries =>
+  entries.length > 1 &&
+  new Set(entries.map(({ sign }) => sign.look)).size === entries.length &&
+  entries.every(
+    ({ sign, size }, at) =>
+      !at ||
+      (Math.abs(sign.box[0] - entries[0].sign.box[0]) < 0.3 &&
+        Math.abs(heightOf(sign.box) - heightOf(entries[0].sign.box)) < 0.5 &&
+        Math.abs(widthOf(sign.box) - widthOf(entries[0].sign.box)) < 0.5 &&
+        Math.abs(middleOf(entries[at - 1].sign.box, 1) - middleOf(sign.box, 1)) < TIGHT * size)
+  );
+
 /** Runs of entries with signs under each other that do not all look the same: bullets do. */
 function runsOf(entries, heading, shapes) {
   const runs = [[]];
@@ -241,13 +262,19 @@ function runsOf(entries, heading, shapes) {
   }
   return runs.filter(run => {
     if (!run.length || !run.every(isEntry)) return false;
-    if (run.every(({ text }) => /^[-−–\d.,\s]+$/.test(text))) return false;
+    // Years, each with a color of its own, are the series of a chart. Other numbers stand on it.
+    const isOfYears =
+      run.length > 1 &&
+      run.every(({ text }) => YEARS.test(text)) &&
+      new Set(run.map(({ sign }) => sign.look)).size === run.length;
+    if (!isOfYears && run.every(({ text }) => /^[-−–\d.,\s]+$/.test(text))) return false;
     // The names of boxes or formulas: `b`, `c2`.
     if (2 * run.filter(({ text }) => /^\p{L}\d?$/u.test(text)).length >= run.length) return false;
-    if (run.length < 3 && !run.some(({ text }) => HAS_WORD.test(text))) return false;
+    if (!isOfYears && run.length < 3 && !run.some(({ text }) => HAS_WORD.test(text))) return false;
     if (run.filter(entry => isCard(entry, shapes)).length > 0.5 * run.length) return false;
     const hidden = run.filter(entry => entry.isOnMap).length;
-    if (hidden && (run.length < 3 || hidden > 0.5 * run.length) && !heading(run)) return false;
+    const isMostlyHidden = hidden && (run.length < 3 || hidden > 0.5 * run.length);
+    if (isMostlyHidden && !isTight(run) && !heading(run)) return false;
     const looks = new Set(run.map(({ sign }) => sign.look)).size;
     return looks > 1 || (run.length === 1 && HAS_WORD.test(run[0].text) && heading(run));
   });
@@ -346,7 +373,10 @@ const isColumn = signs =>
 const groupOf = entries => ({
   box: entries.map(({ box }) => box).reduce(join),
   entries: entries.map(({ text }) => text),
-  signs: entries.map(({ sign }) => sign.box)
+  signs: entries.map(({ sign }) => sign.box),
+  colors: [...new Set(entries.flatMap(({ sign }) => sign.colors || []))],
+  tops: entries.map(({ box }) => box[3]),
+  isTight: isTight(entries)
 });
 
 /** Between names on a map lie streets and houses, in a legend nothing but its signs. */
@@ -361,11 +391,50 @@ const isCrowded = ({ box, entries, signs, heading }, shapes) =>
     MOST_STRAY * entries.length;
 
 /**
+ * `Abnahme` over `unter 2 %` and `Zunahme` over another `unter 2 %`: the entries of such a legend
+ * get the words above them, or nobody can tell which is which.
+ */
+function nameTwins(group, lines) {
+  const { entries, tops, box } = group;
+  if (!tops || new Set(entries).size === entries.length) return;
+  const heads = lines
+    .filter(
+      ({ text, box: own, size }) =>
+        !entries.some(entry => entry.includes(text)) &&
+        HAS_WORD.test(text) &&
+        text.length <= LONGEST_HEADING &&
+        own[1] > Math.min(...tops) &&
+        own[1] < box[3] + 0.5 * size &&
+        Math.abs(own[0] - box[0]) < size
+    )
+    .sort((a, b) => a.box[1] - b.box[1]);
+  const headOf = top => heads.find(({ box: own }) => own[1] > top - 2);
+  const owners = tops.map(headOf);
+  if (new Set(owners).size < 2 || owners.includes(undefined)) return;
+  group.entries = entries.map((entry, at) => `${owners[at].text}: ${entry}`);
+  group.box = owners.map(({ box: own }) => own).reduce(join, box);
+}
+
+/** `(16)` behind an entry: how many areas have that color. */
+function addCounts(group, lines) {
+  const counts = lines.filter(
+    ({ text, box, size }) =>
+      COUNT.test(text) &&
+      isBeside(box, group.box, 1) &&
+      box[0] > group.box[0] &&
+      box[0] - group.box[2] < COUNT_GAP * size
+  );
+  if (counts.length > 1 && counts.length > 0.7 * group.entries.length)
+    group.box = counts.map(({ box }) => box).reduce(join, group.box);
+}
+
+/**
  * @param {Array<{ text: string, box: number[], size: number }>} all - Lines, of `linesOf`.
  * @param {Object[]} shapes - Of a page, pictures too.
  * @param {{ hasKeys?: boolean, widest?: number }} [options] - `hasKeys`: also names with a letter for a
  *   sign; `widest`: points of a sign.
- * @returns {Array<{ box: number[], entries: string[], heading?: string, isKeys?: boolean }>}
+ * @returns {Array<{ box: number[], entries: string[], heading?: string, isKeys?: boolean,
+ *   colors?: string[] }>} `colors`: of the filled signs.
  *   From the left, each from the top. A heading is only there when the file has one.
  */
 export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN } = {}) {
@@ -395,6 +464,7 @@ export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN }
   const isPoints = group =>
     !headingOf(group) &&
     group.entries.length <= MOST_POINTS &&
+    !group.isTight &&
     !isColumn(group.signs || []) &&
     group.signs?.every(isPoint);
   const columns = [];
@@ -462,11 +532,16 @@ export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN }
     group.heading = heading.text;
     group.box = join(group.box, heading.box);
   }
+  for (const group of found) {
+    nameTwins(group, lines);
+    addCounts(group, lines);
+  }
   return found
     .sort((a, b) => a.box[0] - b.box[0] || b.box[3] - a.box[3])
-    .map(({ box, entries, heading, isKeys }) => ({
+    .map(({ box, entries, heading, isKeys, colors }) => ({
       box,
       entries,
+      ...(colors?.length ? { colors } : {}),
       ...(heading ? { heading } : {}),
       ...(isKeys ? { isKeys } : {})
     }));

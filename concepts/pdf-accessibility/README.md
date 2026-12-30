@@ -212,6 +212,10 @@ or a table beside several small Figures.
 - **Rows and columns are completed.** When a chart has three names or numbers in one line, the text at the next step of
   that line is its label too, however long. A title over the names is wider and stays text.
   A name with the number of its bar right behind it, as at a bar that goes to the left, counts as a name.
+- **Slices keep their names.** When two slices have a label such as `Erdbeeren 12,0 %`, another one close to the chart is
+  a label too. So are names that stand right over or under the numbers of a pie.
+- **Pieces of one drawing** become one Figure: letters of a logo that are drawn one by one, in a line and of one color, a
+  line of drawn letters that stands in a logo, and pieces close to each other that all got the one description of the old structure.
 - **A legend goes to the chart it stands closest to** (`engine/sortLegends.js`). Between two charts under each other, the
   signs of the upper legend were often taken for a part of the lower chart.
 - A file that keeps the tags of its author, and a scanned page, are left alone.
@@ -237,9 +241,18 @@ and texts that begin at the edge of a heading stay text.
 - **A legend** (`engine/legends.js`) is a column or a row of names, each with a sign before it: a color, a line, a small
   picture, a letter or a number. The signs must not all look the same, because bullets do. It works on letters and shapes,
   as its entries come out as texts, lists or tables. An entry of two lines is one entry.
+- **A legend further away**, up to 150 points, belongs to the closest map when at least half of its colors are colors of the
+  areas. The line right over it and the numbers in brackets behind its entries go with it.
+- **Entries with the same words** get the word that stands over them: `Abnahme: unter 2%`, `Zunahme: unter 2%`.
+- **Years** are a legend when each has a sign of its own look. Other numbers beside signs are values.
+- **Two entries are enough** for signs that points of the map share, when they stand right under each other.
 - **Beside a photo**, names with signs only count as a legend under a heading such as "Legende". They can be anything.
 - **A map without a Figure**: when only some of its areas were taken for pictures, the ground, the areas and the legend
   become one Figure.
+
+These rules came from 68 new files of authorities, where 18 maps had no legend; now 6 have none, and those are drawings and plans without one.
+63 other files, only measured, have four maps, and nothing changed there: the gain is not confirmed yet. Joining the pieces
+of a drawing took 8 of 588 open pictures away in those 63 files.
 
 Not found are legends on a sheet that lies on its side, and those whose signs are letters of a symbol font.
 
@@ -280,6 +293,7 @@ explain it.
 | A number at the point where one curve ends and the next begins | It may be given for both |
 | A chart whose numbers are no letters in the file | Nothing to compare with: the page always goes to a person |
 | A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names. Of a map, only its sentences are added |
+| A description of at most three letters, such as `LG` | It is said as `Schriftzug „LG“`. So short a description counts as none |
 | A map with a text box on it, whose numbers and dates the answer leaves out | They are added from the file, each with its word: `Ende 2017; circa 9.500 Wohnungen`. The text box also stays a paragraph of its own |
 | A map with at least eight numbers at its marks, of which the answer names a few | How many there are, the highest and the lowest are added. When the answer names none, they can be numbers of houses, and nothing is added |
 | A title, a scale or an entry of the legend in the picture that the answer leaves out | It is added from the file |

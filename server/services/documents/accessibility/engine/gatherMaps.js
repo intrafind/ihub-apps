@@ -21,11 +21,15 @@ const SMALLEST_MAP = 0.08;
 const LARGEST_GROUND = 0.9;
 /** Points between a map and its legend. */
 const LEGEND_GAP = 45;
+/** The same, when the legend explains the colors of the map. */
+const LEGEND_REACH = 150;
+const FEWEST_COLORS = 2;
 /** Points between a map and its scale. */
 const SCALE_GAP = 20;
 /** Letters of a text in a legend, and of one that is only names on a map. */
 const LONGEST_ENTRY = 150;
 const LONGEST_NAMES = 120;
+const LONGEST_TITLE = 60;
 /** How much of the place it covers a text fills. Names all over a map fill little. */
 const THIN = 0.12;
 /** Areas close to a name on a map, and how large they are at most. */
@@ -121,10 +125,34 @@ function isLegendOf({ box, heading, entries, isKeys }, { core, isPicture, isDraw
   return Boolean(heading) || (!isKeys && !isPicture && (isInFrame || entries.length > 2));
 }
 
+/**
+ * A legend that stands further away: its colors are those of the areas of the map, and no other map
+ * is closer.
+ */
+function isKeyTo({ box, colors = [] }, map, maps) {
+  const gapTo = ({ core }) => Math.max(...gapsOf(box, core));
+  if (!map.isDrawn || gapTo(map) > LEGEND_REACH) return false;
+  if (maps.some(other => other !== map && gapTo(other) < gapTo(map))) return false;
+  map.colors ??= new Set(
+    map.shapes.filter(({ isFilled }) => isFilled !== false).map(({ color }) => String(color))
+  );
+  const known = colors.filter(color => color !== '0,0,0' && map.colors.has(color)).length;
+  return known >= FEWEST_COLORS && known >= 0.5 * colors.length;
+}
+
 /** Texts under headings that begin beside the edge of a map are no legend. */
 const hasHeadings = ({ box, heading }, nodes) =>
   !heading &&
   nodes.some(node => HEADING.test(node.role) && node.box && shareIn(node.box, box) > 0.85);
+
+/** `Einwohner je km²` right over the first entry: what the colors say. */
+const isTitleOf = ({ role }, { box, size, count }, legend) =>
+  role === 'P' &&
+  count <= LONGEST_TITLE &&
+  box[3] > legend.box[3] &&
+  Math.abs(box[0] - legend.box[0]) < 1.5 * size &&
+  box[1] > legend.box[3] - 1.5 * size &&
+  box[1] - legend.box[3] < 0.8 * size;
 
 /** Names of streets that came out as one text stand far from each other. */
 const isScattered = ({ box, count, size }) =>
@@ -163,7 +191,8 @@ export function gatherMaps(nodes, page, kindOf) {
   };
   for (const map of maps) {
     const own = legends.filter(
-      legend => isLegendOf(legend, map, page) && !hasHeadings(legend, nodes)
+      legend =>
+        isKeyTo(legend, map, maps) || (isLegendOf(legend, map, page) && !hasHeadings(legend, nodes))
     );
     if (!own.length && !map.isDrawn) continue;
     map.node.isMap = true;
@@ -197,7 +226,7 @@ export function gatherMaps(nodes, page, kindOf) {
       const isEntry =
         !isTitle &&
         seen.count <= LONGEST_ENTRY * (node.children?.length || 1) &&
-        own.some(legend => shareIn(seen.box, legend.box) > 0.85);
+        own.some(legend => shareIn(seen.box, legend.box) > 0.85 || isTitleOf(node, seen, legend));
       const isOther = others.some(({ box: other }) => shareIn(seen.box, other) > 0.85);
       if (isEntry || (!isOther && isNameOn(node, seen, map, page, kindOf))) take(node, seen.box);
     }
