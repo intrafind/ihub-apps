@@ -117,8 +117,63 @@ export const isMixed = ({ children = [] }) =>
       : child.role && child.role !== 'Form' && !INLINE.has(child.role)
   );
 
+/** What is said instead of the letters of a node, or how: it holds for these letters only. */
+const SAID = ['actualText', 'alt', 'lang'];
+const saidOf = node => SAID.filter(key => node[key]);
+
+/** A node without what is said for it, and that apart. */
+function withoutSaid(node) {
+  const rest = { ...node };
+  const said = {};
+  for (const key of saidOf(node)) {
+    said[key] = node[key];
+    delete rest[key];
+  }
+  return { rest, said };
+}
+
+/**
+ * The letters that are heard from some nodes, sorted. Words that stand for others count instead of
+ * them, so a word hidden behind them is missing here although its mark is still in the file.
+ */
+function heardIn(nodes, pages) {
+  const heard = [];
+  const visit = node => {
+    const instead = node.actualText || (node.role !== 'Figure' && node.alt);
+    if (instead) {
+      heard.push(...lettersIn(instead));
+      return;
+    }
+    for (const { page, keys = [], from = 0, to = Infinity } of node.content || []) {
+      for (const key of keys) {
+        const own = (pages[page]?.characters || []).filter(({ text }) => text.key === key);
+        for (const { code } of own.slice(from, to))
+          heard.push(...lettersIn(String.fromCodePoint(code)));
+      }
+    }
+    node.children?.forEach(visit);
+  };
+  nodes.forEach(visit);
+  return heard.sort();
+}
+
+/** Whether every letter of the first list is in the second as often. Both are sorted. */
+function isWithin(some, all) {
+  let at = 0;
+  for (const letter of some) {
+    while (at < all.length && all[at] < letter) at += 1;
+    if (all[at] !== letter) return false;
+    at += 1;
+  }
+  return true;
+}
+
 /** The parts of a block of text as they can stand in another one. A field may go with its words. */
 function inlineParts(node, hasFields = false) {
+  const { rest, said } = withoutSaid(node);
+  // Said for this block alone, not for all that it is put together with.
+  if (Object.keys(said).length)
+    return [{ id: node.id, role: 'Span', ...said, children: inlineParts(rest, hasFields) }];
   if (!node.children?.length) return [{ role: null, content: node.content || [] }];
   const own = node.content?.length ? [{ role: null, content: node.content }] : [];
   return [
@@ -151,6 +206,8 @@ class Correction {
     this.gone = new Set();
     this.shown = new Set(this.blocks.keys());
     this.silenced = [];
+    /** Texts that a person made a picture of, and gives new words. */
+    this.pictured = [];
     this.revealed = [];
     /** For blocks whose step was left out: the block they stay behind. */
     this.behind = new Map();
@@ -216,9 +273,8 @@ class Correction {
     }
     const isPlain = !['LI', 'Note', 'Link'].includes(node.role);
     if (isPlain) return { ...node, role };
-    const { lang, box } = node;
+    const { box } = node;
     return this.node(role, {
-      ...(lang ? { lang } : {}),
       ...(box ? { box } : {}),
       children: inlineParts(node, this.isPerson)
     });
@@ -231,6 +287,7 @@ class Correction {
       if (item.annotation !== undefined) refuse('mixed-content');
       content.push(item);
     });
+    this.pictured.push(node);
     return { id: node.id, role: 'Figure', alt: '', box, content };
   }
 
@@ -335,6 +392,9 @@ class Correction {
       const hasText = content.some(({ keys }) => keys) || children.length;
       if (!hasText && (own.role === 'Link' || !content.length)) return null;
       const { text: _, content: __, children: ___, ...rest } = own;
+      for (const key of ['actualText', 'alt']) {
+        if (rest[key]) rest[key] = this.partOfWords(own, rest[key], letters);
+      }
       return {
         ...rest,
         ...(own.role === 'Link' && !isLink ? { role: 'Span' } : {}),
@@ -344,6 +404,24 @@ class Correction {
       };
     };
     return visit(node);
+  }
+
+  /** The words said instead of a node, only those for some of its letters. */
+  partOfWords(node, words, letters) {
+    const own = this.lettersOf(node);
+    if (own.every(({ at }) => letters.own.has(at))) return words;
+    // Other words than those that are drawn cannot be divided.
+    if (own.map(({ char }) => char).join('') !== lettersIn(words)) refuse('words-not-found');
+    const places = own.flatMap(({ char, at }) => Array(char.length).fill(at));
+    let next = 0;
+    let kept = '';
+    for (const char of words) {
+      const { length } = lettersIn(char);
+      if (!length ? next && letters.own.has(places[next - 1]) : letters.own.has(places[next]))
+        kept += char;
+      next += length;
+    }
+    return kept.trim();
   }
 
   /** Where words start in a text without spaces; words that stand there twice say nothing. */
@@ -467,7 +545,10 @@ class Correction {
     });
     if (isByColumn) cells.sort((a, b) => a.column - b.column || a.at - b.at);
     const isInline = child => !child.role || INLINE.has(child.role) || child.role === 'Form';
-    return cells.flatMap(({ cell: { content, children = [], lang } }) => {
+    return cells.flatMap(({ cell }) => {
+      const { content, children = [], lang, actualText, alt } = cell;
+      if (actualText || alt)
+        return unitsOf([this.node('P', { children: inlineParts(cell, this.isPerson) })]);
       const texts = [];
       let line = content?.length ? this.node('P', { children: [{ role: null, content }] }) : null;
       if (line) texts.push(line);
@@ -514,15 +595,17 @@ class Correction {
       if (units.some(({ node }) => !TEXTS.has(node.role))) refuse('wrong-kind');
       const parts = units.flatMap(({ node }) => inlineParts(node, this.isPerson));
       const { node } = first;
+      const { rest: frame } = withoutSaid(node);
       if (node.role === 'LI') {
-        const label = node.children?.find(({ role }) => role === 'Lbl');
+        // Words that are said for the whole entry are said for its label, too.
+        const label = !saidOf(node).length && node.children?.find(({ role }) => role === 'Lbl');
         const body = label ? parts.slice(1) : parts;
         first.node = {
-          ...node,
+          ...frame,
           children: [...(label ? [label] : []), this.node('LBody', { children: body })]
         };
       } else {
-        const { text: _, content: __, ...rest } = node;
+        const { text: _, content: __, ...rest } = frame;
         first.node = { ...rest, children: parts };
       }
     }
@@ -680,6 +763,7 @@ export function applyReview(plan, pages, view, answer, { isPerson = false } = {}
     }
     const slice = structuredClone(plan.children.slice(first, last + 1));
     const before = contentIn(slice, correction.countOf);
+    const heardBefore = heardIn(slice, pages);
     const units = unitsOf(slice);
     correction.take(units);
     for (const entry of roles.filter(Boolean)) correction.attempt(() => correction.role(entry));
@@ -708,6 +792,9 @@ export function applyReview(plan, pages, view, answer, { isPerson = false } = {}
     if (after.length !== expected.length || after.some((place, at) => place !== expected[at])) {
       refuse('content-differs');
     }
+    // The marks are all there; what counts is that their words are heard as well.
+    const heard = heardIn([...nodes, ...correction.silenced, ...correction.pictured], pages);
+    if (!isWithin(heardBefore, heard)) refuse('words-lost');
     plan.children.splice(first, last - first + 1, ...nodes);
     return { isChanged: true, refused };
   } catch (error) {

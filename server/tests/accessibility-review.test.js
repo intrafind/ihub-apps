@@ -261,6 +261,64 @@ describe('corrections of a page', () => {
     assert.deepEqual(textsOf(made)[0], ['P', 'City of Example, annual report']);
   });
 
+  describe('blocks with words that are said instead of their letters', () => {
+    const WIDE = 'Opening hours';
+    /** The second page, whose small heading has a replacement text. */
+    async function withWords(change, words = WIDE) {
+      const { plan, pages, view } = await plannedPages();
+      const numberOf = start => view.blocks.find(({ text }) => text.startsWith(start)).number;
+      const { id } = view.blocks[numberOf(WIDE) - 1];
+      const node = plan.children.find(entry => entry.id === id);
+      node.actualText = words;
+      node.lang = 'en';
+      const result = applyReview(plan, pages, view, { ...NOTHING, ...change(numberOf) });
+      normalizePlan(plan, pages);
+      const texts = readingView(plan, pages)
+        .filter(({ page }) => page === 1)
+        .map(({ text }) => text);
+      return { ...result, texts, plan };
+    }
+
+    for (const [name, ids] of [
+      ['first', numberOf => [numberOf('Opening'), numberOf('All parks')]],
+      ['second', numberOf => [numberOf('All parks'), numberOf('Opening')]]
+    ]) {
+      it(`says both when the ${name} of two joined blocks has them`, async () => {
+        const { isChanged, texts, plan } = await withWords(
+          numberOf => ({ join: [ids(numberOf)] }),
+          'Hours of opening'
+        );
+        assert.equal(isChanged, true);
+        const joined = texts.find(text => text.includes('Hours of opening'));
+        assert.match(joined, /All parks are open from sunrise to sunset/);
+        const block = plan.children.find(({ children }) =>
+          children?.some(({ actualText }) => actualText)
+        );
+        assert.equal(block.actualText, undefined);
+        assert.equal(block.lang, undefined);
+        assert.equal(block.children.find(({ actualText }) => actualText).lang, 'en');
+      });
+    }
+
+    it('divides them with the letters', async () => {
+      const split = numberOf => ({
+        split: [{ id: numberOf('Opening'), parts: [{ before: 'hours', role: 'P' }] }]
+      });
+      const { isChanged, texts } = await withWords(split);
+      assert.equal(isChanged, true);
+      assert.ok(texts.includes('Opening') && texts.includes('hours'), texts.join('|'));
+      assert.deepEqual((await withWords(split, 'Hours of opening')).refused, ['words-not-found']);
+    });
+
+    it('keeps them in an entry of a list', async () => {
+      const { texts } = await withWords(
+        numberOf => ({ roles: [{ id: numberOf('Opening'), role: 'LI', level: 1 }] }),
+        'Hours of opening'
+      );
+      assert.ok(texts.includes('Hours of opening'), texts.join('|'));
+    });
+  });
+
   it('joins and splits blocks', async () => {
     const joined = await corrected(({ numberOf }) => ({
       join: [[numberOf('Opening'), numberOf('All parks')]]
