@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { joined, say } from '../../messages.js';
-import { plainText, pointer } from '../../ledger.js';
+import { leavesOf, plainText, pointer } from '../../ledger.js';
 import { formulasIn } from './formulas.js';
 import { each, isObject } from './load.js';
 
@@ -24,7 +24,22 @@ const LANGUAGES = {
   1045: say`Polish`,
   1046: say`Portuguese (Brazil)`,
   1041: say`Japanese`,
-  2052: say`Chinese`
+  2052: say`Chinese`,
+  1025: say`Arabic`,
+  1028: say`Chinese (traditional)`,
+  1029: say`Czech`,
+  1030: say`Danish`,
+  1032: say`Greek`,
+  1035: say`Finnish`,
+  1038: say`Hungarian`,
+  1042: say`Korean`,
+  1044: say`Norwegian`,
+  1048: say`Romanian`,
+  1049: say`Russian`,
+  1053: say`Swedish`,
+  1055: say`Turkish`,
+  1058: say`Ukrainian`,
+  2070: say`Portuguese (Portugal)`
 };
 
 const SIGN_IN = {
@@ -161,6 +176,7 @@ export function readRecord(context, assistant, bot) {
     [file, `${at}/language`],
     say`Language: ${LANGUAGES[value.language] || value.language}`
   );
+  settleExtras(context, assistant, file, at, value);
   for (const [key, what] of [
     ['@schemaname', say`Name inside Power Platform`],
     ['schemaName', say`Name inside Power Platform`],
@@ -176,6 +192,38 @@ export function readRecord(context, assistant, bot) {
   }
 }
 
+/** Settings that stand in the record or in its configuration, by the age of the export. */
+function settleExtras(context, assistant, file, at, value) {
+  for (const key of Object.keys(value)) {
+    const place = [file, at + pointer(key)];
+    if (/^supportedLanguages$/i.test(key)) {
+      const codes = leavesOf(value[key])
+        .map(([, code]) => plainText(code))
+        .filter(Boolean);
+      const names = codes
+        .flatMap(code => code.split(/[\s,;]+/))
+        .map(code => LANGUAGES[code] || code);
+      const what = say`More languages: ${joined(names, ', ')}`;
+      info(
+        context,
+        assistant,
+        place,
+        what,
+        say`An iHub app answers in the language of the question.`
+      );
+    } else if (/^botSpeechSettings$/i.test(key)) {
+      const why = say`An iHub app cannot be reached by phone.`;
+      fate(context, assistant, place, say`Voice of the agent`, 'lost', why);
+    } else if (/^analyticsSettings$/i.test(key)) {
+      const why = say`iHub has statistics of its own.`;
+      info(context, assistant, place, say`Settings of the statistics`, why);
+    } else if (/^(developerName|shortDescription)$/i.test(key)) {
+      const why = say`Shown in the list of agents. iHub has no field for it.`;
+      fate(context, assistant, place, say`Text in the list of agents (${key})`, 'lost', why);
+    }
+  }
+}
+
 /** `configuration.json`, or `configuration` of `settings.mcs.yml`. */
 export function readConfiguration(context, assistant, bot, { hasMicrosoftSources }) {
   if (!bot.config) return;
@@ -183,6 +231,7 @@ export function readConfiguration(context, assistant, bot, { hasMicrosoftSources
   const { file, at, value } = bot.config;
   const place = path => [file, at + path];
 
+  settleExtras(context, assistant, file, at, value);
   const settings = isObject(value.settings) ? value.settings : {};
   if (settings.GenerativeActionsEnabled === false) {
     fate(

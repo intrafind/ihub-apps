@@ -35,6 +35,7 @@ import {
   skillFile,
   skillFolderOf
 } from './copilotStudio/skills.js';
+import { readRecords, readUnknownRecord } from './copilotStudio/records.js';
 import {
   addHelper,
   connectorStem,
@@ -177,6 +178,9 @@ function noteTwins({ ledger }, roots) {
   }
 }
 
+const holdsConnector = root =>
+  root.connectors.size > 0 || root.paths.some(path => /(^|\/)connectors\/[^/]+\//i.test(path));
+
 /** What Microsoft leaves out of every export, so that no file can show it. */
 function noteLimits(context, roots) {
   const { ledger } = context;
@@ -208,7 +212,7 @@ function noteLimits(context, roots) {
     ledger.note({
       what: say`Uploaded files and connectors`,
       outcome: 'manual',
-      why: roots.some(root => root.workspace && root.connectors.size > 0)
+      why: roots.some(root => root.workspace && holdsConnector(root))
         ? say`A workspace folder holds an uploaded file or a custom connector only if someone downloaded it. If one is missing, export the agent as a solution.`
         : say`A workspace folder holds an uploaded file only if someone downloaded it, and never the description of a custom connector. Export the agent as a solution to get both.`
     });
@@ -285,7 +289,10 @@ function readRoot(context, root) {
   for (const entry of parts) {
     onPart(context, entry.assistant, entry.part, () => readPart(context, root, entry));
   }
-  for (const { part, assistant } of parts) nameFlowOwner(root, assistant, part);
+  for (const { part, assistant } of parts) {
+    nameFlowOwner(root, assistant, part);
+    noteMissingFlows(context, root, assistant, part);
+  }
   for (const bot of root.bots) {
     const topics = parts
       .filter(({ part, bot: owner }) => owner === bot && isTopic(part))
@@ -380,6 +387,29 @@ function nameFlowOwner(root, assistant, part) {
 }
 
 /** Lines whose end stands after a `#` without quotes, which YAML leaves out. */
+/** A topic or a trigger can run a flow the export only names: then nobody sees what it did. */
+function noteMissingFlows({ ledger }, root, assistant, part) {
+  const isTrigger = isObject(part.data?.value.externalTriggerSource);
+  if (!assistant || part.off || !(isTopic(part) || isTrigger)) return;
+  const missing = leavesOf(part.data.value)
+    .filter(([at, value]) => /\/flowId$/i.test(at) && plainText(value).trim() !== '')
+    .map(([, value]) => idOf(value))
+    .filter(id => !root.flows.has(id));
+  if (missing.length === 0) return;
+  const title = (part.name || part.schema).trim();
+  ledger.note({
+    assistant: assistant.key,
+    file: part.data.file,
+    what: isTrigger ? say`Flow behind the trigger "${title}"` : say`Flow of the topic "${title}"`,
+    outcome: 'manual',
+    why: say`It runs a flow that is not in this export, so this report cannot say what the flow does: ${listed([...new Set(missing)])}. ${
+      root.workspace
+        ? say`Export the agent as a solution to see it, or look it up in Power Automate.`
+        : say`Add the flow to the solution and export it again, or look it up in Power Automate.`
+    }`
+  });
+}
+
 function settleRemarks(context, assistant, part) {
   each(part.data?.value['#remarks'], '/#remarks').forEach(([, at]) =>
     fate(
@@ -937,7 +967,7 @@ function readKnowledge(context, root, assistant, part) {
     settleRoutingHint(context, assistant, part, what);
     return true;
   }
-  if (source.kind === 'SharePointSearchSource') {
+  if (/^SharePoint(Search|Knowledge)Source$/.test(source.kind)) {
     fate(
       context,
       assistant,
@@ -1376,6 +1406,7 @@ function readSolutionRest(context, root) {
   }
 
   readDataverseSkills(context, root);
+  readRecords(context, root);
   settleBareSettings(context, root);
   for (const path of root.paths) {
     const part = { places: [[path, '']], what: say`File ${relative(path)}` };
@@ -1449,16 +1480,8 @@ function readOtherFile(context, root, path) {
     const [folder, item] = relative.toLowerCase().split('/');
     const group = `solution:${folder}/${item}`;
     fate(context, null, [path, ''], what, 'lost', NOT_AN_AGENT, { group });
-  } else if (/\.data\.xml$/i.test(relative) || /^other\/.*\.xml$/i.test(relative)) {
-    ledger.addFile(path, files.bytes(path));
-    fate(
-      context,
-      null,
-      [path, ''],
-      say`File ${relative}`,
-      'lost',
-      say`It describes a part of the Power Platform solution. This importer does not read it. It is no knowledge for an app, so do not add it to a project; keep the solution if you still need it.`
-    );
+  } else if (/\.xml$/i.test(relative)) {
+    readUnknownRecord(context, root, path);
   }
 }
 
@@ -1471,14 +1494,19 @@ function readManifest(context, path) {
     ([entry]) =>
       entry?.Required?.['@displayName'] || entry?.Required?.['@schemaName'] || say`unnamed`
   );
-  fate(
-    context,
-    null,
-    [path, `${top}/SolutionManifest/MissingDependencies`],
-    say`Parts the solution needs but does not hold: ${joined([...new Set(needed)], ', ')}`,
-    'lost',
-    say`Microsoft lists them in the export itself. They come from other solutions.`
-  );
+  const missing = [path, `${top}/SolutionManifest/MissingDependencies`];
+  if (needed.length === 0)
+    info(context, null, missing, say`Empty sections of the solution`, say`Empty.`);
+  else {
+    fate(
+      context,
+      null,
+      missing,
+      say`Parts the solution needs but does not hold: ${joined([...new Set(needed)], ', ')}`,
+      'lost',
+      say`Microsoft lists them in the export itself. They come from other solutions.`
+    );
+  }
   info(
     context,
     null,

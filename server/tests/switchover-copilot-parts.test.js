@@ -677,6 +677,6 @@ describe('Copilot Studio: fewer and truer lines about a solution', () => {
     );
     assert.equal(line('Choice lists of tables: new_kind').outcome, 'lost');
     assert.equal(line('Flow "Policy": entry in the solution').outcome, 'info');
-    assert.match(line('File Things/a.data.xml').why, /no knowledge for an app/);
+    assert.match(line('Record of kind "Things": Things').why, /no knowledge for an app/);
   });
 });

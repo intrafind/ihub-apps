@@ -503,8 +503,6 @@ export default {
     'Ihre Fragen werden nicht importiert. Verwenden Sie sie für den Vergleich alter und neuer Antworten.',
   'Table "{1}"': 'Tabelle „{1}“',
   'Program code of connector "{1}"': 'Programmcode des Konnektors „{1}“',
-  'It describes a part of the Power Platform solution. This importer does not read it. It is no knowledge for an app, so do not add it to a project; keep the solution if you still need it.':
-    'Sie beschreibt einen Teil der Power-Platform-Lösung. Dieser Importer liest sie nicht. Sie ist kein Wissen für eine App, fügen Sie sie deshalb keinem Projekt hinzu. Behalten Sie die Lösung, wenn Sie sie noch brauchen.',
   'The agent remembered what people told it in earlier chats. An iHub app starts every chat afresh. What the agent remembered is not in the export.':
     'Der Agent merkte sich, was Personen ihm in früheren Chats sagten. Eine iHub-App beginnt jeden Chat neu. Was der Agent sich gemerkt hat, ist nicht im Export.',
   'It holds a placeholder that only Copilot Studio fills in. Write the greeting again in the app editor, without it.':
@@ -642,5 +640,67 @@ export default {
     'Die Eingaben in diesem Text haben Namen, die iHub erlaubt. Der übrige Text wurde wörtlich übernommen.',
   'Fields of the answer': 'Felder der Antwort',
   'The answers of the prompt had these fields. Set the output format of the app in iHub.':
-    'Die Antworten des Prompts hatten diese Felder. Stellen Sie in iHub das Ausgabeformat der App ein.'
+    'Die Antworten des Prompts hatten diese Felder. Stellen Sie in iHub das Ausgabeformat der App ein.',
+  'Flow behind the trigger "{1}"': 'Flow hinter dem Auslöser „{1}“',
+  'Flow of the topic "{1}"': 'Flow des Themas „{1}“',
+  'It runs a flow that is not in this export, so this report cannot say what the flow does: {1}. {2}':
+    'Hier läuft ein Flow, der nicht in diesem Export ist. Deshalb kann dieser Bericht nicht sagen, was der Flow tut: {1}. {2}',
+  'Export the agent as a solution to see it, or look it up in Power Automate.':
+    'Exportieren Sie den Agenten als Lösung, um den Flow zu sehen, oder sehen Sie in Power Automate nach.',
+  'Add the flow to the solution and export it again, or look it up in Power Automate.':
+    'Fügen Sie den Flow der Lösung hinzu und exportieren Sie sie erneut, oder sehen Sie in Power Automate nach.',
+  Arabic: 'Arabisch',
+  'Chinese (traditional)': 'Chinesisch (traditionell)',
+  Czech: 'Tschechisch',
+  Danish: 'Dänisch',
+  Greek: 'Griechisch',
+  Finnish: 'Finnisch',
+  Hungarian: 'Ungarisch',
+  Korean: 'Koreanisch',
+  Norwegian: 'Norwegisch',
+  Romanian: 'Rumänisch',
+  Russian: 'Russisch',
+  Swedish: 'Schwedisch',
+  Turkish: 'Türkisch',
+  Ukrainian: 'Ukrainisch',
+  'Portuguese (Portugal)': 'Portugiesisch (Portugal)',
+  'More languages: {1}': 'Weitere Sprachen: {1}',
+  'An iHub app answers in the language of the question.':
+    'Eine iHub-App antwortet in der Sprache der Frage.',
+  'Voice of the agent': 'Stimme des Agenten',
+  'iHub has statistics of its own.': 'iHub hat eine eigene Statistik.',
+  'Settings of the statistics': 'Einstellungen der Statistik',
+  'Shown in the list of agents. iHub has no field for it.':
+    'Stand in der Liste der Agenten. iHub hat dafür kein Feld.',
+  'Text in the list of agents ({1})': 'Text in der Liste der Agenten ({1})',
+  'Columns with files a knowledge source searches: {1}':
+    'Spalten mit Dateien, die eine Wissensquelle durchsucht: {1}',
+  'Columns with files a knowledge source searches':
+    'Spalten mit Dateien, die eine Wissensquelle durchsucht',
+  'The agent searched the files in these columns of Dataverse tables. The export holds only the names of the columns, and iHub has no access to Dataverse. Download the files that matter and add them to the project of the app.':
+    'Der Agent hat die Dateien in diesen Spalten von Dataverse-Tabellen durchsucht. Der Export enthält nur die Namen der Spalten, und iHub hat keinen Zugriff auf Dataverse. Laden Sie die wichtigen Dateien herunter und fügen Sie sie dem Projekt der App hinzu.',
+  '{1} (asked first)': '{1} (mit Rückfrage)',
+  'Operations of connectors as actions': 'Operationen von Konnektoren als Aktionen',
+  'Connector "{1}" as the action "{2}"': 'Konnektor „{1}“ als Aktion „{2}“',
+  'Connector as the action "{1}"': 'Konnektor als Aktion „{1}“',
+  ' Its operations: {1}.': ' Seine Operationen: {1}.',
+  'The solution describes how an agent may call this connector.{1} A tool of an agent that uses it has a line of its own, which says whether it moved. If the app needs more of these operations, add an integration for the service.':
+    'Die Lösung beschreibt, wie ein Agent diesen Konnektor aufrufen darf.{1} Ein Tool eines Agenten, das ihn nutzt, hat eine eigene Zeile. Dort steht, ob es übernommen wurde. Wenn die App mehr dieser Operationen braucht, legen Sie eine Integration für den Dienst an.',
+  'Record of kind "{1}": {2}': 'Datensatz der Art „{1}“: {2}',
+  'This importer does not know this kind of record, so nothing of it was moved. The details show its fields. It is no knowledge for an app; check in Copilot Studio or Power Apps what the agent used it for.':
+    'Der Import kennt diese Art von Datensatz nicht, deshalb wurde nichts davon übernommen. Die Details zeigen seine Felder. Er ist kein Wissen für eine App. Prüfen Sie in Copilot Studio oder Power Apps, wofür der Agent ihn gebraucht hat.',
+  'So there is no integration for it yet. Add the server under Admin → Integrations once you know its address.':
+    'Deshalb gibt es dafür noch keine Integration. Fügen Sie den Server unter Admin → Integrationen hinzu, sobald Sie seine Adresse kennen.',
+  'The prompt held a piece that is neither text nor an input. It is missing in iHub: {1}.':
+    'Der Prompt enthielt einen Teil, der weder Text noch eine Eingabe ist. Er fehlt in iHub: {1}.',
+  'The address of the server is a setting of the environment: {1}. Its value is not in the export. The connector has it as {2}. Look the setting up in Power Apps under Solutions.':
+    'Die Adresse des Servers ist eine Einstellung der Umgebung: {1}. Ihr Wert ist nicht im Export. Im Konnektor steht {2}. Sehen Sie die Einstellung in Power Apps unter „Lösungen“ nach.',
+  '{1}: address of the server': '{1}: Adresse des Servers',
+  'Enter the address in the integration before you switch it on.':
+    'Tragen Sie die Adresse in die Integration ein, bevor Sie sie einschalten.',
+  'The address uses settings of the environment. Their values in the export were put in: {1}. Check that they are right for the people who use the app.':
+    'Die Adresse nutzt Einstellungen der Umgebung. Ihre Werte aus dem Export wurden eingesetzt: {1}. Prüfen Sie, ob sie für die Personen stimmen, die die App nutzen.',
+  '{1}: settings of the environment it reads': '{1}: Einstellungen der Umgebung, die er liest',
+  'The connector reads these settings: {1}. iHub does not know them. Look them up in Power Apps under Solutions and enter their values where the integration needs them.':
+    'Der Konnektor liest diese Einstellungen: {1}. iHub kennt sie nicht. Sehen Sie sie in Power Apps unter „Lösungen“ nach und tragen Sie ihre Werte dort ein, wo die Integration sie braucht.'
 };

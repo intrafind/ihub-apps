@@ -109,7 +109,9 @@ function inspect(document) {
   return { broken: [...broken], rounded };
 }
 
-const isWebAddress = text => /^https?:\/\/[^/{}\s][^{}\s]*$/i.test(text);
+/** A host of letters and digits: `https://<your-host>` and `https://@setting(…)` lead nowhere. */
+const isWebAddress = text =>
+  /^https?:\/\/(?:[\p{L}\d._-]+|\[[\da-f:.]+\])(?::\d+)?(?:[/?#][^{}<>\s]*)?$/iu.test(text);
 
 /** The address of a `servers` entry, its placeholders filled with their default values. */
 function addressOf(server) {

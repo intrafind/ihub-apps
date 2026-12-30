@@ -1,12 +1,19 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { say } from '../../messages.js';
-import { leavesOf, plainText, pointer } from '../../ledger.js';
+import { joined, say } from '../../messages.js';
+import { leavesOf, plainText, pointer, segmentsOf } from '../../ledger.js';
 import { attempt, isHollow, listed, nameLeftovers } from '../support.js';
 import { fate, info } from './agent.js';
 import { each, enter, findPath, idOf, isObject, textOf } from './load.js';
 import { secretsIn } from './masking.js';
+import {
+  addressAsWritten,
+  loadVariables,
+  noteVariables,
+  whereIsAddress,
+  withVariables
+} from './variables.js';
 import { baseUrlOf, connectorToOpenApi, operationsOf, parametersOf } from './swagger.js';
 
 /**
@@ -71,7 +78,7 @@ export function loadSurroundings(context, root) {
         used: new Set()
       };
       entry.code ??= scriptOf(root, entry);
-      if (entry.parameters) enter(context, entry.parameters);
+      if (entry.parameters) enterParameters(context, entry.parameters);
       if (entry.policies) enter(context, entry.policies);
       root.connectors.set(idOf(connector.connectorid), entry);
     }
@@ -101,6 +108,7 @@ export function loadSurroundings(context, root) {
       });
     }
   }
+  root.variables = loadVariables(context, root);
   // Flow files are named `<Name>-<ID>.json`; the customizations can lack them.
   for (const file of root.paths) {
     const match = /(?:^|\/)([^/]*?)-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.json$/i.exec(
@@ -113,6 +121,11 @@ export function loadSurroundings(context, root) {
     else root.flows.set(id, { name: match[1], file });
   }
   if (root.workspace) loadFolders(context, root);
+  for (const connector of root.connectors.values()) {
+    const written = isObject(connector.document) ? addressAsWritten(connector.document) : '';
+    Object.assign(connector, withVariables(connector.document, root.variables), { written });
+    connector.variables = root.variables;
+  }
   for (const file of root.connectionFiles ?? []) {
     const value = context.ledger.has(file) ? context.ledger.valueAt(file) : null;
     for (const [reference] of each(value?.connectionReferences, '/connectionReferences')) {
@@ -170,7 +183,7 @@ function loadFolders(context, root) {
       missing: definition ? [] : [`${item}/openapidefinition.json`],
       used: new Set()
     };
-    if (entry.parameters) enter(context, entry.parameters);
+    if (entry.parameters) enterParameters(context, entry.parameters);
     if (entry.policies) enter(context, entry.policies);
     const id = plainText(metadata.value.connectorid) || GUID_AT_END.exec(item)?.[1] || item;
     root.connectors.set(idOf(id), entry);
@@ -211,6 +224,12 @@ export const connectorStem = path =>
     .slice(path.lastIndexOf('/') + 1)
     .replace(/(_(script|openapidefinition|connectionparameters))?\.\w+$/i, '')
     .toLowerCase();
+
+/** The ways to sign in to a connector. The file is the list itself, without its name. */
+function enterParameters(context, file) {
+  enter(context, file);
+  context.ledger.nameRoot(file, 'connectionParameters');
+}
 
 const scriptOf = (root, { definition, parameters }) =>
   root.paths.find(
@@ -513,9 +532,15 @@ export function readMcpTool(context, assistant, part, connector, [path, method, 
   const { file, value } = part.data;
   const { document, definition } = connector;
   const what = say`MCP server "${toolName(part)}"`;
-  if (isServerCode(context, connector)) {
-    connector.isServer = true;
-    const why = say`This MCP server is program code inside the connector "${connector.name}". The code runs only in Power Platform, and the address in the connector (${baseUrlOf(document) || say`none`}) may lead nowhere. So there is no integration for it. Ask the people who wrote the code to offer it as an MCP server that iHub can reach, then add that under Admin → Integrations.`;
+  const isCode = isServerCode(context, connector);
+  if (isCode || connector.isOpen) {
+    connector.isServer = isCode;
+    const why = !isCode
+      ? joined([
+          whereIsAddress(connector, connector.variables),
+          say`So there is no integration for it yet. Add the server under Admin → Integrations once you know its address.`
+        ])
+      : say`This MCP server is program code inside the connector "${connector.name}". The code runs only in Power Platform, and the address in the connector (${baseUrlOf(document) || say`none`}) may lead nowhere. So there is no integration for it. Ask the people who wrote the code to offer it as an MCP server that iHub can reach, then add that under Admin → Integrations.`;
     fate(context, assistant, [file, ''], what, 'lost', why);
     for (const own of [definition, connector.parameters]) {
       if (!own) continue;
@@ -908,6 +933,7 @@ function readConnectorSignIn(context, assistant, connector, slot, what) {
 function readConnectorRest(context, assistant, connector, what) {
   connector.taken = true;
   connector.owner ||= assistant;
+  if (connector.definition) noteVariables(context, assistant, connector, connector.variables, what);
   const { ledger } = context;
   if (connector.policies) {
     fate(
@@ -1201,6 +1227,14 @@ function readPromptEntry(context, id, prompt, newAssistant) {
   }
 }
 
+/** What a piece of a prompt points at, such as a table and a column: `table: rooms, column: name`. */
+const wordsIn = piece =>
+  leavesOf(isObject(piece) ? piece : {})
+    .filter(([at, value]) => at !== '/type' && at !== '/id' && plainText(value).trim() !== '')
+    .slice(0, 10)
+    .map(([at, value]) => `${segmentsOf(at).at(-1)}: ${plainText(value).slice(0, 80)}`)
+    .join(', ');
+
 /** The text, inputs, model and form of answer of a prompt, wherever its format keeps them. */
 function readPrompt(context, assistant, file, prompt) {
   const { ledger } = context;
@@ -1217,7 +1251,7 @@ function readPrompt(context, assistant, file, prompt) {
       if (piece?.type === 'literal') return piece.text ?? '';
       if (piece?.type === 'inputVariable' && names.has(piece.id))
         return `{{${names.get(piece.id)}}}`;
-      missing.push(piece?.type || say`unknown`);
+      missing.push([piece?.type || say`unknown`, wordsIn(piece)]);
       return '';
     })
     .join('');
@@ -1232,12 +1266,14 @@ function readPrompt(context, assistant, file, prompt) {
     what: say`Text of the prompt`,
     expect: text
   });
-  for (const type of missing) {
+  for (const [type, holds] of missing) {
     ledger.note({
       assistant: assistant.key,
       what: say`Piece of the prompt (${type})`,
       file,
-      why: say`The prompt held a piece that is neither text nor an input. It is missing in iHub.`
+      why: holds
+        ? say`The prompt held a piece that is neither text nor an input. It is missing in iHub: ${holds}.`
+        : say`The prompt held a piece that is neither text nor an input. It is missing in iHub.`
     });
   }
 
