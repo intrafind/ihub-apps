@@ -597,6 +597,10 @@ test.describe('Accessibility — the repair of PDF files', () => {
     page.getByTestId('repair-block').nth(block).getByRole('button', { name });
 
   test.beforeEach(async ({ page }) => {
+    // The first-run disclaimer would cover the page and take every click.
+    await page.addInitScript(() => {
+      window.localStorage.setItem('ihub-disclaimer-acknowledged', 'true');
+    });
     await signInAsAdmin(page);
   });
 
