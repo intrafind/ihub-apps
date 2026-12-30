@@ -220,13 +220,11 @@ test('starters lose headings, rules, labels and quotation marks', async () => {
     'conversation-starters.md':
       '# Conversation starters\n\n## Hotels\n**Prompt 1:** "Find a hotel"\n\n---\n\n2. «Où aller ?»\n> Question 3: Rain?\nStarter-Kit for Rome\n'
   });
-  assert.deepEqual(starters(appOf(result)), [
-    'Find a hotel',
-    'Où aller ?',
-    'Rain?',
-    'Starter-Kit for Rome'
-  ]);
-  assert.equal(only(result, 'Headings between').parts[0].value, 'Hotels');
+  assert.deepEqual(starters(appOf(result)), ['Find a hotel', 'Où aller ?', 'Rain?']);
+  assert.deepEqual(
+    only(result, 'Text around the entries').parts.map(({ value }) => value),
+    ['Hotels', 'Starter-Kit for Rome']
+  );
   assert.equal(appOf(result).system.en, TEXT);
 });
 
@@ -267,11 +265,15 @@ test('a technical folder is no name', async () => {
 
 test('open placeholders and files under another name are pointed out', async () => {
   const result = await convert({
-    'instructions.md': `${TEXT} Greet people of [COMPANY NAME] and {{team}}. See [here](x). Read price-list.pdf and hotels.pdf.`,
+    'instructions.md': `${TEXT} Greet people of [COMPANY NAME] and {{team}} by [YOUR_ORG]. Answer as [P1-P4] or [SOURCE]. See [here](x). Read price-list.pdf and hotels.pdf.`,
+    'README.md': '# Desk\n\nReplace [COMPANY NAME] with your own.',
     'hotels.pdf': 'x',
     'prices.pdf': 'y'
   });
-  assert.match(only(result, 'Open placeholders').why, /fill in: \[COMPANY NAME\], \{\{team\}\}\./);
+  assert.match(
+    only(result, 'Open placeholders').why,
+    /fill in: \{\{team\}\}, \[YOUR_ORG\], \[COMPANY NAME\]\./
+  );
   assert.match(
     only(result, 'Files the instructions name').why,
     /under this name: price-list\.pdf\./
@@ -295,4 +297,158 @@ test('a long damaged API description shows none of its presets, in any piece', a
     assert.doesNotMatch(JSON.stringify(result.report), /sesame/);
     assert.match(line.why, /GET \/a\/\{id\} \(a\)/);
   }
+});
+
+test('a file the model writes or a person brings is not missing', async () => {
+  const result = await convert({
+    'instructions.md': `${TEXT}
+Save the plan as trip-plan.md. Write a summary to summary.docx.
+Use the budget.xlsx the user uploads. Read <name>.draft.json. See knowledge/hotels.pdf, then rates.csv.`,
+    'knowledge/hotels.pdf': 'x'
+  });
+  assert.match(only(result, 'Files the instructions name').why, /under this name: rates\.csv\./);
+});
+
+test('a word in a sentence is no hint, and a document of the knowledge is no source', async () => {
+  const result = await convert({
+    'instructions.md': TEXT,
+    'openapi.json': api('/trips'),
+    'README.md': `# Travel desk
+
+- Uses the Model Context Protocol and a memory model
+- Shares many capabilities with a canvas
+- npm publish puts the package into the registry
+`,
+    'models.md':
+      '# Models\n\n## Recommended model\nGPT-4o\n\n## Sharing\nPublic link\n\n## API key\nx\n'
+  });
+  assert.doesNotMatch(only(result, 'Settings not known').why, /stand in/);
+  assert.match(only(result, 'Sharing').why, /does not say who/);
+  assert.match(only(result, 'Sign-in of Trips').why, /found nothing/);
+});
+
+test('headings and labels in other languages point to the README', async () => {
+  const readme = `# Mesa
+
+Ajuda a planear viagens curtas e longas.
+
+1. **Nome**: Mesa de viagens
+
+## Recursos e modelo
+Pesquisa na web, GPT-4o
+
+Ask things like:
+- Onde?
+
+## 发布
+公开
+`;
+  const result = await convert({ 'x/instructions.md': TEXT, 'x/README.md': readme });
+  assert.match(
+    only(result, 'Settings not known').why,
+    /README\.md \(name, conversation starters, recommended model, capabilities\)/
+  );
+  assert.match(only(result, 'Settings not known').why, /first sentence of x\/README\.md may be/);
+  assert.match(only(result, 'Sharing').why, /stand in x\/README\.md/);
+});
+
+test('the sign-in and the sharing can stand in the file with the instructions', async () => {
+  const result = await convert({
+    'instructions.md': `# Name\nTrips\n\n# Instructions\n${TEXT}\n\n# Authentication\nCustom header\n\n# Publication steps\nAnyone with the link\n`,
+    'openapi.json': api('/trips')
+  });
+  assert.equal(only(result, 'Sign-in of Trips, as instructions.md').outcome, 'manual');
+  assert.doesNotMatch(JSON.stringify(result.report), /found nothing/);
+  assert.match(only(result, 'Sharing').why, /stand in instructions\.md/);
+});
+
+test('a configuration with the files, the actions and their sign-in is read, not moved', async () => {
+  const result = await convert({
+    'instructions.md': TEXT,
+    'trips.json': {
+      name: 'Trips',
+      description: 'Plans trips',
+      knowledge_files: ['a.pdf'],
+      actions: ['openapi.json'],
+      action_authentication: 'none'
+    },
+    'openapi.json': api('/trips')
+  });
+  const app = appOf(result);
+  assert.equal(app.name.en, 'Trips');
+  assert.equal(app.description.en, 'Plans trips');
+  assert.equal(linesOf(result, 'File trips.json').length, 0);
+  assert.equal(linesOf(result, 'is an assumption').length, 1);
+  assert.match(only(result, 'Knowledge files the text names').why, /Compare them/);
+  assert.match(only(result, 'Sign-in of Trips, as trips.json').why, /compares it/);
+  assert.ok(!result.report.some(({ unknown }) => unknown));
+});
+
+test('starters and additions among the knowledge stay files, and say what they are', async () => {
+  const result = await convert({
+    'instructions.md': TEXT,
+    'knowledge-files/conversation-starters.md': '## Trips\n- Where?',
+    'knowledge-files/extra.md':
+      'Add the following block to the bottom of instructions.md:\n\nBe kind.'
+  });
+  assert.deepEqual(starters(appOf(result)), []);
+  assert.match(
+    only(result, 'File knowledge-files/conversation-starters.md').why,
+    /holds conversation starters/
+  );
+  assert.equal(
+    only(result, 'Addition to the instructions: knowledge-files/extra.md').outcome,
+    'manual'
+  );
+});
+
+test('the version to paste is taken, by its name or by a note', async () => {
+  const byName = await convert({
+    'a/instructions-to-paste.md': TEXT,
+    'a/instructions-full.md': `${TEXT} More.`
+  });
+  assert.equal(appOf(byName).system.en, TEXT);
+  assert.match(only(byName, 'another version: a/instructions-full.md').why, /an assumption/);
+  const byNote = await convert({
+    'short/instructions.md': TEXT,
+    'full/instructions.md': `${TEXT} More.`,
+    'DEPLOY.md': '1. Paste the text of `short/instructions.md` into the GPT.'
+  });
+  assert.equal(appOf(byNote).system.en, TEXT);
+  await refused({ 'a/instructions.md': TEXT, 'b/instructions.md': `${TEXT}!` }, /several GPTs/);
+});
+
+test('a title that names the document is no name of the GPT', async () => {
+  const form = title =>
+    `# ${title}\n\n## Instructions\n${TEXT}\n\n## Conversation starters\n- Where?\n`;
+  const result = await convert({ 'travel-desk/gpt.md': form('GPT configuration') });
+  assert.equal(appOf(result).name.en, 'travel-desk');
+  assert.equal(only(result, 'First heading of').outcome, 'info');
+  const named = await convert({ 'gpt.md': form('Trips') });
+  assert.equal(appOf(named).name.en, 'Trips');
+  assert.equal(named.report.filter(({ what }) => /^Name\b/.test(what)).length, 1);
+});
+
+test('the title of a description is no part of it', async () => {
+  const result = await convert({
+    'instructions.md': TEXT,
+    'description.md': '# What it does\n\nPlans your trips.\n'
+  });
+  assert.equal(appOf(result).description.en, 'Plans your trips.');
+  assert.equal(only(result, 'Title of the file with the description').outcome, 'lost');
+});
+
+test('a document that tells how to set up the GPT is called one', async () => {
+  const result = await convert({
+    'instructions.md': TEXT,
+    'actions-setup.md': 'Paste the schema. Authentication: none.',
+    'no-auth-actions.md': 'The OpenAPI files need no key.',
+    'knowledge-files.md': 'Upload these knowledge files: hotels.',
+    'release-notes.md': 'The GPT can plan more trips now.',
+    'action-items.md': 'Call the hotel on Monday.'
+  });
+  for (const name of ['actions-setup', 'no-auth-actions', 'knowledge-files', 'release-notes']) {
+    assert.match(only(result, `File ${name}.md`).why, /tell how to set up or publish a GPT/);
+  }
+  assert.ok(!only(result, 'File action-items.md').why);
 });

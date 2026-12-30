@@ -98,7 +98,10 @@ export const sayKeys = ({ auth, texts }) =>
       : say`The integration in iHub is prepared for it. No export holds the key, so an admin has to enter it there.`
   ]);
 
-const SIGN_IN_FIELD = /^(auth|authentication|authentifizierung|sign[-_ ]?in|anmeldung)$/i;
+const SIGN_IN_FIELD =
+  /^(?:actions?[-_ ]?)?(auth|authentication|authentifizierung|sign[-_ ]?in|anmeldung)$/i;
+
+export const isSignInField = name => SIGN_IN_FIELD.test(name);
 
 /** The kind of sign-in in the words of a person. */
 function kindIn(text, header) {

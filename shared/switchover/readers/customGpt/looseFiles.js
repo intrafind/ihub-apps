@@ -6,8 +6,10 @@ import { plainText } from '../../ledger.js';
 import { joined, say } from '../../messages.js';
 import { foldersOf, listed, spoken } from '../support.js';
 import { chooseApi } from './apiFiles.js';
-import { entriesOf, fieldOf, fieldsIn, headingsAmong } from './fields.js';
+import { entriesOf, fieldOf, fieldsIn, textsAround } from './fields.js';
 import { fieldsNamed, readFieldLines, readHeadings } from './headings.js';
+import { isAddition, settingsInHeadings } from './places.js';
+import { isSignInField } from './signIn.js';
 import { readTomlTexts } from './toml.js';
 
 /**
@@ -48,10 +50,12 @@ const TECHNICAL_FOLDER =
   /^(src|source|app|main|master|root|repo|project|config|configs?|configuration|settings|chatgpt|openai|gpts?|custom[-_ ]?gpts?|prompts?|instructions?|docs?|documents|data|files|assets|resources|export|exports|import|build|dist|public|content|knowledge|new[-_ ]folder|neuer[-_ ]ordner)$/i;
 /** Words that tell one version of a text from another one of the same GPT. */
 const SAYS_LENGTH = new Set(
-  'full complete long extended detailed original short shortened compact condensed concise compressed lite light mini small trimmed 8k 8000 chars characters limit version variant voll vollständig lang ausführlich kurz gekürzt kompakt kurzfassung langfassung kurzversion langversion'.split(
+  'full complete long extended detailed original short shortened compact condensed concise compressed lite light mini small trimmed 8k 8000 chars characters limit version variant paste pasted copy live deploy deployed to voll vollständig lang ausführlich kurz gekürzt kompakt kurzfassung langfassung kurzversion langversion'.split(
     ' '
   )
 );
+/** Words that say which version of a text goes into ChatGPT. */
+const SAYS_PASTE = new Set('paste pasted copy live deploy deployed einfügen kopieren'.split(' '));
 /** What the field for the instructions of a GPT holds. */
 const FIELD_LENGTH = 8000;
 /** A collection of prompts for people, not the text to a model. */
@@ -60,7 +64,8 @@ const IS_LIBRARY =
 const SAYS_DESCRIPTION = new Set(
   'description descriptions beschreibung kurzbeschreibung'.split(' ')
 );
-const KNOWLEDGE_FOLDER = /^(knowledge|files|documents|docs|wissen|dateien|dokumente)$/;
+const KNOWLEDGE_FOLDER =
+  /^((gpt[-_ ]?)?knowledge([-_ ]?(files?|base|sources?|docs))?|files|documents|docs|wissen(s?[-_ ]?(dateien|basis))?|dateien|dokumente)$/;
 /** How a text to a model starts, and hardly any other. */
 const TO_A_MODEL =
   /^\W*(you are|act as|du bist|sie sind|your (role|task|job) is|deine (rolle|aufgabe) ist) (an?|the|my|our|ein|eine|der|die|das|to|es)\b/i;
@@ -195,12 +200,17 @@ function isAboutTheGpt(files, path) {
   const data = dataOf(files, path);
   if (!isObject(data) || isApi(data)) return false;
   const keys = Object.keys(data);
-  if (keys.length > 0 && keys.every(fieldOf)) return true;
+  const isKnown = key => fieldOf(key) || isSignInField(key);
+  if (keys.length > 0 && keys.every(isKnown)) return true;
   const fields = Object.keys(fieldsIn(data));
   const stem = spoken(stemOf(files.nameOf(path))).replace(/[^\p{L}]+/gu, '');
   return (
     (IS_SETUP.test(stem) && fields.length > 0) ||
-    (fields.length > 1 && fields.some(field => ['starters', 'capabilities'].includes(field)))
+    (fields.length > 1 && fields.some(field => ['starters', 'capabilities'].includes(field))) ||
+    // A name, a description and what only a GPT has beside them.
+    (fields.includes('name') &&
+      keys.filter(isKnown).length > 3 &&
+      keys.some(key => ['actions', 'knowledge'].includes(fieldOf(key))))
   );
 }
 
@@ -217,8 +227,10 @@ const ABOUT_SETUP = new Set(
 /**
  * Whether a document tells how the GPT was made, not what it should know.
  *
- * @returns {{fields: string[], isAdvice: boolean}} `fields` are the settings it
- *   has headings for. `isAdvice`: it is about publishing, keys or building.
+ * @returns {{fields: string[], isAdvice: boolean, isAddition: boolean, isStarters: boolean}}
+ *   `fields` are the settings it has headings for. `isAdvice`: it is about publishing,
+ *   keys or building. `isAddition`: it is a text for the end or the start of the
+ *   instructions. `isStarters`: it lies among the knowledge and is called like the starters.
  */
 export function aboutTheSetup(files, path) {
   const text = readableText(files, path);
@@ -226,12 +238,27 @@ export function aboutTheSetup(files, path) {
   const isForm =
     named.length > 2 && named.some(field => ['starters', 'capabilities'].includes(field));
   const words = wordsIn(stemOf(files.nameOf(path)));
+  const isNamedForPart = /\b(actions?|knowledge files?)\b/.test(words.join(' '));
   const isNamedFor =
-    words.some(word => ABOUT_SETUP.has(word)) || /\bapi keys?\b/.test(words.join(' '));
+    isNamedForPart ||
+    words.some(word => ABOUT_SETUP.has(word)) ||
+    /\b(api keys?|release notes)\b/.test(words.join(' '));
+  const headings = settingsInHeadings(text);
+  const isSetup =
+    headings.length > 1 && headings.some(field => ['starters', 'capabilities'].includes(field));
   return {
     fields: isForm ? named : [],
     isAdvice:
-      !isForm && isNamedFor && /\b(custom gpts?|chatgpt|gpt (editor|builder|store))\b/i.test(text)
+      !isForm &&
+      (isNamedFor || isSetup) &&
+      (/(?<![\p{L}\d])(custom |chat)?gpts?(?![\p{L}\d])/iu.test(text) ||
+        // What a GPT has actions and knowledge files in.
+        (isNamedForPart &&
+          /(?<![\p{L}\d])(openapi|authentication|auth type|knowledge files?|instructions)(?![\p{L}\d])/iu.test(
+            text
+          ))),
+    isAddition: isAddition(text),
+    isStarters: inKnowledgeFolder(path) && fieldOf(stemOf(files.nameOf(path))) === 'starters'
   };
 }
 
@@ -270,7 +297,7 @@ function isDescriptionBeside(files, path, others) {
   );
 }
 
-/** Where the headings between the entries of a list stand in what {@link readFieldFile} returns. */
+/** Where the title of a text and what stands around the entries of a list are in what {@link readFieldFile} returns. */
 export const HEADINGS = '(headings)';
 
 /** The fields of a file that stands beside the instructions, as {@link readFields} has them. */
@@ -283,10 +310,21 @@ export function readFieldFile(files, path) {
   const form = isList || !TEXT.test(path) ? null : readHeadings(text, field)?.root;
   const own = form ?? (isList || data !== undefined ? null : readFieldLines(text, field));
   if (own) return { root: own, found: fieldsIn(own) };
-  const value = Array.isArray(data) ? data : isList ? entriesOf(text) : text.trim();
-  const headings = isList && !Array.isArray(data) ? headingsAmong(text) : [];
+  // The title of a file with a description is no part of it.
+  const [, title, rest] = isList
+    ? []
+    : (/^\s*#{1,6}[ \t]+(\S[^\n]*)\n([^]*\S)\s*$/.exec(text) ?? []);
+  const body = title ? rest.trim() : text.trim();
+  const value = Array.isArray(data) ? data : isList ? entriesOf(text) : body;
+  const around = Array.isArray(data)
+    ? []
+    : isList
+      ? textsAround(text)
+      : title
+        ? [title.trim()]
+        : [];
   return {
-    root: { [field]: value, ...(headings.length > 0 && { [HEADINGS]: headings }) },
+    root: { [field]: value, ...(around.length > 0 && { [HEADINGS]: around }) },
     found: { [field]: { at: `/${field}`, value } }
   };
 }
@@ -296,7 +334,7 @@ export function readFieldFile(files, path) {
  *
  * @returns {{instructions?: string, api?: string, fields?: string[], skipped?: string[],
  *   empty?: string[], knowledge?: string[], brokenApis?: string[], unknown?: string[],
- *   versions?: string[], apiParts?: string[], isNamedApi?: boolean, skills?: string[],
+ *   versions?: string[], isMarked?: boolean, apiParts?: string[], isNamedApi?: boolean, skills?: string[],
  *   isInstructionsLike?: boolean, problem?: Message|string}}
  *   `fields` say more about the GPT, `skipped` are about the folder, `brokenApis` are API
  *   descriptions nobody can read, `unknown` are files of a kind ChatGPT does not take.
@@ -397,6 +435,14 @@ export function sortLooseFiles(files) {
   const byName = real.length > 0 ? real : called;
   let [instructions, ...rivals] = [byName, forms, candidates].find(list => list.length > 0);
   let versions = [];
+  /** The version that its name or a note about the setup says to paste into ChatGPT. */
+  const marked =
+    rivals.length > 0 ? markedForPaste(files, [instructions, ...rivals], filled) : undefined;
+  if (marked) {
+    versions = [instructions, ...rivals].filter(path => path !== marked);
+    instructions = marked;
+    rivals = [];
+  }
   if (rivals.length > 0 && areVersions([instructions, ...rivals])) {
     [instructions, ...versions] = byFit(
       [instructions, ...rivals],
@@ -435,6 +481,7 @@ export function sortLooseFiles(files) {
   return {
     instructions,
     versions,
+    isMarked: Boolean(marked),
     skills,
     isSure: isClear || byName.length > 0,
     isInstructionsLike,
@@ -449,6 +496,37 @@ export function sortLooseFiles(files) {
     empty
   };
 }
+
+/**
+ * Of several texts the only one that is meant to go into ChatGPT: by a word in
+ * its name or its folder, or by a line in another file such as "Paste `short.md`".
+ */
+function markedForPaste(files, paths, all) {
+  if (
+    !paths.every(
+      path => isNamedSo(files.nameOf(path)) || withoutLength(path) === withoutLength(paths[0])
+    )
+  )
+    return undefined;
+  const byWord = paths.filter(path =>
+    path.split('/').some(part => wordsIn(stemOf(part)).some(word => SAYS_PASTE.has(word)))
+  );
+  if (byWord.length === 1 && areVersions(paths)) return byWord[0];
+  const lines = all
+    .filter(path => !paths.includes(path))
+    .flatMap(path => readableText(files, path).split('\n'))
+    .filter(line => PASTE.test(line.slice(0, 400)))
+    .map(line => line.slice(0, 400).toLowerCase());
+  const names = paths.map(path => files.nameOf(path).toLowerCase());
+  // Two files of one name are told apart by their folder only.
+  const isOf = (line, at) =>
+    names.filter(name => name === names[at]).length > 1
+      ? line.includes(paths[at].split('/').slice(-2).join('/').toLowerCase())
+      : line.includes(names[at]);
+  const byNote = paths.filter((_path, at) => lines.some(line => isOf(line, at)));
+  return byNote.length === 1 ? byNote[0] : undefined;
+}
+const PASTE = /(?<![\p{L}\d])(paste|copy|einfügen|kopier\p{L}*|füge)(?![\p{L}\d])/iu;
 
 /** The text that fits the field for the instructions first: the longest that does, else the shortest. */
 function byFit(paths, lengthOf) {

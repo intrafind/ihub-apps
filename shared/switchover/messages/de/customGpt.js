@@ -360,9 +360,6 @@ export default {
     'Die Datei liegt außerhalb des Ordners des Skills, der importiert wurde. Deshalb hat keine App sie bekommen. Wenn sie zu einem GPT gehört, legen Sie dessen Anweisungen in eine Datei mit dem Namen „instructions.txt“ und laden Sie die Dateien erneut hoch.',
   'Words about sharing or publishing stand in {1}. Look there, and in ChatGPT, who could use this GPT before you switch the app on.':
     'Etwas über Freigabe oder Veröffentlichung steht in {1}. Sehen Sie dort und in ChatGPT nach, wer dieses GPT nutzen konnte, bevor Sie die App einschalten.',
-  'Headings between the conversation starters': 'Überschriften zwischen den Einstiegsfragen',
-  'The starters of an app have no headings. The starters below them moved.':
-    'Die Einstiegsfragen einer App haben keine Überschriften. Die Fragen darunter wurden übernommen.',
   'This importer found no field with the name of the GPT. The name comes from the title of the README file. Change it in the app if it is wrong.':
     'Der Import hat kein Feld mit dem Namen des GPT gefunden. Der Name stammt aus dem Titel der README-Datei. Ändern Sie ihn in der App, wenn er falsch ist.',
   'Words for some of them stand in {1}. Look there too.':
@@ -414,5 +411,23 @@ export default {
   '{1} has a heading for the instructions, but this importer cannot tell which text belongs to it. Copy the instructions into a file of their own.':
     '{1} hat eine Überschrift für die Anweisungen, aber der Import kann nicht erkennen, welcher Text dazugehört. Kopieren Sie die Anweisungen in eine eigene Datei.',
   'There are {1} API descriptions: {2}. Leave only the one of the GPT, or one that holds the operations of all.':
-    'Es gibt {1} API-Beschreibungen: {2}. Lassen Sie nur die des GPT übrig, oder eine, die die Operationen aller enthält.'
+    'Es gibt {1} API-Beschreibungen: {2}. Lassen Sie nur die des GPT übrig, oder eine, die die Operationen aller enthält.',
+  'Title of the file with the description': 'Titel der Datei mit der Beschreibung',
+  'Text around the entries of a list': 'Text um die Einträge einer Liste herum',
+  'It is no part of the description, so the app did not get it.':
+    'Er gehört nicht zur Beschreibung, deshalb hat die App ihn nicht bekommen.',
+  'Only the entries of the list moved. If a sentence belongs to one of them, add it by hand.':
+    'Nur die Einträge der Liste wurden übernommen. Wenn ein Satz zu einem davon gehört, fügen Sie ihn von Hand hinzu.',
+  'First heading of {1}': 'Erste Überschrift von {1}',
+  'It is the title of the document, not a setting of the GPT.':
+    'Sie ist der Titel des Dokuments und keine Einstellung des GPT.',
+  'The first sentence of {1} may be the description.':
+    'Der erste Satz von {1} kann die Beschreibung sein.',
+  'It lies among the knowledge files, so it is one of them. By its name, it holds conversation starters. If so, add them to the app by hand.':
+    'Die Datei liegt bei den Wissensdateien und wurde deshalb als Wissen übernommen. Nach ihrem Namen enthält sie Einstiegsfragen. Wenn das stimmt, tragen Sie sie von Hand in die App ein.',
+  'Addition to the instructions: {1}': 'Ergänzung zu den Anweisungen: {1}',
+  'This file says that its text belongs at the start or the end of the instructions. The app did not get it there. Add it to the instructions of the app if the GPT had it.':
+    'In dieser Datei steht, dass ihr Text an den Anfang oder das Ende der Anweisungen gehört. In der App steht er dort nicht. Fügen Sie ihn den Anweisungen der App hinzu, wenn das GPT ihn hatte.',
+  'The upload holds more than one version of the instructions. {1} was used, because its name or a note in the files says that this one goes into ChatGPT. That is an assumption. Put this version into the app if it is the better one.':
+    'Die Dateien enthalten mehr als eine Fassung der Anweisungen. Verwendet wurde {1}, weil nach ihrem Namen oder einem Hinweis in den Dateien diese Fassung in ChatGPT gehört. Das ist eine Annahme. Tragen Sie diese Fassung in die App ein, wenn sie die bessere ist.'
 };

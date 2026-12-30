@@ -17,7 +17,7 @@ import {
   readFields,
   sortLooseFiles
 } from './customGpt/looseFiles.js';
-import { settingsIn } from './customGpt/places.js';
+import { hasOpening, settingsIn } from './customGpt/places.js';
 import { keysInDescription, sayKeys, signInField, signInInText } from './customGpt/signIn.js';
 import {
   attemptRecord,
@@ -1500,6 +1500,11 @@ function unknownFields(sources) {
   });
 }
 
+/** Titles that say what a document is, not what the GPT is called. */
+const TITLE_OF_DOCUMENT =
+  /^(?:(?:my|our|the|custom|chat|gpts?|chatgpt|openai|set ?up|configuration|config|settings?|instructions?|documentation|docs?|guide|fields?|overview|template|builder|details|for|of|and|konfiguration|einrichtung|einstellungen|anleitung|vorlage|dokumentation|configuração|configuración|configurazione)(?:[\s:&/–-]+|$))+$/i;
+const isName = title => !TITLE_OF_DOCUMENT.test(title.trim().slice(0, 200));
+
 /** One GPT from files that do not say what they are; the report tells what was assumed. */
 function readLooseFiles(context) {
   const { files, ledger, used } = context;
@@ -1522,9 +1527,10 @@ function readLooseFiles(context) {
     return source && { path: source.path, ...source.found[field] };
   };
   const textOf = field => plainText(placeOf(field)?.value).trim();
-  const guess = main.title
-    ? { name: main.title.trim(), from: 'heading' }
-    : nameOfLooseFiles(files, path);
+  const guess =
+    main.title && isName(main.title)
+      ? { name: main.title.trim(), from: 'heading' }
+      : nameOfLooseFiles(files, path);
   const stated = textOf('name');
   const assistant = newAssistant(context, path, {
     name: stated || guess.name,
@@ -1545,13 +1551,6 @@ function readLooseFiles(context) {
       ledger.claim(place.path, place.at, { assistant: assistant.key, slot: field, what });
     }
   }
-  if (!stated && guess.from === 'heading') {
-    ledger.claim(path, pointer('(title)'), {
-      assistant: assistant.key,
-      slot: 'name',
-      what: say`Name`
-    });
-  }
   for (const { path: file, found } of sources.slice(1)) {
     if (!found.instructions) continue;
     const isSame = found.instructions.value.trim() === main.found.instructions.value.trim();
@@ -1569,9 +1568,13 @@ function readLooseFiles(context) {
     if (!Object.hasOwn(root, HEADINGS)) continue;
     ledger.settle(file, pointer(HEADINGS), {
       assistant: assistant.key,
-      what: say`Headings between the conversation starters`,
+      what: Object.hasOwn(root, 'description')
+        ? say`Title of the file with the description`
+        : say`Text around the entries of a list`,
       outcome: 'lost',
-      why: say`The starters of an app have no headings. The starters below them moved.`
+      why: Object.hasOwn(root, 'description')
+        ? say`It is no part of the description, so the app did not get it.`
+        : say`Only the entries of the list moved. If a sentence belongs to one of them, add it by hand.`
     });
   }
   const known = readLooseCapabilities(context, assistant, placeOf('capabilities'));
@@ -1607,12 +1610,31 @@ function readLooseFiles(context) {
       folder: say`This importer found no field with the name of the GPT. The name comes from the folder. Change it in the app if it is wrong.`,
       readme: say`This importer found no field with the name of the GPT. The name comes from the title of the README file. Change it in the app if it is wrong.`
     }[guess.from];
-    note(
-      say`Name "${assistant.name}" is an assumption`,
-      why ||
-        say`This importer found no field with the name of the GPT, and neither the file name nor a folder tells it. Give the app its name.`,
-      { file: path }
-    );
+    const what = say`Name "${assistant.name}" is an assumption`;
+    if (guess.from === 'heading') {
+      ledger.settle(path, pointer('(title)'), {
+        assistant: assistant.key,
+        what,
+        outcome: 'manual',
+        to: say`app › name`,
+        why
+      });
+    } else {
+      note(
+        what,
+        why ||
+          say`This importer found no field with the name of the GPT, and neither the file name nor a folder tells it. Give the app its name.`,
+        { file: path }
+      );
+    }
+  }
+  if (main.title && guess.from !== 'heading') {
+    ledger.settle(path, pointer('(title)'), {
+      assistant: assistant.key,
+      what: say`First heading of ${path}`,
+      outcome: 'info',
+      why: say`It is the title of the document, not a setting of the GPT.`
+    });
   }
   const spare = unknownFields(sources);
   const actions = readLooseActions(context, assistant, sources);
@@ -1622,27 +1644,33 @@ function readLooseFiles(context) {
     assistant.starters.length === 0 && 'starters',
     !assistant.model && 'model',
     !known && 'capabilities',
-    knowledge.length === 0 && 'knowledge',
+    knowledge.length === 0 && !placeOf('knowledge') && 'knowledge',
     api ? !placeOf('privacy') && !actions.hasPrivacy && 'privacy' : 'actions'
   ].filter(Boolean);
   const unknown = [
     ...missing.filter(field => field !== 'name').map(field => SETUP_FIELD[field]),
     say`picture`
   ];
-  /** The texts that tell of a setting, and of which. */
-  const tellers = [...skipped, ...sorted.knowledge]
-    .map(file => {
-      const isAbout =
-        skipped.includes(file) || notes.includes(file) || Boolean(about.get(file)?.isAdvice);
-      return { file, isAbout, fields: settingsIn(textIn(file), isAbout) };
-    })
-    .filter(({ fields }) => fields.length > 0);
+  /**
+   * The texts about the GPT that tell of a setting, and of which. What it should
+   * know is no source: a document about models says nothing of the GPT.
+   */
+  const readmes = skipped.filter(file => /^readme/i.test(files.nameOf(file)));
+  const setups = sorted.knowledge.filter(file => notes.includes(file) || about.get(file).isAdvice);
+  const tellers = [
+    ...[...readmes, ...setups].map(file => ({ file, fields: settingsIn(textIn(file)) })),
+    // The instructions can have a heading for the sign-in or for publishing.
+    {
+      file: path,
+      fields: settingsIn(textIn(path)).filter(field => ['signIn', 'sharing'].includes(field))
+    }
+  ].filter(({ fields }) => fields.length > 0);
   const tell = field =>
     tellers.filter(({ fields }) => fields.includes(field)).map(({ file }) => file);
   /** `README.md (conversation starters, capabilities)` */
-  const hints = tellers.flatMap(({ file, isAbout, fields }) => {
+  const hints = tellers.flatMap(({ file, fields }) => {
     const found = missing.filter(field => fields.includes(field));
-    if (notes.includes(file) || (!isAbout && found.length < 2) || found.length === 0) return [];
+    if (notes.includes(file) || found.length === 0) return [];
     return [
       say`${file} (${joined(
         found.map(field => SETUP_FIELD[field]),
@@ -1650,6 +1678,13 @@ function readLooseFiles(context) {
       )})`
     ];
   });
+  const openings = missing.includes('description')
+    ? readmes.filter(
+        file =>
+          hasOpening(textIn(file)) &&
+          !hints.some(hint => String(hint).startsWith(`${file} `) && /description/.test(hint))
+      )
+    : [];
   note(
     say`Settings not known: ${joined(unknown, ', ')}`,
     joined([
@@ -1657,6 +1692,7 @@ function readLooseFiles(context) {
       notes.length > 0 && say`Look first in ${listed(notes)}, which seems to describe the setup.`,
       hints.length > 0 &&
         say`Words for some of them stand in ${joined(hints, ', ')}. Look there too.`,
+      openings.length > 0 && say`The first sentence of ${listed(openings)} may be the description.`,
       spare.length > 0 &&
         say`The files also have fields this importer does not know: ${listed(spare, 10)}. One of them may be what is missing.`
     ])
@@ -1686,6 +1722,9 @@ function readLooseFiles(context) {
     assistant.files.push({
       name,
       bytes: files.bytes(file),
+      ...(about.get(file).isStarters && {
+        why: say`It lies among the knowledge files, so it is one of them. By its name, it holds conversation starters. If so, add them to the app by hand.`
+      }),
       ...(about.get(file).isAdvice && {
         why: say`By its name and its text, this file seems to tell how to set up or publish a GPT, not what the GPT should know. If so, remove it from the project of the app.`
       }),
@@ -1693,6 +1732,13 @@ function readLooseFiles(context) {
         why: say`The file had no ending, so iHub could not tell how to read it. It holds text and is now called ${name}.`
       })
     });
+  }
+  for (const file of sorted.knowledge.filter(one => about.get(one).isAddition)) {
+    note(
+      say`Addition to the instructions: ${file}`,
+      say`This file says that its text belongs at the start or the end of the instructions. The app did not get it there. Add it to the instructions of the app if the GPT had it.`,
+      { file }
+    );
   }
   for (const file of notes) {
     ledger.addFile(file, files.bytes(file));
@@ -1713,11 +1759,13 @@ function readLooseFiles(context) {
       assistant: assistant.key,
       what: say`Instructions, another version: ${file}`,
       outcome: 'manual',
-      why: say`The upload holds longer and shorter versions of the instructions. ${path} was used: it is the longest one that fits the 8,000 characters a GPT takes, or the shortest if none fits. iHub takes longer texts too, so put this version into the app if it is the better one.`
+      why: sorted.isMarked
+        ? say`The upload holds more than one version of the instructions. ${path} was used, because its name or a note in the files says that this one goes into ChatGPT. That is an assumption. Put this version into the app if it is the better one.`
+        : say`The upload holds longer and shorter versions of the instructions. ${path} was used: it is the longest one that fits the 8,000 characters a GPT takes, or the shortest if none fits. iHub takes longer texts too, so put this version into the app if it is the better one.`
     });
   }
   settleSkills(context, assistant, sorted.skills);
-  noteOpenPlaces(context, assistant);
+  noteOpenPlaces(context, assistant, [...readmes, ...setups].map(textIn));
   for (const [list, outcome, why] of [
     [
       sorted.apiParts,
@@ -1775,18 +1823,50 @@ function settleSkills({ files, ledger, used }, assistant, paths) {
   }
 }
 
-/** `[NAME]`, `[insert your company]`, `{{company}}`: something the maker of a GPT fills in. */
+/** `[COMPANY_NAME]`, `[insert your company]`, `{{company}}`: something the maker of a GPT fills in. */
 const OPEN_PLACE =
-  /\[(?:[A-ZÄÖÜ][A-ZÄÖÜ\d _/-]{2,40}|(?:insert|your|enter|add|ihr|name|hier) [^\]\n[]{1,60})\](?![(:])|\{\{[ \t]?[\w -]{1,40}\}\}/gi;
-/** The name of a document in a text. */
-const FILE_IN_TEXT = /[\p{L}\d][\p{L}\d_.-]{0,80}\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|md|json)\b/giu;
+  /\[(?:[A-ZÄÖÜ][A-ZÄÖÜ\d]{0,30}(?:_[A-ZÄÖÜ\d]{1,30}){1,5}|(?:[Ii]nsert|INSERT|[Yy]our|YOUR|[Ee]nter|ENTER|[Ii]hr|IHR|[Hh]ier) [^\]\n[]{1,60})\](?![(:])|\{\{[ \t]?[\w -]{1,40}\}\}/g;
+/** `[COMPANY]` without a sign of its own: only a step such as "Replace [COMPANY] with …" tells. */
+const PLAIN_PLACE = /\[[A-ZÄÖÜ][A-ZÄÖÜ\d /-]{1,40}\](?![(:])/g;
+const REPLACE =
+  /(?<![\p{L}\d])(replace|fill in|fill out|customi[sz]e|change|ersetz\p{L}*|ausfüll\p{L}*|anpass\p{L}*|remplac\p{L}*|reemplaz\p{L}*|sostitui\p{L}*|substitu\p{L}*)(?![\p{L}\d])/iu;
 
-/** What in the instructions points to something that is not there. */
-function noteOpenPlaces({ files, ledger }, assistant) {
+/** The name of a document in a text, with its folder. */
+const FILE_IN_TEXT =
+  /(?<![\p{L}\d_./<>{}[\]*%-])[\p{L}\d][\p{L}\d_./-]{0,100}\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|md|json)(?![\p{L}\d_-]|\.[\p{L}\d])/giu;
+/** The model is told to read it. */
+const READS =
+  /(?<![\p{L}\d])(see|read|use|consult|open|check|search|refer to|look (?:in|at|up)|according to|based on|siehe|lies|lesen|nutze|verwende|laut|öffne|durchsuche|voir|lis|consulte[rz]?|leggi|leia)(?![\p{L}\d])/iu;
+/** The model writes it, or a person brings it. */
+const WRITES =
+  /(?<![\p{L}\d])(writes?|creates?|saves?|generates?|exports?|outputs?|produces?|names?|call(?:ed)?|updates?|appends?|return|download|user(?:'?s)?|their|uploads?|uploaded|schreib\p{L}*|erstell\p{L}*|speicher\p{L}*|erzeug\p{L}*|nutzer\p{L}*)(?![\p{L}\d])/iu;
+
+/** `budget.xlsx the user uploads` */
+const BROUGHT =
+  /^[`"'“”„*]{0,3} (?:(?:that|which) )?(?:(?:the |your )?(?:users?|customers?|clients?)|they|der nutzer|die nutzer)(?![\p{L}\d])/iu;
+
+/** The names of documents the instructions tell the model to read. */
+function filesToRead(text) {
+  const names = [];
+  for (const line of text.split('\n')) {
+    for (const { 0: name, index } of line.matchAll(FILE_IN_TEXT)) {
+      const before = line.slice(Math.max(0, index - 100), index);
+      const sentence = before.split(/[.!?;]\s/).pop();
+      const after = line.slice(index + name.length, index + name.length + 40);
+      if (READS.test(sentence) && !WRITES.test(sentence) && !BROUGHT.test(after)) names.push(name);
+    }
+  }
+  return [...new Set(names)];
+}
+
+/** What in the instructions points to something that is not there. `notes` tell how to set up the GPT. */
+function noteOpenPlaces({ files, ledger }, assistant, notes) {
   const text = assistant.instructions;
-  const isOpen = place =>
-    /^\{|^\[(?:insert|your|enter|add|ihr|name|hier) /i.test(place) || !/[a-zäöü]/.test(place);
-  const open = [...new Set(text.match(OPEN_PLACE) ?? [])].filter(isOpen);
+  const steps = [text, ...notes].flatMap(one => one.split('\n')).filter(line => REPLACE.test(line));
+  const plain = (text.match(PLAIN_PLACE) ?? []).filter(place =>
+    steps.some(step => step.includes(place))
+  );
+  const open = [...new Set([...(text.match(OPEN_PLACE) ?? []), ...plain])];
   if (open.length > 0) {
     ledger.note({
       assistant: assistant.key,
@@ -1796,10 +1876,9 @@ function noteOpenPlaces({ files, ledger }, assistant) {
       why: say`The instructions seem to hold placeholders that somebody has to fill in: ${listed(open, 10)}. The text moved as it is. Fill them in in the app, unless the model is meant to write them.`
     });
   }
+  const nameOf = path => savedName(path.slice(path.lastIndexOf('/') + 1)).toLowerCase();
   const known = new Set(files.paths.map(path => savedName(files.nameOf(path)).toLowerCase()));
-  const names = [...new Set(text.match(FILE_IN_TEXT) ?? [])].filter(
-    name => !known.has(savedName(name).toLowerCase())
-  );
+  const names = filesToRead(text).filter(name => !known.has(nameOf(name)));
   if (names.length > 0) {
     ledger.note({
       assistant: assistant.key,
@@ -1965,7 +2044,10 @@ function settleLooseLists({ ledger }, assistant, placeOf) {
   ]) {
     const place = placeOf(field);
     if (!place) continue;
-    const isNone = typeof place.value === 'string' && saysNone(place.value);
+    const isNone =
+      typeof place.value === 'string'
+        ? saysNone(place.value)
+        : Object.keys(place.value).length === 0;
     ledger.settle(place.path, place.at, {
       assistant: assistant.key,
       what,
@@ -1983,6 +2065,7 @@ function looseSignIn(context, assistant, root, { signIns, texts, words }) {
   const keys = keysInDescription(root);
   const oauth = oauthInDescription(context, root);
   const stated = signIns.find(({ auth }) => auth.type !== 'unknown');
+  const others = words.filter(file => !signIns.some(({ path }) => path === file));
   const why = joined([
     keys && sayKeys(keys),
     oauth,
@@ -1990,8 +2073,8 @@ function looseSignIn(context, assistant, root, { signIns, texts, words }) {
       say`${listed([...new Set(signIns.map(({ path }) => path))])} says how the action signed in. See the line on it.`,
     texts.length > 0 &&
       say`The settings of the sign-in seem to stand in ${listed(texts)}. Look there for its addresses, the scope and the client ID.`,
-    words.length > 0 &&
-      say`Words about signing in stand in ${listed(words)}. Look there how the action signed in, and compare it with the editor of the GPT.`
+    others.length > 0 &&
+      say`Words about signing in stand in ${listed(others)}. Look there how the action signed in, and compare it with the editor of the GPT.`
   ]);
   const inDescription = keys && !oauth ? keys.auth : { type: 'unknown' };
   return {

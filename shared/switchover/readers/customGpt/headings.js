@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { entriesOf, fieldOf } from './fields.js';
+import { entriesOf, fieldOf, textsAround } from './fields.js';
 
 /**
  * A custom GPT written down in one Markdown file: a heading for each field of
@@ -143,6 +143,7 @@ export function readHeadings(text, wanted = 'instructions') {
       if (field === 'starters' || field === 'capabilities') {
         const list = blocks.length > 0 ? blocks.join('\n') : whole;
         put(name, entriesOf(list));
+        put(`${name} (around the block)`, textsAround(list));
         if (blocks.length > 0) put(`${name} (around the block)`, around);
       } else if (field && field !== 'knowledge' && field !== 'actions' && blocks.length === 1) {
         put(name, blocks[0].trim() === '' ? '' : blocks[0]);

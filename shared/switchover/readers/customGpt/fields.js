@@ -13,28 +13,34 @@ import { spoken } from '../support.js';
 
 const NAMES = {
   instructions:
-    'instructions instruction developerinstructions systeminstructions systemprompt prompt anweisung anweisungen instruktionen hinweise instrucciones istruzioni'.split(
+    'instructions instruction developerinstructions systeminstructions systemprompt prompt anweisung anweisungen instruktionen hinweise instrucciones istruzioni instruções 指令'.split(
       ' '
     ),
-  name: 'name title titel displayname botname assistantname anzeigename nom nombre nome'.split(' '),
+  name: 'name title titel displayname botname assistantname anzeigename nom nombre nome 名称'.split(
+    ' '
+  ),
   description:
-    'description shortdescription displaydescription summary tagline subtitle beschreibung kurzbeschreibung untertitel descripción descrizione'.split(
+    'description shortdescription displaydescription summary tagline subtitle beschreibung kurzbeschreibung untertitel descripción descrizione descrição 描述'.split(
       ' '
     ),
   starters:
-    'conversationstarters conversationstarter starters promptstarters starterprompts starterquestions conversationopeners openers icebreakers exampleprompts sampleprompts examplequestions samplequestions suggestedprompts suggestedquestions beispielfragen beispielprompts gesprächsaufhänger gesprächseinstiege gesprächsstarter unterhaltungsstarter amorces'.split(
+    'conversationstarters conversationstarter starters promptstarters starterprompts starterquestions conversationopeners openers icebreakers exampleprompts sampleprompts examplequestions samplequestions suggestedprompts suggestedquestions beispielfragen beispielprompts gesprächsaufhänger gesprächseinstiege gesprächsstarter unterhaltungsstarter amorces einstiegsfragen exemplesdequestions preguntassugeridas preguntasdeejemplo iniciadoresdeconversación iniciadoresdeconversa domandesuggerite domandediesempio perguntassugeridas exemplosdeperguntas 开场白 对话开场白'.split(
       ' '
     ),
   capabilities:
-    'capabilities capability tools toolstoenable enabledtools enabledcapabilities capabilitiestoenable fähigkeiten funktionen werkzeuge'.split(
+    'capabilities capability tools toolstoenable enabledtools enabledcapabilities capabilitiestoenable fähigkeiten funktionen werkzeuge capacités capacidades capacità 功能'.split(
       ' '
     ),
-  model: 'model recommendedmodel modell empfohlenesmodell'.split(' '),
-  knowledge: 'knowledge knowledgefiles knowledgebase files wissen wissensdateien dateien'.split(
-    ' '
-  ),
-  actions: 'actions action aktionen apis'.split(' '),
-  privacy: 'privacypolicy privacypolicyurl datenschutz datenschutzerklärung'.split(' ')
+  model:
+    'model recommendedmodel modell empfohlenesmodell modèle modelo modello modelorecomendado 模型'.split(
+      ' '
+    ),
+  knowledge:
+    'knowledge knowledgefiles knowledgebase files wissen wissensdateien dateien connaissances conocimiento conocimientos conoscenze conhecimento 知识 知识库'.split(
+      ' '
+    ),
+  actions: 'actions action aktionen apis acciones azioni ações'.split(' '),
+  privacy: 'privacypolicy privacypolicyurl datenschutz datenschutzerklärung 隐私政策'.split(' ')
 };
 const FIELD_OF = new Map(
   Object.entries(NAMES).flatMap(([field, names]) => names.map(name => [name, field]))
@@ -72,6 +78,7 @@ const OWN_TABLES =
 const TEXT_KEYS = new Set(['text', 'content', 'body', 'value']);
 
 const FITS = {
+  knowledge: value => isText(value) || Array.isArray(value),
   starters: value => isText(value) || (Array.isArray(value) && value.length > 0),
   capabilities: value =>
     isText(value) || isObject(value) || (Array.isArray(value) && value.length > 0)
@@ -133,21 +140,53 @@ const ENTRY_LABEL =
 /** A line between the entries: a rule, or a heading. */
 const NO_ENTRY = /^(?:([-*_=])(?:[ \t]*\1){2,}|#{1,6}[ \t].*)$/;
 
-/** The headings between the entries of a list that are no name of the list itself. */
-export const headingsAmong = text =>
-  text
-    .split(/\r?\n/)
-    .map(line => /^#{1,6}[ \t]+(\S.*)$/.exec(line.trim())?.[1])
-    .filter(title => title && !fieldOf(title));
+const LIST_SIGN = /^[ \t]*(?:>[ \t]*)?(?:[-*+\u2022]|\d{1,3}[.)])[ \t]+/;
 
-/** The entries of a list as people write it: one on each line, with or without a sign before it. */
+/**
+ * The lines of a list as people write it. When some have a sign in front, only
+ * those are entries: a line below one with more indent goes on with it, and any
+ * other is a text around the list.
+ *
+ * @returns {{entries: string[], others: string[]}} `others` are the texts and
+ *   headings that are no name of the list itself.
+ */
+function linesOfList(text) {
+  const lines = text.split(/\r?\n/).filter(line => line.trim() && !/^\s*(```|~~~)/.test(line));
+  const hasSigns = lines.some(line => LIST_SIGN.test(line) && !NO_ENTRY.test(line.trim()));
+  const entries = [];
+  const others = [];
+  let isOpen = false;
+  for (const line of lines) {
+    const plain = line.trim();
+    if (NO_ENTRY.test(plain)) {
+      const [, title] = /^#{1,6}[ \t]+(\S.*)$/.exec(plain) ?? [];
+      if (title && !fieldOf(title)) others.push(title);
+      isOpen = false;
+    } else if (
+      !hasSigns ||
+      LIST_SIGN.test(line) ||
+      ENTRY_LABEL.test(plain.replace(/^>[ \t]*/, ''))
+    ) {
+      entries.push(plain);
+      isOpen = true;
+    } else if (isOpen && /^(?: {2}|\t)/.test(line)) {
+      entries[entries.length - 1] += ` ${plain}`;
+    } else {
+      others.push(plain);
+      isOpen = false;
+    }
+  }
+  return { entries, others };
+}
+
+/** What stands around the entries of a list: headings and sentences. */
+export const textsAround = text => linesOfList(text).others;
+
+/** The entries of a list, without their signs, labels and quotation marks. */
 export function entriesOf(text) {
-  return text
-    .split(/\r?\n/)
-    .filter(line => !/^\s*(```|~~~)/.test(line) && !NO_ENTRY.test(line.trim()))
-    .map(line =>
+  return linesOfList(text)
+    .entries.map(line =>
       line
-        .trim()
         .replace(/^>[ \t]*/, '')
         .replace(/^(?:[-*+\u2022]|\d{1,3}[.)])[ \t]+/, '')
         .replace(ENTRY_LABEL, '')
