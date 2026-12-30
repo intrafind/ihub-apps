@@ -4,8 +4,10 @@
 /** Drawn charts are one figure with their labels, and the reading list shows the letters of the new file. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { factsOf } from '../services/documents/accessibility/engine/chartFacts.js';
 import { compareLetters } from '../services/documents/accessibility/engine/finalLetters.js';
 import { gatherCharts } from '../services/documents/accessibility/engine/gatherCharts.js';
+import { legendsIn } from '../services/documents/accessibility/engine/legends.js';
 import { readingView } from '../services/documents/accessibility/engine/readingView.js';
 
 /** A page of texts and shapes with a plan that has a node for each text. */
@@ -115,7 +117,7 @@ describe('charts', () => {
     // The letters stay in the file, in the figure, and the figure covers them.
     assert.equal(chart.content.length, 10);
     assert.ok(chart.box[0] <= 84 && chart.box[1] <= 485 && chart.box[2] >= 450);
-    assert.deepEqual(stats, { charts: 1, labels: 9, pieces: 0 });
+    assert.deepEqual(stats, { charts: 1, labels: 9, pieces: 0, maps: 0 });
   });
 
   it('takes the names of bars that came out as one text or as a column', () => {
@@ -154,7 +156,7 @@ describe('charts', () => {
     const stripes = [0, 1, 2, 3].map(at => page.draw([100, 500 + 20 * at, 400, 510 + 20 * at]));
     page.figure([100, 500, 400, 570], stripes);
     ['12', '34', '56', '78'].forEach((text, at) => page.write(text, 120, 501 + 20 * at));
-    assert.deepEqual(page.gather().stats, { charts: 0, labels: 0, pieces: 0 });
+    assert.deepEqual(page.gather().stats, { charts: 0, labels: 0, pieces: 0, maps: 0 });
   });
 
   it('makes one figure of a chart in pieces, and keeps two charts apart', () => {
@@ -276,6 +278,140 @@ describe('charts', () => {
     assert.deepEqual(plan.children, charts);
     assert.match(charts[0].text, /Gruppe 0 Gruppe 1/);
     assert.match(charts[1].text, /Gruppe 2 Gruppe 3/);
+  });
+
+  it('completes a column of names and the numbers of an axis, but takes no title', () => {
+    const page = sheet();
+    const bars = [0, 1, 2, 3, 4].map(at =>
+      page.draw([300, 500 + 24 * at, 340 + 30 * at, 512 + 24 * at])
+    );
+    const chart = page.figure([300, 500, 460, 608], bars);
+    const title = page.write('Wohin die Menschen im letzten Jahr gezogen sind und warum', 100, 640);
+    [
+      'andere Gründe',
+      'verheiratet und zusammenlebend mit Kindern unter 6',
+      'ledig',
+      'verwitwet',
+      'geschieden'
+    ].forEach((text, at) => page.write(text, 290 - 4 * text.length, 502 + 24 * at));
+    ['0', '10', '20', '30'].forEach((text, at) => page.write(text, 300 + 50 * at, 488));
+    page.write('% aller Befragten, die 2017 geantwortet haben', 292, 476);
+    const { plan } = page.gather();
+    assert.deepEqual(plan.children, [chart, title]);
+    assert.match(chart.text, /zusammenlebend mit Kindern unter 6/);
+    assert.match(chart.text, /geantwortet haben/);
+  });
+});
+
+/** Areas with many corners, in rows of 20. */
+const withAreas = page =>
+  Array.from({ length: 120 }, (_, at) => {
+    const [left, low] = [80 + 15 * (at % 20), 400 + 40 * Math.floor(at / 20)];
+    return page.draw([left, low, left + 13, low + 30], { points: 12, color: [at, 99, 9] });
+  });
+
+describe('maps', () => {
+  it('are one figure with their names, their scale and their legend in order', () => {
+    const page = sheet();
+    const title = page.write('Verkehr in der Altstadt', 80, 700, { role: 'H2' });
+    const map = page.figure([80, 400, 380, 630], withAreas(page));
+    const heading = page.write('Annahmen', 300, 590, { role: 'H3' });
+    const note = page.write('Das neue Parkhaus am Hafen ist geöffnet.', 300, 575);
+    page.write('Alter Markt', 150, 500);
+    page.write('0 100 200 300 m', 90, 390);
+    page.write('Legende', 390, 600);
+    ['Straßen für Autos und', 'Fußgängerzone', 'Häfen'].forEach((text, at) => {
+      page.draw([390, 580 - 24 * at, 430, 582 - 24 * at], { points: 2, color: [90 * at, 0, 9] });
+      page.write(at ? text : [text, 'Fahrräder'], 440, 578 - 24 * at);
+    });
+    const source = page.write('Quelle: Stadt', 80, 370);
+    const { plan, pages, stats } = page.gather();
+    assert.deepEqual(plan.children, [title, map, heading, note, source]);
+    assert.equal(stats.maps, 1);
+    const { legend, scale, isMap } = factsOf([map], plan, pages).get(map.id);
+    assert.deepEqual(legend, ['Straßen für Autos und Fahrräder', 'Fußgängerzone', 'Häfen']);
+    assert.deepEqual([scale, isMap], ['300 m', true]);
+  });
+
+  it('are made of a picture nobody took, the areas on it and the legend in it', () => {
+    const page = sheet();
+    page.draw([80, 300, 480, 700], { isPicture: true });
+    const parts = [120, 200, 280].map((left, at) => {
+      const box = [left, 400, left + 40, 440];
+      return page.figure(box, [page.draw(box, { points: 12, color: [80 * at, 0, 0] })]);
+    });
+    ['Reserve', 'Potenzial', 'Vorrat'].forEach((text, at) => {
+      page.draw([380, 660 - 14 * at, 390, 666 - 14 * at], { color: [80 * at, 0, 0] });
+      page.write(text, 396, 659 - 14 * at);
+    });
+    const text = page.write('Die Karte zeigt, wo Wohnungen entstehen können.', 80, 280);
+    const { plan } = page.gather();
+    assert.deepEqual(plan.children, [parts[0], text]);
+    assert.equal(parts[0].text, 'Reserve Potenzial Vorrat');
+    assert.deepEqual(parts[0].box, [80, 300, 480, 700]);
+  });
+
+  it('know a legend by its signs, and take no list, no cards and no street for one', () => {
+    const line = (text, x, y, more = {}) => ({
+      text,
+      box: [x, y, x + 4 * text.length, y + 8],
+      size: 8,
+      ...more
+    });
+    const names = ['Wohnen', 'Gewerbe', 'Wald', 'Wasser'];
+    const lines = names.map((text, at) => line(text, 60, 100 - 14 * at));
+    const signs = color =>
+      names.map((_, at) => ({
+        box: [40, 101 - 14 * at, 50, 107 - 14 * at],
+        points: 5,
+        isFilled: true,
+        color: [color * at, 9, 9]
+      }));
+    assert.deepEqual(
+      legendsIn(lines, signs(50)).map(({ entries }) => entries),
+      [names]
+    );
+    assert.deepEqual(legendsIn(lines, signs(0)), []);
+    const cards = lines.map(({ box }) => ({
+      box: [52, box[1] - 2, 200, box[3] + 2],
+      isFilled: true
+    }));
+    assert.deepEqual(legendsIn(lines, [...signs(50), ...cards]), []);
+    const turned = lines.map(own => ({ ...own, isTurned: true }));
+    assert.deepEqual(legendsIn(turned, signs(50)), []);
+    const houses = Array.from({ length: 40 }, (_, at) => ({
+      box: [52 + at, 60, 53 + at, 61],
+      isFilled: true
+    }));
+    assert.deepEqual(legendsIn(lines, [...signs(50), ...houses]), []);
+    const keys = names.flatMap((text, at) => [
+      line('ABCD'[at], 40, 100 - 14 * at),
+      line(text, 60, 100 - 14 * at)
+    ]);
+    assert.deepEqual(legendsIn(keys, [], { hasKeys: true })[0].entries, [
+      'A Wohnen',
+      'B Gewerbe',
+      'C Wald',
+      'D Wasser'
+    ]);
+    // Under the word itself the signs do not matter.
+    const headed = [line('Legende', 60, 112), ...lines.slice(0, 2).map(own => ({ ...own }))];
+    assert.deepEqual(legendsIn(headed, []), [
+      { box: [60, 86, 88, 120], entries: names.slice(0, 2), heading: 'Legende' }
+    ]);
+  });
+
+  it('leave icons and texts beside a photo alone', () => {
+    const page = sheet();
+    page.figure([80, 400, 380, 700], [page.draw([80, 400, 380, 700], { isPicture: true })], {
+      isPicture: true
+    });
+    ['Beratung', 'Bildung', 'Betreuung'].forEach((text, at) => {
+      page.draw([390, 600 - 24 * at, 402, 612 - 24 * at], { color: [80 * at, 0, 0] });
+      page.write(text, 408, 602 - 24 * at);
+    });
+    const before = [...page.children];
+    assert.deepEqual(page.gather().plan.children, before);
   });
 });
 

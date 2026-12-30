@@ -25,6 +25,8 @@ const MOST_MISSING = 0.1;
 /** Words in one line of a drawing that are a text and no name on a map. */
 const SENTENCE_WORDS = 5;
 const FEW_WORDS = 25;
+/** Share of the names of a map that are longer. More is a page of information. */
+const MOST_LONG = 0.1;
 /** How far a value read from the axis may lie beyond its last number. */
 const BEYOND_AXIS = 0.1;
 
@@ -38,8 +40,26 @@ const YEARS = /(?<!\d)(?:19|20)\d\d(?!\d)/g;
 const VALUE = /(?<![\d.,])(?!(?:19|20)\d\d(?![\d.,]*\d))\d/;
 
 const WORDS = {
-  de: { values: 'Werte', about: 'etwa', unreadable: 'nicht lesbar', text: 'Text im Bild' },
-  en: { values: 'Values', about: 'about', unreadable: 'not readable', text: 'Text in the picture' }
+  de: {
+    legend: 'Legende',
+    more: 'Auch in der Legende',
+    scale: 'Maßstab',
+    title: 'Titel im Bild',
+    values: 'Werte',
+    about: 'etwa',
+    unreadable: 'nicht lesbar',
+    text: 'Text im Bild'
+  },
+  en: {
+    legend: 'Legend',
+    more: 'Also in the legend',
+    scale: 'Scale',
+    title: 'Title in the picture',
+    values: 'Values',
+    about: 'about',
+    unreadable: 'not readable',
+    text: 'Text in the picture'
+  }
 };
 const wordsIn = language => WORDS[String(language).slice(0, 2).toLowerCase()] || WORDS.en;
 
@@ -232,8 +252,41 @@ function chartWords(answer, { near = '', facts = {} }, words) {
   return { alt, isSure: isComplete && !saysNoValue(alt, near) };
 }
 
+/** Letters of a word that says something. */
+const MEANT = /\p{L}{4,}|\d[\d.,]*/gu;
+
+/** Whether a description names an entry or a title, also in another order. */
+function isNamed(text, said) {
+  if (said.includes(lettersOf(text))) return true;
+  const own = text.match(MEANT) || [];
+  return own.length > 1 && own.every(word => said.includes(lettersOf(word)));
+}
+
+/**
+ * The title and the scale in a drawing and each entry of its legend are said. What the model left
+ * out is added from the file.
+ */
+function withLegend(alt, { legend = [], scale, inside, title }, words) {
+  const said = lettersOf(alt);
+  const missing = legend.filter(entry => lettersOf(entry) && !isNamed(entry, said));
+  const isAll = missing.length > 0.5 * legend.length;
+  const hasTitle = !inside || isNamed(inside, said) || lettersOf(title || '') === lettersOf(inside);
+  const parts = [
+    hasTitle ? '' : `${words.title}: ${inside}.`,
+    alt,
+    missing.length ? `${isAll ? words.legend : words.more}: ${missing.join('; ')}.` : '',
+    scale && !said.includes(lettersOf(scale)) ? `${words.scale}: ${scale}.` : ''
+  ];
+  return parts.filter(Boolean).join(' ');
+}
+
 /** The text of a drawing that is more than names: a date, an address, paragraphs. */
-function textIn({ labels = [] }) {
+function textIn({ labels: all = [], legend = [], inside = '', isMap }) {
+  // A map has hundreds of names and few sentences: only those are quoted.
+  const known = lettersOf([...legend, inside].join(' '));
+  const others = isMap ? all.filter(({ text }) => !known.includes(lettersOf(text))) : all;
+  const long = others.filter(({ text }) => text.split(/\s+/).length >= SENTENCE_WORDS);
+  const labels = isMap && long.length <= MOST_LONG * others.length ? long : all;
   const words = labels.flatMap(({ text }) => text.split(/\s+/)).filter(word => lettersOf(word));
   const isText =
     words.length <= FEW_WORDS ||
@@ -272,8 +325,9 @@ export function wordsOf(content, picture = {}) {
     return { decorative: true, by: 'model' };
   }
   const say = answer.kind === 'chart' ? chartWords : contentWords;
-  const { alt, isSure } = say(answer, { near, facts }, wordsIn(language));
-  if (!alt) return null;
+  const { alt: said, isSure } = say(answer, { near, facts }, wordsIn(language));
+  if (!said) return null;
+  const alt = withLegend(said, facts, wordsIn(language));
   const isWhole = alt.length <= MAX_ALT_LENGTH && answer.kind !== 'decoration';
   return {
     alt: alt.slice(0, MAX_ALT_LENGTH),

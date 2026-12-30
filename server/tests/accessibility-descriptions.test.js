@@ -366,6 +366,38 @@ describe('an answer about a picture with text', () => {
     assert.equal(say(whole).alt, whole);
   });
 
+  it('names the title, the scale and every entry of the legend', () => {
+    const facts = {
+      isMap: true,
+      labels: [
+        { text: 'Alter Markt', place: [5, 5] },
+        { text: 'Straßen für Autos und Fahrräder in beide Richtungen', place: [9, 9] }
+      ],
+      legend: ['Straßen für Autos und Fahrräder in beide Richtungen', 'Fußgängerzone', 'Häfen'],
+      inside: 'Verkehr 2025',
+      scale: '1:750'
+    };
+    const say = description =>
+      wordsOf({ kind: 'content', description, unit: '', values: [], sure: true }, { facts });
+    assert.deepEqual(say('Karte der Altstadt mit einer Fußgängerzone.'), {
+      alt:
+        'Titel im Bild: Verkehr 2025. Karte der Altstadt mit einer Fußgängerzone. ' +
+        'Legende: Straßen für Autos und Fahrräder in beide Richtungen; Häfen. Maßstab: 1:750.',
+      confidence: 0.9,
+      by: 'model'
+    });
+    const whole =
+      'Karte „Verkehr 2025“ im Maßstab 1:750. Grau sind Straßen für Autos und Fahrräder ' +
+      'in beide Richtungen, grün die Fußgängerzone, blau die Häfen.';
+    assert.equal(say(whole).alt, whole);
+    const one = whole.replace(', blau die Häfen', '');
+    assert.equal(say(one).alt, `${one} Auch in der Legende: Häfen.`);
+    assert.match(
+      requestOf({ near: '', facts }),
+      /Title in the picture: Verkehr 2025\nScale: 1:750/
+    );
+  });
+
   it('is never taken for an ornament', () => {
     assert.equal(isSure(say('Ornament', 'decoration')), false);
     const plain = wordsOf({ kind: 'decoration', description: '', sure: true }, { facts: {} });

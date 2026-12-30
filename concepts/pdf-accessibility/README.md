@@ -209,6 +209,8 @@ or a table beside several small Figures.
   width. Two charts in one Figure become two, and each gets the texts on its own ground. Bars that no Figure
   holds become one when at least three numbers stand on them.
 - **Said once.** The name of an axis, its unit, an average and the legend are part of the Figure and no text beside it.
+- **Rows and columns are completed.** When a chart has three names or numbers in one line, the text at the next step of
+  that line is its label too, however long. A title over the names is wider and stays text.
 - A file that keeps the tags of its author, and a scanned page, are left alone.
 
 | Drawn Figures with numbers | 140 files it was written with | 75 other files |
@@ -223,10 +225,25 @@ pieces to 8 with 24. Most of the 24 are names on one map and titles that stay te
 row like bars, and the areas of a map, had to be told apart from charts. Those files are no longer unseen.
 Curves without any bars that the structure step does not see as a Figure stay loose words.
 
+### Maps
+
+`engine/gatherMaps.js` does the same for maps, after the charts. A map is a Figure of at least 8 % of the page that has 100
+shapes with many corners, or a picture with a legend. The names on it, its scale and its legend join it. Headings, sources
+and texts that begin at the edge of a heading stay text.
+
+- **A legend** (`engine/legends.js`) is a column or a row of names, each with a sign before it: a color, a line, a small
+  picture, a letter or a number. The signs must not all look the same, because bullets do. It works on letters and shapes,
+  as its entries come out as texts, lists or tables. An entry of two lines is one entry.
+- **Beside a photo**, names with signs only count as a legend under a heading such as "Legende". They can be anything.
+- **A map without a Figure**: when only some of its areas were taken for pictures, the ground, the areas and the legend
+  become one Figure.
+
+Not found are legends on a sheet that lies on its side, and those whose signs are letters of a symbol font.
+
 ### Descriptions of pictures
 
 **What the model gets.** One picture, the words around it, and what the file says about it (`engine/chartFacts.js`): its
-title, its legend, and each label with its place. Short texts that stand closer to another picture of the page are
+title, its scale, its legend in order, and each label with its place. Short texts that stand closer to another picture of the page are
 left out. Where the file proves it, a number also has its names:
 
 - its series, when the color of its bar stands in the legend with one name only;
@@ -234,7 +251,9 @@ left out. Where the file proves it, a number also has its names:
 - whether it is a number of the axis or a sum above a pile of bars.
 
 **What it answers.** One or two sentences and a list of values: series, category, value, and where the value comes from:
-`label`, `estimate` (read off the axis) or `unreadable`. It may not guess.
+`label`, `estimate` (read off the axis) or `unreadable`. It may not guess. Of a curve it gives the first, the last, the highest and the lowest value, and clear turning points. When
+the slices of one chart are different kinds of things, such as a sex beside parties, it says that the picture does not
+explain it.
 
 **What the server checks** (`service/pictureAnswer.js`):
 
@@ -247,7 +266,8 @@ left out. Where the file proves it, a number also has its names:
 | A gap where the file knows number and name | The value is added |
 | A number at the point where one curve ends and the next begins | It may be given for both |
 | A chart whose numbers are no letters in the file | Nothing to compare with: the page always goes to a person |
-| A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names, as on a map |
+| A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names. Of a map, only its sentences are added |
+| A title, a scale or an entry of the legend in the picture that the answer leaves out | It is added from the file |
 
 On 65 development files, 53 charts have at least three numbers at their bars, and for 29 charts the file proves names. Of 199 pairs
 of values that were swapped on purpose in those, all were found, and so was each invented number. In the other

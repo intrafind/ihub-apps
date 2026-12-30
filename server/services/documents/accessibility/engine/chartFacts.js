@@ -9,8 +9,11 @@
  *
  * @module services/documents/accessibility/engine/chartFacts
  */
+import { heightOf, join, middleOf, widthOf } from './boxes.js';
 import { isSolid } from './drawnBars.js';
 import { isSign, signOf } from './gatherCharts.js';
+import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
+import { isLegendHeading, legendsIn, linesOf } from './legends.js';
 
 /** `12,5 %`, `112,4 Mio. Euro`. */
 const NUMBER =
@@ -36,65 +39,24 @@ const FEWEST_ON_AXIS = 4;
 const MOST_ON_AXIS = 60;
 /** Labels a model gets of a drawing. A map can have thousands. */
 const MOST_LABELS = 250;
+/** Points. */
+const MOST_SIGN_WIDTH = 36;
+const SCALE_END = /(?<![\d.,])\d[\d.,]*\s?(?:m|km|Meter|Kilometer)$/u;
+/** Labels a drawing needs besides its title, and how much larger the title is. */
+const FEWEST_BESIDE_TITLE = 5;
+const LARGER = 1.25;
 
-const widthOf = box => box[2] - box[0];
-const heightOf = box => box[3] - box[1];
-const middleOf = (box, axis) => (box[axis] + box[axis + 2]) / 2;
-const join = (a, b) => [
-  Math.min(a[0], b[0]),
-  Math.min(a[1], b[1]),
-  Math.max(a[2], b[2]),
-  Math.max(a[3], b[3])
-];
 const gapOf = (a, b) =>
   Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3]));
 
 const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
 const pageOf = node => contentOf(node)[0]?.page;
 
-const charOf = ({ code, says }) =>
-  says ?? (code === 2 ? '-' : code >= 32 ? String.fromCodePoint(code) : ' ');
-
-/** The letters of a drawing as the labels a reader sees: words on one line, close to each other. */
-function labelsOf(letters) {
-  const labels = [];
-  let last = null;
-  for (const letter of letters) {
-    const char = charOf(letter);
-    if (!char.trim()) {
-      if (last) last.isSpaced = true;
-      continue;
-    }
-    const { fontSize, matrix } = letter.text;
-    const size = fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
-    const length = Math.hypot(matrix[0], matrix[1]) || 1;
-    const [cos, sin] = [matrix[0] / length, matrix[1] / length];
-    let gap = Infinity;
-    if (last) {
-      const { box } = last.letter;
-      const [dx, dy] = [letter.x - last.letter.x, letter.y - last.letter.y];
-      const width = Math.abs(cos) * widthOf(box) + Math.abs(sin) * heightOf(box);
-      const isOnLine = Math.abs(dy * cos - dx * sin) < 0.4 * size;
-      const along = dx * cos + dy * sin;
-      if (isOnLine && along > -0.2 * size) gap = along - width;
-    }
-    if (gap < 0.8 * size) {
-      last.text += (last.isSpaced || gap > 0.2 * size ? ' ' : '') + char;
-      last.box = join(last.box, letter.box);
-      last.letter = letter;
-      last.isSpaced = false;
-    } else {
-      last = { text: char, box: [...letter.box], size, letter, isSpaced: false };
-      labels.push(last);
-    }
-  }
-  return labels.map(({ text, box, size }) => ({
-    text,
-    box,
-    size,
-    isNumber: NUMBER.test(text) && !DATE.test(text)
+const labelsOf = letters =>
+  linesOf(letters).map(line => ({
+    ...line,
+    isNumber: NUMBER.test(line.text) && !DATE.test(line.text)
   }));
-}
 
 /** Letters with a shadow are there twice. Equal numbers of two bars stand further apart. */
 const withoutShadows = labels =>
@@ -178,7 +140,7 @@ function legendOf(labels, shapes) {
   const names = new Map();
   const used = new Set();
   for (const label of labels) {
-    if (label.isNumber) continue;
+    if (label.isNumber || isLegendHeading(label.text)) continue;
     const sign = signOf(label, signs);
     if (!sign) continue;
     const color = String(sign.isFilled === false ? sign.lineColor : sign.color);
@@ -291,6 +253,41 @@ function categoryAt(bar, { axis, row }) {
   return second && first.gap < 0.6 * second.gap ? first.label : null;
 }
 
+/** The legends of a drawing. In a chart a wide shape before a name is its bar. */
+const legendsOf = (labels, near, isMap) =>
+  legendsIn(labels, near, { hasKeys: isMap, widest: isMap ? undefined : MOST_SIGN_WIDTH });
+
+/** `1 : 750`, or the end of a bar that begins with `0`. */
+function scaleOf(labels) {
+  const written = labels.map(({ text }) => text.match(SCALE)?.[0]).find(Boolean);
+  if (written) return written.replace(/\s?:\s?/, ':');
+  const isLevel = (a, b) => Math.abs(a.box[1] - b.box[1]) < 0.5 * a.size;
+  const end = labels.find(
+    label =>
+      SCALE_END.test(label.text) &&
+      labels.some(other => /^0(?!\d)/.test(other.text) && isLevel(other, label))
+  );
+  const bar = labels.find(({ text }) => SCALE_BAR.test(text));
+  return (end || bar)?.text.match(SCALE_END)?.[0];
+}
+
+/** The lines in the largest letters, when they are much larger than the others: the title. */
+function titleInside(labels, box) {
+  const isWord = ({ text }) => /\p{L}{3}/u.test(text);
+  const sizes = labels.map(({ size }) => size).sort((a, b) => a - b);
+  const usual = sizes[sizes.length >> 1];
+  const largest = Math.max(...labels.filter(isWord).map(({ size }) => size));
+  if (labels.length < FEWEST_BESIDE_TITLE || !(largest > LARGER * usual)) return undefined;
+  const lines = labels.filter(({ size }) => Math.abs(size - largest) < 0.5);
+  const text = lines.map(line => line.text).join(' ');
+  const isOnTop = lines.every(line => middleOf(line.box, 1) > middleOf(box, 1));
+  const isTogether = lines.every(
+    (line, at) => !at || gapOf(lines[at - 1].box, line.box) < 1.2 * largest
+  );
+  const isTitle = isOnTop && isTogether && lines.every(isWord) && text.split(/\s+/).length > 1;
+  return isTitle && text.length < LONG_TEXT ? text : undefined;
+}
+
 /** Percent of the picture, from its left and its top. */
 const placeIn = (box, [left, bottom, right, top]) => [
   Math.round((100 * (middleOf(box, 0) - left)) / Math.max(1, right - left)),
@@ -325,7 +322,10 @@ function factsOfOne(figure, { characters, shapes }) {
   const bars = withoutPoints(drawn);
   const isUpright = isUprightIn(bars);
   const categories = categoriesOf(labels, bars, isUpright);
-  markAxes(labels.filter(label => !categories?.row.includes(label)));
+  // `1`, `2`, `3` before the names of a map are no axis.
+  const keyed = figure.isMap ? legendsOf(labels, near, true).filter(({ isKeys }) => isKeys) : [];
+  const isKey = ({ box }) => keyed.some(legend => gapOf(legend.box, box) === 0);
+  markAxes(labels.filter(label => !categories?.row.includes(label) && !isKey(label)));
   for (const label of labels) {
     // A year on a bar is its name.
     if (!label.isNumber || label.isAxis || YEAR.test(label.text)) continue;
@@ -338,7 +338,20 @@ function factsOfOne(figure, { characters, shapes }) {
     const category = categories && categoryAt(found.bar.box, categories);
     if (category) label.category = category.text;
   }
+  const hasAxis = labels.some(({ isAxis }) => isAxis);
+  const own = shapes.filter(({ key }) => keys.has(key));
+  const isMap = !hasAxis && (Boolean(figure.isMap) || isMapLike(own));
+  const entries = [
+    ...new Set(legendsOf(labels, near, isMap || figure.isPicture).flatMap(own => own.entries))
+  ];
+  const scale = hasAxis ? undefined : scaleOf(labels);
+  const found = titleInside(labels, figure.box);
+  // The names of the legend can be the largest letters.
+  const inside = entries.some(entry => found?.includes(entry)) ? undefined : found;
   return {
+    ...(isMap ? { isMap } : {}),
+    ...(scale ? { scale } : {}),
+    ...(inside ? { inside } : {}),
     labels: labels.map(({ text, box, isNumber, series, category, isAxis, isSum }) => ({
       text,
       place: placeIn(box, figure.box),
@@ -348,7 +361,7 @@ function factsOfOne(figure, { characters, shapes }) {
       ...(series ? { series } : {}),
       ...(category ? { category } : {})
     })),
-    legend: [...names.values()]
+    legend: entries.length > 1 || isMap ? entries : [...names.values()]
   };
 }
 
@@ -375,10 +388,11 @@ function figuresOf(nodes, found = []) {
  * @param {Object[]} figures - Nodes of the plan.
  * @param {Object} plan
  * @param {Object[]} [pages] - From `readDocument`. Without them only titles are found.
- * @returns {Map<number, { title?: string, foreign: Set<Object>, legend?: string[],
+ * @returns {Map<number, { title?: string, foreign: Set<Object>, legend?: string[], isMap?: boolean,
+ *   scale?: string, inside?: string,
  *   labels: Array<{ text: string, place: number[], isNumber: boolean, isAxis?: boolean,
  *   isSum?: boolean, series?: string, category?: string }> }>}
- *   `foreign`: nodes with a short text that belongs to another picture of the page.
+ *   `inside`: the title that stands in the drawing. `foreign`: nodes with a short text that belongs to another picture of the page.
  */
 export function factsOf(figures, plan, pages = []) {
   const texts = textsOf(plan.children);
@@ -437,10 +451,12 @@ function lineOf({ text, place, series, category, isAxis, isSum }) {
 }
 
 /** What the file says about a drawing, or nothing when it has no letters. */
-export function labelsText({ title, legend = [], labels = [] } = {}) {
+export function labelsText({ title, inside, scale, legend = [], labels = [] } = {}) {
   if (!labels.length) return '';
   return [
     ...(title ? [`Title: ${title}`] : []),
+    ...(inside && inside !== title ? [`Title in the picture: ${inside}`] : []),
+    ...(scale ? [`Scale: ${scale}`] : []),
     ...(legend.length ? [`Legend: ${legend.join('; ')}`] : []),
     ...labels.slice(0, MOST_LABELS).map(lineOf)
   ].join('\n');

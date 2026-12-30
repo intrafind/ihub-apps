@@ -158,6 +158,11 @@ iHub compares each value with the numbers in the file:
 - A value the model read off the axis is called "about". One it cannot read is called "not readable".
 - When the chart is a photo or a scan, there is nothing to compare with. Its page is always on your list.
 
+**Curves.** The description names the first, the last, the highest and the lowest value, and clear peaks and slumps.
+
+**Maps.** A map is one picture together with the names on it, its scale and its legend. Its description says each entry
+of the legend. When the model leaves out an entry, the scale or the title in the picture, iHub adds it from the file.
+
 **Text in a picture**, such as a date or an address, is part of the description word for word.
 
 **Descriptions in the file.** One that only repeats the caption or is a file name counts as missing. It stays until

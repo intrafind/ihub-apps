@@ -1,0 +1,465 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Finds the legends of maps and drawings: names in a column, each with a sign
+ * of its own look before it. Works on the letters and shapes of a page, because
+ * the entries can have come out as texts, as a list or as a table.
+ *
+ * @module services/documents/accessibility/engine/legends
+ */
+import { gapsOf, heightOf, isBeside, join, middleOf, widthOf } from './boxes.js';
+
+/** What stands above a legend. */
+const HEADING =
+  /^(?:Kartenl|L)egende(?!\p{L})|^(?:Karten)?(?:Zeichenerklärung|Planzeichen(?:erklärung)?|Signaturen?)(?!\p{L})|^(?:Map )?(?:Legend|Key)\s*:?$/iu;
+const LONGEST_HEADING = 40;
+/** What stands under a map is no entry of its legend. */
+const SOURCE = /^\W*(?:Quelle|Source|Datenquelle|Kartengrundlage|Stand|Hinweis)(?!\p{L})|©/iu;
+/** Letters. */
+const LONGEST_ENTRY = 110;
+const SAMPLE = /^[+\-–−]\s?\d+(?:$|\s+\p{L}{3})/u;
+/** The next line belongs to it. */
+const GOES_ON = /(?:\p{L}-|[,&/]|(?<!\p{L})(?:und|oder|and|or|der|des|die|von|für|in|of|the))$/u;
+const MANY_VALUES = /(?:\d+[.,]\d+\s?%.*){3}/u;
+const HAS_WORD = /\p{L}{3}/u;
+const SENTENCE = /\p{L}{3}[.!?](?:\s+\p{Lu}|$)/u;
+const SHORT_FORM = /(?:^|[\s(])(?:etc|usw|bzw|inkl|zzgl|insg|sonst)\./iu;
+/** Points. */
+const WIDEST_SIGN = 100;
+const HIGHEST_SIGN = 45;
+const SMALLEST_SIGN = 3;
+const SAME_EDGE = 3;
+/** Points from one entry to the next, and from a heading to the first one. */
+const ENTRY_GAP = 60;
+/** Between the columns of one legend. */
+const COLUMN_GAP = 160;
+/** In heights of a letter. */
+const SIGN_GAP = 4;
+const LINE_STEP = 1.75;
+const FEWEST_KEYS = 4;
+/** Shapes of one look and size. More are the points of a chart. */
+const MOST_ALIKE = 12;
+const MOST_POINTS = 5;
+/** Lines without signs under a heading. */
+const MOST_UNDER = 12;
+const KEY = /^(\p{Lu}{1,2}|\d{1,2})(?:$|\s(?=\p{L}{3})(.+))/u;
+/** Other shapes among the entries of a legend, for each entry. */
+const MOST_STRAY = 8;
+
+const charOf = ({ code, says }) =>
+  says ?? (code === 2 ? '-' : code >= 32 ? String.fromCodePoint(code) : ' ');
+
+/**
+ * Letters as the lines a reader sees: words on one line, close to each other.
+ *
+ * @param {Object[]} letters - Of `readDocument`, in the order they are read.
+ * @returns {Array<{ text: string, box: number[], size: number, isTurned?: boolean }>}
+ */
+export function linesOf(letters) {
+  const lines = [];
+  let last = null;
+  for (const letter of letters) {
+    const char = charOf(letter);
+    if (!char.trim()) {
+      if (last) last.isSpaced = true;
+      continue;
+    }
+    const { fontSize, matrix } = letter.text;
+    const size = fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
+    const length = Math.hypot(matrix[0], matrix[1]) || 1;
+    const [cos, sin] = [matrix[0] / length, matrix[1] / length];
+    let gap = Infinity;
+    if (last) {
+      const { box } = last.letter;
+      const [dx, dy] = [letter.x - last.letter.x, letter.y - last.letter.y];
+      const width = Math.abs(cos) * widthOf(box) + Math.abs(sin) * heightOf(box);
+      const isOnLine = Math.abs(dy * cos - dx * sin) < 0.4 * size;
+      const along = dx * cos + dy * sin;
+      if (isOnLine && along > -0.2 * size) gap = along - width;
+    }
+    if (gap < 0.8 * size) {
+      last.text += (last.isSpaced || gap > 0.2 * size ? ' ' : '') + char;
+      last.box = join(last.box, letter.box);
+      last.letter = letter;
+      last.isSpaced = false;
+    } else {
+      last = { text: char, box: [...letter.box], size, letter, isSpaced: false };
+      if (Math.abs(sin) > 0.2) last.isTurned = true;
+      lines.push(last);
+    }
+  }
+  return lines.map(({ text, box, size, isTurned }) => ({
+    text,
+    box,
+    size,
+    ...(isTurned ? { isTurned } : {})
+  }));
+}
+
+export const isLegendHeading = text =>
+  text.length <= LONGEST_HEADING && HEADING.test(text.replace(/^L egende/, 'Legende'));
+
+/** Whether a shape or a small picture can stand before an entry. */
+const isSign = ({ box }) =>
+  widthOf(box) <= WIDEST_SIGN &&
+  heightOf(box) <= HIGHEST_SIGN &&
+  widthOf(box) + heightOf(box) > SMALLEST_SIGN;
+
+/** A name on a map lies over the edges of what is drawn there. An entry has free ground. */
+const isOnMap = ({ box }, shapes) =>
+  shapes.some(({ box: other, points = 0, hasCurves, isPicture }) => {
+    if (isPicture || !(points > 8 || hasCurves)) return false;
+    const [left, right] = [Math.max(box[0] + 1, other[0]), Math.min(box[2] - 1, other[2])];
+    const [low, high] = [Math.max(box[1] + 1, other[1]), Math.min(box[3] - 1, other[3])];
+    if (left >= right || low >= high) return false;
+    return (
+      other[0] > box[0] + 1 ||
+      other[1] > box[1] + 1 ||
+      other[2] < box[2] - 1 ||
+      other[3] < box[3] - 1
+    );
+  });
+
+const lookOf = ({ color, lineColor, points, isPicture, key, isFilled }) =>
+  isPicture ? key : [isFilled === false ? '' : color, lineColor, points].join('|');
+
+const pointOf = shape =>
+  [lookOf(shape), Math.round(widthOf(shape.box)), Math.round(heightOf(shape.box))].join('|');
+
+/** The shapes right before a line, with their looks: a sign can be drawn in several pieces. */
+function signAt({ box, size }, signs) {
+  const own = signs.filter(({ box: sign }) => {
+    const gap = box[0] - sign[2];
+    const isLevel = isBeside(box, sign, 1, 0.3 * size) || isBeside(sign, box, 1, 0.3 * size);
+    return isLevel && gap > -2 && gap < Math.max(SIGN_GAP * size, 20);
+  });
+  if (!own.length) return null;
+  return {
+    box: own.map(({ box: sign }) => sign).reduce(join),
+    look: [...new Set(own.map(lookOf))].sort().join(' ')
+  };
+}
+
+/** `Bebauungs-` and `plänen` are one word. */
+const joined = lines =>
+  lines.reduce((text, line) =>
+    /\p{L}-$/u.test(text) && /^\p{Ll}/u.test(line) ? text.slice(0, -1) + line : `${text} ${line}`
+  );
+
+const isEntry = ({ text }) =>
+  text.length <= LONGEST_ENTRY &&
+  /[\p{L}\p{N}]/u.test(text) &&
+  !SOURCE.test(text) &&
+  !isLegendHeading(text) &&
+  !MANY_VALUES.test(text) &&
+  !(SENTENCE.test(text) && !SHORT_FORM.test(text) && text.split(/\s+/).length > 4);
+
+/** The lines that begin at one edge, from the top, cut where a sign stands or room is left. */
+function entriesOf(column, signs) {
+  const entries = [];
+  let last = null;
+  let seen = '';
+  for (const line of column) {
+    const sign = signAt(line, signs);
+    const step = last ? last.lines.at(-1).box[1] - line.box[1] : Infinity;
+    const isNext = step < LINE_STEP * line.size && Math.abs(last.size - line.size) < 1;
+    // The second line beside the sign of the first one.
+    const isSame = sign && last?.sign && String(sign.box) === seen;
+    // The first line stands above the middle of the sign.
+    const isSecond =
+      sign &&
+      last &&
+      !last.sign &&
+      last.lines.length === 1 &&
+      middleOf(sign.box, 1) > middleOf(line.box, 1) + 0.2 * line.size;
+    const isRest = last && GOES_ON.test(last.lines.at(-1).text);
+    if (isNext && (!sign || isSame || isSecond || isRest)) {
+      last.lines.push(line);
+      last.sign ??= sign;
+    } else {
+      last = { lines: [line], size: line.size, sign };
+      entries.push(last);
+    }
+    seen = sign ? String(sign.box) : '';
+  }
+  // The sign can stand beside the second line of an entry, when the entries are further apart.
+  const topOf = entry => entry.lines[0].box[1];
+  const signed = entries.filter(({ sign }) => sign);
+  const steps = signed.slice(1).map((entry, at) => signed[at].lines.at(-1).box[1] - topOf(entry));
+  entries.forEach((entry, at) => {
+    const above = entries[at - 1];
+    if (!entry.sign || !above || above.sign || above.lines.length > 1) return;
+    const step = topOf(above) - topOf(entry);
+    if (Math.abs(above.size - entry.size) > 0.5 || step > LINE_STEP * entry.size) return;
+    if (steps.length && Math.min(...steps) > 1.3 * step) entry.lines.unshift(...above.lines);
+  });
+  return entries.map(({ lines, size, sign }) => ({
+    text: joined(lines.map(({ text }) => text)),
+    isOnMap: lines.some(line => line.isOnMap),
+    box: [...lines.map(({ box }) => box), ...(sign ? [sign.box] : [])].reduce(join),
+    size,
+    sign,
+    place: lines.map(({ box }) => box).reduce(join)
+  }));
+}
+
+const isUnder = (a, b) =>
+  Math.abs(middleOf(a.sign.box, 0) - middleOf(b.sign.box, 0)) < SAME_EDGE ||
+  Math.abs(a.sign.box[0] - b.sign.box[0]) < 1;
+
+/** A text on a ground of its own, with an arrow or a picture before that ground. */
+const isCard = ({ place, sign }, shapes) =>
+  shapes.some(
+    ({ box, isFilled, isPicture }) =>
+      !isPicture &&
+      isFilled !== false &&
+      isBeside(place, box, 0) &&
+      isBeside(place, box, 1) &&
+      box[0] <= place[0] &&
+      box[2] >= place[2] &&
+      box[0] >= sign.box[2] - 1 &&
+      heightOf(box) < 6 * heightOf(place)
+  );
+
+/** Runs of entries with signs under each other that do not all look the same: bullets do. */
+function runsOf(entries, heading, shapes) {
+  const runs = [[]];
+  for (const entry of entries) {
+    const run = runs.at(-1);
+    const isFar = run.length && run.at(-1).box[1] - entry.box[3] > ENTRY_GAP;
+    if (!entry.sign || isFar || (run.length && !isUnder(run.at(-1), entry))) runs.push([]);
+    if (entry.sign) runs.at(-1).push(entry);
+  }
+  return runs.filter(run => {
+    if (!run.length || !run.every(isEntry)) return false;
+    if (run.every(({ text }) => /^[-−–\d.,\s]+$/.test(text))) return false;
+    // The names of boxes or formulas: `b`, `c2`.
+    if (2 * run.filter(({ text }) => /^\p{L}\d?$/u.test(text)).length >= run.length) return false;
+    if (run.length < 3 && !run.some(({ text }) => HAS_WORD.test(text))) return false;
+    if (run.filter(entry => isCard(entry, shapes)).length > 0.5 * run.length) return false;
+    const hidden = run.filter(entry => entry.isOnMap).length;
+    if (hidden && (run.length < 3 || hidden > 0.5 * run.length) && !heading(run)) return false;
+    const looks = new Set(run.map(({ sign }) => sign.look)).size;
+    return looks > 1 || (run.length === 1 && HAS_WORD.test(run[0].text) && heading(run));
+  });
+}
+
+/** Entries beside each other, each behind a sign of the same size and another look. */
+function rowsOf(lines, signs) {
+  const rows = [];
+  for (const { text, box, size, isOnMap: isHidden } of lines) {
+    if (isHidden) continue;
+    const sign = signAt({ box, size }, signs);
+    if (!sign || !isEntry({ text })) continue;
+    const entry = { text, sign, size, line: box, box: join(box, sign.box) };
+    const row = rows.find(
+      ([first]) =>
+        Math.abs(first.line[1] - box[1]) < 1.5 &&
+        Math.abs(first.size - size) < 0.5 &&
+        [widthOf, heightOf].every(side => Math.abs(side(first.sign.box) - side(sign.box)) < 1)
+    );
+    if (row) row.push(entry);
+    else rows.push([entry]);
+  }
+  return rows.filter(row => new Set(row.map(({ sign }) => sign.look)).size > 1);
+}
+
+const nameBeside = (key, lines) =>
+  lines.find(
+    line =>
+      HAS_WORD.test(line.text) &&
+      Math.abs(line.box[1] - key.box[1]) < 0.3 * key.size &&
+      line.box[0] > key.box[2] &&
+      line.box[0] - key.box[2] < SIGN_GAP * key.size
+  );
+
+/** Entries with a letter or a number for a sign: `A  Warnemünde`. */
+function keysOf(lines) {
+  const keys = lines.flatMap(line => {
+    const [, key, name] = line.text.match(KEY) || [];
+    if (!key) return [];
+    if (name) return [{ ...line, key, name, edge: null }];
+    const found = nameBeside(line, lines);
+    if (!found) return [];
+    const box = join(line.box, found.box);
+    return [{ ...line, key, name: found.text, edge: found.box[0], own: line.box, box }];
+  });
+  const columns = [];
+  for (const entry of keys.sort((a, b) => b.box[3] - a.box[3])) {
+    const isUnderOne = ([first]) =>
+      Math.abs(first.box[0] - entry.box[0]) < SAME_EDGE ||
+      (first.own &&
+        entry.own &&
+        Math.abs(middleOf(first.own, 0) - middleOf(entry.own, 0)) < SAME_EDGE);
+    const column = columns.find(own => isUnderOne(own) && Math.abs(own[0].size - entry.size) < 0.5);
+    if (column) column.push(entry);
+    else columns.push([entry]);
+  }
+  return columns
+    .filter(
+      column =>
+        column.length >= FEWEST_KEYS &&
+        new Set(column.map(({ key }) => key)).size === column.length &&
+        column.every(
+          ({ edge }, _, [first]) =>
+            edge === null || first.edge === null || Math.abs(edge - first.edge) < SAME_EDGE
+        )
+    )
+    .map(column => ({
+      box: column.map(({ box }) => box).reduce(join),
+      entries: column.map(({ key, name }) => `${key} ${name}`),
+      isKeys: true
+    }));
+}
+
+/** Names right under the word "Legende" at its own edge: their signs can be drawn in any way. */
+function linesUnder(heading, lines) {
+  const own = [];
+  let last = heading;
+  const under = lines
+    .filter(({ box }) => Math.abs(box[0] - heading.box[0]) < 1)
+    .sort((a, b) => b.box[3] - a.box[3]);
+  for (const line of under) {
+    if (line === heading || line.box[3] > last.box[3] - 1) continue;
+    const isNext = last.box[1] - line.box[3] < line.size;
+    if (!isNext || !isEntry(line) || !HAS_WORD.test(line.text)) break;
+    own.push(line);
+    last = line;
+  }
+  return own.length <= MOST_UNDER ? own : [];
+}
+
+/** More than two signs under each other at one edge: the points of a chart never are. */
+const isColumn = signs =>
+  signs.length > 2 &&
+  [0, 2].some(side => signs.every(sign => Math.abs(sign[side] - signs[0][side]) < 0.5));
+
+const groupOf = entries => ({
+  box: entries.map(({ box }) => box).reduce(join),
+  entries: entries.map(({ text }) => text),
+  signs: entries.map(({ sign }) => sign.box)
+});
+
+/** Between names on a map lie streets and houses, in a legend nothing but its signs. */
+const isCrowded = ({ box, entries, signs, heading }, shapes) =>
+  !heading &&
+  shapes.filter(
+    ({ box: own }) =>
+      isBeside(own, box, 0) &&
+      isBeside(own, box, 1) &&
+      !signs.some(sign => gapsOf(own, sign).join() === '0,0')
+  ).length >
+    MOST_STRAY * entries.length;
+
+/**
+ * @param {Array<{ text: string, box: number[], size: number }>} all - Lines, of `linesOf`.
+ * @param {Object[]} shapes - Of a page, pictures too.
+ * @param {{ hasKeys?: boolean, widest?: number }} [options] - `hasKeys`: also names with a letter for a
+ *   sign; `widest`: points of a sign.
+ * @returns {Array<{ box: number[], entries: string[], heading?: string, isKeys?: boolean }>}
+ *   From the left, each from the top. A heading is only there when the file has one.
+ */
+export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN } = {}) {
+  const lines = all
+    .filter(({ isTurned }) => !isTurned)
+    .map(line => ({ ...line, isOnMap: isOnMap(line, shapes) }));
+  // The ground of a cell or a button is none.
+  const words = lines.filter(({ text }) => HAS_WORD.test(text));
+  const hasWord = ({ box: sign }) =>
+    words.some(({ box }) => isBeside(box, sign, 0) && isBeside(box, sign, 1));
+  const signs = shapes.filter(
+    shape => isSign(shape) && widthOf(shape.box) <= widest && !hasWord(shape)
+  );
+  const headings = lines.filter(({ text }) => isLegendHeading(text));
+  const headingOf = ({ box }) =>
+    headings.find(
+      ({ box: own }) =>
+        own[1] >= box[3] - 2 && own[1] - box[3] < ENTRY_GAP && gapsOf(own, box)[0] < ENTRY_GAP
+    );
+  // The points of a chart with their names: many look like each of them.
+  const counts = new Map();
+  for (const shape of shapes) counts.set(pointOf(shape), (counts.get(pointOf(shape)) || 0) + 1);
+  const isPoint = sign =>
+    signs.some(
+      shape => gapsOf(shape.box, sign).join() === '0,0' && counts.get(pointOf(shape)) > MOST_ALIKE
+    );
+  const isPoints = group =>
+    !headingOf(group) &&
+    group.entries.length <= MOST_POINTS &&
+    !isColumn(group.signs || []) &&
+    group.signs?.every(isPoint);
+  const columns = [];
+  for (const line of lines) {
+    if (headings.includes(line)) continue;
+    const column = columns.find(([first]) => Math.abs(first.box[0] - line.box[0]) < SAME_EDGE);
+    if (column) column.push(line);
+    else columns.push([line]);
+  }
+  const found = [];
+  const single = [];
+  for (const column of columns) {
+    const entries = entriesOf(
+      column.sort((a, b) => b.box[3] - a.box[3]),
+      signs
+    );
+    for (const run of runsOf(entries, runs => headingOf(runs[0]), shapes)) {
+      const group = groupOf(run);
+      const isStray = isPoints(group) || isCrowded({ ...group, heading: headingOf(group) }, shapes);
+      if (!isStray) found.push(group);
+    }
+    single.push(
+      ...entries
+        .filter(
+          entry => entry.sign && !entry.isOnMap && isEntry(entry) && HAS_WORD.test(entry.text)
+        )
+        .map(own => groupOf([own]))
+    );
+  }
+  const isIn = ({ box }) => found.some(({ box: own }) => gapsOf(own, box).join() === '0,0');
+  if (hasKeys) found.push(...keysOf(lines).filter(group => !isIn(group)));
+  for (const row of rowsOf(lines, signs)) {
+    const group = groupOf(row.sort((a, b) => a.box[0] - b.box[0]));
+    if (!isIn(group) && !isPoints(group)) found.push(group);
+  }
+  // A last column with one entry only.
+  const columnsOfMany = [...found];
+  for (const group of single) {
+    const isBesideOne = columnsOfMany.some(
+      ({ box }) => gapsOf(box, group.box)[1] === 0 && gapsOf(box, group.box)[0] < COLUMN_GAP
+    );
+    if (isBesideOne && !isIn(group) && !isPoints(group) && !isCrowded(group, shapes))
+      found.push(group);
+  }
+  // `+6600  more cars`: the number is the sign.
+  for (const key of lines) {
+    const group = found.find(
+      ({ box }) => Math.abs(box[0] - key.box[0]) < 5 && gapsOf(box, key.box)[1] < 3 * key.size
+    );
+    if (!group || !SAMPLE.test(key.text) || isIn(key)) continue;
+    const name = HAS_WORD.test(key.text) ? null : nameBeside(key, lines);
+    const entry = name ? { text: `${key.text} ${name.text}`, box: join(key.box, name.box) } : key;
+    if (!HAS_WORD.test(entry.text) || !isEntry(entry)) continue;
+    group.box = join(group.box, entry.box);
+    group.entries.push(entry.text);
+  }
+  for (const heading of headings) {
+    if (found.some(group => headingOf(group) === heading)) continue;
+    const own = linesUnder(heading, lines);
+    if (own.length > 1) found.push(groupOf(own.map(line => ({ ...line, sign: line }))));
+  }
+  for (const group of found) {
+    const heading = headingOf(group);
+    if (!heading) continue;
+    group.heading = heading.text;
+    group.box = join(group.box, heading.box);
+  }
+  return found
+    .sort((a, b) => a.box[0] - b.box[0] || b.box[3] - a.box[3])
+    .map(({ box, entries, heading, isKeys }) => ({
+      box,
+      entries,
+      ...(heading ? { heading } : {}),
+      ...(isKeys ? { isKeys } : {})
+    }));
+}

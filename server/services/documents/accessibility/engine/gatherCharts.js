@@ -6,13 +6,30 @@
  * names of its bars, its legend. Without this a reader hears them as loose
  * words around a picture. The title, the caption and the source stay text.
  *
+ * Maps are gathered after the charts, see `gatherMaps.js`.
+ *
  * Works on the plan. The labels keep their letters in the file: they are moved
  * into the figure, and only short pieces are ever moved.
  *
  * @module services/documents/accessibility/engine/gatherCharts
  */
 
+import {
+  areaOf,
+  common,
+  gapsOf,
+  heightOf,
+  isBeside,
+  join,
+  middleOf,
+  padded,
+  shareIn,
+  widthOf,
+  within
+} from './boxes.js';
 import { barsOf, isSolid } from './drawnBars.js';
+import { gatherMaps } from './gatherMaps.js';
+import { linesOf } from './legends.js';
 import { gathererOf } from './readingView.js';
 
 const HEADING = /^H[1-6]?$/;
@@ -42,9 +59,11 @@ const SMALLEST_AREA = 5000;
 const LONGEST_NAME = 25;
 const LOOSE = 1.6;
 const FEWEST_LABELS = 3;
+/** Names of points in one chart. */
+const MANY_NAMES = 6;
 /** What an axis counts, and the line of an average. */
 const MEASURE =
-  /^(?:\(?(?:in|je|pro|per)\s|Anzahl|Personen|Einwohner|Alter|Jahre?|Prozent|Anteile?|Angaben|Tsd|Mio|Mrd|Mill|TEUR|EUR|Euro|Index|Number|Percent|[%‰€])(?!\p{L})/iu;
+  /\s(?:in|je)\s(?:%|EUR|Euro|Prozent|Mio\.?|Tsd\.?|km²?|Jahren)(?:\s(?:EUR|Euro|€))?\)?$|^(?:\(?(?:in|je|pro|per)\s|Anzahl|Personen|Einwohner|Alter|Jahre?|Prozent|Anteile?|Angaben|Tsd|Mio|Mrd|Mill|TEUR|EUR|Euro|Index|Number|Percent|[%‰€])(?!\p{L})/iu;
 const AVERAGE =
   /^\W*(?:Ø|(?:Durchschnitt|Mittelwert|Median|Mittel|Average|Mean)(?:swert|lich)?(?!\p{L}))/iu;
 /** Share of the cells of a table that is no table. */
@@ -68,40 +87,6 @@ const LARGEST_FRAME = 0.6;
 const LEAST_FRAMED = 0.8;
 /** Points from a chart to a piece of it that looks like its others. */
 const LIKE_GAP = 30;
-
-const widthOf = box => box[2] - box[0];
-const heightOf = box => box[3] - box[1];
-const areaOf = box => Math.max(0, widthOf(box)) * Math.max(0, heightOf(box));
-const middleOf = (box, axis) => (box[axis] + box[axis + 2]) / 2;
-const join = (a, b) => [
-  Math.min(a[0], b[0]),
-  Math.min(a[1], b[1]),
-  Math.max(a[2], b[2]),
-  Math.max(a[3], b[3])
-];
-const common = (a, b) =>
-  areaOf([Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])]);
-const within = (box, clip) => {
-  const left = Math.min(Math.max(box[0], clip[0]), clip[2]);
-  const bottom = Math.min(Math.max(box[1], clip[1]), clip[3]);
-  return [
-    left,
-    bottom,
-    Math.max(left, Math.min(box[2], clip[2])),
-    Math.max(bottom, Math.min(box[3], clip[3]))
-  ];
-};
-/** So that a line has an area. */
-const padded = ([left, bottom, right, top]) => [left - 0.5, bottom - 0.5, right + 0.5, top + 0.5];
-const shareIn = (inner, outer) => common(inner, outer) / Math.max(areaOf(inner), 0.01);
-/** How far apart two boxes are, across and up. */
-const gapsOf = (a, b) => [
-  Math.max(0, a[0] - b[2], b[0] - a[2]),
-  Math.max(0, a[1] - b[3], b[1] - a[3])
-];
-/** Whether the middle of a box is between the edges of the other one. */
-const isBeside = (box, other, axis, room = 0) =>
-  middleOf(box, axis) > other[axis] - room && middleOf(box, axis) < other[axis + 2] + room;
 
 const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
 const cellsOf = node =>
@@ -248,10 +233,14 @@ class Page {
       .sort((a, b) => areaOf(b) - areaOf(a))[0];
   }
 
+  shapesOf(node) {
+    const keys = new Set(contentOf(node).flatMap(({ keys: own = [] }) => own));
+    return this.shapes.filter(({ key }) => keys.has(key));
+  }
+
   /** What a figure draws, and what that covers: its own box can be wider. */
   drawnBy(node) {
-    const keys = new Set(contentOf(node).flatMap(({ keys: own = [] }) => own));
-    const shapes = this.shapes.filter(({ key }) => keys.has(key));
+    const shapes = this.shapesOf(node);
     const letters = this.lettersOf(node).map(({ box }) => box);
     const boxes = [...shapes.map(({ box }) => box), ...letters];
     const core = shapes.length ? boxes.reduce(join) : node.box;
@@ -277,6 +266,11 @@ class Page {
   }
 }
 
+/** An entry of a list, or the second half of a word. */
+const isListed = text =>
+  /^(?:[^\p{L}\p{N}\s]{1,3}\s|[-\u00AD]\p{Ll}|[.•▪■●:]+)/u.test(text) &&
+  !/^[=+Ø<>%‰€$]/u.test(text);
+
 function kindOf(text) {
   const count = (text.match(LETTERS) || []).length;
   if (!text || ABOUT.test(text)) return null;
@@ -293,12 +287,7 @@ function kindOf(text) {
   )
     return null;
   if (words.length > 3 && SENTENCE_END.test(text) && !SHORT_FORM.test(text)) return null;
-  // An entry of a list, or the second half of a word.
-  if (
-    /^(?:[^\p{L}\p{N}\s]{1,3}\s|[-\u00AD]\p{Ll}|[.•▪■●:]+)/u.test(text) &&
-    !/^[=+Ø<>]/u.test(text)
-  )
-    return null;
+  if (isListed(text)) return null;
   if (count <= LONGEST_LABEL && words.length <= MOST_WORDS) return 'name';
   return count <= LONGEST_LEGEND ? 'long' : null;
 }
@@ -457,10 +446,10 @@ function isAxisName({ box, size, text, kind, count, node }, chartAround) {
   // The legend in the frame of the chart.
   if (isInFrame && labels.length >= FEWEST_LABELS && box[3] <= core[1] && up < 5 * size)
     return true;
-  if (kind !== 'name') return false;
+  const isMeasure = MEASURE.test(text);
+  if (kind !== 'name' && !isMeasure) return false;
   const reach = (isInFrame ? 5 : 2.5) * size;
   if (up >= reach || across > size) return false;
-  const isMeasure = MEASURE.test(text);
   if (box[1] >= chart[3] - 2 * size)
     return (
       count <= LONGEST_NAME &&
@@ -549,6 +538,133 @@ function takeLabels(chart, labels, isFree, page) {
       if (chart.labels.includes(label) || !isFree(label)) continue;
       if (!belongs(label, chart, labels, page) || !grow(chart, label)) continue;
       chart.labels.push(label);
+      isMore = true;
+    }
+  }
+}
+
+/** Texts of about one line that no rule took, because one of them is long or stands alone. */
+function restOf(nodes, page, taken) {
+  return nodes.flatMap(node => {
+    if (node.role !== 'P' || taken.has(node)) return [];
+    if (contentOf(node).some(({ annotation }) => annotation !== undefined)) return [];
+    const seen = page.look(node);
+    const text = page.textOf(node);
+    if (!seen || seen.isTurned || seen.count > LONGEST_LEGEND || ABOUT.test(text)) return [];
+    if (/^[*¹²³]|^\d\)/u.test(text) || (SENTENCE_END.test(text) && !SHORT_FORM.test(text)))
+      return [];
+    const kind = NUMBER.test(text) ? 'number' : 'name';
+    if (kind === 'name' && isListed(text)) return [];
+    return [{ ...seen, text, kind, names: 1, reach: seen.box, isLegend: false }];
+  });
+}
+
+/** The usual step between things in one line, or nothing when there are too few. */
+function stepOf(boxes, axis) {
+  const places = boxes.map(box => middleOf(box, axis)).sort((a, b) => a - b);
+  const steps = places.slice(1).map((place, at) => place - places[at]);
+  const wide = steps.filter(step => step > 1).sort((a, b) => a - b);
+  return wide.length >= FEWEST_LABELS - 1 ? wide[wide.length >> 1] : 0;
+}
+
+/** Whether a text continues a row or a column of labels that the chart has already. */
+function isInLine({ box, size, text }, peers) {
+  const isNumber = NUMBER.test(text);
+  const alike = peers.filter(
+    peer => Math.abs(peer.size - size) < 0.15 * size && NUMBER.test(peer.text) === isNumber
+  );
+  const isAt = edge => other => Math.abs(other.box[edge] - box[edge]) < 0.3 * size;
+  return [
+    [2, 1],
+    [0, 1],
+    [1, 0]
+  ].some(([edge, along]) => {
+    const line = alike.filter(isAt(edge)).map(peer => peer.box);
+    const step = stepOf(line, along);
+    // A title over the names can begin where they begin.
+    if (!isNumber && edge === 0 && widthOf(box) > 1.5 * Math.max(...line.map(widthOf)))
+      return false;
+    const gap = Math.min(
+      ...line.map(other => Math.abs(middleOf(other, along) - middleOf(box, along)))
+    );
+    return step > size && gap > 0.8 * size && gap < 1.7 * step;
+  });
+}
+
+/** Names that end at one edge beside the bars. The lines of a text begin at one edge. */
+const isColumnBeside = (label, rest, { box: chart, core }) => {
+  const { box, size } = label;
+  const [across] = gapsOf(box, chart);
+  if (!isBeside(box, chart, 1, size) || across > SMALLEST_ROOM) return false;
+  const column = rest.filter(
+    other =>
+      Math.abs(other.box[2] - box[2]) < 0.3 * size && Math.abs(other.size - size) < 0.15 * size
+  );
+  if (column.length <= FEWEST_LABELS) return false;
+  const lefts = column.map(other => other.box[0]);
+  const area = column.map(other => other.box).reduce(join);
+  return (
+    Math.max(...lefts) - Math.min(...lefts) > 2 * size && heightOf(area) > 0.6 * heightOf(core)
+  );
+};
+
+/** Numbers at even steps in one row or column: an axis that nobody took. */
+function isOnFreeAxis(label, rest, { box: chart }) {
+  if (label.kind !== 'number' || Math.max(...gapsOf(label.box, chart)) > 2 * label.size)
+    return false;
+  return [
+    [2, 1],
+    [0, 1],
+    [1, 0]
+  ].some(([edge, along]) => {
+    const line = rest.filter(
+      ({ kind, box, size }) =>
+        kind === 'number' &&
+        Math.abs(box[edge] - label.box[edge]) < 0.3 * size &&
+        isBeside(box, chart, along, size)
+    );
+    const step = stepOf(
+      line.map(({ box }) => box),
+      along
+    );
+    const places = line.map(({ box }) => middleOf(box, along)).sort((a, b) => a - b);
+    const isEven = places.slice(1).every((at, i) => Math.abs(at - places[i] - step) < 0.1 * step);
+    return line.length > FEWEST_LABELS && step > label.size && isEven;
+  });
+}
+
+/** One more name among those of the points of a chart. */
+const isAmongNames = ({ box, size, kind, count }, peers, { core }) =>
+  kind === 'name' &&
+  count <= LONGEST_NAME &&
+  shareIn(box, core) > 0.9 &&
+  peers.filter(
+    peer =>
+      Math.abs(peer.size - size) < 0.15 * size &&
+      /\p{L}{3}/u.test(peer.text) &&
+      shareIn(peer.box, core) > 0.9
+  ).length >= MANY_NAMES;
+
+/** The labels that are missing in the rows and columns of a chart. */
+function completeLines(chart, nodes, taken, page) {
+  const rest = restOf(nodes, page, taken);
+  if (!rest.length) return;
+  const own = [chart.node, ...chart.labels.map(({ node }) => node)];
+  const peers = own.flatMap(node => linesOf(page.lettersOf(node)));
+  for (let isMore = true; isMore;) {
+    isMore = false;
+    for (const label of rest) {
+      if (chart.labels.includes(label)) continue;
+      const isLevel = [0, 1].some(axis => isBeside(label.box, chart.box, axis, label.size));
+      const isMissing =
+        isInLine(label, peers) ||
+        isColumnBeside(label, rest, chart) ||
+        isOnFreeAxis(label, rest, chart) ||
+        isAmongNames(label, peers, chart);
+      if (!isLevel || !isMissing) continue;
+      if (!grow(chart, { ...label, isLegend: true })) continue;
+      chart.labels.push(label);
+      peers.push(label);
       isMore = true;
     }
   }
@@ -796,6 +912,21 @@ function chartsOf(nodes, page) {
       taken.add(other.node);
     }
     takeLabels(figure, own, isFree, page);
+    if (!figure.node.isPicture) {
+      const held = new Set([...taken, ...figure.labels.map(({ node }) => node)]);
+      const isCloser = node =>
+        others.some(({ core, node: other }) => {
+          const { box } = node;
+          if (!box || taken.has(other) || areaOf(core) < SMALLEST_AREA) return false;
+          return Math.hypot(...gapsOf(box, core)) < Math.hypot(...gapsOf(box, figure.box));
+        });
+      completeLines(
+        figure,
+        nodes.filter(node => !isCloser(node)),
+        held,
+        page
+      );
+    }
     for (const { node } of figure.labels) taken.add(node);
     if (figure.labels.length || figure.pieces.length) charts.push(figure);
   }
@@ -842,7 +973,7 @@ const holds = (node, wanted) =>
 /**
  * @param {Object} plan - Is changed: labels of charts move into their figures.
  * @param {Object[]} pages - From `readDocument`.
- * @returns {{ charts: number, labels: number, pieces: number }}
+ * @returns {{ charts: number, labels: number, pieces: number, maps: number }}
  */
 export function gatherCharts(plan, pages) {
   let gather = null;
@@ -850,7 +981,7 @@ export function gatherCharts(plan, pages) {
   let id = highest;
   const nextId = () => (id += 1);
   const gone = new Set();
-  const stats = { charts: 0, labels: 0, pieces: 0 };
+  const stats = { charts: 0, labels: 0, pieces: 0, maps: 0 };
   const byPage = new Map();
   for (const node of plan.children) {
     const at = contentOf(node)[0]?.page;
@@ -896,6 +1027,17 @@ export function gatherCharts(plan, pages) {
       stats.charts += 1;
       stats.labels += chart.labels.length;
       stats.pieces += chart.pieces.length;
+    }
+    const left = nodes.filter(node => !gone.has(node));
+    for (const map of gatherMaps(left, page, kindOf)) {
+      const { node, box, parts, keys } = map;
+      if (keys.length) node.content = [...contentOf(node), { page: index, keys }];
+      const isPiece = ({ role }) => role === 'Figure';
+      const looks = own => ({ node: own });
+      const pieces = parts.filter(isPiece).map(looks);
+      const labels = parts.filter(part => !isPiece(part)).map(looks);
+      merge({ node, box, labels, pieces }, page).forEach(part => gone.add(part));
+      stats.maps += 1;
     }
   }
   if (gone.size) {
