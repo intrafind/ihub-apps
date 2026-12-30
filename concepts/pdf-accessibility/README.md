@@ -42,7 +42,7 @@ headings.
 1. **Question.** The model gets the picture of the page, with a numbered frame around each block, and the list
    of the blocks as they are read. Pages with nearly no text, or with one plain column of paragraphs, are left out.
 2. **Answer.** Right, wrong or unsure, and corrections: order, roles, blocks to join or split, heads of a table,
-   a new table, a table that is none.
+   a table laid again, a table that goes on from the page before, a table that is none.
 3. **Check.** Each step is checked for itself. One that is not possible is left out, the others are done. In the
    end the page must have the same letters as before, or nothing is changed. Only page numbers and heads or feet
    that repeat may fall silent.
@@ -63,6 +63,21 @@ headings.
    answer without the grade counts as `misleads`.
 7. **Picture.** 1,400 pixels on the longest side. Numbers stand where they cover no letters. Letters smaller than
    about 7 points on A4 are hard to read in it.
+
+**Tables.** The list shows a table as a grid: rows with numbers, `H:` for a head, `<` and `^` for places that a cell
+beside or above covers, and a number (`#103`) for each line of print, cut where a wide gap is (`reviewLines.js`).
+Loose texts that look like parts of a table have such numbers, too. To lay a table again (`layTables`), the model
+names the blocks that belong in it, one line of each column, and the highest line of each row. The places on the
+page say where all other lines go (`tableGrid.js`), so the answer is short also for a long table. Only heads over
+several columns need to be named one by one (`cells`). It is refused when a column was forgotten (two lines far
+apart in one cell, in a quarter of the rows), when two rows are the same, or when the table also stands on other
+pages with another number of columns. A table that goes on from the page before has the number 0; only its rows on
+this page can change. `isTableContinued` puts two tables together, after all pages are corrected: both need as many
+columns, and no heading or picture may stand between them. What does stand between them is read after the table.
+
+Test of the places alone, without a model: 379 tables with two or more columns in 68 files were laid again from their
+own columns, rows and wide heads. 285 came out the same, in most of the others only the name of a group of
+rows went over the full width; no text was lost.
 
 A chart counts as described only with a value that the words around it do not say, see [Descriptions of pictures](#descriptions-of-pictures).
 

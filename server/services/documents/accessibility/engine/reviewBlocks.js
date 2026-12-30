@@ -9,12 +9,19 @@
  * @module services/documents/accessibility/engine/reviewBlocks
  */
 import { gathererOf } from './readingView.js';
+import { linerOf } from './reviewLines.js';
 
 /** Letters of a block that are shown, from its start and its end. */
 const START = 90;
 const END = 40;
 const CELL = 36;
-const MOST_ROWS = 40;
+/** Of a line that is not the first of its cell: enough to find it on the page. */
+const NEXT_LINE = 16;
+const MOST_ROWS = 60;
+/** Text of more lines than this is no part of a table that came out loose. */
+const MOST_LINES = 40;
+/** The numbers of the lines begin here, or at a later hundred, so nobody takes them for blocks. */
+const HUNDRED = 100;
 const MOST_HIDDEN = 12;
 /** A page with less text says too little to be read wrongly. */
 const FEW_LETTERS = 60;
@@ -108,19 +115,53 @@ export function rowsOf(table) {
   return rows;
 }
 
+/** Whether a row is a name for the rows below it: one head, and nothing beside it. */
+export function isGroupName({ children = [] }) {
+  const filled = children.filter(cell => cell.content?.length || cell.children?.length);
+  return (
+    filled.length === 1 &&
+    filled[0] === children[0] &&
+    filled[0].role === 'TH' &&
+    filled[0].scope === 'Row' &&
+    (children.length > 1 || filled[0].colSpan > 1)
+  );
+}
+
 /** How many rows at the start and columns at the left are heads. */
 function headsOf(rows) {
   let headRows = 0;
   const isHeadRow = ({ children = [] }) =>
-    children.length > 0 && children.every(({ role }) => role === 'TH');
+    children.length > 0 &&
+    children.every(({ role }) => role === 'TH') &&
+    !isGroupName({ children });
   while (headRows < rows.length && isHeadRow(rows[headRows])) headRows += 1;
+  const rest = rows.slice(headRows).filter(row => !isGroupName(row));
   const isNamed = ({ children = [] }) => children[0]?.role === 'TH';
-  const rest = rows.slice(headRows);
   return {
     headRows,
     headColumns: rest.length && rest.filter(isNamed).length > rest.length / 2 ? 1 : 0
   };
 }
+
+/** The columns of a table by its rows of cells, with cells over several rows. */
+export function gridOf(rows) {
+  const taken = rows.map(() => []);
+  rows.forEach((cells, at) => {
+    let column = 0;
+    for (const cell of cells) {
+      while (taken[at][column]) column += 1;
+      const [wide, high] = [cell.colSpan || 1, cell.rowSpan || 1];
+      for (let down = 0; down < high && at + down < rows.length; down += 1) {
+        for (let right = 0; right < wide; right += 1) {
+          taken[at + down][column + right] = { cell, isFirst: !down && !right, isBelow: down > 0 };
+        }
+      }
+      column += wide;
+    }
+  });
+  return taken;
+}
+export const widthOf = rows => Math.max(0, ...gridOf(rows).map(({ length }) => length));
 
 const clip = (text, start, end = 0) =>
   text.length <= start + end + 3
@@ -207,10 +248,14 @@ function hiddenOn({ index, characters, shapes, pageBox }, used) {
  *   `{ number, id, role, box, text, depth?, rows?, isRunning }`; `hidden` has what is not read, with
  *   numbers that go on after the blocks; `before` has blocks that began on an earlier page, and
  *   `under` the headings the page stands under. `isScan`: its words were recognised;
- *   `tableBefore`: a table at the end of the page before that may go on here.
+ *   `tableBefore`: a table at the end of the page before that may go on here. `lines` of a block are
+ *   its pieces, see `reviewLines.js`, with a `number` where the list shows them; those of a table
+ *   are also in its cells. `rowsAt`: which rows of the whole table `rows` are. The table that goes
+ *   on from the page before has the number 0.
  */
 export function blocksOf(plan, pages) {
   const gather = gathererOf(pages);
+  const linesOf = linerOf(pages);
   const used = usedIn(plan);
   const views = pages.map(page => ({
     index: page.index,
@@ -243,17 +288,25 @@ export function blocksOf(plan, pages) {
           .slice(0, block.headRows)
           .flatMap(row => row.children || [])
           .map(cell => gather(cell).text);
-        block.rows = rows
-          .map(row =>
-            (row.children || []).map(cell => ({
+        const shown = rows
+          .map((row, at) => ({
+            at,
+            isGroup: isGroupName(row),
+            cells: (row.children || []).map(cell => ({
               isHead: cell.role === 'TH',
               colSpan: cell.colSpan || 1,
-              ...gather(cell, page)
+              ...(cell.rowSpan > 1 ? { rowSpan: cell.rowSpan } : {}),
+              ...gather(cell, page),
+              lines: linesOf(cell, page)
             }))
-          )
+          }))
           // A row on another page has nothing here.
-          .filter(cells => cells.some(cell => cell.box));
-      }
+          .filter(({ cells }) => cells.some(cell => cell.box));
+        block.rows = shown.map(({ cells }) => cells);
+        block.rowsAt = shown.map(({ at }) => at);
+        block.groupRows = shown.flatMap(({ isGroup }, at) => (isGroup ? [at + 1] : []));
+        block.lines = block.rows.flat().flatMap(({ lines }) => lines);
+      } else block.lines = linesOf(node, page);
       view[at ? 'before' : 'blocks'].push(block);
       under[page] ??= path;
     });
@@ -280,7 +333,9 @@ export function blocksOf(plan, pages) {
     for (const entry of view.hidden) {
       entry.number = number += 1;
       entry.text ??= gather({ content: entry.content }, view.index).text;
+      entry.lines = linesOf(entry, view.index);
     }
+    numberLines(view, content => gather({ content }, view.index).text);
     for (const entry of [...view.blocks, ...view.hidden]) {
       const margin = EDGE * (top - bottom);
       entry.isAtEdge = entry.box[1] > top - margin || entry.box[3] < bottom + margin;
@@ -307,14 +362,43 @@ export function blocksOf(plan, pages) {
     view.isScan = Boolean(plan.pages[at]?.reasons?.includes('read-from-scan'));
     // Two tables in the plan can be one for the eye: whoever looks has to know its heads.
     const isText = ({ isRunning }) => !isRunning;
+    const isBreak = ({ role }) => /^H\d|^Figure$/.test(role);
     const first = view.before.length ? null : view.blocks.find(isText);
-    const last =
-      views[at - 1] && [...views[at - 1].before, ...views[at - 1].blocks].findLast(isText);
-    if (first?.rows?.length && last?.rows?.length && widthOf(first) === widthOf(last)) {
-      view.tableBefore = last;
+    const above = views[at - 1] ? [...views[at - 1].before, ...views[at - 1].blocks] : [];
+    const last = above.findLastIndex(({ rows }) => rows?.length);
+    if (first && last >= 0 && !isBreak(first) && !above.slice(last + 1).some(isBreak)) {
+      view.tableBefore = above[last];
     }
   });
   return views;
+}
+
+/** Whether a text looks like a part of a table: its lines have gaps, or most of them end early. */
+function isLoose({ role, box, lines }, isBesideTable) {
+  if (!TEXTS.test(role) || role === 'TOCI') return false;
+  if (lines.length < 2 || lines.length > MOST_LINES) return false;
+  const isGap = (line, at) => at > 0 && Math.abs(line.box[1] - lines[at - 1].box[1]) < 2;
+  if (lines.some(isGap)) return true;
+  const isShort = line => line.box[2] - line.box[0] < 0.8 * (box[2] - box[0]);
+  return isBesideTable && lines.slice(0, -1).filter(isShort).length * 2 >= lines.length - 1;
+}
+
+/** Gives the lines of tables and of what may be a part of one a number and their text. */
+function numberLines({ before, blocks, hidden }, textOf) {
+  const table = before.findLast(({ rows }) => rows);
+  if (table) table.number = 0;
+  let number = HUNDRED * Math.max(1, Math.ceil((blocks.length + hidden.length + 1) / HUNDRED));
+  const all = [...(table ? [table] : []), ...blocks];
+  const hasTable = all.some(({ rows }) => rows);
+  for (const block of all) {
+    if (!block.rows && !isLoose(block, hasTable)) continue;
+    block.hasLines = true;
+    for (const line of block.lines) {
+      line.number = number += 1;
+      line.text = line.kind === 'field' ? '(field)' : textOf(line.content);
+      if (line.kind === 'picture' && !line.text) line.text = '(picture)';
+    }
+  }
 }
 
 const ENDS = /[.!?:;,)"“”»]$/;
@@ -354,24 +438,28 @@ export const marksOf = ({ blocks, hidden }) => [
   }))
 ];
 
-const widthOf = ({ rows }) =>
-  Math.max(...rows.map(cells => cells.reduce((sum, { colSpan }) => sum + colSpan, 0)));
-
 const quoted = (text, start, end) => JSON.stringify(clip(text, start, end));
 
-function tableLines({ rows, headRows, headColumns }) {
-  const shown =
-    rows.length > MOST_ROWS ? [...rows.slice(0, MOST_ROWS - 5), ...rows.slice(-4)] : rows;
-  const width = widthOf({ rows });
+const numbered = lines =>
+  lines
+    .map(({ number, text }, at) => `#${number} ${clip(text, at ? NEXT_LINE : CELL)}`)
+    .join(' / ');
+
+function tableLines({ rows, headRows, headColumns, groupRows, number }) {
+  const grid = gridOf(rows);
+  const groups = groupRows.length ? `, groupRows ${groupRows.join(' ')}` : '';
+  const isShown = at => rows.length <= MOST_ROWS || at < MOST_ROWS - 5 || at >= rows.length - 4;
   return {
-    title: `${rows.length} rows, ${width} columns, headRows ${headRows}, headColumns ${headColumns}`,
-    lines: shown.map(cells => {
-      const at = rows.indexOf(cells) + 1;
-      const texts = cells.map(
-        ({ text, isHead, colSpan }) =>
-          `${isHead ? 'H:' : ''}${clip(text, CELL)}${colSpan > 1 ? ` (over ${colSpan})` : ''}`
-      );
-      return `   row ${at}: ${texts.join(' | ')}`;
+    title: `${rows.length} rows, ${widthOf(rows)} columns${number === 0 ? '' : `, headRows ${headRows}`}, headColumns ${headColumns}${groups}`,
+    lines: grid.flatMap((line, at) => {
+      if (!isShown(at)) return [];
+      const texts = Array.from(line, place => {
+        if (!place) return '';
+        const { cell, isFirst, isBelow } = place;
+        if (!isFirst) return isBelow ? '^' : '<';
+        return `${cell.isHead ? 'H:' : ''}${cell.lines.length ? numbered(cell.lines) : clip(cell.text, CELL)}`;
+      });
+      return [`   row ${at + 1}: ${texts.join(' | ')}`];
     })
   };
 }
@@ -393,18 +481,22 @@ export function describeBlocks({ blocks, before, hidden, under, isScan, tableBef
     lines.push(`Headings above, from the pages before: ${path}`);
   }
   if (before.length) {
-    lines.push('Goes on from the page before (read first, cannot be changed here):');
+    lines.push('Goes on from the page before (read first, stands in no "order"):');
     for (const block of before) {
-      const { role, text, rows } = block;
+      const { number, role, text, rows } = block;
       if (rows) {
+        const table = tableLines(block);
         lines.push(
-          `-  table, ${rows.length} rows here, ${namesOf(block)}`,
-          ...tableLines(block).lines
+          `${number ?? '-'}  table, here ${table.title}, ${namesOf(block)}`,
+          ...table.lines
         );
       } else lines.push(`-  ${NAMES[role] || role} ${quoted(text, 40, 30)}`);
     }
   }
-  if (tableBefore) lines.push(`The page before ends with a table, ${namesOf(tableBefore)}`);
+  if (tableBefore) {
+    const columns = widthOf(tableBefore.rows);
+    lines.push(`The page before ends with a table of ${columns} columns, ${namesOf(tableBefore)}`);
+  }
   lines.push('Read in this order:');
   for (const block of blocks) {
     const { number, role, depth, text, rows, alt, isRunning } = block;
@@ -412,6 +504,10 @@ export function describeBlocks({ blocks, before, hidden, under, isScan, tableBef
     if (rows) {
       const table = tableLines(block);
       lines.push(`${number}  table, ${table.title}`, ...table.lines);
+      continue;
+    }
+    if (block.hasLines) {
+      lines.push(`${number}  ${kind} in lines: ${numbered(block.lines)}`);
       continue;
     }
     const words = text || role !== 'Figure' ? ` ${quoted(text, START, END)}` : '';

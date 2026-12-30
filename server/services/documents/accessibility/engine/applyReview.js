@@ -12,7 +12,8 @@
  *
  * @module services/documents/accessibility/engine/applyReview
  */
-import { rowsOf, unitsOf } from './reviewBlocks.js';
+import { gridOf, isGroupName, rowsOf, unitsOf, widthOf } from './reviewBlocks.js';
+import { layTable } from './tableGrid.js';
 
 export const REVIEW_PROBLEMS = Object.freeze([
   'order',
@@ -73,6 +74,18 @@ const lettersIn = text =>
     .normalize('NFKD')
     .replace(/[\s\p{Cc}\p{Pd}\u00AD]/gu, '');
 const isCount = (value, most) => Number.isInteger(value) && value >= 0 && value <= most;
+
+const cellsIn = rows => rows.map(({ children = [] }) => children);
+const isFilled = ({ content, children }) => Boolean(content?.length || children?.length);
+const isHeadRow = row =>
+  Boolean(row.children?.length) &&
+  row.children.every(({ role }) => role === 'TH') &&
+  !isGroupName(row);
+/** How many rows at the start name the columns. */
+const headRowsOf = rows => {
+  const at = rows.findIndex(row => !isHeadRow(row));
+  return at < 0 ? rows.length : at;
+};
 
 const everyItem = (node, visit) => {
   node.content?.forEach(item => visit(item, node));
@@ -201,6 +214,8 @@ class Correction {
     };
     plan.children.forEach(visit);
     this.blocks = new Map(view.blocks.map(block => [block.number, block]));
+    /** The table that goes on from the page before. It keeps its place. */
+    this.ongoing = view.before?.find(({ number }) => number === 0);
     this.hidden = new Map(view.hidden.map(entry => [entry.number, entry]));
     /** Numbers whose blocks went into another block. */
     this.gone = new Set();
@@ -240,6 +255,14 @@ class Correction {
       if (!byId.has(id)) refuse('unknown-block');
       this.units.set(number, [byId.get(id)]);
     }
+    const { id } = this.ongoing || {};
+    if (byId.has(id)) this.units.set(0, [byId.get(id)]);
+  }
+
+  /** A block or a text that is not read yet, as the list of the page has it. */
+  entry(number) {
+    if (number === 0) return this.ongoing;
+    return this.blocks.get(number) || this.hidden.get(number);
   }
 
   /** What a number stands for: more than one after a split. */
@@ -342,6 +365,11 @@ class Correction {
     ]);
   }
 
+  /** The places of everything in some nodes, as `contentIn` counts them. */
+  placesOf(nodes) {
+    return contentIn(nodes, this.countOf);
+  }
+
   /** The letters of a node without spaces, and where each one stands. */
   lettersOf(node) {
     const letters = [];
@@ -361,11 +389,19 @@ class Correction {
   part(node, letters, isFirst) {
     let isBefore = isFirst;
     const visit = own => {
+      if (own.role === 'Figure') {
+        const [place] = this.placesOf([own]).filter(at => letters.all.has(at));
+        if (place) isBefore = letters.own.has(place);
+        return isBefore ? own : null;
+      }
       // A link goes with its first letter; the rest of its words is plain text.
       const isLink = own.role === 'Link' && letters.own.has(this.lettersOf(own)[0]?.at);
       const content = (own.content || []).flatMap(item => {
-        if (item.annotation !== undefined)
+        if (item.annotation !== undefined) {
+          const place = `${item.page}@${item.annotation}`;
+          if (letters.all.has(place)) return letters.own.has(place) ? [item] : [];
           return own.role === 'Link' ? (isLink ? [item] : []) : isBefore ? [item] : [];
+        }
         return (item.keys || []).flatMap(key => {
           const count = this.countOf(item.page, key);
           if (!count) return isBefore ? [{ page: item.page, keys: [key] }] : [];
@@ -464,29 +500,55 @@ class Correction {
     this.units.set(id, pieces);
   }
 
-  table({ id, titleRows, headRows, headColumns, asText }) {
+  table({ id, titleRows, headRows, headColumns, groupRows, asText }) {
     const unit = this.one(id);
     const { node } = unit;
     if (node.role !== 'Table') refuse('wrong-kind');
-    const rows = rowsOf(node);
+    const all = rowsOf(node);
     const captions = (node.children || []).filter(({ role }) => role === 'Caption');
+    // The list of a page counts only the rows that stand on it.
+    const { rowsAt = all.map((_, at) => at) } = this.entry(id) || {};
+    const indexOf = count => (count ? (rowsAt[count - 1] ?? all.length) + 1 : 0);
+    const groupsAt = listOf(groupRows).map(row => {
+      if (!isCount(row, rowsAt.length) || !row) refuse('wrong-count');
+      return all[rowsAt[row - 1]];
+    });
+    if (id === 0) {
+      if (asText === 'rows' || asText === 'columns' || titleRows || headRows) refuse('goes-on');
+      if (!isCount(headColumns, 3)) refuse('wrong-count');
+      this.nameHeads(
+        rowsAt.map(at => all[at]),
+        0,
+        headColumns,
+        groupsAt
+      );
+      this.units.set(id, [
+        {
+          ...unit,
+          node: { ...node, children: [...captions, ...this.groups(all, headRowsOf(all))] }
+        }
+      ]);
+      return;
+    }
     const before = captions.map(caption => ({ node: { ...caption, role: 'P' } }));
     if (asText === 'rows' || asText === 'columns') {
-      this.units.set(id, [...before, ...this.asText(rows, asText === 'columns')]);
+      this.units.set(id, [...before, ...this.asText(all, asText === 'columns')]);
       return;
     }
     if (
-      !isCount(titleRows, rows.length - 1) ||
-      !isCount(headRows, rows.length - titleRows) ||
+      !isCount(titleRows, rowsAt.length - 1) ||
+      !isCount(headRows, rowsAt.length - titleRows) ||
       !isCount(headColumns, 3)
     ) {
       refuse('wrong-count');
     }
     // `normalizePlan` would make the first row heads again.
     if (this.isPerson && !headRows && !headColumns) refuse('no-heads');
-    const title = this.asText(rows.slice(0, titleRows), false);
-    const rest = rows.slice(titleRows);
-    this.nameHeads(rest, headRows, headColumns);
+    const from = indexOf(titleRows);
+    const heads = headRows ? indexOf(titleRows + headRows) - from : 0;
+    const title = this.asText(all.slice(0, from), false);
+    const rest = all.slice(from);
+    this.nameHeads(rest, heads, headColumns, groupsAt);
     this.units.set(id, [
       ...(titleRows ? before : []),
       ...title,
@@ -494,7 +556,7 @@ class Correction {
         ...unit,
         node: {
           ...node,
-          children: [...(titleRows ? [] : captions), ...this.groups(rest, headRows)]
+          children: [...(titleRows ? [] : captions), ...this.groups(rest, heads)]
         }
       }
     ]);
@@ -508,41 +570,35 @@ class Correction {
     ];
   }
 
-  nameHeads(rows, headRows, headColumns) {
-    const taken = rows.map(() => []);
+  /** `groupRows`: rows that are one name for the rows below. Those that are one already stay so. */
+  nameHeads(rows, headRows, headColumns, groupRows = []) {
+    const grid = gridOf(cellsIn(rows));
+    const width = Math.max(0, ...grid.map(({ length }) => length));
     rows.forEach((row, at) => {
-      let column = 0;
-      for (const cell of row.children || []) {
-        while (taken[at][column]) column += 1;
-        const [wide, high] = [cell.colSpan || 1, cell.rowSpan || 1];
-        for (let down = 0; down < high && at + down < rows.length; down += 1)
-          for (let right = 0; right < wide; right += 1) taken[at + down][column + right] = true;
-        const isEmpty = !cell.content?.length && !cell.children?.length;
+      const isGroup = at >= headRows && (groupRows.includes(row) || isGroupName(row));
+      if (isGroup) {
+        const [name, ...others] = (row.children || []).filter(isFilled);
+        if (!name || others.length || (name.rowSpan || 1) > 1) refuse('wrong-count');
+        if (grid[at].some(({ isBelow }) => isBelow)) refuse('wrong-count');
+        row.children = [Object.assign(name, { role: 'TH', scope: 'Row', colSpan: width })];
+        return;
+      }
+      grid[at].forEach(({ cell, isFirst }, column) => {
+        if (!isFirst) return;
         const isHead = at < headRows;
-        const isRowHead = !isHead && column < headColumns && !isEmpty;
+        const isRowHead = !isHead && column < headColumns && isFilled(cell);
         cell.role = isHead || isRowHead ? 'TH' : 'TD';
         if (isHead || isRowHead) cell.scope = isHead ? 'Column' : 'Row';
         else delete cell.scope;
-        column += wide;
-      }
+      });
     });
   }
 
   /** The cells of rows as paragraphs. */
   asText(rows, isByColumn) {
-    const cells = [];
-    const taken = rows.map(() => []);
-    rows.forEach((row, at) => {
-      let column = 0;
-      for (const cell of row.children || []) {
-        while (taken[at][column]) column += 1;
-        const [wide, high] = [cell.colSpan || 1, cell.rowSpan || 1];
-        for (let down = 0; down < high && at + down < rows.length; down += 1)
-          for (let right = 0; right < wide; right += 1) taken[at + down][column + right] = true;
-        cells.push({ cell, at, column });
-        column += wide;
-      }
-    });
+    const cells = gridOf(cellsIn(rows)).flatMap((line, at) =>
+      line.flatMap(({ cell, isFirst }, column) => (isFirst ? [{ cell, at, column }] : []))
+    );
     if (isByColumn) cells.sort((a, b) => a.column - b.column || a.at - b.at);
     const isInline = child => !child.role || INLINE.has(child.role) || child.role === 'Form';
     return cells.flatMap(({ cell }) => {
@@ -574,22 +630,15 @@ class Correction {
     const cutOff = ids.flatMap(id => this.pieces(id).slice(1));
     const [first, ...others] = units;
     if (first.node.role === 'Table') {
-      const widthOf = rows =>
-        Math.max(
-          ...rows.map(({ children = [] }) =>
-            children.reduce((sum, { colSpan = 1 }) => sum + colSpan, 0)
-          )
-        );
       if (others.some(({ node }) => node.role !== 'Table')) refuse('wrong-kind');
       const rows = units.map(({ node }) => rowsOf(node));
-      if (new Set(rows.map(widthOf)).size > 1) refuse('wrong-count');
+      if (new Set(rows.map(own => widthOf(cellsIn(own)))).size > 1) refuse('wrong-count');
       if (others.some(({ node }) => node.children?.some(({ role }) => role === 'Caption')))
         refuse('mixed-content');
       const captions = (first.node.children || []).filter(({ role }) => role === 'Caption');
-      const heads = rows[0].findIndex(row => row.children?.some(({ role }) => role !== 'TH'));
       first.node = {
         ...first.node,
-        children: [...captions, ...this.groups(rows.flat(), heads < 0 ? rows[0].length : heads)]
+        children: [...captions, ...this.groups(rows.flat(), headRowsOf(rows[0]))]
       };
     } else {
       if (units.some(({ node }) => !TEXTS.has(node.role))) refuse('wrong-kind');
@@ -639,6 +688,204 @@ class Correction {
       { node: this.node('Table', { children: this.groups(made, headRows) }) }
     ]);
     for (const id of ids.slice(1)) this.gone.add(id);
+  }
+
+  /** The parts of a node without the blocks around them, as they can stand in a cell. */
+  looseParts(node) {
+    const { rest, said } = withoutSaid(node);
+    if (Object.keys(said).length) {
+      return [this.node('Span', { ...said, children: this.looseParts(rest) })];
+    }
+    const own = node.content?.length ? [{ role: null, content: node.content }] : [];
+    return [
+      ...own,
+      ...(node.children || []).flatMap(child => {
+        if (child.role === 'Lbl') return [{ ...child, role: 'Span' }];
+        const isWhole = ['Form', 'Figure', 'Formula', 'Table'].includes(child.role);
+        return !child.role || INLINE.has(child.role) || isWhole ? [child] : this.looseParts(child);
+      })
+    ];
+  }
+
+  /**
+   * What goes into a table that is laid again: the rows of the one table that also stands on other
+   * pages, and the cells and texts of this page as `sources`.
+   */
+  sourcesOf(ids) {
+    const { index } = this.view;
+    const sources = [];
+    const captions = [];
+    let base = null;
+    let kept = { earlier: [], later: [] };
+    for (const id of ids) {
+      const block = this.entry(id);
+      const { node } = this.shown.has(id) || id === 0 ? this.one(id) : { node: block };
+      if (node.role !== 'Table') {
+        if (!TEXTS.has(node.role) && node.role !== 'Figure') refuse('wrong-kind');
+        sources.push({ node, id });
+        continue;
+      }
+      const rows = rowsOf(node).filter(row => (row.children || []).some(isFilled));
+      const pagesOf = row => {
+        const found = new Set();
+        everyItem(row, ({ page }) => found.add(page));
+        return found;
+      };
+      const isOwn = row => pagesOf(row).has(index);
+      const [first, last] = [rows.findIndex(isOwn), rows.findLastIndex(isOwn)];
+      const own = first < 0 ? [] : rows.slice(first, last + 1);
+      if (!own.length || own.some(row => pagesOf(row).size > 1)) refuse('goes-on');
+      const others = { earlier: rows.slice(0, first), later: rows.slice(last + 1) };
+      const isLong = others.earlier.length + others.later.length > 0;
+      if (isLong && (kept.earlier.length || kept.later.length)) refuse('goes-on');
+      if (isLong) kept = others;
+      if (!base || isLong) base = node;
+      captions.push({ node, own: node.children.filter(({ role }) => role === 'Caption') });
+      for (const row of own) {
+        for (const cell of (row.children || []).filter(isFilled)) sources.push({ node: cell });
+      }
+    }
+    for (const source of sources) source.places = new Set(this.placesOf([source.node]));
+    return { sources, captions, base, ...kept };
+  }
+
+  /** The nodes for some pieces, each source once and in the order of its first piece. */
+  nodesFor(pieces, sources) {
+    const groups = new Map();
+    for (const piece of pieces) {
+      const { source } = piece;
+      if (!groups.has(source)) groups.set(source, []);
+      groups.get(source).push(piece);
+    }
+    return [...groups].map(([source, own]) => {
+      const { node, lines } = source;
+      sources.delete(source);
+      if (own.length === lines.length) return { source, node, isWhole: true };
+      const letters = {
+        all: new Set(lines.flatMap(({ places }) => places)),
+        own: new Set(own.flatMap(({ places }) => places))
+      };
+      const part = this.part(node, letters, own.includes(lines[0]));
+      return { source, node: part || refuse('words-not-found') };
+    });
+  }
+
+  /**
+   * A table made again from the pieces of blocks and tables: which piece belongs to which cell
+   * follows from its place on the page, see `tableGrid.js`.
+   */
+  layTable({ blocks, columns, rows, headRows, headColumns, groupRows, cells, out }) {
+    const ids = listOf(blocks);
+    if (!ids.length || new Set(ids).size !== ids.length) refuse('changed-twice');
+    if (ids.some(id => !this.entry(id) || this.gone.has(id))) refuse('unknown-block');
+    const { sources, captions, base, earlier, later } = this.sourcesOf(ids);
+    const pieces = ids.flatMap(id => {
+      const { box, lines = [] } = this.entry(id);
+      const own = lines.length ? lines : [{ box, kind: 'picture', content: [] }];
+      return own.map(line => ({ ...line, id }));
+    });
+    for (const piece of pieces) {
+      piece.places = this.placesOf([{ content: piece.content }]);
+      piece.source = sources.find(({ id, places }) =>
+        piece.places.length ? places.has(piece.places[0]) : id === piece.id
+      );
+      if (!piece.source) refuse('changed-twice');
+      (piece.source.lines ||= []).push(piece);
+    }
+    /** A number is a piece, or a block with all of its pieces. */
+    const named = number => {
+      const own = pieces.filter(piece => piece.number === number);
+      const found = own.length ? own : pieces.filter(({ id }) => id === number);
+      return found.length ? found : refuse('unknown-block');
+    };
+    const highest = number => named(number)[0];
+    const most = listOf(rows).length || pieces.length;
+    if (!isCount(headRows, most) || !isCount(headColumns, 3)) refuse('wrong-count');
+    if (earlier.length ? headRows : headRows + headColumns < 1) {
+      refuse(earlier.length ? 'goes-on' : 'no-heads');
+    }
+    const grid = layTable(
+      pieces,
+      {
+        columns: listOf(columns).map(highest),
+        rows: listOf(rows).map(highest),
+        headRows,
+        headColumns,
+        groupRows: listOf(groupRows),
+        cells: listOf(cells)
+          .filter(Boolean)
+          .map(({ id, ...place }) => ({ ...place, pieces: named(id) })),
+        out: new Set(listOf(out).flatMap(named))
+      },
+      refuse
+    );
+    const { above, below } = grid;
+    if (earlier.length + later.length && grid.rows.length < 1) refuse('wrong-count');
+    if (!earlier.length && !later.length && grid.rows.length < 2) refuse('wrong-count');
+    if (headRows > grid.rows.length) refuse('wrong-count');
+    if ((above.length && earlier.length) || (below.length && later.length)) refuse('goes-on');
+    if ([earlier, later].some(own => own.length && widthOf(cellsIn(own)) !== grid.width)) {
+      refuse('wrong-count');
+    }
+    // All is well: only now something changes.
+    this.revealTexts(ids.filter(id => id !== 0));
+    const left = new Set(sources);
+    const made = grid.rows.map(line =>
+      this.node('TR', {
+        children: line.map(({ colSpan, rowSpan, pieces: own }) => {
+          const parts = this.nodesFor(own, left);
+          const [only] = parts;
+          const isAsBefore = parts.length === 1 && only.isWhole && only.node.role[0] === 'T';
+          return this.node('TD', {
+            ...(colSpan > 1 ? { colSpan } : {}),
+            ...(rowSpan > 1 ? { rowSpan } : {}),
+            children: isAsBefore
+              ? this.wholeCell(only.node)
+              : parts.flatMap(({ node }) =>
+                  node.role === 'Figure' ? [node] : this.looseParts(node)
+                )
+          });
+        })
+      })
+    );
+    const outside = own =>
+      this.nodesFor(own, left).map(({ source, node, isWhole }) => ({
+        node:
+          isWhole && source.id !== undefined
+            ? this.textNode(node, 'P')
+            : this.node('P', { children: this.looseParts(node) })
+      }));
+    const [before, after] = [outside(above), outside(below)];
+    // What has no place on the page goes with the first cell.
+    for (const { node } of left) made[0].children[0].children.push(...this.looseParts(node));
+    const groupsAt = listOf(groupRows).map(row => made[row - 1]);
+    this.nameHeads(made, headRows, headColumns, groupsAt);
+    const all = [...earlier, ...made, ...later];
+    const { text: _, box: __, content: ___, ...frame } = base || this.node('Table', {});
+    const own = captions.find(({ node }) => node === base)?.own || [];
+    const others = captions.flatMap(({ node, own: found }) => (node === base ? [] : found));
+    const table = {
+      ...frame,
+      children: [...own, ...this.groups(all, earlier.length ? headRowsOf(all) : headRows)]
+    };
+    const target = ids.includes(0) ? 0 : (ids.find(id => !this.hidden.has(id)) ?? ids[0]);
+    this.units.set(target, [
+      ...before,
+      ...others.map(caption => ({ node: { ...caption, role: 'P' } })),
+      { node: table },
+      ...after
+    ]);
+    for (const id of ids) if (id !== target) this.gone.add(id);
+  }
+
+  /** The content of a cell that only gets another place. */
+  wholeCell(cell) {
+    const isSaid = saidOf(cell).length > 0;
+    if (isSaid) return this.looseParts(cell);
+    return [
+      ...(cell.content?.length ? [{ role: null, content: cell.content }] : []),
+      ...(cell.children || [])
+    ];
   }
 
   /** The units of the page in their new order; every number exactly once. */
@@ -732,30 +979,37 @@ function placeOf(plan, page) {
  *   alone otherwise. `normalizePlan` has to run again.
  * @param {Object[]} pages - From `readDocument`.
  * @param {Object} view - Of the page, from `blocksOf` for this very plan.
- * @param {Object} answer - `{ order, roles, join, split, tables, newTables }`, see
+ * @param {Object} answer - `{ order, roles, join, split, tables, newTables, layTables }`, see
  *   `service/reviewPages.js`. Everything in it is checked here.
  * @param {{ isPerson?: boolean }} [options] - A person may also silence a text and call it a picture:
  *   they see the page, and ask for just that. All other checks are the same.
  * @returns {{ isChanged: boolean, refused: string[] }} `refused`: codes of what was not possible.
  */
 export function applyReview(plan, pages, view, answer, { isPerson = false } = {}) {
-  const [roles, splits, tables, joins, grids, order] = [
+  const [roles, splits, tables, joins, grids, laid, order] = [
     answer.roles,
     answer.split,
     answer.tables,
     answer.join,
     answer.newTables,
+    answer.layTables,
     answer.order
   ].map(listOf);
-  if (![roles, splits, tables, joins, grids, order].some(({ length }) => length)) {
+  if (![roles, splits, tables, joins, grids, laid, order].some(({ length }) => length)) {
     return { isChanged: false, refused: [] };
   }
   try {
     const correction = new Correction(view, plan, pages, isPerson);
     const ids = new Set(view.blocks.map(({ id }) => id));
     const isOwn = node => unitsOf([node]).some(unit => ids.has(unit.node.id));
+    const ongoing = view.before?.find(({ number }) => number === 0);
+    const isOngoing = [...tables, ...laid].some(
+      entry => entry && (entry.id === 0 || listOf(entry.blocks).includes(0))
+    );
+    if (isOngoing && ongoing) ids.add(ongoing.id);
     let first = plan.children.findIndex(isOwn);
     let last = plan.children.findLastIndex(isOwn);
+    if (isOngoing && ongoing) ids.delete(ongoing.id);
     if (first < 0) {
       if (!isPerson || ids.size) refuse('unknown-block');
       first = placeOf(plan, view.index);
@@ -774,6 +1028,9 @@ export function applyReview(plan, pages, view, answer, { isPerson = false } = {}
       const ids = listOf(entry.rows).flatMap(cells => listOf(cells).flatMap(listOf));
       correction.attempt(() => correction.grid(entry), ids);
     }
+    for (const entry of laid.filter(Boolean)) {
+      correction.attempt(() => correction.layTable(entry), listOf(entry.blocks));
+    }
     const { refused } = correction;
     const made = correction.ordered(order);
     if (!correction.changes && !order.length) return { isChanged: false, refused };
@@ -782,7 +1039,8 @@ export function applyReview(plan, pages, view, answer, { isPerson = false } = {}
     const result = places.length ? [] : [...made];
     let next = 0;
     units.forEach((unit, at) => {
-      if (!ids.has(unit.node.id)) result.push(unit);
+      if (isOngoing && unit.node.id === ongoing?.id) result.push(...correction.units.get(0));
+      else if (!ids.has(unit.node.id)) result.push(unit);
       else if (at === places.at(-1)) result.push(...made.slice(next));
       else if (next < made.length) result.push(made[next++]);
     });
@@ -801,4 +1059,78 @@ export function applyReview(plan, pages, view, answer, { isPerson = false } = {}
     if (error instanceof Refusal) return { isChanged: false, refused: [error.code] };
     throw error;
   }
+}
+
+/** The page every item of a node stands on, in its order. */
+function pagesOf(node) {
+  const pages = [];
+  everyItem(node, ({ page }) => pages.push(page));
+  return pages;
+}
+
+/** Two tables that follow each other from one page to the next, or why they are not one. */
+function partsOf(plan, page) {
+  const { children } = plan;
+  const last = children.findIndex(node => node.role === 'Table' && pagesOf(node)[0] === page);
+  const first = children.slice(0, Math.max(last, 0)).findLastIndex(({ role }) => role === 'Table');
+  if (first < 0 || Math.max(...pagesOf(children[first])) !== page - 1) refuse('no-table-before');
+  const between = children.slice(first + 1, last);
+  if (between.some(({ role }) => /^H\d|^Figure$/.test(role))) refuse('no-table-before');
+  const [upper, lower] = [children[first], children[last]];
+  if (widthOf(cellsIn(rowsOf(upper))) !== widthOf(cellsIn(rowsOf(lower)))) refuse('wrong-count');
+  return { first, last, between, upper, lower };
+}
+
+/** Why the first table of a page cannot go on from the page before, or null when it can. */
+export function whyApart(plan, page) {
+  try {
+    partsOf(plan, page);
+    return null;
+  } catch (error) {
+    if (error instanceof Refusal) return error.code;
+    throw error;
+  }
+}
+
+/**
+ * Makes the first table of a page and the last one of the page before a single table, so its heads
+ * are said here as well. What stands between them, such as a note, is read after it. Heads that are
+ * repeated stay; other rows that were taken for heads of the columns are rows. Call it for the last
+ * pages first, and only after `whyApart`; `normalizePlan` has to run again.
+ *
+ * @param {Object} plan - Changed in place.
+ * @param {Object[]} pages - From `readDocument`.
+ * @param {number} page - From 0.
+ */
+export function continueTable(plan, pages, page) {
+  const { first, last, between, upper, lower } = partsOf(plan, page);
+  const [above, rows] = [rowsOf(upper), rowsOf(lower)];
+  const heads = above.slice(0, headRowsOf(above));
+  const wordsOf = own => heardIn(own, pages).join('');
+  const repeated = headRowsOf(rows);
+  if (repeated && wordsOf(heads) !== wordsOf(rows.slice(0, repeated))) {
+    const isNamed = above.slice(heads.length).some(row => row.children?.[0]?.role === 'TH');
+    for (const { children = [] } of rows.slice(0, repeated)) {
+      children.forEach((cell, at) => {
+        const isName = isNamed && !at && isFilled(cell);
+        cell.role = isName ? 'TH' : 'TD';
+        if (isName) cell.scope = 'Row';
+        else delete cell.scope;
+      });
+    }
+  }
+  const captions = (lower.children || []).filter(({ role }) => role === 'Caption');
+  const kept = (upper.children || []).filter(({ role }) => role === 'Caption');
+  const groupOf = (role, own) => (own.length ? [{ role, children: own }] : []);
+  const { text: _, ...frame } = upper;
+  const table = {
+    ...frame,
+    children: [
+      ...kept,
+      ...groupOf('THead', heads),
+      ...groupOf('TBody', [...above.slice(heads.length), ...rows])
+    ]
+  };
+  const notes = captions.map(caption => ({ ...caption, role: 'P' }));
+  plan.children.splice(first, last - first + 1, table, ...notes, ...between);
 }

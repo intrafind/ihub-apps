@@ -10,7 +10,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { PNG } from 'pngjs';
-import { applyReview } from '../services/documents/accessibility/engine/applyReview.js';
+import {
+  applyReview,
+  continueTable,
+  whyApart
+} from '../services/documents/accessibility/engine/applyReview.js';
 import { normalizePlan } from '../services/documents/accessibility/engine/normalizePlan.js';
 import { openPdf, readDocument } from '../services/documents/accessibility/engine/readDocument.js';
 import { planStructure } from '../services/documents/accessibility/engine/planStructure.js';
@@ -131,7 +135,7 @@ describe('corrections of a page', () => {
     assert.equal(marksOf(view).length, view.blocks.length + view.hidden.length);
     const text = describeBlocks(view);
     assert.match(text, /table, 4 rows, 3 columns, headRows 1/);
-    assert.match(text, /row 3: .*South \| 95 \| 9/);
+    assert.match(text, /row 3: H:#\d+ South \| #\d+ 95 \| #\d+ 9/);
     assert.match(text, /not read:\n\d+ {2}text "City of Example, annual report" \(page number, or/);
   });
 
@@ -148,8 +152,8 @@ describe('corrections of a page', () => {
     goesOn.before[0].text = 'words '.repeat(20);
     assert.equal(needsLook(goesOn), true);
     const text = describeBlocks(goesOn);
-    assert.match(text, /3 rows here, heads of the columns: Park \| Trees \| Benches/);
-    assert.match(text, /row 1: .*North \| 120 \| 14/);
+    assert.match(text, /here 3 rows, 3 columns.*, heads of the columns: Park \| Trees \| Benches/);
+    assert.match(text, /row 1: H:#\d+ North \| #\d+ 120 \| #\d+ 14/);
   });
 
   it('names a scan, the table at the end of the page before and a description', async () => {
@@ -163,7 +167,7 @@ describe('corrections of a page', () => {
     assert.equal(table.children.length, 2);
     assert.match(
       describeBlocks(blocksOf(table, pages)[1]),
-      /The page before ends with a table, heads of the columns: Park \| Trees \| Benches/
+      /The page before ends with a table of 3 columns, heads of the columns: Park \| Trees \| Benches/
     );
     const figure = { id: 9999, role: 'Figure', alt: 'Trees by park', content: [] };
     const block = { number: 1, role: figure.role, alt: figure.alt, text: '', box: [0, 0, 9, 9] };
@@ -393,6 +397,287 @@ describe('corrections of a page', () => {
         ['TD', 'All parks']
       ]
     );
+  });
+});
+
+describe('tables that are laid again', () => {
+  /** What stands where: `[text, x, y]`, a page for each list. The first plan is made by the test. */
+  async function drawn(...sheets) {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (const texts of sheets) {
+      const page = doc.addPage([595, 842]);
+      for (const [text, x, y] of texts) page.drawText(text, { x, y, size: 10, font });
+    }
+    const opened = await openPdf(new Uint8Array(await doc.save({ useObjectStreams: false })));
+    return readDocument(opened.bytes, opened.doc);
+  }
+  /** Leaves with the letters of texts, by the text they begin with. */
+  const leafOf = pages => {
+    let id = 100;
+    return (page, ...starts) => {
+      const objects = new Map();
+      for (const { text, code } of pages[page].characters) {
+        objects.set(text.key, (objects.get(text.key) || '') + String.fromCodePoint(code));
+      }
+      const content = starts.map(start => {
+        const [key] = [...objects].find(([, words]) => words.startsWith(start)) || [];
+        assert.ok(key, `${start} is not in ${[...objects.values()].join('|')}`);
+        return { page, keys: [key] };
+      });
+      return { id: (id += 1), role: 'P', content };
+    };
+  };
+  const cell = (role, ...children) => ({ role, children: children.filter(Boolean) });
+  const table = (...rows) => ({
+    role: 'Table',
+    children: rows.map(children => ({ role: 'TR', children }))
+  });
+  const tablesIn = (plan, pages) =>
+    readingView(plan, pages)
+      .filter(({ rows }) => rows)
+      .map(({ rows }) => rows.map(cells => cells.map(({ role, text }) => `${role[1]}:${text}`)));
+  const planOf = (pages, children) => {
+    const plan = { children, pages: pages.map(() => ({ reasons: [] })) };
+    return normalizePlan(plan, pages);
+  };
+  const lay = more => ({
+    layTables: [
+      { rows: [], headRows: 1, headColumns: 1, groupRows: [], cells: [], out: [], ...more }
+    ]
+  });
+  /** Applies a correction of a page, and looks for the lines by their words. */
+  const change = (plan, pages, index, wish) => {
+    const view = blocksOf(plan, pages)[index];
+    const lines = [...view.before, ...view.blocks, ...view.hidden].flatMap(block => block.lines);
+    const at = start => {
+      const line = lines.find(({ text }) => text?.startsWith(start));
+      assert.ok(line, `${start} is not in ${describeBlocks(view)}`);
+      return line.number;
+    };
+    const before = lettersOf(plan, pages);
+    const made = applyReview(plan, pages, view, { ...NOTHING, ...wish(at, view) });
+    normalizePlan(plan, pages);
+    assert.equal(lettersOf(plan, pages), before);
+    return made;
+  };
+  const COSTS = [
+    ['Costs in 2024', 60, 760],
+    ['Kind', 60, 700],
+    ['Plan', 220, 706],
+    ['Real', 320, 706],
+    ['euros', 220, 694],
+    ['euros', 320, 694],
+    ['Staff and', 60, 670],
+    ['700', 230, 670],
+    ['690', 330, 670],
+    ['helpers', 60, 658],
+    ['Rent', 60, 640],
+    ['90', 235, 640],
+    ['95', 335, 640],
+    ['Without heating.', 60, 600]
+  ];
+
+  it('gives the rows of a melted cell their own values, and takes a note out', async () => {
+    const pages = await drawn(COSTS);
+    const leaf = leafOf(pages);
+    const plan = planOf(pages, [
+      table(
+        [cell('TH', leaf(0, 'Kind')), cell('TH', leaf(0, 'Plan')), cell('TH', leaf(0, 'Real'))],
+        [
+          cell('TD', leaf(0, 'Staff', 'helpers', 'Rent', 'Without')),
+          cell('TD', leaf(0, '700', '90')),
+          cell('TD', leaf(0, '690', '95'))
+        ]
+      )
+    ]);
+    const made = change(plan, pages, 0, at => ({
+      ...lay({
+        blocks: [1],
+        columns: ['Rent', '700', '690'].map(at),
+        rows: ['Plan', 'Staff', 'Rent'].map(at),
+        out: [at('Without')]
+      })
+    }));
+    assert.deepEqual(made, { isChanged: true, refused: [] });
+    assert.deepEqual(tablesIn(plan, pages), [
+      [
+        ['H:Kind', 'H:Plan', 'H:Real'],
+        ['H:Staff and helpers', 'D:700', 'D:690'],
+        ['H:Rent', 'D:90', 'D:95']
+      ]
+    ]);
+    assert.equal(readingView(plan, pages).at(-1).text, 'Without heating.');
+  });
+
+  it('makes a table of loose texts, with a head over two columns', async () => {
+    const pages = await drawn(COSTS.concat([['Amounts', 265, 724]]));
+    const leaf = leafOf(pages);
+    const texts = ['Costs', 'Amounts', 'Kind', 'Plan', 'Real', 'Staff', '700', '690', 'helpers'];
+    const plan = planOf(pages, [
+      ...[...texts, 'Rent', '90', '95', 'Without'].map(start => leaf(0, start))
+    ]);
+    const made = change(plan, pages, 0, (_, { blocks }) => {
+      const at = start => blocks.find(({ text }) => text.startsWith(start)).number;
+      return lay({
+        blocks: [...texts.slice(1), 'Rent', '90', '95'].map(at),
+        columns: ['Rent', '700', '690'].map(at),
+        rows: ['Amounts', 'Plan', 'Staff', 'Rent'].map(at),
+        headRows: 2,
+        cells: [{ id: at('Amounts'), rows: [1, 1], columns: [2, 3] }]
+      });
+    });
+    assert.deepEqual(made, { isChanged: true, refused: [] });
+    const [rows] = tablesIn(plan, pages);
+    // The one name of the rows is the head of both rows of heads.
+    assert.deepEqual(rows.slice(0, 3), [
+      ['H:Kind', 'H:Amounts'],
+      ['H:Plan', 'H:Real'],
+      ['H:Staff and helpers', 'D:700', 'D:690']
+    ]);
+  });
+
+  it('refuses a table without all of its columns, rows or blocks, and changes nothing', async () => {
+    const pages = await drawn(COSTS);
+    const leaf = leafOf(pages);
+    const plan = planOf(pages, [
+      table(
+        [cell('TH', leaf(0, 'Kind')), cell('TH', leaf(0, 'Plan', 'Real'))],
+        [cell('TD', leaf(0, 'Staff')), cell('TD', leaf(0, '700', '690'))],
+        [cell('TD', leaf(0, 'Rent')), cell('TD', leaf(0, '90', '95'))]
+      )
+    ]);
+    for (const [more, code] of [
+      [at => ({ columns: [at('Rent'), at('700')] }), 'column-missing'],
+      [at => ({ rows: [at('Kind'), at('Plan'), at('Staff')] }), 'row-twice'],
+      [() => ({ columns: [999, 1] }), 'unknown-block'],
+      [() => ({ blocks: [1, 9] }), 'unknown-block'],
+      [() => ({ headRows: 0, headColumns: 0 }), 'no-heads'],
+      [at => ({ cells: [{ id: at('Kind'), rows: [1, 9], columns: [1, 1] }] }), 'wrong-count']
+    ]) {
+      const copy = structuredClone(plan);
+      const made = change(copy, pages, 0, at =>
+        lay({ blocks: [1], columns: ['Rent', '700', '690'].map(at), ...more(at) })
+      );
+      assert.deepEqual(made, { isChanged: false, refused: [code] });
+      assert.deepEqual(tablesIn(copy, pages), tablesIn(plan, pages));
+    }
+  });
+
+  it('names a group of rows, and keeps the name when only the heads change', async () => {
+    const pages = await drawn(COSTS);
+    const leaf = leafOf(pages);
+    const row = (...starts) => starts.map(start => cell('TD', start && leaf(0, start)));
+    const plan = planOf(pages, [
+      table(
+        row('Kind', 'Plan', 'Real'),
+        row('Costs', '', ''),
+        row('Staff', '700', '690'),
+        row('Rent', '90', '95')
+      )
+    ]);
+    const heads = more => () => ({
+      tables: [{ id: 1, titleRows: 0, headRows: 1, headColumns: 0, asText: 'no', ...more }]
+    });
+    assert.deepEqual(change(plan, pages, 0, heads({ groupRows: [2] })).refused, []);
+    assert.match(describeBlocks(blocksOf(plan, pages)[0]), /headColumns 0, groupRows 2/);
+    assert.match(describeBlocks(blocksOf(plan, pages)[0]), /row 2: H:#\d+ Costs in 2024 \| < \| </);
+    change(plan, pages, 0, heads());
+    assert.deepEqual(tablesIn(plan, pages)[0][1], ['H:Costs in 2024']);
+    assert.deepEqual(change(plan, pages, 0, heads({ groupRows: [3] })).refused, ['wrong-count']);
+  });
+
+  /** A table on the first page, and its second part with rows that melted into one. */
+  async function twoPages() {
+    const pages = await drawn(COSTS.slice(0, 13), [
+      ['Page note: all of these amounts are rounded to full euros.', 60, 800],
+      ['Travel', 60, 760],
+      ['12', 235, 760],
+      ['14', 335, 760],
+      ['Paper', 60, 740],
+      ['3', 240, 740],
+      ['5', 340, 740]
+    ]);
+    const leaf = leafOf(pages);
+    const row = (page, role, ...starts) => starts.map(start => cell(role, leaf(page, start)));
+    return {
+      pages,
+      plan: planOf(pages, [
+        table(
+          row(0, 'TH', 'Kind', 'Plan', 'Real'),
+          row(0, 'TD', 'Staff', '700', '690'),
+          row(0, 'TD', 'Rent', '90', '95')
+        ),
+        leaf(1, 'Page note'),
+        table([
+          cell('TH', leaf(1, 'Travel', 'Paper')),
+          cell('TD', leaf(1, '12', '3')),
+          cell('TD', leaf(1, '14', '5'))
+        ])
+      ])
+    };
+  }
+  const again = (at, blocks) =>
+    lay({ blocks, columns: ['Travel', '12', '14'].map(at), headRows: 0 });
+
+  it('makes one table of two parts, so the heads are said on the second page', async () => {
+    const { plan, pages } = await twoPages();
+    const [, view] = blocksOf(plan, pages);
+    assert.match(describeBlocks(view), /page before ends with a table of 3 columns, heads.*Kind/);
+    assert.equal(whyApart(plan, 0), 'no-table-before');
+    assert.deepEqual(change(plan, pages, 1, at => again(at, [2])).refused, []);
+    assert.equal(whyApart(plan, 1), null);
+    const before = lettersOf(plan, pages);
+    continueTable(plan, pages, 1);
+    normalizePlan(plan, pages);
+    assert.equal(lettersOf(plan, pages), before);
+    const [rows, ...others] = tablesIn(plan, pages);
+    assert.equal(others.length, 0);
+    assert.deepEqual(rows.slice(-2), [
+      ['H:Travel', 'D:12', 'D:14'],
+      ['H:Paper', 'D:3', 'D:5']
+    ]);
+    assert.equal(readingView(plan, pages).at(-1).text.slice(0, 9), 'Page note');
+  });
+
+  it('lays only the rows of its page when a table goes on, under the number 0', async () => {
+    const { plan, pages } = await twoPages();
+    continueTable(plan, pages, 1);
+    normalizePlan(plan, pages);
+    assert.match(describeBlocks(blocksOf(plan, pages)[1]), /^0 {2}table, here 1 rows, 3 columns/m);
+    assert.deepEqual(
+      change(plan, pages, 1, at => again(at, [0])),
+      {
+        isChanged: true,
+        refused: []
+      }
+    );
+    assert.deepEqual(
+      tablesIn(plan, pages)[0].map(cells => cells[0]),
+      ['H:Kind', 'D:Staff and', 'D:Rent', 'H:Travel', 'H:Paper']
+    );
+    const wide = change(plan, pages, 1, at =>
+      lay({ blocks: [0], columns: ['Travel', '12'].map(at), headRows: 0 })
+    );
+    assert.equal(wide.isChanged, false);
+  });
+
+  it('puts the parts together after a look at each page', async () => {
+    const { plan, pages } = await twoPages();
+    const answers = [];
+    const stats = await reviewPlan(plan, pages, async requests => {
+      answers.push(requests.map(({ page }) => page));
+      return new Map(
+        requests.map(({ page, text }) => {
+          if (page === 0 || answers.length > 1) return [page, RIGHT];
+          const at = start => Number(new RegExp(`#(\\d+) ${start}`).exec(text)[1]);
+          return [page, { ...NOTHING, ...again(at, [2]), isTableContinued: true }];
+        })
+      );
+    });
+    assert.deepEqual([stats.corrected, stats.refusals], [1, {}]);
+    assert.equal(tablesIn(plan, pages).length, 1);
+    assert.deepEqual(plan.pages[1].reasons, []);
   });
 });
 

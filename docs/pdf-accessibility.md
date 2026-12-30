@@ -195,6 +195,8 @@ The model gets a picture of the whole page and a list of its texts. Use a model 
 
 - **It never writes or changes text.** It can only move, name and group what is on the page. iHub checks each
   correction, and refuses one that would lose or repeat a text.
+- **It can repair tables.** It says where the rows, columns and heads are, and iHub puts each text where it stands on
+  the page. A table that goes on from the page before gets the heads from there.
 - **A corrected page is looked at again.** When the model then finds it right, the page is not on your list.
 - **Small last wishes are applied.** When only headings, lists or paragraphs are left to correct after the
   second look, iHub corrects them, and does not put the page on your list for it. Order, tables, pictures and letters put it there, and so does a mistake that misleads a listener.

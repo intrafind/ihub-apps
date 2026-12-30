@@ -1,0 +1,151 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The pieces of a block: every line of print in it, cut where a wide gap is.
+ * Whoever looks at a page names them by number to say where the rows and the
+ * columns of a table are.
+ *
+ * @module services/documents/accessibility/engine/reviewLines
+ */
+
+/** Of the size of the letters: a wider gap is one between two columns. */
+const GAP = 1.5;
+
+const around = (box, other) =>
+  box
+    ? [
+        Math.min(box[0], other[0]),
+        Math.min(box[1], other[1]),
+        Math.max(box[2], other[2]),
+        Math.max(box[3], other[3])
+      ]
+    : [...other];
+
+/** Which way a text runs, as quarter turns against the clock. */
+const turnOf = ([a, b]) => (Math.round(Math.atan2(b, a) / (Math.PI / 2)) + 4) % 4;
+
+/**
+ * A box as somebody sees it who turned the page so that its text runs from left to right:
+ * `[left, bottom, right, top]`.
+ */
+export const turned = ([left, bottom, right, top], turn) =>
+  [
+    [left, bottom, right, top],
+    [bottom, -right, top, -left],
+    [-right, -top, -left, -bottom],
+    [-top, left, -bottom, right]
+  ][turn];
+
+const isSameLine = (line, { box }, turn, size) => {
+  if (!line || line.turn !== turn) return false;
+  const [before, own] = [turned(line.last, turn), turned(box, turn)];
+  const height = Math.max(size, line.size);
+  const isLevel = Math.abs(before[1] + before[3] - own[1] - own[3]) < height;
+  return isLevel && own[0] - before[2] < GAP * height && own[0] > before[0] - 0.5 * height;
+};
+
+/**
+ * @param {Object[]} pages - From `readDocument`.
+ * @returns {(node: Object, page: number) => Array<{ box: number[], turn?: number, kind?: string,
+ *   content: Object[] }>} The pieces of a node on a page, in its own order. `kind`: `field`, or
+ *   `picture` for what has no letters or must not be divided.
+ */
+export function linerOf(pages) {
+  const indexes = new Map();
+  const indexOf = page => {
+    if (!indexes.has(page)) {
+      const letters = new Map();
+      for (const letter of pages[page]?.characters || []) {
+        const { key } = letter.text;
+        if (!letters.has(key)) letters.set(key, []);
+        letters.get(key).push(letter);
+      }
+      const boxes = new Map();
+      for (const { key, box, clip } of pages[page]?.shapes || []) {
+        if (key) boxes.set(key, clip || box);
+      }
+      indexes.set(page, { letters, boxes });
+    }
+    return indexes.get(page);
+  };
+  /** A picture is one piece with all of its labels. */
+  const pictureOf = (node, page) => {
+    const { letters, boxes } = indexOf(page);
+    let box = null;
+    const content = [];
+    const visit = ({ content: own = [], children = [] }) => {
+      for (const item of own) {
+        if (item.page !== page || item.annotation !== undefined) continue;
+        content.push(item);
+        for (const key of item.keys || []) {
+          if (boxes.has(key)) box = around(box, boxes.get(key));
+          for (const letter of letters.get(key) || []) box = around(box, letter.box);
+        }
+      }
+      children.forEach(visit);
+    };
+    visit(node);
+    return box && { box, kind: 'picture', content };
+  };
+  return (node, page) => {
+    const lines = [];
+    let line = null;
+    let shape = null;
+    const { letters, boxes } = indexOf(page);
+    const add = (letter, key, at) => {
+      if (letter.code <= 32) return;
+      const { fontSize, matrix } = letter.text;
+      const turn = turnOf(matrix);
+      const size = fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
+      if (!isSameLine(line, letter, turn, size)) {
+        lines.push((line = { box: null, turn, size, content: [] }));
+      }
+      line.box = around(line.box, letter.box);
+      line.last = letter.box;
+      line.size = Math.max(line.size, size);
+      const item = line.content.at(-1);
+      if (item?.keys[0] === key && item.to <= at) item.to = at + 1;
+      else line.content.push({ page, keys: [key], from: at, to: at + 1 });
+    };
+    const visit = part => {
+      if (part.role === 'Figure') {
+        const picture = pictureOf(part, page);
+        if (picture) lines.push(picture);
+        line = null;
+        return;
+      }
+      for (const item of part.content || []) {
+        if (item.page !== page) continue;
+        if (item.annotation !== undefined) {
+          const place = pages[page]?.annotations?.find(({ index }) => index === item.annotation);
+          if (part.role === 'Link' || !place) continue;
+          lines.push({ box: [...place.box], kind: 'field', content: [item] });
+          line = null;
+          continue;
+        }
+        for (const key of item.keys || []) {
+          const own = letters.get(key);
+          if (own)
+            own
+              .slice(item.from || 0, item.to)
+              .forEach((letter, at) => add(letter, key, (item.from || 0) + at));
+          else if (boxes.has(key)) {
+            shape ??= { box: null, kind: 'picture', content: [] };
+            shape.box = around(shape.box, boxes.get(key));
+            shape.content.push({ page, keys: [key] });
+          }
+        }
+      }
+      part.children?.forEach(visit);
+    };
+    visit(node);
+    // A shape behind letters goes with them.
+    if (!lines.length && shape) lines.push(shape);
+    return lines.map(({ box, turn, kind, content }) => ({
+      box,
+      content,
+      ...(kind ? { kind } : { turn })
+    }));
+  };
+}

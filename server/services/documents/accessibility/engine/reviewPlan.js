@@ -8,7 +8,7 @@
  *
  * @module services/documents/accessibility/engine/reviewPlan
  */
-import { applyReview } from './applyReview.js';
+import { applyReview, continueTable, whyApart } from './applyReview.js';
 import { normalizePlan } from './normalizePlan.js';
 import { blocksOf, describeBlocks, marksOf, needsLook } from './reviewBlocks.js';
 
@@ -23,7 +23,7 @@ const REASONS = {
   letters: 'unreadable-text',
   pictures: 'picture-text'
 };
-const CORRECTIONS = ['order', 'roles', 'join', 'split', 'tables', 'newTables'];
+const CORRECTIONS = ['order', 'roles', 'join', 'split', 'tables', 'newTables', 'layTables'];
 /** What nobody has to see again once it is corrected. */
 const SMALL = new Set(['headings', 'lists', 'paragraphs']);
 /** What a wish to silence something can mean that has to be read. */
@@ -33,7 +33,8 @@ const OF_SILENCE = new Set([...SMALL, 'order']);
 const LABELS = 3;
 
 const listOf = value => (Array.isArray(value) ? value : []);
-const hasCorrections = answer => CORRECTIONS.some(name => answer[name]?.length);
+const hasCorrections = answer =>
+  answer.isTableContinued === true || CORRECTIONS.some(name => answer[name]?.length);
 /** Called harmful, whatever else is said: this never passes without a person. */
 const isMisleading = ({ harm }) => harm === 'misleads';
 const isRight = answer =>
@@ -99,7 +100,8 @@ function concernsOf({ blocks }, answer) {
   const concerns = new Set(answer.problems);
   const isTable = id => blocks.some(({ number, rows }) => number === id && rows);
   const joins = listOf(answer.join).map(listOf);
-  if (answer.tables?.length || answer.newTables?.length || joins.flat().some(isTable)) {
+  const isLaid = ['tables', 'newTables', 'layTables'].some(name => answer[name]?.length);
+  if (isLaid || answer.isTableContinued === true || joins.flat().some(isTable)) {
     concerns.add('tables');
   }
   if (
@@ -172,12 +174,33 @@ export async function reviewPlan(plan, pages, reviewPages) {
     failed: 0,
     refusals: {}
   };
+  /** Pages whose first table is the last one of the page before. */
+  const continued = new Set();
+  /** Only when all pages are corrected: what is known of a page holds for its own tables. */
+  const continueTables = () => {
+    // A table over many pages is put together from its end.
+    for (const page of [...continued].sort((a, b) => b - a)) {
+      const reason = whyApart(plan, page);
+      if (reason) stats.refusals[reason] = (stats.refusals[reason] || 0) + 1;
+      else continueTable(plan, pages, page);
+    }
+    continued.clear();
+  };
   /**
    * Applies what is possible. `isDone`: nothing is left to wish for but to silence something that has
    * to be read.
    */
   const correct = (view, answer) => {
-    const { isChanged, refused } = applyReview(plan, pages, view, answer);
+    const { isChanged: isApplied, refused } = applyReview(plan, pages, view, answer);
+    let isChanged = isApplied;
+    if (answer.isTableContinued === true) {
+      const reason = whyApart(plan, view.index);
+      if (reason) refused.push(reason);
+      else {
+        continued.add(view.index);
+        isChanged = true;
+      }
+    }
     for (const code of refused) stats.refusals[code] = (stats.refusals[code] || 0) + 1;
     return {
       isChanged,
@@ -252,6 +275,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
   }
   if (!changed.size) return stats;
 
+  continueTables();
   normalizePlan(plan, pages);
   const again = blocksOf(plan, pages).filter(({ index }) => changed.has(index));
   const second = (await ask(again)) || new Map();
@@ -288,6 +312,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
     // Better, but nobody has seen it.
     else doubt(index, [...reasonsOf(view, answer), ...lasting(first)]);
   }
+  continueTables();
   if (isChanged) normalizePlan(plan, pages);
   return stats;
 }
