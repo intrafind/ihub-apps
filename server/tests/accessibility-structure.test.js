@@ -2495,6 +2495,39 @@ describe('questions with boxes to tick', () => {
     const said = plan.children.map(wordsOf).join(' ');
     assert.ok(said.lastIndexOf('new website.') < said.indexOf('passport'));
   });
+
+  for (const sign of ['dots', 'small filled squares'])
+    it(`reads a text to its end before a list with ${sign} beside it`, async () => {
+      const { plan } = await planOf(({ page }) => {
+        const { page: sheet, write: put } = page();
+        const text = [
+          'There is money for people who rent a home and',
+          'for people who live in a flat of their own. If',
+          'you get it depends on three things: how many',
+          'people live with you, how high the income is',
+          'and how much you pay for the flat.'
+        ];
+        const list = [
+          'a passport or an identity card',
+          'the contract and the last rise of the rent',
+          'papers about the income of the last year',
+          'a letter of the bank with the rent'
+        ];
+        put('Who can ask', 60, 760, 14);
+        put('What to bring', 320, 760, 14);
+        text.forEach((line, at) => put(line, 60, 738 - at * 16, 10));
+        list.forEach((line, at) => {
+          const y = 738 - at * 16;
+          if (sign === 'dots') sheet.drawCircle({ x: 326, y: y + 3.5, size: 1.5 });
+          else sheet.drawRectangle({ x: 323, y: y + 1, width: 5.5, height: 5.5 });
+          put(line, 336, y, 10);
+        });
+      });
+      assert.match(
+        plan.children.map(wordsOf).join(' '),
+        /Who can ask.*There is.*for people.*you get.*people live.*and how.*What to bring.*passport.*contract.*papers.*letter/s
+      );
+    });
 });
 
 describe('columns that come close to each other', () => {

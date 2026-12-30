@@ -638,6 +638,10 @@ export function readPage(page, index) {
   };
 }
 
+/** A drawn, empty square a person can tick. A dot or a small filled square is a sign of a list. */
+const isDrawnBox = ({ box, hasCurves, isLine }) =>
+  Boolean(isLine) && !hasCurves && widthOf(box) > 5 && Math.abs(widthOf(box) - heightOf(box)) < 2;
+
 /**
  * Boxes to tick that stand below each other start a column of their own, however close the
  * question left of them comes: walls for `linesOf`, each as high as its line.
@@ -648,15 +652,14 @@ function tickWalls(glyphs, marks) {
     const isSign = !turn && /[☐☑☒□◻]/u.test(char);
     return isSign ? [[u0, base - 0.1 * size, u0 + size, base + 0.8 * size]] : [];
   });
-  for (const { box, hasCurves, isLine } of marks.length > 400 ? [] : marks) {
-    const [wide, high] = [widthOf(box), heightOf(box)];
-    const isBox = isLine && !hasCurves && wide > 5 && Math.abs(wide - high) < 2;
+  for (const mark of marks.length > 400 ? [] : marks) {
+    const { box } = mark;
     const isEmpty = () =>
       !glyphs.some(
         ({ isSpace, u0, u1, base }) =>
           !isSpace && u1 > box[0] && u0 < box[2] - 1 && base > box[1] - 4 && base < box[3]
       );
-    if (isBox && isEmpty()) ticks.push(box);
+    if (isDrawnBox(mark) && isEmpty()) ticks.push(box);
   }
   if (ticks.length > 400) return [];
   return ticks
@@ -694,7 +697,14 @@ function markBullets(lines, marks) {
         Math.abs(heightOf(other.mark.box) - heightOf(mark.box)) < 0.6
     );
     if (isAlone) continue;
-    line.bullet = { mark: '', kind: 'drawn', count: 0, u0: mark.box[0], textAt: line.u0 };
+    line.bullet = {
+      mark: '',
+      kind: 'drawn',
+      count: 0,
+      u0: mark.box[0],
+      textAt: line.u0,
+      isBox: isDrawnBox(mark)
+    };
   }
 }
 

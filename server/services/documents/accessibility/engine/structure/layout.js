@@ -1027,7 +1027,7 @@ const isTick = ({ line }) => {
   if (!line) return false;
   const mark = markOf(line);
   if (mark?.kind === 'form') return line.drawn[0].form.fieldType === 'Btn';
-  return mark?.kind === 'drawn' || /[☐☑☒□◻]/u.test(mark?.kind ?? '');
+  return Boolean(mark?.isBox) || /[☐☑☒□◻]/u.test(mark?.kind ?? '');
 };
 
 /** The questions of a form, from the top: lines close below each other, or with one number. */
