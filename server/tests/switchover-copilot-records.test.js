@@ -161,3 +161,37 @@ test('a sign-in in front of a setting that is the host is in no line and no addr
     }
   }
 });
+
+test('an MCP server without an address: one true line, and the path is shown', async () => {
+  const document = api({
+    basePath: '/v7',
+    paths: {
+      '/mcp-room': {
+        post: { operationId: 'Mcp', 'x-ms-agentic-protocol': 'mcp-streamable-1.0', responses: {} }
+      }
+    },
+    securityDefinitions: {
+      api_key: { type: 'apiKey', in: 'header', name: 'X-R', default: 'sesame' }
+    }
+  });
+  const action = tool
+    .replace('InvokeConnectorTaskAction', 'InvokeExternalAgentTaskAction')
+    .replace('operationId: Book', 'operationId: Mcp');
+  const result = await convert(solution({ document, action }));
+  const [line] = linesOf(result, 'Connector "Rooms"');
+  const values = JSON.stringify(line.parts);
+  for (const text of ['/v7', 'Rooms', 'mcp-room', 'X-R']) assert.ok(values.includes(text), text);
+  const all = JSON.stringify(result.report);
+  assert.doesNotMatch(all, /sesame|Enter the address in the integration/);
+  assert.match(all, /there is no integration for it yet/);
+});
+
+test('a topic nobody can parse still names its missing flow', async () => {
+  const id = '11111111-2222-3333-4444-555555555555';
+  const result = await convert({
+    'agent.sync.yaml': 'layoutVersion: 1\n',
+    'settings.mcs.yml': `displayName: Desk\nschemaName: ${BOT}\n`,
+    'topics/Send.mcs.yml': `kind: AdaptiveDialog\nbeginDialog:\n  actions:\n    - kind: InvokeFlowAction\n      flowId: ${id}\n   bad: [\n`
+  });
+  assert.ok(linesOf(result, 'Flow of the topic')[0].why.includes(id));
+});

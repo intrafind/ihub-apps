@@ -386,20 +386,26 @@ function nameFlowOwner(root, assistant, part) {
   }
 }
 
-/** Lines whose end stands after a `#` without quotes, which YAML leaves out. */
+/** The flows a file names that nobody could parse. */
+const FLOW_IN_TEXT =
+  /\bflowId["']?[ \t]*:[ \t]*["']?(\{?[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\}?)/gi;
+
 /** A topic or a trigger can run a flow the export only names: then nobody sees what it did. */
-function noteMissingFlows({ ledger }, root, assistant, part) {
+function noteMissingFlows({ files, ledger }, root, assistant, part) {
   const isTrigger = isObject(part.data?.value.externalTriggerSource);
-  if (!assistant || part.off || !(isTopic(part) || isTrigger)) return;
-  const missing = leavesOf(part.data.value)
-    .filter(([at, value]) => /\/flowId$/i.test(at) && plainText(value).trim() !== '')
-    .map(([, value]) => idOf(value))
-    .filter(id => !root.flows.has(id));
+  const isUnread = Boolean(part.unread) && kindOf(part) === 'AdaptiveDialog';
+  if (!assistant || part.off || !(isTopic(part) || isTrigger || isUnread)) return;
+  const named = isUnread
+    ? [...files.text(part.source).matchAll(FLOW_IN_TEXT)].map(([, id]) => id)
+    : leavesOf(part.data.value)
+        .filter(([at, value]) => /\/flowId$/i.test(at) && plainText(value).trim() !== '')
+        .map(([, value]) => value);
+  const missing = named.map(idOf).filter(id => !root.flows.has(id));
   if (missing.length === 0) return;
   const title = (part.name || part.schema).trim();
   ledger.note({
     assistant: assistant.key,
-    file: part.data.file,
+    file: part.data?.file ?? part.source,
     what: isTrigger ? say`Flow behind the trigger "${title}"` : say`Flow of the topic "${title}"`,
     outcome: 'manual',
     why: say`It runs a flow that is not in this export, so this report cannot say what the flow does: ${listed([...new Set(missing)])}. ${
@@ -410,6 +416,7 @@ function noteMissingFlows({ ledger }, root, assistant, part) {
   });
 }
 
+/** Lines whose end stands after a `#` without quotes, which YAML leaves out. */
 function settleRemarks(context, assistant, part) {
   each(part.data?.value['#remarks'], '/#remarks').forEach(([, at]) =>
     fate(

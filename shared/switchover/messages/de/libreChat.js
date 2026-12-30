@@ -724,5 +724,9 @@ export default {
   'Providers the model menu uses without settings here: {1}':
     'Anbieter, die das Modellmenü nutzt und die hier keine Einstellungen haben: {1}',
   'This file has no entry for them under "endpoints". Their keys, and often their address and their models, stand in the ".env" file of the server. An admin connects the same providers in iHub.':
-    'Diese Datei hat für sie keinen Eintrag unter „endpoints“. Ihre Schlüssel und oft auch ihre Adresse und ihre Modelle stehen in der Datei „.env“ des Servers. Ein Administrator muss dieselben Anbieter in iHub verbinden.'
+    'Diese Datei hat für sie keinen Eintrag unter „endpoints“. Ihre Schlüssel und oft auch ihre Adresse und ihre Modelle stehen in der Datei „.env“ des Servers. Ein Administrator muss dieselben Anbieter in iHub verbinden.',
+  'Variables of the LibreChat server without a clear name: {1}':
+    'Variablen des LibreChat-Servers ohne klaren Namen: {1}',
+  'This report hides them, because a key may stand where the name of a variable belongs. Look for "${" in the file.':
+    'Dieser Bericht verbirgt sie, weil dort statt des Namens einer Variablen ein Schlüssel stehen kann. Suchen Sie in der Datei nach „${“.'
 };

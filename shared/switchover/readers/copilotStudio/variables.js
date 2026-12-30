@@ -118,13 +118,13 @@ export const whereIsAddress = ({ address, written }, variables) =>
   )}. Its value is not in the export. The connector has it as ${written}. Look the setting up in Power Apps under Solutions.`;
 
 /** Lines on the settings a connector reads: those of its address, and any other. */
-export function noteVariables({ ledger }, assistant, connector, variables, what) {
+export function noteVariables({ ledger }, assistant, connector, variables, what, integration) {
   const about = {
     assistant: assistant?.key ?? null,
     outcome: 'manual',
     file: connector.definition
   };
-  if (connector.address) {
+  if (connector.address && !(connector.isOpen && integration === 'said')) {
     const values = [...connector.address].filter(([, value]) => value !== '');
     ledger.note({
       ...about,
@@ -132,7 +132,8 @@ export function noteVariables({ ledger }, assistant, connector, variables, what)
       why: connector.isOpen
         ? joined([
             whereIsAddress(connector, variables),
-            say`Enter the address in the integration before you switch it on.`
+            integration === 'made' &&
+              say`Enter the address in the integration before you switch it on.`
           ])
         : say`The address uses settings of the environment. Their values in the export were put in: ${listed(
             values.map(([name, value]) => `${nameOf(variables, name)} = ${value}`)

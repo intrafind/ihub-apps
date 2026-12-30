@@ -526,15 +526,23 @@ test('variables and built-in providers of the server are named, their values are
       custom: [{ name: 'Hub', apiKey: '${HUB_KEY}', baseURL: '${HUB_URL:-x}/v1' }],
       openAI: { titleConvo: true }
     },
-    mcpServers: { wiki: { url: 'https://wiki.example.com', headers: { a: '${s3cretQ9x8}' } } }
+    mcpServers: {
+      wiki: {
+        url: 'https://wiki.example.com',
+        headers: { a: '${s3cretQ9x8}', b: '${SESAME_1}', c: '${HUB_PROXY}' }
+      }
+    }
   };
   const result = await convert(server(root));
-  const [variables, ...none] = linesOf(result, 'Variables of the LibreChat server');
-  assert.equal(none.length, 0);
-  assert.match(variables.why, /"\.env" file of the server, not in this file: HUB_KEY, HUB_URL\./);
+  const variables = result.report.find(({ what }) => what === 'Variables of the LibreChat server');
+  assert.match(
+    variables.why,
+    /"\.env" file of the server, not in this file: HUB_KEY, HUB_URL, HUB_PROXY\./
+  );
+  assert.equal(linesOf(result, 'without a clear name: 1').length, 1);
   const [provider] = linesOf(result, 'without settings here');
   assert.match(provider.what, /: azureOpenAI$/);
-  assert.doesNotMatch(JSON.stringify(result.report), /s3cretQ9x8/);
+  assert.doesNotMatch(JSON.stringify(result.report), /s3cretQ9x8|SESAME/);
   const plain = await convert(server({ ...root, mcpServers: {}, endpoints: { azureOpenAI: {} } }));
   assert.equal(linesOf(plain, 'Variables of').length, 0);
   assert.equal(linesOf(plain, 'without settings here').length, 0);

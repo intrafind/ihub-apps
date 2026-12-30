@@ -545,9 +545,12 @@ export function readMcpTool(context, assistant, part, connector, [path, method, 
     for (const own of [definition, connector.parameters]) {
       if (!own) continue;
       const name = say`Connector "${connector.name}"`;
-      fate(context, assistant, [own, ''], name, 'lost', why, { secret: true });
+      // An admin who adds the server by hand needs its path. The ledger knows the
+      // names of the ways to sign in, also in the file with the parameters.
+      const secret = own === definition ? secretsIn(context.ledger.valueAt(own)) : false;
+      fate(context, assistant, [own, ''], name, 'lost', why, { secret });
     }
-    readConnectorRest(context, assistant, connector, what);
+    readConnectorRest(context, assistant, connector, what, isCode ? 'none' : 'said');
     return false;
   }
   const index = assistant.mcpServers.length;
@@ -930,10 +933,12 @@ function readConnectorSignIn(context, assistant, connector, slot, what) {
   }
 }
 
-function readConnectorRest(context, assistant, connector, what) {
+/** `integration`: `made`, `none`, or `said` when a line says already where its address stands. */
+function readConnectorRest(context, assistant, connector, what, integration = 'made') {
   connector.taken = true;
   connector.owner ||= assistant;
-  if (connector.definition) noteVariables(context, assistant, connector, connector.variables, what);
+  if (connector.definition)
+    noteVariables(context, assistant, connector, connector.variables, what, integration);
   const { ledger } = context;
   if (connector.policies) {
     fate(
@@ -1009,7 +1014,7 @@ function settleUnusedConnector(context, root, connector, what) {
       secret: secretsIn(context.ledger.valueAt(file))
     });
   }
-  readConnectorRest(context, assistant, connector, what);
+  readConnectorRest(context, assistant, connector, what, 'none');
 }
 
 // ---------------------------------------------------------------------------

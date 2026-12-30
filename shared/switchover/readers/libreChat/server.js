@@ -5,6 +5,7 @@ import { joined, say } from '../../messages.js';
 import { leavesOf, pointer } from '../../ledger.js';
 import { lost, manual, settleMany } from './fates.js';
 import { listed } from '../support.js';
+import { isVariableName } from '../../secrets.js';
 import { isHarmless, settleSettings } from './settings.js';
 import { baseName, isEmpty, isObject, isText, listOf, textOf } from './values.js';
 
@@ -136,14 +137,31 @@ const CAN_HOLD_KEYS = new Set(
 /** The name of a variable of the server: short words in capital letters. */
 const VARIABLE = /\$\{([A-Z]{1,16}\d{0,2}(?:_[A-Z]{1,16}\d{0,2}|_\d{1,2}){0,7})(?=[}:])/g;
 
+/** The last word of names that `isVariableName` does not know. */
+const ENDS_A_NAME =
+  /_(BASE|BASEURL|PATH|FOLDER|DIR|MODELS?|PORT|PROXY|VERSION|DEPLOYMENT|INSTANCE|RESOURCE|TENANT|DOMAIN|SERVER|DB|DATABASE|INDEX|PROJECT|ORG|ORGANIZATION|LOCATION|ZONE|ENV|MODE|LEVEL|TIMEOUT|SENDER|FROM)$|^(PROXY|PORT|HOST|REGION)$/;
+
 /** What `${WIKI_TOKEN}` stands for is in no export: LibreChat reads it from its `.env` file. */
 function noteVariables(ledger, path, root) {
   const texts = leavesOf(root)
     .map(([, value]) => value)
     .filter(isText);
-  const names = [
+  const isName = name => isVariableName(name) || ENDS_A_NAME.test(name);
+  const all = [
     ...new Set(texts.flatMap(text => [...text.matchAll(VARIABLE)].map(([, name]) => name)))
   ];
+  if (all.length === 0) return;
+  // A key can stand there by mistake, so only what reads like a name is shown.
+  const names = all.filter(isName);
+  const others = all.length - names.length;
+  if (others > 0) {
+    ledger.note({
+      file: path,
+      what: say`Variables of the LibreChat server without a clear name: ${others}`,
+      outcome: 'manual',
+      why: say`This report hides them, because a key may stand where the name of a variable belongs. Look for "\${" in the file.`
+    });
+  }
   if (names.length === 0) return;
   ledger.note({
     file: path,
