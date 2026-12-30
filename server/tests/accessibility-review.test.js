@@ -456,9 +456,11 @@ describe('tables that are laid again', () => {
       return line.number;
     };
     const before = lettersOf(plan, pages);
-    const made = applyReview(plan, pages, view, { ...NOTHING, ...wish(at, view) });
+    const { notes, ...made } = applyReview(plan, pages, view, { ...NOTHING, ...wish(at, view) });
     normalizePlan(plan, pages);
     assert.equal(lettersOf(plan, pages), before);
+    // Whoever is asked again hears why.
+    assert.equal(notes?.length || 0, made.refused.length);
     return made;
   };
   const COSTS = [
@@ -552,7 +554,6 @@ describe('tables that are laid again', () => {
       [at => ({ rows: [at('Kind'), at('Plan'), at('Staff')] }), 'row-twice'],
       [() => ({ columns: [999, 1] }), 'unknown-block'],
       [() => ({ blocks: [1, 9] }), 'unknown-block'],
-      [() => ({ headRows: 0, headColumns: 0 }), 'no-heads'],
       [at => ({ cells: [{ id: at('Kind'), rows: [1, 9], columns: [1, 1] }] }), 'wrong-count']
     ]) {
       const copy = structuredClone(plan);
@@ -585,6 +586,108 @@ describe('tables that are laid again', () => {
     change(plan, pages, 0, heads());
     assert.deepEqual(tablesIn(plan, pages)[0][1], ['H:Costs in 2024']);
     assert.deepEqual(change(plan, pages, 0, heads({ groupRows: [3] })).refused, ['wrong-count']);
+  });
+
+  it('parts columns that stand closely, but no justified text', async () => {
+    const pages = await drawn([
+      ['484 euros a month', 60, 700],
+      ['4 persons', 152, 700],
+      ['from the 1.', 60, 680],
+      ['all', 160, 680],
+      ['wide', 60, 660],
+      ['words', 90, 660],
+      ['in', 128, 660],
+      ['one', 146, 660],
+      ['line', 173, 660]
+    ]);
+    const leaf = leafOf(pages);
+    const plan = planOf(pages, [
+      table(
+        [cell('TH', leaf(0, 'from', 'all')), cell('TH')],
+        [
+          cell('TD', leaf(0, '484', '4 persons')),
+          cell('TD', leaf(0, 'wide', 'words', 'in', 'one', 'line'))
+        ]
+      )
+    ]);
+    const [{ lines }] = blocksOf(plan, pages)[0].blocks;
+    assert.deepEqual(
+      lines.map(({ text }) => text),
+      ['from the 1.', 'all', '484 euros a month', '4 persons', 'wide words in one line']
+    );
+  });
+
+  it('puts a head over the middle of its columns, and the name of a group over all', async () => {
+    const pages = await drawn([
+      ...COSTS.slice(1),
+      ['Amounts', 265, 724],
+      ['All of the costs', 200, 685]
+    ]);
+    const leaf = leafOf(pages);
+    const plan = planOf(pages, [
+      ...[
+        'Kind',
+        'Amounts',
+        'Plan',
+        'Real',
+        'All of',
+        'Staff',
+        '700',
+        '690',
+        'helpers',
+        'Rent',
+        '90',
+        '95'
+      ].map(start => leaf(0, start))
+    ]);
+    const made = change(plan, pages, 0, (_, { blocks }) => {
+      const at = start => blocks.find(({ text }) => text.startsWith(start)).number;
+      return lay({
+        blocks: blocks.map(({ number }) => number),
+        columns: ['Rent', '700', '690'].map(at),
+        rows: ['Amounts', 'Plan', 'All of', 'Staff', 'Rent'].map(at),
+        headRows: 2,
+        groupRows: [3],
+        // It goes over the full width without being told where.
+        cells: [{ id: at('All of'), rows: [3, 3], columns: [2, 3] }]
+      });
+    });
+    assert.deepEqual(made, { isChanged: true, refused: [] });
+    assert.deepEqual(tablesIn(plan, pages)[0].slice(0, 3), [
+      ['H:Kind', 'H:Amounts'],
+      ['H:Plan', 'H:Real'],
+      ['H:All of the costs']
+    ]);
+    // As a listener hears it.
+    assert.match(
+      describeBlocks(blocksOf(plan, pages)[0]),
+      /row 5 is heard as: Rent - Amounts, Plan: 90; Amounts, Real: 95/
+    );
+  });
+
+  it('makes rows of what was a head in the second part of a table', async () => {
+    const pages = await drawn(COSTS);
+    const leaf = leafOf(pages);
+    const row = (role, ...starts) => starts.map(start => cell(role, leaf(0, start)));
+    const plan = planOf(pages, [
+      table(row('TH', 'Kind', 'Plan', 'Real'), [...row('TH', 'Staff'), ...row('TD', '700', '690')]),
+      table(row('TH', 'Rent', '90', '95'))
+    ]);
+    assert.deepEqual(change(plan, pages, 0, () => ({ join: [[1, 2]] })).refused, []);
+    assert.deepEqual(tablesIn(plan, pages)[0].at(-1), ['H:Rent', 'D:90', 'D:95']);
+  });
+
+  it('finds the only table of a page also under a wrong number', async () => {
+    const pages = await drawn(COSTS);
+    const leaf = leafOf(pages);
+    const row = (...starts) => starts.map(start => cell('TD', leaf(0, start)));
+    const plan = planOf(pages, [leaf(0, 'Costs'), table(row('Kind', 'Plan'), row('Rent', '90'))]);
+    const heads = { id: 1, titleRows: 0, headRows: 1, headColumns: 1, asText: 'no' };
+    assert.deepEqual(change(plan, pages, 0, () => ({ tables: [heads] })).refused, []);
+    assert.deepEqual(tablesIn(plan, pages)[0], [
+      ['H:Kind', 'H:Plan'],
+      ['H:Rent', 'D:90']
+    ]);
   });
 
   /** A table on the first page, and its second part with rows that melted into one. */
@@ -962,6 +1065,28 @@ describe('the second look in a repair', () => {
   }
   const roleOf = ({ reading }, start) =>
     reading.find(({ page, text }) => page === 0 && text.startsWith(start)).role;
+
+  it('asks once more when nothing was possible, and says why', async () => {
+    for (const last of [RIGHT, { ...NOTHING, harm: 'small' }]) {
+      const { plan, pages } = await plannedPages();
+      const texts = [];
+      const stats = await reviewPlan(plan, pages, async requests => {
+        const [first] = requests;
+        texts.push(first.text);
+        const answer = texts.length > 1 ? last : { ...NOTHING, order: [1, 1] };
+        return new Map([[first.page, answer]]);
+      });
+      assert.equal(texts.length, 2);
+      assert.doesNotMatch(texts[0], /not possible/);
+      assert.match(
+        texts[1],
+        /not possible.*\n- {2}Nothing was changed\. "order": names a block twice/
+      );
+      assert.equal(stats.refusals['block-twice'], 1);
+      // The same page was called wrong and right: that is for a person.
+      if (last === RIGHT) assert.deepEqual(plan.pages[0].reasons, ['unsure-order']);
+    }
+  });
 
   it('applies small wishes of the second look without a person', async () => {
     const { result, reasons, review } = await looked(

@@ -11,6 +11,12 @@
 
 /** Of the size of the letters: a wider gap is one between two columns. */
 const GAP = 1.5;
+/** A narrower one is one too, when it is so much wider than the others of its line. */
+const NARROW_GAP = 0.7;
+const WIDER = 2.2;
+/** Between two words, when a line has no other gaps to compare with. */
+const USUAL_GAP = 0.3;
+const LEAST_GAP = 0.12;
 
 const around = (box, other) =>
   box
@@ -44,6 +50,26 @@ const isSameLine = (line, { box }, turn, size) => {
   const isLevel = Math.abs(before[1] + before[3] - own[1] - own[3]) < height;
   return isLevel && own[0] - before[2] < GAP * height && own[0] > before[0] - 0.5 * height;
 };
+
+/** A line of print cut where two columns meet closely. In a justified text all gaps are wide. */
+function cutLine({ turn, size, letters }) {
+  const places = letters.map(({ box }) => turned(box, turn));
+  const gaps = places.map((place, at) => (at ? (place[0] - places[at - 1][2]) / size : 0));
+  const words = gaps.filter(gap => gap > LEAST_GAP).sort((a, b) => a - b);
+  const usual = words.length > 2 ? words[Math.floor((words.length - 1) / 2)] : USUAL_GAP;
+  const parts = [];
+  letters.forEach(({ box, page, key, at }, index) => {
+    if (!index || gaps[index] > Math.max(NARROW_GAP, WIDER * usual)) {
+      parts.push({ box: null, turn, content: [] });
+    }
+    const part = parts.at(-1);
+    part.box = around(part.box, box);
+    const item = part.content.at(-1);
+    if (item?.keys[0] === key && item.to <= at) item.to = at + 1;
+    else part.content.push({ page, keys: [key], from: at, to: at + 1 });
+  });
+  return parts;
+}
 
 /**
  * @param {Object[]} pages - From `readDocument`.
@@ -99,14 +125,11 @@ export function linerOf(pages) {
       const turn = turnOf(matrix);
       const size = fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
       if (!isSameLine(line, letter, turn, size)) {
-        lines.push((line = { box: null, turn, size, content: [] }));
+        lines.push((line = { turn, size, letters: [] }));
       }
-      line.box = around(line.box, letter.box);
       line.last = letter.box;
       line.size = Math.max(line.size, size);
-      const item = line.content.at(-1);
-      if (item?.keys[0] === key && item.to <= at) item.to = at + 1;
-      else line.content.push({ page, keys: [key], from: at, to: at + 1 });
+      line.letters.push({ box: letter.box, page, key, at });
     };
     const visit = part => {
       if (part.role === 'Figure') {
@@ -142,10 +165,6 @@ export function linerOf(pages) {
     visit(node);
     // A shape behind letters goes with them.
     if (!lines.length && shape) lines.push(shape);
-    return lines.map(({ box, turn, kind, content }) => ({
-      box,
-      content,
-      ...(kind ? { kind } : { turn })
-    }));
+    return lines.flatMap(own => (own.letters ? cutLine(own) : [own]));
   };
 }

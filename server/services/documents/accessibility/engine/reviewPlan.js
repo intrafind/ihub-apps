@@ -8,7 +8,7 @@
  *
  * @module services/documents/accessibility/engine/reviewPlan
  */
-import { applyReview, continueTable, whyApart } from './applyReview.js';
+import { adviceOf, applyReview, continueTable, whyApart } from './applyReview.js';
 import { normalizePlan } from './normalizePlan.js';
 import { blocksOf, describeBlocks, marksOf, needsLook } from './reviewBlocks.js';
 
@@ -191,12 +191,14 @@ export async function reviewPlan(plan, pages, reviewPages) {
    * to be read.
    */
   const correct = (view, answer) => {
-    const { isChanged: isApplied, refused } = applyReview(plan, pages, view, answer);
+    const { isChanged: isApplied, refused, notes = [] } = applyReview(plan, pages, view, answer);
     let isChanged = isApplied;
     if (answer.isTableContinued === true) {
       const reason = whyApart(plan, view.index);
-      if (reason) refused.push(reason);
-      else {
+      if (reason) {
+        refused.push(reason);
+        notes.push(adviceOf(reason));
+      } else {
         continued.add(view.index);
         isChanged = true;
       }
@@ -204,6 +206,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
     for (const code of refused) stats.refusals[code] = (stats.refusals[code] || 0) + 1;
     return {
       isChanged,
+      notes,
       isDone: refused.every(code => code === 'would-be-silent'),
       isSilenceOnly: !isChanged && refused.length > 0
     };
@@ -229,11 +232,11 @@ export async function reviewPlan(plan, pages, reviewPages) {
     stats.doubted += 1;
     setReasons(page, reasons => [...reasons, ...(more.length ? more : ['unsure-order'])]);
   };
-  const ask = views =>
+  const ask = (views, notesOf = () => []) =>
     reviewPages(
       views.map(view => ({
         page: view.index,
-        text: describeBlocks(view),
+        text: describeBlocks(view, notesOf(view.index)),
         marks: marksOf(view)
       })),
       plan
@@ -244,6 +247,10 @@ export async function reviewPlan(plan, pages, reviewPages) {
   if (!views.length) return stats;
   const answers = (await ask(views)) || new Map();
   const changed = new Map();
+  /** What was not possible, by page: said when the page is shown again. */
+  const notes = new Map();
+  /** Pages that are as before, because nothing of a correction was possible. */
+  const unchanged = new Set();
   for (const view of views) {
     const { index } = view;
     const answer = answers.has(index) && checked(view, answers.get(index));
@@ -258,8 +265,11 @@ export async function reviewPlan(plan, pages, reviewPages) {
     }
     const isUnsure = answer.verdict === 'unsure';
     const made = isUnsure ? {} : correct(view, answer);
-    if (made.isChanged) {
+    // What could not be done is worth another try, but not to silence something.
+    if (made.isChanged || made.isDone === false) {
       changed.set(index, answer);
+      notes.set(index, made.notes);
+      if (!made.isChanged) unchanged.add(index);
       continue;
     }
     const concerns = concernsOf(view, answer);
@@ -278,19 +288,21 @@ export async function reviewPlan(plan, pages, reviewPages) {
   continueTables();
   normalizePlan(plan, pages);
   const again = blocksOf(plan, pages).filter(({ index }) => changed.has(index));
-  const second = (await ask(again)) || new Map();
+  const second = (await ask(again, page => notes.get(page))) || new Map();
   let isChanged = false;
   for (const view of again) {
     const { index } = view;
     const first = changed.get(index);
     const answer = second.has(index) && checked(view, second.get(index));
-    if (answer && isRight(answer)) {
+    // Twice the same page, once wrong and once right: a person decides.
+    if (answer && isRight(answer) && !unchanged.has(index)) {
       stats.corrected += 1;
       settle(index, lasting(first));
       continue;
     }
-    if (!answer || answer.verdict === 'unsure') {
-      doubt(index, [...reasonsOf(view, answer || first), ...lasting(first)]);
+    if (!answer || answer.verdict === 'unsure' || isRight(answer)) {
+      const last = answer && !isRight(answer) ? answer : first;
+      doubt(index, [...reasonsOf(view, last), ...lasting(first)]);
       continue;
     }
     const concerns = concernsOf(view, answer);

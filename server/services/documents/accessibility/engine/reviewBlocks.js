@@ -17,12 +17,15 @@ const END = 40;
 const CELL = 36;
 /** Of a line that is not the first of its cell: enough to find it on the page. */
 const NEXT_LINE = 16;
+/** Of a head or a value in a row as it is heard. */
+const HEARD = 24;
 const MOST_ROWS = 60;
 /** Text of more lines than this is no part of a table that came out loose. */
 const MOST_LINES = 40;
 /** The numbers of the lines begin here, or at a later hundred, so nobody takes them for blocks. */
 const HUNDRED = 100;
 const MOST_HIDDEN = 12;
+const MOST_NOTES = 8;
 /** A page with less text says too little to be read wrongly. */
 const FEW_LETTERS = 60;
 /** Points: a smaller picture is an ornament. */
@@ -143,6 +146,44 @@ function headsOf(rows) {
   };
 }
 
+/** How a row is heard: its name, and each value after the heads of its column. */
+function heardRow(grid, at, textOf) {
+  const isName = cell => cell.role === 'TH' && cell.scope !== 'Column';
+  const line = grid[at].filter(place => place?.isFirst);
+  const names = line.filter(({ cell }) => isName(cell)).map(({ cell }) => textOf(cell));
+  const values = line
+    .filter(({ cell }) => !isName(cell) && textOf(cell))
+    .map(({ cell }) => {
+      const column = grid[at].findIndex(place => place?.cell === cell);
+      const heads = new Set();
+      for (let above = 0; above < at; above += 1) {
+        const head = grid[above][column]?.cell;
+        if (head && head !== cell && head.role === 'TH' && head.scope === 'Column') {
+          heads.add(clip(textOf(head), HEARD));
+        }
+      }
+      return `${[...heads].filter(Boolean).join(', ') || 'no head'}: ${clip(textOf(cell), HEARD)}`;
+    });
+  return `${
+    names
+      .filter(Boolean)
+      .map(name => clip(name, 2 * HEARD))
+      .join(', ') || 'no name'
+  } - ${values.join('; ') || 'nothing'}`;
+}
+
+/** Rows that tell most about a table when they are heard: the first, one in the middle, the last, the fullest. */
+function rowsToHear(shown) {
+  const body = shown.filter(
+    ({ isGroup, cells }) => !isGroup && !cells.every(({ isHead }) => isHead)
+  );
+  if (!body.length) return [];
+  const linesIn = ({ cells }) => Math.max(...cells.map(({ lines }) => lines.length));
+  const fullest = body.reduce((best, row) => (linesIn(row) > linesIn(best) ? row : best));
+  const some = [body[0], body[Math.floor(body.length / 2)], body.at(-1), fullest];
+  return shown.filter(row => some.includes(row));
+}
+
 /** The columns of a table by its rows of cells, with cells over several rows. */
 export function gridOf(rows) {
   const taken = rows.map(() => []);
@@ -163,7 +204,13 @@ export function gridOf(rows) {
 }
 export const widthOf = rows => Math.max(0, ...gridOf(rows).map(({ length }) => length));
 
-const clip = (text, start, end = 0) =>
+/** Dots that lead to a value say nothing. */
+const withoutDots = text => text.replace(/\s*\.{4,}/g, '');
+const clip = (whole, start, end = 0) => {
+  const text = withoutDots(whole);
+  return clipped(text, start, end);
+};
+const clipped = (text, start, end) =>
   text.length <= start + end + 3
     ? text
     : `${text.slice(0, start).trimEnd()} … ${end ? text.slice(-end).trimStart() : ''}`.trimEnd();
@@ -306,6 +353,16 @@ export function blocksOf(plan, pages) {
         block.rowsAt = shown.map(({ at }) => at);
         block.groupRows = shown.flatMap(({ isGroup }, at) => (isGroup ? [at + 1] : []));
         block.lines = block.rows.flat().flatMap(({ lines }) => lines);
+        const texts = new Map();
+        const textOf = cell => {
+          if (!texts.has(cell)) texts.set(cell, gather(cell).text);
+          return texts.get(cell);
+        };
+        const grid = gridOf(rows.map(({ children = [] }) => children));
+        block.heard = rowsToHear(shown).map(row => ({
+          row: shown.indexOf(row) + 1,
+          text: heardRow(grid, row.at, textOf)
+        }));
       } else block.lines = linesOf(node, page);
       view[at ? 'before' : 'blocks'].push(block);
       under[page] ??= path;
@@ -445,22 +502,25 @@ const numbered = lines =>
     .map(({ number, text }, at) => `#${number} ${clip(text, at ? NEXT_LINE : CELL)}`)
     .join(' / ');
 
-function tableLines({ rows, headRows, headColumns, groupRows, number }) {
+function tableLines({ rows, headRows, headColumns, groupRows, number, heard = [] }) {
   const grid = gridOf(rows);
   const groups = groupRows.length ? `, groupRows ${groupRows.join(' ')}` : '';
   const isShown = at => rows.length <= MOST_ROWS || at < MOST_ROWS - 5 || at >= rows.length - 4;
   return {
     title: `${rows.length} rows, ${widthOf(rows)} columns${number === 0 ? '' : `, headRows ${headRows}`}, headColumns ${headColumns}${groups}`,
-    lines: grid.flatMap((line, at) => {
-      if (!isShown(at)) return [];
-      const texts = Array.from(line, place => {
-        if (!place) return '';
-        const { cell, isFirst, isBelow } = place;
-        if (!isFirst) return isBelow ? '^' : '<';
-        return `${cell.isHead ? 'H:' : ''}${cell.lines.length ? numbered(cell.lines) : clip(cell.text, CELL)}`;
-      });
-      return [`   row ${at + 1}: ${texts.join(' | ')}`];
-    })
+    lines: [
+      ...grid.flatMap((line, at) => {
+        if (!isShown(at)) return [];
+        const texts = Array.from(line, place => {
+          if (!place) return '';
+          const { cell, isFirst, isBelow } = place;
+          if (!isFirst) return isBelow ? '^' : '<';
+          return `${cell.isHead ? 'H:' : ''}${cell.lines.length ? numbered(cell.lines) : clip(cell.text, CELL)}`;
+        });
+        return [`   row ${at + 1}: ${texts.join(' | ')}`];
+      }),
+      ...heard.map(({ row, text }) => `   row ${row} is heard as: ${text}`)
+    ]
   };
 }
 
@@ -472,8 +532,13 @@ const namesOf = ({ heads }) =>
     ? `heads of the columns: ${heads.map(head => clip(head, CELL)).join(' | ')}`
     : 'no heads';
 
-/** The page as a list in plain text, for whoever looks at its picture. */
-export function describeBlocks({ blocks, before, hidden, under, isScan, tableBefore }) {
+/**
+ * The page as a list in plain text, for whoever looks at its picture.
+ *
+ * @param {Object} view - From `blocksOf`.
+ * @param {string[]} [notes] - What was not possible of the corrections made before.
+ */
+export function describeBlocks({ blocks, before, hidden, under, isScan, tableBefore }, notes = []) {
   const lines = [];
   if (isScan) lines.push('This page is a scan. Its words come from a text recognition.');
   if (under.length) {
@@ -522,6 +587,10 @@ export function describeBlocks({ blocks, before, hidden, under, isScan, tableBef
       const what = role === 'Figure' ? 'picture' : `text ${quoted(text, 60)}`;
       lines.push(`${number}  ${what}${isRunning ? REPEATED : ''}`);
     }
+  }
+  if (notes.length) {
+    lines.push('Of your corrections before, these were not possible. Do them in another way:');
+    for (const note of notes.slice(0, MOST_NOTES)) lines.push(`-  ${note}`);
   }
   return lines.join('\n');
 }

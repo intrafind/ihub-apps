@@ -28,7 +28,13 @@ the page itself shows that there is no doubt.
   read from text that is written in blocks, when names lie scattered on a map or a chart, and when a tick
   box is torn from its words. Two columns that the file writes one after the other are not unsure.
 - **Tables** are unsure when two numbers stand side by side in one cell, when tables touch without a gap,
-  and when rows differ in their cells. Heads in plain letters and years as names of rows are no doubt.
+  and when rows differ in their cells. So are tables of three columns and more without names of the columns, a
+  row with nothing but one value, a head that looks like the values below it, names of columns that stayed
+  outside, and bold headings between the rows. Heads in plain letters and years as names of rows are no doubt.
+- **Silent text** is a line that is drawn and that nobody hears. `engine/silentText.js` compares the finished plan
+  with the letters on the pages, whatever step left them out, and flags the page (`silent-text`). Only known kinds
+  may be silent: page numbers, lines that come back on other pages, letters drawn twice, white on white, and what
+  lies outside of the page.
 - **Fields** take their name from words beside, above or below them, or from the head of their column.
   Only a field without any such words is unsure.
 
@@ -46,7 +52,8 @@ headings.
 3. **Check.** Each step is checked for itself. One that is not possible is left out, the others are done. In the
    end the page must have the same letters as before, or nothing is changed. Only page numbers and heads or feet
    that repeat may fall silent.
-4. **Second question.** A corrected page is shown once more. When it is then right, it needs no person. There is
+4. **Second question.** A corrected page is shown once more, and so is one of which nothing could be corrected. The
+   list then says what was not possible and why. When such an unchanged page is suddenly right, a person decides. When it is then right, it needs no person. There is
    no third look. When only headings, lists or paragraphs are left and all of it can be corrected, that is done
    without a flag. What is said of the order, tables, pictures or letters is applied where possible, and flagged.
 5. **Proof.** Wrong letters need the wrong word and the word in the picture. They count only when the wrong word
@@ -68,12 +75,17 @@ headings.
 beside or above covers, and a number (`#103`) for each line of print, cut where a wide gap is (`reviewLines.js`).
 Loose texts that look like parts of a table have such numbers, too. To lay a table again (`layTables`), the model
 names the blocks that belong in it, one line of each column, and the highest line of each row. The places on the
-page say where all other lines go (`tableGrid.js`), so the answer is short also for a long table. Only heads over
-several columns need to be named one by one (`cells`). It is refused when a column was forgotten (two lines far
+page say where all other lines go (`tableGrid.js`), so the answer is short also for a long table. A head over the
+middle of several columns gets them by itself; one at their left has to be named (`cells`).
+Below each table up to four rows stand as a listener hears them, each value after its heads: a wrong head is easier
+to notice there. It is refused when a column was forgotten (two lines far
 apart in one cell, in a quarter of the rows), when two rows are the same, or when the table also stands on other
 pages with another number of columns. A table that goes on from the page before has the number 0; only its rows on
 this page can change. `isTableContinued` puts two tables together, after all pages are corrected: both need as many
 columns, and no heading or picture may stand between them. What does stand between them is read after the table.
+
+A table that only the second look corrected keeps its flag: in two blind rounds most of these pages still misled, and
+6 of 45 pages that the model called right in the end did, too.
 
 Test of the places alone, without a model: 379 tables with two or more columns in 68 files were laid again from their
 own columns, rows and wide heads. 285 came out the same, in most of the others only the name of a group of

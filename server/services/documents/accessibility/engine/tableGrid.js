@@ -10,6 +10,11 @@
  */
 import { turned } from './reviewLines.js';
 
+/** Of the width of a column: how far a head may stand from the middle of the columns it names. */
+const OFF_MIDDLE = 0.2;
+/** Letters of a line that are quoted, so whoever named it knows which one is meant. */
+const QUOTED = 40;
+
 /** Of its height: pieces of one line further apart than this stand in two columns. */
 const APART = 3;
 /** Share of a column that a head has to cover to stand over it. */
@@ -18,6 +23,7 @@ const COVERS = 0.5;
 const middleOf = ([, bottom, , top]) => (bottom + top) / 2;
 const heightOf = ([, bottom, , top]) => Math.max(top - bottom, 1);
 const isNumber = Number.isInteger;
+const quote = ({ text = '' }) => JSON.stringify(text.slice(0, QUOTED));
 
 /** Which way most of the texts run. */
 function mainTurn(pieces) {
@@ -45,12 +51,16 @@ function linesOfPrint(pieces, step) {
 
 /** Where each column begins and ends: the named piece, and all values under or over it alone. */
 function bandsOf(named, pieces, refuse) {
-  const bands = named.map(({ at }) => [at[0], at[2]]).sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+  const sorted = [...named].sort((a, b) => a.at[0] + a.at[2] - b.at[0] - b.at[2]);
+  const bands = sorted.map(({ at }) => [at[0], at[2]]);
   bands.forEach((band, at) => {
     const next = bands[at + 1];
     if (!next || band[1] <= next[0]) return;
     if (band[1] - next[0] > COVERS * Math.min(band[1] - band[0], next[1] - next[0])) {
-      refuse('columns-overlap');
+      refuse(
+        'columns-overlap',
+        `the lines ${quote(sorted[at])} and ${quote(sorted[at + 1])}, named for two columns, stand in the same one`
+      );
     }
     band[1] = next[0] = (band[1] + next[0]) / 2;
   });
@@ -85,31 +95,35 @@ function columnsOf([left, , right], bands) {
 const rangeOf = (value, most, refuse) => {
   const [first, last = first] = Array.isArray(value) ? value : [];
   if (!isNumber(first) || !isNumber(last) || first < 1 || last < first || last > most) {
-    refuse('wrong-count');
+    refuse('wrong-count', `there is no row or column ${JSON.stringify(value)} in the new table`);
   }
   return [first - 1, last - 1];
 };
 
-/** Pieces of one line in one cell with a column between them that nobody named. */
-function hasGap(lines) {
+/** Two pieces of one line in one cell with a column between them that nobody named. */
+function gapIn(lines) {
   const sorted = lines.filter(({ kind }) => !kind).sort((a, b) => a.at[0] - b.at[0]);
-  return sorted.some((piece, index) =>
-    sorted
+  for (const [index, piece] of sorted.entries()) {
+    const next = sorted
       .slice(index + 1)
-      .some(
-        other =>
-          Math.abs(middleOf(piece.at) - middleOf(other.at)) < 0.5 * heightOf(piece.at) &&
-          other.at[0] - piece.at[2] > APART * heightOf(piece.at) &&
-          !sorted.some(
-            between =>
-              between !== piece &&
-              between !== other &&
-              between.at[0] >= piece.at[0] &&
-              between.at[0] < other.at[0] &&
-              Math.abs(middleOf(piece.at) - middleOf(between.at)) < 0.5 * heightOf(piece.at)
-          )
-      )
-  );
+      .find(other => Math.abs(middleOf(piece.at) - middleOf(other.at)) < 0.5 * heightOf(piece.at));
+    if (next && next.at[0] - piece.at[2] > APART * heightOf(piece.at)) return [piece, next];
+  }
+  return null;
+}
+
+/** The columns a head stands over in the middle: of those that are free beside it. */
+function middleOver([left, , right], [first, last], bands, isFree) {
+  const middle = (left + right) / 2;
+  const width = (bands.at(-1)[1] - bands[0][0]) / bands.length;
+  let best = [first, last];
+  for (let from = first; from >= 0 && (from === first || isFree(from)); from -= 1) {
+    for (let to = last; to < bands.length && (to === last || isFree(to)); to += 1) {
+      const off = Math.abs((bands[from][0] + bands[to][1]) / 2 - middle);
+      if (to - from > best[1] - best[0] && off < OFF_MIDDLE * width) best = [from, to];
+    }
+  }
+  return best;
 }
 
 /**
@@ -119,7 +133,8 @@ function hasGap(lines) {
  *   of rows that are one name for the rows below; `cells` `{ pieces, rows: [first, last],
  *   columns: [first, last] }` for what stands over more than one, or is hard to place; `out` a set
  *   of pieces that do not belong to the table.
- * @param {(code: string) => never} refuse
+ * @param {(code: string, detail?: string) => never} refuse - `detail`: what has to change, in words
+ *   for whoever wanted it.
  * @returns {{ above: Object[], below: Object[], width: number, rows: Array<Array<{ column: number,
  *   colSpan: number, rowSpan: number, pieces: Object[] }>> }} `above`, `below`: what stays outside.
  */
@@ -128,16 +143,21 @@ export function layTable(pieces, wanted, refuse) {
   for (const piece of pieces) piece.at = turned(piece.box, turn);
   const isIn = piece => !wanted.out.has(piece);
   if (wanted.columns.length < 2 || new Set(wanted.columns).size !== wanted.columns.length) {
-    refuse('wrong-count');
+    refuse('wrong-count', '"columns" needs one line for each column, at least two different ones');
   }
-  if ([...wanted.columns, ...wanted.rows].some(piece => !isIn(piece))) refuse('wrong-count');
+  if ([...wanted.columns, ...wanted.rows].some(piece => !isIn(piece))) {
+    refuse('wrong-count', 'a line in "out" is also named for a row or a column');
+  }
   const own = pieces.filter(isIn);
   const step = leastStep(own);
-  const tops = wanted.rows.length
-    ? wanted.rows.map(({ at }) => at[3]).sort((a, b) => b - a)
-    : linesOfPrint(own, step);
-  if (wanted.rows.length && tops.some((top, at) => at && tops[at - 1] - top < step)) {
-    refuse('row-twice');
+  const named = [...wanted.rows].sort((a, b) => b.at[3] - a.at[3]);
+  const tops = named.length ? named.map(({ at }) => at[3]) : linesOfPrint(own, step);
+  const same = named.findIndex((_, at) => at && tops[at - 1] - tops[at] < step);
+  if (same > 0) {
+    refuse(
+      'row-twice',
+      `${quote(named[same - 1])} and ${quote(named[same])}, named for two rows, stand in the same one`
+    );
   }
   const placed = new Map();
   for (const cell of wanted.cells) {
@@ -146,14 +166,18 @@ export function layTable(pieces, wanted, refuse) {
       columns: rangeOf(cell.columns, wanted.columns.length, refuse)
     };
     for (const piece of cell.pieces) {
-      if (!isIn(piece) || placed.has(piece)) refuse('changed-twice');
+      if (!isIn(piece) || placed.has(piece)) {
+        refuse('changed-twice', `${quote(piece)} is named twice in "cells", or also in "out"`);
+      }
       placed.set(piece, area);
     }
   }
   const rowOf = ({ at }) => tops.findLastIndex(top => middleOf(at) < top);
   const inside = own.filter(piece => placed.has(piece) || rowOf(piece) >= 0);
-  const free = inside.filter(piece => !placed.has(piece));
   const groups = new Set(wanted.groupRows.map(row => rangeOf([row], tops.length, refuse)[0]));
+  // The name of a group goes over the full width anyway.
+  for (const [piece, { rows: area }] of placed) if (groups.has(area[0])) placed.delete(piece);
+  const free = inside.filter(piece => !placed.has(piece));
   // A head can be wider than its column and reach into the next one.
   const values = free.filter(piece => !groups.has(rowOf(piece)) && rowOf(piece) >= wanted.headRows);
   const bands = bandsOf(wanted.columns, values, refuse);
@@ -172,7 +196,14 @@ export function layTable(pieces, wanted, refuse) {
     };
     for (let row = top; row <= bottom; row += 1) {
       for (let column = left; column <= right; column += 1) {
-        if (taken[row][column]) refuse('cells-overlap');
+        if (taken[row][column]) {
+          const [other] = taken[row][column].pieces;
+          const place = `row ${row + 1}, column ${column + 1}`;
+          refuse(
+            'cells-overlap',
+            `two of the "cells" cover ${place}${other ? `; one is ${quote(other)}` : ''}`
+          );
+        }
         taken[row][column] = cell;
       }
     }
@@ -197,6 +228,26 @@ export function layTable(pieces, wanted, refuse) {
     else
       (taken[row][first] || open({ rows: [row, row], columns: [first, first] })).pieces.push(piece);
   }
+  const names = Math.max(1, wanted.headColumns);
+  const lowest = wanted.headRows - 1;
+  // A head over heads stands over the middle of them.
+  for (const cell of cells) {
+    const { row, column, rowSpan, colSpan, pieces: own } = cell;
+    const isPlaced = own.some(piece => placed.has(piece));
+    if (isPlaced || column < names || row + rowSpan > lowest || rowSpan > 1 || colSpan > 1)
+      continue;
+    const isFree = at =>
+      at >= names &&
+      !taken[row][at] &&
+      !spans.some(span => span.row === row && span.first <= at && span.last >= at) &&
+      taken.slice(row + 1, lowest + 1).some(line => line[at]);
+    const box = own
+      .map(({ at }) => at)
+      .reduce((a, b) => [Math.min(a[0], b[0]), 0, Math.max(a[2], b[2]), 0]);
+    const [from, to] = middleOver(box, [column, column], bands, isFree);
+    for (let at = from; at <= to; at += 1) taken[row][at] = cell;
+    Object.assign(cell, { column: from, colSpan: to - from + 1 });
+  }
   for (const { piece, row, first, last } of spans) {
     let end = first;
     while (end < last && !taken[row][end + 1]) end += 1;
@@ -219,11 +270,20 @@ export function layTable(pieces, wanted, refuse) {
       cell.rowSpan += 1;
     }
   }
-  const withGap = new Set(
-    cells.filter(cell => !groups.has(cell.row) && hasGap(cell.pieces)).map(({ row }) => row)
-  );
-  if (withGap.size > 1 && withGap.size > 0.25 * tops.length) refuse('column-missing');
-  if (tops.some((_, row) => !taken[row].some(cell => cell?.pieces.length))) refuse('row-empty');
+  const gaps = new Map();
+  for (const { row, pieces: own } of cells) {
+    const gap = !groups.has(row) && gapIn(own);
+    if (gap) gaps.set(row, gap);
+  }
+  if (gaps.size > 1 && gaps.size > 0.25 * tops.length) {
+    const [first, second] = gaps.values().next().value;
+    refuse(
+      'column-missing',
+      `${quote(first)} and ${quote(second)} would stand in one cell, but far apart: name one more column between or beside them`
+    );
+  }
+  const empty = tops.findIndex((_, row) => !taken[row].some(cell => cell?.pieces.length));
+  if (empty >= 0) refuse('row-empty', `nothing would stand in row ${empty + 1}`);
 
   const rows = tops.map((_, row) => {
     const line = [];

@@ -58,14 +58,35 @@ const INLINE = new Set(['Span', 'Link', 'Quote', 'Reference', 'Code', 'BibEntry'
 
 /** Why a correction is not taken. */
 class Refusal extends Error {
-  constructor(code) {
+  constructor(code, detail) {
     super(code);
     this.code = code;
+    this.detail = detail;
   }
 }
-const refuse = code => {
-  throw new Refusal(code);
+const refuse = (code, detail) => {
+  throw new Refusal(code, detail);
 };
+/** What whoever wanted a step has to do in another way. Words of the page only stand in a `detail`. */
+const ADVICE = {
+  'unknown-block': 'a number in it is no block of the list, or went into another block',
+  'block-missing': 'leaves out blocks of the list',
+  'block-twice': 'names a block twice',
+  'changed-twice': 'a block or line in it is named twice, or also in another correction',
+  'content-differs': 'text would be lost or doubled',
+  'words-lost': 'text would be lost',
+  'words-not-found': 'the words in "before" do not stand in this block like that',
+  'words-twice': 'the words in "before" stand in this block more than once: copy more of them',
+  'wrong-kind': 'the block in it is of another kind, such as a text and no table',
+  'wrong-count': 'the table does not have so many rows or columns',
+  'mixed-content': 'a block in it holds more than text, such as a picture or a list',
+  'goes-on':
+    'the table also stands on another page: only rows of this page can change, and only with as many columns as there',
+  'no-place': 'a text with an orange frame got a role, but no place in "order"',
+  'no-table-before': 'no table at the end of the page before is followed by a table here',
+  'would-be-silent': 'a text that is no page number and no repeated head or foot must be read'
+};
+const noteOf = (step, { code, detail }) => `${step}: ${detail || ADVICE[code] || 'not possible'}`;
 
 const listOf = value => (Array.isArray(value) ? value : []);
 /** Letters to compare: without spaces and hyphens, `fi` as two. */
@@ -228,15 +249,17 @@ class Correction {
     this.behind = new Map();
     this.changes = 0;
     this.refused = [];
+    this.notes = [];
   }
 
   /** One step of the correction; each checks everything before it changes anything. */
-  attempt(step, ids = []) {
+  attempt(name, step, ids = []) {
     try {
       if (step() !== false) this.changes += 1;
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
       this.refused.push(error.code);
+      this.notes.push(noteOf(name, error));
       const [head, ...others] = ids.filter(id => this.shown.has(id));
       for (const id of others) if (!this.behind.has(id)) this.behind.set(id, head);
     }
@@ -500,10 +523,20 @@ class Correction {
     this.units.set(id, pieces);
   }
 
-  table({ id, titleRows, headRows, headColumns, groupRows, asText }) {
+  /** The number of a table. A page with a single one leaves no doubt which one is meant. */
+  tableAt(id) {
+    const tables = this.view.blocks.filter(({ rows }) => rows);
+    const isTable = id === 0 || tables.some(({ number }) => number === id);
+    return !isTable && !this.ongoing && tables.length === 1 && !this.isPerson
+      ? tables[0].number
+      : id;
+  }
+
+  table({ id: named, titleRows, headRows, headColumns, groupRows, asText }) {
+    const id = this.tableAt(named);
     const unit = this.one(id);
     const { node } = unit;
-    if (node.role !== 'Table') refuse('wrong-kind');
+    if (node.role !== 'Table') refuse('wrong-kind', `${id} is no table`);
     const all = rowsOf(node);
     const captions = (node.children || []).filter(({ role }) => role === 'Caption');
     // The list of a page counts only the rows that stand on it.
@@ -632,17 +665,30 @@ class Correction {
     if (first.node.role === 'Table') {
       if (others.some(({ node }) => node.role !== 'Table')) refuse('wrong-kind');
       const rows = units.map(({ node }) => rowsOf(node));
-      if (new Set(rows.map(own => widthOf(cellsIn(own)))).size > 1) refuse('wrong-count');
+      if (new Set(rows.map(own => widthOf(cellsIn(own)))).size > 1) {
+        refuse('wrong-count', 'the tables have not as many columns: use "layTables" for them');
+      }
       if (others.some(({ node }) => node.children?.some(({ role }) => role === 'Caption')))
         refuse('mixed-content');
       const captions = (first.node.children || []).filter(({ role }) => role === 'Caption');
+      for (const part of rows.slice(1)) withoutOwnHeads(rows[0], part, this.pages);
       first.node = {
         ...first.node,
         children: [...captions, ...this.groups(rows.flat(), headRowsOf(rows[0]))]
       };
     } else {
       if (units.some(({ node }) => !TEXTS.has(node.role))) refuse('wrong-kind');
-      const parts = units.flatMap(({ node }) => inlineParts(node, this.isPerson));
+      const found = units.flatMap(({ node }) => inlineParts(node, true));
+      const isField = ({ role }) => role === 'Form';
+      // A field that stands in the middle of a sentence is said after it.
+      const start = found.findIndex(part => !isField(part));
+      const parts = this.isPerson
+        ? found
+        : [
+            ...found.slice(0, Math.max(start, 0)),
+            ...found.slice(Math.max(start, 0)).filter(part => !isField(part)),
+            ...found.slice(Math.max(start, 0)).filter(isField)
+          ];
       const { node } = first;
       const { rest: frame } = withoutSaid(node);
       if (node.role === 'LI') {
@@ -777,12 +823,15 @@ class Correction {
   layTable({ blocks, columns, rows, headRows, headColumns, groupRows, cells, out }) {
     const ids = listOf(blocks);
     if (!ids.length || new Set(ids).size !== ids.length) refuse('changed-twice');
-    if (ids.some(id => !this.entry(id) || this.gone.has(id))) refuse('unknown-block');
+    const unknown = ids.find(id => !this.entry(id) || this.gone.has(id));
+    if (unknown !== undefined) {
+      refuse('unknown-block', `${unknown} is no block of the list, or went into another one`);
+    }
     const { sources, captions, base, earlier, later } = this.sourcesOf(ids);
     const pieces = ids.flatMap(id => {
-      const { box, lines = [] } = this.entry(id);
+      const { box, text, lines = [] } = this.entry(id);
       const own = lines.length ? lines : [{ box, kind: 'picture', content: [] }];
-      return own.map(line => ({ ...line, id }));
+      return own.map(line => ({ text, ...line, id }));
     });
     for (const piece of pieces) {
       piece.places = this.placesOf([{ content: piece.content }]);
@@ -796,13 +845,14 @@ class Correction {
     const named = number => {
       const own = pieces.filter(piece => piece.number === number);
       const found = own.length ? own : pieces.filter(({ id }) => id === number);
-      return found.length ? found : refuse('unknown-block');
+      if (found.length) return found;
+      return refuse('unknown-block', `${number} is no line or block of the ones in "blocks"`);
     };
     const highest = number => named(number)[0];
     const most = listOf(rows).length || pieces.length;
     if (!isCount(headRows, most) || !isCount(headColumns, 3)) refuse('wrong-count');
-    if (earlier.length ? headRows : headRows + headColumns < 1) {
-      refuse(earlier.length ? 'goes-on' : 'no-heads');
+    if (earlier.length && headRows) {
+      refuse('goes-on', 'table 0 has its heads on the page before: "headRows" must be 0');
     }
     const grid = layTable(
       pieces,
@@ -824,8 +874,12 @@ class Correction {
     if (!earlier.length && !later.length && grid.rows.length < 2) refuse('wrong-count');
     if (headRows > grid.rows.length) refuse('wrong-count');
     if ((above.length && earlier.length) || (below.length && later.length)) refuse('goes-on');
-    if ([earlier, later].some(own => own.length && widthOf(cellsIn(own)) !== grid.width)) {
-      refuse('wrong-count');
+    const wide = [earlier, later].filter(own => own.length).map(own => widthOf(cellsIn(own)));
+    if (wide.some(columns => columns !== grid.width)) {
+      refuse(
+        'wrong-count',
+        `the table has ${wide[0]} columns on the other page, so it needs ${wide[0]} here, not ${grid.width}`
+      );
     }
     // All is well: only now something changes.
     this.revealTexts(ids.filter(id => id !== 0));
@@ -905,7 +959,10 @@ class Correction {
       const at = own.indexOf(this.behind.get(number));
       if (at >= 0) own.splice(at + 1, 0, number);
     }
-    if (own.length !== wanted.length) refuse('block-missing');
+    if (own.length !== wanted.length) {
+      const missing = wanted.filter(number => !own.includes(number));
+      refuse('block-missing', `the blocks ${missing.join(', ')} are missing in it`);
+    }
     return own.flatMap(number => this.units.get(number));
   }
 
@@ -972,6 +1029,30 @@ function placeOf(plan, page) {
   return plan.children.findLastIndex(isBefore) + 1;
 }
 
+/** Heads of a part that are not those of the first part again are rows: such a part has none. */
+function withoutOwnHeads(first, part, pages) {
+  const heads = first.slice(0, headRowsOf(first));
+  const wordsOf = own => heardIn(own, pages).join('');
+  const repeated = headRowsOf(part);
+  if (!repeated || wordsOf(heads) === wordsOf(part.slice(0, repeated))) return;
+  const count = Math.max(
+    0,
+    ...first
+      .slice(heads.length)
+      .filter(row => !isGroupName(row))
+      .slice(0, 1)
+      .map(({ children = [] }) => children.findIndex(({ role }) => role !== 'TH'))
+  );
+  for (const { children = [] } of part.slice(0, repeated)) {
+    children.forEach((cell, at) => {
+      const isName = at < count && isFilled(cell);
+      cell.role = isName ? 'TH' : 'TD';
+      if (isName) cell.scope = 'Row';
+      else delete cell.scope;
+    });
+  }
+}
+
 /**
  * Applies the corrections of one page to a plan.
  *
@@ -983,7 +1064,8 @@ function placeOf(plan, page) {
  *   `service/reviewPages.js`. Everything in it is checked here.
  * @param {{ isPerson?: boolean }} [options] - A person may also silence a text and call it a picture:
  *   they see the page, and ask for just that. All other checks are the same.
- * @returns {{ isChanged: boolean, refused: string[] }} `refused`: codes of what was not possible.
+ * @returns {{ isChanged: boolean, refused: string[], notes?: string[] }} `refused`: codes of what was
+ *   not possible; `notes`: the same in words, for a model that is asked again.
  */
 export function applyReview(plan, pages, view, answer, { isPerson = false } = {}) {
   const [roles, splits, tables, joins, grids, laid, order] = [
@@ -1020,20 +1102,28 @@ export function applyReview(plan, pages, view, answer, { isPerson = false } = {}
     const heardBefore = heardIn(slice, pages);
     const units = unitsOf(slice);
     correction.take(units);
-    for (const entry of roles.filter(Boolean)) correction.attempt(() => correction.role(entry));
-    for (const entry of splits.filter(Boolean)) correction.attempt(() => correction.split(entry));
-    for (const entry of tables.filter(Boolean)) correction.attempt(() => correction.table(entry));
-    for (const ids of joins.map(listOf)) correction.attempt(() => correction.join(ids), ids);
+    for (const entry of roles.filter(Boolean)) {
+      correction.attempt('"roles"', () => correction.role(entry));
+    }
+    for (const entry of splits.filter(Boolean)) {
+      correction.attempt('"split"', () => correction.split(entry));
+    }
+    for (const entry of tables.filter(Boolean)) {
+      correction.attempt('"tables"', () => correction.table(entry));
+    }
+    for (const ids of joins.map(listOf)) {
+      correction.attempt('"join"', () => correction.join(ids), ids);
+    }
     for (const entry of grids.filter(Boolean)) {
       const ids = listOf(entry.rows).flatMap(cells => listOf(cells).flatMap(listOf));
-      correction.attempt(() => correction.grid(entry), ids);
+      correction.attempt('"newTables"', () => correction.grid(entry), ids);
     }
     for (const entry of laid.filter(Boolean)) {
-      correction.attempt(() => correction.layTable(entry), listOf(entry.blocks));
+      correction.attempt('"layTables"', () => correction.layTable(entry), listOf(entry.blocks));
     }
-    const { refused } = correction;
+    const { refused, notes } = correction;
     const made = correction.ordered(order);
-    if (!correction.changes && !order.length) return { isChanged: false, refused };
+    if (!correction.changes && !order.length) return { isChanged: false, refused, notes };
     // Blocks of other pages stay where they are between those of this one.
     const places = units.flatMap(({ node }, at) => (ids.has(node.id) ? [at] : []));
     const result = places.length ? [] : [...made];
@@ -1054,9 +1144,16 @@ export function applyReview(plan, pages, view, answer, { isPerson = false } = {}
     const heard = heardIn([...nodes, ...correction.silenced, ...correction.pictured], pages);
     if (!isWithin(heardBefore, heard)) refuse('words-lost');
     plan.children.splice(first, last - first + 1, ...nodes);
-    return { isChanged: true, refused };
+    return { isChanged: true, refused, notes };
   } catch (error) {
-    if (error instanceof Refusal) return { isChanged: false, refused: [error.code] };
+    if (error instanceof Refusal) {
+      const step = ['block-missing', 'block-twice', 'unknown-block', 'no-place'].includes(
+        error.code
+      )
+        ? 'Nothing was changed. "order"'
+        : 'Nothing was changed';
+      return { isChanged: false, refused: [error.code], notes: [noteOf(step, error)] };
+    }
     throw error;
   }
 }
@@ -1080,6 +1177,15 @@ function partsOf(plan, page) {
   if (widthOf(cellsIn(rowsOf(upper))) !== widthOf(cellsIn(rowsOf(lower)))) refuse('wrong-count');
   return { first, last, between, upper, lower };
 }
+
+/** The refusal of `whyApart` in words. */
+export const adviceOf = code =>
+  noteOf('"isTableContinued"', {
+    code,
+    ...(code === 'wrong-count'
+      ? { detail: 'the table has not as many columns as the one on the page before: lay it again' }
+      : {})
+  });
 
 /** Why the first table of a page cannot go on from the page before, or null when it can. */
 export function whyApart(plan, page) {
@@ -1106,19 +1212,7 @@ export function continueTable(plan, pages, page) {
   const { first, last, between, upper, lower } = partsOf(plan, page);
   const [above, rows] = [rowsOf(upper), rowsOf(lower)];
   const heads = above.slice(0, headRowsOf(above));
-  const wordsOf = own => heardIn(own, pages).join('');
-  const repeated = headRowsOf(rows);
-  if (repeated && wordsOf(heads) !== wordsOf(rows.slice(0, repeated))) {
-    const isNamed = above.slice(heads.length).some(row => row.children?.[0]?.role === 'TH');
-    for (const { children = [] } of rows.slice(0, repeated)) {
-      children.forEach((cell, at) => {
-        const isName = isNamed && !at && isFilled(cell);
-        cell.role = isName ? 'TH' : 'TD';
-        if (isName) cell.scope = 'Row';
-        else delete cell.scope;
-      });
-    }
-  }
+  withoutOwnHeads(above, rows, pages);
   const captions = (lower.children || []).filter(({ role }) => role === 'Caption');
   const kept = (upper.children || []).filter(({ role }) => role === 'Caption');
   const groupOf = (role, own) => (own.length ? [{ role, children: own }] : []);
