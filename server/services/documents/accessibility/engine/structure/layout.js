@@ -255,6 +255,66 @@ function isFigures(numbers, names) {
   );
 }
 
+/**
+ * What tells that a column is read from its top to its end: headings above other lines, lines that
+ * go on in the next one, and signs of a list.
+ */
+function flowIn(items) {
+  const found = { count: items.length, heads: 0, wraps: 0, marks: 0 };
+  if (items.some(item => !item.line || hasFields(item))) return null;
+  const lines = bandInOrder(items).map(({ line }) => line);
+  lines.forEach((line, at) => {
+    const next = lines[at + 1];
+    if (markOf(line)) found.marks += 1;
+    if (!next) return;
+    const step = line.base - next.base;
+    if (step < 0.7 * line.size || step > 3 * line.size) return;
+    if (isHeadOver(line, next)) found.heads += 1;
+    else if (
+      step < 1.8 * line.size &&
+      sharesSize(line, next) &&
+      /^\p{Ll}/u.test(next.text) &&
+      !ENDED.test(line.text) &&
+      line.text.length > 14
+    )
+      found.wraps += 1;
+  });
+  return found;
+}
+
+/** Whether a line looks like the heading of the one below it. */
+const isHeadOver = (line, next) =>
+  line.text.length < 80 &&
+  /\p{L}{2}/u.test(line.text) &&
+  (line.size > 1.1 * next.size || (isBold(line) && !isBold(next) && line.size > 0.95 * next.size));
+
+/**
+ * Whether columns are texts next to each other, each with headings, lists or paragraphs of its own:
+ * their lines stand level only by chance. Names and values, or questions and answers, do not.
+ */
+function areTexts(columns) {
+  const flows = columns.filter(({ length }) => length).map(flowIn);
+  return (
+    flows.length > 1 &&
+    flows.every(
+      flow =>
+        flow &&
+        ((flow.heads > 0 && (flow.wraps > 0 || flow.marks > 1 || flow.count < 3)) ||
+          (flow.marks > 1 && flow.wraps > 0) ||
+          flow.marks > 2)
+    ) &&
+    flows.filter(({ count }) => count > 2).length > 1
+  );
+}
+
+/** The same for what could be the rows of a table: there the first line is bold as well. */
+function areLists(columns) {
+  if (!areTexts(columns)) return false;
+  const flows = columns.map(flowIn);
+  const marks = flows.reduce((sum, own) => sum + own.marks, 0);
+  return marks > 2 || flows.every(({ count, heads }) => count < 3 || heads > 1);
+}
+
 /** Whether two columns are read line by line: names and values, labels and fields. */
 function isRowwise(columns, notes) {
   const [first, ...others] = columns;
@@ -266,6 +326,7 @@ function isRowwise(columns, notes) {
   // Prices and sums at the right edge belong to the line beside them, whatever that is.
   if (isBesideAll(rest, first) && rest.length > 1 && share(rest, isAmount) >= 0.8) return true;
   if (isPaired(first, rest)) return true;
+  if (areTexts(columns)) return false;
   if (columns.some(isProse) || columns.every(isFilled)) return false;
   const shares = columns
     .slice(1)
@@ -449,6 +510,7 @@ function joinLabel(part) {
  */
 function labelledParts([labels, ...others], size, isRight = false) {
   const rest = others.flat();
+  if (others.length > 1 && areTexts([labels, ...others])) return null;
   if (
     (labels.length < 2 && !rest.some(({ line }) => line)) ||
     labels.some(({ atom }) => atom) ||
@@ -723,7 +785,23 @@ function paragraphGaps(columns) {
     const { size } = lines[0].line;
     return gaps.filter(gap => gap > usual + 0.3 * size && gap < usual + 2 * size);
   });
+  // Below the parts of a column is more room than below their headings.
+  if (areTexts(columns)) return 1.3 * mostOf([0, ...wide]);
   return wide.length > 1 ? 1.3 * median(wide) : 0;
+}
+
+/** Whether a band is nothing but headings, one above each of the columns that go on below it. */
+function isHeads(band, below, gutters) {
+  const [heads, next] = [band, below].map(({ items }) => columnsOf(items, gutters));
+  if (heads.filter(({ length }) => length).length < 2) return false;
+  return heads.every(
+    (own, at) =>
+      own.length < 2 &&
+      own.every(
+        ({ line }) =>
+          line && (!next[at][0]?.line || isHeadOver(line, bandInOrder(next[at])[0].line))
+      )
+  );
 }
 
 /** Level gaps in a group of columns at which the file goes on below only after all columns above. */
@@ -740,7 +818,9 @@ function splitByOrder(group, room, size, level) {
   const gaps = bands.slice(1).map((band, index) => bands[index].low - band.top);
   const usual = median(gaps);
   // Drawn line by line over all columns: only a gap wider than those between paragraphs parts.
-  const isWoven = columns.every(isProse) && upright.some(value => value > 0.2 && value < 0.8);
+  const isWoven =
+    (columns.every(isProse) || areTexts(columns)) &&
+    upright.some(value => value > 0.2 && value < 0.8);
   const between = isWoven ? paragraphGaps(columns) : 0;
   for (let at = 0; at < gaps.length; at += 1) {
     const isRuled = isRuledOff(level, bands[at].low, bands[at + 1].top, gutters[0], size);
@@ -769,6 +849,7 @@ function splitByOrder(group, room, size, level) {
           (own.length > 3 && own.some(({ line }) => line?.text.length > 20))
       );
     if (isNames) continue;
+    if (!isRuled && gaps[at] < 2.5 * size && isHeads(bands[at], bands[at + 1], gutters)) continue;
     if (runsOn(above, below, gutters, size)) continue;
     const share = shareBefore(
       above.flatMap(band => band.items),
@@ -904,7 +985,8 @@ export function readingOrder(items, context, notes, depth = 0) {
   const result = [];
   const tableIn = group => {
     const own = group.bands.flatMap(band => band.items);
-    const table = textTableOf(own, columnsOf(own, guttersOf(group.spans, room)), context);
+    const columns = columnsOf(own, guttersOf(group.spans, room));
+    const table = areLists(columns) ? null : textTableOf(own, columns, context);
     return table && { ...group, table };
   };
   const pagedIn = group => {
@@ -1166,6 +1248,13 @@ function answeredBands(bands) {
   });
   if (!edges.length) return null;
   const edge = leastOf(edges);
+  // Two columns with lists of boxes are no questions with answers. A name stands above the boxes.
+  const all = bands.flatMap(({ items }) => items);
+  const start = edge - 2 * sizeOf(all);
+  const left = all.filter(({ box }) => box[0] < start && box[2] < edge);
+  const right = all.filter(({ box }) => box[0] >= start);
+  const isList = left.filter(isTick).length > 1 || flowIn(right)?.heads > 0;
+  if (isList && areTexts([left, right])) return null;
   const isAcross = ({ items }) => items.some(({ box }) => box[0] < edge - 1 && box[2] > edge);
   const parts = [];
   for (const band of bands) {

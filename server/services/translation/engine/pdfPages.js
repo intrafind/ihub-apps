@@ -131,6 +131,8 @@ function fontOf(module, memory, object, known) {
   return known.get(font);
 }
 
+/** A line of letters has some hundred points; a map drawn in one go has many thousands. */
+const MOST_POINTS = 12000;
 const FEW_POINTS = 16;
 
 /**
@@ -230,6 +232,13 @@ function partsOf(module, memory, object, points, matrix) {
   return parts;
 }
 
+/** Whether a path can be a line of letters drawn in one go, upright or level. */
+function isWide([left, bottom, right, top], points) {
+  const [width, height] = [right - left, top - bottom];
+  const count = Math.max(width, height) / Math.max(0.1, Math.min(width, height));
+  return count > 1.5 && points > 24 && points > 8 * count && points < MOST_POINTS;
+}
+
 /** Every object of a page: the texts by address, and where lines and pictures are. */
 function objectsOf(module, memory, page, fonts) {
   const texts = new Map();
@@ -319,6 +328,17 @@ function objectsOf(module, memory, page, fonts) {
             own ? multiply(own, matrix) : matrix
           );
           if (parts.length > 1) shape.rects = parts;
+        }
+        if (shape.isFilled && shape.hasCurves && box && isWide(box, shape.points)) {
+          const own = memory.floats(6, at => module._FPDFPageObj_GetMatrix(object, at));
+          const contours = partsOf(
+            module,
+            memory,
+            object,
+            shape.points,
+            own ? multiply(own, matrix) : matrix
+          );
+          if (contours.length > 3) shape.contours = contours;
         }
       }
       const drawnBox = shape.isLine ? lineBox(module, memory, object, matrix) : null;

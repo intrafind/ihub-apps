@@ -7,7 +7,7 @@
  *
  * @module services/documents/accessibility/engine/structure/tableNames
  */
-import { around, isBold, last, median, mostOf } from './glyphs.js';
+import { around, isBold, last, leastOf, lineOf, median, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { isNumeric } from './textTable.js';
 
@@ -288,6 +288,79 @@ function nameAbove(above, table) {
   return true;
 }
 
+/** The words of a line with wide gaps between them, each as a line of its own. */
+function partsOf({ drawn, size }) {
+  const parts = [];
+  for (const glyph of [...drawn].sort((a, b) => a.u0 - b.u0)) {
+    const before = parts.length && last(last(parts));
+    if (before && glyph.u0 - before.u1 < 1.2 * size) last(parts).push(glyph);
+    else parts.push([glyph]);
+  }
+  return parts.map(lineOf);
+}
+
+/**
+ * Names over groups of columns, right above a table whose lines or gaps leave them out:
+ * `Visitors` and `Letters`, each over `2030` and `2031`. They are its first row.
+ *
+ * @returns {Object[]} The texts that are in the table now.
+ */
+function groupsAbove(blocks, index, table) {
+  const first = table.cells.filter(({ row }) => row === 0);
+  const count = table.columns - 1;
+  if (count < 4 || table.rows < 3 || first.length !== table.columns) return [];
+  if (first.some(({ colSpan, rowSpan }) => colSpan > 1 || rowSpan > 1)) return [];
+  const names = [...first].sort((a, b) => a.column - b.column).slice(1);
+  const texts = names.map(wordsIn);
+  if (!texts.every(text => text && (!isNumeric(text) || /^(?:19|20)\d\d$/.test(text)))) return [];
+  const above = [];
+  for (let at = index - 1; at >= 0 && blocks[at].kind === 'text'; at -= 1) {
+    const { lines, isTurned } = blocks[at];
+    const [line] = lines;
+    if (lines.length > 1 || isTurned || Math.abs(line.base - (above[0]?.lines[0] ?? line).base) > 2)
+      break;
+    above.push(blocks[at]);
+  }
+  if (!above.length) return [];
+  const parts = above.flatMap(({ lines }) => partsOf(lines[0])).sort((a, b) => a.u0 - b.u0);
+  const wide = count / parts.length;
+  const top = mostOf(names.flatMap(linesIn).map(({ base }) => base));
+  const [{ base, size }] = parts;
+  const isNear = base - top > 0.8 * size && base - top < 3 * size;
+  if (parts.length < 2 || wide < 2 || !Number.isInteger(wide) || !isNear) return [];
+  if (!parts.every(({ text }) => /\p{L}{3}/u.test(text))) return [];
+  const isAgain = texts.every((text, at) => text === texts[at % wide]);
+  const groups = parts.map((part, at) => {
+    const own = names.slice(at * wide, (at + 1) * wide).flatMap(linesIn);
+    return [leastOf(own.map(({ u0 }) => u0)), mostOf(own.map(({ u1 }) => u1))];
+  });
+  const isFit = parts.every(({ u0, u1 }, at) => {
+    const [from, to] = groups[at];
+    const isOver =
+      (groups[at - 1]?.[1] ?? -Infinity) < u0 && (groups[at + 1]?.[0] ?? Infinity) > u1;
+    const isCentred = Math.abs(u0 + u1 - from - to) < 2 * size;
+    return isOver && u0 < to && u1 > from && (isAgain || isCentred);
+  });
+  if (!isFit) return [];
+  for (const cell of table.cells) cell.row += 1;
+  table.rows += 1;
+  table.headRows = 1 + Math.max(1, table.headRows || 0);
+  const added = { row: 0, rowSpan: 1 };
+  table.cells.unshift(
+    { ...added, column: 0, colSpan: 1, box: null, blocks: [] },
+    ...parts.map((line, at) => ({
+      ...added,
+      column: 1 + at * wide,
+      colSpan: wide,
+      box: [line.u0, line.v0, line.u1, line.v1],
+      blocks: [{ kind: 'text', lines: [line], mark: null }]
+    }))
+  );
+  return above;
+}
+
+const DAY_OR_YEAR = /^(?:\d{1,2}\.\s?\d{1,2}\.\s?)?(?:19|20)\d\d(?:\/\d\d(?:\d\d)?)?$/;
+
 /**
  * Two tables under each other with the same first name in their heads, read as one: the lower one
  * begins there, and a name alone in the row above it is its heading.
@@ -300,8 +373,16 @@ function splitHeads(table) {
   const name = wordsAt(0, 0);
   if (!/\p{L}{3}/u.test(name) || table.cells.some(({ rowSpan }) => rowSpan > 1)) return [table];
   const filledIn = row => table.cells.filter(cell => cell.row === row && isFilled(cell));
+  // Values of a street or a year that comes back are no names.
+  const isHead = row => {
+    const own = filledIn(row).filter(({ column }) => column > 0);
+    const values = own.map(wordsIn).filter(text => isNumeric(text) && !DAY_OR_YEAR.test(text));
+    return values.length < 0.5 * Math.max(1, own.length);
+  };
+  if (!isHead(0)) return [table];
   for (let row = 3; row < table.rows - 2; row += 1) {
     if (wordsAt(row, 0) !== name || filledIn(row).length !== filledIn(0).length) continue;
+    if (!isHead(row)) continue;
     const isSame = filledIn(row).every(cell => wordsIn(cell) === wordsAt(0, cell.column));
     const [title, ...more] = filledIn(row - 1);
     const isTitled = title && !more.length && title.column === 0;
@@ -373,6 +454,7 @@ export function nameTables(blocks) {
     for (const cell of block.cells) sortLevel(cell);
     if (nameAbove(above, block)) gone.add(above);
     restOfCaption(above, block);
+    for (const own of groupsAbove(blocks, index, block)) gone.add(own);
     const beside = captionBeside(block);
     const title = takeTitle(block);
     partGroups(block);

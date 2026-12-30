@@ -737,7 +737,7 @@ describe('heads and doubt in tables', () => {
     assert.equal(text.match(/Street 47/g)?.length, 3);
   });
 
-  it('is unsure when cells hold the numbers of two columns', async () => {
+  it('parts cells that hold the numbers of two columns', async () => {
     const { plan } = await planOf(({ page }) => {
       const { page: sheet, write } = page();
       drawGrid(sheet, { x: 60, top: 700, widths: [100, 200], height: 20, rows: 5 });
@@ -747,7 +747,9 @@ describe('heads and doubt in tables', () => {
         write(row ? `${row}2.222` : '2025', 290, 686 - row * 20);
       }
     });
-    assert.deepEqual(reasonsOf(plan), ['unsure-table']);
+    assert.deepEqual(reasonsOf(plan), []);
+    const row = all(plan, 'TR')[2].children.map(wordsOf);
+    assert.deepEqual(row, ['Town 2', '21.111', '22.222']);
   });
 });
 
@@ -2872,5 +2874,375 @@ describe('a table without names of its columns', () => {
       head.map(cell => cell.slice(0, 9)),
       ['TH Column', 'TH Column', 'TH Column']
     );
+  });
+});
+
+/** What a reader hears, word by word, also in lists, whose texts are not kept in the plan. */
+function heardIn(plan, pages) {
+  const glyphs = pages.map(({ characters }) => Map.groupBy(characters, ({ text }) => text.key));
+  return flat(plan.children)
+    .flatMap(({ content = [] }) => content)
+    .flatMap(({ page, keys = [], from = 0, to = Infinity }) =>
+      keys.map(key =>
+        (glyphs[page].get(key) || [])
+          .slice(from, to)
+          .map(({ code }) => String.fromCodePoint(code || 32))
+          .join('')
+      )
+    )
+    .join(' ')
+    .split(/\s+/);
+}
+
+const drawLines = (sheet, lines) => {
+  for (const [x0, y0, x1, y1] of lines) {
+    sheet.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness: 0.6 });
+  }
+};
+const KINDS = ['Births', 'Deaths', 'Weddings', 'Visitors', 'Letters', 'Schools'];
+describe('parts of a table that no lines part', () => {
+  const PLACES = [56, 190, 270, 350, 430];
+  const EDGES = [50, 180, 260, 340, 420, 500];
+
+  it('takes the columns of the head for the values below it', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      drawLines(sheet, [
+        [50, 760, 500, 760],
+        [50, 740, 500, 740],
+        ...EDGES.map(x => [x, 760, x, 740])
+      ]);
+      writeRows(write, [['Office', 'North', 'South', 'West', 'East']], PLACES, 746, 16, 10, bold);
+      // A dash so close to the next number that both could be one.
+      KINDS.forEach((name, at) => {
+        const y = 722 - at * 14;
+        write(name, 56, y, 10);
+        write(`${12 + at}`, 190, y, 10);
+        write('-', 330, y, 10);
+        write(`${40 + at * 3}`, 343, y, 10);
+        write(`${70 + at}`, 430, y, 10);
+      });
+    });
+    assert.equal(all(plan, 'Table').length, 1);
+    assert.deepEqual(
+      all(plan, 'TR')
+        .slice(1, 3)
+        .map(({ children }) => children.map(wordsOf)),
+      [
+        ['Births', '12', '-', '40', '70'],
+        ['Deaths', '13', '-', '43', '71']
+      ]
+    );
+    assert.deepEqual(reasonsOf(plan), []);
+  });
+
+  it('parts two columns that have no line between them', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      const rows = [
+        ['Office', '2024', '2025', '2026'],
+        ...KINDS.map((n, i) => [n, `${i + 11}`, `${i + 31}`, `${i + 51}`])
+      ];
+      rows.forEach((row, at) =>
+        writeRows(write, [row], [56, 190, 270, 350], 746 - at * 20, 20, 10, at ? undefined : bold)
+      );
+      drawLines(sheet, [
+        ...Array.from({ length: 8 }, (_, at) => [50, 760 - at * 20, 420, 760 - at * 20]),
+        // None between the last two.
+        ...[50, 180, 260, 420].map(x => [x, 760, x, 620])
+      ]);
+    });
+    const rows = all(plan, 'TR').map(({ children }) => children.map(wordsOf));
+    assert.deepEqual(rows[0], ['Office', '2024', '2025', '2026']);
+    assert.deepEqual(rows[6], ['Schools', '16', '36', '56']);
+  });
+
+  it('gives a name to each row when all stand in one cell', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      const edges = [760, ...Array.from({ length: 7 }, (_, at) => 740 - at * 28)];
+      drawLines(sheet, [
+        ...edges.map((y, at) => [at > 1 && at < 7 ? 180 : 50, y, 480, y]),
+        ...[50, 180, 280, 380, 480].map(x => [x, 760, x, 572])
+      ]);
+      writeRows(write, [['Kind', '2024', '2025', '2026']], [56, 190, 290, 390], 746, 16, 10, bold);
+      KINDS.forEach((name, at) => {
+        const y = 728 - at * 28;
+        write(`${name} in the`, 56, y, 10);
+        if (at % 2) write('whole town', 56, y - 11, 10);
+        writeRows(write, [[`${at + 11}`, `${at + 31}`, `${at + 51}`]], [190, 290, 390], y);
+      });
+    });
+    const names = all(plan, 'TR').map(({ children }) => wordsOf(children[0]));
+    assert.deepEqual(names.slice(1, 4), [
+      'Births in the',
+      'Deaths in the whole town',
+      'Weddings in the'
+    ]);
+  });
+
+  it('leaves a name of all rows whole', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      drawLines(sheet, [
+        ...Array.from({ length: 8 }, (_, at) => [
+          at > 1 && at < 7 ? 180 : 50,
+          760 - at * 20,
+          480,
+          760 - at * 20
+        ]),
+        ...[50, 180, 280, 380, 480].map(x => [x, 760, x, 620])
+      ]);
+      writeRows(write, [['Area', 'Kind', '2025', '2026']], [56, 190, 290, 390], 746, 16, 10, bold);
+      ['All parts of the', 'town together with', 'the villages that', 'joined it later'].forEach(
+        (line, at) => write(line, 56, 702 - at * 12, 10)
+      );
+      KINDS.forEach((name, at) =>
+        writeRows(write, [[name, `${at + 31}`, `${at + 51}`]], [190, 290, 390], 726 - at * 20)
+      );
+    });
+    const [, first] = all(plan, 'TR');
+    assert.equal(first.children[0].rowSpan, 6);
+  });
+
+  for (const isDrawn of [true, false]) {
+    it(`takes names over groups of columns into it, ${isDrawn ? 'with' : 'without'} lines`, async () => {
+      const { plan } = await planOf(({ page, bold }) => {
+        const { page: sheet, write } = page();
+        write('Number of visitors', 200, 775, 10, bold);
+        write('Number of letters', 360, 775, 10, bold);
+        const places = [56, 210, 290, 370, 450];
+        writeRows(write, [['Office', '2025', '2026', '2025', '2026']], places, 746, 16, 10, bold);
+        KINDS.forEach((name, at) =>
+          writeRows(
+            write,
+            [[name, `${at + 11}`, `${at + 31}`, `${at + 51}`, `${at + 71}`]],
+            places,
+            726 - at * 20
+          )
+        );
+        if (isDrawn) {
+          drawLines(sheet, [
+            ...Array.from({ length: 8 }, (_, at) => [50, 760 - at * 20, 520, 760 - at * 20]),
+            ...[50, 200, 280, 360, 440, 520].map(x => [x, 760, x, 620])
+          ]);
+        }
+      });
+      const [groups, names] = all(plan, 'TR');
+      assert.deepEqual(
+        groups.children.map(cell => [wordsOf(cell), cell.colSpan ?? 1]),
+        [
+          ['', 1],
+          ['Number of visitors', 2],
+          ['Number of letters', 2]
+        ]
+      );
+      assert.ok(names.children.every(({ role }) => role === 'TH'));
+      assert.equal(all(plan, 'P').length, 0);
+    });
+  }
+
+  it('goes on below a line and on the next page with the names of the head', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      for (const index of [0, 1]) {
+        const { write } = page();
+        const shift = index * 14;
+        if (!index) {
+          PROSE.forEach((line, at) => write(line, 60, 780 - at * 14));
+          writeRows(
+            write,
+            [['Street', 'Number', 'Letters', 'Visitors']],
+            [60, 220, 320, 420],
+            600,
+            16,
+            10,
+            bold
+          );
+        } else write('Table goes on', 74, 780, 9);
+        for (let at = 0; at < 30; at += 1) {
+          const y = (index ? 760 : 584) - at * 16;
+          const row = [`${KINDS[at % 6]} Road`, `${at + 11}`, `${at * 3 + 20}`, `${at * 7 + 100}`];
+          writeRows(
+            write,
+            [row],
+            [60, 220, 320, 420].map(x => x + shift),
+            y
+          );
+        }
+      }
+    });
+    assert.equal(all(plan, 'Table').length, 1);
+    assert.equal(all(plan, 'TR').length, 61);
+  });
+});
+
+describe('rows of a form without lines', () => {
+  const rows = [2, 3, 2, 3, 2, 2];
+  for (const [where, lineOf] of [
+    ['first', () => 0],
+    ['last', count => count - 1]
+  ]) {
+    it(`have their number and amount at the ${where} line of their text`, async () => {
+      const { plan } = await planOf(({ page, bold }) => {
+        const { write } = page();
+        writeRows(write, [['No.', 'What we ask for', 'Amount']], [56, 100, 420], 760, 16, 10, bold);
+        let y = 742;
+        rows.forEach((count, at) => {
+          for (let line = 0; line < count; line += 1) {
+            write(line ? PROSE[line] : `Entry ${'abcdef'[at]} on what`, 100, y - line * 12, 10);
+          }
+          write(`${at + 1}`, 60, y - lineOf(count) * 12, 10);
+          write(`${at * 113 + 40},00`, 420, y - lineOf(count) * 12, 10);
+          y -= (count - 1) * 12 + 22;
+        });
+      });
+      const found = all(plan, 'TR').map(({ children }) => children.map(wordsOf));
+      assert.equal(found.length, 7);
+      rows.forEach((count, at) => {
+        const [number, text, amount] = found[at + 1];
+        assert.equal(number, `${at + 1}`);
+        assert.equal(amount, `${at * 113 + 40},00`);
+        assert.ok(text.startsWith(`Entry ${'abcdef'[at]}`), text);
+        assert.ok(text.endsWith(PROSE[count - 1]), text);
+      });
+    });
+  }
+});
+
+describe('ordinary pages with columns', () => {
+  const signs = {
+    letter: (sheet, write, x, y) => write('\u2022', x, y, 10),
+    dash: (sheet, write, x, y) => write('-', x, y, 10),
+    circle: (sheet, write, x, y) =>
+      sheet.drawCircle({ x: x + 3, y: y + 3.4, size: 1.8, color: rgb(0, 0, 0) }),
+    square: (sheet, write, x, y) =>
+      sheet.drawRectangle({ x: x + 1, y: y + 1.4, width: 4, height: 4, color: rgb(0, 0, 0) }),
+    box: (sheet, write, x, y) =>
+      sheet.drawRectangle({
+        x: x + 1,
+        y: y + 1,
+        width: 6,
+        height: 6,
+        borderWidth: 0.6,
+        borderColor: rgb(0, 0, 0)
+      })
+  };
+  const ENTRIES = [
+    ['Bring your passport or', 'your identity card.'],
+    ['Pay by card.'],
+    ['Ask for the form at the', 'desk on this floor.'],
+    ['Keep the receipt.']
+  ];
+  const TEXT = [
+    'The town is open for all',
+    'who live here or want to',
+    'visit one of its offices.'
+  ];
+
+  /**
+   * Columns of parts with a heading each: `t` is a paragraph, `l` a list. Every line says where it
+   * belongs. With a `step`, the parts of all columns start level.
+   */
+  function drawColumns({ page, bold }, columns, { sign, step = 0, isByLine = false }) {
+    const { page: sheet, write } = page();
+    const width = 500 / columns.length;
+    const lines = [];
+    const order = [];
+    columns.forEach((parts, column) => {
+      const x = 50 + column * width;
+      let y = 770;
+      parts.forEach((part, at) => {
+        if (step) y = 770 - at * step;
+        const name = `${'ABC'[column]}${at}`;
+        const say = (text, left, font, size = 10) => {
+          const own = y;
+          const mark = `${name}${lines.length}`;
+          order.push(mark);
+          lines.push({ y: own, column, go: () => write(`${text} ${mark}`, left, own, size, font) });
+        };
+        say(['Passports', 'Weddings', 'Libraries', 'Schools'][at], x, bold, 13);
+        y -= 18;
+        if (part.includes('t')) {
+          for (const line of TEXT) {
+            say(line, x);
+            y -= 13;
+          }
+        }
+        if (part.includes('l')) {
+          for (const entry of ENTRIES) {
+            const own = y;
+            lines.push({ y: own, column, go: () => signs[sign](sheet, write, x, own) });
+            for (const line of entry) {
+              say(line, x + 13);
+              y -= 13;
+            }
+          }
+        }
+        y -= 10;
+      });
+    });
+    if (isByLine) lines.sort((a, b) => b.y - a.y || a.column - b.column);
+    for (const { go } of lines) go();
+    return order;
+  }
+
+  const LAYOUTS = {
+    'two columns': [
+      ['t', 'l', 'tl'],
+      ['l', 't', 't']
+    ],
+    'three columns': [
+      ['t', 'l', 't'],
+      ['l', 't'],
+      ['tl', 't', 'l']
+    ],
+    'a list on the right': [
+      ['t', 't', 't'],
+      ['l', 'l']
+    ],
+    'lists on both sides': [
+      ['l', 'l'],
+      ['l', 'l']
+    ]
+  };
+  for (const [name, columns] of Object.entries(LAYOUTS)) {
+    for (const sign of Object.keys(signs)) {
+      it(`reads ${name} from the top to the end, signs as ${sign}`, async () => {
+        for (const options of [{}, { step: 170 }, { isByLine: true }]) {
+          let order;
+          const { plan, pages } = await planOf(tools => {
+            order = drawColumns(tools, columns, { sign, ...options });
+          });
+          const heard = heardIn(plan, pages).filter(word => order.includes(word));
+          const key = JSON.stringify(options);
+          // Parts that start level can be read row by row as well, but each to its end.
+          const parts = new Map();
+          for (const word of heard) {
+            const part = word.slice(0, 2);
+            if (parts.get(part) === undefined) parts.set(part, []);
+            parts.get(part).push(word);
+          }
+          if (options.step) assert.deepEqual([...parts.values()].flat(), heard, key);
+          else assert.deepEqual(heard, order, key);
+          assert.equal(heard.length, order.length, key);
+          assert.equal(all(plan, 'Table').length, 0, key);
+        }
+      });
+    }
+  }
+
+  it('finds headings that all have one paragraph', async () => {
+    for (const size of [13, 10]) {
+      const { plan } = await planOf(({ page, bold }) => {
+        const { write } = page();
+        [50, 310].forEach((x, column) =>
+          ['Passports', 'Weddings', 'Libraries'].forEach((name, at) => {
+            write(`${name} ${'AB'[column]}`, x, 780 - at * 110, size, bold);
+            PROSE.forEach((line, no) => write(line.slice(0, 40), x, 762 - at * 110 - no * 14, 10));
+          })
+        );
+      });
+      assert.equal(all(plan, 'H1').length, 6, `size ${size}`);
+    }
   });
 });

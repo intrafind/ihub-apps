@@ -392,6 +392,19 @@ print, and the words compared with the file. These are the pages that were kept 
 | Letters of pages of text that were lost | 5.6 % | 2.0 % |
 | Pages with maps, plans and large tables that gave no text at all, of 64 | 35 | 11 |
 
+#### Lines drawn as shapes
+
+A page can have text and still show some lines whose letters are filled shapes. `structure/outlines.js` finds
+rows of letter-sized shapes that no text covers. Each block of them is one Figure in its place in the reading
+order, and the page gets the reason `outlined-text`. Icons, bullets, patterns, maps and charts are left out by
+their width, the variety of their shapes and what overlaps. A logo with its letters is one Figure.
+
+`plan.outlined` lists the lines: `{ page, block, box, letters, keys }`. `engine/outlinedText.js` asks `readScan`
+for the strip of the page around them (`part`). A line becomes text when every word is sure and there are about
+as many letters as shapes; a block of up to three lines is read as a whole or not at all. The shapes are then
+artifacts and the page gets `read-from-scan`. Without `readScan`, or when a word is not sure, the Figure and
+its reason stay. A line the author gave an Alt or ActualText has no reason.
+
 ### Fonts that do not say what their letters are
 
 The plan is made before the fonts are repaired, so its texts can still hold the unknown sign. When the repair gave

@@ -189,7 +189,7 @@ export function keepOldStructure(plan, old) {
       children.forEach(collect);
     };
     collect(node);
-    if (!places.length || node.role === 'Figure') return;
+    if (!places.length || (node.role === 'Figure' && !node.isOutlined)) return;
     const known = places.filter(place => old.keys.has(place));
     if (!known.length) add(node);
     else {

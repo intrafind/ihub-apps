@@ -271,6 +271,39 @@ function columnsUnder({ u0, u1 }, places, size) {
   return [first, Math.max(first, final)];
 }
 
+/** Whether a line has nothing but words that stand right above or below those of a row. */
+function goesOn(line, row, places) {
+  const [own, ...more] = phrasesOf(line, places);
+  return (
+    !more.length &&
+    !own.isAmount &&
+    phrasesOf(row, places).some(
+      phrase => !phrase.isAmount && Math.abs(phrase.u0 - own.u0) < 0.3 * line.size
+    )
+  );
+}
+
+/** The last lines of a text in the last row, when texts of the rows above go on like that, too. */
+function restOfLast(rows, stretch, places) {
+  const { rows: own, full } = stretch;
+  const more = [];
+  const isRest = (line, before) =>
+    before.base - line.base < 1.45 * line.size &&
+    Math.abs(line.size - before.size) < 0.05 * line.size &&
+    goesOn(line, before, places);
+  const wrapped = own.filter((row, at) => at && !full.includes(row) && isRest(row, own[at - 1]));
+  if (wrapped.length < 2) return more;
+  const steps = own.slice(1).map((row, at) => own[at].base - row.base);
+  const tight = leastOf(steps.filter(step => step > 0.8 * own[0].size));
+  let before = last(own);
+  for (const row of rows.slice(stretch.first + own.length).slice(0, 6)) {
+    if (!isRest(row, before) || before.base - row.base > 1.12 * tight) break;
+    more.push(row);
+    before = row;
+  }
+  return more;
+}
+
 /** The rows above the first amounts that name the columns, from the top. */
 function headOf(rows, stretch, places, left, furthest = 2.6) {
   const [first] = stretch.rows;
@@ -314,6 +347,16 @@ function headOf(rows, stretch, places, left, furthest = 2.6) {
   };
   for (let at = 1; head.length && isLike(last(head), rows[stretch.first + at]); at += 1)
     stretch.rows.unshift(head.pop());
+  // Or they stand beside its last line: it is as close to them as the names of columns are not.
+  const isStart = () => {
+    const [higher, line] = head.slice(-2);
+    const [next] = stretch.rows;
+    const step = line.base - next.base;
+    return (
+      higher.base - line.base > 1.3 * step && step < 1.5 * line.size && goesOn(line, next, places)
+    );
+  };
+  while (head.length > 1 && isStart()) stretch.rows.unshift(head.pop());
   // The name of the first rows stands apart from the names of the columns.
   const isFirstOnly = row => phrasesOf(row, places).every(({ u1 }) => u1 < places[0]);
   const isApart = () => head.at(-2).base - last(head).base > 1.7 * last(head).size;
@@ -456,6 +499,7 @@ export function amountTablesOf(glyphs) {
     const places = placesOf(stretch.full);
     if (!places.length || isContents(stretch.full, places)) return [];
     for (const row of sumsBelow(rows, stretch, places)) stretch.rows.push(row);
+    for (const row of restOfLast(rows, stretch, places)) stretch.rows.push(row);
     const left = leastOf(stretch.full.map(({ words }) => words[0].u0));
     const values = cellsIn(stretch.full, places, 0).cells;
     for (const cell of values) cell.lines = roughLines(cell);

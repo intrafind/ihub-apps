@@ -13765,6 +13765,7 @@
       "unsure-heading": "A heading may have the wrong level",
       "scanned": "The page is a picture without text",
       "read-from-scan": "The text was read from a scan and may contain errors",
+      "outlined-text": "Some text is drawn as shapes, so a screen reader cannot read it",
       "unsure-numbers": "Numbers in the scan could not be read reliably. Some may be missing or wrong",
       "picture-text": "A picture needs a description",
       "form-label": "A form field has no clear name",

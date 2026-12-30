@@ -360,14 +360,104 @@ function isSameRow(row, other) {
   return names > 3 && names >= 0.4 * row.length && same >= 0.8 * row.length;
 }
 
-/** A table that goes on on the next page is one table; its repeated head is read once. */
-export function joinTables(blocks, onRepeated) {
+/** Where the texts of each column start and end. */
+function rangesOf({ cells, columns }, shift = 0) {
+  const ranges = Array.from({ length: columns }, () => null);
+  for (const { column, colSpan, blocks } of cells) {
+    if (colSpan > 1) continue;
+    for (const { turn, u0, u1 } of blocks.flatMap(({ lines = [] }) => lines)) {
+      if (turn) continue;
+      const own = ranges[column];
+      ranges[column] = own
+        ? [Math.min(own[0], u0 + shift), Math.max(own[1], u1 + shift)]
+        : [u0 + shift, u1 + shift];
+    }
+  }
+  return ranges;
+}
+
+/**
+ * Under which columns of a table those of its next part stand. A part can lack columns nobody has
+ * values in.
+ *
+ * @returns {number[]|null} Null when two of them stand under one, or one under none.
+ */
+function columnsUnder(before, block, shift) {
+  const [above, below] = [rangesOf(before), rangesOf(block, shift)];
+  const places = [];
+  for (const [at, own] of below.entries()) {
+    if (!own) {
+      if (above.length !== below.length) return null;
+      places.push(at);
+      continue;
+    }
+    const shared = above.map(range =>
+      range ? Math.min(range[1], own[1]) - Math.max(range[0], own[0]) : -Infinity
+    );
+    const most = mostOf(shared);
+    const place = shared.indexOf(most);
+    if (most <= 0 || (places.length && place <= last(places))) return null;
+    places.push(place);
+  }
+  return places;
+}
+
+const MOST_BETWEEN = 3;
+
+/**
+ * Whether a table without names of columns goes on with the one before: right below it, or at the
+ * top of the next page. There a name of the table or a note can stand between them.
+ */
+function nextPart(before, block, between, headRowsOf) {
+  const end = before.endPage ?? before.page;
+  const [a, b] = [before.lastBox || before.box, block.box];
+  if (!a || !b || headRowsOf(block) || !headRowsOf(before)) return null;
+  const isSamePage = block.page === end;
+  const gap = a[1] - b[3];
+  if (isSamePage) {
+    const shared = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
+    if (between.length || gap < -8 || gap > 45 || shared < 0.7 * (a[2] - a[0])) return null;
+  } else {
+    const isSmall = ({ kind, level, lines }) => kind === 'text' && !level && lines.length < 3;
+    if (block.page !== end + 1 || between.length > MOST_BETWEEN || !between.every(isSmall))
+      return null;
+    // The names of the columns can be longer than the values below them.
+    const wider = Math.abs(a[2] - a[0] - (b[2] - b[0]));
+    if (wider > 0.12 * (a[2] - a[0]) || Math.abs(a[0] - b[0]) > 40) return null;
+    const places = columnsUnder(before, block, a[0] - b[0]);
+    return places || wider < 14 ? { places } : null;
+  }
+  return { places: columnsUnder(before, block, 0) };
+}
+
+/**
+ * A table that goes on on the next page is one table; its repeated head is read once.
+ *
+ * @param {Object[]} blocks
+ * @param {(cell: Object) => void} onRepeated - Told of each cell that is not read again.
+ * @param {(table: Object) => number} headRowsOf
+ */
+export function joinTables(blocks, onRepeated, headRowsOf) {
   const result = [];
   for (const block of blocks) {
     let at = result.length - 1;
     while (at >= 0 && result[at].isNote) at -= 1;
-    const before = result[at];
-    if (block.kind !== 'table' || before?.kind !== 'table' || !continues(before, block)) {
+    let before = result[at];
+    let places = null;
+    if (block.kind === 'table' && !(before?.kind === 'table' && continues(before, block))) {
+      while (at >= 0 && result.length - at <= MOST_BETWEEN && result[at].kind !== 'table') at -= 1;
+      const host = result[at];
+      const part =
+        host?.kind === 'table' && nextPart(host, block, result.slice(at + 1), headRowsOf);
+      if (part) {
+        places = part.places;
+        before = host;
+        // It belongs to that table, but nobody knows which value to which name.
+        if (!places) block.isLoosePart = true;
+      }
+    }
+    const isPart = before?.kind === 'table' && (places || continues(before, block));
+    if (block.kind !== 'table' || !isPart) {
       result.push(block);
       continue;
     }
@@ -384,7 +474,12 @@ export function joinTables(blocks, onRepeated) {
         onRepeated(cell);
         continue;
       }
-      before.cells.push({ ...cell, row: cell.row - head + before.rows });
+      const own = { ...cell, row: cell.row - head + before.rows };
+      if (places) {
+        own.column = places[cell.column];
+        own.colSpan = places[cell.column + cell.colSpan - 1] - own.column + 1;
+      }
+      before.cells.push(own);
     }
     before.rows += block.rows - head;
     before.endPage = block.page;

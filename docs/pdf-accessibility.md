@@ -75,6 +75,7 @@ prices or wide tables. Look at a few of these pages too before you publish a fil
 | A table may be read wrongly | Check the header cells and the order of the cells in the list. You can set the header rows and columns under **Correct this page** |
 | The page is a picture without text | The page is a scan, and iHub found no text on it. A person has to check it or replace it |
 | The text was read from a scan and may contain errors | Compare the list with the page. Look at names, numbers and stamps first |
+| Some text is drawn as shapes, so a screen reader cannot read it | The letters of a heading, a line or a logo are drawings. Write down what they say in the description of the picture |
 | Numbers in the scan could not be read reliably. Some may be missing or wrong | Compare every number with the page. iHub leaves out a number when it cannot read it for sure |
 | A picture needs a description | Write one, or mark the picture as decoration |
 | A form field has no clear name | Give the field a name in the program that made the form |

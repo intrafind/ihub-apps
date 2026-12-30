@@ -235,7 +235,8 @@ export function nodeMaker(states, language) {
     return contents;
   }
 
-  function figureNode({ page, pageBox, shapes, glyphs = [], links = [], isPicture }) {
+  function figureNode(block) {
+    const { page, pageBox, shapes, glyphs = [], links = [], isPicture, outlined } = block;
     const text = glyphs.length ? textIn(glyphs.map(glyph => ({ glyph }))) : '';
     const own = drawing(
       'Figure',
@@ -244,6 +245,7 @@ export function nodeMaker(states, language) {
         alt: '',
         box: pageBox || around(shapes.map(shape => shape.pageBox)),
         isPicture,
+        ...(outlined ? { isOutlined: true } : {}),
         ...(text ? { text } : {})
       }
     );

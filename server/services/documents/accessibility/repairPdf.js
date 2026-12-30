@@ -24,6 +24,7 @@ import { removeUnused } from './engine/pdfObjects.js';
 import { planStructure } from './engine/planStructure.js';
 import { openPdf, readDocument } from './engine/readDocument.js';
 import { sayRaisedNumbers } from './engine/raisedNumbers.js';
+import { readOutlined, withoutSaid, withOutlinedWords } from './engine/outlinedText.js';
 import { findPlaces, readingView } from './engine/readingView.js';
 import { reviewPlan } from './engine/reviewPlan.js';
 import { sideBySide } from './engine/sideBySide.js';
@@ -171,9 +172,15 @@ export async function repairPdf(bytes, options = {}) {
       first = planStructure(pages, { doc, ...options });
       const read = readScan && pageReader(first, opened.bytes, { readScan, onProgress });
       if (read) scans = await readScans(first, pages, read, scansAtOnce);
+      if (first.outlined) {
+        withoutSaid(first, readOldStructure(doc));
+        if (read) scans.push(...(await readOutlined(first, pages, read, scansAtOnce)));
+      }
       const others = pages.filter(page => !isNotRead(first, page));
       layers = await checkOldLayers(others, read, scansAtOnce);
-      scans.push(...layers.scans);
+      // A page whose old text goes is read as a whole.
+      const isWhole = new Set(layers.scans.map(({ page }) => page));
+      scans = [...scans.filter(({ page }) => !isWhole.has(page)), ...layers.scans];
     }
     if (scans.length && (await addTextLayer(doc, scans, { fontProgram }))) {
       const withText = await doc.save({ updateFieldAppearances: false, addDefaultPage: false });
@@ -183,8 +190,11 @@ export async function repairPdf(bytes, options = {}) {
         read.has(page.index) ? withPicturePlace(page, read.get(page.index)) : page
       );
       if (first) {
-        const seen = page =>
-          read.has(page.index) ? pageOfWords(page, read.get(page.index)) : page;
+        const seen = page => {
+          const scan = read.get(page.index);
+          if (!scan) return page;
+          return scan.shapes ? withOutlinedWords(page, scan) : pageOfWords(page, scan);
+        };
         first = planStructure(pages.map(seen), { doc, ...options });
       }
     } else scans = [];
@@ -192,6 +202,7 @@ export async function repairPdf(bytes, options = {}) {
     if (first) {
       plan = first;
       const structure = readOldStructure(doc);
+      withoutSaid(plan, structure);
       old = judgeOldStructure(plan, structure, pages);
       if (old.isKept) plan = withoutOurDoubts(keepOldStructure(plan, structure));
       else {

@@ -99,6 +99,9 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   }
 
   blocks = joinLabels(dropRepeated(blocks, states));
+  // A logo that comes back on every page counts once.
+  const outlined = outlinedIn(blocks, states);
+  for (const { page } of outlined) reasons[page].push('outlined-text');
   const texts = blocks.filter(({ kind }) => kind === 'text');
   const bodySize = weightedSize(texts);
   markContents(blocks);
@@ -107,11 +110,13 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   markHeadings(texts, doc ? bookmarksOf(doc) : [], tables);
   markCaptions(blocks);
   blocks = joinBroken(joinHeadings(blocks));
-  blocks = joinTables(blocks, cell => {
+  const isUnheard = cell => {
     for (const { lines = [] } of cell.blocks) {
       for (const { glyphs } of lines) for (const glyph of glyphs) glyph.isExtra = true;
     }
-  });
+  };
+  blocks = joinTables(blocks, isUnheard, table => headOf(table).rows);
+  for (const { isLoosePart, page } of blocks) if (isLoosePart) reasons[page].push('unsure-table');
   blocks = blocks.flatMap(block => titled(block));
   for (const block of blocks) {
     if (block.kind !== 'table') continue;
@@ -153,8 +158,31 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
       reasons: [...new Set(reasons[index])]
     })),
     children,
+    ...(outlined.length ? { outlined } : {}),
     stats
   };
+}
+
+/**
+ * Lines that are drawn as shapes, for whoever can read them: where they are, and their shapes. Those
+ * with the same `block` belong together.
+ */
+function outlinedIn(blocks, states) {
+  const found = [];
+  const visit = ({ kind, page, outlined, cells = [] }) => {
+    if (kind === 'figure' && outlined) found.push({ page, lines: outlined });
+    for (const cell of cells) cell.blocks.forEach(visit);
+  };
+  blocks.forEach(visit);
+  return found.flatMap(({ page, lines }, block) =>
+    lines.map(({ box, letters, shapes }) => ({
+      page,
+      block,
+      box: boxOnPage(states[page].turn, box).map(value => Math.round(value * 100) / 100),
+      letters,
+      keys: shapes.map(({ key }) => key)
+    }))
+  );
 }
 
 /** Whether a page is a form: fields, or boxes to tick. */

@@ -340,9 +340,13 @@ function trustedStyles(entries, body, blocks, tables) {
     const named = own.filter(({ depth }) => depth !== undefined).length;
     const numbered = own.filter(({ number }) => number).length;
     let isTrusted = named >= Math.max(1, 0.3 * own.length);
-    if (isLarger) isTrusted ||= own.length < 0.5 * all || own.length <= 3;
+    // Each with one paragraph below it, and nothing else on the page: half of all texts.
+    const isEach =
+      own.filter(({ isOverText }) => isOverText).length > 0.9 * own.length &&
+      own.length <= 0.5 * all;
+    if (isLarger) isTrusted ||= own.length < 0.5 * all || own.length <= 3 || isEach;
     else if (bold && !body.isBold && ratio > 0.92) {
-      isTrusted ||= followed >= 0.6 && own.length < 0.4 * all;
+      isTrusted ||= (followed >= 0.6 && own.length < 0.4 * all) || isEach;
     } else if (
       numbered >= 0.8 * own.length &&
       numbered >= 3 &&
@@ -393,7 +397,8 @@ export function markHeadings(blocks, bookmarks, tables = []) {
     if (isLast && block.isLow && ratio < 1.6) return;
     const isLabel = block.lines.every(({ drawn }) => drawn.every(glyph => glyph.isLabel));
     if (isLabel && ratio < 1.6 && !number && !(style.isBold && ratio >= 1.14)) return;
-    candidates.push({ block, index, style, number, ratio, next: Boolean(next) });
+    const isOverText = Boolean(next) && after.lines.length > 2;
+    candidates.push({ block, index, style, number, ratio, next: Boolean(next), isOverText });
   });
   const found = bookmarks.length ? markBookmarks(candidates, bookmarks) : 0;
   const hasDepths = new Set(bookmarks.map(({ depth }) => depth)).size > 1;
