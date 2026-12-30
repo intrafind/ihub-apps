@@ -204,7 +204,26 @@ export function buildAccounts({ invoices, creditNotes, payments, discountOf }) {
     });
   };
 
+  /** Money back for several invoices: shared out only when the sum says how. */
+  const shareRefund = (payment, named) => {
+    const mine = named.map(invoice => accounts.get(invoice));
+    for (const account of mine) settle(account, discountOf(account.invoice));
+    const refund = (account, amount, isShared) =>
+      account.in.push({ payment, amount, shared: isShared });
+    const only = mine.filter(a => grossOf(a.invoice) && equal(grossOf(a.invoice), payment.amount));
+    for (const amountOf of [a => str(sub(a.paid, a.refunded)), a => a.excess ?? '0']) {
+      const parts = mine.map(amountOf);
+      if (parts.every(part => cmp(part, 0) > 0) && equal(add(...parts), payment.amount)) {
+        mine.forEach((account, i) => refund(account, parts[i], true));
+        return;
+      }
+    }
+    if (only.length === 1) refund(only[0], payment.amount, false);
+    else for (const account of mine) account.openRefund = payment;
+  };
+
   const open = [];
+  const shared = [];
   const sorted = [...payments].sort((a, b) => a.date.localeCompare(b.date) || a.row - b.row);
   for (const payment of sorted) {
     const named = invoices.filter(i => i.number && mentions(payment.reference, i.number.value));
@@ -212,6 +231,10 @@ export function buildAccounts({ invoices, creditNotes, payments, discountOf }) {
       c => c.number && mentions(payment.reference, c.number.value)
     );
     if (payment.direction === 'in') {
+      if (named.length > 1) {
+        shared.push({ payment, named });
+        continue;
+      }
       const target = named[0] ?? creditOwner.get(namedCredits[0]);
       if (target) accounts.get(target).in.push({ payment, amount: payment.amount });
       else if (namedCredits[0]) looseCredits.get(namedCredits[0]).used.push(payment);
@@ -221,6 +244,8 @@ export function buildAccounts({ invoices, creditNotes, payments, discountOf }) {
     if (named.length) book(payment, named, namedCredits, 'number');
     else open.push(payment);
   }
+
+  for (const { payment, named } of shared) shareRefund(payment, named);
 
   const known = invoices.map(i => i.number?.value).filter(Boolean);
   const unmatched = [];
@@ -295,8 +320,10 @@ function settle(account, discount) {
     account.discountUntil = discount.start ? addDays(discount.start, Number(discount.days)) : null;
     const reduced = cents(sub(gross, div(mul(gross, discount.percent), 100, 8)));
     account.inTime = Boolean(account.discountUntil) && first.payment.date <= account.discountUntil;
-    // The discount was taken when the first payment is the reduced amount, a cent either way.
-    account.discountTaken = nearlyEqual(first.amount, reduced);
+    // The discount was taken off when the first payment is the reduced amount, a cent either way.
+    // Taken too late, or nobody knows from which day: the full amount is owed.
+    account.discountDeducted = nearlyEqual(first.amount, reduced);
+    account.discountTaken = account.discountDeducted && account.inTime;
     if (account.discountTaken) {
       // A credit on an invoice paid with a discount is worth that much less.
       const worth = add(

@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import { findMoney } from '../../../shared/moneyFinder/findMoney.js';
 import { matchTasks } from '../../../shared/moneyFinder/match.js';
 import { AGREEMENT_KINDS } from '../../../shared/moneyFinder/readings.js';
-import { approvalOf, approvedLetters } from '../../../shared/moneyFinder/report.js';
+import { approvalOf, approvedLetters, writeReport } from '../../../shared/moneyFinder/report.js';
 import { draftLetter } from '../../../shared/moneyFinder/texts.js';
 import { createActionStep } from '../../services/workflow/v2/steps/ActionStep.js';
 import { createExtractStep } from '../../services/workflow/v2/steps/ExtractStep.js';
@@ -174,8 +174,11 @@ describe('money-finder', () => {
     assert.deepEqual(result.coverage.agreements.notRead, []);
     assert.equal(result.coverage.payments.rows, archive.payments.rows.length);
     assert.equal(
-      result.coverage.payments.total,
-      state.steps.claims.output.result.coverage.payments.total
+      Number(result.coverage.payments.total).toFixed(2),
+      archive.payments.rows
+        .filter(row => row.direction !== 'in')
+        .reduce((sum, row) => sum + Number(row.amount), 0)
+        .toFixed(2)
     );
 
     // The question shows every claim with its proof.
@@ -281,6 +284,22 @@ describe('money-finder', () => {
     assert.ok(report.includes('Not everything was read.'));
     assert.ok(report.includes('## Documents to look at yourself: '));
     assert.ok(!report.includes('Claims not decided'));
+  });
+
+  it('says so when the file of a supplier was cut for the model', async () => {
+    const [{ supplier }] = archive.payments.rows;
+    const rows = Array.from(
+      { length: 600 },
+      (_, i) => `01.02.2024;;${supplier};Miete ${i} ${'x'.repeat(700)};1,00;S`
+    );
+    const { state } = await run({
+      input: {
+        payments: [{ fileName: 'zahlungen.csv', content: [PAYMENTS, ...rows].join('\n') }]
+      },
+      answer: { decision: 'reject' }
+    });
+    const { result } = state.steps.claims.output;
+    assert.equal(result.coverage.cutFiles, 1);
   });
 
   it('says so when the search finds more than one run reads', async () => {
@@ -413,5 +432,40 @@ describe('the letters a person approves', () => {
       findings: [{ ...finding('F01'), letter: 'x'.repeat(190_000) }, finding('F02')]
     };
     assert.deepEqual(approvalOf(long).notAsked, ['F01']);
+  });
+
+  it('counts every claim once: approved, rejected or not decided', () => {
+    const counts = approval => {
+      const {
+        approved: yes,
+        rejected,
+        notDecided
+      } = writeReport(
+        {
+          ...result,
+          notAsked: ['F01'],
+          findings: result.findings.map(claim => ({
+            ...claim,
+            invoices: [],
+            params: {},
+            amount: { net: '1.00', vat: '0.00', gross: '1.00', worth: '1.00' }
+          })),
+          questions: [],
+          hints: [],
+          cleared: [],
+          opportunities: [],
+          totals: { gross: '2.00', worth: '2.00' },
+          coverage: {
+            ...result.coverage,
+            payments: { unreadable: [], rows: 0, total: '0', otherCurrency: 0, repeated: 0 }
+          }
+        },
+        approval
+      );
+      return [yes, rejected, notDecided];
+    };
+    assert.deepEqual(counts({ answer: 'approve', text: draft }), [2, 0, 0]);
+    assert.deepEqual(counts({ answer: 'approve', text: '' }), [0, 1, 1]);
+    assert.deepEqual(counts({ answer: 'reject' }), [0, 2, 0]);
   });
 });

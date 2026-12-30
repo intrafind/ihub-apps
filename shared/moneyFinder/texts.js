@@ -415,6 +415,22 @@ const QUESTIONS = {
     'Invoices {first} and {second} are identical, but neither says which supply it is for.',
     'Die Rechnungen {first} und {second} sind gleich, aber es ist nicht erkennbar, ob es dieselbe Leistung ist.'
   ],
+  paid_in_part: [
+    'Invoice {invoice} bills more than was agreed or is owed. It was not paid in full, or a refund for it is not clear. How much of it is left to claim?',
+    'Die Rechnung {invoice} berechnet mehr als vereinbart oder geschuldet. Sie wurde nicht voll bezahlt, oder eine Rückzahlung dazu ist nicht klar. Wie viel davon ist noch zu fordern?'
+  ],
+  same_supply_with_credit: [
+    'Invoices {first} and {second} bill the same supply, and there is a credit note for the second one. Does it cover the double amount?',
+    'Die Rechnungen {first} und {second} berechnen dieselbe Leistung, und zur zweiten gibt es eine Gutschrift. Deckt sie den doppelten Betrag?'
+  ],
+  rebate_credit_unclear: [
+    'Credit note {credit} is for the bonus of {year}. It does not say for which contract. Is the bonus settled?',
+    'Die Gutschrift {credit} betrifft den Bonus für {year}. Sie nennt nicht, für welchen Vertrag. Ist der Bonus erledigt?'
+  ],
+  discount_with_refund: [
+    'Invoice {invoice} was paid in time and in full, and part of the money came back. Was the discount part of it?',
+    'Die Rechnung {invoice} wurde rechtzeitig und voll bezahlt, und ein Teil des Geldes kam zurück. War das Skonto darin enthalten?'
+  ],
   same_supply_not_paid_yet: [
     'Invoices {first} and {second} bill the same supply. Not both are paid: stop the second payment.',
     'Die Rechnungen {first} und {second} berechnen dieselbe Leistung. Noch sind nicht beide bezahlt: Stoppen Sie die zweite Zahlung.'

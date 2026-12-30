@@ -7,6 +7,7 @@
  *
  * @module shared/moneyFinder/indexFile
  */
+import { cmp } from './decimal.js';
 import { itemKey } from './names.js';
 import { TableError, decodeTable, findTable, numberReader } from './table.js';
 
@@ -84,7 +85,7 @@ export function readIndexes(files) {
       if (!byName.has(key))
         byName.set(key, { id: `index-${byName.size + 1}`, name, source: file.name, values: {} });
       const { values } = byName.get(key);
-      if (values[month] !== undefined && Number(values[month]) !== Number(value))
+      if (values[month] !== undefined && cmp(values[month], value) !== 0)
         throw new TableError(
           'index_two_values',
           `Line ${row.line} of the index file gives a second, different value for the same index and month.`,

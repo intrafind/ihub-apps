@@ -22,7 +22,7 @@
  */
 import { Calculation } from './calculation.js';
 import { addDays, isDate, limitationDate } from './dates.js';
-import { add, cents, cmp, isDecimal } from './decimal.js';
+import { add, cents, cmp, isDecimal, sumOf } from './decimal.js';
 import { KINDS } from './findMoney.js';
 import { buildSuppliers, similarNames } from './ledger.js';
 import { mentions } from './names.js';
@@ -564,8 +564,21 @@ export function checkProposal(claim, file, archive, readings) {
   }
 }
 
-/** The same kind and amount on the same invoice. */
+const quotesOf = ({ evidence }) =>
+  evidence
+    .filter(({ role }) => role === 'invoice_text')
+    .map(({ doc, quote }) => `${doc}|${quote}`)
+    .sort()
+    .join('\n');
+
+/**
+ * The same kind and amount on the same invoice, once by the rules and once by
+ * a model, or twice by a model with the same quotes. Two claims of the rules
+ * are two: the same wrong price can be on two items.
+ */
 const isTwin = (a, b) =>
+  (a.proposed || b.proposed) &&
+  (!(a.proposed && b.proposed) || quotesOf(a) === quotesOf(b)) &&
   a.kind === b.kind &&
   cmp(a.amount.worth, b.amount.worth) === 0 &&
   a.invoices.some(i => b.invoices.some(j => i.doc === j.doc));
@@ -596,7 +609,8 @@ export function claimsOf(files, result, proposals, archive) {
     // Rules and model found the same: the rules' text says more.
     if (claims.some(claim => isTwin(claim.finding, finding))) return;
     const { kind, amount, invoices } = finding;
-    const id = `${file?.id ?? 'x'}-${markOf([kind, amount, invoices, finding.calculation])}`;
+    // The mark of the file is in it: a review counts only for the papers it was made with.
+    const id = `${file?.id ?? 'x'}-${markOf([file?.mark, kind, amount, invoices, finding.calculation, finding.evidence])}`;
     claims.push({ id, file: file?.id ?? null, finding });
   };
   for (const finding of result.findings) {
@@ -660,13 +674,26 @@ export function claimsText(claims, explain) {
 export const reviewText = (file, claims, explain) =>
   `##### ${file.mark} CLAIMS OF THE BUYER\n${claimsText(claims, explain)}\n\n${file.text}`;
 
-/** Two claims on one invoice that together ask for more than was paid. */
-function isTooMuch(a, b, rows) {
-  if (!a.invoices.some(i => b.invoices.some(j => i.doc === j.doc))) return false;
-  const cited = new Set([...a.payments, ...b.payments]);
+const shareInvoice = (a, b) => a.invoices.some(i => b.invoices.some(j => i.doc === j.doc));
+
+/** Claims that together ask for more than their payments were. */
+function isTooMuch(claims, rows) {
+  const cited = new Set(claims.flatMap(claim => claim.payments));
   const paid = rows.filter(row => cited.has(row.row) && row.direction !== 'in');
-  const asked = add(a.amount.gross, b.amount.gross);
-  return cmp(asked, add('0', ...paid.map(row => row.amount))) > 0;
+  const asked = sumOf(claims.map(claim => claim.amount.gross));
+  return cmp(asked, sumOf(paid.map(row => row.amount))) > 0;
+}
+
+/** Does this claim ask for more than was paid, together with those on the same invoices? */
+function overlaps(finding, kept, rows) {
+  const direct = kept.filter(other => shareInvoice(other, finding));
+  if (direct.some(other => isTooMuch([other, finding], rows))) return true;
+  if (isTooMuch([finding, ...direct], rows)) return true;
+  // Claims over several invoices join their payments: all of the group has to fit.
+  const group = new Set([finding]);
+  for (const claim of group)
+    for (const other of kept) if (shareInvoice(other, claim)) group.add(other);
+  return isTooMuch([...group], rows);
 }
 
 /**
@@ -702,7 +729,7 @@ export function settleClaims(claims, reviews, { payments, minimumClaim = '25.00'
     else {
       const twin = kept.get(review.same_as);
       if (twin) continue;
-      if (findings.some(other => isTooMuch(other, finding, payments.rows))) {
+      if (overlaps(finding, findings, payments.rows)) {
         questions.push({ code: 'claim_overlaps', ...entry });
         continue;
       }

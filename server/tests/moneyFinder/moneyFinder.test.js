@@ -16,11 +16,13 @@ import { findMoney } from '../../../shared/moneyFinder/findMoney.js';
 import { caseFiles, investigateText } from '../../../shared/moneyFinder/investigate.js';
 import { verifyFinding } from '../../../shared/moneyFinder/verify.js';
 import { draftLetter, explain, sentence, stepLabel } from '../../../shared/moneyFinder/texts.js';
+import { Calculation } from '../../../shared/moneyFinder/calculation.js';
 import { cents, div } from '../../../shared/moneyFinder/decimal.js';
 import {
   datesIn,
   holdsNegative,
   holdsNumber,
+  datesInYear,
   locate,
   monthsIn
 } from '../../../shared/moneyFinder/quotes.js';
@@ -240,6 +242,29 @@ describe('money finder: parts', () => {
       end: 25
     });
     assert.equal(locate(document, { quote: 'der Preis beträgt' }), null);
+  });
+
+  it('takes no part of a number that is grouped with spaces', () => {
+    const paper = text => ({ pages: [text] });
+    assert.equal(locate(paper('Price 1 250.00 EUR'), { quote: '250.00' }), null);
+    assert.equal(locate(paper('Price 1\u202f250.00 EUR'), { quote: '250.00' }), null);
+    assert.equal(locate(paper('Price 1 250.00 EUR'), { quote: 'Price 1' }), null);
+    assert.ok(locate(paper('Price 1 250.00 EUR'), { quote: 'Price 1 250.00' }));
+    assert.ok(locate(paper('7     250   1.00'), { quote: '250 1.00' }));
+  });
+
+  it('keeps every place of a quantity', () => {
+    const calc = new Calculation();
+    const small = calc.product(calc.input('2', 'x'), calc.input('0.003', 'x'), 'x');
+    assert.equal(calc.steps.at(-1).value, '0.006');
+    assert.ok(small);
+  });
+
+  it('reads a span of days without the rest of its month', () => {
+    const days = text => [...datesInYear(text, 2025)];
+    assert.ok(days('10. bis 20. Mai').includes('2025-05-10'));
+    assert.ok(!days('from 10 May to 20 May').includes('2025-05-31'));
+    assert.ok(days('for May').includes('2025-05-31'));
   });
 
   it('finds an invoice number in a payment text, whole and not in part', () => {

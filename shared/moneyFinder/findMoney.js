@@ -29,6 +29,7 @@ import {
   mul,
   roundLike,
   str as plainNumber,
+  sumOf,
   sub
 } from './decimal.js';
 import { buildAccounts, buildSuppliers, isReducedCredit } from './ledger.js';
@@ -177,7 +178,7 @@ export function findMoney({
       // How far the price check got: the rest has no contract or no agreed price.
       lines,
       paymentsWithoutSupplier: strays.map(row => row.row),
-      total: cents(add(...payments.rows.filter(r => r.direction !== 'in').map(r => r.amount)))
+      total: cents(sumOf(payments.rows.filter(r => r.direction !== 'in').map(r => r.amount)))
     },
     totals: {
       worth: cents(add(...out.findings.map(f => f.amount.worth))),
@@ -299,15 +300,29 @@ class SupplierCheck {
     });
   }
 
+  /** True when so much was paid that a wrong part of the invoice was paid too. */
   paidOf(invoice) {
     const account = this.accounts.get(invoice);
-    return account && positive(sub(account.paid, account.refunded));
+    const { owed, out } = account;
+    const left = sub(account.paid, account.refunded);
+    if (!positive(left) || account.openRefund) return false;
+    if (!owed) return true;
+    // A discount that was taken off, also a late one, settles the invoice.
+    const settled = account.discountDeducted ? sub(out[0].amount, account.openCredit) : owed;
+    return cmp(left, sub(cmp(settled, owed) < 0 ? settled : owed, '0.01')) >= 0;
+  }
+
+  /** Something is wrong with an invoice that is not paid, or not as a whole. */
+  askUnpaid(code, invoice, params, evidence) {
+    const { out } = this.accounts.get(invoice);
+    if (out.length) this.question('paid_in_part', { invoice: billName(invoice) }, evidence);
+    else this.question(code, params, evidence);
   }
 
   /** "2 passes of 8,400 m²" shows both numbers, and their product nowhere. */
   quantity(calc, line, at) {
     if (!line.counted) return calc.input(line.quantity, 'quantity', { evidence: at });
-    return calc.times(
+    return calc.product(
       calc.input(plainNumber(trim(div(line.quantity, line.counted, 6))), 'quantity_once', {
         evidence: at
       }),
@@ -445,7 +460,10 @@ class SupplierCheck {
         );
         continue;
       }
-      const maybe = returned.filter(p => p.date >= account.out[0].payment.date);
+      const maybe = [
+        ...(account.openRefund ? [account.openRefund] : []),
+        ...returned.filter(p => p.date >= account.out[0].payment.date)
+      ];
       if (maybe.length) {
         this.question(
           'maybe_refunded',
@@ -572,7 +590,9 @@ class SupplierCheck {
     for (const refund of account.in) {
       rest = calc.minus(
         rest,
-        calc.input(refund.amount, 'refund', { payment: refund.payment.row }),
+        calc.input(refund.amount, refund.shared ? 'payment_share' : 'refund', {
+          payment: refund.payment.row
+        }),
         'still_open'
       );
     }
@@ -714,7 +734,13 @@ class SupplierCheck {
       return;
     }
     if (!this.paidOf(first) || !this.paidOf(later)) {
-      this.question('same_supply_not_paid_yet', params, evidence);
+      const open = this.paidOf(first) ? later : first;
+      this.askUnpaid('same_supply_not_paid_yet', open, params, evidence);
+      return;
+    }
+    const { credits } = this.accounts.get(later);
+    if (credits.length && (rows || credits.some(credit => !credit.net))) {
+      this.question('same_supply_with_credit', params, evidence);
       return;
     }
     const calc = new Calculation();
@@ -730,6 +756,15 @@ class SupplierCheck {
     } else {
       const at = evidence.push(evidenceOf('invoice_net', later, later.net)) - 1;
       net = calc.input(later.net.value, 'second_invoice_net', { evidence: at });
+      for (const credit of credits) {
+        // What was credited is not owed again: an unused credit is a claim of its own.
+        const place = evidence.push(evidenceOf('credit_note', credit, credit.net)) - 1;
+        net = calc.minus(
+          net,
+          calc.input(credit.net.value, 'credit_note', { evidence: place }),
+          'claim_net'
+        );
+      }
       this.whole.set(later, 'double_invoice');
     }
     const amount = this.withVat(calc, net, [[net, later]], evidence);
@@ -833,7 +868,7 @@ class SupplierCheck {
       this.once('questions', `${agreement.key}|${last}`, 'after_fixed_end', params, evidence);
       return false;
     }
-    if (!this.paidOf(invoice)) this.question('after_end_not_paid_yet', params, evidence);
+    if (!this.paidOf(invoice)) this.askUnpaid('after_end_not_paid_yet', invoice, params, evidence);
     else if (this.accounts.get(invoice).credits.length)
       this.question('after_end_with_credit', params, evidence);
     else if (!invoice.net) this.question('invoice_total_unreadable', params, evidence);
@@ -1144,8 +1179,9 @@ class SupplierCheck {
     const paid = rows.filter(({ invoice }) => this.paidOf(invoice));
     if (paid.length === 0) {
       const { invoice, line, term } = rows[0];
-      this.question(
+      this.askUnpaid(
         'above_contract_not_paid_yet',
+        invoice,
         { invoice: billName(invoice), item: line.item, billed: line.price, agreed: term.price },
         [evidenceOf('invoice_line', invoice, line), evidenceOf('agreed_price', term.reading, term)]
       );
@@ -1318,7 +1354,7 @@ class SupplierCheck {
         evidenceOf('discount_terms', discount.reading, discount.terms),
         evidenceOf('invoice_total', invoice, invoice.gross)
       ];
-      if (account.discountTaken) continue;
+      if (account.discountDeducted) continue;
       const { terms } = discount;
       const ask = code =>
         this.once(
@@ -1344,6 +1380,11 @@ class SupplierCheck {
         });
         continue;
       }
+      if (account.in.length || account.openRefund) {
+        // All of it came back: there is nothing left to take a discount off.
+        if (positive(sub(account.paid, account.refunded))) ask('discount_with_refund');
+        continue;
+      }
       if (cmp(first.amount, account.owed) < 0 || account.credits.length || !invoice.date) continue;
       if (terms.onlyPart) {
         ask('discount_on_part');
@@ -1355,7 +1396,11 @@ class SupplierCheck {
           ask('discount_overdue_unknown');
           continue;
         }
-        const late = this.overdueBefore(invoice, first.payment.date, due);
+        const { late, unknown } = this.overdueBefore(invoice, first.payment.date);
+        if (!late && unknown) {
+          ask('discount_overdue_unknown');
+          continue;
+        }
         if (late) {
           this.clear(
             'discount_not_while_overdue',
@@ -1453,21 +1498,31 @@ class SupplierCheck {
   }
 
   paymentDays(invoice) {
+    const day = invoice.date?.value ?? '';
     const holder = this.agreementOf(invoice)
-      ?.agreed.filter(r => r.paymentDays)
+      ?.agreed.filter(r => r.paymentDays && startOf(r) <= day)
       .at(-1);
     return holder?.paymentDays.value ?? null;
   }
 
-  /** An older invoice that was due and not paid on this day. */
-  overdueBefore(invoice, date, days) {
-    return this.invoices.find(other => {
+  /**
+   * Was an older invoice due and not paid on this day? Each one has the time of
+   * the terms on its own date.
+   *
+   * @returns {{ late?: Object, unknown: boolean }} `unknown`: one was open and its terms are not known
+   */
+  overdueBefore(invoice, date) {
+    const open = this.invoices.filter(other => {
       if (other === invoice || !other.date || other.date.value >= invoice.date.value) return false;
       const { out, credits } = this.accounts.get(other);
       if (!out.length && credits.length) return false;
-      const paid = out[0]?.payment.date ?? '9999-12-31';
-      return addDays(other.date.value, Number(days)) < date && paid >= date;
+      return (out[0]?.payment.date ?? '9999-12-31') >= date;
     });
+    const isLate = other => {
+      const days = this.paymentDays(other);
+      return days && addDays(other.date.value, Number(days)) < date;
+    };
+    return { late: open.find(isLate), unknown: open.some(other => !this.paymentDays(other)) };
   }
 
   rebates() {
@@ -1572,7 +1627,17 @@ class SupplierCheck {
       calc.input(reached.percent, 'rebate_percent', { evidence: at }),
       'rebate'
     );
-    const paidBack = this.creditNotes.filter(c => String(c.rebateYear?.value) === year && c.net);
+    const ofYear = this.creditNotes.filter(c => String(c.rebateYear?.value) === year && c.net);
+    const single = this.agreements.length === 1;
+    const paidBack = ofYear.filter(c => single || this.agreementOf(c) === agreement);
+    const unclear = ofYear.find(c => !single && !this.agreementOf(c));
+    if (unclear) {
+      this.question('rebate_credit_unclear', { year, credit: billName(unclear) }, [
+        evidenceOf('rebate_terms', holder, reached),
+        evidenceOf('credit_note', unclear, unclear.net)
+      ]);
+      return;
+    }
     if (paidBack.length) {
       for (const credit of paidBack) {
         const i = evidence.push(evidenceOf('credit_note', credit, credit.net)) - 1;

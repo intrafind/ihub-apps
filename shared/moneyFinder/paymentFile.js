@@ -10,7 +10,7 @@
  *
  * @module shared/moneyFinder/paymentFile
  */
-import { add, cents, isDecimal } from './decimal.js';
+import { cents, isDecimal, sumOf } from './decimal.js';
 import { TableError, dateReader, decodeTable, findTable, numberReader, titleKey } from './table.js';
 
 /** Titles as {@link titleKey} writes them, the best one first. */
@@ -182,12 +182,21 @@ const missing = (code, en, de, titlesEn, titlesDe) =>
     `In der Zahlungsdatei fehlt eine Spalte mit ${de}. Nennen Sie sie zum Beispiel ${titlesDe}. Die erste Zeile der Tabelle muss die Spaltennamen enthalten.`
   );
 
+const EURO = new Set(['', 'EUR', '€', 'EURO', 'EUROS', '978']);
+const isForeign = currency =>
+  /^[A-Z]{3}$/.test(currency) || /^(?:[A-Z]{1,3})?[$£¥]$|^(?:FR|SFR|KČ|ZŁ)\.?$/.test(currency);
+
+/** A ledger writes payments without a sign, a bank with a minus: most rows are payments. */
+function outIsNegativeIn(rows) {
+  const negative = rows.filter(row => row.amount.startsWith('-')).length;
+  return negative > rows.length - negative;
+}
+
 /** The way each row went, and how the file said so. */
 function directions(rows, hasColumn) {
   const negative = rows.filter(row => row.amount.startsWith('-')).length;
   if (!hasColumn) {
-    // A ledger writes payments without a sign, a bank with a minus: most rows are payments.
-    const outIsNegative = negative > rows.length - negative;
+    const outIsNegative = outIsNegativeIn(rows);
     return row => (row.amount.startsWith('-') === outIsNegative ? 'out' : 'in');
   }
   // With a mark, a minus either repeats the mark or takes a booking back.
@@ -265,9 +274,10 @@ function readOne(text) {
   const unreadable = [];
   let otherCurrency = 0;
   for (const row of filled) {
-    const currency = cell(row, 'currency').toUpperCase().replace('€', 'EUR') || 'EUR';
-    if (/^[A-Z]{3}$/.test(currency) && currency !== 'EUR') {
-      otherCurrency += 1;
+    const currency = cell(row, 'currency').toUpperCase().trim();
+    if (!EURO.has(currency)) {
+      if (isForeign(currency)) otherCurrency += 1;
+      else unreadable.push(row.line);
       continue;
     }
     const day = date(cell(row, 'date'));
@@ -312,8 +322,10 @@ function readOne(text) {
       'The payment file has no line that can be read as a payment in euros.',
       'Die Zahlungsdatei enthält keine Zeile, die als Zahlung in Euro lesbar ist.'
     );
-  const directionOf = directions(read, Boolean(at.direction) || amountPlaces.length === 2);
+  const hasDirection = Boolean(at.direction) || amountPlaces.length === 2;
+  const directionOf = directions(read, hasDirection);
   return {
+    outIsNegative: hasDirection ? null : outIsNegativeIn(read),
     rows: read.map(({ way: _way, ...row }) => ({
       ...row,
       direction: directionOf({ ...row, way: _way }),
@@ -328,8 +340,8 @@ function readOne(text) {
 /**
  * Read one or more payment exports.
  *
- * Two exports can overlap by a month. A row that also stands in an earlier
- * file is taken once, otherwise every overlap would look like a double
+ * Two exports can overlap by a month. A row counts as often as in the file that
+ * holds it most often, otherwise every overlap would look like a double
  * payment. Two equal rows inside one file stay: they are what we look for.
  *
  * @param {Array<{ name: string, content: string | Uint8Array }>} files
@@ -342,19 +354,30 @@ export function readPayments(files) {
   const unreadable = [];
   let otherCurrency = 0;
   let repeated = 0;
-  const seen = new Set();
+  const seen = new Map();
+  const signs = new Set();
   for (const { name, content } of files) {
     const read = readOne(decodeTable(content));
     if (read.unreadable.length) unreadable.push({ file: name, lines: read.unreadable });
     otherCurrency += read.otherCurrency;
+    if (read.outIsNegative !== null) signs.add(read.outIsNegative);
+    if (signs.size > 1)
+      throw new TableError(
+        'direction_unclear',
+        'One payment file writes most amounts with a minus and another one without. Nobody can tell payments from refunds. Add a column "Direction" with "out" or "in" to each file.',
+        'Eine Zahlungsdatei schreibt die meisten Beträge mit Minus, eine andere ohne. Zahlungen und Rückzahlungen sind so nicht zu unterscheiden. Ergänzen Sie in jeder Datei eine Spalte „Richtung“ mit „Ausgang“ oder „Eingang“.'
+      );
     const keys = read.rows.map(row =>
       [row.date, row.supplier, row.account, row.reference, row.amount, row.direction].join('\u0000')
     );
+    const here = new Map();
     read.rows.forEach((row, i) => {
-      if (seen.has(keys[i])) repeated += 1;
+      const times = (here.get(keys[i]) ?? 0) + 1;
+      here.set(keys[i], times);
+      if (times <= (seen.get(keys[i]) ?? 0)) repeated += 1;
       else rows.push({ row: rows.length + 1, ...row, file: name });
     });
-    for (const key of keys) seen.add(key);
+    for (const [key, times] of here) seen.set(key, Math.max(times, seen.get(key) ?? 0));
   }
   const dates = rows.map(row => row.date).sort();
   return {
@@ -364,6 +387,6 @@ export function readPayments(files) {
     repeated,
     first: dates[0],
     last: dates.at(-1),
-    total: cents(add(...rows.filter(row => row.direction === 'out').map(row => row.amount)))
+    total: cents(sumOf(rows.filter(row => row.direction === 'out').map(row => row.amount)))
   };
 }

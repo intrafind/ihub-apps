@@ -38,6 +38,11 @@ it('keeps the umlauts of UTF-8 with one damaged letter', async () => {
   expect(await readTextFile(new File(parts, 'a.csv'))).toBe('Müller;Söhne;M\uFFFDller');
 });
 
+it('reads a file with the UTF-8 mark as UTF-8, also when a letter is damaged', async () => {
+  const parts = [Uint8Array.of(0xef, 0xbb, 0xbf), Buffer.from('M'), Uint8Array.of(0xfc, 0x6c)];
+  expect(await readTextFile(new File(parts, 'a.csv'))).toBe('M\uFFFDl');
+});
+
 it('still sees that a file is binary', async () => {
   const bytes = Uint8Array.from({ length: 400 }, (_, i) => 1 + ((i * 97) % 255));
   expect(looksLikeBinaryText(await readTextFile(new File([bytes], 'x.dat')))).toBe(true);

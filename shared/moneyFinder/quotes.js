@@ -33,8 +33,18 @@ function collapse(text) {
   return { out, at };
 }
 
-/** `50.00` is no quote of `1,250.00`: the words next to it go on with the same number. */
-const cutsNumber = (text, start, end) =>
+/**
+ * `50.00` is no quote of `1,250.00`: the words next to it go on with the same
+ * number. So does `250.00` in `1 250.00`, unless the gap is wider than one
+ * space (`isWide`): then the two are columns of a table.
+ */
+const cutsNumber = (text, start, end, isWide) =>
+  (!isWide(start) &&
+    /^\d{3}(?!\d)/.test(text.slice(start, start + 4)) &&
+    /(?<![\d.,])\d{1,3}(?: \d{3})* $/.test(text.slice(Math.max(0, start - 16), start))) ||
+  (/(?<![\d.,])\d{1,3}(?: \d{3})*$/.test(text.slice(Math.max(0, end - 16), end)) &&
+    /^ \d{3}(?!\d)/.test(text.slice(end, end + 5)) &&
+    !isWide(end + 1)) ||
   (/^\d/.test(text.slice(start)) && /\d[.,'’]?$/.test(text.slice(0, start))) ||
   (/\d$/.test(text.slice(0, end)) && /^[.,'’]?\d/.test(text.slice(end)));
 
@@ -51,9 +61,12 @@ export function locate(document, { quote, page }) {
   const order = document.pages.map((_, i) => i + 1);
   if (page) order.sort((a, b) => Number(b === page) - Number(a === page));
   for (const number of order) {
-    const { out, at } = collapse(document.pages[number - 1] ?? '');
+    const text = document.pages[number - 1] ?? '';
+    const { out, at } = collapse(text);
+    const isWide = start =>
+      start > 1 && /^(?:.{2,}|[\t\n\r\f])$/s.test(text.slice(at[start - 2] + 1, at[start]));
     let index = out.indexOf(wanted);
-    while (index >= 0 && cutsNumber(out, index, index + wanted.length))
+    while (index >= 0 && cutsNumber(out, index, index + wanted.length, isWide))
       index = out.indexOf(wanted, index + 1);
     if (index >= 0) {
       return { page: number, start: at[index], end: at[index + wanted.length - 1] + 1 };
@@ -116,7 +129,8 @@ export function holdsNumber(text, value) {
   const absolute = wanted.n < 0n ? { n: -wanted.n, s: wanted.s } : wanted;
   return [...String(text).matchAll(NUMBER)].some(match => {
     // "2 340,00" can be one number or the columns "2" and "340,00".
-    const parts = [match[0], ...match[0].split(/[\u00a0\u202f ]/)];
+    // A space that does not break is part of a number.
+    const parts = [match[0], ...match[0].split(' ')];
     return parts.some(part => meanings(part).some(meaning => cmp(meaning, absolute) === 0));
   });
 }
@@ -132,9 +146,11 @@ export function holdsNegative(text, value) {
     const after = t.slice(match.index + match[0].length);
     // The dash of "RE-100" or "2024-05" joins, and so does the one of "5 - 10".
     return (
+      (/\(\s?(?:€|EUR)?\s?$/i.test(before) && /^\s?(?:€|EUR)?\s?\)/i.test(after)) ||
       /(?:(?:^|[^\p{L}\p{N}])[-−–](?:€|EUR)?|(?:^\s*|[^\p{N}\s]\s+)[-−–]\s?(?:€|EUR)?\s?)$/iu.test(
         before
-      ) || /^\s?(?:€|EUR)?\s?[-−–](?![\p{L}\p{N}])(?!\s*\p{N})/iu.test(after)
+      ) ||
+      /^\s?(?:€|EUR)?\s?[-−–](?![\p{L}\p{N}])(?!\s*\p{N})/iu.test(after)
     );
   });
 }
@@ -229,6 +245,12 @@ const ORDINALS = {
   viertes: 4
 };
 
+const MONTH_NAME = `(?:${Object.keys(MONTHS).join('|')})(?!\\p{L})`;
+const DAY_OF_MONTH = new RegExp(
+  `(?<!\\d)\\d{1,2}(?:\\.|st|nd|rd|th)?\\s*${MONTH_NAME}|(?<!\\p{L})${MONTH_NAME}\\s+\\d{1,2}(?!\\d)`,
+  'gu'
+);
+
 /**
  * A text that names a month or a day without a year: "for May", "until 31 May".
  *
@@ -237,9 +259,11 @@ const ORDINALS = {
 export function datesInYear(text, year) {
   const found = new Set(datesIn(text));
   if (/(?:19|20)\d{2}/.test(text)) return found;
+  // "from 10 May to 20 May" names days, "for May" the whole month.
   const words =
     String(text)
       .toLowerCase()
+      .replace(DAY_OF_MONTH, ' ')
       .match(/\p{L}{3,9}/gu) ?? [];
   const months = words.map(word => MONTHS[word]).filter(Boolean);
   if (months.length) {
@@ -248,6 +272,13 @@ export function datesInYear(text, year) {
   }
   for (const [, d, m] of String(text).matchAll(/(?<!\d)(\d{1,2})\.\s?(\d{1,2})\.(?!\s?\d)/g))
     if (Number(m) <= 12) found.add(iso(year, m, d));
+  // "10. bis 20. Mai": the first day takes the month of the second.
+  for (const [, d, word] of String(text).matchAll(
+    /(?<!\d)(\d{1,2})\.?\s*(?:-|–|bis|und|to|and|until)\s*(?:zum\s*)?\d{1,2}\.?\s+(\p{L}{3,9})/giu
+  ))
+    if (MONTHS[word.toLowerCase()]) found.add(iso(year, MONTHS[word.toLowerCase()], d));
+  for (const [, word, d] of String(text).matchAll(/(\p{L}{3,9})\s+(\d{1,2})(?!\d)/gu))
+    if (MONTHS[word.toLowerCase()]) found.add(iso(year, MONTHS[word.toLowerCase()], d));
   for (const [, d, word] of String(text).matchAll(/(?<!\d)(\d{1,2})\.?\s+(\p{L}{3,9})/gu))
     if (MONTHS[word.toLowerCase()]) found.add(iso(year, MONTHS[word.toLowerCase()], d));
   return found;

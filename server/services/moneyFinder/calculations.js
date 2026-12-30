@@ -149,7 +149,7 @@ function openMatches(args) {
 
 /** The tasks of an Extract data step with the documents' titles as names. */
 const recordsOf = output =>
-  listOf(output?.records).map(({ document, data }) => ({ ...data, id: document.id }));
+  listOf(output?.records).map(({ document, data, cut }) => ({ ...data, id: document.id, cut }));
 
 /** Everything the rules find, and one file per supplier for the model that looks further. */
 function calculate(args, documents) {
@@ -220,7 +220,15 @@ function find(args, documents) {
     ...work.leftOut,
     ...work.files.filter(({ id }) => !looked.has(id)).map(({ supplier }) => supplier)
   ]);
-  const seenInPart = new Set(work.files.filter(file => file.cut).map(file => file.supplier));
+  // Cut to fit into the file, or cut by the step that asked the model.
+  const cutTasks = new Set(
+    [...recordsOf(args.proposals), ...recordsOf(args.reviews)]
+      .filter(task => task.cut)
+      .map(({ id }) => id)
+  );
+  const seenInPart = new Set(
+    work.files.filter(file => file.cut || cutTasks.has(file.id)).map(file => file.supplier)
+  );
   const investigated = supplier => !notInvestigated.has(supplier) && !seenInPart.has(supplier);
   const fromRules = stillOpen(result.questions, settled.findings);
   const known = {

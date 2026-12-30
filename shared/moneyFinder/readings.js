@@ -15,7 +15,7 @@
 import { cmp, cents, div, isDecimal, mul, str, sub, add } from './decimal.js';
 import { isDate } from './dates.js';
 import { companyKey, holdsWhole } from './names.js';
-import { datesIn, datesInYear, holdsNumber, locate, monthsIn } from './quotes.js';
+import { datesIn, datesInYear, holdsNegative, holdsNumber, locate, monthsIn } from './quotes.js';
 
 /** Documents that say what was agreed. */
 export const AGREEMENT_KINDS = ['contract', 'amendment', 'price_list', 'termination'];
@@ -85,6 +85,8 @@ function factProblem(document, name, fact) {
   if (NUMBER_FACTS.has(name)) {
     if (!isDecimal(fact.value)) return 'not_a_number';
     if (!holdsNumber(fact.quote, fact.value)) return 'number_not_in_quote';
+    if (isNegative(fact.value) && !holdsNegative(fact.quote, fact.value))
+      return 'sign_not_in_quote';
   }
   if (NAME_FACTS.has(name) && !holdsWhole(fact.quote, fact.value)) return 'name_not_in_quote';
   if (name === 'supplier' && !holdsCompany(fact.quote, fact.value)) return 'name_not_in_quote';
@@ -95,6 +97,7 @@ function factProblem(document, name, fact) {
   return null;
 }
 
+const isNegative = value => isDecimal(value) && cmp(value, 0) < 0;
 const isPositive = value => isDecimal(value) && cmp(value, 0) > 0;
 
 /** A price in cents is a price for 100 units in euros: `5.80 ct` is `5.80` per 100. */
@@ -143,7 +146,6 @@ function withProvenMonths(clause, report) {
 }
 
 /** An amount of a credit note printed with a minus is the same credit. */
-const isNegative = value => isDecimal(value) && cmp(value, 0) < 0;
 const positiveOf = value => (isNegative(value) ? str(mul(value, -1)) : value);
 function withoutMinus(credit) {
   const total = credit.gross ?? credit.net;
@@ -181,6 +183,7 @@ function groupProblem(document, group, { year, kind } = {}) {
     if (NUMBER_FACTS.has(name)) {
       if (!isDecimal(value)) return 'not_a_number';
       if (!holdsNumber(group.quote, value)) return 'number_not_in_quote';
+      if (isNegative(value) && !holdsNegative(group.quote, value)) return 'sign_not_in_quote';
     }
     if (DATE_FACTS.has(name)) {
       if (!isDate(value)) return 'not_a_date';
@@ -201,6 +204,9 @@ function groupProblem(document, group, { year, kind } = {}) {
 export function checkReading(document, reading) {
   const problems = [];
   const clean = { doc: document.id, kind: reading.kind, title: document.title };
+  // Only a proven invoice date can say which year "for May" means.
+  const { date } = reading;
+  const dated = isFact(date) && date.value !== null && !factProblem(document, 'date', date);
   const report = (field, code, quote) => problems.push({ doc: document.id, field, code, quote });
 
   for (const [name, value] of Object.entries(reading)) {
@@ -238,7 +244,7 @@ export function checkReading(document, reading) {
       if (problem) report(name, problem, value.quote);
       else clean[name] = value;
     } else if (typeof value === 'object' && 'quote' in value && !isSingle(name)) {
-      const year = name === 'period' && Number(reading.date?.value?.slice(0, 4));
+      const year = name === 'period' && dated && Number(date.value.slice(0, 4));
       const problem = groupProblem(document, value, { year });
       if (problem) report(name, problem, value.quote);
       else clean[name] = name === 'indexClause' ? withProvenMonths(value, report) : value;

@@ -34,7 +34,11 @@ export function decodeTable(content) {
   }
 }
 
-/** The rows of a delimited text, each with the line it starts on. */
+/**
+ * The rows of a delimited text, each with the line it starts on. A quote that is
+ * never closed, or that ends in the middle of a cell some lines later, has
+ * swallowed rows: `broken` is the line it starts on.
+ */
 function rowsOf(text, delimiter) {
   const rows = [];
   let cells = [];
@@ -42,6 +46,8 @@ function rowsOf(text, delimiter) {
   let quoted = false;
   let line = 1;
   let start = 1;
+  let opened = 0;
+  let broken = null;
   const endRow = () => {
     cells.push(cell.trim());
     if (cells.some(Boolean)) rows.push({ line: start, cells });
@@ -56,9 +62,14 @@ function rowsOf(text, delimiter) {
       else if (text[i + 1] === '"') {
         cell += '"';
         i += 1;
-      } else quoted = false;
+      } else {
+        quoted = false;
+        const rest = /^[^\S\n\t]*(.|\n|$)/.exec(text.slice(i + 1, i + 50))?.[1] ?? '';
+        if (line > opened && rest && rest !== '\n' && rest !== delimiter) broken ??= opened;
+      }
     } else if (char === '"' && cell.trim() === '') {
       quoted = true;
+      opened = line;
       cell = '';
     } else if (char === delimiter) {
       cells.push(cell.trim());
@@ -69,7 +80,8 @@ function rowsOf(text, delimiter) {
     } else if (char !== '\r') cell += char;
   }
   endRow();
-  return rows;
+  if (quoted && text.slice(0, text.trimEnd().length).split('\n').length > opened) broken ??= opened;
+  return { rows, broken };
 }
 
 /** A column title without case, umlauts and punctuation. */
@@ -91,13 +103,14 @@ const MAX_LINES_ABOVE = 30;
  *
  * @param {string} text
  * @param {Object<string, string[]>} columns - The keys of the titles each column can have.
+ * @throws {TableError} when a quotation mark has swallowed rows
  * @returns {{ at: Object<string, number[]>, rows: Array<{line: number, cells: string[]}> }}
  *   `at` holds the positions of each column, the best title first.
  */
 export function findTable(text, columns) {
-  let best = { at: {}, rows: [], found: 0 };
+  let best = { at: {}, rows: [], found: 0, broken: null };
   for (const delimiter of [';', '\t', ',', '|']) {
-    const rows = rowsOf(text, delimiter);
+    const { rows, broken } = rowsOf(text, delimiter);
     for (const [index, row] of rows.slice(0, MAX_LINES_ABOVE).entries()) {
       const keys = row.cells.map(titleKey);
       const at = {};
@@ -108,9 +121,15 @@ export function findTable(text, columns) {
         if (places.length) at[name] = places;
       }
       const found = Object.keys(at).length;
-      if (found > best.found) best = { at, rows: rows.slice(index + 1), found };
+      if (found > best.found) best = { at, rows: rows.slice(index + 1), found, broken };
     }
   }
+  if (best.broken)
+    throw new TableError(
+      'quote_not_closed',
+      `Line ${best.broken} of the file has a quotation mark (") that is not closed, so the lines after it cannot be read. Remove or close it.`,
+      `Zeile ${best.broken} der Datei enthält ein Anführungszeichen ("), das nicht geschlossen wird. Die Zeilen danach sind deshalb nicht lesbar. Entfernen oder schließen Sie es.`
+    );
   return best;
 }
 

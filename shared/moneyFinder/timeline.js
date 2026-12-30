@@ -234,7 +234,9 @@ function seriesOf(indexes, name) {
 }
 
 export function indexOn(agreement, indexes, line, term, day) {
-  const holder = agreement.agreed.filter(reading => reading.indexClause).at(-1);
+  const holder = agreement.agreed
+    .filter(reading => reading.indexClause && startOf(reading) <= day)
+    .at(-1);
   if (!holder) return { status: 'none' };
   const clause = holder.indexClause;
   // A clause can be for one item only, such as the maintenance but not the hourly rate.
@@ -311,12 +313,12 @@ export function indexOn(agreement, indexes, line, term, day) {
       level = { value, month };
     }
   }
-  // Steps that follow each other are one step from the first level to the last. With a share of
-  // the price, step by step would give a lower price: the smaller claim is the safer one.
+  // Steps that follow each other can also be read as one step from the first level to the last.
+  // With a share of the price the two differ: the higher price is the smaller, safer claim.
   if (steps.length > 1 && !yearly) {
     const last = steps.at(-1);
     const [{ before, beforeMonth }] = steps;
-    steps = [
+    const one = [
       {
         ...last,
         before,
@@ -324,6 +326,8 @@ export function indexOn(agreement, indexes, line, term, day) {
         change: str(round(mul(sub(div(last.value, before, 10), 1), 100), 2))
       }
     ];
+    const priceAfter = some => indexedPrice('1000000.00', { clause, steps: some });
+    if (cmp(priceAfter(one), priceAfter(steps)) >= 0) steps = one;
   }
   return { status: 'ok', clause, holder, series, steps };
 }

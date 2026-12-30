@@ -52,6 +52,9 @@ export function add(...values) {
   );
 }
 
+/** The sum of a list of any length: a call takes only so many arguments. */
+export const sumOf = values => values.reduce((sum, value) => add(sum, value), dec('0'));
+
 export function sub(a, b) {
   const [x, y, s] = align(a, b);
   return { n: x - y, s };

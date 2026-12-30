@@ -89,6 +89,9 @@ function byWord(suppliers) {
  */
 export function assignPayments(rows, suppliers, byName) {
   const byFold = new Map();
+  const names = suppliers.map(({ name }) => companyKey(name));
+  // Two suppliers of one name, such as with two VAT ids: the name does not say which is paid.
+  const isShared = key => names.indexOf(key) !== names.lastIndexOf(key);
   for (const supplier of suppliers) {
     const key = fold(supplier.name);
     byFold.set(key, byFold.has(key) ? null : supplier);
@@ -99,7 +102,7 @@ export function assignPayments(rows, suppliers, byName) {
   const accounts = new Map();
   for (const row of rows) {
     const supplier =
-      byName.get(companyKey(row.supplier)) ??
+      (isShared(companyKey(row.supplier)) ? null : byName.get(companyKey(row.supplier))) ??
       byFold.get(fold(row.supplier)) ??
       byNumber(row) ??
       similar(row);

@@ -2,7 +2,7 @@
 
 ## Uploads: umlauts in text files from Excel
 
-**For:** users · **Available:** on by default
+**For:** users
 
 Text files that Excel saves as CSV now keep their umlauts and other special letters when you upload them. Before, these letters were shown as question marks.
 

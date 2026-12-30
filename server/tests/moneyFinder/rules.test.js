@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 
 import { findMoney } from '../../../shared/moneyFinder/findMoney.js';
 import { assignPayments } from '../../../shared/moneyFinder/payees.js';
+import { companyKey } from '../../../shared/moneyFinder/names.js';
 import { matchTasks } from '../../../shared/moneyFinder/match.js';
 import { checkReading } from '../../../shared/moneyFinder/readings.js';
 import { verifyFinding } from '../../../shared/moneyFinder/verify.js';
@@ -178,6 +179,25 @@ describe('money finder: payments without a clean number', () => {
     assert.deepEqual(assignPayments(rows, suppliers, byName).strays, [rows[3]]);
   });
 
+  it('takes a name that two suppliers have for neither, but the number of an invoice', () => {
+    const reading = number => ({ kind: 'invoice', number: { value: number } });
+    const suppliers = ['RE-100200', 'KX-300400'].map(number => ({
+      name: 'Muster GmbH',
+      readings: [reading(number)]
+    }));
+    const byName = new Map([[companyKey('Muster GmbH'), suppliers[1]]]);
+    const row = (n, reference) => ({
+      row: n,
+      supplier: 'Muster GmbH',
+      account: '',
+      reference,
+      amount: '1.00'
+    });
+    const rows = [row(1, 'RE-100200'), row(2, 'rent')];
+    const { strays } = assignPayments(rows, suppliers, byName);
+    assert.deepEqual(strays, [rows[1]]);
+  });
+
   it('matches short numbers when the sum fits', () => {
     const { claims, asks } = archive()
       .invoice('RE-24-3407', '2024-09-01', '100.00')
@@ -212,6 +232,37 @@ describe('money finder: payments without a clean number', () => {
       .run();
     assert.deepEqual(monthly.claims, []);
     assert.deepEqual(monthly.asks, ['payment_without_invoice']);
+  });
+});
+
+describe('money finder: what was paid for several invoices', () => {
+  const twice = () =>
+    archive()
+      .invoice('RE-1001', '2024-09-01', '100.00')
+      .invoice('RE-1002', '2024-09-02', '250.00')
+      .pay('2024-09-10', '100.00', 'RE-1001')
+      .pay('2024-09-10', '250.00', 'RE-1002')
+      .pay('2024-09-20', '100.00', 'RE-1001')
+      .pay('2024-09-20', '250.00', 'RE-1002');
+
+  it('shares a refund out when the sum says how', () => {
+    const { claims, asks } = twice().pay('2024-10-01', '350.00', 'RE-1001 RE-1002', 'in').run();
+    assert.deepEqual([claims, asks], [[], []]);
+  });
+
+  it('asks when the sum does not say how', () => {
+    const { claims, asks } = twice().pay('2024-10-01', '300.00', 'RE-1001 RE-1002', 'in').run();
+    assert.deepEqual(claims, []);
+    assert.ok(asks.length >= 1);
+  });
+
+  it('claims nothing above the contract on an invoice paid in part', () => {
+    const { claims, asks } = archive()
+      .contract('c', { prices: [{ item: 'Service', price: '10.00' }] })
+      .invoice('RE-1', '2025-03-01', '1200.00', {}, { quantity: '100', price: '12.00' })
+      .pay('2025-03-10', '1000.00', 'RE-1')
+      .run();
+    assert.deepEqual([claims, asks], [[], ['paid_in_part']]);
   });
 });
 
@@ -257,6 +308,18 @@ describe('money finder: the same supply twice', () => {
       .pay('2025-04-10', '1300.00', 'RE-3633')
       .run();
     assert.deepEqual(claims, [['double_invoice', '900.00']]);
+  });
+
+  it('takes off what was credited on the second invoice', () => {
+    const { claims } = archive()
+      .invoice('RE-3560', '2025-03-01', '900.00', lines(['Laptop', '900.00', 'LS 91204']))
+      .invoice('RE-3633', '2025-03-31', '900.00', lines(['Laptop', '900.00', 'LS 91204']))
+      .invoice('GS-1', '2025-04-15', '300.00', { kind: 'credit_note', creditFor: 'RE-3633' })
+      .pay('2025-03-10', '900.00', 'RE-3560')
+      .pay('2025-04-10', '900.00', 'RE-3633')
+      .run();
+    const sum = claims.reduce((all, [, worth]) => all + Number(worth), 0);
+    assert.equal(sum, 900);
   });
 
   it('asks when two articles of one price stand on one delivery note', () => {
@@ -526,6 +589,32 @@ describe('money finder: discounts', () => {
   });
 });
 
+describe('money finder: a discount and other payments', () => {
+  const contract = { cashDiscount: { percent: '2', days: '14' } };
+  const paid = amount =>
+    archive()
+      .contract('c', contract)
+      .invoice('RE-1001', '2024-09-01', '10000.00')
+      .pay('2024-09-14', '10000.00', 'RE-1001')
+      .pay('2024-10-14', amount, 'RE-1001', 'in')
+      .run();
+
+  it('claims no discount on money that came back', () => {
+    assert.deepEqual(paid('10000.00').claims, []);
+    const part = paid('4000.00');
+    assert.deepEqual([part.claims, part.asks], [[], ['discount_with_refund']]);
+  });
+
+  it('does not count a discount that was taken too late as owed to the buyer', () => {
+    const { claims } = archive()
+      .contract('c', contract)
+      .invoice('RE-1001', '2024-09-01', '10000.00')
+      .pay('2024-11-14', '9800.00', 'RE-1001')
+      .run();
+    assert.deepEqual(claims, []);
+  });
+});
+
 describe('money finder: index clauses', () => {
   const series = [
     {
@@ -556,6 +645,23 @@ describe('money finder: index clauses', () => {
     assert.deepEqual(run({ baseMonth: '2023-09', ...january }).claims, [
       ['unused_index', '100.00']
     ]);
+  });
+
+  it('uses a clause only from the day it starts', () => {
+    const { claims } = archive()
+      .contract('c', {
+        date: '2024-01-15',
+        prices: [{ item: 'Service', price: '1000.00' }]
+      })
+      .paper('a', 'amendment', {
+        date: '2024-02-01',
+        effectiveFrom: '2025-06-01',
+        indexClause: { ...clause, baseMonth: '2023-09', ...january }
+      })
+      .invoice('RE-1', '2025-02-01', '1000.00', { deliveryDate: '2025-02-01' })
+      .pay('2025-03-10', '1000.00', 'RE-1')
+      .run(null, series);
+    assert.deepEqual(claims, []);
   });
 
   it('compares with the year before when the clause says so', () => {

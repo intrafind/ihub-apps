@@ -50,6 +50,11 @@ export class Calculation {
     return this.#op('times', [a, b], label, params, (x, y) => cents(mul(x, y)));
   }
 
+  /** a × b, exact: a quantity such as 2 × 0.003 is no amount of money. */
+  product(a, b, label, params) {
+    return this.#op('product', [a, b], label, params, (x, y) => str(mul(x, y)));
+  }
+
   /** a % of b, to the cent. */
   percent(a, b, label, params) {
     return this.#op('percent', [a, b], label, params, (x, y) => cents(div(mul(x, y), 100, 8)));

@@ -18,7 +18,15 @@ export const WEB_SEARCH_TOOL = 'web-search';
 export const READ_NOTES_ACTION = 'memory.read-section';
 
 /** The calculations of the shipped workflow `money-finder` (`docs/money-finder.md`). */
-export const isMoneyAction = action => String(action ?? '').startsWith('money.');
+const MONEY_ACTIONS = new Set([
+  'money.check-files',
+  'money.match-tasks',
+  'money.open-cases',
+  'money.open-reviews',
+  'money.find',
+  'money.report'
+]);
+export const isMoneyAction = action => MONEY_ACTIONS.has(action);
 
 /** Nothing loaded: a form shows what a step holds, and says nothing about it. */
 export const EMPTY_STEP_CATALOG = Object.freeze({ models: null, tools: null });

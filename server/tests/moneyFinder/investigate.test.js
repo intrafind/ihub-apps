@@ -329,6 +329,43 @@ describe('the review', () => {
     assert.equal(findings.length, 1);
   });
 
+  it('asks when three claims together are more than was paid', () => {
+    const part = (kind, i) => ({
+      id: `p${i}`,
+      finding: {
+        ...claims[0].finding,
+        kind,
+        amount: { net: '3000.00', vat: '0', gross: '3000.00', worth: '3000.00' }
+      }
+    });
+    const three = ['above_contract', 'missed_discount', 'open_credit'].map(part);
+    const stands = three.map(claim => ({ id: claim.id, verdict: 'stands' }));
+    const { findings, questions: asked } = settleClaims(three, stands, archive);
+    assert.deepEqual([findings.length, asked[0].code], [2, 'claim_overlaps']);
+  });
+
+  it('counts only for the papers it was made with', () => {
+    const again = claimsOf(
+      [{ ...file, mark: 'changed' }],
+      result,
+      [{ id: file.id, claims: [claim()] }],
+      archive
+    );
+    assert.notEqual(again.claims[0].id, id);
+  });
+
+  it('keeps two equal claims of the rules', () => {
+    const { finding } = claims[0];
+    const rule = item => ({
+      ...finding,
+      proposed: undefined,
+      params: { item },
+      calculation: [{ item }]
+    });
+    const two = claimsOf([file], { ...result, findings: [rule('a'), rule('b')] }, [], archive);
+    assert.equal(two.claims.length, 2);
+  });
+
   it('asks when two claims on one invoice are more than was paid', () => {
     const { finding } = claims[0];
     const other = {

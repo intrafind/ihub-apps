@@ -431,7 +431,10 @@ export function writeReport(result, approval) {
   const m = value => money(value, lang);
   const n = value => count(value, lang);
   const letters = approvedLetters(result, approval);
-  const waiting = new Set(result.notAsked);
+  // Who rejects turns all claims down, and who adds a letter has decided.
+  const waiting = new Set(
+    approval?.answer === 'reject' ? [] : (result.notAsked ?? []).filter(id => !letters.has(id))
+  );
   const approved = findings.filter(finding => letters.has(finding.id));
   const notDecided = findings.filter(finding => waiting.has(finding.id));
   const rejected = findings.filter(finding => !letters.has(finding.id) && !waiting.has(finding.id));

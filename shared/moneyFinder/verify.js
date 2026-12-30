@@ -49,6 +49,7 @@ const RULES = {
   sum: args => [args.reduce(plus, [0n, 1n]), HALF_CENT],
   minus: ([a, b]) => [plus(a, negative(b)), '0'],
   times: ([a, b]) => [times(a, b), HALF_CENT],
+  product: ([a, b]) => [times(a, b), '0'],
   percent: ([a, b]) => [over(times(a, b), HUNDRED), HALF_CENT],
   share: ([a, b, c]) => [over(times(a, b), c), HALF_CENT],
   per: ([a, b]) => [over(a, b), TINY],

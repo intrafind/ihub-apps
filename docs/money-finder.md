@@ -31,7 +31,7 @@ A claim needs a quote from the document. iHub looks up each quote in the text an
 
 ## Prepare the files
 
-**Payment export (required).** Save it as CSV or text, 7 MB per file at most, which is about 100,000 payments. You can add two files, for example payments and refunds. The first line of the table holds the column names:
+**Payment export (required).** Save it as CSV or text, 7 MB per file at most, which is about 100,000 payments. You can add two files, for example two years. If refunds are in a file of their own, both files need the column **Direction**. The first line of the table holds the column names:
 
 | Column | Names it can have, for example |
 | --- | --- |
@@ -86,7 +86,7 @@ The report says how many documents were found, read and left out. It also names 
 ## Your data
 
 - The documents are read with your own rights. Their text goes to the model that your administrator has chosen for workflows.
-- iHub keeps the run with your payment files, the text of the contracts and invoices it read, and the report. They are deleted with the run, at the latest when the storage time your administrator set is over.
+- iHub keeps the run with your payment files, the text of the contracts and invoices it read, and the report. They are deleted with the run. A run that has ended is deleted when the storage time your administrator set is over. A run that waits for your answer stays until you answer it. To remove it earlier, delete it under **Workflow runs**.
 - The report is a draft for your finance team. It is no legal advice. Check deadlines and claims with your legal team before you send a letter.
 
 ## Related pages

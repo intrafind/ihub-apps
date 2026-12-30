@@ -123,6 +123,45 @@ describe('payment export', () => {
     );
   });
 
+  it('counts a payment as often as the file that holds it most often', () => {
+    const head = 'Datum;Lieferant;Text;Betrag\n';
+    const one = '01.02.2024;Muster;RE1;5,00\n';
+    const result = readPayments([
+      { name: 'a.csv', content: head + one },
+      { name: 'b.csv', content: head + one + one },
+      { name: 'c.csv', content: head + one }
+    ]);
+    assert.deepEqual([result.rows.length, result.repeated], [2, 2]);
+  });
+
+  it('refuses two files that write the way of the money differently', () => {
+    const head = 'Datum;Lieferant;Text;Betrag\n';
+    const files = [
+      { name: 'a.csv', content: `${head}01.02.2024;Muster;RE1;5,00\n` },
+      { name: 'b.csv', content: `${head}03.02.2024;Muster;RE1;-5,00\n` }
+    ];
+    refused(() => readPayments(files), 'direction_unclear');
+  });
+
+  it('knows the signs of the euro and takes no other currency for one', () => {
+    const { rows, otherCurrency, unreadable } = read(
+      'Datum;Lieferant;Text;Betrag;Währung\n' +
+        ['€', 'Euro', '', 'US$', 'chf', '£', 'xx?']
+          .map((currency, i) => `0${i + 1}.02.2024;Muster;RE${i};5,00;${currency}\n`)
+          .join('')
+    );
+    assert.deepEqual([rows.length, otherCurrency, unreadable.length], [3, 3, 1]);
+  });
+
+  it('refuses a quotation mark that swallows lines, and keeps a cell of two lines', () => {
+    const head = 'Datum;Lieferant;Betrag;Text\n01.02.2024;Muster;5,00;RE1\n';
+    const after = '03.02.2024;Muster;-5,00;RE1 refund\n';
+    const open = `${head}02.02.2024;Muster;5,00;"RE2\n${after}`;
+    assert.match(refused(() => read(open), 'quote_not_closed').messages.en, /Line 3/);
+    refused(() => read(`${open}04.02.2024;"Muster";5,00;RE4\n`), 'quote_not_closed');
+    assert.equal(read(`${head}02.02.2024;Muster;5,00;"RE2\nMay"\n${after}`).rows.length, 3);
+  });
+
   it('names the lines it could not read', () => {
     const result = read(
       'Datum;Lieferant;Text;Betrag\n01.02.2024;Muster;A;5,00\n31.02.2024;Muster;B;5,00\n01.03.2024;Muster;C;abc\n'
