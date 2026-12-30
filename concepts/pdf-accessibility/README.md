@@ -101,8 +101,8 @@ a mistake called small still took a flag away; the last column shows the same an
 | Flags taken away, of them from a wrong page | 5, 1 | 8, 5 | none | 9, 2 |
 | Better / worse | 14 / 0 | 7 / 0 | 5 / 0 | 21 / 0 |
 
-What it cannot repair: values in wrong columns, words without spaces, and labels of charts and maps, which stay
-loose words. Such pages are flagged when the model names the mistake. Of the 6 wrong pages left without a flag,
+What it could not repair in this test: values in wrong columns, words without spaces, and labels of charts and maps.
+Labels of charts are part of their picture since then, see [Charts](#charts). Such pages are flagged when the model names the mistake. Of the 6 wrong pages left without a flag,
 it called three right at once and two after a correction that was not complete. The sixth was not shown to it,
 because it held only the rest of a table from the page before. Such pages are shown now, which is not in the
 numbers.
@@ -157,7 +157,7 @@ fonts and pictures come in through functions. `repairPdf(bytes, options)` in `re
 ```
 
 Steps: `openPdf` → `readPages` (from `translation/engine/pdfPages.js`) → scans, see below →
-`planStructure(pages, doc)` → `arrangeFields(plan, pages)`, see below →
+`planStructure(pages, doc)` → `arrangeFields(plan, pages)`, see below → `gatherCharts(plan, pages)`, see below →
 `reviewPages`, see above → `describeFigures` → `writeTags(doc, plan)` → `repairFonts(doc)` → `writeMetadata(doc, plan)` → save.
 
 ### Forms
@@ -186,6 +186,28 @@ The rules were written with these files, so expect less elsewhere.
 such as `undefined` or `Text1`, is replaced. So is one that belongs to another field of the page, when the internal
 name of the field agrees with the words beside it: in one form all names had slipped by one field. When nothing
 proves which name is right, it stays and the page gets `form-label`.
+
+### Charts
+
+`engine/gatherCharts.js` goes over the finished plan and makes one Figure of a chart: its drawing or picture, the
+numbers at its axes, the codes and names on it, and its legend. The structure step sees these as paragraphs, lists
+or a table beside several small Figures.
+
+- **A chart** is a Figure of some size with at least three signs of a drawing, such as bars, curves or loose
+  pieces. The stripes and frames of a table do not count. A picture needs at least three numbers around it.
+- **Labels** are short: numbers, codes, single names, turned names, and rows or columns of these that stand on the chart or
+  right beside it. They stay in the file as text inside the Figure. The model that describes the chart gets them as well.
+- **Text stays text:** titles, captions, sources, sentences, lines that go on in the next line, and entries of a list.
+- **A table stays a table** when it has more than two rows and at least 85 % of its cells are filled.
+- A file that keeps the tags of its author, and a scanned page, are left alone.
+
+| Drawn Figures with numbers | 140 files it was written with | 75 other files |
+| --- | --- | --- |
+| With loose labels or pieces beside them, before → after | 148 → 71 | 57 → 49 |
+| Loose labels and pieces, before → after | 525 → 210 | 691 → 317 |
+
+One rule, that of the filled cells, came after a look at the 75 other files, where a real table had become a chart.
+A chart that the structure step does not see as a Figure at all stays loose words.
 
 ### The plan
 
@@ -263,6 +285,12 @@ they came from becomes an artifact.
 - **Maps, drawings and photos** (`scanAreas.js`): where at least 40 scraps nobody is sure of fill 12 % of the page or more, with
   few good words between them, the area is a picture. Lines that are text for sure stay text there too: titles,
   labels of a legend. Stamps and signatures are smaller than that.
+- **Large maps are not read twice.** The pieces of ink on a page are counted first, in about 0.2 seconds. At least
+  4,000 pieces, most of them not of the size of a letter, are a map. It is read in half its size, which shows where the picture
+  is. The picture is then painted white, and only the rest is read with all pixels. Squares whose ink looks like letters
+  are not painted over. A map with words in this first look is not turned, and no map is read in a second language.
+  Large maps of real files took 17 and 47 seconds then, 52 and 92 before. A sheet on its side with a large legend still
+  takes 90. A legend with letters of about 3 points beside the map can be lost.
 - The size of the letters is measured from the boxes and evened out. Bold letters are not known, so
   headings that differ only in weight are missed.
 
@@ -277,6 +305,10 @@ print, and the words compared with the file. These are the pages that were kept 
 | Pages with maps, plans and large tables that gave no text at all, of 64 | 35 | 11 |
 
 ### Fonts that do not say what their letters are
+
+The plan is made before the fonts are repaired, so its texts can still hold the unknown sign. When the repair gave
+letters a meaning, `finalLetters.js` reads the letters of the finished copy once more. The list of what a screen reader
+says then shows what the file really holds. This takes up to 15 % more time, for these files only.
 
 Some files embed a font but leave out the table from codes to text. The repair then needs evidence for
 each letter. Without evidence it writes U+FFFD ("unknown"), because a wrong letter is worse than a

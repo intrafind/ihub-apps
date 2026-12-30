@@ -11,9 +11,11 @@
 import { describeAnnotations, placeAnnotations } from './engine/annotationNodes.js';
 import { arrangeFields } from './engine/arrangeFields.js';
 import { judgeOldStructure, keepOldStructure, takeOverWords } from './engine/chooseStructure.js';
+import { takeFinalLetters } from './engine/finalLetters.js';
 import { repairFonts } from './engine/fontRepair.js';
 import { readFontUsage } from './engine/fontUsage.js';
 import { archiveClaim, writeMetadata } from './engine/metadata.js';
+import { gatherCharts } from './engine/gatherCharts.js';
 import { normalizePlan } from './engine/normalizePlan.js';
 import { checkOldLayers } from './engine/oldLayer.js';
 import { readOldStructure } from './engine/oldStructure.js';
@@ -191,6 +193,7 @@ export async function repairPdf(bytes, options = {}) {
       else {
         takeOverWords(plan, structure);
         arrangeFields(plan, pages);
+        gatherCharts(plan, pages);
       }
       noteScans(plan, scans, layers.doubtful);
     }
@@ -213,7 +216,6 @@ export async function repairPdf(bytes, options = {}) {
     const reasons = pages.map(({ index }) => new Set(plan.pages[index]?.reasons || []));
     for (const { page, code } of describeAnnotations(doc, pages, placed)) reasons[page].add(code);
     for (const figure of withoutWords) reasons[pagesOf(figure)[0]]?.add('picture-text');
-    const reading = readingView(plan, pages);
     const { incomplete, ...marks } = writeTags(doc, plan, pages);
     for (const page of incomplete) reasons[page].add('unreadable-text');
     const fonts = await repairFonts(doc, { fontProgram, usage: readFontUsage(doc) });
@@ -230,11 +232,14 @@ export async function repairPdf(bytes, options = {}) {
       updateFieldAppearances: false,
       useObjectStreams: !isFirstArchive
     });
+    if (fonts.fixes.some(({ code }) => code === 'text-of-characters')) {
+      await takeFinalLetters(pages, repaired);
+    }
     return {
       bytes: repaired,
       plan,
       pages,
-      reading,
+      reading: readingView(plan, pages),
       report: {
         refused: null,
         pages: pages.length,

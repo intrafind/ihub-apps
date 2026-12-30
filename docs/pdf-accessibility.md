@@ -120,7 +120,7 @@ page leaves it.
 - One page takes several seconds. Reading stops after 60 % of the time for one file, about 60 pages with
   the default, and more when the server has free processors. The other pages stay pictures and are on the list. For longer scans, raise **Longest repair of one file**.
 - A large map, drawing or photo on a scanned page becomes a picture that needs a description. Several on one
-  page are one picture. Stamps and signatures are not described.
+  page are one picture. Stamps and signatures are not described. Most words on a large map are not read.
 
 To switch the reading off, set `pdfAccessibility.readScans` to `false` in `platform.json`.
 
@@ -148,6 +148,7 @@ A picture without a description goes to a model only when both are true:
 - There is a model that reads images and that the person may use.
 
 The model gets the picture and the words close to it, not the whole file. It describes only what it sees.
+A chart is one picture together with its numbers and names, and the model gets those as text too.
 A chart needs at least
 one value that the words around it do not say. Otherwise its page is on your list.
 When it is not sure, the picture stays on the list for a person. [Guardrails](guardrails.md) and usage

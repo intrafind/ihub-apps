@@ -10,7 +10,7 @@
  */
 
 /** The page is looked at in squares of this size, in pixels at 300 dpi: about as high as two lines. */
-const SQUARE = 100;
+export const SQUARE = 100;
 /** A picture has at least so many scraps and takes this share of the page. A stamp or a signature has less. */
 const LEAST_SCRAPS = 40;
 const LEAST_AREA = 0.12;
@@ -126,7 +126,8 @@ function isEnclosed(square, group) {
 /**
  * @param {Object[]} lines - From `startRecognition().read`.
  * @param {{ width: number, height: number }} page
- * @returns {{ lines: Object[], pictures: Array<{ x0: number, y0: number, x1: number, y1: number }> }}
+ * @returns {{ lines: Object[], pictures: Array<{ x0: number, y0: number, x1: number, y1: number }>,
+ *   groups?: Set<string>[] }}
  *   `lines`: without what was read in the pictures, except lines that are text for sure.
  */
 export function withoutPictures(lines, { width, height }) {
@@ -165,14 +166,36 @@ export function withoutPictures(lines, { width, height }) {
     return isPicture ? [{ area, group: members }] : [];
   });
   if (!pictures.length) return { lines, pictures: [] };
-  const isInPicture = ({ bbox }) => pictures.some(({ group }) => isWithin(bbox, group));
-  return {
-    pictures: pictures.map(({ area }) => area),
-    lines: lines.flatMap(line => {
-      const words = partsOf(line).flatMap(part =>
-        isText(part) ? part : part.filter(word => !isInPicture(word))
-      );
-      return words.length ? [{ ...line, words }] : [];
-    })
-  };
+  const groups = pictures.map(({ group }) => group);
+  return { pictures: pictures.map(({ area }) => area), groups, lines: outside(lines, groups) };
 }
+
+/** The lines without what stands in pictures that are known. Lines that are text for sure stay. */
+export function outside(lines, groups) {
+  const isInPicture = ({ bbox }) => groups.some(group => isWithin(bbox, group));
+  return lines.flatMap(line => {
+    const words = partsOf(line).flatMap(part =>
+      isText(part) ? part : part.filter(word => !isInPicture(word))
+    );
+    return words.length ? [{ ...line, words }] : [];
+  });
+}
+
+/** Letters in a square of a picture that may be a word too small for a first look, and their share. */
+const FEW_LETTERS = 5;
+const MOSTLY_LETTERS = 0.6;
+
+/**
+ * The squares of a picture, as `[column, row]`, that need no second look: those whose ink does not look like letters.
+ *
+ * @param {Set<string>[]} groups
+ * @param {Map<string, { pieces: number, letters: number }>} ink - From `inkPieces`.
+ */
+export const squaresToSkip = (groups, ink) =>
+  groups
+    .flatMap(group => [...group])
+    .filter(square => {
+      const { pieces = 0, letters = 0 } = ink.get(square) || {};
+      return letters < FEW_LETTERS || letters < MOSTLY_LETTERS * pieces;
+    })
+    .map(square => square.split('/').map(Number));

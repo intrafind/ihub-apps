@@ -23,9 +23,14 @@ import {
   turned,
   turnedBack
 } from '../services/documents/accessibility/scanReader.js';
-import { withoutPictures } from '../services/documents/accessibility/scanAreas.js';
+import { squaresToSkip, withoutPictures } from '../services/documents/accessibility/scanAreas.js';
 import { checkLines } from '../services/documents/accessibility/scanCheck.js';
-import { withoutGrain, withoutRules } from '../services/documents/accessibility/scanPicture.js';
+import {
+  inkPieces,
+  withoutGrain,
+  withoutRules,
+  withoutSquares
+} from '../services/documents/accessibility/scanPicture.js';
 import { repairSettings } from '../services/documents/accessibility/service/repairSettings.js';
 import { renderPreviewPage } from '../services/guardrails/redaction/pdfPages.js';
 import { readPages } from '../services/translation/engine/pdfPages.js';
@@ -594,6 +599,36 @@ describe('a second look at a scan', () => {
     assert.deepEqual(withoutPictures(mixed, size).pictures, []);
   });
 
+  it('knows a map by its ink, and does not blank what may be words on it', () => {
+    const letters = [0, 1, 2, 3, 4, 5].map(at => ({
+      x0: 10 + 15 * at,
+      y0: 30,
+      x1: 20 + 15 * at,
+      y1: 55
+    }));
+    const speck = { x0: 500, y0: 500, x1: 503, y1: 503 };
+    const streets = [300, 340, 380].map(y => ({ x0: 210, y0: y, x1: 390, y1: y + 4 }));
+    const {
+      pieces,
+      letters: found,
+      squares
+    } = inkPieces(paper([...letters, speck, ...streets]), 100);
+    assert.deepEqual([pieces, found], [9, 6]);
+    assert.deepEqual(squares.get('0/0'), { pieces: 6, letters: 6 });
+    const group = new Set(['0/0', '3/3', '7/7']);
+    assert.deepEqual(squaresToSkip([group], squares), [
+      [3, 3],
+      [7, 7]
+    ]);
+    const street = { x0: 310, y0: 340, x1: 320, y1: 344 };
+    const { data } = withoutSquares(paper([letters[0], ...streets]), [[3, 3]], 100, [street]);
+    // The letter is there, the street is gone in this square but for the word to keep.
+    assert.deepEqual(
+      [40 * 1000 + 12, 342 * 1000 + 380, 342 * 1000 + 315, 342 * 1000 + 250].map(at => data[at]),
+      [0, 255, 0, 0]
+    );
+  });
+
   it('takes the lines of a table away, and no letter', () => {
     const line = { x0: 100, y0: 200, x1: 800, y1: 203 };
     const letter = { x0: 300, y0: 230, x1: 320, y1: 260 };
@@ -665,6 +700,61 @@ describe('the reader of the server', () => {
     assert.equal(await broken.readScan({ page: 0, bytes }), null);
     await broken.close();
     assert.deepEqual([broken.stats.failed, broken.stats.error], [1, 'TypeError']);
+  });
+
+  it('looks at a map in half its size first, and does not turn it', async () => {
+    const doc = await PDFDocument.create();
+    const sheet = doc.addPage([595, 842]);
+    for (let at = 0; at < 4400; at += 1) {
+      const [x, y] = [100 + 6 * (at % 60), 100 + 7 * Math.floor(at / 60)];
+      sheet.drawLine({ start: { x, y }, end: { x: x + 3, y }, thickness: 0.8 });
+    }
+    const looks = [];
+    const start = async () => ({
+      read: async file => {
+        const [, width, height] = /^P5\n(\d+) (\d+)/
+          .exec(file.toString('latin1', 0, 20))
+          .map(Number);
+        const data = file.subarray(file.length - width * height);
+        looks.push([width, data.filter(value => value < 150).length > 0]);
+        const scale = width / 2480;
+        const at = (text, x, y, confidence) => ({
+          text,
+          confidence,
+          bbox: { x0: x * scale, y0: y * scale, x1: (x + 40) * scale, y1: (y + 40) * scale }
+        });
+        const lineOf = words => ({
+          words,
+          bbox: { ...words[0].bbox, x1: words.at(-1).bbox.x1 },
+          rowAttributes: { rowHeight: 40 * scale }
+        });
+        const scraps = [];
+        for (let y = 910; y < 3100; y += 50) {
+          const words = [];
+          for (let x = 400; x < 1930; x += 50) words.push(at('xj', x, y, 20));
+          scraps.push(lineOf(words));
+        }
+        const title = 'Lageplan der Gemeinde mit allen Wegen und Plätzen'.split(' ');
+        return {
+          lines: [lineOf(title.map((text, no) => at(text, 300 + 60 * no, 200, 95))), ...scraps]
+        };
+      },
+      close: async () => {}
+    });
+    const scans = createScanReader({ start });
+    const read = await scans.readScan({ page: 0, bytes: await doc.save() });
+    await scans.close();
+
+    assert.equal(read.pictures.length, 1);
+    assert.equal(read.lines.length, 1);
+    // Half the size with the map, all of it without; no look for a sheet that lies on its side.
+    assert.deepEqual(
+      looks.map(([width, hasInk]) => [Math.round(width / 100), hasInk]),
+      [
+        [12, true],
+        [25, false]
+      ]
+    );
   });
 
   it('finds the same words when it reads pages side by side', async () => {

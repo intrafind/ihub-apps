@@ -41,9 +41,14 @@ function indexOf(pages) {
   });
 }
 
+/** Characters of a private code as `signOf` says them. */
+const withoutPrivate = (says, { font }) =>
+  says.replace(/[\ue000-\uf8ff]/g, char => readableText(char, font.name) || char);
+
 /** A sign of a picture font has a private code; the repaired file says the real character. */
-function signOf({ code, text, words }) {
+function signOf({ code, text, words, says }) {
   if (words !== undefined) return words;
+  if (says !== undefined) return withoutPrivate(says, text);
   if (code === 2) return '-';
   const char = String.fromCodePoint(code || 0xfffd);
   return code >= 0xe000 && code <= 0xf8ff ? readableText(char, text.font.name) || char : char;
@@ -103,7 +108,11 @@ function areasOf(letters) {
   return areas.map(area => area.map(round));
 }
 
-const tidy = text => text.replace(/\s+/g, ' ').trim();
+const tidy = text =>
+  text
+    .replace(/\u200b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /**
  * What finds the text and the place of a node with everything in it.
@@ -145,11 +154,15 @@ export function gathererOf(pages) {
     };
     visit(node);
     const [page, box] = [...boxes][0] || [];
+    // The text of the plan is older than the repair of the fonts.
+    const isChanged = letters.some(({ says }) => says !== undefined);
     return {
       page,
       box: box?.map(round),
       areas: areasOf(letters),
-      text: tidy((only === undefined && node.text) || [spell(letters), ...words].join(' '))
+      text: tidy(
+        (only === undefined && !isChanged && node.text) || [spell(letters), ...words].join(' ')
+      )
     };
   };
 }

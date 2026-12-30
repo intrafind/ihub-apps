@@ -249,3 +249,77 @@ export function roomBetweenDigits(picture, bbox, count) {
       : []
   );
 }
+
+/** A piece of ink smaller than this is a speck or a dot, and one of these sizes can be a letter, in pixels at 300 dpi. */
+const SPECK = 6;
+const LETTER_HEIGHT = [12, 80];
+const LETTER_WIDTH = 120;
+
+/**
+ * Counts the pieces of ink that hang together, and how many of them have the size of a letter. On a
+ * page of text most have, whichever way up it lies; a map is made of thousands of others.
+ *
+ * @param {{ width: number, height: number, data: Uint8Array }} picture
+ * @param {number} size - Of the squares.
+ * @returns {{ pieces: number, letters: number, squares: Map<string, { pieces: number, letters: number }> }}
+ *   Without specks. `squares`: the same by `column/row` of the square the middle of a piece is in.
+ */
+export function inkPieces({ width, height, data }, size) {
+  const seen = new Uint8Array(data.length);
+  const open = [];
+  const squares = new Map();
+  let pieces = 0;
+  let letters = 0;
+  for (let start = 0; start < data.length; start += 1) {
+    if (seen[start] || data[start] >= DARK) continue;
+    seen[start] = 1;
+    open.push(start);
+    let [left, right, top, bottom] = [width, 0, height, 0];
+    while (open.length) {
+      const at = open.pop();
+      const x = at % width;
+      const y = (at - x) / width;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+      for (let row = Math.max(0, y - 1); row <= Math.min(height - 1, y + 1); row += 1) {
+        for (let column = Math.max(0, x - 1); column <= Math.min(width - 1, x + 1); column += 1) {
+          const next = row * width + column;
+          if (seen[next] || data[next] >= DARK) continue;
+          seen[next] = 1;
+          open.push(next);
+        }
+      }
+    }
+    const [wide, high] = [right - left, bottom - top];
+    if (Math.max(wide, high) < SPECK) continue;
+    const isLetter =
+      high >= LETTER_HEIGHT[0] && high <= LETTER_HEIGHT[1] && wide <= LETTER_WIDTH ? 1 : 0;
+    const square = `${Math.floor((left + right) / 2 / size)}/${Math.floor((top + bottom) / 2 / size)}`;
+    if (!squares.has(square)) squares.set(square, { pieces: 0, letters: 0 });
+    const own = squares.get(square);
+    own.pieces += 1;
+    own.letters += isLetter;
+    pieces += 1;
+    letters += isLetter;
+  }
+  return { pieces, letters, squares };
+}
+
+/** The picture with white paper in the squares, each `[column, row]`, except in the boxes to keep. */
+export function withoutSquares({ width, height, data }, squares, size, keep) {
+  const out = Buffer.from(data);
+  for (const [column, row] of squares) {
+    const [left, right] = [column * size, Math.min(width, (column + 1) * size)];
+    for (let y = row * size; y < Math.min(height, (row + 1) * size); y += 1) {
+      out.fill(WHITE, y * width + left, y * width + right);
+    }
+  }
+  for (const bbox of keep) {
+    const { x0, y0, x1, y1 } = inside({ width, height }, bbox, SPECK);
+    for (let y = y0; y < y1; y += 1)
+      out.set(data.subarray(y * width + x0, y * width + x1), y * width + x0);
+  }
+  return { width, height, data: out };
+}

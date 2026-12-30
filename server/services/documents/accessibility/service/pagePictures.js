@@ -21,6 +21,8 @@ const MARGIN = 4;
 const LONGEST_MARKED_SIDE = 1400;
 /** Words around a figure that go with it. */
 const NEAR_LENGTH = 800;
+/** Letters of a drawing that go with it: the numbers at its axes, its legend. */
+const LABELS_LENGTH = 1500;
 
 /** A channel that differs by less is the soft edge of a letter, not another drawing. */
 const VISIBLE = 128;
@@ -88,6 +90,8 @@ function pageOfChildren(node) {
 /** The texts of the plan with their places. */
 function textsOf(nodes, found = []) {
   for (const node of nodes) {
+    // The labels of a drawing are no words around another one.
+    if (node.role === 'Figure') continue;
     if (node.text && node.box) found.push({ text: node.text, box: node.box, page: pageOf(node) });
     else if (node.children) textsOf(node.children, found);
   }
@@ -116,12 +120,12 @@ function wordsNear(figure, page, texts) {
 }
 
 /**
- * The pictures of figures, each with the words around it.
+ * The pictures of figures, each with the words around it and the letters in it.
  *
  * @param {Uint8Array} bytes
  * @param {Object[]} figures - Nodes of the plan.
  * @param {Object} plan
- * @returns {Promise<Array<{ id: number, page: number, png: Uint8Array, near: string }>>}
+ * @returns {Promise<Array<{ id: number, page: number, png: Uint8Array, near: string, labels?: string }>>}
  */
 export function picturesOf(bytes, figures, plan) {
   const texts = textsOf(plan.children);
@@ -145,7 +149,8 @@ export function picturesOf(bytes, figures, plan) {
         id: figure.id,
         page: index + 1,
         png: cut(image, area),
-        near: wordsNear(figure, index, texts)
+        near: wordsNear(figure, index, texts),
+        ...(figure.text ? { labels: figure.text.slice(0, LABELS_LENGTH) } : {})
       });
     }
     return pictures;

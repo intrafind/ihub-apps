@@ -13,9 +13,9 @@
 import { MAX_WIDTH, OCR_DPI, startRecognition } from '../ocr/textRecognition.js';
 import { usePdfium } from './engine/readDocument.js';
 import { mainLanguage } from './engine/structure/language.js';
-import { withoutPictures } from './scanAreas.js';
+import { SQUARE, outside, squaresToSkip, withoutPictures } from './scanAreas.js';
 import { LAW, checkLines } from './scanCheck.js';
-import { withoutGrain, withoutRules } from './scanPicture.js';
+import { inkPieces, withoutGrain, withoutRules, withoutSquares } from './scanPicture.js';
 
 /** Recognition is this sure of a word that is taken as it is, of 100. */
 const SURE = 60;
@@ -29,6 +29,12 @@ const LONGEST_SIDE = 7000;
 const LEAST_TURNED = 40;
 const SURE_WORD = 80;
 const FEW_LETTERS = 200;
+/**
+ * So many pieces of ink, most of them not as large as a letter, are a map or a plan. Recognition
+ * needs a minute or two for the thousands of scraps it finds there.
+ */
+const MAP_PIECES = 4000;
+const MAP_LETTERS = 0.48;
 
 const WORD = /^[(„"‚'»]*\p{L}[\p{L}\-/]+[)“"‘'«.,;:!?]*$/u;
 const HAS_SENSE = /[\p{L}\p{N}]/u;
@@ -98,9 +104,10 @@ function withParagraphSigns(words) {
  * photos too, and is not sure of them.
  *
  * @param {Object[]} lines - From `startRecognition().read`.
+ * @param {boolean} [isMap] - Scraps are no sign that the good words are chance.
  * @returns {{ lines: Object[], confidence: number }|null} Null for a page that is no text.
  */
-export function goodWords(lines) {
+export function goodWords(lines, isMap = false) {
   let all = 0;
   const kept = [];
   for (const line of lines) {
@@ -128,7 +135,7 @@ export function goodWords(lines) {
   const words = kept.flatMap(line => line.words);
   withParagraphSigns(words);
   const letters = lettersIn(words);
-  if (letters < LEAST_LETTERS || letters < LEAST_SHARE * all) return null;
+  if (letters < LEAST_LETTERS || (!isMap && letters < LEAST_SHARE * all)) return null;
   // Single letters all over the page are the grain of a photo.
   if (lettersIn(words.filter(({ text }) => text.length > 2)) < 0.6 * letters) return null;
   const sum = words.reduce((total, word) => total + word.confidence * lettersIn([word]), 0);
@@ -221,6 +228,10 @@ function rowsBetween({ bottom, top }, { width, height }, placeOf) {
   return [Math.max(0, rowAt(top)), Math.min(height, rowAt(bottom))];
 }
 
+const isMapLike = ({ pieces, letters }) => pieces >= MAP_PIECES && letters < MAP_LETTERS * pieces;
+
+const twice = ({ x0, y0, x1, y1 }) => ({ x0: 2 * x0, y0: 2 * y0, x1: 2 * x1, y1: 2 * y1 });
+
 /** One line of text, cut out of a page. */
 async function lineIn(recognition, cut) {
   const { lines } = await recognition.read(pictureFile(cut), { isLine: true });
@@ -248,9 +259,42 @@ function createRecogniser({ start, languageDir, checkers }) {
 
   const linesIn = async picture => (await recognition.read(pictureFile(picture))).lines;
 
-  /** The words of a page, with a second look at what is often wrong. */
-  async function readPicture(picture) {
-    const lines = await linesIn(picture);
+  /**
+   * A map is looked at in half its size first, which takes a quarter of the time. What is a picture
+   * then is not read again; the rest of the sheet is, with all its pixels.
+   */
+  async function readMap(picture, ink, look) {
+    const small = look || (await linesIn(turned(picture, 0, 2)));
+    const isUpright = wordLettersIn(small) >= LEAST_TURNED;
+    const lines = small.map(line => ({
+      ...line,
+      words: (line.words || []).map(word => ({ ...word, bbox: twice(word.bbox) }))
+    }));
+    const { groups, pictures, lines: texts } = withoutPictures(lines, picture);
+    if (!groups) return { lines: await linesIn(picture), pictures, isUpright };
+    const keep = texts.flatMap(({ words }) => words.map(({ bbox }) => bbox));
+    const rest = withoutSquares(picture, squaresToSkip(groups, ink.squares), SQUARE, keep);
+    return { lines: outside(await linesIn(rest), groups), pictures, isUpright };
+  }
+
+  /**
+   * The words of a page, with a second look at what is often wrong.
+   *
+   * @param {Object} picture
+   * @param {boolean} isMap
+   * @param {Object} [options]
+   * @param {Object[]} [options.look] - The lines in half the size, when they were read already.
+   * @param {(isUpright: boolean) => void} [options.tell] - Whether the first look at a map found words.
+   */
+  async function readPicture(picture, isMap, { look, tell = () => {} } = {}) {
+    const {
+      lines,
+      pictures: known,
+      isUpright = false
+    } = isMap
+      ? await readMap(picture, inkPieces(picture, SQUARE), look)
+      : { lines: await linesIn(picture), pictures: [] };
+    tell(isUpright);
     const other = language === 'eng' ? 'deu' : 'eng';
     const readers = {
       own: cut => lineIn(recognition, cut),
@@ -259,10 +303,11 @@ function createRecogniser({ start, languageDir, checkers }) {
       signs: language === 'eng' ? null : async cut => lineIn(await checkers('eng'), cut)
     };
     const checked = await checkLines(lines, picture, readers);
-    const { lines: texts, pictures } = withoutPictures(checked, picture);
+    const { lines: texts, pictures: found } = withoutPictures(checked, picture);
+    const pictures = [...known, ...found];
     // The numbers on a map are part of its picture.
     const unsureNumbers = texts.flatMap(({ words }) => words.filter(word => word.isUnsure)).length;
-    const good = goodWords(texts);
+    const good = goodWords(texts, known.length > 0);
     return good && { ...good, pictures, unsureNumbers };
   }
 
@@ -270,14 +315,15 @@ function createRecogniser({ start, languageDir, checkers }) {
    * A sheet that was laid on the scanner sideways or upside down. The small numbers of a large table
    * cannot be read in the small picture, but its headings show which way it lies.
    */
-  async function readTurned(picture) {
+  async function readTurned(picture, isMap) {
     const tried = [];
     let best = null;
     for (const quarters of [1, 3, 2]) {
       const lines = await linesIn(turned(picture, quarters, 2));
-      tried.push({ quarters, words: wordLettersIn(lines) });
+      tried.push({ quarters, lines, words: wordLettersIn(lines) });
       const good = goodWords(lines);
-      if (good && good.letters > (best?.letters || 0)) best = { quarters, letters: good.letters };
+      if (good && good.letters > (best?.letters || 0))
+        best = { quarters, lines, letters: good.letters };
       if (good?.confidence > 85) break;
     }
     if (!best) {
@@ -285,7 +331,7 @@ function createRecogniser({ start, languageDir, checkers }) {
       if (first.words >= LEAST_TURNED && first.words >= 3 * second.words) best = first;
     }
     if (!best) return null;
-    const good = await readPicture(turned(picture, best.quarters));
+    const good = await readPicture(turned(picture, best.quarters), isMap, { look: best.lines });
     return good && { ...good, quarters: best.quarters };
   }
 
@@ -294,22 +340,31 @@ function createRecogniser({ start, languageDir, checkers }) {
     async read(drawn, wanted, isStrip) {
       await use(wanted);
       const picture = withoutRules(withoutGrain(drawn));
+      const isMap = !isStrip && isMapLike(inkPieces(picture, SQUARE));
+      let isUpright = false;
       const readUpright = async () =>
-        isStrip ? goodWords(await linesIn(picture)) : readPicture(picture);
+        isStrip
+          ? goodWords(await linesIn(picture))
+          : readPicture(picture, isMap, { tell: found => (isUpright = found) });
       let good = await readUpright();
       if (good) {
         const found = mainLanguage(
           good.lines.map(({ words }) => words.map(({ text }) => text).join(' ')).join('\n')
         );
         const better = { en: 'eng', de: 'deu' }[found];
-        if (better && better !== language) {
+        // The names on a map are the same in every language.
+        if (better && better !== language && !isMap) {
           await use(better);
           good = (await readUpright()) || good;
         }
       }
       // The scraps of a sheet that lies on its side look like a picture with a few words.
-      if (!isStrip && (!good || (good.pictures?.length && good.letters < FEW_LETTERS))) {
-        const lying = await readTurned(picture);
+      if (
+        !isStrip &&
+        !isUpright &&
+        (!good || (good.pictures?.length && good.letters < FEW_LETTERS))
+      ) {
+        const lying = await readTurned(picture, isMap);
         if (lying && lying.letters > 2 * (good?.letters ?? 0)) good = lying;
       }
       return { good, language };
