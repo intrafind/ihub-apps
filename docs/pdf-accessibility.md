@@ -89,7 +89,7 @@ page leaves it.
 
 - It reads German and English. It can misread letters, so every page it read stays on the list for a person.
 - One page takes several seconds. Reading stops after 60 % of the time for one file, about 60 pages with
-  the default. The other pages stay pictures and are on the list. For longer scans, raise **Longest repair of one file**.
+  the default, and more when the server has free processors. The other pages stay pictures and are on the list. For longer scans, raise **Longest repair of one file**.
 - Pictures and signatures on a scanned page are not described.
 
 To switch the reading off, set `pdfAccessibility.readScans` to `false` in `platform.json`.
@@ -141,6 +141,10 @@ The model gets a picture of the whole page and a list of its texts. Use a model 
 - **A corrected page is looked at again.** When the model then finds it right, the page is not on your list.
 - **Small last wishes are applied.** When only headings, lists or paragraphs are left to correct after the
   second look, iHub corrects them, and the page is not on your list. Order, tables, pictures and letters put it there.
+- **It can take a page off your list.** This happens when the page was there only because iHub doubted the order
+  or a table, and the model finds it right. Pages with form fields or with several reasons stay on your list.
+- **Small mistakes need nobody.** When the model says that a mistake does not mislead a listener, the page is not
+  put on your list for it. Wrong letters and missing pictures always put it there.
 - **Pages it is not sure about** are on your list, also when the rules had no doubt.
 - **A wrong letter needs an example.** The model must name the wrong word and the word in the picture. iHub
   checks that the wrong word is on the page. The word of the model is never written into the file.

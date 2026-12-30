@@ -20,6 +20,8 @@ import { atOnce, createImageAsker } from './askAboutImages.js';
 
 const MAX_TOKENS = 3000;
 const VERDICTS = ['right', 'wrong', 'unsure'];
+/** What a fault does to somebody who only hears the page. */
+const HARMS = ['none', 'small', 'misleads'];
 const AS_TEXT = ['no', 'rows', 'columns'];
 
 const number = { type: 'integer' };
@@ -35,6 +37,7 @@ const listOf = items => ({ type: 'array', items });
 const ANSWER = Object.freeze(
   objectOf({
     verdict: { type: 'string', enum: VERDICTS },
+    harm: { type: 'string', enum: HARMS },
     problems: listOf({ type: 'string', enum: [...REVIEW_PROBLEMS] }),
     order: numbers,
     roles: listOf(
@@ -87,8 +90,9 @@ const SYSTEM_PROMPT = [
   'Small matters of taste are no mistakes: a page is right when nobody would misunderstand it or lose their way in it. The order of blocks that do not depend on each other, a missing caption role, or H3 where H2 would do as well, is right.',
   '',
   'Answer with JSON only. For a right page:',
-  '{"verdict":"right","problems":[],"order":[],"roles":[],"join":[],"split":[],"tables":[],"newTables":[],"misread":[],"isPictureMissing":false}',
+  '{"verdict":"right","harm":"none","problems":[],"order":[],"roles":[],"join":[],"split":[],"tables":[],"newTables":[],"misread":[],"isPictureMissing":false}',
   '',
+  '"harm" says what the page does, as it is read now, to somebody who only hears it. "misleads": they would get something wrong, miss something or lose their way: a wrong digit or word, a value without its head or under a wrong one, a sentence torn apart, a text in the wrong place, a label apart from its field, a heading that is not one or not said. "small": they get everything, right and in order, and only the form is not good: a wrong level of a list or a heading, a list in two parts, a caption said twice. When in doubt it is "misleads". "none" for a right page.',
   '"verdict" is "wrong" when something has to change, and "unsure" when you cannot make out the page or cannot say what is right. Say "unsure" rather than guess. "problems" names what is wrong, only with these words and never with a sentence: "order", "headings", "lists", "tables", "paragraphs", "letters", "pictures".',
   '',
   'Correct what you can with these. Leave a list empty when there is nothing to do. Use only numbers that are on the page.',
@@ -122,6 +126,7 @@ export function answerOf(content) {
   const list = name => (Array.isArray(answer[name]) ? answer[name] : []);
   return {
     verdict: answer.verdict,
+    harm: HARMS.includes(answer.harm) ? answer.harm : 'misleads',
     problems: list('problems').filter(problem => REVIEW_PROBLEMS.includes(problem)),
     ...Object.fromEntries(
       ['order', 'roles', 'join', 'split', 'tables', 'newTables', 'misread'].map(name => [

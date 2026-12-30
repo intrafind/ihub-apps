@@ -21,6 +21,7 @@ import {
   needsLook
 } from '../services/documents/accessibility/engine/reviewBlocks.js';
 import { gathererOf, readingView } from '../services/documents/accessibility/engine/readingView.js';
+import { reviewPlan } from '../services/documents/accessibility/engine/reviewPlan.js';
 import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import { markedPagesOf } from '../services/documents/accessibility/service/pagePictures.js';
@@ -438,6 +439,100 @@ describe('the second look in a repair', () => {
     assert.deepEqual([reasons, review.unfounded], [[], 1]);
   });
 
+  it('takes a doubt away only when it is the one doubt, and never in a form', async () => {
+    const reasonsAfter = async (reasons, { answer = RIGHT, change = () => {} } = {}) => {
+      const { plan, pages } = await plannedPages();
+      plan.pages[1].reasons = [...reasons];
+      change(plan, pages);
+      await reviewPlan(plan, pages, async () => new Map([[1, answer]]));
+      normalizePlan(plan, pages);
+      return plan.pages[1].reasons;
+    };
+    const small = { ...NOTHING, problems: ['lists'], harm: 'small' };
+    for (const answer of [RIGHT, small]) {
+      assert.deepEqual(await reasonsAfter(['unsure-order'], { answer }), []);
+      assert.deepEqual(await reasonsAfter(['unsure-table'], { answer }), []);
+      for (const reasons of [
+        ['unsure-order', 'unsure-table'],
+        ['unsure-order', 'read-from-scan'],
+        ['unreadable-text']
+      ])
+        assert.deepEqual(await reasonsAfter(reasons, { answer }), reasons);
+    }
+    const addField = (_, pages) => {
+      pages[1].annotations.push({ index: 0, subtype: 'Widget', box: [60, 100, 200, 120] });
+    };
+    assert.deepEqual(await reasonsAfter(['unsure-order'], { change: addField }), ['unsure-order']);
+  });
+
+  it('does not doubt a table again on a page that was found right', async () => {
+    // A row that is short of cells is odd for `normalizePlan`, each time it runs.
+    const shorten = plan => {
+      const rows = [];
+      const collect = node => {
+        if (node.role === 'TR' && node.children.length === 3) rows.push(node);
+        node.children?.forEach(collect);
+      };
+      plan.children.forEach(collect);
+      rows.at(-1).children.pop();
+    };
+    for (const [verdict, expected] of [
+      [RIGHT, []],
+      [{ ...NOTHING, problems: ['tables'] }, ['unsure-table']]
+    ]) {
+      const { plan, pages } = await plannedPages();
+      shorten(plan);
+      normalizePlan(plan, pages);
+      assert.deepEqual(plan.pages[1].reasons, ['unsure-table']);
+      await reviewPlan(plan, pages, async () => new Map([[1, verdict]]));
+      shorten(plan);
+      normalizePlan(plan, pages);
+      assert.deepEqual(plan.pages[1].reasons, expected);
+    }
+  });
+
+  it('sends a small mistake to nobody, but wrong letters and pictures always', async () => {
+    const small = { ...NOTHING, problems: ['lists'], harm: 'small' };
+    const { reasons, review } = await looked(() => small);
+    assert.deepEqual([reasons, review.small, review.doubted], [[], 1, 0]);
+    const again = await looked(
+      request => asHeading(request, 'H2'),
+      () => small
+    );
+    assert.deepEqual([again.reasons, again.review.small], [[], 1]);
+    for (const [change, ...reasonsLeft] of [
+      [{ harm: 'misleads' }, 'unsure-order'],
+      [{ harm: undefined }, 'unsure-order'],
+      [{ verdict: 'unsure' }, 'unsure-order'],
+      [{ misread: [{ word: 'sunrise', right: 'sunset' }] }, 'unsure-order', 'unreadable-text']
+    ]) {
+      const flagged = await looked(
+        request => asHeading(request, 'H2'),
+        request => ({
+          ...small,
+          ...change,
+          misread: (change.misread || []).map(found => ({
+            ...found,
+            id: numberIn(request, 'All parks')
+          }))
+        })
+      );
+      assert.deepEqual(flagged.reasons, reasonsLeft, JSON.stringify(change));
+    }
+    // Another order that nobody has seen is no small matter.
+    const moved = await looked(
+      request => asHeading(request, 'H2'),
+      request => ({
+        ...small,
+        problems: ['order'],
+        order: [...request.text.split('not read:')[0].matchAll(/^(\d+) {2}/gm)]
+          .map(([, id]) => Number(id))
+          .reverse()
+      })
+    );
+    assert.deepEqual(moved.reasons, ['unsure-order']);
+  });
+
   it('goes on as before when nobody answers', async () => {
     const without = await repairPdf(file, { fontProgram });
     const silent = await repairPdf(file, { fontProgram, reviewPages: async () => new Map() });
@@ -654,5 +749,12 @@ describe('the model that looks at a page', () => {
     const answer = answerOf('{"verdict":"wrong","problems":["order","taste"],"order":"1,2"}');
     assert.deepEqual([answer.problems, answer.order], [['order'], []]);
     assert.equal(answerOf('{"verdict":"perfect"}'), null);
+    // A model that does not say how bad it is gets no benefit of the doubt.
+    assert.deepEqual(
+      ['"small"', '"tiny"', 'null'].map(
+        harm => answerOf(`{"verdict":"wrong","harm":${harm}}`).harm
+      ),
+      ['small', 'misleads', 'misleads']
+    );
   });
 });

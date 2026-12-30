@@ -53,8 +53,11 @@ headings.
    stands in that block and the other one differs in more than hyphens, quotation marks or capitals. The word of the
    model is only compared, never kept. An answer without anything to check is `unfounded` and adds no flag.
    Nor does a refused wish to silence a text (`would-be-silent`).
-6. **Flags.** A page found right loses `unsure-order` and `unsure-table`. It keeps every other reason, such as
-   letters, scans, pictures and fields.
+6. **Flags.** A page found right loses `unsure-order` or `unsure-table` when that is its only reason. It keeps every
+   other reason, such as letters, scans, pictures and fields. A page with two or more reasons, or with form fields,
+   keeps them all: in the tests a look missed too much there.
+   For a mistake the model says whether it `misleads` or is `small`. A small one adds no flag. Letters and missing
+   pictures are never small, and an answer without the grade counts as `misleads`.
 7. **Picture.** 1,400 pixels on the longest side. Numbers stand where they cover no letters. Letters smaller than
    about 7 points on A4 are hard to read in it.
 
@@ -105,7 +108,9 @@ fonts and pictures come in through functions. `repairPdf(bytes, options)` in `re
  *   fontProgram(name) => Promise<Uint8Array|null>,  // free font with the metrics of a font not embedded
  *   describeFigures?(figures) => Promise<Map<id, { alt, decorative, confidence }>>,
  *   reviewPages?(requests, plan) => Promise<Map<page, answer>>,  // requests: [{ page, text, marks }]
- *   readScan?({ page, bytes, width, height, language }) => Promise<{ lines, turn?, confidence }|null>,
+ *   readScan?({ page, bytes, width, height, language, part? }) => Promise<{ lines, turn?, confidence }|null>,
+ *     // part: { bottom, top }, only this strip is needed; a reader may read the whole page
+ *   scansAtOnce?,             // so many calls of readScan side by side, 1 without it
  *   language?, title?, fileName?, onProgress?
  * }
  * returns { bytes, plan, report: { refused, pages, needsPerson: [{ page, reasons: [code] }], fixes, problems } }
@@ -113,8 +118,24 @@ fonts and pictures come in through functions. `repairPdf(bytes, options)` in `re
 ```
 
 Steps: `openPdf` → `readPages` (from `translation/engine/pdfPages.js`) → scans, see below →
-`planStructure(pages, doc)` →
+`planStructure(pages, doc)` → `arrangeFields(plan, pages)`, see below →
 `reviewPages`, see above → `describeFigures` → `writeTags(doc, plan)` → `repairFonts(doc)` → `writeMetadata(doc, plan)` → save.
+
+### Forms
+
+`engine/arrangeFields.js` goes over the plan of each page with form fields. A file that keeps the tags of its
+author is left alone. It only moves what is there.
+
+1. **Grids are no tables.** A table becomes text and fields when names stand above their fields on several levels,
+   when each column says the same with fields of its own, when it holds only boxes to tick, or when its columns
+   cut words. A table whose heads name its fields stays one.
+2. **Each field follows its name.** It moves only when another name or field, or much text, stands between them. A
+   box to tick goes before its words. The name can stand above, below or left of the field.
+3. **Titles of sections.** A short bold line that stands alone becomes a heading. So does a number in a box of its
+   own with the line beside it. Names of fields, addresses and lines after a colon do not.
+
+On 15 files with 1,030 fields that have a name on the page, 79 % were read right beside it before and 92 % now.
+The rules were written with these files, so expect less elsewhere.
 
 ### The plan
 
@@ -160,7 +181,13 @@ they came from becomes an artifact.
 - The words are kept in `plan.scans`. Writing the copy again from the plan needs no second reading, and the
   keys of the plan stay right.
 - On the server `scanReader.js` reads with tesseract.js, which runs in the process: no page leaves the
-  machine. One recognition reads all pages of a file, for at most 60 % of the time a file may take.
+  machine. It has at most 60 % of the time a file may take.
+- Two recognitions share the pages of a file when at least two processors are there for each file that is
+  being repaired, and when the process has room for a second one (about 230 MB). They end before the copy is
+  written. A page starts in the language of the page before it; where that was guessed wrong, it is read
+  again. So the words are the same as with one recognition.
+- Pages are drawn at 300 dpi. With 200 dpi, reading 27 test pages took 13 % less time and found as many
+  letters, but on a development file (d024) the words on a cover page were lost.
 - German and English data are used one at a time. With both at once, umlauts came out wrong.
 - The size of the letters is measured from the boxes and evened out. Bold letters are not known, so
   headings that differ only in weight are missed.
@@ -223,7 +250,10 @@ Many scans already have hidden text from an old program. Its errors cannot be se
 the whole page. Pages with at least 200 letters, nearly all of them white on such a picture, are tested too.
 
 1. `readScan` reads the page again, and both texts are compared letter by letter. Only words count of which the
-   new reading is sure. Words that only one side has are not errors.
+   new reading is sure. Words that only one side has are not errors. A strip from the middle of the page with
+   600 letters comes first. When it has so few errors that the whole page is almost surely under the limit, the
+   rest is not read. One program made the text of all pages, so good strips of a file count together. In a file
+   with more than 8 such pages, 8 are read; the others are read only when one of these is doubtful.
 2. With at most 2 % different letters (5 % for white text) the old text is right, and nobody has to look.
 3. Otherwise the page gets `read-from-scan`. The new reading replaces the old text when it is at least 85 %
    sure, has at least 90 % as many letters and fewer impossible words, and the page draws no other text.
@@ -236,7 +266,8 @@ least 25 % impossible words gets the problem `badly-recognised`.
 Test: 27 pages were made into scans, each with five recognised texts of different quality and the true text.
 Of 50 texts with more than 10 % wrong letters 49 were reported, of 23 with 5 to 10 % 18, and of 62 with less
 than 1 % 3. A new reading replaced 47 old texts and was the better one each time. With the 10 pages that were
-kept for measuring only, all 24 texts with 5 % or more were reported.
+kept for measuring only, all 24 texts with 5 % or more were reported. These numbers are from reading whole
+pages. With strips one more of the 162 texts is missed (5.8 % wrong letters).
 
 In 215 real files (5,598 pages) 8 pages have such hidden text. Five of them are right, and the second reading
 confirms all five; two lack nearly all words of their picture, one has too few letters to tell. The five are why

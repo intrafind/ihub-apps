@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/repairPdf
  */
 import { describeAnnotations, placeAnnotations } from './engine/annotationNodes.js';
+import { arrangeFields } from './engine/arrangeFields.js';
 import { judgeOldStructure, keepOldStructure, takeOverWords } from './engine/chooseStructure.js';
 import { repairFonts } from './engine/fontRepair.js';
 import { readFontUsage } from './engine/fontUsage.js';
@@ -179,7 +180,10 @@ export async function repairPdf(bytes, options = {}) {
       const structure = readOldStructure(doc);
       old = judgeOldStructure(plan, structure, pages);
       if (old.isKept) plan = withoutOurDoubts(keepOldStructure(plan, structure));
-      else takeOverWords(plan, structure);
+      else {
+        takeOverWords(plan, structure);
+        arrangeFields(plan, pages);
+      }
       noteScans(plan, scans, layers.doubtful);
     }
     normalizePlan(plan, pages);

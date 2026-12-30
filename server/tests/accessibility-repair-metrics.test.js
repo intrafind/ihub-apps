@@ -60,12 +60,20 @@ describe('ihub.pdf_accessibility.*', () => {
   });
 
   it('reviewed pages count by what a model said about them', () => {
-    recordReviewedPages({ confirmed: 7, corrected: 2, doubted: 1, skipped: 0, refusals: { x: 3 } });
+    recordReviewedPages({
+      confirmed: 7,
+      corrected: 2,
+      doubted: 1,
+      small: 4,
+      skipped: 0,
+      refusals: { x: 3 }
+    });
     recordReviewedPages(undefined);
     assert.deepEqual(recorded['ihub.pdf_accessibility.reviewed_pages'], [
       [7, { [OUTCOME]: 'confirmed' }],
       [2, { [OUTCOME]: 'corrected' }],
-      [1, { [OUTCOME]: 'doubted' }]
+      [1, { [OUTCOME]: 'doubted' }],
+      [4, { [OUTCOME]: 'small' }]
     ]);
   });
 

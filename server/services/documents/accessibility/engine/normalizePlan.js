@@ -392,7 +392,8 @@ export function normalizePlan(plan, pages) {
     node.content?.[0]?.page ?? node.children?.map(pageOf).find(page => page !== undefined);
   for (const table of new Set(normalizer.oddTables)) {
     const page = plan.pages[pageOf(table)];
-    if (page && !page.reasons?.includes('unsure-table')) {
+    // Somebody who sees the page has said that it is right.
+    if (page && !page.isConfirmed && !page.reasons?.includes('unsure-table')) {
       page.reasons = [...(page.reasons || []), 'unsure-table'];
     }
   }

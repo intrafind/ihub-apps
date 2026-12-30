@@ -109,6 +109,13 @@ function concernsOf({ blocks }, answer) {
   return concerns;
 }
 
+/** Faults that keep nobody from understanding the page. Letters and pictures are never small. */
+const isSmall = answer =>
+  answer.verdict === 'wrong' &&
+  answer.harm === 'small' &&
+  !answer.isPictureMissing &&
+  !answer.problems.some(problem => problem === 'letters' || problem === 'pictures');
+
 const isOnly = (concerns, allowed) => [...concerns].every(concern => allowed.has(concern));
 
 /** Why a person has to look at a page, after what was said about it. */
@@ -132,7 +139,7 @@ const lasting = answer => [
  *   Promise<Map<number, Object>>} reviewPages - The answers by the index of the page. A page
  *   without one stays as it is.
  * @returns {Promise<Object>} How many pages were `skipped`, `confirmed`, `corrected`, `doubted`,
- *   `unfounded` and `failed`, and how many steps of corrections were `refusals`, by code.
+ *   `unfounded`, `small` and `failed`, and how many steps of corrections were `refusals`, by code.
  */
 export async function reviewPlan(plan, pages, reviewPages) {
   const stats = {
@@ -141,6 +148,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
     corrected: 0,
     doubted: 0,
     unfounded: 0,
+    small: 0,
     failed: 0,
     refusals: {}
   };
@@ -161,8 +169,20 @@ export async function reviewPlan(plan, pages, reviewPages) {
     const own = plan.pages[page];
     own.reasons = [...new Set(change(own.reasons || []))];
   };
-  const settle = (page, more = []) =>
-    setReasons(page, reasons => [...reasons.filter(reason => !DOUBTS.has(reason)), ...more]);
+  const hasFields = page =>
+    pages[page].annotations.some(({ subtype, isHidden }) => subtype === 'Widget' && !isHidden);
+  /**
+   * What we doubted ourselves is settled, but only when it is the one doubt about the page: where
+   * several things are odd, and in forms, a look overlooks too much.
+   */
+  const settle = (page, more = []) => {
+    const { reasons = [] } = plan.pages[page];
+    const isSettled = reasons.length < 2 && reasons.every(reason => DOUBTS.has(reason));
+    if (isSettled && !hasFields(page)) {
+      plan.pages[page].isConfirmed = true;
+      setReasons(page, () => more);
+    } else setReasons(page, own => [...own, ...more]);
+  };
   const doubt = (page, more) => {
     stats.doubted += 1;
     setReasons(page, reasons => [...reasons, ...(more.length ? more : ['unsure-order'])]);
@@ -206,7 +226,10 @@ export async function reviewPlan(plan, pages, reviewPages) {
       (made.isSilenceOnly && made.isDone ? isOnly(concerns, OF_SILENCE) : !concerns.size);
     // Called wrong, but nothing that is wrong was named: what we doubted stays in doubt.
     if (isUnfounded) stats.unfounded += 1;
-    else doubt(index, reasonsOf(answer));
+    else if (isSmall(answer)) {
+      stats.small += 1;
+      settle(index);
+    } else doubt(index, reasonsOf(answer));
   }
   if (!changed.size) return stats;
 
@@ -237,6 +260,9 @@ export async function reviewPlan(plan, pages, reviewPages) {
         : !concerns.size);
     if (isSettled) {
       stats.corrected += 1;
+      settle(index, lasting(first));
+    } else if (isSmall(answer) && (!made.isChanged || isOnly(concerns, SMALL))) {
+      stats.small += 1;
       settle(index, lasting(first));
     }
     // Better, but nobody has seen it.
