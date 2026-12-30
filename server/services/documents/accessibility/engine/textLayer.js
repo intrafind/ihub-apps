@@ -9,7 +9,7 @@
  * @module services/documents/accessibility/engine/textLayer
  */
 import { PDFDict, PDFName, PDFString } from 'pdf-lib';
-import { instructionsOf } from '../../../translation/engine/pdfContent.js';
+import { instructionsOf, withoutTexts } from '../../../translation/engine/pdfContent.js';
 import { dictAt, joinBytes, name, pageContent } from './pdfObjects.js';
 import { LAST_RESORT, Source, newDescriptor, subsetName } from './fonts/embedMissing.js';
 import { identityMap, writeTexts } from './fonts/characterMaps.js';
@@ -38,7 +38,7 @@ const DIRECTIONS = [
 ];
 
 /** A box seen along the text: `[from, low, to, high]`. */
-function alongText([left, bottom, right, top], turn) {
+export function alongText([left, bottom, right, top], turn) {
   const [x, y] = DIRECTIONS[turn];
   const us = [left * x + bottom * y, right * x + top * y];
   const vs = [bottom * x - left * y, top * x - right * y];
@@ -279,6 +279,10 @@ function enclosed(bytes) {
   ]);
 }
 
+/** The page without texts that are not drawn. What follows one on its line is none that is drawn. */
+const withoutHidden = (bytes, texts) =>
+  new Uint8Array(withoutTexts(bytes, texts, () => ({ matrix: [1, 0, 0, 1, 0, 0], fontSize: 0 })));
+
 /** Resources of its own for a page, with the font under a name that is free. */
 function addFont(page, ref) {
   const { context } = page.doc;
@@ -299,7 +303,8 @@ function addFont(page, ref) {
 
 /**
  * @param {import('pdf-lib').PDFDocument} doc - Is changed.
- * @param {Object[]} scans - From `scanOf`.
+ * @param {Object[]} scans - From `scanOf`. `instead`: the numbers of the texts of the page that go,
+ *   because these words take their place.
  * @param {{ fontProgram: Function }} options
  * @returns {Promise<boolean>} False without a font to write with; the file is then as it was.
  */
@@ -312,18 +317,19 @@ export async function addTextLayer(doc, scans, { fontProgram }) {
   }
   const font = await LayerFont.make(doc, characters, fontProgram);
   if (!font) return false;
-  const measured = scans.map(({ page, turn, lines }) => ({
+  const measured = scans.map(({ page, turn, lines, instead }) => ({
     page,
     turn,
+    instead,
     lines: lines.map(line => ({ ...line, ...measure(line, turn, font) }))
   }));
   evenSizes(measured.flatMap(({ lines }) => lines));
   const pages = doc.getPages();
-  for (const { page: index, turn, lines } of measured) {
+  for (const { page: index, turn, lines, instead } of measured) {
     const page = pages[index];
     const fontName = addFont(page, font.ref);
     const content = joinBytes([
-      enclosed(pageContent(page)),
+      enclosed(instead ? withoutHidden(pageContent(page), new Set(instead)) : pageContent(page)),
       new TextEncoder().encode(instructionsFor(lines, turn, font, fontName))
     ]);
     page.node.set(name('Contents'), doc.context.register(doc.context.flateStream(content)));

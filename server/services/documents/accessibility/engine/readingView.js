@@ -70,24 +70,43 @@ function spell(letters) {
   return text;
 }
 
+/**
+ * The places of letters that follow each other: more than one when a text goes
+ * on at the top of the next column.
+ */
+function areasOf(letters) {
+  const areas = [];
+  let before = null;
+  for (const { box } of letters) {
+    const height = Math.max(box[3] - box[1], 4);
+    const isBack = before && box[1] - before[1] > 3 * height;
+    if (!before || isBack) areas.push([...box]);
+    else areas.push(join(areas.pop(), box));
+    before = box;
+  }
+  return areas.map(area => area.map(round));
+}
+
 const tidy = text => text.replace(/\s+/g, ' ').trim();
 
 /**
- * @param {Object} plan
+ * What finds the text and the place of a node with everything in it.
+ *
  * @param {Object[]} pages - From `readDocument`.
- * @returns {Object[]} `{ id, role, page, box, text, alt?, lang?, depth, rows? }`; a table is one entry
- *   with `rows: [[{ role, text, scope }]]`.
+ * @returns {(node: Object, only?: number) => { page?: number, box?: number[], text: string, areas: number[][] }}
+ *   `only`: just what stands on this page. `areas`: the box again, or one for each column a text runs
+ *   through.
  */
-export function readingView(plan, pages) {
+export function gathererOf(pages) {
   const index = indexOf(pages);
-  /** Text and places of a node with everything in it. */
-  const gather = node => {
+  return (node, only) => {
     const letters = [];
     const boxes = new Map();
     const words = [];
     const visit = part => {
       if (part.actualText) words.push(part.actualText);
       for (const { page, keys = [], annotation, from = 0, to = Infinity } of part.content || []) {
+        if (only !== undefined && page !== only) continue;
         if (annotation !== undefined) {
           const place = pages[page]?.annotations.find(entry => entry.index === annotation);
           if (place) boxes.set(page, join(boxes.get(page), place.box));
@@ -108,12 +127,23 @@ export function readingView(plan, pages) {
     return {
       page,
       box: box?.map(round),
-      text: tidy(node.text || words.join(' ') || spell(letters))
+      areas: areasOf(letters),
+      text: tidy((only === undefined && node.text) || words.join(' ') || spell(letters))
     };
   };
+}
+
+/**
+ * @param {Object} plan
+ * @param {Object[]} pages - From `readDocument`.
+ * @returns {Object[]} `{ id, role, page, box, text, alt?, lang?, depth, rows? }`; a table is one entry
+ *   with `rows: [[{ role, text, scope }]]`.
+ */
+export function readingView(plan, pages) {
+  const gather = gathererOf(pages);
   const entries = [];
   const add = (node, role, depth, more = {}) => {
-    const found = gather(node);
+    const { areas: _, ...found } = gather(node);
     if (found.page === undefined) return;
     entries.push({
       id: node.id,

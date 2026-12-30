@@ -8,6 +8,7 @@ import {
   initializeMetrics,
   recordAccessibilityRepair,
   recordRepairedFile,
+  recordReviewedPages,
   recordScannedPages
 } from '../telemetry/metrics.js';
 
@@ -55,6 +56,16 @@ describe('ihub.pdf_accessibility.*', () => {
     assert.deepEqual(recorded['ihub.pdf_accessibility.scanned_pages'], [
       [5, { [OUTCOME]: 'read' }],
       [2, { [OUTCOME]: 'skipped' }]
+    ]);
+  });
+
+  it('reviewed pages count by what a model said about them', () => {
+    recordReviewedPages({ confirmed: 7, corrected: 2, doubted: 1, skipped: 0, refusals: { x: 3 } });
+    recordReviewedPages(undefined);
+    assert.deepEqual(recorded['ihub.pdf_accessibility.reviewed_pages'], [
+      [7, { [OUTCOME]: 'confirmed' }],
+      [2, { [OUTCOME]: 'corrected' }],
+      [1, { [OUTCOME]: 'doubted' }]
     ]);
   });
 

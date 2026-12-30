@@ -185,7 +185,7 @@ export function repairTrueType(repair, { font, descriptor, fontName, use, bytes,
   const wanted = new Map();
   const wrongWidths = new Map();
   let isMoved = false;
-  let missing = 0;
+  const missing = [];
   let corrected = 0;
   const original = program.count;
   for (const code of [...use.codes].sort((a, b) => a - b)) {
@@ -198,7 +198,7 @@ export function repairTrueType(repair, { font, descriptor, fontName, use, bytes,
       const text = texts?.textOf(code) ?? [...guessesFor(code, 0)()].find(isUseful);
       const isSpace = !text || isSpaceText(text) || !isUseful(text);
       const isBlank = isSpace || program.isBlank(0);
-      if (!isSpace && use.visible.has(code)) missing += 1;
+      if (!isSpace && use.visible.has(code)) missing.push(code);
       glyph = program.addGlyph({ from: isBlank ? null : 0, width });
       isMoved = true;
     } else {
@@ -221,7 +221,7 @@ export function repairTrueType(repair, { font, descriptor, fontName, use, bytes,
   }
   for (const [glyph, width] of wrongWidths) program.setWidth(glyph, width);
   repair.fix('width-of-glyph', corrected);
-  if (missing) repair.problem('missing-glyph', fontName, use, { count: missing });
+  if (missing.length) repair.problem('missing-glyph', fontName, use, { font, codes: missing });
   if (isMoved) isFitting = false;
 
   const isEncoded = !encoding.isGiven;

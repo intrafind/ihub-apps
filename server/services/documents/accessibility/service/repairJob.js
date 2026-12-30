@@ -18,6 +18,7 @@ import { isActiveRepair } from '../../../../../shared/pdfAccessibility/repair.js
 import {
   recordAccessibilityRepair,
   recordRepairedFile,
+  recordReviewedPages,
   recordScannedPages
 } from '../../../../telemetry/metrics.js';
 import { withSpan } from '../../../../telemetry/spans.js';
@@ -32,6 +33,7 @@ import {
 import { createPictureDescriber, pictureModelFor } from './describePictures.js';
 import { FileFailure } from './repairInWorker.js';
 import { repairOneFile } from './repairOneFile.js';
+import { createPageReviewer } from './reviewPages.js';
 import {
   BUDGET_FILES,
   BUDGET_SECONDS_PER_PAGE,
@@ -120,16 +122,22 @@ function effortOf({ effort }, settings) {
   };
 }
 
-async function describerOf(record, { llmClient, user, settings, signal }) {
-  if (!record.describePictures) return undefined;
+/** Who describes pictures and who looks at pages: nobody, or a model that reads images. */
+async function helpersOf(record, { llmClient, user, settings, signal }) {
+  // A repair from before there was a choice keeps to what it was started with.
+  const isReviewed = record.reviewPages === true && settings.reviewPages;
+  if (!record.describePictures && !isReviewed) return {};
   const client = llmClient || (await import('../../../loop/LLMClient.js')).default;
   const model = pictureModelFor(user, {
     llmClient: client,
     wantedIds: [record.preferredModel, settings.modelId]
   });
-  return (
-    model && createPictureDescriber({ llmClient: client, model, user, appId: record.appId, signal })
-  );
+  if (!model) return {};
+  const options = { llmClient: client, model, user, appId: record.appId, signal };
+  return {
+    ...(record.describePictures ? { describe: createPictureDescriber(options) } : {}),
+    ...(isReviewed ? { review: createPageReviewer(options) } : {})
+  };
 }
 
 /**
@@ -161,7 +169,7 @@ async function repairFiles(
       };
     })
   );
-  const describe = await describerOf(record, { llmClient, user, settings, signal });
+  const helpers = await helpersOf(record, { llmClient, user, settings, signal });
 
   const effort = effortOf(record, settings);
   const saveEffort = () =>
@@ -211,7 +219,7 @@ async function repairFiles(
           fileName: path.posix.basename(file.path),
           language: record.language,
           settings: effort.settings(),
-          describe,
+          ...helpers,
           signal,
           share: { of: `job:${record.ownerId}`, most: settings.filesAtOnce },
           isAlone,
@@ -278,6 +286,7 @@ async function repairFiles(
       seconds: (made.fields.milliseconds || 0) / 1000
     });
     recordScannedPages(made.scans);
+    recordReviewedPages(made.review);
     if (made.scans?.failed) {
       logger.warn('Text recognition did not work, so the scans of a PDF were not read', {
         component: COMPONENT,

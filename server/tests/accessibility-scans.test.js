@@ -12,6 +12,8 @@ import { degrees, PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
 import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import { usePdfium } from '../services/documents/accessibility/engine/readDocument.js';
+import { compareReadings } from '../services/documents/accessibility/engine/oldLayer.js';
+import { addTextLayer } from '../services/documents/accessibility/engine/textLayer.js';
 import {
   createScanReader,
   goodWords,
@@ -238,6 +240,97 @@ const word = (text, confidence = 95, x0 = 0) => ({
   bbox: { x0, y0: 0, x1: x0 + 100, y1: 30 }
 });
 const said = result => result?.lines.map(({ words }) => words.map(({ text }) => text).join(' '));
+
+describe('a scan with the text of an old recognition', () => {
+  const layered = async (change, options = {}) => {
+    const own = structuredClone(lines);
+    for (const { words } of own) for (const word of words) word.text = change(word.text);
+    const doc = await PDFDocument.load(await scan(options));
+    await addTextLayer(doc, [{ page: 0, turn: 0, lines: own }], { fontProgram });
+    return doc.save();
+  };
+  const same = text => text;
+  const broken = text => text.replaceAll('e', 'c').replaceAll('i', '1').replaceAll('m', 'rn');
+  /** Words, but others: no test of the old text alone can find that. */
+  const otherWords = text =>
+    ({ Weg: 'Steg', Bach: 'Dach', alle: 'alte', Amt: 'Arm' })[text] ?? text;
+  /** With so little text the picture of the page counts as a picture too. That is not the point here. */
+  const reasonsOf = ({ report }) =>
+    report.needsPerson.flatMap(({ reasons }) => reasons).filter(code => code !== 'picture-text');
+  const textOnPage = async ({ bytes }) =>
+    written(await pageOf(bytes))
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  it('stays without a word to a person when a new reading agrees', async () => {
+    const bytes = await layered(same);
+    const { readScan, calls } = reader();
+    const result = await repairPdf(bytes, { fontProgram, readScan });
+    assert.equal(calls.length, 1);
+    assert.deepEqual(reasonsOf(result), []);
+    assert.equal(result.report.readFromScan, 0);
+    assert.equal(await textOnPage(result), WHOLE);
+  });
+
+  it('is replaced when the new reading is clearly better, and the page looks the same', async () => {
+    const bytes = await layered(broken);
+    const result = await repairPdf(bytes, { fontProgram, ...reader() });
+    assert.equal(await textOnPage(result), WHOLE);
+    assert.equal(textOf(result.plan.children).join(' '), WHOLE);
+    assert.deepEqual(reasonsOf(result), ['read-from-scan']);
+    await looksSame(bytes, result.bytes);
+    const plan = JSON.parse(JSON.stringify(result.plan));
+    const again = await repairPdf(bytes, { fontProgram, plan });
+    assert.equal(await textOnPage(again), WHOLE);
+  });
+
+  it('stays, for a person to check, when nothing says which reading is right', async () => {
+    const bytes = await layered(otherWords);
+    const result = await repairPdf(bytes, { fontProgram, ...reader() });
+    assert.match(await textOnPage(result), /Steg am Dach/);
+    assert.deepEqual(reasonsOf(result), ['read-from-scan']);
+    const unsure = await repairPdf(await layered(broken), {
+      fontProgram,
+      ...reader({ confidence: 60 })
+    });
+    assert.match(await textOnPage(unsure), /Bckannt/);
+    assert.ok(reasonsOf(unsure).includes('read-from-scan'));
+  });
+
+  it('goes to a person where nobody can read the page again', async () => {
+    const bytes = await layered(same);
+    for (const readScan of [undefined, async () => null]) {
+      const result = await repairPdf(bytes, { fontProgram, readScan });
+      assert.deepEqual(reasonsOf(result), ['read-from-scan']);
+      assert.equal(await textOnPage(result), WHOLE);
+    }
+  });
+
+  it('is not taken out next to text that is drawn', async () => {
+    const doc = await PDFDocument.load(await layered(broken));
+    doc.getPage(0).drawText('Eingang 7. Mai', { x: 400, y: 40, size: 9 });
+    const bytes = await doc.save();
+    const result = await repairPdf(bytes, { fontProgram, ...reader() });
+    assert.match(await textOnPage(result), /Bckannt.*Eingang 7. Mai/);
+    assert.ok(reasonsOf(result).includes('read-from-scan'));
+  });
+
+  it('is compared letter by letter, without words only one reading has', () => {
+    const charactersOf = text =>
+      [...text].map((letter, at) => ({ code: letter.codePointAt(0), box: [at, 0, at + 1, 10] }));
+    const read = (text, confidence = 95) => ({
+      lines: [{ words: [{ text, confidence, box: [0, 0, text.length, 10] }] }]
+    });
+    const share = (one, other, confidence) =>
+      compareReadings(read(one, confidence), charactersOf(other)).share;
+    assert.equal(share('Gemeinderat', 'Gemeinderat'), 0);
+    assert.equal(share('Gemeinderat', 'gemeinde-rat'), 0);
+    assert.ok(Math.abs(share('Gemeinderat', 'Gerneinderat') - 2 / 11) < 0.01);
+    assert.equal(share('Gemeinderat', 'Gxmxixdxrxt', 40), 0, 'the new reading is not sure');
+    const { missing, letters } = compareReadings(read('Gemeinderat'), []);
+    assert.deepEqual([missing, letters], [11, 11]);
+  });
+});
 
 describe('what recognition found', () => {
   const good = { words: ['Die', 'Gemeinde', 'gibt', 'bekannt,', 'dass'].map(text => word(text)) };

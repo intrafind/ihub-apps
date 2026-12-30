@@ -57,8 +57,10 @@ const textOf = value => (typeof value === 'string' && value.trim() ? value.trim(
 
 /**
  * @param {Object} [platform]
- * @returns {typeof DEFAULT_REPAIR_SETTINGS & { readScans: boolean, modelId: string|null,
- *   veraPdfUrl: string|null }} `readScans`: read scanned pages with text recognition. `modelId`: describes pictures; without it a model that reads images. `veraPdfUrl`: the address
+ * @returns {typeof DEFAULT_REPAIR_SETTINGS & { readScans: boolean, reviewPages: boolean, modelId: string|null,
+ *   veraPdfUrl: string|null }} `readScans`: read scanned pages with text recognition.
+ *   `reviewPages`: a model may look at how pages are read. `modelId`: describes pictures and looks at
+ *   pages; without it a model that reads images. `veraPdfUrl`: the address
  *   of a veraPDF REST service.
  */
 export function repairSettings(platform) {
@@ -71,6 +73,7 @@ export function repairSettings(platform) {
       ])
     ),
     readScans: configured.readScans !== false,
+    reviewPages: configured.reviewPages !== false,
     modelId: textOf(configured.modelId),
     veraPdfUrl: textOf(configured.veraPdfUrl)
   };

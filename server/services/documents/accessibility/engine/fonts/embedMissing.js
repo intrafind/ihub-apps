@@ -207,11 +207,11 @@ export async function embedSimple(repair, { font, tag, fontName, use }) {
   const wanted = [];
   const glyphs = new Map();
   const names = new Map();
-  let missing = 0;
+  const missing = [];
   for (const code of [...codes].sort((a, b) => a - b)) {
     const text = textOf(code);
     const place = text ? await source.find(text) : null;
-    if (!place && use.visible.has(code) && text && !/^\s+$/.test(text)) missing += 1;
+    if (!place && use.visible.has(code) && text && !/^\s+$/.test(text)) missing.push(code);
     const width =
       widths.of(code) ??
       standard?.of(nameOf(code)) ??
@@ -225,7 +225,7 @@ export async function embedSimple(repair, { font, tag, fontName, use }) {
     glyphs.set(code, wanted.length);
     names.set(code, nameOf(code) ?? (text ? nameOfText(text) : null));
   }
-  if (missing) repair.problem('missing-glyph', fontName, use, { count: missing });
+  if (missing.length) repair.problem('missing-glyph', fontName, use, { font, codes: missing });
   const program = main.subset(wanted);
 
   // Codes find their glyphs by names, as a form needs it, unless two codes want the same name.
@@ -371,17 +371,17 @@ export async function embedComposite(repair, { font, fontName, use }) {
   const widths = readCompositeWidths(descendant);
   const wanted = [];
   const places = new Map();
-  let missing = 0;
+  const missing = [];
   for (const [code, text] of known) {
     const cid = map.cidOf(code) ?? 0;
     if (places.has(cid)) continue;
     const place = await source.find(text);
-    if (!place && !/^\s+$/.test(text)) missing += 1;
+    if (!place && !/^\s+$/.test(text)) missing.push(code);
     const width = widths.of(cid);
     wanted.push(place ? placed(place, main, width) : { glyph: null, width });
     places.set(cid, wanted.length);
   }
-  if (missing) repair.problem('missing-glyph', fontName, use, { count: missing });
+  if (missing.length) repair.problem('missing-glyph', fontName, use, { font, codes: missing });
   const program = main.subset(wanted);
   const newName = subsetName(main, wanted);
   const descriptor = newDescriptor(repair, newName, main, found.looks, true);

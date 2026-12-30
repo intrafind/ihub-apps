@@ -93,7 +93,7 @@ async function inTurn(place, signal, work) {
   }
 }
 
-function run(bytes, options, { settings, signal, onProgress, describe, engine, fonts }) {
+function run(bytes, options, { settings, signal, onProgress, describe, review, engine, fonts }) {
   return new Promise((resolve, reject) => {
     const child = fork(WORKER, {
       // Not the flags of the server: they load its telemetry.
@@ -153,12 +153,15 @@ function run(bytes, options, { settings, signal, onProgress, describe, engine, f
       if (type === 'failed') {
         return crashed(Object.assign(new Error(message.message), { name: message.name }));
       }
-      // Pictures: the process waits for a model, which is not its fault.
+      // Pictures or pages: the process waits for a model, which is not its fault.
       stopClock();
       try {
-        const descriptions = await describe(message);
+        const answer =
+          type === 'pages'
+            ? { answers: [...(await review(message))] }
+            : { descriptions: [...(await describe(message))] };
         startClock();
-        if (!isOver) child.send({ descriptions: [...descriptions] }, () => {});
+        if (!isOver) child.send(answer, () => {});
       } catch (error) {
         end(reject, error);
       }
@@ -204,6 +207,7 @@ function run(bytes, options, { settings, signal, onProgress, describe, engine, f
  *   theirs run at once.
  * @param {boolean} [context.isAlone] - Nothing runs beside it: a file that may have ended the server.
  * @param {(message: { pictures: Object[], language: string }) => Promise<Map>} [context.describe]
+ * @param {(message: { requests: Object[] }) => Promise<Map>} [context.review] - See `reviewPages.js`.
  * @returns {Promise<{ bytes?: Uint8Array, plan?: Object, language?: string, title?: string,
  *   descriptions?: Array, report: Object, computingMs: number }>} `computingMs`: without the time
  *   it waited for its turn or a model. A `FileFailure` has it too.
@@ -217,6 +221,7 @@ export async function repairInWorker(
     signal,
     onProgress,
     describe,
+    review,
     share = null,
     isAlone = false,
     engine = ENGINE,
@@ -231,9 +236,10 @@ export async function repairInWorker(
         ...options,
         maxPages: settings.maxPagesPerFile,
         askForWords: Boolean(describe),
+        askForReview: Boolean(review),
         scanBudgetMs: settings.readScans ? settings.maxMinutesPerFile * 60_000 * SCAN_SHARE : 0
       },
-      { settings, signal, onProgress, describe, engine, fonts }
+      { settings, signal, onProgress, describe, review, engine, fonts }
     );
   try {
     return await inTurn({ ...place, isAlone }, signal, work);

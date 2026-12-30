@@ -13,11 +13,11 @@
  * @module services/documents/accessibility/engine/fontRepair
  */
 import { PDFDict } from 'pdf-lib';
-import { readFontUsage, refOf } from './fontUsage.js';
+import { readFontUsage, refOf, runsOnPages } from './fontUsage.js';
 import { Cff } from './fonts/cff.js';
 import { cffIn, isTrueType } from './fonts/sfnt.js';
 import { arrayIn, codeMapOf, dictIn, name, nameIn } from './fonts/pdfObjects.js';
-import { RepairContext, plainName, programIn } from './fonts/repairContext.js';
+import { RepairContext, isSpaceText, plainName, programIn } from './fonts/repairContext.js';
 import { learnShapes } from './fonts/knownShapes.js';
 import { repairTrueType } from './fonts/trueTypeRepair.js';
 import { repairNamed } from './fonts/namedRepair.js';
@@ -76,13 +76,16 @@ async function repairFont(repair, work) {
       const reader = await readerFor(repair, { ...work, dict: descendant });
       return repairComposite(repair, { ...work, embedded, reader });
     }
-    if (hasProgram(descendant)) repair.problem('font-damaged', fontName, use);
+    const isDamaged = hasProgram(descendant);
     if (await embedComposite(repair, work)) {
+      // The letters are those of the file. Only their look is another one now.
+      if (isDamaged) repair.problem('font-replaced', fontName, use);
       return repairComposite(repair, {
         ...work,
         embedded: programOf(arrayIn(font, 'DescendantFonts').lookup(0))
       });
     }
+    if (isDamaged) repair.problem('font-damaged', fontName, use);
     // Text that nobody sees may come without its font.
     if (use.visible.size) repair.problem('font-not-embedded', fontName, use);
     return repair.repairTexts({
@@ -98,10 +101,10 @@ async function repairFont(repair, work) {
     const reader = await readerFor(repair, { ...work, dict: font });
     return repairSimple(repair, { ...work, reader }, embedded);
   }
-  if (hasProgram(font)) repair.problem('font-damaged', fontName, use);
-  if (!(await embedSimple(repair, work)) && use.visible.size) {
-    repair.problem('font-not-embedded', fontName, use);
-  }
+  const isDamaged = hasProgram(font);
+  const isEmbedded = await embedSimple(repair, work);
+  if (isDamaged) repair.problem(isEmbedded ? 'font-replaced' : 'font-damaged', fontName, use);
+  if (!isEmbedded && use.visible.size) repair.problem('font-not-embedded', fontName, use);
   return null;
 }
 
@@ -117,6 +120,59 @@ function findBadRecognition(repair, shown) {
   }
   const bad = [...pages].filter(([, text]) => isBadlyRecognised(text)).map(([page]) => page);
   if (bad.length) repair.problem('badly-recognised', '', { pages: bad });
+}
+
+/** From this share of the letters on, a page has a problem even when no word is broken. */
+const VISIBLE_SHARE = 0.02;
+
+/** Whether a doubtful character is part of a word or a number, and not a sign that stands alone. */
+function isInWord(run, at, textOf) {
+  const [before, after] = [textOf(run[at - 1]) ?? '', textOf(run[at + 1]) ?? ''];
+  if (/\p{L}\p{M}*$/u.test(before) || (/\p{N}$/u.test(before) && /^\p{N}/u.test(after)))
+    return true;
+  // A capital behind it can be the first letter after a bullet, a small one hardly.
+  return /^\p{Ll}/u.test(after);
+}
+
+/**
+ * Finds the pages on which characters in doubt matter. A font can be on every page and the character
+ * nobody knows on one of them, or be an ornament.
+ */
+function placeDoubts(repair) {
+  const found = [...repair.found.values()].filter(({ doubts }) => doubts);
+  const wanted = new Set(found.flatMap(({ doubts }) => doubts.flatMap(({ pages }) => pages)));
+  if (!wanted.size) return;
+  for (const [page, fonts] of runsOnPages(repair.doc, wanted)) {
+    const shown = [...fonts].map(([tag, runs]) => {
+      const font = repair.context.lookup(refOf(tag));
+      const texts = repair.finalTexts.get(font);
+      return { font, runs, textOf: code => texts?.get(code) };
+    });
+    let letters = 0;
+    for (const { runs, textOf } of shown) {
+      for (const run of runs) {
+        for (const code of run) if (!isSpaceText(textOf(code) ?? '?')) letters += 1;
+      }
+    }
+    for (const { doubts, pages } of found) {
+      let doubtful = 0;
+      let isBroken = false;
+      for (const { font, codes } of doubts) {
+        const own = shown.find(each => each.font === font);
+        for (const run of own?.runs ?? []) {
+          run.forEach((code, at) => {
+            if (!codes.has(code)) return;
+            doubtful += 1;
+            isBroken ||= isInWord(run, at, own.textOf);
+          });
+        }
+      }
+      if (isBroken || (doubtful && doubtful >= letters * VISIBLE_SHARE)) pages.add(page);
+    }
+  }
+  for (const [key, { doubts, pages }] of repair.found) {
+    if (doubts && !pages.size) repair.found.delete(key);
+  }
 }
 
 /**
@@ -144,6 +200,7 @@ export async function repairFonts(doc, { fontProgram = async () => null, usage }
       repair.problem('font-damaged', fontName, use, { reason: error.message });
     }
   }
+  placeDoubts(repair);
   findBadRecognition(repair, shown);
   return repair.result;
 }

@@ -43,19 +43,32 @@ function withDifferentPages(needsPerson, different) {
  * @param {Object} [options.content] - What was stored before: its plan is written again.
  * @param {Object} options.settings - `repairSettings()`
  * @param {Function} [options.describe]
+ * @param {Function} [options.review]
  * @param {{ of: string, most: number }} [options.share] - See `repairInWorker`.
  * @param {boolean} [options.isAlone]
  * @param {AbortSignal} [options.signal]
  * @param {Function} [options.onProgress]
  * @param {{ repair?: Function, check?: Function }} [deps] - For tests.
  * @returns {Promise<{ fields: Object, result?: Buffer, content?: Object,
- *   reading?: Object[], scans?: Object, computingMs: number }>} `fields` of the
- *   document of the file; `scans`: what became of its scanned pages, as `scanReader.js` counts them.
+ *   reading?: Object[], scans?: Object, review?: Object, computingMs: number }>} `fields` of the
+ *   document of the file; `scans`: what became of its scanned pages, as `scanReader.js` counts them;
+ *   `review`: what a model said about its pages, as `engine/reviewPlan.js` counts them.
  * @throws {import('./repairInWorker.js').FileFailure}
  */
 export async function repairOneFile(
   original,
-  { fileName, language, content = null, settings, describe, signal, onProgress, share, isAlone },
+  {
+    fileName,
+    language,
+    content = null,
+    settings,
+    describe,
+    review,
+    signal,
+    onProgress,
+    share,
+    isAlone
+  },
   { repair = repairInWorker, check = checkWithVeraPdf } = {}
 ) {
   const started = Date.now();
@@ -71,7 +84,7 @@ export async function repairOneFile(
       ...(language ? { language } : {}),
       ...(plan ? { plan, descriptions: content.descriptions } : {})
     },
-    { settings, signal, onProgress, describe, share, isAlone }
+    { settings, signal, onProgress, describe, review, share, isAlone }
   );
   const { computingMs = 0 } = made;
   if (!made.bytes) {
@@ -109,6 +122,7 @@ export async function repairOneFile(
     },
     result,
     scans: report.scans,
+    review: report.review,
     computingMs,
     content: next,
     reading: made.reading || []

@@ -179,11 +179,17 @@ describe('the start', () => {
     mockApi.createRepair.mockResolvedValue({ id: 'ar_1' });
     open();
     fireEvent.click(screen.getByLabelText(key('start.describe')));
+    fireEvent.click(screen.getByLabelText(key('start.review')));
     fireEvent.change(screen.getByLabelText(key('start.language')), { target: { value: 'fr' } });
     choose([pdf('a.pdf'), pdf('b.PDF')]);
     await screen.findByTestId('repair-result');
     expect(mockApi.createRepair).toHaveBeenCalledWith(
-      expect.objectContaining({ appId: 'repair-pdfs', language: 'fr', describePictures: false })
+      expect.objectContaining({
+        appId: 'repair-pdfs',
+        language: 'fr',
+        describePictures: false,
+        reviewPages: false
+      })
     );
     expect(mockApi.createRepair.mock.calls[0][0].files).toHaveLength(2);
     // A new screen: the focus is on its heading.

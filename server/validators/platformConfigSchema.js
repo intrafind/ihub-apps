@@ -1129,8 +1129,9 @@ export const platformConfigSchema = z
       .passthrough()
       .optional(),
     // PDF accessibility repair (features.pdfAccessibility). Absent means the defaults of
-    // `services/documents/accessibility/service/repairSettings.js`. `modelId`: describes pictures;
-    // `readScans`: read scanned pages with text recognition (default true);
+    // `services/documents/accessibility/service/repairSettings.js`. `modelId`: describes pictures
+    // and looks at pages; `readScans`: read scanned pages with text recognition (default true);
+    // `reviewPages`: a model that reads images may look at how pages are read (default true);
     // `veraPdfUrl`: the address of a veraPDF REST service that checks each repaired file.
     pdfAccessibility: z
       .object({
@@ -1145,6 +1146,7 @@ export const platformConfigSchema = z
         maxMinutesPerFile: z.number().int().min(1).max(240).optional(),
         workerMemoryMB: z.number().int().min(256).max(16384).optional(),
         readScans: z.boolean().optional(),
+        reviewPages: z.boolean().optional(),
         modelId: z.string().max(200).optional(),
         veraPdfUrl: z.union([z.literal(''), zHttpUrl('veraPDF address')]).optional()
       })

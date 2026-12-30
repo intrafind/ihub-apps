@@ -70,18 +70,36 @@ export class RepairContext {
     if (count) this.fixed.set(code, (this.fixed.get(code) ?? 0) + count);
   }
 
-  problem(code, font, use, more = {}) {
-    const key = `${code} ${font}`;
-    const known = this.found.get(key) ?? { code, font, pages: new Set(), ...more };
-    for (const page of use?.pages ?? []) known.pages.add(page);
-    if (more.count && this.found.has(key)) known.count += more.count;
+  /**
+   * @param {string} code
+   * @param {string} fontName
+   * @param {{ pages: Iterable<number> }} use
+   * @param {Object} [more]
+   * @param {string} [more.reason]
+   * @param {PDFDict} [more.font] - With `codes`: only these characters are in doubt, so the pages
+   *   without them have no problem.
+   * @param {Iterable<number>} [more.codes]
+   */
+  problem(code, fontName, use, { reason, font, codes } = {}) {
+    const key = `${code} ${fontName}`;
+    const known = this.found.get(key) ?? {
+      code,
+      font: fontName,
+      pages: new Set(),
+      ...(reason ? { reason } : {})
+    };
+    if (codes) {
+      const own = new Set(codes);
+      known.count = (known.count ?? 0) + own.size;
+      known.doubts = [...(known.doubts ?? []), { font, codes: own, pages: [...use.pages] }];
+    } else for (const page of use?.pages ?? []) known.pages.add(page);
     this.found.set(key, known);
   }
 
   get result() {
     return {
       fixes: [...this.fixed].map(([code, count]) => ({ code, count })),
-      problems: [...this.found.values()].map(problem => ({
+      problems: [...this.found.values()].map(({ doubts: _doubts, ...problem }) => ({
         ...problem,
         pages: [...problem.pages].sort((a, b) => a - b)
       }))
@@ -193,9 +211,9 @@ export class RepairContext {
     const existing = this.textsOf(font);
     const texts = new Map();
     let isWrong = false;
-    let unknown = 0;
+    const unknown = [];
+    const read = [];
     let named = 0;
-    let byShape = 0;
     for (const code of use.codes) {
       const said = existing?.textOf(code);
       const { name: glyphName, guesses, isBlank, width, key } = about(code);
@@ -210,13 +228,13 @@ export class RepairContext {
       if (!text && key) text = this.textByShape(fontName, key);
       if (!text && !isBlank && reading) {
         text = reading.textOf(code) || null;
-        if (text) byShape += 1;
+        if (text) read.push(code);
       }
       if (!text && isBlank) text = width < NARROWEST_SPACE ? '\u200b' : ' ';
       if (!text) {
         // A private character is all the file says. It stays, and a person has to look at it.
         text = isAllowed(now) ? now : UNKNOWN;
-        if (use.visible.has(code)) unknown += 1;
+        if (use.visible.has(code)) unknown.push(code);
       }
       if (text !== now) {
         isWrong = true;
@@ -228,26 +246,27 @@ export class RepairContext {
     if (verdict) {
       const isMap = Boolean(existing) && !existing.isName;
       // A list of texts was made on purpose. A person decides about it, not the outlines.
-      const read =
+      const letterOf =
         verdict === 'false' && !isMap ? reading.readAgainst(code => texts.get(code)) : null;
-      if (!read) this.problem('text-against-outline', fontName, use);
-      for (const [code, text] of read ? texts : []) {
-        if (isSpaceText(text)) continue;
-        const seen = read(code) ?? UNKNOWN;
-        if (seen === UNKNOWN && use.visible.has(code)) unknown += 1;
+      const shown = [...texts.keys()].filter(code => !isSpaceText(texts.get(code)));
+      if (!letterOf) this.problem('text-against-outline', fontName, use, { font, codes: shown });
+      for (const code of letterOf ? shown : []) {
+        const text = texts.get(code);
+        const seen = letterOf(code) ?? UNKNOWN;
+        if (seen === UNKNOWN && use.visible.has(code)) unknown.push(code);
         if (seen === text) continue;
         texts.set(code, seen);
         isWrong = true;
         named += 1;
-        byShape += 1;
+        read.push(code);
       }
     }
     this.finalTexts.set(font, texts);
-    if (unknown) this.problem('unknown-character', fontName, use, { count: unknown });
-    if (reading?.isUnsure) this.problem('unsure-character', fontName, use);
+    if (unknown.length) this.problem('unknown-character', fontName, use, { font, codes: unknown });
+    if (reading?.isUnsure) this.problem('unsure-character', fontName, use, { font, codes: read });
     if (!isWrong) return;
     this.fix('text-of-characters', named);
-    this.fix('text-read-by-shape', byShape);
+    this.fix('text-read-by-shape', read.length);
     if (existing && !existing.isName) {
       for (const [code, text] of existing.texts)
         if (!texts.has(code) && isAllowed(text)) texts.set(code, text);

@@ -14,11 +14,13 @@ import { repairFonts } from './engine/fontRepair.js';
 import { readFontUsage } from './engine/fontUsage.js';
 import { archiveClaim, writeMetadata } from './engine/metadata.js';
 import { normalizePlan } from './engine/normalizePlan.js';
+import { checkOldLayers } from './engine/oldLayer.js';
 import { readOldStructure } from './engine/oldStructure.js';
 import { removeUnused } from './engine/pdfObjects.js';
 import { planStructure } from './engine/planStructure.js';
 import { openPdf, readDocument } from './engine/readDocument.js';
 import { readingView } from './engine/readingView.js';
+import { reviewPlan } from './engine/reviewPlan.js';
 import { writeTags } from './engine/tagWriter.js';
 import { addTextLayer, pageOfWords, scanOf } from './engine/textLayer.js';
 import { RepairRefusal } from './errors.js';
@@ -64,20 +66,29 @@ async function describe(plan, describeFigures) {
 const NOT_READ = 'scanned';
 const READ = 'read-from-scan';
 
-/** The words on pages that are only pictures, from whoever can read them. */
-async function readScans(plan, pages, bytes, { readScan, onProgress }) {
-  const open = pages.filter(({ index }) => plan.pages[index]?.reasons?.includes(NOT_READ));
-  const scans = [];
-  for (const [at, page] of open.entries()) {
-    onProgress({ step: 'recognise', page: at + 1, total: open.length });
+/** `readScan` for one page of the file. */
+const pageReader =
+  (plan, bytes, { readScan, onProgress }) =>
+  (page, at, total) => {
+    onProgress({ step: 'recognise', page: at + 1, total });
     const [left, bottom, right, top] = page.pageBox;
-    const read = await readScan({
+    return readScan({
       page: page.index,
       bytes,
       width: right - left,
       height: top - bottom,
       language: plan.language
     });
+  };
+
+const isNotRead = (plan, { index }) => plan.pages[index]?.reasons?.includes(NOT_READ);
+
+/** The words on pages that are only pictures, from whoever can read them. */
+async function readScans(plan, pages, readPage) {
+  const open = pages.filter(page => isNotRead(plan, page));
+  const scans = [];
+  for (const [at, page] of open.entries()) {
+    const read = await readPage(page, at, open.length);
     const scan = scanOf(read, page);
     if (scan) scans.push(scan);
   }
@@ -85,13 +96,13 @@ async function readScans(plan, pages, bytes, { readScan, onProgress }) {
 }
 
 /** What was read is text now. Only a person can say whether it was read right. */
-function noteScans(plan, scans) {
-  for (const { page } of scans) {
+function noteScans(plan, scans, doubtful) {
+  for (const page of [...scans.map(scan => scan.page), ...doubtful]) {
     const own = plan.pages[page];
     if (own)
       own.reasons = [...own.reasons.filter(code => code !== NOT_READ && code !== READ), READ];
   }
-  plan.scans = scans;
+  if (scans.length) plan.scans = scans;
 }
 
 /** PDF/A-1 rests on PDF 1.4, whose tables have no parts and which knows no compressed objects. */
@@ -131,6 +142,7 @@ export async function repairPdf(bytes, options = {}) {
     fontProgram = async () => null,
     describeFigures,
     readScan,
+    reviewPages,
     onProgress = () => {}
   } = options;
   try {
@@ -144,11 +156,14 @@ export async function repairPdf(bytes, options = {}) {
     // A plan that was made before knows the words: they are written again, not read again.
     let scans = plan?.scans || [];
     let first = null;
+    let layers = { scans: [], doubtful: [], checked: [] };
     if (!plan) {
       first = planStructure(pages, { doc, ...options });
-      if (readScan && first.pages.some(({ reasons }) => reasons.includes(NOT_READ))) {
-        scans = await readScans(first, pages, opened.bytes, { readScan, onProgress });
-      }
+      const read = readScan && pageReader(first, opened.bytes, { readScan, onProgress });
+      if (read) scans = await readScans(first, pages, read);
+      const others = pages.filter(page => !isNotRead(first, page));
+      layers = await checkOldLayers(others, read);
+      scans.push(...layers.scans);
     }
     if (scans.length && (await addTextLayer(doc, scans, { fontProgram }))) {
       const withText = await doc.save({ updateFieldAppearances: false, addDefaultPage: false });
@@ -167,9 +182,15 @@ export async function repairPdf(bytes, options = {}) {
       old = judgeOldStructure(plan, structure, pages);
       if (old.isKept) plan = withoutOurDoubts(keepOldStructure(plan, structure));
       else takeOverWords(plan, structure);
-      if (scans.length) noteScans(plan, scans);
+      noteScans(plan, scans, layers.doubtful);
     }
     normalizePlan(plan, pages);
+    // The order of an author who tagged with care is not ours to change.
+    let review = null;
+    if (reviewPages && first && !old.isKept) {
+      onProgress({ step: 'review' });
+      review = await reviewPlan(plan, pages, reviewPages);
+    }
     plan.language ||= options.language || DEFAULT_LANGUAGE;
     plan.title ||= options.title || options.fileName?.replace(/\.pdf$/i, '') || 'Dokument';
     onProgress({ step: 'figures' });
@@ -187,8 +208,11 @@ export async function repairPdf(bytes, options = {}) {
     const fonts = await repairFonts(doc, { fontProgram, usage: readFontUsage(doc) });
     writeMetadata(doc, plan, fonts.fixes);
     for (const problem of fonts.problems) {
-      for (const page of problem.pages || [])
+      for (const page of problem.pages || []) {
+        // Odd words, such as names of parts, that a second reading found too.
+        if (problem.code === 'badly-recognised' && layers.checked.includes(page)) continue;
         reasons[page]?.add(LOOKS.has(problem.code) ? 'looks-different' : 'unreadable-text');
+      }
     }
     removeUnused(doc);
     const repaired = await doc.save({
@@ -210,6 +234,7 @@ export async function repairPdf(bytes, options = {}) {
         marks,
         readFromScan: scans.length,
         old,
+        ...(review ? { review } : {}),
         wasProtected: opened.wasProtected
       }
     };

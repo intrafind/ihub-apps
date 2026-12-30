@@ -135,7 +135,29 @@ function RepairList({ repairs, onOpen }) {
   );
 }
 
-/** The first screen: a place for files, two choices, and the earlier repairs. */
+/** Something a model may do, with a line that says what it means. */
+function ModelChoice({ name, hint, checked, onChange }) {
+  const hintId = useId();
+  return (
+    <div>
+      <label className="flex items-start gap-2 text-sm font-medium text-fg">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={checked}
+          onChange={event => onChange(event.target.checked)}
+          aria-describedby={hintId}
+        />
+        {name}
+      </label>
+      <p id={hintId} className="mt-1 text-sm text-fg-muted">
+        {hint}
+      </p>
+    </div>
+  );
+}
+
+/** The first screen: a place for files, some choices, and the earlier repairs. */
 function RepairStart({ app, onOpen }) {
   const { t, i18n } = useTranslation();
   const [repairs, setRepairs] = useState(null);
@@ -143,7 +165,7 @@ function RepairStart({ app, onOpen }) {
   const [percent, setPercent] = useState(null);
   const [language, setLanguage] = useState('');
   const [describePictures, setDescribePictures] = useState(true);
-  const hintId = useId();
+  const [reviewPages, setReviewPages] = useState(true);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -167,6 +189,7 @@ function RepairStart({ app, onOpen }) {
         appId: app.id,
         language,
         describePictures,
+        reviewPages,
         onProgress: setPercent
       });
       onOpen({ repair: id });
@@ -191,27 +214,26 @@ function RepairStart({ app, onOpen }) {
           </div>
         )}
         {/* Before the files: the repair starts with the upload. */}
-        <div className="mb-6 grid gap-4 sm:grid-cols-2">
+        <div className="mb-6 space-y-4">
           <LanguageSelect
             label={t('accessibilityRepair.start.language')}
             empty={t('accessibilityRepair.start.detect')}
             value={language}
             onChange={setLanguage}
           />
-          <div>
-            <label className="flex items-start gap-2 text-sm font-medium text-fg">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                checked={describePictures}
-                onChange={event => setDescribePictures(event.target.checked)}
-                aria-describedby={hintId}
-              />
-              {t('accessibilityRepair.start.describe')}
-            </label>
-            <p id={hintId} className="mt-1 text-sm text-fg-muted">
-              {t('accessibilityRepair.start.describeHint')}
-            </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <ModelChoice
+              name={t('accessibilityRepair.start.describe')}
+              hint={t('accessibilityRepair.start.describeHint')}
+              checked={describePictures}
+              onChange={setDescribePictures}
+            />
+            <ModelChoice
+              name={t('accessibilityRepair.start.review')}
+              hint={t('accessibilityRepair.start.reviewHint')}
+              checked={reviewPages}
+              onChange={setReviewPages}
+            />
           </div>
         </div>
         <DropZone percent={percent} onFiles={upload} />

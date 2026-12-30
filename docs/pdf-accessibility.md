@@ -20,8 +20,9 @@ PDF accessibility repair is a preview feature and off by default.
 
 1. Go to **Admin → Features** and switch on **PDF accessibility repair** (`pdfAccessibility`).
 2. Open **Admin → Apps → Repair PDFs for accessibility** and publish the app. It is shipped unpublished.
-3. If you want descriptions of pictures, set up a model that reads images. See
-   [Descriptions of Pictures](#descriptions-of-pictures).
+3. If you want descriptions of pictures and a second look at each page, set up a model that reads
+   images. See [Descriptions of Pictures](#descriptions-of-pictures) and
+   [A Second Look at Each Page](#a-second-look-at-each-page).
 4. If you want the automatic check, connect veraPDF. See [The Automatic Check](#the-automatic-check).
 
 The repair needs no other service. It runs on your iHub server and keeps processors busy, so start with
@@ -123,6 +124,28 @@ limits apply as in a chat. Without such a model, a person writes all description
 iHub takes the model named in the app's configuration (`preferredModel`). Without one, it takes
 `pdfAccessibility.modelId` in `platform.json`, and then the first model that reads images.
 
+## A Second Look at Each Page
+
+iHub finds the reading order, headings, lists and tables by rules. A model that reads images can then
+compare each page with what a screen reader says, and correct it. This happens only when both are true:
+
+- The person leaves **Let an AI model check how pages are read** selected.
+- There is a model that reads images and that the person may use. It is the same model that describes pictures.
+
+The model gets a picture of the whole page and a list of its texts. Use a model that may see these files.
+
+- **It never writes or changes text.** It can only move, name and group what is on the page. iHub checks each
+  correction, and refuses one that would lose or repeat a text.
+- **A corrected page is looked at again.** When the model then finds it right, the page is not on your list.
+- **Pages it is not sure about** are on your list, also when the rules had no doubt.
+- **It is not asked about every page.** Pages with almost no text, or with one plain column of paragraphs, are left out.
+- **Files that somebody tagged well** keep their own structure. The model does not look at them.
+
+One look takes about 4,000 to 5,000 tokens. A corrected page takes two looks. [Guardrails](guardrails.md) and usage
+limits apply as in a chat. When the model does not answer, the page stays as the rules read it.
+
+To switch the second look off for everybody, set `pdfAccessibility.reviewPages` to `false` in `platform.json`.
+
 ## The Automatic Check
 
 iHub can send each copy to a [veraPDF](https://verapdf.org) service that you run. It checks the technical
@@ -154,6 +177,7 @@ is right. Look at the listed pages in any case.
 | Pages per file | the same page (`pdfAccessibility.maxPagesPerFile`) | 2,000 |
 | Longest repair of one file | the same page (`pdfAccessibility.maxMinutesPerFile`) | 10 minutes |
 | Reading of scanned pages | `pdfAccessibility.readScans` in `platform.json` | On |
+| Second look at each page by a model | `pdfAccessibility.reviewPages` in `platform.json` | On |
 | Largest upload | `pdfAccessibility.maxUploadMB` in `platform.json` | 500 MB |
 | Largest archive when unpacked | `pdfAccessibility.maxUnpackedMB` in `platform.json` | 2,048 MB |
 | Largest file | `pdfAccessibility.maxFileMB` in `platform.json` | 100 MB |
@@ -191,7 +215,7 @@ curl -b cookies.txt -F "files=@archive.zip" -F "language=de" \
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/services/documents/accessibility-repairs` | Uploads PDF files or ZIP archives and starts (`multipart/form-data` with `files`, optional `language`, `describePictures`, `appId`). Returns `202` |
+| `POST /api/services/documents/accessibility-repairs` | Uploads PDF files or ZIP archives and starts (`multipart/form-data` with `files`, optional `language`, `describePictures`, `reviewPages`, `appId`). Without `reviewPages`, the value of `describePictures` counts. Returns `202` |
 | `GET /api/services/documents/accessibility-repairs` | Lists your repairs, with `limit` and `cursor` |
 | `GET /api/services/documents/accessibility-repairs/{id}` | Status, counts, and where it is now |
 | `POST /api/services/documents/accessibility-repairs/{id}/_cancel` | Stops it and keeps the finished files |
@@ -208,5 +232,6 @@ curl -b cookies.txt -F "files=@archive.zip" -F "language=de" \
 ## Check That It Works
 
 The metric `ihub.pdf_accessibility.file.duration` counts files by what became of them.
-`ihub.pdf_accessibility.pages_to_check` counts the pages for a person. See
+`ihub.pdf_accessibility.pages_to_check` counts the pages for a person, and
+`ihub.pdf_accessibility.reviewed_pages` what a model said about the pages. See
 [Telemetry](telemetry.md#metrics).

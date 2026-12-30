@@ -630,6 +630,9 @@ PDF accessibility repair (see [PDF accessibility](pdf-accessibility.md)):
 - `ihub.pdf_accessibility.scanned_pages` - counter of the scanned pages, by outcome: `read`, `empty`
   (no text found), `skipped` (no time left for the file), `failed`. Any `failed` pages mean that text
   recognition does not work on this server
+- `ihub.pdf_accessibility.reviewed_pages` - counter of the pages by what a model said about how they
+  are read: `confirmed`, `corrected`, `doubted` (goes to a person), `skipped` (nothing to look at),
+  `failed` (no answer). Many `failed` pages mean that the model is not reachable or a limit is used up
 
 Each scheduled run keeps its own trace (`scheduled_task.run`); a run settled as interrupted logs a
 warning with its run id.

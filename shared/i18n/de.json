@@ -1749,6 +1749,8 @@
       "detect": "Aus jeder Datei übernehmen",
       "describe": "Bilder von einem KI-Modell beschreiben lassen",
       "describeHint": "Bilder ohne Beschreibung gehen an ein Modell dieser Installation. Wo es unsicher ist, schreiben Sie die Beschreibung.",
+      "review": "Von einem KI-Modell prüfen lassen, wie Seiten vorgelesen werden",
+      "reviewHint": "Die Seiten gehen als Bild an ein Modell dieser Installation. Es korrigiert Lesereihenfolge, Überschriften und Tabellen, nie den Text. Seiten, bei denen es unsicher ist, stehen in Ihrer Liste.",
       "wrongType": "Nur PDF-Dateien und ZIP-Archive können aufbereitet werden."
     },
     "list": {
@@ -1823,6 +1825,7 @@
       "read": "Wird gelesen",
       "structure": "Überschriften, Listen und Tabellen werden erkannt",
       "recognise": "Gescannte Seiten werden gelesen",
+      "review": "Es wird geprüft, wie die Seiten vorgelesen werden",
       "figures": "Bilder werden beschrieben",
       "write": "Die Kopie wird geschrieben",
       "compare": "Die Seiten werden mit dem Original verglichen",

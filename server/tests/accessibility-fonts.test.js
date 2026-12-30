@@ -732,7 +732,9 @@ describe('fonts that do not say what their codes mean', () => {
   test('few letters are read, and a person has to look at them', async () => {
     const { text, result } = await compositeFont('Haken', byOrder(-29), 'Mystery');
     assert.equal(text, 'Haken');
-    assert.deepEqual(result.problems, [{ code: 'unsure-character', font: 'Mystery', pages: [0] }]);
+    assert.deepEqual(result.problems, [
+      { code: 'unsure-character', font: 'Mystery', pages: [0], count: 5 }
+    ]);
   });
 
   test('without an order nothing is guessed', async () => {
@@ -928,6 +930,23 @@ describe('fonts that do not say what their codes mean', () => {
     const nothing = await read(senseless.join(''));
     assert.equal(nothing.text, '\ufffd'.repeat(german.length));
     assert.ok(codesOf(nothing, 'problems').includes('unknown-character'));
+  });
+
+  test('one unknown sign is a problem in a word, and none as an ornament', async () => {
+    const problemsOf = async (text, claims) => {
+      // The space, and one number for each letter.
+      const letters = [...new Set(text)];
+      const codeOf = letter => letters.indexOf(letter) + 1;
+      const { result } = await compositeFont(text, codeOf, 'Mystery', 'DejaVu Sans', claims);
+      return codesOf({ result }, 'problems');
+    };
+    const long = 'Die Stadt informiert alle Menschen im Bezirk über neue Wege im Park';
+    const ornament = `${long} ❦ ${long}`;
+    assert.deepEqual(await problemsOf(ornament, ornament.replace('❦', '\ufffd')), []);
+    const word = `${long} häufiger ${long}`;
+    assert.deepEqual(await problemsOf(word, word.replaceAll('f', '\ufffd')), ['unknown-character']);
+    const short = '❦ Park';
+    assert.deepEqual(await problemsOf(short, short.replace('❦', '\ufffd')), ['unknown-character']);
   });
 
   test('a proven order of glyphs is trusted for umlauts and joined letters', async () => {

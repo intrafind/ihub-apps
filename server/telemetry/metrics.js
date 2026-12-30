@@ -366,6 +366,7 @@ let repairedFileDurationHistogram = null;
 let repairedPagesCounter = null;
 let pagesToCheckCounter = null;
 let scannedPagesCounter = null;
+let reviewedPagesCounter = null;
 let translationFindingsCounter = null;
 let notificationsCounter = null;
 let notificationSourceErrorsCounter = null;
@@ -1996,6 +1997,10 @@ function initializeOperationsInstruments(meter) {
     description: 'Scanned pages of repaired PDFs, by what text recognition made of them',
     unit: '{page}'
   });
+  reviewedPagesCounter = meter.createCounter('ihub.pdf_accessibility.reviewed_pages', {
+    description: 'Pages of repaired PDFs a model could look at, by what became of them',
+    unit: '{page}'
+  });
   chatExportDurationHistogram = meter.createHistogram('ihub.chat_export.duration', {
     description: 'How long an export of chats took, by what it holds and how it ended',
     unit: 's',
@@ -2783,6 +2788,22 @@ export function recordScannedPages(scans = {}) {
     for (const outcome of SCAN_OUTCOMES) {
       if (!scans[outcome]) continue;
       scannedPagesCounter?.add(scans[outcome], { 'ihub.pdf_accessibility.outcome': outcome });
+    }
+  });
+}
+
+const REVIEW_OUTCOMES = ['confirmed', 'corrected', 'doubted', 'skipped', 'failed'];
+
+/**
+ * Count the pages of one PDF of a repair by what a model said about how they are read.
+ *
+ * @param {{ confirmed: number, corrected: number, doubted: number, skipped: number, failed: number }} [review]
+ */
+export function recordReviewedPages(review = {}) {
+  safely('reviewed pages of a PDF', () => {
+    for (const outcome of REVIEW_OUTCOMES) {
+      if (!review[outcome]) continue;
+      reviewedPagesCounter?.add(review[outcome], { 'ihub.pdf_accessibility.outcome': outcome });
     }
   });
 }

@@ -197,7 +197,7 @@ export function repairComposite(repair, { font, fontName, use, embedded, reader 
   const wrongWidths = new Map();
   let isRecoded = false;
   let corrected = 0;
-  let missing = 0;
+  const missing = [];
   const sorted = [...use.codes].sort((a, b) => a - b);
   let fresh = Math.max(
     original,
@@ -214,7 +214,7 @@ export function repairComposite(repair, { font, fontName, use, embedded, reader 
     if (!place || glyph < 0 || glyph >= original) {
       // Number 0 draws the sign for a missing glyph, a number that is not there draws nothing.
       const from = place || program.isBlank(0) ? null : 0;
-      if (from !== null && use.visible.has(code)) missing += 1;
+      if (from !== null && use.visible.has(code)) missing.push(code);
       if (isNamed) {
         glyph = program.addGlyph({ from, width, name: `cid${program.count}` });
         place = glyph;
@@ -248,7 +248,7 @@ export function repairComposite(repair, { font, fontName, use, embedded, reader 
   }
   for (const [glyph, width] of wrongWidths) program.setWidth(glyph, width);
   repair.fix('width-of-glyph', corrected);
-  if (missing) repair.problem('missing-glyph', fontName, use, { count: missing });
+  if (missing.length) repair.problem('missing-glyph', fontName, use, { font, codes: missing });
 
   if (placed.size && isOutline) {
     const size = Math.max((opened.table?.length ?? 0) >> 1, ...placed.keys(), original - 1) + 1;

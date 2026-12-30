@@ -13716,6 +13716,8 @@
       "detect": "Take it from each file",
       "describe": "Let an AI model describe pictures",
       "describeHint": "Pictures without a description go to a model of this installation. Where it is not sure, you write the description.",
+      "review": "Let an AI model check how pages are read",
+      "reviewHint": "Pages go to a model of this installation as pictures. It corrects the reading order, headings and tables, never the text. Pages it is not sure about are listed for you.",
       "wrongType": "Only PDF files and ZIP archives can be repaired."
     },
     "list": {
@@ -13790,6 +13792,7 @@
       "read": "Reading",
       "structure": "Finding headings, lists and tables",
       "recognise": "Reading scanned pages",
+      "review": "Checking how the pages are read",
       "figures": "Describing pictures",
       "write": "Writing the copy",
       "compare": "Comparing the pages with the original",

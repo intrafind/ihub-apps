@@ -1,0 +1,674 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Corrects how a page is read, after what somebody said who looked at it.
+ *
+ * The corrections only move, name and group what the plan has. No word is
+ * written or changed, and nothing that was read gets lost: every letter of the
+ * page is counted before and after, and a correction that does not add up is
+ * refused as a whole. A single step that is not possible is left out, and the
+ * others are done: whoever looks again sees what became of the page.
+ *
+ * @module services/documents/accessibility/engine/applyReview
+ */
+import { rowsOf, unitsOf } from './reviewBlocks.js';
+
+export const REVIEW_PROBLEMS = Object.freeze([
+  'order',
+  'headings',
+  'lists',
+  'tables',
+  'paragraphs',
+  'letters',
+  'pictures'
+]);
+/** What a block may become. `Artifact` is not read any more. */
+export const REVIEW_ROLES = Object.freeze([
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'H5',
+  'H6',
+  'P',
+  'LI',
+  'TOCI',
+  'Caption',
+  'Figure',
+  'Artifact'
+]);
+const MOST_LEVELS = 6;
+const TEXTS = new Set([
+  'P',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'H5',
+  'H6',
+  'Caption',
+  'Note',
+  'TOCI',
+  'LI',
+  'Link'
+]);
+const INLINE = new Set(['Span', 'Link', 'Quote', 'Reference', 'Code', 'BibEntry', 'Annot', 'Lbl']);
+
+/** Why a correction is not taken. */
+class Refusal extends Error {
+  constructor(code) {
+    super(code);
+    this.code = code;
+  }
+}
+const refuse = code => {
+  throw new Refusal(code);
+};
+
+const listOf = value => (Array.isArray(value) ? value : []);
+/** Letters to compare: without spaces and hyphens, `fi` as two. */
+const lettersIn = text =>
+  String(text || '')
+    .normalize('NFKD')
+    .replace(/[\s\p{Cc}\p{Pd}\u00AD]/gu, '');
+const isCount = (value, most) => Number.isInteger(value) && value >= 0 && value <= most;
+
+const everyItem = (node, visit) => {
+  node.content?.forEach(item => visit(item, node));
+  node.children?.forEach(child => everyItem(child, visit));
+};
+
+/** How many letters each object of a page draws. */
+function letterCounts(pages) {
+  const counts = new Map();
+  return (page, key) => {
+    if (!counts.has(page)) {
+      const own = new Map();
+      for (const { text } of pages[page]?.characters || [])
+        own.set(text.key, (own.get(text.key) || 0) + 1);
+      counts.set(page, own);
+    }
+    return counts.get(page).get(key) || 0;
+  };
+}
+
+/** Everything some nodes read, letter by letter, to compare before and after. */
+function contentIn(nodes, countOf) {
+  const all = [];
+  for (const node of nodes) {
+    everyItem(node, ({ page, keys = [], annotation, from = 0, to = Infinity }) => {
+      if (annotation !== undefined) all.push(`${page}@${annotation}`);
+      for (const key of keys) {
+        const end = Math.min(to, countOf(page, key));
+        if (!countOf(page, key)) all.push(`${page}:${key}`);
+        for (let at = from; at < end; at += 1) all.push(`${page}:${key}:${at}`);
+      }
+    });
+  }
+  return all.sort();
+}
+
+/** The parts of a block of text as they can stand in another one. */
+function inlineParts(node) {
+  if (!node.children?.length) return [{ role: null, content: node.content || [] }];
+  const own = node.content?.length ? [{ role: null, content: node.content }] : [];
+  return [
+    ...own,
+    ...node.children.flatMap(child => {
+      if (child.role === 'Lbl') return [{ ...child, role: 'Span' }];
+      if (!child.role || INLINE.has(child.role)) return [child];
+      if (child.role === 'LBody' || child.role === 'P') return inlineParts(child);
+      return refuse('mixed-content');
+    })
+  ];
+}
+
+class Correction {
+  constructor(view, plan, pages) {
+    this.view = view;
+    this.countOf = letterCounts(pages);
+    this.pages = pages;
+    this.id = 0;
+    const visit = node => {
+      this.id = Math.max(this.id, node.id || 0);
+      node.children?.forEach(visit);
+    };
+    plan.children.forEach(visit);
+    this.blocks = new Map(view.blocks.map(block => [block.number, block]));
+    this.hidden = new Map(view.hidden.map(entry => [entry.number, entry]));
+    /** Numbers whose blocks went into another block. */
+    this.gone = new Set();
+    this.shown = new Set(this.blocks.keys());
+    this.silenced = [];
+    this.revealed = [];
+    /** For blocks whose step was left out: the block they stay behind. */
+    this.behind = new Map();
+    this.changes = 0;
+    this.refused = [];
+  }
+
+  /** One step of the correction; each checks everything before it changes anything. */
+  attempt(step, ids = []) {
+    try {
+      if (step() !== false) this.changes += 1;
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      this.refused.push(error.code);
+      const [head, ...others] = ids.filter(id => this.shown.has(id));
+      for (const id of others) if (!this.behind.has(id)) this.behind.set(id, head);
+    }
+  }
+
+  node(role, rest) {
+    this.id += 1;
+    return { id: this.id, role, ...rest };
+  }
+
+  /** The units of the page by their number: `Map<number, unit[]>`. */
+  take(units) {
+    const byId = new Map(units.map(unit => [unit.node.id, unit]));
+    this.units = new Map();
+    for (const { number, id } of this.view.blocks) {
+      if (!byId.has(id)) refuse('unknown-block');
+      this.units.set(number, [byId.get(id)]);
+    }
+  }
+
+  /** What a number stands for: more than one after a split. */
+  pieces(number) {
+    const own = this.units.get(number);
+    if (!own?.length || this.gone.has(number)) refuse('unknown-block');
+    return own;
+  }
+
+  /** The one unit of a number. */
+  one(number) {
+    const own = this.pieces(number);
+    if (own.length !== 1) refuse('changed-twice');
+    return own[0];
+  }
+
+  /** Texts that are not read yet and are named together with others are read from now on. */
+  revealTexts(ids) {
+    const hidden = ids.filter(id => this.hidden.has(id) && !this.shown.has(id));
+    if (hidden.some(id => this.hidden.get(id).role === 'Figure')) refuse('wrong-kind');
+    if (ids.some(id => !this.hidden.has(id) && !this.shown.has(id))) refuse('unknown-block');
+    for (const id of ids) if (this.shown.has(id)) this.pieces(id);
+    for (const id of hidden) this.reveal(id, this.hidden.get(id), 'P');
+  }
+
+  textNode(node, role) {
+    if (role === 'LI') {
+      return this.node('LI', { children: [this.node('LBody', { children: inlineParts(node) })] });
+    }
+    const isPlain = !['LI', 'Note', 'Link'].includes(node.role);
+    if (isPlain) return { ...node, role };
+    const { lang, box } = node;
+    return this.node(role, {
+      ...(lang ? { lang } : {}),
+      ...(box ? { box } : {}),
+      children: inlineParts(node)
+    });
+  }
+
+  role({ id, role, level }) {
+    if (!REVIEW_ROLES.includes(role)) refuse('unknown-role');
+    const hidden = !this.shown.has(id) && this.hidden.get(id);
+    if (hidden) return role === 'Artifact' ? false : this.reveal(id, hidden, role);
+    const unit = this.one(id);
+    const { node } = unit;
+    if (role === 'Artifact') {
+      const block = this.blocks.get(id);
+      if (!block?.isRunning || !TEXTS.has(node.role)) {
+        if (id > 1) this.behind.set(id, id - 1);
+        refuse('would-be-silent');
+      }
+      this.silenced.push(node);
+      this.units.set(id, []);
+      this.gone.add(id);
+      return true;
+    }
+    const depth = isCount(level, MOST_LEVELS) && level ? level : 1;
+    if (node.role === role) {
+      if (role !== 'LI' || !level || unit.depth === depth) return false;
+      unit.depth = depth;
+      return true;
+    }
+    if (role === 'Figure' || !TEXTS.has(node.role)) refuse('wrong-kind');
+    this.units.set(id, [
+      { node: this.textNode(node, role), ...(role === 'LI' ? { depth, isNew: true } : {}) }
+    ]);
+    return true;
+  }
+
+  /** Something that was not read gets a place. */
+  reveal(number, { role: kind, content, box, text }, role) {
+    if ((kind === 'Figure') !== (role === 'Figure')) refuse('wrong-kind');
+    const isEntry = role === 'LI';
+    const node =
+      kind === 'Figure'
+        ? this.node('Figure', { alt: '', box, isPicture: true, content })
+        : this.node(isEntry ? 'P' : role, { text, box, content });
+    this.revealed.push(node);
+    this.shown.add(number);
+    this.units.set(number, [
+      isEntry ? { node: this.textNode(node, 'LI'), depth: 1, isNew: true } : { node }
+    ]);
+  }
+
+  /** The letters of a node without spaces, and where each one stands. */
+  lettersOf(node) {
+    const letters = [];
+    everyItem(node, ({ page, keys = [], from = 0, to = Infinity }) => {
+      for (const key of keys) {
+        const own = (this.pages[page]?.characters || []).filter(({ text }) => text.key === key);
+        own.slice(from, to).forEach(({ code }, at) => {
+          const char = lettersIn(String.fromCodePoint(code));
+          if (char) letters.push({ char, at: `${page}:${key}:${from + at}` });
+        });
+      }
+    });
+    return letters;
+  }
+
+  /** The part of a node with some of its letters. */
+  part(node, letters, isFirst) {
+    let isBefore = isFirst;
+    const visit = own => {
+      // A link goes with its first letter; the rest of its words is plain text.
+      const isLink = own.role === 'Link' && letters.own.has(this.lettersOf(own)[0]?.at);
+      const content = (own.content || []).flatMap(item => {
+        if (item.annotation !== undefined)
+          return own.role === 'Link' ? (isLink ? [item] : []) : isBefore ? [item] : [];
+        return (item.keys || []).flatMap(key => {
+          const count = this.countOf(item.page, key);
+          if (!count) return isBefore ? [{ page: item.page, keys: [key] }] : [];
+          const [from, to] = [item.from || 0, Math.min(item.to ?? Infinity, count)];
+          const kept = [];
+          for (let at = from; at < to; at += 1) {
+            const place = `${item.page}:${key}:${at}`;
+            // A space belongs to the letter before it.
+            if (letters.all.has(place)) isBefore = letters.own.has(place);
+            if (isBefore) kept.push(at);
+          }
+          if (!kept.length) return [];
+          const isWhole = kept.length === count;
+          return [
+            {
+              page: item.page,
+              keys: [key],
+              ...(isWhole ? {} : { from: kept[0], to: kept.at(-1) + 1 })
+            }
+          ];
+        });
+      });
+      const children = (own.children || []).map(visit).filter(Boolean);
+      const hasText = content.some(({ keys }) => keys) || children.length;
+      if (!hasText && (own.role === 'Link' || !content.length)) return null;
+      const { text: _, content: __, children: ___, ...rest } = own;
+      return {
+        ...rest,
+        ...(own.role === 'Link' && !isLink ? { role: 'Span' } : {}),
+        id: isFirst ? own.id : (this.id += 1),
+        ...(content.length ? { content } : {}),
+        ...(children.length ? { children } : {})
+      };
+    };
+    return visit(node);
+  }
+
+  /** Where words start in a text without spaces; words that stand there twice say nothing. */
+  startOf(all, before, from) {
+    const wanted = lettersIn(before);
+    const at = wanted.length > 1 ? all.indexOf(wanted, from) : -1;
+    if (at < 1) refuse('words-not-found');
+    if (all.indexOf(wanted, at + 1) < 0) return at;
+    // The end of a text is a place of its own: a word of the margin that got into it.
+    if (!all.endsWith(wanted)) refuse('words-twice');
+    return all.length - wanted.length;
+  }
+
+  split({ id, parts }) {
+    const unit = this.one(id);
+    const { node } = unit;
+    if (!TEXTS.has(node.role)) refuse('wrong-kind');
+    const letters = this.lettersOf(node);
+    const all = letters.map(({ char }) => char).join('');
+    const starts = [];
+    for (const { before, role } of listOf(parts).filter(Boolean)) {
+      if (!REVIEW_ROLES.includes(role) || role === 'Artifact' || role === 'Figure')
+        refuse('unknown-role');
+      starts.push({ at: this.startOf(all, before, (starts.at(-1)?.at || 0) + 1), role });
+    }
+    if (!starts.length) refuse('words-not-found');
+    // `indexOf` counts in half characters; letters outside the usual ones take two.
+    const places = letters.flatMap(({ char, at }) => Array(char.length).fill(at));
+    const every = new Set(places);
+    const pieces = [{ at: 0 }, ...starts].map(({ at, role }, piece) => {
+      const own = new Set(places.slice(at, starts[piece]?.at));
+      const made = this.part(node, { all: every, own }, piece === 0);
+      if (!made) refuse('words-not-found');
+      if (!piece) return { ...unit, node: made };
+      return {
+        node: this.textNode(made, role),
+        ...(role === 'LI' ? { depth: unit.depth || 1, isNew: true } : {})
+      };
+    });
+    this.units.set(id, pieces);
+  }
+
+  table({ id, titleRows, headRows, headColumns, asText }) {
+    const unit = this.one(id);
+    const { node } = unit;
+    if (node.role !== 'Table') refuse('wrong-kind');
+    const rows = rowsOf(node);
+    const captions = (node.children || []).filter(({ role }) => role === 'Caption');
+    const before = captions.map(caption => ({ node: { ...caption, role: 'P' } }));
+    if (asText === 'rows' || asText === 'columns') {
+      this.units.set(id, [...before, ...this.asText(rows, asText === 'columns')]);
+      return;
+    }
+    if (
+      !isCount(titleRows, rows.length - 1) ||
+      !isCount(headRows, rows.length - titleRows) ||
+      !isCount(headColumns, 3)
+    ) {
+      refuse('wrong-count');
+    }
+    const title = this.asText(rows.slice(0, titleRows), false);
+    const rest = rows.slice(titleRows);
+    this.nameHeads(rest, headRows, headColumns);
+    this.units.set(id, [
+      ...(titleRows ? before : []),
+      ...title,
+      {
+        ...unit,
+        node: {
+          ...node,
+          children: [...(titleRows ? [] : captions), ...this.groups(rest, headRows)]
+        }
+      }
+    ]);
+  }
+
+  groups(rows, headRows) {
+    const body = rows.slice(headRows);
+    return [
+      ...(headRows ? [this.node('THead', { children: rows.slice(0, headRows) })] : []),
+      ...(body.length ? [this.node('TBody', { children: body })] : [])
+    ];
+  }
+
+  nameHeads(rows, headRows, headColumns) {
+    const taken = rows.map(() => []);
+    rows.forEach((row, at) => {
+      let column = 0;
+      for (const cell of row.children || []) {
+        while (taken[at][column]) column += 1;
+        const [wide, high] = [cell.colSpan || 1, cell.rowSpan || 1];
+        for (let down = 0; down < high && at + down < rows.length; down += 1)
+          for (let right = 0; right < wide; right += 1) taken[at + down][column + right] = true;
+        const isEmpty = !cell.content?.length && !cell.children?.length;
+        const isHead = at < headRows;
+        const isRowHead = !isHead && column < headColumns && !isEmpty;
+        cell.role = isHead || isRowHead ? 'TH' : 'TD';
+        if (isHead || isRowHead) cell.scope = isHead ? 'Column' : 'Row';
+        else delete cell.scope;
+        column += wide;
+      }
+    });
+  }
+
+  /** The cells of rows as paragraphs. */
+  asText(rows, isByColumn) {
+    const cells = [];
+    const taken = rows.map(() => []);
+    rows.forEach((row, at) => {
+      let column = 0;
+      for (const cell of row.children || []) {
+        while (taken[at][column]) column += 1;
+        const [wide, high] = [cell.colSpan || 1, cell.rowSpan || 1];
+        for (let down = 0; down < high && at + down < rows.length; down += 1)
+          for (let right = 0; right < wide; right += 1) taken[at + down][column + right] = true;
+        cells.push({ cell, at, column });
+        column += wide;
+      }
+    });
+    if (isByColumn) cells.sort((a, b) => a.column - b.column || a.at - b.at);
+    const isInline = child => !child.role || INLINE.has(child.role) || child.role === 'Form';
+    return cells.flatMap(({ cell: { content, children = [], lang } }) => {
+      const texts = [];
+      let line = content?.length ? this.node('P', { children: [{ role: null, content }] }) : null;
+      if (line) texts.push(line);
+      for (const child of children) {
+        if (isInline(child) && child.role !== 'Form') {
+          if (!line) texts.push((line = this.node('P', { children: [] })));
+          line.children.push(child);
+        } else {
+          line = null;
+          texts.push(child);
+        }
+      }
+      if (lang) for (const text of texts) text.lang ??= lang;
+      return unitsOf(texts);
+    });
+  }
+
+  join(ids) {
+    if (new Set(ids).size !== ids.length || ids.length < 2) refuse('changed-twice');
+    this.revealTexts(ids);
+    // Of a block that was split, its start is joined; the rest follows after all of it.
+    const units = ids.map(id => this.pieces(id)[0]);
+    const cutOff = ids.flatMap(id => this.pieces(id).slice(1));
+    const [first, ...others] = units;
+    if (first.node.role === 'Table') {
+      const widthOf = rows =>
+        Math.max(
+          ...rows.map(({ children = [] }) =>
+            children.reduce((sum, { colSpan = 1 }) => sum + colSpan, 0)
+          )
+        );
+      if (others.some(({ node }) => node.role !== 'Table')) refuse('wrong-kind');
+      const rows = units.map(({ node }) => rowsOf(node));
+      if (new Set(rows.map(widthOf)).size > 1) refuse('wrong-count');
+      if (others.some(({ node }) => node.children?.some(({ role }) => role === 'Caption')))
+        refuse('mixed-content');
+      const captions = (first.node.children || []).filter(({ role }) => role === 'Caption');
+      const heads = rows[0].findIndex(row => row.children?.some(({ role }) => role !== 'TH'));
+      first.node = {
+        ...first.node,
+        children: [...captions, ...this.groups(rows.flat(), heads < 0 ? rows[0].length : heads)]
+      };
+    } else {
+      if (units.some(({ node }) => !TEXTS.has(node.role))) refuse('wrong-kind');
+      const parts = units.flatMap(({ node }) => inlineParts(node));
+      const { node } = first;
+      if (node.role === 'LI') {
+        const label = node.children?.find(({ role }) => role === 'Lbl');
+        const body = label ? parts.slice(1) : parts;
+        first.node = {
+          ...node,
+          children: [...(label ? [label] : []), this.node('LBody', { children: body })]
+        };
+      } else {
+        const { text: _, content: __, ...rest } = node;
+        first.node = { ...rest, children: parts };
+      }
+    }
+    this.units.set(ids[0], [first, ...cutOff]);
+    for (const id of ids.slice(1)) this.gone.add(id);
+  }
+
+  grid({ rows, headRows, headColumns }) {
+    const lines = listOf(rows).map(listOf);
+    const width = Math.max(0, ...lines.map(cells => cells.length));
+    if (lines.length < 2 || width < 2 || !isCount(headRows, lines.length - 1))
+      refuse('wrong-count');
+    if (!isCount(headColumns, width - 1) || headRows + headColumns < 1) refuse('wrong-count');
+    const ids = lines.flatMap(cells => cells.flatMap(listOf));
+    if (!ids.length || new Set(ids).size !== ids.length) refuse('changed-twice');
+    this.revealTexts(ids);
+    const nodeOf = id => {
+      const { node } = this.one(id);
+      if (!TEXTS.has(node.role) && node.role !== 'Figure') refuse('wrong-kind');
+      return node.role === 'Figure' ? node : this.textNode(node, 'P');
+    };
+    const made = lines.map(cells =>
+      this.node('TR', {
+        children: Array.from({ length: width }, (_, column) =>
+          this.node('TD', { children: listOf(cells[column]).map(nodeOf) })
+        )
+      })
+    );
+    this.nameHeads(made, headRows, headColumns);
+    this.units.set(ids[0], [
+      { node: this.node('Table', { children: this.groups(made, headRows) }) }
+    ]);
+    for (const id of ids.slice(1)) this.gone.add(id);
+  }
+
+  /** The units of the page in their new order; every number exactly once. */
+  ordered(order) {
+    const wanted = [...this.shown].filter(number => !this.gone.has(number));
+    if (!order.length) {
+      if (wanted.some(number => this.hidden.has(number))) refuse('no-place');
+      return wanted.flatMap(number => this.units.get(number));
+    }
+    if (new Set(order).size !== order.length) refuse('block-twice');
+    // What stays hidden may be named, and says nothing.
+    if (order.some(number => !this.shown.has(number) && !this.hidden.has(number)))
+      refuse('unknown-block');
+    const own = order.filter(number => this.shown.has(number) && !this.gone.has(number));
+    for (const number of wanted) {
+      if (own.includes(number) || !this.behind.has(number)) continue;
+      const at = own.indexOf(this.behind.get(number));
+      if (at >= 0) own.splice(at + 1, 0, number);
+    }
+    if (own.length !== wanted.length) refuse('block-missing');
+    return own.flatMap(number => this.units.get(number));
+  }
+
+  /** Units as nodes again: entries that follow each other are one list. */
+  nodesOf(units) {
+    const out = [];
+    const usedLists = new Set();
+    let open = [];
+    let contents = null;
+    const start = (list, role, more) => {
+      const isFree = list && !usedLists.has(list.id);
+      if (list) usedLists.add(list.id);
+      const { content: _, children: __, ...rest } = list || this.node(role, more);
+      return { ...rest, ...(isFree || !list ? {} : { id: (this.id += 1) }), children: [] };
+    };
+    for (const { node, list, depth = 1, isNew } of units) {
+      if (node.role === 'TOCI') {
+        open = [];
+        if (!contents || (list && contents.source && contents.source !== list)) {
+          contents = { source: list, node: start(list, 'TOC') };
+          out.push(contents.node);
+        }
+        contents.node.children.push(node);
+        continue;
+      }
+      contents = null;
+      if (node.role !== 'LI') {
+        open = [];
+        out.push(node);
+        continue;
+      }
+      const level = Math.min(depth, open.length + 1);
+      open.length = Math.min(open.length, level);
+      const last = open[level - 1];
+      if (last && !isNew && list && last.source && last.source !== list) open.length = level - 1;
+      if (open.length < level) {
+        const made = start(list, 'L', { numbering: 'Disc' });
+        if (level === 1) out.push(made);
+        else {
+          const entry = open[level - 2].node.children.at(-1);
+          let body = entry.children?.find(({ role }) => role === 'LBody');
+          if (!body) entry.children = [...(entry.children || []), (body = this.node('LBody', {}))];
+          body.children = [
+            ...(body.content?.length ? [{ role: null, content: body.content }] : []),
+            ...(body.children || []),
+            made
+          ];
+          delete body.content;
+        }
+        open.push({ source: list, node: made });
+      }
+      const own = open[level - 1];
+      own.source ||= list;
+      own.node.children.push(node);
+    }
+    return out;
+  }
+}
+
+/**
+ * Applies the corrections of one page to a plan.
+ *
+ * @param {Object} plan - After `normalizePlan`; its children are replaced when all is well, and left
+ *   alone otherwise. `normalizePlan` has to run again.
+ * @param {Object[]} pages - From `readDocument`.
+ * @param {Object} view - Of the page, from `blocksOf` for this very plan.
+ * @param {Object} answer - `{ order, roles, join, split, tables, newTables }`, see
+ *   `service/reviewPages.js`. Everything in it is checked here.
+ * @returns {{ isChanged: boolean, refused: string[] }} `refused`: codes of what was not possible.
+ */
+export function applyReview(plan, pages, view, answer) {
+  const [roles, splits, tables, joins, grids, order] = [
+    answer.roles,
+    answer.split,
+    answer.tables,
+    answer.join,
+    answer.newTables,
+    answer.order
+  ].map(listOf);
+  if (![roles, splits, tables, joins, grids, order].some(({ length }) => length)) {
+    return { isChanged: false, refused: [] };
+  }
+  try {
+    const correction = new Correction(view, plan, pages);
+    const ids = new Set(view.blocks.map(({ id }) => id));
+    const isOwn = node => unitsOf([node]).some(unit => ids.has(unit.node.id));
+    const first = plan.children.findIndex(isOwn);
+    const last = plan.children.findLastIndex(isOwn);
+    if (first < 0) refuse('unknown-block');
+    const slice = structuredClone(plan.children.slice(first, last + 1));
+    const before = contentIn(slice, correction.countOf);
+    const units = unitsOf(slice);
+    correction.take(units);
+    for (const entry of roles.filter(Boolean)) correction.attempt(() => correction.role(entry));
+    for (const entry of splits.filter(Boolean)) correction.attempt(() => correction.split(entry));
+    for (const entry of tables.filter(Boolean)) correction.attempt(() => correction.table(entry));
+    for (const ids of joins.map(listOf)) correction.attempt(() => correction.join(ids), ids);
+    for (const entry of grids.filter(Boolean)) {
+      const ids = listOf(entry.rows).flatMap(cells => listOf(cells).flatMap(listOf));
+      correction.attempt(() => correction.grid(entry), ids);
+    }
+    const { refused } = correction;
+    const made = correction.ordered(order);
+    if (!correction.changes && !order.length) return { isChanged: false, refused };
+    // Blocks of other pages stay where they are between those of this one.
+    const places = units.flatMap(({ node }, at) => (ids.has(node.id) ? [at] : []));
+    const result = [];
+    let next = 0;
+    units.forEach((unit, at) => {
+      if (!ids.has(unit.node.id)) result.push(unit);
+      else if (at === places.at(-1)) result.push(...made.slice(next));
+      else if (next < made.length) result.push(made[next++]);
+    });
+    const nodes = correction.nodesOf(result);
+    const after = contentIn([...nodes, ...correction.silenced], correction.countOf);
+    const expected = [...before, ...contentIn(correction.revealed, correction.countOf)].sort();
+    if (after.length !== expected.length || after.some((place, at) => place !== expected[at])) {
+      refuse('content-differs');
+    }
+    plan.children.splice(first, last - first + 1, ...nodes);
+    return { isChanged: true, refused };
+  } catch (error) {
+    if (error instanceof Refusal) return { isChanged: false, refused: [error.code] };
+    throw error;
+  }
+}

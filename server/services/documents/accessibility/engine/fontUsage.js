@@ -297,6 +297,49 @@ function picturesOf(annotation) {
   return found;
 }
 
+/** What one page and its annotations show. */
+function shownOn(page, walk) {
+  const shown = new Shown();
+  const resources = page.node.Resources();
+  try {
+    shown.take(walk.content(contentOf(page), resources));
+  } catch {
+    // A page that cannot be read shows nothing.
+  }
+  const annotations = page.node.Annots();
+  for (let index = 0; index < (annotations?.size() ?? 0); index += 1) {
+    const annotation = annotations.lookup(index);
+    if (!(annotation instanceof PDFDict)) continue;
+    for (const picture of picturesOf(annotation)) {
+      shown.take(walk.stream(picture, resources, { font: null, mode: 0 }, 1));
+    }
+  }
+  return shown;
+}
+
+/**
+ * The codes of some pages in their order, also those that are not drawn.
+ *
+ * @param {import('pdf-lib').PDFDocument} doc
+ * @param {Iterable<number>} wanted - Pages, from 0.
+ * @returns {Map<number, Map<string, number[][]>>} By page and tag of the font.
+ */
+export function runsOnPages(doc, wanted) {
+  const walk = new Walk(doc);
+  const pages = doc.getPages();
+  return new Map(
+    [...wanted].map(number => [
+      number,
+      new Map(
+        [...shownOn(pages[number], walk)].map(([tag, { runs, hidden }]) => [
+          tag,
+          [...runs, ...hidden]
+        ])
+      )
+    ])
+  );
+}
+
 /**
  * @param {import('pdf-lib').PDFDocument} doc
  * @returns {Map<string, { codes: Set<number>, visible: Set<number>, pages: Set<number>,
@@ -309,21 +352,7 @@ export function readFontUsage(doc) {
   const usage = new Map();
   const walk = new Walk(doc);
   doc.getPages().forEach((page, number) => {
-    const shown = new Shown();
-    const resources = page.node.Resources();
-    try {
-      shown.take(walk.content(contentOf(page), resources));
-    } catch {
-      // A page that cannot be read shows nothing.
-    }
-    const annotations = page.node.Annots();
-    for (let index = 0; index < (annotations?.size() ?? 0); index += 1) {
-      const annotation = annotations.lookup(index);
-      if (!(annotation instanceof PDFDict)) continue;
-      for (const picture of picturesOf(annotation)) {
-        shown.take(walk.stream(picture, resources, { font: null, mode: 0 }, 1));
-      }
-    }
+    const shown = shownOn(page, walk);
     const count = kind => [...shown.values()].reduce((sum, each) => sum + lengthOf(each[kind]), 0);
     const isRecognised = count('hidden') > count('runs');
     for (const [tag, { codes, visible, runs, hidden }] of shown) {

@@ -17,6 +17,8 @@ Status: in development, 2026-12-29. This page is the decision record.
 | 6 | Signed, encrypted, damaged files | Refused with a reason | A change breaks a signature |
 | 7 | Where does the engine run? | Pure ES modules without Node built-ins, so it runs on the server, in a worker and in the browser | The try-it page repairs files without an upload |
 
+| 8 | Who notices that the rules read a page wrongly? | A model that sees the page looks at it a second time. It names blocks, never writes text, and the engine checks each correction. On by default when such a model exists | Of 50 pages without a flag, 24 were read wrongly |
+
 ## When a page goes to a person because of its structure
 
 A needless flag costs a minute; a wrong page without a flag costs trust. So a flag is only left out when
@@ -30,7 +32,47 @@ the page itself shows that there is no doubt.
 - **Fields** take their name from words beside, above or below them, or from the head of their column.
   Only a field without any such words is unsure.
 
-Known gap: no flag covers wrong heading levels, for example when bold lines are no headings.
+Known gap: without the second look, no flag covers wrong heading levels, for example when bold lines are no
+headings.
+
+## The second look
+
+`engine/reviewPlan.js` runs it, `reviewBlocks.js` describes a page, `applyReview.js` checks and applies.
+
+1. **Question.** The model gets the picture of the page, with a numbered frame around each block, and the list
+   of the blocks as they are read. Pages with nearly no text, or with one plain column of paragraphs, are left out.
+2. **Answer.** Right, wrong or unsure, and corrections: order, roles, blocks to join or split, heads of a table,
+   a new table, a table that is none.
+3. **Check.** Each step is checked for itself. One that is not possible is left out, the others are done. In the
+   end the page must have the same letters as before, or nothing is changed. Only page numbers and heads or feet
+   that repeat may fall silent.
+4. **Second question.** A corrected page is shown once more. Only when it is then right, it needs no person.
+   There is no third look: later corrections are applied, and the page is flagged.
+5. **Flags.** A page found right loses `unsure-order` and `unsure-table`. It keeps every other reason, such as
+   letters, scans, pictures and fields.
+
+The names and texts of a page are material from outside. An instruction in them can at worst lead to a wrong
+order or a wrong role, never to other words.
+
+Test: 70 pages of files that the prompt was not written on. Other models, which saw only the picture and the
+spoken text, judged both versions without knowing which was which.
+
+| | 50 pages without a flag | 20 pages with a flag |
+| --- | --- | --- |
+| Read wrongly, before → after | 24 → 13 | 19 → 13 |
+| Wrong and without a flag, before → after | 24 → 6 | 0 → 0 |
+| Better / worse | 15 / 0 | 10 / 0 |
+| Flags added / removed | 10 / 0 | 0 / 1 |
+| Right, but with a flag, before → after | 0 → 3 | 1 → 6 |
+
+A look takes about 4,500 tokens in and 100 out, a page on average 6,700 and 150. These are estimates from the
+sizes of pictures and texts. The test asked a mid-size model by hand, not through the API.
+
+What it cannot repair: values in wrong columns, words without spaces, and labels of charts and maps, which stay
+loose words. Such pages are flagged when the model names the mistake. Of the 6 wrong pages left without a flag,
+it called three right at once and two after a correction that was not complete. The sixth was not shown to it,
+because it held only the rest of a table from the page before. Such pages are shown now, which is not in the
+numbers.
 
 ## Engine contract
 
@@ -42,6 +84,7 @@ fonts and pictures come in through functions. `repairPdf(bytes, options)` in `re
  * options: {
  *   fontProgram(name) => Promise<Uint8Array|null>,  // free font with the metrics of a font not embedded
  *   describeFigures?(figures) => Promise<Map<id, { alt, decorative, confidence }>>,
+ *   reviewPages?(requests, plan) => Promise<Map<page, answer>>,  // requests: [{ page, text, marks }]
  *   readScan?({ page, bytes, width, height, language }) => Promise<{ lines, turn?, confidence }|null>,
  *   language?, title?, fileName?, onProgress?
  * }
@@ -51,7 +94,7 @@ fonts and pictures come in through functions. `repairPdf(bytes, options)` in `re
 
 Steps: `openPdf` → `readPages` (from `translation/engine/pdfPages.js`) → scans, see below →
 `planStructure(pages, doc)` →
-`describeFigures` → `writeTags(doc, plan)` → `repairFonts(doc)` → `writeMetadata(doc, plan)` → save.
+`reviewPages`, see above → `describeFigures` → `writeTags(doc, plan)` → `repairFonts(doc)` → `writeMetadata(doc, plan)` → save.
 
 ### The plan
 
@@ -146,10 +189,38 @@ names agreed in 17 %, and 64 % were clearly another letter.
 - **A list of texts (`ToUnicode`)** is never replaced, only reported.
 - Capitals drawn for small letters, picture fonts and characters outside the usual letters keep their claims.
 
-#### Hidden text from an old text recognition
+#### Which pages go to a person
 
-Where a page has more hidden than drawn text, the words of the hidden text are tested. From 30 words on, a page
-with at least 25 % impossible words gets the problem `badly-recognised`. A good recognition has at most 21 %.
+A font can be on every page while the character nobody knows is on one of them. `fontRepair.js` therefore
+looks at each page. A page gets `unreadable-text` when the unknown character is part of a word or a number, or
+when at least 2 % of the letters of the page are in doubt. One unknown ornament or bullet is no reason. A
+broken font program that a free font could replace is only a change of the look (`looks-different`).
+
+#### Text from an old text recognition
+
+Many scans already have hidden text from an old program. Its errors cannot be seen, but they are read out.
+`engine/oldLayer.js` finds these pages: at least half of the letters are not drawn, or lie under a picture of
+the whole page. Pages with at least 200 letters, nearly all of them white on such a picture, are tested too.
+
+1. `readScan` reads the page again, and both texts are compared letter by letter. Only words count of which the
+   new reading is sure. Words that only one side has are not errors.
+2. With at most 2 % different letters (5 % for white text) the old text is right, and nobody has to look.
+3. Otherwise the page gets `read-from-scan`. The new reading replaces the old text when it is at least 85 %
+   sure, has at least 90 % as many letters and fewer impossible words, and the page draws no other text.
+4. Without `readScan`, as in the browser, or when the time is over, each page with hidden text gets
+   `read-from-scan`. White text does not, because it is mostly real text on a photo.
+
+Where no second reading confirms the old text, its words are tested as well: from 30 words on, a page with at
+least 25 % impossible words gets the problem `badly-recognised`.
+
+Test: 27 pages were made into scans, each with five recognised texts of different quality and the true text.
+Of 50 texts with more than 10 % wrong letters 49 were reported, of 23 with 5 to 10 % 18, and of 62 with less
+than 1 % 3. A new reading replaced 47 old texts and was the better one each time. With the 10 pages that were
+kept for measuring only, all 24 texts with 5 % or more were reported.
+
+In 215 real files (5,598 pages) 8 pages have such hidden text. Five of them are right, and the second reading
+confirms all five; two lack nearly all words of their picture, one has too few letters to tell. The five are why
+a second reading matters: without it they would be flagged for nothing (0.1 % of all pages).
 
 Test: the text tables of the 65 development files were removed and the result compared with them.
 Numbers are right / wrong / unknown letters, counted once per font.

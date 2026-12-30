@@ -7,19 +7,21 @@
  * `repairWatchdog.js` when it needs too much memory.
  *
  * Pictures without words go out as `pictures` messages and come back as
- * `descriptions`, so no file or key of a model is in this process.
+ * `descriptions`, pages to look at as `pages` and `answers`, so no key of a
+ * model is in this process.
  */
 import { writeFile } from 'node:fs/promises';
 import { serialize } from 'node:v8';
 import { Worker } from 'node:worker_threads';
 import { createScanReader } from '../scanReader.js';
-import { changedPages, pageCountOf, picturesOf } from './pagePictures.js';
+import { changedPages, markedPagesOf, pageCountOf, picturesOf } from './pagePictures.js';
 
 // The PDF libraries write a line for each damaged object: thousands for some files.
 for (const level of ['log', 'info', 'warn', 'error']) console[level] = () => {};
 
 /** Pictures per message: each is up to a few hundred KB. */
 const PICTURES_AT_ONCE = 8;
+const PAGES_AT_ONCE = 12;
 
 // Ctrl+C reaches every process of a terminal. The server decides what ends here.
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {});
@@ -38,6 +40,13 @@ function sendResult(result, maxBytes) {
   return send('done', result);
 }
 
+/** Asks the server, and waits for its answer. */
+async function ask(type, data) {
+  const answer = new Promise(resolve => process.once('message', resolve));
+  send(type, data);
+  return answer;
+}
+
 /** What was found out about pictures stands in for what the plan says about them. */
 function forgetWords(nodes, known) {
   for (const node of nodes) {
@@ -50,6 +59,7 @@ async function repair({ bytes, options, engine, fonts, languageDir, maxResultByt
   const {
     maxPages,
     askForWords,
+    askForReview,
     scanBudgetMs = 0,
     plan: givenPlan = null,
     descriptions = [],
@@ -74,21 +84,34 @@ async function repair({ bytes, options, engine, fonts, languageDir, maxResultByt
       const group = missing.slice(at, at + PICTURES_AT_ONCE);
       const pictures = await picturesOf(bytes, group, current);
       if (!pictures.length) continue;
-      const answer = new Promise(resolve => process.once('message', resolve));
-      send('pictures', {
+      const { descriptions: found } = await ask('pictures', {
         pictures,
         language: current.language,
         done: at,
         total: missing.length
       });
-      for (const [id, entry] of (await answer).descriptions) words.set(id, entry);
+      for (const [id, entry] of found) words.set(id, entry);
     }
     return words;
+  };
+  const reviewPages = async requests => {
+    const answers = new Map();
+    for (let at = 0; at < requests.length; at += PAGES_AT_ONCE) {
+      const group = requests.slice(at, at + PAGES_AT_ONCE);
+      send('progress', { progress: { step: 'review', page: at + 1, total: requests.length } });
+      const drawn = await markedPagesOf(bytes, group);
+      const { answers: found } = await ask('pages', {
+        requests: group.map(({ page, text }, index) => ({ page, text, png: drawn[index] }))
+      });
+      for (const [page, answer] of found) answers.set(page, answer);
+    }
+    return answers;
   };
   const scans = scanBudgetMs > 0 ? createScanReader({ budgetMs: scanBudgetMs, languageDir }) : null;
   const result = await repairPdf(bytes, {
     ...rest,
     ...(scans ? { readScan: scans.readScan } : {}),
+    ...(askForReview ? { reviewPages } : {}),
     ...(givenPlan ? { plan: givenPlan } : {}),
     fontProgram,
     describeFigures,

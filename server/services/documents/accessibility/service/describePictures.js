@@ -14,13 +14,10 @@
 import { createHash } from 'node:crypto';
 import { MAX_ALT_LENGTH } from '../../../../../shared/pdfAccessibility/repair.js';
 import { canUserAccessResource } from '../../../../utils/authorization.js';
-import logger from '../../../../utils/logger.js';
 import { extractJson } from '../../../loop/extractJson.js';
+import { atOnce, createImageAsker } from './askAboutImages.js';
 
 const MAX_TOKENS = 900;
-const CALLS_AT_ONCE = 3;
-/** After this many failed calls in a row the rest of the pictures stays open. */
-const MOST_FAILURES = 3;
 /** `repairPdf` asks a person below 0.7. */
 const SURE = 0.9;
 const UNSURE = 0.4;
@@ -114,9 +111,7 @@ export function pictureModelFor(user, { llmClient, wantedIds = [] }) {
 /**
  * The `describe` function of a repair.
  *
- * As for a translation: no run in the log (it would outlive the file), and a
- * refused request is neither saved nor quoted. Usage, quota and guardrails
- * count as for every other call.
+ * See `askAboutImages.js` for what is kept of a call.
  *
  * @param {Object} options
  * @param {{ complete: Function }} options.llmClient
@@ -128,62 +123,34 @@ export function pictureModelFor(user, { llmClient, wantedIds = [] }) {
 export function createPictureDescriber({ llmClient, model, user, appId, signal }) {
   /** The same logo stands on every page and in every file of an archive. */
   const known = new Map();
-  let failures = 0;
-
-  async function ask(picture, language) {
-    const response = await llmClient.complete({
-      model,
-      messages: messagesFor(picture, language),
-      options: {
-        maxTokens: MAX_TOKENS,
-        thinkingEnabled: false,
-        responseFormat: 'json',
-        responseSchema: ANSWER,
-        user
-      },
-      signal,
-      telemetry: {
-        autoRun: false,
-        confidential: true,
-        kind: 'utility',
-        purpose: 'pdf-picture-description',
-        user,
-        appId
-      }
-    });
-    return response?.finishReason === 'guardrail' ? null : wordsOf(response?.content);
-  }
+  const ask = createImageAsker({
+    llmClient,
+    model,
+    user,
+    appId,
+    signal,
+    purpose: 'pdf-picture-description',
+    maxTokens: MAX_TOKENS,
+    schema: ANSWER,
+    failure: 'A picture could not be described; it stays open for a person'
+  });
 
   async function describeOne(picture, language) {
     const key = createHash('sha256').update(language).update(picture.png).digest('hex');
     if (known.has(key)) return known.get(key);
-    if (failures >= MOST_FAILURES) return null;
-    try {
-      const words = await ask(picture, language);
-      failures = 0;
-      known.set(key, words);
-      return words;
-    } catch (error) {
-      if (signal?.aborted) throw signal.reason;
-      failures = error?.code === 'QUOTA_EXCEEDED' ? MOST_FAILURES : failures + 1;
-      logger.warn('A picture could not be described; it stays open for a person', {
-        component: 'PdfAccessibility',
-        errorType: error?.code || error?.name
-      });
-      return null;
-    }
+    const answer = await ask(messagesFor(picture, language));
+    if (!answer) return null;
+    const words = wordsOf(answer.content);
+    known.set(key, words);
+    return words;
   }
 
   return async ({ pictures, language }) => {
     const words = new Map();
-    const queue = [...pictures];
-    const work = async () => {
-      for (let picture = queue.shift(); picture; picture = queue.shift()) {
-        const found = await describeOne(picture, language);
-        if (found) words.set(picture.id, found);
-      }
-    };
-    await Promise.all(Array.from({ length: CALLS_AT_ONCE }, work));
+    await atOnce(pictures, async picture => {
+      const found = await describeOne(picture, language);
+      if (found) words.set(picture.id, found);
+    });
     return words;
   };
 }

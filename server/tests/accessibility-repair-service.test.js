@@ -41,7 +41,7 @@ const REPAIRS = '/api/services/documents/accessibility-repairs';
 const PDF = Buffer.from('%PDF-1.7 original');
 
 /** Stands in for the engine: two pages, a picture on each, the second one unsure. */
-async function engine(read, options, { onProgress, describe: describePictures }) {
+async function engine(read, options, { onProgress, describe: describePictures, review }) {
   const text = Buffer.from(await read()).toString('latin1');
   if (text.includes('signed')) return { report: { refused: 'signed', pages: 0 } };
   if (text.includes('endless')) throw new FileFailure('timed-out');
@@ -68,6 +68,11 @@ async function engine(read, options, { onProgress, describe: describePictures })
       words.set(id, entry);
     }
   }
+  const looks = options.plan
+    ? undefined
+    : await review?.({
+        requests: [{ page: 0, png: Buffer.from('page 1'), text: '1  H1 "Notice"' }]
+      });
   const isOpen = id => {
     const { alt, decorative, confidence = 1 } = words.get(id) || {};
     return !decorative && (!alt || confidence < 0.7);
@@ -90,7 +95,8 @@ async function engine(read, options, { onProgress, describe: describePictures })
       needsPerson: [2, 3].filter(isOpen).map(id => ({ page: id - 1, reasons: ['picture-text'] })),
       fixes: [],
       problems: [],
-      different: []
+      different: [],
+      ...(looks ? { review: { confirmed: looks.size } } : {})
     }
   };
 }
@@ -99,8 +105,13 @@ const MODEL = { id: 'eyes', enabled: true, supportsImages: true };
 /** Describes the first picture surely, and is not sure about the second. */
 const llmClient = {
   asked: [],
+  looked: [],
   listModels: () => [{ id: 'blind', enabled: true }, MODEL],
   async complete(call) {
+    if (call.telemetry.purpose === 'pdf-page-review') {
+      llmClient.looked.push(call);
+      return { content: '{"verdict":"right"}' };
+    }
     llmClient.asked.push(call);
     const picture = Buffer.from(call.messages.at(-1).imageData[0].base64, 'base64').toString();
     const sure = picture === 'png 2';
@@ -208,6 +219,7 @@ describe('a PDF accessibility repair', () => {
     platform = {};
     check = { state: 'passed', rules: [] };
     llmClient.asked = [];
+    llmClient.looked = [];
     Object.assign(executor, { jobs: [], isHeld: false, repair: engine, quotas: [] });
     const repository = getAccessibilityRepairRepository();
     for (const { id } of await repository.list('ada')) await repository.remove(id);
@@ -263,6 +275,26 @@ describe('a PDF accessibility repair', () => {
     const record = await repaired({ 'a.pdf': PDF }, { describePictures: 'false' });
     assert.equal(llmClient.asked.length, 0);
     assert.equal(record.counts.pagesToCheck, 2);
+  });
+
+  it('lets a model look at the pages, unless the person or the installation is against it', async () => {
+    const looksAt = async fields => {
+      llmClient.looked = [];
+      // Uploads of one person are limited per minute, and this file has many already.
+      const { status, body } = await upload({ 'a.pdf': PDF }, fields, 'eve');
+      assert.equal(status, 202);
+      await executor.jobs.at(-1).ended;
+      await getAccessibilityRepairRepository().remove(body.id);
+      return llmClient.looked.length;
+    };
+    assert.equal(await looksAt({}), 1);
+    assert.equal(await looksAt({ reviewPages: 'false' }), 0);
+    // Who wants no model to see pictures says nothing about pages, but means them too.
+    assert.equal(await looksAt({ describePictures: 'false' }), 0);
+    assert.equal(await looksAt({ describePictures: 'false', reviewPages: 'true' }), 1);
+    platform = { pdfAccessibility: { reviewPages: false } };
+    assert.equal(await looksAt({}), 0);
+    platform = {};
   });
 
   it('leaves the other pictures open when the model fails', async () => {

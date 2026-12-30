@@ -17,6 +17,8 @@ const LONGEST_PAGE_SIDE = 4000;
 /** Of a page that is compared. A page may be 200 inches wide; most are drawn as they are. */
 const LONGEST_COMPARED_SIDE = 2000;
 const MARGIN = 4;
+/** Longest side of the picture of a page with numbers on it. */
+const LONGEST_MARKED_SIDE = 1400;
 /** Words around a figure that go with it. */
 const NEAR_LENGTH = 800;
 
@@ -40,7 +42,7 @@ export const pageCountOf = bytes =>
   withDocument(bytes, document => document.getPageCount()).catch(() => null);
 
 /** A box of the page as pixels of its picture; the program knows about rotation and margins. */
-function pixelsOf(module, page, { width, height }, [left, bottom, right, top]) {
+function pixelsOf(module, page, { width, height }, [left, bottom, right, top], margin = MARGIN) {
   const at = module.wasmExports.malloc(8);
   try {
     const corner = (x, y) => {
@@ -50,10 +52,10 @@ function pixelsOf(module, page, { width, height }, [left, bottom, right, top]) {
     const [[x0, y0], [x1, y1]] = [corner(left, bottom), corner(right, top)];
     const clamp = (value, max) => Math.max(0, Math.min(max, Math.round(value)));
     return {
-      x: clamp(Math.min(x0, x1) - MARGIN, width),
-      y: clamp(Math.min(y0, y1) - MARGIN, height),
-      right: clamp(Math.max(x0, x1) + MARGIN, width),
-      bottom: clamp(Math.max(y0, y1) + MARGIN, height)
+      x: clamp(Math.min(x0, x1) - margin, width),
+      y: clamp(Math.min(y0, y1) - margin, height),
+      right: clamp(Math.max(x0, x1) + margin, width),
+      bottom: clamp(Math.max(y0, y1) + margin, height)
     };
   } finally {
     module.wasmExports.free(at);
@@ -145,6 +147,111 @@ export function picturesOf(bytes, figures, plan) {
         png: cut(image, area),
         near: wordsNear(figure, index, texts)
       });
+    }
+    return pictures;
+  });
+}
+
+const COLORS = {
+  text: [0, 70, 200],
+  table: [0, 125, 50],
+  figure: [190, 0, 150],
+  hidden: [205, 60, 0]
+};
+/** Digits as five columns by seven rows, a row as a number of five bits. */
+const DIGITS = [
+  [14, 17, 19, 21, 25, 17, 14],
+  [4, 12, 4, 4, 4, 4, 14],
+  [14, 17, 1, 2, 4, 8, 31],
+  [31, 2, 4, 2, 1, 17, 14],
+  [2, 6, 10, 18, 31, 2, 2],
+  [31, 16, 30, 1, 1, 17, 14],
+  [6, 8, 16, 30, 17, 17, 14],
+  [31, 1, 2, 4, 8, 8, 8],
+  [14, 17, 17, 14, 17, 17, 14],
+  [14, 17, 17, 15, 1, 2, 12]
+];
+const DIGIT_SCALE = 2;
+
+/** Draws onto a picture of four bytes for each pixel. */
+function painterOf({ width, height, data }) {
+  const numbers = [];
+  const fill = (x, y, right, bottom, color) => {
+    for (let row = Math.max(0, y); row < Math.min(height, bottom); row += 1) {
+      for (let at = Math.max(0, x); at < Math.min(width, right); at += 1) {
+        const place = (row * width + at) * 4;
+        [data[place], data[place + 1], data[place + 2]] = color;
+        data[place + 3] = 255;
+      }
+    }
+  };
+  return {
+    frame({ x, y, right, bottom }, color, thick) {
+      fill(x, y, right, y + thick, color);
+      fill(x, bottom - thick, right, bottom, color);
+      fill(x, y, x + thick, bottom, color);
+      fill(right - thick, y, right, bottom, color);
+    },
+    /** The number on a ground of its color, left of the box where there is room. */
+    number(value, { x, y }, color) {
+      const digits = [...String(value)].map(Number);
+      const wide = digits.length * 6 * DIGIT_SCALE + DIGIT_SCALE;
+      const high = 9 * DIGIT_SCALE;
+      const left = Math.max(0, x - wide);
+      let top = Math.max(0, Math.min(y, height - high));
+      const isTaken = () =>
+        numbers.some(
+          other =>
+            left < other.left + other.wide &&
+            other.left < left + wide &&
+            Math.abs(top - other.top) < high
+        );
+      // Blocks that begin at the same place have their numbers below each other.
+      for (let step = 0; step < 6 && isTaken(); step += 1) top += high;
+      numbers.push({ left, wide, top });
+      fill(left, top, left + wide, top + high, color);
+      digits.forEach((digit, at) => {
+        DIGITS[digit].forEach((bits, row) => {
+          for (let column = 0; column < 5; column += 1) {
+            if (!((bits >> (4 - column)) & 1)) continue;
+            const from = left + DIGIT_SCALE * (1 + at * 6 + column);
+            const over = top + DIGIT_SCALE * (1 + row);
+            fill(from, over, from + DIGIT_SCALE, over + DIGIT_SCALE, [255, 255, 255]);
+          }
+        });
+      });
+    }
+  };
+}
+
+/**
+ * Pictures of whole pages with the numbers of their blocks.
+ *
+ * @param {Uint8Array} bytes
+ * @param {Array<{ page: number, marks: Object[] }>} wanted - `page` from 0; `marks` as
+ *   `engine/reviewBlocks.js` makes them.
+ * @returns {Promise<Uint8Array[]>} In the order of `wanted`.
+ */
+export function markedPagesOf(bytes, wanted) {
+  return withDocument(bytes, async (document, module) => {
+    const pictures = [];
+    for (const { page: index, marks } of wanted) {
+      const page = document.getPage(index);
+      const { originalWidth, originalHeight } = page.getOriginalSize();
+      const scale = LONGEST_MARKED_SIDE / Math.max(originalWidth, originalHeight, 1);
+      const image = await page.render({ scale, render: 'bitmap' });
+      const painter = painterOf(image);
+      const placed = marks.map(mark => ({
+        ...mark,
+        color: COLORS[mark.kind],
+        places: (mark.areas || [mark.box]).map(box => pixelsOf(module, page, image, box, 2))
+      }));
+      for (const { places, color, cells = [] } of placed) {
+        for (const cell of cells) painter.frame(pixelsOf(module, page, image, cell, 1), color, 1);
+        for (const place of places) painter.frame(place, color, 2);
+      }
+      for (const { places, color, number } of placed) painter.number(number, places[0], color);
+      pictures.push(cut(image, { x: 0, y: 0, right: image.width, bottom: image.height }));
     }
     return pictures;
   });

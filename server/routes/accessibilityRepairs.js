@@ -80,7 +80,8 @@ const uploadSchema = z
   .object({
     appId: z.string().max(200).optional(),
     language: z.union([z.literal(''), languageSchema]).optional(),
-    describePictures: z.enum(['true', 'false']).optional()
+    describePictures: z.enum(['true', 'false']).optional(),
+    reviewPages: z.enum(['true', 'false']).optional()
   })
   .strict();
 
@@ -312,6 +313,7 @@ export default function registerAccessibilityRepairRoutes(
    *               files: { type: array, items: { type: string, format: binary } }
    *               language: { type: string, example: de-DE, description: "Of all files. Without it, each file is looked at." }
    *               describePictures: { type: boolean, default: true, description: "Let a model of this installation describe pictures that have no description" }
+   *               reviewPages: { type: boolean, description: "Let a model of this installation look at each page and correct how it is read. Without it, the value of `describePictures`" }
    *               appId: { type: string }
    *     responses:
    *       202: { description: The repair waits for its turn or runs }
@@ -328,7 +330,7 @@ export default function registerAccessibilityRepairRoutes(
     async (req, res) => {
       if (!req.files?.length)
         throw new ServiceError('BAD_REQUEST', 'Send files in the "files" field');
-      const { appId, language, describePictures } = parsed(uploadSchema, req.body);
+      const { appId, language, describePictures, reviewPages } = parsed(uploadSchema, req.body);
       const repairApp = appId ? await usableAppFor(req.user, appId) : null;
       if (repairApp && repairApp.type !== APP_TYPE) {
         throw new ServiceError('BAD_REQUEST', 'This app does not repair PDFs');
@@ -337,7 +339,9 @@ export default function registerAccessibilityRepairRoutes(
         uploads: req.files,
         app: repairApp,
         language: language || null,
-        describePictures: describePictures !== 'false'
+        describePictures: describePictures !== 'false',
+        // Who wants no model to see the pictures wants none to see the pages either.
+        reviewPages: (reviewPages ?? describePictures) !== 'false'
       });
       recordUpload(
         'pdf_accessibility',

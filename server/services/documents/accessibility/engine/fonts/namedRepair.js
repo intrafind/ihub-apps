@@ -99,7 +99,7 @@ export function repairNamed(
   const wanted = new Map();
   const wrongWidths = new Map();
   const renamed = new Map();
-  let missing = 0;
+  const missing = [];
   let corrected = 0;
   const has = new Set(names);
   const freshName = (code, text) => {
@@ -135,7 +135,7 @@ export function repairNamed(
     if (isAbsent) {
       const isSpace = text ? isSpaceText(text) : !isUseful(texts?.textOf(code));
       const from = shown < 0 || (isSpace && drawn < 0) || program.isBlank(shown) ? null : shown;
-      if (drawn < 0 && !isSpace && use.visible.has(code)) missing += 1;
+      if (drawn < 0 && !isSpace && use.visible.has(code)) missing.push(code);
       const canKeep = glyphName !== NOTHING && !has.has(glyphName);
       glyph = add(from, canKeep ? glyphName : null);
       wanted.set(glyph, width);
@@ -155,7 +155,7 @@ export function repairNamed(
   }
   for (const [glyph, width] of wrongWidths) program.setWidth(glyph, width);
   repair.fix('width-of-glyph', corrected);
-  if (missing) repair.problem('missing-glyph', fontName, use, { count: missing });
+  if (missing.length) repair.problem('missing-glyph', fontName, use, { font, codes: missing });
   if (renamed.size) {
     writeEncoding(repair, font, encoding, renamed);
     repair.fix('encoding-of-font');

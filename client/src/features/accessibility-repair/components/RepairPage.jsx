@@ -40,7 +40,7 @@ function CurrentFiles({ files }) {
         {files.map(({ id, path, step, page, pages }) => (
           <li key={id} className="break-words">
             <span className="text-fg">{path}</span>: {t(`accessibilityRepair.steps.${step}`)}
-            {(step === 'read' || step === 'recognise') &&
+            {['read', 'recognise', 'review'].includes(step) &&
               page > 0 &&
               `, ${t('accessibilityRepair.progress.page', { page, pages })}`}
           </li>

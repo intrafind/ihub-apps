@@ -92,9 +92,20 @@ export class AccessibilityRepairService {
    * @param {Object|null} [params.app] - The app it is started from.
    * @param {string|null} [params.language] - Of the files; without it each file is looked at.
    * @param {boolean} [params.describePictures] - By a model, when there is one that reads images.
+   * @param {boolean} [params.reviewPages] - A second look at each page, by the same model. Who wants
+   *   no model to see the pictures has to ask for it.
    * @returns {Promise<Object>} The repair, `queued`.
    */
-  async create(user, { uploads, app = null, language = null, describePictures = true }) {
+  async create(
+    user,
+    {
+      uploads,
+      app = null,
+      language = null,
+      describePictures = true,
+      reviewPages = describePictures
+    }
+  ) {
     if (!Array.isArray(uploads) || !uploads.length) {
       throw new ServiceError('BAD_REQUEST', 'Send at least one file');
     }
@@ -112,6 +123,7 @@ export class AccessibilityRepairService {
           appId: app?.id ?? null,
           language,
           describePictures,
+          reviewPages,
           preferredModel: app?.preferredModel ?? null,
           status: 'queued'
         },

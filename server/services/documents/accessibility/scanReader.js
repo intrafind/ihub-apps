@@ -284,8 +284,9 @@ export function createScanReader({
       turn: (rotation + quarters) % 4,
       confidence: Math.round(good.confidence),
       lines: good.lines.map(({ words }) => ({
-        words: words.map(({ text, bbox }) => ({
+        words: words.map(({ text, confidence, bbox }) => ({
           text,
+          confidence: Math.round(confidence),
           box: placeOf(turnedBack(bbox, quarters, picture))
         }))
       }))
