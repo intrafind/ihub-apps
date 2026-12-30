@@ -515,6 +515,39 @@ describe('the words of a page', () => {
     assert.match(text, /the Arten- und Biotopschutz/);
     assert.match(text, /org\/park-and-garden for/);
   });
+
+  it('are apart where the reader of the file sees a space, and never within a sign', () => {
+    const text = { key: '1', fontSize: 10, matrix: [1, 0, 0, 1, 0, 0], font: { name: 'Any' } };
+    const say = letters =>
+      gathererOf([
+        {
+          characters: letters.map(([char, x, width, isAfterGap = false]) => ({
+            code: char.codePointAt(0),
+            x,
+            y: 0,
+            box: [x, 0, x + width, 10],
+            isAfterGap,
+            text
+          })),
+          shapes: [],
+          annotations: []
+        }
+      ])({ content: [{ page: 0, keys: ['1'] }] }, 0).text;
+    const word = gap => [
+      ['a', 0, 5],
+      ['m', 5 + gap, 5]
+    ];
+    assert.equal(say(word(1.5)), 'am');
+    assert.equal(say([word(1.5)[0], [...word(1.5)[1], true]]), 'a m');
+    assert.equal(say(word(3)), 'a m');
+    // `fl` drawn as one sign: both letters have the place and the width of the first.
+    const sign = [
+      ['f', 0, 4],
+      ['l', 0, 4]
+    ];
+    assert.equal(say([...sign, ['i', 9, 3]]), 'fli');
+    assert.equal(say([...sign, ['i', 9, 3, true]]), 'fl i');
+  });
 });
 
 describe('the description of a chart', () => {

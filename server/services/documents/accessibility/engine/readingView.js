@@ -52,6 +52,7 @@ function signOf({ code, text }) {
 function spell(letters) {
   let text = '';
   let before = null;
+  let isPair = false;
   for (const [at, letter] of letters.entries()) {
     const char = signOf(letter);
     const { fontSize, matrix } = letter.text;
@@ -62,6 +63,8 @@ function spell(letters) {
       const length = Math.hypot(matrix[0], matrix[1]) || 1;
       const [cos, sin] = [matrix[0] / length, matrix[1] / length];
       const along = dx * cos + dy * sin;
+      // As `structure/glyphs.js` finds words. Of `fl` in one sign only half of the width is known.
+      const room = letter.isAfterGap ? 0.06 : isPair ? Infinity : 0.2;
       const isNewLine = Math.abs(dy * cos - dx * sin) > 0.5 * size || along < -size;
       const [width, height] = [before.box[2] - before.box[0], before.box[3] - before.box[1]];
       const gap = along - (Math.abs(cos) * width + Math.abs(sin) * height);
@@ -71,9 +74,10 @@ function spell(letters) {
           .map(signOf)
           .join('');
         if (!ADDRESS.test(text)) text = GOES_WITH.test(next) ? `${text} ` : text.slice(0, -1);
-      } else if (isNewLine || gap > 0.2 * size) text += ' ';
+      } else if (isNewLine || gap > room * size) text += ' ';
     }
     text += char;
+    isPair = before?.x === letter.x && before.y === letter.y;
     before = letter;
   }
   return text;

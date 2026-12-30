@@ -77,6 +77,17 @@ spoken text, judged both versions without knowing which was which.
 A look takes about 4,500 tokens in and 100 out, a page on average 6,700 and 150. These are estimates from the
 sizes of pictures and texts. The test asked a mid-size model by hand, not through the API.
 
+A second test, with the rules as they are now: 60 other pages. Half had no flag, half had one or held a table
+that goes on. The three needless flags before were a picture without a description (twice) and doubtful letters.
+The test found 8 needless flags afterwards; one came from spaces that were missing in our list, which is corrected.
+
+| | Before → after |
+| --- | --- |
+| Read wrongly | 40 → 26 |
+| Wrong and without a flag | 17 → 4 |
+| Better / really worse | 23 / 0 |
+| Right, but with a flag | 3 → 7 |
+
 What it cannot repair: values in wrong columns, words without spaces, and labels of charts and maps, which stay
 loose words. Such pages are flagged when the model names the mistake. Of the 6 wrong pages left without a flag,
 it called three right at once and two after a correction that was not complete. The sixth was not shown to it,
