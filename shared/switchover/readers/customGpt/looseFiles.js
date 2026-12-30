@@ -239,23 +239,39 @@ const readableText = (files, path) => (TEXT.test(path) ? shortText(files, path) 
 
 /** Words that tell of the setup of a GPT, not of what it should know. */
 const ABOUT_SETUP = new Set(
-  'publish publishing publication deploy deployment setup build building builder install installation configure configuration config apikey apikeys oauth authentication veröffentlichen veröffentlichung einrichten einrichtung konfiguration bereitstellung anmeldung configuração configuracao instalação instalacao publicação publicacao implantação implantacao configuración configuracion instalación instalacion publicación publicacion configurazione installazione pubblicazione paramétrage installation publication'.split(
+  'publish publishing publication deploy deployment setup build building builder install installation configure configuration config apikey apikeys oauth authentication veröffentlichen veröffentlichung einrichten einrichtung konfiguration bereitstellung anmeldung checklist checkliste guide guia guía anleitung listing submission launch walkthrough howto configuração configuracao instalação instalacao publicação publicacao implantação implantacao configuración configuracion instalación instalacion publicación publicacion configurazione installazione pubblicazione paramétrage installation publication'.split(
     ' '
   )
 );
+
+/** A note of the people who built the GPT about their work. */
+const ABOUT_WORK = new Set(
+  'milestone milestones roadmap todo todos backlog progress retrospective status comparison comparisons evaluation decisions worklog devlog meilenstein meilensteine fortschritt vergleich'.split(
+    ' '
+  )
+);
+const SAYS_PRIVACY =
+  /(?<!\p{L})(?:privacy ?(?:policy|notice|statement)|datenschutz(?:erklärung|hinweise?)?|política de privacidade?|politique de confidentialité|informativa (?:sulla )?privacy)(?!\p{L})/u;
+/** A folder that is there for the knowledge alone; `docs` can hold anything. */
+const ONLY_KNOWLEDGE = /knowledge|wissen/;
+const inOwnFolder = path => foldersOf(path).some(folder => ONLY_KNOWLEDGE.test(spoken(folder)));
 
 /**
  * Whether a document tells how the GPT was made, not what it should know.
  *
  * @returns {{fields: string[], isAdvice: boolean, isAddition: boolean, isStarters: boolean,
- *   starters: {title?: string, text: string}[]}}
+ *   starters: {title?: string, text: string}[], isPrivacy: boolean, isNote: boolean}}
  *   `fields` are the settings it has headings for. `isAdvice`: it is about publishing,
  *   keys or building. `isAddition`: it is a text for the end or the start of the
  *   instructions. `isStarters`: it is called like the starters, and `starters` are those in
- *   it when its list is clear.
+ *   it when its list is clear. `isPrivacy`: it is called like the privacy policy.
+ *   `isNote`: it is about the work on the GPT.
+ * @param {boolean} [isRead] - The instructions name the file, so it is knowledge.
  */
-export function aboutTheSetup(files, path, instructions = '') {
-  const text = readableText(files, path);
+export function aboutTheSetup(files, path, instructions = '', isRead = false) {
+  // What the instructions name, or what lies among the knowledge, is knowledge.
+  const isKnowledge = isRead || inOwnFolder(path);
+  const text = isKnowledge ? '' : readableText(files, path);
   const named = text ? fieldsNamed(text) : [];
   const isForm =
     named.length > 2 && named.some(field => ['starters', 'capabilities'].includes(field));
@@ -266,13 +282,23 @@ export function aboutTheSetup(files, path, instructions = '') {
     words.some(word => ABOUT_SETUP.has(word)) ||
     /\b(api keys?|release notes)\b/.test(words.join(' '));
   const headings = settingsInHeadings(text);
+  const told = /(?<![\p{L}\d])(?:custom |chat)?gpts?(?![\p{L}\d])/iu.test(text)
+    ? settingsIn(text, true)
+    : [];
   const isSetup =
+    told.length > 3 ||
     (headings.length > 1 && headings.some(field => ['starters', 'capabilities'].includes(field))) ||
     (headings.includes('actions') && settingsIn(text).includes('signIn'));
   const stem = stemOf(files.nameOf(path));
   const isStarters =
     SAYS_STARTERS.test(wordsIn(stem).join(' ')) ||
     (inKnowledgeFolder(path) && fieldOf(stem) === 'starters');
+  const isNote =
+    !isKnowledge &&
+    words.some(word => ABOUT_WORK.has(word)) &&
+    /(?<![\p{L}\d])(?:custom |chat)?(?:gpts?|prompts?|instructions|anweisungen)(?![\p{L}\d])/iu.test(
+      text
+    );
   const isAdded = isAddition(text, instructions && files.nameOf(instructions));
   return {
     fields: isForm ? named : [],
@@ -280,6 +306,7 @@ export function aboutTheSetup(files, path, instructions = '') {
       !isForm &&
       !isStarters &&
       !isAdded &&
+      !isNote &&
       (isNamedFor || isSetup) &&
       (/(?<![\p{L}\d])(custom |chat)?gpts?(?![\p{L}\d])/iu.test(text) ||
         // What a GPT has actions and knowledge files in.
@@ -289,13 +316,24 @@ export function aboutTheSetup(files, path, instructions = '') {
           ))),
     isAddition: isAdded,
     isStarters,
-    starters: isStarters ? startersIn(text) : []
+    starters: isStarters ? startersIn(readableText(files, path)) : [],
+    isPrivacy: !isRead && SAYS_PRIVACY.test(words.join(' ')),
+    isNote
   };
 }
 
 /** `Trips_Conversation_Starters.md`: words for the starters behind a name. */
 const SAYS_STARTERS =
   /(?<!\p{L})(?:conversation ?(?:starters?|openers?)|gesprächs(?:starter|aufhänger|einstiege)|unterhaltungsstarter|einstiegsfragen|iniciadores de conversa\p{L}*|开场白)(?!\p{L})/u;
+
+/** A text on the work is no description: that one is short, and has no headings but its title. */
+const isReport = text =>
+  text.length > 3000 ||
+  (text.length > 400 && (text.match(/^#{1,6}[ \t]/gm) ?? []).length > 2) ||
+  (text.length > 200 &&
+    /(?<![\p{L}\d])(?:completed|implemented|milestones?|next steps|project summary|deliverables|abgeschlossen|umgesetzt|nächste schritte|concluído|completado)(?![\p{L}\d])/iu.test(
+      text
+    ));
 
 /** A file that holds one field and is called like it, such as `Conversation Starters`. */
 function fieldFile(files, path) {
@@ -310,6 +348,8 @@ function fieldFile(files, path) {
     fieldOf(stemOf(name)) ??
     fieldOf(words.join(' ')) ??
     (fieldOf(others.join(' ')) === 'description' ? 'description' : undefined);
+  if (field === 'description' && TEXT.test(name) && isReport(shortText(files, path)))
+    return undefined;
   return ['name', 'description', 'starters', 'capabilities', 'model'].includes(field)
     ? field
     : undefined;
@@ -408,7 +448,8 @@ export function sortLooseFiles(files) {
       fieldFile(files, path) ||
       (isText(path) &&
         !inKnowledgeFolder(path) &&
-        isDescriptionBeside(files, path, rest.filter(isText)))
+        isDescriptionBeside(files, path, rest.filter(isText)) &&
+        !isReport(shortText(files, path)))
   );
   const candidates = rest.filter(
     path =>

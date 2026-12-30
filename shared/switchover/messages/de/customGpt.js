@@ -458,5 +458,26 @@ export default {
   'Each of these may be the instructions: {1}. If they are parts of one text, put them into one file. If one of them is the right one, leave the others out.':
     'Jede dieser Dateien kann die Anweisungen enthalten: {1}. Wenn sie Teile eines Textes sind, fassen Sie sie in einer Datei zusammen. Wenn eine davon die richtige ist, lassen Sie die anderen weg.',
   'What no file holds, such as the description, the conversation starters, the capabilities, the sign-in of an action or the sharing, you find in ChatGPT.':
-    'Was in keiner Datei steht, etwa die Beschreibung, die Einstiegsfragen, die Funktionen, die Anmeldung einer Aktion oder die Freigabe, finden Sie in ChatGPT.'
+    'Was in keiner Datei steht, etwa die Beschreibung, die Einstiegsfragen, die Funktionen, die Anmeldung einer Aktion oder die Freigabe, finden Sie in ChatGPT.',
+  'category in the store': 'Kategorie im Store',
+  'sign-in of the action': 'Anmeldung der Aktion',
+  sharing: 'Freigabe',
+  'By its name, this seems to be the privacy policy of the action, not knowledge. An iHub integration has no field for it. If so, keep the text in your own records and remove the file from the project of the app.':
+    'Nach ihrem Namen scheint diese Datei die Datenschutzerklärung der Aktion zu sein und kein Wissen. Eine iHub-Integration hat kein Feld dafür. Wenn das stimmt, bewahren Sie den Text in Ihren eigenen Unterlagen auf und entfernen Sie die Datei aus dem Projekt der App.',
+  'By its name and its text, this file seems to be a note on the work on the GPT, not what the GPT should know. If so, remove it from the project of the app.':
+    'Nach Name und Text scheint diese Datei eine Notiz zur Arbeit am GPT zu sein und nicht das, was das GPT wissen soll. Wenn das stimmt, entfernen Sie sie aus dem Projekt der App.',
+  'By its name and its text, this file seems to tell how to set up or publish a GPT, not what the GPT should know. It has words for these settings: {1}. Copy from it what is missing in the app. Only then remove it from the project of the app.':
+    'Nach Name und Text scheint diese Datei zu beschreiben, wie man ein GPT einrichtet oder veröffentlicht, und nicht das, was das GPT wissen soll. Sie nennt diese Einstellungen: {1}. Übernehmen Sie daraus, was in der App fehlt. Entfernen Sie die Datei erst danach aus dem Projekt der App.',
+  'The same file as {1}. The project of the app has it once.':
+    'Dieselbe Datei wie {1}. Das Projekt der App hat sie einmal.',
+  'Note at the start of the instructions': 'Hinweis am Anfang der Anweisungen',
+  'The first lines of the instructions seem to tell people where to paste the text. They moved with it. If they are no part of the instructions, remove them in the app.':
+    'Die ersten Zeilen der Anweisungen scheinen zu sagen, wo man den Text einfügt. Sie wurden mit übernommen. Wenn sie nicht zu den Anweisungen gehören, entfernen Sie sie in der App.',
+  'Sign-in of the action': 'Anmeldung der Aktion',
+  'No API description could be used, so there is no integration for the action. Look up in the editor of the GPT how it signed in and which privacy policy it had. No export holds its key.':
+    'Keine API-Beschreibung war verwendbar, deshalb gibt es keine Integration für die Aktion. Sehen Sie im Editor des GPT nach, wie sie sich anmeldete und welche Datenschutzerklärung sie hatte. Kein Export enthält ihren Schlüssel.',
+  'Order of the starters': 'Reihenfolge der Einstiegsfragen',
+  'Sign-in of {1} in a document': 'Anmeldung von {1} in einem Dokument',
+  'Words about signing in stand in {1}. Look there before an admin connects the server.':
+    'Wörter zur Anmeldung stehen in {1}. Sehen Sie dort nach, bevor ein Administrator den Server verbindet.'
 };

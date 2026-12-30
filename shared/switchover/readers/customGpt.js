@@ -3,7 +3,7 @@
 
 import { inLanguage, joined, say } from '../messages.js';
 import { splitFrontMatter } from '../exportFiles.js';
-import { canonical, fingerprint, leavesOf, plainText, pointer } from '../ledger.js';
+import { asText, canonical, fingerprint, leavesOf, plainText, pointer } from '../ledger.js';
 import { addressWithoutKey } from '../secrets.js';
 import { settleBrokenApi } from './customGpt/apiFiles.js';
 import { capabilityIn, entriesOf, fieldOf, saysNone } from './customGpt/fields.js';
@@ -27,6 +27,7 @@ import {
   isAboutElse,
   settingsIn,
   settingsInHeadings,
+  startsWithPasteNote,
   tellsSignIn
 } from './customGpt/places.js';
 import { keysInDescription, sayKeys, signInField, signInInText } from './customGpt/signIn.js';
@@ -1516,8 +1517,11 @@ const SETUP_FIELD = {
   model: say`recommended model`,
   knowledge: say`knowledge files`,
   actions: say`actions`,
-  privacy: say`privacy policy of the action`
+  privacy: say`privacy policy of the action`,
+  category: say`category in the store`
 };
+/** The same with what a line on one file says beside them. */
+const TOLD_FIELD = { ...SETUP_FIELD, signIn: say`sign-in of the action`, sharing: say`sharing` };
 
 /** The fields of the files that stand for no field of a GPT, by their names. */
 function unknownFields(sources) {
@@ -1531,7 +1535,14 @@ function unknownFields(sources) {
         const isKnown =
           /^(gpt[-_ ]?)?store([-_ ]?(listing|settings))?$/i.test(key) ||
           (fieldOf(key) === 'actions' && typeof root[key] === 'object');
-        return !isTaken && !isKnown && !/\)$/.test(key) && !signInField({ [key]: root[key] });
+        const isPerson = SHARED_WITH.test(key) || OWNER.test(key);
+        return (
+          !isTaken &&
+          !isKnown &&
+          !isPerson &&
+          !/\)$/.test(key) &&
+          !signInField({ [key]: root[key] })
+        );
       })
       .map(key => (key.length > 60 ? `${key.slice(0, 59)}…` : key));
   });
@@ -1549,11 +1560,24 @@ function readLooseFiles(context) {
   const { instructions: path, api, fields: fieldPaths, skipped, empty } = sorted;
   if (!path) return;
   const textIn = file => (/\.(txt|md|markdown)$/i.test(file) ? files.text(file) : '');
-  const about = new Map(sorted.knowledge.map(file => [file, aboutTheSetup(files, file, path)]));
+  const main = readFields(files, path);
+  const isNamedIn = isNamedBy(files, plainText(main.found.instructions.value));
+  const about = new Map(
+    sorted.knowledge.map(file => [file, aboutTheSetup(files, file, path, isNamedIn(file))])
+  );
   /** Notes about the GPT itself: headings such as "Conversation starters". */
   const notes = sorted.knowledge.filter(file => about.get(file).fields.length > 0);
-  const knowledge = sorted.knowledge.filter(file => !notes.includes(file));
-  const main = readFields(files, path);
+  /** Files with the content of another one: an export beside the originals. */
+  const twins = twinsIn(
+    files,
+    sorted.knowledge.filter(file => !notes.includes(file))
+  );
+  const knowledge = sorted.knowledge.filter(file => !notes.includes(file) && !twins.has(file));
+  /** Whether nothing says that a file is something else than knowledge. */
+  const isPlain = file => {
+    const { isAdvice, isAddition, isStarters, isPrivacy, isNote } = about.get(file);
+    return ![isAdvice, isAddition, isStarters, isPrivacy, isNote].some(Boolean);
+  };
   const sources = [
     { path, ...main },
     ...fieldPaths.map(own => ({ path: own, ...readFieldFile(files, own) }))
@@ -1600,7 +1624,9 @@ function readLooseFiles(context) {
         : say`Differs from ${path}, which was used. Check which text is right.`
     });
   }
+  readLooseSharing(context, assistant, sources);
   readLooseStarters(context, assistant, placeOf('starters'));
+  settleSecondFields(context, assistant, sources);
   /** The only document called like the starters, when nothing else has them and its list is clear. */
   const starterFiles = knowledge.filter(file => about.get(file).isStarters);
   const starterFile =
@@ -1701,21 +1727,20 @@ function readLooseFiles(context) {
   }
   const spare = unknownFields(sources);
   const actions = readLooseActions(context, assistant, sources);
+  const policies = knowledge.filter(file => about.get(file).isPrivacy);
   const missing = [
     !stated && 'name',
     !assistant.description.trim() && 'description',
     assistant.starters.length === 0 && 'starters',
     !assistant.model && 'model',
     !known && 'capabilities',
-    knowledge.length === 0 && !placeOf('knowledge') && 'knowledge',
-    api ? !placeOf('privacy') && !actions.hasPrivacy && 'privacy' : 'actions'
+    !knowledge.some(isPlain) && !placeOf('knowledge') && 'knowledge',
+    api
+      ? !placeOf('privacy') && !actions.hasPrivacy && !policies.length && 'privacy'
+      : !actions.hasActions && 'actions'
   ].filter(Boolean);
   // Without an action the report does not ask for its privacy policy, but a file can have it.
-  const wanted = api ? missing : [...missing, 'privacy'];
-  const unknown = [
-    ...missing.filter(field => field !== 'name').map(field => SETUP_FIELD[field]),
-    say`picture`
-  ];
+  const wanted = [...missing, ...(api ? [] : ['privacy']), 'category'];
   /**
    * The texts about the GPT that tell of a setting, and of which. What it should
    * know is no source: a document about models says nothing of the GPT.
@@ -1732,7 +1757,7 @@ function readLooseFiles(context) {
         fields: isElse ? fields.filter(field => !['name', 'description'].includes(field)) : fields
       };
     }),
-    ...setups.map(file => ({ file, fields: settingsIn(textIn(file)) })),
+    ...setups.map(file => ({ file, fields: settingsIn(textIn(file), true) })),
     ...sorted.knowledge
       .filter(file => !setups.includes(file) && tellsSignIn(textIn(file)))
       .map(file => ({ file, fields: ['signIn'] })),
@@ -1747,6 +1772,16 @@ function readLooseFiles(context) {
   ].filter(({ fields }) => fields.length > 0);
   const tell = field =>
     tellers.filter(({ fields }) => fields.includes(field)).map(({ file }) => file);
+  const unknown = [
+    ...missing.filter(field => field !== 'name').map(field => SETUP_FIELD[field]),
+    say`picture`,
+    tell('category').length > 0 && SETUP_FIELD.category
+  ].filter(Boolean);
+  /** What a file tells of, for its own line. */
+  const toldBy = (file, names = TOLD_FIELD) =>
+    (tellers.find(teller => teller.file === file)?.fields ?? [])
+      .map(field => names[field])
+      .filter(Boolean);
   /** `README.md (conversation starters, capabilities)` */
   const hints = tellers.flatMap(({ file, fields }) => {
     const found = wanted.filter(field => fields.includes(field));
@@ -1814,13 +1849,49 @@ function readLooseFiles(context) {
       ...(sorted.listedAsKnowledge.has(file) && {
         why: say`This is another version of the instructions. ${sorted.listedAsKnowledge.get(file)} names it among the knowledge files, so it is one of them here too. The instructions of the app are those of ${path}.`
       }),
+      ...(about.get(file).isPrivacy && {
+        why: say`By its name, this seems to be the privacy policy of the action, not knowledge. An iHub integration has no field for it. If so, keep the text in your own records and remove the file from the project of the app.`
+      }),
+      ...(about.get(file).isNote && {
+        why: say`By its name and its text, this file seems to be a note on the work on the GPT, not what the GPT should know. If so, remove it from the project of the app.`
+      }),
       ...(about.get(file).isAdvice && {
-        why: say`By its name and its text, this file seems to tell how to set up or publish a GPT, not what the GPT should know. If so, remove it from the project of the app.`
+        why:
+          toldBy(file).length > 0
+            ? say`By its name and its text, this file seems to tell how to set up or publish a GPT, not what the GPT should know. It has words for these settings: ${joined(toldBy(file), ', ')}. Copy from it what is missing in the app. Only then remove it from the project of the app.`
+            : say`By its name and its text, this file seems to tell how to set up or publish a GPT, not what the GPT should know. If so, remove it from the project of the app.`
       }),
       ...(name !== files.nameOf(file) && {
         why: say`The file had no ending, so iHub could not tell how to read it. It holds text and is now called ${name}.`
       })
     });
+  }
+  for (const [file, first] of twins) {
+    ledger.addFile(file, files.bytes(file));
+    used.add(file);
+    ledger.settle(file, '', {
+      assistant: assistant.key,
+      what: say`File ${file}`,
+      outcome: 'info',
+      why: say`The same file as ${first}. The project of the app has it once.`
+    });
+  }
+  if (startsWithPasteNote(assistant.instructions)) {
+    note(
+      say`Note at the start of the instructions`,
+      say`The first lines of the instructions seem to tell people where to paste the text. They moved with it. If they are no part of the instructions, remove them in the app.`,
+      { slot: 'instructions' }
+    );
+  }
+  if (!api && (sorted.brokenApis.length > 0 || actions.hasActions || tell('actions').length > 0)) {
+    note(
+      say`Sign-in of the action`,
+      joined([
+        say`No API description could be used, so there is no integration for the action. Look up in the editor of the GPT how it signed in and which privacy policy it had. No export holds its key.`,
+        tell('signIn').length > 0 &&
+          say`Words about signing in stand in ${listed(tell('signIn'))}. Look there how the action signed in, and compare it with the editor of the GPT.`
+      ])
+    );
   }
   for (const file of sorted.knowledge.filter(one => about.get(one).isAddition)) {
     note(
@@ -1891,8 +1962,7 @@ function readLooseFiles(context) {
     for (const file of list) {
       ledger.addFile(file, files.bytes(file));
       used.add(file);
-      const told = tellers.find(teller => teller.file === file)?.fields ?? [];
-      const names = told.map(field => SETUP_FIELD[field]).filter(Boolean);
+      const names = toldBy(file, SETUP_FIELD);
       ledger.settle(file, '', {
         assistant: assistant.key,
         what: say`File ${file}`,
@@ -1905,6 +1975,118 @@ function readLooseFiles(context) {
     }
   }
   noteUnknownSharing(context, assistant, tell('sharing'));
+}
+
+/** A file name as people write it in a text: `Price list.pdf`, `price_list`. */
+const asWritten = name =>
+  savedName(name)
+    .toLowerCase()
+    .replace(/[\s_-]+/g, ' ')
+    .trim();
+
+/** Tells of a file whether the instructions name it, with its ending or, for a name of several words, without. */
+function isNamedBy(files, instructions) {
+  const text = ` ${asWritten(instructions)} `;
+  return file => {
+    const name = asWritten(files.nameOf(file));
+    const stem = name.replace(/\.[a-z\d]{1,8}$/, '');
+    return text.includes(name) || (stem.includes(' ') && stem.length > 9 && text.includes(stem));
+  };
+}
+
+/** Files with the same content as one before them: `Map` of the second one to the first. */
+function twinsIn(files, paths) {
+  const first = new Map();
+  const twins = new Map();
+  for (const path of paths) {
+    const print = fingerprint(files.bytes(path));
+    if (first.has(print)) twins.set(path, first.get(print));
+    else first.set(print, path);
+  }
+  return twins;
+}
+
+/** Two files can hold the same starters, and only the second one their short titles. */
+function takeTitles(ledger, assistant, { path, at, value }) {
+  if (!Array.isArray(value) || value.length !== assistant.starters.length) return;
+  value.forEach((entry, index) => {
+    const starter = assistant.starters[index];
+    const title = isObject(entry) ? plainText(entry.title) : '';
+    if (!title.trim() || starter.title || title === starter.text) return;
+    starter.title = title;
+    ledger.claim(path, `${at}/${index}/title`, {
+      assistant: assistant.key,
+      slot: `starter:${index}`,
+      what: say`Conversation starter`,
+      reference: true
+    });
+  });
+}
+
+/** A field that a second file states too: the first one was used. */
+function settleSecondFields({ ledger }, assistant, sources) {
+  const plain = value =>
+    canonical(typeof value === 'string' ? value.trim() : [value].flat().map(textOfEntry));
+  for (const [field, what] of [
+    ['name', LOOSE_FIELDS.name],
+    ['description', LOOSE_FIELDS.description],
+    ['model', LOOSE_FIELDS.model],
+    ['starters', say`Conversation starter`],
+    ['capabilities', say`Capabilities`]
+  ]) {
+    const [first, ...others] = sources.filter(({ found }) => found[field]);
+    for (const { path, found } of others) {
+      const isSame = plain(found[field].value) === plain(first.found[field].value);
+      if (isSame && field === 'starters') {
+        takeTitles(ledger, assistant, { path, ...found[field] });
+      }
+      ledger.settle(path, found[field].at, {
+        assistant: assistant.key,
+        what: say`${what}, second copy`,
+        outcome: isSame ? 'info' : 'lost',
+        why: isSame
+          ? say`The same as in ${first.path}.`
+          : say`Differs from ${first.path}, which was used. Check which text is right.`
+      });
+    }
+  }
+}
+
+/** The text of an entry of a list, also of `{ title, text }`. */
+const textOfEntry = entry => {
+  const key = ['text', 'prompt', 'message', 'title'].find(
+    one => isObject(entry) && plainText(entry[one]).trim()
+  );
+  return key ? plainText(entry[key]) : plainText(entry);
+};
+
+const SHARED_WITH =
+  /^(?:shared?[-_ ]?with|sharing|visibility|access|audience|freigabe|sichtbarkeit)$/i;
+const OWNER = /^(?:owner|author|creator|created[-_ ]?by|maintainer|eigentümer|autor)$/i;
+
+/** Who could use the GPT and who made it, in a file of settings. */
+function readLooseSharing({ ledger }, assistant, sources) {
+  for (const { path, root } of sources) {
+    for (const [key, value] of Object.entries(root)) {
+      if (SHARED_WITH.test(key)) {
+        const people = Array.isArray(value) ? value.map(describePerson) : [];
+        const text = isObject(value)
+          ? describeSharing(value)
+          : people.length > 0
+            ? say`shared with ${listed(people)}`
+            : visibilityOf(value);
+        if (!plainText(text)) continue;
+        addAccess(assistant, text);
+        ledger.claim(path, pointer(key), {
+          assistant: assistant.key,
+          slot: 'access',
+          what: say`Sharing`
+        });
+      } else if (OWNER.test(key)) {
+        ledger.settle(path, pointer(key), { assistant: assistant.key, ...AUTHOR });
+      }
+    }
+  }
 }
 
 /** The files of skills beside a GPT: iHub takes skills in another place. */
@@ -1954,7 +2136,7 @@ const REPLACE =
 
 /** The name of a document in a text, with its folder. */
 const FILE_IN_TEXT =
-  /(?<![\p{L}\d_./<>{}[\]*%-])[\p{L}\d][\p{L}\d_./-]{0,100}\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|md|json)(?![\p{L}\d_-]|\.[\p{L}\d])/giu;
+  /(?<![\p{L}\d_./<>{}\]*%-])[\p{L}\d][\p{L}\d_./-]{0,100}\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|md|json|html?|rtf|odt|ya?ml)(?![\p{L}\d_-]|\.[\p{L}\d])/giu;
 /** The model is told to read it. */
 const READS =
   /(?<![\p{L}\d])(see|read|use|consult|open|check|search|refer to|look (?:in|at|up)|according to|based on|siehe|lies|lesen|nutze|verwende|laut|öffne|durchsuche|voir|lis|consulte[rz]?|leggi|leia)(?![\p{L}\d])/iu;
@@ -1965,6 +2147,27 @@ const WRITES =
 const MAY_MAKE_FILES =
   /(?:\.(?:md|markdown|txt|rst|py|js|mjs|cjs|ts|sh|bash|ps1|bat|toml|ya?ml)|(?:^|\/)(?:package\.json|Makefile))$/i;
 const IS_TEXT = /\.(?:md|markdown|txt|rst|ya?ml)$/i;
+/** The first words of `Price list 2024.pdf`: behind a quotation mark, at the start of an entry, or in capitals. */
+function wholeName(before) {
+  const [, quoted] = /["“„«`']([\p{L}\d][^"“”„«»`'\n]{0,80}[ ])$/u.exec(before) ?? [];
+  // `report --out plan.json` in quotation marks is a command.
+  if (quoted && !COMMAND.test(quoted) && !/(?:^| )-/.test(quoted)) return quoted;
+  const [, entry] =
+    /^[ \t]*(?:[-*+•]|\d{1,3}[.)])[ \t]+((?:[\p{L}\d][\p{L}\d&_-]*[ ]){1,8})$/u.exec(before) ?? [];
+  const [, capitals = ''] = /(?:^|[ (])((?:[\p{Lu}\d][\p{L}\d&_-]*[ ]){1,6})$/u.exec(before) ?? [];
+  const found = entry ?? capitals;
+  // `See Hotels.pdf` and `Read the hotels.pdf` name only the last word.
+  const words = found.split(' ');
+  const verb = words.findLastIndex(
+    word =>
+      READS.test(word) ||
+      WRITES.test(word) ||
+      // `A Documentation.pdf` is a name, `a documentation.pdf` is not.
+      /^(?:[Tt]he|a|[Aa]n|[Ii]n|[Aa]nd|[Oo]r|[Dd]er|[Dd]ie|[Dd]as|[Uu]nd|[Oo]der)$/.test(word)
+  );
+  return words.slice(verb + 1).join(' ');
+}
+
 /** `budget.xlsx the user uploads` */
 const BROUGHT =
   /^[`"'“”„*]{0,3} (?:(?:that|which) )?(?:(?:the |your )?(?:users?|customers?|clients?)|they|der nutzer|die nutzer)(?![\p{L}\d])/iu;
@@ -2014,7 +2217,9 @@ function filesNamed(text, others) {
     });
   });
   for (const { line, isOwn, isCode, above } of isIn) {
-    for (const { 0: name, index } of line.matchAll(FILE_IN_TEXT)) {
+    for (const { 0: last, index: end } of line.matchAll(FILE_IN_TEXT)) {
+      const name = wholeName(line.slice(Math.max(0, end - 100), end)) + last;
+      const index = end + last.length - name.length;
       const before = line.slice(Math.max(0, index - 100), index);
       const sentence = before.split(/[.!?;]\s/).pop();
       const after = line.slice(index + name.length, index + name.length + 40);
@@ -2039,6 +2244,44 @@ function filesNamed(text, others) {
   const all = [...new Set(names)];
   return { read: all.filter(isRead), other: all.filter(name => !isRead(name)) };
 }
+
+/**
+ * The entries of a list below a heading or a sentence for the knowledge files,
+ * without an ending: `- Price list 2024 – all hotels`. Only those the upload does not hold.
+ */
+function documentsIn(text, files) {
+  const known = files.paths.map(path =>
+    asWritten(files.nameOf(path).replace(/\.[a-z\d]{1,8}$/i, ''))
+  );
+  const found = [];
+  let isList = false;
+  for (const line of text.split(/\r?\n/).map(one => one.slice(0, 300))) {
+    const [, entry] = /^[ \t]*(?:[-*+•]|\d{1,3}[.)])[ \t]+(\S.*)$/.exec(line) ?? [];
+    if (!entry) {
+      if (line.trim())
+        isList = LISTS_DOCUMENTS.test(line) && /^[ \t]*(?:#|\*\*)|[:：][ \t*]*$/.test(line);
+      continue;
+    }
+    if (!isList) continue;
+    const name = entry
+      .replace(/\*\*|__|["“”„`]/g, '')
+      .split(/[ \t][–—-][ \t]|[:：(]/)[0]
+      .trim();
+    const words = name.split(/[ \t]+/);
+    // A sentence says what to do with the files. A name is short and starts with a capital letter.
+    const isName =
+      words.length <= 7 &&
+      name.length > 3 &&
+      /^[\p{Lu}\d]/u.test(name) &&
+      !/[.?!]/.test(name) &&
+      !READS.test(words[0]) &&
+      !WRITES.test(words[0]);
+    if (isName && !known.some(one => one.includes(asWritten(name)))) found.push(name);
+  }
+  return [...new Set(found)];
+}
+const LISTS_DOCUMENTS =
+  /(?<![\p{L}\d])(?:knowledge (?:files?|base|documents?|sources?)|(?:attached|uploaded|reference|source) (?:files?|documents?)|wissensdateien|wissensdatenbank|hochgeladenen? (?:dateien|dokumente)|arquivos de conhecimento|archivos de conocimiento|fichiers de connaissances?)(?![\p{L}\d])/iu;
 
 /** What in the instructions points to something that is not there. `notes` tell how to set up the GPT. */
 function noteOpenPlaces({ files, ledger }, assistant, notes) {
@@ -2065,9 +2308,12 @@ function noteOpenPlaces({ files, ledger }, assistant, notes) {
     // All of a program is code, so it stands here as a block of it.
     .map(path => (IS_TEXT.test(path) ? '' : '```\n') + files.text(path))
     .filter(one => one.trim() !== text.trim());
-  const isMissing = name => !known.has(nameOf(name));
+  const isMissing = name =>
+    !known.has(nameOf(name)) &&
+    // `Read Hotels.pdf` can stand for `Hotels.pdf`, whatever word is in front of it.
+    !known.has(nameOf(name.slice(name.lastIndexOf(' ') + 1)));
   const named = filesNamed(text, programs);
-  const names = named.read.filter(isMissing);
+  const names = [...named.read.filter(isMissing), ...documentsIn(text, files)];
   const doubtful = named.other.filter(isMissing);
   if (names.length > 0) {
     ledger.note({
@@ -2144,7 +2390,10 @@ function readLooseActions({ ledger }, assistant, sources) {
       }
     }
   };
-  return { signIns, hasPrivacy, settleRest };
+  const hasActions = sources.some(({ root }) =>
+    Object.keys(root).some(name => fieldOf(name) === 'actions' && leavesOf(root[name]).length > 0)
+  );
+  return { signIns, hasActions, hasPrivacy, settleRest };
 }
 
 /** Starters as a list, or as one text with a line for each. */
@@ -2165,15 +2414,48 @@ function readLooseStarters({ ledger }, assistant, place) {
     return;
   }
   place.value.forEach((entry, index) => {
+    const at = place.at + pointer(index);
     const key = ['text', 'prompt', 'message', 'title'].find(
       one => isObject(entry) && plainText(entry[one]).trim()
     );
     const text = key ? entry[key] : plainText(entry);
-    if (text.trim()) claim(`${place.at}${pointer(index, ...(key ? [key] : []))}`, text);
+    if (!text.trim()) return;
+    const starter = assistant.starters.length;
+    claim(`${at}${key ? pointer(key) : ''}`, text);
+    if (!key) return;
+    const title = ['title', 'label', 'name'].find(
+      one => one !== key && plainText(entry[one]).trim()
+    );
+    if (title) {
+      assistant.starters[starter].title = plainText(entry[title]);
+      ledger.claim(place.path, at + pointer(title), {
+        assistant: assistant.key,
+        slot: `starter:${starter}`,
+        what: say`Conversation starter`,
+        reference: true
+      });
+    }
+    settleFacts(
+      ledger,
+      place.path,
+      at,
+      assistant,
+      ['id', 'order', 'index', 'position'].map(name => [name, say`Order of the starters`])
+    );
   });
 }
 
 const SWITCH = { true: 'on', false: 'off' };
+
+/** `{ type: 'browser' }` as `browser`; what is no text stays one that nobody knows. */
+function capabilityText(entry) {
+  if (!isObject(entry)) return plainText(entry);
+  const name = ['type', 'name', 'id', 'capability', 'tool']
+    .map(key => plainText(entry[key]).trim())
+    .find(Boolean);
+  const isOff = [entry.enabled, entry.active, entry.on].includes(false);
+  return name ? `${name}${isOff ? ': off' : ''}` : asText(entry);
+}
 
 /** @returns {boolean} Whether the file says which capabilities the GPT had. */
 function readLooseCapabilities({ ledger }, assistant, place) {
@@ -2183,7 +2465,7 @@ function readLooseCapabilities({ ledger }, assistant, place) {
     typeof value === 'string'
       ? entriesOf(value).map(text => [text, at])
       : Array.isArray(value)
-        ? value.map((entry, index) => [plainText(entry), at + pointer(index)])
+        ? value.map((entry, index) => [capabilityText(entry), at + pointer(index)])
         : Object.entries(value).map(([key, entry]) => [
             [key, typeof entry === 'boolean' ? SWITCH[entry] : plainText(entry)].join(': '),
             at + pointer(key)
@@ -2197,7 +2479,8 @@ function readLooseCapabilities({ ledger }, assistant, place) {
     });
   let isKnown = false;
   for (const [text, entryAt] of entries) {
-    const found = capabilityIn(text);
+    const tool = TOOL_CAPABILITY.get(text);
+    const found = tool ? { capability: tool, isOn: true } : capabilityIn(text);
     if (found) {
       isKnown = true;
       const { capability, isOn } = found;
@@ -2659,6 +2942,20 @@ function cleanAddress(text) {
   }
 }
 
+/** Documents of the upload that name a server and tell how to sign in. */
+function textsOnSignIn({ files }, name, address) {
+  const host = new URL(address).host;
+  return files.paths.filter(path => {
+    if (!/\.(?:md|markdown|txt)$/i.test(path) || files.bytes(path).length > 300_000) return false;
+    const text = files.text(path);
+    const isAbout =
+      text.includes(host) ||
+      asWritten(path).includes(asWritten(name)) ||
+      asWritten(text).includes(asWritten(name));
+    return isAbout && settingsIn(text).includes('signIn');
+  });
+}
+
 /** One MCP server, for every app that comes out of its plugin. */
 function readMcpServer(context, assistants, path, at, name, config) {
   const { ledger } = context;
@@ -2731,6 +3028,15 @@ function readMcpServer(context, assistants, path, at, name, config) {
     outcome: 'manual',
     why: say`An admin sets the sign-in up again when connecting the server.`
   });
+  const texts = address ? textsOnSignIn(context, name, address.url) : [];
+  if (texts.length > 0) {
+    ledger.note({
+      assistant: first.key,
+      what: say`Sign-in of ${what} in a document`,
+      outcome: 'manual',
+      why: say`Words about signing in stand in ${listed(texts)}. Look there before an admin connects the server.`
+    });
+  }
   for (const key of ['enabled_tools', 'disabled_tools']) {
     ledger.settle(path, `${at}/${key}`, {
       assistant: first.key,

@@ -388,18 +388,14 @@ test('starters and additions among the knowledge stay files, and say what they a
   const result = await convert({
     'instructions.md': TEXT,
     'knowledge-files/conversation-starters.md': '## Trips\n- Where?',
-    'knowledge-files/extra.md':
-      'Add the following block to the bottom of instructions.md:\n\nBe kind.'
+    'docs/extra.md': 'Add the following block to the bottom of instructions.md:\n\nBe kind.'
   });
   assert.deepEqual(starters(appOf(result)), ['Where?']);
   assert.match(
     only(result, 'File knowledge-files/conversation-starters.md').why,
     /Its list also became the conversation starters/
   );
-  assert.equal(
-    only(result, 'Addition to the instructions: knowledge-files/extra.md').outcome,
-    'manual'
-  );
+  assert.equal(only(result, 'Addition to the instructions: docs/extra.md').outcome, 'manual');
 });
 
 test('the version to paste is taken, by its name or by a note', async () => {

@@ -65,12 +65,19 @@ its folder or a setup document marks as the one to paste into ChatGPT. Without s
 the longest one that fits the 8,000 characters of a GPT. The report shows the other one. If a list in
 your files names the other one as knowledge, it becomes knowledge.
 
+If several files could be the instructions, iHub takes the most likely one. The report names the
+others and says that this is an assumption. iHub refuses the upload only if no file is more likely
+than the others, or if the files belong to several GPTs.
+
 A document with a name such as `Trips_Conversation_Starters.md` becomes knowledge. If its list is
 clear, its entries also become the conversation starters of the app. The report says so.
 
-**A skill is no custom GPT.** If a `SKILL.md` lies beside the instructions of the GPT, only the
-instructions become an app. A folder that holds only a skill becomes an app too, and the report says
-that this is an assumption. To keep it as a skill, add it under **Admin → Skills** instead.
+If the same document is in the upload twice, the app gets it once.
+
+**A skill or a plugin is no custom GPT.** If one lies beside the instructions of the GPT, only the
+GPT becomes an app. The report names the skill or plugin and says what was not taken. A folder that
+holds only a skill becomes an app too, and the report says that this is an assumption. To keep it as
+a skill, add it under **Admin → Skills** instead.
 
 The report says what iHub assumed, for example the name of the GPT, and which settings it did not
 find. Look those up in ChatGPT.

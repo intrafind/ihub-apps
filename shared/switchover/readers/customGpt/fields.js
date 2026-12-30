@@ -156,9 +156,17 @@ function linesOfList(text) {
   const entries = [];
   const others = [];
   let isOpen = false;
+  let isForBuilder = false;
   for (const line of lines) {
     const plain = line.trim();
-    if (NO_ENTRY.test(plain)) {
+    const [, heading] = /^(?:#{1,6}[ \t]+|\*\*)([^*]+)/.exec(plain) ?? [];
+    const isEntry = LIST_SIGN.test(line) || ENTRY_LABEL.test(plain.replace(/^>[ \t]*/, ''));
+    if (entries.length > 0 && !isEntry && FOR_BUILDER.test(plain)) isForBuilder = true;
+    else if (heading && !isEntry) isForBuilder = false;
+    if (isForBuilder) {
+      others.push(plain.replace(/^#{1,6}[ \t]+/, ''));
+      isOpen = false;
+    } else if (NO_ENTRY.test(plain)) {
       const [, title] = /^#{1,6}[ \t]+(\S.*)$/.exec(plain) ?? [];
       if (title && !fieldOf(title)) others.push(title);
       isOpen = false;
@@ -178,6 +186,10 @@ function linesOfList(text) {
   }
   return { entries, others };
 }
+
+/** A heading or a line that ends the list: what follows is for the builder. */
+const FOR_BUILDER =
+  /^[^\p{L}]{0,8}(?:(?:builder|setup|usage|important|implementation|publishing)[ \t]+)?(?:notes?|tips?|hints?|reminders?|instructions? for|how to|hinweise?|anmerkung(?:en)?|tipps?|notas?|dicas?|consejos?|conseils?|remarques?)(?![\p{L}\d])[^.?!]{0,60}$/iu;
 
 /** What stands around the entries of a list: headings and sentences. */
 export const textsAround = text => linesOfList(text).others;

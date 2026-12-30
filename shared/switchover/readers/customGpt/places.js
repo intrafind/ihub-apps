@@ -170,14 +170,39 @@ const KNOWLEDGE_OF_GPT =
 const firstOf = lines => lines.find(line => line.trim()) ?? '';
 const isShort = (label, most) => label.split(/\s+/).length <= most;
 
+/** Words around the name of a field in a document: `Suggested description`, `Public name`. */
+const AROUND_FIELD = words(
+  /suggested|proposed|recommended|public|short|long|final|store|listing|gpt|app|assistant|empfohlene[rsn]?|vorgeschlagene[rsn]?|öffentliche[rsn]?|kurze?|sugerid[ao]s?|recomendad[ao]s?|públic[ao]s?|curt[ao]|cort[ao]|breve|suggérée?|publique|courte|suggerit[ao]|pubblic[ao]/iu
+);
+/** The field a label names, with such words or without. */
+function fieldOfLabel(label) {
+  const field = fieldOf(label);
+  if (field || !isShort(label, 6)) return field;
+  const plain = label
+    .replace(/^\d{1,2}[.)][ \t]*/, '')
+    .split(/[ \t]+/)
+    .filter(word => !AROUND_FIELD.test(word))
+    .join(' ');
+  return plain ? fieldOf(plain) : undefined;
+}
+const CATEGORY = words(/categor(?:y|ies|ía|ías|ia|ias|ie)|kategorien?|catégories?/iu);
+/** `Save → Anyone with the link`: the step of a setup in which people choose who can use the GPT. */
+const SHARES_IN_STEP =
+  /(?<![\p{L}\d])(?:save|publish|share|sharing|visibility|update|create|speichern|veröffentlich\p{L}*|teilen|publicar|guardar|salvar|publier|enregistrer|pubblica|salva)(?![\p{L}\d])[^\n]{0,80}(?<![\p{L}\d])(?:only me|just me|anyone|everyone|public(?:ly)?|link|(?:gpt )?store|workspace|private|invite[- ]only|nur ich|jeder|alle|öffentlich|privat|público|privado|todos|enlace|lien|tout le monde|chiunque|pubblico)(?![\p{L}\d])/iu;
+
 /** Whether a line is where a setting stands. */
 const TELLS = {
+  category: ({ line, label, isCode }) =>
+    !isCode &&
+    CATEGORY.test(label) &&
+    isShort(label, 5) &&
+    !/^[ \t]*\|[^|]*\|[ \t`]*(?:string|text)(?![\p{L}\d])/iu.test(line),
   // `name: …` in a piece of code and a row `| name | string |` are about something else.
   name: ({ line, label, isCode }) =>
     !isCode &&
-    fieldOf(label) === 'name' &&
+    fieldOfLabel(label) === 'name' &&
     !/^[ \t]*\|[^|]*\|[ \t`]*(?:string|text|str|varchar|required|yes|no)(?![\p{L}\d])/iu.test(line),
-  description: ({ label }) => fieldOf(label) === 'description',
+  description: ({ label }) => fieldOfLabel(label) === 'description',
   starters: ({ line, label, next }) =>
     (STARTERS.test(label) && isShort(label, 6)) ||
     (ASKS.test(line) && next.slice(0, 2).some(one => LIST_LINE.test(one))),
@@ -188,7 +213,7 @@ const TELLS = {
       isShort(label, 6) &&
       [line, ...next].some(one => A_CAPABILITY.test(one) || CANVAS.test(one))),
   model: ({ line, label, next }) =>
-    fieldOf(label) === 'model' ||
+    fieldOfLabel(label) === 'model' ||
     MODEL_WANTED.test(label) ||
     (MODEL.test(line) && MODEL_NAME.test(line)) ||
     (MODEL.test(label) && isShort(label, 6) && next.slice(0, 4).some(one => MODEL_NAME.test(one))),
@@ -228,13 +253,18 @@ const TELLS = {
 /**
  * The settings a text about a GPT tells of.
  *
+ * @param {boolean} [isSetup] - The text is about the setup of the GPT and nothing else, so
+ *   "Publish" in it speaks of the GPT.
  * @returns {string[]}
  */
-export function settingsIn(text) {
+export function settingsIn(text, isSetup = false) {
   const lines = linesOf(text);
+  const isStep = ({ line, isCode }) =>
+    !isCode && SHARES_IN_STEP.test(line) && !SHARES_ELSE.test(line);
   return Object.keys(TELLS).filter(
     field =>
       lines.some(TELLS[field]) ||
+      (isSetup && field === 'sharing' && lines.some(isStep)) ||
       // The words for sharing are tested with what is shared.
       (field !== 'sharing' && lines.some(({ line }) => CHINESE[field]?.test(line) ?? false))
   );
@@ -263,6 +293,9 @@ const OTHER_THING = words(
 );
 /** What only holds the files: a README about it can still be about one GPT. */
 const HOLDER = words(/repositor(?:y|ies)|repo|templates?|prompts|vorlagen/iu);
+const REPOSITORY = words(
+  /repositor(?:y|ies)|repo|source files|quelldateien|repositório|repositorio|dépôt/iu
+);
 const ONE_GPT = words(/(?:custom )?gpt/iu);
 /** `This repository contains …` speaks of the files, also when the GPT is one of them. */
 const TELLS_OF_FILES =
@@ -353,6 +386,7 @@ export function hasOpening(text, name) {
   const { title, sentence } = startOf(text);
   if (sentence.length < 20 || sentence.length > 400 || /\?$/.test(sentence)) return false;
   if (TELLS_OF_FILES.test(sentence)) return false;
+  if (REPOSITORY.test(sentence) && !GPT_THAT.test(sentence)) return false;
   if (GPT_THAT.test(sentence) && !isOther(sentence)) return true;
   if (isAboutElse(text) || isOther(sentence)) return false;
   // `Trip Desk – a custom GPT` is called Trip Desk.
@@ -426,3 +460,13 @@ export function isAddition(text, file = '') {
       return isAt || isTarget(to);
     });
 }
+
+/** Whether the first lines of a text say where to paste it: `Copy this into the Instructions field`. */
+export const startsWithPasteNote = text =>
+  text
+    .split(/\r?\n/)
+    .filter(line => line.trim())
+    .slice(0, 4)
+    .some(line => PASTE_NOTE.test(line.slice(0, 400)));
+const PASTE_NOTE =
+  /(?<![\p{L}\d])(?:paste|copy|kopier\p{L}*|füge[nt]?|cole|copie[rz]?|copia|pega|incolla)(?![\p{L}\d])[^\n]{0,120}(?<![\p{L}\d])(?:instructions?|anweisungen|instruções|instrucciones|istruzioni|gpt|chatgpt|builder|editor)(?![\p{L}\d])/iu;

@@ -328,7 +328,7 @@ test('fields in TOML tables, JSON and YAML', async () => {
     assert.deepEqual(starterTexts(app), ['Plan', 'Book']);
     assert.equal(app.websearch.enabled, true);
   }
-  assert.equal(linesOf(toml, 'author')[0].preview, 'Ann');
+  assert.equal(linesOf(toml, 'Author')[0].preview, 'Ann');
 });
 
 test('files called like a field, files without an ending, and files about the folder', async () => {
@@ -438,7 +438,8 @@ test('a configuration file beside the instructions is read', async () => {
       instructions: 'You plan trips.',
       conversation_starters: ['Plan a trip'],
       capabilities: { web_browsing: true, code_interpreter: false },
-      visibility: 'team'
+      visibility: 'team',
+      tone: 'calm'
     }
   });
   const [{ app }] = result.assistants;
@@ -450,7 +451,8 @@ test('a configuration file beside the instructions is read', async () => {
   assert.deepEqual(filesOf(result), []);
   const [copy] = linesOf(result, 'Instructions, second copy');
   assert.equal(copy.outcome, 'info');
-  assert.match(linesOf(result, 'Settings not known')[0].why, /does not know: visibility\./);
+  assert.match(linesOf(result, 'Settings not known')[0].why, /does not know: tone\./);
+  assert.equal(linesOf(result, 'Sharing')[0].preview, 'team');
   // A package file has a name too, but nothing of a GPT.
   const other = await convert({
     'instructions.txt': 'You plan trips.',
