@@ -1,8 +1,8 @@
 # Features — Unreleased
 
-## Word: Put an Uploaded Document into the Company Design, or Change It
+## Word: put an uploaded document into the company design, or change it
 
-**For:** users · **Available:** in apps with the **docx** skill
+**For:** users · **Available:** on by default, in apps with the **docx** skill
 
 Upload a Word document and ask for it in your company design, or ask for a change to it. iHub now works in your file instead of writing the document again from its text.
 

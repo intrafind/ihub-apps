@@ -290,6 +290,22 @@ function findMarker(body, pattern) {
   );
 }
 
+const isPageBreak = element =>
+  element.localName === 'br' && element.namespaceURI === NS.w && wAttr(element, 'type') === 'page';
+
+/** Whether a block has a page break with nothing to see after it. */
+export function endsOnPageBreak(node) {
+  const last = descendants(node)
+    .filter(
+      element =>
+        isPageBreak(element) ||
+        (element.localName === 't' && element.textContent.trim()) ||
+        ['drawing', 'pict', 'object'].includes(element.localName)
+    )
+    .at(-1);
+  return Boolean(last) && isPageBreak(last);
+}
+
 /**
  * Put nodes where a marker paragraph is and remove the marker. A section
  * break stored in the marker's own properties (`w:pPr/w:sectPr`) is kept as
@@ -299,10 +315,9 @@ function placeAtMarker(marker, nodes) {
   for (const node of nodes) marker.parentNode.insertBefore(node, marker);
   // A page break in the marker's paragraph ends the section it stands for:
   // keep it, as a paragraph of its own after what was put there, unless nothing was put there and the page is broken before it already.
-  const isPageBreak = br => br.namespaceURI === NS.w && wAttr(br, 'type') === 'page';
   let before = marker.previousSibling;
   while (before && before.nodeType !== 1) before = before.previousSibling;
-  const brokenBefore = !nodes.length && descendants(before, 'br').some(isPageBreak);
+  const brokenBefore = !nodes.length && Boolean(before) && endsOnPageBreak(before);
   if (!brokenBefore && descendants(marker, 'br').some(isPageBreak)) {
     const doc = marker.ownerDocument;
     const paragraph = doc.createElementNS(NS.w, 'w:p');
@@ -833,10 +848,14 @@ function setSectionStart(target, source) {
  * @param {Element[]} nodes - The content.
  * @param {Element|null} governing - The template section the content goes into.
  * @param {Element|null} lastOfContent - The last section of the content.
+ * @param {boolean} [followSingle] - Follow the content's page even when it has only one section.
  */
-function adaptSections(nodes, governing, lastOfContent) {
+function adaptSections(nodes, governing, lastOfContent, followSingle) {
   const breaks = nodes.map(node => firstChild(firstChild(node, 'pPr'), 'sectPr')).filter(Boolean);
-  if (!breaks.length) return;
+  if (!breaks.length) {
+    if (followSingle && governing && lastOfContent) followSection(governing, lastOfContent);
+    return;
+  }
   if (!governing) {
     for (const node of breaks) node.parentNode.removeChild(node);
     return;
@@ -965,6 +984,8 @@ export async function enableFieldUpdate(zip, mainPart, rels) {
  *   A `{{content}}` marker always wins.
  * @param {RegExp} [options.contentMarker] - The text of the paragraph the content replaces,
  *   instead of `{{content}}`.
+ * @param {boolean} [options.followPage] - Take the orientation and columns of content that has
+ *   only one section, too.
  * @param {boolean} [options.keepDocument] - The template is a document to add to: its
  *   `{{…}}` and its properties (author, title) stay as they are.
  * @param {(nodes: Element[]) => void} [options.onContent] - Sees the content before its styles
@@ -1064,14 +1085,19 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
   }
   await remapRelationships(ctx, nodes);
 
+  // The template can hold content of an earlier merge: `edit_docx` inserts one by one.
+  const idsOf = name =>
+    descendants(tplBody, name).map(e => Number(e.getAttribute('id') || wAttr(e, 'id')) || 0);
+  const drawingIds = new Set(idsOf('docPr'));
   let drawingId = 5000;
-  const bookmarkOffset = 10000;
+  const bookmarkOffset = Math.max(9999, ...idsOf('bookmarkStart')) + 1;
   for (const node of nodes) {
     for (const element of [node, ...descendants(node)]) {
       if (element.localName === 'numId' && numbering.has(wAttr(element, 'val'))) {
         setWAttr(element, 'val', numbering.get(wAttr(element, 'val')));
       } else if (element.localName === 'docPr' && element.namespaceURI === WP_NS) {
-        drawingId += 1;
+        do drawingId += 1;
+        while (drawingIds.has(drawingId));
         element.setAttribute('id', String(drawingId));
       } else if (element.localName === 'bookmarkStart' || element.localName === 'bookmarkEnd') {
         setWAttr(element, 'id', Number(wAttr(element, 'id')) + bookmarkOffset);
@@ -1109,7 +1135,7 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
     const sections = childElements(tplBody).filter(node => descendants(node, 'sectPr').length);
     clearBody(tplBody, [...toc, ...sections]);
   }
-  adaptSections(nodes, governing || null, lastSectPr(bodyOf(genDoc)));
+  adaptSections(nodes, governing || null, lastSectPr(bodyOf(genDoc)), options.followPage);
   // What is left of the template's own text, before the content goes in: a
   // placeholder in it that is not built in had no value. Text of the content
   // (which may hold "{{…}}" itself) does not count.

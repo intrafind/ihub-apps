@@ -194,6 +194,7 @@ export async function renderDocxRestyle(spec, assets = {}) {
     toc,
     tocTitle: labelsFor(spec.language).contents,
     updateFields: toc,
+    followPage: true,
     accent: primary,
     properties: { title, author: spec.author, language: spec.language }
   });

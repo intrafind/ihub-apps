@@ -433,6 +433,103 @@ describe('renderDocxRestyle', () => {
     assert.match(await read('word/numbering.xml'), new RegExp(`<w:num w:numId="${numId}"`));
   });
 
+  /** Restyle a body into the company template. */
+  const restyle = async (body, { template, ...extra } = {}) =>
+    open(
+      (
+        await renderDocxRestyle(
+          { title: 'x', colors: COLORS },
+          { document: await rawDocx({ body, ...extra }), wordTemplate: await company(template) }
+        )
+      ).buffer
+    );
+  const heading = (text, ppr = '') =>
+    `<w:p><w:pPr>${ppr}<w:outlineLvl w:val="0"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+
+  it('gives typed contents their own page after a preface', async () => {
+    const { paragraph } = await restyle(
+      hand(LONG) + heading('Contents') + hand('Scope ... 2') + heading('Scope') + hand(LONG)
+    );
+    assert.match(paragraph('Contents'), /<w:pageBreakBefore\/>/);
+  });
+
+  it('keeps the colour of an empty status cell, and colours a bar beside a text', async () => {
+    const table = rows => `<w:tbl><w:tblPr/>${rows}</w:tbl>`;
+    const { xml } = await restyle(
+      heading('Scope') +
+        table(row(['1B365D', '1B365D'], ['Class', 'Rule']) + row(['FF0000', 'FFFFFF'], ['', 'a'])) +
+        hand(LONG) +
+        table(row(['00AA00', 'FFFFFF'], ['', 'A note']))
+    );
+    assert.match(xml, /w:fill="FF0000"/);
+    assert.doesNotMatch(xml, /w:fill="00AA00"/);
+  });
+
+  it('keeps the automatic number of a heading', async () => {
+    const { paragraph, read } = await restyle(
+      heading('Scope', '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="7"/></w:numPr>') +
+        heading('2. Typed') +
+        hand(LONG),
+      {
+        rels: `<Relationship Id="rIdN" Type="${R}/numbering" Target="numbering.xml"/>`,
+        contentTypes: `<Override PartName="/word/numbering.xml" ContentType="${WML}.numbering+xml"/>`,
+        parts: {
+          'word/numbering.xml': `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="3"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="7"><w:abstractNumId w:val="3"/></w:num></w:numbering>`
+        }
+      }
+    );
+    const id = /<w:numId w:val="(\d+)"/.exec(paragraph('Scope'))?.[1];
+    assert.ok(Number(id) > 0, paragraph('Scope'));
+    assert.match(await read('word/numbering.xml'), new RegExp(`<w:num w:numId="${id}"`));
+    assert.match(paragraph('2. Typed'), /<w:numId w:val="0"\/>/);
+  });
+
+  it('moves only the wording of the title to the cover', async () => {
+    const title = inner =>
+      `<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>My title</w:t></w:r>${inner}</w:p>`;
+    const styles =
+      '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/></w:style>';
+    const { xml, read } = await restyle(
+      title('<w:r><w:footnoteReference w:id="2"/></w:r>') + heading('Scope') + hand(LONG),
+      {
+        styles,
+        rels: `<Relationship Id="rIdF" Type="${R}/footnotes" Target="footnotes.xml"/>`,
+        contentTypes: `<Override PartName="/word/footnotes.xml" ContentType="${WML}.footnotes+xml"/>`,
+        parts: {
+          'word/footnotes.xml': `<w:footnotes xmlns:w="${W}"><w:footnote w:id="2"><w:p><w:r><w:t>The note</w:t></w:r></w:p></w:footnote></w:footnotes>`
+        }
+      }
+    );
+    assert.equal(xml.match(/My title/g).length, 1);
+    assert.match(xml, /<w:footnoteReference /);
+    assert.match(await read('word/footnotes.xml'), /The note/);
+    // A section break counts only when something stands before the title.
+    const section = `<w:p><w:pPr><w:pStyle w:val="Title"/><w:sectPr>${LANDSCAPE}</w:sectPr></w:pPr><w:r><w:t>My title</w:t></w:r></w:p>`;
+    const rest = heading('Scope') + hand(LONG) + `<w:sectPr>${PORTRAIT}</w:sectPr>`;
+    assert.doesNotMatch((await restyle(section + rest, { styles })).xml, /landscape/);
+    assert.match((await restyle(hand('Preface') + section + rest, { styles })).xml, /landscape/);
+  });
+
+  it('keeps the break of an empty {{toc}} when text follows the break before it', async () => {
+    const pageBreak = '<w:r><w:br w:type="page"/></w:r>';
+    const breaks = async after => {
+      const template = `<w:p><w:r><w:t>{{title}}</w:t></w:r>${pageBreak}${after}</w:p><w:p><w:r><w:t>{{toc}}</w:t></w:r>${pageBreak}</w:p>`;
+      const { xml } = await restyle(heading('Contents') + hand('Scope 2') + hand(LONG), {
+        template
+      });
+      return xml.match(/w:type="page"/g).length;
+    };
+    assert.equal(await breaks(''), 1);
+    assert.equal(await breaks('<w:r><w:t>Introduction</w:t></w:r>'), 2);
+  });
+
+  it('keeps a document landscape that is landscape as a whole', async () => {
+    const { xml } = await restyle(
+      heading('Scope') + hand(LONG) + `<w:sectPr>${LANDSCAPE}</w:sectPr>`
+    );
+    assert.match(xml, /<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"\/>/);
+  });
+
   it("uses iHub's own design without a Word template", async () => {
     const { buffer } = await renderDocxRestyle(
       { title: 'x', colors: COLORS },
@@ -505,7 +602,9 @@ describe('renderDocxEdit', () => {
     const run = inner => `<w:r>${inner}</w:r>`;
     const char = type => run(`<w:fldChar w:fldCharType="${type}"/>`);
     const change = async (contents, oldText) => {
-      const document = await rawDocx({ body: contents + hand('Introduction') + hand(LONG) });
+      const document = await rawDocx({
+        body: contents + hand('Introduction', { ...BLUE, size: 26 }) + hand(LONG)
+      });
       const spec = { edits: [{ oldText, newText: 'Overview' }] };
       const result = await renderDocxEdit(spec, { document });
       return { ...result, xml: (await open(result.buffer)).xml };
@@ -520,6 +619,7 @@ describe('renderDocxEdit', () => {
     const typed = await change(hand('Introduction ..... 3'), 'Introduction');
     assert.match(typed.xml, /Introduction \.{5} 3/);
     assert.match(typed.xml, />Overview</);
+    assert.match(typed.warnings.join(), /other places/);
   });
 
   it('changes a text box in both copies Word keeps of it', async () => {
@@ -541,6 +641,39 @@ describe('renderDocxEdit', () => {
     const document = await rawDocx({ body: hand('Fill {{content}} and {{page}} later') });
     const { buffer } = await renderDocxEdit({ insert: [{ markdown: 'More' }] }, { document });
     assert.match((await open(buffer)).xml, /Fill \{\{content\}\} and \{\{page\}\} later/);
+  });
+
+  it('finds text across a tab, and keeps a tab of the new text', async () => {
+    const tabbed = `<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="900"/></w:tabs></w:pPr><w:r><w:t>First</w:t><w:tab/><w:t>Name</w:t></w:r></w:p>`;
+    const change = async (oldText, newText) => {
+      const document = await rawDocx({ body: tabbed + hand(LONG) });
+      const { buffer } = await renderDocxEdit({ edits: [{ oldText, newText }] }, { document });
+      return (await open(buffer)).xml.replace(/ xml:space="preserve"/g, '');
+    };
+    assert.match(await change('First\tName', 'Given name'), /<w:t>Given name<\/w:t><w:t\/>/);
+    assert.match(
+      await change('First Name', 'Last\tName'),
+      /<w:t>Last<\/w:t><w:tab\/><w:t>Name<\/w:t>/
+    );
+    assert.match(await change('Name', 'Names'), /<w:t>First<\/w:t><w:tab\/><w:t>Names</);
+  });
+
+  it('refuses a text that is a whole paragraph and stands elsewhere, too', async () => {
+    const document = await rawDocx({ body: hand('Approved') + hand(LONG) + hand('Not Approved') });
+    await assert.rejects(
+      renderDocxEdit({ edits: [{ oldText: 'Approved', newText: 'x' }] }, { document }),
+      /occurs 2 times/
+    );
+  });
+
+  it('gives every inserted picture an id of its own', async () => {
+    const png =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const insert = [{ markdown: `![a](${png})` }, { markdown: `![b](${png})` }];
+    const { xml } = await edit({ insert });
+    const ids = [...xml.matchAll(/<wp:docPr [^>]*?\bid="(\d+)"/g)].map(match => match[1]);
+    assert.equal(ids.length, 2);
+    assert.equal(new Set(ids).size, 2);
   });
 
   it('refuses text that is missing, ambiguous or spans paragraphs', async () => {

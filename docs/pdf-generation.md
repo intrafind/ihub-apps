@@ -163,7 +163,7 @@ With a [PDF conversion service](pdf-preview.md), the model sees the deck it made
 
 - **`edits`** replace text inside one paragraph or table cell and keep its formatting. An empty `newText` for a whole paragraph removes the paragraph. Text in headers and footers changes in every section.
 - **`insert`** adds content written in Markdown at the end, or next to a paragraph (`after`, `before`). `newPage: true` starts it on a new page. The content takes the document's styles. In a document formatted by hand, it takes the look of its headings and text.
-- All changes apply, or none. An `oldText` that is missing or occurs more than once is refused.
+- All changes apply, or none. An `oldText` that is missing or occurs more than once is refused. One exception: a heading that is exactly this text is changed, also when other text repeats it, and the result says so.
 - **Limits:** it does not record tracked changes, add comments or change pictures.
 
 ### `view_pdf_pages`: the pages of an uploaded PDF as a picture
@@ -245,7 +245,7 @@ A change to a document the chat made is an edit, not the whole document written 
 
 Every edit works on the newest version of the file in the chat, applies all its changes or none, keeps the file name, template and date, and stores the result as the file's new version; the earlier version stays in the Files list. An `oldText` must occur exactly once, so a replacement never lands in the wrong place. In Excel, formulas are not adjusted when rows move; the tool says so and the model updates the references in the same call.
 
-**Where the source lives.** `create_docx`, `create_pptx` and `create_xlsx` embed their own arguments (the Markdown, the slides, the sheets, the settings; never the user or the chat) in the file as a Custom XML Data part, `customXml/ihubSource.xml`, related to the main part as Office relates any custom XML. It is a standard Office Open XML part that the applications do not display; it adds the size of its source to the file. Because the source travels with the file, a stored artifact and a file of the current turn are edited the same way. `chat_artifacts_read` returns this source (Markdown, or the slides or sheets as JSON) for a document the chat made, so the model can copy `oldText` from it. A document made before this, one the user uploaded, or one saved by Office without the part has no source: the edit tool says so, and the model creates the document again once.
+**Where the source lives.** `create_docx`, `create_pptx` and `create_xlsx` embed their own arguments (the Markdown, the slides, the sheets, the settings; never the user or the chat) in the file as a Custom XML Data part, `customXml/ihubSource.xml`, related to the main part as Office relates any custom XML. It is a standard Office Open XML part that the applications do not display; it adds the size of its source to the file. Because the source travels with the file, a stored artifact and a file of the current turn are edited the same way. `chat_artifacts_read` returns this source (Markdown, or the slides or sheets as JSON) for a document the chat made, so the model can copy `oldText` from it. A document made before this, one the user uploaded, or one saved by Office without the part has no source. For a presentation or workbook, the edit tool says so, and the model creates the document again once. A Word document needs no source: `edit_docx` [changes the file itself](#edit_docx-change-a-word-document).
 
 ## Generated files
 

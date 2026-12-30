@@ -11,7 +11,7 @@ import {
   writeXmlPart
 } from '../ooxml/opcPackage.js';
 import { buildDocx } from './buildDocx.js';
-import { lookOf, tableOfContents } from './restyleDocx.js';
+import { headingsOf, lookOf, tableOfContents } from './restyleDocx.js';
 import {
   bodyOf,
   headerFooterParts,
@@ -55,14 +55,20 @@ const isFallback = ({ paragraph }) => Boolean(outermost(paragraph, 'Fallback'));
 
 const squash = text => text.replace(/[\s\u00a0]+/g, ' ').trim();
 
-/** The text elements of a paragraph itself, not those of a text box inside it. */
+/** The text and tab elements of a paragraph itself, not those of a text box inside it. */
 function textsOf(paragraph) {
-  return descendants(paragraph, 't').filter(t => {
-    let node = t.parentNode;
+  return descendants(paragraph).filter(element => {
+    let node = element.parentNode;
+    // `w:tabs` also holds `w:tab` elements: the tab stops of the paragraph.
+    if (element.localName !== 't' && (element.localName !== 'tab' || node.localName !== 'r')) {
+      return false;
+    }
     while (node && node.localName !== 'p' && node.localName !== 'Fallback') node = node.parentNode;
     return node === paragraph;
   });
 }
+
+const textOf = element => (element.localName === 'tab' ? '\t' : element.textContent);
 
 /** Where a text stands in a paragraph, whatever its white space: `[start, end]` pairs. */
 function rangesIn(paragraph, needle) {
@@ -70,7 +76,7 @@ function rangesIn(paragraph, needle) {
   const positions = [];
   let at = 0;
   for (const t of textsOf(paragraph)) {
-    for (const character of t.textContent.split('')) {
+    for (const character of textOf(t).split('')) {
       const blank = /[\s\u00a0]/.test(character);
       if (!blank || !squashed.endsWith(' ')) {
         squashed += blank ? ' ' : character;
@@ -108,12 +114,26 @@ function replaceRange(paragraph, [start, end], value) {
   let offset = 0;
   let first = true;
   for (const t of textsOf(paragraph)) {
-    const text = t.textContent;
+    const text = textOf(t);
     const from = Math.max(0, start - offset);
     const to = Math.min(text.length, end - offset);
     offset += text.length;
     if (from >= text.length || to <= 0) continue;
-    t.textContent = text.slice(0, from) + (first ? value : '') + text.slice(to);
+    // A match starts with a character that is not blank, so a tab is never its first element.
+    if (t.localName === 'tab') {
+      t.parentNode.removeChild(t);
+      continue;
+    }
+    const parts = (text.slice(0, from) + (first ? value : '') + text.slice(to)).split('\t');
+    const last = parts.pop();
+    for (const part of parts) {
+      const before = t.cloneNode(false);
+      before.textContent = part;
+      before.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
+      t.parentNode.insertBefore(before, t);
+      t.parentNode.insertBefore(t.ownerDocument.createElementNS(t.namespaceURI, 'w:tab'), t);
+    }
+    t.textContent = last;
     t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
     first = false;
   }
@@ -122,7 +142,7 @@ function replaceRange(paragraph, [start, end], value) {
 /** Remove a paragraph that an edit emptied, unless something else depends on it. */
 function removeIfEmpty(paragraph) {
   const holdsMore =
-    textsOf(paragraph).some(t => t.textContent.trim()) ||
+    textsOf(paragraph).some(t => textOf(t).trim()) ||
     ['drawing', 'pict', 'object', 'fldChar', 'br', 'sectPr'].some(
       name => descendants(paragraph, name).length
     );
@@ -135,10 +155,10 @@ function removeIfEmpty(paragraph) {
 /**
  * The matches that count when a text occurs more than once: not the copy of a
  * text box, not a line of a generated table of contents, and before all others
- * the one paragraph that is exactly this text (a heading that a typed table of
- * contents repeats).
+ * the one heading that is exactly this text: other text repeats headings (a
+ * typed table of contents), and no surrounding text could make one unique.
  */
-function narrow(matches, text, body) {
+function narrow(matches, text, body, headings) {
   const contents = new Set(
     tableOfContents(body, true).flatMap(node => [node, ...descendants(node, 'p')])
   );
@@ -148,37 +168,33 @@ function narrow(matches, text, body) {
   const wanted = squash(withoutMarkdown(text));
   const exact = found.filter(
     ({ paragraph }) =>
-      paragraph.parentNode === body &&
-      squash(
-        textsOf(paragraph)
-          .map(t => t.textContent)
-          .join('')
-      ) === wanted
+      headings.has(paragraph) && squash(textsOf(paragraph).map(textOf).join('')) === wanted
   );
   return {
     found: exact.length === 1 ? exact : found,
-    inContents: outside.length > 0 && outside.length < own.length
+    inContents: outside.length > 0 && outside.length < own.length,
+    elsewhere: exact.length === 1 && found.length > 1
   };
 }
 
-/** @returns {boolean} Whether a generated table of contents still shows the old text. */
-function applyEdit({ oldText, newText }, index, body, pages) {
+/** @returns {{ inContents?: boolean, elsewhere?: boolean }} Where the old text of a heading still stands. */
+function applyEdit({ oldText, newText }, index, body, pages, headings) {
   if (/\n/.test(oldText.trim()) || /\n/.test(newText.trim())) {
     throw new Error(
       `edits[${index}] spans several lines. Each edit changes text inside one paragraph or table cell: send one edit per paragraph, and "insert" for new paragraphs. No change was made.`
     );
   }
   let { matches, plain } = find([body], oldText);
-  let inContents = false;
+  let left = {};
   if (matches.length > 1) {
-    const narrowed = narrow(matches, oldText, body);
+    const narrowed = narrow(matches, oldText, body, headings);
     const { found } = narrowed;
     if (found.length !== 1) {
       throw new Error(
         `edits[${index}].oldText occurs ${found.length} times. Include enough surrounding text to make it unique. No change was made.`
       );
     }
-    ({ inContents } = narrowed);
+    left = narrowed;
     const box = outermost(found[0].paragraph, 'AlternateContent');
     const copies = matches.filter(
       match => box && isFallback(match) && outermost(match.paragraph, 'AlternateContent') === box
@@ -196,11 +212,11 @@ function applyEdit({ oldText, newText }, index, body, pages) {
     replaceRange(paragraph, range, plain ? withoutMarkdown(newText) : newText);
     if (!newText) removeIfEmpty(paragraph);
   }
-  return inContents;
+  return left;
 }
 
 /** Put the marker for new content where an insert wants it. */
-function placeMarker(doc, insert, index) {
+function placeMarker(doc, insert, index, headings) {
   const body = bodyOf(doc);
   const marker = doc.createElementNS(body.namespaceURI, 'w:p');
   const run = doc.createElementNS(body.namespaceURI, 'w:r');
@@ -214,7 +230,7 @@ function placeMarker(doc, insert, index) {
     return;
   }
   const [line] = anchor.split('\n');
-  const { found } = narrow(find([body], line).matches, line, body);
+  const { found } = narrow(find([body], line).matches, line, body, headings);
   if (found.length !== 1) {
     throw new Error(
       `insert[${index}]: the text of "${insert.after ? 'after' : 'before'}" ${found.length ? `occurs ${found.length} times; give more of the paragraph` : `does not occur in the document. ${READ_HINT}`}`
@@ -294,15 +310,22 @@ export async function editDocxInPlace({ edits = [], insert = [], language }, { d
       const page = await readXmlPart(zip, part);
       if (page) pages.push({ part, page });
     }
-    const inContents = edits.map((edit, index) =>
+    const headings = headingsOf(bodyOf(doc), (await stylesOf(zip, mainPart))?.doc);
+    const left = edits.map((edit, index) =>
       applyEdit(
         edit,
         index,
         bodyOf(doc),
-        pages.map(({ page }) => page.documentElement)
+        pages.map(({ page }) => page.documentElement),
+        headings
       )
     );
-    if (inContents.includes(true)) {
+    if (left.some(({ elsewhere }) => elsewhere)) {
+      warnings.push(
+        'Only the heading was changed. Its old text also stands in other places, for example in a typed table of contents: change those with edits of their own if they should follow.'
+      );
+    }
+    if (left.some(({ inContents }) => inContents)) {
       warnings.push(
         'The table of contents still shows the old text of a changed heading. Tell the user to update it in Word (right-click it, "Update field").'
       );
@@ -315,8 +338,9 @@ export async function editDocxInPlace({ edits = [], insert = [], language }, { d
     const zip = await openPackage(buffer);
     const mainPart = await mainPartOf(zip);
     const doc = await readXmlPart(zip, mainPart);
-    const look = lookOf(bodyOf(doc), (await stylesOf(zip, mainPart))?.doc);
-    placeMarker(doc, item, index);
+    const stylesDoc = (await stylesOf(zip, mainPart))?.doc;
+    const look = lookOf(bodyOf(doc), stylesDoc);
+    placeMarker(doc, item, index, headingsOf(bodyOf(doc), stylesDoc));
     writeXmlPart(zip, mainPart, doc);
     const target = await writePackage(zip);
     const layout = await readWordTemplateLayout(target);

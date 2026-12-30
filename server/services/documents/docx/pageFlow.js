@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { NS, childElements, descendants, firstChild } from '../ooxml/opcPackage.js';
-import { paragraphText, wAttr } from './wordTemplate.js';
+import { endsOnPageBreak, paragraphText, wAttr } from './wordTemplate.js';
 
 /**
  * Where the pages of a restyled document break. The template's page and fonts
@@ -56,7 +56,7 @@ function startsPage(blocks, index) {
       const last = blocks[index].parentNode && firstChild(blocks[index].parentNode, 'sectPr');
       return wAttr(firstChild(own || last, 'type'), 'val') !== 'continuous';
     }
-    if (hasPageBreak(blocks[at])) return true;
+    if (endsOnPageBreak(blocks[at])) return true;
     if (!isBlank(blocks[at])) return false;
   }
   return true;
@@ -127,7 +127,7 @@ export function flowPages(body, headings, { isContents, areaOf }) {
   };
   found.forEach((item, index) => {
     if (!isContents(item.text)) return;
-    if (index > 0) breakBefore(item);
+    breakBefore(item);
     breakBefore(found[index + 1]);
   });
   const chapters = found.filter(item => item.level === 1 && item.at > 0);

@@ -133,7 +133,7 @@ function colourMapper(hue, primary, accent) {
       }
       return isMain(colour) ? primary : hex;
     },
-    fill(hex, empty) {
+    fill(hex, isBar) {
       const colour = hslOf(hex);
       if (/^f{6}$/i.test(hex)) return hex;
       if (isNeutral(colour)) return colour.l > 0.85 ? LIGHT_GREY : hex;
@@ -141,8 +141,7 @@ function colourMapper(hue, primary, accent) {
         if (colour.l > 0.85) return LIGHT_GREY;
         return colour.l > 0.6 ? RULE_GREY : primary;
       }
-      // A coloured strip without text is decoration, not a status.
-      return empty && colour.l < 0.6 ? accent : hex;
+      return isBar && colour.l < 0.6 ? accent : hex;
     },
     border(hex) {
       const colour = hslOf(hex);
@@ -177,8 +176,13 @@ function mapColours(root, colours) {
     const fill = wAttr(shd, 'fill');
     if (!isHex(fill)) continue;
     const cell = shd.parentNode?.localName === 'tcPr' ? shd.parentNode.parentNode : null;
-    const empty = Boolean(cell) && !descendants(cell, 't').some(t => t.textContent.trim());
-    setWAttr(shd, 'fill', colours.fill(fill, empty));
+    // An empty coloured cell in a table of one row is a bar beside a text. In
+    // any other table its colour can be a status.
+    const isBar =
+      Boolean(cell) &&
+      childElements(cell.parentNode.parentNode, 'tr').length === 1 &&
+      !descendants(cell, 't').some(t => t.textContent.trim());
+    setWAttr(shd, 'fill', colours.fill(fill, isBar));
   }
   for (const element of descendants(root)) {
     if (element.localName === 'color' && element.namespaceURI === NS.w) {
@@ -359,12 +363,42 @@ function setProperties(paragraph, children) {
   else paragraph.insertBefore(properties, paragraph.firstChild);
 }
 
+/**
+ * Remove a paragraph whose text now stands on the cover. What the cover does
+ * not take over stays: a note, a picture, the end of a section with content.
+ */
+function removeWording(body, paragraph) {
+  const blocks = childElements(body);
+  const endsSection =
+    firstChild(firstChild(paragraph, 'pPr'), 'sectPr') &&
+    blocks
+      .slice(0, blocks.indexOf(paragraph))
+      .some(node => node.localName === 'tbl' || paragraphText(node).trim());
+  const holdsMore = ['drawing', 'pict', 'object', 'footnoteReference', 'endnoteReference'].some(
+    name => descendants(paragraph, name).length
+  );
+  if (!endsSection && !holdsMore) {
+    body.removeChild(paragraph);
+    return;
+  }
+  for (const run of descendants(paragraph, 'r')) {
+    if (closest(run, 'p') !== paragraph) continue;
+    for (const child of childElements(run)) {
+      if (['t', 'br', 'tab'].includes(child.localName)) run.removeChild(child);
+    }
+  }
+}
+
 const RUN_PROPERTIES_OF_HEADINGS = new Set(['rStyle', 'vertAlign', 'lang']);
 
 function makeHeading(item, styleId, withoutNumber) {
   const doc = item.paragraph.ownerDocument;
   const properties = [wElement(doc, 'pStyle', { val: styleId })];
-  if (withoutNumber) {
+  const own = firstChild(firstChild(item.paragraph, 'pPr'), 'numPr');
+  if (own) {
+    // The author numbered this heading: that number stays.
+    properties.push(own);
+  } else if (withoutNumber) {
     // The number is typed: the template's own numbering would add a second one.
     const numbering = wElement(doc, 'numPr');
     numbering.appendChild(wElement(doc, 'numId', { val: 0 }));
@@ -767,6 +801,14 @@ function paragraphItems(body, reader, without = []) {
     }));
 }
 
+/** The heading paragraphs of a document (its title, too), real ones or recognised by their look. */
+export function headingsOf(body, stylesDoc) {
+  const reader = styleReader(stylesDoc);
+  const items = paragraphItems(body, reader, tableOfContents(body));
+  findHeadings(items, reader);
+  return new Set(items.filter(item => item.level !== undefined).map(item => item.paragraph));
+}
+
 /**
  * How a document that is formatted by hand looks, so that new content can look
  * the same: the properties of its running text and of each heading level.
@@ -885,12 +927,12 @@ export async function normalizeForTemplate(source, options) {
       (reader.nameOf(styleIdOf(next.paragraph)) === 'subtitle' ||
         next.runs.every(run => run.italic || run.size > bodySize + 2));
     if (options.titleOnCover) {
-      body.removeChild(titleItem.paragraph);
+      removeWording(body, titleItem.paragraph);
       items.splice(items.indexOf(titleItem), 1);
       if (isSubtitle) {
         subtitle = next.text;
         if (options.subtitleOnCover) {
-          body.removeChild(next.paragraph);
+          removeWording(body, next.paragraph);
           items.splice(items.indexOf(next), 1);
         }
       }
