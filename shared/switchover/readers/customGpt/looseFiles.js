@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { splitFrontMatter } from '../../exportFiles.js';
-import { plainText } from '../../ledger.js';
+import { leavesOf, plainText, pointer } from '../../ledger.js';
 import { joined, say } from '../../messages.js';
 import { foldersOf, listed, spoken } from '../support.js';
 import { chooseApi } from './apiFiles.js';
-import { entriesOf, fieldOf, fieldsIn, startersIn, textsAround } from './fields.js';
-import { fieldsNamed, readFieldLines, readHeadings } from './headings.js';
+import { capabilityIn, fieldOf, fieldsIn, startersIn } from './fields.js';
+import { SAYS_COPY, fieldsNamed, listOf, readFieldLines, readHeadings } from './headings.js';
 import { isAddition, listsAsKnowledge, settingsIn, settingsInHeadings, titleOf } from './places.js';
 import { isSignInField } from './signIn.js';
 import { readTomlTexts } from './toml.js';
@@ -64,7 +64,7 @@ const SAYS_INSTRUCTIONS = new Set(
 const ABOUT_THE_FOLDER =
   /^(readme|licen[sc]e|copying|copyright|notice|changelog|changes|contributing|contributors|authors|code[_-]of[_-]conduct|security)([._-][\w-]+)?(\.(txt|md|markdown|rst))?$/i;
 /** What is left of a name such as `gpt-instructions.txt` is no name of a GPT. */
-const SAYS_NOTHING = new Set('gpt custom my the of for text txt'.split(' '));
+const SAYS_NOTHING = new Set('gpt gpts customgpt chatgpt custom my the of for text txt'.split(' '));
 /** Folders of a project that are called the same everywhere. */
 const TECHNICAL_FOLDER =
   /^(src|source|app|main|master|root|repo|project|config|configs?|configuration|settings|chatgpt|openai|gpts?|custom[-_ ]?gpts?|prompts?|instructions?|docs?|documents|data|files|assets|resources|export|exports|import|build|dist|public|content|knowledge|new[-_ ]folder|neuer[-_ ]ordner)$/i;
@@ -124,6 +124,16 @@ function nameInFile(name) {
 }
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+/** A record of ChatGPT without a `display`: only its ID tells it from a file somebody wrote. */
+export const isFlatRecord = root => {
+  const own = isObject(root?.gizmo) ? root.gizmo : root;
+  return (
+    isObject(own) &&
+    !isObject(own.display) &&
+    /^g-(?!p-)/.test(plainText(root.id) || plainText(own.id)) &&
+    plainText(own.instructions).trim() !== ''
+  );
+};
 const isApi = root =>
   isObject(root) && ('openapi' in root || 'swagger' in root) && isObject(root.paths);
 
@@ -163,21 +173,129 @@ function withoutFence(text) {
   return inside.some(line => line.startsWith(mark)) ? text : inside.join('\n');
 }
 
+/** Where the lines of a file stand that became no field and no named part. */
+export const NOT_READ = '(rest)';
+/** The report shows this much of one value. */
+const PART_LENGTH = 1900;
+
+const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** Lines as values the report can show whole. */
+export function inParts(lines) {
+  const parts = [];
+  for (const line of lines) {
+    if (parts.length > 0 && parts.at(-1).length + line.length < PART_LENGTH) {
+      parts[parts.length - 1] += `\n${line}`;
+      continue;
+    }
+    for (let at = 0; at < line.length;) {
+      const end = at + PART_LENGTH;
+      const space = end < line.length ? line.lastIndexOf(' ', end) : -1;
+      const next = space > at ? space : end;
+      parts.push(line.slice(at, next));
+      at = next;
+    }
+  }
+  return parts;
+}
+
+/**
+ * Holds what was taken from a text against the text itself, whoever cut it up:
+ * a line that stands in no value goes into {@link NOT_READ}.
+ *
+ * @param {string[]} [titles] - Texts of it that are used elsewhere.
+ * @returns {{root: object, rest: {all: number, left: number, first: string}}} `rest`: the
+ *   characters of the text, those that are in no field of the GPT, and the first of them.
+ */
+function withRest(text, root, found, titles = []) {
+  // What names files, actions, a policy or a model has its own line and is not in the app.
+  const places = Object.entries(found)
+    .filter(([field]) => !['knowledge', 'actions', 'privacy', 'model'].includes(field))
+    .map(([, { at }]) => at);
+  const isUsed = at => places.some(place => at === place || place.startsWith(`${at}/`));
+  const used = new Set(titles.map(lettersOf));
+  const other = new Set();
+  const names = new Set();
+  /** Names the report shows. */
+  const shownNames = new Set();
+  const entries = [];
+  const shown = {};
+  for (const [key, value] of Object.entries(root)) {
+    const known = isUsed(pointer(key)) ? used : other;
+    const name = lettersOf(key.replace(/ \((?:\d+|around the block)\)$/, ''));
+    names.add(lettersOf(key.split(/[(:：–—]| - /, 1)[0]));
+    if (known === other && !fieldOf(key)) shownNames.add(name);
+    for (const [, leaf] of leavesOf(value)) {
+      const one = plainText(leaf);
+      // A line among the capabilities that names none sets nothing in the app.
+      const isIdle = fieldOf(key) === 'capabilities' && !capabilityIn(one);
+      const set = isIdle ? other : known;
+      if (Array.isArray(value)) entries.push({ known: set, letters: lettersOf(one) });
+      for (const line of one.split(/\r?\n/)) set.add(lettersOf(line));
+    }
+    const isLong = one => typeof one === 'string' && one.length > PART_LENGTH;
+    const parts = one => (isLong(one) ? inParts(one.split(/\r?\n/)) : one);
+    const isKept =
+      known === used || !(isLong(value) || (Array.isArray(value) && value.some(isLong)));
+    Object.defineProperty(shown, key, {
+      value: isKept ? value : [value].flat().flatMap(parts),
+      enumerable: true
+    });
+  }
+  // An entry lost its label or its marks, or was several lines.
+  const few = entries.length <= 200 ? entries.filter(({ letters }) => letters) : [];
+  const inEntry = letters =>
+    few.find(one => one.letters.includes(letters) || letters.endsWith(one.letters))?.known;
+  const missing = [];
+  const rest = { all: 0, left: 0, first: '' };
+  for (const line of text.split(/\r?\n/)) {
+    const letters = lettersOf(line);
+    if (!letters || /^[ \t>]*(?:```|~~~)[\w-]*[ \t]*$/.test(line)) continue;
+    const size = line.trim().length;
+    rest.all += size;
+    const isName = line.length <= 120 && names.has(lettersOf(line.split(/[(:：–—]| - /, 1)[0]));
+    const value = lettersOf(line.slice(line.search(/[:：]/) + 1));
+    const known =
+      [used, other].find(set => set.has(letters)) ??
+      (isName && [used, other].find(set => set.has(value))) ??
+      inEntry(letters);
+    if (known === used) continue;
+    // The name of a part, also `INSTRUCTIONS (copy this)`.
+    const isBare = names.has(letters) || (SAYS_COPY.test(line) && line.trim().length <= 60);
+    if (!known && (shownNames.has(letters) || (isName && isBare))) continue;
+    rest.left += size;
+    rest.first ||= line.trim().slice(0, 80);
+    if (!known) missing.push(line.trim());
+  }
+  if (missing.length > 0) shown[NOT_READ] = inParts(missing);
+  return { root: shown, rest };
+}
+
+/** The comments of a YAML or TOML file: its values do not hold them. */
+const commentsOf = (path, text) =>
+  /\.json$/i.test(path)
+    ? ''
+    : text
+        .split(/\r?\n/)
+        .filter(line => /^[ \t]*#/.test(line))
+        .join('\n');
+
 /**
  * What one file says of a GPT.
  *
  * @returns {{root: unknown, found: object, isClear: boolean, isWhole?: boolean, title?: string}}
  *   `root` is what goes into the ledger, `found` where the fields stand in it,
- *   `isClear` whether nothing but a GPT is written like this.
+ *   `isClear` whether nothing but a GPT is written like this, `rest` what {@link withRest} says.
  */
 export function readFields(files, path) {
   const data = dataOf(files, path);
   if (isObject(data)) {
     const found = fieldsIn(data);
     const isClear = Boolean(found.instructions);
-    if (isClear || DATA.test(path)) return { root: data, found, isClear };
-    if (Object.keys(found).length > 0 && !isNamedSo(files.nameOf(path))) {
-      return { root: data, found, isClear };
+    const hasFields = Object.keys(found).length > 0 && !isNamedSo(files.nameOf(path));
+    if (isClear || DATA.test(path) || hasFields) {
+      const { root } = withRest(commentsOf(path, files.text(path)), data, found);
+      return { root, found, isClear };
     }
   }
   const text = files.text(path);
@@ -198,14 +316,24 @@ export function readFields(files, path) {
     // A field that stands in both places keeps both.
     const twice = Object.keys(front).filter(key => Object.hasOwn(form.root, key));
     for (const key of twice) root[`${key} (front matter)`] = front[key];
-    return { root, found: fieldsIn(root), isClear: true, title: form.title, hasHeadings: true };
+    const found = fieldsIn(root);
+    const comments = commentsOf(path, text.slice(0, text.length - whole.length));
+    return {
+      ...withRest(`${comments}\n${body}`, root, found, [form.title]),
+      found,
+      isClear: true,
+      title: form.title,
+      hasHeadings: true
+    };
   }
   let key = '(text)';
   while (Object.hasOwn(front, key)) key = `(${key})`;
   const { instructions: _other, ...found } = fieldsIn(front);
+  const comments = commentsOf(path, text.slice(0, text.length - whole.length));
+  const places = { ...found, instructions: { at: `/${key}`, value: body } };
   return {
-    root: { ...front, [key]: whole },
-    found: { ...found, instructions: { at: `/${key}`, value: body } },
+    root: withRest(comments, { ...front, [key]: whole }, places).root,
+    found: places,
     isClear: TO_A_MODEL.test(body)
   };
 }
@@ -244,47 +372,56 @@ const ABOUT_SETUP = new Set(
   )
 );
 
-/** A note of the people who built the GPT about their work. */
-const ABOUT_WORK = new Set(
-  'milestone milestones roadmap todo todos backlog progress retrospective status comparison comparisons evaluation decisions worklog devlog meilenstein meilensteine fortschritt vergleich'.split(
+/** Among them those that name many other documents too. */
+const SAYS_LITTLE = new Set(
+  'checklist checkliste guide guia guía anleitung listing submission launch walkthrough howto'.split(
     ' '
   )
 );
+/** What only somebody who sets a GPT up does. */
+const BUILDS = /(?<![\p{L}\d])(?:builder|paste|upload|einfügen|hochladen)(?![\p{L}\d])/iu;
 const SAYS_PRIVACY =
   /(?<!\p{L})(?:privacy ?(?:policy|notice|statement)|datenschutz(?:erklärung|hinweise?)?|política de privacidade?|politique de confidentialité|informativa (?:sulla )?privacy)(?!\p{L})/u;
 /** A folder that is there for the knowledge alone; `docs` can hold anything. */
 const ONLY_KNOWLEDGE = /knowledge|wissen/;
 const inOwnFolder = path => foldersOf(path).some(folder => ONLY_KNOWLEDGE.test(spoken(folder)));
+/** `knowledge-hotels.md`, not `knowledge-files.md`, which can be about them. */
+const isCalledKnowledge = name =>
+  /^(?:knowledge|wissen)[-_ ](?!files?|base|list|setup|upload)/i.test(name);
 
 /**
  * Whether a document tells how the GPT was made, not what it should know.
  *
  * @returns {{fields: string[], isAdvice: boolean, isAddition: boolean, isStarters: boolean,
- *   starters: {title?: string, text: string}[], isPrivacy: boolean, isNote: boolean}}
+ *   starters: {title?: string, text: string}[], isPrivacy: boolean}}
  *   `fields` are the settings it has headings for. `isAdvice`: it is about publishing,
  *   keys or building. `isAddition`: it is a text for the end or the start of the
  *   instructions. `isStarters`: it is called like the starters, and `starters` are those in
  *   it when its list is clear. `isPrivacy`: it is called like the privacy policy.
- *   `isNote`: it is about the work on the GPT.
- * @param {boolean} [isRead] - The instructions name the file, so it is knowledge.
+ * @param {boolean} [isRead] - The instructions or a list name the file, so it is knowledge
+ *   unless its headings are those of a setup.
  */
 export function aboutTheSetup(files, path, instructions = '', isRead = false) {
-  // What the instructions name, or what lies among the knowledge, is knowledge.
-  const isKnowledge = isRead || inOwnFolder(path);
+  const isKnowledge = inOwnFolder(path) || isCalledKnowledge(files.nameOf(path));
   const text = isKnowledge ? '' : readableText(files, path);
   const named = text ? fieldsNamed(text) : [];
   const isForm =
-    named.length > 2 && named.some(field => ['starters', 'capabilities'].includes(field));
+    !isRead &&
+    named.length > 2 &&
+    named.some(field => ['starters', 'capabilities'].includes(field));
   const words = wordsIn(stemOf(files.nameOf(path)));
   const isNamedForPart = /\b(actions?|knowledge files?)\b/.test(words.join(' '));
-  const isNamedFor =
-    isNamedForPart ||
-    words.some(word => ABOUT_SETUP.has(word)) ||
-    /\b(api keys?|release notes)\b/.test(words.join(' '));
   const headings = settingsInHeadings(text);
   const told = /(?<![\p{L}\d])(?:custom |chat)?gpts?(?![\p{L}\d])/iu.test(text)
     ? settingsIn(text, true)
     : [];
+  const isNamedFor =
+    !isRead &&
+    (isNamedForPart ||
+      words.some(word => ABOUT_SETUP.has(word) && !SAYS_LITTLE.has(word)) ||
+      (words.some(word => SAYS_LITTLE.has(word)) &&
+        (told.length > 1 || BUILDS.test(text.slice(0, 100_000)))) ||
+      /\b(api keys?|release notes)\b/.test(words.join(' ')));
   const isSetup =
     told.length > 3 ||
     (headings.length > 1 && headings.some(field => ['starters', 'capabilities'].includes(field))) ||
@@ -293,20 +430,13 @@ export function aboutTheSetup(files, path, instructions = '', isRead = false) {
   const isStarters =
     SAYS_STARTERS.test(wordsIn(stem).join(' ')) ||
     (inKnowledgeFolder(path) && fieldOf(stem) === 'starters');
-  const isNote =
-    !isKnowledge &&
-    words.some(word => ABOUT_WORK.has(word)) &&
-    /(?<![\p{L}\d])(?:custom |chat)?(?:gpts?|prompts?|instructions|anweisungen)(?![\p{L}\d])/iu.test(
-      text
-    );
-  const isAdded = isAddition(text, instructions && files.nameOf(instructions));
+  const isAdded = !isRead && isAddition(text, instructions && files.nameOf(instructions));
   return {
     fields: isForm ? named : [],
     isAdvice:
       !isForm &&
       !isStarters &&
       !isAdded &&
-      !isNote &&
       (isNamedFor || isSetup) &&
       (/(?<![\p{L}\d])(custom |chat)?gpts?(?![\p{L}\d])/iu.test(text) ||
         // What a GPT has actions and knowledge files in.
@@ -317,8 +447,7 @@ export function aboutTheSetup(files, path, instructions = '', isRead = false) {
     isAddition: isAdded,
     isStarters,
     starters: isStarters ? startersIn(readableText(files, path)) : [],
-    isPrivacy: !isRead && SAYS_PRIVACY.test(words.join(' ')),
-    isNote
+    isPrivacy: !isRead && !isKnowledge && SAYS_PRIVACY.test(words.join(' '))
   };
 }
 
@@ -328,12 +457,14 @@ const SAYS_STARTERS =
 
 /** A text on the work is no description: that one is short, and has no headings but its title. */
 const isReport = text =>
-  text.length > 3000 ||
-  (text.length > 400 && (text.match(/^#{1,6}[ \t]/gm) ?? []).length > 2) ||
-  (text.length > 200 &&
-    /(?<![\p{L}\d])(?:completed|implemented|milestones?|next steps|project summary|deliverables|abgeschlossen|umgesetzt|nächste schritte|concluído|completado)(?![\p{L}\d])/iu.test(
-      text
-    ));
+  !readHeadings(text, 'description') &&
+  (text.length > 3000 ||
+    (text.length > 400 && (text.match(/^#{1,6}[ \t]/gm) ?? []).length > 2) ||
+    (text.length > 200 &&
+      (text.match(/^#{1,6}[ \t]/gm) ?? []).length > 1 &&
+      /(?<![\p{L}\d])(?:completed|implemented|milestones?|next steps|project summary|deliverables|abgeschlossen|umgesetzt|nächste schritte|concluído|completado)(?![\p{L}\d])/iu.test(
+        text
+      )));
 
 /** A file that holds one field and is called like it, such as `Conversation Starters`. */
 function fieldFile(files, path) {
@@ -378,30 +509,30 @@ export const HEADINGS = '(headings)';
 /** The fields of a file that stands beside the instructions, as {@link readFields} has them. */
 export function readFieldFile(files, path) {
   const data = dataOf(files, path);
-  if (isObject(data)) return { root: data, found: fieldsIn(data) };
+  if (isObject(data)) {
+    const found = fieldsIn(data);
+    return { root: withRest(commentsOf(path, files.text(path)), data, found).root, found };
+  }
   const field = fieldFile(files, path) ?? 'description';
   const text = files.text(path);
   const isList = field === 'starters' || field === 'capabilities';
-  const form = isList || !TEXT.test(path) ? null : readHeadings(text, field)?.root;
-  const own = form ?? (isList || data !== undefined ? null : readFieldLines(text, field));
-  if (own) return { root: own, found: fieldsIn(own) };
+  const form = isList || !TEXT.test(path) ? null : readHeadings(text, field);
+  const own = form?.root ?? (isList || data !== undefined ? null : readFieldLines(text, field));
+  if (own) {
+    const found = fieldsIn(own);
+    return { ...withRest(text, own, found, [form?.title ?? '']), found };
+  }
   // The title of a file with a description is no part of it.
   const [, title, rest] = isList
     ? []
     : (/^\s*#{1,6}[ \t]+(\S[^\n]*)\n([^]*\S)\s*$/.exec(text) ?? []);
   const body = title ? rest.trim() : text.trim();
-  const value = Array.isArray(data) ? data : isList ? entriesOf(text) : body;
-  const around = Array.isArray(data)
-    ? []
-    : isList
-      ? textsAround(text)
-      : title
-        ? [title.trim()]
-        : [];
-  return {
-    root: { [field]: value, ...(around.length > 0 && { [HEADINGS]: around }) },
-    found: { [field]: { at: `/${field}`, value } }
-  };
+  const list = isList && !Array.isArray(data) ? listOf(text, field) : undefined;
+  const value = Array.isArray(data) ? data : (list?.entries ?? body);
+  const around = Array.isArray(data) ? [] : (list?.around ?? (title ? [title.trim()] : []));
+  const found = { [field]: { at: `/${field}`, value } };
+  const root = { [field]: value, ...(around.length > 0 && { [HEADINGS]: around }) };
+  return { ...(Array.isArray(data) ? { root } : withRest(text, root, found)), found };
 }
 
 /**
@@ -434,7 +565,9 @@ export function sortLooseFiles(files) {
   const filled = all.filter(path => !empty.includes(path));
   const isAbout = path =>
     !inKnowledgeFolder(path) &&
-    (ABOUT_THE_FOLDER.test(files.nameOf(path)) || files.nameOf(path).startsWith('.'));
+    (ABOUT_THE_FOLDER.test(files.nameOf(path)) || files.nameOf(path).startsWith('.')) &&
+    // `instructions/security.md` is a part of the instructions.
+    !(/^security/i.test(files.nameOf(path)) && isNamedSo(foldersOf(path).at(-1) ?? ''));
   const skipped = filled.filter(isAbout);
   const paths = filled.filter(path => !skipped.includes(path));
 
@@ -516,10 +649,21 @@ export function sortLooseFiles(files) {
     IS_LIBRARY.test(wordsIn(stemOf(files.nameOf(path))).join(' ')) ||
     (stemOf(files.nameOf(path)).toLowerCase() === 'prompts' && called.length > 1);
   const real = called.filter(path => !isLibrary(path));
-  const byName = real.length > 0 ? real : called;
+  // The record of a GPT, or the text its configuration names, is one, whatever lies beside it.
+  const records = candidates.filter(path => isFlatRecord(dataOf(files, path)));
+  const stated = namedByConfig(files, candidates, configs);
+  const byName =
+    records.length === 1
+      ? records
+      : stated
+        ? [stated, ...called.filter(path => path !== stated)]
+        : real.length > 0
+          ? real
+          : called;
   const [first, ...more] = [byName, forms, candidates].find(list => list.length > 0);
   const textOf = path => plainText(readable.get(path)?.found.instructions?.value).trim();
-  const isSame = (a, b) => textOf(a).replace(/\s+/g, ' ') === textOf(b).replace(/\s+/g, ' ');
+  const plainOf = path => textOf(path).replace(/[\s#*_`]+/g, '');
+  const isSame = (a, b) => plainOf(a) === plainOf(b);
   // The same text as `.md` and `.txt`.
   const copies = more.filter(
     (path, at) =>
@@ -533,8 +677,7 @@ export function sortLooseFiles(files) {
   /** The version that its name or a note about the setup says to paste into ChatGPT. */
   const marked =
     rivals.length > 0
-      ? (namedByConfig(files, [instructions, ...rivals], configs) ??
-        markedForPaste(files, [instructions, ...rivals], filled))
+      ? (stated ?? markedForPaste(files, [instructions, ...rivals], filled))
       : undefined;
   if (marked) {
     versions = [instructions, ...rivals].filter(path => path !== marked);
@@ -686,7 +829,9 @@ function isNamedForGpt(files, path) {
   if (!TEXT.test(path)) return false;
   const words = wordsIn(stemOf(files.nameOf(path)));
   return (
-    (words.some(word => /^(?:custom|chat)?gpts?$/.test(word)) && words.some(isInstructionWord)) ||
+    (words.some(word => /^(?:custom|chat)?gpts?$/.test(word)) &&
+      // `custom-gpt.md` has no other word.
+      (words.some(isInstructionWord) || words.every(word => SAYS_NOTHING.has(word)))) ||
     Boolean(shortText(files, path) && readFields(files, path).hasHeadings)
   );
 }
@@ -742,11 +887,17 @@ function areSeveralGpts(files, paths, readable) {
   const current = paths.filter(path => !isOld(path));
   const stems = current.map(path => stemOf(files.nameOf(path)).toLowerCase());
   const dirs = current.map(dirOf);
+  /** What the folder is about, or `''` for `docs`, `prompts` or `v2`. */
+  const topicOf = dir => {
+    const folder = dir.split('/').at(-2) ?? '';
+    return TECHNICAL_FOLDER.test(folder) || /^v?\d/i.test(folder) ? '' : nameInFile(`${folder}.`);
+  };
+  const topics = dirs.map(topicOf);
   return stems.some((stem, at) =>
     stems.some(
       (other, index) =>
         index > at &&
-        other === stem &&
+        (other === stem || (topics[at] && topics[index] && topics[at] !== topics[index])) &&
         !dirs[at].startsWith(dirs[index]) &&
         !dirs[index].startsWith(dirs[at])
     )
@@ -785,6 +936,10 @@ function mostLikely(files, paths, readable) {
   return best.points > second.points ? best.path : undefined;
 }
 
+/** `instructions_file` in a configuration. */
+export const NAMES_INSTRUCTIONS =
+  /^(?:system[-_ ]?)?(?:instructions?|prompt)(?:[-_ ]?(?:file|path|source|ref))?$/i;
+
 /** The text a configuration names: `"instructions_file": "prompts/desk.md"`. */
 function namedByConfig(files, paths, configs) {
   const values = configs.flatMap(path => {
@@ -792,22 +947,16 @@ function namedByConfig(files, paths, configs) {
     const tables = [data, ...(isObject(data) ? Object.values(data) : [])].filter(isObject);
     return tables.flatMap(table =>
       Object.entries(table)
-        .filter(
-          ([key, value]) =>
-            typeof value === 'string' &&
-            /^(?:system[-_ ]?)?(?:instructions?|prompt)(?:[-_ ]?(?:file|path|source|ref))?$/i.test(
-              key
-            )
-        )
+        .filter(([key, value]) => typeof value === 'string' && NAMES_INSTRUCTIONS.test(key))
         .map(([, value]) => value.trim().replace(/^\.\//, '').toLowerCase())
     );
   });
-  const found = paths.filter(path =>
-    values.some(
-      value => value && (path.toLowerCase() === value || path.toLowerCase().endsWith(`/${value}`))
-    )
-  );
-  return found.length === 1 ? found[0] : undefined;
+  const ends = value => path => `/${path.toLowerCase()}`.endsWith(`/${value}`);
+  const names = values.filter(value => value && value.length < 300);
+  const found = paths.filter(path => names.some(value => ends(value)(path)));
+  // The file can lie in another folder than the configuration says.
+  const alike = paths.filter(path => names.some(value => ends(value.split('/').at(-1))(path)));
+  return [found, alike].find(list => list.length === 1)?.[0];
 }
 
 /**
@@ -845,7 +994,7 @@ export function howToUploadLooseFiles(files) {
     say`A custom GPT can be uploaded as the JSON answers of the Compliance API, as the plugin ZIP that OpenAI creates, or as the GPT record of the ChatGPT web app.`,
     say`If it exists only as files, put its instructions into one text file called "instructions.txt" (.md and .toml work too), add at most one OpenAPI file (.json or .yaml) and its documents, and upload one GPT at a time.`,
     problem,
-    say`What no file holds, such as the description, the conversation starters, the capabilities, the sign-in of an action or the sharing, you find in ChatGPT.`
+    say`What no file holds, such as the description, the conversation starters, the capabilities, the sign-in of an action or the sharing, you find in the product the files come from, such as ChatGPT.`
   ]);
 }
 

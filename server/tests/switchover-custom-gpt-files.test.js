@@ -498,7 +498,7 @@ test('notes on how the GPT was built are named, not used as knowledge', async ()
   assert.match(linesOf(result, 'Settings not known')[0].why, /Look first in docs\/gpt-setup\.md/);
   const [advice] = linesOf(result, 'File docs/publishing.md');
   assert.equal(advice.outcome, 'changed');
-  assert.match(advice.why, /not what the GPT should know/);
+  assert.match(advice.why, /It moved as knowledge/);
   assert.equal(linesOf(result, 'File docs/building-rules.md')[0].outcome, 'moved');
 });
 

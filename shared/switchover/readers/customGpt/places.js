@@ -57,7 +57,7 @@ const ACTIONS = words(
   /(?:gpt |custom )?actions?|(?:openapi )?schema(?: (?:url|address))?|aktionen|acciones|azioni|ações/iu
 );
 const PRIVACY = words(
-  /privacy policy(?: url)?|datenschutz(?:erklärung|hinweise)?|politique de confidentialité|política de privacidade?|informativa sulla privacy/iu
+  /privacy policy(?: url)?|datenschutz(?:erklärung|hinweise)?|politique de confidentialité|política de privacidade?|informativa sulla privacy|personvern(?:adresse|erklæring)?/iu
 );
 const SIGN_IN = words(
   /authentication|authorization|auth(?: (?:type|method))?|custom header(?: name)?|api[ _-]?keys?|oauth|bearer|sign[ -]?in|authentifizierung|anmeldung|api-schlüssel|authentification|autenticaci[oó]n|autenticazione|autenticação/iu
@@ -185,10 +185,10 @@ function fieldOfLabel(label) {
     .join(' ');
   return plain ? fieldOf(plain) : undefined;
 }
-const CATEGORY = words(/categor(?:y|ies|ía|ías|ia|ias|ie)|kategorien?|catégories?/iu);
+const CATEGORY = words(/categor(?:y|ies|ía|ías|ia|ias|ie)|kategori(?:en?)?|catégories?/iu);
 /** `Save → Anyone with the link`: the step of a setup in which people choose who can use the GPT. */
 const SHARES_IN_STEP =
-  /(?<![\p{L}\d])(?:save|publish|share|sharing|visibility|update|create|speichern|veröffentlich\p{L}*|teilen|publicar|guardar|salvar|publier|enregistrer|pubblica|salva)(?![\p{L}\d])[^\n]{0,80}(?<![\p{L}\d])(?:only me|just me|anyone|everyone|public(?:ly)?|link|(?:gpt )?store|workspace|private|invite[- ]only|nur ich|jeder|alle|öffentlich|privat|público|privado|todos|enlace|lien|tout le monde|chiunque|pubblico)(?![\p{L}\d])/iu;
+  /(?<![\p{L}\d])(?:save|publish|share|sharing|visibility|update|create|speichern|lagre|veröffentlich\p{L}*|teilen|publicar|guardar|salvar|publier|enregistrer|pubblica|salva)(?![\p{L}\d])[^\n]{0,80}(?<![\p{L}\d])(?:only me|just me|anyone|everyone|public(?:ly)?|link|(?:gpt )?store|workspace|private|invite[- ]only|nur ich|jeder|alle|öffentlich|privat|público|privado|todos|enlace|lien|tout le monde|chiunque|pubblico)(?![\p{L}\d])/iu;
 
 /** Whether a line is where a setting stands. */
 const TELLS = {

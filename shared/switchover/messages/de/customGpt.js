@@ -327,8 +327,6 @@ export default {
     'Sehen Sie zuerst hier nach, denn dort scheint die Einrichtung beschrieben zu sein: {1}.',
   'The files also have fields this importer does not know: {1}. One of them may be what is missing.':
     'Die Dateien haben auch Felder, die der Import nicht kennt: {1}. Eines davon kann das Fehlende sein.',
-  'By its name and its text, this file seems to tell how to set up or publish a GPT, not what the GPT should know. If so, remove it from the project of the app.':
-    'Nach Name und Text beschreibt diese Datei wohl, wie man einen GPT einrichtet oder veröffentlicht, und nicht, was der GPT wissen soll. Entfernen Sie sie in diesem Fall aus dem Projekt der App.',
   'This file seems to describe how the GPT was set up. It has headings for: {1}. Copy from there what is missing in the app. It was left out of the knowledge. If the GPT used it as knowledge, add it to the project of the app by hand.':
     'Diese Datei scheint zu beschreiben, wie der GPT eingerichtet war. Sie hat Überschriften für: {1}. Kopieren Sie von dort, was in der App fehlt. Sie wurde nicht als Wissen übernommen. Hat der GPT sie als Wissen verwendet, fügen Sie sie dem Projekt der App von Hand hinzu.',
   'ChatGPT and iHub do not read this kind of file as knowledge, so it was left out. The import works without it.':
@@ -430,12 +428,8 @@ export default {
   'Conversation starters from {1}': 'Einstiegsfragen aus {1}',
   'By its name, this file holds the conversation starters. Entries of its list that are now starters of the app: {1}. Compare them with ChatGPT.':
     'Nach ihrem Namen enthält diese Datei die Einstiegsfragen. Einträge ihrer Liste, die jetzt Einstiegsfragen der App sind: {1}. Vergleichen Sie sie mit ChatGPT.',
-  'Its list also became the conversation starters of the app. If the GPT did not use this file as knowledge, remove it from the project of the app.':
-    'Aus ihrer Liste wurden auch die Einstiegsfragen der App. Wenn das GPT diese Datei nicht als Wissen verwendet hat, entfernen Sie sie aus dem Projekt der App.',
   'By its name, this file holds conversation starters. It moved as knowledge only. If the GPT had these starters, add them to the app by hand.':
     'Nach ihrem Namen enthält diese Datei Einstiegsfragen. Sie wurde nur als Wissen übernommen. Wenn das GPT diese Einstiegsfragen hatte, tragen Sie sie von Hand in die App ein.',
-  'This file holds a text for the start or the end of the instructions. Add it there before you remove the file.':
-    'Diese Datei enthält einen Text für den Anfang oder das Ende der Anweisungen. Fügen Sie ihn dort ein, bevor Sie die Datei entfernen.',
   'This is another version of the instructions. {1} names it among the knowledge files, so it is one of them here too. The instructions of the app are those of {2}.':
     'Das ist eine andere Fassung der Anweisungen. {1} nennt sie unter den Wissensdateien, deshalb gehört sie auch hier dazu. Die Anweisungen der App stammen aus {2}.',
   'This file holds a text for the start or the end of the instructions. Add it there: the app has it only as a file of its project.':
@@ -444,8 +438,6 @@ export default {
     'Plugin oder Skill als GPT gelesen, das ist eine Annahme',
   'The upload also holds what may be the instructions of a GPT: {1}. They did not become an app of their own. If they are the GPT, upload them without the plugin or the skill.':
     'Die Dateien enthalten auch einen Text, der die Anweisungen eines GPT sein kann: {1}. Daraus wurde keine eigene App. Wenn er das GPT ist, laden Sie ihn ohne das Plugin oder den Skill hoch.',
-  'More than one file may hold the instructions. {1} was used, because its name and its text fit best. That is an assumption. If this file is the right one, put its text into the app.':
-    'Mehr als eine Datei kann die Anweisungen enthalten. Verwendet wurde {1}, weil Name und Text am besten passen. Das ist eine Annahme. Wenn diese Datei die richtige ist, tragen Sie ihren Text in die App ein.',
   'These files may hold the instructions too: {1}. See their lines.':
     'Auch diese Dateien können die Anweisungen enthalten: {1}. Siehe ihre Zeilen.',
   'The upload also holds {1}. That is no part of the GPT, so the app did not get it. To import a plugin or a skill as an app, upload it on its own.':
@@ -457,17 +449,9 @@ export default {
     'Es ist ein Plugin neben dem GPT und kein Teil davon, deshalb hat die App es nicht bekommen. Wenn Sie es brauchen, laden Sie das Plugin allein hoch.',
   'Each of these may be the instructions: {1}. If they are parts of one text, put them into one file. If one of them is the right one, leave the others out.':
     'Jede dieser Dateien kann die Anweisungen enthalten: {1}. Wenn sie Teile eines Textes sind, fassen Sie sie in einer Datei zusammen. Wenn eine davon die richtige ist, lassen Sie die anderen weg.',
-  'What no file holds, such as the description, the conversation starters, the capabilities, the sign-in of an action or the sharing, you find in ChatGPT.':
-    'Was in keiner Datei steht, etwa die Beschreibung, die Einstiegsfragen, die Funktionen, die Anmeldung einer Aktion oder die Freigabe, finden Sie in ChatGPT.',
   'category in the store': 'Kategorie im Store',
   'sign-in of the action': 'Anmeldung der Aktion',
   sharing: 'Freigabe',
-  'By its name, this seems to be the privacy policy of the action, not knowledge. An iHub integration has no field for it. If so, keep the text in your own records and remove the file from the project of the app.':
-    'Nach ihrem Namen scheint diese Datei die Datenschutzerklärung der Aktion zu sein und kein Wissen. Eine iHub-Integration hat kein Feld dafür. Wenn das stimmt, bewahren Sie den Text in Ihren eigenen Unterlagen auf und entfernen Sie die Datei aus dem Projekt der App.',
-  'By its name and its text, this file seems to be a note on the work on the GPT, not what the GPT should know. If so, remove it from the project of the app.':
-    'Nach Name und Text scheint diese Datei eine Notiz zur Arbeit am GPT zu sein und nicht das, was das GPT wissen soll. Wenn das stimmt, entfernen Sie sie aus dem Projekt der App.',
-  'By its name and its text, this file seems to tell how to set up or publish a GPT, not what the GPT should know. It has words for these settings: {1}. Copy from it what is missing in the app. Only then remove it from the project of the app.':
-    'Nach Name und Text scheint diese Datei zu beschreiben, wie man ein GPT einrichtet oder veröffentlicht, und nicht das, was das GPT wissen soll. Sie nennt diese Einstellungen: {1}. Übernehmen Sie daraus, was in der App fehlt. Entfernen Sie die Datei erst danach aus dem Projekt der App.',
   'The same file as {1}. The project of the app has it once.':
     'Dieselbe Datei wie {1}. Das Projekt der App hat sie einmal.',
   'Note at the start of the instructions': 'Hinweis am Anfang der Anweisungen',
@@ -479,5 +463,30 @@ export default {
   'Order of the starters': 'Reihenfolge der Einstiegsfragen',
   'Sign-in of {1} in a document': 'Anmeldung von {1} in einem Dokument',
   'Words about signing in stand in {1}. Look there before an admin connects the server.':
-    'Wörter zur Anmeldung stehen in {1}. Sehen Sie dort nach, bevor ein Administrator den Server verbindet.'
+    'Wörter zur Anmeldung stehen in {1}. Sehen Sie dort nach, bevor ein Administrator den Server verbindet.',
+  'By its name and its text, this file seems to tell how to set up or publish a GPT. It moved as knowledge.':
+    'Nach Name und Text scheint diese Datei zu beschreiben, wie man ein GPT einrichtet oder veröffentlicht. Sie ist als Wissen übernommen.',
+  'By its name and its text, this file seems to tell how to set up or publish a GPT. It moved as knowledge. It has words for these settings: {1}. Copy from it what is missing in the app.':
+    'Nach Name und Text scheint diese Datei zu beschreiben, wie man ein GPT einrichtet oder veröffentlicht. Sie ist als Wissen übernommen. Sie nennt diese Einstellungen: {1}. Übernehmen Sie daraus, was in der App fehlt.',
+  'By its name, this seems to be the privacy policy of the action. An iHub integration has no field for it. It moved as knowledge.':
+    'Dem Namen nach ist das die Datenschutzerklärung der Aktion. Eine iHub-Integration hat kein Feld dafür. Sie ist als Wissen übernommen.',
+  'This file holds a text for the start or the end of the instructions. Add it there. The app has it only as a file of its project.':
+    'Diese Datei enthält einen Text für den Anfang oder das Ende der Anweisungen. Fügen Sie ihn dort ein. Die App hat ihn nur als Datei ihres Projekts.',
+  'Its list also became the conversation starters of the app. The file is knowledge of the app too.':
+    'Aus ihrer Liste wurden auch die Einstiegsfragen der App. Die Datei gehört außerdem zum Wissen der App.',
+  'More than one file may hold the instructions. {1} was used, because its name and its text fit best. That is an assumption. If this file is the right one, put its text into the app. If these are two GPTs, upload them one at a time.':
+    'Mehr als eine Datei kann die Anweisungen enthalten. Verwendet wurde {1}, weil Name und Text am besten passen. Das ist eine Annahme. Wenn diese Datei die richtige ist, tragen Sie ihren Text in die App ein. Wenn es zwei GPTs sind, laden Sie sie einzeln hoch.',
+  'What no file holds, such as the description, the conversation starters, the capabilities, the sign-in of an action or the sharing, you find in the product the files come from, such as ChatGPT.':
+    'Was in keiner Datei steht, etwa die Beschreibung, die Einstiegsfragen, die Funktionen, die Anmeldung einer Aktion oder die Freigabe, finden Sie in dem Produkt, aus dem die Dateien stammen, zum Beispiel in ChatGPT.',
+  'This matters only if the GPT had an action.':
+    'Das ist nur wichtig, wenn das GPT eine Aktion hatte.',
+  'Lines of {1} outside the fields': 'Zeilen aus {1} außerhalb der Felder',
+  'They belong to no setting this importer knows, so the app did not get them. If one of them matters, add it by hand.':
+    'Sie gehören zu keiner Einstellung, die dieser Import kennt, daher hat die App sie nicht. Wenn eine davon wichtig ist, tragen Sie sie von Hand ein.',
+  'Rest of {1}': 'Rest von {1}',
+  'Only a part of {1} is in the app: {2} of {3} characters. The other {4} are not. They start with "{5}". The lines of the report show them. If they belong to the instructions, add them by hand.':
+    'Nur ein Teil von {1} ist in der App: {2} von {3} Zeichen. Die übrigen {4} fehlen dort. Sie beginnen mit „{5}“. Die Zeilen des Berichts zeigen sie. Wenn sie zu den Anweisungen gehören, tragen Sie sie von Hand ein.',
+  'Name of the file with the instructions': 'Name der Datei mit den Anweisungen',
+  'It lies in the folder of the instructions, so it may be a part of them. The app has it as knowledge. If it is a part, add its text to the instructions.':
+    'Die Datei liegt im Ordner der Anweisungen und kann deshalb ein Teil davon sein. Die App hat sie als Wissen. Wenn sie ein Teil ist, fügen Sie ihren Text in die Anweisungen ein.'
 };

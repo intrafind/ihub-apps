@@ -74,6 +74,9 @@ clear, its entries also become the conversation starters of the app. The report 
 
 If the same document is in the upload twice, the app gets it once.
 
+If only a part of a file is in the app, the report says how much. It shows the rest, so you can add
+what matters by hand.
+
 **A skill or a plugin is no custom GPT.** If one lies beside the instructions of the GPT, only the
 GPT becomes an app. The report names the skill or plugin and says what was not taken. A folder that
 holds only a skill becomes an app too, and the report says that this is an assumption. To keep it as

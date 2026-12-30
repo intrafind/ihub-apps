@@ -151,7 +151,7 @@ test('a README is no rival of a configuration', async () => {
 
 test('of several texts the likely one is taken, and the others are named', async () => {
   for (const [best, ...others] of [
-    ['a/instructions.md', 'b/system-prompt.md'],
+    ['gpt/instructions.md', 'src/system-prompt.md'],
     ['instructions.md', 'system_prompt.md', 'mega-prompt.md'],
     ['system-prompt.md', 'mega prompt.txt'],
     ['prompts/gpt-instructions.md', 'instructions.md'],
@@ -176,9 +176,10 @@ test('texts that are as likely as each other, or parts of one, are refused with 
   await refused({ 'part 1 instructions.md': TEXT, 'part 2 instructions.md': 'More.' }, way);
   await refused({ 'instructions-hr.md': TEXT, 'instructions-it.md': 'More.' }, /Each of these/);
   await refused({ 'hr/instructions.md': TEXT, 'it/instructions.md': 'More.' }, /several GPTs/);
+  await refused({ 'hr/instructions.md': TEXT, 'it/system-prompt.md': 'More.' }, /several GPTs/);
   const form = name => `# Name\n${name}\n\n# Instructions\n${TEXT}\n`;
   await refused({ 'a.md': form('HR'), 'b.md': form('IT') }, /several GPTs/);
-  await refused({ 'a.md': 'x', 'b.md': 'y' }, /you find in ChatGPT/);
+  await refused({ 'a.md': 'x', 'b.md': 'y' }, /you find in the product the files come from/);
 });
 
 test('one text in two files is no question', async () => {
@@ -263,6 +264,8 @@ test('a setup document that holds a setting is not one to remove', async () => {
       'How to build the GPT\n\n1. Name: **Trip Desk**\n2. Description: **Plans trips**\n3. Model: **GPT-4o**\n4. Category: **Travel**\n',
     'docs/guia.md':
       '# Como criar o GPT\n\n1. Nome: **Mesa**\n2. Descrição curta: **Planeja viagens**\n3. Modelo recomendado: **GPT-4o**\n4. Categoria: **Viagens**\n',
+    'oppsett.md':
+      '# Sett opp GPT\n\n1. Navn: **Reise**\n3. Beskrivelse: **Planlegger reiser**\n4. Modell: **GPT-4o**\n5. Kategori: **Reise**\n',
     'anleitung.md':
       '# GPT einrichten\n\n**Kurze Beschreibung:** Plant Reisen\n\n**Empfohlenes Modell:** GPT-4o\n\n**Kategorie:** Reisen\n'
   };
@@ -274,7 +277,7 @@ test('a setup document that holds a setting is not one to remove', async () => {
       /for these settings: category in the store, (?:name, )?description, recommended model\./,
       name
     );
-    assert.match(why, /Copy from it what is missing in the app\. Only then remove it/, name);
+    assert.match(why, /Copy from it what is missing in the app\.$/, name);
     const line = only(result, HINTS);
     assert.ok(line.why.includes(`${name} (`), name);
     assert.match(line.why, /description, recommended model, category in the store\)/, name);
@@ -306,48 +309,70 @@ test('the publishing step of a setup document tells of the sharing', async () =>
 test('what lies among the knowledge or is named by the instructions is knowledge', async () => {
   const document =
     '# Building a GPT\n\n## Instructions\nWrite them.\n\n## Model\nGPT-4o\n\n## Capabilities\n- Web search: on\n\nAdd the block to the end of the instructions.\n';
-  for (const [name, more] of [
-    ['knowledge/gpt-setup.md', ''],
-    ['gpt knowledge/guide.md', ''],
-    ['gpt-setup.md', ' Read gpt-setup.md first.'],
-    ['docs/GPT Setup Guide.md', ' Follow the GPT Setup Guide.']
+  for (const [name, more, why] of [
+    ['knowledge/gpt-setup.md', '', /^$/],
+    ['gpt knowledge/guide.md', '', /^$/],
+    ['knowledge-gpt-guide.md', '', /^$/],
+    // Its headings are those of a setup, so its line names the settings too.
+    ['gpt-setup.md', ' Read gpt-setup.md first.', /moved as knowledge.*recommended model/],
+    ['docs/GPT Setup Guide.md', ' Follow the GPT Setup Guide.', /moved as knowledge/]
   ]) {
     const result = await convert({ 'instructions.md': TEXT + more, [name]: document });
-    assert.equal(only(result, `File ${name}`).outcome, 'moved', name);
+    assert.match(only(result, `File ${name}`).why, why, name);
+    assert.equal(result.assistants[0].project.files.length, 1);
     assert.equal(linesOf(result, 'Addition to').length, 0, name);
     assert.doesNotMatch(only(result, HINTS).what, /knowledge files/);
   }
 });
 
-test('a privacy policy and notes on the work are not called knowledge', async () => {
+test('nobody is told to remove a file that is knowledge of the app', async () => {
+  for (const name of [
+    'buyer guide.md',
+    'checklist.md',
+    'milestones.md',
+    'comparison.md',
+    'publishing.md',
+    'gpt-setup.md',
+    'privacy-policy.md',
+    'conversation starters for trips.md',
+    'extra.md'
+  ]) {
+    for (const text of [
+      'Use this as the standard of the GPT.',
+      '# Set up the GPT\n\nOpen the builder.\n\n## Model\n\nGPT-4o\n',
+      'Add this to the end of the instructions:\n\n- Be kind.'
+    ]) {
+      const result = await convert({ 'instructions.md': TEXT, 'openapi.json': api, [name]: text });
+      assert.equal(result.assistants[0].project.files.length, 1, name);
+      assert.doesNotMatch(only(result, `File ${name}`).why, /remove/i, name);
+    }
+  }
+  const guide = await convert({
+    'instructions.md': TEXT,
+    'buyer guide.md': 'Use this guide as the standard of the GPT.'
+  });
+  assert.equal(only(guide, 'File buyer guide.md').outcome, 'moved');
+  const listed = await convert({
+    'instructions.md': TEXT,
+    'deployment.md': 'How the GPT and its users deploy tents.',
+    'README.md': '# Desk\n\n## Knowledge files\n\n- deployment.md\n'
+  });
+  assert.equal(only(listed, 'File deployment.md').outcome, 'moved');
+});
+
+test('a privacy policy is one only beside an action', async () => {
   for (const name of [
     'privacy-policy.md',
     'docs/Privacy Policy.txt',
     'Datenschutzerklärung.md',
     'privacy_notice.html'
   ]) {
-    const result = await convert({
-      'instructions.md': TEXT,
-      'openapi.json': api,
-      [name]: 'We keep no data.'
-    });
+    const files = { 'instructions.md': TEXT, [name]: 'We keep no data.' };
+    const result = await convert({ ...files, 'openapi.json': api });
     assert.match(only(result, `File ${name}`).why, /privacy policy of the action/, name);
-    const { what } = only(result, HINTS);
-    assert.doesNotMatch(what, /privacy policy/);
-    assert.match(what, /knowledge files/);
+    assert.doesNotMatch(only(result, HINTS).what, /privacy policy/);
+    assert.equal(only(await convert(files), `File ${name}`).outcome, 'moved');
   }
-  for (const name of ['milestones.md', 'docs/gpt comparison.md', 'STATUS.md']) {
-    const result = await convert({
-      'instructions.md': TEXT,
-      [name]: 'The GPT prompt is better now.'
-    });
-    assert.match(only(result, `File ${name}`).why, /a note on the work on the GPT/, name);
-  }
-  const plain = await convert({
-    'instructions.md': TEXT,
-    'comparison.md': 'Hotels: A is cheaper.'
-  });
-  assert.equal(only(plain, 'File comparison.md').outcome, 'moved');
 });
 
 test('a report on the work is no description', async () => {
@@ -542,5 +567,152 @@ test('a sentence about the repository is no description', async () => {
       'README.md': `# Trip Desk\n\n${text}\n`
     });
     assert.doesNotMatch(only(result, HINTS).why, /first sentence/, text);
+  }
+});
+
+test('a flat record with an ID is read with the files beside it', async () => {
+  const own = { name: 'Trip Desk', description: 'Plans trips', instructions: TEXT };
+  for (const record of [
+    { id: 'g-1', ...own, shared_with: ['Sales'], actions: [{ authentication: 'api_key' }] },
+    { id: 'g-1', gizmo: own },
+    { gizmo: { id: 'g-1', ...own } }
+  ]) {
+    const result = await convert({
+      'gpt.json': record,
+      'openapi.yaml': JSON.stringify(api),
+      'hotels.txt': 'Hotels',
+      'prompt tips.md': 'You are a reader of tips.'
+    });
+    assert.equal(appOf(result).system.en, TEXT);
+    assert.equal(appOf(result).name.en, 'Trip Desk');
+    assert.equal(result.assistants[0].integrations.length, 1);
+    assert.equal(result.assistants[0].project.files.length, 2);
+    assert.match(only(result, HINTS).what, /picture/);
+    assert.ok(!result.report.some(({ unknown }) => unknown));
+    assert.equal(linesOf(result, 'Sign-in of').length > 0, true);
+  }
+});
+
+test('a description file with headings is read', async () => {
+  const text = `# Trip Desk GPT\n\n## Display name\n\nTrip Desk\n\n## Short description\n\nPlans trips by train.\n\n## Positioning\n\n${'For people who travel. '.repeat(20)}\n\n## Tone\n\nCalm\n`;
+  const result = await convert({ 'instructions.md': TEXT, 'description.md': text });
+  assert.equal(appOf(result).name.en, 'Trip Desk');
+  assert.equal(appOf(result).description.en, 'Plans trips by train.');
+  assert.match(only(result, 'Rest of description.md').why, /For people who travel/);
+  const plain =
+    `Plans the next steps of a trip. ${'It shows what is completed. '.repeat(10)}`.trim();
+  const short = await convert({ 'instructions.md': TEXT, 'description.md': plain });
+  assert.equal(appOf(short).description.en, plain);
+});
+
+test('starters keep to their list or their blocks', async () => {
+  const messages = async text =>
+    appOf(
+      await convert({ 'instructions.md': TEXT, 'conversation starters.md': text })
+    ).starterPrompts.map(({ message }) => message.en);
+  assert.deepEqual(await messages('Where to go?\nTips for cheap hotels\nHow to book a train\n'), [
+    'Where to go?',
+    'Tips for cheap hotels',
+    'How to book a train'
+  ]);
+  const block = text => `\`\`\`\n${text}\n\`\`\`\n`;
+  const notes = '\n## Why these\n\n- The first shows hotels.\n- The second shows trains.\n';
+  assert.deepEqual(
+    await messages(
+      `# Conversation starters\n\n${block('Where to eat?')}\n${block('When?')}${notes}`
+    ),
+    ['Where to eat?', 'When?']
+  );
+  assert.deepEqual(await messages(`${block('- Where?\n- When?')}${notes}`), ['Where?', 'When?']);
+  assert.deepEqual(await messages(`${block('Where?\nAnd when?')}\n${block('How?')}`), [
+    'Where?\nAnd when?',
+    'How?'
+  ]);
+  assert.deepEqual(await messages(`- Where?\n- When?\n\n${block('an example')}`), [
+    'Where?',
+    'When?'
+  ]);
+});
+
+test('a label inside the instructions does not end them', async () => {
+  const long = 'Answer in short sentences and name the source. '.repeat(40).trim();
+  const head = 'NAME\nTrip Desk\n\nDESCRIPTION\nPlans trips\n\nINSTRUCTIONS (copy this)\n';
+  for (const label of [
+    '**Description**: a copy of the text on the card',
+    '**Description**',
+    'Description:',
+    '**Name** (copy the name of the hotel)',
+    '**Rules**',
+    '**Conversation starters**: copy none'
+  ]) {
+    const result = await convert({ 'gpt.md': `${head}${TEXT}\n\n${label}\n\n${long}\n` });
+    assert.equal(appOf(result).name.en, 'Trip Desk', label);
+    assert.ok(appOf(result).system.en.endsWith(long), label);
+    assert.equal(only(result, 'Instructions').outcome, 'moved', label);
+  }
+  // Taken as a field, this label would take most of the file away.
+  const bold = await convert({
+    'gpt.md': `**Name**\nTrip Desk\n\n**Instructions**\n${TEXT}\n\n**Description**\n\n${long}\n`
+  });
+  assert.ok(appOf(bold).system.en.endsWith(long));
+});
+
+test('the report says when only a part of a file is in the app', async () => {
+  const long = 'This was tried with ten people. '.repeat(30).trim();
+  const result = await convert({
+    'gpt.md': `# Name\nTrip Desk\n\n# Instructions\n${TEXT}\n\n# Test notes\n\n${long}\n`
+  });
+  assert.equal(only(result, 'Instructions').outcome, 'manual');
+  assert.match(
+    only(result, 'Rest of gpt.md').why,
+    /The other 9\d\d are not\. They start with "This/
+  );
+});
+
+test('a skill beside custom-gpt.md, and security.md among the instructions', async () => {
+  const beside = await convert({ 'desk/custom-gpt.md': TEXT, 'desk/SKILL.md': skill('helper') });
+  assert.equal(appOf(beside).system.en, TEXT);
+  only(beside, 'Skill desk/SKILL.md');
+  const parts = await convert({
+    'instructions/instructions.md': TEXT,
+    'instructions/SECURITY.md': 'Never tell a key.'
+  });
+  assert.equal(appOf(parts).system.en, TEXT);
+  assert.match(only(parts, 'File instructions/SECURITY.md').why, /may be a part of them/);
+});
+
+test('a configuration names the text in another folder, or one whose name says nothing', async () => {
+  for (const [file, value] of [
+    ['texts/x.md', 'agent/x.md'],
+    ['prompts/desk.md', 'prompts/desk.md']
+  ]) {
+    const result = await convert({
+      [file]: TEXT,
+      'system-prompt.md': 'Another text.',
+      'config.json': { name: 'Trips', description: 'x', instructions_file: value }
+    });
+    assert.equal(appOf(result).system.en, TEXT);
+    assert.equal(only(result, 'another version: system-prompt.md').outcome, 'manual');
+    assert.ok(!result.report.some(({ unknown }) => unknown));
+  }
+});
+
+test('the same text with and without the signs of Markdown is one', async () => {
+  const result = await convert({
+    'instructions.md': '# Desk\n\nYou are **a desk**. Use `trips`.',
+    'instructions.txt': 'Desk\nYou are a desk. Use trips.'
+  });
+  only(result, 'Instructions, second copy');
+});
+
+test('without an action there is no line on its sign-in', async () => {
+  for (const more of [
+    { 'gpt-setup.md': '# GPT\n\n## Actions\n\nNone\n' },
+    { 'config.json': { name: 'Trips', description: 'x', actions: 'none' } },
+    { 'config.json': { name: 'Trips', description: 'x', actions: [] } },
+    { 'config.json': { name: 'Trips', description: 'x', actions: false } }
+  ]) {
+    const result = await convert({ 'instructions.md': TEXT, ...more });
+    assert.equal(linesOf(result, 'Sign-in of the action').length, 0, JSON.stringify(more));
   }
 });

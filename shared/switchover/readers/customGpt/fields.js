@@ -16,15 +16,15 @@ const NAMES = {
     'instructions instruction developerinstructions systeminstructions systemprompt prompt anweisung anweisungen instruktionen hinweise instrucciones istruzioni instruções 指令'.split(
       ' '
     ),
-  name: 'name title titel displayname botname assistantname anzeigename nom nombre nome 名称'.split(
+  name: 'name title titel displayname botname assistantname anzeigename nom nombre nome navn namn 名称'.split(
     ' '
   ),
   description:
-    'description shortdescription displaydescription summary tagline subtitle beschreibung kurzbeschreibung untertitel descripción descrizione descrição 描述'.split(
+    'description shortdescription displaydescription summary tagline subtitle beschreibung kurzbeschreibung untertitel beskrivelse beskrivning descripción descrizione descrição 描述'.split(
       ' '
     ),
   starters:
-    'conversationstarters conversationstarter starters promptstarters starterprompts starterquestions conversationopeners openers icebreakers exampleprompts sampleprompts examplequestions samplequestions suggestedprompts suggestedquestions beispielfragen beispielprompts gesprächsaufhänger gesprächseinstiege gesprächsstarter unterhaltungsstarter amorces einstiegsfragen exemplesdequestions preguntassugeridas preguntasdeejemplo iniciadoresdeconversación iniciadoresdeconversa domandesuggerite domandediesempio perguntassugeridas exemplosdeperguntas 开场白 对话开场白'.split(
+    'conversationstarters conversationstarter starters promptstarters starterprompts starterquestions conversationopeners openers icebreakers exampleprompts sampleprompts examplequestions samplequestions suggestedprompts suggestedquestions beispielfragen beispielprompts gesprächsaufhänger gesprächseinstiege gesprächsstarter unterhaltungsstarter amorces einstiegsfragen exemplesdequestions preguntassugeridas preguntasdeejemplo iniciadoresdeconversación iniciadoresdeconversa samtalestartere samtalsstartare domandesuggerite domandediesempio perguntassugeridas exemplosdeperguntas 开场白 对话开场白'.split(
       ' '
     ),
   capabilities:
@@ -32,7 +32,7 @@ const NAMES = {
       ' '
     ),
   model:
-    'model recommendedmodel modell empfohlenesmodell modèle modelo modello modelorecomendado 模型'.split(
+    'model recommendedmodel modell empfohlenesmodell modèle modelo modello modellen anbefaltmodell modelorecomendado 模型'.split(
       ' '
     ),
   knowledge:
@@ -40,7 +40,10 @@ const NAMES = {
       ' '
     ),
   actions: 'actions action aktionen apis acciones azioni ações'.split(' '),
-  privacy: 'privacypolicy privacypolicyurl datenschutz datenschutzerklärung 隐私政策'.split(' ')
+  privacy:
+    'privacypolicy privacypolicyurl datenschutz datenschutzerklärung personvern personvernadresse personvernerklæring 隐私政策'.split(
+      ' '
+    )
 };
 const FIELD_OF = new Map(
   Object.entries(NAMES).flatMap(([field, names]) => names.map(name => [name, field]))
@@ -73,7 +76,7 @@ const isText = value => typeof value === 'string' && value.trim() !== '';
 
 /** Tables that hold the fields of the GPT itself. A `name` below `author` is another one. */
 const OWN_TABLES =
-  /^(gpt|customgpt|prompt|instructions?|system|meta|metadata|general|info|about|config|configuration|settings|interface|display|profile)$/;
+  /^(gpt|gizmo|customgpt|prompt|instructions?|system|meta|metadata|general|info|about|config|configuration|settings|interface|display|profile)$/;
 /** The text of a table such as `[instructions]`. */
 const TEXT_KEYS = new Set(['text', 'content', 'body', 'value']);
 
@@ -189,7 +192,7 @@ function linesOfList(text) {
 
 /** A heading or a line that ends the list: what follows is for the builder. */
 const FOR_BUILDER =
-  /^[^\p{L}]{0,8}(?:(?:builder|setup|usage|important|implementation|publishing)[ \t]+)?(?:notes?|tips?|hints?|reminders?|instructions? for|how to|hinweise?|anmerkung(?:en)?|tipps?|notas?|dicas?|consejos?|conseils?|remarques?)(?![\p{L}\d])[^.?!]{0,60}$/iu;
+  /^(?=[ \t]*(?:#|\*\*)|.*[:：][ \t*_]*$)[^\p{L}]{0,8}(?:(?:builder|setup|usage|important|implementation|publishing)[ \t]+)?(?:notes?|tips?|hints?|reminders?|instructions? for|hinweise?|anmerkung(?:en)?|tipps?|notas?|dicas?|consejos?|conseils?|remarques?)(?![\p{L}\d])[^.?!]{0,60}$/iu;
 
 /** What stands around the entries of a list: headings and sentences. */
 export const textsAround = text => linesOfList(text).others;

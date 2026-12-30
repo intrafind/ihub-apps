@@ -9,9 +9,13 @@ import { settleBrokenApi } from './customGpt/apiFiles.js';
 import { capabilityIn, entriesOf, fieldOf, saysNone } from './customGpt/fields.js';
 import {
   HEADINGS,
+  isFlatRecord,
+  NAMES_INSTRUCTIONS,
+  NOT_READ,
   aboutTheSetup,
   dirOf,
   howToUploadLooseFiles,
+  inParts,
   isSkill,
   knowledgeName,
   manifestPaths,
@@ -25,6 +29,7 @@ import {
 import {
   hasOpening,
   isAboutElse,
+  listsAsKnowledge,
   settingsIn,
   settingsInHeadings,
   startsWithPasteNote,
@@ -237,10 +242,14 @@ export const customGpt = {
       .filter(({ root }) => root !== undefined);
 
     const chats = documents.filter(({ root }) => isConversations(root));
-    const records = documents
+    const found = documents
       .filter(({ root }) => !isConversations(root))
       .map(({ path, root }) => ({ path, root, records: findRecords(root) }))
       .filter(({ records: list }) => list.length > 0);
+    // One flat record is what people write by hand too. The way for loose files reads what
+    // lies beside it, and says what nobody knows.
+    const isLoose = found.length === 1 && chats.length === 0 && isFlatRecord(found[0].root);
+    const records = isLoose ? [] : found;
 
     for (const { path, root } of records) {
       ledger.addDocument(path, root);
@@ -1541,6 +1550,8 @@ function unknownFields(sources) {
           !isKnown &&
           !isPerson &&
           !/\)$/.test(key) &&
+          !(isFlatRecord(root) && ['id', 'gizmo'].includes(key)) &&
+          !NAMES_INSTRUCTIONS.test(key) &&
           !signInField({ [key]: root[key] })
         );
       })
@@ -1562,8 +1573,16 @@ function readLooseFiles(context) {
   const textIn = file => (/\.(txt|md|markdown)$/i.test(file) ? files.text(file) : '');
   const main = readFields(files, path);
   const isNamedIn = isNamedBy(files, plainText(main.found.instructions.value));
+  const lists = files.paths.filter(file => /(?:^|\/)readme[^/]*$/i.test(file)).map(textIn);
+  const isListed = file => {
+    const name = files.nameOf(file).toLowerCase();
+    return lists.some(list => listsAsKnowledge(list, line => line.toLowerCase().includes(name)));
+  };
   const about = new Map(
-    sorted.knowledge.map(file => [file, aboutTheSetup(files, file, path, isNamedIn(file))])
+    sorted.knowledge.map(file => [
+      file,
+      aboutTheSetup(files, file, path, isNamedIn(file) || isListed(file))
+    ])
   );
   /** Notes about the GPT itself: headings such as "Conversation starters". */
   const notes = sorted.knowledge.filter(file => about.get(file).fields.length > 0);
@@ -1573,10 +1592,13 @@ function readLooseFiles(context) {
     sorted.knowledge.filter(file => !notes.includes(file))
   );
   const knowledge = sorted.knowledge.filter(file => !notes.includes(file) && !twins.has(file));
+  /** Without an action, a privacy policy is a document like any other. */
+  const isPolicy = file => Boolean(api) && about.get(file).isPrivacy;
   /** Whether nothing says that a file is something else than knowledge. */
   const isPlain = file => {
-    const { isAdvice, isAddition, isStarters, isPrivacy, isNote } = about.get(file);
-    return ![isAdvice, isAddition, isStarters, isPrivacy, isNote].some(Boolean);
+    const { isAdvice, isAddition, isStarters } = about.get(file);
+    if (isNamedIn(file)) return true;
+    return ![isAdvice, isAddition, isStarters, isPolicy(file)].some(Boolean);
   };
   const sources = [
     { path, ...main },
@@ -1602,6 +1624,15 @@ function readLooseFiles(context) {
   const note = (what, why, more) =>
     ledger.note({ assistant: assistant.key, what, outcome: 'manual', why, ...more });
   for (const source of sources) {
+    // A field another file has given stays out of the app, so the report shows all of it.
+    for (const [field, { at, value }] of Object.entries(source.found)) {
+      const key = at.slice(1);
+      if (source.root[key] === value && typeof value === 'string' && value.length > 1900) {
+        if (placeOf(field).path !== source.path) {
+          source.root = { ...source.root, [key]: inParts(value.split(/\r?\n/)) };
+        }
+      }
+    }
     ledger.addDocument(source.path, source.root);
     used.add(source.path);
     context.owned.push([source.path, '', assistant]);
@@ -1645,7 +1676,42 @@ function readLooseFiles(context) {
       file: starterFile
     });
   }
+  for (const { path: file, root, rest } of sources) {
+    if (Object.hasOwn(root, NOT_READ)) {
+      ledger.settle(file, pointer(NOT_READ), {
+        assistant: assistant.key,
+        what: say`Lines of ${file} outside the fields`,
+        outcome: 'lost',
+        why: say`They belong to no setting this importer knows, so the app did not get them. If one of them matters, add it by hand.`
+      });
+    }
+    if (!rest || rest.left < 200) continue;
+    const why = say`Only a part of ${file} is in the app: ${rest.all - rest.left} of ${rest.all} characters. The other ${rest.left} are not. They start with "${rest.first}". The lines of the report show them. If they belong to the instructions, add them by hand.`;
+    if (file === path) assistant.whyInstructions = why;
+    note(say`Rest of ${file}`, why, { file });
+  }
   for (const { path: file, root } of sources) {
+    for (const [key, value] of Object.entries(root)) {
+      if (!NAMES_INSTRUCTIONS.test(key) || typeof value !== 'string' || file === path) continue;
+      if (value.trim().split('/').at(-1).toLowerCase() !== files.nameOf(path).toLowerCase())
+        continue;
+      ledger.settle(file, pointer(key), {
+        assistant: assistant.key,
+        what: say`Name of the file with the instructions`,
+        outcome: 'info'
+      });
+    }
+    if (isFlatRecord(root)) {
+      const at = isObject(root.gizmo) ? '/gizmo' : '';
+      for (const place of ['/id', `${at}/id`]) {
+        if (ledger.valueAt(file, place) === undefined) continue;
+        ledger.settle(file, place, {
+          assistant: assistant.key,
+          what: say`ID in ChatGPT`,
+          outcome: 'info'
+        });
+      }
+    }
     if (!Object.hasOwn(root, HEADINGS)) continue;
     ledger.settle(file, pointer(HEADINGS), {
       assistant: assistant.key,
@@ -1727,7 +1793,7 @@ function readLooseFiles(context) {
   }
   const spare = unknownFields(sources);
   const actions = readLooseActions(context, assistant, sources);
-  const policies = knowledge.filter(file => about.get(file).isPrivacy);
+  const policies = knowledge.filter(isPolicy);
   const missing = [
     !stated && 'name',
     !assistant.description.trim() && 'description',
@@ -1837,29 +1903,31 @@ function readLooseFiles(context) {
     assistant.files.push({
       name,
       bytes: files.bytes(file),
+      ...(/^(?:instructions?|anweisung(?:en)?|instruktionen)$/i.test(
+        foldersOf(file).at(-1) ?? ''
+      ) && {
+        why: say`It lies in the folder of the instructions, so it may be a part of them. The app has it as knowledge. If it is a part, add its text to the instructions.`
+      }),
       ...(about.get(file).isStarters && {
         why:
           file === starterFile
-            ? say`Its list also became the conversation starters of the app. If the GPT did not use this file as knowledge, remove it from the project of the app.`
+            ? say`Its list also became the conversation starters of the app. The file is knowledge of the app too.`
             : say`By its name, this file holds conversation starters. It moved as knowledge only. If the GPT had these starters, add them to the app by hand.`
       }),
       ...(about.get(file).isAddition && {
-        why: say`This file holds a text for the start or the end of the instructions. Add it there before you remove the file.`
+        why: say`This file holds a text for the start or the end of the instructions. Add it there. The app has it only as a file of its project.`
       }),
       ...(sorted.listedAsKnowledge.has(file) && {
         why: say`This is another version of the instructions. ${sorted.listedAsKnowledge.get(file)} names it among the knowledge files, so it is one of them here too. The instructions of the app are those of ${path}.`
       }),
-      ...(about.get(file).isPrivacy && {
-        why: say`By its name, this seems to be the privacy policy of the action, not knowledge. An iHub integration has no field for it. If so, keep the text in your own records and remove the file from the project of the app.`
-      }),
-      ...(about.get(file).isNote && {
-        why: say`By its name and its text, this file seems to be a note on the work on the GPT, not what the GPT should know. If so, remove it from the project of the app.`
+      ...(isPolicy(file) && {
+        why: say`By its name, this seems to be the privacy policy of the action. An iHub integration has no field for it. It moved as knowledge.`
       }),
       ...(about.get(file).isAdvice && {
         why:
           toldBy(file).length > 0
-            ? say`By its name and its text, this file seems to tell how to set up or publish a GPT, not what the GPT should know. It has words for these settings: ${joined(toldBy(file), ', ')}. Copy from it what is missing in the app. Only then remove it from the project of the app.`
-            : say`By its name and its text, this file seems to tell how to set up or publish a GPT, not what the GPT should know. If so, remove it from the project of the app.`
+            ? say`By its name and its text, this file seems to tell how to set up or publish a GPT. It moved as knowledge. It has words for these settings: ${joined(toldBy(file), ', ')}. Copy from it what is missing in the app.`
+            : say`By its name and its text, this file seems to tell how to set up or publish a GPT. It moved as knowledge.`
       }),
       ...(name !== files.nameOf(file) && {
         why: say`The file had no ending, so iHub could not tell how to read it. It holds text and is now called ${name}.`
@@ -1883,10 +1951,12 @@ function readLooseFiles(context) {
       { slot: 'instructions' }
     );
   }
-  if (!api && (sorted.brokenApis.length > 0 || actions.hasActions || tell('actions').length > 0)) {
+  const hasAction = sorted.brokenApis.length > 0 || actions.hasActions;
+  if (!api && (hasAction || (tell('actions').length > 0 && tell('signIn').length > 0))) {
     note(
       say`Sign-in of the action`,
       joined([
+        !hasAction && say`This matters only if the GPT had an action.`,
         say`No API description could be used, so there is no integration for the action. Look up in the editor of the GPT how it signed in and which privacy policy it had. No export holds its key.`,
         tell('signIn').length > 0 &&
           say`Words about signing in stand in ${listed(tell('signIn'))}. Look there how the action signed in, and compare it with the editor of the GPT.`
@@ -1920,7 +1990,7 @@ function readLooseFiles(context) {
       what: say`Instructions, another version: ${file}`,
       outcome: 'manual',
       why: sorted.isGuess
-        ? say`More than one file may hold the instructions. ${path} was used, because its name and its text fit best. That is an assumption. If this file is the right one, put its text into the app.`
+        ? say`More than one file may hold the instructions. ${path} was used, because its name and its text fit best. That is an assumption. If this file is the right one, put its text into the app. If these are two GPTs, upload them one at a time.`
         : sorted.isMarked
           ? say`The upload holds more than one version of the instructions. ${path} was used, because its name or a note in the files says that this one goes into ChatGPT. That is an assumption. Put this version into the app if it is the better one.`
           : say`The upload holds longer and shorter versions of the instructions. ${path} was used: it is the longest one that fits the 8,000 characters a GPT takes, or the shortest if none fits. iHub takes longer texts too, so put this version into the app if it is the better one.`
@@ -2142,7 +2212,7 @@ const READS =
   /(?<![\p{L}\d])(see|read|use|consult|open|check|search|refer to|look (?:in|at|up)|according to|based on|siehe|lies|lesen|nutze|verwende|laut|öffne|durchsuche|voir|lis|consulte[rz]?|leggi|leia)(?![\p{L}\d])/iu;
 /** The model writes it, or a person brings it. */
 const WRITES =
-  /(?<![\p{L}\d])(writes?|creates?|saves?|generates?|exports?|outputs?|produces?|names?|call(?:ed)?|updates?|appends?|return|download|user(?:'?s)?|their|uploads?|uploaded|runs?|commands?|results?|schreib\p{L}*|erstell\p{L}*|speicher\p{L}*|erzeug\p{L}*|nutzer\p{L}*)(?![\p{L}\d])/iu;
+  /(?<![\p{L}\d])(writes?|creates?|saves?|generates?|exports?|outputs?|produces?|names?|call(?:ed)?|quotes?|cites?|follows?|attach|includes?|shares?|updates?|appends?|return|download|user(?:'?s)?|their|uploads?|uploaded|runs?|commands?|results?|schreib\p{L}*|erstell\p{L}*|speicher\p{L}*|erzeug\p{L}*|nutzer\p{L}*)(?![\p{L}\d])/iu;
 
 const MAY_MAKE_FILES =
   /(?:\.(?:md|markdown|txt|rst|py|js|mjs|cjs|ts|sh|bash|ps1|bat|toml|ya?ml)|(?:^|\/)(?:package\.json|Makefile))$/i;
@@ -2151,7 +2221,9 @@ const IS_TEXT = /\.(?:md|markdown|txt|rst|ya?ml)$/i;
 function wholeName(before) {
   const [, quoted] = /["“„«`']([\p{L}\d][^"“”„«»`'\n]{0,80}[ ])$/u.exec(before) ?? [];
   // `report --out plan.json` in quotation marks is a command.
-  if (quoted && !COMMAND.test(quoted) && !/(?:^| )-/.test(quoted)) return quoted;
+  if (quoted && /^[\p{Lu}\d]/u.test(quoted) && !COMMAND.test(quoted) && !/(?:^| )-/.test(quoted)) {
+    return quoted;
+  }
   const [, entry] =
     /^[ \t]*(?:[-*+•]|\d{1,3}[.)])[ \t]+((?:[\p{L}\d][\p{L}\d&_-]*[ ]){1,8})$/u.exec(before) ?? [];
   const [, capitals = ''] = /(?:^|[ (])((?:[\p{Lu}\d][\p{L}\d&_-]*[ ]){1,6})$/u.exec(before) ?? [];
@@ -2391,7 +2463,15 @@ function readLooseActions({ ledger }, assistant, sources) {
     }
   };
   const hasActions = sources.some(({ root }) =>
-    Object.keys(root).some(name => fieldOf(name) === 'actions' && leavesOf(root[name]).length > 0)
+    Object.keys(root).some(
+      name =>
+        fieldOf(name) === 'actions' &&
+        root[name] !== false &&
+        // An object among the leaves is an empty one.
+        !leavesOf(root[name]).every(
+          ([, leaf]) => typeof leaf === 'object' || saysNone(asText(leaf))
+        )
+    )
   );
   return { signIns, hasActions, hasPrivacy, settleRest };
 }

@@ -34,12 +34,13 @@ function plainHeadingOf(line) {
     /^(?:\d{1,2}[.)][ \t]*)?([^:：()–—|-]{2,40})(?:$|[:：()–—|-])/u.exec(plain) ?? [];
   if (!words || !fieldOf(words)) return null;
   const rest = plain.slice(plain.indexOf(words) + words.length).trim();
-  const says = SAYS_COPY.test(rest);
+  // Only behind the name in brackets or after a dash: `Description: a copy of …` is a text.
+  const says = /^[*_]{0,2}[:：]?[ \t]?[([–—-]/.test(rest) && SAYS_COPY.test(rest);
   // `Name: Trips` is a field on one line, and no heading.
   if (!says && !/^[:：]?$/.test(rest)) return null;
   const isLoud = /\p{Lu}{4}/u.test(words) && !/\p{Ll}/u.test(words);
   if (!says && !isLoud && plain === text && rest === '') return null;
-  return { level: heading?.level ?? 0, title: words.trim() };
+  return { level: heading?.level ?? 0, title: words.trim(), isLoud };
 }
 
 const FRAME = new Set('=~*#_[]<>-─━═ \t');
@@ -53,7 +54,7 @@ function withoutFrame(text) {
 }
 
 /** What people write behind the name of a field that others should copy. */
-const SAYS_COPY =
+export const SAYS_COPY =
   /(?<![\p{L}\d])(?:copy|paste|kopier\p{L}*|einfügen|copiar|copie[rz]?|colar|cole|pegar|copia|incolla)(?![\p{L}\d])/iu;
 
 /** The lines of a text with the heading each one is, outside of blocks. */
@@ -104,6 +105,32 @@ function blockOf(lines) {
   };
 }
 
+/**
+ * The entries of a list and the texts around them. Blocks to copy in front of
+ * any list hold the entries, one each or all in one; a list below is about them.
+ */
+export function listOf(text, field) {
+  const lines = text.split(/\r?\n/);
+  const { blocks, around } = blockOf(lines);
+  const [sign, fence] = [/^[ \t]*(?:[-*+•]|\d{1,3}[.)])[ \t]/, FENCE].map(pattern =>
+    lines.findIndex(line => pattern.test(line))
+  );
+  if (blocks.length === 0 || (sign >= 0 && sign < fence)) {
+    return { entries: entriesOf(text), around: textsAround(text) };
+  }
+  const inside = blocks.join('\n');
+  const isEach =
+    field === 'starters' &&
+    blocks.length > 1 &&
+    !/^[ \t]*(?:[-*+•]|\d{1,3}[.)])[ \t]/m.test(inside);
+  return {
+    entries: isEach
+      ? blocks.flatMap(block => (block.trim().includes('\n') ? block.trim() : entriesOf(block)))
+      : entriesOf(inside),
+    around: [...textsAround(inside), ...around.split(/\r?\n/).filter(line => line.trim())]
+  };
+}
+
 /** The fields of a GPT a text has a heading or a line of its own for. */
 export function fieldsNamed(text) {
   const named = linesOf(text).map(({ line, heading }) =>
@@ -147,6 +174,39 @@ export function readHeadings(text, wanted = 'instructions') {
   );
 }
 
+/** Bold words or a plain line, not a heading with a sign for it. */
+const isLabel = ({ level }) => level === 0 || level === 7;
+
+/**
+ * The headings without those that are part of the instructions. A field ends them
+ * only once, in the form their own heading has. A label that is no field does not
+ * end them, nor does a label that would cut most of the file off.
+ */
+function withoutContent(headings, main, lines) {
+  /** The length of the text in front of each line. */
+  const upTo = [0];
+  for (const { line } of lines) upTo.push(upTo.at(-1) + line.trim().length);
+  const taken = new Set();
+  const isNew = one => one.field && !taken.has(one.field) && (!main.isLoud || one.isLoud);
+  /** Where the next heading of a field stands, by the heading in front of it. */
+  const nextField = [];
+  for (let at = headings.length - 1, next = lines.length; at >= 0; at -= 1) {
+    nextField[at] = next;
+    if (headings[at].field) next = headings[at].at;
+  }
+  let isInside = false;
+  return headings.filter((one, index) => {
+    if (isInside) {
+      if (one.field ? !isNew(one) : isLabel(one)) return false;
+      const isMost = upTo[nextField[index]] - upTo[one.at] > upTo.at(-1) / 2;
+      if (isLabel(one) && isMost) return false;
+    }
+    if (one.field) taken.add(one.field);
+    isInside = one.field === 'instructions';
+    return true;
+  });
+}
+
 function readForm(lines, wanted) {
   const headings = lines.flatMap(({ heading }, at) =>
     heading ? [{ ...heading, at, field: fieldOf(heading.title) }] : []
@@ -157,14 +217,18 @@ function readForm(lines, wanted) {
     (wanted !== 'instructions' && later.find(({ level }) => level > first.level)) || first;
   if (!main) return null;
   // Headings below this level belong to the text of the instructions.
-  const own = headings.filter(({ level }) => level <= main.level);
+  const outer = headings.filter(({ level }) => level <= main.level);
+  const own = wanted === 'instructions' ? withoutContent(outer, main, lines) : outer;
   const start = own.find(({ field }) => field) ?? main;
   const before = lines.slice(0, start.at);
   const root = {};
+  const counts = new Map();
   const put = (name, value) => {
     if (value.length === 0) return;
     let free = name;
-    for (let n = 2; Object.hasOwn(root, free); n += 1) free = `${name} (${n})`;
+    let count = counts.get(name) ?? 1;
+    while (Object.hasOwn(root, free)) free = `${name} (${(count += 1)})`;
+    counts.set(name, count);
     Object.defineProperty(root, free, { value, enumerable: true });
   };
 
@@ -187,10 +251,9 @@ function readForm(lines, wanted) {
       const whole = inside.join('\n').trim();
       const { blocks, around } = blockOf(inside);
       if (field === 'starters' || field === 'capabilities') {
-        const list = blocks.length > 0 ? blocks.join('\n') : whole;
-        put(name, entriesOf(list));
-        put(`${name} (around the block)`, textsAround(list));
-        if (blocks.length > 0) put(`${name} (around the block)`, around);
+        const list = listOf(whole, field);
+        put(name, list.entries);
+        put(`${name} (around the block)`, list.around);
       } else if (field && field !== 'knowledge' && field !== 'actions' && blocks.length === 1) {
         put(name, blocks[0].trim() === '' ? '' : blocks[0]);
         put(`${name} (around the block)`, around);
