@@ -27,7 +27,7 @@ import { KNOWLEDGE_TOOL_IDS, isKnowledgeTool } from '../services/knowledge/knowl
 import { isKnowledgeInPrompt } from '../services/knowledge/KnowledgeScopePlanner.js';
 import { getToolsForApp } from '../services/tools/appTools.js';
 import PromptService from '../services/PromptService.js';
-import RequestBuilder from '../services/chat/RequestBuilder.js';
+import RequestBuilder, { UNTRUSTED_CONTENT_GUIDANCE } from '../services/chat/RequestBuilder.js';
 import ChatService from '../services/chat/ChatService.js';
 
 const ADA = { id: 'user-ada', name: 'Ada', groups: ['authenticated'] };
@@ -204,6 +204,10 @@ describe('projects the prompt holds in full', () => {
       assert.match(turn.system, /at least 14 characters/);
       assert.deepEqual(turn.knowledgeTools, []);
       assert.doesNotMatch(turn.system, /knowledge_(search|read|list)/);
+      assert.ok(
+        turn.system.includes(UNTRUSTED_CONTENT_GUIDANCE),
+        'the documents are still text of third parties'
+      );
       assert.doesNotMatch(turn.system, /itm_/, 'no internal document id');
       assert.match(turn.system, /<document name="Policy\.md"/, 'the name stays');
     });
