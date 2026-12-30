@@ -15,11 +15,15 @@
  * `l`, is the letter of its code. An outline that clearly shows another letter
  * counts more than the code.
  *
+ * Some files say what their codes mean and are wrong. The same proof shows it,
+ * and has to be much stronger then: most outlines are clearly other letters.
+ *
  * @module services/documents/accessibility/engine/fonts/codeReading
  */
 import { CFF_STRINGS, MAC_GLYPH_ORDER } from './fontData.js';
 import { ENCODINGS, textOfName } from './glyphNames.js';
 import { boxedShape } from './likeness.js';
+import { readsBadly, readsWell } from './wordTest.js';
 
 /** A glyph looks like a letter when no other letter fits better by more than this. */
 const NEAR = 0.05;
@@ -41,6 +45,24 @@ const SHARE_ODD = 0.7;
 /** From here on nobody has to look at the text. */
 const FEWEST_SURE = 8;
 const SHARE_SURE = 0.7;
+/** With this many the way holds beyond doubt, and is trusted for the rarer letters too. */
+const FEWEST_PROVEN = 20;
+const SHARE_PROVEN = 0.9;
+/** Display fonts look like no other font. Less has to agree where the result is made of words. */
+const FEWEST_WITH_WORDS = 6;
+const SHARE_WITH_WORDS = 0.35;
+/** Pairs of letters that prove words when outlines only hint at them, and when nobody has to look. */
+const PAIRS_WITH_WORDS = 15;
+const PAIRS_SURE = 60;
+/** Shifts that are worth a look at the words. */
+const TRIED_SHIFTS = 3;
+/** A claim is false when so few outlines agree, and so many are clearly other letters. */
+const FEWEST_CLAIMED = 6;
+const AGREE_FALSE = 0.35;
+const OTHER_FALSE = 0.35;
+/** Here a person has to look. In true fonts, no more than a seventh is clearly another letter. */
+const AGREE_DOUBTFUL = 0.5;
+const OTHER_DOUBTFUL = 0.25;
 /** The way must say something about this part of the glyphs. */
 const COVERED = 0.5;
 
@@ -57,11 +79,25 @@ export function numbersOf(glyph, glyphName = '') {
   return [glyph, digits ? Number(digits) : -1];
 }
 
+/** Letters every font has, and whose outlines tell something. */
+const WELL_KNOWN = /^[A-Za-z0-9ÄÖÜäöüß]$/;
+const inOtherCase = text => {
+  const other = text === text.toLowerCase() ? text.toUpperCase() : text.toLowerCase();
+  return other.length === 1 ? other : text;
+};
+/** Capitals, small letters and digits. Some programs number each of them on its own. */
+const KINDS = [/^\p{Lu}$/u, /^\p{Ll}$/u, /^\d$/];
+const kindOf = text => KINDS.findIndex(kind => kind.test(text));
+const withoutAccent = text => text.normalize('NFD')[0];
+const LATIN = Array.from({ length: 0x180 - 0xc0 }, (_, index) =>
+  String.fromCodePoint(0xc0 + index)
+);
+const LIGATURES = ['ff', 'fi', 'fl', 'ffi', 'ffl'];
+
 const lettersOf = names => names.map(each => textOfName(each));
 const inOrder = (names, number) => {
   const text = textOfName(names[number]);
-  // `fi` and `fl` stand in another place in too many fonts, and look alike.
-  return text?.length === 1 ? [{ text, isUsual: text.codePointAt(0) <= LAST_ASCII }] : [];
+  return text ? [{ text, isUsual: text.length === 1 && text.codePointAt(0) <= LAST_ASCII }] : [];
 };
 
 /** The ways from a code to a letter in the three encodings readers try. */
@@ -107,16 +143,30 @@ export class CodeReading {
    * @param {() => import('./twinShapes.js').Twin|null} [work.findTwin] - Looks for the design when the
    *   name does not tell it. Takes long, so it is asked last.
    * @param {import('./likeness.js').Judge[]} work.judges - Other designs, the nearest one first.
+   * @param {number[][]} [work.runs] - Codes in the order they are shown.
+   * @param {boolean} [work.isSilent] - Whether the file says nothing about its codes. Otherwise the
+   *   outlines only test what it says.
    */
-  constructor({ program, shown, isEncoded, twin, findTwin, judges }) {
-    Object.assign(this, { program, isEncoded, twin, findTwin, judges });
+  constructor({ program, shown, isEncoded, twin, findTwin, judges, runs = [], isSilent = true }) {
+    Object.assign(this, { program, isEncoded, twin, findTwin, judges, runs, isSilent });
     this.shown = new Map(shown.map(each => [each.code, each]));
     this.way = undefined;
+    this.known = new Map();
     this.used = 0;
   }
 
   /** @returns {string|null} */
   textOf(code) {
+    return this.isSilent ? this.#read(code) : null;
+  }
+
+  /** The word tests ask for the same codes again and again. */
+  #read(code) {
+    if (!this.known.has(code)) this.known.set(code, this.#findText(code));
+    return this.known.get(code);
+  }
+
+  #findText(code) {
     if (!this.way) {
       this.way = this.#findWay();
       if (!this.way.textOf) this.twin ??= this.findTwin?.() ?? null;
@@ -155,19 +205,96 @@ export class CodeReading {
     return Boolean(this.used && !this.way.isSure);
   }
 
+  /** What the file shows, in the words of `textOf`. */
+  #inWords(textOf) {
+    const texts = new Map([...this.shown.keys()].map(code => [code, textOf(code)]));
+    return this.runs.map(run => run.map(code => texts.get(code) ?? ' ').join('')).join(' ');
+  }
+
+  /** The outlines, each with the letters it looks like in one free font. */
+  #glyphsBy(judge) {
+    this.outlines ??= [...this.shown.values()].flatMap(each => {
+      const shape = boxedShape(this.program, each.glyph);
+      return shape ? [{ ...each, shape }] : [];
+    });
+    this.ranked ??= new Map();
+    if (!this.ranked.has(judge)) {
+      this.ranked.set(
+        judge,
+        this.outlines.map(each => ({ ...each, ranking: judge.ranking(each.shape) }))
+      );
+    }
+    return this.ranked.get(judge);
+  }
+
+  /**
+   * How many of the well known letters look like what somebody says they are, and how many are
+   * clearly another letter. Capitals in the place of small letters are a matter of the design.
+   */
+  #agreement(textOf) {
+    let found = { asked: 0, agree: 0, other: 0 };
+    for (const judge of this.judges) {
+      const own = { asked: 0, agree: 0, other: 0 };
+      for (const { code, shape, ranking } of this.#glyphsBy(judge)) {
+        const text = textOf(code);
+        if (!text || !WELL_KNOWN.test(text)) continue;
+        const score = Math.max(
+          judge.scoreOf(shape, text) ?? -Infinity,
+          judge.scoreOf(shape, inOtherCase(text)) ?? -Infinity
+        );
+        const gap = ranking[0].score - score;
+        own.asked += 1;
+        if (gap <= NEAR) own.agree += 1;
+        else if (gap > CLOSE) own.other += 1;
+      }
+      if (own.agree >= found.agree) found = own;
+      if (own.agree >= own.asked * SHARE) break;
+    }
+    return found;
+  }
+
+  /**
+   * Tests what the file says against the outlines.
+   *
+   * @param {(code: number) => string|null|undefined} textOf
+   * @returns {'false'|'doubtful'|null} Null when nothing speaks against it.
+   */
+  verdictOn(textOf) {
+    if (this.shown.size < FEWEST_CLAIMED) return null;
+    const { asked, agree, other } = this.#agreement(textOf);
+    if (asked < FEWEST_CLAIMED || agree >= asked * AGREE_DOUBTFUL) return null;
+    if (other < asked * OTHER_DOUBTFUL || readsWell(this.#inWords(textOf))) return null;
+    const isFalse = agree <= asked * AGREE_FALSE && other >= asked * OTHER_FALSE;
+    return isFalse ? 'false' : 'doubtful';
+  }
+
+  /**
+   * What the codes mean when the file is wrong about them.
+   *
+   * @param {(code: number) => string|null|undefined} claimed
+   * @returns {((code: number) => string|null)|null} Null when the outlines do not say it for sure.
+   */
+  readAgainst(claimed) {
+    this.isEncoded = true;
+    for (const each of [...this.shown.values(), ...this.outlines]) {
+      // A wrong list of names is often the right one, moved by some places.
+      const text = claimed(each.code);
+      each.numbers = [...each.numbers, text?.length === 1 ? text.codePointAt(0) : -1];
+    }
+    this.ranked.clear();
+    const read = code => this.#read(code);
+    const { asked, agree } = this.#agreement(read);
+    const isRight = asked >= FEWEST_SURE && agree >= asked * SHARE_SURE;
+    if (!isRight || this.isUnsure || readsBadly(this.#inWords(read))) return null;
+    return read;
+  }
+
   #findWay() {
     const none = {};
-    const glyphs = [];
-    for (const each of this.shown.values()) {
-      const shape = boxedShape(this.program, each.glyph);
-      if (shape) glyphs.push({ ...each, shape });
-    }
-    if (glyphs.length < FEWEST) return none;
     for (const judge of this.judges) {
-      const way = this.#bestWay(
-        judge,
-        glyphs.map(each => ({ ...each, ranking: judge.ranking(each.shape) }))
-      );
+      const glyphs = this.#glyphsBy(judge);
+      if (glyphs.length < FEWEST) return none;
+      const way = this.#bestWay(judge, glyphs);
       if (way) return way;
     }
     return none;
@@ -183,34 +310,97 @@ export class CodeReading {
     /** Whether the outline is this letter and no other one. */
     const isAlone = ({ ranking }, gap) =>
       gap === 0 && ranking[0].score > GOOD && ranking[0].score - (ranking[1]?.score ?? 0) > NEAR;
-    const choose = (each, letters) => {
+    const isClear = ({ ranking }) =>
+      ranking[0].score >= GOOD && ranking[0].score - (ranking[1]?.score ?? 0) >= AHEAD;
+    /**
+     * Whether a rarer letter may be believed because the way is proven. The outline has to fit nearly
+     * as well as any other, and better than the letters that differ only in the accent.
+     */
+    const isCarried = (each, text, gap) => {
+      if (gap === null || gap > NEAR) return false;
+      const base = withoutAccent(text);
+      const relatives =
+        text.length > 1
+          ? LIGATURES
+          : base === text
+            ? []
+            : LATIN.filter(letter => withoutAccent(letter) === base);
+      return relatives.every(letter => letter === text || (gapOf(each, letter) ?? 1) > gap);
+    };
+    const choose = (each, letters, isProven = false) => {
       let best = null;
       for (const { text, isUsual } of letters) {
         const gap = gapOf(each, text);
         // Behind the usual letters fonts differ, so there each glyph has to speak for itself.
-        if (!isUsual && !isAlone(each, gap)) continue;
+        const isBelieved =
+          isUsual ||
+          (text.length === 1 && isAlone(each, gap)) ||
+          (isProven && isCarried(each, text, gap));
+        if (!isBelieved) continue;
         if (!best || (gap !== null && best.gap !== null && gap < best.gap - NEAR)) {
           best = { text, gap };
         }
       }
       return best;
     };
+    const wayOf = (lettersOfGlyph, { hits, asked, proof }, isTrusted = () => true) => {
+      const isProven = proof.hits >= FEWEST_PROVEN && proof.hits >= proof.asked * SHARE_PROVEN;
+      return {
+        hits,
+        asked,
+        textOf: ({ code }) => {
+          const each = known.get(code);
+          const chosen = each && choose(each, lettersOfGlyph(each), isProven);
+          if (!chosen || chosen.gap > FAR) return null;
+          return chosen.gap <= NEAR || isTrusted(each, chosen) ? chosen.text : null;
+        }
+      };
+    };
+    const inWords = way => this.#inWords(code => way.textOf({ code }));
     const measure = (lettersOfGlyph, isOdd = false) => {
       let [asked, hits] = [0, 0];
+      const kinds = KINDS.map(() => ({ asked: 0, hits: 0 }));
+      // A rarer letter that is not believed yet says nothing against the way.
+      const proof = { asked: 0, hits: 0 };
       for (const each of glyphs) {
         const letters = lettersOfGlyph(each);
         if (!letters.length) continue;
-        const gap = choose(each, letters)?.gap ?? null;
+        const { text: chosen, gap = null } = choose(each, letters) ?? {};
         if (gap === null && letters.every(({ text }) => gapOf(each, text) === null)) continue;
+        const isHit = gap !== null && gap <= NEAR;
         asked += 1;
-        if (gap !== null && gap <= NEAR) hits += 1;
+        hits += isHit ? 1 : 0;
+        const groups = [
+          kinds[kindOf(chosen ?? '')],
+          letters.some(({ isUsual }) => isUsual) && proof
+        ];
+        for (const group of groups.filter(Boolean)) {
+          group.asked += 1;
+          group.hits += isHit ? 1 : 0;
+        }
       }
+      if (asked < glyphs.length * COVERED) return null;
+      const tested = { hits, asked, proof };
+      const way = wayOf(lettersOfGlyph, tested);
+      // The small letters may prove a shift that is a wrong one for the capitals. And where one letter
+      // is left out, the ones behind it move by one.
+      const isTrusted = (each, { text, gap }) => {
+        const kind = kinds[kindOf(text)];
+        const isProved = Boolean(kind) && kind.hits >= kind.asked * SHARE_WITH_WORDS;
+        return isProved && !(gap > CLOSE && isClear(each));
+      };
+      const careful = wayOf(lettersOfGlyph, tested, isTrusted);
       const isRight =
-        asked >= glyphs.length * COVERED &&
-        hits >= (isOdd ? FEWEST_ODD : FEWEST) &&
-        hits >= asked * (isOdd ? SHARE_ODD : SHARE);
-      return isRight ? { lettersOfGlyph, hits, asked } : null;
+        hits >= (isOdd ? FEWEST_ODD : FEWEST) && hits >= asked * (isOdd ? SHARE_ODD : SHARE);
+      if (isRight) return isOdd ? careful : way;
+      const isLikely = hits >= FEWEST_WITH_WORDS && hits >= asked * SHARE_WITH_WORDS;
+      if (!isLikely || !readsWell(inWords(careful), PAIRS_WITH_WORDS)) return null;
+      return { ...careful, needsWords: true };
     };
+    const best = ways =>
+      ways
+        .filter(Boolean)
+        .sort((a, b) => Boolean(a.needsWords) - Boolean(b.needsWords) || b.hits - a.hits)[0];
 
     const ways = [];
     if (this.isEncoded) ways.push(measure(this.#byEncoding(glyphs, gapOf)));
@@ -218,7 +408,7 @@ export class CodeReading {
     for (let place = 0; place < places; place += 1) {
       for (const order of ORDERS) ways.push(measure(({ numbers }) => order(numbers[place] ?? -1)));
     }
-    let found = ways.filter(Boolean).sort((a, b) => b.hits - a.hits)[0];
+    let found = best(ways);
     if (!found) {
       const odd = [];
       for (let place = 0; place < places; place += 1) {
@@ -227,22 +417,17 @@ export class CodeReading {
           const shift = ranking[0].text.codePointAt(0) - (numbers[place] ?? NaN);
           if (!Number.isNaN(shift)) shifts.set(shift, (shifts.get(shift) ?? 0) + 1);
         }
-        const [most] = [...shifts].sort(([, a], [, b]) => b - a);
-        if (!most) continue;
-        const move = shifted(most[0]);
-        odd.push(measure(({ numbers }) => move(numbers[place] ?? -1), true));
+        const often = [...shifts].sort(([, a], [, b]) => b - a).slice(0, TRIED_SHIFTS);
+        for (const [shift] of often) {
+          const move = shifted(shift);
+          odd.push(measure(({ numbers }) => move(numbers[place] ?? -1), true));
+        }
       }
-      [found] = odd.filter(Boolean).sort((a, b) => b.hits - a.hits);
+      found = best(odd);
     }
     if (!found) return null;
-    return {
-      isSure: found.hits >= FEWEST_SURE && found.hits >= found.asked * SHARE_SURE,
-      textOf: ({ code }) => {
-        const each = known.get(code);
-        const chosen = each && choose(each, found.lettersOfGlyph(each));
-        return chosen && !(chosen.gap > FAR) ? chosen.text : null;
-      }
-    };
+    const isSure = found.hits >= FEWEST_SURE && found.hits >= found.asked * SHARE_SURE;
+    return { ...found, isSure: isSure || readsWell(inWords(found), PAIRS_SURE) };
   }
 
   /**

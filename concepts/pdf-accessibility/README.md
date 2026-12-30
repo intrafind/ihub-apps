@@ -125,15 +125,45 @@ The code is in `engine/fonts/`: `readers.js` finds free fonts to compare with, `
 5. **Picture fonts.** Wingdings, Wingdings 2 and 3, Webdings and Symbol have tables from code to character
    (`symbolFonts.js`), after the Unicode mapping of these fonts. Where the file only has numbers of glyphs,
    the outline is compared with DejaVu Sans, and a person has to check the page.
+6. **Proven orders.** When at least 20 usual letters and 90 % of them agree, the order is also trusted for
+   rarer characters (umlauts, `fi`, `fl`, small raised digits). Their outline must be at most 0.05 behind the
+   best one, and closer than letters that differ only in the accent.
+7. **Words as a second proof.** Display and brush fonts look like no other font. From 6 outlines and 35 %
+   agreement on, a candidate also counts when the text reads like German or English. `wordTest.js` knows
+   about 150 usual pairs of letters and no word list: in real text they make up at least 70 % of all pairs, in
+   mixed up text less than half. For a shift, the capitals, small letters and digits each need their own proof. A letter whose outline clearly shows another one stays unknown.
+
+#### Files that are wrong about their letters
+
+The same test runs on fonts that do say what their codes mean. In 1,135 fonts, true names agreed with the
+outlines in 97 % of the letters (middle value), and never more than 14 % were clearly another letter. Mixed up
+names agreed in 17 %, and 64 % were clearly another letter.
+
+- **False:** at most 35 % agree, at least 35 % are clearly another letter, and the text does not read like
+  words. Names of glyphs and encodings are then replaced by what the outlines say. This needs 8 outlines and
+  70 % agreement; otherwise the claim stays and the problem `text-against-outline` puts the pages on the list.
+- **Doubtful:** less than half agree and at least 25 % are clearly another letter. The page goes on the list.
+- **A list of texts (`ToUnicode`)** is never replaced, only reported.
+- Capitals drawn for small letters, picture fonts and characters outside the usual letters keep their claims.
+
+#### Hidden text from an old text recognition
+
+Where a page has more hidden than drawn text, the words of the hidden text are tested. From 30 words on, a page
+with at least 25 % impossible words gets the problem `badly-recognised`. A good recognition has at most 21 %.
 
 Test: the text tables of the 65 development files were removed and the result compared with them.
 Numbers are right / wrong / unknown letters, counted once per font.
 
 | Fonts | Before | After |
 | --- | --- | --- |
-| Composite, TrueType | 1947 / 2 / 197 | 2048 / 2 / 96 |
+| Composite, TrueType | 1947 / 2 / 197 | 2050 / 2 / 94 |
 | Composite, CFF | 0 / 0 / 345 | 342 / 0 / 3 |
-| Simple TrueType, encoding removed too | 4936 / 21 / 400 | 5309 / 21 / 27 |
+| Simple TrueType, encoding removed too | 4936 / 21 / 400 | 5315 / 21 / 21 |
 
 The 21 are small letters that the font draws as capitals and calls capitals itself. Limits: Type 1 fonts
 are read by the names of their glyphs only, and a font of an unknown design without any order stays unknown.
+
+To test the check of claims, the letters of every font were mixed up. In the 65 development files 252 of 254
+wrong lists of texts were reported, in 75 files that nobody had looked at 498 of 503. The missed ones are fonts
+with 7 to 18 letters. None of the 215 unchanged files had a font reported or a letter changed. Limits: a font
+in which only a few letters are swapped is not noticed, nor is a recognition whose errors look like words.

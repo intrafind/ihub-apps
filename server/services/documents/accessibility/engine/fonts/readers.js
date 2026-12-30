@@ -79,12 +79,14 @@ function designOf(twins, { program, shown }) {
  * @param {{ font: import('pdf-lib').PDFDict, dict: import('pdf-lib').PDFDict, fontName: string,
  *   use: { codes: Set<number> } }} work - `dict` is the one with the descriptor.
  * @returns {Promise<{ read: (shown: Object) => { textOf: (code: number) => string|null,
- *   isUnsure: boolean } }|null>} Null when the file itself says what the codes mean.
+ *   isUnsure: boolean } }|null>} Null when nothing is to be read or tested.
  */
 export async function readerFor(repair, { font, dict, fontName, use }) {
-  if (!isSilent(repair, font, use)) return null;
+  const isUnsaid = isSilent(repair, font, use);
   const looks = looksOf(dict, dictIn(dict, 'FontDescriptor'));
   const table = symbolTableOf(fontName);
+  // What the pictures of such a font show, no free font can tell well enough to say it is wrong.
+  if (table && !isUnsaid) return null;
   if (table) {
     const twin = isKnownDesign(fontName) ? await twinOf(repair, fontName, looks) : null;
     const signs = await repair.fontProgram(LAST_RESORT, {});
@@ -96,8 +98,10 @@ export async function readerFor(repair, { font, dict, fontName, use }) {
   }
   const own = await twinOf(repair, fontName, looks);
   const others = [];
+  // The usual fonts know their look by the name. Serifs and the like would only make more copies.
+  const { isBold, isItalic } = looks;
   for (const each of USUAL_FONTS) {
-    const twin = await twinOf(repair, each, looks);
+    const twin = await twinOf(repair, each, { isBold, isItalic });
     if (twin?.judge && twin !== own) others.push(twin);
   }
   return {
@@ -105,6 +109,8 @@ export async function readerFor(repair, { font, dict, fontName, use }) {
       const isKnown = isKnownDesign(fontName);
       return new CodeReading({
         ...work,
+        runs: use.runs,
+        isSilent: isUnsaid,
         twin: isKnown ? own : null,
         judges: [own, ...others.slice(0, 2)].flatMap(each => each?.judge ?? []),
         findTwin: () => (isKnown ? null : designOf(others, work))

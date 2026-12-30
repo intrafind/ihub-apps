@@ -61,6 +61,8 @@ export class RepairContext {
     this.fixed = new Map();
     this.found = new Map();
     this.written = new Map();
+    /** What each font means in the end, by its dictionary: code to text. */
+    this.finalTexts = new Map();
     this.#countOwners();
   }
 
@@ -222,6 +224,25 @@ export class RepairContext {
       }
       texts.set(code, text);
     }
+    const verdict = reading?.verdictOn?.(code => texts.get(code));
+    if (verdict) {
+      const isMap = Boolean(existing) && !existing.isName;
+      // A list of texts was made on purpose. A person decides about it, not the outlines.
+      const read =
+        verdict === 'false' && !isMap ? reading.readAgainst(code => texts.get(code)) : null;
+      if (!read) this.problem('text-against-outline', fontName, use);
+      for (const [code, text] of read ? texts : []) {
+        if (isSpaceText(text)) continue;
+        const seen = read(code) ?? UNKNOWN;
+        if (seen === UNKNOWN && use.visible.has(code)) unknown += 1;
+        if (seen === text) continue;
+        texts.set(code, seen);
+        isWrong = true;
+        named += 1;
+        byShape += 1;
+      }
+    }
+    this.finalTexts.set(font, texts);
     if (unknown) this.problem('unknown-character', fontName, use, { count: unknown });
     if (reading?.isUnsure) this.problem('unsure-character', fontName, use);
     if (!isWrong) return;

@@ -29,7 +29,14 @@ import { Sfnt } from '../services/documents/accessibility/engine/fonts/sfnt.js';
 import { Cff } from '../services/documents/accessibility/engine/fonts/cff.js';
 import { Judge, boxedShape } from '../services/documents/accessibility/engine/fonts/likeness.js';
 import { Type1 } from '../services/documents/accessibility/engine/fonts/type1.js';
+import { MAC_GLYPH_ORDER } from '../services/documents/accessibility/engine/fonts/fontData.js';
 import { textOfName } from '../services/documents/accessibility/engine/fonts/glyphNames.js';
+import {
+  isBadlyRecognised,
+  oddWordsOf,
+  readsBadly,
+  readsWell
+} from '../services/documents/accessibility/engine/fonts/wordTest.js';
 
 const name = text => PDFName.of(text);
 /** Set it to look at the files with another tool, such as veraPDF. */
@@ -605,9 +612,22 @@ describe('fonts that do not say what their codes mean', () => {
   const hexOf = (numbers, size) =>
     numbers.map(number => number.toString(16).padStart(size, '0')).join('');
   const readBack = (font, codes) => codes.map(code => textsOf(font).textOf(code)).join('');
+  /** Null when the repair wrote no texts, because the file says them already. */
+  const textsIn = (font, codes) => (font.has(name('ToUnicode')) ? readBack(font, codes) : null);
+  const mapOf = (context, codes, texts) => {
+    const lines = codes.map((code, index) => {
+      const text = texts[index].charCodeAt(0).toString(16).padStart(4, '0');
+      return `<${hexOf([code], 4)}> <${text}>`;
+    });
+    return context.register(
+      context.flateStream(
+        `1 begincodespacerange <0000> <ffff> endcodespacerange ${lines.length} beginbfchar ${lines.join(' ')} endbfchar`
+      )
+    );
+  };
 
-  /** A simple font whose codes only the usual encodings explain. */
-  async function simpleFont(text, codeOf, fontName, family = 'Arial') {
+  /** A simple font whose codes only the usual encodings explain, or `entries` of the file. */
+  async function simpleFont(text, codeOf, fontName, family = 'Arial', entries = {}) {
     const source = new Sfnt(await fontProgram(family));
     const wanted = [...text].map(letter => {
       const glyph = source.unicode.get(letter.codePointAt(0));
@@ -628,21 +648,29 @@ describe('fonts that do not say what their codes mean', () => {
         FirstChar: 0,
         LastChar: 255,
         Widths: widths,
-        FontDescriptor: descriptorWith(context, bytes, { Flags: 4 })
+        FontDescriptor: descriptorWith(context, bytes, { Flags: 4 }),
+        ...entries
       }),
       show(hexOf(codes, 2)),
       `silent-${fontName}-${text.length}`
     );
-    return { ...found, text: readBack(found.font, codes) };
+    return { ...found, codes, text: textsIn(found.font, codes) };
   }
 
   /** A composite font whose codes are numbers of glyphs. `numberOf` says which one a letter has. */
-  async function compositeFont(text, numberOf, fontName, family = 'Arial') {
+  async function compositeFont(
+    text,
+    numberOf,
+    fontName,
+    family = 'Arial',
+    claims = null,
+    drawnAs = {}
+  ) {
     const source = new Sfnt(await fontProgram(family));
     const codes = [...text].map(numberOf);
     const wanted = Array.from({ length: Math.max(...codes) }, () => ({ glyph: null, width: 0 }));
     [...text].forEach((letter, index) => {
-      const glyph = source.unicode.get(letter.codePointAt(0));
+      const glyph = source.unicode.get((drawnAs[letter] ?? letter).codePointAt(0));
       wanted[codes[index] - 1] = { glyph, width: source.widthOf(glyph) };
     });
     const bytes = source.subset(wanted).save();
@@ -652,6 +680,7 @@ describe('fonts that do not say what their codes mean', () => {
         Subtype: 'Type0',
         BaseFont: `ABCDEF+${fontName}`,
         Encoding: 'Identity-H',
+        ...(claims && { ToUnicode: mapOf(context, codes, claims) }),
         DescendantFonts: [
           context.obj({
             Type: 'Font',
@@ -666,7 +695,7 @@ describe('fonts that do not say what their codes mean', () => {
       show(hexOf(codes, 4)),
       `silent-composite-${fontName}-${text.length}`
     );
-    return { ...found, text: readBack(found.font, codes) };
+    return { ...found, codes, text: textsIn(found.font, codes) };
   }
 
   const macCode = letter =>
@@ -803,6 +832,136 @@ describe('fonts that do not say what their codes mean', () => {
     assert.equal(text, '✓●');
     assert.deepEqual(codesOf({ result }, 'problems'), ['unsure-character']);
   });
+
+  /** The names a file gives its codes, whatever the font draws. */
+  const naming = (codes, texts) => ({
+    Encoding: {
+      Type: 'Encoding',
+      BaseEncoding: 'WinAnsiEncoding',
+      Differences: codes.flatMap((code, index) => {
+        const hex = texts[index].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
+        return [code, `uni${hex}`];
+      })
+    }
+  });
+  const upFrom = first => text => letter => first + text.indexOf(letter);
+  const WORDS = 'HeizungabelrdktomSchwVB';
+  const claimed = [...new Set(WORDS)].join('');
+  const moved = [...claimed].map(letter => String.fromCharCode(letter.charCodeAt(0) + 3)).join('');
+  const mixedUp = [...claimed].map((_, at) => claimed[(at * 5 + 3) % claimed.length]).join('');
+
+  for (const fontName of ['Arial', 'Mystery']) {
+    test(`${fontName}: names that belong to other letters give way to the outlines`, async () => {
+      const codeOf = upFrom(48)(claimed);
+      const codes = [...claimed].map(codeOf);
+      const { text, result } = await simpleFont(
+        claimed,
+        codeOf,
+        fontName,
+        'Arial',
+        naming(codes, moved)
+      );
+      assert.equal(text, claimed);
+      assert.deepEqual(result.problems, []);
+    });
+  }
+
+  test('mixed up names are never replaced by a guess, and a person has to look', async () => {
+    const codeOf = upFrom(48)(claimed);
+    const entries = naming([...claimed].map(codeOf), mixedUp);
+    const { text, result } = await simpleFont(
+      claimed.slice(0, 9),
+      codeOf,
+      'Mystery',
+      'DejaVu Sans',
+      entries
+    );
+    assert.equal(text ?? mixedUp.slice(0, 9), mixedUp.slice(0, 9));
+    assert.deepEqual(codesOf({ result }, 'problems'), ['text-against-outline']);
+  });
+
+  test('a wrong list of texts stays, and a person has to look', async () => {
+    const numberOf = upFrom(1)(claimed);
+    const wrong = await compositeFont(claimed, numberOf, 'Mystery', 'Arial', mixedUp);
+    assert.equal(wrong.text, mixedUp);
+    assert.deepEqual(codesOf(wrong, 'problems'), ['text-against-outline']);
+    const right = await compositeFont(claimed, numberOf, 'Mystery', 'Arial', claimed);
+    assert.equal(right.text, claimed);
+    assert.deepEqual(right.result.problems, []);
+  });
+
+  test('capitals in the place of small letters and pictures keep what the file says', async () => {
+    const small = 'abdeghnrtmq';
+    const capitals = small.toUpperCase();
+    const codeOf = upFrom(97)(capitals);
+    const entries = naming([...capitals].map(codeOf), small);
+    const drawnCapitals = await simpleFont(capitals, codeOf, 'Mystery', 'Arial', entries);
+    assert.equal(drawnCapitals.text ?? small, small);
+    assert.deepEqual(drawnCapitals.result.problems, []);
+
+    const pictures = '✓●■▲►◆☐☑';
+    const pictureOf = upFrom(65)(pictures);
+    const signs = await simpleFont(
+      pictures,
+      pictureOf,
+      'Mystery',
+      'DejaVu Sans',
+      naming([...pictures].map(pictureOf), pictures)
+    );
+    assert.equal(signs.text ?? pictures, pictures);
+    assert.deepEqual(signs.result.problems, []);
+  });
+
+  test('letters that look odd are read when the result is made of words', async () => {
+    // A display font: many of its letters look more like other ones.
+    const drawnAs = { e: 'ø', a: 'æ', n: 'æ', d: 'þ', s: 'æ', u: 'ø', k: 'þ', R: 'þ', f: '?' };
+    const read = text => compositeFont(text, byOrder(40), 'Mystery', 'DejaVu Sans', null, drawnAs);
+    const german = 'WillkommenimRathausderStadthierfindenSieunsereLeistungen';
+    const { text } = await read(german);
+    const wrong = [...text].filter((each, at) => each !== '\ufffd' && each !== german[at]);
+    assert.deepEqual(wrong, []);
+    assert.ok([...text].filter(each => each !== '\ufffd').length > german.length * 0.9, text);
+
+    const senseless = [...german].sort(
+      (a, b) => ((a.charCodeAt(0) * 7) % 13) - ((b.charCodeAt(0) * 7) % 13)
+    );
+    const nothing = await read(senseless.join(''));
+    assert.equal(nothing.text, '\ufffd'.repeat(german.length));
+    assert.ok(codesOf(nothing, 'problems').includes('unknown-character'));
+  });
+
+  test('a proven order of glyphs is trusted for umlauts and joined letters', async () => {
+    const order = new Map(MAC_GLYPH_ORDER.map((each, at) => [textOfName(each), at]));
+    const text = `${usual.replace(/[^A-Za-z]/g, '')}öüß`;
+    const joined = '\ufb01\ufb02';
+    const { text: read, result } = await compositeFont(
+      text + joined,
+      letter => order.get(letter.normalize('NFKC')) ?? order.get(letter),
+      'Mystery',
+      'DejaVu Sans'
+    );
+    assert.equal(read.normalize('NFKC'), `${text}fifl`);
+    assert.deepEqual(result.problems, []);
+  });
+
+  test('a shift that fits the small letters says nothing about the capitals', async () => {
+    const small = 'abcdefghijklmnopqrstuvwxyz';
+    const capitals = 'ABDEFGHKLMNPRT';
+    const { text, result } = await compositeFont(
+      small + capitals,
+      letter => letter.charCodeAt(0) + (small.includes(letter) ? 40 : 46),
+      'Mystery',
+      'Times New Roman'
+    );
+    assert.equal(text.slice(0, small.length), small);
+    const wrong = [...text.slice(small.length)].filter(
+      (each, at) => each !== '\ufffd' && each !== capitals[at]
+    );
+    assert.deepEqual(wrong, []);
+    if (text.includes('\ufffd')) {
+      assert.ok(codesOf({ result }, 'problems').includes('unknown-character'));
+    }
+  });
 });
 
 describe('fonts made of small drawings', () => {
@@ -849,6 +1008,52 @@ describe('which characters a file shows', () => {
     assert.deepEqual([...codes].sort(), [65, 66, 67, 68]);
     assert.deepEqual([...visible].sort(), [65, 67]);
     assert.deepEqual([...pages], [0]);
+  });
+});
+
+describe('text that a recognition put behind the picture of a page', () => {
+  const GOOD =
+    'Der Antrag auf Leistungen zur Teilhabe wird bei der zuständigen Stelle eingereicht. Bitte ' +
+    'fügen Sie alle Unterlagen bei, die Ihre Angaben belegen, damit wir den Antrag schnell ' +
+    'bearbeiten können. Fragen beantwortet das Amt gerne auch am Telefon oder nach Absprache.';
+  const JUNK =
+    'Dcr Äntr4g aul Lc1stungcn zvr Tcilh^be wtrd bc1 dcr zvst"nd1gcn Stcllc cingcrcicht B1ttc ' +
+    'fvgcn S1c allc Vntcrlagcn bc1 dtc lhrc Ang4bcn bclcgcn dam1t wtr dcn Äntr4g schncll ' +
+    'bcarbc1tcn k"nncn Fr4gcn bcantwortct d4s Ämt gcrnc avch 4m Tclcfon odcr n4ch Äbspr4chc';
+
+  const hidden = (text, mode = 3) => {
+    const hex = Buffer.from(text, 'latin1').toString('hex');
+    return repaired(
+      () => ({
+        Type: 'Font',
+        Subtype: 'Type1',
+        BaseFont: 'Helvetica',
+        Encoding: 'WinAnsiEncoding'
+      }),
+      `BT /F1 9 Tf ${mode} Tr 10 40 Td <${hex}> Tj ET`,
+      `hidden-${mode}-${text.length}`
+    );
+  };
+
+  test('a person has to look at it when many words are none', async () => {
+    const { result } = await hidden(JUNK);
+    const [problem] = result.problems.filter(({ code }) => code === 'badly-recognised');
+    assert.deepEqual(problem.pages, [0]);
+  });
+
+  test('good text, and text that is drawn, is left alone', async () => {
+    assert.ok(!codesOf(await hidden(GOOD), 'problems').includes('badly-recognised'));
+    assert.ok(!codesOf(await hidden(JUNK, 0), 'problems').includes('badly-recognised'));
+  });
+
+  test('words are told from letters in a senseless order', () => {
+    const mixed = GOOD.replace(/[a-z]/g, each => String.fromCharCode(219 - each.charCodeAt(0)));
+    assert.ok(readsWell(GOOD) && !readsBadly(GOOD));
+    assert.ok(readsWell('The form is sent to the office that is responsible for the applicant.'));
+    assert.ok(readsBadly(mixed) && !readsWell(mixed));
+    assert.ok(!readsWell('Amt') && !readsBadly('xqzk'), 'few letters say nothing');
+    assert.equal(oddWordsOf(GOOD).share, 0);
+    assert.ok(isBadlyRecognised(JUNK) && !isBadlyRecognised(JUNK.slice(0, 60)));
   });
 });
 

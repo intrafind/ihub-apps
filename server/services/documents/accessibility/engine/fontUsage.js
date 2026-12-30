@@ -51,16 +51,34 @@ export function bytesOfString(bytes, start, end) {
   return Uint8Array.from(out);
 }
 
+/** So many codes of a font are kept in their order, for a look at the words. */
+const LONGEST_SAMPLE = 4000;
+/** A step to the right between two letters that is as wide as a space, in thousandths. */
+const WORD_GAP = -180;
+
+const newUse = () => ({ codes: new Set(), visible: new Set(), runs: [], hidden: [] });
+const lengthOf = runs => runs.reduce((sum, { length }) => sum + length, 0);
+const addRuns = (runs, more) => {
+  let left = LONGEST_SAMPLE - lengthOf(runs);
+  for (const run of more) {
+    if (left <= 0) return;
+    runs.push(run);
+    left -= run.length;
+  }
+};
+
 /** What one drawing shows: tag of the font → codes, and those that can be seen. */
 class Shown extends Map {
   of(tag) {
-    if (!this.has(tag)) this.set(tag, { codes: new Set(), visible: new Set() });
+    if (!this.has(tag)) this.set(tag, newUse());
     return this.get(tag);
   }
 
   take(other) {
-    for (const [tag, { codes, visible }] of other) {
+    for (const [tag, { codes, visible, runs, hidden }] of other) {
       const own = this.of(tag);
+      addRuns(own.runs, runs);
+      addRuns(own.hidden, hidden);
       for (const code of codes) own.codes.add(code);
       for (const code of visible) own.visible.add(code);
     }
@@ -137,6 +155,9 @@ class Walk {
     const saved = [];
     const patterns = new Set();
     let state = { ...start };
+    /** The last text that was shown, while the pen stays on its line. */
+    let last = null;
+    let line = null;
     for (const { name: operator, operands } of instructionsOf(bytes)) {
       const textOf = operand => latin(bytes, operand.start, operand.end);
       if (operator === 'q') saved.push({ ...state });
@@ -149,14 +170,32 @@ class Walk {
         if (!state.font) continue;
         const own = shown.of(state.font);
         const map = this.mapOf(state.font);
-        for (const { type, start: from, end } of operands) {
-          if (type !== 'string') continue;
+        const runs = state.mode === INVISIBLE ? own.hidden : own.runs;
+        let run = [];
+        const parts = [run];
+        for (const operand of operands) {
+          const { type, start: from, end } = operand;
+          if (type !== 'string') {
+            if (operator === 'TJ' && Number(textOf(operand)) < WORD_GAP) parts.push((run = []));
+            continue;
+          }
           const text = bytesOfString(bytes, from, end);
           for (const code of map ? map.codesIn(text) : text) {
             own.codes.add(code);
+            run.push(code);
             if (state.mode !== INVISIBLE) own.visible.add(code);
           }
         }
+        // Many programs show each letter by an instruction of its own.
+        const isLetter = parts.length === 1 && run.length <= 2 && last?.runs === runs;
+        if (isLetter) last.run.push(...run);
+        else addRuns(runs, parts);
+        last = { runs, run: isLetter ? last.run : run };
+      } else if (operator === 'T*' || operator === 'BT') last = null;
+      else if (operator === 'Td' || operator === 'TD' || operator === 'Tm') {
+        const height = operands.length ? textOf(operands.at(-1)) : '';
+        if (operator === 'Tm' ? height !== line : Number(height)) last = null;
+        if (operator === 'Tm') line = height;
       } else if (operator === 'Do') {
         const ref = dictIn(resources, 'XObject')?.get(PDFName.of(operands.at(-1)?.name ?? ''));
         const form = ref instanceof PDFRef ? this.context.lookup(ref) : ref;
@@ -260,9 +299,11 @@ function picturesOf(annotation) {
 
 /**
  * @param {import('pdf-lib').PDFDocument} doc
- * @returns {Map<string, { codes: Set<number>, visible: Set<number>, pages: Set<number> }>} By the
- *   tag of the font, such as `12 0 R`. `visible` leaves out text that is there but not drawn, as
- *   text recognition puts it behind a picture. Pages count from 0.
+ * @returns {Map<string, { codes: Set<number>, visible: Set<number>, pages: Set<number>,
+ *   runs: number[][], hidden: Map<number, number[][]> }>} By the tag of the font, such as `12 0 R`.
+ *   `visible` leaves out text that is there but not drawn, as text recognition puts it behind a
+ *   picture. `runs` has some of the drawn codes in their order. `hidden` has those that are not
+ *   drawn, for each page that has more of them than of others. Pages count from 0.
  */
 export function readFontUsage(doc) {
   const usage = new Map();
@@ -283,10 +324,13 @@ export function readFontUsage(doc) {
         shown.take(walk.stream(picture, resources, { font: null, mode: 0 }, 1));
       }
     }
-    for (const [tag, { codes, visible }] of shown) {
-      if (!usage.has(tag))
-        usage.set(tag, { codes: new Set(), visible: new Set(), pages: new Set() });
+    const count = kind => [...shown.values()].reduce((sum, each) => sum + lengthOf(each[kind]), 0);
+    const isRecognised = count('hidden') > count('runs');
+    for (const [tag, { codes, visible, runs, hidden }] of shown) {
+      if (!usage.has(tag)) usage.set(tag, { ...newUse(), hidden: new Map(), pages: new Set() });
       const own = usage.get(tag);
+      addRuns(own.runs, runs);
+      if (isRecognised && hidden.length) own.hidden.set(number, hidden);
       for (const code of codes) own.codes.add(code);
       for (const code of visible) own.visible.add(code);
       own.pages.add(number);

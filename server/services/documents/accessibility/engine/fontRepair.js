@@ -24,6 +24,7 @@ import { repairNamed } from './fonts/namedRepair.js';
 import { repairComposite } from './fonts/compositeRepair.js';
 import { repairType3 } from './fonts/type3Repair.js';
 import { embedComposite, embedSimple } from './fonts/embedMissing.js';
+import { isBadlyRecognised } from './fonts/wordTest.js';
 import { readerFor } from './fonts/readers.js';
 
 /** What the bytes really are, whatever the dictionary calls them. */
@@ -104,6 +105,20 @@ async function repairFont(repair, work) {
   return null;
 }
 
+/** Text that stands behind the picture of a page, from a text recognition that did not read well. */
+function findBadRecognition(repair, shown) {
+  const pages = new Map();
+  for (const [tag, { hidden }] of shown) {
+    const texts = repair.finalTexts.get(repair.context.lookup(refOf(tag)));
+    for (const [page, runs] of texts ? (hidden ?? []) : []) {
+      const words = runs.map(run => run.map(code => texts.get(code) ?? '\ufffd').join(''));
+      pages.set(page, `${pages.get(page) ?? ''} ${words.join(' ')}`);
+    }
+  }
+  const bad = [...pages].filter(([, text]) => isBadlyRecognised(text)).map(([page]) => page);
+  if (bad.length) repair.problem('badly-recognised', '', { pages: bad });
+}
+
 /**
  * @param {import('pdf-lib').PDFDocument} doc - Is changed.
  * @param {Object} options
@@ -129,5 +144,6 @@ export async function repairFonts(doc, { fontProgram = async () => null, usage }
       repair.problem('font-damaged', fontName, use, { reason: error.message });
     }
   }
+  findBadRecognition(repair, shown);
   return repair.result;
 }
