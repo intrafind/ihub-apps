@@ -49,13 +49,23 @@ class Memory {
 
   floats(count, call) {
     if (!call(this.at)) return null;
-    return Array.from(this.module.HEAPF32.subarray(this.at >> 2, (this.at >> 2) + count));
+    // Asked several times for each object and each letter: a view of the memory would cost more.
+    const { HEAPF32 } = this.module;
+    const first = this.at >> 2;
+    const values = new Array(count);
+    for (let index = 0; index < count; index += 1) values[index] = HEAPF32[first + index];
+    return values;
   }
 
+  /** @param {2|4} count */
   numbers(count, call) {
-    const pointers = Array.from({ length: count }, (_, index) => this.at + index * 4);
-    if (!call(...pointers)) return null;
-    return Array.from(this.module.HEAPU32.subarray(this.at >> 2, (this.at >> 2) + count));
+    const { at } = this;
+    // pdfium takes exactly as many places as it has numbers.
+    if (!(count === 2 ? call(at, at + 4) : call(at, at + 4, at + 8, at + 12))) return null;
+    const { HEAPU32 } = this.module;
+    const values = new Array(count);
+    for (let index = 0; index < count; index += 1) values[index] = HEAPU32[(at >> 2) + index];
+    return values;
   }
 
   text(call) {

@@ -21,6 +21,7 @@ import { planStructure } from './engine/planStructure.js';
 import { openPdf, readDocument } from './engine/readDocument.js';
 import { readingView } from './engine/readingView.js';
 import { reviewPlan } from './engine/reviewPlan.js';
+import { sideBySide } from './engine/sideBySide.js';
 import { writeTags } from './engine/tagWriter.js';
 import { addTextLayer, pageOfWords, scanOf } from './engine/textLayer.js';
 import { RepairRefusal } from './errors.js';
@@ -69,7 +70,7 @@ const READ = 'read-from-scan';
 /** `readScan` for one page of the file. */
 const pageReader =
   (plan, bytes, { readScan, onProgress }) =>
-  (page, at, total) => {
+  (page, at, total, part) => {
     onProgress({ step: 'recognise', page: at + 1, total });
     const [left, bottom, right, top] = page.pageBox;
     return readScan({
@@ -77,22 +78,18 @@ const pageReader =
       bytes,
       width: right - left,
       height: top - bottom,
-      language: plan.language
+      language: plan.language,
+      ...(part ? { part } : {})
     });
   };
 
 const isNotRead = (plan, { index }) => plan.pages[index]?.reasons?.includes(NOT_READ);
 
 /** The words on pages that are only pictures, from whoever can read them. */
-async function readScans(plan, pages, readPage) {
+async function readScans(plan, pages, readPage, atOnce) {
   const open = pages.filter(page => isNotRead(plan, page));
-  const scans = [];
-  for (const [at, page] of open.entries()) {
-    const read = await readPage(page, at, open.length);
-    const scan = scanOf(read, page);
-    if (scan) scans.push(scan);
-  }
-  return scans;
+  const read = await sideBySide(open, atOnce, (page, at) => readPage(page, at, open.length));
+  return open.map((page, at) => scanOf(read[at], page)).filter(Boolean);
 }
 
 /** What was read is text now. Only a person can say whether it was read right. */
@@ -142,6 +139,7 @@ export async function repairPdf(bytes, options = {}) {
     fontProgram = async () => null,
     describeFigures,
     readScan,
+    scansAtOnce = 1,
     reviewPages,
     onProgress = () => {}
   } = options;
@@ -160,9 +158,9 @@ export async function repairPdf(bytes, options = {}) {
     if (!plan) {
       first = planStructure(pages, { doc, ...options });
       const read = readScan && pageReader(first, opened.bytes, { readScan, onProgress });
-      if (read) scans = await readScans(first, pages, read);
+      if (read) scans = await readScans(first, pages, read, scansAtOnce);
       const others = pages.filter(page => !isNotRead(first, page));
-      layers = await checkOldLayers(others, read);
+      layers = await checkOldLayers(others, read, scansAtOnce);
       scans.push(...layers.scans);
     }
     if (scans.length && (await addTextLayer(doc, scans, { fontProgram }))) {

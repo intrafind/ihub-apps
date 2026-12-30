@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/oldLayer
  */
 import { oddWordsOf } from './fonts/wordTest.js';
+import { sideBySide } from './sideBySide.js';
 import { alongText, scanOf } from './textLayer.js';
 
 /** With fewer letters planStructure calls the page a scan and has it read anyway. */
@@ -35,6 +36,16 @@ const MOST_MISSING = 0.25;
 /** What the new reading needs to take the place of the old text. */
 const SURE_PAGE = 85;
 const LEAST_KEPT = 0.9;
+
+/**
+ * A strip of each page is read first, which mostly is enough to see that the old text is good. So
+ * many letters are in it, of which so many must be compared.
+ */
+const PART_LETTERS = 600;
+const PART_COMPARED = 200;
+const LARGEST_PART = 0.6;
+/** Of a file with more old pages, strips of so many are read first, spread over the file. */
+const SAMPLE = 8;
 
 /** An error of a recognition is no longer than this. */
 const LONGEST_ERROR = 3;
@@ -179,6 +190,90 @@ export function compareReadings(read, characters) {
   return { letters, missing, share: compared > 0 ? wrong / compared : 0 };
 }
 
+/**
+ * The strip in the middle of a page that holds enough of its letters, for an upright page.
+ *
+ * @returns {{ low: number, high: number, bottom: number, top: number }|null} The letters between
+ *   `low` and `high` are compared. What is drawn goes from `bottom` to `top`, so no line is cut.
+ *   Null when the strip saves nothing.
+ */
+export function partOf({ rotation, pageBox }, characters) {
+  if (rotation || characters.length * LARGEST_PART < PART_LETTERS) return null;
+  const heights = characters.map(({ box }) => (box[1] + box[3]) / 2).sort((a, b) => a - b);
+  const from = (heights.length - PART_LETTERS) >> 1;
+  const [low, high] = [heights[from], heights[from + PART_LETTERS - 1]];
+  const line = 3 * middle(characters.map(({ box }) => box[3] - box[1]));
+  const part = {
+    low,
+    high,
+    bottom: Math.max(pageBox[1], low - line),
+    top: Math.min(pageBox[3], high + line)
+  };
+  return part.top - part.bottom <= LARGEST_PART * (pageBox[3] - pageBox[1]) ? part : null;
+}
+
+/** How well the old text agrees with a reading of the page, or of a part of it. */
+function agreementOf(found, { page, characters }, part) {
+  const lines = (found?.lines ?? []).filter(({ words }) => {
+    const height = middle(words.map(({ box }) => (box[1] + box[3]) / 2));
+    return !part || (height >= part.low && height <= part.high);
+  });
+  if (!lines.length) return { letters: 0, missing: 0, share: 0 };
+  return compareReadings({ lines, turn: found.turn ?? page.rotation / 90 }, characters);
+}
+
+const limitOf = ({ isUnseen }) => (isUnseen ? MOST_WRONG : MOST_WRONG_WHITE);
+
+const isRight = ({ letters, missing, share }, layer) =>
+  share <= limitOf(layer) && missing <= MOST_MISSING * letters;
+
+/** Whether so few errors in so many letters are no luck: the true share is hardly above the limit. */
+const isSureOf = (wrong, compared, limit) =>
+  compared >= PART_COMPARED && wrong + 1 + 2 * Math.sqrt(wrong + 1) <= limit * compared;
+
+/**
+ * Finds the pages whose old text is good for sure from strips of them.
+ *
+ * @returns {Promise<Array<'good'|'like-others'|null>>} For each page. `like-others`: it was not
+ *   read, but all pages of the sample are good. Null: the whole page must be read.
+ */
+async function judgeParts(layers, read, atOnce) {
+  const strips = new Map();
+  const readStrips = async wanted => {
+    const found = await sideBySide(wanted, atOnce, async at => {
+      const part = partOf(layers[at].page, layers[at].characters);
+      if (!part) return null;
+      const own = agreementOf(
+        await read(layers[at].page, at, layers.length, part),
+        layers[at],
+        part
+      );
+      const compared = own.letters - own.missing;
+      return { compared, wrong: own.share * compared, isRight: isRight(own, layers[at]) };
+    });
+    wanted.forEach((at, index) => strips.set(at, found[index]));
+  };
+  // One program made the text of all pages, so good pages speak for each other.
+  const areAllGood = () => {
+    const all = [...strips.values()];
+    if (!all.every(strip => strip?.isRight && strip.compared)) return false;
+    const sum = key => all.reduce((total, strip) => total + strip[key], 0);
+    return isSureOf(sum('wrong'), sum('compared'), Math.min(...layers.map(limitOf)));
+  };
+  const places = layers.map((_, at) => at);
+  const step = (layers.length - 1) / (SAMPLE - 1);
+  const sample = step > 1 ? places.slice(0, SAMPLE).map(at => Math.round(at * step)) : places;
+  await readStrips(sample);
+  if (!areAllGood()) await readStrips(places.filter(at => !strips.has(at)));
+  const isFileGood = areAllGood();
+  return places.map(at => {
+    if (!strips.has(at)) return 'like-others';
+    const { isRight: isOwnRight, wrong, compared } = strips.get(at) ?? {};
+    if (isFileGood) return 'good';
+    return isOwnRight && isSureOf(wrong, compared, limitOf(layers[at])) ? 'good' : null;
+  });
+}
+
 const textIn = lines => lines.map(({ words }) => words.map(({ text }) => text).join(' ')).join(' ');
 
 /** The old text with its own spaces, in the order of the file. */
@@ -213,29 +308,38 @@ function isBetter(read, page, characters) {
  * Finds pages with an old text layer, and reads them again where somebody can.
  *
  * @param {Object[]} pages - From `readDocument`.
- * @param {(page: Object, at: number, total: number) => Promise<Object|null>} [read] - `readScan` for
- *   one page, of so many.
+ * @param {(page: Object, at: number, total: number, part?: Object) => Promise<Object|null>} [read] -
+ *   `readScan` for one page, of so many, or for a part of it.
+ * @param {number} [atOnce] - So many pages are read side by side.
  * @returns {Promise<{ scans: Object[], doubtful: number[], checked: number[] }>} `scans`: new readings
  *   that take the place of the old text. `doubtful`: pages for a person. `checked`: pages whose old
- *   text is right.
+ *   text is right. Pages that were not read because all others are good are in none of them.
  */
-export async function checkOldLayers(pages, read) {
+export async function checkOldLayers(pages, read = async () => null, atOnce = 1) {
   const result = { scans: [], doubtful: [], checked: [] };
   const layers = pages.flatMap(page => {
     const layer = oldLayerOf(page);
     return layer ? [{ page, ...layer }] : [];
   });
-  for (const [at, { page, characters, isUnseen }] of layers.entries()) {
-    const found = await read?.(page, at, layers.length);
-    const { letters, missing, share } = found?.lines?.length
-      ? compareReadings({ ...found, turn: found.turn ?? page.rotation / 90 }, characters)
-      : { letters: 0 };
-    if (letters < FEWEST_COMPARED) {
+  // First all the strips and then the whole pages, so that every run asks in the same order.
+  const verdicts = await judgeParts(layers, read, atOnce);
+  const readings = await sideBySide(layers, atOnce, async ({ page }, at) =>
+    verdicts[at] ? null : read(page, at, layers.length)
+  );
+  for (const [at, layer] of layers.entries()) {
+    const { page, characters, isUnseen } = layer;
+    if (verdicts[at]) {
+      if (verdicts[at] === 'good') result.checked.push(page.index);
+      continue;
+    }
+    const found = readings[at];
+    const agreement = agreementOf(found, layer);
+    if (agreement.letters < FEWEST_COMPARED) {
       // Nothing says that the text is right. White letters on a photo mostly are the real text.
       if (isUnseen) result.doubtful.push(page.index);
       continue;
     }
-    if (share <= (isUnseen ? MOST_WRONG : MOST_WRONG_WHITE) && missing <= MOST_MISSING * letters) {
+    if (isRight(agreement, layer)) {
       result.checked.push(page.index);
       continue;
     }

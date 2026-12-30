@@ -5,8 +5,8 @@
  * `readScan` of `repairPdf` for the server: draws a scanned page and reads it
  * with the text recognition that ships with iHub. Nothing leaves the machine.
  *
- * One recognition reads all pages of a file. It starts with the first scan, so
- * a file without scans pays nothing.
+ * A recognition reads all pages of a file, or a few of them share the pages. The
+ * first starts with the first scan, so a file without scans pays nothing.
  *
  * @module services/documents/accessibility/scanReader
  */
@@ -193,44 +193,33 @@ function placesOn(module, page, { width, height }) {
   };
 }
 
-/**
- * @param {Object} [options]
- * @param {number} [options.budgetMs] - Time for all pages of the file. Pages after it are not read
- *   and stay on the list of a person; the file is repaired all the same.
- * @param {string} [options.languageDir] - Where the language files are put together.
- * @param {Function} [options.start] - Tests
- * @returns {{ readScan: Function, close: () => Promise<void>, stats: { read: number, empty: number,
- *   skipped: number, failed: number, error: string|null } }} `close` it when the file is done.
- */
-export function createScanReader({
-  budgetMs = Infinity,
-  languageDir,
-  start = startRecognition
-} = {}) {
-  const stats = { read: 0, empty: 0, skipped: 0, failed: 0, error: null };
+/** The rows of a picture from `y0` to `y1`. */
+const rowsOf = ({ width, data }, y0, y1) => ({
+  width,
+  height: y1 - y0,
+  data: data.subarray(y0 * width, y1 * width)
+});
+
+/** The rows that show a strip of an upright page. */
+function rowsBetween({ bottom, top }, { width, height }, placeOf) {
+  const [, low, , high] = placeOf({ x0: 0, y0: 0, x1: width, y1: height });
+  const rowAt = y => Math.round((height * (high - y)) / (high - low));
+  return [Math.max(0, rowAt(top)), Math.min(height, rowAt(bottom))];
+}
+
+/** One recognition, which reads one page after the other in one language at a time. */
+function createRecogniser({ start, languageDir }) {
   let recognition = null;
   let language = null;
-  let opened = null;
-  let spent = 0;
 
   async function use(wanted) {
     if (language === wanted) return;
     await recognition?.close();
     recognition = null;
-    // One language at a time: with two at once "ü" and "ö" come out as "ii" and "d".
+    language = null;
+    // With two languages at once "ü" and "ö" come out as "ii" and "d".
     recognition = await start({ languages: [wanted], languageDir });
     language = wanted;
-  }
-
-  async function documentOf(bytes) {
-    if (opened?.bytes !== bytes) {
-      opened?.document.destroy();
-      opened = null;
-      const library = await usePdfium();
-      const document = await library.loadDocument(new Uint8Array(bytes));
-      opened = { bytes, document, module: library.module };
-    }
-    return opened;
   }
 
   async function readPicture(picture) {
@@ -251,11 +240,99 @@ export function createScanReader({
     return good && { ...good, quarters: best.quarters };
   }
 
-  async function read({ page: index, bytes, language: wanted }) {
-    const { document, module } = await documentOf(bytes);
-    const page = document.getPage(index);
+  return {
+    /** @returns {Promise<{ good: Object|null, language: string }>} `language`: the one it was read in. */
+    async read(picture, wanted, isStrip) {
+      await use(wanted);
+      let good = await readPicture(picture);
+      if (good) {
+        const found = mainLanguage(
+          good.lines.map(({ words }) => words.map(({ text }) => text).join(' ')).join('\n')
+        );
+        const better = { en: 'eng', de: 'deu' }[found];
+        if (better && better !== language) {
+          await use(better);
+          good = (await readPicture(picture)) || good;
+        }
+      } else if (!isStrip) good = await readTurned(picture);
+      return { good, language };
+    },
+    async close() {
+      await recognition?.close();
+      recognition = null;
+      language = null;
+    }
+  };
+}
+
+/**
+ * @param {Object} [options]
+ * @param {number} [options.budgetMs] - Time for all pages of the file. Pages after it are not read
+ *   and stay on the list of a person; the file is repaired all the same.
+ * @param {string} [options.languageDir] - Where the language files are put together.
+ * @param {number} [options.atOnce] - So many pages are read side by side when `readScan` is asked for
+ *   the next before the last is done. Each takes a processor and some hundred MB. The words found are
+ *   the same as one after the other.
+ * @param {() => boolean} [options.hasRoom] - Asked before a further recognition starts.
+ * @param {Function} [options.start] - Tests
+ * @returns {{ readScan: Function, close: () => Promise<void>, stats: { read: number, empty: number,
+ *   skipped: number, failed: number, error: string|null } }} `close` it when the file is done.
+ */
+export function createScanReader({
+  budgetMs = Infinity,
+  languageDir,
+  atOnce = 1,
+  hasRoom = () => true,
+  start = startRecognition
+} = {}) {
+  const stats = { read: 0, empty: 0, skipped: 0, failed: 0, error: null };
+  /** Pages of which a strip was read. When the rest follows, it is still one page. */
+  const inPart = new Set();
+  const recognisers = [];
+  const free = [];
+  const waiting = [];
+  let opened = null;
+  let spent = 0;
+  let busy = 0;
+  let since = 0;
+  /** The language of the page before, once it is read. The next page starts with it. */
+  let languageBefore = null;
+  let languageOfFirst = null;
+  let lastLanguage = null;
+
+  async function take() {
+    if (free.length) return free.pop();
+    if (!recognisers.length || (recognisers.length < atOnce && hasRoom())) {
+      const recogniser = createRecogniser({ start, languageDir });
+      recognisers.push(recogniser);
+      return recogniser;
+    }
+    return new Promise(resolve => waiting.push(resolve));
+  }
+
+  function giveBack(recogniser) {
+    const next = waiting.shift();
+    if (next) next(recogniser);
+    else free.push(recogniser);
+  }
+
+  function documentOf(bytes) {
+    if (opened?.bytes !== bytes) {
+      const last = opened?.loaded;
+      const loaded = (async () => {
+        (await last?.catch(() => null))?.document.destroy();
+        const library = await usePdfium();
+        const document = await library.loadDocument(new Uint8Array(bytes));
+        return { document, module: library.module };
+      })();
+      opened = { bytes, loaded };
+    }
+    return opened.loaded;
+  }
+
+  async function draw(page) {
     const { originalWidth, originalHeight } = page.getOriginalSize();
-    const picture = await page.render({
+    return page.render({
       scale: Math.min(
         OCR_DPI / 72,
         MAX_WIDTH / originalWidth,
@@ -264,62 +341,109 @@ export function createScanReader({
       colorSpace: 'Gray',
       render: 'bitmap'
     });
-    if (!recognition) await use(/^en/i.test(wanted || '') ? 'eng' : 'deu');
-    let good = await readPicture(picture);
-    if (good) {
-      const found = mainLanguage(
-        good.lines.map(({ words }) => words.map(({ text }) => text).join(' ')).join('\n')
-      );
-      const better = { en: 'eng', de: 'deu' }[found];
-      if (better && better !== language) {
-        await use(better);
-        good = (await readPicture(picture)) || good;
-      }
-    } else good = await readTurned(picture);
-    if (!good) return null;
-    const { quarters = 0 } = good;
-    const placeOf = placesOn(module, page, picture);
-    const rotation = module._FPDFPage_GetRotation(page.pageIdx);
-    return {
-      turn: (rotation + quarters) % 4,
-      confidence: Math.round(good.confidence),
-      lines: good.lines.map(({ words }) => ({
-        words: words.map(({ text, confidence, bbox }) => ({
-          text,
-          confidence: Math.round(confidence),
-          box: placeOf(turnedBack(bbox, quarters, picture))
-        }))
-      }))
-    };
   }
+
+  async function readIn({ page: index, bytes, part }, language) {
+    const recogniser = await take();
+    let page = null;
+    try {
+      const { document, module } = await documentOf(bytes);
+      page = document.getPage(index);
+      const picture = await draw(page);
+      const placeOf = placesOn(module, page, picture);
+      const [from, to] = part ? rowsBetween(part, picture, placeOf) : [0, picture.height];
+      const { good, language: used } = await recogniser.read(
+        part ? rowsOf(picture, from, to) : picture,
+        language,
+        Boolean(part)
+      );
+      if (!good) return { found: null, language: used };
+      const { quarters = 0 } = good;
+      const rotation = module._FPDFPage_GetRotation(page.pageIdx);
+      const boxOf = bbox => {
+        const { x0, y0, x1, y1 } = turnedBack(bbox, quarters, picture);
+        return placeOf({ x0, y0: y0 + from, x1, y1: y1 + from });
+      };
+      const found = {
+        turn: (rotation + quarters) % 4,
+        confidence: Math.round(good.confidence),
+        lines: good.lines.map(({ words }) => ({
+          words: words.map(({ text, confidence, bbox }) => ({
+            text,
+            confidence: Math.round(confidence),
+            box: boxOf(bbox)
+          }))
+        }))
+      };
+      return { found, language: used };
+    } finally {
+      // An open page keeps its picture unpacked: 26 MB for a coloured A4 scan.
+      page?.close();
+      giveBack(recogniser);
+    }
+  }
+
+  /**
+   * Pages follow each other in one language, so a page starts with that of the page before. While
+   * that is still read, the last language that is known is a guess; where it was wrong, the page is
+   * read again.
+   */
+  async function read(request, before) {
+    const first = /^en/i.test(request.language || '') ? 'eng' : 'deu';
+    await languageOfFirst;
+    const guess = lastLanguage ?? first;
+    const result = await readIn(request, guess);
+    const right = (await before) ?? first;
+    return right === guess ? result : readIn(request, right);
+  }
+
+  const spentUntilNow = () => spent + (busy ? performance.now() - since : 0);
 
   return {
     stats,
+    /**
+     * @param {Object} request - `{ page, bytes, language }`, and `part: { bottom, top }` in points to
+     *   read only a strip of an upright page.
+     */
     async readScan(request) {
-      if (spent >= budgetMs || stats.failed) {
-        stats.skipped += 1;
+      const { page, part } = request;
+      if (spentUntilNow() >= budgetMs || stats.failed) {
+        if (!part) stats.skipped += 1;
         return null;
       }
-      const since = performance.now();
+      if (!busy) since = performance.now();
+      busy += 1;
+      const before = languageBefore;
+      let tell;
+      languageBefore = new Promise(resolve => (tell = resolve));
       try {
-        const found = await read(request);
-        stats[found ? 'read' : 'empty'] += 1;
+        const reading = read(request, before);
+        languageOfFirst ??= languageBefore;
+        const { found, language } = await reading;
+        lastLanguage = language;
+        tell(language);
+        if (found) {
+          if (!inPart.delete(page)) stats.read += 1;
+          if (part) inPart.add(page);
+        } else if (!part) stats.empty += 1;
         return found;
       } catch (error) {
         // Without recognition the file is still repaired; its scans wait for a person.
+        tell(before);
         stats.failed += 1;
         stats.error = error?.name || 'Error';
         return null;
       } finally {
-        spent += performance.now() - since;
+        busy -= 1;
+        if (!busy) spent += performance.now() - since;
       }
     },
     async close() {
-      opened?.document.destroy();
+      const last = opened?.loaded;
       opened = null;
-      await recognition?.close();
-      recognition = null;
-      language = null;
+      (await last?.catch(() => null))?.document.destroy();
+      await Promise.all(recognisers.splice(0).map(recogniser => recogniser.close()));
+      free.length = 0;
     }
   };
 }

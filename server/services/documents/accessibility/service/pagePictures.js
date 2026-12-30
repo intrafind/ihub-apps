@@ -309,10 +309,16 @@ function isSame(before, after) {
   return true;
 }
 
-function pictureToCompare(page) {
+/** Closes the page: an open one keeps its pictures unpacked, and a long scan would fill the memory. */
+async function pictureToCompare(document, index) {
+  const page = document.getPage(index);
   const { originalWidth, originalHeight } = page.getOriginalSize();
   const scale = Math.min(1, LONGEST_COMPARED_SIDE / Math.max(originalWidth, originalHeight, 1));
-  return page.render({ scale, render: 'bitmap' });
+  try {
+    return await page.render({ scale, render: 'bitmap' });
+  } finally {
+    page.close();
+  }
 }
 
 /** The numbers of the pages, from 1, that do not look the same in both files. */
@@ -323,10 +329,7 @@ export function changedPages(before, after) {
       for (let index = 0; index < one.getPageCount(); index += 1) {
         if (
           index >= other.getPageCount() ||
-          !isSame(
-            await pictureToCompare(one.getPage(index)),
-            await pictureToCompare(other.getPage(index))
-          )
+          !isSame(await pictureToCompare(one, index), await pictureToCompare(other, index))
         ) {
           changed.push(index + 1);
         }

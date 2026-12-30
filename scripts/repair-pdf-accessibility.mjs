@@ -20,6 +20,7 @@
  * leaves them as pictures.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { repairPdf } from '../server/services/documents/accessibility/repairPdf.js';
 
@@ -59,9 +60,13 @@ async function savePictures(figures, usedPlan) {
   }
 }
 
+/** Scanned pages that are read side by side. */
+const SCANS_AT_ONCE = Math.min(2, availableParallelism());
 const scans = flags.has('no-ocr')
   ? null
-  : (await import('../server/services/documents/accessibility/scanReader.js')).createScanReader();
+  : (await import('../server/services/documents/accessibility/scanReader.js')).createScanReader({
+      atOnce: SCANS_AT_ONCE
+    });
 const start = performance.now();
 const {
   bytes,
@@ -74,7 +79,7 @@ const {
     if (flags.get('save-pictures')) await savePictures(figures, usedPlan);
     return descriptions;
   },
-  ...(scans ? { readScan: scans.readScan } : {}),
+  ...(scans ? { readScan: scans.readScan, scansAtOnce: SCANS_AT_ONCE } : {}),
   plan,
   fileName: path.basename(from)
 });

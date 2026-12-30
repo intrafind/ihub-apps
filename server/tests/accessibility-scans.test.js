@@ -12,7 +12,10 @@ import { degrees, PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
 import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import { usePdfium } from '../services/documents/accessibility/engine/readDocument.js';
-import { compareReadings } from '../services/documents/accessibility/engine/oldLayer.js';
+import {
+  checkOldLayers,
+  compareReadings
+} from '../services/documents/accessibility/engine/oldLayer.js';
 import { addTextLayer } from '../services/documents/accessibility/engine/textLayer.js';
 import {
   createScanReader,
@@ -332,6 +335,68 @@ describe('a scan with the text of an old recognition', () => {
   });
 });
 
+describe('many pages with old text', () => {
+  const SENTENCE = 'die gemeinde gibt bekannt dass der weg am bach gesperrt ist ';
+  /** Forty lines of 60 letters below each other, hidden on a picture of the whole page. */
+  const layered = (index, change = letter => letter) => ({
+    index,
+    rotation: 0,
+    pageBox: [0, 0, 600, 800],
+    shapes: [{ isPicture: true, box: [0, 0, 600, 800], order: 1 }],
+    texts: [],
+    characters: Array.from({ length: 40 }, (_, row) =>
+      [...SENTENCE].map((letter, at) => ({
+        code: change(letter).codePointAt(0),
+        box: [at * 10, 780 - row * 19, at * 10 + 10, 790 - row * 19],
+        text: { isInvisible: true }
+      }))
+    ).flat()
+  });
+  const lines = Array.from({ length: 40 }, (_, row) => {
+    let x = 0;
+    const words = SENTENCE.trim()
+      .split(' ')
+      .map(text => {
+        const box = [x, 780 - row * 19, x + text.length * 10, 790 - row * 19];
+        x += (text.length + 1) * 10;
+        return { text, box, confidence: 95 };
+      });
+    return { words };
+  });
+  const check = async pages => {
+    const calls = { parts: [], whole: [] };
+    const result = await checkOldLayers(
+      pages,
+      async (page, at, total, part) => {
+        calls[part ? 'parts' : 'whole'].push(page.index);
+        const isIn = ({ words: [{ box }] }) => box[1] >= part.bottom && box[3] <= part.top;
+        return { confidence: 60, lines: part ? lines.filter(isIn) : lines };
+      },
+      2
+    );
+    return { ...result, calls };
+  };
+  const wrong = letter => (letter === 'e' ? 'c' : letter);
+
+  it('are judged by a strip of some of them when these are good', async () => {
+    const { doubtful, checked, calls } = await check(
+      Array.from({ length: 50 }, (_, at) => layered(at))
+    );
+    assert.deepEqual([doubtful, calls.whole], [[], []]);
+    assert.deepEqual(calls.parts, [0, 7, 14, 21, 28, 35, 42, 49]);
+    assert.deepEqual(checked, calls.parts, 'a page nobody read does not count as checked');
+  });
+
+  it('are all tested when one of the sample is doubtful', async () => {
+    const pages = Array.from({ length: 20 }, (_, at) => layered(at, at < 5 ? wrong : undefined));
+    const { doubtful, checked, calls } = await check(pages);
+    assert.deepEqual(doubtful, [0, 1, 2, 3, 4]);
+    assert.equal(checked.length, 15);
+    assert.equal(calls.parts.length, 20);
+    assert.deepEqual(calls.whole, [0, 1, 2, 3, 4]);
+  });
+});
+
 describe('what recognition found', () => {
   const good = { words: ['Die', 'Gemeinde', 'gibt', 'bekannt,', 'dass'].map(text => word(text)) };
 
@@ -437,6 +502,69 @@ describe('the reader of the server', () => {
     assert.equal(await broken.readScan({ page: 0, bytes }), null);
     await broken.close();
     assert.deepEqual([broken.stats.failed, broken.stats.error], [1, 'TypeError']);
+  });
+
+  it('finds the same words when it reads pages side by side', async () => {
+    const texts = {
+      eng: 'the municipality and the village are not far from here for all of us',
+      deu: 'die Gemeinde und der Ort sind für alle nicht weit von hier'
+    };
+    // The width of the picture says which page it is. `null`: numbers, which have no language.
+    const pages = ['deu', 'deu', 'eng', null, null, 'eng', 'deu', null];
+    const doc = await PDFDocument.create();
+    pages.forEach((_, at) => doc.addPage([72 + 24 * at, 72]));
+    const bytes = await doc.save();
+    let [running, most] = [0, 0];
+    const start = async ({ languages: [language] }) => ({
+      read: async picture => {
+        const page = (parseInt(picture.toString('latin1', 3, 9), 10) - 300) / 100;
+        running += 1;
+        most = Math.max(most, running);
+        await new Promise(resolve => setTimeout(resolve, page % 2 ? 1 : 12));
+        running -= 1;
+        const own = texts[pages[page]] ?? '1234567 '.repeat(5).trim();
+        const words = [...own.split(' '), `9000${language === 'eng' ? 1 : 2}`];
+        return { lines: [{ words: words.map(text => word(text)) }] };
+      },
+      close: async () => {}
+    });
+    const readAll = async atOnce => {
+      const scans = createScanReader({ start, atOnce });
+      const reads = [];
+      if (atOnce === 1) {
+        for (const page of pages.keys()) reads.push(await scans.readScan({ page, bytes }));
+      } else {
+        const all = [...pages.keys()].map(page => scans.readScan({ page, bytes }));
+        reads.push(...(await Promise.all(all)));
+      }
+      await scans.close();
+      assert.deepEqual([scans.stats.read, scans.stats.error], [pages.length, null]);
+      return reads;
+    };
+    const oneByOne = await readAll(1);
+    assert.equal(most, 1);
+    assert.deepEqual(await readAll(3), oneByOne);
+    assert.equal(most, 3);
+  });
+
+  it('reads a strip of a page in its place, and counts the page once', async () => {
+    const scans = createScanReader();
+    try {
+      const bytes = await scan();
+      const whole = await scans.readScan({ page: 0, bytes });
+      const [, , third, fourth] = whole.lines;
+      const [bottom, top] = [fourth.words[0].box[1] - 8, third.words[0].box[3] + 3];
+      const strip = await scans.readScan({ page: 0, bytes, part: { bottom, top } });
+      const textOfLine = ({ words }) => words.map(({ text }) => text).join(' ');
+      assert.deepEqual(strip.lines.map(textOfLine), [third, fourth].map(textOfLine));
+      strip.lines[0].words[0].box.forEach((value, at) =>
+        assert.ok(Math.abs(value - third.words[0].box[at]) < 1)
+      );
+      await scans.readScan({ page: 0, bytes });
+      assert.equal(scans.stats.read, 2, 'the strip and the page after it are one');
+    } finally {
+      await scans.close();
+    }
   });
 
   it('is on unless an administrator switches it off', () => {

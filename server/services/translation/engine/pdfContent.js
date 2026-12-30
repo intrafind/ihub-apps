@@ -24,6 +24,18 @@ const [OPEN_PAREN, CLOSE_PAREN, LESS, GREATER, OPEN_LIST, CLOSE_LIST, SLASH, PER
 const PLACING = new Set(['Td', 'TD', 'Tm', 'T*', 'BT', 'ET', "'", '"']);
 const SHOWING = new Set(['Tj', 'TJ', "'", '"']);
 
+/** A short piece as text. A page has a hundred thousand of them, and a `Buffer` for each takes longer. */
+function wordAt(bytes, start, end) {
+  let word = '';
+  for (let at = start; at < end; at += 1) word += String.fromCharCode(bytes[at]);
+  return word;
+}
+
+const isDigit = byte => byte >= 48 && byte <= 57;
+const isHex = byte => isDigit(byte) || (byte >= 65 && byte <= 70) || (byte >= 97 && byte <= 102);
+/** `-`, `+`, `.` or a digit. */
+const startsNumber = byte => isDigit(byte) || byte === 45 || byte === 43 || byte === 46;
+
 function endOfString(bytes, start) {
   let depth = 0;
   for (let at = start; at < bytes.length; at += 1) {
@@ -64,7 +76,6 @@ function endOfPicture(bytes, start) {
 export function* instructionsOf(bytes) {
   let operands = [];
   let at = 0;
-  const latin = (start, end) => Buffer.from(bytes.subarray(start, end)).toString('latin1');
   while (at < bytes.length) {
     const byte = bytes[at];
     const start = at;
@@ -82,9 +93,12 @@ export function* instructionsOf(bytes) {
       continue;
     }
     if (byte === LESS && bytes[at + 1] !== LESS) {
-      while (at < bytes.length && bytes[at] !== GREATER) at += 1;
+      let isEmpty = true;
+      while (at < bytes.length && bytes[at] !== GREATER) {
+        if (isEmpty && isHex(bytes[at])) isEmpty = false;
+        at += 1;
+      }
       at += 1;
-      const isEmpty = !/[0-9a-f]/i.test(latin(start + 1, at - 1));
       operands.push({ type: 'string', start, end: at, isEmpty });
       continue;
     }
@@ -101,7 +115,7 @@ export function* instructionsOf(bytes) {
     if (byte === SLASH) {
       at += 1;
       while (isRegular(bytes[at])) at += 1;
-      operands.push({ type: 'name', start, end: at, name: latin(start + 1, at) });
+      operands.push({ type: 'name', start, end: at, name: wordAt(bytes, start + 1, at) });
       continue;
     }
     if (!isRegular(byte)) {
@@ -109,8 +123,12 @@ export function* instructionsOf(bytes) {
       continue;
     }
     while (isRegular(bytes[at])) at += 1;
-    const word = latin(start, at);
-    if (/^[-+.\d]/.test(word) || word === 'true' || word === 'false' || word === 'null') {
+    if (startsNumber(byte)) {
+      operands.push({ type: 'value', start, end: at });
+      continue;
+    }
+    const word = wordAt(bytes, start, at);
+    if (word === 'true' || word === 'false' || word === 'null') {
       operands.push({ type: 'value', start, end: at });
       continue;
     }

@@ -22,6 +22,10 @@ for (const level of ['log', 'info', 'warn', 'error']) console[level] = () => {};
 /** Pictures per message: each is up to a few hundred KB. */
 const PICTURES_AT_ONCE = 8;
 const PAGES_AT_ONCE = 12;
+/** A second text recognition starts only while this share of the memory is free. */
+const ROOM_FOR_SCANS = 0.65;
+/** Steps during which scans are read, or may still be. */
+const BEFORE_SCANS_END = new Set(['read', 'structure', 'recognise']);
 
 // Ctrl+C reaches every process of a terminal. The server decides what ends here.
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {});
@@ -55,12 +59,21 @@ function forgetWords(nodes, known) {
   }
 }
 
-async function repair({ bytes, options, engine, fonts, languageDir, maxResultBytes }) {
+async function repair({
+  bytes,
+  options,
+  engine,
+  fonts,
+  languageDir,
+  maxMemoryBytes,
+  maxResultBytes
+}) {
   const {
     maxPages,
     askForWords,
     askForReview,
     scanBudgetMs = 0,
+    scansAtOnce = 1,
     plan: givenPlan = null,
     descriptions = [],
     ...rest
@@ -107,15 +120,27 @@ async function repair({ bytes, options, engine, fonts, languageDir, maxResultByt
     }
     return answers;
   };
-  const scans = scanBudgetMs > 0 ? createScanReader({ budgetMs: scanBudgetMs, languageDir }) : null;
+  const scans =
+    scanBudgetMs > 0
+      ? createScanReader({
+          budgetMs: scanBudgetMs,
+          languageDir,
+          atOnce: scansAtOnce,
+          hasRoom: () => process.memoryUsage.rss() < (1 - ROOM_FOR_SCANS) * maxMemoryBytes
+        })
+      : null;
   const result = await repairPdf(bytes, {
     ...rest,
-    ...(scans ? { readScan: scans.readScan } : {}),
+    ...(scans ? { readScan: scans.readScan, scansAtOnce } : {}),
     ...(askForReview ? { reviewPages } : {}),
     ...(givenPlan ? { plan: givenPlan } : {}),
     fontProgram,
     describeFigures,
-    onProgress: progress => send('progress', { progress })
+    onProgress: progress => {
+      // The recognition holds some hundred MB, which the writing of a large file needs.
+      if (!BEFORE_SCANS_END.has(progress.step)) scans?.close().catch(() => {});
+      send('progress', { progress });
+    }
   }).finally(() => scans?.close());
   if (!result.bytes) return send('done', { report: result.report });
 

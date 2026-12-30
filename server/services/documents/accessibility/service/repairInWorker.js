@@ -30,6 +30,8 @@ const MEMORY_SHARE = 2;
 /** A result is about the size of its file, and its plan is small: room for both, but not without end. */
 const RESULT_SHARE = 2;
 const PLAN_MB = 100;
+/** Scanned pages of one file that are read side by side when processors are free. */
+const MOST_SCANS_AT_ONCE = 2;
 
 /** Why a file has no result, as the person sees it. */
 export class FileFailure extends Error {
@@ -47,6 +49,10 @@ export class FileFailure extends Error {
  */
 const waiting = [];
 const running = new Set();
+
+/** Every running file gets its share of the processors, and one at least. */
+const scansAtOnce = () =>
+  Math.max(1, Math.min(MOST_SCANS_AT_ONCE, Math.floor(os.availableParallelism() / running.size)));
 
 function canStart({ atOnce, share, isAlone }) {
   if (isAlone) return running.size === 0;
@@ -237,7 +243,8 @@ export async function repairInWorker(
         maxPages: settings.maxPagesPerFile,
         askForWords: Boolean(describe),
         askForReview: Boolean(review),
-        scanBudgetMs: settings.readScans ? settings.maxMinutesPerFile * 60_000 * SCAN_SHARE : 0
+        scanBudgetMs: settings.readScans ? settings.maxMinutesPerFile * 60_000 * SCAN_SHARE : 0,
+        scansAtOnce: scansAtOnce()
       },
       { settings, signal, onProgress, describe, review, engine, fonts }
     );

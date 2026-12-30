@@ -14,17 +14,24 @@ const PATH_POINTS = { m: 1, l: 1, c: 3, v: 3, y: 3, re: 5 };
 const PAINTING = new Set(['f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'S', 's']);
 const SHOWING = new Set(['Tj', 'TJ', "'", '"']);
 
-const latin = (bytes, { start, end }) =>
-  new TextDecoder('latin1').decode(bytes.subarray(start, end));
+const decoder = new TextDecoder('latin1');
+const latin = (bytes, { start, end }) => decoder.decode(bytes.subarray(start, end));
 
 const showsText = ({ name, operands }) =>
   SHOWING.has(name) && operands.some(({ type, isEmpty }) => type === 'string' && !isEmpty);
 
+/** How the codes of spaces begin: a space itself, `20`, `0020` or `0003`. */
+const BLANK_START = new Set([...' \t\n\v\f\r\u00a0)20'].map(char => char.charCodeAt(0)));
+
 /** Whether a text instruction draws nothing but spaces, as far as the bytes tell. */
 const isBlank = (bytes, { operands }) =>
-  operands
-    .filter(({ type, isEmpty }) => type === 'string' && !isEmpty)
-    .every(operand => /^(\(\s*\)|<(20|\s)+>|<(0020|0003|\s)+>)$/.test(latin(bytes, operand)));
+  operands.every(
+    operand =>
+      operand.type !== 'string' ||
+      operand.isEmpty ||
+      (BLANK_START.has(bytes[operand.start + 1]) &&
+        /^(\(\s*\)|<(20|\s)+>|<(0020|0003|\s)+>)$/.test(latin(bytes, operand)))
+  );
 
 /**
  * What a content stream draws, one entry for each object pdfium sees, with its
