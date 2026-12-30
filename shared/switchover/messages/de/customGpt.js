@@ -421,13 +421,22 @@ export default {
   'First heading of {1}': 'Erste Überschrift von {1}',
   'It is the title of the document, not a setting of the GPT.':
     'Sie ist der Titel des Dokuments und keine Einstellung des GPT.',
-  'The first sentence of {1} may be the description.':
-    'Der erste Satz von {1} kann die Beschreibung sein.',
-  'It lies among the knowledge files, so it is one of them. By its name, it holds conversation starters. If so, add them to the app by hand.':
-    'Die Datei liegt bei den Wissensdateien und wurde deshalb als Wissen übernommen. Nach ihrem Namen enthält sie Einstiegsfragen. Wenn das stimmt, tragen Sie sie von Hand in die App ein.',
   'Addition to the instructions: {1}': 'Ergänzung zu den Anweisungen: {1}',
-  'This file says that its text belongs at the start or the end of the instructions. The app did not get it there. Add it to the instructions of the app if the GPT had it.':
-    'In dieser Datei steht, dass ihr Text an den Anfang oder das Ende der Anweisungen gehört. In der App steht er dort nicht. Fügen Sie ihn den Anweisungen der App hinzu, wenn das GPT ihn hatte.',
   'The upload holds more than one version of the instructions. {1} was used, because its name or a note in the files says that this one goes into ChatGPT. That is an assumption. Put this version into the app if it is the better one.':
-    'Die Dateien enthalten mehr als eine Fassung der Anweisungen. Verwendet wurde {1}, weil nach ihrem Namen oder einem Hinweis in den Dateien diese Fassung in ChatGPT gehört. Das ist eine Annahme. Tragen Sie diese Fassung in die App ein, wenn sie die bessere ist.'
+    'Die Dateien enthalten mehr als eine Fassung der Anweisungen. Verwendet wurde {1}, weil nach ihrem Namen oder einem Hinweis in den Dateien diese Fassung in ChatGPT gehört. Das ist eine Annahme. Tragen Sie diese Fassung in die App ein, wenn sie die bessere ist.',
+  'The first sentence in {1} may be the description.':
+    'Der erste Satz in {1} kann die Beschreibung sein.',
+  'Conversation starters from {1}': 'Einstiegsfragen aus {1}',
+  'By its name, this file holds the conversation starters. Entries of its list that are now starters of the app: {1}. Compare them with ChatGPT.':
+    'Nach ihrem Namen enthält diese Datei die Einstiegsfragen. Einträge ihrer Liste, die jetzt Einstiegsfragen der App sind: {1}. Vergleichen Sie sie mit ChatGPT.',
+  'Its list also became the conversation starters of the app. If the GPT did not use this file as knowledge, remove it from the project of the app.':
+    'Aus ihrer Liste wurden auch die Einstiegsfragen der App. Wenn das GPT diese Datei nicht als Wissen verwendet hat, entfernen Sie sie aus dem Projekt der App.',
+  'By its name, this file holds conversation starters. It moved as knowledge only. If the GPT had these starters, add them to the app by hand.':
+    'Nach ihrem Namen enthält diese Datei Einstiegsfragen. Sie wurde nur als Wissen übernommen. Wenn das GPT diese Einstiegsfragen hatte, tragen Sie sie von Hand in die App ein.',
+  'This file holds a text for the start or the end of the instructions. Add it there before you remove the file.':
+    'Diese Datei enthält einen Text für den Anfang oder das Ende der Anweisungen. Fügen Sie ihn dort ein, bevor Sie die Datei entfernen.',
+  'This is another version of the instructions. {1} names it among the knowledge files, so it is one of them here too. The instructions of the app are those of {2}.':
+    'Das ist eine andere Fassung der Anweisungen. {1} nennt sie unter den Wissensdateien, deshalb gehört sie auch hier dazu. Die Anweisungen der App stammen aus {2}.',
+  'This file holds a text for the start or the end of the instructions. Add it there: the app has it only as a file of its project.':
+    'Diese Datei enthält einen Text für den Anfang oder das Ende der Anweisungen. Fügen Sie ihn dort ein: Die App hat ihn nur als Datei ihres Projekts.'
 };

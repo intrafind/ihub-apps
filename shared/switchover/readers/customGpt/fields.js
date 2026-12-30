@@ -196,3 +196,67 @@ export function entriesOf(text) {
     )
     .filter(Boolean);
 }
+
+/** A text in quotation marks. */
+const QUOTED = /["“”„«]([^"“”„«»\n]{4,600})["“”»]/;
+/** `**Trip**: where to go` */
+const TITLED = /^\*\*([^*\n]{1,120}?)[:.]?\*\*[ \t]*[:–—-]?[ \t]*(\S.*)$/;
+/** More entries are a collection of questions, not the starters of a GPT. */
+const MOST_STARTERS = 50;
+
+const withoutSigns = text =>
+  text
+    .replace(/^>[ \t]*/, '')
+    .replace(LIST_SIGN, '')
+    .replace(ENTRY_LABEL, '')
+    .trim();
+
+/**
+ * The starters of a document about them, or `[]` when it is not clear which of
+ * its texts they are. An entry can have a title and its text in quotation marks,
+ * on its own line or below it.
+ *
+ * @returns {{title?: string, text: string}[]}
+ */
+export function startersIn(text) {
+  const lines = text
+    .normalize('NFC')
+    .split(/\r?\n/)
+    .map(line => line.replace(/\\([#*_>-])/g, '$1'));
+  if (lines.some(line => /^\s*(```|~~~)/.test(line))) return [];
+  const items = [];
+  let isOpen = false;
+  let top = Infinity;
+  for (const line of lines) {
+    const indent = line.search(/\S/);
+    if (indent < 0) continue;
+    const isEntry = LIST_SIGN.test(line) && !NO_ENTRY.test(line.trim());
+    if (isEntry && indent <= Math.min(top, 3)) {
+      top = indent;
+      items.push([withoutSigns(line)]);
+      isOpen = true;
+    } else if (NO_ENTRY.test(line.trim())) isOpen = false;
+    else if (isOpen && (isEntry || indent > top || QUOTED.test(line))) {
+      items.at(-1).push(withoutSigns(line));
+    } else isOpen = false;
+  }
+  if (items.length === 0 || items.length > MOST_STARTERS) return [];
+  const quoted = items.map(parts => parts.map(part => QUOTED.exec(part)?.[1]).find(Boolean));
+  if (quoted.every(Boolean)) {
+    return items.map(([first], at) => {
+      const [, title] = /^\*\*([^*\n]{1,120}?)[:.]?\*\*/.exec(first) ?? [];
+      const isTitle = title && !title.includes(quoted[at]);
+      return { ...(isTitle && { title: title.trim() }), text: quoted[at].trim() };
+    });
+  }
+  // Without quotation marks, only entries of one line each say what they are.
+  if (quoted.some(Boolean) || items.some(parts => parts.length > 1)) return [];
+  const found = items.map(([line]) => {
+    const [, title, rest] = TITLED.exec(line) ?? [];
+    return title
+      ? { title: title.trim(), text: rest.trim() }
+      : { text: line.replace(/^\*\*([^*]+)\*\*$/, '$1') };
+  });
+  const isMixed = new Set(found.map(({ title }) => Boolean(title))).size > 1;
+  return isMixed || found.some(one => one.text.length < 4 || one.text.length > 600) ? [] : found;
+}

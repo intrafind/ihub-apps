@@ -62,7 +62,11 @@ names the settings the README has words for.
 
 If the folder holds a full and a short version of the instructions, iHub takes the one that its name,
 its folder or a setup document marks as the one to paste into ChatGPT. Without such a mark, it takes
-the longest one that fits the 8,000 characters of a GPT. The report shows the other one.
+the longest one that fits the 8,000 characters of a GPT. The report shows the other one. If a list in
+your files names the other one as knowledge, it becomes knowledge.
+
+A document with a name such as `Trips_Conversation_Starters.md` becomes knowledge. If its list is
+clear, its entries also become the conversation starters of the app. The report says so.
 
 **A skill is no custom GPT.** If a `SKILL.md` lies beside the instructions of the GPT, only the
 instructions become an app. A folder that holds only a skill becomes an app too, and the report says
@@ -127,7 +131,7 @@ Seven things to know when you read the lines:
 - For a damaged API description of a custom GPT, the report shows the names of its fields, its
   operations and the line of the first error. It hides most values, because they can be keys.
 - The report hides the preset of a field called token, key or code, unless the API says that it is
-  ordinary. It always shows the name of the field.
+  ordinary. The integration does not get it either. The report always shows the name of the field.
 - The value of a setting can stand outside the export. The report then names the setting and the place:
   an environment variable of Power Platform, or the `.env` file of a LibreChat server.
 - A text with `${NAME}` is **Changed** to `$ {NAME}`. iHub would otherwise put a setting of your server

@@ -6,9 +6,9 @@ import { plainText } from '../../ledger.js';
 import { joined, say } from '../../messages.js';
 import { foldersOf, listed, spoken } from '../support.js';
 import { chooseApi } from './apiFiles.js';
-import { entriesOf, fieldOf, fieldsIn, textsAround } from './fields.js';
+import { entriesOf, fieldOf, fieldsIn, startersIn, textsAround } from './fields.js';
 import { fieldsNamed, readFieldLines, readHeadings } from './headings.js';
-import { isAddition, settingsInHeadings } from './places.js';
+import { isAddition, listsAsKnowledge, settingsIn, settingsInHeadings, titleOf } from './places.js';
 import { isSignInField } from './signIn.js';
 import { readTomlTexts } from './toml.js';
 
@@ -219,7 +219,7 @@ const readableText = (files, path) => (TEXT.test(path) ? shortText(files, path) 
 
 /** Words that tell of the setup of a GPT, not of what it should know. */
 const ABOUT_SETUP = new Set(
-  'publish publishing publication deploy deployment setup build building builder install installation configure configuration config apikey apikeys oauth authentication veröffentlichen veröffentlichung einrichten einrichtung konfiguration bereitstellung anmeldung'.split(
+  'publish publishing publication deploy deployment setup build building builder install installation configure configuration config apikey apikeys oauth authentication veröffentlichen veröffentlichung einrichten einrichtung konfiguration bereitstellung anmeldung configuração configuracao instalação instalacao publicação publicacao implantação implantacao configuración configuracion instalación instalacion publicación publicacion configurazione installazione pubblicazione paramétrage installation publication'.split(
     ' '
   )
 );
@@ -227,10 +227,12 @@ const ABOUT_SETUP = new Set(
 /**
  * Whether a document tells how the GPT was made, not what it should know.
  *
- * @returns {{fields: string[], isAdvice: boolean, isAddition: boolean, isStarters: boolean}}
+ * @returns {{fields: string[], isAdvice: boolean, isAddition: boolean, isStarters: boolean,
+ *   starters: {title?: string, text: string}[]}}
  *   `fields` are the settings it has headings for. `isAdvice`: it is about publishing,
  *   keys or building. `isAddition`: it is a text for the end or the start of the
- *   instructions. `isStarters`: it lies among the knowledge and is called like the starters.
+ *   instructions. `isStarters`: it is called like the starters, and `starters` are those in
+ *   it when its list is clear.
  */
 export function aboutTheSetup(files, path) {
   const text = readableText(files, path);
@@ -245,11 +247,19 @@ export function aboutTheSetup(files, path) {
     /\b(api keys?|release notes)\b/.test(words.join(' '));
   const headings = settingsInHeadings(text);
   const isSetup =
-    headings.length > 1 && headings.some(field => ['starters', 'capabilities'].includes(field));
+    (headings.length > 1 && headings.some(field => ['starters', 'capabilities'].includes(field))) ||
+    (headings.includes('actions') && settingsIn(text).includes('signIn'));
+  const stem = stemOf(files.nameOf(path));
+  const isStarters =
+    SAYS_STARTERS.test(wordsIn(stem).join(' ')) ||
+    (inKnowledgeFolder(path) && fieldOf(stem) === 'starters');
+  const isAdded = isAddition(text);
   return {
     fields: isForm ? named : [],
     isAdvice:
       !isForm &&
+      !isStarters &&
+      !isAdded &&
       (isNamedFor || isSetup) &&
       (/(?<![\p{L}\d])(custom |chat)?gpts?(?![\p{L}\d])/iu.test(text) ||
         // What a GPT has actions and knowledge files in.
@@ -257,10 +267,15 @@ export function aboutTheSetup(files, path) {
           /(?<![\p{L}\d])(openapi|authentication|auth type|knowledge files?|instructions)(?![\p{L}\d])/iu.test(
             text
           ))),
-    isAddition: isAddition(text),
-    isStarters: inKnowledgeFolder(path) && fieldOf(stemOf(files.nameOf(path))) === 'starters'
+    isAddition: isAdded,
+    isStarters,
+    starters: isStarters ? startersIn(text) : []
   };
 }
+
+/** `Trips_Conversation_Starters.md`: words for the starters behind a name. */
+const SAYS_STARTERS =
+  /(?<!\p{L})(?:conversation ?(?:starters?|openers?)|gesprächs(?:starter|aufhänger|einstiege)|unterhaltungsstarter|einstiegsfragen|iniciadores de conversa\p{L}*|开场白)(?!\p{L})/u;
 
 /** A file that holds one field and is called like it, such as `Conversation Starters`. */
 function fieldFile(files, path) {
@@ -334,11 +349,12 @@ export function readFieldFile(files, path) {
  *
  * @returns {{instructions?: string, api?: string, fields?: string[], skipped?: string[],
  *   empty?: string[], knowledge?: string[], brokenApis?: string[], unknown?: string[],
- *   versions?: string[], isMarked?: boolean, apiParts?: string[], isNamedApi?: boolean, skills?: string[],
+ *   versions?: string[], listedAsKnowledge?: Map<string, string>, isMarked?: boolean, apiParts?: string[], isNamedApi?: boolean, skills?: string[],
  *   isInstructionsLike?: boolean, problem?: Message|string}}
  *   `fields` say more about the GPT, `skipped` are about the folder, `brokenApis` are API
  *   descriptions nobody can read, `unknown` are files of a kind ChatGPT does not take.
- *   `versions` are longer or shorter texts of the same instructions, `apiParts` the API
+ *   `versions` are longer or shorter texts of the same instructions; one that a list names
+ *   as knowledge is among the `knowledge`, with the list in `listedAsKnowledge`. `apiParts`: the API
  *   descriptions that were not chosen, `skills` the files of skills beside the GPT.
  *   `isInstructionsLike`: a file called like instructions is there, also with a `problem`.
  *   `problem` is why the files cannot be read as one GPT, or `''` when
@@ -473,6 +489,13 @@ export function sortLooseFiles(files) {
   const spare = rest.filter(
     path => path !== instructions && !named.includes(path) && !versions.includes(path)
   );
+  /** Versions of the instructions that a list in the upload names as knowledge, and that list. */
+  const asKnowledge = new Map(
+    versions.flatMap(path => {
+      const list = listOfKnowledge(files, path, [instructions, ...versions], filled);
+      return list ? [[path, list]] : [];
+    })
+  );
   const metadata = spare.filter(path => isAboutTheGpt(files, path));
   const others = spare.filter(path => !metadata.includes(path));
   const brokenApis = others.filter(path => isBrokenApi(files, path));
@@ -480,7 +503,8 @@ export function sortLooseFiles(files) {
   const left = [...brokenApis, ...unknown];
   return {
     instructions,
-    versions,
+    versions: versions.filter(path => !asKnowledge.has(path)),
+    listedAsKnowledge: asKnowledge,
     isMarked: Boolean(marked),
     skills,
     isSure: isClear || byName.length > 0,
@@ -489,12 +513,35 @@ export function sortLooseFiles(files) {
     apiParts: chosen.others,
     isNamedApi: chosen.isNamed,
     fields: [...named, ...metadata],
-    knowledge: others.filter(path => !left.includes(path)),
+    knowledge: [...others.filter(path => !left.includes(path)), ...asKnowledge.keys()],
     brokenApis,
     unknown,
     skipped,
     empty
   };
+}
+
+/** Whether a line names a file. Two of one name are told apart by their folder only. */
+function namesFile(files, line, path, others) {
+  const nameOf = one => files.nameOf(one).toLowerCase();
+  const isAlone = others.every(one => one === path || nameOf(one) !== nameOf(path));
+  const name = isAlone ? nameOf(path) : path.split('/').slice(-2).join('/').toLowerCase();
+  return line.toLowerCase().includes(name);
+}
+
+/** The file that names a version of the instructions among the knowledge files. */
+function listOfKnowledge(files, path, versions, all) {
+  const isNamed = line => namesFile(files, line, path, versions);
+  return all
+    .filter(file => !versions.includes(file))
+    .find(file => {
+      if (listsAsKnowledge(readableText(files, file), isNamed)) return true;
+      const data = DATA.test(file) ? dataOf(files, file) : undefined;
+      const list = isObject(data) ? fieldsIn(data).knowledge?.value : undefined;
+      return [list ?? []]
+        .flat()
+        .some(entry => isNamed(plainText(isObject(entry) ? (entry.name ?? entry.file) : entry)));
+    });
 }
 
 /**
@@ -517,13 +564,7 @@ function markedForPaste(files, paths, all) {
     .flatMap(path => readableText(files, path).split('\n'))
     .filter(line => PASTE.test(line.slice(0, 400)))
     .map(line => line.slice(0, 400).toLowerCase());
-  const names = paths.map(path => files.nameOf(path).toLowerCase());
-  // Two files of one name are told apart by their folder only.
-  const isOf = (line, at) =>
-    names.filter(name => name === names[at]).length > 1
-      ? line.includes(paths[at].split('/').slice(-2).join('/').toLowerCase())
-      : line.includes(names[at]);
-  const byNote = paths.filter((_path, at) => lines.some(line => isOf(line, at)));
+  const byNote = paths.filter(path => lines.some(line => namesFile(files, line, path, paths)));
   return byNote.length === 1 ? byNote[0] : undefined;
 }
 const PASTE = /(?<![\p{L}\d])(paste|copy|einfügen|kopier\p{L}*|füge)(?![\p{L}\d])/iu;
@@ -589,7 +630,7 @@ export function nameOfLooseFiles(files, path) {
   const [title] = files.paths
     .filter(file => /^readme(\.\w+)?$/i.test(files.nameOf(file)))
     .sort((a, b) => a.length - b.length)
-    .map(file => /^#[ \t]+(\S.*)$/m.exec(shortText(files, file))?.[1].trim())
+    .map(file => titleOf(shortText(files, file)))
     .filter(Boolean);
   return title && title.length <= 80 && !fieldOf(title)
     ? { name: title, from: 'readme' }

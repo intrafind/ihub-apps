@@ -17,7 +17,7 @@ import {
   readFields,
   sortLooseFiles
 } from './customGpt/looseFiles.js';
-import { hasOpening, settingsIn } from './customGpt/places.js';
+import { hasOpening, settingsIn, settingsInHeadings } from './customGpt/places.js';
 import { keysInDescription, sayKeys, signInField, signInInText } from './customGpt/signIn.js';
 import {
   attemptRecord,
@@ -1564,6 +1564,24 @@ function readLooseFiles(context) {
     });
   }
   readLooseStarters(context, assistant, placeOf('starters'));
+  /** The only document called like the starters, when nothing else has them and its list is clear. */
+  const starterFiles = knowledge.filter(file => about.get(file).isStarters);
+  const starterFile =
+    assistant.starters.length === 0 &&
+    starterFiles.length === 1 &&
+    starterFiles.find(file => about.get(file).starters.length > 0);
+  if (starterFile) {
+    const { starters } = about.get(starterFile);
+    assistant.starters.push(...starters);
+    ledger.note({
+      assistant: assistant.key,
+      what: say`Conversation starters from ${starterFile}`,
+      outcome: 'changed',
+      to: say`app › starterPrompts`,
+      why: say`By its name, this file holds the conversation starters. Entries of its list that are now starters of the app: ${starters.length}. Compare them with ChatGPT.`,
+      file: starterFile
+    });
+  }
   for (const { path: file, root } of sources) {
     if (!Object.hasOwn(root, HEADINGS)) continue;
     ledger.settle(file, pointer(HEADINGS), {
@@ -1647,6 +1665,8 @@ function readLooseFiles(context) {
     knowledge.length === 0 && !placeOf('knowledge') && 'knowledge',
     api ? !placeOf('privacy') && !actions.hasPrivacy && 'privacy' : 'actions'
   ].filter(Boolean);
+  // Without an action the report does not ask for its privacy policy, but a file can have it.
+  const wanted = api ? missing : [...missing, 'privacy'];
   const unknown = [
     ...missing.filter(field => field !== 'name').map(field => SETUP_FIELD[field]),
     say`picture`
@@ -1659,17 +1679,20 @@ function readLooseFiles(context) {
   const setups = sorted.knowledge.filter(file => notes.includes(file) || about.get(file).isAdvice);
   const tellers = [
     ...[...readmes, ...setups].map(file => ({ file, fields: settingsIn(textIn(file)) })),
-    // The instructions can have a heading for the sign-in or for publishing.
+    // The instructions can have a heading for the sign-in or for publishing. What they say
+    // to the model is about something else.
     {
       file: path,
-      fields: settingsIn(textIn(path)).filter(field => ['signIn', 'sharing'].includes(field))
+      fields: settingsInHeadings(textIn(path)).filter(field =>
+        ['signIn', 'sharing'].includes(field)
+      )
     }
   ].filter(({ fields }) => fields.length > 0);
   const tell = field =>
     tellers.filter(({ fields }) => fields.includes(field)).map(({ file }) => file);
   /** `README.md (conversation starters, capabilities)` */
   const hints = tellers.flatMap(({ file, fields }) => {
-    const found = missing.filter(field => fields.includes(field));
+    const found = wanted.filter(field => fields.includes(field));
     if (notes.includes(file) || found.length === 0) return [];
     return [
       say`${file} (${joined(
@@ -1681,7 +1704,7 @@ function readLooseFiles(context) {
   const openings = missing.includes('description')
     ? readmes.filter(
         file =>
-          hasOpening(textIn(file)) &&
+          hasOpening(textIn(file), assistant.name) &&
           !hints.some(hint => String(hint).startsWith(`${file} `) && /description/.test(hint))
       )
     : [];
@@ -1692,7 +1715,7 @@ function readLooseFiles(context) {
       notes.length > 0 && say`Look first in ${listed(notes)}, which seems to describe the setup.`,
       hints.length > 0 &&
         say`Words for some of them stand in ${joined(hints, ', ')}. Look there too.`,
-      openings.length > 0 && say`The first sentence of ${listed(openings)} may be the description.`,
+      openings.length > 0 && say`The first sentence in ${listed(openings)} may be the description.`,
       spare.length > 0 &&
         say`The files also have fields this importer does not know: ${listed(spare, 10)}. One of them may be what is missing.`
     ])
@@ -1723,7 +1746,16 @@ function readLooseFiles(context) {
       name,
       bytes: files.bytes(file),
       ...(about.get(file).isStarters && {
-        why: say`It lies among the knowledge files, so it is one of them. By its name, it holds conversation starters. If so, add them to the app by hand.`
+        why:
+          file === starterFile
+            ? say`Its list also became the conversation starters of the app. If the GPT did not use this file as knowledge, remove it from the project of the app.`
+            : say`By its name, this file holds conversation starters. It moved as knowledge only. If the GPT had these starters, add them to the app by hand.`
+      }),
+      ...(about.get(file).isAddition && {
+        why: say`This file holds a text for the start or the end of the instructions. Add it there before you remove the file.`
+      }),
+      ...(sorted.listedAsKnowledge.has(file) && {
+        why: say`This is another version of the instructions. ${sorted.listedAsKnowledge.get(file)} names it among the knowledge files, so it is one of them here too. The instructions of the app are those of ${path}.`
       }),
       ...(about.get(file).isAdvice && {
         why: say`By its name and its text, this file seems to tell how to set up or publish a GPT, not what the GPT should know. If so, remove it from the project of the app.`
@@ -1736,7 +1768,7 @@ function readLooseFiles(context) {
   for (const file of sorted.knowledge.filter(one => about.get(one).isAddition)) {
     note(
       say`Addition to the instructions: ${file}`,
-      say`This file says that its text belongs at the start or the end of the instructions. The app did not get it there. Add it to the instructions of the app if the GPT had it.`,
+      say`This file holds a text for the start or the end of the instructions. Add it there: the app has it only as a file of its project.`,
       { file }
     );
   }
@@ -1839,24 +1871,36 @@ const READS =
   /(?<![\p{L}\d])(see|read|use|consult|open|check|search|refer to|look (?:in|at|up)|according to|based on|siehe|lies|lesen|nutze|verwende|laut|öffne|durchsuche|voir|lis|consulte[rz]?|leggi|leia)(?![\p{L}\d])/iu;
 /** The model writes it, or a person brings it. */
 const WRITES =
-  /(?<![\p{L}\d])(writes?|creates?|saves?|generates?|exports?|outputs?|produces?|names?|call(?:ed)?|updates?|appends?|return|download|user(?:'?s)?|their|uploads?|uploaded|schreib\p{L}*|erstell\p{L}*|speicher\p{L}*|erzeug\p{L}*|nutzer\p{L}*)(?![\p{L}\d])/iu;
+  /(?<![\p{L}\d])(writes?|creates?|saves?|generates?|exports?|outputs?|produces?|names?|call(?:ed)?|updates?|appends?|return|download|user(?:'?s)?|their|uploads?|uploaded|runs?|commands?|results?|schreib\p{L}*|erstell\p{L}*|speicher\p{L}*|erzeug\p{L}*|nutzer\p{L}*)(?![\p{L}\d])/iu;
 
 /** `budget.xlsx the user uploads` */
 const BROUGHT =
   /^[`"'“”„*]{0,3} (?:(?:that|which) )?(?:(?:the |your )?(?:users?|customers?|clients?)|they|der nutzer|die nutzer)(?![\p{L}\d])/iu;
 
-/** The names of documents the instructions tell the model to read. */
-function filesToRead(text) {
+/** `npm run report > plan.json`, `export --out plan.json` */
+const MADE_BY_COMMAND = /(?:>|(?<![\w-])(?:-o|--out(?:put)?(?:-file)?))[ \t=]{0,3}["']?$/;
+
+/**
+ * The names of documents the instructions tell the model to read. One that the
+ * model, a person or a command makes, by any line of the texts, is not missing.
+ */
+function filesToRead(text, notes) {
   const names = [];
-  for (const line of text.split('\n')) {
+  const made = new Set();
+  const isIn = [text, ...notes].flatMap((one, at) =>
+    one.split('\n').map(line => ({ line: line.slice(0, 2000), isOwn: at === 0 }))
+  );
+  for (const { line, isOwn } of isIn) {
     for (const { 0: name, index } of line.matchAll(FILE_IN_TEXT)) {
       const before = line.slice(Math.max(0, index - 100), index);
       const sentence = before.split(/[.!?;]\s/).pop();
       const after = line.slice(index + name.length, index + name.length + 40);
-      if (READS.test(sentence) && !WRITES.test(sentence) && !BROUGHT.test(after)) names.push(name);
+      if (WRITES.test(sentence) || BROUGHT.test(after) || MADE_BY_COMMAND.test(before)) {
+        made.add(name.toLowerCase());
+      } else if (isOwn && READS.test(sentence)) names.push(name);
     }
   }
-  return [...new Set(names)];
+  return [...new Set(names)].filter(name => !made.has(name.toLowerCase()));
 }
 
 /** What in the instructions points to something that is not there. `notes` tell how to set up the GPT. */
@@ -1878,7 +1922,7 @@ function noteOpenPlaces({ files, ledger }, assistant, notes) {
   }
   const nameOf = path => savedName(path.slice(path.lastIndexOf('/') + 1)).toLowerCase();
   const known = new Set(files.paths.map(path => savedName(files.nameOf(path)).toLowerCase()));
-  const names = filesToRead(text).filter(name => !known.has(nameOf(name)));
+  const names = filesToRead(text, notes).filter(name => !known.has(nameOf(name)));
   if (names.length > 0) {
     ledger.note({
       assistant: assistant.key,

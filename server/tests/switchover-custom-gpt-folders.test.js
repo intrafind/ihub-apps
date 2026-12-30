@@ -190,7 +190,7 @@ test('files that tell of a setting are named where it is missing', async () => {
 | Web search | on |
 
 ## Publish
-Share it with the team. Auth type: API key.
+Share the GPT with the team. Auth type: API key.
 `;
   const result = await convert({
     'instructions.md': TEXT,
@@ -348,7 +348,7 @@ Ask things like:
     only(result, 'Settings not known').why,
     /README\.md \(name, conversation starters, recommended model, capabilities\)/
   );
-  assert.match(only(result, 'Settings not known').why, /first sentence of x\/README\.md may be/);
+  assert.match(only(result, 'Settings not known').why, /first sentence in x\/README\.md may be/);
   assert.match(only(result, 'Sharing').why, /stand in x\/README\.md/);
 });
 
@@ -391,10 +391,10 @@ test('starters and additions among the knowledge stay files, and say what they a
     'knowledge-files/extra.md':
       'Add the following block to the bottom of instructions.md:\n\nBe kind.'
   });
-  assert.deepEqual(starters(appOf(result)), []);
+  assert.deepEqual(starters(appOf(result)), ['Where?']);
   assert.match(
     only(result, 'File knowledge-files/conversation-starters.md').why,
-    /holds conversation starters/
+    /Its list also became the conversation starters/
   );
   assert.equal(
     only(result, 'Addition to the instructions: knowledge-files/extra.md').outcome,
@@ -451,4 +451,242 @@ test('a document that tells how to set up the GPT is called one', async () => {
     assert.match(only(result, `File ${name}.md`).why, /tell how to set up or publish a GPT/);
   }
   assert.ok(!only(result, 'File action-items.md').why);
+});
+
+/** The text a file is read with as knowledge: the line about it and the starters of the app. */
+const withStarters = async (name, text, more) => {
+  const result = await convert({ 'desk/instructions.md': TEXT, [name]: text, ...more });
+  return {
+    result,
+    texts: starters(appOf(result)),
+    why: only(result, `File ${name}`).why,
+    files: appOf(result) && result.assistants[0].project.files.map(file => file.name)
+  };
+};
+
+test('a document called like the starters gives them, and stays a file', async () => {
+  const name = 'desk/Desk_Conversation_Starters.md';
+  const { result, texts, why, files } = await withStarters(
+    name,
+    `# Conversation starters
+
+## Before the trip
+1. **Plan a trip**
+   "Plan three days in Rome."
+2. **Pack**: "What do I pack for \*June\*?"
+
+## On the way
+3. **Rain**
+   - "It rains. What now?"
+   - Use it for the weather
+`
+  );
+  assert.deepEqual(texts, [
+    'Plan three days in Rome.',
+    'What do I pack for *June*?',
+    'It rains. What now?'
+  ]);
+  assert.equal(appOf(result).starterPrompts[0].title.en, 'Plan a trip');
+  assert.match(why, /Its list also became the conversation starters/);
+  assert.deepEqual(files, ['Desk_Conversation_Starters.md']);
+  const line = only(result, `Conversation starters from ${name}`);
+  assert.equal(line.outcome, 'changed');
+  assert.match(line.why, /now starters of the app: 3\./);
+  assert.doesNotMatch(only(result, 'Settings not known').what, /starters/);
+
+  const plain = await withStarters(
+    'desk/conversation starters v2.md',
+    '- **Rome**: Where to eat?\n- **Oslo**: Where to sleep?'
+  );
+  assert.deepEqual(plain.texts, ['Where to eat?', 'Where to sleep?']);
+});
+
+test('starters that are not clear, or stand in two files, are only named', async () => {
+  const name = 'desk/Desk_Conversation_Starters.md';
+  for (const text of [
+    'Ask the desk about trips.',
+    '- Where?\n  - In spring\n- When to go?',
+    '- "Where to go?"\n- For groups',
+    `${'- Where to go?\n'.repeat(60)}`
+  ]) {
+    const { texts, why, result } = await withStarters(name, text);
+    assert.deepEqual(texts, [], text);
+    assert.match(why, /holds conversation starters\. It moved as knowledge only/);
+    assert.match(only(result, 'Settings not known').what, /starters/);
+  }
+  const two = await withStarters(name, '- Where to go?', {
+    'desk/Other_Conversation_Starters.md': '- When to go?'
+  });
+  assert.deepEqual(two.texts, []);
+  assert.match(two.why, /moved as knowledge only/);
+  const known = await withStarters(name, '- Where to go?', { 'desk/starters.md': '- When to go?' });
+  assert.deepEqual(known.texts, ['When to go?']);
+  assert.match(known.why, /moved as knowledge only/);
+});
+
+test('a version of the instructions that a list names as knowledge moves as knowledge', async () => {
+  const files = {
+    'desk/instructions-short.md': TEXT,
+    'desk/instructions-full.md': `${TEXT} More.${' Long.'.repeat(1500)}`
+  };
+  for (const list of [
+    '## Knowledge files\n- instructions-full.md\n- hotels.pdf',
+    'Upload these files as knowledge:\n\n- `instructions-full.md`',
+    '| File | Use |\n|---|---|\n| instructions-full.md | Knowledge |'
+  ]) {
+    const result = await convert({ ...files, 'desk/README.md': `# Desk\n\n${list}\n` });
+    const line = only(result, 'File desk/instructions-full.md');
+    assert.match(line.why, /README\.md names it among the knowledge files/, list);
+    assert.equal(linesOf(result, 'another version').length, 0);
+    assert.equal(appOf(result).system.en, TEXT);
+    assert.equal(result.assistants[0].project.files[0].name, 'instructions-full.md');
+  }
+  const not = await convert({
+    ...files,
+    'desk/README.md': '# Desk\n\n## Knowledge\nDo not upload instructions-full.md.\n'
+  });
+  assert.equal(linesOf(not, 'another version').length, 1);
+});
+
+test('a text for the end of the instructions is not called one to remove', async () => {
+  const result = await convert({
+    'instructions.md': TEXT,
+    'gpt-setup-addition.md':
+      'Add the following block to the bottom of the GPT instructions:\n\nBe kind.'
+  });
+  const { why } = only(result, 'File gpt-setup-addition.md');
+  assert.match(why, /holds a text for the start or the end of the instructions/);
+  assert.doesNotMatch(why, /tell how to set up/);
+});
+
+/** Which hints a README gives: the lines about the settings, the sharing and the name. */
+const hintsOf = async (readme, more) => {
+  const result = await convert({
+    'instructions.md': TEXT,
+    'openapi.json': api('/trips'),
+    'README.md': readme,
+    ...more
+  });
+  return {
+    name: appOf(result).name.en,
+    settings: only(result, 'Settings not known').why,
+    sharing: only(result, 'Sharing').why,
+    signIn: only(result, 'Sign-in of Trips').why,
+    skipped: only(result, 'File README.md').why
+  };
+};
+
+test('addresses and sentences about the GPT point to the README', async () => {
+  const hints = await hintsOf(`# Trip Desk
+
+1. Choose **Import from URL** and enter https://trips.example.com/openapi.json
+2. Set the authentication to None
+3. ChatGPT asks for a privacy policy. Use https://trips.example.com/privacy
+4. The GPT knowledge is the repository https://example.com/hotels
+`);
+  assert.match(hints.skipped, /knowledge files, actions, privacy policy of the action/);
+  assert.match(hints.settings, /README\.md \([^)]*privacy policy of the action\)/);
+  assert.match(hints.signIn, /stand in README\.md/);
+});
+
+test('the sign-in in a setup document in Portuguese is found', async () => {
+  for (const line of ['- Autenticação: API Key', 'Em Autenticação, escolha API Key']) {
+    const result = await convert({
+      'instructions.md': TEXT,
+      'openapi.json': api('/trips'),
+      'guia.md': `# Guia do GPT\n\n## Ações\n\n${line}\n\n## Conhecimento\n\nHotéis\n`.normalize(
+        'NFD'
+      )
+    });
+    assert.match(only(result, 'Sign-in of Trips').why, /stand in guia\.md/, line);
+  }
+});
+
+test('people share more than a GPT', async () => {
+  const none = /does not say who could use/;
+  for (const line of [
+    'One key is shared by all users of the GPT.',
+    'Share the database with the integration.',
+    'Publish your post with a link to the store.',
+    '## Sharing\n\nSend the table to your team.',
+    '发布新的帖子'
+  ]) {
+    assert.match((await hintsOf(`# Desk\n\n${line}\n`)).sharing, none, line);
+  }
+  for (const line of [
+    'Then share the finished GPT with your team.',
+    'The GPT is private.',
+    '**Sharing**: anyone with the link',
+    '## Visibility\n\nOnly me',
+    'Veröffentlichen Sie das GPT für alle.',
+    'Publish it in the GPT Store.'
+  ]) {
+    assert.match((await hintsOf(`# Desk\n\n${line}\n`)).sharing, /stand in README/, line);
+  }
+  const inPrompt = await convert({
+    'instructions.md': `${TEXT}\n\n## Publishing\n\nPublish the post of the user. Share the GPT links.`
+  });
+  assert.match(only(inPrompt, 'Sharing').why, none);
+});
+
+test('only a sentence about the GPT is offered as its description', async () => {
+  const offered = /first sentence in README\.md/;
+  for (const line of [
+    'Trip Desk is here for your holidays.',
+    'A desk for all of your trips.',
+    'This GPT knows each train in Europe.',
+    '**Status**: draft\n\nPlans trips by train and ship.',
+    '[![badge](x.svg)](https://example.com)\n**Trains only**\n\nPlans trips by train and ship.'
+  ]) {
+    assert.match((await hintsOf(`# Trip Desk\n\n${line}\n`)).settings, offered, line);
+    assert.match((await hintsOf(`\\# Trip Desk\n\n${line}\n`)).settings, offered, line);
+  }
+  for (const line of [
+    'See [the page](https://example.com) for more about it.',
+    '[Open it in ChatGPT and try it out](https://example.com)',
+    'Status: a draft that nobody has tested yet',
+    'Do you want to travel around the world?',
+    'This repository contains prompts for travellers.',
+    'A collection of travel GPTs for everyone.'
+  ]) {
+    assert.doesNotMatch((await hintsOf(`# Trip Desk\n\n${line}\n`)).settings, offered, line);
+  }
+});
+
+test('the title of a server or a collection is no name of the GPT', async () => {
+  assert.equal((await hintsOf('# Trip Desk\n\nPlans trips by train.\n')).name, 'Trip Desk');
+  assert.equal((await hintsOf('\\# Trip Desk\n')).name, 'Trip Desk');
+  assert.equal(
+    (await hintsOf('# Trip Desk GPT and its server\n')).name,
+    'Trip Desk GPT and its server'
+  );
+  for (const readme of [
+    '# Trip MCP Server\n',
+    '# Awesome trips\n',
+    '# Trips\n\nTrips is a collection of skills for agents.\n'
+  ]) {
+    assert.equal((await hintsOf(readme)).name, 'Imported GPT', readme);
+  }
+});
+
+test('Canvas and words such as "on" say nothing of the capabilities', async () => {
+  for (const line of [
+    'Enable the Canvas integration of your school and use it.',
+    'It works on web search results.',
+    'Image generation takes time.'
+  ]) {
+    assert.doesNotMatch((await hintsOf(`# Desk\n\n${line}\n`)).skipped, /capabilities/, line);
+  }
+  for (const line of ['Web search: on', 'Turn on web search.', '**Capabilities**: Canvas']) {
+    assert.match((await hintsOf(`# Desk\n\n${line}\n`)).skipped, /capabilities/, line);
+  }
+});
+
+test('a file that a command makes is not missing', async () => {
+  const result = await convert({
+    'instructions.md': `${TEXT} Read plan.json first. Use the file rows.csv. See hotels.pdf.`,
+    'README.md':
+      '# Desk\n\n    node report.js > plan.json\n\nThe command export makes rows.csv for you.\n'
+  });
+  assert.match(only(result, 'Files the instructions name').why, /under this name: hotels\.pdf\./);
 });
