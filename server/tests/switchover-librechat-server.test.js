@@ -529,7 +529,12 @@ test('variables and built-in providers of the server are named, their values are
     mcpServers: {
       wiki: {
         url: 'https://wiki.example.com',
-        headers: { a: '${s3cretQ9x8}', b: '${SESAME_1}', c: '${HUB_PROXY}' }
+        headers: {
+          a: '${s3cretQ9x8}',
+          b: '${SESAME_1}',
+          c: '${HUB_PROXY}',
+          d: '${HUB_SUBDOMAIN} ${TEAM_ID}'
+        }
       }
     }
   };
@@ -537,7 +542,7 @@ test('variables and built-in providers of the server are named, their values are
   const variables = result.report.find(({ what }) => what === 'Variables of the LibreChat server');
   assert.match(
     variables.why,
-    /"\.env" file of the server, not in this file: HUB_KEY, HUB_URL, HUB_PROXY\./
+    /"\.env" file of the server, not in this file: HUB_KEY, HUB_URL, HUB_PROXY, HUB_SUBDOMAIN, TEAM_ID\./
   );
   assert.equal(linesOf(result, 'without a clear name: 1').length, 1);
   const [provider] = linesOf(result, 'without settings here');

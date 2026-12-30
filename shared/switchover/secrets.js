@@ -192,6 +192,8 @@ const isJson = text => /^\s*[[{]/.test(text);
 const PRESET_FIELDS = new Set(['default', 'const', 'enum', 'value']);
 const EXAMPLE_FIELDS = new Set(['example', 'examples']);
 const isPreset = key => PRESET_FIELDS.has(key) || EXAMPLE_FIELDS.has(key);
+/** Objects whose names are those of fields and settings, each with its own preset. */
+const FIELD_LISTS = new Set(['properties', 'variables']);
 
 /** Names that also stand for a coin, a place in a list or a piece of text. */
 const AMBIGUOUS_NAME = /^(token|key|code)s?$/i;
@@ -225,17 +227,39 @@ export function isOrdinaryPreset(owner, value) {
     .filter(name => typeof name === 'string' && isSecretParameter(name))
     .every(name => AMBIGUOUS_NAME.test(name));
   if (!isAmbiguous) return false;
+  const values = Array.isArray(value) ? value : [value];
   const about = [owner.description, owner.schema?.description, owner.title]
     .filter(text => typeof text === 'string')
     .join(' ');
   if (SPEAKS_OF_ACCESS.test(about)) return false;
-  const values = Array.isArray(value) ? value : [value];
+  if (owner.isCodeField) return !values.some(isLongCode);
   const choices = enumOf(owner);
-  const isSaid =
-    SPEAKS_OF_SYMBOL.test(about) ||
-    (choices?.length > 1 && values.every(one => one === '' || choices.includes(one)));
-  return isSaid && values.every(isSymbol);
+  const isChoice = choices?.length > 1 && values.every(one => one === '' || choices.includes(one));
+  if (isChoice) return values.every(one => isSymbol(one) || isPlainChoice(one));
+  return SPEAKS_OF_SYMBOL.test(about) && values.every(one => isSymbol(one) || isShortNumber(one));
 }
+
+const isShortNumber = value => typeof value === 'number' && Math.abs(value) < 1000;
+/** One of a list to choose from: a number, or words such as `NOT_FOUND`. */
+const isPlainChoice = value =>
+  typeof value === 'number' ||
+  (typeof value === 'string' && /^[A-Za-z][A-Za-z_./-]{0,40}$/.test(value));
+/** What opens a door, and is no status: `4711`, not `404` or `not_found`. */
+const isLongCode = value =>
+  !isShortNumber(value) && typeof value !== 'boolean' && /\d{4}|[a-z]\d|\d[a-z]/i.test(`${value}`);
+
+/**
+ * A field called `code` of a request or an answer as the owner of its preset.
+ * Most are a status, so only its preset counts, and not each example.
+ */
+const codeField = (name, field) =>
+  /^codes?$/i.test(name) && isObject(field) ? { ...field, name, isCodeField: true } : undefined;
+
+/** Whether what stands under a key of such an owner can be a key or a password. */
+const isKeyPreset = (owner, key, value) =>
+  isPreset(key) &&
+  !(owner.isCodeField && !['default', 'const'].includes(key)) &&
+  !isOrdinaryPreset(owner, value);
 
 /** `{ name: 'api_key', … }`: what is set for it is a secret under the name of its neighbour. */
 const namesSecret = owner =>
@@ -245,10 +269,13 @@ const namesSecret = owner =>
 export function isPresetSecret(root, keys) {
   let owner;
   let current = root;
+  let parent;
   for (const key of keys) {
     if (namesSecret(current)) owner = current;
     current = current?.[key];
-    if (owner && isPreset(key)) return !isOrdinaryPreset(owner, current);
+    if (owner && isPreset(key)) return isKeyPreset(owner, key, current);
+    if (FIELD_LISTS.has(parent)) owner = codeField(key, current) ?? owner;
+    parent = key;
   }
   return false;
 }
@@ -377,7 +404,7 @@ export const isAboutField = keys =>
 const SIGN_IN_LIST = /^(securityDefinitions|securitySchemes|connectionParameters)$/;
 /** What such an entry says of the way to sign in. No key stands under these names. */
 const ABOUT_SIGN_IN =
-  /^(type|in|name|scheme|bearerFormat|flow|description|displayName|tooltip|identityProvider|redirectMode|redirectUrl|clientId|required|clearText|tabIndex|capability|authorizationUrl|tokenUrl|refreshUrl|openIdConnectUrl)$/;
+  /^(type|in|name|scheme|bearerFormat|flow|description|displayName|tooltip|identityProvider|redirectMode|redirectUrl|clientId|required|clearText|tabIndex|capability|sourceType|authorizationUrl|tokenUrl|refreshUrl|openIdConnectUrl)$/;
 
 /** The ways to sign in with OAuth. Below `flows` these are names of the standard, not of keys. */
 const FLOWS = new Set(['authorizationCode', 'clientCredentials', 'implicit', 'password']);
@@ -390,7 +417,8 @@ export const isInSignIn = keys => keys.slice(0, -2).some(key => SIGN_IN_LIST.tes
 
 /** Whether a value says how to sign in, and is not what is entered there. */
 function isAboutSignIn(keys) {
-  const list = keys.findIndex(key => SIGN_IN_LIST.test(key));
+  // A file with such a list can hold it under its name once more.
+  const list = keys.findLastIndex(key => SIGN_IN_LIST.test(key));
   if (list < 0) return false;
   const inside = keys.slice(list + 2);
   const last = inside.findLast(key => !/^\d+$/.test(key));
@@ -429,12 +457,13 @@ const GOES_ON =
     ' '
   );
 const SAYS_KEY =
-  /\b((?:key|token|secret|password|passphrase|kennwort|passwort|schlüssel|credentials?|default|value|use|try|enter)s?(?:[ \t]+(?:is|are|ist|lautet|like|with))?[ \t]*[:=]?[ \t]*)([^\s.,;:)"'`„“]+)/gi;
+  /\b((?:(?:use|try|enter|take)[ \t]+)?(?:(?:the|a|this|your|default|der|das|den)[ \t]+)?(?:key|token|secret|password|passphrase|kennwort|passwort|schlüssel|credential|default|value|use|try|enter|take)s?(?:[ \t]+(?:key|token|secret|password|value|kennwort|passwort|schlüssel)s?)?(?:[ \t]+(?:is|are|ist|lautet|like|with))?[ \t]*[:=(]?[ \t]*)([^\s.,;:()"'`„“]+)/gi;
 /** A word that is quoted, or has letters and digits in it. */
 const ODD_WORD = /(["'`„“])([^"'`„“”\n]{1,200})(["'`“”])|(?<![\w/.:-])[\w+/=~!$%&*-]{5,}(?![\w/])/g;
 /** Words with a digit that belong to the matter. */
 const TERM =
   /^(oauth-?[\d.]+a?|base-?64(url)?|rfc-?\d+|sha-?\d+|http-?\d|md5|utf-?\d+|v\d[\d.]*)$/i;
+const NAME_OF_HEADER = /^(?:x-[a-z-]{2,40}|authorization|api[-_]?key)[ \t]*:[ \t]*/i;
 const HEADER_NAME = /^(x-[a-z-]{2,40}|authorization|bearer|basic|api[-_]?key)$/i;
 
 /**
@@ -444,7 +473,11 @@ const HEADER_NAME = /^(x-[a-z-]{2,40}|authorization|bearer|basic|api[-_]?key)$/i
 function maskProse(text, field) {
   const shown = maskText(text);
   if (!/^(description|displayName|tooltip)$/.test(field)) return shown;
-  const isTerm = word => TERM.test(word) || HEADER_NAME.test(word) || isNoKey(word);
+  const isTerm = word =>
+    TERM.test(word) ||
+    HEADER_NAME.test(word) ||
+    // `Authorization: Bearer <api-key>` has the header in front of the placeholder.
+    isNoKey(word.replace(NAME_OF_HEADER, ''));
   return shown
     .replace(ODD_WORD, (all, open, quoted, close) => {
       if (quoted !== undefined) {
@@ -456,7 +489,7 @@ function maskProse(text, field) {
       GOES_ON.includes(word.toLowerCase()) ||
       PLACEHOLDER_WORDS.has(word.toLowerCase()) ||
       isTerm(word) ||
-      !/[:=]\s*$|\b(is|are|ist|lautet)\s*$|^(default|value|use|try|enter)/i.test(start)
+      !/[:=(]\s*$|\b(is|are|ist|lautet)\s*$|^(default|value|use|try|enter|take)/i.test(start)
         ? all
         : start + HIDDEN
     );
@@ -500,7 +533,7 @@ const isHost = (name, value) =>
 const maskHost = value => maskText(`https://${value}`).slice(8);
 
 /** A value with every key in it hidden, however deep it stands. `hidden`: all of it is one. */
-export function maskValue(value, hidden = false, named = false) {
+export function maskValue(value, hidden = false, named = false, list = '') {
   if (typeof value === 'string') {
     if (value === '') return value;
     return hidden ? HIDDEN : maskText(value);
@@ -510,15 +543,16 @@ export function maskValue(value, hidden = false, named = false) {
   const inNamed = namesSecret(value) ? value : named;
   return Object.fromEntries(
     Object.entries(value).map(([key, child]) => {
-      const isKey = inNamed && isPreset(key) && !isOrdinaryPreset(inNamed, child);
+      const isKey = inNamed && isKeyPreset(inNamed, key, child);
       if (isKey && typeof child === 'number') return [key, HIDDEN];
       if (!hidden && isHost(key, child)) return [key, maskHost(child)];
       if (!hidden && !isKey && SIGN_IN_LIST.test(key)) return [key, maskSignIn(child)];
       const secret = isSecretName(key) || isKey;
+      const owner = (FIELD_LISTS.has(list) && codeField(key, child)) || inNamed;
       const shown =
         !hidden && ABOUT_FIELDS[key]
           ? maskAbout(child, ABOUT_FIELDS[key], inNamed)
-          : maskValue(child, hidden || secret, inNamed);
+          : maskValue(child, hidden || secret, owner, key);
       return [maskText(key), shown];
     })
   );
@@ -571,10 +605,11 @@ const ADDRESS_FIELDS = new Set(['authorizationUrl', 'tokenUrl', 'refreshUrl', 'o
  * parameter that is a key, and inside its texts.
  *
  * @param {object} source - Not changed.
- * @returns {{document: object, addresses: boolean, values: boolean}} Where a key was.
+ * @returns {{document: object, addresses: boolean, values: boolean, examples: boolean}} Where
+ *   a key was, or can have been.
  */
 export function withoutKeys(source) {
-  const found = { addresses: false, values: false };
+  const found = { addresses: false, values: false, examples: false };
   const address = text => {
     const clean = addressWithoutKey(text);
     if (clean !== text) found.addresses = true;
@@ -622,23 +657,27 @@ export function withoutKeys(source) {
     if (!isObject(value)) return value;
     if (SIGN_IN_LIST.test(key) && about.owner !== 'properties') return signIn(value);
     const secret =
-      typeof value.name === 'string' && isSecretName(value.name) ? value : about.secret;
+      typeof value.name === 'string' && isSecretParameter(value.name) ? value : about.secret;
     const entries = [];
     for (const [name, child] of Object.entries(value)) {
       const example = about.example || EXAMPLE_FIELDS.has(name);
-      const isKey = secret && !isOrdinaryPreset(secret, child);
-      if (isKey && EXAMPLE_FIELDS.has(name)) continue;
-      if (isKey && PRESET_FIELDS.has(name) && child !== '' && child !== null) {
+      const isKey = secret && isKeyPreset(secret, name, child);
+      if (isKey && EXAMPLE_FIELDS.has(name)) {
+        found.examples = true;
+        continue;
+      }
+      if (isKey && child !== '' && child !== null) {
         found.values = true;
         continue;
       }
-      const isNamed = ['properties', 'variables'].includes(key) && isSecretName(name);
+      const isNamed = FIELD_LISTS.has(key) && isSecretName(name);
+      const code = FIELD_LISTS.has(key) && codeField(name, child);
       const isPath = key === 'paths' && name.includes('?');
       entries.push([
         isPath ? address(name) : name,
         visit(child, name, {
           owner: key || about.owner,
-          secret: secret || (isNamed && { ...(isObject(child) && child), name }),
+          secret: code || secret || (isNamed && { ...(isObject(child) && child), name }),
           example
         })
       ]);

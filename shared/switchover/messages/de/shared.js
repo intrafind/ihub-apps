@@ -45,8 +45,10 @@ export default {
   'The API description is not valid JSON or YAML.':
     'Die API-Beschreibung ist kein gültiges JSON oder YAML.',
   'The API description has no paths.': 'Die API-Beschreibung enthält keine Pfade.',
-  '{1} held a key or a password. iHub has the description without it, so an admin has to enter it again in the integration':
-    '{1} enthielt einen Schlüssel oder ein Passwort. iHub hat die Beschreibung ohne diese Angabe, ein Administrator muss sie in der Integration neu eingeben',
+  'Examples of parameters that can hold a key are left out':
+    'Beispiele von Parametern, die einen Schlüssel enthalten können, sind weggelassen',
+  '{1} held a key or a password, or a value that can be one. iHub has the description without it, so an admin has to enter it again in the integration':
+    '{1} enthielt einen Schlüssel oder ein Passwort oder einen Wert, der einer sein kann. iHub hat die Beschreibung ohne diese Angabe, ein Administrator muss sie in der Integration neu eingeben',
   'An address in the API description': 'Eine Adresse in der API-Beschreibung',
   'The API description': 'Die API-Beschreibung',
   'Very large numbers in it are rounded': 'Sehr große Zahlen darin sind gerundet',

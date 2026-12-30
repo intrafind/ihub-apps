@@ -195,3 +195,29 @@ test('a topic nobody can parse still names its missing flow', async () => {
   });
   assert.ok(linesOf(result, 'Flow of the topic')[0].why.includes(id));
 });
+
+test('a connector shows how its parameter called token signs in', async () => {
+  const files = solution({
+    'Connector/new_rooms_connectionparameters.json': {
+      token: {
+        type: 'oauthSetting',
+        defaultValue: 's3cret-1',
+        oAuthSettings: { identityProvider: 'aad', clientId: 'rooms-client', clientSecret: 's3cret' }
+      },
+      'token:TenantId': { type: 'string', metadata: { sourceType: 'AzureActiveDirectoryTenant' } }
+    }
+  });
+  // No tool of the agent uses it, so the report shows all of it.
+  delete files[`botcomponents/${BOT}.action.Book/botcomponent.xml`];
+  delete files[`botcomponents/${BOT}.action.Book/data`];
+  files['customizations.xml'] = files['customizations.xml'].replace(
+    '</openapidefinition>',
+    '</openapidefinition><connectionparameters>/Connector/new_rooms_connectionparameters.json</connectionparameters>'
+  );
+  const { report } = await convert(files);
+  const shown = JSON.stringify(report);
+  for (const text of ['oauthSetting', 'aad', 'rooms-client', 'AzureActiveDirectoryTenant']) {
+    assert.match(shown, new RegExp(text));
+  }
+  assert.doesNotMatch(shown, /s3cret/);
+});

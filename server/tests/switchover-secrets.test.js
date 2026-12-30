@@ -18,6 +18,7 @@ import { Ledger } from '../../shared/switchover/ledger.js';
 import {
   addressWithoutKey,
   isSecretUnknown,
+  maskAt,
   maskText,
   maskValue,
   withoutKeys,
@@ -126,6 +127,9 @@ const custom = (format, more) => ({
   ]
 });
 
+/** What `withoutKeys` says of an API description without a key. */
+const NOTHING_HELD = { addresses: false, values: false, examples: false };
+
 test('keys inside a text are masked, and the text around them stays', () => {
   for (const [text, expected] of [
     ['https://robin:s3cret1@example.com/a', 'https://••••@example.com/a'],
@@ -225,7 +229,7 @@ test('an API description loses its keys, not its meaning', () => {
   assert.equal(floor.schema.default, 'second');
   assert.ok(addresses && values);
   const plain = { openapi: '3.1.0', servers: [{ url: 'https://a.example.com' }], paths: {} };
-  assert.deepEqual(withoutKeys(plain), { document: plain, addresses: false, values: false });
+  assert.deepEqual(withoutKeys(plain), { document: plain, ...NOTHING_HELD });
 });
 
 for (const [name, format] of [
@@ -711,7 +715,7 @@ test('the ways to sign in that the standard names are no keys', () => {
     openapi: '3.0.0',
     components: { securitySchemes: { login: { type: 'oauth2', flows } } }
   };
-  assert.deepEqual(withoutKeys(document), { document, addresses: false, values: false });
+  assert.deepEqual(withoutKeys(document), { document, ...NOTHING_HELD });
   assert.deepEqual(maskValue(document), document);
   // What is entered beside them is hidden as before.
   const entered = structuredClone(document);
@@ -719,4 +723,175 @@ test('the ways to sign in that the standard names are no keys', () => {
   entered.components.securitySchemes.login.password = 's3cret';
   assert.doesNotMatch(JSON.stringify(withoutKeys(entered)), /s3cret/);
   assert.doesNotMatch(JSON.stringify(maskValue(entered)), /s3cret/);
+});
+
+/** An API description as people write it: three ways to sign in, and parameters called like keys. */
+const cleanApi = () => ({
+  openapi: '3.0.0',
+  info: { title: 'Rooms', version: '1' },
+  servers: [{ url: 'https://rooms.example.com' }],
+  security: [{ login: ['rooms.read'] }, { api_key: [] }, { http: [] }],
+  components: {
+    securitySchemes: {
+      login: {
+        type: 'oauth2',
+        flows: {
+          authorizationCode: {
+            authorizationUrl: 'https://login.example.com/authorize',
+            tokenUrl: 'https://login.example.com/token',
+            scopes: { 'rooms.read': 'Read rooms' }
+          },
+          clientCredentials: { tokenUrl: 'https://login.example.com/token', scopes: {} }
+        }
+      },
+      api_key: {
+        type: 'apiKey',
+        in: 'header',
+        name: 'X-API-Key',
+        description: "Format: 'X-API-Key: <api-key>'"
+      },
+      http: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: "Format: 'Authorization: Bearer <api-key>'"
+      }
+    },
+    schemas: {
+      Error: {
+        type: 'object',
+        properties: {
+          code: { type: 'integer', default: 0, example: 404 },
+          message: { type: 'string', example: 'Not found' }
+        }
+      }
+    }
+  },
+  paths: {
+    '/rooms': {
+      get: {
+        operationId: 'listRooms',
+        summary: 'List rooms',
+        parameters: [
+          {
+            name: 'code',
+            in: 'query',
+            description: 'Code of the room',
+            schema: { type: 'string' }
+          },
+          { name: 'token', in: 'query', schema: { type: 'string' } },
+          {
+            name: 'code',
+            in: 'header',
+            schema: { type: 'string', enum: ['NOT_FOUND', 'FREE'], default: 'FREE' }
+          },
+          { name: 'code', in: 'cookie', schema: { enum: [200, 404], default: 200 } }
+        ],
+        responses: { 200: { description: 'The rooms' } }
+      }
+    }
+  }
+});
+
+test('a clean API description comes out unchanged', () => {
+  assert.deepEqual(withoutKeys(cleanApi()), { document: cleanApi(), ...NOTHING_HELD });
+  assert.deepEqual(maskValue(cleanApi()), cleanApi());
+  const old = {
+    swagger: '2.0',
+    host: 'rooms.example.com',
+    securityDefinitions: {
+      login: {
+        type: 'oauth2',
+        flow: 'accessCode',
+        authorizationUrl: 'https://login.example.com/authorize',
+        tokenUrl: 'https://login.example.com/token',
+        scopes: { 'rooms.read': 'Read rooms' }
+      },
+      token: { type: 'apiKey', in: 'header', name: 'Authorization' }
+    },
+    paths: { '/rooms': { get: { parameters: [{ name: 'token', in: 'query', type: 'string' }] } } }
+  };
+  assert.deepEqual(withoutKeys(old), { document: old, ...NOTHING_HELD });
+});
+
+test('the preset of a code is left out of the integration and of the report', async () => {
+  const withPreset = (value, more) => {
+    const document = cleanApi();
+    document.paths['/rooms'].get.parameters = [
+      { name: 'code', in: 'query', schema: { type: 'integer', default: value }, ...more }
+    ];
+    return document;
+  };
+  for (const value of [4711, 'open-4711', 12]) {
+    const document = withPreset(value);
+    const { document: clean, values } = withoutKeys(document);
+    assert.ok(values);
+    assert.deepEqual(clean.paths['/rooms'].get.parameters[0].schema, { type: 'integer' });
+    assert.equal(maskValue(document).paths['/rooms'].get.parameters[0].schema.default, '••••');
+  }
+  const said = withPreset(276, { description: 'ISO 3166 country code' });
+  assert.deepEqual(withoutKeys(said), { document: said, ...NOTHING_HELD });
+  // The same for the field of a request.
+  const field = cleanApi();
+  field.components.schemas.Error.properties.code = { type: 'integer', default: 4711 };
+  assert.doesNotMatch(JSON.stringify(withoutKeys(field)), /4711/);
+  assert.doesNotMatch(JSON.stringify(maskValue(field)), /4711/);
+  const { report } = await convert({
+    'instructions.md': 'You are a hotel desk.',
+    'openapi.json': withPreset(4711, { example: 4712 })
+  });
+  const [line] = report.filter(({ what }) => what.startsWith('Action '));
+  assert.equal(line.outcome, 'manual');
+  assert.match(line.why, /or a value that can be one/);
+  assert.match(line.why, /Examples of parameters that can hold a key are left out/);
+  assert.doesNotMatch(JSON.stringify(report), /471[12]/);
+});
+
+test('a plain word that a description gives as the key is hidden', () => {
+  const describe = description => ({
+    openapi: '3.0.0',
+    paths: {},
+    components: { securitySchemes: { key: { type: 'apiKey', in: 'header', description } } }
+  });
+  for (const text of [
+    'Default key is sesame.',
+    'Ask the desk, or take sesame.',
+    'Key (sesame) goes in the header.',
+    'Use the key sesame',
+    'The default password: sesame',
+    "Format: 'Authorization: Bearer sesame'"
+  ]) {
+    assert.doesNotMatch(JSON.stringify(maskValue(describe(text))), /sesame/, text);
+    assert.doesNotMatch(JSON.stringify(withoutKeys(describe(text))), /sesame/, text);
+  }
+  for (const text of [
+    'The key is required in the header.',
+    'Key (required) for each request',
+    "Format: 'Authorization: Bearer <api-key>'",
+    'Send `X-API-Key: YOUR_API_KEY`'
+  ]) {
+    assert.deepEqual(withoutKeys(describe(text)), { document: describe(text), ...NOTHING_HELD });
+  }
+});
+
+test('how to sign in is shown when the connection parameter is called token', () => {
+  const token = {
+    type: 'oauthSetting',
+    oAuthSettings: { identityProvider: 'aad', clientId: 'rooms-client', clientSecret: 's3cret' }
+  };
+  const parameters = {
+    token,
+    'token:TenantId': { type: 'string', metadata: { sourceType: 'AzureActiveDirectoryTenant' } }
+  };
+  for (const value of [
+    { connectionParameters: parameters },
+    { connectionParameters: { connectionParameters: parameters } }
+  ]) {
+    const shown = JSON.stringify(maskValue(value));
+    for (const text of ['oauthSetting', 'aad', 'rooms-client', 'AzureActiveDirectoryTenant']) {
+      assert.match(shown, new RegExp(text));
+    }
+    assert.doesNotMatch(shown, /s3cret/);
+    assert.equal(maskAt(['connectionParameters', 'token', 'type'], 'oauthSetting'), 'oauthSetting');
+  }
 });

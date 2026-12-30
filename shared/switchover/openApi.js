@@ -248,7 +248,7 @@ export function prepareOpenApi(raw, parse) {
   // A plain copy: YAML references would leave one object in two places, and
   // renaming an operation here would rename it there.
   const { copy, hadPrototype } = copyOf(source);
-  const { document: named, addresses, values } = withoutKeys(copy);
+  const { document: named, addresses, values, examples } = withoutKeys(copy);
   const document = withoutReferencesIn(named);
   const changes = [];
   const references = referenceChanges(named);
@@ -264,8 +264,11 @@ export function prepareOpenApi(raw, parse) {
   }
   if (addresses || values) {
     changes.push(
-      say`${addresses ? say`An address in the API description` : say`The API description`} held a key or a password. iHub has the description without it, so an admin has to enter it again in the integration`
+      say`${addresses ? say`An address in the API description` : say`The API description`} held a key or a password, or a value that can be one. iHub has the description without it, so an admin has to enter it again in the integration`
     );
+  }
+  if (examples) {
+    changes.push(say`Examples of parameters that can hold a key are left out`);
   }
   const actions = [];
   const { broken, rounded } = inspect(document);

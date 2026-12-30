@@ -31,8 +31,15 @@ const isNamedSecret = text => {
   return name.length < 200 && SECRET_NAME.test(name);
 };
 
-/** For `settle`: which values below the root of a file are hidden. */
-export function secretsIn(root) {
+/**
+ * For `settle`: which values below the root of a file are hidden. `name` is what
+ * the whole file is, when it does not say so itself: a list of `connectionParameters`.
+ */
+export function secretsIn(root, name = '') {
+  if (name) {
+    const isSecret = secretsIn({ [name]: root });
+    return (path, value) => isSecret(`/${name}${path}`, value);
+  }
   return (path, value) => {
     const keys = segmentsOf(path);
     const last = keys.findLast(key => !/^\d+$/.test(key)) ?? '';

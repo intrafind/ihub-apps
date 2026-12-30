@@ -881,6 +881,10 @@ function oauthSettings(values) {
   return [...new Set(found)];
 }
 
+/** Which values of a file of a connector are hidden. The parameters are a list without its name. */
+const secretsOf = ({ ledger }, connector, file) =>
+  secretsIn(ledger.valueAt(file), file === connector.parameters ? 'connectionParameters' : '');
+
 function readConnectorSignIn(context, assistant, connector, slot, what) {
   const { ledger } = context;
   const places = [
@@ -927,7 +931,7 @@ function readConnectorSignIn(context, assistant, connector, slot, what) {
         say`${what}: sign-in`,
         'manual',
         say`The server asks for a sign-in. Exports never hold it, so an administrator has to enter it when connecting the server.`,
-        { secret: secretsIn(ledger.valueAt(file)) }
+        { secret: secretsOf(context, connector, file) }
       );
     }
   }
@@ -1011,7 +1015,7 @@ function settleUnusedConnector(context, root, connector, what) {
   for (const file of [connector.definition, connector.parameters]) {
     if (!file) continue;
     fate(context, assistant, [file, ''], what, 'lost', why, {
-      secret: secretsIn(context.ledger.valueAt(file))
+      secret: secretsOf(context, connector, file)
     });
   }
   readConnectorRest(context, assistant, connector, what, 'none');
