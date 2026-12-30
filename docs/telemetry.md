@@ -631,8 +631,8 @@ PDF accessibility repair (see [PDF accessibility](pdf-accessibility.md)):
   (no text found), `skipped` (no time left for the file), `failed`. Any `failed` pages mean that text
   recognition does not work on this server
 - `ihub.pdf_accessibility.reviewed_pages` - counter of the pages by what a model said about how they
-  are read: `confirmed`, `corrected`, `doubted` (goes to a person), `skipped` (nothing to look at),
-  `failed` (no answer). Many `failed` pages mean that the model is not reachable or a limit is used up
+  are read: `confirmed`, `corrected`, `doubted` (goes to a person), `unfounded`
+  (called wrong, but without a mistake that could be checked), `skipped` (nothing to look at), `failed` (no answer). Many `failed` pages mean that the model is not reachable or a limit is used up
 
 Each scheduled run keeps its own trace (`scheduled_task.run`); a run settled as interrupted logs a
 warning with its run id.

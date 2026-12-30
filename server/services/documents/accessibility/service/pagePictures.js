@@ -172,10 +172,25 @@ const DIGITS = [
   [14, 17, 17, 15, 1, 2, 12]
 ];
 const DIGIT_SCALE = 2;
+/** Of a pixel that belongs to a letter, and how many of them a number may cover. */
+const DARK = 150;
+const FEW_DARK = 6;
 
 /** Draws onto a picture of four bytes for each pixel. */
 function painterOf({ width, height, data }) {
   const numbers = [];
+  // As it was before anything is drawn on it.
+  const dark = new Uint8Array(width * height);
+  for (let at = 0; at < dark.length; at += 1) {
+    dark[at] = Math.min(data[at * 4], data[at * 4 + 1], data[at * 4 + 2]) < DARK ? 1 : 0;
+  }
+  const darkIn = (left, top, right, bottom) => {
+    let count = 0;
+    for (let row = top; row < bottom; row += 1) {
+      for (let at = left; at < right; at += 1) count += dark[row * width + at];
+    }
+    return count;
+  };
   const fill = (x, y, right, bottom, color) => {
     for (let row = Math.max(0, y); row < Math.min(height, bottom); row += 1) {
       for (let at = Math.max(0, x); at < Math.min(width, right); at += 1) {
@@ -192,22 +207,42 @@ function painterOf({ width, height, data }) {
       fill(x, y, x + thick, bottom, color);
       fill(right - thick, y, right, bottom, color);
     },
-    /** The number on a ground of its color, left of the box where there is room. */
-    number(value, { x, y }, color) {
+    /** The number on a ground of its color, at the corner of the box where it covers no letters. */
+    number(value, box, color) {
       const digits = [...String(value)].map(Number);
       const wide = digits.length * 6 * DIGIT_SCALE + DIGIT_SCALE;
       const high = 9 * DIGIT_SCALE;
-      const left = Math.max(0, x - wide);
-      let top = Math.max(0, Math.min(y, height - high));
-      const isTaken = () =>
+      const cost = ({ left, top }) =>
+        // Never on another number.
         numbers.some(
           other =>
             left < other.left + other.wide &&
             other.left < left + wide &&
             Math.abs(top - other.top) < high
-        );
-      // Blocks that begin at the same place have their numbers below each other.
-      for (let step = 0; step < 6 && isTaken(); step += 1) top += high;
+        )
+          ? Infinity
+          : darkIn(left, top, left + wide, top + high);
+      const places = [
+        [box.x - wide, box.y],
+        [box.x - wide, box.y - high],
+        [box.x, box.y - high],
+        [box.right, box.y],
+        [box.x - wide, box.bottom],
+        [box.x, box.bottom],
+        [box.right, box.y - high],
+        // Blocks that begin at the same place have their numbers below each other.
+        ...[1, 2, 3, 4, 5].map(step => [box.x - wide, box.y + step * high])
+      ].map(([x, y]) => ({
+        left: Math.max(0, Math.min(x, width - wide)),
+        top: Math.max(0, Math.min(y, height - high))
+      }));
+      let best = { cost: Infinity, ...places[0] };
+      for (const place of places) {
+        const own = cost(place);
+        if (own < best.cost) best = { cost: own, ...place };
+        if (own <= FEW_DARK) break;
+      }
+      const { left, top } = best;
       numbers.push({ left, wide, top });
       fill(left, top, left + wide, top + high, color);
       digits.forEach((digit, at) => {

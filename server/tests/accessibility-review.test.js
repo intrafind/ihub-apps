@@ -20,10 +20,11 @@ import {
   marksOf,
   needsLook
 } from '../services/documents/accessibility/engine/reviewBlocks.js';
-import { readingView } from '../services/documents/accessibility/engine/readingView.js';
+import { gathererOf, readingView } from '../services/documents/accessibility/engine/readingView.js';
 import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import { markedPagesOf } from '../services/documents/accessibility/service/pagePictures.js';
+import { wordsOf } from '../services/documents/accessibility/service/describePictures.js';
 import {
   answerOf,
   createPageReviewer
@@ -143,6 +144,27 @@ describe('corrections of a page', () => {
     const text = describeBlocks(goesOn);
     assert.match(text, /3 rows here, heads of the columns: Park \| Trees \| Benches/);
     assert.match(text, /row 1: .*North \| 120 \| 14/);
+  });
+
+  it('names a scan, the table at the end of the page before and a description', async () => {
+    const { plan, pages, view } = await plannedPages();
+    assert.doesNotMatch(describeBlocks(view), /scan|page before ends/);
+    const [kept, table] = [1, 2].map(() => structuredClone(plan));
+    kept.pages[1].reasons.push('read-from-scan');
+    assert.match(describeBlocks(blocksOf(kept, pages)[1]), /^This page is a scan/m);
+    // Only the tables are left: the one on the second page follows the one on the first.
+    table.children = table.children.filter(({ role }) => role === 'Table');
+    assert.equal(table.children.length, 2);
+    assert.match(
+      describeBlocks(blocksOf(table, pages)[1]),
+      /The page before ends with a table, heads of the columns: Park \| Trees \| Benches/
+    );
+    const figure = { id: 9999, role: 'Figure', alt: 'Trees by park', content: [] };
+    const block = { number: 1, role: figure.role, alt: figure.alt, text: '', box: [0, 0, 9, 9] };
+    assert.match(
+      describeBlocks({ ...view, blocks: [block] }),
+      /1 {2}picture "", described as "Trees by park"|1 {2}picture, described as "Trees by park"/
+    );
   });
 
   it('puts the blocks into a new order', async () => {
@@ -347,22 +369,73 @@ describe('the second look in a repair', () => {
     assert.equal(role, 'H2');
   });
 
-  it('does not trust corrections that nobody confirms', async () => {
+  /** The reasons and the review of the first page: `first` is said of it, then `second`. */
+  async function looked(first, second = () => RIGHT) {
     let looks = 0;
     const result = await repairPdf(file, {
       fontProgram,
       reviewPages: async requests => {
         looks += 1;
+        const say = looks === 1 ? first : second;
         return new Map(
-          requests.map(request => [
-            request.page,
-            request.page ? RIGHT : asHeading(request, looks % 2 ? 'H2' : 'P')
-          ])
+          requests.map(request => [request.page, request.page ? RIGHT : say(request)])
         );
       }
     });
-    assert.deepEqual(reasonsOn(result, 1), ['unsure-order']);
-    assert.deepEqual(reasonsOn(result, 2), []);
+    return { result, looks, reasons: reasonsOn(result, 1), review: result.report.review };
+  }
+  const roleOf = ({ reading }, start) =>
+    reading.find(({ page, text }) => page === 0 && text.startsWith(start)).role;
+
+  it('applies small wishes of the second look without a person', async () => {
+    const { result, reasons, review } = await looked(
+      request => asHeading(request, 'H2'),
+      request => ({ ...asHeading(request, 'H3'), problems: ['headings'] })
+    );
+    assert.deepEqual(reasons, []);
+    assert.equal(roleOf(result, 'All parks'), 'H3');
+    assert.deepEqual([review.corrected, review.doubted], [1, 0]);
+  });
+
+  it('flags what the second look says of order, tables, pictures and what is not possible', async () => {
+    const first = request => asHeading(request, 'H2');
+    const last = request => numberIn(request, 'All parks');
+    for (const [second, reason] of [
+      [request => ({ ...asHeading(request, 'P'), problems: ['order'] }), 'unsure-order'],
+      [request => ({ ...asHeading(request, 'P'), problems: ['tables'] }), 'unsure-table'],
+      [request => ({ ...NOTHING, join: [[1, last(request)]] }), 'unsure-order'],
+      [() => ({ ...NOTHING, problems: ['headings'] }), 'unsure-order'],
+      [
+        () => ({ ...NOTHING, problems: ['lists'], roles: [{ id: 99, role: 'LI' }] }),
+        'unsure-order'
+      ],
+      [() => ({ ...NOTHING, verdict: 'unsure' }), 'unsure-order']
+    ]) {
+      const { reasons } = await looked(first, second);
+      assert.deepEqual(reasons, [reason], second.toString());
+    }
+  });
+
+  it('refuses to silence a text, but does not flag the page for that alone', async () => {
+    const silence = request => ({
+      ...NOTHING,
+      problems: ['headings'],
+      roles: [{ id: numberIn(request, 'All parks'), role: 'Artifact', level: 0 }]
+    });
+    const { result, looks, reasons, review } = await looked(silence);
+    assert.deepEqual([looks, reasons], [1, []]);
+    assert.deepEqual([review.unfounded, review.refusals], [1, { 'would-be-silent': 1 }]);
+    assert.equal(roleOf(result, 'All parks'), 'P');
+    assert.deepEqual(
+      (await looked(request => ({ ...silence(request), problems: ['tables'] }))).reasons,
+      ['unsure-table']
+    );
+    assert.deepEqual((await looked(request => asHeading(request, 'H2'), silence)).reasons, []);
+  });
+
+  it('does not flag a page called wrong without a mistake that can be checked', async () => {
+    const { reasons, review } = await looked(() => ({ ...NOTHING, problems: ['It looks odd.'] }));
+    assert.deepEqual([reasons, review.unfounded], [[], 1]);
   });
 
   it('goes on as before when nobody answers', async () => {
@@ -373,13 +446,84 @@ describe('the second look in a repair', () => {
     assert.equal(without.report.review, undefined);
   });
 
-  it('keeps a flag about letters when everything else is right', async () => {
-    const result = await repairPdf(file, {
-      fontProgram,
-      reviewPages: async requests =>
-        new Map(requests.map(({ page }) => [page, { ...RIGHT, misread: [1] }]))
-    });
-    assert.deepEqual(reasonsOn(result, 1), ['unreadable-text']);
+  it('takes a misread word only when the block has it and it differs', async () => {
+    const say =
+      (word, right, verdict = 'wrong') =>
+      request => ({
+        ...NOTHING,
+        verdict,
+        problems: ['letters'],
+        misread: [{ id: numberIn(request, 'All parks'), word, right }]
+      });
+    for (const [word, right] of [
+      ['sunrise', 'sunset'],
+      ['sunrise', 'sun rise'],
+      ['parks are', 'parks 14 are']
+    ]) {
+      for (const verdict of ['wrong', 'right']) {
+        const { result, reasons } = await looked(say(word, right, verdict));
+        assert.deepEqual(reasons, ['unreadable-text'], `${word}/${right}`);
+        const { text } = result.reading.find(
+          entry => entry.page === 0 && entry.text.startsWith('All parks')
+        );
+        assert.match(text, /from sunrise to sunset/);
+      }
+    }
+    for (const [word, right] of [
+      ['sunrise', 'sunrise'],
+      ['sunrise', 'Sun-rise'],
+      ['sunrise', '„sunrise“'],
+      ['sun', 'son'],
+      ['moonrise', 'sunrise'],
+      ['sunrise', ''],
+      [undefined, undefined]
+    ]) {
+      assert.deepEqual((await looked(say(word, right))).reasons, [], `${word}/${right}`);
+    }
+    const { reasons } = await looked(() => ({ ...NOTHING, misread: [3, null, { id: 99 }] }));
+    assert.deepEqual(reasons, []);
+  });
+
+  it('keeps a misread word of the first look when the second finds all right', async () => {
+    const { reasons } = await looked(request => ({
+      ...asHeading(request, 'H2'),
+      misread: [{ id: numberIn(request, 'All parks'), word: 'sunrise', right: 'sunset' }]
+    }));
+    assert.deepEqual(reasons, ['unreadable-text']);
+  });
+});
+
+describe('the words of a page', () => {
+  it('keep a hyphen that belongs to them at the end of a line', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const page = doc.addPage([595, 842]);
+    [
+      'The office looks after nature, land- and water- ways, and all of its inform-',
+      'ation about the protection of species is on the pages of the city, in the Arten-',
+      'und Biotopschutz of the region, and it says more about www.example.org/park-',
+      'and-garden for everybody who would like to know more about this.'
+    ].forEach((text, at) => page.drawText(text, { x: 60, y: 700 - at * 14, size: 11, font }));
+    const { doc: own, bytes } = await openPdf(new Uint8Array(await doc.save()));
+    const pages = await readDocument(bytes, own);
+    const { index } = pages[0];
+    const keys = [...new Set(pages[0].characters.map(({ text }) => text.key))];
+    const { text } = gathererOf(pages)({ content: [{ page: index, keys }] }, index);
+    assert.match(text, /all of its information about/);
+    assert.match(text, /the Arten- und Biotopschutz/);
+    assert.match(text, /org\/park-and-garden for/);
+  });
+});
+
+describe('the description of a chart', () => {
+  it('is sure only with a value that its surroundings do not say', () => {
+    const say = (kind, description) => JSON.stringify({ kind, description, sure: true });
+    const near = 'Abb. 3: Einwohner 2010 bis 2020 in 12 Orten';
+    const isSure = (...args) => wordsOf(say(...args), near).confidence > 0.7;
+    assert.equal(isSure('chart', 'Einwohner 2010 bis 2020 in 12 Orten'), false);
+    assert.equal(isSure('chart', 'Balkendiagramm der Einwohner von 2010 bis 2020'), false);
+    assert.equal(isSure('chart', 'Einwohner: 2010 waren es 4.300, 2020 waren es 5.100'), true);
+    assert.equal(isSure('content', 'Wappen der Stadt'), true);
   });
 });
 
@@ -393,6 +537,32 @@ describe('the model that looks at a page', () => {
     const [one, other] = [plain, marked].map(png => PNG.sync.read(Buffer.from(png)));
     assert.equal(one.height, 1400);
     assert.equal(one.data.equals(other.data), false);
+  });
+
+  it('sees no number on top of a word', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    doc.addPage([595, 842]).drawText('Nothing here is hidden by a number', {
+      x: 100,
+      y: 600,
+      size: 14,
+      font
+    });
+    const bytes = new Uint8Array(await doc.save());
+    // The block begins in the middle of the line.
+    const box = [180, 598, 330, 612];
+    const pictures = await markedPagesOf(bytes, [
+      { page: 0, marks: [] },
+      { page: 0, marks: [{ number: 7, box, kind: 'text' }] }
+    ]);
+    const [plain, marked] = pictures.map(png => PNG.sync.read(Buffer.from(png)));
+    const isDark = ({ data }, at) => data[at] < 100 && data[at + 1] < 60 && data[at + 2] < 100;
+    let hidden = 0;
+    for (let at = 0; at < plain.data.length; at += 4) {
+      if (isDark(plain, at) && !isDark(marked, at)) hidden += 1;
+    }
+    // The frame itself may touch the edge of a letter.
+    assert.ok(hidden < 20, `${hidden} pixels of letters are gone`);
   });
 
   it('gets the list as material, and only an answer that fits is taken', async () => {

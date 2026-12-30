@@ -206,7 +206,8 @@ function hiddenOn({ index, characters, shapes, pageBox }, used) {
  * @returns {Object[]} One entry per page: `{ index, blocks, hidden, before, under }`. A block is
  *   `{ number, id, role, box, text, depth?, rows?, isRunning }`; `hidden` has what is not read, with
  *   numbers that go on after the blocks; `before` has blocks that began on an earlier page, and
- *   `under` the headings the page stands under.
+ *   `under` the headings the page stands under. `isScan`: its words were recognised;
+ *   `tableBefore`: a table at the end of the page before that may go on here.
  */
 export function blocksOf(plan, pages) {
   const gather = gathererOf(pages);
@@ -233,15 +234,15 @@ export function blocksOf(plan, pages) {
       if (!view || !box) return;
       const block = { id: node.id, role: node.role || 'P', box, text, ...(depth ? { depth } : {}) };
       if (areas.length > 1 && areas.length < 5 && TEXTS.test(block.role)) block.areas = areas;
+      if (node.role === 'Figure' && node.alt) block.alt = node.alt;
       if (node.role === 'Table') {
         const rows = rowsOf(node);
         Object.assign(block, headsOf(rows));
-        // Heads that stand on an earlier page only.
-        if (at)
-          block.heads = rows
-            .slice(0, block.headRows)
-            .flatMap(row => row.children || [])
-            .map(cell => gather(cell).text);
+        // Also those that stand on an earlier page only.
+        block.heads = rows
+          .slice(0, block.headRows)
+          .flatMap(row => row.children || [])
+          .map(cell => gather(cell).text);
         block.rows = rows
           .map(row =>
             (row.children || []).map(cell => ({
@@ -302,6 +303,17 @@ export function blocksOf(plan, pages) {
       if (entry.role === 'Figure') entry.isRunning = pictures.get(placeOf(entry)) > 1;
     }
   }
+  views.forEach((view, at) => {
+    view.isScan = Boolean(plan.pages[at]?.reasons?.includes('read-from-scan'));
+    // Two tables in the plan can be one for the eye: whoever looks has to know its heads.
+    const isText = ({ isRunning }) => !isRunning;
+    const first = view.before.length ? null : view.blocks.find(isText);
+    const last =
+      views[at - 1] && [...views[at - 1].before, ...views[at - 1].blocks].findLast(isText);
+    if (first?.rows?.length && last?.rows?.length && widthOf(first) === widthOf(last)) {
+      view.tableBefore = last;
+    }
+  });
   return views;
 }
 
@@ -342,14 +354,15 @@ export const marksOf = ({ blocks, hidden }) => [
   }))
 ];
 
+const widthOf = ({ rows }) =>
+  Math.max(...rows.map(cells => cells.reduce((sum, { colSpan }) => sum + colSpan, 0)));
+
 const quoted = (text, start, end) => JSON.stringify(clip(text, start, end));
 
 function tableLines({ rows, headRows, headColumns }) {
   const shown =
     rows.length > MOST_ROWS ? [...rows.slice(0, MOST_ROWS - 5), ...rows.slice(-4)] : rows;
-  const width = Math.max(
-    ...rows.map(cells => cells.reduce((sum, { colSpan }) => sum + colSpan, 0))
-  );
+  const width = widthOf({ rows });
   return {
     title: `${rows.length} rows, ${width} columns, headRows ${headRows}, headColumns ${headColumns}`,
     lines: shown.map(cells => {
@@ -366,9 +379,15 @@ function tableLines({ rows, headRows, headColumns }) {
 const REPEATED = ' (page number, or also on other pages)';
 const NAMES = { LI: 'list item', TOCI: 'contents entry', Table: 'table', Figure: 'picture' };
 
+const namesOf = ({ heads }) =>
+  heads.length
+    ? `heads of the columns: ${heads.map(head => clip(head, CELL)).join(' | ')}`
+    : 'no heads';
+
 /** The page as a list in plain text, for whoever looks at its picture. */
-export function describeBlocks({ blocks, before, hidden, under }) {
+export function describeBlocks({ blocks, before, hidden, under, isScan, tableBefore }) {
   const lines = [];
+  if (isScan) lines.push('This page is a scan. Its words come from a text recognition.');
   if (under.length) {
     const path = under.map(({ role, text }) => `${role} ${quoted(text, 40)}`).join(' > ');
     lines.push(`Headings above, from the pages before: ${path}`);
@@ -376,19 +395,19 @@ export function describeBlocks({ blocks, before, hidden, under }) {
   if (before.length) {
     lines.push('Goes on from the page before (read first, cannot be changed here):');
     for (const block of before) {
-      const { role, text, rows, heads } = block;
+      const { role, text, rows } = block;
       if (rows) {
-        const names = heads.map(head => clip(head, CELL)).join(' | ');
         lines.push(
-          `-  table, ${rows.length} rows here, ${heads.length ? `heads of the columns: ${names}` : 'no heads'}`,
+          `-  table, ${rows.length} rows here, ${namesOf(block)}`,
           ...tableLines(block).lines
         );
       } else lines.push(`-  ${NAMES[role] || role} ${quoted(text, 40, 30)}`);
     }
   }
+  if (tableBefore) lines.push(`The page before ends with a table, ${namesOf(tableBefore)}`);
   lines.push('Read in this order:');
   for (const block of blocks) {
-    const { number, role, depth, text, rows, isRunning } = block;
+    const { number, role, depth, text, rows, alt, isRunning } = block;
     const kind = `${NAMES[role] || role}${depth > 1 ? ` level ${depth}` : ''}`;
     if (rows) {
       const table = tableLines(block);
@@ -396,7 +415,9 @@ export function describeBlocks({ blocks, before, hidden, under }) {
       continue;
     }
     const words = text || role !== 'Figure' ? ` ${quoted(text, START, END)}` : '';
-    lines.push(`${number}  ${kind}${words}${isRunning ? REPEATED : ''}`);
+    lines.push(
+      `${number}  ${kind}${words}${alt ? `, described as ${quoted(alt, 300)}` : ''}${isRunning ? REPEATED : ''}`
+    );
   }
   const shown = hidden.slice(0, MOST_HIDDEN);
   if (shown.length) {

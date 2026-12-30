@@ -2792,12 +2792,13 @@ export function recordScannedPages(scans = {}) {
   });
 }
 
-const REVIEW_OUTCOMES = ['confirmed', 'corrected', 'doubted', 'skipped', 'failed'];
+const REVIEW_OUTCOMES = ['confirmed', 'corrected', 'doubted', 'unfounded', 'skipped', 'failed'];
 
 /**
  * Count the pages of one PDF of a repair by what a model said about how they are read.
  *
- * @param {{ confirmed: number, corrected: number, doubted: number, skipped: number, failed: number }} [review]
+ * @param {{ confirmed: number, corrected: number, doubted: number, unfounded: number, skipped: number,
+ *   failed: number }} [review]
  */
 export function recordReviewedPages(review = {}) {
   safely('reviewed pages of a PDF', () => {

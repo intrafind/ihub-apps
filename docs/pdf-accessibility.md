@@ -118,6 +118,8 @@ A picture without a description goes to a model only when both are true:
 - There is a model that reads images and that the person may use.
 
 The model gets the picture and the words close to it, not the whole file. It describes only what it sees.
+A chart needs at least
+one value that the words around it do not say. Otherwise its page is on your list.
 When it is not sure, the picture stays on the list for a person. [Guardrails](guardrails.md) and usage
 limits apply as in a chat. Without such a model, a person writes all descriptions.
 
@@ -137,7 +139,11 @@ The model gets a picture of the whole page and a list of its texts. Use a model 
 - **It never writes or changes text.** It can only move, name and group what is on the page. iHub checks each
   correction, and refuses one that would lose or repeat a text.
 - **A corrected page is looked at again.** When the model then finds it right, the page is not on your list.
+- **Small last wishes are applied.** When only headings, lists or paragraphs are left to correct after the
+  second look, iHub corrects them, and the page is not on your list. Order, tables, pictures and letters put it there.
 - **Pages it is not sure about** are on your list, also when the rules had no doubt.
+- **A wrong letter needs an example.** The model must name the wrong word and the word in the picture. iHub
+  checks that the wrong word is on the page. The word of the model is never written into the file.
 - **It is not asked about every page.** Pages with almost no text, or with one plain column of paragraphs, are left out.
 - **Files that somebody tagged well** keep their own structure. The model does not look at them.
 

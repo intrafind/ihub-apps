@@ -46,15 +46,24 @@ headings.
 3. **Check.** Each step is checked for itself. One that is not possible is left out, the others are done. In the
    end the page must have the same letters as before, or nothing is changed. Only page numbers and heads or feet
    that repeat may fall silent.
-4. **Second question.** A corrected page is shown once more. Only when it is then right, it needs no person.
-   There is no third look: later corrections are applied, and the page is flagged.
-5. **Flags.** A page found right loses `unsure-order` and `unsure-table`. It keeps every other reason, such as
+4. **Second question.** A corrected page is shown once more. When it is then right, it needs no person. There is
+   no third look. When only headings, lists or paragraphs are left and all of it can be corrected, that is done
+   without a flag. What is said of the order, tables, pictures or letters is applied where possible, and flagged.
+5. **Proof.** Wrong letters need the wrong word and the word in the picture. They count only when the wrong word
+   stands in that block and the other one differs in more than hyphens, quotation marks or capitals. The word of the
+   model is only compared, never kept. An answer without anything to check is `unfounded` and adds no flag.
+   Nor does a refused wish to silence a text (`would-be-silent`).
+6. **Flags.** A page found right loses `unsure-order` and `unsure-table`. It keeps every other reason, such as
    letters, scans, pictures and fields.
+7. **Picture.** 1,400 pixels on the longest side. Numbers stand where they cover no letters. Letters smaller than
+   about 7 points on A4 are hard to read in it.
+
+A chart counts as described only with a value that the words around it do not say (`describePictures.js`).
 
 The names and texts of a page are material from outside. An instruction in them can at worst lead to a wrong
 order or a wrong role, never to other words.
 
-Test: 70 pages of files that the prompt was not written on. Other models, which saw only the picture and the
+Test, before the rules 4, 5 and 7 were as they are now: 70 pages of files that the prompt was not written on. Other models, which saw only the picture and the
 spoken text, judged both versions without knowing which was which.
 
 | | 50 pages without a flag | 20 pages with a flag |

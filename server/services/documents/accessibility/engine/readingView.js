@@ -11,6 +11,10 @@
 import { readableText } from './fonts/symbolFonts.js';
 
 const HYPHEN = /[-\u00AD\u0002\u2010]$/;
+/** `Arten- und Biotopschutz`: the hyphen at the end of the line belongs to the word. */
+const GOES_WITH = /^(?:und|oder|bzw|sowie|bis|and|or|to)(?!\p{L})/u;
+/** In an address the hyphen belongs to it, too. */
+const ADDRESS = /(?:\/\/|www\.|@)\S*$/;
 const round = value => Math.round(value * 10) / 10;
 
 const join = (box, other) =>
@@ -48,7 +52,7 @@ function signOf({ code, text }) {
 function spell(letters) {
   let text = '';
   let before = null;
-  for (const letter of letters) {
+  for (const [at, letter] of letters.entries()) {
     const char = signOf(letter);
     const { fontSize, matrix } = letter.text;
     const size = fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
@@ -61,8 +65,13 @@ function spell(letters) {
       const isNewLine = Math.abs(dy * cos - dx * sin) > 0.5 * size || along < -size;
       const [width, height] = [before.box[2] - before.box[0], before.box[3] - before.box[1]];
       const gap = along - (Math.abs(cos) * width + Math.abs(sin) * height);
-      if (isNewLine && HYPHEN.test(text) && /\p{Ll}/u.test(char)) text = text.slice(0, -1);
-      else if (isNewLine || gap > 0.2 * size) text += ' ';
+      if (isNewLine && HYPHEN.test(text) && /\p{Ll}/u.test(char)) {
+        const next = letters
+          .slice(at, at + 6)
+          .map(signOf)
+          .join('');
+        if (!ADDRESS.test(text)) text = GOES_WITH.test(next) ? `${text} ` : text.slice(0, -1);
+      } else if (isNewLine || gap > 0.2 * size) text += ' ';
     }
     text += char;
     before = letter;
