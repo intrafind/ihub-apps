@@ -78,9 +78,12 @@ Every line with a date of something that happened needs an entry with d, also ea
   schema: obj({ statements: list(STATEMENT) })
 };
 
-export const missingDates = (numbers, calendar = []) => ({
-  task: `${calendar.length ? `Dates named in this document so far: ${calendar.join(', ')}.\n` : ''}These lines name a date or a weekday, but nothing was written down for it yet: ${numbers.map(n => '[' + n + ']').join(' ')}
-For each of them that says that something happened or was done on that date, write one entry (u line numbers, d YYYY-MM-DD, t time if given, p place if given, k one of event, statement, finding, measure, task, person, s one sentence understandable without the page and with its speaker). Leave out birth dates, dates of laws and forms, and dates that only name another document. Work out a weekday or "am Tag danach" from the dates named so far; if that is not certain, leave the line out.`,
+const lines = numbers => numbers.map(n => '[' + n + ']').join(' ');
+
+/** The second look at a page: `dated` lines have a date without an entry, `others` no entry at all. */
+export const missingLines = (dated, others, calendar = []) => ({
+  task: `${calendar.length ? `Dates named in this document so far: ${calendar.join(', ')}.\n` : ''}Something of this page is not written down yet.
+${dated.length ? `These lines name a date or a weekday that has no entry: ${lines(dated)}\nFor each of them that says that something happened or was done on that date, write one entry with d. Work out a weekday or "am Tag danach" from the dates named so far; if that is not certain, d is null. Leave out dates of laws and forms, and dates that only name another document.\n` : ''}${others.length ? `These lines have no entry at all: ${lines(others)}\nFor each of them that states a fact about the matter, also a short answer, a denial or a side remark, write one entry.\n` : ''}An entry has: u line numbers, d YYYY-MM-DD or null, t time if given, p place if given, k one of event, statement, finding, measure, task, person, s one sentence understandable without the page and with its speaker. Leave out letterheads, form labels, page numbers, birth dates, legal instructions, signatures and greetings. If nothing is missing, give an empty list.`,
   schema: obj({ statements: list(STATEMENT) })
 });
 

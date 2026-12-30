@@ -2,7 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { plainLine, repeatedLines, splitUnits } from './units.js';
-import { findDates, hasDate, dateIsIn, weekdaysIn, weekdayOf, isRealDate } from './dates.js';
+import {
+  dateIsIn,
+  findDates,
+  hasDate,
+  isRealDate,
+  namesDay,
+  weekdayOf,
+  weekdaysIn
+} from './dates.js';
 import { checkSentence, protectedUnits } from './checks.js';
 import * as P from './prompts.js';
 import { buildReport, texts } from './report.js';
@@ -85,24 +93,38 @@ export async function buildWorkspace({
     const first = await ask('statements', block, P.STATEMENTS, 4000);
     let own = (first.statements || []).map(take).filter(Boolean);
 
+    // What the first reading left out: lines with a date that has no entry, and lines without any.
     const covered = new Set(own.filter(s => s.date).flatMap(s => s.units));
+    const noted = new Set(own.flatMap(s => s.units));
     const open = page.open
       .filter(u => !covered.has(u.n) && hasDate(u.text) && !onlyBirthDate(u.text))
       .map(u => u.n);
-    if (open.length) {
+    const skipped = page.open
+      .filter(u => !noted.has(u.n) && !open.includes(u.n) && saysSomething(u.text))
+      .map(u => u.n);
+    if (open.length || skipped.length) {
       const more = await ask(
         'dates',
         block,
-        P.missingDates(open, calendarOf(doc, page, language)),
-        1500
+        P.missingLines(open, skipped, calendarOf(doc, page, language)),
+        2500
       );
       own.push(
         ...(more.statements || [])
           .map(take)
-          .filter(s => s && s.date && !own.some(o => o.date === s.date && o.text === s.text))
+          .filter(
+            s =>
+              s &&
+              (s.date || s.units.some(n => skipped.includes(n))) &&
+              !own.some(o => o.date === s.date && o.text === s.text)
+          )
       );
     }
-    own = own.map(s => ({ ...s, text: attributed(s, doc, say) }));
+    own = own.map(s => ({
+      ...s,
+      date: s.date || saidDate(s, doc, page),
+      text: attributed(s, doc, say)
+    }));
     // A sentence that fails the check is corrected and checked once more; then only the quote remains.
     let unchecked = own;
     for (let round = 0; round < 2 && unchecked.length; round++) {
@@ -185,6 +207,8 @@ export async function buildWorkspace({
       dropped.push({ text: s.text, reason: problems.join(', '), source: s.source });
       s.text = say.quoted(doc, s.page, s.source.quote);
       s.verbatim = true;
+      // Nobody checked how a quoted line goes with its date, so the line must name the day itself.
+      if (s.date && !namesDay(s.date, s.source.quote)) s.date = null;
     }
   });
 
@@ -306,6 +330,9 @@ function prepareDocument(d) {
 }
 
 const isQuestion = text => /^(?:F|Frage|Q)\s*:/i.test(text) || /\?["“»]?$/.test(text);
+
+/** Not a question, a label or a rest of a line. */
+const saysSomething = text => !isQuestion(text) && text.length >= 12 && /\p{L}{3}/u.test(text);
 
 const squash = v =>
   String(v)
@@ -464,11 +491,52 @@ const DAY_NAMES = {
   en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 };
 const fullDate = (f, doc) => {
-  const year = f.year || doc.date?.slice(0, 4);
-  return f.day && f.month && year
-    ? [year, String(f.month).padStart(2, '0'), String(f.day).padStart(2, '0')].join('-')
-    : null;
+  if (!f.day || !f.month) return null;
+  const on = year =>
+    [year, String(f.month).padStart(2, '0'), String(f.day).padStart(2, '0')].join('-');
+  if (f.year) return on(f.year);
+  if (!doc.date) return null;
+  // A day without a year lies before the document, which may be of January.
+  const year = Number(doc.date.slice(0, 4));
+  return doc.date.length === 10 && on(year) > doc.date ? on(year - 1) : on(year);
 };
+
+const DAYS_LATER = [
+  [
+    /\b(?:am folgetag|am (?:nächsten|darauffolgenden|folgenden) tag|tags darauf|einen tag später|the (?:next|following) day)\b/i,
+    1
+  ],
+  [/\b(?:zwei|2|two) (?:tage|days) (?:später|danach|later)\b/i, 2],
+  [/\b(?:drei|3|three) (?:tage|days) (?:später|danach|later)\b/i, 3],
+  [/\b(?:vier|4|four) (?:tage|days) (?:später|danach|later)\b/i, 4],
+  [/\b(?:fünf|5|five) (?:tage|days) (?:später|danach|later)\b/i, 5],
+  [/\b(?:eine woche (?:später|danach)|a week later|one week later)\b/i, 7]
+];
+
+/**
+ * The day of a sentence that was written down without one, where its lines leave no choice: "am 21.03."
+ * or, right after a line with one date, "zwei Tage später".
+ */
+export function saidDate(s, doc, page) {
+  if (['task', 'person'].includes(s.kind)) return null;
+  const quote = s.source.quote;
+  const dates = findDates(quote).filter(f => !f.relative);
+  if (dates.length === 1) {
+    const before = quote.slice(0, dates[0].index);
+    const isDayOfEvent = /\b(?:am|on)\s+(?:\p{L}+,?\s+(?:dem|den|the)\s+)?$/iu.test(before);
+    return isDayOfEvent ? fullDate(dates[0], doc) : null;
+  }
+  const later = DAYS_LATER.find(([pattern]) => pattern.test(quote))?.[1];
+  if (dates.length || !later) return null;
+  const at = page.open.findIndex(u => u.n === s.units[0]);
+  for (const unit of page.open.slice(Math.max(0, at - 2), Math.max(0, at)).reverse()) {
+    const named = findDates(unit.text).filter(f => !f.relative);
+    if (!named.length) continue;
+    const day = named.length === 1 && fullDate(named[0], doc);
+    return day ? new Date(Date.parse(day) + later * 86_400_000).toISOString().slice(0, 10) : null;
+  }
+  return null;
+}
 
 /** Dates a document names up to a page, with their weekday, to work out "on Saturday morning". */
 function calendarOf(doc, page, language) {
@@ -534,7 +602,9 @@ function documentEvent(doc, say) {
 }
 
 async function buildEvents(statements, { ask, docs, order, concurrency, say }) {
-  const dated = statements.filter(s => s.date && s.kind !== 'person');
+  const dated = statements.filter(
+    s => s.date && (s.kind !== 'person' || (s.date.length === 10 && !onlyBirthDate(s.source.quote)))
+  );
   const byDate = Map.groupBy(dated, s => s.date);
   const events = docs.map(d => documentEvent(d, say)).filter(Boolean);
   await pool([...byDate], concurrency, async ([date, items]) => {
@@ -680,7 +750,11 @@ async function findConflicts({
       .join('\n');
     return `${s.text}\nExact words: "${s.source.quote}"\nLines around them, for understanding only:\n${around}\n(${d.type || ''} "${d.title}"${d.person ? ', person heard: ' + d.person : ''}${d.date ? ', ' + d.date : ''}, p. ${s.page})`;
   };
-  const conflict = r => r.both === false && r.question && !/^none\b/i.test(r.question.trim());
+  const conflict = r =>
+    r.both === false &&
+    r.question &&
+    !/^none\b/i.test(r.question.trim()) &&
+    squash(r.a) !== squash(r.b);
   const found = [];
   await pool([...pairs.values()], concurrency, async ([a, b]) => {
     const r = await ask('conflict', '', P.conflictCheck(passage(a), passage(b)), 300);

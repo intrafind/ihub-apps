@@ -130,4 +130,23 @@ export function dateIsIn(isoDate, text) {
   );
 }
 
+const REFERS = /\b(?:vom|bis|auf den|zum|of|dated|until|to)\s+(?:\p{L}+,?\s+den\s+)?$/iu;
+const OPENS_RANGE = /^\s*(?:bis|[-–]|to|until)\s+\d/;
+
+/**
+ * Whether a text names the day as such: not as the day of another document ("die Angaben vom
+ * 11.04.") and not as an end of a period.
+ */
+export function namesDay(isoDate, text) {
+  const [year, month, day] = String(isoDate).split('-');
+  return findDates(text).some(
+    f =>
+      f.month === Number(month) &&
+      f.day === (day ? Number(day) : undefined) &&
+      (!f.year || f.year === year) &&
+      !REFERS.test(text.slice(0, f.index)) &&
+      !OPENS_RANGE.test(text.slice(f.index + f.text.length))
+  );
+}
+
 export const hasDate = text => findDates(text).length > 0 || weekdaysIn(text).length > 0;

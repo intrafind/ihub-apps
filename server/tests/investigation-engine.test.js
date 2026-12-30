@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 import { splitUnits, repeatedLines } from '../services/investigation/units.js';
-import { findDates, dateIsIn, isRealDate } from '../services/investigation/dates.js';
+import { findDates, dateIsIn, isRealDate, namesDay } from '../services/investigation/dates.js';
 import { checkSentence, protectedUnits } from '../services/investigation/checks.js';
 import { splitLongPages } from '../services/investigation/longPages.js';
-import { buildWorkspace, placeOfRole } from '../services/investigation/pipeline.js';
+import { buildWorkspace, placeOfRole, saidDate } from '../services/investigation/pipeline.js';
 
 describe('investigation: lines of a page', () => {
   const page = `Prüfstelle Musterstadt                                   Blatt 12
@@ -275,6 +275,33 @@ describe('investigation: what a source does not say', () => {
       text: `${n}0 Geräte geliefert\nSeite ${n} von 3`
     }));
     expect([...repeatedLines(short)]).toEqual(['Seite #']);
+  });
+
+  test('a day of another document or the end of a period is not the day of an event', () => {
+    expect(namesDay('2025-04-11', 'Seine Angaben vom 11.04.2025 sind zu besprechen.')).toBe(false);
+    expect(namesDay('2025-03-10', 'Auskunft, Zeitraum 10.03. bis 31.03.2025')).toBe(false);
+    expect(namesDay('2025-03-31', 'Auskunft, Zeitraum 10.03. bis 31.03.2025')).toBe(false);
+    expect(namesDay('2025-05-21', 'Seit dem 21.05.2025 ist er Beschuldigter.')).toBe(true);
+    expect(namesDay('2025-03-24', 'Das stand am Montag schon so drauf.')).toBe(false);
+  });
+
+  test('a sentence without a day gets the one its lines leave no doubt about', () => {
+    const page = {
+      open: [
+        { n: 1, text: 'Am 03.03.2025 bestellte Herr Ost 48 Geräte.' },
+        { n: 2, text: 'Zwei Tage später haben wir bestätigt.' },
+        { n: 3, text: 'Ich habe ihm am 21.03. die Kopie geschickt.' },
+        { n: 4, text: 'Die Rechnung vom 21.03. liegt bei.' }
+      ]
+    };
+    const dayOf = (n, date = '2025-04-02') =>
+      saidDate(
+        { kind: 'event', units: [n], source: { quote: page.open[n - 1].text } },
+        { date },
+        page
+      );
+    expect([dayOf(2), dayOf(3), dayOf(4)]).toEqual(['2025-03-05', '2025-03-21', null]);
+    expect(dayOf(3, '2025-01-15')).toBe('2024-03-21');
   });
 
   test('a role counts only where the document names the person with it', () => {
