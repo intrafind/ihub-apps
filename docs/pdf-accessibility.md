@@ -86,6 +86,8 @@ prices or wide tables. Look at a few of these pages too before you publish a fil
 Select **Correct this page** beside the list of what a screen reader says. Each block of the page has a number,
 which is also on the picture of the page. Everything works with the keyboard.
 
+![A page with numbered blocks, and beside it a list to move each block and to say what it is](assets/screenshots/pdf-accessibility-correct.png)
+
 - **The arrows** move a block up or down in the reading order.
 - **The list of kinds** says what a block is: text, a heading with its level, a list entry, a caption or a picture.
   When a text becomes a picture, its words become the description.
