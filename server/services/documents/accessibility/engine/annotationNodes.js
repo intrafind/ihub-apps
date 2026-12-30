@@ -68,6 +68,58 @@ const wordsOf = fieldName =>
     .replace(/[_\-.[\]]+/g, ' ')
     .trim();
 
+/** What a program writes when nobody gave the field a name. */
+const NO_NAME =
+  /^(?:undefined|null|unbenannt|untitled|(?:text|check|chk|radio|options?|kontroll|auswahl|formular)?[ _-]?(?:feld|field|box|button|k(?:ä|ae)stchen)|text)?[\s_\-.]*\d*(?:\[\d+\])*$/i;
+
+const partsOf = text =>
+  text
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]{2,}/gu)
+    ?.map(word => word.slice(0, 5)) || [];
+/** Whether two names have a word in common: `Postal code`, `postal_code2`. */
+const isAlike = (a, b) => {
+  const words = partsOf(b);
+  return partsOf(a).some(word =>
+    words.some(other => word.startsWith(other) || other.startsWith(word))
+  );
+};
+const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+/** Whether one name is the other, or how it begins. */
+const isSameName = (a, b) => {
+  const [short, long] = [lettersOf(a), lettersOf(b)].sort((x, y) => x.length - y.length);
+  return short.length > 2 && long.startsWith(short);
+};
+
+/**
+ * Names from the author that belong to another field: a form in which the
+ * names have slipped by one, so that the field after `Town` is called `Town`.
+ *
+ * @param {Object[]} annotations - Of one page.
+ * @param {(entry: Object) => string} labelOf - What is written beside a field.
+ * @returns {Map<Object, boolean>} The fields, and whether what is written beside them is sure to be
+ *   their name.
+ */
+function findSlipped(annotations, labelOf) {
+  const fields = annotations.filter(
+    entry => entry.subtype === 'Widget' && entry.fieldType !== 'Btn' && labelOf(entry)
+  );
+  const slipped = fields.filter(entry => {
+    const { tooltip } = entry;
+    if (NO_NAME.test(tooltip.trim()) || isAlike(tooltip, labelOf(entry))) return false;
+    return fields.some(other => other !== entry && isSameName(tooltip, labelOf(other)));
+  });
+  const isProven = entry => isAlike(wordsOf(entry.fieldName), labelOf(entry));
+  const isRow = slipped.filter(isProven).length > 1;
+  // `Amount` in `Amount_4` before the word `euros` is what the author wanted.
+  const isMeant = entry => !isProven(entry) && isAlike(wordsOf(entry.fieldName), entry.tooltip);
+  return new Map(
+    slipped
+      .filter(entry => isRow || !isMeant(entry))
+      .map(entry => [entry, isRow || isProven(entry)])
+  );
+}
+
 const targetOf = uri => uri.replace(/^(https?:\/\/(www\.)?|mailto:|tel:)/i, '').replace(/\/$/, '');
 
 /**
@@ -80,15 +132,32 @@ export function describeAnnotations(doc, pages, placed) {
   const sources = doc.getPages();
   for (const { index, annotations } of pages) {
     const list = listAt(sources[index].node, 'Annots');
+    const labelOf = entry => placed.get(`${index}/${entry.index}`)?.label?.trim() || '';
+    const slipped = findSlipped(annotations, labelOf);
     for (const entry of annotations) {
       const annotation = doc.context.lookup(list.get(entry.index));
       if (!(annotation instanceof PDFDict)) continue;
       const node = placed.get(`${index}/${entry.index}`);
       if (entry.subtype === 'Widget') {
-        if (entry.tooltip.trim()) continue;
-        const label = node?.label?.trim();
+        const label = labelOf(entry);
+        const hasName = !NO_NAME.test(entry.tooltip.trim());
+        if (hasName && !slipped.get(entry)) {
+          // The name of another field, and nothing proves which one is right.
+          if (slipped.has(entry)) unsure.push({ page: index, code: 'form-label' });
+          // The same form for several persons: the name has to say for whom.
+          const person = node?.person;
+          if (person && !entry.tooltip.includes(person)) {
+            const text = PDFHexString.fromText(`${person}: ${entry.tooltip.trim()}`);
+            const field = !annotation.has(name('T')) && dictAt(annotation, 'Parent');
+            annotation.set(name('TU'), text);
+            if (field && listAt(field, 'Kids')?.size() === 1) field.set(name('TU'), text);
+          }
+          continue;
+        }
         if (!label) unsure.push({ page: index, code: 'form-label' });
-        const text = PDFHexString.fromText(label || wordsOf(entry.fieldName) || 'Formularfeld');
+        const words = wordsOf(entry.fieldName);
+        const isWord = /\p{L}/u.test(words);
+        const text = PDFHexString.fromText(label || (isWord && words) || 'Formularfeld');
         // The name of a group of buttons is at their parent.
         const isPart = !annotation.has(name('T')) && dictAt(annotation, 'Parent');
         (isPart || annotation).set(name('TU'), text);

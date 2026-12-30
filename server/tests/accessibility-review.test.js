@@ -449,9 +449,13 @@ describe('the second look in a repair', () => {
       return plan.pages[1].reasons;
     };
     const small = { ...NOTHING, problems: ['lists'], harm: 'small' };
-    for (const answer of [RIGHT, small]) {
-      assert.deepEqual(await reasonsAfter(['unsure-order'], { answer }), []);
-      assert.deepEqual(await reasonsAfter(['unsure-table'], { answer }), []);
+    for (const [answer, isLifted] of [
+      [RIGHT, true],
+      // Wrong, but small: nothing new to look at, and what we doubted stays in doubt.
+      [small, false]
+    ]) {
+      for (const reason of ['unsure-order', 'unsure-table'])
+        assert.deepEqual(await reasonsAfter([reason], { answer }), isLifted ? [] : [reason]);
       for (const reasons of [
         ['unsure-order', 'unsure-table'],
         ['unsure-order', 'read-from-scan'],
@@ -459,6 +463,21 @@ describe('the second look in a repair', () => {
       ])
         assert.deepEqual(await reasonsAfter(reasons, { answer }), reasons);
     }
+    // Corrected, and called small or left with a heading to correct in the second look
+    const doubted = async second => {
+      const { plan, pages } = await plannedPages();
+      plan.pages[1].reasons = ['unsure-table'];
+      let looks = 0;
+      await reviewPlan(plan, pages, async requests => {
+        const request = requests.find(({ page }) => page === 1);
+        looks += 1;
+        return new Map([[1, looks === 1 ? asHeading(request, 'H2') : second(request)]]);
+      });
+      return plan.pages[1].reasons;
+    };
+    assert.deepEqual(await doubted(() => RIGHT), []);
+    assert.deepEqual(await doubted(() => small), ['unsure-table']);
+    assert.deepEqual(await doubted(request => asHeading(request, 'H3')), ['unsure-table']);
     const addField = (_, pages) => {
       pages[1].annotations.push({ index: 0, subtype: 'Widget', box: [60, 100, 200, 120] });
     };

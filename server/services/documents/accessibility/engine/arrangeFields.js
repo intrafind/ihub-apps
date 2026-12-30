@@ -12,10 +12,15 @@
  * @module services/documents/accessibility/engine/arrangeFields
  */
 
+import { findColumns, isInside, linesOf } from './formLayout.js';
+
 const BLOCKS = new Set(
   'P H1 H2 H3 H4 H5 H6 L LI Table TOC TOCI Sect Note BlockQuote Figure Form Caption'.split(' ')
 );
 const HEADING = /^H[1-6]$/;
+/** What only says how words are arranged; a link or a note stays in one piece. */
+const ARRANGED = new Set([...BLOCKS, 'THead', 'TBody', 'TR', 'TD', 'TH', 'LBody', 'Lbl', 'Span']);
+['Figure', 'Form', 'Note', 'TOC', 'TOCI'].forEach(role => ARRANGED.delete(role));
 /** Lines of dots and dashes to write on, and what is written differently in a name. */
 const FILLING = /[\s_\p{Pd}\u00AD\p{Cc}.…:\uFFFC]/gu;
 const LONGEST_TITLE = 100;
@@ -33,6 +38,8 @@ const FAR = 80;
 const plainOf = text => String(text || '').replace(FILLING, '');
 const middleOf = (low, high) => (low + high) / 2;
 const sizeOf = ({ text: { fontSize, matrix } }) => fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
+/** Not a text at the margin that runs up the page. */
+const isUpright = ({ letter: { text } }) => Math.abs(text.matrix[1]) <= Math.abs(text.matrix[0]);
 const isBold = ({ text }) =>
   Boolean(text.isBold) || /bold|heavy|black/i.test(text.font?.name || '');
 const charOf = ({ code }) => String.fromCodePoint(code || 0xfffd);
@@ -51,6 +58,13 @@ const isLevel = (a, b) => {
   const shared = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
   return shared > 0.4 * Math.min(a[3] - a[1], b[3] - b[1]);
 };
+
+/** `5` is 1, `5.6` is 2. */
+const depthOf = ({ text }) => text.match(/^[\d.]+/)[0].match(/\d+/g).length;
+const isPartOf = ({ letter }, { letters }) => letters.some(other => other.letter === letter);
+
+const partOf = ({ node }) => Number(node.label?.match(/ \((\d+)\/\d+\)$/)?.[1]) || 0;
+const nameOfParts = ({ node }) => node.label?.replace(/ \(\d+\/(\d+)\)$/, ' $1');
 
 /** The outermost node a letter is in. */
 const blockOf = ({ node, path }) => path[0] || node;
@@ -76,6 +90,9 @@ class FormPage {
     );
     /** What became of the grids. */
     this.opened = [];
+    /** Fields and headings of the columns of persons. */
+    this.persons = new Map();
+    this.heads = new Set();
     this.byKey = new Map();
     for (const letter of page.characters) {
       const { key } = letter.text;
@@ -121,6 +138,7 @@ class FormPage {
     const letters = [];
     const forms = [];
     let signs = '';
+    let isSpaced = false;
     const visit = (node, path) => {
       const field = this.fieldOf(node);
       if (field) forms.push({ node, path, field, before: letters.length });
@@ -133,9 +151,21 @@ class FormPage {
             if (letters.length && /[.,;]/.test(char)) letters.at(-1).tail = char;
             const parts = char.normalize('NFKC').replace(FILLING, '');
             if (!parts && !/[\s_\p{Cc}]/u.test(char)) signs = (signs + char).slice(-3);
+            isSpaced ||= /\s/.test(char);
             for (const part of parts) {
-              letters.push({ char: part, signs, letter: own[at], node, path, itemAt, keyAt, at });
+              letters.push({
+                char: part,
+                signs,
+                isSpaced,
+                letter: own[at],
+                node,
+                path,
+                itemAt,
+                keyAt,
+                at
+              });
               signs = '';
+              isSpaced = false;
             }
           }
         }
@@ -186,7 +216,8 @@ class FormPage {
         (own?.isWhole && own) ||
         (isWritten && this.beside(field, state, 1)) ||
         own ||
-        (isWritten && !node.label && this.beside(field, state, -1));
+        (isWritten && !node.label && this.beside(field, state, -1)) ||
+        (isWritten && !node.label && this.farAbove(field, state));
       state.names.set(node, name || null);
     }
     return state.names.get(node);
@@ -219,7 +250,7 @@ class FormPage {
   }
 
   /** The words right above (`1`) or below (`-1`) a field, when nothing on its own line names it. */
-  beside({ box }, { letters }, side, reach = 1) {
+  beside({ box }, { letters, forms = [] }, side, reach = 1) {
     const [left, bottom, right, top] = box;
     const { size } = this;
     const isNamed = letters.some(
@@ -244,7 +275,34 @@ class FormPage {
     }
     // The title of what follows stands below a field, too.
     if (side < 0 && HEADING.test(blockOf(words[0]).role)) return null;
+    const said = words.map(({ char }) => char).join('');
+    if (side < 0 && forms.some(({ node }) => plainOf(node.label) === said)) return null;
     return { from, to, y, box: around(words.map(({ letter }) => letter.box)) };
+  }
+
+  /** The words at the top of a high cell, with no other field between them and this one. */
+  farAbove(field, state) {
+    const name = this.beside(field, state, 1, 4);
+    if (!name || Math.abs(name.box[0] - field.box[0]) > this.size) return null;
+    const isBetween = [...this.fields.values()].some(
+      ({ box }) =>
+        box !== field.box &&
+        box[0] < name.box[2] &&
+        box[2] > name.box[0] &&
+        box[1] >= field.box[1] &&
+        box[1] < name.box[3]
+    );
+    if (isBetween) return null;
+    // All lines of a question
+    const { letters } = state;
+    const block = blockOf(letters[name.from]);
+    let { from } = name;
+    while (from > 0 && blockOf(letters[from - 1]) === block) from -= 1;
+    const isQuestion =
+      name.to - from <= LONGEST_QUESTION &&
+      !state.forms.some(({ before }) => before > from && before < name.to);
+    const box = around(letters.slice(from, name.to).map(({ letter }) => letter.box));
+    return isQuestion ? { ...name, from, box } : name;
   }
 
   /** Put a field before or after a letter; a text around it is cut in two. */
@@ -308,6 +366,25 @@ class FormPage {
       const siblings = this.siblingsOf(own.path);
       siblings.splice(siblings.indexOf(form), 1);
       this.insert(form, state.letters, place.at, place.isAfter);
+    }
+  }
+
+  /** The parts of one number stay together: `IBAN (1/6)` to `IBAN (6/6)`. */
+  gatherParts() {
+    const { forms } = this.read();
+    for (const form of [...forms].sort((a, b) => partOf(a) - partOf(b))) {
+      const part = partOf(form);
+      if (part < 2) continue;
+      const name = nameOfParts(form);
+      const before = this.read().forms.find(
+        other => nameOfParts(other) === name && partOf(other) === part - 1
+      );
+      if (!before) continue;
+      const own = this.read().forms.find(({ node }) => node === form.node);
+      const siblings = this.siblingsOf(own.path);
+      siblings.splice(siblings.indexOf(own.node), 1);
+      const goal = this.siblingsOf(before.path);
+      goal.splice(goal.indexOf(before.node) + 1, 0, own.node);
     }
   }
 
@@ -418,15 +495,20 @@ class FormPage {
     return cuts.length > 1;
   }
 
-  /** Whether there are only boxes to tick, each with its words: columns to save room. */
+  /**
+   * Whether there are only boxes to tick, each with its words in the same cell
+   * or in the next one: columns to save room.
+   */
   isOfBoxes(table) {
-    const cells = this.rowsIn(table)
-      .flat()
-      .filter(cell => this.textOf(cell));
-    const ticked = cells.filter(cell =>
-      this.read([cell]).forms.some(({ field }) => this.isButton(field))
+    const hasBox = cell => this.read([cell]).forms.some(({ field }) => this.isButton(field));
+    const cells = this.rowsIn(table).flatMap(row =>
+      row.map((cell, at) => ({
+        hasText: Boolean(this.textOf(cell)),
+        isTicked: hasBox(cell) || (at > 0 && !this.textOf(row[at - 1]) && hasBox(row[at - 1]))
+      }))
     );
-    return cells.length > 2 && ticked.length > 0.8 * cells.length;
+    const written = cells.filter(({ hasText }) => hasText);
+    return written.length > 2 && written.filter(own => own.isTicked).length > 0.8 * written.length;
   }
 
   /** Whether every column says the same, with fields of its own: one for each person. */
@@ -445,6 +527,445 @@ class FormPage {
       const end = boxes[at + 1]?.[0] ?? Infinity;
       return fields.some(({ box: own }) => own[2] > box[0] - 3 * this.size && own[0] < end - 1);
     });
+  }
+
+  /**
+   * Take letters and fields out of the plan.
+   *
+   * @param {(place: { box: number[] }) => *} keyOf - Where a letter or a field goes to; undefined
+   *   leaves it where it is.
+   * @returns {Map<*, Object[]>} Texts, one for each paragraph or cell they come from, by key.
+   */
+  take(keyOf) {
+    const taken = new Map();
+    const cuts = new Set();
+    let last = null;
+    let lastIn = null;
+    const give = (key, piece, source) => {
+      if (!taken.has(key)) taken.set(key, []);
+      const blocks = taken.get(key);
+      if (blocks.at(-1)?.source !== source) blocks.push({ source, pieces: [] });
+      const { pieces } = blocks.at(-1);
+      const text = pieces.at(-1);
+      if (piece.role) pieces.push(piece);
+      else if (cuts.has(text)) text.content.push(piece);
+      else {
+        pieces.push(this.make('Span', { content: [piece] }));
+        cuts.add(pieces.at(-1));
+      }
+    };
+    const cut = (item, source) => {
+      if (item.page !== this.index || item.annotation !== undefined) return [item];
+      const rest = [];
+      for (const key of item.keys || []) {
+        const drawn = this.byKey.get(key) || [];
+        const [from, to] = [item.from ?? 0, Math.min(item.to ?? Infinity, drawn.length)];
+        const own = drawn.slice(from, to);
+        const isBlank = letter => !charOf(letter).normalize('NFKC').replace(FILLING, '');
+        if (lastIn !== source) last = null;
+        lastIn = source;
+        last ??= own.find(letter => !isBlank(letter)) || null;
+        // A space or a dot goes with the letter before it.
+        const goals = own.map(letter => keyOf(isBlank(letter) ? last || letter : (last = letter)));
+        for (let start = 0; start < Math.max(1, goals.length);) {
+          let end = start + 1;
+          while (end < goals.length && goals[end] === goals[start]) end += 1;
+          const isAll = !own.length || (!from && end - start === drawn.length);
+          const range = isAll
+            ? { from: undefined, to: undefined }
+            : { from: from + start, to: from + end };
+          const part = { ...item, keys: [key], ...range };
+          if (goals[start] === undefined) rest.push(part);
+          else give(goals[start], part, source);
+          start = end;
+        }
+      }
+      return rest;
+    };
+    const visit = (node, source) => {
+      const field = this.fieldOf(node);
+      if (field || !ARRANGED.has(node.role)) {
+        const box = field?.box || this.boxOf(node);
+        const key = box && !this.isElsewhere(node) ? keyOf(field || { box }) : undefined;
+        if (key === undefined) return true;
+        give(key, node, source);
+        return false;
+      }
+      const isOwn = BLOCKS.has(node.role) || node.role === 'TD' || node.role === 'TH';
+      const own = isOwn ? node : source;
+      const isEmpty = () => !node.content?.length && !node.children?.length;
+      if (isEmpty()) return true;
+      if (node.content) node.content = node.content.flatMap(item => cut(item, own));
+      if (node.children) node.children = node.children.filter(child => visit(child, own));
+      return !isEmpty();
+    };
+    const { children } = this.plan;
+    for (const node of [...children]) {
+      if (this.isHere(node) && !visit(node, node)) children.splice(children.indexOf(node), 1);
+    }
+    return taken;
+  }
+
+  /** Columns that ask the same of several persons are read one after the other. */
+  readColumns() {
+    const fields = [...this.fields.values()];
+    const lines = linesOf(this.read().letters.filter(isUpright), this.size);
+    const areas = findColumns(lines, fields, this.size);
+    for (const area of areas) {
+      const { children } = this.plan;
+      const isIn = ({ box }) => isInside(box, area);
+      const touched = children.filter(node => {
+        if (!this.isHere(node)) return false;
+        const { letters, forms } = this.read([node]);
+        return letters.some(({ letter }) => isIn(letter)) || forms.some(({ field }) => isIn(field));
+      });
+      if (!touched.length || touched.some(node => this.isElsewhere(node))) continue;
+      const above = touched.findLast(node => {
+        const { letters } = this.read([node]);
+        return letters.length && !isIn(letters[0].letter) && letters[0].letter.box[1] > area.bottom;
+      });
+      const mark = this.make('P', { children: [] });
+      children.splice(children.indexOf(above || touched[0]) + (above ? 1 : 0), 0, mark);
+      const columnOf = ({ box }) => {
+        const x = box[2] - box[0] > this.size ? middleOf(box[0], box[2]) : box[0];
+        return area.ends.findIndex(end => x < end);
+      };
+      const taken = this.take(place => (isIn(place) ? columnOf(place) : undefined));
+      const blocks = area.ends.flatMap((_, column) =>
+        this.arrangeColumn(taken.get(column) || [], area.heads?.[column])
+      );
+      children.splice(children.indexOf(mark), 1, ...blocks);
+      const known = area.heads
+        ? area
+        : areas.find(
+            ({ heads, ends }) =>
+              heads &&
+              ends.length === area.ends.length &&
+              ends.every((end, at) => end === area.ends[at])
+          );
+      for (const [column, head] of (known?.heads || []).entries()) {
+        const words = this.spell(head.letters);
+        for (const { node } of this.read(taken.get(column)?.flatMap(({ pieces }) => pieces) || [])
+          .forms) {
+          if (node.label?.startsWith(words)) node.label = node.label.slice(words.length).trim();
+          // `Mother, 4` counts the fields and names none.
+          if (!/\p{L}/u.test(node.label || '')) delete node.label;
+          this.persons.set(node, words);
+        }
+      }
+    }
+  }
+
+  /** The paragraphs of one column from top to bottom. */
+  arrangeColumn(texts, head) {
+    const blocks = texts
+      .map(({ pieces }) => {
+        const node = this.make('P', { children: pieces });
+        const { letters, forms } = this.read([node]);
+        const top = letters.length
+          ? letters[0].letter.box[3]
+          : (forms[0]?.field.box[3] ?? Infinity);
+        return { node, top, letters, forms };
+      })
+      .sort((a, b) => b.top - a.top);
+    const isHead = ({ letters, forms }) =>
+      head && !forms.length && letters.length && letters.every(entry => isPartOf(entry, head));
+    const isNumber = ({ letters, forms }) =>
+      letters.length && !forms.length && !/\p{L}/u.test(this.spell(letters));
+    const names = blocks.filter(block => block.letters.length && !isNumber(block));
+    const read = new Set(blocks);
+    for (const block of blocks) {
+      if (isHead(block)) this.heads.add(block.node);
+      if (!isNumber(block)) continue;
+      // `1.` left of a name, or of the field below that name
+      const end = block.letters.at(-1).letter.box[2];
+      const name = names.findLast(({ letters, top }) => {
+        const up = top - block.top;
+        return end < letters[0].letter.box[0] + 1 && up > -0.6 * this.size && up < 2.5 * this.size;
+      });
+      if (!name) continue;
+      name.node.children.unshift(...block.node.children);
+      read.delete(block);
+    }
+    return [...read].map(({ node }) => node);
+  }
+
+  /**
+   * What stands on one line around fields, from left to right: texts, fields
+   * to write in, and boxes with their words, also on two lines.
+   *
+   * @returns {Object[][]} From top to bottom.
+   */
+  rowsOfFields(state) {
+    const { size } = this;
+    const isFree = path => !path.some(({ role }) => role === 'Table' || HEADING.test(role));
+    const letters = state.letters.filter(entry => {
+      const way = [...entry.path, entry.node];
+      return isUpright(entry) && isFree(way) && way.every(({ role }) => ARRANGED.has(role));
+    });
+    const texts = linesOf(letters, size).flatMap(line => line.texts);
+    const forms = state.forms.filter(({ path }) => isFree(path));
+    const buttons = forms.filter(({ field }) => this.isButton(field));
+    /** The line right above (`1`) or below (`-1`) that starts at the same place. */
+    const next = ({ box: [left, bottom] }, side) =>
+      texts.find(({ box: other }) => {
+        const step = side * (other[1] - bottom);
+        return Math.abs(other[0] - left) < 0.3 * size && step > 0.8 * size && step < 1.45 * size;
+      });
+    const hasButton = ({ box }, own) =>
+      buttons.some(({ field }) => {
+        const gap = box[0] - field.box[2];
+        return field !== own && isLevel(field.box, box) && gap > -2 && gap < 2 * size;
+      });
+    /** The text read before (`-1`) or after a text in the same paragraph, on the line beside it. */
+    const readBeside = ({ letters: own, box }, side) => {
+      const at = state.letters.indexOf(own.at(side < 0 ? 0 : -1));
+      const other = state.letters[at + side];
+      if (!other || blockOf(other) !== blockOf(state.letters[at])) return null;
+      const text = texts.find(({ letters: all }) => all.includes(other));
+      const step = text ? side * (box[1] - text.box[1]) : 0;
+      return step > 0.8 * size && step < 1.8 * size ? text : null;
+    };
+    const members = [];
+    const used = new Set();
+    for (const { node, field } of buttons) {
+      const { box } = field;
+      const own = texts
+        .filter(text => isLevel(text.box, box) && text.box[0] > box[2] - 2)
+        .sort((a, b) => a.box[0] - b.box[0])[0];
+      const isNext =
+        own &&
+        own.box[0] - box[2] < 2 * size &&
+        !buttons.some(({ field: other }) => {
+          const [left] = other.box;
+          return isLevel(other.box, box) && left > box[0] && left < own.box[0];
+        });
+      if (!isNext) {
+        // A box with a field to write in instead of words
+        const line = forms.filter(({ field: other }) => isLevel(other.box, box));
+        const [after] = line
+          .filter(({ field: other }) => other.box[0] > box[2] - 2)
+          .sort((a, b) => a.field.box[0] - b.field.box[0]);
+        const isOther = Boolean(after) && !this.isButton(after.field);
+        if (isOther && line.some(other => other.node !== node && other.node.label === node.label)) {
+          delete node.label;
+        }
+        members.push({ box, forms: [node], letters: [], isOfText: !isOther });
+        continue;
+      }
+      const words = [own];
+      // `electric` above `drive`, both right of the box
+      const above = next(own, 1);
+      const before = above && readBeside(above, -1);
+      let isOfOther =
+        above && (/[?:]$/.test(this.endOf(above)) || (before && hasButton(before, field)));
+      for (let text = above; text && !isOfOther; text = next(text, 1)) {
+        isOfOther = used.has(text) || hasButton(text, field);
+      }
+      if (above && !isOfOther) words.unshift(above);
+      const below = next(own, -1) || readBeside(own, 1);
+      words.forEach(text => used.add(text));
+      members.push({
+        box,
+        forms: [node],
+        letters: words.flatMap(text => text.letters),
+        words,
+        isOfText: Boolean(below) && !hasButton(below, field)
+      });
+    }
+    const isOfText = ({ box }) =>
+      texts.some(({ box: other }) => {
+        const step = Math.abs(box[1] - other[1]);
+        return Math.abs(box[0] - other[0]) < size && step > 0.7 * size && step < 1.4 * size;
+      });
+    for (const text of texts) {
+      if (!used.has(text)) {
+        members.push({ box: text.box, forms: [], letters: text.letters, isOfText: isOfText(text) });
+      }
+    }
+    for (const form of forms) {
+      const { box } = form.field;
+      const name = !this.isButton(form.field) && this.nameOf(form, state);
+      const isHigh = box[3] - box[1] > 2.4 * size;
+      if (this.isButton(form.field) || (isHigh && name)) continue;
+      const isNamedApart = Boolean(name) && !isLevel(name.box, box);
+      const line = [box[0], box[1], box[2], Math.min(box[3], box[1] + 1.2 * size)];
+      members.push({ box: line, forms: [form.node], letters: [], isWritten: true, isNamedApart });
+    }
+    const heightOf = ({ box }) => middleOf(box[1], box[3]);
+    const rows = [];
+    for (const member of members.sort((a, b) => heightOf(b) - heightOf(a))) {
+      const row = rows.at(-1);
+      if (row && heightOf(row.at(-1)) - heightOf(member) < 0.55 * size) row.push(member);
+      else rows.push([member]);
+    }
+    return rows
+      .filter(row => heightOf(row[0]) - heightOf(row.at(-1)) < 1.2 * size)
+      .map(row => {
+        // `Amount` can stand above the field of a line: `from [ ] to [ ] [ ] euros`.
+        const isSentence =
+          row.some(({ isWritten, isNamedApart }) => isWritten && !isNamedApart) &&
+          row.filter(({ letters: own }) => own.length).length > 1;
+        return row
+          .filter(({ isNamedApart }) => isSentence || !isNamedApart)
+          .sort((a, b) => a.box[0] - b.box[0]);
+      })
+      .filter(row => row.length);
+  }
+
+  /** A line with fields that is not read from left to right is put together again. */
+  straighten() {
+    const state = this.read();
+    const order = new Map();
+    let at = 0;
+    for (const { node } of state.forms) {
+      const { before } = state.forms.find(form => form.node === node);
+      while (at < before) order.set(state.letters[at++].letter, order.size);
+      order.set(node, order.size);
+    }
+    while (at < state.letters.length) order.set(state.letters[at++].letter, order.size);
+    const tokens = [...order.keys()];
+    const forms = new Set(state.forms.map(({ node }) => node));
+    const placesOf = ({ forms: own, letters }) =>
+      [...own, ...letters.map(({ letter }) => letter)].map(token => order.get(token));
+    const rows = this.rowsOfFields(state);
+    const hasFields = row => row.some(member => member.forms.length);
+    const isTorn = row => {
+      if (row.some(({ isOfText, box }, index) => isOfText || row[index + 1]?.box[0] < box[2] - 2)) {
+        return false;
+      }
+      const places = row.flatMap(placesOf);
+      const own = new Set(places);
+      const isSorted = places.every((place, index) => !index || place > places[index - 1]);
+      if (!isSorted) return true;
+      const last = Math.max(...places);
+      let others = 0;
+      let hasFieldBetween = false;
+      let isOnlyText = true;
+      let hasTextAlone = false;
+      for (let place = Math.min(...places); place <= last; place += 1) {
+        const isField = forms.has(tokens[place]);
+        if (own.has(place)) {
+          isOnlyText = (isOnlyText || !own.has(place - 1)) && !isField;
+          if (isOnlyText && (place === last || !own.has(place + 1))) hasTextAlone = true;
+        } else {
+          others += 1;
+          hasFieldBetween ||= isField;
+        }
+      }
+      if (!others) return false;
+      // A column of fields is read to its end before the next one begins; `EUR` alone is no column.
+      const isTornApart = hasTextAlone && row.filter(({ isWritten }) => isWritten).length > 1;
+      return !hasFieldBetween || isTornApart || !hasFields(row);
+    };
+    const torn = rows.map(row => row.length > 1 && isTorn(row));
+    const chosen = rows.filter(
+      (row, index) =>
+        torn[index] && (hasFields(row) || (torn[index + 1] && hasFields(rows[index + 1])))
+    );
+    for (const row of chosen) this.putInLine(row);
+    const isApart = ({ words, forms: own, letters }) =>
+      words?.length > 1 &&
+      placesOf({ forms: own, letters }).some((place, i, all) => i && place !== all[i - 1] + 1);
+    for (const row of rows.filter(own => !chosen.includes(own))) {
+      for (const member of row.filter(isApart)) this.putInLine([member]);
+    }
+  }
+
+  /** Two paragraphs with a cut through their words are one: `heat p` and `ump` on each line. */
+  healCuts() {
+    const { letters: all } = this.read();
+    const texts = linesOf(all, this.size).flatMap(line => line.texts);
+    let blockIn = null;
+    const mapBlocks = () => {
+      blockIn = new Map(this.read().letters.map(entry => [entry.letter, blockOf(entry)]));
+    };
+    mapBlocks();
+    for (const { letters: own } of texts) {
+      const at = own.findIndex(({ char, letter }, index) => {
+        const last = own[index - 1];
+        return (
+          last &&
+          /\p{L}/u.test(last.char) &&
+          /\p{Ll}/u.test(char) &&
+          letter.box[0] - last.letter.box[2] < 0.1 * this.size &&
+          blockIn.get(letter) !== blockIn.get(last.letter)
+        );
+      });
+      if (at < 1) continue;
+      const blocks = [own[at - 1], own[at]].map(({ letter }) => blockIn.get(letter));
+      const { letters, forms } = this.read(blocks);
+      const isText = blocks.every(node => node.role === 'P' && !this.isElsewhere(node));
+      if (!isText || forms.length || letters.length > LONGEST_QUESTION) continue;
+      const lines = linesOf(letters, this.size);
+      const [first] = blocks;
+      const { children } = this.plan;
+      const mark = this.make('P', { children: [] });
+      const start = Math.min(...blocks.map(node => children.indexOf(node)));
+      if (start < 0 || lines.some(line => line.texts.length > 1)) continue;
+      children.splice(start, 0, mark);
+      const parts = new Map();
+      const isFirst = new Set(this.read([first]).letters.map(({ letter }) => letter));
+      lines.forEach(({ texts: [text] }, index) =>
+        text.letters.forEach(({ letter }) =>
+          parts.set(letter, 2 * index + (isFirst.has(letter) ? 0 : 1))
+        )
+      );
+      const taken = this.take(place => parts.get(place));
+      const pieces = [...taken.keys()]
+        .sort((a, b) => a - b)
+        .flatMap(key => taken.get(key).flatMap(text => text.pieces));
+      // In one piece, so that no space gets into the word.
+      mark.children = pieces.reduce((joined, piece) => {
+        const text = joined.at(-1);
+        if (text?.role === 'Span' && piece.role === 'Span' && text.content && piece.content) {
+          text.content.push(...piece.content);
+        } else joined.push(piece);
+        return joined;
+      }, []);
+      mapBlocks();
+    }
+  }
+
+  /** One paragraph from the texts and fields of a line. */
+  putInLine(row) {
+    const { children } = this.plan;
+    const keys = new Map();
+    row.forEach(({ letters, forms }, index) => {
+      letters.forEach(({ letter }) => keys.set(letter, index));
+      forms.forEach(node => keys.set(this.fieldOf(node), index));
+    });
+    const state = this.read();
+    const first = state.letters.find(({ letter }) => keys.has(letter));
+    if (!first) return;
+    const lead = row.find(({ letters }) => letters.length).letters[0].letter;
+    const block = blockOf(state.letters.find(({ letter }) => letter === lead));
+    const rest = this.read([block]).letters.find(({ letter }) => !keys.has(letter));
+    const mark = this.make('P', { children: [] });
+    const isBelow = rest && rest.letter.y > lead.y + 0.6 * this.size;
+    children.splice(children.indexOf(block) + (isBelow ? 1 : 0), 0, mark);
+    const taken = this.take(place => keys.get(place));
+    mark.children = row.flatMap(({ forms }, index) => {
+      const pieces = (taken.get(index) || []).flatMap(text => text.pieces);
+      const isForm = node => forms.includes(node);
+      return [...pieces.filter(isForm), ...pieces.filter(node => !isForm(node))];
+    });
+    for (const { forms, words } of row) {
+      if (words?.length > 1) forms[0].label = words.map(text => this.spell(text.letters)).join(' ');
+    }
+  }
+
+  /** The person above a column is the title of what is asked there, and part of each name. */
+  namePersons() {
+    let level = 1;
+    for (const node of this.plan.children) {
+      if (this.heads.has(node)) node.role = `H${Math.min(6, level + 1)}`;
+      else if (HEADING.test(node.role)) level = Number(node.role[1]);
+    }
+    for (const [node, words] of this.persons) {
+      node.person = words;
+      if (node.label) node.label = `${words}: ${node.label}`;
+    }
   }
 
   /** The cells of a grid as paragraphs, each with its fields. */
@@ -535,6 +1056,8 @@ class FormPage {
         const grid = this.isHere(node) && this.gridOf(node);
         if (!grid) continue;
         const dissolved = this.dissolve(node, grid);
+        const above = siblings[siblings.indexOf(node) - 1];
+        if (above?.role === 'Caption') above.role = 'P';
         siblings.splice(siblings.indexOf(node), 1, ...dissolved);
         this.opened.push(grid);
       }
@@ -555,6 +1078,7 @@ class FormPage {
         continue;
       }
       if (node.label && !isOpened) continue;
+      if (!node.label && this.nameInRow(form)) continue;
       const name = this.nameOf(form, state);
       if (name?.isLabel) continue;
       const isTaken = state.forms.some(other => {
@@ -567,6 +1091,18 @@ class FormPage {
       if (name && !isTaken) node.label = this.spell(state.letters.slice(name.from, name.to));
       else if (isOpened) delete node.label;
     }
+  }
+
+  /** The first cell of a row names the one field in it. */
+  nameInRow({ node, path }) {
+    const row = path.find(({ role }) => role === 'TR');
+    if (!row || this.read([row]).forms.length > 1) return false;
+    const [first, ...others] = row.children;
+    const { letters } = this.read([first]);
+    const isName = letters.length && letters.length < LONGEST_TITLE && !path.includes(first);
+    if (!isName || others.some(cell => this.textOf(cell))) return false;
+    node.label = this.spell(letters);
+    return true;
   }
 
   /** The words of one name that stand in several paragraphs become one. */
@@ -614,14 +1150,14 @@ class FormPage {
   spell(letters) {
     let text = '';
     let before = null;
-    for (const { letter, signs } of letters) {
+    for (const { letter, signs, isSpaced } of letters) {
       if (letter === before) continue;
       const isNewLine = before && Math.abs(letter.y - before.y) > 0.4 * this.size;
       const gap = before ? letter.box[0] - before.box[2] : 0;
       // A hyphen or a dot has taken its place there.
       const room = (signs ? 0.6 : 0.17) * this.size;
       if (text) text += signs;
-      if (isNewLine || gap > room) text += ' ';
+      if (isNewLine || gap > room || (signs && isSpaced)) text += ' ';
       text += charOf(letter);
       before = letter;
     }
@@ -655,7 +1191,7 @@ class FormPage {
   findTitles() {
     const tops = this.plan.children.filter(node => this.isHere(node) && !this.isElsewhere(node));
     const all = tops.map(node => this.lineOf(node)).filter(Boolean);
-    const lines = all.filter(({ isHeading }) => !isHeading);
+    const lines = all.filter(({ node, isHeading }) => !isHeading && !this.heads.has(node));
     const state = this.read();
     const named = new Set();
     for (const form of state.forms) {
@@ -681,6 +1217,20 @@ class FormPage {
       make(title, [line.node, title.node]);
       this.plan.children.splice(this.plan.children.indexOf(line.node), 1);
       used.add(line).add(title);
+    }
+    // `5.6 Heat pumps` that looks like the heading `5.5 Boilers`
+    const looksLike = ({ letters: [first], size }) => `${first.letter.text.font?.name} ${size}`;
+    const known = new Map(
+      all
+        .filter(({ isHeading, isNumbered }) => isHeading && isNumbered)
+        .map(line => [`${looksLike(line)} ${depthOf(line)}`, line.node.role])
+    );
+    for (const line of lines) {
+      const role =
+        line.isNumbered && line.isLine && known.get(`${looksLike(line)} ${depthOf(line)}`);
+      if (!role || used.has(line) || line.letters.at(-1).tail) continue;
+      line.node.role = role;
+      used.add(line);
     }
     // What nothing follows is no title: `Signature` at the end.
     for (const line of lines.filter(({ node }) => node !== tops.at(-1))) {
@@ -732,13 +1282,12 @@ class FormPage {
     return rest.trim();
   }
 
-  /** Whether a bold line is one of three or more in a row: an address, no title. */
+  /** Whether a bold or big line is one of three or more in a row: an address, no title. */
   isStacked(line, lines) {
     const isNext = (a, b) =>
-      a.isBold &&
-      b.isBold &&
+      ((a.isBold && b.isBold) || (a.size === b.size && a.size > 1.25 * this.size)) &&
       Math.abs(a.box[0] - b.box[0]) < this.size &&
-      Math.abs(a.box[1] - b.box[1]) < 1.8 * this.size;
+      Math.abs(a.box[1] - b.box[1]) < 1.8 * Math.max(this.size, a.size);
     const at = lines.indexOf(line);
     let [from, to] = [at, at];
     while (from > 0 && isNext(lines[from - 1], lines[from])) from -= 1;
@@ -785,11 +1334,16 @@ export function arrangeFields(plan, pages) {
     const others = new Set(plan.children.filter(node => !isOnPage(node, page.index)));
     const form = new FormPage(page, plan, () => (id += 1), others);
     if (!form.fields.size) continue;
+    form.readColumns();
     form.openGrids();
+    form.healCuts();
     form.rename();
     form.mergeNames();
     form.dropFalseTitles();
     form.attach();
+    form.gatherParts();
+    form.straighten();
     if (hasTitles) form.findTitles();
+    form.namePersons();
   }
 }

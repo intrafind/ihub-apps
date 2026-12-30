@@ -62,6 +62,8 @@ prices or wide tables. Look at a few of these pages too before you publish a fil
 - **Pictures** has the description of each picture on the page. Write or correct it, or mark the picture
   as decoration. iHub then writes the copy again from the original.
 - **Title and language** is what a screen reader says and uses first.
+- **Form fields** keep the names from the author. iHub replaces a name only when it says nothing, such as
+  "undefined", or clearly belongs to another field.
 - **I have looked at this page** takes the page off the list.
 
 ![The page of a file with numbers in the reading order, and the picture that needs a description](assets/screenshots/pdf-accessibility-order.png)
@@ -140,11 +142,11 @@ The model gets a picture of the whole page and a list of its texts. Use a model 
   correction, and refuses one that would lose or repeat a text.
 - **A corrected page is looked at again.** When the model then finds it right, the page is not on your list.
 - **Small last wishes are applied.** When only headings, lists or paragraphs are left to correct after the
-  second look, iHub corrects them, and the page is not on your list. Order, tables, pictures and letters put it there.
+  second look, iHub corrects them, and does not put the page on your list for it. Order, tables, pictures and letters put it there.
 - **It can take a page off your list.** This happens when the page was there only because iHub doubted the order
   or a table, and the model finds it right. Pages with form fields or with several reasons stay on your list.
 - **Small mistakes need nobody.** When the model says that a mistake does not mislead a listener, the page is not
-  put on your list for it. Wrong letters and missing pictures always put it there.
+  put on your list for it. A page that iHub doubted itself stays there. Wrong letters and missing pictures always put it there.
 - **Pages it is not sure about** are on your list, also when the rules had no doubt.
 - **A wrong letter needs an example.** The model must name the wrong word and the word in the picture. iHub
   checks that the wrong word is on the page. The word of the model is never written into the file.

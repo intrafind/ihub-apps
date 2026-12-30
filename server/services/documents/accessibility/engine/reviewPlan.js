@@ -183,6 +183,8 @@ export async function reviewPlan(plan, pages, reviewPages) {
       setReasons(page, () => more);
     } else setReasons(page, own => [...own, ...more]);
   };
+  /** Nothing new to look at, but only a page that was found right loses what we doubted. */
+  const leave = (page, more) => setReasons(page, own => [...own, ...more]);
   const doubt = (page, more) => {
     stats.doubted += 1;
     setReasons(page, reasons => [...reasons, ...(more.length ? more : ['unsure-order'])]);
@@ -226,10 +228,8 @@ export async function reviewPlan(plan, pages, reviewPages) {
       (made.isSilenceOnly && made.isDone ? isOnly(concerns, OF_SILENCE) : !concerns.size);
     // Called wrong, but nothing that is wrong was named: what we doubted stays in doubt.
     if (isUnfounded) stats.unfounded += 1;
-    else if (isSmall(answer)) {
-      stats.small += 1;
-      settle(index);
-    } else doubt(index, reasonsOf(answer));
+    else if (isSmall(answer)) stats.small += 1;
+    else doubt(index, reasonsOf(answer));
   }
   if (!changed.size) return stats;
 
@@ -260,10 +260,10 @@ export async function reviewPlan(plan, pages, reviewPages) {
         : !concerns.size);
     if (isSettled) {
       stats.corrected += 1;
-      settle(index, lasting(first));
+      leave(index, lasting(first));
     } else if (isSmall(answer) && (!made.isChanged || isOnly(concerns, SMALL))) {
       stats.small += 1;
-      settle(index, lasting(first));
+      leave(index, lasting(first));
     }
     // Better, but nobody has seen it.
     else doubt(index, [...reasonsOf(answer), ...lasting(first)]);

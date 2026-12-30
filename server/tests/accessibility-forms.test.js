@@ -7,7 +7,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument, PDFHexString, PDFName, StandardFonts } from 'pdf-lib';
 import { arrangeFields } from '../services/documents/accessibility/engine/arrangeFields.js';
 import { normalizePlan } from '../services/documents/accessibility/engine/normalizePlan.js';
 import { openPdf, readDocument } from '../services/documents/accessibility/engine/readDocument.js';
@@ -169,6 +169,211 @@ describe('the fields of a form', () => {
     const line = said.join(' ');
     for (const word of words) assert.ok(line.includes(`[x ${word}] ${word}`), line);
     assert.ok(!line.includes('Table '), line);
+  });
+});
+
+describe('the fields of several persons side by side', () => {
+  const NAMES = ['Name', 'Street', 'Town'];
+
+  it('are read person by person, each with a heading and in the names of the fields', async () => {
+    const said = await read(({ say, title, field }) => {
+      ['Mother', 'Father', 'Child'].forEach((person, column) => {
+        const x = 60 + column * 160;
+        title(person, x + 40, 690);
+        NAMES.forEach((name, row) => {
+          say(name, x, 670 - row * 40);
+          field(x, 646 - row * 40, 150);
+        });
+      });
+      say('We keep these data until the meeting is over, and then we delete all of them.', 60, 530);
+    });
+    assert.deepEqual(
+      said
+        .filter(line => line !== 'P')
+        .map(line => line.replace(/^(P|Form) /, ''))
+        .slice(0, 21),
+      ['Mother', 'Father', 'Child'].flatMap(person => [
+        `H2 ${person}`,
+        ...NAMES.flatMap(name => [name, `[${person}: ${name}]`])
+      ])
+    );
+  });
+
+  it('are read by their numbers', async () => {
+    const said = await read(({ say, field, grid }) => {
+      grid([60, 80, 300, 320, 540], [700, 660, 620, 580]);
+      for (let at = 0; at < 6; at += 1) {
+        const [x, y] = [at < 3 ? 60 : 300, 700 - (at % 3) * 40];
+        say(`${at + 1}.`, x + 4, y - 24);
+        say('Family name, first name', x + 24, y - 12);
+        field(x + 22, y - 36, 210, 20);
+      }
+      say('We keep these data until the meeting is over.', 60, 540);
+    });
+    const line = said.join(' ');
+    const places = [1, 2, 3, 4, 5, 6].map(at => line.indexOf(`${at}. Family name, first name`));
+    assert.ok(
+      places.every((place, at) => place > (places[at - 1] ?? -1)),
+      line
+    );
+    assert.ok(!line.includes('Table '), line);
+  });
+
+  it('stay in a table when only its unit is repeated', async () => {
+    const said = await read(({ say, title, field, grid }) => {
+      grid([60, 200, 370, 540], [700, 680, 660, 640, 620]);
+      ['Month', 'Pay', 'Bonus'].forEach((name, at) => title(name, 64 + [0, 140, 310][at], 686));
+      [664, 644, 624].forEach(y => {
+        field(62, y - 2, 120);
+        for (const x of [204, 374]) {
+          field(x, y - 2, 110);
+          say('EUR', x + 120, y);
+        }
+      });
+      say('We keep these data until the meeting is over.', 60, 580);
+    });
+    const line = said.join(' ');
+    assert.ok(line.indexOf('Bonus') < line.indexOf('EUR'), line);
+    assert.equal(line.match(/\[[^\]]*\] EUR/g)?.length, 6, line);
+  });
+});
+
+describe('the lines of a form', () => {
+  it('are read from left to right, also when their words are not quite level', async () => {
+    const said = await read(({ say, field }) => {
+      [600, 576, 552].forEach(y => {
+        say('from', 60, y);
+        field(90, y + 1, 90, 14);
+        say('to', 190, y - 1);
+        field(210, y + 2, 90, 14);
+        say('euros a day for', 310, y + 4);
+        field(400, y + 5, 60, 14);
+        say('days', 470, y + 5);
+      });
+      say('We keep these data until the meeting is over.', 60, 500);
+    });
+    const line = said.join(' ').replace(/ P /g, ' ');
+    const own = /from \[[^\]]*\] to \[[^\]]*\] euros a day for \[[^\]]*\] days/g;
+    assert.equal(line.match(own)?.length, 3, line);
+  });
+
+  it('keep a box before its words when these stand on two lines', async () => {
+    const said = await read(({ say, box }) => {
+      say('Which heating do you have?', 60, 640);
+      [60, 180, 300].forEach(x => box(x, 600));
+      say('electric', 76, 614);
+      say('drive', 76, 602);
+      say('gas', 196, 602);
+      say('heat from', 316, 614);
+      say('the air', 316, 602);
+      say('We keep these data until the meeting is over.', 60, 540);
+    });
+    const line = said.join(' ').replace(/ P /g, ' ');
+    assert.match(
+      line,
+      /\[x electric drive\] electric drive \[x gas\] gas \[x heat from the air\] heat from the air/
+    );
+  });
+
+  it('hold a box and its words when a table has a column for the boxes', async () => {
+    const words = ['New radiators', 'New pumps', 'New pipes', 'New boiler'];
+    const said = await read(({ say, box, grid }) => {
+      grid([60, 90, 520], [700, 676, 652, 628, 604]);
+      words.forEach((word, at) => {
+        box(70, 683 - at * 24);
+        say(word, 96, 685 - at * 24);
+      });
+      say('We keep these data until the meeting is over.', 60, 560);
+    });
+    const line = said.join(' ');
+    for (const word of words) assert.ok(line.includes(`[x ${word}] ${word}`), line);
+    assert.ok(!line.includes('Table '), line);
+  });
+});
+
+describe('the names an author gave the fields', () => {
+  /** The names in the repaired file, in the order of the fields. */
+  async function namesAfter(names, tooltips) {
+    let file;
+    await read(
+      ({ say, field }) => {
+        names.forEach((name, at) => {
+          field(60, 640 - at * 50, 200);
+          say(name, 60, 628 - at * 50);
+        });
+        say('We keep these data until the meeting is over.', 60, 300);
+      },
+      bytes => (file = bytes)
+    );
+    const doc = await PDFDocument.load(file);
+    const fields = doc.getForm().getFields();
+    fields.forEach((field, at) => {
+      field.acroField.setPartialName(names[at]);
+      if (tooltips[at])
+        field.acroField.dict.set(PDFName.of('TU'), PDFHexString.fromText(tooltips[at]));
+    });
+    const { bytes, report } = await repairPdf(new Uint8Array(await doc.save()), { fontProgram });
+    const repaired = await PDFDocument.load(bytes);
+    return {
+      names: repaired
+        .getForm()
+        .getFields()
+        .map(({ acroField }) => acroField.dict.lookup(PDFName.of('TU')).decodeText()),
+      isFlagged: JSON.stringify(report.needsPerson).includes('form-label')
+    };
+  }
+  const NAMES = ['Street', 'Postal code', 'Town', 'Bank'];
+
+  it('are corrected when they have slipped to the next field, or say nothing', async () => {
+    const { names, isFlagged } = await namesAfter(NAMES, [
+      'Street',
+      'Street',
+      'Postal code',
+      'undefined'
+    ]);
+    assert.deepEqual([names, isFlagged], [NAMES, false]);
+  });
+
+  it('say for whom they are when the same is asked of several persons', async () => {
+    let file;
+    await read(
+      ({ say, title, field }) => {
+        ['Mother', 'Father'].forEach((person, column) => {
+          const x = 60 + column * 240;
+          title(person, x + 40, 690);
+          ['Name', 'Street', 'Town'].forEach((name, row) => {
+            say(name, x, 670 - row * 40);
+            field(x, 646 - row * 40, 200);
+          });
+        });
+        say('We keep these data until the meeting is over.', 60, 500);
+      },
+      bytes => (file = bytes)
+    );
+    const doc = await PDFDocument.load(file);
+    const tooltip = PDFHexString.fromText('Name as in the passport');
+    for (const at of [0, 3]) {
+      doc.getForm().getFields()[at].acroField.dict.set(PDFName.of('TU'), tooltip);
+    }
+    const { bytes } = await repairPdf(new Uint8Array(await doc.save()), { fontProgram });
+    const names = (await PDFDocument.load(bytes))
+      .getForm()
+      .getFields()
+      .map(({ acroField }) => acroField.dict.lookup(PDFName.of('TU')).decodeText());
+    assert.deepEqual(names, [
+      'Mother: Name as in the passport',
+      'Mother: Street',
+      'Mother: Town',
+      'Father: Name as in the passport',
+      'Father: Street',
+      'Father: Town'
+    ]);
+  });
+
+  it('stay when they say more or something else than the page', async () => {
+    const own = ['Street of the tenant', 'Five digits', 'Where you live', 'Bank'];
+    const { names, isFlagged } = await namesAfter(NAMES, own);
+    assert.deepEqual([names, isFlagged], [own, false]);
   });
 });
 

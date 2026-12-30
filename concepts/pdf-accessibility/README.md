@@ -53,11 +53,12 @@ headings.
    stands in that block and the other one differs in more than hyphens, quotation marks or capitals. The word of the
    model is only compared, never kept. An answer without anything to check is `unfounded` and adds no flag.
    Nor does a refused wish to silence a text (`would-be-silent`).
-6. **Flags.** A page found right loses `unsure-order` or `unsure-table` when that is its only reason. It keeps every
+6. **Flags.** Only a page found right loses `unsure-order` or `unsure-table` when that is its only reason. It keeps every
    other reason, such as letters, scans, pictures and fields. A page with two or more reasons, or with form fields,
    keeps them all: in the tests a look missed too much there.
-   For a mistake the model says whether it `misleads` or is `small`. A small one adds no flag. Letters and missing
-   pictures are never small, and an answer without the grade counts as `misleads`.
+   For a mistake the model says whether it `misleads` or is `small`. A small one adds no flag, but it takes none
+   away either: in the last test, 4 of the 5 wrong tables that lost their flag had been called small. Letters and
+   missing pictures are never small, and an answer without the grade counts as `misleads`.
 7. **Picture.** 1,400 pixels on the longest side. Numbers stand where they cover no letters. Letters smaller than
    about 7 points on A4 are hard to read in it.
 
@@ -90,6 +91,15 @@ The test found 8 needless flags afterwards; one came from spaces that were missi
 | Wrong and without a flag | 17 → 4 |
 | Better / really worse | 23 / 0 |
 | Right, but with a flag | 3 → 7 |
+
+A third test, on 60 other pages: 45 with a doubt about the order (24) or a table (21), and 15 without a flag. In it
+a mistake called small still took a flag away; the last column shows the same answers with rule 6 as it is now.
+
+| | Order | Table | Without a flag | Order and table, rule 6 |
+| --- | --- | --- | --- | --- |
+| Read wrongly, before → after | 24 → 18 | 20 → 17 | 8 → 3 | 44 → 35 |
+| Flags taken away, of them from a wrong page | 5, 1 | 8, 5 | none | 9, 2 |
+| Better / worse | 14 / 0 | 7 / 0 | 5 / 0 | 21 / 0 |
 
 What it cannot repair: values in wrong columns, words without spaces, and labels of charts and maps, which stay
 loose words. Such pages are flagged when the model names the mistake. Of the 6 wrong pages left without a flag,
@@ -126,16 +136,27 @@ Steps: `openPdf` → `readPages` (from `translation/engine/pdfPages.js`) → sca
 `engine/arrangeFields.js` goes over the plan of each page with form fields. A file that keeps the tags of its
 author is left alone. It only moves what is there.
 
-1. **Grids are no tables.** A table becomes text and fields when names stand above their fields on several levels,
+1. **Persons side by side** (`formLayout.js`). Columns that ask the same are read one after the other. At least three
+   lines must repeat, with three different texts, or with numbers that count on (`1.` to `3.` beside `4.` to `6.`).
+   What stands above the columns, such as `2. Person`, becomes a heading and part of each field name.
+2. **Grids are no tables.** A table becomes text and fields when names stand above their fields on several levels,
    when each column says the same with fields of its own, when it holds only boxes to tick, or when its columns
    cut words. A table whose heads name its fields stays one.
-2. **Each field follows its name.** It moves only when another name or field, or much text, stands between them. A
-   box to tick goes before its words. The name can stand above, below or left of the field.
-3. **Titles of sections.** A short bold line that stands alone becomes a heading. So does a number in a box of its
+3. **Each field follows its name.** It moves only when another name or field, or much text, stands between them. A
+   box to tick goes before its words. The name can stand above, below or left of the field. The parts of an
+   account number stay together.
+4. **Lines with fields.** A line that is torn, or not read from left to right, becomes one paragraph. The words of a
+   box can stand on two lines.
+5. **Titles of sections.** A short bold line that stands alone becomes a heading. So does a number in a box of its
    own with the line beside it. Names of fields, addresses and lines after a colon do not.
 
-On 15 files with 1,030 fields that have a name on the page, 79 % were read right beside it before and 92 % now.
+On 15 files with 1,041 fields that have a name on the page, 79 % were read right beside it before and 93 % now.
 The rules were written with these files, so expect less elsewhere.
+
+`engine/annotationNodes.js` writes the names. A name from the author stays, with two exceptions. One that says nothing,
+such as `undefined` or `Text1`, is replaced. So is one that belongs to another field of the page, when the internal
+name of the field agrees with the words beside it: in one form all names had slipped by one field. When nothing
+proves which name is right, it stays and the page gets `form-label`.
 
 ### The plan
 
