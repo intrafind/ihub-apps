@@ -16,6 +16,10 @@ import {
   mostOf
 } from '../services/documents/accessibility/engine/structure/glyphs.js';
 import { isTorn } from '../services/documents/accessibility/engine/structure/labels.js';
+import {
+  declaredLanguage,
+  mainLanguage
+} from '../services/documents/accessibility/engine/structure/language.js';
 import { planStructure } from '../services/documents/accessibility/engine/planStructure.js';
 
 const PIXEL =
@@ -1251,5 +1255,160 @@ describe('very many shapes', () => {
     assert.equal(list.length, many.length);
     assert.deepEqual([leastOf(many), mostOf(many)], [0, 399999]);
     assert.deepEqual([leastOf([]), mostOf([])], [Infinity, -Infinity]);
+  });
+});
+
+describe('text on a large drawing', () => {
+  /** Curves all over a page, as behind a poster or in a map. */
+  const drawGround = sheet => {
+    for (let at = 0; at < 60; at += 1) {
+      const [x, y] = [40 + ((at * 83) % 420), 80 + ((at * 131) % 600)];
+      sheet.drawSvgPath('M 0 0 C 30 40 60 -40 95 20', {
+        x,
+        y: y + 40,
+        borderColor: rgb(0.6, 0.7, 0.8),
+        borderWidth: 1
+      });
+    }
+  };
+  const inFigures = plan => all(plan, 'Figure').map(wordsOf).join(' ');
+  const outside = plan =>
+    flat(plan.children)
+      .filter(({ role, text }) => role !== 'Figure' && text)
+      .map(({ text }) => text)
+      .join(' ');
+
+  it('stays text, with its short lines and lists', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      drawGround(sheet);
+      write('Opening hours', 60, 700, 14, bold);
+      PROSE.forEach((line, no) => write(line, 60, 680 - no * 14));
+      write('What we offer', 60, 580, 14, bold);
+      ['Advice', 'Printed forms', 'Help with letters', 'Copies'].forEach((line, no) =>
+        write(line, 60, 560 - no * 30)
+      );
+      PROSE.forEach((line, no) => write(line, 60, 400 - no * 14));
+    });
+    const text = outside(plan);
+    for (const word of ['Opening', 'website', 'Advice', 'Printed forms', 'Help', 'Copies']) {
+      assert.ok(text.includes(word), word);
+    }
+    assert.doesNotMatch(inFigures(plan), /office|Advice|forms/);
+  });
+
+  it('is part of a map when it is a name in it', async () => {
+    const names = [
+      ['Northfield', 90, 610],
+      ['Oakham', 310, 540],
+      ['Millbrook', 205, 455],
+      ['Easton', 412, 380],
+      ['Lowbridge', 133, 300]
+    ];
+    const { plan } = await planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      drawGround(sheet);
+      write('Districts of the town', 60, 790, 16);
+      for (const [name, x, y] of names) write(name, x, y, 8);
+    });
+    const text = inFigures(plan);
+    for (const [name] of names) assert.ok(text.includes(name), name);
+    assert.match(outside(plan), /Districts/);
+  });
+});
+
+describe('what looks like a chart and is none', () => {
+  it('has a table for cells with coloured grounds of their own', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      PROSE.forEach((line, no) => write(line, 60, 780 - no * 14));
+      const xs = [60, 160, 260, 360];
+      [40, 16, 16, 16, 16, 16, 16, 16].reduce((top, height, row) => {
+        xs.forEach((x, column) => {
+          const shade = row === 0 ? 0.8 : row % 2 ? 0.95 : 0.88;
+          sheet.drawRectangle({
+            x,
+            y: top - height,
+            width: 88,
+            height,
+            color: rgb(shade, shade, shade)
+          });
+          const head = ['Place', 'Before', 'After', 'Change'][column];
+          write(row ? (column ? `${row}${column}7` : `Site ${row}`) : head, x + 5, top - 12, 9);
+        });
+        return top - height;
+      }, 680);
+    });
+    assert.equal(all(plan, 'Figure').length, 0);
+    assert.match(plan.children.map(wordsOf).join(' '), /Site 1 117 127 137/);
+  });
+
+  it('has no figure for boxes to tick', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      for (let row = 0; row < 14; row += 1) {
+        for (let column = 0; column < 5; column += 1) {
+          const [x, y] = [300 + column * 15, 650 - row * 14];
+          const stroke = (dx, dy, width, height) =>
+            sheet.drawRectangle({ x: x + dx, y: y + dy, width, height, color: rgb(0, 0, 0) });
+          stroke(0, 0, 10, 0.7);
+          stroke(0, 10, 10, 0.7);
+          stroke(0, 0, 0.7, 10);
+          stroke(10, 0, 0.7, 10);
+        }
+        write(`Reason number ${row + 1}`, 60, 651 - row * 14, 9);
+      }
+      ['yes', 'no', 'why', 'if', 'or'].forEach((word, column) =>
+        write(word, 298 + column * 15, 666, 6)
+      );
+    });
+    assert.equal(all(plan, 'Figure').length, 0);
+    assert.match(plan.children.map(wordsOf).join(' '), /yes/);
+  });
+});
+
+describe('the language of a text', () => {
+  const TEXTS = {
+    de: 'Der Antrag ist bei der Gemeinde zu stellen. Die Frist beginnt mit dem Tag, an dem die Änderung eintritt. Wir helfen Ihnen gern und sind auch am Abend für Sie da.',
+    en: 'The form has to be sent to the office before the end of the month. You can also bring it in person, and we will help you with all of your questions.',
+    fr: "Le formulaire doit être envoyé à la mairie avant la fin du mois. Vous pouvez aussi l'apporter vous-même, et nous sommes là pour répondre à vos questions.",
+    cs: 'Formulář je třeba zaslat na úřad do konce měsíce. Můžete ho také přinést osobně, pokud je to pro vás snazší, a my vám s ním pomůžeme, když bude třeba.',
+    pl: 'Formularz należy wysłać do urzędu przed końcem miesiąca. Można go również przynieść osobiście, jeśli tak jest łatwiej, a my pomożemy przy jego wypełnieniu.'
+  };
+
+  for (const [language, text] of Object.entries(TEXTS)) {
+    it(`knows ${language}, and keeps to it against a wrong name in the file`, () => {
+      assert.equal(mainLanguage(text), language);
+      assert.equal(mainLanguage(text.split(/(?<=[.,])/)[0]), language);
+      assert.equal(declaredLanguage(language, text), language);
+      assert.equal(declaredLanguage(language === 'de' ? 'en-US' : 'de-DE', text), null);
+    });
+  }
+
+  it('does not take single letters and numbers for words', () => {
+    const table = 'Anlage 3 a 12 s 14 v 15 k 16 z 17 o 18 a 19 s 20 Summe Größe Länge v s z k a';
+    assert.equal(mainLanguage(table), null);
+    assert.equal(declaredLanguage('de-DE', table), 'de-DE');
+    const bill =
+      'Rechnung vom 12.03. a 4,50 s 7,20 v z k o a s Zahlbar bis zum 30.04. ohne Abzug. Bitte auf das Konto unten.';
+    assert.equal(mainLanguage(bill), 'de');
+    assert.equal(mainLanguage('12 13 14 15 a b c d 7 8 9'), null);
+  });
+
+  it('believes a name that is one, also of a near language', () => {
+    assert.equal(declaredLanguage('de_AT', TEXTS.de), 'de-AT');
+    assert.equal(declaredLanguage('sk', TEXTS.cs), 'sk');
+    for (const value of ['', 'x', 'german', 'und', 'mul', null]) {
+      assert.equal(declaredLanguage(value, TEXTS.de), null);
+    }
+  });
+
+  it('is the one the file declares when the text says little', async () => {
+    const draw = ({ doc, page }) => {
+      doc.setLanguage('fr-CA');
+      page().write('Plan 4 a 12 s 13 v 14', 60, 700);
+    };
+    assert.equal((await planOf(draw)).plan.language, 'fr-CA');
+    assert.equal((await planOf(draw, { language: 'pl-PL' })).plan.language, 'pl-PL');
   });
 });

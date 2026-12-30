@@ -7,6 +7,7 @@
  *
  * @module services/documents/accessibility/engine/planStructure
  */
+import { textAt } from './pdfObjects.js';
 import { markGrounds } from './structure/shapes.js';
 import {
   boxOnPage,
@@ -29,7 +30,7 @@ import {
 } from './structure/flow.js';
 import { markHeadings, textOf } from './structure/headings.js';
 import { isTorn, labelCells, labelFields } from './structure/labels.js';
-import { mainLanguage } from './structure/language.js';
+import { declaredLanguage, mainLanguage } from './structure/language.js';
 import { headOf, nodeMaker } from './structure/nodes.js';
 import { layPage, readPage } from './structure/page.js';
 import { dropRepeated, markRunning } from './structure/running.js';
@@ -117,9 +118,11 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   blocks = gatherContents(gatherLists(blocks));
 
   const whole = texts.map(({ lines }) => textOf(lines)).join('\n');
-  const found = mainLanguage(whole || allText(states)) || mainLanguage(allText(states));
-  const own = language || LOCALES[found] || found || 'de-DE';
-  const maker = nodeMaker(states, own.slice(0, 2));
+  const every = allText(states);
+  const found = mainLanguage(whole || every) || mainLanguage(every);
+  const declared = doc && declaredLanguage(textAt(doc.catalog, 'Lang'), whole || every);
+  const own = language || declared || LOCALES[found] || found || 'de-DE';
+  const maker = nodeMaker(states, own.split('-')[0]);
   const children = blocks.map(block => maker.blockNode(block));
   const stats = maker.finish();
   // The largest one at the start: a small box can come before the title.

@@ -192,27 +192,44 @@ function legendOf(figure, free, { all }) {
   // A map can have ten thousands of small marks: only those that start close by are compared.
   const starts = new Map();
   for (const { box } of known) {
-    const at = Math.floor(box[0]);
+    const at = `${Math.floor(box[0])}/${Math.floor(widthOf(box))}`;
     if (!starts.has(at)) starts.set(at, []);
     starts.get(at).push(box);
   }
   const hasTwoLike = ({ box }) => {
-    const at = Math.floor(box[0]);
+    const [at, wide] = [Math.floor(box[0]), Math.floor(widthOf(box))];
     let count = 0;
-    for (const other of [at - 1, at, at + 1].flatMap(place => starts.get(place) || [])) {
-      const isLike = Math.abs(other[0] - box[0]) < 1 && Math.abs(widthOf(other) - widthOf(box)) < 1;
-      if (isLike) count += 1;
-      if (count > 1) return true;
+    for (const place of [at, at - 1, at + 1]) {
+      for (const width of [wide, wide - 1, wide + 1]) {
+        for (const other of starts.get(`${place}/${width}`) || []) {
+          const isLike =
+            Math.abs(other[0] - box[0]) < 1 && Math.abs(widthOf(other) - widthOf(box)) < 1;
+          if (isLike) count += 1;
+          if (count > 1) return true;
+        }
+      }
     }
     return false;
   };
   // Marks in line with these belong to the same legend.
-  const marks = small.filter(mark => known.has(mark) || hasTwoLike(mark));
+  const marks = new Map();
+  for (const mark of small.filter(each => known.has(each) || hasTwoLike(each))) {
+    const at = Math.floor((mark.box[1] + mark.box[3]) / 2 / 20);
+    if (!marks.has(at)) marks.set(at, []);
+    marks.get(at).push(mark.box);
+  }
+  const marksAt = (from, to) => {
+    const found = [];
+    for (let at = Math.floor(from / 20); at <= Math.floor(to / 20); at += 1) {
+      if (marks.has(at)) found.push(marks.get(at));
+    }
+    return found.flat();
+  };
   const lines = [...free].filter(
     ({ turn, u0, base, size, text }) =>
       turn === 0 &&
       text.length < 90 &&
-      marks.some(({ box }) => {
+      marksAt(base - 0.3 * size, base + size).some(box => {
         const middle = (box[1] + box[3]) / 2;
         const isBefore = box[2] < u0 + 1 && box[2] > u0 - 2.5 * size;
         return isBefore && middle > base - 0.3 * size && middle < base + size;
@@ -250,6 +267,93 @@ function withLabels(figure, words, free, usual, parts) {
   }
   figure.box = box;
   return [...own];
+}
+
+/** Lines of running text a drawing can have on it, as the title of a map. */
+const MOST_READ = 6;
+
+/** A line that says something, unlike the name of a place or a part. */
+const isSaid = ({ turn, text }) =>
+  turn === 0 && lettersIn({ text }) >= 18 && (text.match(/\p{L}{2,}/gu) || []).length >= 3;
+
+/**
+ * The names and numbers among the lines on a drawing. Text that is read never becomes a part of
+ * it: a large drawing with more than a few such lines on it is the ground of a page, and only
+ * short names far from them are its own.
+ */
+function onlyLabels(words, { isHuge, legend, read, loose }) {
+  const named = loose.filter(line => line.turn === 0 && lettersIn(line) > 3);
+  // The names beside the bars of a chart end at its axis and start anywhere.
+  const isAtAxis = line =>
+    named.filter(
+      other =>
+        Math.abs(other.u1 - line.u1) < 0.15 * line.size &&
+        Math.abs(other.u0 - line.u0) > line.size &&
+        Math.abs(other.base - line.base) < 12 * line.size
+    ).length > 2;
+  // A name of three words stands alone, a text goes on in the next line.
+  const isText = line =>
+    isSaid(line) &&
+    !legend.has(line) &&
+    !isAtAxis(line) &&
+    (line.text.length > 34 ||
+      named.some(
+        other =>
+          other !== line &&
+          Math.abs(other.u0 - line.u0) < 3 * line.size &&
+          Math.abs(other.base - line.base) < 1.7 * line.size
+      ));
+  const said = words.filter(isText);
+  if (isHuge && (read > MOST_READ || said.length > 3)) {
+    const texts = loose.filter(line => line.turn === 0 && (isSaid(line) || line.drawn.length > 24));
+    // Names stand where the drawing wants them; a list and its headings stand at one edge.
+    const isAligned = line =>
+      line.turn === 0 &&
+      lettersIn(line) > 3 &&
+      named.some(other => other !== line && Math.abs(other.u0 - line.u0) < 0.3);
+    return words.filter(
+      line =>
+        line.drawn.length < 20 &&
+        !isAligned(line) &&
+        !texts.some(
+          ({ u0, u1, v0, v1, size }) =>
+            line.u0 < u1 + 4 * size &&
+            line.u1 > u0 - 4 * size &&
+            line.v0 < v1 + 5 * size &&
+            line.v1 > v0 - 5 * size
+        )
+    );
+  }
+  // What stands close to text in the same letters is a part of it.
+  const known = new Set(words);
+  const texts = loose.filter(line => isText(line) && (said.length > 3 || !known.has(line)));
+  if (!texts.length) return words;
+  const isNear = line =>
+    said.length > 3 &&
+    said.some(
+      other =>
+        Math.abs(other.base - line.base) < 1.7 * line.size &&
+        Math.abs(other.size - line.size) < 0.1 * line.size &&
+        Math.min(other.u1, line.u1) > Math.max(other.u0, line.u0)
+    );
+  const labels = new Set(words.filter(line => legend.has(line) || !isNear(line)));
+  // And what goes on at the same edge, also of text beside or below the drawing.
+  const edge = [...texts, ...words.filter(line => !labels.has(line))];
+  while (edge.length) {
+    const from = edge.pop();
+    for (const line of labels) {
+      const goesOn =
+        Math.abs(from.u0 - line.u0) < line.size &&
+        Math.abs(from.base - line.base) < 1.7 * line.size &&
+        Math.abs(from.size - line.size) < 0.1 * line.size &&
+        line.turn === 0 &&
+        /\p{L}/u.test(line.text) &&
+        !legend.has(line) &&
+        !isAtAxis(line);
+      if (goesOn && labels.delete(line)) edge.push(line);
+    }
+  }
+  return [...labels];
 }
 
 /** Lines of running text: long ones that stand under each other from one edge. */
@@ -1183,16 +1287,33 @@ export function layPage(state) {
   const words = wordsOf(glyphs)
     .filter(word => word.length > 1 && word[0].turn === 0)
     .map(word => ({ ...word[0], u1: last(word).u1 }));
+  // By where they stand, so that a line is held against those around it only.
+  const [low, high] = [
+    leastOf(rules.upright.map(({ at }) => at)),
+    mostOf(rules.upright.map(({ at }) => at))
+  ].map(at => Math.floor(at / 50));
+  const placed = across => {
+    const places = new Map();
+    for (const each of across) {
+      const final = Math.min(high, Math.floor(each.u1 / 50));
+      for (let at = Math.max(low, Math.floor(each.u0 / 50)); at <= final; at += 1) {
+        if (!places.has(at)) places.set(at, []);
+        places.get(at).push(each);
+      }
+    }
+    return at => places.get(Math.floor(at / 50)) || [];
+  };
+  const [wordsAt, lettersAt] = [placed(words), placed(letters)];
   const walls = rules.upright
     .filter(({ from, to }) => to - from > 16)
     .filter(
       ({ at, from, to }) =>
         // The edge of a picture between two letters of a word parts nothing.
-        !words.some(
+        !wordsAt(at).some(
           ({ u0, u1, base, size }) =>
             at > u0 + 0.1 * size && at < u1 - 0.1 * size && from < base && to > base + 0.4 * size
         ) &&
-        !letters.some(
+        !lettersAt(at).some(
           ({ u0, u1, base, size }) =>
             at > u0 + 0.25 * (u1 - u0) &&
             at < u1 - 0.25 * (u1 - u0) &&
@@ -1359,6 +1480,14 @@ export function layPage(state) {
       if (figure.isChart || figure.shapes.length > 5) {
         words = withLabels(figure, words, free, usual, parts);
       }
+      words = onlyLabels(words, {
+        isHuge,
+        loose,
+        legend: legendOf(figure, words, parts),
+        read: loose.filter(
+          line => prose.has(line) && shareInside(itemOf(line, turn).box, figure.box) > 0.6
+        ).length
+      });
     }
     for (const line of words) {
       free.delete(line);

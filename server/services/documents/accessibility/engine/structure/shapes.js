@@ -15,6 +15,7 @@ import {
   heightOf,
   isInside,
   last,
+  median,
   shareInside,
   widthOf,
   addTo,
@@ -125,6 +126,44 @@ function mergedRules(rules) {
   return merged;
 }
 
+const FIELD = 24;
+
+/**
+ * Finds the glyphs in a box without a look at the whole page: `(box) => glyphs`, by the middle of
+ * each glyph and in the order of the page. Spaces are left out.
+ */
+function finderOf(glyphs) {
+  const columns = new Map();
+  let [low, high] = [Infinity, -Infinity];
+  glyphs.forEach((glyph, index) => {
+    if (glyph.isSpace) return;
+    const u = (glyph.u0 + glyph.u1) / 2;
+    const v = glyph.base + 0.3 * glyph.size;
+    if (!Number.isFinite(u) || !Number.isFinite(v)) return;
+    const [column, row] = [Math.floor(u / FIELD), Math.floor(v / FIELD)];
+    if (!columns.has(column)) columns.set(column, new Map());
+    const rows = columns.get(column);
+    if (!rows.has(row)) rows.set(row, []);
+    rows.get(row).push({ glyph, index, u, v });
+    low = Math.min(low, row);
+    high = Math.max(high, row);
+  });
+  return box => {
+    const found = [];
+    const first = Math.max(low, Math.floor(box[1] / FIELD));
+    const final = Math.min(high, Math.floor(box[3] / FIELD));
+    for (const [column, rows] of columns) {
+      if (column < Math.floor(box[0] / FIELD) || column > Math.floor(box[2] / FIELD)) continue;
+      for (let row = first; row <= final; row += 1) {
+        for (const each of rows.get(row) || []) {
+          if (isInside(box, each.u, each.v)) found.push(each);
+        }
+      }
+    }
+    return found.sort((a, b) => a.index - b.index).map(({ glyph }) => glyph);
+  };
+}
+
 const TOUCH = 3.2;
 
 /** Groups of boxes that touch or nearly touch each other. */
@@ -139,11 +178,15 @@ export function clustersOf(items, room, { limit = 6000, joins = () => true } = {
   };
   const order = items.map((_, index) => index).sort((a, b) => items[a].box[0] - items[b].box[0]);
   // What is still open to the right; a page full of tiny strokes is cut short, not looked at for minutes.
-  let open = [];
+  const open = [];
   let work = 0;
   for (const index of order) {
     const { box } = items[index];
-    open = open.filter(other => items[other].box[2] + room >= box[0]);
+    let kept = 0;
+    for (const other of open) {
+      if (items[other].box[2] + room >= box[0]) open[kept++] = other;
+    }
+    open.length = kept;
     work += open.length;
     for (const other of open) {
       const low = items[other].box;
@@ -323,6 +366,7 @@ export function figuresOf(parts, taken, glyphs) {
   const isTaken = box => taken.some(table => shareInside(box, table) > 0.9);
   const isSheet = box => shareInside(sheet, box) > 0.85;
   const figures = [];
+  const glyphsIn = finderOf(glyphs);
 
   // One picture can be stored in stripes.
   const small = pictures.filter(({ box }) => !isSheet(box));
@@ -336,7 +380,7 @@ export function figuresOf(parts, taken, glyphs) {
 
   const pieces = [
     ...drawn.filter(
-      shape => !isSheet(shape.box) && !(isBoxes(shape) && holdsWords(shape.box, glyphs))
+      shape => !isSheet(shape.box) && !(isBoxes(shape) && holdsWords(shape.box, glyphsIn))
     ),
     // A large plain rectangle is a frame or a ground; it would tie everything on it together.
     ...areas.filter(
@@ -344,7 +388,7 @@ export function figuresOf(parts, taken, glyphs) {
         !shape.isBlank &&
         areaOf(shape.box) < 0.06 * areaOf(sheet) &&
         !isTaken(shape.box) &&
-        !holdsText(shape.box, glyphs)
+        !holdsText(shape.box, glyphsIn)
     ),
     ...[...level, ...upright].flatMap(({ shape }) => (shape && !isTaken(shape.box) ? [shape] : []))
   ];
@@ -353,10 +397,7 @@ export function figuresOf(parts, taken, glyphs) {
       const box = around(group.map(shape => shape.box));
       const [width, height] = [widthOf(box), heightOf(box)];
       if (width < SMALLEST || height < SMALLEST) continue;
-      const inside = glyphs.filter(
-        ({ u0, u1, base, size, isSpace }) =>
-          !isSpace && isInside(box, (u0 + u1) / 2, base + 0.3 * size)
-      );
+      const inside = glyphsIn(box);
       if (!isDrawing(group, box, inside)) continue;
       const count = group.filter(shape => kindOf(shape) === 'drawing').length;
       figures.push({ box, shapes: group, isPicture: false, isRich: count >= 4 });
@@ -365,13 +406,26 @@ export function figuresOf(parts, taken, glyphs) {
   addTo(figures, lineChartsOf(drawn, level, sheet));
   addTo(figures, denseOf(parts, taken, glyphs));
   const free = areas.filter(shape => !shape.isBlank && !isSheet(shape.box) && !isTaken(shape.box));
-  for (const chart of barChartsOf(free, glyphs, level)) figures.push(chart);
+  for (const chart of barChartsOf(free, { glyphs, glyphsIn }, level)) figures.push(chart);
   const open = areas.filter(
-    ({ box }) => !isSheet(box) && !isTaken(box) && !holdsWords(box, glyphs)
+    ({ box }) => !isSheet(box) && !isTaken(box) && !holdsWords(box, glyphsIn)
   );
   for (const figure of figures)
     if (!figure.isPicture && figure.isRich) withNeighbours(figure, open);
   return joinedFigures(figures);
+}
+
+/** Level and upright strokes of one length, about as many of each: boxes to tick, not a picture. */
+function areTickBoxes(shapes) {
+  const strokes = shapes.filter(({ box }) => Math.min(widthOf(box), heightOf(box)) < 1.6);
+  const long = median(strokes.map(({ box }) => Math.max(widthOf(box), heightOf(box))));
+  const alike = strokes.filter(
+    ({ box }) => long > 5 && near(Math.max(widthOf(box), heightOf(box)), long, 0.25 * long)
+  );
+  const level = alike.filter(({ box }) => widthOf(box) > heightOf(box)).length;
+  return (
+    alike.length > 0.7 * shapes.length && Math.min(level, alike.length - level) > 0.3 * alike.length
+  );
 }
 
 /** Fields of many small marks: the points of a chart, the squares of a code to scan. */
@@ -380,9 +434,9 @@ function denseOf({ all }, taken, glyphs) {
   const small = all.filter(
     ({ box, isPicture, isFilled, color }) =>
       !isPicture &&
-      !(isFilled !== false && color?.every(value => value > 246)) &&
       Math.min(widthOf(box), heightOf(box)) < 8 &&
-      Math.max(widthOf(box), heightOf(box)) < 45
+      Math.max(widthOf(box), heightOf(box)) < 45 &&
+      !(isFilled !== false && color?.every(value => value > 246))
   );
   if (small.length < 80) return [];
   const fields = new Map();
@@ -400,7 +454,7 @@ function denseOf({ all }, taken, glyphs) {
     const box = around(shapes.map(shape => shape.box));
     const count = (widthOf(box) / STEP) * (heightOf(box) / STEP);
     const isField = Math.min(widthOf(box), heightOf(box)) > 25 && group.length > 0.4 * count;
-    if (shapes.length < 80 || !isField) return [];
+    if (shapes.length < 80 || !isField || areTickBoxes(shapes)) return [];
     if (taken.some(table => shareInside(box, table) > 0.5)) return [];
     const letters = glyphs.filter(({ isSpace, u0, base }) => !isSpace && isInside(box, u0, base));
     return letters.length > 30
@@ -515,8 +569,18 @@ function standsInTable(box, bars, rows) {
   return beside.length >= 4;
 }
 
+/** Whether the parts of the bars end where those of all the others do: the rows of a table. */
+function endAlike(bars, end) {
+  const ends = bars.map(({ shapes }) => new Set(shapes.map(({ box }) => Math.round(box[end]))));
+  const all = ends.flatMap(own => [...own]);
+  const shared = all.filter(at =>
+    ends.every(own => own.has(at) || own.has(at - 1) || own.has(at + 1))
+  );
+  return shared.length > 0.7 * all.length;
+}
+
 /** Bars that stand on one line, equally wide and not equally long. */
-function barChartsOf(parts, glyphs, level) {
+function barChartsOf(parts, { glyphs, glyphsIn }, level) {
   const charts = [];
   const used = new Set();
   // Some producers draw everything twice.
@@ -560,29 +624,23 @@ function barChartsOf(parts, glyphs, level) {
       const gaps = sides.slice(1).filter(([start], index) => start - sides[index][1] > 0.08 * wide);
       if (gaps.length < 0.6 * (sides.length - 1)) continue;
       if (places.size < 3 || lengths.size < 3 || wide < 3) continue;
+      if (endAlike(bars, end)) continue;
       const box = around(bars.map(bar => bar.box));
-      const words = glyphs.filter(
-        ({ isSpace, u0, u1, base, size }) =>
-          !isSpace && bars.some(bar => isInside(bar.box, (u0 + u1) / 2, base + 0.3 * size))
-      ).length;
-      const inside = glyphs.filter(
-        ({ isSpace, u0, u1, base, size }) =>
-          !isSpace && isInside(box, (u0 + u1) / 2, base + 0.3 * size)
-      ).length;
-      const own = bars.flatMap(({ shapes }) => shapes);
-      const pieces = own.length;
-      if (words > 10 * pieces || inside > 25 * pieces) continue;
-      if (standsInTable(box, bars, rows)) continue;
-      // In and between the bars of a chart stand numbers, hardly any words.
       const isOn = ({ u0, u1, base, size }, area) =>
         isInside(area, (u0 + u1) / 2, base + 0.3 * size);
-      const named = glyphs.filter(
-        glyph => !glyph.turn && /\p{L}/u.test(glyph.char) && isOn(glyph, box)
-      );
+      const inside = glyphsIn(box);
+      const words = inside.filter(glyph => bars.some(bar => isOn(glyph, bar.box))).length;
+      const own = bars.flatMap(({ shapes }) => shapes);
+      const pieces = own.length;
+      if (words > 10 * pieces || inside.length > 25 * pieces) continue;
+      if (standsInTable(box, bars, rows)) continue;
+      // In and between the bars of a chart stand numbers, hardly any words.
+      const named = inside.filter(glyph => !glyph.turn && /\p{L}/u.test(glyph.char));
       const between = named.filter(glyph => !own.some(shape => isOn(glyph, shape.box)));
       if (between.length > 45 || named.length > 60) continue;
       // Stacked parts and lighter bars behind belong to it.
-      const rest = parts.filter(shape => !own.includes(shape) && shareInside(shape.box, box) > 0.7);
+      const known = new Set(own);
+      const rest = parts.filter(shape => !known.has(shape) && shareInside(shape.box, box) > 0.7);
       for (const shape of [...bars, ...own, ...rest]) used.add(shape);
       // The lines behind the bars reach as far as the chart does.
       const lines = level.filter(
@@ -685,13 +743,9 @@ export function besideText(figure, lines) {
 }
 
 /** Whether an area is the ground of a text, not a box with a name in it. */
-function holdsText(box, glyphs) {
+function holdsText(box, glyphsIn) {
   if (widthOf(box) < 60 || heightOf(box) < 20) return false;
-  let count = 0;
-  for (const { u0, u1, base, size, isSpace } of glyphs) {
-    if (!isSpace && isInside(box, (u0 + u1) / 2, base + 0.3 * size)) count += 1;
-  }
-  return count > 60;
+  return glyphsIn(box).length > 60;
 }
 
 /** Rectangles, or several of them drawn at once. */
@@ -702,13 +756,9 @@ const isBoxes = ({ hasCurves, points, isLine, isPicture, isShading }) =>
   (points === undefined || points <= 12 || (points % 5 === 0 && !isLine));
 
 /** Whether words, and not only numbers as on the bars of a chart, stand in a box. */
-function holdsWords(box, glyphs) {
+function holdsWords(box, glyphsIn) {
   if (widthOf(box) < 20 || heightOf(box) < 5) return false;
-  let count = 0;
-  for (const { char, u0, u1, base, size } of glyphs) {
-    if (isInside(box, (u0 + u1) / 2, base + 0.3 * size) && /\p{L}/u.test(char)) count += 1;
-  }
-  return count > 12;
+  return glyphsIn(box).filter(({ char }) => /\p{L}/u.test(char)).length > 12;
 }
 
 /** Whether coloured rectangles and lines are the rows and columns below words. */
