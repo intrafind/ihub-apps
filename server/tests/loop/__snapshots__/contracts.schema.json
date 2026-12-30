@@ -4484,6 +4484,17 @@
                 "exclusiveMinimum": 0,
                 "maximum": 9007199254740991
               },
+              "alwaysParallel": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 10
+                }
+              },
               "applyDefaults": {
                 "type": "boolean"
               },

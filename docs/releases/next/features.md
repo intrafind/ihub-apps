@@ -989,10 +989,11 @@ You can now add a skill to every app at once, instead of listing it in each app.
 
 ## Chats Hand Parts of a Task to Sub-Agents (Preview)
 
-**For:** users · **Available:** when your administrator switches on sub-agents for an app
+**For:** users · **Available:** preview, off by default
 
 For research that takes many searches, a chat can now hand parts of the task to sub-agents. Each
-sub-agent reads on its own and writes a report; the answer uses the reports.
+sub-agent reads on its own and writes a report; the answer uses the reports. Your administrator
+switches sub-agents on for an app.
 
 - A line above the answer says what the sub-agents came to: **3 sub-agents · 2 done · 1 running**.
 - Select it to see a row per sub-agent, with its steps. **Report** opens its report beside the chat.
@@ -1006,15 +1007,15 @@ sub-agent reads on its own and writes a report; the answer uses the reports.
 
 ## Sub-Agents: Decide Which Apps Use Them and What They May Cost (Preview)
 
-**For:** admins · **Available:** off; switch on **Admin → Features → Sub-agents**
+**For:** admins · **Available:** preview, off by default
 
-You decide per app how much a chat may hand to sub-agents, and you set the limits.
+Switch on **Admin → Features → Sub-agents**. You then decide per app how much a chat may hand to sub-agents, and you set the limits.
 
 - **Admin → Apps → an app → Knowledge and tools → Tools → Delegation to sub-agents**: **Off**,
   **Normal** or **Extensive**. Only **Chat** and **Web Chat** start at **Normal**.
 - A model can lower the level for its chats, and a group can lower the limits for its members.
-- With the shipped limits, the sub-agents of one answer use at most about 300,000 tokens at
-  **Normal** and 2,000,000 at **Extensive**.
+- With the shipped limits, the sub-agents of one answer have a budget of about 300,000 tokens
+  at **Normal** and 2,000,000 at **Extensive**. The last step of a sub-agent can go over it.
 - **Admin → Runs**, the audit log and four metrics show what sub-agents do. A sub-agent can also go
   on after the answer, when you allow it under **Admin → Platform → Limits & retention**.
 
