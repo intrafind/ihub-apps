@@ -170,39 +170,6 @@ function takeTitle(table) {
   return { kind: 'text', lines, mark: null };
 }
 
-const CAPTIONED = /^tab(?:elle|le|\.)\s?\w*\d/i;
-const isCaption = block => block?.lines && CAPTIONED.test(block.lines[0].text);
-
-/** The last words of a caption, read as the only name in the first row below it. */
-function restOfCaption(above, table) {
-  if (table.rows < 4) return;
-  const first = table.cells.filter(cell => cell.row === 0 && isFilled(cell));
-  const isWithin = first.length === 1 && first[0].blocks.length === 1;
-  const at = isWithin && isCaption(first[0].blocks[0]) ? 1 : 0;
-  const before = at ? first[0].blocks[0] : above;
-  if (!isCaption(before)) return;
-  const own = table.cells.filter(({ row }) => row === at);
-  const filled = own.filter(isFilled);
-  if (filled.length !== 1 || own.some(({ rowSpan }) => rowSpan > 1)) return;
-  const end = last(before.lines);
-  const [line, ...more] = linesIn(filled[0]);
-  const goesOn =
-    line &&
-    !more.length &&
-    end.base - line.base < 1.7 * end.size &&
-    Math.abs(line.size - end.size) < 0.05 * end.size &&
-    isBold(line) === isBold(end) &&
-    line.u0 < end.u0 + 0.5 * (end.u1 - end.u0) &&
-    end.u1 > line.u1;
-  if (!goesOn) return;
-  before.lines = [...before.lines, line];
-  if (before.box) before.box = [before.box[0], line.v0, before.box[2], before.box[3]];
-  table.cells = table.cells.filter(cell => !own.includes(cell));
-  for (const cell of table.cells) if (cell.row > at) cell.row -= 1;
-  table.rows -= 1;
-  if (table.headRows > at) table.headRows -= 1;
-}
-
 /** Words alone in their row, in the middle of the table: the name of the rows below. */
 function spreadGroups(table) {
   for (let row = 1; row < table.rows - 1; row += 1) {
@@ -234,62 +201,8 @@ function spreadGroups(table) {
   }
 }
 
-/** A column that only stands below the wide name of the one beside it, with nothing in it. */
-function dropEmpty(table) {
-  if (table.isDrawn) return;
-  const covers = ({ column, colSpan }, at) => column <= at && column + colSpan > at;
-  for (let at = table.columns - 1; at > 1; at -= 1) {
-    const own = table.cells.filter(cell => covers(cell, at));
-    if (!own.some(cell => cell.colSpan === 2 && isFilled(cell) && cell.column === at - 1)) continue;
-    if (own.some(cell => cell.colSpan === 1 && isFilled(cell))) continue;
-    table.cells = table.cells.filter(cell => !own.includes(cell) || cell.colSpan > 1);
-    for (const cell of table.cells) {
-      if (own.includes(cell)) cell.colSpan -= 1;
-      else if (cell.column > at) cell.column -= 1;
-    }
-    table.columns -= 1;
-  }
-}
-
-/** A caption beside the lower end of a table, read as the values of one more column. */
-function captionBeside(table) {
-  const at = table.columns - 1;
-  if (at < 2 || table.isDrawn) return null;
-  const own = table.cells.filter(({ column, colSpan }) => column + colSpan > at);
-  const filled = own.filter(isFilled).sort((a, b) => a.row - b.row);
-  if (!filled.length || filled.some(({ column }) => column < at)) return null;
-  const lines = filled.flatMap(linesIn);
-  const isOne = lines.every((line, no) => !no || lines[no - 1].base - line.base < 1.7 * line.size);
-  if (!isOne || !CAPTIONED.test(lines[0]?.text) || filled.length > 0.4 * table.rows) return null;
-  table.cells = table.cells.filter(cell => cell.column < at);
-  for (const cell of table.cells) cell.colSpan = Math.min(cell.colSpan, at - cell.column);
-  table.columns = at;
-  return { kind: 'text', lines, mark: null };
-}
-
-/** The first line of a name in the head that was left above the table: `Post-` over `code`. */
-function nameAbove(above, table) {
-  if (above?.kind !== 'text' || above.lines?.length !== 1) return false;
-  const [line] = above.lines;
-  if (!/\p{Ll}-$/u.test(line.text)) return false;
-  const cell = table.cells.find(own => {
-    const [first] = linesIn(own);
-    return (
-      own.row === 0 &&
-      first &&
-      /^\p{Ll}/u.test(first.text) &&
-      Math.abs(first.u0 - line.u0) < line.size &&
-      Math.abs(first.size - line.size) < 0.05 * line.size &&
-      line.base - first.base < 1.7 * line.size
-    );
-  });
-  if (!cell) return false;
-  cell.blocks[0].lines = [line, ...cell.blocks[0].lines];
-  return true;
-}
-
 /** The words of a line with wide gaps between them, each as a line of its own. */
-function partsOf({ drawn, size }) {
+export function partsOf({ drawn, size }) {
   const parts = [];
   for (const glyph of [...drawn].sort((a, b) => a.u0 - b.u0)) {
     const before = parts.length && last(last(parts));
@@ -403,34 +316,6 @@ function splitHeads(table) {
   return [table];
 }
 
-/** Two names in the first column, one above and one below the values of both. */
-function joinNames(table) {
-  const at = (row, column) =>
-    table.cells.find(cell => cell.row === row && cell.column === column && cell.colSpan === 1);
-  const isAlone = row =>
-    table.cells.every(
-      cell => cell.row !== row || ((!cell.column || !isFilled(cell)) && cell.rowSpan === 1)
-    );
-  for (let row = table.rows - 2; row > 0; row -= 1) {
-    const [above, name, below] = [row - 1, row, row + 1].map(own => at(own, 0));
-    if (!above || !name || !below || isFilled(name) || !isFilled(above) || !isFilled(below))
-      continue;
-    const values = table.cells.filter(cell => cell.row === row).flatMap(linesIn);
-    if (!values.length || !isAlone(row - 1) || !isAlone(row + 1)) continue;
-    const [first, second] = [linesIn(above), linesIn(below)];
-    if (first.length !== 1 || second.length !== 1) continue;
-    if (first[0].base - second[0].base > 1.7 * first[0].size) continue;
-    name.blocks = [...above.blocks, ...below.blocks];
-    table.cells = table.cells.filter(cell => cell.row !== row - 1 && cell.row !== row + 1);
-    for (const cell of table.cells) {
-      if (cell.row > row) cell.row -= 2;
-      else if (cell.row === row) cell.row -= 1;
-    }
-    table.rows -= 2;
-    row -= 1;
-  }
-}
-
 /** Texts of a cell that stand on one line are read from left to right. */
 function sortLevel(cell) {
   const [first] = linesIn(cell);
@@ -450,23 +335,17 @@ export function nameTables(blocks) {
   const gone = new Set();
   const named = blocks.flatMap((block, index) => {
     if (block.kind !== 'table') return [block];
-    const above = blocks[index - 1];
     for (const cell of block.cells) sortLevel(cell);
-    if (nameAbove(above, block)) gone.add(above);
-    restOfCaption(above, block);
     for (const own of groupsAbove(blocks, index, block)) gone.add(own);
-    const beside = captionBeside(block);
     const title = takeTitle(block);
     partGroups(block);
     const parts = splitHeads(block);
     for (const table of parts.filter(({ kind }) => kind === 'table')) {
-      dropEmpty(table);
       freeUnit(table);
       spreadUnit(table);
-      joinNames(table);
       spreadGroups(table);
     }
-    return [beside, title, ...parts].filter(Boolean);
+    return [title, ...parts].filter(Boolean);
   });
   return named.filter(block => !gone.has(block));
 }

@@ -10,6 +10,7 @@
  */
 import { isBold, last, sharesColor, addTo, leastOf, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
+import { partsOf } from './tableNames.js';
 
 const ENDED = /[.!?:;…]["“”»)\]]*\d{0,3}$/;
 const CAPTION =
@@ -387,8 +388,8 @@ function columnsUnder(before, block, shift) {
   const places = [];
   for (const [at, own] of below.entries()) {
     if (!own) {
-      if (above.length !== below.length) return null;
-      places.push(at);
+      if (above.length > below.length) return null;
+      places.push(above.length === below.length ? at : (last(places) ?? 0));
       continue;
     }
     const shared = above.map(range =>
@@ -396,13 +397,58 @@ function columnsUnder(before, block, shift) {
     );
     const most = mostOf(shared);
     const place = shared.indexOf(most);
-    if (most <= 0 || (places.length && place <= last(places))) return null;
+    // The number and the name of a row can stand in one column above.
+    const isName = place === 0 && !last(places);
+    if (most <= 0 || (places.length && place <= last(places) && !isName)) return null;
     places.push(place);
   }
   return places;
 }
 
 const MOST_BETWEEN = 3;
+
+/** Lines between two parts of a table, as close as its rows: each is a row that was not found. */
+function rowsBetween(before, block, between) {
+  if (!between.every(({ kind, level, lines }) => kind === 'text' && !level && lines)) return null;
+  const linesIn = ({ cells }) =>
+    cells.flatMap(({ blocks }) => blocks.flatMap(own => own.lines || []));
+  const [above, below] = [linesIn(before), linesIn(block)].map(lines =>
+    lines.filter(({ turn, page }) => !turn && (page ?? block.page) === block.page)
+  );
+  if (!above.length || !below.length) return null;
+  const lines = between.flatMap(own => own.lines).sort((a, b) => b.base - a.base);
+  const steps = [
+    leastOf(above.map(({ base }) => base)),
+    ...lines.map(({ base }) => base),
+    mostOf(below.map(({ base }) => base))
+  ];
+  const ranges = rangesOf(before);
+  const [left, right] = [leastOf(above.map(({ u0 }) => u0)), mostOf(above.map(({ u1 }) => u1))];
+  const isClose = steps.slice(1).every((base, at) => steps[at] - base < 2 * lines[0].size);
+  const isWithin = lines.every(
+    ({ turn, u0, u1, size }) => !turn && u0 > left - size && u1 < right + size
+  );
+  if (!isClose || !isWithin) return null;
+  const rows = [];
+  for (const line of lines) {
+    const isLevel = last(rows) && Math.abs(last(rows).base - line.base) < 0.4 * line.size;
+    if (isLevel) last(rows).lines.push(line);
+    else rows.push({ base: line.base, lines: [line] });
+  }
+  return rows.map(row => {
+    const parts = row.lines.flatMap(partsOf).sort((a, b) => a.u0 - b.u0);
+    const columns = parts.map(({ u0, u1 }) => {
+      const shared = ranges.map(range =>
+        range ? Math.min(range[1], u1) - Math.max(range[0], u0) : -Infinity
+      );
+      return shared.indexOf(mostOf(shared));
+    });
+    return parts.map((line, at) => ({
+      line: Object.assign(line, { page: block.page }),
+      column: parts.length > 1 ? columns[at] : null
+    }));
+  });
+}
 
 /**
  * Whether a table without names of columns goes on with the one before: right below it, or at the
@@ -411,12 +457,23 @@ const MOST_BETWEEN = 3;
 function nextPart(before, block, between, headRowsOf) {
   const end = before.endPage ?? before.page;
   const [a, b] = [before.lastBox || before.box, block.box];
-  if (!a || !b || headRowsOf(block) || !headRowsOf(before)) return null;
+  if (!a || !b || headRowsOf(block)) return null;
   const isSamePage = block.page === end;
   const gap = a[1] - b[3];
+  if (!headRowsOf(before)) {
+    // Nothing names the columns: only what stands right below in the same ones goes on.
+    if (!isSamePage || gap > 30 || Math.min(before.columns, block.columns) < 3) return null;
+    if (!columnsUnder(before, block, 0)) return null;
+  }
   if (isSamePage) {
     const shared = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
-    if (between.length || gap < -8 || gap > 45 || shared < 0.7 * (a[2] - a[0])) return null;
+    if (shared < 0.7 * (a[2] - a[0]) || gap < -8) return null;
+    if (between.length) {
+      const places = columnsUnder(before, block, 0);
+      const rows = places && rowsBetween(before, block, between);
+      return rows ? { places, rows } : null;
+    }
+    if (gap > 45) return null;
   } else {
     const isSmall = ({ kind, level, lines }) => kind === 'text' && !level && lines.length < 3;
     if (block.page !== end + 1 || between.length > MOST_BETWEEN || !between.every(isSmall))
@@ -452,6 +509,22 @@ export function joinTables(blocks, onRepeated, headRowsOf) {
       if (part) {
         places = part.places;
         before = host;
+        if (part.rows) {
+          result.splice(result.indexOf(host) + 1);
+          for (const row of part.rows) {
+            for (const { line, column } of row) {
+              const blocks = [{ kind: 'text', lines: [line], mark: null, page: block.page }];
+              const wide = { column: 0, colSpan: before.columns };
+              before.cells.push({
+                row: before.rows,
+                rowSpan: 1,
+                ...(column === null ? wide : { column, colSpan: 1 }),
+                blocks
+              });
+            }
+            before.rows += 1;
+          }
+        }
         // It belongs to that table, but nobody knows which value to which name.
         if (!places) block.isLoosePart = true;
       }
@@ -462,7 +535,10 @@ export function joinTables(blocks, onRepeated, headRowsOf) {
       continue;
     }
     let head = 0;
+    // Two rows with the same values on one page are two rows; only a head comes back.
+    const isNameless = block.page === (before.endPage ?? before.page) && !headRowsOf(before);
     while (
+      !isNameless &&
       head < Math.min(block.rows - 1, 4) &&
       head < before.rows &&
       isSameRow(rowTexts(block, head), rowTexts(before, head))
@@ -478,6 +554,13 @@ export function joinTables(blocks, onRepeated, headRowsOf) {
       if (places) {
         own.column = places[cell.column];
         own.colSpan = places[cell.column + cell.colSpan - 1] - own.column + 1;
+        const same = before.cells.find(
+          ({ row, column }) => row === own.row && column === own.column
+        );
+        if (same) {
+          addTo(same.blocks, own.blocks);
+          continue;
+        }
       }
       before.cells.push(own);
     }

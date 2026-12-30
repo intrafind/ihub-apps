@@ -528,8 +528,11 @@ export function linesOf(glyphs, walls = []) {
       const gap = run.u0 - line.u1;
       const size = Math.min(run.size, line.size);
       const isNext = run.first - line.last < 6 && run.first > line.last;
+      // A value beside a number or a dash is the one of the next column, not what the sign counts.
+      const isSaid = gap < 1.2 * size || /[^\d\s.,%€+–-]/u.test(run.text);
       const isMark =
         line.drawn.length < 10 &&
+        isSaid &&
         ((BULLET.test(line.text) && gap < 6 * size) ||
           (NUMBER.test(line.text) && gap < 4 * size) ||
           (SECTION.test(line.text) && gap < 6 * size) ||

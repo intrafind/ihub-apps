@@ -1016,7 +1016,7 @@ export function readingOrder(items, context, notes, depth = 0) {
     const own = group.bands.flatMap(band => band.items);
     const gutters = guttersOf(group.spans, room);
     if (!group.isWide || !gutters.length || depth > DEEPEST) {
-      result.push(signFirst(own) || group.bands.flatMap(band => bandInOrder(band.items)));
+      result.push(group.bands.flatMap(band => bandInOrder(band.items)));
       continue;
     }
     if (group.paged) {
@@ -1275,18 +1275,6 @@ function answeredBands(bands) {
     else joined.push(part);
     return joined;
   }, []);
-}
-
-/** The lines of a group with one sign left of all of them, as the letter of a row, in order. */
-function signFirst(items) {
-  if (items.length < 3 || !items.every(({ line }) => line)) return null;
-  const [sign, ...rest] = [...items].sort((a, b) => a.box[0] - b.box[0]);
-  const isSign =
-    /^\(?[\p{L}\d]{1,3}[.)]?$/u.test(sign.line.text) &&
-    rest.every(({ box }) => box[0] > sign.box[2] + 1) &&
-    sign.line.base < mostOf(rest.map(({ line }) => line.base)) + 1 &&
-    sign.line.base > leastOf(rest.map(({ line }) => line.base)) - 1;
-  return isSign ? [sign, ...bandInOrder(rest)] : null;
 }
 
 /** The lines of a band of names and values, each read from left to right. */

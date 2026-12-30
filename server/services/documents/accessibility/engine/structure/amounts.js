@@ -119,6 +119,18 @@ function rowsOf(glyphs) {
 
 const isCaption = ({ words: [first, second] }) => TABLE_NAME.test(`${first.text} ${second?.text}`);
 
+/** Years, or `1 2 3 4`, right below the names of the columns: no values, but their last line. */
+function areNames({ words, base, size }, above) {
+  if (!(above?.base - base < 1.6 * size)) return false;
+  const numbers = words.filter(({ hasDigit }) => hasDigit).map(({ text }) => text);
+  return (
+    numbers.every(text => /^(?:19|20)\d\d$/.test(text)) ||
+    (numbers.length > 2 &&
+      numbers.length === words.length &&
+      numbers.slice(1).every((text, at) => Number(text) === Number(numbers[at]) + 1))
+  );
+}
+
 /** Rows with several amounts, one below the other; a few without can stand between them. */
 function stretchesOf(rows) {
   const stretches = [];
@@ -137,7 +149,7 @@ function stretchesOf(rows) {
         close();
     }
     if (own) own.rows.push(row);
-    if (row.amounts > 1) {
+    if (row.amounts > 1 && (own || !areNames(row, rows[at - 1]))) {
       own ??= { first: at, rows: [row], full: [] };
       own.full.push(row);
     }
@@ -186,6 +198,36 @@ function placesOf(full) {
     else if (place.parted > before.parted) kept[kept.length - 1] = place;
   }
   return kept.map(({ at }) => at);
+}
+
+/** The stretches of a page; those with the same columns, and only words between them, are one. */
+function joinedStretches(rows) {
+  const joined = [];
+  for (const stretch of stretchesOf(rows)) {
+    const next = { ...stretch, places: placesOf(stretch.full) };
+    const before = last(joined);
+    const between = before && rows.slice(before.first + before.rows.length, next.first);
+    const places = before ? placesOf([...before.full, ...next.full]) : [];
+    const isOne =
+      between?.length < 13 &&
+      places.length > 1 &&
+      places.length === next.places.length &&
+      places.length === before.places.length &&
+      between.every(
+        (row, no) =>
+          !isCaption(row) &&
+          phrasesOf(row, next.places).length === 1 &&
+          (between[no - 1] ?? last(before.rows)).base - row.base < 3 * row.size
+      );
+    if (!isOne) {
+      joined.push(next);
+      continue;
+    }
+    before.rows = [...before.rows, ...between, ...next.rows];
+    before.full = [...before.full, ...next.full];
+    before.places = places;
+  }
+  return joined;
 }
 
 /** Names and numbers that only grow: the pages of a table of contents, also as `11 - 13`. */
@@ -495,8 +537,7 @@ export function amountTablesOf(glyphs) {
   const digits = drawn.filter(({ char }) => char >= '0' && char <= '9').length;
   if (digits < 2 * FEWEST) return [];
   const rows = rowsOf(drawn);
-  return stretchesOf(rows).flatMap(stretch => {
-    const places = placesOf(stretch.full);
+  return joinedStretches(rows).flatMap(({ places, ...stretch }) => {
     if (!places.length || isContents(stretch.full, places)) return [];
     for (const row of sumsBelow(rows, stretch, places)) stretch.rows.push(row);
     for (const row of restOfLast(rows, stretch, places)) stretch.rows.push(row);
@@ -604,7 +645,7 @@ export function betterTables(glyphs, blocks) {
     if (own < 0.85 * all || own < 8) return false;
     const isNameless = names.length > 3 && namedIn(read, names) < 0.4 * namedIn(made, names);
     // One table that was read as several.
-    const isSplit = isWhole && own === all && partsOf(read, amounts) > 1;
+    const isSplit = isWhole && own > placedIn(read, amounts) && partsOf(read, amounts) > 1;
     return isNameless || isSplit || placedIn(read, amounts) < 0.8 * own;
   });
   for (const { atom } of better)

@@ -1062,139 +1062,103 @@ function piecesOf(glyphs) {
   return pieces;
 }
 
-const VALUE = /^(?:[-–+±]?[\d.,]+%?|[-–—.xX*]|n\.?a\.?)$/;
+const VALUE = /^(?:\(?[-–+±]?[\d.,]+%?\)?|[-–—.xX*…/]|n\.?a\.?)$/;
 const isValue = piece => VALUE.test(piece.map(({ char }) => char).join(''));
 
-/**
- * One cell below the head that holds all rows of a table: neither the lines between the rows nor
- * those between the columns were drawn there. Each line with a value in most columns is a row.
- */
-function splitWhole(table) {
-  const { columns, starts } = table;
-  if (columns < 3) return table;
+/** The lines of a cell over several columns, and which of them has something in several of them. */
+function linesAcross({ starts }, cell) {
+  const edges = starts.filter(({ at }) => at >= cell.column && at < cell.column + cell.colSpan);
   const columnAt = piece => {
     const middle = (piece[0].u0 + last(piece).u1) / 2;
-    let found = starts[0];
-    for (const edge of starts) if (middle >= edge.u) found = edge;
+    let found = edges[0];
+    for (const edge of edges) if (middle >= edge.u) found = edge;
     return found.at;
   };
-  const cells = [];
+  const isAcross = piece =>
+    !isValue(piece) &&
+    edges
+      .slice(1)
+      .some(({ u }) => piece[0].u0 < u - piece[0].size && last(piece).u1 > u + piece[0].size);
+  const lines = piecesByLine(cell.glyphs).map(pieces => {
+    const columns = pieces.map(columnAt);
+    const isWhole = pieces.some(isAcross);
+    const isParted =
+      !isWhole &&
+      new Set(columns).size > 1 &&
+      new Set(columns).size >= 0.8 * pieces.length &&
+      pieces.some((piece, at) => columns[at] > cell.column && isValue(piece));
+    return { pieces, columns, isWhole, isParted };
+  });
+  return { edges, lines };
+}
+
+/** A row whose values stand in one cell with a text over all columns is as many rows. */
+function partRows(table) {
   let added = 0;
-  for (const cell of [...table.cells].sort((a, b) => a.row - b.row || a.column - b.column)) {
-    const own = cell.glyphs.filter(({ isSpace }) => !isSpace);
-    const moved = { ...cell, row: cell.row + added };
-    if (cell.colSpan < columns || cell.rowSpan > 1 || !cell.row || own.length < 4 * columns) {
-      cells.push(moved);
+  const cells = [];
+  for (let row = 0; row < table.rows; row += 1) {
+    const own = table.cells.filter(cell => cell.row === row);
+    const moved = () => own.map(cell => ({ ...cell, row: row + added }));
+    const isPlain = own.every(({ rowSpan }) => rowSpan === 1) && !own.some(isUpright);
+    const mixed =
+      row > 0 &&
+      isPlain &&
+      own.find(cell => {
+        if (cell.colSpan < 2) return false;
+        const { lines } = linesAcross(table, cell);
+        return lines.some(({ isParted }) => isParted) && lines.some(({ isWhole }) => isWhole);
+      });
+    if (!mixed) {
+      addTo(cells, moved());
       continue;
     }
-    const levels = [];
-    for (const glyph of [...own].sort((a, b) => b.base - a.base)) {
-      const level = last(levels);
-      if (level && level.base - glyph.base < 0.4 * glyph.size) level.glyphs.push(glyph);
-      else levels.push({ base: glyph.base, size: glyph.size, glyphs: [glyph] });
+    const runs = [];
+    for (const line of linesAcross(table, mixed).lines) {
+      const [{ base, size }] = line.pieces[0];
+      if (last(runs)?.isWhole !== line.isWhole)
+        runs.push({ isWhole: line.isWhole, top: base + size });
+      last(runs).low = base;
     }
-    for (const level of levels) {
-      const pieces = piecesOf(level.glyphs);
-      level.byColumn = new Map();
-      for (const piece of pieces) {
-        const at = columnAt(piece);
-        level.byColumn.set(at, [...(level.byColumn.get(at) || []), ...piece]);
-      }
-      const values = pieces.filter(piece => columnAt(piece) > 0);
-      level.isRow =
-        values.length >= 0.6 * (columns - 1) &&
-        values.every(isValue) &&
-        new Set(values.map(columnAt)).size === values.length;
-      level.isName = !values.length;
-    }
-    const rows = levels.filter(({ isRow }) => isRow);
-    if (rows.length < 3 || rows.length < 0.5 * levels.length) {
-      cells.push(moved);
-      continue;
-    }
-    // A name over two lines stands above and below the values of its row.
-    for (const level of levels.filter(({ isName }) => isName)) {
-      const row = rows.find(
-        ({ base, byColumn, names }) =>
-          (names || !byColumn.has(0)) && Math.abs(base - level.base) < 1.1 * level.size
-      );
-      if (!row) continue;
-      row.names = true;
-      row.byColumn.set(0, [...(row.byColumn.get(0) || []), ...level.byColumn.get(0)]);
-      level.isGone = true;
-    }
-    const left = levels.filter(({ isGone }) => !isGone);
-    left.forEach((level, no) => {
-      const row = moved.row + no;
-      const box = at => {
-        const next = starts.find(edge => edge.at === at + 1);
-        const { u } = starts.find(edge => edge.at === at);
-        return [u, level.base - 0.3 * level.size, next?.u ?? cell.box[2], level.base + level.size];
-      };
-      if (!level.isRow) {
-        const [, low, , top] = box(0);
-        const wide = [cell.box[0], low, cell.box[2], top];
-        cells.push({ ...cell, row, glyphs: level.glyphs, box: wide });
-        return;
-      }
-      for (const { at } of starts) {
-        const glyphs = level.byColumn.get(at) || [];
-        cells.push({ ...cell, row, column: at, colSpan: 1, glyphs, box: box(at) });
+    const cuts = runs.slice(1).map(({ top }, at) => (top + runs[at].low) / 2);
+    runs.forEach((_, at) => {
+      const [high, low] = [cuts[at - 1] ?? Infinity, cuts[at] ?? -Infinity];
+      for (const cell of own) {
+        const [l, b, r, t] = cell.box;
+        cells.push({
+          ...cell,
+          row: row + added + at,
+          box: [l, Math.max(b, low), r, Math.min(t, high)],
+          glyphs: cell.glyphs.filter(({ base }) => base < high && base >= low)
+        });
       }
     });
-    added += left.length - 1;
+    added += runs.length - 1;
   }
   return added ? { ...table, cells, rows: table.rows + added } : table;
 }
 
-/** Rows without upright lines get the columns of the rows above: a line of numbers, one for each. */
+/**
+ * Rows without upright lines get the columns of the others: what stands apart in most lines of
+ * such a cell stands in one column each.
+ */
 function splitColumns(table) {
-  const { xs } = table.found;
-  const cells = [];
-  let isSplit = false;
-  for (const cell of table.cells) {
-    const own = cell.glyphs.filter(({ isSpace }) => !isSpace);
-    const words = piecesOf(own);
-    const isPair = cell.colSpan === 2 && words.length === 2 && words.every(isValue) && cell.row > 0;
-    if ((cell.colSpan < 3 && !isPair) || own.length < (isPair ? 2 : 4) || cell.rowSpan > 1) {
-      cells.push(cell);
-      continue;
-    }
-    const isLevel = own.every(({ base, size }) => Math.abs(base - own[0].base) < 0.4 * size);
-    const numbers = words.filter(isValue).length;
-    const edges = table.starts.filter(
-      ({ at }) => at >= cell.column && at < cell.column + cell.colSpan
-    );
-    const place = word => {
-      const middle = (word[0].u0 + last(word).u1) / 2;
-      let found = edges[0];
-      for (const edge of edges) if (middle >= edge.u) found = edge;
-      return found.at;
-    };
-    const taken = words.map(place);
-    const isFit =
-      isLevel &&
-      numbers >= 0.8 * words.length &&
-      words.length >= 0.6 * cell.colSpan &&
-      new Set(taken).size >= 0.8 * words.length;
-    if (!isFit) {
-      cells.push(cell);
-      continue;
-    }
-    isSplit = true;
-    edges.forEach(({ at, u }, index) => {
-      const glyphs = words.filter((_, no) => taken[no] === at).flat();
-      const right = edges[index + 1]?.u ?? cell.box[2];
-      cells.push({
-        ...cell,
-        column: at,
-        colSpan: 1,
-        glyphs,
-        box: [u, cell.box[1], right, cell.box[3]]
-      });
-    });
-  }
-  return isSplit && xs ? { ...table, cells } : table;
+  const cells = table.cells.flatMap(cell => {
+    if (cell.colSpan < 2 || !cell.row || cell.rowSpan > 1 || isUpright(cell)) return [cell];
+    const { edges, lines } = linesAcross(table, cell);
+    const parted = lines.filter(({ isParted }) => isParted);
+    if (!parted.length || lines.some(({ isWhole }) => isWhole)) return [cell];
+    if (parted.length < 0.6 * lines.length) return [cell];
+    return edges.map(({ at, u }, index) => ({
+      ...cell,
+      column: at,
+      colSpan: (edges[index + 1]?.at ?? cell.column + cell.colSpan) - at,
+      glyphs: lines.flatMap(({ pieces, columns }) =>
+        pieces.filter((_, no) => columns[no] === at).flat()
+      ),
+      box: [u, cell.box[1], edges[index + 1]?.u ?? cell.box[2], cell.box[3]]
+    }));
+  });
+  return cells.length > table.cells.length ? { ...table, cells } : table;
 }
 
 /** A grid without the lines through or right below words: struck out or underlined. */
@@ -1316,7 +1280,13 @@ function tableIn(all, glyphs, fields, turn) {
     return (
       grid.upright.some(
         ({ at, from, to }) =>
-          at > u0 + room && at < u1 - room && from < base && to > base + 0.4 * size
+          // A value that is too long reaches over the edge of its table.
+          at > grid.box[0] + 3 &&
+          at < grid.box[2] - 3 &&
+          at > u0 + room &&
+          at < u1 - room &&
+          from < base &&
+          to > base + 0.4 * size
       ) ||
       grid.level.some(
         ({ at, from, to }) =>
@@ -1555,24 +1525,6 @@ function shortenCells(row, rows, at) {
   return isOne ? next.length : 0;
 }
 
-/**
- * Whether the first column names all of these rows: the next one has a name for each of them, and
- * the lines of the first are more or fewer than the rows, or go on from line to line.
- */
-function isNameOver(lined, within) {
-  const [first, second] = lined.filter(({ lines }) => lines.length);
-  if (!second || !first.lines.some(({ text }) => /\p{L}{3}/u.test(text))) return false;
-  const values = within.filter(levels =>
-    levels.some(({ entries }) => entries.some(({ line }) => isNumeric(line.text)))
-  ).length;
-  const isName = ({ text }) => /^\p{L}{3}/u.test(text);
-  if (values < 2 || second.lines.length !== values || !second.lines.every(isName)) return false;
-  return (
-    first.lines.length !== values ||
-    first.lines.slice(1).some(({ text }) => /^[\p{Ll}(]/u.test(text))
-  );
-}
-
 /** Rows without a line between them: the texts of all columns stand beside each other. */
 function splitRows(table, walls) {
   const rows = [];
@@ -1602,29 +1554,22 @@ function splitRows(table, walls) {
     const bases = [];
     const isPlain = row.every(({ rowSpan }) => rowSpan === 1);
     const filled = lined.filter(({ lines }) => lines.length);
-    let within =
+    const within =
       isPlain && filled.length >= 0.4 * lined.length
         ? rowsWithin(lined.map(({ lines }) => lines))
         : null;
     if (within) {
-      const isOver = isNameOver(lined, within);
-      // Lines of that name between or below the rows are no rows.
-      if (isOver)
-        within = within.filter(levels =>
-          levels.some(({ entries }) => entries.some(({ column }) => lined[column] !== filled[0]))
-        );
       const rowAt = within.map(levels => levels.map(({ base }) => base));
       const middle = (rowAt[0][0] + last(last(rowAt))) / 2;
       const height = rowAt[0][0] - last(last(rowAt));
       // Words in the middle of all rows, over fewer lines than there are rows, name all of them.
       const isShared = ({ lines }) =>
-        (isOver && lines === filled[0].lines) ||
-        (lines.length > 0 &&
-          lines.length <= 0.7 * within.length &&
-          lines !== filled[0].lines &&
-          lines.some(({ text }) => /\p{L}{3}/u.test(text)) &&
-          !lines.some(({ text }) => isNumeric(text)) &&
-          Math.abs((lines[0].base + last(lines).base) / 2 - middle) < 0.15 * height);
+        lines.length > 0 &&
+        lines.length <= 0.7 * within.length &&
+        lines !== filled[0].lines &&
+        lines.some(({ text }) => /\p{L}{3}/u.test(text)) &&
+        !lines.some(({ text }) => isNumeric(text)) &&
+        Math.abs((lines[0].base + last(lines).base) / 2 - middle) < 0.15 * height;
       const shared = lined.filter(isShared);
       for (const { cell } of shared) cells.push({ ...cell, rowSpan: within.length });
       within.forEach((levels, at) => {
@@ -1795,7 +1740,14 @@ function layRegion(glyphs, atoms, boxes, state, context, notes) {
     ticks.length ? context.walls.concat(ticks) : context.walls
   );
   for (const { drawn } of doubles) for (const glyph of drawn) glyph.isExtra = true;
-  const isSign = line => (context.isCell ? BLANK : LONE).test(line.text);
+  // A dash beside numbers says that there is no value.
+  const isNone = ({ text, base, size }) =>
+    /^[-–—]$/.test(text) &&
+    lines.some(
+      other =>
+        Math.abs(other.base - base) < 0.3 * size && /\d/.test(other.text) && isNumeric(other.text)
+    );
+  const isSign = line => (context.isCell ? BLANK : LONE).test(line.text) && !isNone(line);
   for (const line of lines) {
     if (isSign(line)) for (const glyph of line.drawn) glyph.isExtra = true;
   }
@@ -2082,7 +2034,7 @@ export function layPage(state) {
     }
     const box = table.cut ? around(table.cells.map(cell => cell.box)) : grid.box;
     for (const cell of table.cut || []) if (isFramed(grid, cell.box)) frames.push(cell.box);
-    table = splitColumns(splitRows(splitSpans(splitWhole(table), walls), walls));
+    table = splitRows(splitColumns(partRows(splitSpans(table, walls))), walls);
     for (const cell of table.cells) {
       for (const glyph of cell.glyphs) taken.add(glyph);
       cell.blocks = cell.glyphs.some(({ isSpace }) => !isSpace)

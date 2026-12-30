@@ -552,15 +552,6 @@ export function headOf({ cells, rows, columns, headRows = 0 }) {
     column(1).every(cell => /\p{L}{3}/u.test(textIn(cell))) &&
     cells.every(cell => cell.column < 2 || !textIn(cell) || isNumeric(textIn(cell)));
   if (isMarked) return { rows: 0, columns: 2 };
-  // `R 12` with a text and an amount: the code and the text name the row, also with a sum below.
-  const isCoded =
-    columns === 3 &&
-    names.length > 3 &&
-    names.filter(cell => /^\p{Lu}{1,3} ?\d{1,4}$/u.test(textIn(cell))).length >
-      0.8 * names.length &&
-    column(1).filter(cell => /\p{L}{3}/u.test(textIn(cell))).length > 0.8 * names.length &&
-    column(2).every(cell => cell.row < head || !textIn(cell) || isData(cell));
-  if (isCoded) return { rows: head, columns: 2 };
   if (!head && !isGroupRow(0)) {
     const isOnlyNames = columns === 2 && (isStrongColumn || isLabel);
     // `Room 3` above `Room 7` is one more row, not the name of the column.
@@ -593,12 +584,35 @@ export function headOf({ cells, rows, columns, headRows = 0 }) {
   }
   const numeric = others.filter(cell => isNumeric(textIn(cell))).length;
   const isShort = names.every(cell => textIn(cell).length < 120);
+  // Below a head each row starts with something of its own: a size, a day, a name.
+  const isOwn =
+    head > 0 &&
+    columns > 2 &&
+    names.length > 2 &&
+    names.length >= 0.9 * (rows - head) &&
+    names.every(cell => textIn(cell).length < 60) &&
+    new Set(names.map(textIn)).size === names.length;
   const hasNames =
     isStrongColumn ||
+    isOwn ||
     (isNamed && isLabel) ||
     (isNamed && isShort && numeric >= 0.6 * others.length);
   // Columns below the same head, or below none, tell the rows apart as well: a number and a name.
   let named = hasNames ? 1 : 0;
+  // `R 12` or `3` with a text and values: the code and the text name the row, also with a sum below.
+  const inBody = cell => cell.row >= head && textIn(cell);
+  const codes = column(0).filter(inBody);
+  const values = cells.filter(cell => cell.column > 1 && inBody(cell));
+  const isCoded =
+    columns > 2 &&
+    codes.length > (head ? 2 : 3) &&
+    codes.filter(cell => textIn(cell).length < 12 && !/\p{L}{3}/u.test(textIn(cell))).length >
+      0.8 * codes.length &&
+    codes.every(cell => !DATE.test(textIn(cell))) &&
+    column(1).filter(cell => inBody(cell) && /\p{L}{3}/u.test(textIn(cell))).length >
+      0.8 * codes.length &&
+    values.filter(isData).length > 0.6 * values.length;
+  if (isCoded) return { rows: Math.min(head, rows), columns: 2 };
   if (named && head) {
     const headAt = at =>
       cells.find(

@@ -1441,7 +1441,7 @@ describe('rows and columns of a table that lie close together', () => {
     });
     const rows = rowsOf(plan);
     assert.equal(rows.length, 7);
-    assert.deepEqual(rows[2], ['TD Old town', 'TD Room 4, house B', 'TD on Monday']);
+    assert.deepEqual(rows[2], ['TH Old town', 'TD Room 4, house B', 'TD on Monday']);
   });
 
   it('takes names on a ground of their own as the first column', async () => {
@@ -1698,7 +1698,7 @@ describe('rows, groups and heads that no line parts', () => {
       'Lorries come only between seven and nine',
       'Police and office'
     ]);
-    assert.equal(all(plan, 'TH').length, 3);
+    assert.equal(all(plan, 'TH').filter(({ scope }) => scope === 'Column').length, 3);
   };
 
   it('has the head above the first line, and one row for all between two lines', async () => {
@@ -3080,6 +3080,106 @@ describe('tables of files nobody has seen before', () => {
   const PLACES = [56, 230, 320, 410];
   const rowsIn = plan =>
     all(plan, 'TR').map(({ children }) => children.map(cell => `${cell.role} ${wordsOf(cell)}`));
+
+  it('keeps a dash as a value, and the value beside a number in its own column', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { write } = page();
+      writeRows(write, [['Kind', '2024', '2025', '2026']], PLACES, 746, 16, 10, bold);
+      KINDS.forEach((name, at) => {
+        const row = [name, `${at + 11}`, at % 2 ? '-' : `${at + 31}`, `${at + 51}`];
+        writeRows(write, [row], PLACES, 730 - at * 16);
+      });
+    });
+    assert.deepEqual(rowsIn(plan).slice(1, 3), [
+      ['TH Births', 'TD 11', 'TD 31', 'TD 51'],
+      ['TH Deaths', 'TD 12', 'TD -', 'TD 52']
+    ]);
+  });
+
+  it('gives each value of a wide cell the column it stands in', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      // The lines between the columns end before the last two rows.
+      drawLines(sheet, [
+        ...Array.from({ length: 8 }, (_, at) => [50, 760 - at * 20, 500, 760 - at * 20]),
+        [50, 760, 50, 620],
+        [500, 760, 500, 620],
+        ...[220, 310, 400].map(x => [x, 760, x, 660])
+      ]);
+      writeRows(write, [['Kind', '2024', '2025', '2026']], PLACES, 746, 20, 10, bold);
+      KINDS.forEach((name, at) =>
+        writeRows(write, [[name, `${at + 11}`, `${at + 31}`, `${at + 51}`]], PLACES, 726 - at * 20)
+      );
+    });
+    assert.deepEqual(
+      rowsIn(plan).slice(-2),
+      [4, 5].map(at => [`TH ${KINDS[at]}`, `TD ${at + 11}`, `TD ${at + 31}`, `TD ${at + 51}`])
+    );
+  });
+
+  it('names a row by its number and its text', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { write } = page();
+      writeRows(
+        write,
+        [['No.', 'Service', 'Hours', 'Euro']],
+        [56, 100, 320, 410],
+        746,
+        16,
+        10,
+        bold
+      );
+      KINDS.forEach((name, at) => {
+        const row = [`${at + 1}`, `${name} in town`, `${at + 3}`, `${at * 5 + 20}.00`];
+        writeRows(write, [row], [56, 100, 320, 410], 730 - at * 16);
+      });
+    });
+    const [, first] = all(plan, 'TR');
+    assert.deepEqual(
+      first.children.map(({ role, scope }) => `${role} ${scope ?? ''}`.trim()),
+      ['TH Row', 'TH Row', 'TD', 'TD']
+    );
+  });
+
+  it('names a row by the size it starts with, below a head', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      drawLines(sheet, [
+        ...Array.from({ length: 7 }, (_, at) => [50, 760 - at * 20, 500, 760 - at * 20]),
+        ...[50, 220, 310, 400, 500].map(x => [x, 760, x, 640])
+      ]);
+      const sizes = ['to 50 m', 'to 100 m', 'to 200 m', 'to 400 m', 'to 800 m'];
+      const rows = [
+        ['Length', 'North', 'South', 'West'],
+        ...sizes.map((size, at) => [size, `${at + 11}`, `${at + 31}`, `${at + 51}`])
+      ];
+      rows.forEach((row, at) =>
+        writeRows(write, [row], PLACES, 746 - at * 20, 20, 10, at ? undefined : bold)
+      );
+    });
+    const heads = all(plan, 'TR').map(({ children }) => children[0]);
+    assert.ok(heads.slice(1).every(({ role, scope }) => role === 'TH' && scope === 'Row'));
+  });
+
+  it('is one table when parts with the same columns follow each other', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      for (const part of [0, 1]) {
+        const top = 760 - part * 120;
+        drawLines(sheet, [
+          ...Array.from({ length: 6 }, (_, at) => [50, top - at * 20, 500, top - at * 20]),
+          ...[50, 220, 310, 400, 500].map(x => [x, top, x, top - 100])
+        ]);
+        for (let at = 0; at < 5; at += 1) {
+          const own = at + part * 5;
+          const row = [`Office ${own}`, `${own + 11}`, `${own + 31}`, `${own + 51}`];
+          writeRows(write, [row], PLACES, top - 14 - at * 20);
+        }
+      }
+    });
+    assert.equal(all(plan, 'Table').length, 1);
+    assert.equal(all(plan, 'TR').length, 10);
+  });
 
   it('reads a head of two lines above a table with nothing but lines below its rows', async () => {
     const { plan } = await planOf(({ page }) => {
