@@ -142,3 +142,22 @@ test('a flow a topic runs is named when it is not in the folder', async () => {
   assert.ok(line.why.includes(id));
   assert.match(line.why, /as a solution/);
 });
+
+test('a sign-in in front of a setting that is the host is in no line and no address', async () => {
+  const values = {
+    'environmentvariabledefinitions/new_Host/environmentvariablevalues.json': {
+      environmentvariablevalues: { environmentvariablevalue: { value: 'live.example.com' } }
+    }
+  };
+  for (const host of [
+    'ann:sesame@environmentVariables("new_Host")',
+    'ann:sesame@@{environmentVariables("new_Host")}',
+    'https://ann:sesame@environmentVariables("new_Host")'
+  ]) {
+    for (const more of [{}, values]) {
+      const result = await convert(solution({ ...variable(''), ...more, document: api({ host }) }));
+      assert.doesNotMatch(JSON.stringify([result.report, result.assistants]), /sesame/, host);
+      assert.match(linesOf(result, 'address of the server')[0].why, /new_Host/);
+    }
+  }
+});

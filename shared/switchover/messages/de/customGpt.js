@@ -409,8 +409,8 @@ export default {
   'It starts like an API description, but this importer cannot read it.':
     'Die Datei beginnt wie eine API-Beschreibung, aber der Import kann sie nicht lesen.',
   'It names these operations: {1}.': 'Sie nennt diese Operationen: {1}.',
-  'No integration was made from it. The details show its text without its keys. Repair it, or export it again from the editor of the GPT.':
-    'Es wurde keine Integration daraus. Die Details zeigen den Text ohne Schlüssel. Reparieren Sie die Datei, oder exportieren Sie sie erneut aus dem Editor des GPT.',
+  'No integration was made from it. The details show the names in it. Most values are hidden, because nobody can tell in a damaged file which of them is a key. Repair it, or export it again from the editor of the GPT.':
+    'Es wurde keine Integration daraus. Die Details zeigen die Namen darin. Die meisten Werte sind verborgen, weil in einer beschädigten Datei niemand sagen kann, welcher davon ein Schlüssel ist. Reparieren Sie die Datei, oder exportieren Sie sie erneut aus dem Editor des GPT.',
   '{1} has a heading for the instructions, but this importer cannot tell which text belongs to it. Copy the instructions into a file of their own.':
     '{1} hat eine Überschrift für die Anweisungen, aber der Import kann nicht erkennen, welcher Text dazugehört. Kopieren Sie die Anweisungen in eine eigene Datei.',
   'There are {1} API descriptions: {2}. Leave only the one of the GPT, or one that holds the operations of all.':

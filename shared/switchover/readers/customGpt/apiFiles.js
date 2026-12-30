@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { maskDamagedApi, operationsIn } from '../../damagedApi.js';
 import { ExportError } from '../../exportFiles.js';
 import { joined, say } from '../../messages.js';
 import { listed } from '../support.js';
-import { inPieces } from '../copilotStudio/load.js';
-import { maskLines } from '../copilotStudio/masking.js';
+import { maskText } from '../../secrets.js';
+import { inPieces, shownPieces } from '../copilotStudio/load.js';
 
 /**
  * API descriptions among loose files: which one of several is meant, and what
@@ -87,39 +88,19 @@ function problemOf(files, text) {
   }
 }
 
-/** A path, a method or the name of an operation, as JSON and YAML write them. */
-const PART =
-  /(?<![\w/.}-])(["']?)(\/[^\s"':,{}]{0,200}|get|put|post|delete|options|head|patch|trace|operationId)\1[ \t]*:[ \t]*(?:(["']?)([\w.-]{1,120})\3)?/g;
-
-/** The operations a damaged description still shows: `GET /rooms (listRooms)`. */
-function operationsIn(text) {
-  const found = [];
-  let path = '';
-  for (const [, , key, , value] of text.matchAll(PART)) {
-    if (key.startsWith('/')) path = key;
-    else if (key !== 'operationId') {
-      if (path && !value) found.push({ call: `${key.toUpperCase()} ${path}`, name: '' });
-    } else if (value && found.length > 0 && !found.at(-1).name) found.at(-1).name = value;
-  }
-  return found.map(({ call, name }) => (name ? `${call} (${name})` : call));
-}
-
 /** A text in one line gets a line for each field, so that a key can be told by its name. */
 const inLines = text =>
   text.split('\n').some(line => line.length > 400)
     ? text.replace(/([{[,])[ \t]*(?=["{])/g, '$1\n')
     : text;
 
-/** Enter a description nobody can read as its text, with the keys in it hidden. */
+/** Enter a description nobody can read as its text, with every value hidden that may be a key. */
 export function settleBrokenApi({ files, ledger, used }, assistant, path) {
   const text = files.text(path);
   const pieces = inPieces(inLines(text));
   ledger.addDocument(path, pieces);
   used.add(path);
-  const masked = inPieces(maskLines(inLines(text)));
-  const shown = new Map(
-    typeof masked === 'string' ? [['', masked]] : masked.map((piece, at) => [`/${at}`, piece])
-  );
+  const shown = shownPieces(inLines(text), maskDamagedApi(inLines(text), maskText));
   const operations = operationsIn(text);
   ledger.settle(path, '', {
     assistant: assistant.key,
@@ -129,7 +110,7 @@ export function settleBrokenApi({ files, ledger, used }, assistant, path) {
       say`It starts like an API description, but this importer cannot read it.`,
       problemOf(files, text),
       operations.length > 0 && say`It names these operations: ${listed(operations, 20)}.`,
-      say`No integration was made from it. The details show its text without its keys. Repair it, or export it again from the editor of the GPT.`
+      say`No integration was made from it. The details show the names in it. Most values are hidden, because nobody can tell in a damaged file which of them is a key. Repair it, or export it again from the editor of the GPT.`
     ]),
     shown
   });

@@ -140,15 +140,39 @@ export function inPieces(text) {
   return pieces.flatMap(piece => piece.match(new RegExp(`[^]{1,${PIECE}}`, 'g')) ?? []);
 }
 
+/**
+ * What a report shows of the pieces of a text, when its lines were masked: hidden
+ * lines are shorter, so the pieces are found by their lines, not cut again.
+ *
+ * @param {string} masked - The same text, line by line.
+ * @returns {Map<string, string>} Pointer → what is shown there.
+ */
+export function shownPieces(text, masked) {
+  const pieces = inPieces(text);
+  if (typeof pieces === 'string') return new Map([['', masked]]);
+  const lines = masked.split('\n');
+  let at = 0;
+  let isInside = false;
+  return new Map(
+    pieces.map((piece, index) => {
+      const ends = piece.split('\n').length - 1;
+      // The rest of a line that is longer than a piece is shown with its start.
+      const from = isInside ? at + 1 : at;
+      const isOpen = !piece.endsWith('\n');
+      const shown = lines.slice(from, isOpen ? at + ends + 1 : at + ends);
+      at += ends;
+      isInside = isOpen;
+      return [`/${index}`, shown.join('\n') || '…'];
+    })
+  );
+}
+
 /** A YAML file nobody can parse is entered as its text; `settleUnread` gives it a line. */
 function enterUnread(context, path) {
   const text = context.files.text(path);
   context.ledger.addDocument(path, inPieces(text));
   // The same pieces with their keys hidden: what the report shows.
-  const masked = inPieces(maskLines(text));
-  const shown = new Map(
-    typeof masked === 'string' ? [['', masked]] : masked.map((piece, at) => [`/${at}`, piece])
-  );
+  const shown = shownPieces(text, maskLines(text));
   context.unread.set(path, { ...glimpse(text), shown, isBlank: text.trim() === '' });
 }
 

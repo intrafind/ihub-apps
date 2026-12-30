@@ -11,6 +11,8 @@
  * @module shared/switchover/secrets
  */
 
+import { looksLikeApi, maskDamagedApi } from './damagedApi.js';
+
 export const HIDDEN = '••••';
 
 /** Names of fields whose text never belongs in a report. */
@@ -80,8 +82,8 @@ export const isPlainWords = (keys, value) =>
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-/** `user:password@` in front of the host. */
-const SIGN_IN_OF_ADDRESS = /(?<=[\w+.-])(:\/\/)[^/?#\s"'<>`]*@(?!environmentVariables\()/g;
+/** `user:password@` in front of the host. A host can start with `@` when it is a setting. */
+const SIGN_IN_OF_ADDRESS = /(?<=[\w+.-])(:\/\/)(?!@environmentVariables\()[^/?#\s"'<>`]*@/g;
 const QUERY_PART = /([?&](?:amp;)?([^=&#?\s"'<>`]+)=)[^&#\s"'<>`)]+/g;
 
 /**
@@ -190,20 +192,47 @@ const isPreset = key => PRESET_FIELDS.has(key) || EXAMPLE_FIELDS.has(key);
 
 /** Names that also stand for a coin, a place in a list or a piece of text. */
 const AMBIGUOUS_NAME = /^(token|key|code)s?$/i;
-/** One plain word or a small number: no key looks like this. */
-const isOrdinary = value =>
-  (typeof value === 'number' && Math.abs(value) < 1000) ||
+/** A short word or symbol: `coin`, `BTC`, `USD-EUR`. */
+const isSymbol = value =>
   typeof value === 'boolean' ||
-  (typeof value === 'string' &&
-    (/^\d{0,3}$/.test(value) ||
-      (/^[A-Z]?[a-z]{1,11}$/.test(value) && !/[^aeiouy]{5}/i.test(value))));
+  value === '' ||
+  (typeof value === 'string' && /^[A-Za-z][A-Za-z\d./-]{0,11}$/.test(value) && !isRandom(value));
 
-/** Whether the preset of a parameter called `token` or `key` is an ordinary word. */
-export const isOrdinaryPreset = (owner, value) =>
-  [owner?.name, owner?.key]
+/** What a description says of a parameter that names a coin, a currency or a country. */
+const SPEAKS_OF_SYMBOL =
+  /\b(symbols?|tickers?|coins?|currenc(?:y|ies)|crypto\w*|iso[ -]?\d{3,4}|country codes?|language codes?|airport codes?|währung(?:en)?|länder(?:kürzel|codes?)|symbole?)\b/i;
+/** What it says when the value lets somebody in. It counts more. */
+const SPEAKS_OF_ACCESS =
+  /(secret|auth|passw|credential|login|log in|sign|access|bearer|api[ _-]?key|private|door|pin\b|geheim|zugang|zugriff|anmeld|kennwort)/i;
+
+/** The object with the enum of a parameter: itself, its schema, or the entries of its list. */
+const enumOf = owner =>
+  [owner, owner?.schema, owner?.items, owner?.schema?.items]
+    .map(one => one?.enum)
+    .find(list => Array.isArray(list));
+
+/**
+ * Whether the preset of a parameter called `token`, `key` or `code` is no key.
+ * The word itself never tells: the API has to say so, with a list of what can
+ * be chosen or with a description that speaks of a symbol.
+ */
+export function isOrdinaryPreset(owner, value) {
+  if (!namesSecret(owner)) return true;
+  const isAmbiguous = [owner.name, owner.key]
     .filter(name => typeof name === 'string' && isSecretName(name))
-    .every(name => AMBIGUOUS_NAME.test(name)) &&
-  (Array.isArray(value) ? value : [value]).every(isOrdinary);
+    .every(name => AMBIGUOUS_NAME.test(name));
+  if (!isAmbiguous) return false;
+  const about = [owner.description, owner.schema?.description, owner.title]
+    .filter(text => typeof text === 'string')
+    .join(' ');
+  if (SPEAKS_OF_ACCESS.test(about)) return false;
+  const values = Array.isArray(value) ? value : [value];
+  const choices = enumOf(owner);
+  const isSaid =
+    SPEAKS_OF_SYMBOL.test(about) ||
+    (choices?.length > 1 && values.every(one => one === '' || choices.includes(one)));
+  return isSaid && values.every(isSymbol);
+}
 
 /** `{ name: 'api_key', … }`: what is set for it is a secret under the name of its neighbour. */
 const namesSecret = owner =>
@@ -227,10 +256,35 @@ function inYaml(text) {
   return plain === '' ? undefined : plain;
 }
 
+/** What a block of YAML says of its parameter in one line each: its description and its choices. */
+function aboutBlock(lines, facts, from, isInside, indent) {
+  const about = {};
+  for (let i = from; i < lines.length && (i === from || isInside(i, indent)); i += 1) {
+    if (i > from && facts[i].isEntry && facts[i].indent <= indent) break;
+    // A list below its name is no line of it: its presets stay hidden.
+    const [, key, value] =
+      /^\s*(?:-\s+)?["']?(description|enum)["']?:[ \t]+(\S.*)$/.exec(lines[i]) ?? [];
+    if (key === 'description') about.description = `${about.description ?? ''} ${value}`;
+    else if (/^\[[^[\]]*\]\s*$/.test(value ?? '')) {
+      about.enum = value.trim().slice(1, -1).split(',').map(inYaml);
+    }
+  }
+  return about;
+}
+
+/** A preset inside `{ … }` on one line of YAML: its owner stands somewhere on the line. */
+const PRESET_IN_LINE =
+  /([{,][ \t]*["']?(?:default|const|enum|value|examples?)["']?[ \t]*:[ \t]*)(?!["']?••••)(?:"[^"\n]*"?|'[^'\n]*'?|\[[^\]\n]*\]?|[^,}\n]+)/g;
+
 /** An API description as YAML: `default: x` in the same list entry as `name: api_key`. */
 function maskYamlPresets(text) {
   if (!/^[ \t]*["']?(openapi|swagger)["']?\s*:/m.test(text)) return text;
-  const lines = text.split('\n');
+  const lines = text.split('\n').map(line => {
+    const names = [...line.matchAll(/\b(?:name|key)["']?[ \t]*:[ \t]*["']?([\w.-]+)/g)];
+    return line.includes('{') && names.some(([, name]) => isSecretName(name))
+      ? line.replace(PRESET_IN_LINE, `$1${HIDDEN}`)
+      : line;
+  });
   // Read once: a line can stand in many blocks, one inside the other.
   const facts = lines.map(line => {
     const [, start, key] = line.match(/^(\s*(?:-\s+)?["']?([\w-]+)["']?:)/) ?? [];
@@ -255,10 +309,11 @@ function maskYamlPresets(text) {
     while (!facts[from].isEntry && from > 0 && isInside(from - 1, indent)) from -= 1;
     let field = Infinity;
     let i = from;
+    const owner = { name, ...aboutBlock(lines, facts, from, isInside, indent) };
     for (; i < lines.length && (i === from || isInside(i, indent)); i += 1) {
       const fact = facts[i];
       if (i > from && fact.isEntry && fact.indent <= indent) break;
-      if (fact.isPreset && isOrdinaryPreset({ name }, inYaml(lines[i].slice(fact.start.length)))) {
+      if (fact.isPreset && isOrdinaryPreset(owner, inYaml(lines[i].slice(fact.start.length)))) {
         field = Infinity;
       } else if (fact.isPreset) {
         field = fact.indent;
@@ -286,6 +341,7 @@ export function maskText(text) {
       return text;
     } catch {
       // Not JSON: a text that starts with a bracket.
+      if (looksLikeApi(text)) return maskDamagedApi(text, maskText);
     }
   }
   return maskYamlPresets(text)
@@ -318,7 +374,13 @@ export const isAboutField = keys =>
 const SIGN_IN_LIST = /^(securityDefinitions|securitySchemes|connectionParameters)$/;
 /** What such an entry says of the way to sign in. No key stands under these names. */
 const ABOUT_SIGN_IN =
-  /^(type|in|name|scheme|bearerFormat|flow|description|displayName|tooltip|identityProvider|redirectMode|required|clearText|capability|authorizationUrl|tokenUrl|refreshUrl|openIdConnectUrl)$/;
+  /^(type|in|name|scheme|bearerFormat|flow|description|displayName|tooltip|identityProvider|redirectMode|redirectUrl|clientId|required|clearText|tabIndex|capability|authorizationUrl|tokenUrl|refreshUrl|openIdConnectUrl)$/;
+
+/** What no name below it makes harmless: presets, examples, and fields outside the standard. */
+const IS_ENTERED = /^(default|const|enum|value|examples?|x-.*)$/i;
+
+/** Whether the way to a value leads through a list of the ways to sign in. */
+export const isInSignIn = keys => keys.slice(0, -2).some(key => SIGN_IN_LIST.test(key));
 
 /** Whether a value says how to sign in, and is not what is entered there. */
 function isAboutSignIn(keys) {
@@ -330,6 +392,7 @@ function isAboutSignIn(keys) {
   // `scopes: { "rooms.read": "Read" }` and `scopes: ["rooms.read"]`.
   const isScope = inside.some(key => /^scopes?$/.test(key));
   const way = inside.filter(key => key !== last);
+  if (inside.some(key => IS_ENTERED.test(key))) return false;
   return (isScope || ABOUT_SIGN_IN.test(last)) && !way.some(isSecretName);
 }
 
@@ -350,6 +413,47 @@ function maskAbout(list, open, named) {
   );
 }
 
+const isBlank = value => value === '' || value === null || typeof value === 'boolean';
+
+/** After these words a sentence goes on. After any other, the key itself can stand. */
+const GOES_ON =
+  'a an and are at available be created field for found from generated given has header here if in issued it must needed not of on or optional passed provided query required sent should that the this to used valid where which with you your'.split(
+    ' '
+  );
+const SAYS_KEY =
+  /\b((?:key|token|secret|password|passphrase|kennwort|passwort|schlüssel|credentials?|default|value|use|try|enter)s?(?:[ \t]+(?:is|are|ist|lautet|like|with))?[ \t]*[:=]?[ \t]*)([^\s.,;:)"'`„“]+)/gi;
+/** A word that is quoted, or has letters and digits in it. */
+const ODD_WORD = /(["'`„“])([^"'`„“”\n]{1,200})(["'`“”])|(?<![\w/.:-])[\w+/=~!$%&*-]{5,}(?![\w/])/g;
+/** Words with a digit that belong to the matter. */
+const TERM =
+  /^(oauth-?[\d.]+a?|base-?64(url)?|rfc-?\d+|sha-?\d+|http-?\d|md5|utf-?\d+|v\d[\d.]*)$/i;
+const HEADER_NAME = /^(x-[a-z-]{2,40}|authorization|bearer|basic|api[-_]?key)$/i;
+
+/**
+ * The description of a way to sign in, without what may be the key. In doubt
+ * a word is hidden: how to sign in stands in the fields beside it.
+ */
+function maskProse(text, field) {
+  const shown = maskText(text);
+  if (!/^(description|displayName|tooltip)$/.test(field)) return shown;
+  const isTerm = word => TERM.test(word) || HEADER_NAME.test(word) || isNoKey(word);
+  return shown
+    .replace(ODD_WORD, (all, open, quoted, close) => {
+      if (quoted !== undefined) {
+        return isTerm(quoted) || isPlaceholderText(quoted) ? all : `${open}${HIDDEN}${close}`;
+      }
+      return !/\d/.test(all) || isTerm(all) ? all : HIDDEN;
+    })
+    .replace(SAYS_KEY, (all, start, word) =>
+      GOES_ON.includes(word.toLowerCase()) ||
+      PLACEHOLDER_WORDS.has(word.toLowerCase()) ||
+      isTerm(word) ||
+      !/[:=]\s*$|\b(is|are|ist|lautet)\s*$|^(default|value|use|try|enter)/i.test(start)
+        ? all
+        : start + HIDDEN
+    );
+}
+
 /** A list of the ways to sign in: how each works is shown, what is entered there is not. */
 function maskSignIn(list) {
   const walk = (value, keys) => {
@@ -360,14 +464,32 @@ function maskSignIn(list) {
         Object.entries(value).map(([key, child]) => [maskText(key), walk(child, [...keys, key])])
       );
     }
-    return maskValue(value, !isAboutSignIn(keys) && keys.some(isSecretName));
+    if (!isAboutSignIn(keys)) return isBlank(value) ? value : HIDDEN;
+    return typeof value === 'string' ? maskProse(value, keys.at(-1)) : value;
   };
   return walk(list, ['securitySchemes']);
 }
 
 /** A value under its name with every key in it hidden. */
-export const maskNamed = (name, value, hidden) =>
-  !hidden && SIGN_IN_LIST.test(name) ? maskSignIn(value) : maskValue(value, hidden);
+export function maskNamed(name, value, hidden) {
+  if (!hidden && SIGN_IN_LIST.test(name)) return maskSignIn(value);
+  return !hidden && isHost(name, value) ? maskHost(value) : maskValue(value, hidden);
+}
+
+/** A single value with every key in it hidden, by the whole way to it. */
+export function maskAt(keys, value, hidden) {
+  const name = keys.findLast(key => !/^\d+$/.test(key)) ?? '';
+  if (typeof value === 'string' && !hidden && isAboutSignIn(keys)) return maskProse(value, name);
+  // The mask of a name keeps numbers, such as a count. Here a number can be the key.
+  const isEntered = isPreset(name) || (isInSignIn(keys) && !isAboutSignIn(keys));
+  if (typeof value === 'number' && hidden && isEntered) return HIDDEN;
+  return maskNamed(name, value, hidden);
+}
+
+/** An address without `https://` in front of it, as Swagger 2.0 has it, with a sign-in. */
+const isHost = (name, value) =>
+  name === 'host' && typeof value === 'string' && value.includes('@') && !value.includes('://');
+const maskHost = value => maskText(`https://${value}`).slice(8);
 
 /** A value with every key in it hidden, however deep it stands. `hidden`: all of it is one. */
 export function maskValue(value, hidden = false, named = false) {
@@ -382,6 +504,7 @@ export function maskValue(value, hidden = false, named = false) {
     Object.entries(value).map(([key, child]) => {
       const isKey = inNamed && isPreset(key) && !isOrdinaryPreset(inNamed, child);
       if (isKey && typeof child === 'number') return [key, HIDDEN];
+      if (!hidden && isHost(key, child)) return [key, maskHost(child)];
       if (!hidden && !isKey && SIGN_IN_LIST.test(key)) return [key, maskSignIn(child)];
       const secret = isSecretName(key) || isKey;
       const shown =
@@ -449,6 +572,27 @@ export function withoutKeys(source) {
     if (clean !== text) found.addresses = true;
     return clean;
   };
+  /** The ways to sign in: fields the standard does not know go, a key in a description too. */
+  const signIn = (value, keys = ['securitySchemes']) => {
+    if (typeof value === 'string') {
+      if (ADDRESS_FIELDS.has(keys.at(-1))) return address(value);
+      const clean = maskProse(value, keys.at(-1));
+      if (clean !== value) found.values = true;
+      return clean;
+    }
+    if (Array.isArray(value)) return value.map((child, at) => signIn(child, [...keys, `${at}`]));
+    if (!isObject(value)) return value;
+    const entries = Object.entries(value).filter(([name, child]) => {
+      const isLeaf = child === null || typeof child !== 'object';
+      if (keys.length < 2 || (!IS_ENTERED.test(name) && (!isLeaf || isBlank(child)))) return true;
+      if (isAboutSignIn([...keys, name])) return true;
+      if (!isBlank(child)) found.values = true;
+      return false;
+    });
+    return Object.fromEntries(
+      entries.map(([name, child]) => [name, signIn(child, [...keys, name])])
+    );
+  };
   /**
    * `about.owner` is the field a list or an entry stands in, `about.secret`
    * says that its parameter is a key, `about.example` that it is an example.
@@ -468,6 +612,7 @@ export function withoutKeys(source) {
       return value.map(child => visit(child, '', { ...about, owner: key || about.owner }));
     }
     if (!isObject(value)) return value;
+    if (SIGN_IN_LIST.test(key) && about.owner !== 'properties') return signIn(value);
     const secret =
       typeof value.name === 'string' && isSecretName(value.name) ? value : about.secret;
     const entries = [];
@@ -485,7 +630,7 @@ export function withoutKeys(source) {
         isPath ? address(name) : name,
         visit(child, name, {
           owner: key || about.owner,
-          secret: secret || (isNamed && { name }),
+          secret: secret || (isNamed && { ...(isObject(child) && child), name }),
           example
         })
       ]);

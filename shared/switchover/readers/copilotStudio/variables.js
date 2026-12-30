@@ -50,6 +50,18 @@ export function loadVariables(context, root) {
   return variables;
 }
 
+/** An address without the user name and the password in front of a setting that stands for the host. */
+function withoutSignIn(text) {
+  const at = text.search(/@\{?environmentVariables\(/i);
+  if (at < 0) return text;
+  const [scheme] = /^[a-z][\w+.-]*:\/\//i.exec(text) ?? [''];
+  const before = text.slice(scheme.length, at);
+  // `api.@{environmentVariables("x")}` has a part of the host there.
+  const isSignIn = text[at + 1] !== '{' || before.includes(':');
+  const host = isSignIn ? '' : before.slice(before.lastIndexOf('@') + 1);
+  return before.includes('/') ? text : scheme + host + text.slice(at);
+}
+
 /** An address with its settings filled in. `missing` are those without a value. */
 function filled(text, variables, used) {
   return text.replace(REFERENCE, (match, name) => {
@@ -70,7 +82,8 @@ function filled(text, variables, used) {
 export function withVariables(document, variables) {
   if (!isObject(document)) return { document };
   const used = new Map();
-  const fill = text => (typeof text === 'string' ? filled(text, variables, used) : text);
+  const fill = text =>
+    typeof text === 'string' ? filled(withoutSignIn(text), variables, used) : text;
   const host = fill(document.host);
   const own = {
     ...document,
@@ -145,5 +158,5 @@ export function noteVariables({ ledger }, assistant, connector, variables, what)
 /** The address as the connector has it, in words. */
 export const addressAsWritten = document =>
   document.host
-    ? `${textOf(document.host)}${textOf(document.basePath)}`
-    : textOf(document.servers?.[0]?.url);
+    ? `${withoutSignIn(textOf(document.host))}${textOf(document.basePath)}`
+    : withoutSignIn(textOf(document.servers?.[0]?.url));

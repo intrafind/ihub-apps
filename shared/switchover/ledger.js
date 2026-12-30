@@ -5,11 +5,12 @@ import { CATALOGUES, inLanguage, joined, Message, say } from './messages.js';
 import {
   HIDDEN,
   isAboutField,
+  isInSignIn,
   isPresetSecret,
   isSecretName,
   isSecretUnknown,
   maskText,
-  maskNamed,
+  maskAt,
   withoutContacts,
   withoutKeysInPaths
 } from './secrets.js';
@@ -66,7 +67,7 @@ export const pointer = (...segments) => segments.map(s => `/${escapeKey(s)}`).jo
 /** Whether a value at this place is a secret: any part of the way to it can say so. */
 export function isSecretPath(path) {
   const keys = segmentsOf(path);
-  return !isAboutField(keys) && keys.some(isSecretName);
+  return !isAboutField(keys) && (isInSignIn(keys) || keys.some(isSecretName));
 }
 
 const isContainer = value => value !== null && typeof value === 'object';
@@ -153,8 +154,9 @@ function cutText(text, length) {
 }
 
 /** A value on one line; a list or object with a single value in it as that value. */
-function preview(value, { hidden, name = '', contact, length = PREVIEW_LENGTH }) {
-  let shown = maskNamed(name, contact ? value : withoutContacts(value, name), hidden);
+function preview(value, { hidden, keys = [], contact, length = PREVIEW_LENGTH }) {
+  const name = keys.findLast(key => !/^\d+$/.test(key)) ?? '';
+  let shown = maskAt(keys, contact ? value : withoutContacts(value, name), hidden);
   if (isContainer(shown)) {
     const filled = leavesOf(shown).filter(([, leaf]) => !isEmpty(leaf));
     shown = filled.length === 1 ? filled[0][1] : shown;
@@ -312,11 +314,16 @@ export class Ledger {
     return words;
   }
 
+  /** The names on the way to a value, that of the document in front. */
+  #keysTo(file, path) {
+    const root = this.#rootNames.get(file);
+    return root ? [root, ...segmentsOf(path)] : segmentsOf(path);
+  }
+
   /** Whether a value stands below a name that says it is a secret. */
   #isSecret(file, path) {
-    const root = this.#rootNames.get(file);
     return (
-      isSecretPath(root ? pointer(root) + path : path) ||
+      isSecretPath(pointer(...this.#keysTo(file, path))) ||
       isPresetSecret(this.valueAt(file), segmentsOf(path))
     );
   }
@@ -449,9 +456,9 @@ export class Ledger {
         // A password can be a number. The mask of a name keeps numbers: `max_tokens`.
         isHidden(at, leaf) && typeof leaf === 'number'
           ? HIDDEN
-          : preview(shown?.get(at) ?? leaf, {
+          : preview(shown ? (shown.get(at) ?? HIDDEN) : leaf, {
               hidden: isHidden(at, leaf) || this.#isSecret(file, at),
-              name: segmentsOf(at).findLast(key => !/^\d+$/.test(key)),
+              keys: this.#keysTo(file, at),
               contact,
               length: PART_LENGTH
             })
@@ -500,7 +507,7 @@ export class Ledger {
     else if (secret) own = hiddenIn(value, path, secret);
     return preview(own, {
       hidden: this.#isSecret(file, path),
-      name: segmentsOf(path).findLast(key => !/^\d+$/.test(key)) ?? this.#rootNames.get(file),
+      keys: this.#keysTo(file, path),
       contact
     });
   }

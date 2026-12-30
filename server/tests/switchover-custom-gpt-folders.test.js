@@ -277,3 +277,22 @@ test('open placeholders and files under another name are pointed out', async () 
     /under this name: price-list\.pdf\./
   );
 });
+
+test('a long damaged API description shows none of its presets, in any piece', async () => {
+  const parameters = Array.from({ length: 200 }, (_, index) => ({
+    name: `password`,
+    description: `Number ${index}`,
+    schema: { default: 'sesame' }
+  }));
+  const document = {
+    openapi: '3.0.0',
+    paths: { '/a/{id}': { get: { operationId: 'a', parameters } } }
+  };
+  for (const text of [JSON.stringify(document), JSON.stringify(document, null, 2)]) {
+    const result = await convert({ 'instructions.md': TEXT, 'api.json': text.slice(0, -2) });
+    const line = only(result, 'File api.json');
+    assert.ok(line.parts.length > 3);
+    assert.doesNotMatch(JSON.stringify(result.report), /sesame/);
+    assert.match(line.why, /GET \/a\/\{id\} \(a\)/);
+  }
+});

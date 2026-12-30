@@ -13,6 +13,7 @@ import './support/switchoverTexts.js';
 import JSZip from 'jszip';
 import * as yaml from 'js-yaml';
 import { convertExport } from '../../shared/switchover/index.js';
+import { maskDamagedApi, operationsIn } from '../../shared/switchover/damagedApi.js';
 import { Ledger } from '../../shared/switchover/ledger.js';
 import {
   addressWithoutKey,
@@ -448,22 +449,66 @@ test('a random key is hidden in every form of brackets', () => {
   }
 });
 
-test('the preset of a parameter called token is hidden only when it can be a key', () => {
-  const api = preset => ({
-    openapi: '3.0.0',
-    paths: {
-      '/a': { get: { parameters: [{ name: 'token', in: 'query', schema: { default: preset } }] } }
-    }
-  });
-  assert.equal(withoutKeys(api('coin')).values, false);
-  assert.match(JSON.stringify(withoutKeys(api('coin')).document), /coin/);
-  assert.match(maskText(JSON.stringify(api('coin'))), /coin/);
-  assert.match(maskText(yaml.dump(api('coin'))), /coin/);
-  for (const preset of ['s3cret', 'qwrtzpsdf', 'SECRETS', 'two words', 4711]) {
-    assert.equal(withoutKeys(api(preset)).values, true, String(preset));
-    assert.ok(!maskText(JSON.stringify(api(preset))).includes(preset), String(preset));
-    assert.ok(!maskText(yaml.dump(api(preset))).includes(preset), String(preset));
+const withPreset = (preset, about = {}, name = 'token') => ({
+  openapi: '3.0.0',
+  paths: {
+    '/a': { get: { parameters: [{ name, in: 'query', ...about, schema: { default: preset } }] } }
   }
+});
+/** The three ways a description reaches a report or an import. */
+const formsOf = document => [
+  JSON.stringify(withoutKeys(document).document),
+  maskText(JSON.stringify(document)),
+  maskText(yaml.dump(document)),
+  maskText(yaml.dump(document, { flowLevel: 5 }))
+];
+
+test('the preset of a parameter called token is shown only when the API says it is ordinary', () => {
+  const symbol = { description: 'The symbol of the coin' };
+  for (const [document, preset] of [
+    [withPreset('coin', symbol), 'coin'],
+    [withPreset('XBTQ', symbol), 'XBTQ'],
+    [withPreset('XBTQ', { description: 'Currency (ISO 4217)' }, 'code'), 'XBTQ']
+  ]) {
+    assert.equal(withoutKeys(document).values, false);
+    for (const text of formsOf(document).slice(0, 3)) assert.ok(text.includes(preset), text);
+  }
+  const chosen = {
+    paths: {
+      '/a': {
+        get: {
+          parameters: [{ name: 'key', schema: { enum: ['asc', 'desc'], default: 'asc' } }]
+        }
+      }
+    }
+  };
+  assert.equal(withoutKeys(chosen).values, false);
+  for (const preset of ['sesame', 'coin', 'Rosebud', 's3cret', 'XBTQ', 'two words', '731', 731]) {
+    for (const about of [{}, { description: 'Your access token, no coin' }]) {
+      assert.equal(withoutKeys(withPreset(preset, about)).values, true, String(preset));
+      const [first, ...others] = formsOf(withPreset(preset, about));
+      for (const text of [first, ...others]) {
+        assert.ok(!text.replace('no coin', '').includes(preset), text);
+      }
+    }
+  }
+  const single = withPreset('sesame', { description: 'A list' });
+  single.paths['/a'].get.parameters[0].schema.enum = ['sesame'];
+  for (const text of formsOf(single)) assert.doesNotMatch(text, /sesame/);
+  for (const text of formsOf(withPreset('coin', symbol, 'api_key'))) {
+    assert.doesNotMatch(text, /"coin"|: coin/);
+  }
+});
+
+test('a sign-in in front of a setting that is the host is hidden', () => {
+  const setting = '@environmentVariables("new_Host")/v1';
+  assert.equal(maskText(`https://${setting}`), `https://${setting}`);
+  for (const signIn of ['ann:sesame', 'ann:s3s@me', 'sesame']) {
+    assert.doesNotMatch(maskText(`https://${signIn}${setting}`), /s[e3]s@?a?me/);
+    assert.doesNotMatch(maskText(`See https://${signIn}@${setting}`), /s[e3]s@?a?me/);
+  }
+  assert.doesNotMatch(maskText(JSON.stringify({ host: `ann:sesame${setting}` })), /sesame/);
+  assert.doesNotMatch(maskText(JSON.stringify({ host: 'ann:sesame@a.example.com' })), /sesame/);
 });
 
 test('how a connector signs in is shown, what is entered there is not', async () => {
@@ -480,6 +525,18 @@ test('how a connector signs in is shown, what is entered there is not', async ()
         type: 'oauth2',
         tokenUrl: 'https://a.example.com/t',
         scopes: { 'rooms.read': 'Read' }
+      },
+      plain: {
+        type: 'apiKey',
+        in: 'header',
+        name: 'X-Plain',
+        description:
+          'Send X-Plain. The key is hushhush; or use "hush hush". Try hush-hush-4. See RFC6750.',
+        default: 'hush-hush-5',
+        value: 'hush-hush-6',
+        'x-hint': { type: 'hush-hush-7' },
+        note: 'hush-hush-8',
+        pin: 731731
       }
     },
     connectionParameters: { api_key: about }
@@ -501,7 +558,97 @@ test('how a connector signs in is shown, what is entered there is not', async ()
   ]) {
     assert.ok(shown.includes(text), text);
   }
-  assert.doesNotMatch(shown, /hush-hush/);
+  assert.match(shown, /Send X-Plain\. The key is .*RFC6750/);
+  assert.doesNotMatch(shown, /hush.?hush|731731/);
+  const cleaned = withoutKeys(document);
+  assert.equal(cleaned.values, true);
+  assert.doesNotMatch(JSON.stringify(cleaned.document.securityDefinitions), /hush.?hush|731731/);
+  assert.equal(cleaned.document.securityDefinitions.plain.name, 'X-Plain');
+  assert.doesNotMatch(maskText(JSON.stringify(document)), /hush.?hush|731731/);
   const [first] = ledger.lines();
   assert.match(first.preview, /"in":"header","name":"X-Rooms"/);
+});
+
+test('a damaged API description shows names, and no value that may be a key', () => {
+  const parameter = (name, preset) => ({
+    name,
+    in: 'query',
+    description: `Use ${preset}`,
+    schema: { type: 'string', default: preset, enum: [preset], example: { type: preset } }
+  });
+  const document = {
+    openapi: '3.0.0',
+    info: { title: 'Rooms', version: '1.2' },
+    servers: [{ url: 'https://ann:sesame@rooms.example.com/v1' }],
+    paths: {
+      '/rooms/{id}': {
+        get: {
+          operationId: 'getRoom',
+          parameters: [parameter('password', 'sesame'), parameter('token', 'sesame1')],
+          'x-note': { title: 'sesame' },
+          examples: { one: { value: 'sesame' } }
+        }
+      }
+    }
+  };
+  const whole = [
+    JSON.stringify(document),
+    JSON.stringify(document, null, 2),
+    yaml.dump(document),
+    yaml.dump(document, { flowLevel: 6 })
+  ];
+  for (const text of whole) {
+    for (const damaged of [
+      text.slice(0, -4),
+      text.replace('"openapi"', ' "openapi"').replace(',', ''),
+      text.replace('"in":', '"in"'),
+      text.replace('"sesame"', '"sesame'),
+      text.replace('sesame1"', 'sesame1')
+    ]) {
+      const shown = maskDamagedApi(damaged, maskText);
+      assert.doesNotMatch(shown, /sesame/, damaged);
+      assert.match(shown, /\/rooms\/\{id\}/);
+      assert.match(shown, /password|token/);
+      assert.equal(shown.split('\n').length, damaged.split('\n').length);
+    }
+    for (let end = 40; end < text.length; end += 7) {
+      assert.doesNotMatch(maskDamagedApi(text.slice(0, end), maskText), /sesam/);
+    }
+    // One sign too many or too few at any place.
+    for (let at = 0; at < text.length; at += 1) {
+      for (const sign of ['', '"', '}', '\n']) {
+        const rest = text.slice(sign ? at : at + 1);
+        const shown = maskDamagedApi(text.slice(0, at) + sign + rest, maskText);
+        assert.doesNotMatch(shown, /sesam/, `${sign} at ${at}`);
+      }
+    }
+  }
+  assert.doesNotMatch(maskText(JSON.stringify(document).slice(0, -3)), /sesame/);
+});
+
+test('the operations of a damaged API description keep their own paths', () => {
+  const document = {
+    openapi: '3.0.0',
+    paths: {
+      '/rooms/{id}': { get: { operationId: 'getRoom' }, delete: { summary: 'x' } },
+      '/rooms:batch': { post: { operationId: 'addRooms' } },
+      '/plain': { parameters: [], get: { operationId: 'getPlain' } }
+    }
+  };
+  const expected = [
+    'GET /rooms/{id} (getRoom)',
+    'DELETE /rooms/{id}',
+    'POST /rooms:batch (addRooms)',
+    'GET /plain (getPlain)'
+  ];
+  for (const text of [
+    JSON.stringify(document),
+    JSON.stringify(document, null, 2),
+    yaml.dump(document)
+  ]) {
+    assert.deepEqual(operationsIn(text.slice(0, -1)), expected);
+  }
+  // Cut off at the front: nobody knows the path of the first one.
+  const cut = JSON.stringify(document, null, 2).split('\n').slice(4).join('\n');
+  assert.deepEqual(operationsIn(`{${cut}`).slice(0, 1), ['getRoom']);
 });
