@@ -64,14 +64,15 @@ prices or wide tables. Look at a few of these pages too before you publish a fil
 - **Title and language** is what a screen reader says and uses first.
 - **Form fields** keep the names from the author. iHub replaces a name only when it says nothing, such as
   "undefined", or clearly belongs to another field.
-- **I have looked at this page** takes the page off the list.
+- **This page is fine, I have looked at it** takes the page off the list.
+- **Correct this page** changes how the page is read. See the next section.
 
 ![The page of a file with numbers in the reading order, and the picture that needs a description](assets/screenshots/pdf-accessibility-order.png)
 
 | Reason | What to do |
 | --- | --- |
-| The reading order is not certain | Compare the numbers with the page |
-| A table may be read wrongly | Check the header cells and the order of the cells in the list |
+| The reading order is not certain | Compare the numbers with the page. If they are wrong, select **Correct this page** |
+| A table may be read wrongly | Check the header cells and the order of the cells in the list. You can set the header rows and columns under **Correct this page** |
 | The page is a picture without text | The page is a scan, and iHub found no text on it. A person has to check it or replace it |
 | The text was read from a scan and may contain errors | Compare the list with the page. Look at names, numbers and stamps first |
 | A picture needs a description | Write one, or mark the picture as decoration |
@@ -80,8 +81,31 @@ prices or wide tables. Look at a few of these pages too before you publish a fil
 | A text may be read out with wrong letters | Compare the list with the page. The font of the file does not say which letters it shows |
 | The page may look different from the original | Compare the two pictures |
 
-iHub can only change the title, the language and the descriptions of pictures here. For a wrong order or
-table, correct the source document or use a PDF editor.
+### Correct a Page
+
+Select **Correct this page** beside the list of what a screen reader says. Each block of the page has a number,
+which is also on the picture of the page. Everything works with the keyboard.
+
+- **The arrows** move a block up or down in the reading order.
+- **The list of kinds** says what a block is: text, a heading with its level, a list entry, a caption or a picture.
+  When a text becomes a picture, its words become the description.
+- **Join with the next one** makes one block of two, for example when a paragraph is cut in half.
+- **Do not read** leaves a block out. You find it under **Not read on this page**, and **Read it** takes it back.
+- **Header rows** and **Header columns** say which cells of a table name the others. If it is no table,
+  choose whether its cells are read row by row or column by column.
+
+**Undo** takes back one step. **Save the page** saves all steps at once. The page then leaves your list, unless
+one of its pictures still needs a description. iHub writes the copy again from the original, which looks the same as before.
+
+iHub checks a correction in the same way as one of a model: no text can get lost, and you cannot change the words.
+A heading level cannot be skipped. After a heading of level 1, iHub makes level 2 of a level 4.
+
+These corrections are not possible here:
+
+- Cells of a table one by one, and a paragraph or a table that has to be cut in two.
+- The words of the text. Correct them in the source document.
+- A joined block, once it is saved, cannot be taken apart again.
+- A text that began on an earlier page. Correct it on the page where it starts.
 
 ## Scanned Pages
 
@@ -238,6 +262,8 @@ curl -b cookies.txt -F "files=@archive.zip" -F "language=de" \
 | `GET /api/services/documents/accessibility-repairs/{id}/files/{fileId}` | Pages to look at, pictures, and what the automatic check found |
 | `PATCH /api/services/documents/accessibility-repairs/{id}/files/{fileId}` | Changes `title`, `language`, `pictures` or `checkedPages` |
 | `GET /api/services/documents/accessibility-repairs/{id}/files/{fileId}/reading-list` | What a screen reader says, in its order. `page` limits it to one page |
+| `GET /api/services/documents/accessibility-repairs/{id}/files/{fileId}/pages/{page}` | The blocks of a page in their order, and what is not read. The `ETag` names the version |
+| `POST /api/services/documents/accessibility-repairs/{id}/files/{fileId}/pages/{page}/_correct` | Corrects how the page is read, with `order`, `roles`, `join` and `tables`. Needs the `ETag` as `If-Match`. Does all steps or none |
 | `GET /api/services/documents/accessibility-repairs/{id}/files/{fileId}/result` | The copy. The path `original` returns the upload |
 | `DELETE /api/services/documents/accessibility-repairs/{id}` | Deletes the repair and its files. Returns `204` |
 
@@ -245,5 +271,6 @@ curl -b cookies.txt -F "files=@archive.zip" -F "language=de" \
 
 The metric `ihub.pdf_accessibility.file.duration` counts files by what became of them.
 `ihub.pdf_accessibility.pages_to_check` counts the pages for a person, and
-`ihub.pdf_accessibility.reviewed_pages` what a model said about the pages. See
+`ihub.pdf_accessibility.reviewed_pages` what a model said about the pages.
+`ihub.pdf_accessibility.corrected_pages` counts the corrections of people, saved and refused. See
 [Telemetry](telemetry.md#metrics).

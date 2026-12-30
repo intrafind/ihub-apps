@@ -111,6 +111,27 @@ export async function changeRepairedFile(id, fileId, change) {
   return data;
 }
 
+/**
+ * How a page is read, block by block, to correct it. Waits until the copy has the last changes.
+ *
+ * @returns {Promise<{ page: Object, version: string }>} `version`: for `correctRepairedPage`.
+ */
+export async function fetchRepairedPage(id, fileId, page, { signal } = {}) {
+  const { data, headers } = await apiClient.get(fileOf(id, fileId, `/pages/${page}`), {
+    timeout: FILE_TIMEOUT_MS,
+    signal
+  });
+  return { page: data, version: headers.etag };
+}
+
+/** Correct how a page is read; refused when somebody else corrected the file since `version`. */
+export async function correctRepairedPage(id, fileId, page, correction, version) {
+  const { data } = await apiClient.post(fileOf(id, fileId, `/pages/${page}/_correct`), correction, {
+    headers: { 'If-Match': version }
+  });
+  return data;
+}
+
 /** What a screen reader says on a page, in its order. */
 export async function fetchReadingList(id, fileId, page, { signal } = {}) {
   const entries = [];

@@ -15,6 +15,8 @@ const mockApi = {
   deleteRepair: jest.fn(),
   fetchRepairedFile: jest.fn(),
   changeRepairedFile: jest.fn(),
+  fetchRepairedPage: jest.fn(),
+  correctRepairedPage: jest.fn(),
   fetchReadingList: jest.fn(),
   fetchRepairPages: jest.fn(),
   downloadArchive: jest.fn(),
@@ -62,6 +64,15 @@ jest.mock('react-i18next', () => {
 });
 
 import AccessibilityRepairApp from '../../../client/src/features/accessibility-repair/AccessibilityRepairApp';
+import {
+  correctionOf,
+  canJoin,
+  draftOf,
+  joined,
+  revealed,
+  rolesOf,
+  silenced
+} from '../../../client/src/features/accessibility-repair/utils/pageDraft';
 import { placeInViewport } from '../../../client/src/features/accessibility-repair/utils/pageBox';
 
 const APP = { id: 'repair-pdfs', name: { en: 'Repair PDFs' }, type: 'accessibility-repair' };
@@ -310,6 +321,148 @@ describe('a file', () => {
       checkedPages: [2]
     });
     expect(screen.getByLabelText(key('file.looked'))).toBeChecked();
+  });
+});
+
+describe('the correction of a page', () => {
+  const ADDRESS = '/?repair=ar_1&file=000001';
+  const PAGE = {
+    page: 2,
+    hasTextBefore: false,
+    blocks: [
+      { id: 1, role: 'P', text: 'Second', box: [10, 100, 90, 120] },
+      { id: 2, role: 'P', text: 'First', box: [10, 130, 90, 150] },
+      {
+        id: 3,
+        role: 'Table',
+        box: [10, 40, 90, 90],
+        headRows: 1,
+        headColumns: 0,
+        rows: [
+          [
+            { role: 'TH', text: 'Day' },
+            { role: 'TH', text: 'Hours' }
+          ],
+          [
+            { role: 'TD', text: 'Monday' },
+            { role: 'TD', text: '8 to 12' }
+          ]
+        ]
+      }
+    ],
+    notRead: [{ id: 4, role: 'P', text: 'Margin', box: [10, 92, 90, 98] }]
+  };
+  const button = (name, place) =>
+    screen.getByRole('button', { name: key(`correct.${name}${place ? `:${place}` : ''}`) });
+  const edit = async () => {
+    mockApi.fetchRepairedPage.mockResolvedValue({ page: PAGE, version: '"3"' });
+    open(ADDRESS);
+    fireEvent.click(await screen.findByRole('button', { name: key('correct.open') }));
+    await screen.findAllByTestId('repair-block');
+  };
+  const texts = () => screen.getAllByTestId('repair-block').map(({ textContent }) => textContent);
+
+  test('is made with the keyboard, saved in one go, and keeps the focus', async () => {
+    mockApi.correctRepairedPage.mockResolvedValue({ ...DETAILS, revision: 2, openPages: [] });
+    await edit();
+    expect(screen.getByRole('heading', { name: key('correct.title') })).toHaveFocus();
+    fireEvent.click(button('up', 2));
+    expect(texts()[0]).toContain('First');
+    // The same block, at its new place.
+    expect(button('up', 1)).toHaveFocus();
+    expect(button('up', 1)).toHaveAttribute('aria-disabled', 'true');
+    expect(button('up', 1)).toHaveAccessibleDescription('First');
+    fireEvent.change(screen.getByLabelText(key('correct.kind:1')), { target: { value: 'H2' } });
+    expect(screen.getByLabelText(key('correct.kind:1'))).toHaveFocus();
+    fireEvent.change(screen.getByLabelText(key('correct.headColumns')), { target: { value: '1' } });
+    fireEvent.click(button('read'));
+    expect(texts()[2]).toContain('Margin');
+    fireEvent.click(button('save'));
+    await waitFor(() => expect(button('open')).toHaveFocus());
+    expect(mockApi.correctRepairedPage).toHaveBeenCalledWith(
+      'ar_1',
+      '000001',
+      2,
+      {
+        order: [2, 1, 4, 3],
+        roles: [
+          { id: 2, role: 'H2' },
+          { id: 4, role: 'P' }
+        ],
+        tables: [{ id: 3, headRows: 1, headColumns: 1 }]
+      },
+      '"3"'
+    );
+    expect(screen.getByText(key('file.nothing'))).toBeInTheDocument();
+  });
+
+  test('can be taken back step by step, and is not lost without a question', async () => {
+    await edit();
+    expect(button('save')).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(screen.getAllByRole('button', { name: key('correct.silence') })[0]);
+    expect(texts()).toHaveLength(2);
+    // The block after it.
+    expect(screen.getAllByRole('button', { name: key('correct.silence') })[0]).toHaveFocus();
+    fireEvent.click(button('up', 2));
+    fireEvent.click(screen.getByRole('button', { name: key('file.previous') }));
+    fireEvent.click(await screen.findByRole('button', { name: key('correct.stay') }));
+    expect(texts()).toHaveLength(2);
+    fireEvent.click(button('undo'));
+    fireEvent.click(button('undo'));
+    expect(texts()).toHaveLength(3);
+    expect(button('save')).toHaveAttribute('aria-disabled', 'true');
+    // Nothing to lose any more.
+    fireEvent.click(screen.getByRole('button', { name: key('file.previous') }));
+    expect(screen.queryByTestId('repair-editor')).toBeNull();
+    expect(mockApi.correctRepairedPage).not.toHaveBeenCalled();
+  });
+
+  test('stays open with its steps when the server refuses it', async () => {
+    mockApi.correctRepairedPage.mockRejectedValue({
+      response: { status: 409, data: { code: 'REPAIR_CORRECTION_REFUSED' } }
+    });
+    await edit();
+    fireEvent.click(button('down', 1));
+    fireEvent.click(button('save'));
+    expect(await screen.findByText(/apiErrors\.REPAIR_CORRECTION_REFUSED/)).toBeInTheDocument();
+    expect(texts()[0]).toContain('First');
+  });
+
+  test('says why a page cannot be corrected now', async () => {
+    mockApi.fetchRepairedPage.mockRejectedValue({
+      response: { status: 409, data: { code: 'REPAIR_PAGE_NOT_READY' } }
+    });
+    open(ADDRESS);
+    fireEvent.click(await screen.findByRole('button', { name: key('correct.open') }));
+    expect(await screen.findByText(/apiErrors\.REPAIR_PAGE_NOT_READY/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+    expect(screen.getByTestId('repair-spoken-list')).toBeInTheDocument();
+  });
+
+  test('offers nothing for a list entry with a table in it that would be refused', () => {
+    const [first, ...others] = PAGE.blocks;
+    const { read } = draftOf({
+      ...PAGE,
+      blocks: [{ ...first, role: 'LI', isMixed: true }, ...others]
+    });
+    expect(rolesOf(read[0])).toEqual(['LI']);
+    expect(canJoin(read, 1)).toBe(false);
+  });
+
+  test('names each step that leads to the draft', () => {
+    const start = draftOf(PAGE);
+    expect(correctionOf(PAGE, start)).toEqual({ order: [1, 2, 3] });
+    expect(correctionOf(PAGE, joined(start, 1))).toEqual({ order: [1, 2, 3], join: [[1, 2]] });
+    // Both parts of a joined block fall silent.
+    const silent = silenced(joined(start, 1), 1);
+    expect(correctionOf(PAGE, silent)).toEqual({
+      order: [3],
+      roles: [
+        { id: 1, role: 'Artifact' },
+        { id: 2, role: 'Artifact' }
+      ]
+    });
+    expect(correctionOf(PAGE, revealed(silent, 1)).order).toEqual([1, 2, 3]);
   });
 });
 

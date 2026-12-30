@@ -18,6 +18,8 @@
  *   GET    /api/services/documents/accessibility-repairs/{id}/files/{fileId}          one file with its open pages and pictures
  *   PATCH  /api/services/documents/accessibility-repairs/{id}/files/{fileId}          words for pictures, title, language, pages looked at
  *   GET    /api/services/documents/accessibility-repairs/{id}/files/{fileId}/reading-list  what a screen reader meets, in order
+ *   GET    /api/services/documents/accessibility-repairs/{id}/files/{fileId}/pages/{page}  how a page is read, block by block
+ *   POST   /api/services/documents/accessibility-repairs/{id}/files/{fileId}/pages/{page}/_correct  move, name, join or silence its blocks
  *   GET    /api/services/documents/accessibility-repairs/{id}/files/{fileId}/result   the repaired PDF
  *   GET    /api/services/documents/accessibility-repairs/{id}/files/{fileId}/original the uploaded PDF
  *
@@ -58,7 +60,9 @@ import { repairSettings } from '../services/documents/accessibility/service/repa
 import { sendArchive } from '../services/documents/accessibility/service/sendArchive.js';
 import { usableAppFor } from '../services/userApps/usableApp.js';
 import { recordUpload } from '../telemetry/metrics.js';
+import { REVIEW_ROLES } from '../services/documents/accessibility/engine/applyReview.js';
 import { buildServerPath } from '../utils/basePath.js';
+import { parseIfMatch } from '../utils/configRevision.js';
 import { segment, sendWithLocation } from '../utils/created.js';
 import logger from '../utils/logger.js';
 import { limitFrom, pageOfList } from '../utils/pagination.js';
@@ -72,6 +76,8 @@ const MAX_PARTS = 100;
 /** So long the rest of an upload that is too large may still come in. */
 const REFUSED_UPLOAD_MS = 3000;
 const AUDIT_RESOURCE = 'pdfAccessibilityRepair';
+/** Blocks of one page that can be corrected. */
+const MAX_BLOCKS = 5000;
 const RESOURCE = '/api/services/documents/accessibility-repairs';
 
 const languageSchema = z.string().regex(LANGUAGE_TAG, 'Use a language code such as "de"');
@@ -108,6 +114,31 @@ const editSchema = z
   })
   .strict()
   .refine(body => Object.keys(body).length > 0, { message: 'Send at least one change' });
+
+const blockId = z.number().int().min(1).max(MAX_BLOCKS);
+const correctionSchema = z
+  .object({
+    order: z.array(blockId).max(MAX_BLOCKS),
+    roles: z
+      .array(z.object({ id: blockId, role: z.enum(REVIEW_ROLES) }).strict())
+      .max(MAX_BLOCKS)
+      .optional(),
+    join: z.array(z.array(blockId).min(2).max(MAX_BLOCKS)).max(MAX_BLOCKS).optional(),
+    tables: z
+      .array(
+        z
+          .object({
+            id: blockId,
+            headRows: z.number().int().min(0).max(100).optional(),
+            headColumns: z.number().int().min(0).max(3).optional(),
+            asText: z.enum(['rows', 'columns']).optional()
+          })
+          .strict()
+      )
+      .max(MAX_BLOCKS)
+      .optional()
+  })
+  .strict();
 
 const reportSchema = z
   .object({
@@ -609,6 +640,96 @@ export default function registerAccessibilityRepairRoutes(
         cursor: req.query.cursor
       })
     );
+  });
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs/{id}/files/{fileId}/pages/{page}:
+   *   get:
+   *     summary: How a page of a repaired file is read, block by block
+   *     description: "To correct it with `_correct`. The `ETag` names the version of the file."
+   *     tags: [PDF accessibility repairs]
+   *     parameters:
+   *       - { in: path, name: page, required: true, description: "From 1", schema: { type: integer } }
+   *     responses:
+   *       200:
+   *         description: "`{ page, hasTextBefore, blocks, notRead }`. `blocks` in the order of reading: `id`, `role` (the PDF structure type), `text`, `box` in points, of a table `rows`, `headRows` and `headColumns`. `isMixed`: it holds more than text, such as a table in a list entry, so it can only move or fall silent. `notRead`: texts and pictures a screen reader passes over. `hasTextBefore`: the page starts with the rest of a block of an earlier page"
+   *       404: { description: "`REPAIR_PAGE_NOT_FOUND`" }
+   *       409: { description: "`REPAIR_FILE_NOT_READY`, or `REPAIR_PAGE_NOT_READY`: the copy could not be written with the last changes" }
+   */
+  app.get(at('/:id/files/:fileId/pages/:page'), guards, async (req, res) => {
+    const { id, fileId, page } = req.params;
+    const { version, view } = await service.page(req.user, id, fileId, Number(page));
+    res.setHeader('ETag', `"${version}"`);
+    // The words of a picture can change without a new version.
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json(view);
+  });
+
+  /**
+   * @swagger
+   * /api/services/documents/accessibility-repairs/{id}/files/{fileId}/pages/{page}/_correct:
+   *   post:
+   *     summary: Correct how a page is read
+   *     description: "All steps are done or none. No text can get lost: a block is left out only with the role `Artifact`. The page then counts as looked at, and the repaired copy is written again in the background."
+   *     tags: [PDF accessibility repairs]
+   *     parameters:
+   *       - { in: path, name: page, required: true, schema: { type: integer } }
+   *       - { in: header, name: If-Match, required: true, description: "The `ETag` of the page", schema: { type: string } }
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [order]
+   *             properties:
+   *               order: { type: array, items: { type: integer }, description: "The ids of all blocks that are read, in their order" }
+   *               roles:
+   *                 type: array
+   *                 description: "`Artifact`: not read. An id of `notRead` with a role is read from now on"
+   *                 items:
+   *                   type: object
+   *                   required: [id, role]
+   *                   properties:
+   *                     id: { type: integer }
+   *                     role: { type: string, enum: [H1, H2, H3, H4, H5, H6, P, LI, TOCI, Caption, Figure, Artifact] }
+   *               join: { type: array, items: { type: array, items: { type: integer } }, description: "Blocks that are one, in their order" }
+   *               tables:
+   *                 type: array
+   *                 items:
+   *                   type: object
+   *                   required: [id]
+   *                   properties:
+   *                     id: { type: integer }
+   *                     headRows: { type: integer }
+   *                     headColumns: { type: integer }
+   *                     asText: { type: string, enum: [rows, columns], description: "It is no table: read it row by row or column by column" }
+   *     responses:
+   *       200: { description: The file }
+   *       400: { description: "`VALIDATION_FAILED`, or `BAD_REQUEST` without `If-Match`" }
+   *       404: { description: "`REPAIR_PAGE_NOT_FOUND`" }
+   *       409: { description: "`ETAG_MISMATCH`: the file was corrected meanwhile. `REPAIR_CORRECTION_REFUSED`: a step is not possible; `details.reasons` has codes such as `block-missing`, `wrong-kind`, `wrong-count`, `no-heads`. `REPAIR_PAGE_NOT_READY`" }
+   */
+  app.post(at('/:id/files/:fileId/pages/:page/_correct'), guards, async (req, res) => {
+    const correction = parsed(correctionSchema, req.body);
+    const versions = parseIfMatch(req.get('If-Match'));
+    if (!Array.isArray(versions)) {
+      throw new ServiceError('BAD_REQUEST', 'Send the ETag of the page as If-Match');
+    }
+    const { id, fileId, page } = req.params;
+    await service.correct(req.user, id, fileId, Number(page), correction, versions);
+    // The next look at the page waits for this; a failure shows there.
+    service.ensureBuilt(req.user, id, fileId).catch(() => {});
+    logAudit({
+      req,
+      action: 'update',
+      resource: AUDIT_RESOURCE,
+      resourceId: id,
+      summary: 'Corrected how a page of a repaired PDF is read',
+      details: { fileId, page: Number(page) }
+    });
+    return res.json(detailsOf(await service.content(req.user, id, fileId)));
   });
 
   /**

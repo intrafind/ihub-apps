@@ -8,8 +8,8 @@ import { fixture } from './translationApp.js';
 
 /**
  * An archive with PDF files in the app "Repair PDFs for accessibility": what
- * came out of it, the page somebody has to look at, and a picture that gets
- * its description. No service of veraPDF and no model for pictures is there.
+ * came out of it, the page somebody has to look at, a correction of how it is
+ * read, and a picture that gets its description. No service of veraPDF and no model for pictures is there.
  */
 
 // Dependencies of the server.
@@ -148,8 +148,34 @@ defineWalkthrough({
       description: 'Numbers on the page, and beside it what a screen reader says.'
     });
 
-    // 4 · The description of the picture.
-    await d.step(4, 'Describe the picture');
+    // 4 · How the page is read.
+    await d.step(4, 'Correct how the page is read');
+    const correct = name => text(`correct.${name}`);
+    await d.click(page.getByRole('button', { name: correct('open') }));
+    const blocks = page.getByTestId('repair-block');
+    await expect(blocks.first()).toBeVisible({ timeout: 20_000 });
+    const moved = await blocks.nth(2).locator('p').first().textContent();
+    await d.click(page.getByRole('button', { name: text('correct.up', { place: 3 }) }));
+    await expect(blocks.nth(1)).toContainText(moved);
+    await expect(
+      page.getByRole('button', { name: text('correct.up', { place: 2 }) })
+    ).toBeFocused();
+    await d.pause();
+    await d.shot({
+      slug: '05-correct',
+      title: 'Correct the page',
+      description: 'Each block can move, become something else, join the next one or fall silent.'
+    });
+    await d.click(page.getByRole('button', { name: correct('save') }));
+    // The copy is written again in the new order.
+    await expect(page.getByTestId('repair-spoken-list').locator('[data-spoken="1"]')).toContainText(
+      moved,
+      { timeout: 20_000 }
+    );
+    await d.pause();
+
+    // 5 · The description of the picture.
+    await d.step(5, 'Describe the picture');
     const picture = page.getByTestId('repair-picture');
     const words = 'Bar chart: loans were higher in 2027 than in the year before.';
     await picture.getByLabel(text('pictures.alt')).fill(words);
@@ -158,7 +184,7 @@ defineWalkthrough({
     await expect(page.getByText(text('file.nothing'))).toBeVisible({ timeout: 20_000 });
     await d.pause();
     await d.shot({
-      slug: '05-described',
+      slug: '06-described',
       title: 'Described',
       description: 'The copy is written again with the description; no page is open.'
     });

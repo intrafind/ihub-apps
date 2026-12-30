@@ -39,7 +39,9 @@ export const FILE_CONTENTS = Object.freeze({
   /** The structure, the words for pictures and the report. */
   plan: 'plan',
   /** What a screen reader says, in its order (`readingView` of the engine). */
-  reading: 'reading'
+  reading: 'reading',
+  /** What a person can correct on each page (`pageBlocks.js`), for one version of the plan. */
+  blocks: 'blocks'
 });
 
 export const fileIdOf = number => String(number).padStart(NUMBER_LENGTH, '0');

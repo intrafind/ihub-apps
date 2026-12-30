@@ -925,6 +925,11 @@ export const REPAIR_ERROR_CODES = Object.freeze({
   REPAIR_OUT_OF_TIME: 503,
   /** The file is not repaired yet, or could not be. */
   REPAIR_FILE_NOT_READY: 409,
+  REPAIR_PAGE_NOT_FOUND: 404,
+  /** The copy could not be written with the last changes, so its pages cannot be corrected now. */
+  REPAIR_PAGE_NOT_READY: 409,
+  /** A step would lose a text or does not fit the page. `details.reasons` has the codes. */
+  REPAIR_CORRECTION_REFUSED: 409,
   REPAIR_FILE_FAILED: 500
 });
 

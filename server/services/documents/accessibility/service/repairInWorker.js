@@ -214,7 +214,7 @@ function run(bytes, options, { settings, signal, onProgress, describe, review, e
  * @param {boolean} [context.isAlone] - Nothing runs beside it: a file that may have ended the server.
  * @param {(message: { pictures: Object[], language: string }) => Promise<Map>} [context.describe]
  * @param {(message: { requests: Object[] }) => Promise<Map>} [context.review] - See `reviewPages.js`.
- * @returns {Promise<{ bytes?: Uint8Array, plan?: Object, language?: string, title?: string,
+ * @returns {Promise<{ bytes?: Uint8Array, plan?: Object, blocks?: Object[], language?: string, title?: string,
  *   descriptions?: Array, report: Object, computingMs: number }>} `computingMs`: without the time
  *   it waited for its turn or a model. A `FileFailure` has it too.
  * @throws {FileFailure}

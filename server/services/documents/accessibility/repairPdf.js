@@ -132,8 +132,8 @@ const pagesOf = node => [
 /**
  * @param {Uint8Array} bytes
  * @param {Object} [options] - See `concepts/pdf-accessibility/README.md`.
- * @returns {Promise<{ bytes: Uint8Array|null, plan: Object|null, reading?: Object[],
- *   report: Object }>} `reading`: see `readingView`.
+ * @returns {Promise<{ bytes: Uint8Array|null, plan: Object|null, pages?: Object[],
+ *   reading?: Object[], report: Object }>} `pages`: from `readDocument`; `reading`: see `readingView`.
  */
 export async function repairPdf(bytes, options = {}) {
   const {
@@ -224,6 +224,7 @@ export async function repairPdf(bytes, options = {}) {
     return {
       bytes: repaired,
       plan,
+      pages,
       reading,
       report: {
         refused: null,

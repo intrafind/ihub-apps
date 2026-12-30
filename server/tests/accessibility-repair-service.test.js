@@ -90,6 +90,14 @@ async function engine(read, options, { onProgress, describe: describePictures, r
   return {
     bytes: new Uint8Array(Buffer.from(`%PDF-1.7 repaired ${JSON.stringify([...words])}`)),
     plan,
+    blocks: [0, 1].map(page => ({
+      index: page,
+      hasTextBefore: false,
+      blocks: plan.children
+        .filter(({ content: [item] }) => item.page === page)
+        .map(({ id, role, text = '', box }, at) => ({ number: at + 1, id, role, text, box })),
+      hidden: []
+    })),
     reading: [
       { id: 1, role: 'H1', page: 0, box: [1, 2, 3, 4], text: 'Notice', depth: 0 },
       ...[2, 3]
@@ -188,11 +196,11 @@ const upload = async (files, fields = {}, user = 'ada') => {
   return call;
 };
 /** Uploads and waits for the job. */
-const repaired = async (files, fields) => {
-  const { body, status } = await upload(files, fields);
+const repaired = async (files, fields, user = 'ada') => {
+  const { body, status } = await upload(files, fields, user);
   assert.equal(status, 202, JSON.stringify(body));
   await executor.jobs.at(-1).ended;
-  return (await as('ada', 'get', `/${body.id}`)).body;
+  return (await as(user, 'get', `/${body.id}`)).body;
 };
 const filesOf = async id => (await as('ada', 'get', `/${id}/files`)).body.items;
 const binary = call =>
@@ -331,6 +339,7 @@ describe('a PDF accessibility repair', () => {
       ['get', `/${id}/files`],
       ['get', `/${id}/files/000001`],
       ['get', `/${id}/files/000001/reading-list`],
+      ['get', `/${id}/files/000001/pages/1`],
       ['get', `/${id}/files/000001/result`],
       ['get', `/${id}/files/000001/original`]
     ];
@@ -341,6 +350,10 @@ describe('a PDF accessibility repair', () => {
     }
     const edited = await as('bob', 'patch', `/${id}/files/000001`).send({ title: 'Mine' });
     assert.equal(edited.status, 404);
+    const corrected = await as('bob', 'post', `/${id}/files/000001/pages/1/_correct`)
+      .set('If-Match', '"0"')
+      .send({ order: [1] });
+    assert.equal(corrected.status, 404);
     assert.deepEqual((await as('bob', 'get', '')).body.items, []);
     assert.equal((await as('ada', 'get', `/${id}`)).status, 200);
     assert.equal((await as('ada', 'get', '/..%2f..%2fetc')).status, 404);
@@ -901,6 +914,69 @@ describe('a PDF accessibility repair', () => {
     });
   });
 
+  describe('how a person corrects a page', () => {
+    // Uploads of one person are limited per minute.
+    const at = (id, rest = '') => `/${id}/files/000001/pages/2${rest}`;
+    const correct = (id, version, body) =>
+      as('cora', 'post', at(id, '/_correct')).set('If-Match', version).send(body);
+
+    it('is seen block by block, saved, and in the next copy', async () => {
+      const { id } = await repaired({ 'a.pdf': PDF }, {}, 'cora');
+      const first = await as('cora', 'get', at(id));
+      assert.equal(first.status, 200);
+      assert.equal(first.headers.etag, '"0"');
+      assert.deepEqual(
+        first.body.blocks.map(({ id: number, role, alt }) => [number, role, alt]),
+        [[1, 'Figure', 'Bild 3']]
+      );
+      const { status, body } = await correct(id, '"0"', {
+        order: [],
+        roles: [{ id: 1, role: 'Artifact' }]
+      });
+      assert.equal(status, 200, JSON.stringify(body));
+      assert.deepEqual([body.status, body.openPages], ['done', []]);
+      const next = await as('cora', 'get', at(id));
+      assert.equal(next.headers.etag, '"1"');
+      assert.deepEqual([next.body.blocks.length, next.body.notRead[0].role], [0, 'Figure']);
+      const { body: list } = await as('cora', 'get', `/${id}/files/000001/reading-list?page=2`);
+      assert.deepEqual(list.items, []);
+      const { counts } = (await as('cora', 'get', `/${id}`)).body;
+      assert.deepEqual([counts.done, counts.pagesToCheck], [1, 0]);
+    });
+
+    it('changes nothing when it is refused, outdated or no correction', async () => {
+      const { id } = await repaired({ 'a.pdf': PDF }, {}, 'cora');
+      const refused = await correct(id, '"0"', { order: [1], roles: [{ id: 1, role: 'P' }] });
+      assert.deepEqual(
+        [refused.status, refused.body.code, refused.body.details],
+        [409, 'REPAIR_CORRECTION_REFUSED', { reasons: ['wrong-kind'] }]
+      );
+      const outdated = await correct(id, '"7"', { order: [1] });
+      assert.deepEqual([outdated.status, outdated.body.code], [409, 'ETAG_MISMATCH']);
+      const unnamed = await as('cora', 'post', at(id, '/_correct')).send({ order: [1] });
+      assert.equal(unnamed.status, 400);
+      for (const body of [{}, { order: ['x'] }, { order: [1], text: 'New words' }]) {
+        assert.equal((await correct(id, '"0"', body)).status, 400, JSON.stringify(body));
+      }
+      const page = await as('cora', 'get', `/${id}/files/000001/pages/9`);
+      assert.deepEqual([page.status, page.body.code], [404, 'REPAIR_PAGE_NOT_FOUND']);
+      const file = (await as('cora', 'get', `/${id}/files/000001`)).body;
+      assert.deepEqual([file.revision, file.openPages.length], [1, 1]);
+    });
+
+    it('waits while the copy could not be written with the last changes', async () => {
+      const { id } = await repaired({ 'a.pdf': PDF }, {}, 'cora');
+      executor.repair = async () => {
+        throw new FileFailure('timed-out');
+      };
+      assert.equal((await correct(id, '"0"', { order: [1] })).status, 200);
+      const { status, body } = await as('cora', 'get', at(id));
+      assert.deepEqual([status, body.code], [409, 'REPAIR_PAGE_NOT_READY']);
+      const file = (await as('cora', 'get', `/${id}/files/000001`)).body;
+      assert.equal(file.hasFailedBuild, true);
+    });
+  });
+
   it('a file with problems in the automatic check is not finished', async () => {
     check = { state: 'failed', rules: [{ clause: '7.1', test: 3, description: 'x', count: 2 }] };
     const { id } = await repaired({ 'a.pdf': PDF });
@@ -1055,7 +1131,7 @@ describe('the process of a file', () => {
 
   it('hands over no result that would fill the memory of the server', async () => {
     const context = await engineOf(
-      `export const repairPdf = async bytes => ({ report: {}, bytes, plan: {}, reading: 'x'.repeat(150e6) });`,
+      `export const repairPdf = async bytes => ({ report: {}, bytes, plan: { children: [], pages: [] }, pages: [], reading: 'x'.repeat(150e6) });`,
       { maxFileMB: 1 }
     );
     const page = await pdf([() => {}]);

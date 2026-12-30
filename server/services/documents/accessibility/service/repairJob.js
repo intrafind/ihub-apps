@@ -274,7 +274,8 @@ async function repairFiles(
           ? {
               [FILE_CONTENTS.result]: made.result,
               [FILE_CONTENTS.plan]: made.content,
-              [FILE_CONTENTS.reading]: made.reading
+              [FILE_CONTENTS.reading]: made.reading,
+              [FILE_CONTENTS.blocks]: made.blocks
             }
           : {}
       )

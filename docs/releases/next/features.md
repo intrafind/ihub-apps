@@ -272,7 +272,7 @@ iHub adds headings, lists, tables, a reading order and names of form fields.
 
 ![A page with numbers in the reading order, and the picture that needs a description](../../assets/screenshots/releases/pdf-accessibility-order.png)
 
-- iHub lists the pages a person has to look at, with the reason.
+- iHub lists the pages a person has to look at, with the reason. You can correct such a page in the app: move blocks, name headings, set table headers.
 - iHub reads the text of scanned pages in German and English. A person checks these pages.
 - A model that reads images can describe pictures and check how each page is read. It corrects order, headings and tables, never the text.
 - Signed and damaged files stay as they are. The report names them.

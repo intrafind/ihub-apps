@@ -109,8 +109,16 @@ function contentIn(nodes, countOf) {
   return all.sort();
 }
 
-/** The parts of a block of text as they can stand in another one. */
-function inlineParts(node) {
+/** Whether a block holds something, such as a table in an entry of a list, that no text can hold. */
+export const isMixed = ({ children = [] }) =>
+  children.some(child =>
+    child.role === 'LBody' || child.role === 'P'
+      ? isMixed(child)
+      : child.role && child.role !== 'Form' && !INLINE.has(child.role)
+  );
+
+/** The parts of a block of text as they can stand in another one. A field may go with its words. */
+function inlineParts(node, hasFields = false) {
   if (!node.children?.length) return [{ role: null, content: node.content || [] }];
   const own = node.content?.length ? [{ role: null, content: node.content }] : [];
   return [
@@ -118,15 +126,17 @@ function inlineParts(node) {
     ...node.children.flatMap(child => {
       if (child.role === 'Lbl') return [{ ...child, role: 'Span' }];
       if (!child.role || INLINE.has(child.role)) return [child];
-      if (child.role === 'LBody' || child.role === 'P') return inlineParts(child);
+      if (child.role === 'Form' && hasFields) return [child];
+      if (child.role === 'LBody' || child.role === 'P') return inlineParts(child, hasFields);
       return refuse('mixed-content');
     })
   ];
 }
 
 class Correction {
-  constructor(view, plan, pages) {
+  constructor(view, plan, pages, isPerson) {
     this.view = view;
+    this.isPerson = isPerson;
     this.countOf = letterCounts(pages);
     this.pages = pages;
     this.id = 0;
@@ -200,7 +210,9 @@ class Correction {
 
   textNode(node, role) {
     if (role === 'LI') {
-      return this.node('LI', { children: [this.node('LBody', { children: inlineParts(node) })] });
+      return this.node('LI', {
+        children: [this.node('LBody', { children: inlineParts(node, this.isPerson) })]
+      });
     }
     const isPlain = !['LI', 'Note', 'Link'].includes(node.role);
     if (isPlain) return { ...node, role };
@@ -208,8 +220,18 @@ class Correction {
     return this.node(role, {
       ...(lang ? { lang } : {}),
       ...(box ? { box } : {}),
-      children: inlineParts(node)
+      children: inlineParts(node, this.isPerson)
     });
+  }
+
+  /** Letters that are a picture, such as those of a logo. Whoever calls it one says its words. */
+  pictureOf(node, { box }) {
+    const content = [];
+    everyItem(node, item => {
+      if (item.annotation !== undefined) refuse('mixed-content');
+      content.push(item);
+    });
+    return { id: node.id, role: 'Figure', alt: '', box, content };
   }
 
   role({ id, role, level }) {
@@ -220,7 +242,8 @@ class Correction {
     const { node } = unit;
     if (role === 'Artifact') {
       const block = this.blocks.get(id);
-      if (!block?.isRunning || !TEXTS.has(node.role)) {
+      const isText = TEXTS.has(node.role);
+      if (!isText || (!block?.isRunning && !this.isPerson)) {
         if (id > 1) this.behind.set(id, id - 1);
         refuse('would-be-silent');
       }
@@ -235,7 +258,12 @@ class Correction {
       unit.depth = depth;
       return true;
     }
-    if (role === 'Figure' || !TEXTS.has(node.role)) refuse('wrong-kind');
+    if (!TEXTS.has(node.role)) refuse('wrong-kind');
+    if (role === 'Figure') {
+      if (!this.isPerson) refuse('wrong-kind');
+      this.units.set(id, [{ node: this.pictureOf(node, this.blocks.get(id)) }]);
+      return true;
+    }
     this.units.set(id, [
       { node: this.textNode(node, role), ...(role === 'LI' ? { depth, isNew: true } : {}) }
     ]);
@@ -376,6 +404,8 @@ class Correction {
     ) {
       refuse('wrong-count');
     }
+    // `normalizePlan` would make the first row heads again.
+    if (this.isPerson && !headRows && !headColumns) refuse('no-heads');
     const title = this.asText(rows.slice(0, titleRows), false);
     const rest = rows.slice(titleRows);
     this.nameHeads(rest, headRows, headColumns);
@@ -482,7 +512,7 @@ class Correction {
       };
     } else {
       if (units.some(({ node }) => !TEXTS.has(node.role))) refuse('wrong-kind');
-      const parts = units.flatMap(({ node }) => inlineParts(node));
+      const parts = units.flatMap(({ node }) => inlineParts(node, this.isPerson));
       const { node } = first;
       if (node.role === 'LI') {
         const label = node.children?.find(({ role }) => role === 'Lbl');
@@ -605,6 +635,13 @@ class Correction {
   }
 }
 
+/** Where the texts of a page go that has nothing to read so far: after the pages before it. */
+function placeOf(plan, page) {
+  const isBefore = node =>
+    node.content?.some(item => item.page < page) || node.children?.some(isBefore);
+  return plan.children.findLastIndex(isBefore) + 1;
+}
+
 /**
  * Applies the corrections of one page to a plan.
  *
@@ -614,9 +651,11 @@ class Correction {
  * @param {Object} view - Of the page, from `blocksOf` for this very plan.
  * @param {Object} answer - `{ order, roles, join, split, tables, newTables }`, see
  *   `service/reviewPages.js`. Everything in it is checked here.
+ * @param {{ isPerson?: boolean }} [options] - A person may also silence a text and call it a picture:
+ *   they see the page, and ask for just that. All other checks are the same.
  * @returns {{ isChanged: boolean, refused: string[] }} `refused`: codes of what was not possible.
  */
-export function applyReview(plan, pages, view, answer) {
+export function applyReview(plan, pages, view, answer, { isPerson = false } = {}) {
   const [roles, splits, tables, joins, grids, order] = [
     answer.roles,
     answer.split,
@@ -629,12 +668,16 @@ export function applyReview(plan, pages, view, answer) {
     return { isChanged: false, refused: [] };
   }
   try {
-    const correction = new Correction(view, plan, pages);
+    const correction = new Correction(view, plan, pages, isPerson);
     const ids = new Set(view.blocks.map(({ id }) => id));
     const isOwn = node => unitsOf([node]).some(unit => ids.has(unit.node.id));
-    const first = plan.children.findIndex(isOwn);
-    const last = plan.children.findLastIndex(isOwn);
-    if (first < 0) refuse('unknown-block');
+    let first = plan.children.findIndex(isOwn);
+    let last = plan.children.findLastIndex(isOwn);
+    if (first < 0) {
+      if (!isPerson || ids.size) refuse('unknown-block');
+      first = placeOf(plan, view.index);
+      last = first - 1;
+    }
     const slice = structuredClone(plan.children.slice(first, last + 1));
     const before = contentIn(slice, correction.countOf);
     const units = unitsOf(slice);
@@ -652,7 +695,7 @@ export function applyReview(plan, pages, view, answer) {
     if (!correction.changes && !order.length) return { isChanged: false, refused };
     // Blocks of other pages stay where they are between those of this one.
     const places = units.flatMap(({ node }, at) => (ids.has(node.id) ? [at] : []));
-    const result = [];
+    const result = places.length ? [] : [...made];
     let next = 0;
     units.forEach((unit, at) => {
       if (!ids.has(unit.node.id)) result.push(unit);

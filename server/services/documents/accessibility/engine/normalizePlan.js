@@ -32,6 +32,14 @@ class Normalizer {
       node.children?.forEach(visit);
     };
     plan.children.forEach(visit);
+    // What is taken from the tags of the author can have the number of a block of ours.
+    const seen = new Set();
+    const number = node => {
+      if (seen.has(node.id)) node.id = this.id += 1;
+      seen.add(node.id);
+      node.children?.forEach(number);
+    };
+    plan.children.forEach(number);
     /** Tables that had to be changed, for a person to look at. */
     this.oddTables = [];
     this.level = 0;

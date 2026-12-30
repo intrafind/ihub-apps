@@ -1474,6 +1474,10 @@ export const EXEMPT_ROUTES = {
     "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
   'GET /api/services/documents/accessibility-repairs/:id/files/:fileId/reading-list':
     "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
+  'GET /api/services/documents/accessibility-repairs/:id/files/:fileId/pages/:page':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
+  'POST /api/services/documents/accessibility-repairs/:id/files/:fileId/pages/:page/_correct':
+    "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
   'GET /api/services/documents/accessibility-repairs/:id/files/:fileId/result':
     "Behind the preview feature pdfAccessibility (off here); a repair is read for its owner only, another person's id is a 404 (server/tests/accessibility-repair-service.test.js)",
   'GET /api/services/documents/accessibility-repairs/:id/files/:fileId/original':

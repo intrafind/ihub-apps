@@ -107,6 +107,20 @@ it called three right at once and two after a correction that was not complete. 
 because it held only the rest of a table from the page before. Such pages are shown now, which is not in the
 numbers.
 
+## The correction of a person
+
+A person corrects a page with the same steps as a model, and `applyReview.js` checks them in the same way. There are
+three differences: a person may silence a text and call a text a picture, one step that is not possible refuses the
+whole correction, and a table must keep a head.
+
+- **No PDF is opened for it.** The worker keeps the blocks of all pages beside the plan (`service/pageBlocks.js`).
+  The server applies the correction to the plan at once, so a refusal reaches the person at once. The copy is
+  then written again from the original, as after a new description.
+- **Blocks belong to one version of the plan.** `structureVersion` counts the corrections and is the `ETag` of a page.
+  While a copy could not be written, its pages cannot be corrected: nobody knows the numbers of the new blocks.
+- **A picture that is not read is decoration.** It stays in the plan, so that it can be taken back.
+- **Out of scope so far:** cells of a table, cutting a block in two, and taking a saved join apart.
+
 ## Engine contract
 
 Folder `server/services/documents/accessibility/engine/`. Rules: no `node:` imports, no file system;

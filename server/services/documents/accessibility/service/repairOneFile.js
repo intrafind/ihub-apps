@@ -3,7 +3,8 @@
 
 /**
  * One file from its original to what is stored of it: used by the job, and
- * again when a person changed a word for a picture, the title or the language.
+ * again when a person changed a word for a picture, the title, the language or how
+ * a page is read.
  *
  * @module services/documents/accessibility/service/repairOneFile
  */
@@ -50,8 +51,8 @@ function withDifferentPages(needsPerson, different) {
  * @param {Function} [options.onProgress]
  * @param {{ repair?: Function, check?: Function }} [deps] - For tests.
  * @returns {Promise<{ fields: Object, result?: Buffer, content?: Object,
- *   reading?: Object[], scans?: Object, review?: Object, computingMs: number }>} `fields` of the
- *   document of the file; `scans`: what became of its scanned pages, as `scanReader.js` counts them;
+ *   reading?: Object[], blocks?: Object[], scans?: Object, review?: Object, computingMs: number }>} `fields` of the
+ *   document of the file; `blocks`: see `pageBlocks.js`; `scans`: what became of its scanned pages, as `scanReader.js` counts them;
  *   `review`: what a model said about its pages, as `engine/reviewPlan.js` counts them.
  * @throws {import('./repairInWorker.js').FileFailure}
  */
@@ -108,6 +109,8 @@ export async function repairOneFile(
     language: made.language,
     descriptions: made.descriptions,
     checkedPages: content?.checkedPages || [],
+    // Counts the changes of its structure: `blocks` belong to one of them.
+    structureVersion: content?.structureVersion || 0,
     report: { ...report, needsPerson: withDifferentPages(needsPerson, different), check: checked }
   };
   return {
@@ -125,6 +128,7 @@ export async function repairOneFile(
     review: report.review,
     computingMs,
     content: next,
-    reading: made.reading || []
+    reading: made.reading || [],
+    blocks: { version: next.structureVersion, pages: made.blocks || [] }
   };
 }

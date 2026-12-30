@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   changeRepairedFile,
+  correctRepairedPage,
   downloadRepairedFile,
   fetchRepairedFile,
   fetchRepairPages
@@ -12,6 +13,7 @@ import {
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import AnnouncedError from '../../../shared/components/AnnouncedError';
 import Button from '../../../shared/components/Button';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import Icon from '../../../shared/components/Icon';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
@@ -19,11 +21,13 @@ import { getLocalizedContent } from '../../../utils/localizeContent';
 import Choice from '../../translation/components/Choice';
 import TranslationHeader from '../../translation/components/TranslationHeader';
 import { usePages } from '../../translation/hooks/usePages';
+import { usePageCorrection } from '../hooks/usePageCorrection';
 import { useServerState } from '../hooks/useServerState';
 import { reasonText } from '../utils/speech';
 import DownloadButton from './DownloadButton';
 import FileDetails from './FileDetails';
 import { CheckResult, FileStatus } from './FileStatus';
+import PageEditor from './PageEditor';
 import PagePicture from './PagePicture';
 import PicturePanel from './PicturePanel';
 import SpokenList, { useReadingList } from './SpokenList';
@@ -195,12 +199,22 @@ function PageReasons({ file, page, onChange }) {
   );
 }
 
-function FileCheck({ id, file, onChange, onBuilt }) {
+/**
+ * @param {Object} props
+ * @param {(page: number, correction: Object, version: string) => Promise<Object>} props.onCorrect
+ * @param {(hasDraft: boolean) => void} props.onDraft - Whether there is a correction that is not saved.
+ * @param {(leave: () => void) => void} props.onLeave - Leaves the page, after a question if there is.
+ */
+function FileCheck({ id, file, onChange, onCorrect, onBuilt, onDraft, onLeave }) {
   const { t } = useTranslation();
   const [page, setPage] = useState(() => file.openPages[0]?.page || 1);
   const [view, setView] = useState('compare');
   const [selected, setSelected] = useState(null);
+  const [isCorrecting, setIsCorrecting] = useState(false);
+  const announce = useAnnounce();
   const listRef = useRef(null);
+  const correctRef = useRef(null);
+  const wasCorrectingRef = useRef(false);
   const key = `${id}/${file.id}`;
   const revision = file.revision;
   const common = { id: key, isEnabled: true, fetchPages: fetchRepairPages };
@@ -212,9 +226,32 @@ function FileCheck({ id, file, onChange, onBuilt }) {
     .map((picture, index) => ({ ...picture, number: index + 1 }))
     .filter(picture => picture.page === page);
 
-  const open = number => {
-    setPage(number);
+  const correction = usePageCorrection({ id, fileId: file.id, page, isOn: isCorrecting });
+  useEffect(() => onDraft(correction.isChanged), [onDraft, correction.isChanged]);
+  useEffect(() => {
+    // The editor is gone: back to the button that opened it.
+    if (wasCorrectingRef.current && !isCorrecting) correctRef.current?.focus();
+    wasCorrectingRef.current = isCorrecting;
+  }, [isCorrecting]);
+
+  const open = number =>
+    onLeave(() => {
+      wasCorrectingRef.current = false;
+      setIsCorrecting(false);
+      setPage(number);
+      setSelected(null);
+    });
+  const correct = () => {
     setSelected(null);
+    setView('order');
+    setIsCorrecting(true);
+  };
+  const saveCorrection = async (steps, version) => {
+    const { openPages } = await onCorrect(page, steps, version);
+    setIsCorrecting(false);
+    setSelected(null);
+    const isOpen = openPages.some(entry => entry.page === page);
+    announce(t(`accessibilityRepair.correct.${isOpen ? 'savedOpen' : 'saved'}`));
   };
   const selectOnPage = index => {
     setSelected(index);
@@ -280,14 +317,14 @@ function FileCheck({ id, file, onChange, onBuilt }) {
             label={t(`accessibilityRepair.file.${view === 'order' ? 'orderAlt' : 'afterAlt'}`, {
               page
             })}
-            list={view === 'order' ? list : null}
+            list={view === 'order' ? (isCorrecting ? correction.draft?.read : list) : null}
             selected={selected}
             onSelect={selectOnPage}
           />
         </div>
         <div className="min-w-0 space-y-6">
           <PageReasons key={page} file={file} page={page} onChange={onChange} />
-          {pictures.length > 0 && (
+          {pictures.length > 0 && !isCorrecting && (
             <section aria-labelledby="repair-pictures">
               <h2 id="repair-pictures" className={`${SECTION_TITLE} mb-2`}>
                 {t('accessibilityRepair.pictures.title')}
@@ -300,20 +337,39 @@ function FileCheck({ id, file, onChange, onBuilt }) {
               />
             </section>
           )}
-          <section aria-labelledby="repair-speech">
-            <h2 id="repair-speech" className={`${SECTION_TITLE} mb-2`}>
-              {t('accessibilityRepair.speech.title')}
-            </h2>
+          {isCorrecting ? (
             <div ref={listRef}>
-              <SpokenList
-                list={list}
-                error={error}
+              <PageEditor
+                correction={correction}
                 language={file.language}
                 selected={selected}
                 onSelect={setSelected}
+                onSave={saveCorrection}
+                onCancel={() => onLeave(() => setIsCorrecting(false))}
               />
             </div>
-          </section>
+          ) : (
+            <section aria-labelledby="repair-speech">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h2 id="repair-speech" className={SECTION_TITLE}>
+                  {t('accessibilityRepair.speech.title')}
+                </h2>
+                <Button ref={correctRef} size="sm" variant="secondary" onClick={correct}>
+                  <Icon name="pencil" size="xs" />
+                  {t('accessibilityRepair.correct.open')}
+                </Button>
+              </div>
+              <div ref={listRef}>
+                <SpokenList
+                  list={list}
+                  error={error}
+                  language={file.language}
+                  selected={selected}
+                  onSelect={setSelected}
+                />
+              </div>
+            </section>
+          )}
           <section aria-labelledby="repair-details">
             <h2 id="repair-details" className={`${SECTION_TITLE} mb-2`}>
               {t('accessibilityRepair.details.title')}
@@ -344,13 +400,25 @@ function FilePage({ app, id, fileId, onOpen }) {
     const changed = await changeRepairedFile(id, fileId, changes);
     if (isMountedRef.current) setValue(changed);
   };
+  const correct = async (page, correction, version) => {
+    const changed = await correctRepairedPage(id, fileId, page, correction, version);
+    if (isMountedRef.current) setValue(changed);
+    return changed;
+  };
+  /** Whether a correction is not saved, and where the person wants to go although it is not. */
+  const hasDraftRef = useRef(false);
+  const [leave, setLeave] = useState(null);
+  const noteDraft = useCallback(hasDraft => {
+    hasDraftRef.current = hasDraft;
+  }, []);
+  const askToLeave = go => (hasDraftRef.current ? setLeave({ go }) : go());
 
   return (
     <>
       <TranslationHeader
         app={app}
         title={file?.path.split('/').at(-1) || getLocalizedContent(app.name, i18n.language)}
-        onBack={() => onOpen({ repair: id })}
+        onBack={() => askToLeave(() => onOpen({ repair: id }))}
       >
         {file && (
           <div className="flex flex-wrap items-center gap-3">
@@ -362,7 +430,15 @@ function FilePage({ app, id, fileId, onOpen }) {
         )}
       </TranslationHeader>
       {file ? (
-        <FileCheck id={id} file={file} onChange={change} onBuilt={reload} />
+        <FileCheck
+          id={id}
+          file={file}
+          onChange={change}
+          onCorrect={correct}
+          onBuilt={reload}
+          onDraft={noteDraft}
+          onLeave={askToLeave}
+        />
       ) : (
         <div className="p-8 text-center">
           {error ? (
@@ -375,6 +451,18 @@ function FilePage({ app, id, fileId, onOpen }) {
           )}
         </div>
       )}
+      <ConfirmDialog
+        isOpen={Boolean(leave)}
+        title={t('accessibilityRepair.correct.leaveTitle')}
+        message={t('accessibilityRepair.correct.leaveText')}
+        confirmLabel={t('accessibilityRepair.correct.leave')}
+        denyLabel={t('accessibilityRepair.correct.stay')}
+        onConfirm={() => {
+          setLeave(null);
+          leave.go();
+        }}
+        onDeny={() => setLeave(null)}
+      />
     </>
   );
 }

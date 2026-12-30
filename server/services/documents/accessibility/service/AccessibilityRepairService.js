@@ -16,6 +16,7 @@ import {
   isRepaired,
   LANGUAGE_TAG
 } from '../../../../../shared/pdfAccessibility/repair.js';
+import { recordCorrectedPage } from '../../../../telemetry/metrics.js';
 import logger from '../../../../utils/logger.js';
 import {
   limitFrom,
@@ -29,6 +30,7 @@ import {
   FILE_CONTENTS,
   getAccessibilityRepairRepository
 } from './AccessibilityRepairRepository.js';
+import { correctPage, pageViewOf } from './pageBlocks.js';
 import { FileFailure } from './repairInWorker.js';
 import { repairJobSpec } from './repairJob.js';
 import { repairOneFile, statusFieldsOf } from './repairOneFile.js';
@@ -41,6 +43,8 @@ const MOST_BUILDS = 5;
 /** A file that could not be written again is not tried at every download. */
 const RETRY_MS = 60 * 60_000;
 const MAX_NAME = 200;
+/** What became of a correction that was not saved, for the metric. */
+const CORRECTION_ENDS = { REPAIR_CORRECTION_REFUSED: 'refused', ETAG_MISMATCH: 'outdated' };
 
 const notFound = () => new ServiceError('REPAIR_NOT_FOUND', 'There is no such repair');
 const fileNotFound = () => new ServiceError('REPAIR_FILE_NOT_FOUND', 'There is no such file');
@@ -314,6 +318,77 @@ export class AccessibilityRepairService {
     return updated;
   }
 
+  /** What a person can correct on a page, and the version of the plan it belongs to. */
+  async _blocksOf(id, fileId, page, { structureVersion = 0 }) {
+    const kept = await this.repository.readJson(id, fileId, FILE_CONTENTS.blocks);
+    // The last changes could not be written: nobody knows the blocks of the plan as it is now.
+    if (kept?.version !== structureVersion) {
+      throw new ServiceError('REPAIR_PAGE_NOT_READY', 'The copy has not caught up yet');
+    }
+    const blocks = kept.pages[page - 1];
+    if (!blocks) throw new ServiceError('REPAIR_PAGE_NOT_FOUND', 'The file has no such page');
+    return blocks;
+  }
+
+  /**
+   * How a page is read, block by block, for somebody who wants to correct it.
+   *
+   * @param {number} page - From 1.
+   * @returns {Promise<{ version: number, view: Object }>} `version`: for {@link correct}.
+   */
+  async page(user, id, fileId, page) {
+    await this.ensureBuilt(user, id, fileId);
+    const { content } = await this.content(user, id, fileId);
+    const blocks = await this._blocksOf(id, fileId, page, content);
+    return { version: content.structureVersion || 0, view: pageViewOf(blocks, content) };
+  }
+
+  /**
+   * Correct how a page is read: all steps, or none. The page leaves the list of
+   * those to look at, and the copy is written again ({@link ensureBuilt}).
+   *
+   * @param {Object} user
+   * @param {string} id
+   * @param {string} fileId
+   * @param {number} page - From 1.
+   * @param {Object} correction - `{ order, roles?, join?, tables? }`, see `pageBlocks.js`.
+   * @param {string[]} versions - Of the page the person has seen.
+   * @returns {Promise<Object>} The file.
+   */
+  async correct(user, id, fileId, page, correction, versions) {
+    await this.content(user, id, fileId);
+    const contents = {};
+    try {
+      const updated = await this.repository.updateFile(
+        id,
+        fileId,
+        async file => {
+          const content = await this.repository.readJson(id, fileId, FILE_CONTENTS.plan);
+          if (!content) return null;
+          if (!versions.includes(String(content.structureVersion || 0))) {
+            throw new ServiceError('ETAG_MISMATCH', 'The file was corrected meanwhile');
+          }
+          const blocks = await this._blocksOf(id, fileId, page, content);
+          const { refused, content: next } = correctPage(content, blocks, correction);
+          if (refused.length) {
+            throw new ServiceError('REPAIR_CORRECTION_REFUSED', 'This correction is not possible', {
+              details: { reasons: [...new Set(refused)] }
+            });
+          }
+          contents[FILE_CONTENTS.plan] = next;
+          return { ...statusFieldsOf(next, next.report.check), revision: file.revision + 1 };
+        },
+        contents
+      );
+      if (!updated) throw fileNotFound();
+      recordCorrectedPage('saved');
+      return updated;
+    } catch (error) {
+      recordCorrectedPage(CORRECTION_ENDS[error?.code] || 'failed');
+      throw error;
+    }
+  }
+
   /**
    * Write the file again when something in it was changed since.
    *
@@ -382,6 +457,7 @@ export class AccessibilityRepairService {
         contents[FILE_CONTENTS.plan] = next;
         contents[FILE_CONTENTS.result] = made.result;
         contents[FILE_CONTENTS.reading] = made.reading;
+        contents[FILE_CONTENTS.blocks] = made.blocks;
         return {
           ...made.fields,
           ...statusFieldsOf(next, next.report.check),

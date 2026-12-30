@@ -25,6 +25,11 @@ import { reviewPlan } from '../services/documents/accessibility/engine/reviewPla
 import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import { markedPagesOf } from '../services/documents/accessibility/service/pagePictures.js';
+import {
+  correctPage,
+  pageBlocksOf,
+  pageViewOf
+} from '../services/documents/accessibility/service/pageBlocks.js';
 import { wordsOf } from '../services/documents/accessibility/service/describePictures.js';
 import {
   answerOf,
@@ -330,6 +335,233 @@ describe('corrections of a page', () => {
         ['TD', 'All parks']
       ]
     );
+  });
+});
+
+describe('the correction of a person', () => {
+  /** The second page as it is kept, without the PDF, and a correction of it. */
+  async function kept() {
+    const { plan, pages } = await plannedPages();
+    const report = { needsPerson: [] };
+    const content = JSON.parse(
+      JSON.stringify({ plan, descriptions: [], checkedPages: [], report })
+    );
+    const blocks = JSON.parse(JSON.stringify(pageBlocksOf(plan, pages)))[1];
+    const all = [...blocks.blocks, ...blocks.hidden];
+    const picture = blocks.blocks.find(({ role }) => role === 'Figure');
+    content.descriptions = [[picture.id, { alt: 'A map', by: 'model' }]];
+    return {
+      pages,
+      content,
+      blocks,
+      before: lettersOf(plan, pages),
+      order: numbersOf(blocks),
+      numberOf: start =>
+        all.find(({ text, rows }) => (text ?? rows[0][0].text).startsWith(start)).number,
+      picture
+    };
+  }
+  /** What is read on the second page afterwards. */
+  const readOn = ({ plan }, pages) => {
+    normalizePlan(plan, pages);
+    return readingView(plan, pages).filter(({ page }) => page === 1);
+  };
+
+  it('moves, names and joins blocks, and the page counts as looked at', async () => {
+    const { pages, content, blocks, before, order, numberOf } = await kept();
+    const [head, first] = [numberOf('Opening hours'), numberOf('The city looks')];
+    const last = numberOf('All parks');
+    const made = correctPage(content, blocks, {
+      order: [head, ...order.filter(id => id !== head)],
+      roles: [{ id: head, role: 'P' }],
+      join: [[first, last]]
+    });
+    assert.deepEqual(made.refused, []);
+    assert.deepEqual([made.content.checkedPages, made.content.structureVersion], [[2], 1]);
+    const read = readOn(made.content, pages);
+    assert.deepEqual([read[0].role, read[0].text], ['P', 'Opening hours']);
+    assert.ok(read.some(({ text }) => /every autumn\. All parks/.test(text)));
+    assert.equal(lettersOf(made.content.plan, pages), before);
+  });
+
+  it('may silence a text, and reads it again when asked', async () => {
+    const { pages, content, blocks, order, numberOf } = await kept();
+    const id = numberOf('All parks');
+    const made = correctPage(content, blocks, {
+      order: order.filter(other => other !== id),
+      roles: [{ id, role: 'Artifact' }]
+    });
+    assert.ok(!readOn(made.content, pages).some(({ text }) => text.startsWith('All parks')));
+    const next = pageBlocksOf(made.content.plan, pages)[1];
+    const { blocks: read, notRead } = pageViewOf(next, made.content);
+    const silent = notRead.find(({ text }) => text.startsWith('All parks'));
+    const back = correctPage(made.content, next, {
+      order: [...read.map(block => block.id), silent.id],
+      roles: [{ id: silent.id, role: 'H2' }]
+    });
+    assert.deepEqual(back.refused, []);
+    assert.ok(readOn(back.content, pages).at(-1).text.startsWith('All parks'));
+  });
+
+  it('can silence a whole page and take a text of it back', async () => {
+    const { pages, content, blocks, picture } = await kept();
+    const texts = blocks.blocks.filter(({ rows }) => !rows);
+    const table = blocks.blocks.find(({ rows }) => rows);
+    let made = correctPage(content, blocks, {
+      order: [table.number],
+      tables: [{ id: table.number, asText: 'rows' }],
+      roles: texts.map(({ number }) => ({ id: number, role: 'Artifact' }))
+    });
+    assert.deepEqual(made.refused, []);
+    assert.ok(readOn(made.content, pages).every(({ role }) => role === 'P' || role === 'Figure'));
+    // The picture is decoration: it is in the plan, but not among what is read.
+    assert.equal(new Map(made.content.descriptions).get(picture.id).decorative, true);
+    let next = pageBlocksOf(made.content.plan, pages)[1];
+    made.content.plan.children = made.content.plan.children.filter(({ role }) => role !== 'Figure');
+    next = pageBlocksOf(made.content.plan, pages)[1];
+    made = correctPage(made.content, next, {
+      order: [],
+      roles: next.blocks.map(({ number }) => ({ id: number, role: 'Artifact' }))
+    });
+    next = pageBlocksOf(made.content.plan, pages)[1];
+    assert.equal(next.blocks.length, 0);
+    const silent = next.hidden.find(({ text }) => text.startsWith('Opening hours'));
+    const back = correctPage(made.content, next, {
+      order: [silent.number],
+      roles: [{ id: silent.number, role: 'H1' }]
+    });
+    assert.deepEqual(back.refused, []);
+    const read = readingView(back.content.plan, pages);
+    assert.equal(read.at(-1).text, 'Opening hours');
+    assert.ok(read.length > 1);
+  });
+
+  it('is refused as a whole when a text is left out or a step is not possible', async () => {
+    const attempts = [
+      [({ order }) => ({ order: order.slice(1) }), 'block-missing'],
+      [({ order }) => ({ order: [...order, 999] }), 'unknown-block'],
+      [
+        ({ order, table }) => ({ order, roles: [{ id: table, role: 'Artifact' }] }),
+        'would-be-silent'
+      ],
+      [({ order, table }) => ({ order, tables: [{ id: table }] }), 'no-heads'],
+      [({ order, table }) => ({ order, tables: [{ id: table, headRows: 99 }] }), 'wrong-count'],
+      [({ order, table }) => ({ order, join: [[order[0], table]] }), 'wrong-kind']
+    ];
+    for (const [correction, code] of attempts) {
+      const { content, blocks, order } = await kept();
+      const table = blocks.blocks.find(({ rows }) => rows).number;
+      const made = correctPage(content, blocks, correction({ order, table }));
+      assert.deepEqual([made.refused, made.content], [[code], undefined]);
+    }
+  });
+
+  it('can be made of blocks that had the same number', async () => {
+    const { plan, pages } = await plannedPages();
+    plan.children.at(-1).id = plan.children[0].id;
+    normalizePlan(plan, pages);
+    const ids = plan.children.map(({ id }) => id);
+    assert.equal(new Set(ids).size, ids.length);
+  });
+
+  it('knows a block that holds more than text', async () => {
+    const { plan, pages } = await plannedPages();
+    const at = plan.children.findLastIndex(({ role }) => role === 'Table');
+    const [table] = plan.children.splice(at, 1);
+    const words = plan.children[at - 1];
+    plan.children[at - 1] = {
+      id: 900,
+      role: 'L',
+      children: [
+        { id: 901, role: 'LI', children: [{ id: 902, role: 'LBody', children: [words, table] }] }
+      ]
+    };
+    const entry = pageBlocksOf(plan, pages)[1].blocks.find(({ role }) => role === 'LI');
+    assert.equal(entry.isMixed, true);
+  });
+
+  it('sets the heads of a table', async () => {
+    const { pages, content, blocks, order } = await kept();
+    const table = blocks.blocks.find(({ rows }) => rows);
+    const { content: next } = correctPage(content, blocks, {
+      order,
+      tables: [{ id: table.number, headRows: 1, headColumns: 1 }]
+    });
+    const { rows } = readOn(next, pages).find(({ role }) => role === 'Table');
+    assert.deepEqual(rows[1].map(({ role, scope }) => [role, scope]).slice(0, 2), [
+      ['TH', 'Row'],
+      ['TD', undefined]
+    ]);
+  });
+
+  it('keeps a field with its words when they become an entry of a list', async () => {
+    const { content, blocks, order, numberOf } = await kept();
+    const id = numberOf('Opening hours');
+    const all = content.plan.children;
+    const { id: nodeId } = blocks.blocks[id - 1];
+    const node = all.find(own => own.id === nodeId);
+    Object.assign(node, {
+      children: [
+        { id: 901, role: 'Form', content: [{ page: 1, annotation: 0 }] },
+        { id: 902, role: 'Span', content: node.content }
+      ]
+    });
+    delete node.content;
+    const made = correctPage(content, blocks, { order, roles: [{ id, role: 'LI' }] });
+    assert.deepEqual(made.refused, []);
+    assert.match(
+      JSON.stringify(made.content.plan),
+      /"role":"LBody","children":\[\{"id":901,"role":"Form"/
+    );
+  });
+
+  it('makes a picture of letters, which keeps their words', async () => {
+    const { pages, content, blocks, order, numberOf, picture } = await kept();
+    content.descriptions = [];
+    const id = numberOf('Opening hours');
+    const { content: next } = correctPage(content, blocks, {
+      order: order.filter(other => other !== picture.number),
+      roles: [
+        { id, role: 'Figure' },
+        { id: picture.number, role: 'Artifact' }
+      ]
+    });
+    const words = new Map(next.descriptions);
+    assert.equal(words.get(blocks.blocks[id - 1].id).alt, 'Opening hours');
+    assert.deepEqual(next.checkedPages, [2]);
+    const view = pageViewOf(pageBlocksOf(next.plan, pages)[1], next);
+    assert.ok(view.blocks.some(({ role, alt }) => role === 'Figure' && alt === 'Opening hours'));
+    const silent = view.notRead.find(({ role }) => role === 'Figure');
+    // Read again it needs words, so the page is not done.
+    const back = correctPage(next, pageBlocksOf(next.plan, pages)[1], {
+      order: [...view.blocks.map(block => block.id), silent.id],
+      roles: [{ id: silent.id, role: 'Figure' }]
+    });
+    assert.deepEqual([back.refused, back.content.checkedPages], [[], []]);
+    assert.deepEqual(back.content.report.needsPerson, [{ page: 2, reasons: ['picture-text'] }]);
+    assert.equal(new Map(back.content.descriptions).get(picture.id).decorative, undefined);
+  });
+
+  it('is written into a copy that looks the same', async () => {
+    const first = await repairPdf(file, { fontProgram });
+    const content = {
+      plan: JSON.parse(JSON.stringify(first.plan)),
+      descriptions: [],
+      checkedPages: [],
+      report: first.report
+    };
+    const blocks = pageBlocksOf(content.plan, first.pages)[1];
+    const texts = blocks.blocks.filter(({ role }) => role !== 'Figure');
+    const id = texts.at(-1).number;
+    const made = correctPage(content, blocks, {
+      order: [id, ...numbersOf(blocks).filter(other => other !== id)]
+    });
+    assert.deepEqual(made.refused, []);
+    const second = await repairPdf(file, { fontProgram, plan: made.content.plan });
+    const on = ({ reading }) => reading.filter(({ page }) => page === 1).map(({ text }) => text);
+    const was = on(first);
+    assert.notDeepEqual(on(second), was);
+    assert.deepEqual([...on(second)].sort(), [...was].sort());
   });
 });
 

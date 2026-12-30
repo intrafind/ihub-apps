@@ -367,6 +367,7 @@ let repairedPagesCounter = null;
 let pagesToCheckCounter = null;
 let scannedPagesCounter = null;
 let reviewedPagesCounter = null;
+let correctedPagesCounter = null;
 let translationFindingsCounter = null;
 let notificationsCounter = null;
 let notificationSourceErrorsCounter = null;
@@ -2001,6 +2002,10 @@ function initializeOperationsInstruments(meter) {
     description: 'Pages of repaired PDFs a model could look at, by what became of them',
     unit: '{page}'
   });
+  correctedPagesCounter = meter.createCounter('ihub.pdf_accessibility.corrected_pages', {
+    description: 'Corrections of how a page of a repaired PDF is read, by what became of them',
+    unit: '{page}'
+  });
   chatExportDurationHistogram = meter.createHistogram('ihub.chat_export.duration', {
     description: 'How long an export of chats took, by what it holds and how it ended',
     unit: 's',
@@ -2814,6 +2819,22 @@ export function recordReviewedPages(review = {}) {
       if (!review[outcome]) continue;
       reviewedPagesCounter?.add(review[outcome], { 'ihub.pdf_accessibility.outcome': outcome });
     }
+  });
+}
+
+const CORRECTION_OUTCOME_SET = new Set(['saved', 'refused', 'outdated', 'failed']);
+
+/**
+ * Count one correction of a person of how a page is read.
+ *
+ * @param {'saved'|'refused'|'outdated'|'failed'} outcome - `outdated`: the file was corrected
+ *   elsewhere since the person opened the page.
+ */
+export function recordCorrectedPage(outcome) {
+  safely('corrected page of a PDF', () => {
+    correctedPagesCounter?.add(1, {
+      'ihub.pdf_accessibility.outcome': inSet(outcome, CORRECTION_OUTCOME_SET)
+    });
   });
 }
 

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {
   initializeMetrics,
   recordAccessibilityRepair,
+  recordCorrectedPage,
   recordRepairedFile,
   recordReviewedPages,
   recordScannedPages
@@ -77,8 +78,18 @@ describe('ihub.pdf_accessibility.*', () => {
     ]);
   });
 
+  it('a correction of a person counts by what became of it', () => {
+    recordCorrectedPage('saved');
+    recordCorrectedPage('refused');
+    assert.deepEqual(recorded['ihub.pdf_accessibility.corrected_pages'], [
+      [1, { [OUTCOME]: 'saved' }],
+      [1, { [OUTCOME]: 'refused' }]
+    ]);
+  });
+
   it('a value outside the sets makes no series of its own', () => {
     recordRepairedFile({ outcome: 'Layoffs 2027.pdf', seconds: 1 });
+    recordCorrectedPage('Layoffs');
     assert.ok(!JSON.stringify(recorded).includes('Layoffs'));
   });
 });

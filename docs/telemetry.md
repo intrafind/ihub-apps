@@ -634,6 +634,9 @@ PDF accessibility repair (see [PDF accessibility](pdf-accessibility.md)):
   are read: `confirmed`, `corrected`, `doubted` (goes to a person), `unfounded`
   (called wrong, but without a mistake that could be checked), `small` (a mistake that keeps nobody from
   understanding the page), `skipped` (nothing to look at), `failed` (no answer). Many `failed` pages mean that the model is not reachable or a limit is used up
+- `ihub.pdf_accessibility.corrected_pages` - counter of the corrections people made to how a page is read:
+  `saved`, `refused` (a step was not possible), `outdated` (the file was corrected elsewhere meanwhile),
+  `failed`. Many `refused` corrections mean that the app offers steps that the server does not take
 
 Each scheduled run keeps its own trace (`scheduled_task.run`); a run settled as interrupted logs a
 warning with its run id.

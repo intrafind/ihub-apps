@@ -7822,6 +7822,9 @@
   "GET /api/services/documents/accessibility-repairs/:id/files/:fileId/original": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/services/documents/accessibility-repairs/:id/files/:fileId/pages/:page": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/services/documents/accessibility-repairs/:id/files/:fileId/reading-list": {
     "skipped": "its parent list has no entry in the seed"
   },

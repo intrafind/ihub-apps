@@ -14,6 +14,7 @@ import { writeFile } from 'node:fs/promises';
 import { serialize } from 'node:v8';
 import { Worker } from 'node:worker_threads';
 import { createScanReader } from '../scanReader.js';
+import { pageBlocksOf } from './pageBlocks.js';
 import { changedPages, markedPagesOf, pageCountOf, picturesOf } from './pagePictures.js';
 
 // The PDF libraries write a line for each damaged object: thousands for some files.
@@ -144,12 +145,15 @@ async function repair({
   }).finally(() => scans?.close());
   if (!result.bytes) return send('done', { report: result.report });
 
+  const kept = plan || result.plan;
+  const blocks = pageBlocksOf(kept, result.pages);
   send('progress', { progress: { step: 'compare' } });
   const different = await changedPages(bytes, result.bytes);
   return sendResult(
     {
       bytes: result.bytes,
-      plan: plan || result.plan,
+      plan: kept,
+      blocks,
       reading: result.reading || [],
       language: result.plan.language,
       title: result.plan.title,
