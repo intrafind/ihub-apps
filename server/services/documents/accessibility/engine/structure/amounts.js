@@ -712,7 +712,7 @@ export function withHeads(glyphs, blocks) {
       .filter(({ words }) => words.length);
     const places = near.length ? placesIn(table, near.slice(-HEAD_LINES)) : null;
     if (!places) return [];
-    const stretch = { first: near.length, rows: [{ base: top, size }] };
+    const stretch = { first: near.length, rows: [{ base: top, size, words: [] }] };
     const head = headOf(near, stretch, places, left, 4);
     if (!head.length) return [];
     const phrases = head.flatMap(row => phrasesOf(row, places).map(own => ({ ...own, row })));

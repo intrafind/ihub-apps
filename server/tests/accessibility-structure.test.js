@@ -3076,6 +3076,38 @@ describe('parts of a table that no lines part', () => {
   });
 });
 
+describe('tables of files nobody has seen before', () => {
+  const PLACES = [56, 230, 320, 410];
+  const rowsIn = plan =>
+    all(plan, 'TR').map(({ children }) => children.map(cell => `${cell.role} ${wordsOf(cell)}`));
+
+  it('reads a head of two lines above a table with nothing but lines below its rows', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { page: sheet, write } = page();
+      writeRows(write, [['Kind', 'North', 'South', 'West']], PLACES, 783);
+      write('whole year', 230, 760, 10);
+      drawLines(
+        sheet,
+        Array.from({ length: 7 }, (_, at) => [50, 760 - at * 20, 500, 760 - at * 20])
+      );
+      KINDS.forEach((name, at) =>
+        writeRows(write, [[name, `${at + 11}`, `${at + 31}`, `${at + 51}`]], PLACES, 746 - at * 20)
+      );
+    });
+    assert.deepEqual(rowsIn(plan)[0], ['TH Kind', 'TH North whole year', 'TH South', 'TH West']);
+  });
+
+  it('opens a file with a stream that has not a single byte', async () => {
+    const { plan } = await planOf(({ doc, page }) => {
+      const { page: sheet, write } = page();
+      write('The office is open today.', 60, 700);
+      const empty = doc.context.stream(new Uint8Array(), { Filter: 'FlateDecode' });
+      sheet.node.addContentStream(doc.context.register(empty));
+    });
+    assert.equal(outline(plan).join(), 'P The office is open today.');
+  });
+});
+
 describe('rows of a form without lines', () => {
   const rows = [2, 3, 2, 3, 2, 2];
   for (const [where, lineOf] of [

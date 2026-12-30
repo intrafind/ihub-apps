@@ -100,6 +100,8 @@ function withoutPredictor(bytes, dict) {
 /** @returns {Uint8Array} What a stream holds, without its filters. */
 export function unpack(stream) {
   if (stream instanceof PDFRawStream) {
+    // Written without a byte: nothing to unpack, whatever its filter.
+    if (!stream.contents.length) return new Uint8Array();
     const bytes = withLimit(decodePDFRawStream(stream)).decode();
     count(stream, bytes.length);
     return withoutPredictor(bytes, stream.dict);
