@@ -278,6 +278,18 @@ describe('the review', () => {
     expect(api.fetchReview).toHaveBeenCalledTimes(2);
   });
 
+  test('says so when the page was left before the conflict was known', async () => {
+    let refuse;
+    api.saveReview.mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    await openReport();
+    keep();
+    cleanup();
+    await waitFor(() => expect(api.saveReview).toHaveBeenCalledTimes(1));
+    open('/investigations/c1');
+    refuse(failure(409, 'INVESTIGATION_REVIEW_CONFLICT'));
+    expect(await screen.findByText(en.investigation.review.conflict)).toBeInTheDocument();
+  });
+
   test('stays on the screen when it could not be saved', async () => {
     api.saveReview.mockRejectedValueOnce(failure(503, 'STORAGE_UNAVAILABLE'));
     await openReport();

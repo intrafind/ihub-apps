@@ -186,13 +186,13 @@ B) ${b}
 - aboutA: what exactly does A speak of: which thing, which event, which day, whose act, and what does it say of it? One clause.
 - aboutB: the same for B.
 - verdict:
-  "contradiction": both speak of the same thing at the same time, and one of them must be wrong;
-  "different things or events": an order and a delivery, a delivery and a later stock, two calls, two days, two vehicles, two documents;
+  "contradiction": both speak of the same act, delivery, call, amount or state, and they cannot both be right. Usually two people, or a paper and a person, tell the same thing differently;
+  "different things or events": an order and a delivery, a delivery and a later stock, two calls, two days, two vehicles;
   "part and whole": one is a part, a share, or the same amount in other units (12 pallets of 2 are 24 pieces);
   "same answer": both say the same;
   "later change": something changed between the two;
   "question or silence": one is only a question, a heading, or does not say it.
-In doubt it is not a contradiction.`,
+It does not matter who is right.`,
   schema: obj({
     aboutA: str,
     aboutB: str,

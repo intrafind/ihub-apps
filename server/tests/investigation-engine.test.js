@@ -259,6 +259,37 @@ describe('investigation: links', () => {
     ]);
   });
 
+  test('a long word in capitals is turned down at once', () => {
+    const started = Date.now();
+    expect(link(`${'A'.repeat(5000)}!`, 'person', 'kennt', 'Jan Ost', 'person')).toBeNull();
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  test('the fields of the next person are not those of the one before', () => {
+    const open = ['Zeuge: Jan Ost', 'Beschuldigte: Eva Nord', 'Wohnhaft: Kiel, Am Deich 6'].map(
+      (text, i) => ({ n: i + 1, text })
+    );
+    expect(formLinks(open, 'Jan Ost')).toEqual([]);
+  });
+
+  test('a surname stays short when the text names another person of that name', () => {
+    const links = [
+      {
+        a: { type: 'person', value: 'Frau Ost' },
+        b: { type: 'phone', value: '0171 3920014' },
+        relation: 'nutzt',
+        sources: [{ docId: 'D1' }]
+      }
+    ];
+    const first = text =>
+      sameNames(links, [{ id: 'D1', person: 'Jan Ost', pages: [{ open: [{ text }] }] }])[0].a.value;
+    expect(first('Zeuge: Jan Ost. Ina Ost, Frau Ost genannt, nutzt 0171 3920014.')).toBe(
+      'Frau Ost'
+    );
+    expect(first('Beschuldigte: Ost, Ina. Frau Ost nutzt 0171 3920014.')).toBe('Frau Ost');
+    expect(first('Zeuge: Ost, Jan. Zeuge Ost nutzt 0171 3920014, sagt J. Ost.')).toBe('Jan Ost');
+  });
+
   test('a surname becomes the full name only where there is one person of that name', () => {
     const names = (docId, a, b) => ({
       a: { type: 'person', value: a },
@@ -385,6 +416,8 @@ describe('investigation: what a source does not say', () => {
       );
     expect([dayOf(2), dayOf(3), dayOf(4)]).toEqual(['2025-03-05', '2025-03-21', null]);
     expect(dayOf(3, '2025-01-15')).toBe('2024-03-21');
+    for (const text of ['Two days later it came.', 'A week later it came.', 'Zwei Tage später.'])
+      expect(findDates(text)).toMatchObject([{ relative: true }]);
   });
 
   test('a role counts only where the document names the person with it', () => {

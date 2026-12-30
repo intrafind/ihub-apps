@@ -758,11 +758,13 @@ async function findConflicts({
       .join('\n');
     return `${s.text}\nExact words: "${s.source.quote}"\nLines around them, for understanding only:\n${around}\n(${d.type || ''} "${d.title}"${d.person ? ', person heard: ' + d.person : ''}${d.date ? ', ' + d.date : ''}, p. ${s.page})`;
   };
+  // Signs and decimal commas stay: "1,5 kg" is not "15 kg".
+  const answer = text => String(text).toLowerCase().replace(/\s+/g, ' ').trim().replace(/\.$/, '');
   const conflict = r =>
     r.both === false &&
     r.question &&
     !/^none\b/i.test(r.question.trim()) &&
-    squash(r.a) !== squash(r.b);
+    answer(r.a) !== answer(r.b);
   const found = [];
   await pool([...pairs.values()], concurrency, async ([a, b]) => {
     const r = await ask('conflict', '', P.conflictCheck(passage(a), passage(b)), 300);

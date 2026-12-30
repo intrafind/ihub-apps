@@ -7,7 +7,7 @@ import Button from '../../../shared/components/Button';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { downloadReport, fetchCaseDocuments, fetchResult, fetchReview } from '../api';
-import { reviewSaved, useReview } from '../hooks/useReview';
+import { changesRefused, reviewSaved, useReview } from '../hooks/useReview';
 import InvestigationWorkspace from '../InvestigationWorkspace';
 import Spoken from './Spoken';
 
@@ -23,6 +23,7 @@ export default function CaseReview(props) {
     setError(null);
     try {
       await reviewSaved(id);
+      if (changesRefused(id)) setConflict(true);
       const [documents, result, review] = await Promise.all([
         fetchCaseDocuments(id),
         fetchResult(id),
@@ -56,10 +57,7 @@ export default function CaseReview(props) {
       {...props}
       {...loaded}
       conflict={conflict}
-      onConflict={() => {
-        setConflict(true);
-        load();
-      }}
+      onConflict={load}
       onConflictSeen={() => setConflict(false)}
     />
   );

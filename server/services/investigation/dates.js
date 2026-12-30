@@ -58,7 +58,7 @@ export function isRealDate(iso) {
 }
 
 const RELATIVE =
-  /\b(?:am (?:folge|vor|nächsten |selben |gleichen |darauffolgenden )tag|am (?:nächsten|selben|gleichen|darauffolgenden|folgenden) (?:tag|morgen|abend)|tags (?:darauf|zuvor)|einen tag (?:später|zuvor|davor)|(?:zwei|drei|vier|fünf|sechs|\d+) tage (?:später|danach|zuvor|davor)|am tag (?:nach|vor|danach|darauf|davor)|vorgestern|gestern|heute|eine woche (?:später|zuvor|danach)|(?:the )?(?:next|following|previous|same) day|yesterday|today|tomorrow)\b/giu;
+  /\b(?:am (?:folge|vor|nächsten |selben |gleichen |darauffolgenden )tag|am (?:nächsten|selben|gleichen|darauffolgenden|folgenden) (?:tag|morgen|abend)|tags (?:darauf|zuvor)|einen tag (?:später|zuvor|davor)|(?:zwei|drei|vier|fünf|sechs|\d+) tage (?:später|danach|zuvor|davor)|am tag (?:nach|vor|danach|darauf|davor)|vorgestern|gestern|heute|eine woche (?:später|zuvor|danach)|(?:two|three|four|five|six|\d+) days (?:later|after|before|earlier)|(?:a|one) week (?:later|after|before|earlier)|(?:the )?(?:next|following|previous|same) day|yesterday|today|tomorrow)\b/giu;
 
 /**
  * @param {string} text

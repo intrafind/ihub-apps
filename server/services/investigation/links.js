@@ -26,11 +26,11 @@ export const plainName = value => {
   return last ? `${first} ${last}` : String(value);
 };
 
-/** A person has a name: capital letters at the start and no numbers. */
+const TITLE = /^(?:Herrn?|Frau|Dr\.|Prof\.|Mr\.?|Mrs\.?|Ms\.?)$/;
+
+/** A person has a name: words with a capital letter and no numbers. */
 const isName = value =>
-  /^(?:(?:Herrn?|Frau|Dr\.|Prof\.|Mr\.?|Mrs\.?|Ms\.?|\p{Lu}[\p{L}'’.-]*|von|van|de|der|zu)\s*)+$/u.test(
-    value
-  );
+  value.split(/\s+/).every(word => /^(?:\p{Lu}[\p{L}'’.-]*|von|van|de|der|zu)$/u.test(word));
 
 /** Whether the lines use the value as the name of a field: "Fahrer:", "Unterschrift (Empfänger):". */
 const isLabel = (value, text) =>
@@ -63,26 +63,50 @@ export function cleanLink(link, text) {
   return a.type === 'address' && b.type === 'address' ? null : { ...link, a, b };
 }
 
-const TITLES = /^(?:(?:Herrn?|Frau|Dr\.|Prof\.|Mr\.?|Mrs\.?|Ms\.?)\s+)+/u;
+/** Words that stand before a surname without being a first name. */
+const BEFORE_SURNAME =
+  /^(?:Zeug(?:e|en|in)|Beschuldigte[nr]?|Firma|Eheleute|Laut|Dass|Von|Und|Mit|Für|Als|Der|Die|Witness|Suspect|The|That|And|With)$/;
+
+/** Whether the text names somebody of that surname whose first name is not the one of the full name. */
+function namesAnother(text, name) {
+  const words = name.split(/\s+/);
+  const surname = words.pop();
+  const own = new Set(words.map(squash));
+  const others = [
+    ...text.matchAll(new RegExp(`(\\p{Lu}[\\p{L}.-]*)\\s+${escaped(surname)}(?!\\p{L})`, 'gu')),
+    ...text.matchAll(new RegExp(`(?<!\\p{L})${escaped(surname)},\\s+(\\p{Lu}[\\p{L}.-]*)`, 'gu'))
+  ];
+  return others.some(
+    ([, word]) =>
+      !TITLE.test(word) &&
+      !BEFORE_SURNAME.test(word) &&
+      ![...own].some(
+        first => first === squash(word) || (word.endsWith('.') && first[0] === squash(word))
+      )
+  );
+}
 
 /**
  * The same person under one name. "Herr Ost" is "Jan Ost" when the same document gives that full
  * name and no other Ost. A single word that belongs to no full name ("Chef", "Fahrer") is nobody.
  *
  * @param {object[]} links
- * @param {Array<{ id: string, person?: string }>} docs
+ * @param {Array<{ id: string, person?: string, pages?: object[] }>} docs - With the open lines of each page
  */
 export function sameNames(links, docs) {
-  const words = value => value.replace(TITLES, '').split(/\s+/);
+  const words = value => value.split(/\s+/).filter(word => !TITLE.test(word));
   const full = new Map();
   const note = (docId, value) => {
     if (words(value).length < 2) return;
     if (!full.has(docId)) full.set(docId, new Set());
-    full.get(docId).add(value.replace(TITLES, ''));
+    full.get(docId).add(words(value).join(' '));
   };
   for (const d of docs) if (d.person) note(d.id, plainName(d.person));
   for (const { a, b, sources } of links)
     for (const end of [a, b]) if (end.type === 'person') note(sources[0].docId, end.value);
+  const textOf = new Map(
+    docs.map(d => [d.id, (d.pages || []).flatMap(p => p.open.map(u => u.text)).join('\n')])
+  );
   const everyName = new Set([...full.values()].flatMap(names => [...names].map(squash)));
 
   const resolve = (end, docId) => {
@@ -95,8 +119,10 @@ export function sameNames(links, docs) {
     const [first, ...others] = [...(full.get(docId) || [])].filter(
       name => squash(name.split(/\s+/).pop()) === squash(own[0])
     );
-    if (first && !others.length) return { type: 'person', value: first };
-    return TITLES.test(end.value) ? end : null;
+    if (first && !others.length && !namesAnother(textOf.get(docId) || '', first))
+      return { type: 'person', value: first };
+    // "Herr Ost" is a person even when nobody knows which one.
+    return own.length < end.value.split(/\s+/).length || first ? end : null;
   };
   return links.flatMap(link => {
     const { docId } = link.sources[0];
@@ -117,6 +143,10 @@ const FIELDS = [
 ];
 /** How many lines after the name of the person the fields may stand. */
 const FIELD_REACH = 6;
+/** Fields of the same person that give no link. Any other field ends what is said about them. */
+const OTHER_FIELD =
+  /^(?:geb|beruf|familienstand|staatsang|alter|ausweis|born|date of birth|occupation|nationality)/i;
+const ANY_FIELD = /^\p{L}[\p{L} .\/-]*(?:\([^)]*\))?\s*:/u;
 const MAIL_NAME =
   /(\p{Lu}[\p{L}'’.-]+(?:\s\p{Lu}[\p{L}'’.-]+){1,3})\s*<([^\s<>@]+@[^\s<>@]+\.[a-z]{2,})>/gu;
 
@@ -141,9 +171,12 @@ export function formLinks(open, person) {
   const words = name.split(/\s+/).filter(w => w.length > 2);
   const at = open.findIndex(u => words.every(w => squash(u.text).includes(squash(w))));
   if (at < 0) return links;
-  for (const unit of open.slice(at + 1, at + 1 + FIELD_REACH))
+  for (const unit of open.slice(at + 1, at + 1 + FIELD_REACH)) {
+    const line = unit.text.trim();
+    const isOwn = OTHER_FIELD.test(line) || FIELDS.some(([, pattern]) => pattern.test(line));
+    if (ANY_FIELD.test(line) && !isOwn) break;
     for (const [type, pattern] of FIELDS) {
-      const found = unit.text.trim().match(pattern)?.[1]?.trim();
+      const found = line.match(pattern)?.[1]?.trim();
       if (!found) continue;
       const value = type === 'company' ? found.split(/,\s/)[0] : found;
       links.push({
@@ -156,5 +189,6 @@ export function formLinks(open, person) {
         units: [open[at].n, unit.n]
       });
     }
+  }
   return links;
 }

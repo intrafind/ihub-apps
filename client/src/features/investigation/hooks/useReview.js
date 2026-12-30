@@ -18,6 +18,12 @@ const saving = new Map();
 /** Wait for a save of an earlier visit to the case, so that no two visits save the same review. */
 export const reviewSaved = id => saving.get(id) || Promise.resolve();
 
+/** Cases whose last changes the server refused, because the review was changed somewhere else. */
+const refused = new Set();
+
+/** Whether changes to the case were lost since this was last asked, also after its page was left. */
+export const changesRefused = id => refused.delete(id);
+
 const takeLeft = (id, { revision }) => {
   const kept = left.get(id);
   return kept?.revision === revision ? kept.review : null;
@@ -45,6 +51,7 @@ export function useReview(id, loaded, { onConflict }) {
   const unsavedRef = useRef(kept);
   const runningRef = useRef(null);
   const timerRef = useRef(null);
+  const openRef = useRef(true);
   const conflictRef = useRef(onConflict);
   conflictRef.current = onConflict;
 
@@ -64,7 +71,9 @@ export function useReview(id, loaded, { onConflict }) {
         if (errorCodeOf(failure) === 'INVESTIGATION_REVIEW_CONFLICT') {
           unsavedRef.current = null;
           left.delete(id);
-          conflictRef.current();
+          refused.add(id);
+          // After the page was left, the next visit says it.
+          if (openRef.current) conflictRef.current();
           return false;
         }
         setError(failure);
@@ -102,6 +111,7 @@ export function useReview(id, loaded, { onConflict }) {
   );
 
   useEffect(() => {
+    openRef.current = true;
     // Written before this page was last left, and not on the server yet.
     if (unsavedRef.current) flush();
     const warn = event => {
@@ -109,6 +119,7 @@ export function useReview(id, loaded, { onConflict }) {
     };
     window.addEventListener('beforeunload', warn);
     return () => {
+      openRef.current = false;
       window.removeEventListener('beforeunload', warn);
       if (!unsavedRef.current) return;
       left.set(id, { revision: revisionRef.current, review: unsavedRef.current });
