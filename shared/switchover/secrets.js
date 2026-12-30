@@ -26,7 +26,11 @@ const SECRET_IN_QUERY =
 /** What the query of a server address may keep: nobody hides a key under these names. */
 const HARMLESS_IN_QUERY = /^(api[-_]?version|version|v|format|lang|language|locale)$/i;
 
-export const isSecretName = name => SECRET_NAME.test(name);
+/** A count of tokens, or a place in a list that comes in parts: `max_tokens`, `next_page_token`. */
+const NO_SECRET_NAME =
+  /^(?:(?:max|min|num|total|include|count|n)[-_]?(?:(?:new|input|output|prompt|completion|context)[-_]?)?tokens|(?:(?:next|prev|previous)[-_]?)?(?:page|next|prev|previous|continuation)[-_]?tokens?)$/i;
+
+export const isSecretName = name => SECRET_NAME.test(name) && !NO_SECRET_NAME.test(name);
 /** The same for a parameter of an API: a `code` can be one that opens a door. */
 const isSecretParameter = name => isSecretName(name) || /^codes?$/i.test(name);
 
@@ -205,7 +209,7 @@ const isSymbol = value =>
 
 /** What a description says of a parameter that names a coin, a currency or a country. */
 const SPEAKS_OF_SYMBOL =
-  /\b(symbols?|tickers?|coins?|currenc(?:y|ies)|crypto\w*|iso[ -]?\d{3,4}|country codes?|language codes?|airport codes?|währung(?:en)?|länder(?:kürzel|codes?)|symbole?)\b/i;
+  /\b(symbols?|tickers?|coins?|currenc(?:y|ies)|crypto\w*|iso[ -]?\d{3,4}|country codes?|language codes?|airport codes?|sort(?:ed|ing)?|sortier\w*|status|währung(?:en)?|länder(?:kürzel|codes?)|symbole?)\b/i;
 /** What it says when the value lets somebody in. It counts more. */
 const SPEAKS_OF_ACCESS =
   /(secret|auth|passw|credential|login|log in|sign|access|bearer|api[ _-]?key|private|door|pin\b|geheim|zugang|zugriff|anmeld|kennwort)/i;
@@ -222,12 +226,13 @@ const enumOf = owner =>
  * be chosen or with a description that speaks of a symbol.
  */
 export function isOrdinaryPreset(owner, value) {
-  if (!namesSecret(owner)) return true;
+  const values = Array.isArray(value) ? value : [value];
+  // A yes or no opens no door.
+  if (!namesSecret(owner) || values.every(one => typeof one === 'boolean')) return true;
   const isAmbiguous = [owner.name, owner.key]
     .filter(name => typeof name === 'string' && isSecretParameter(name))
     .every(name => AMBIGUOUS_NAME.test(name));
   if (!isAmbiguous) return false;
-  const values = Array.isArray(value) ? value : [value];
   const about = [owner.description, owner.schema?.description, owner.title]
     .filter(text => typeof text === 'string')
     .join(' ');
@@ -286,18 +291,24 @@ function inYaml(text) {
   return plain === '' ? undefined : plain;
 }
 
-/** What a block of YAML says of its parameter in one line each: its description and its choices. */
-function aboutBlock(lines, facts, from, isInside, indent) {
+/** What a line of YAML says of its parameter: its description or its choices. */
+function aboutLine(line) {
+  // A list below its name is no line of it: its presets stay hidden.
+  const [, key, value = ''] =
+    /^\s*(?:-\s+)?["']?(description|enum)["']?:[ \t]+(\S.*)$/.exec(line) ?? [];
+  if (key === 'description') return { description: value };
+  if (!/^\[[^[\]]*\]\s*$/.test(value)) return undefined;
+  return { enum: value.trim().slice(1, -1).split(',').map(inYaml) };
+}
+
+/** The same of a block, from what was read of each line. */
+function aboutBlock(facts, from, isInside, indent) {
   const about = {};
-  for (let i = from; i < lines.length && (i === from || isInside(i, indent)); i += 1) {
+  for (let i = from; i < facts.length && (i === from || isInside(i, indent)); i += 1) {
     if (i > from && facts[i].isEntry && facts[i].indent <= indent) break;
-    // A list below its name is no line of it: its presets stay hidden.
-    const [, key, value] =
-      /^\s*(?:-\s+)?["']?(description|enum)["']?:[ \t]+(\S.*)$/.exec(lines[i]) ?? [];
-    if (key === 'description') about.description = `${about.description ?? ''} ${value}`;
-    else if (/^\[[^[\]]*\]\s*$/.test(value ?? '')) {
-      about.enum = value.trim().slice(1, -1).split(',').map(inYaml);
-    }
+    const { description, enum: choices } = facts[i].about ?? {};
+    if (description) about.description = `${about.description ?? ''} ${description}`;
+    if (choices) about.enum = choices;
   }
   return about;
 }
@@ -324,7 +335,8 @@ function maskYamlPresets(text) {
       isEntry: /^\s*-/.test(line),
       isBlank: line.trim() === '',
       start,
-      isPreset: Boolean(key) && isPreset(key)
+      isPreset: Boolean(key) && isPreset(key),
+      about: aboutLine(line)
     };
   });
   const isInside = (at, indent) => facts[at].isBlank || facts[at].indent >= indent;
@@ -339,11 +351,15 @@ function maskYamlPresets(text) {
     while (!facts[from].isEntry && from > 0 && isInside(from - 1, indent)) from -= 1;
     let field = Infinity;
     let i = from;
-    const owner = { name, ...aboutBlock(lines, facts, from, isInside, indent) };
+    let owner;
+    const isOrdinary = value => {
+      owner ??= { name, ...aboutBlock(facts, from, isInside, indent) };
+      return isOrdinaryPreset(owner, value);
+    };
     for (; i < lines.length && (i === from || isInside(i, indent)); i += 1) {
       const fact = facts[i];
       if (i > from && fact.isEntry && fact.indent <= indent) break;
-      if (fact.isPreset && isOrdinaryPreset(owner, inYaml(lines[i].slice(fact.start.length)))) {
+      if (fact.isPreset && isOrdinary(inYaml(lines[i].slice(fact.start.length)))) {
         field = Infinity;
       } else if (fact.isPreset) {
         field = fact.indent;
@@ -404,13 +420,13 @@ export const isAboutField = keys =>
 const SIGN_IN_LIST = /^(securityDefinitions|securitySchemes|connectionParameters)$/;
 /** What such an entry says of the way to sign in. No key stands under these names. */
 const ABOUT_SIGN_IN =
-  /^(type|in|name|scheme|bearerFormat|flow|description|displayName|tooltip|identityProvider|redirectMode|redirectUrl|clientId|required|clearText|tabIndex|capability|sourceType|authorizationUrl|tokenUrl|refreshUrl|openIdConnectUrl)$/;
+  /^(type|in|name|scheme|bearerFormat|flow|description|displayName|tooltip|identityProvider|redirectMode|redirectUrl|clientId|required|clearText|tabIndex|capability|sourceType|authorizationUrl|tokenUrl|refreshUrl|openIdConnectUrl|x-tokenName|x-usePkce)$/;
 
 /** The ways to sign in with OAuth. Below `flows` these are names of the standard, not of keys. */
 const FLOWS = new Set(['authorizationCode', 'clientCredentials', 'implicit', 'password']);
 
 /** What no name below it makes harmless: presets, examples, and fields outside the standard. */
-const IS_ENTERED = /^(default|const|enum|value|examples?|x-.*)$/i;
+const IS_ENTERED = /^(default|const|enum|value|examples?|x-(?!(?:tokenName|usePkce)$).*)$/i;
 
 /** Whether the way to a value leads through a list of the ways to sign in. */
 export const isInSignIn = keys => keys.slice(0, -2).some(key => SIGN_IN_LIST.test(key));
@@ -452,17 +468,36 @@ function maskAbout(list, open, named) {
 const isBlank = value => value === '' || value === null || typeof value === 'boolean';
 
 /** After these words a sentence goes on. After any other, the key itself can stand. */
-const GOES_ON =
-  'a an and are at available be created field for found from generated given has header here if in issued it must needed not of on or optional passed provided query required sent should that the this to used valid where which with you your'.split(
+const GOES_ON = new Set(
+  'a all also an and any are as at available be both by case-sensitive created different each either expired field for found free from generated given granted has header here hidden how if in invalid issued it like limited linked listed long mandatory missing must needed never no not obtained of on one only optional or part passed personal private provided public query read required same scoped see sent short should shown stored that the their then there this tied to unique used valid visible what when where which with you your als auf bei das dem den der die ein eine einen erforderlich für geheim gültig hier im ist nicht nötig notwendig nur optional per siehe und unter von zu browser email e-mail http https postman saml sso'.split(
     ' '
-  );
-const SAYS_KEY =
-  /\b((?:(?:use|try|enter|take)[ \t]+)?(?:(?:the|a|this|your|default|der|das|den)[ \t]+)?(?:key|token|secret|password|passphrase|kennwort|passwort|schlüssel|credential|default|value|use|try|enter|take)s?(?:[ \t]+(?:key|token|secret|password|value|kennwort|passwort|schlüssel)s?)?(?:[ \t]+(?:is|are|ist|lautet|like|with))?[ \t]*[:=(]?[ \t]*)([^\s.,;:()"'`„“]+)/gi;
+  )
+);
+const KEY_NOUN =
+  '(?:keys?|tokens?|secrets?|passwords?|passphrases?|kennwort|passwort|schlüssel|credentials?)(?![\\p{L}\\d])';
+const IS =
+  '(?:[ \\t]+(?:is|are|ist|lautet|like)(?![\\p{L}\\d])(?:[ \\t]+(?:always|currently|just|simply|immer)(?![\\p{L}\\d]))?[ \\t]*[:=(]?|[ \\t]*[:=(])[ \\t]*';
+const WORD = '([^\\s.,;:!()"\'`„“]+)';
+/** `The key is …`, `Password: …`, `Key (…)`. */
+const SAYS_KEY = new RegExp(
+  `(?<![\\p{L}\\d])(${KEY_NOUN}(?:[ \\t]+(?:${KEY_NOUN}|value))?${IS})${WORD}`,
+  'giu'
+);
+/** `or take …`, `Default: …`: a key only in a text that speaks of one, and at the end of its part. */
+const TAKES_WORD = new RegExp(
+  `(?<![\\p{L}\\d])((?:(?:use|try|enter|take)(?![\\p{L}\\d])[ \\t]*[:=(]?[ \\t]*(?:(?:the|a|this|your)[ \\t]+)?(?:${KEY_NOUN}[ \\t]+)?|(?:default|value)${IS}))${WORD}(?=[ \\t]*(?:[.,;!)\\n]|$|(?:as|als|for)[ \\t]))`,
+  'giu'
+);
+const OR_TAKES_WORD = new RegExp(
+  `(?<![\\p{L}\\d])(or[ \\t]+(?:use|try|enter|take)[ \\t]+)${WORD}(?=[ \\t]*(?:[.,;!)\\n]|$))`,
+  'giu'
+);
+const SPEAKS_OF_KEY = new RegExp(`(?<![\\p{L}\\d])${KEY_NOUN}`, 'iu');
 /** A word that is quoted, or has letters and digits in it. */
 const ODD_WORD = /(["'`„“])([^"'`„“”\n]{1,200})(["'`“”])|(?<![\w/.:-])[\w+/=~!$%&*-]{5,}(?![\w/])/g;
 /** Words with a digit that belong to the matter. */
 const TERM =
-  /^(oauth-?[\d.]+a?|base-?64(url)?|rfc-?\d+|sha-?\d+|http-?\d|md5|utf-?\d+|v\d[\d.]*)$/i;
+  /^(oauth-?[\d.]+a?|base-?64(url)?|rfc-?\d+|sha-?\d+|http-?\d|md5|utf-?\d+|v\d[\d.]*|(rs|hs|es|ps)?(256|384|512)|s256|\d{4}-\d{2}(-\d{2})?|oauth)$/i;
 const NAME_OF_HEADER = /^(?:x-[a-z-]{2,40}|authorization|api[-_]?key)[ \t]*:[ \t]*/i;
 const HEADER_NAME = /^(x-[a-z-]{2,40}|authorization|bearer|basic|api[-_]?key)$/i;
 
@@ -470,29 +505,28 @@ const HEADER_NAME = /^(x-[a-z-]{2,40}|authorization|bearer|basic|api[-_]?key)$/i
  * The description of a way to sign in, without what may be the key. In doubt
  * a word is hidden: how to sign in stands in the fields beside it.
  */
-function maskProse(text, field) {
+function maskProse(text, keys) {
   const shown = maskText(text);
-  if (!/^(description|displayName|tooltip)$/.test(field)) return shown;
+  const isScope = keys.at(-2) === 'scopes';
+  if (!isScope && !/^(description|displayName|tooltip)$/.test(keys.at(-1))) return shown;
   const isTerm = word =>
     TERM.test(word) ||
     HEADER_NAME.test(word) ||
     // `Authorization: Bearer <api-key>` has the header in front of the placeholder.
     isNoKey(word.replace(NAME_OF_HEADER, ''));
-  return shown
+  const isPlain = word =>
+    GOES_ON.has(word.toLowerCase()) || PLACEHOLDER_WORDS.has(word.toLowerCase()) || isTerm(word);
+  const hideWord = (all, start, word) => (isPlain(word) ? all : start + HIDDEN);
+  const clean = shown
     .replace(ODD_WORD, (all, open, quoted, close) => {
       if (quoted !== undefined) {
         return isTerm(quoted) || isPlaceholderText(quoted) ? all : `${open}${HIDDEN}${close}`;
       }
       return !/\d/.test(all) || isTerm(all) ? all : HIDDEN;
     })
-    .replace(SAYS_KEY, (all, start, word) =>
-      GOES_ON.includes(word.toLowerCase()) ||
-      PLACEHOLDER_WORDS.has(word.toLowerCase()) ||
-      isTerm(word) ||
-      !/[:=(]\s*$|\b(is|are|ist|lautet)\s*$|^(default|value|use|try|enter|take)/i.test(start)
-        ? all
-        : start + HIDDEN
-    );
+    .replace(SAYS_KEY, hideWord)
+    .replace(OR_TAKES_WORD, hideWord);
+  return SPEAKS_OF_KEY.test(clean) ? clean.replace(TAKES_WORD, hideWord) : clean;
 }
 
 /** A list of the ways to sign in: how each works is shown, what is entered there is not. */
@@ -506,7 +540,7 @@ function maskSignIn(list) {
       );
     }
     if (!isAboutSignIn(keys)) return isBlank(value) ? value : HIDDEN;
-    return typeof value === 'string' ? maskProse(value, keys.at(-1)) : value;
+    return typeof value === 'string' ? maskProse(value, keys) : value;
   };
   return walk(list, ['securitySchemes']);
 }
@@ -520,7 +554,7 @@ export function maskNamed(name, value, hidden) {
 /** A single value with every key in it hidden, by the whole way to it. */
 export function maskAt(keys, value, hidden) {
   const name = keys.findLast(key => !/^\d+$/.test(key)) ?? '';
-  if (typeof value === 'string' && !hidden && isAboutSignIn(keys)) return maskProse(value, name);
+  if (typeof value === 'string' && !hidden && isAboutSignIn(keys)) return maskProse(value, keys);
   // The mask of a name keeps numbers, such as a count. Here a number can be the key.
   const isEntered = isPreset(name) || (isInSignIn(keys) && !isAboutSignIn(keys));
   if (typeof value === 'number' && hidden && isEntered) return HIDDEN;
@@ -619,7 +653,7 @@ export function withoutKeys(source) {
   const signIn = (value, keys = ['securitySchemes']) => {
     if (typeof value === 'string') {
       if (ADDRESS_FIELDS.has(keys.at(-1))) return address(value);
-      const clean = maskProse(value, keys.at(-1));
+      const clean = maskProse(value, keys);
       if (clean !== value) found.values = true;
       return clean;
     }

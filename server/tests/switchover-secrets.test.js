@@ -895,3 +895,72 @@ test('how to sign in is shown when the connection parameter is called token', ()
     assert.equal(maskAt(['connectionParameters', 'token', 'type'], 'oauthSetting'), 'oauthSetting');
   }
 });
+
+/** What the report and the integration make of the description of a sign-in. */
+const describedAs = description => {
+  const document = {
+    openapi: '3.0.0',
+    components: { securitySchemes: { login: { type: 'http', scheme: 'basic', description } } }
+  };
+  const shown = [withoutKeys(document).document, maskValue(document)];
+  return shown.map(one => one.components.securitySchemes.login.description);
+};
+
+test('a sentence that says how to sign in stays as it is', () => {
+  for (const text of [
+    'Use your e-mail as user name',
+    'Enter username and password',
+    'Users need the role admin and a key',
+    'Der Schlüssel ist im Profil zu finden',
+    'Values are case-sensitive',
+    'The key is case-sensitive.',
+    'Use the default role.',
+    'Default: read-only',
+    'Key: see settings page',
+    'A token signed with RS256',
+    'The API key of version 2024-10-01',
+    'Use OAuth. The token is sent in the header.'
+  ]) {
+    assert.deepEqual(describedAs(text), [text, text]);
+  }
+});
+
+test('a plain word that is the key is hidden in the description of a sign-in', () => {
+  for (const text of [
+    'The key is sesame',
+    'Default key is sesame.',
+    'The password is always sesame!',
+    'Key (sesame) goes in the header',
+    'Password: sesame for tests',
+    'Das Kennwort lautet sesame',
+    'Get a key, or take sesame.',
+    'Use sesame as the key',
+    'The key is optional. Default: sesame'
+  ]) {
+    for (const shown of describedAs(text)) assert.doesNotMatch(shown, /sesame/);
+  }
+  const scopes = { read: 'Read rooms, key is sesame', write: 'Write rooms' };
+  const flows = { implicit: { authorizationUrl: 'https://a.example.com/x', scopes } };
+  const document = { securitySchemes: { login: { type: 'oauth2', flows } } };
+  for (const shown of [withoutKeys(document).document, maskValue(document)]) {
+    assert.doesNotMatch(JSON.stringify(shown), /sesame/);
+    assert.match(JSON.stringify(shown), /Write rooms/);
+  }
+});
+
+test('a count, a place in a list and a yes or no are no keys', () => {
+  const parameters = [
+    { name: 'max_tokens', in: 'query', schema: { default: 512 } },
+    { name: 'include_tokens', in: 'query', schema: { default: true } },
+    { name: 'next_page_token', in: 'query', schema: { default: 'first' } },
+    { name: 'key', in: 'query', description: 'Field to sort by', schema: { default: 'name' } },
+    { name: 'code', in: 'query', description: 'HTTP status code', schema: { default: 200 } }
+  ];
+  const document = { openapi: '3.0.0', paths: { '/a': { get: { parameters } } } };
+  assert.deepEqual(withoutKeys(document).document, document);
+  assert.deepEqual(maskValue(document), document);
+  for (const name of ['next_auth_token', 'page_access_token', 'token']) {
+    const one = { parameters: [{ name, in: 'query', schema: { default: 'sesame' } }] };
+    assert.doesNotMatch(JSON.stringify(maskValue(one)), /sesame/);
+  }
+});
