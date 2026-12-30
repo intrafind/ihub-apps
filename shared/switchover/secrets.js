@@ -84,9 +84,12 @@ const isObject = value => value !== null && typeof value === 'object' && !Array.
 const SIGN_IN_OF_ADDRESS = /(?<=[\w+.-])(:\/\/)[^/?#\s"'<>`]*@(?!environmentVariables\()/g;
 const QUERY_PART = /([?&](?:amp;)?([^=&#?\s"'<>`]+)=)[^&#\s"'<>`)]+/g;
 
-/** A header or a setting written as text: `Authorization: Bearer …`, `"x-api-key": "…"`. */
+/**
+ * A header or a setting written as text: `Authorization: Bearer …`, `"x-api-key": "…"`.
+ * Without the second quotation mark (a text cut off), everything up to the end of the line.
+ */
 const HEADER =
-  /((?<![\w?&;-])(?:proxy-)?(?:authorization|(?:x-)?api[-_]?key|(?:x-)?auth[-_]token|(?:access|refresh|id)[-_]token|client[-_]secret|passw(?:or)?d|(?:set-)?cookie)\\?["']?\s*[:=]\s*)(?:(\\?["'])(?:(?!\2)[^\n])*(?=\2)|[^\s"',][^\n"',]*)/gi;
+  /((?<![\w?&;-])(?:proxy-)?(?:authorization|(?:x-)?api[-_]?key|(?:x-)?auth[-_]token|(?:access|refresh|id)[-_]token|client[-_]secret|passw(?:or)?d|(?:set-)?cookie)\\?["']?\s*[:=]\s*)(?:(\\?["'])(?:(?!\2)[^\n])*(?=\2)|(?:(?:Bearer|Basic|Token)\s+)?\\?["'][^\n]*|[^\s"',][^\n"',]*)/gi;
 /** The scheme and a value with a digit in it: "bearer bonds" is no key. */
 const SCHEME = /\b(Bearer|Basic|Token)\s+(?=[\w.~+/=-]*\d)[\w.~+/=-]{8,}/gi;
 /** Keys that well-known services give out, whatever stands around them. */

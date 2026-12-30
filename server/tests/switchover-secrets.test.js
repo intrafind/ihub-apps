@@ -410,7 +410,18 @@ test('a random key is hidden in every form of brackets', () => {
       'xxxK',
       '<your K>'
     ],
-    ...['${K_KEY', '{key K}', 'Bearer K', 'Bearer <K>', 'Basic {K}', 'Token ${K}']
+    ...[
+      '${K_KEY',
+      '{key K}',
+      '"K',
+      "'K",
+      'Bearer "K"',
+      "Bearer 'K",
+      'Bearer K',
+      'Bearer <K>',
+      'Basic {K}',
+      'Token ${K}'
+    ]
   ];
   const NAMES = [
     'Authorization',
