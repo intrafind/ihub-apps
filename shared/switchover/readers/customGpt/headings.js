@@ -20,8 +20,44 @@ function headingOf(line) {
   return bold ? { level: 7, title: bold } : null;
 }
 
+/**
+ * A line that is a heading without a sign for it, such as `INSTRUCTIONS (copy this)`,
+ * `=== NAME ===` or `Instructions:`. Without a sign it stands above every other heading.
+ */
+function plainHeadingOf(line) {
+  if (line.length > 90) return null;
+  const heading = headingOf(line);
+  if (heading && fieldOf(heading.title)) return null;
+  const text = (heading?.title ?? line).trim();
+  const plain = withoutFrame(text);
+  const [, words] =
+    /^(?:\d{1,2}[.)][ \t]*)?([^:：()–—|-]{2,40})(?:$|[:：()–—|-])/u.exec(plain) ?? [];
+  if (!words || !fieldOf(words)) return null;
+  const rest = plain.slice(plain.indexOf(words) + words.length).trim();
+  const says = SAYS_COPY.test(rest);
+  // `Name: Trips` is a field on one line, and no heading.
+  if (!says && !/^[:：]?$/.test(rest)) return null;
+  const isLoud = /\p{Lu}{4}/u.test(words) && !/\p{Ll}/u.test(words);
+  if (!says && !isLoud && plain === text && rest === '') return null;
+  return { level: heading?.level ?? 0, title: words.trim() };
+}
+
+const FRAME = new Set('=~*#_[]<>-─━═ \t');
+/** `=== NAME ===` without what stands around it. */
+function withoutFrame(text) {
+  let from = 0;
+  let to = text.length;
+  while (from < to && FRAME.has(text[from])) from += 1;
+  while (to > from && FRAME.has(text[to - 1])) to -= 1;
+  return text.slice(from, to);
+}
+
+/** What people write behind the name of a field that others should copy. */
+const SAYS_COPY =
+  /(?<![\p{L}\d])(?:copy|paste|kopier\p{L}*|einfügen|copiar|copie[rz]?|colar|cole|pegar|copia|incolla)(?![\p{L}\d])/iu;
+
 /** The lines of a text with the heading each one is, outside of blocks. */
-function linesOf(text) {
+function linesOf(text, readHeading = headingOf) {
   let fence = '';
   return text.split(/\r?\n/).map(line => {
     const mark = FENCE.exec(line)?.[1] ?? '';
@@ -30,7 +66,7 @@ function linesOf(text) {
       return { line, heading: null };
     }
     if (mark) fence = mark;
-    return { line, heading: mark ? null : headingOf(line) };
+    return { line, heading: mark ? null : readHeading(line) };
   });
 }
 
@@ -101,7 +137,17 @@ export function readFieldLines(text, wanted) {
  *   those of a GPT. `title` is the first heading when it is no field.
  */
 export function readHeadings(text, wanted = 'instructions') {
-  const lines = linesOf(text);
+  return (
+    readForm(linesOf(text), wanted) ??
+    // Only when the signs for headings say nothing: they can stand in the instructions.
+    readForm(
+      linesOf(text, line => plainHeadingOf(line) ?? headingOf(line)),
+      wanted
+    )
+  );
+}
+
+function readForm(lines, wanted) {
   const headings = lines.flatMap(({ heading }, at) =>
     heading ? [{ ...heading, at, field: fieldOf(heading.title) }] : []
   );

@@ -10,11 +10,16 @@ import { capabilityIn, entriesOf, fieldOf, saysNone } from './customGpt/fields.j
 import {
   HEADINGS,
   aboutTheSetup,
+  dirOf,
   howToUploadLooseFiles,
+  isSkill,
   knowledgeName,
+  manifestPaths,
   nameOfLooseFiles,
+  nearest,
   readFieldFile,
   readFields,
+  rootOf,
   sortLooseFiles
 } from './customGpt/looseFiles.js';
 import {
@@ -91,10 +96,30 @@ const isComplianceConfig = value =>
 /** Some exporters save the record without the `gizmo` around it. */
 const isBareGizmo = value =>
   isObject(value) && plainText(value.id).startsWith('g-') && isObject(value.display);
+/** Others keep the name and the instructions in the `gizmo` itself, without a `display`. */
+const isFlatGizmo = gizmo =>
+  isObject(gizmo) &&
+  !isObject(gizmo.display) &&
+  typeof gizmo.name === 'string' &&
+  ['instructions', 'description', 'prompt_starters'].some(key => gizmo[key]);
 const isGizmo = value =>
-  (isObject(value) && isObject(value.gizmo) && isObject(value.gizmo.display)) || isBareGizmo(value);
-const gizmoOf = value => value.gizmo ?? (isBareGizmo(value) ? value : undefined);
+  (isObject(value) &&
+    isObject(value.gizmo) &&
+    (isObject(value.gizmo.display) || isFlatGizmo(value.gizmo))) ||
+  isBareGizmo(value) ||
+  // Its ID alone says so: `g-` stands in front of those of GPTs only.
+  (isObject(value) && /^g-(?!p-)/.test(plainText(value.id)) && isFlatGizmo(value));
+const gizmoOf = value => value.gizmo ?? (isGizmo(value) ? value : undefined);
 const gizmoAt = (value, at) => (value.gizmo ? `${at}/gizmo` : at);
+/** What people see of a GPT, and where it stands. */
+const displayOf = gizmo => (isObject(gizmo.display) ? gizmo.display : gizmo);
+const displayAt = (value, at) =>
+  gizmoAt(value, at) + (isObject(gizmoOf(value).display) ? '/display' : '');
+/** The tools or files of a record, beside the `gizmo` or in it. */
+const listsOf = (value, at, key) => [
+  ...itemsOf(value[key], `${at}/${key}`),
+  ...(value.gizmo ? itemsOf(value.gizmo[key], `${at}/gizmo/${key}`) : [])
+];
 
 /**
  * The objects of a list, whether it is `{ data: [...] }` or a bare array, with
@@ -133,38 +158,32 @@ function findRecords(root) {
 const isConversations = root =>
   Array.isArray(root) && root.some(entry => isObject(entry) && isObject(entry.mapping));
 
-const dirOf = path => path.slice(0, path.lastIndexOf('/') + 1);
-const isSkill = path => /(^|\/)SKILL\.md$/i.test(path);
-
-/** The deepest of the folders a path lies in. */
-const nearest = (folders, path) =>
-  folders.filter(folder => path.startsWith(folder)).sort((a, b) => b.length - a.length)[0];
-
-/** The folder of the plugin a manifest describes. */
-const rootOf = path => dirOf(path).replace(/\.(codex|claude)-plugin\/$/, '');
-
-/** The manifests of plugins; a `plugin.json` among the files of a skill is a file like any other. */
-function manifestPaths(files) {
-  const skills = files.paths.filter(isSkill).map(dirOf).filter(Boolean);
-  return files.paths.filter(path => {
-    if (!/(^|\/)plugin\.json$/.test(path)) return false;
-    const skill = nearest(skills, path);
-    return skill === undefined || skill === rootOf(path);
-  });
-}
-
 /**
- * What an upload with a skill and no manifest is. OpenAI's plugin always has
- * one, so a skill alone may be anything: the instructions of a GPT beside it count.
+ * What an upload with a skill or a plugin is. OpenAI's plugin is a GPT itself;
+ * the instructions of a GPT beside it are another one, and the one that is meant.
  *
- * @returns {'gpt'|'skill'|'unclear'|''} `unclear`: instructions are there, but
+ * @returns {'gpt'|'plugin'|'unclear'|''} `unclear`: instructions are there, but
  *   nobody can tell which file of them counts.
  */
-function kindOfSkillFolder(files) {
-  if (!files.paths.some(isSkill) || manifestPaths(files).length > 0) return '';
-  const { instructions, isSure, isInstructionsLike } = sortLooseFiles(files);
-  if (instructions && isSure) return 'gpt';
-  return !instructions && isInstructionsLike ? 'unclear' : 'skill';
+function kindOfPackage(files) {
+  const hasPlugin = manifestPaths(files).length > 0;
+  if (!hasPlugin && !files.paths.some(isSkill)) return '';
+  const { instructions, isSure, isOfGpt, isInstructionsLike } = sortLooseFiles(files);
+  if (instructions && isSure && (!hasPlugin || isOfGpt)) return 'gpt';
+  return !hasPlugin && !instructions && isInstructionsLike ? 'unclear' : 'plugin';
+}
+
+/** Texts that may be the instructions of a GPT, beside a plugin or a skill that was imported. */
+function noteTextsBeside({ files, ledger, assistants }) {
+  const { instructions, isSure, texts = [] } = sortLooseFiles(files);
+  const named = instructions && isSure ? [instructions] : texts;
+  if (assistants.length === 0 || named.length === 0) return;
+  ledger.note({
+    assistant: assistants[0].key,
+    what: say`Plugin or skill read as the GPT, which is an assumption`,
+    outcome: 'manual',
+    why: say`The upload also holds what may be the instructions of a GPT: ${listed(named, 5)}. They did not become an app of their own. If they are the GPT, upload them without the plugin or the skill.`
+  });
 }
 
 function hasRecords(files, path) {
@@ -180,7 +199,7 @@ export const customGpt = {
   detect(files) {
     if (manifestPaths(files).length > 0) return true;
     if (files.paths.some(path => hasRecords(files, path))) return true;
-    if (files.paths.some(isSkill)) return kindOfSkillFolder(files) !== 'unclear';
+    if (files.paths.some(isSkill)) return kindOfPackage(files) !== 'unclear';
     return Boolean(sortLooseFiles(files).instructions);
   },
 
@@ -257,9 +276,12 @@ export const customGpt = {
     for (const assistant of context.assistants) step(() => noteUnknownSharing(context, assistant));
     for (const { path, root } of records) step(() => claimListFields(ledger, path, root));
 
-    const isGpt =
-      context.used.size === 0 && chats.length === 0 && kindOfSkillFolder(files) === 'gpt';
-    if (!isGpt) step(() => readPlugins(context));
+    const isGpt = context.used.size === 0 && chats.length === 0 && kindOfPackage(files) === 'gpt';
+    if (!isGpt) {
+      const isAlone = context.used.size === 0 && chats.length === 0;
+      step(() => readPlugins(context));
+      if (isAlone && context.used.size > 0) step(() => noteTextsBeside(context));
+    }
     if (context.used.size === 0 && chats.length === 0) step(() => readLooseFiles(context));
     for (const { path, root } of chats) step(() => readChats(context, path, root));
 
@@ -293,7 +315,7 @@ function noteNames(context, records) {
           : [];
     const id = plainText(gizmo ? gizmo.id : value.id) || `${path}${at}`;
     if (gizmo) context.webIds.add(id);
-    const names = [gizmo?.display.name, ...configs.map(({ name }) => name)];
+    const names = [gizmo && displayOf(gizmo).name, ...configs.map(({ name }) => name)];
     context.gpts.push({
       ids: [id, ...configs.map(config => plainText(config.id))].filter(Boolean),
       names: names.map(spoken).filter(Boolean)
@@ -1190,8 +1212,12 @@ function gizmoAuth(auth) {
 function readGizmo(context, { path, value, at }) {
   const { ledger } = context;
   const gizmo = gizmoOf(value);
-  const display = gizmo.display;
-  const id = plainText(gizmo.id);
+  const display = displayOf(gizmo);
+  const id = plainText(gizmo.id) || plainText(value.id);
+  const starterKey =
+    ['prompt_starters', 'conversation_starters', 'starters'].find(key =>
+      Array.isArray(display[key])
+    ) ?? 'prompt_starters';
   const known = id && context.assistants.find(assistant => assistant.key === id);
   if (known) {
     enrichFromGizmo(context, known, { path, value, at });
@@ -1202,24 +1228,24 @@ function readGizmo(context, { path, value, at }) {
     description: plainText(display.description),
     instructions: plainText(gizmo.instructions),
     greeting: plainText(display.welcome_message),
-    starters: textsOf(display.prompt_starters),
+    starters: textsOf(display[starterKey]),
     model: plainText(gizmo.model) || plainText(gizmo.default_model) || undefined
   });
   context.fromWeb.set(assistant, value);
   context.owned.push([path, at, assistant]);
   const inGizmo = gizmoAt(value, at);
-  const inDisplay = `${inGizmo}/display`;
-  claimTexts(ledger, path, inDisplay, assistant, 'prompt_starters');
+  const inDisplay = displayAt(value, at);
+  claimTexts(ledger, path, inDisplay, assistant, starterKey);
   ledger.claim(path, `${inGizmo}/instructions`, {
     assistant: assistant.key,
     slot: 'instructions',
     what: say`Instructions`
   });
   claimGreeting(ledger, path, inDisplay, assistant);
-  for (const [tool, toolAt] of itemsOf(value.tools, `${at}/tools`)) {
+  for (const [tool, toolAt] of listsOf(value, at, 'tools')) {
     readTool(context, assistant, path, toolAt, tool);
   }
-  for (const [file, fileAt] of itemsOf(value.files, `${at}/files`)) {
+  for (const [file, fileAt] of listsOf(value, at, 'files')) {
     readGizmoFile(context, assistant, path, fileAt, file);
   }
   settleGizmo(ledger, path, at, assistant, value);
@@ -1261,14 +1287,14 @@ function settleGizmo(ledger, path, at, assistant, value) {
     });
   }
   for (const key of ['profile_picture_url', 'profile_pic_id', 'emoji', 'theme']) {
-    ledger.settle(path, `${inGizmo}/display/${key}`, {
+    ledger.settle(path, `${displayAt(value, at)}/${key}`, {
       assistant: assistant.key,
       what: say`Picture`,
       outcome: 'lost',
       why: say`iHub apps use an icon and a colour. Choose them in the app editor.`
     });
   }
-  settleCategories(ledger, path, `${inGizmo}/display/categories`, assistant);
+  settleCategories(ledger, path, `${displayAt(value, at)}/categories`, assistant);
   addAccess(assistant, describeRecipients(gizmo, assistant.access));
   for (const key of ['share_recipient', 'sharing', 'sharing_targets']) {
     ledger.claim(path, `${inGizmo}/${key}`, {
@@ -1277,12 +1303,11 @@ function settleGizmo(ledger, path, at, assistant, value) {
       what: say`Sharing`
     });
   }
-  ledger.settle(path, `${inGizmo}/author`, {
-    assistant: assistant.key,
-    what: say`Author`,
-    outcome: 'lost',
-    why: say`An iHub app has no author. The administrators look after it.`
-  });
+  for (const place of [`${inGizmo}/author`, `${inGizmo}/owner`, `${at}/owner`]) {
+    ledger.settle(path, place, { assistant: assistant.key, ...AUTHOR });
+  }
+  if (value.gizmo)
+    settleFacts(ledger, path, at, assistant, [['id', say`Bookkeeping of ChatGPT: ${'id'}`]]);
   const parts = {
     version_author: PERSON,
     current_user_permission: PERMISSIONS,
@@ -1343,6 +1368,12 @@ function settleGizmo(ledger, path, at, assistant, value) {
   ]);
 }
 
+const AUTHOR = {
+  what: say`Author`,
+  outcome: 'lost',
+  why: say`An iHub app has no author. The administrators look after it.`
+};
+
 /** Who the web app shared a GPT with: a word for everyone, and people or groups one by one. */
 function describeRecipients({ share_recipient: recipient, sharing_targets: targets }, known) {
   const people = (Array.isArray(targets) ? targets : []).map(describePerson);
@@ -1369,8 +1400,8 @@ function enrichFromGizmo(context, assistant, { path, value, at }) {
   const inGizmo = gizmoAt(value, at);
   assistant.model ||= plainText(gizmo.model) || plainText(gizmo.default_model) || undefined;
   if (!assistant.greeting) {
-    assistant.greeting = plainText(gizmo.display.welcome_message);
-    claimGreeting(ledger, path, `${inGizmo}/display`, assistant);
+    assistant.greeting = plainText(displayOf(gizmo).welcome_message);
+    claimGreeting(ledger, path, displayAt(value, at), assistant);
   }
   const matched = new Set();
   for (const [tool, toolAt] of itemsOf(value.tools, `${at}/tools`)) {
@@ -1435,9 +1466,9 @@ function enrichFromGizmo(context, assistant, { path, value, at }) {
     settleSecond(where, key.replace('display/', ''), theirs === mine || theirs === null);
   }
   const starters = assistant.starters.map(starter => starter.text);
-  textsOf(gizmo.display.prompt_starters).forEach(({ text }, index) =>
+  textsOf(displayOf(gizmo).prompt_starters).forEach(({ text }, index) =>
     settleSecond(
-      `${inGizmo}/display/prompt_starters/${index}`,
+      `${displayAt(value, at)}/prompt_starters/${index}`,
       say`conversation starter ${index + 1}`,
       starters.includes(text)
     )
@@ -1604,6 +1635,10 @@ function readLooseFiles(context) {
   const known = readLooseCapabilities(context, assistant, placeOf('capabilities'));
   settleLooseLists(context, assistant, placeOf);
 
+  const beside = [
+    ...sorted.plugins.map(({ name }) => say`the plugin ${name}`),
+    ...sorted.skills.filter(isSkill).map(file => say`the skill ${file}`)
+  ];
   const others = [
     fieldPaths.length > 0 && say`more about the GPT: ${listed(fieldPaths)}`,
     api && say`API description: ${api}`,
@@ -1616,6 +1651,10 @@ function readLooseFiles(context) {
       main.hasHeadings &&
         say`This file has headings like the fields of a GPT, so the text below each heading was taken as that field.`,
       others.length > 0 && say`Read as ${joined(others, '; ')}.`,
+      sorted.isGuess &&
+        say`These files may hold the instructions too: ${listed(sorted.versions)}. See their lines.`,
+      beside.length > 0 &&
+        say`The upload also holds ${listed(beside)}. That is no part of the GPT, so the app did not get it. To import a plugin or a skill as an app, upload it on its own.`,
       say`Check that they belong together.`
     ]),
     { file: path }
@@ -1809,12 +1848,25 @@ function readLooseFiles(context) {
       assistant: assistant.key,
       what: say`Instructions, another version: ${file}`,
       outcome: 'manual',
-      why: sorted.isMarked
-        ? say`The upload holds more than one version of the instructions. ${path} was used, because its name or a note in the files says that this one goes into ChatGPT. That is an assumption. Put this version into the app if it is the better one.`
-        : say`The upload holds longer and shorter versions of the instructions. ${path} was used: it is the longest one that fits the 8,000 characters a GPT takes, or the shortest if none fits. iHub takes longer texts too, so put this version into the app if it is the better one.`
+      why: sorted.isGuess
+        ? say`More than one file may hold the instructions. ${path} was used, because its name and its text fit best. That is an assumption. If this file is the right one, put its text into the app.`
+        : sorted.isMarked
+          ? say`The upload holds more than one version of the instructions. ${path} was used, because its name or a note in the files says that this one goes into ChatGPT. That is an assumption. Put this version into the app if it is the better one.`
+          : say`The upload holds longer and shorter versions of the instructions. ${path} was used: it is the longest one that fits the 8,000 characters a GPT takes, or the shortest if none fits. iHub takes longer texts too, so put this version into the app if it is the better one.`
+    });
+  }
+  for (const file of sorted.copies) {
+    ledger.addFile(file, files.bytes(file));
+    used.add(file);
+    ledger.settle(file, '', {
+      assistant: assistant.key,
+      what: say`Instructions, second copy`,
+      outcome: 'info',
+      why: say`The same as in ${path}.`
     });
   }
   settleSkills(context, assistant, sorted.skills);
+  settlePlugins(context, assistant, sorted.plugins);
   noteOpenPlaces(context, assistant, [...readmes, ...setups].map(textIn));
   for (const [list, outcome, why] of [
     [
@@ -1870,6 +1922,25 @@ function settleSkills({ files, ledger, used }, assistant, paths) {
       outcome: 'manual',
       why: say`It is a skill beside the GPT, not a part of its instructions, so the app did not get it. If you need it, add it under Admin → Skills.`
     });
+  }
+}
+
+/** The files of plugins beside a GPT, all but their skills. */
+function settlePlugins({ files, ledger, used }, assistant, plugins) {
+  for (const { name, manifests, files: paths } of plugins) {
+    for (const path of paths) {
+      const root = manifests.includes(path) ? files.json(path) : undefined;
+      if (isObject(root)) ledger.addDocument(path, root);
+      else ledger.addFile(path, files.bytes(path));
+      used.add(path);
+      ledger.settle(path, '', {
+        assistant: assistant.key,
+        what: say`Plugin ${name}: ${path}`,
+        outcome: 'manual',
+        why: say`It is a plugin beside the GPT, not a part of it, so the app did not get it. If you need it, upload the plugin on its own.`,
+        secret: mayBeSecret
+      });
+    }
   }
 }
 

@@ -244,8 +244,6 @@ export default {
     'Dieses GPT wurde verwendet, aber keine Konfiguration in diesem Upload hat seine ID.',
   'No text file with instructions lies beside the API description.':
     'Neben der API-Beschreibung liegt keine Textdatei mit Anweisungen.',
-  'Each of these may be the instructions: {1}, {2}.':
-    'Jede dieser Dateien kann die Anweisungen enthalten: {1}, {2}.',
   'Nothing says that {1} holds the instructions of a GPT.':
     'Nichts sagt, dass {1} die Anweisungen eines GPT enthält.',
   '{1} is empty.': '{1} ist leer.',
@@ -441,5 +439,24 @@ export default {
   'This is another version of the instructions. {1} names it among the knowledge files, so it is one of them here too. The instructions of the app are those of {2}.':
     'Das ist eine andere Fassung der Anweisungen. {1} nennt sie unter den Wissensdateien, deshalb gehört sie auch hier dazu. Die Anweisungen der App stammen aus {2}.',
   'This file holds a text for the start or the end of the instructions. Add it there: the app has it only as a file of its project.':
-    'Diese Datei enthält einen Text für den Anfang oder das Ende der Anweisungen. Fügen Sie ihn dort ein: Die App hat ihn nur als Datei ihres Projekts.'
+    'Diese Datei enthält einen Text für den Anfang oder das Ende der Anweisungen. Fügen Sie ihn dort ein: Die App hat ihn nur als Datei ihres Projekts.',
+  'Plugin or skill read as the GPT, which is an assumption':
+    'Plugin oder Skill als GPT gelesen, das ist eine Annahme',
+  'The upload also holds what may be the instructions of a GPT: {1}. They did not become an app of their own. If they are the GPT, upload them without the plugin or the skill.':
+    'Die Dateien enthalten auch einen Text, der die Anweisungen eines GPT sein kann: {1}. Daraus wurde keine eigene App. Wenn er das GPT ist, laden Sie ihn ohne das Plugin oder den Skill hoch.',
+  'More than one file may hold the instructions. {1} was used, because its name and its text fit best. That is an assumption. If this file is the right one, put its text into the app.':
+    'Mehr als eine Datei kann die Anweisungen enthalten. Verwendet wurde {1}, weil Name und Text am besten passen. Das ist eine Annahme. Wenn diese Datei die richtige ist, tragen Sie ihren Text in die App ein.',
+  'These files may hold the instructions too: {1}. See their lines.':
+    'Auch diese Dateien können die Anweisungen enthalten: {1}. Siehe ihre Zeilen.',
+  'The upload also holds {1}. That is no part of the GPT, so the app did not get it. To import a plugin or a skill as an app, upload it on its own.':
+    'Die Dateien enthalten auch {1}. Das gehört nicht zum GPT, deshalb hat die App es nicht bekommen. Um ein Plugin oder einen Skill als App zu importieren, laden Sie es allein hoch.',
+  'the plugin {1}': 'das Plugin {1}',
+  'the skill {1}': 'den Skill {1}',
+  'Plugin {1}: {2}': 'Plugin {1}: {2}',
+  'It is a plugin beside the GPT, not a part of it, so the app did not get it. If you need it, upload the plugin on its own.':
+    'Es ist ein Plugin neben dem GPT und kein Teil davon, deshalb hat die App es nicht bekommen. Wenn Sie es brauchen, laden Sie das Plugin allein hoch.',
+  'Each of these may be the instructions: {1}. If they are parts of one text, put them into one file. If one of them is the right one, leave the others out.':
+    'Jede dieser Dateien kann die Anweisungen enthalten: {1}. Wenn sie Teile eines Textes sind, fassen Sie sie in einer Datei zusammen. Wenn eine davon die richtige ist, lassen Sie die anderen weg.',
+  'What no file holds, such as the description, the conversation starters, the capabilities, the sign-in of an action or the sharing, you find in ChatGPT.':
+    'Was in keiner Datei steht, etwa die Beschreibung, die Einstiegsfragen, die Funktionen, die Anmeldung einer Aktion oder die Freigabe, finden Sie in ChatGPT.'
 };

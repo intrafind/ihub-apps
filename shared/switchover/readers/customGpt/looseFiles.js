@@ -33,6 +33,26 @@ const ENDING = /\.[a-z0-9]{1,8}$/i;
 /** A longer text is no configuration of a GPT: its instructions have 8,000 characters at most. */
 const MAX_TEXT = 1_000_000;
 
+export const dirOf = path => path.slice(0, path.lastIndexOf('/') + 1);
+export const isSkill = path => /(^|\/)SKILL\.md$/i.test(path);
+
+/** The deepest of the folders a path lies in. */
+export const nearest = (folders, path) =>
+  folders.filter(folder => path.startsWith(folder)).sort((a, b) => b.length - a.length)[0];
+
+/** The folder of the plugin a manifest describes. */
+export const rootOf = path => dirOf(path).replace(/\.(codex|claude)-plugin\/$/, '');
+
+/** The manifests of plugins; a `plugin.json` among the files of a skill is a file like any other. */
+export function manifestPaths(files) {
+  const skills = files.paths.filter(isSkill).map(dirOf).filter(Boolean);
+  return files.paths.filter(path => {
+    if (!/(^|\/)plugin\.json$/.test(path)) return false;
+    const skill = nearest(skills, path);
+    return skill === undefined || skill === rootOf(path);
+  });
+}
+
 const wordsIn = text => spoken(text).split(/[^\p{L}\p{N}]+/u);
 /** Words that say "these are the instructions" in the name of a file. */
 const SAYS_INSTRUCTIONS = new Set(
@@ -356,13 +376,18 @@ export function readFieldFile(files, path) {
  *   `versions` are longer or shorter texts of the same instructions; one that a list names
  *   as knowledge is among the `knowledge`, with the list in `listedAsKnowledge`. `apiParts`: the API
  *   descriptions that were not chosen, `skills` the files of skills beside the GPT.
- *   `isInstructionsLike`: a file called like instructions is there, also with a `problem`.
+ *   `isGuess`: the `versions` are other texts that may be the instructions, `copies` hold the
+ *   same text. `plugins`: those beside the GPT, `isOfGpt`: more than a text says that it is one.
+ *   `isInstructionsLike`: a file called like instructions is there, also with a `problem`;
+ *   then `texts` are the files that may be the instructions.
  *   `problem` is why the files cannot be read as one GPT, or `''` when
  *   nothing suggests that they are one.
  */
 export function sortLooseFiles(files) {
   const skills = skillFiles(files);
-  const all = files.paths.filter(path => !skills.includes(path));
+  const plugins = pluginsIn(files, skills);
+  const inPlugins = new Set(plugins.flatMap(plugin => plugin.files));
+  const all = files.paths.filter(path => !skills.includes(path) && !inPlugins.has(path));
   const empty = all.filter(
     path => files.bytes(path).length < 100 && /^\s*$/.test(files.text(path))
   );
@@ -392,10 +417,12 @@ export function sortLooseFiles(files) {
       (isText(path) || (DATA.test(path) && fieldsIn(dataOf(files, path)).instructions))
   );
   const isForm = path => isText(path) && readFields(files, path).hasHeadings;
+  /** A configuration with the instructions in it: a README beside it only tells about it. */
+  const isConfig = path => DATA.test(path) && !isText(path) && candidates.includes(path);
   // One document can hold the whole GPT under its headings, in a folder for
   // documents or as the README, when no file looks like the instructions.
-  if (!candidates.some(path => isNamedSo(files.nameOf(path)) || isForm(path))) {
-    const inside = rest.filter(path => inKnowledgeFolder(path) && isForm(path));
+  if (!candidates.some(path => isNamedSo(files.nameOf(path)) || isForm(path) || isConfig(path))) {
+    const inside = rest.filter(path => inKnowledgeFolder(path) && isNamedForGpt(files, path));
     const readmes = skipped.filter(isForm);
     const [form, ...more] = inside.length > 0 ? inside : readmes;
     if (form && more.length === 0) {
@@ -449,11 +476,25 @@ export function sortLooseFiles(files) {
     (stemOf(files.nameOf(path)).toLowerCase() === 'prompts' && called.length > 1);
   const real = called.filter(path => !isLibrary(path));
   const byName = real.length > 0 ? real : called;
-  let [instructions, ...rivals] = [byName, forms, candidates].find(list => list.length > 0);
+  const [first, ...more] = [byName, forms, candidates].find(list => list.length > 0);
+  const textOf = path => plainText(readable.get(path)?.found.instructions?.value).trim();
+  const isSame = (a, b) => textOf(a).replace(/\s+/g, ' ') === textOf(b).replace(/\s+/g, ' ');
+  // The same text as `.md` and `.txt`.
+  const copies = more.filter(
+    (path, at) =>
+      !readable.get(path).hasHeadings &&
+      [first, ...more.slice(0, at)].some(one => isSame(one, path))
+  );
+  let instructions = first;
+  let rivals = more.filter(path => !copies.includes(path));
   let versions = [];
+  let isGuess = false;
   /** The version that its name or a note about the setup says to paste into ChatGPT. */
   const marked =
-    rivals.length > 0 ? markedForPaste(files, [instructions, ...rivals], filled) : undefined;
+    rivals.length > 0
+      ? (namedByConfig(files, [instructions, ...rivals], configs) ??
+        markedForPaste(files, [instructions, ...rivals], filled))
+      : undefined;
   if (marked) {
     versions = [instructions, ...rivals].filter(path => path !== marked);
     instructions = marked;
@@ -466,20 +507,28 @@ export function sortLooseFiles(files) {
     );
     rivals = [];
   }
-  const folders = new Set([instructions, ...rivals].map(path => foldersOf(path).join('/')));
-  const areSeveral =
-    versions.length > 0 ? false : byName.length > 1 ? folders.size > 1 : forms.length > 1;
-  if (areSeveral) {
+  const texts = [instructions, ...rivals];
+  if (rivals.length > 0 && areSeveralGpts(files, texts, readable)) {
     return {
       isInstructionsLike,
+      texts,
       problem: say`This upload seems to hold several GPTs: ${listed([instructions, ...rivals], 5)}.`
     };
   }
   if (rivals.length > 0) {
-    return {
-      isInstructionsLike,
-      problem: say`Each of these may be the instructions: ${instructions}, ${rivals[0]}.`
-    };
+    const likely = mostLikely(files, texts, readable);
+    if (!likely) {
+      return {
+        isInstructionsLike,
+        texts,
+        problem: texts.every(path => forms.includes(path))
+          ? say`This upload seems to hold several GPTs: ${listed(texts, 5)}.`
+          : say`Each of these may be the instructions: ${listed(texts, 5)}. If they are parts of one text, put them into one file. If one of them is the right one, leave the others out.`
+      };
+    }
+    isGuess = true;
+    versions = texts.filter(path => path !== likely);
+    instructions = likely;
   }
   const { isClear } = readable.get(instructions);
   const hasSign = isClear || byName.length > 0 || apis.length > 0 || named.length > 0;
@@ -487,7 +536,7 @@ export function sortLooseFiles(files) {
     return { problem: say`Nothing says that ${instructions} holds the instructions of a GPT.` };
   }
   const spare = rest.filter(
-    path => path !== instructions && !named.includes(path) && !versions.includes(path)
+    path => path !== instructions && ![named, versions, copies].some(list => list.includes(path))
   );
   /** Versions of the instructions that a list in the upload names as knowledge, and that list. */
   const asKnowledge = new Map(
@@ -506,7 +555,17 @@ export function sortLooseFiles(files) {
     versions: versions.filter(path => !asKnowledge.has(path)),
     listedAsKnowledge: asKnowledge,
     isMarked: Boolean(marked),
+    isGuess,
+    copies,
+    plugins,
     skills,
+    /** Beside a plugin, a text to a model can be a part of it. More has to say that it is a GPT. */
+    isOfGpt:
+      Boolean(chosen.path || readable.get(instructions).hasHeadings) ||
+      /(?<![a-z])(?:custom[-_ ]?)?(?:chat)?gpts?(?![a-z])/i.test(instructions) ||
+      wordsIn(stemOf(files.nameOf(instructions))).some(word =>
+        /^(?:instructions?|anweisung(?:en)?|instruktionen)$/.test(word)
+      ),
     isSure: isClear || byName.length > 0,
     isInstructionsLike,
     api: chosen.path,
@@ -578,17 +637,156 @@ function byFit(paths, lengthOf) {
   });
 }
 
-const dirOf = path => path.slice(0, path.lastIndexOf('/') + 1);
 /** The folders a skill keeps its own files in. */
 const IN_SKILL = /^(references?|scripts|agents|assets|templates|examples)\//i;
+
+/** `gpt-instructions.md`, or a document with the headings of a GPT. */
+function isNamedForGpt(files, path) {
+  if (!TEXT.test(path)) return false;
+  const words = wordsIn(stemOf(files.nameOf(path)));
+  return (
+    (words.some(word => /^(?:custom|chat)?gpts?$/.test(word)) && words.some(isInstructionWord)) ||
+    Boolean(shortText(files, path) && readFields(files, path).hasHeadings)
+  );
+}
+
+/** What a plugin keeps in its folder. */
+const IN_PLUGIN =
+  /^(?:(?:\.(?:codex|claude)-plugin|skills|hooks|assets|agents|commands|scripts)\/|\.?mcp\.json$|\.app\.json$|plugin\.json$)/i;
+
+/** The plugins in the upload with their own files; the `skills` in them are listed apart. */
+function pluginsIn(files, skills) {
+  const roots = new Map();
+  for (const path of manifestPaths(files)) {
+    roots.set(rootOf(path), [...(roots.get(rootOf(path)) ?? []), path]);
+  }
+  return [...roots].map(([root, manifests]) => ({
+    manifests,
+    name:
+      manifests.map(path => plainText(files.json(path)?.name).trim()).find(Boolean) || manifests[0],
+    files: files.paths.filter(
+      path =>
+        nearest([...roots.keys()], path) === root &&
+        !skills.includes(path) &&
+        IN_PLUGIN.test(path.slice(root.length)) &&
+        !isNamedForGpt(files, path)
+    )
+  }));
+}
+
+/** Words of a text that is not the current one, or not the one of the GPT. */
+const SAYS_OTHER = new Set(
+  'old older alt archive archived archiv backup bak draft entwurf deprecated legacy previous former test tests example examples beispiel sample template vorlage mega master user bonus alternative alternate'.split(
+    ' '
+  )
+);
+const PART = /(?:^|[^a-z])(?:part|teil|section|parte|partie)?[-_ ]?\d{1,2}(?!\d)/i;
+
+/** The names people gave the GPTs, one for each text, or `''`. */
+const gptNames = (files, paths, readable) =>
+  paths.map(path => {
+    const name = readable.get(path)?.found.name?.value ?? nameInFile(files.nameOf(path));
+    const words = wordsIn(plainText(name)).filter(
+      word => word && !SAYS_OTHER.has(word) && !isLengthWord(word) && !/^v?\d+$/.test(word)
+    );
+    return words.join(' ');
+  });
+
+/** Whether texts belong to GPTs of their own: by their names, or by one file name in folders side by side. */
+function areSeveralGpts(files, paths, readable) {
+  const forms = paths.filter(path => readable.get(path)?.found.name);
+  if (new Set(gptNames(files, forms, readable)).size > 1) return true;
+  const isOld = path =>
+    path.split('/').some(part => wordsIn(stemOf(part)).some(word => SAYS_OTHER.has(word)));
+  const current = paths.filter(path => !isOld(path));
+  const stems = current.map(path => stemOf(files.nameOf(path)).toLowerCase());
+  const dirs = current.map(dirOf);
+  return stems.some((stem, at) =>
+    stems.some(
+      (other, index) =>
+        index > at &&
+        other === stem &&
+        !dirs[at].startsWith(dirs[index]) &&
+        !dirs[index].startsWith(dirs[at])
+    )
+  );
+}
+
+/**
+ * Of texts that may all be the instructions of one GPT the one whose name and
+ * form say it best, or `undefined` when two are as good or they are parts.
+ */
+function mostLikely(files, paths, readable) {
+  const names = gptNames(files, paths, readable);
+  if (new Set(names.filter(Boolean)).size > 1) return undefined;
+  const stems = paths.map(path => stemOf(files.nameOf(path)));
+  const isVersion = stem => /(?:^|[^a-z])v(?:ersion)?[-_ ]?\d/i.test(stem);
+  if (stems.filter(stem => PART.test(stem) && !isVersion(stem)).length > 1) return undefined;
+  const score = path => {
+    const words = wordsIn(path.replace(/\.[a-z\d]{1,8}$/i, ''));
+    const own = wordsIn(stemOf(files.nameOf(path)));
+    const has = pattern => own.some(word => pattern.test(word));
+    const { hasHeadings, isClear } = readable.get(path) ?? {};
+    const [, number = 0] = /(?:^|[^a-z])v(?:ersion)?[-_ ]?(\d{1,3})/i.exec(own.join(' ')) ?? [];
+    return (
+      (has(/^(?:instructions?|anweisung(?:en)?|instruktionen)$/) ? 3 : 0) +
+      (has(/^system/) ? 1 : 0) +
+      (has(/^(?:system)?prompts?$/) ? 1 : 0) +
+      (words.some(word => /^(?:custom|chat)?gpts?$/.test(word)) ? 1 : 0) +
+      (hasHeadings ? 2 : isClear ? 1 : 0) +
+      Number(number) / 1000 -
+      (words.some(word => SAYS_OTHER.has(word)) ? 5 : 0)
+    );
+  };
+  const [best, second] = paths
+    .map(path => ({ path, points: score(path) }))
+    .sort((a, b) => b.points - a.points);
+  return best.points > second.points ? best.path : undefined;
+}
+
+/** The text a configuration names: `"instructions_file": "prompts/desk.md"`. */
+function namedByConfig(files, paths, configs) {
+  const values = configs.flatMap(path => {
+    const data = dataOf(files, path);
+    const tables = [data, ...(isObject(data) ? Object.values(data) : [])].filter(isObject);
+    return tables.flatMap(table =>
+      Object.entries(table)
+        .filter(
+          ([key, value]) =>
+            typeof value === 'string' &&
+            /^(?:system[-_ ]?)?(?:instructions?|prompt)(?:[-_ ]?(?:file|path|source|ref))?$/i.test(
+              key
+            )
+        )
+        .map(([, value]) => value.trim().replace(/^\.\//, '').toLowerCase())
+    );
+  });
+  const found = paths.filter(path =>
+    values.some(
+      value => value && (path.toLowerCase() === value || path.toLowerCase().endsWith(`/${value}`))
+    )
+  );
+  return found.length === 1 ? found[0] : undefined;
+}
 
 /**
  * The files of skills in the upload. One at the top of it has only the
  * folders skills have: the rest may be the GPT.
  */
 function skillFiles(files) {
-  const skills = files.paths.filter(path => /(^|\/)SKILL\.md$/i.test(path));
-  const isTop = folder => files.paths.every(path => path.startsWith(folder));
+  const skills = files.paths.filter(isSkill);
+  const folders = skills.map(dirOf);
+  // Beside the instructions of a GPT, only the folders of a skill are its own.
+  const holdsGpt = folder =>
+    files.paths.some(
+      path =>
+        path.startsWith(folder) &&
+        !isSkill(path) &&
+        nearest(folders, path) === folder &&
+        !IN_SKILL.test(path.slice(folder.length)) &&
+        isNamedForGpt(files, path)
+    );
+  const isTop = folder => files.paths.every(path => path.startsWith(folder)) || holdsGpt(folder);
   return files.paths.filter(path =>
     skills.some(skill => {
       const folder = dirOf(skill);
@@ -605,7 +803,8 @@ export function howToUploadLooseFiles(files) {
   return joined([
     say`A custom GPT can be uploaded as the JSON answers of the Compliance API, as the plugin ZIP that OpenAI creates, or as the GPT record of the ChatGPT web app.`,
     say`If it exists only as files, put its instructions into one text file called "instructions.txt" (.md and .toml work too), add at most one OpenAPI file (.json or .yaml) and its documents, and upload one GPT at a time.`,
-    problem
+    problem,
+    say`What no file holds, such as the description, the conversation starters, the capabilities, the sign-in of an action or the sharing, you find in ChatGPT.`
   ]);
 }
 
