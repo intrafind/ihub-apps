@@ -55,9 +55,9 @@ without reverse-engineering the codebase.
 
 The canonical user record is built in `server/utils/userManager.js` and contains
 `id`, `username`, `email`, `name`, `internalGroups`, `active`, `lastActiveDate`,
-plus per-provider authentication metadata. The first sign-in of a day stores only the day, under
-`contents/data/user-activity/`; the last active day of a user is the later of that one and
-`lastActiveDate` in the record. Source depends on the configured
+plus per-provider authentication metadata. When somebody signs in through an identity provider and
+nothing on their record changed, only the day is stored, under `contents/data/user-activity/`; the
+last active day of a user is the later of that one and `lastActiveDate` in the record. Source depends on the configured
 auth mode:
 
 | Auth mode | Where the PII originates |
