@@ -47,17 +47,23 @@ const wordsIn = text =>
     .toLowerCase()
     .replaceAll('ß', 'ss')
     .replace(/[\p{Cf}\p{Cc}\p{Pd}]/gu, sign => (/\s/.test(sign) ? ' ' : ''))
-    .replace(/(?<!\d)[.,:]|[.,:](?!\d)|(?![.,:§%&])\p{P}/gu, '')
+    .replace(/(?<!\d)[.,:]|[.,:](?!\d)|(?![.,:§%&])\p{P}/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+
+/** So many letters are no chance: words without spaces are shown to the model cut short. */
+const LONG = 12;
 
 /** Somebody read another word on the picture: only counts when the block has the one named wrong. */
 function isMisread({ blocks }, { id, word, right }) {
   const block = blocks.find(({ number }) => number === id);
   const [wrong, seen] = [word, right].map(wordsIn);
   if (!block || !wrong || !seen || wrong === seen) return false;
+  // The words beside it are no misreading: they can stand in another block.
+  if (seen.startsWith(`${wrong} `) || seen.endsWith(` ${wrong}`)) return false;
   const text = wordsIn(block.text);
   const isPart = char => char !== undefined && /[\p{L}\p{N}]/u.test(char);
+  if (wrong.length >= LONG) return text.includes(wrong);
   for (let at = text.indexOf(wrong); at >= 0; at = text.indexOf(wrong, at + 1)) {
     const isWhole =
       !(isPart(wrong[0]) && isPart(text[at - 1])) &&

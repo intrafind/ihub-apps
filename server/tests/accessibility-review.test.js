@@ -458,7 +458,8 @@ describe('the second look in a repair', () => {
     for (const [word, right] of [
       ['sunrise', 'sunset'],
       ['sunrise', 'sun rise'],
-      ['parks are', 'parks 14 are']
+      ['parks are', 'parks 14 are'],
+      ['parks are open from sun', 'parks are open for some']
     ]) {
       for (const verdict of ['wrong', 'right']) {
         const { result, reasons } = await looked(say(word, right, verdict));
@@ -475,6 +476,7 @@ describe('the second look in a repair', () => {
       ['sunrise', '„sunrise“'],
       ['sun', 'son'],
       ['moonrise', 'sunrise'],
+      ['sunset', 'sunset on'],
       ['sunrise', ''],
       [undefined, undefined]
     ]) {
