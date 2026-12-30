@@ -860,3 +860,58 @@ test('the chat route names the new message, counts what was sent before it, and 
   const named = turnRequestOf(chatPost({ messages: [last], language: 'en' }, headers));
   assert.equal(named.language, 'en');
 });
+
+test('a turn sent with sub-agents off is not offered the delegate tool, and the chat keeps the choice', async t => {
+  const features = env.configCache.getFeatures();
+  const desk = env.configCache.getApps().data.find(app => app.id === 'desk');
+  const before = { subAgents: features.subAgents, delegation: desk.delegation };
+  features.subAgents = true;
+  desk.delegation = 'normal';
+  t.after(() => {
+    features.subAgents = before.subAgents;
+    desk.delegation = before.delegation;
+  });
+  const offeredTo = body => (body.tools || []).map(tool => tool.function?.name ?? tool.name);
+  const model = script(t, [turn.text('One.'), turn.text('Two.'), turn.text('Three.')]);
+
+  // Nothing said: the model may delegate.
+  const first = turnRequest();
+  await runPreparedTurn((await prepareTurn(first, host())).turn, runHost());
+  assert.ok(offeredTo(model.requests[0].body).includes('delegate'));
+
+  // "No sub-agents": the tool is not offered.
+  const request = turnRequest({ subAgentsEnabled: false });
+  const prepared = await prepareTurn(request, host());
+  assert.equal(prepared.turn.requestOptions.subAgentsEnabled, false);
+  await runPreparedTurn(prepared.turn, runHost());
+  assert.ok(!offeredTo(model.requests[1].body).includes('delegate'));
+  assert.ok(offeredTo(model.requests[1].body).includes('lookup'), 'the other tools stay');
+  await env.settle();
+  assert.equal(
+    (await getChatRepository().getChat(request.chatId)).settings.subAgentsEnabled,
+    false
+  );
+
+  // The next turn of that chat says nothing: the chat's choice holds.
+  const next = await prepareTurn(
+    {
+      ...request,
+      subAgentsEnabled: undefined,
+      messageId: 'msg-2',
+      message: { role: 'user', content: 'And now?', messageId: 'msg-2' }
+    },
+    host()
+  );
+  await runPreparedTurn(next.turn, runHost());
+  assert.ok(!offeredTo(model.requests[2].body).includes('delegate'));
+
+  // The request body carries the switch.
+  assert.equal(
+    chatPostSchema.body.safeParse({ messages: [], subAgentsEnabled: false }).success,
+    true
+  );
+  assert.equal(
+    chatPostSchema.body.safeParse({ messages: [], subAgentsEnabled: 'no' }).success,
+    false
+  );
+});

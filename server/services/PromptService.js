@@ -213,6 +213,17 @@ class PromptService {
     knowledgeScopes.delete(key);
     return summary;
   }
+
+  /**
+   * The knowledge scope noted under a key, left in place for
+   * {@link takeKnowledgeScope}.
+   * @param {string} key - See {@link trackKnowledgeScope}.
+   * @returns {Object|null}
+   */
+  peekKnowledgeScope(key) {
+    return (key && knowledgeScopes.get(key)) || null;
+  }
+
   /**
    * Listen to the refresh a preparation waits for (`readFreshness.js`):
    * `fn({total, done})` as the outdated documents of its projects are

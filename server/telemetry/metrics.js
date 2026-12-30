@@ -1329,6 +1329,7 @@ export const SUB_AGENT_REFUSALS = Object.freeze([
   'per_model',
   'installation',
   'background_not_allowed',
+  'background_outside_content',
   'file_not_allowed'
 ]);
 const SUB_AGENT_REFUSAL_SET = new Set(SUB_AGENT_REFUSALS);

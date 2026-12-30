@@ -543,6 +543,9 @@ Read a listed document directly with knowledge_read (its id), or search them all
 The block opens with what the projects are to the conversation: a request about "the documents" or
 "the files" means the documents of these projects, unless the user names others or attaches files to
 the message. The second line is only there when a project is searched and the model can call tools.
+A document carries its `id` only while the [knowledge tools](#the-knowledge-tools) are offered, which
+take it; otherwise it is known by its name, with its address (`url`) and the date of its copy
+(`snapshot`) if it has them.
 An app prompt that limits what the model answers from (for example "answer only from the FAQ
 project") is not contradicted by it: the note says which documents a request means, not which ones
 to answer from.
@@ -668,8 +671,8 @@ A **knowledge mode** says how one project reaches the model. There are five:
 
 | Mode (value)           | In the prompt                                                                                                                                      | Knowledge tools | For                                                                                          |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------- |
-| **Automatic** (`auto`) | Everything if it fits the budget; otherwise the pinned documents plus the best sections for the question                                           | yes             | most projects (the default)                                                                  |
-| **Read everything** (`context`) | Everything, up to the hard limit of 75 % of the context window; what is cut stays reachable with `knowledge_read`                            | yes             | small sets that must be read whole: a contract, a policy, a specification                    |
+| **Automatic** (`auto`) | Everything if it fits the budget; otherwise the pinned documents plus the best sections for the question                                           | yes, unless everything is in the prompt | most projects (the default)                                                                  |
+| **Read everything** (`context`) | Everything, up to the hard limit of 75 % of the context window; what is cut stays reachable with `knowledge_read`                            | yes, unless everything is in the prompt | small sets that must be read whole: a contract, a policy, a specification                    |
 | **Best passages** (`relevant`) | The pinned documents plus the best sections for the question across all documents, up to the budget, word for word. Works for iFinder smart collections, which cannot be loaded in full | yes | large projects; models that call tools poorly; saves a tool round trip |
 | **Look things up** (`tools`) | The pinned documents only; the rest through `knowledge_search`                                                                                     | yes             | large libraries; agents and workflows that search on purpose                                 |
 | **Pinned documents only** (`pinned`) | The pinned documents only                                                                                                                      | **no**: the other documents are not reachable | one curated subset of a large project for a given app |
@@ -834,8 +837,10 @@ Other things also change the start of the prompt and make a model server read a 
 
 ### The knowledge tools
 
-Every request that reaches a project gets three tools automatically while the projects feature is
-on. They belong to projects: they are no tool of an app's bindings, are no action of an
+A request that reaches a project gets three tools automatically while the projects feature is on.
+A chat turn does not get them when its prompt already holds all the documents: every project is
+loaded in full, or gives its pinned documents only. The tools stay when a project is searched, was
+cut, cannot be reached or has a document that could not be read. They belong to projects: they are no tool of an app's bindings, are no action of an
 integration and cannot be switched off. The definition ships with iHub
 (`server/defaults/tools/knowledge.json`, read in place, in the request's language); a
 `contents/tools/knowledge.json` is not read.

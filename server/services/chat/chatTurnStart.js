@@ -206,6 +206,7 @@ const COMPONENT = 'chatTurnStart';
  * @property {boolean} [thinkingThoughts]
  * @property {string[]} [enabledTools]
  * @property {boolean} [websearchEnabled]
+ * @property {boolean} [subAgentsEnabled] - `false`: no sub-agents in this chat
  * @property {string} [imageAspectRatio]
  * @property {string} [imageQuality]
  * @property {Object<string, string>} [integrationScopes] - The scope picked per integration.
@@ -1792,6 +1793,7 @@ function describePersistence(draft) {
       thinkingThoughts: settings.thinkingThoughts,
       enabledTools: settings.enabledTools,
       websearchEnabled: settings.websearchEnabled,
+      subAgentsEnabled: settings.subAgentsEnabled,
       imageAspectRatio: settings.imageAspectRatio,
       imageQuality: settings.imageQuality,
       integrationScopes: draft.integrationScopes,
@@ -2032,6 +2034,7 @@ function preparedTurnOf(draft) {
       thinkingThoughts: settings.thinkingThoughts,
       enabledTools: settings.enabledTools,
       websearchEnabled: settings.websearchEnabled,
+      subAgentsEnabled: settings.subAgentsEnabled,
       imageAspectRatio: settings.imageAspectRatio,
       imageQuality: settings.imageQuality,
       requestedSkills: request.requestedSkills,
@@ -2459,7 +2462,8 @@ async function buildModelRequest(run) {
       ...turn.requestOptions,
       // Only a person's chat turn may hand work to sub-agents: an MCP, A2A
       // or scheduled run of the app gets a chat id too, but no chat to report to.
-      offersDelegation: true,
+      // And only while the person has not switched sub-agents off for the chat.
+      offersDelegation: turn.requestOptions?.subAgentsEnabled !== false,
       // Follow-ups wake the chat later: only a saved chat can be woken.
       // and only a run on the run service, whose taint the follow-up carries.
       offersFollowUps: run.onRunService === true && turn.persistence?.temporary !== true,

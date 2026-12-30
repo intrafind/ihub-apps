@@ -116,8 +116,11 @@ export function SubAgentRow({ item }) {
   // are not shared, so its row does not open.
   const opens = !refused && Boolean(child.runId);
   const title = child.title || item.name || t('chat.subAgent.untitled', 'Sub-agent');
+  // Why none started, in the server's word; without one, the text of its error code.
   const refusalText = refused
-    ? t(`apiErrors.${child.refusal?.code}`, child.refusal?.title || '')
+    ? (child.refusal?.reason &&
+        t(`chat.subAgent.refusal.${child.refusal.reason}`, { defaultValue: '' })) ||
+      t(`apiErrors.${child.refusal?.code}`, child.refusal?.title || '')
     : null;
   const startedAt = child.startedAt ? Date.parse(child.startedAt) : NaN;
   const elapsedMs = running
