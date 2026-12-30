@@ -1412,3 +1412,236 @@ describe('the language of a text', () => {
     assert.equal((await planOf(draw, { language: 'pl-PL' })).plan.language, 'pl-PL');
   });
 });
+
+const rowsOf = plan =>
+  all(plan, 'TR').map(({ children }) => children.map(cell => `${cell.role} ${wordsOf(cell)}`));
+
+describe('rows and columns of a table that lie close together', () => {
+  const NAMES = ['North', 'Old town', 'River side', 'Hill', 'Harbour', 'West end'];
+
+  it('parts rows of words that no line parts', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: own, write } = page();
+      for (const y of [703, 684, 606])
+        own.drawLine({ start: { x: 55, y }, end: { x: 480, y }, thickness: 0.6 });
+      for (const x of [55, 220, 380, 480])
+        own.drawLine({ start: { x, y: 606 }, end: { x, y: 703 }, thickness: 0.6 });
+      ['District', 'Office', 'Open'].forEach((text, at) =>
+        write(text, [60, 240, 400][at], 690, 10, bold)
+      );
+      NAMES.forEach((name, at) => {
+        write(name, 60, 672 - at * 12, 10);
+        write(`Room ${at + 3}, house B`, 240, 672 - at * 12, 10);
+        write('on Monday', 400, 672 - at * 12, 10);
+      });
+    });
+    const rows = rowsOf(plan);
+    assert.equal(rows.length, 7);
+    assert.deepEqual(rows[2], ['TD Old town', 'TD Room 4, house B', 'TD on Monday']);
+  });
+
+  it('takes names on a ground of their own as the first column', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: own, write } = page();
+      own.drawRectangle({ x: 55, y: 600, width: 120, height: 82, color: rgb(0.9, 0.9, 0.8) });
+      ['District', '2019', '2020'].forEach((text, at) =>
+        write(text, [60, 280, 380][at], 690, 10, bold)
+      );
+      NAMES.forEach((name, at) => write(name, 60, 672 - at * 12, 10));
+      NAMES.forEach((_, at) => {
+        write(String(1200 + at * 37), 280, 672 - at * 12, 10);
+        write(String(1900 + at * 31), 380, 672 - at * 12, 10);
+      });
+    });
+    assert.deepEqual(rowsOf(plan)[3], ['TH River side', 'TD 1274', 'TD 1962']);
+  });
+
+  it('keeps amounts apart below a head that reaches over the gap between them', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      write('Value at the end of', 268, 704, 10);
+      write('2019', 280, 690, 10);
+      write('2020', 318, 690, 10);
+      NAMES.forEach((name, at) => {
+        write(name, 60, 672 - at * 14, 10);
+        write(`${12 + at}.200`, 280, 672 - at * 14, 10);
+        write(`${15 + at}.900`, 318, 672 - at * 14, 10);
+      });
+    });
+    const rows = rowsOf(plan);
+    assert.deepEqual(rows.at(-1).slice(-2), ['TD 17.200', 'TD 20.900']);
+    assert.ok(rows.some(row => row.includes('TH 2019') && row.includes('TH 2020')));
+  });
+
+  it('keeps the lines of a name with their values between coloured stripes', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: own, write } = page();
+      ['Code', 'Name', 'Amount', 'Share'].forEach((text, at) =>
+        write(text, [60, 140, 380, 460][at], 712, 10, bold)
+      );
+      for (let at = 0; at < 6; at += 1) {
+        const y = 680 - at * 30;
+        if (at % 2 === 0)
+          own.drawRectangle({ x: 55, y: y - 4, width: 460, height: 30, color: rgb(0.9, 0.9, 1) });
+        write(`15${at}2`, 60, y + 8, 10);
+        write('Packages made of paper and of', 140, y + 14, 10);
+        write('board that were collected', 140, y + 2, 10);
+        write(`${3 + at}.417`, 380, y + 8, 10);
+        write(`${11 + at},5`, 460, y + 8, 10);
+      }
+    });
+    const rows = rowsOf(plan).filter(row => row.some(text => /417/.test(text)));
+    assert.equal(rows.length, 6);
+    for (const row of rows) assert.match(row[1], /Packages.*collected/);
+  });
+
+  it('takes a first row of bold values for no head', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { write } = page();
+      const draw = (texts, y, font) =>
+        texts.forEach((text, at) => write(text, [60, 280, 360, 440][at], y, 10, font));
+      draw(['Item', '30.06.2031', '30.06.2032', '30.06.2033'], 700);
+      draw(['Persons in all', '75.091', '80.775', '84.347'], 672, bold);
+      NAMES.slice(0, 5).forEach((name, at) =>
+        draw([name, `${37 + at}.543`, `${41 + at}.814`, `${43 + at}.985`], 656 - at * 16)
+      );
+    });
+    const row = rowsOf(plan).find(([name]) => /Persons/.test(name));
+    assert.deepEqual(
+      row.slice(1).map(text => text.slice(0, 2)),
+      ['TD', 'TD', 'TD']
+    );
+  });
+});
+
+describe('tables read by recognition', () => {
+  const planOfTable = async (missing, isRecognised) => {
+    const made = await planOf(({ page, bold }) => {
+      const { write } = page();
+      ['Item', '2031', '2032', '2033'].forEach((text, at) =>
+        write(text, [60, 280, 360, 440][at], 700, 10, bold)
+      );
+      for (let row = 0; row < 6; row += 1) {
+        write(`Name ${'abcdef'[row]} of a row`, 60, 680 - row * 16, 10);
+        for (let at = 0; at < 3; at += 1) {
+          if (row === 3 && at === missing) continue;
+          write(`${row + 3}.${at + 1}45`, [280, 360, 440][at], 680 - row * 16, 10);
+        }
+      }
+    });
+    return planStructure(
+      made.pages.map(own => ({ ...own, isRead: isRecognised })),
+      {}
+    ).pages[0].reasons;
+  };
+
+  it('has a person look at a row that lacks a value', async () => {
+    assert.ok((await planOfTable(1, true)).includes('unsure-table'));
+    assert.ok(!(await planOfTable(-1, true)).includes('unsure-table'));
+    // In a file that was written so, the cell is empty.
+    assert.ok(!(await planOfTable(1, false)).includes('unsure-table'));
+  });
+});
+
+describe('dates and pages beside a text', () => {
+  const EVENTS = [
+    ['1954', 'The first school opens in the old mill, with two teachers', 'and forty children.'],
+    ['1961', 'A new road is built.'],
+    ['1972', 'The town and four villages become one, which the council', 'decides after a debate.'],
+    ['1989', 'The harbour is closed for good.']
+  ];
+  const drawEvents = write => {
+    const years = [];
+    let y = 700;
+    for (const [year, ...lines] of EVENTS) {
+      years.push([year, y]);
+      lines.forEach((line, at) => write(line, 130, y - at * 13));
+      y -= lines.length * 13 + 5;
+    }
+    for (const [year, at] of years) write(year, 60, at);
+  };
+
+  it('puts each year before its event, also when the file has all years last', async () => {
+    const { plan } = await planOf(({ page }) => drawEvents(page().write));
+    assert.deepEqual(
+      outline(plan),
+      EVENTS.map(texts => `P ${texts.join(' ')}`)
+    );
+  });
+
+  it('reads two times of an agenda as one', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      ['Arrival', 'Welcome by the mayor', 'Talks in three groups', 'Break'].forEach((text, at) => {
+        write(`${9 + at}.00 - ${9 + at}.30`, 60, 700 - at * 15);
+        write(text, 190, 700 - at * 15);
+      });
+    });
+    assert.equal(all(plan, 'Table').length, 0);
+    assert.equal(outline(plan)[1], 'P 10.00 - 10.30 Welcome by the mayor');
+  });
+
+  it('puts page numbers in a block of their own to the entries of the contents', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { write } = page();
+      write('Contents', 60, 780, 16, bold);
+      const entries = ['Introduction', 'Aims of the plan', 'The town today', 'Costs', 'Annex'];
+      entries.forEach((text, at) => write(`${at + 1} ${text}`, 60, 740 - at * 16));
+      entries.forEach((_, at) => write(String(3 + at * 4), 520, 736 - at * 16));
+    });
+    assert.deepEqual(all(plan, 'TOCI').map(wordsOf).slice(1, 3), [
+      '2 Aims of the plan 7',
+      '3 The town today 11'
+    ]);
+  });
+
+  it('puts the lines of a long entry of the contents together', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { write } = page();
+      write('Contents', 60, 780, 16, bold);
+      ['Introduction', 'Aims of the plan', 'The town today', 'Costs'].forEach((text, at) => {
+        write(`${at + 1} ${text}`, 60, 740 - at * 34);
+        write('and what follows from it', 60, 728 - at * 34);
+        write(String(3 + at * 4), 520, 728 - at * 34);
+      });
+    });
+    const entries = all(plan, 'TOCI').map(wordsOf);
+    assert.equal(entries.length, 4);
+    assert.equal(entries[1], '2 Aims of the plan and what follows from it 7');
+  });
+
+  it('keeps contents with close numbers out of the tables', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { write } = page();
+      write('Contents', 60, 780, 16, bold);
+      for (let at = 0; at < 9; at += 1) {
+        write(`${at + 1} Chapter about the town`, 60, 740 - at * 16);
+        write(`${10 + at * 3} - ${12 + at * 3}`, 420, 740 - at * 16);
+      }
+    });
+    assert.equal(all(plan, 'Table').length, 0);
+  });
+
+  it('reads a note in the margin before the paragraph it stands beside', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      const lines = [];
+      for (let part = 0; part < 4; part += 1) {
+        for (let at = 0; at < 8; at += 1) {
+          const text = at === 7 ? 'and that is all.' : PROSE[(part + at) % 4];
+          lines.push([at ? text : `Part ${part} ${text}`, 210, 740 - (part * 8 + at) * 14, 11]);
+        }
+        lines.push([`Note ${part} on`, 60, 740 - (part * 8 + 3) * 14, 9]);
+        lines.push(['the office', 60, 740 - (part * 8 + 4) * 14, 9]);
+      }
+      lines.sort((a, b) => b[2] - a[2] || a[1] - b[1]);
+      for (const line of lines) write(...line);
+    });
+    const text = outline(plan).join(' ');
+    const places = [0, 1, 2, 3].flatMap(part => [
+      text.indexOf(`Note ${part} on the office`),
+      text.indexOf(`Part ${part}`)
+    ]);
+    assert.ok(places.every((place, at) => place >= 0 && (!at || place > places[at - 1])));
+  });
+});

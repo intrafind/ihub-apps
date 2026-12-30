@@ -377,6 +377,7 @@ export function pageOfWords(page, { lines }) {
   };
   return {
     ...page,
+    isRead: true,
     shapes: page.shapes.filter(shape => !isRead(shape)),
     texts: page.texts.map(drawn),
     characters: page.characters.map(character => ({ ...character, text: drawn(character.text) }))

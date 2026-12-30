@@ -211,10 +211,12 @@ export function nodeMaker(states, language) {
           }
         }
       }
-      for (const { drawn } of lines) {
+      for (const [no, { drawn }] of lines.entries()) {
         drawn.forEach((glyph, at) => {
           if (dropped.has(glyph)) glyph.isExtra = true;
           else if (at > 0 && dropped.has(drawn[at - 1])) glyph.isWord = true;
+          else if (at > 0 && glyph.u0 - drawn[at - 1].u1 > 0.5 * glyph.size) glyph.isWord = true;
+          else if (at === 0 && no > 0 && !/-$/.test(lines[no - 1].text)) glyph.isWord = true;
         });
       }
       contents.children.push(
@@ -346,7 +348,7 @@ const numberingOf = ({ kind, mark }) => {
 };
 
 /** How many rows and columns of a table name the others. */
-export function headOf({ cells, rows, columns }) {
+export function headOf({ cells, rows, columns, headRows = 0 }) {
   const linesOf = cell => cell.blocks.flatMap(({ lines = [] }) => lines);
   // A field to fill in says nothing.
   const textIn = cell =>
@@ -403,6 +405,19 @@ export function headOf({ cells, rows, columns }) {
     const names = row(start - 1).filter(cell => textIn(cell)).length;
     if (isRead && names >= 0.6 * columns) head = start;
   }
+  // Bold sums, or a first row in bold letters, are values and no names of columns.
+  const isValues = at => {
+    const own = row(at).filter(cell => cell.column > 0 && textIn(cell));
+    const data = own.filter(isData).map(textIn);
+    const values = data.map(text => Number(text.replace(/\D/g, '')));
+    // `0`, `1`, `2` or `0 - 5`, `6 - 10` name columns.
+    const isScale =
+      data.every(text => text.length < 4 || /\d\s?[-–]\s?\d/.test(text)) &&
+      values.every((value, no) => !no || value > values[no - 1]);
+    return data.length > 0 && data.length >= 0.5 * own.length && !(data.length > 1 && isScale);
+  };
+  for (let at = 0; at < head; at += 1) if (isValues(at)) head = at;
+  head = Math.max(head, headRows);
   // A row with one text beside empty cells names the rows below it, not the columns.
   const isGroupRow = at => {
     const [own, ...more] = row(at).filter(cell => textIn(cell));
@@ -467,7 +482,7 @@ export function headOf({ cells, rows, columns }) {
       numbers <= 0.2 * filled.length &&
       // The corner can hold the whole question that the table answers.
       filled.every(cell => cell.column === 0 || textIn(cell).length < 80);
-    if (looksSo && !isOnlyNames && !isOneMore) head = Math.min(reach, rows - 1);
+    if (looksSo && !isOnlyNames && !isOneMore && !isValues(0)) head = Math.min(reach, rows - 1);
   }
   const numeric = others.filter(cell => isNumeric(textIn(cell))).length;
   const isShort = names.every(cell => textIn(cell).length < 120);

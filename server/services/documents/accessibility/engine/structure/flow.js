@@ -8,7 +8,7 @@
  *
  * @module services/documents/accessibility/engine/structure/flow
  */
-import { isBold, last, addTo, leastOf } from './glyphs.js';
+import { isBold, last, addTo, leastOf, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 
 const ENDED = /[.!?:;…]["“”»)\]]*\d{0,3}$/;
@@ -42,11 +42,22 @@ export function markContents(blocks) {
   const isEntry = (block, isLoose) =>
     block.kind === 'text' && Boolean(entryOf(last(block.lines), isLoose));
   while (start < blocks.length) {
+    const isTitle = block =>
+      block?.kind === 'text' && CONTENTS.test(textOf(block.lines).replace(/:$/, ''));
+    // The first entry can have its page below its first line.
+    const isLate =
+      isTitle(blocks[start - 1]) &&
+      blocks[start].kind === 'text' &&
+      !isEntry(blocks[start], true) &&
+      blocks[start + 1]?.kind === 'text' &&
+      isEntry(blocks[start + 1], true) &&
+      isBelow(last(blocks[start].lines), blocks[start + 1].lines[0]);
+    // `Page` can stand over the numbers.
+    const isColumnName = block =>
+      block?.kind === 'text' && /^\p{Lu}\p{Ll}{2,7}\.?$/u.test(textOf(block.lines));
     const isTitled =
-      start > 0 &&
-      blocks[start - 1].kind === 'text' &&
-      CONTENTS.test(textOf(blocks[start - 1].lines));
-    if (!isEntry(blocks[start], true)) {
+      isTitle(blocks[start - 1]) || (isColumnName(blocks[start - 1]) && isTitle(blocks[start - 2]));
+    if (!isLate && !isEntry(blocks[start], true)) {
       start += 1;
       continue;
     }
@@ -82,9 +93,56 @@ export function markContents(blocks) {
       (firm >= 0.5 * entries ||
         isTitled ||
         blocks.slice(start, end).filter(hasLink).length > 0.5 * entries);
-    if (isToc) for (let at = start; at < end; at += 1) blocks[at].isEntry = true;
+    if (isToc) {
+      end -= joinEntries(blocks, start, end, isEntry);
+      for (let at = start; at < end; at += 1) blocks[at].isEntry = true;
+    }
     start = Math.max(end, start + 1);
   }
+}
+
+/** Whether a line follows as close as in one text, and does not start far to the right. */
+const isBelow = (line, next) => {
+  const step = line.base - next.base;
+  return step > 0.8 * line.size && step < 1.4 * line.size && next.u0 < line.u1;
+};
+
+/** Whether a line starts below the text that comes after the number of an entry. */
+const isHanging = ({ drawn, size }, { u0 }) =>
+  drawn.some(
+    (glyph, at) =>
+      at > 0 && Math.abs(glyph.u0 - u0) < 0.3 * size && glyph.u0 - drawn[at - 1].u1 > 0.5 * size
+  );
+
+/**
+ * Joins the first line of a long entry with the one below it, which has the page of both.
+ *
+ * @returns {number} How many blocks have gone.
+ */
+function joinEntries(blocks, start, end, isEntry) {
+  const NUMBERED = /^(?:\d+(?:\.\d+)*\.?|[A-Z]\.|[IVX]+\.)\s/;
+  const own = blocks.slice(start, end);
+  const isNumbered =
+    own.filter(({ lines }) => NUMBERED.test(lines[0].text)).length > 0.5 * own.length;
+  const lines = own.flatMap(block => block.lines);
+  const left = leastOf(lines.map(({ u0 }) => u0));
+  const right = mostOf(lines.map(({ u1 }) => u1));
+  let gone = 0;
+  for (let at = end - 2; at >= start; at -= 1) {
+    const [block, next] = [blocks[at], blocks[at + 1]];
+    if (isEntry(block, true) || !isEntry(next, true) || block.page !== next.page) continue;
+    const [line, below] = [last(block.lines), next.lines[0]];
+    const isWrapped =
+      line.u1 - left > 0.65 * (right - left) ||
+      isHanging(line, below) ||
+      /^\p{Ll}/u.test(below.text) ||
+      (isNumbered && NUMBERED.test(block.lines[0].text) && !NUMBERED.test(below.text));
+    if (!isBelow(line, below) || !isWrapped || isBold(line) !== isBold(below)) continue;
+    below.drawn[0].isWord = true;
+    blocks.splice(at, 2, { ...block, lines: [...block.lines, ...next.lines] });
+    gone += 1;
+  }
+  return gone;
 }
 
 const hasLink = ({ lines }) => lines.some(({ drawn }) => drawn.some(({ link }) => link));

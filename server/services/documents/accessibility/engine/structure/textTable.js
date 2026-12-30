@@ -38,8 +38,45 @@ function levelsOf(columns) {
   return levels;
 }
 
+/**
+ * Lines of a table, from the top, as rows: a name over several lines stands with its values
+ * in the middle, at the top or at the end of it, and further away from the rows around it.
+ *
+ * @param {{ base: number, size: number }[]} levels
+ * @param {Function} hasValues - Whether a line has the values of a row.
+ * @returns {Object[][]} The lines of each row; a line that is no clear part of one is alone.
+ */
+export function wrappedRows(levels, hasValues) {
+  const alone = levels.map(level => [level]);
+  const steps = levels.slice(1).map((level, at) => levels[at].base - level.base);
+  const inner = steps.filter((_, at) => !hasValues(levels[at]) || !hasValues(levels[at + 1]));
+  if (!inner.length) return alone;
+  const tight = leastOf(inner.filter((step, at) => step > 0.8 * levels[at].size));
+  const blocks = [[levels[0]]];
+  levels.slice(1).forEach((level, at) => {
+    if (steps[at] < 1.12 * tight && steps[at] < 1.6 * level.size) last(blocks).push(level);
+    else blocks.push([level]);
+  });
+  return blocks.flatMap(block =>
+    block.filter(hasValues).length === 1 ? [block] : block.map(level => [level])
+  );
+}
+
+/** Rows between the edges of coloured stripes, but for those that hold several. */
+function stripedRows(rows, isNumber) {
+  return rows.flatMap(row => {
+    const counts = new Map();
+    for (const { entries } of row) {
+      for (const { column, line } of entries) {
+        if (isNumber(line)) counts.set(column, (counts.get(column) || 0) + 1);
+      }
+    }
+    return [...counts.values()].some(count => count > 1) ? row.map(level => [level]) : [row];
+  });
+}
+
 /** Levels put together to rows: a cell can have several lines. */
-function rowsOf(levels, rules, width) {
+function rowsOf(levels, rules, width, isStriped) {
   const cuts = rules.filter(({ from, to }) => to - from > 0.6 * width).map(({ at }) => at);
   const steps = levels.slice(1).map((level, index) => levels[index].base - level.base);
   const tight = median(steps.filter((step, index) => step < 1.6 * levels[index].size));
@@ -49,6 +86,11 @@ function rowsOf(levels, rules, width) {
       const next = levels[index + 1];
       return next && cuts.some(at => at < level.base && at > next.base);
     }).length >= 2;
+  const isNumber = ({ text }) => isNumeric(text);
+  const hasValues = ({ entries }) =>
+    entries.filter(({ column, line }) => column > 0 && isNumber(line)).length > 0;
+  const wrapped = isRuled ? [] : wrappedRows(levels, hasValues);
+  if (wrapped.filter(({ length }) => length > 1).length > 1) return wrapped;
   const rows = [];
   levels.forEach((level, index) => {
     const row = last(rows);
@@ -60,7 +102,7 @@ function rowsOf(levels, rules, width) {
     const step = before.base - level.base;
     const isCut = cuts.some(at => at < before.base && at > level.base);
     let isNew = true;
-    if (isRuled && cuts.some(at => at < level.base)) isNew = isCut;
+    if (isRuled && (isStriped || cuts.some(at => at < level.base))) isNew = isCut;
     else if (isCut) isNew = true;
     else {
       const starts = level.entries.every(({ line }) => /^[\p{Ll}(]/u.test(line.text));
@@ -76,7 +118,7 @@ function rowsOf(levels, rules, width) {
     if (isNew) rows.push([level]);
     else row.push(level);
   });
-  return rows;
+  return isStriped ? stripedRows(rows, isNumber) : rows;
 }
 
 const textOf = lines => lines.map(({ text }) => text).join(' ');
@@ -86,7 +128,11 @@ const textOf = lines => lines.map(({ text }) => text).join(' ');
  * @param {Object[][]} columns - The items by column.
  * @returns {Object|null} An item with a table as atom.
  */
-export function textTableOf(items, columns, { level: rules = [], isSure = false, fewest = 3 }) {
+export function textTableOf(
+  items,
+  columns,
+  { level: rules = [], isSure = false, isStriped = false, fewest = 3 }
+) {
   if (items.some(({ atom }) => atom) || columns.length > 30 || items.length < 6) return null;
   const box = around(items.map(item => item.box));
   const width = box[2] - box[0];
@@ -95,7 +141,7 @@ export function textTableOf(items, columns, { level: rules = [], isSure = false,
   );
   const levels = levelsOf(columns);
   if (levels.length < fewest) return null;
-  const rows = rowsOf(levels, near, width);
+  const rows = rowsOf(levels, near, width, isStriped);
   if (rows.length < fewest) return null;
   const grid = rows.map(row =>
     columns.map((_, column) =>
@@ -163,7 +209,9 @@ export function textTableOf(items, columns, { level: rules = [], isSure = false,
     !grid.slice(1).every(row => row.every(cell => !cell.length || cell.every(isBold)));
   if (columns.length === 2) {
     // Numbers that only grow beside words are the pages of a table of contents.
-    const pages = texts.map(([, text]) => text).filter(text => /^\d{1,3}$/.test(text));
+    const pages = texts
+      .map(([, text]) => /^(\d{1,3})(?:\s?[-–]\s?\d{1,3})?$/.exec(text)?.[1])
+      .filter(Boolean);
     const isGrowing = pages.every((page, at) => !at || Number(page) >= Number(pages[at - 1]));
     if (
       pages.length > 4 &&

@@ -109,7 +109,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   for (const block of blocks) {
     if (block.kind !== 'table') continue;
     for (const cell of block.cells) cell.blocks = gatherLists(cell.blocks);
-    const odd = oddPages(block);
+    const odd = oddPages(block, at => pages[at]?.isRead || states[at]?.isRecognised);
     for (const page of odd) reasons[page].push('unsure-table');
     if (!odd.length) labelCells(block);
   }
@@ -250,9 +250,18 @@ function titled(block) {
 
 /** Whether nothing names the columns of numbers: the head is missing or on another page. */
 function hasNoHead(table) {
-  const { cells, columns } = table;
-  if (columns < 4 || headOf(table).rows) return false;
+  const { cells, columns, headRows = 0 } = table;
   const textIn = ({ blocks }) => blocks.map(({ lines }) => (lines ? textOf(lines) : '')).join(' ');
+  if (headRows) {
+    // The names above the table were put to its columns by their place: each has to have one.
+    const named = new Set(
+      cells
+        .filter(cell => cell.row < headRows && cell.colSpan === 1 && textIn(cell).trim())
+        .map(({ column }) => column)
+    );
+    return Array.from({ length: columns - 1 }, (_, at) => at + 1).some(at => !named.has(at));
+  }
+  if (columns < 4 || headOf(table).rows) return false;
   const own = cells.filter(cell => cell.column > 0 && textIn(cell).trim());
   return own.filter(cell => isNumeric(textIn(cell).trim())).length > 0.6 * own.length;
 }
@@ -321,10 +330,39 @@ function holdsText({ cells, isDrawn }) {
   return torn > 1;
 }
 
+/** Whether recognition has left out a value: a gap in a column of numbers, in a row of numbers. */
+function lacksValues({ cells, rows, columns }) {
+  const numbers = new Set();
+  const filled = new Set();
+  for (const { row, column, colSpan, blocks } of cells) {
+    const text = blocks
+      .map(({ lines }) => (lines ? textOf(lines) : ''))
+      .join(' ')
+      .trim();
+    if (!text) continue;
+    for (let at = column; at < column + colSpan; at += 1) filled.add(`${row}/${at}`);
+    if (isNumeric(text)) numbers.add(`${row}/${column}`);
+  }
+  const all = Array.from({ length: rows }, (_, at) => at);
+  const places = Array.from({ length: columns }, (_, at) => at);
+  const countIn = row => places.filter(column => numbers.has(`${row}/${column}`)).length;
+  const most = mostOf(all.map(countIn));
+  const full = all.filter(row => countIn(row) > 0.5 * most);
+  const own = places.filter(
+    column => full.filter(row => numbers.has(`${row}/${column}`)).length >= 0.75 * full.length
+  );
+  const isGap = row => {
+    const values = own.filter(column => numbers.has(`${row}/${column}`)).length;
+    return values >= 0.5 * own.length && own.some(column => !filled.has(`${row}/${column}`));
+  };
+  return own.length > 1 && full.length > 2 && full.some(isGap);
+}
+
 /** The pages on which a person should look at a table. */
-function oddPages(table) {
+function oddPages(table, isRecognised) {
   const { page: start, endPage = start } = table;
-  if (isOddTable(table) || hasNoHead(table)) return [start, ...oddParts(table, start, endPage)];
+  if (isOddTable(table) || hasNoHead(table) || (isRecognised(start) && lacksValues(table)))
+    return [start, ...oddParts(table, start, endPage)];
   return oddParts(table, start, endPage);
 }
 

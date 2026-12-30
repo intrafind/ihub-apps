@@ -292,15 +292,40 @@ function isMarginal(labels, rest, size) {
 }
 
 /** Whether a paragraph begins beside the first line of a heading in the margin. */
-function startsText({ label: [{ line }] }, rest, size) {
+function startsText({ label: [{ line }] }, rest, size, kind = '') {
   const lines = rest.filter(item => item.line).sort((a, b) => b.line.base - a.line.base);
   const at = lines.findIndex(item => Math.abs(item.line.base - line.base) < 0.7 * size);
   if (at < 0) return false;
   if (!at) return true;
   const [before, own] = [lines[at - 1].line, lines[at].line];
-  return before.base - own.base > 1.45 * own.size || before.u1 < own.u0 || !sharesSize(before, own);
+  if (before.base - own.base > 1.45 * own.size || before.u1 < own.u0 || !sharesSize(before, own))
+    return true;
+  // The line above ends a text, or had room for the first word of this one.
+  const hadRoom = before.u1 + firstWord(own) + own.size < mostOf(lines.map(item => item.line.u1));
+  if (kind === 'date') return ENDED.test(before.text) || hadRoom;
+  return kind === 'note' && ENDED.test(before.text) && hadRoom;
 }
 const sharesSize = (a, b) => Math.abs(a.size - b.size) < 0.1 * a.size;
+
+/**
+ * Notes in the margin that stand beside the middle of a paragraph: each comes before it.
+ *
+ * @returns {boolean} Whether they are notes; `top` of each is then the start of its paragraph.
+ */
+function placeNotes(parts, labels, rest, size) {
+  const order = shareBefore(labels, rest);
+  // A file that writes the margin in one go says that it is read in one go.
+  if (order === null || order < 0.03 || order > 0.97 || parts.length < 2) return false;
+  const lines = rest.filter(({ line }) => line).sort((a, b) => b.line.base - a.line.base);
+  if (parts.some(({ label }) => label.length > 8) || !isProse(rest)) return false;
+  const starts = lines.filter(item => startsText({ label: [item] }, rest, size, 'note'));
+  for (const part of parts) {
+    const { base } = part.label[0].line;
+    const start = starts.findLast(({ line }) => line.base > base - 0.7 * size) || lines[0];
+    part.top = start.line.base + 0.8 * start.line.size;
+  }
+  return true;
+}
 
 /**
  * A narrow column of labels and what belongs to each of them: names with a
@@ -334,7 +359,11 @@ function labelledParts([labels, ...others], size, isRight = false) {
   }
   if (isAside) {
     if (isRight && parts.length < 2) return null;
-    if (share(parts, part => startsText(part, rest, size)) < 0.75) return null;
+    if (
+      share(parts, part => startsText(part, rest, size)) < 0.75 &&
+      !(others.length === 1 && placeNotes(parts, labels, rest, size))
+    )
+      return null;
     // The text above the first heading in the margin comes before it.
     parts.unshift({ label: [], rest: [], top: Infinity });
   }
@@ -346,6 +375,114 @@ function labelledParts([labels, ...others], size, isRight = false) {
   const used = parts.filter(part => part.rest.length);
   if (isAside) return parts.filter(part => part.label.length || part.rest.length);
   return used.length >= 0.6 * parts.length ? parts : null;
+}
+
+const DAY_OF_WEEK =
+  '(?:mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag|monday|tuesday|wednesday|thursday|friday|saturday|sunday)[.,]?';
+const TIME = [
+  '(?:1\\d|20)\\d\\d(?:er\\sjahre|s)?',
+  `\\d{1,2}\\.\\s?(?:\\d{1,2}\\.|(?:${MONTH})\\.?)(?:\\s?\\d{2,4})?`,
+  `(?:\\d{1,2}\\s)?(?:${MONTH})\\.?(?:\\s\\d{1,2},)?(?:\\s\\d{4})?`,
+  '\\d{1,2}[.:]\\d{2}(?:\\s?(?:uhr|h|am|pm))?',
+  '\\d{1,2}\\s?(?:uhr|h|am|pm)'
+].join('|');
+const BEFORE = '(?:(?:ca\\.|um|seit|ab|bis|von|vor|nach|im|since|from|until|about)\\s)?';
+/** A year, a day or a time, or a stretch of them, and nothing else. */
+export const DATE = new RegExp(
+  `^${BEFORE}(?:${DAY_OF_WEEK}\\s?)?(?:${TIME})(?:\\s?(?:[-–—/,]|bis|to|und|and)\\s?(?:${DAY_OF_WEEK}\\s?)?(?:${TIME}|\\d{2}))*(?:\\s?[-–—:]|\\sff?\\.)?$`,
+  'i'
+);
+
+/**
+ * A narrow column of years, days or times and what happened then: each date with the text
+ * that starts beside it, wherever the file has drawn the dates.
+ *
+ * @returns {Object[][]|null} Lines and atoms, a group for each date.
+ */
+function datedParts(items, gutters, size, table, read) {
+  for (let at = gutters.length - 1; at >= 0; at -= 1) {
+    const isLeft = ({ box }) => box[0] < gutters[at][1] - 0.1;
+    const left = items.filter(isLeft);
+    if (left.length < 3 || left.some(item => item.atom || hasFields(item))) continue;
+    // A table with a line for each date is one.
+    if (table && at === 0) return null;
+    if (!left.some(({ line }) => /\d/.test(line.text))) continue;
+    const dates = rowsOfDates(left);
+    if (!dates) continue;
+    const rest = items.filter(item => !isLeft(item));
+    const lines = rest.filter(({ line }) => line);
+    if (!lines.length || share(lines, ({ line }) => /\p{L}{3}/u.test(line.text)) < 0.7) return null;
+    const parts = dates.map(row => ({ row, own: [], top: row[0].line.base + 0.8 * size }));
+    if (share(parts, ({ row }) => startsText({ label: row }, rest, size, 'date')) < 0.75)
+      return null;
+    const above = [];
+    for (const item of rest) {
+      const part = parts.findLast(({ top }) => topOf(item) < top);
+      (part ? part.own : above).push(item);
+    }
+    if (parts.filter(({ own }) => own.length).length < 0.75 * parts.length) return null;
+    return [
+      ...read(above),
+      ...parts.flatMap(({ row, own }) => {
+        const [first = [], ...others] = read(own);
+        const [start, ...more] = first;
+        if (!start?.line || Math.abs(start.line.base - row[0].line.base) > 0.7 * size)
+          return [row, ...(first.length ? [first] : []), ...others];
+        const hang = start.line.u0;
+        const line = { ...joinedLine([...row, start]), hang, isRow: false };
+        return [[asItem(line), ...more], ...others];
+      })
+    ];
+  }
+  return null;
+}
+
+/** The lines of a column with nothing but dates, or numbers that grow, each with all of its pieces, or null. */
+function rowsOfDates(items) {
+  const rows = [];
+  for (const item of bandInOrder(items)) {
+    const row = last(rows);
+    if (row && isLevelWith(row[0], item)) row.push(item);
+    else rows.push([item]);
+  }
+  for (const row of rows) row.sort((a, b) => a.box[0] - b.box[0]);
+  const isDate = row => DATE.test(row.map(({ line }) => line.text).join(' '));
+  const values = rows.map(row => (row.length === 1 ? row[0].line.text : ''));
+  const isCounted = values.every(
+    (value, at) => /^\d{1,3}$/.test(value) && (!at || Number(value) > Number(values[at - 1]))
+  );
+  return rows.length >= 3 && (isCounted || rows.every(isDate)) ? rows : null;
+}
+
+const PAGE = /^(?:\d{1,4}|[ivxl]{1,6})$/;
+
+/**
+ * Entries and the numbers of their pages at the right, which stand a little higher or lower:
+ * each number with its entry.
+ */
+function pagedRows(columns) {
+  const numbers = bandInOrder(last(columns));
+  if (numbers.length < 4 || !numbers.every(({ line }) => line && PAGE.test(line.text))) return null;
+  const pages = numbers.map(({ line }) => parseInt(line.text, 10)).filter(Number.isFinite);
+  if (pages.some((page, at) => at && page < pages[at - 1])) return null;
+  const left = columns.slice(0, -1).flat();
+  if (left.some(({ atom }) => atom) || isBesideAll(numbers, left)) return null;
+  const entries = rowsIn(left);
+  if (share(entries, ({ line }) => /\p{L}{2}/u.test(line.text)) < 0.9) return null;
+  const step = median(entries.slice(1).map(({ line }, at) => entries[at].line.base - line.base));
+  const isSame = entries.length === numbers.length;
+  const pageOf = new Map();
+  for (const [at, number] of numbers.entries()) {
+    const apart = entry => Math.abs(entry.line.base - number.line.base);
+    const entry = isSame
+      ? entries[at]
+      : entries.reduce((best, own) => (apart(own) < apart(best) ? own : best));
+    if (pageOf.has(entry) || apart(entry) > (isSame ? 0.9 : 0.4) * step) return null;
+    pageOf.set(entry, number);
+  }
+  return entries.map(entry =>
+    pageOf.has(entry) ? asItem(rowLine([entry, pageOf.get(entry)])) : entry
+  );
 }
 
 /** The rows of names and texts that lines over all columns part, or null. */
@@ -454,14 +591,21 @@ function splitByOrder(group, room, size, level) {
 }
 
 /** Segments that are read as one line. */
-function rowLine(items) {
-  const sorted = [...items].sort((a, b) => a.box[0] - b.box[0]);
+const rowLine = items => joinedLine([...items].sort((a, b) => a.box[0] - b.box[0]));
+
+function joinedLine(sorted) {
   const glyphs = sorted.flatMap(({ line }, index) => {
     if (index > 0) line.drawn[0].isWord = true;
     return line.glyphs;
   });
   return { ...lineOf(glyphs), isRow: true };
 }
+
+const asItem = line => ({
+  box: [line.u0, line.v0, line.u1, line.v1],
+  order: line.order,
+  line
+});
 
 /**
  * @param {Object[]} items
@@ -493,11 +637,22 @@ export function readingOrder(items, context, notes, depth = 0) {
       result.push(signFirst(own) || group.bands.flatMap(band => bandInOrder(band.items)));
       continue;
     }
-    const columns = joinPairs(columnsOf(own, gutters), notes);
+    const read = part => readingOrder(part, context, notes, depth + 1);
+    const dated = datedParts(own, gutters, size, group.table, read);
+    if (dated) {
+      addTo(result, dated);
+      continue;
+    }
     if (group.table) {
       result.push([group.table]);
       continue;
     }
+    const paged = pagedRows(columnsOf(own, gutters));
+    if (paged) {
+      result.push(paged);
+      continue;
+    }
+    const columns = joinPairs(columnsOf(own, gutters), notes);
     const strips = ruledRows(own, context.level, gutters);
     if (strips) {
       for (const strip of strips) {
@@ -585,8 +740,7 @@ function rowsIn(items) {
   }
   return rows.map(row => {
     if (row.length === 1) return row[0];
-    const line = rowLine(row);
-    return { box: [line.u0, line.v0, line.u1, line.v1], order: line.order, line };
+    return asItem(rowLine(row));
   });
 }
 
@@ -683,6 +837,9 @@ function goesOn(paragraph, next, column, context) {
   const { lines } = paragraph;
   const line = last(lines);
   const { size } = line;
+  // The text of an event starts right of its date, and so do its other lines.
+  if (next.hang) return false;
+  const edge = line.hang || line.u0;
   const step = line.base - next.base;
   const ratio = next.size / size;
   if (line.turn !== next.turn) return false;
@@ -774,9 +931,11 @@ function goesOn(paragraph, next, column, context) {
     Math.abs(next.u0 - paragraph.mark.textAt) < 0.35 * size;
   if (isHanging && step < 1.12 * usual) return true;
   const middle = ({ u0, u1 }) => (u0 + u1) / 2;
-  const isLeft = Math.abs(next.u0 - line.u0) < 0.5 * size;
+  const isLeft = Math.abs(next.u0 - edge) < 0.5 * size;
   const isCentred = !isLeft && Math.abs(middle(next) - middle(line)) < 0.6 * size;
   if (isCentred) return true;
+  if (!isLeft && line.hang) return false;
+  if (lines[0].hang && isLeft && step < 1.4 * size && !ENDED.test(line.text)) return true;
   if (!isLeft) {
     const isFirst = lines.length === 1;
     const isIndentedBelow = isFirst && next.u0 > line.u0 && next.u0 - line.u0 < 9 * size;
@@ -790,6 +949,31 @@ function goesOn(paragraph, next, column, context) {
   return isFull;
 }
 
+/** Marks lines that start with a date or a page, a gap, and a text at the same place as in others. */
+function markDates(lines) {
+  const dated = lines.flatMap(line => {
+    if (line.hang || !/^\p{L}{0,10}\.?\s?\d/u.test(line.text)) return [];
+    const { drawn, size } = line;
+    const at = drawn.findIndex(({ u0 }, index) => index && u0 - drawn[index - 1].u1 > 0.9 * size);
+    if (at < 0 || at > 24) return [];
+    const date = drawn
+      .slice(0, at)
+      .map(({ char, isWord }, index) => (isWord && index ? ' ' : '') + char)
+      .join('');
+    return DATE.test(date) || PAGE.test(date) ? [{ line, hang: drawn[at].u0 }] : [];
+  });
+  for (const { line, hang } of dated) {
+    const same = dated.filter(
+      other =>
+        Math.abs(other.hang - hang) < 0.3 * line.size &&
+        Math.abs(other.line.u0 - line.u0) < 2 * line.size
+    );
+    if (same.length < 3) continue;
+    line.hang = hang;
+    line.isRow = false;
+  }
+}
+
 /**
  * Lines of one column as paragraphs, with the atoms between them.
  *
@@ -801,6 +985,7 @@ export function paragraphsOf(group, context) {
   const own = { ...context, step };
   const result = [];
   let current = null;
+  markDates(lines);
   lines.forEach(line => {
     // The edge of lines with the same size around it: narrow and wide texts can follow each other.
     line.near = null;

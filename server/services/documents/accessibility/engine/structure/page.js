@@ -6,6 +6,7 @@
  *
  * @module services/documents/accessibility/engine/structure/page
  */
+import { betterTables, withHeads } from './amounts.js';
 import {
   areaOf,
   around,
@@ -556,7 +557,7 @@ function stripedTablesOf(glyphs, { areas, sheet }, walls, state) {
     const after = linesOf(within([box[0], box[1] - 1.1 * height, box[2], box[1] - 2]), walls).lines;
     const lowest = after.filter(({ text }) => isNumeric(text)).map(({ base }) => base);
     if (lowest.length > 1) {
-      const row = after.filter(({ base, size }) => Math.abs(base - lowest[0]) < 0.4 * size);
+      const row = after.filter(({ base, size }) => Math.abs(base - lowest[0]) < 0.9 * size);
       addTo(lines, row);
       addTo(
         own,
@@ -572,6 +573,15 @@ function stripedTablesOf(glyphs, { areas, sheet }, walls, state) {
       if (span && u0 < span[1] + 3) span[1] = Math.max(span[1], u1);
       else spans.push([u0, u1]);
     }
+    // A text between the lines of the numbers beside it, unless it reaches over several columns.
+    for (const { u0, u1 } of lines.filter(isAlone)) {
+      const over = spans.filter(([from, to]) => u0 < to + 3 && u1 > from - 3);
+      if (over.length > 1) continue;
+      if (over.length)
+        [over[0][0], over[0][1]] = [Math.min(over[0][0], u0), Math.max(over[0][1], u1)];
+      else spans.push([u0, u1]);
+    }
+    spans.sort((a, b) => a[0] - b[0]);
     const numbers = beside.filter(({ text }) => isNumeric(text)).length;
     if (spans.length < 3 || numbers < 0.5 * beside.length || lines.length > 4000) continue;
     const columns = spans.map(() => []);
@@ -579,10 +589,38 @@ function stripedTablesOf(glyphs, { areas, sheet }, walls, state) {
       const at = spans.findIndex(([, to]) => line.u0 < to);
       columns[Math.max(0, at)].push(itemOf(line, state.turn));
     }
-    const table = textTableOf(columns.flat(), columns, { level: [], isSure: true, fewest: 2 });
+    // The edges of the stripes part the rows.
+    const edges = stripes
+      .filter(({ box: stripe }) => stripe[1] > box[1] - 1 && stripe[3] < box[3] + 1)
+      .flatMap(({ box: stripe }) => [stripe[1], stripe[3]])
+      .map(at => ({ at, from: box[0], to: box[2] }));
+    const table = textTableOf(columns.flat(), columns, {
+      level: edges,
+      isSure: true,
+      isStriped: true,
+      fewest: 2
+    });
     if (table) found.push({ ...table.atom, order: table.order, glyphs: own });
   }
   return found;
+}
+
+/** Whether bars of different lengths start at one line in a box: its numbers are those of a chart. */
+function isBarChart(areas, box) {
+  const bars = areas.filter(
+    ({ isBlank, box: own }) =>
+      !isBlank &&
+      heightOf(own) > 4 &&
+      heightOf(own) < 50 &&
+      widthOf(own) > 10 &&
+      shareInside(own, box) > 0.8
+  );
+  const isOne = side =>
+    bars.some(({ box: bar }) => {
+      const same = bars.filter(({ box: own }) => Math.abs(own[side] - bar[side]) < 1);
+      return new Set(same.map(({ box: own }) => Math.round(widthOf(own) / 4))).size > 3;
+    });
+  return bars.length > 3 && bars.length < 500 && (isOne(0) || isOne(2));
 }
 
 /** Whether a grid has lines on all sides and text in its cells, unlike the lines behind a chart. */
@@ -1030,6 +1068,12 @@ function tableIn(all, glyphs, fields) {
   return { cells: kept, rows, columns, isTable, inside, found, starts };
 }
 
+/** Where the first word of a line ends. */
+function wordEnd(drawn) {
+  const next = drawn.findIndex(({ isWord }, at) => at && isWord);
+  return drawn[next < 0 ? drawn.length - 1 : next - 1].u1;
+}
+
 /** Rows without a line between them: the texts of all columns stand beside each other. */
 function splitRows(table, walls) {
   const rows = [];
@@ -1081,9 +1125,41 @@ function splitRows(table, walls) {
           (lines.length === 2 && lines.every(({ text }) => isNumeric(text))) ||
           (cell.column === 0 && lines.length === 1)
       );
+    // A name and a number in every line, though not all columns have one there.
+    const isInEach = own =>
+      bases.every(({ base, size }) =>
+        own.lines.some(line => Math.abs(line.base - base) <= 0.4 * size)
+      );
+    const isNamedRows =
+      bases.length >= 3 &&
+      filled[0].cell.column === 0 &&
+      isInEach(filled[0]) &&
+      filled.slice(1).some(own => isInEach(own) && own.lines.every(({ text }) => isNumeric(text)));
+    // Words in every line of every column that were not broken there: the next word had room.
+    const isFullText =
+      bases.length >= 3 &&
+      filled.every(
+        ({ lines }) =>
+          lines.length === bases.length && lines.every(({ text }) => !/[-,;]$/.test(text))
+      ) &&
+      filled.every(({ lines }) => {
+        const small = lines.filter(({ text }) => /^\p{Ll}/u.test(text)).length;
+        return small === 0 || small === lines.length;
+      }) &&
+      filled.filter(({ cell, lines }) =>
+        lines
+          .slice(1)
+          .every(
+            ({ drawn, size, u0 }, at) =>
+              lines[at].u1 + 0.4 * size + wordEnd(drawn) - u0 < cell.box[2] - 0.3 * size
+          )
+      ).length >
+        0.5 * filled.length;
     if (
       isNamedPair ||
+      isNamedRows ||
       isFullPair ||
+      isFullText ||
       (bases.length >= 3 && wide >= 0.8 * bases.length && numbers >= 1)
     ) {
       // Words over fewer lines than there are rows name all of these rows.
@@ -1373,6 +1449,7 @@ export function layPage(state) {
     });
   }
   glyphs = glyphs.filter(glyph => !taken.has(glyph));
+  const openAtoms = new Map();
   if (!state.isScan) {
     const open = [
       ...openTablesOf(glyphs, rules, walls, state),
@@ -1384,6 +1461,7 @@ export function layPage(state) {
       for (const glyph of own) taken.add(glyph);
       tables.push(table.box);
       atoms.push(table);
+      openAtoms.set(table, own);
     }
     glyphs = glyphs.filter(glyph => !taken.has(glyph));
   }
@@ -1527,7 +1605,33 @@ export function layPage(state) {
   const boxes = boxesOf(parts, tables, frames, sheet).filter(
     box => !drawnFigures.some(figure => shareInside(box, figure.box) > 0.8)
   );
-  const blocks = joinHeads(layRegion(glyphs, atoms, boxes, state, context, notes));
+  const before = notes.doubt;
+  const lay = () => {
+    notes.doubt = before;
+    return joinHeads(layRegion(glyphs, atoms, boxes, state, context, notes));
+  };
+  let blocks = lay();
+  for (const find of [betterTables, withHeads]) {
+    const isBetter = find === betterTables;
+    const better = find(
+      isBetter ? [...glyphs, ...[...openAtoms.values()].flat()] : glyphs,
+      blocks
+    ).filter(({ atom }) => !isBarChart(parts.areas, atom.box));
+    if (!better.length) continue;
+    const own = new Set(better.flatMap(table => table.glyphs));
+    // A table between lines that the new one takes the place of; what it had besides is text.
+    for (const [atom, inside] of isBetter ? openAtoms : []) {
+      if (!inside.some(glyph => own.has(glyph))) continue;
+      atoms.splice(atoms.indexOf(atom), 1);
+      addTo(glyphs, inside);
+    }
+    glyphs = glyphs.filter(glyph => !own.has(glyph));
+    for (const { table, atom } of better) {
+      const at = atoms.findIndex(({ cells }) => cells && cells === table?.cells);
+      atoms.splice(at < 0 ? atoms.length : at, at < 0 ? 0 : 1, atom);
+    }
+    blocks = lay();
+  }
 
   for (const lines of askewLines(state.askew)) {
     blocks.push({ kind: 'text', lines, mark: null, isAskew: true });
