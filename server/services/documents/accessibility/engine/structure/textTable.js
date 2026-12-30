@@ -139,6 +139,13 @@ export function textTableOf(items, columns, { level: rules = [], isSure = false,
     const small = cells.filter(text => /^\p{Ll}/u.test(text)).length;
     if (small >= 0.35 * cells.length && median(cells.map(text => text.length)) >= 22) return null;
   }
+  // A word cut at the end of one row and finished in the next one is running text.
+  const isCutText = columns.some((_, column) =>
+    texts.some(
+      (row, at) => /\p{Ll}-$/u.test(row[column]) && /^\p{Ll}/u.test(texts[at + 1]?.[column] || '')
+    )
+  );
+  if (isCutText) return null;
   const numeric = columns.map((_, column) => {
     const cells = texts
       .slice(1)
@@ -151,6 +158,19 @@ export function textTableOf(items, columns, { level: rules = [], isSure = false,
     grid[0].every(cell => !cell.length || cell.every(isBold)) &&
     !grid.slice(1).every(row => row.every(cell => !cell.length || cell.every(isBold)));
   if (columns.length === 2) {
+    // Numbers that only grow beside words are the pages of a table of contents.
+    const pages = texts.map(([, text]) => text).filter(text => /^\d{1,3}$/.test(text));
+    const isGrowing = pages.every((page, at) => !at || Number(page) >= Number(pages[at - 1]));
+    if (
+      pages.length > 4 &&
+      pages.length > 0.9 * texts.filter(([, text]) => text).length &&
+      isGrowing
+    )
+      return null;
+    // Lines as close as those of a text, without numbers: two addresses, not rows.
+    const size = median(levels.map(level => level.size));
+    const steps = levels.slice(1).map((level, at) => levels[at].base - level.base);
+    if (!cuts && !numeric[1] && median(steps) < 1.5 * size) return null;
     if (texts.every(([, text]) => !text || PAGE_NUMBER.test(text)) && !cuts && !hasHead)
       return null;
     const labels = first.filter(text => /:$/.test(text)).length;

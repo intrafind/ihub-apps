@@ -171,6 +171,7 @@ export function markRunning(states) {
           Math.abs(other.at - at) < 3 ||
           other.at > at + 1.8 * line.size
       );
+  const firsts = [];
   for (const group of all) {
     if (group.entries.filter(isInText).length > 0.5 * group.entries.length) continue;
     const { size } = group.pages;
@@ -184,12 +185,63 @@ export function markRunning(states) {
     if (size / span < 0.3) continue;
     const entries = group.entries.filter(({ isGone }) => !isGone);
     if (!entries.length) continue;
-    const letters = entries[0].key.replace(/#/g, '').length;
     for (const entry of entries.slice(1)) drop(entry);
-    const [first] = entries;
+    firsts.push(entries[0]);
+  }
+  // Only now: until all have been left out, each would be found again on the next page.
+  for (const first of firsts) {
+    const letters = first.key.replace(/#/g, '').length;
     if (letters < 4 || isElsewhere(first.key, first.page)) drop(first);
     else for (const glyph of first.line.glyphs) glyph.isKept = true;
   }
+  for (const [index, lines] of edges.entries()) keepNear(states[index], lines);
+  for (const [index, lines] of edges.entries()) keepTitle(states[index], lines);
+}
+
+/**
+ * A line far closer to the text of the page than to the header or footer beyond
+ * it belongs to that text, also when other pages have it at the same place: the
+ * source of a chart, its legend.
+ */
+function keepNear({ glyphs }, lines) {
+  const text = glyphs.filter(({ isSpace, isRunning, turn }) => !isSpace && !isRunning && !turn);
+  for (const isTop of [true, false]) {
+    const gone = lines
+      .filter(entry => entry.isTop === isTop && entry.line.glyphs.some(glyph => glyph.isRunning))
+      .sort((a, b) => a.at - b.at);
+    const inner = ({ line }) =>
+      Math.min(
+        ...text
+          .filter(({ u0, base }) => {
+            const isInner = isTop ? base < line.base - 2 : base > line.base + 2;
+            return isInner && u0 > line.u0 - 40 && u0 < line.u1 + 40;
+          })
+          .map(({ base }) => Math.abs(base - line.base))
+      );
+    const first = gone.findIndex((entry, at) => {
+      const before = gone.slice(0, at).findLast(other => entry.at - other.at > 3);
+      if (!before) return false;
+      const { base, size } = entry.line;
+      const gap = inner(entry);
+      // The first line of one column, level with that of the next.
+      const isLevel = text.some(other => Math.abs(other.base - base) < 2);
+      if (isTop && isLevel && gap < 3.2 * size) return true;
+      return gap < 2.2 * size && gap < 0.6 * (entry.at - before.at);
+    });
+    if (first < 0) continue;
+    for (const { at, line } of gone) {
+      if (at > gone[first].at - 3) for (const glyph of line.glyphs) glyph.isRunning = false;
+    }
+  }
+}
+
+/** A page with nothing but a picture keeps its title, also when the page before has the same one. */
+function keepTitle({ glyphs, isScan }, lines) {
+  if (isScan || glyphs.some(({ isSpace, isRunning }) => !isSpace && !isRunning)) return;
+  const titles = lines.filter(({ isTop, key }) => isTop && key.replace(/#/g, '').length > 7);
+  const size = Math.max(...titles.map(({ line }) => line.size));
+  const title = titles.find(({ line }) => line.size === size);
+  for (const glyph of title?.line.glyphs || []) glyph.isRunning = false;
 }
 
 /** Numbers of pages: they grow with the page, or say what they are. */
@@ -227,15 +279,20 @@ function markNumbers(edges, drop) {
 
 /**
  * Leaves out what comes back on every page beside the text: a turned or slanted
- * line at the edge, a logo. The first one stays.
+ * line at the edge, a logo. The first one stays. A large picture is no logo: other
+ * pages have another one at the same place.
  */
-export function dropRepeated(blocks) {
+export function dropRepeated(blocks, states) {
+  const isLarge = ({ page, pageBox: [l, b, r, t] }) => {
+    const [left, low, right, high] = states[page].parts.sheet;
+    return (r - l) * (t - b) > 0.2 * (right - left) * (high - low);
+  };
   const groups = new Map();
   for (const block of blocks) {
     let key = null;
     if (block.kind === 'text' && (block.isTurned || block.isAskew)) {
       key = normal(block.lines.map(({ text }) => text).join(' '));
-    } else if (block.kind === 'figure' && !block.links && !block.isScan) {
+    } else if (block.kind === 'figure' && !block.links && !block.isScan && !isLarge(block)) {
       key = block.pageBox.map(value => Math.round(value / 3)).join('|');
     }
     if (!key) continue;

@@ -102,6 +102,19 @@ function withoutTableParts(nodes) {
   });
 }
 
+/**
+ * Doubts about our own order and tables say nothing about the tags of the author.
+ * What `normalizePlan` finds in those tags is added after this.
+ */
+const OUR_DOUBTS = new Set(['unsure-order', 'unsure-table']);
+const withoutOurDoubts = plan => ({
+  ...plan,
+  pages: plan.pages.map(page => ({
+    ...page,
+    reasons: (page.reasons || []).filter(reason => !OUR_DOUBTS.has(reason))
+  }))
+});
+
 const pagesOf = node => [
   ...(node.content || []).map(({ page }) => page),
   ...(node.children || []).flatMap(pagesOf)
@@ -152,7 +165,7 @@ export async function repairPdf(bytes, options = {}) {
       plan = first;
       const structure = readOldStructure(doc);
       old = judgeOldStructure(plan, structure, pages);
-      if (old.isKept) plan = keepOldStructure(plan, structure);
+      if (old.isKept) plan = withoutOurDoubts(keepOldStructure(plan, structure));
       else takeOverWords(plan, structure);
       if (scans.length) noteScans(plan, scans);
     }
@@ -165,11 +178,7 @@ export async function repairPdf(bytes, options = {}) {
     onProgress({ step: 'write' });
     const isFirstArchive = archiveClaim(doc)?.part === '1';
     if (isFirstArchive) plan.children = withoutTableParts(plan.children);
-    // An order somebody set by hand is not our guess.
-    const isOurs = reason => !(plan.isOldStructure && reason === 'unsure-order');
-    const reasons = pages.map(
-      ({ index }) => new Set((plan.pages[index]?.reasons || []).filter(isOurs))
-    );
+    const reasons = pages.map(({ index }) => new Set(plan.pages[index]?.reasons || []));
     for (const { page, code } of describeAnnotations(doc, pages, placed)) reasons[page].add(code);
     for (const figure of withoutWords) reasons[pagesOf(figure)[0]]?.add('picture-text');
     const reading = readingView(plan, pages);

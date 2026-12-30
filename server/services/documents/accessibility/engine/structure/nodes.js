@@ -15,8 +15,19 @@ import { isNumeric } from './textTable.js';
 const isSameTarget = (a, b) =>
   Boolean(a.target || a.uri) && (a.target || a.uri) === (b.target || b.uri);
 const DOTS = /[.·…_]/;
-/** A year or a day: it names a row or a column, it is no value. */
-const DATE = /^(?:(?:\d{1,2}\.){0,2}\s?(?:19|20)\d\d\*?|1[5-9]\d\d)$/;
+/** What has digits but is no value: a year, a day, a school year, a range, a paragraph of a law. */
+const DATE = new RegExp(
+  [
+    '(?:\\d{1,2}\\.){0,2}\\s?(?:19|20)\\d\\d\\*?',
+    '1[5-9]\\d\\d',
+    '(?:19|20)\\d\\d\\s?[/–-]\\s?(?:20)?\\d\\d',
+    '\\d\\d/\\d\\d',
+    '\\d{1,3}\\s?[–-]\\s?<?\\s?\\d{1,3}',
+    '§+\\s?\\d+\\s?[a-z]?'
+  ]
+    .map(form => `^(?:${form})$`)
+    .join('|')
+);
 /** The sign of an entry, alone in its cell. */
 const MARK = /^\(?(?:\d{1,3}|[a-z])[.)]$/i;
 
@@ -337,7 +348,11 @@ const numberingOf = ({ kind, mark }) => {
 /** How many rows and columns of a table name the others. */
 export function headOf({ cells, rows, columns }) {
   const linesOf = cell => cell.blocks.flatMap(({ lines = [] }) => lines);
-  const textIn = cell => textOf(linesOf(cell));
+  // A field to fill in says nothing.
+  const textIn = cell =>
+    textOf(linesOf(cell))
+      .replace(/\uFFFC/g, '')
+      .trim();
   const isStrong = own => {
     const lines = own.flatMap(linesOf);
     return lines.length > 0 && lines.every(isBold);
@@ -347,9 +362,7 @@ export function headOf({ cells, rows, columns }) {
   const first = row(0);
   const filled = first.filter(cell => textIn(cell));
   const rest = cells.filter(cell => cell.row > 0);
-  const numbers = first.filter(
-    cell => isNumeric(textIn(cell)) && !/^(19|20)\d\d$/.test(textIn(cell))
-  ).length;
+  const numbers = first.filter(cell => isNumeric(textIn(cell)) && !DATE.test(textIn(cell))).length;
   const isBoldRest = isStrong(rest);
   let head = 0;
   const reach = Math.max(
@@ -390,6 +403,36 @@ export function headOf({ cells, rows, columns }) {
     const names = row(start - 1).filter(cell => textIn(cell)).length;
     if (isRead && names >= 0.6 * columns) head = start;
   }
+  // A row with one text beside empty cells names the rows below it, not the columns.
+  const isGroupRow = at => {
+    const [own, ...more] = row(at).filter(cell => textIn(cell));
+    return Boolean(own) && !more.length && own.column === 0 && columns > 2;
+  };
+  if (head === 1 && isGroupRow(0) && !first.some(({ colSpan }) => colSpan > 1)) head = 0;
+  // Names below a name for several columns: `2024` over `men`, `women`.
+  const isSecond = at =>
+    row(at - 1).some(cell => cell.colSpan > 1 && cell.colSpan < columns && textIn(cell)) &&
+    row(at).filter(cell => textIn(cell)).length > 1 &&
+    row(at).every(cell => !isData(cell) && textIn(cell).length < 40) &&
+    cells.some(cell => cell.row > at && cell.column > 0 && isData(cell));
+  while (head && head < Math.min(rows - 1, 4) && isSecond(head)) head += 1;
+  // Units and second names below a head: the first column is part of the head, and no values yet.
+  const isCounted = at => {
+    const numbers = row(at).flatMap(cell => (textIn(cell) ? [textIn(cell)] : []));
+    const values = numbers.map(text => Number(/^\(?(\d{1,2})\)?$/.exec(text)?.[1]));
+    return values.length > 2 && values.every((value, no) => !no || value === values[no - 1] + 1);
+  };
+  const isCovered = at =>
+    !cells.some(cell => cell.column === 0 && cell.row === at && textIn(cell)) &&
+    row(at).filter(cell => textIn(cell)).length > 0.5 * (columns - 1) &&
+    (isCounted(at) ||
+      row(at).every(cell => !textIn(cell) || (!isData(cell) && textIn(cell).length < 40)));
+  while (head && head < Math.min(rows - 1, 5) && isCovered(head)) head += 1;
+  // Names and room to write: nothing here is the head of a column.
+  const isToFill =
+    first.some(cell => cell.column === 0 && textIn(cell)) &&
+    cells.every(cell => cell.column === 0 || !textIn(cell));
+  if (isToFill) return { rows: 0, columns: 1 };
   const names = column(0).filter(cell => textIn(cell) && cell.row >= head);
   const others = cells.filter(
     cell => cell.column > 0 && cell.row >= Math.max(1, head) && textIn(cell)
@@ -409,12 +452,13 @@ export function headOf({ cells, rows, columns }) {
     column(1).every(cell => /\p{L}{3}/u.test(textIn(cell))) &&
     cells.every(cell => cell.column < 2 || !textIn(cell) || isNumeric(textIn(cell)));
   if (isMarked) return { rows: 0, columns: 2 };
-  if (!head) {
+  if (!head && !isGroupRow(0)) {
     const isOnlyNames = columns === 2 && (isStrongColumn || isLabel);
     const looksSo =
       filled.length >= 0.7 * first.filter(cell => cell.column > 0 || textIn(cell)).length &&
       numbers <= 0.2 * filled.length &&
-      filled.every(cell => textIn(cell).length < 80);
+      // The corner can hold the whole question that the table answers.
+      filled.every(cell => cell.column === 0 || textIn(cell).length < 80);
     if (looksSo && !isOnlyNames) head = Math.min(reach, rows - 1);
   }
   const numeric = others.filter(cell => isNumeric(textIn(cell))).length;
@@ -435,7 +479,8 @@ export function headOf({ cells, rows, columns }) {
     while (named < Math.min(4, columns - 1)) {
       const own = headAt(named);
       const isOpen = !own || (own === corner && own.colSpan < 0.5 * columns);
-      if (!isOpen || !column(named).some(cell => cell.row >= head && textIn(cell))) break;
+      const below = column(named).filter(cell => cell.row >= head && textIn(cell));
+      if (!isOpen || !below.length || below.filter(isData).length > 0.5 * below.length) break;
       named += 1;
     }
   }

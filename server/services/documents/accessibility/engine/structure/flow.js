@@ -226,6 +226,15 @@ const rowTexts = (table, row) =>
     .sort((a, b) => a.column - b.column)
     .map(cellText);
 
+/** Whether a row of names comes back, apart from a word that is broken or marked in another way. */
+function isSameRow(row, other) {
+  if (!row.some(Boolean) || row.length !== other.length) return false;
+  if (row.join('|') === other.join('|')) return true;
+  const names = row.filter(text => /\p{L}{2}/u.test(text)).length;
+  const same = row.filter((text, at) => text === other[at]).length;
+  return names > 3 && names >= 0.4 * row.length && same >= 0.8 * row.length;
+}
+
 /** A table that goes on on the next page is one table; its repeated head is read once. */
 export function joinTables(blocks, onRepeated) {
   const result = [];
@@ -241,8 +250,7 @@ export function joinTables(blocks, onRepeated) {
     while (
       head < Math.min(block.rows - 1, 4) &&
       head < before.rows &&
-      rowTexts(block, head).join('|') === rowTexts(before, head).join('|') &&
-      rowTexts(block, head).some(Boolean)
+      isSameRow(rowTexts(block, head), rowTexts(before, head))
     ) {
       head += 1;
     }

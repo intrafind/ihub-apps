@@ -15,7 +15,7 @@
  * @module services/documents/accessibility/engine/structure/layout
  */
 import { isBold, last, lineOf, median, NO_ORDER, shareBefore, sharesColor } from './glyphs.js';
-import { textTableOf } from './textTable.js';
+import { isNumeric, textTableOf } from './textTable.js';
 
 const DEEPEST = 12;
 const LEADERS = /(?:[.·…_]\s?){4,}\s?(?:\d{1,4}|[ivxl]{1,6})$/;
@@ -167,16 +167,18 @@ export function isProse(items) {
 
 /** Whether two columns are read line by line: names and values, labels and fields. */
 function isRowwise(columns, notes) {
-  if (columns.some(isProse)) return false;
   const [first, ...others] = columns;
   const rest = others.flat();
   const all = columns.flat();
   if (all.some(({ atom }) => atom)) return false;
-  const share = columns
+  // Prices and sums at the right edge belong to the line beside them, whatever that is.
+  if (isBesideAll(rest, first) && rest.length > 1 && share(rest, isAmount) >= 0.8) return true;
+  if (columns.some(isProse)) return false;
+  const shares = columns
     .slice(1)
     .map((column, index) => shareBefore(columns.slice(0, index + 1).flat(), column))
     .filter(value => value !== null);
-  const before = share.length ? Math.min(...share) : null;
+  const before = shares.length ? Math.min(...shares) : null;
   const bases = first.map(({ line }) => line);
   const isBeside = ({ line }) =>
     bases.some(base => Math.abs(base.base - line.base) < 0.35 * Math.max(base.size, line.size));
@@ -186,11 +188,36 @@ function isRowwise(columns, notes) {
   if (first.length < 2 && rest.length < 2) return true;
   const isInterleaved = before !== null && before < 0.9 && before > 0.1;
   if (beside >= 0.6 && (labels > 0.5 || numbers > 0.6 * rest.length)) return true;
+  if (isPaired(first, rest)) return true;
   if (isInterleaved && beside < 0.4 && isWoven(first, rest)) notes.doubt += 0.15;
   if (!isInterleaved || beside < 0.6) return false;
   // Several lines here, then several there: columns that happen to stand level, or rows after all.
   if (blocksOf(first, rest).length * 3 <= all.length) notes.sure = false;
   return true;
+}
+
+const share = (items, test) => items.filter(test).length / items.length;
+const isAmount = ({ line }) => isNumeric(line.text);
+const isLevelWith = (a, b) =>
+  Math.abs(a.line.base - b.line.base) < 0.35 * Math.max(a.line.size, b.line.size);
+const isBesideAll = (items, others) =>
+  share(items, item => others.some(other => isLevelWith(item, other))) >= 0.8;
+
+/**
+ * Whether each line on the left is a short name and has its value beside it:
+ * `Phone`, `Address` and what follows. Values say more than names, or have
+ * digits; two columns of names have neither.
+ */
+function isPaired(names, values) {
+  if (names.length < 3 || !isBesideAll(names, values)) return false;
+  const isName = ({ line }) => line.text.length <= 28 && line.text.split(' ').length <= 3;
+  if (share(names, isName) < 0.9) return false;
+  if (share(names, ({ line }) => /^\p{Ll}|^[\d\p{P}]/u.test(line.text)) > 0.2) return false;
+  const lengthOf = items => median(items.map(({ line }) => line.text.length));
+  const isSaying =
+    lengthOf(values) > 1.4 * lengthOf(names) &&
+    share(values, ({ line }) => /[\d@]|www/.test(line.text)) >= 0.3;
+  return isSaying && share(names, ({ line }) => /\d/.test(line.text)) < 0.2;
 }
 
 /** What a program writes at any time: pictures and what has no place in the drawing order. */
@@ -242,19 +269,47 @@ function doubtBetween(left, right) {
   return 0.85 - share;
 }
 
+/** Whether some short lines stand in the margin of a text: headings beside it. */
+function isMarginal(labels, rest, size) {
+  const widthOf = items =>
+    Math.max(...items.map(({ box }) => box[2])) - Math.min(...items.map(({ box }) => box[0]));
+  const lines = rest.filter(({ line }) => line);
+  if (lines.length < 4 || widthOf(labels) > 0.6 * widthOf(rest)) return false;
+  if (labels.length > 0.7 * lines.length || isProse(labels)) return false;
+  return median(lines.map(({ line }) => line.text.length)) > 25 && widthOf(rest) > 15 * size;
+}
+
+/** Whether a paragraph begins beside the first line of a heading in the margin. */
+function startsText({ label: [{ line }] }, rest, size) {
+  const lines = rest.filter(item => item.line).sort((a, b) => b.line.base - a.line.base);
+  const at = lines.findIndex(item => Math.abs(item.line.base - line.base) < 0.7 * size);
+  if (at < 0) return false;
+  if (!at) return true;
+  const [before, own] = [lines[at - 1].line, lines[at].line];
+  return before.base - own.base > 1.45 * own.size || before.u1 < own.u0 || !sharesSize(before, own);
+}
+const sharesSize = (a, b) => Math.abs(a.size - b.size) < 0.1 * a.size;
+
 /**
  * A narrow column of labels and what belongs to each of them: names with a
  * colon and their values, questions and the fields for the answers.
  *
  * @returns {{ label: Object[], rest: Object[] }[]|null}
  */
-function labelledParts([labels, ...others], size) {
+function labelledParts([labels, ...others], size, isRight = false) {
   const rest = others.flat();
-  if (labels.length < 2 || labels.some(({ atom }) => atom) || labels.some(hasFields)) return null;
+  if (
+    (labels.length < 2 && !rest.some(({ line }) => line)) ||
+    labels.some(({ atom }) => atom) ||
+    labels.some(hasFields)
+  )
+    return null;
   const isNamed = labels.filter(({ line }) => /[:?]$/.test(line.text)).length > 0.5 * labels.length;
   const isForm = rest.filter(hasFields).length >= 0.3 * rest.length;
   const isMarked = labels.every(({ line }) => SIGN.test(line.text));
-  if (!isNamed && !isMarked && !(isForm && !isProse(labels))) return null;
+  const isAside = (isRight || (!isNamed && !isMarked)) && isMarginal(labels, rest, size);
+  if (isRight && !isAside) return null;
+  if (!isNamed && !isMarked && !isAside && !(isForm && !isProse(labels))) return null;
   const isBeside = ({ line }) =>
     rest.some(item => Math.abs(topOf(item) - line.base) < 0.35 * line.size);
   const parts = [];
@@ -265,13 +320,49 @@ function labelledParts([labels, ...others], size) {
     if (isSame && !((isNamed || isMarked) && isBeside(item))) last(parts).label.push(item);
     else parts.push({ label: [item], rest: [], top: line.base + 0.8 * line.size });
   }
+  if (isAside) {
+    if (isRight && parts.length < 2) return null;
+    if (share(parts, part => startsText(part, rest, size)) < 0.75) return null;
+    // The text above the first heading in the margin comes before it.
+    parts.unshift({ label: [], rest: [], top: Infinity });
+  }
   if (parts.length < 2) return null;
   for (const item of rest) {
     const own = parts.filter(({ top }) => topOf(item) < top);
     (last(own) || parts[0]).rest.push(item);
   }
-  const used = parts.filter(part => part.rest.length).length;
-  return used >= 0.6 * parts.length ? parts : null;
+  const used = parts.filter(part => part.rest.length);
+  if (isAside) return parts.filter(part => part.label.length || part.rest.length);
+  return used.length >= 0.6 * parts.length ? parts : null;
+}
+
+/** The rows of names and texts that lines over all columns part, or null. */
+function ruledRows(items, level, gutters) {
+  const [first, final] = [gutters[0], last(gutters)];
+  const isInside = (at, { box }) => at > box[1] + 1 && at < box[3] - 1;
+  // A line can be drawn in pieces, one for each cell.
+  const lines = [];
+  for (const { at, from, to, isEdge } of [...level].sort((a, b) => a.from - b.from)) {
+    if (isEdge) continue;
+    const line = lines.find(own => Math.abs(own.at - at) < 1 && from < own.to + 3);
+    if (line) line.to = Math.max(line.to, to);
+    else lines.push({ at, from, to });
+  }
+  const cuts = lines
+    .filter(({ from, to }) => from < first[0] - 12 && to > final[1] + 12)
+    .map(({ at }) => at)
+    .filter(at => !items.some(item => isInside(at, item)))
+    .sort((a, b) => b - a);
+  const strips = [[]];
+  let next = 0;
+  for (const item of [...items].sort((a, b) => b.box[1] - a.box[1])) {
+    while (next < cuts.length && item.box[3] <= cuts[next] + 1) {
+      if (last(strips).length) strips.push([]);
+      next += 1;
+    }
+    last(strips).push(item);
+  }
+  return strips.length > 2 ? strips : null;
 }
 
 /** Names and their numbers in a page of several columns stay together. */
@@ -395,16 +486,33 @@ export function readingOrder(items, context, notes, depth = 0) {
       result.push([group.table]);
       continue;
     }
+    const strips = ruledRows(own, context.level, gutters);
+    if (strips) {
+      for (const strip of strips) {
+        const parts = columnsOf(strip, gutters).filter(({ length }) => length);
+        // One line in each: a name and its value. Otherwise the name stands beside the middle.
+        const isLine = parts.every(({ length }) => length === 1) || parts.length === 1;
+        for (const part of isLine ? [strip] : parts)
+          result.push(...readingOrder(part, context, notes, depth + 1));
+      }
+      continue;
+    }
     const seen = { doubt: 0 };
     if (columns.length === 1 || isRowwise(columns, seen)) {
       if (seen.sure === false) notes.doubt += (0.3 * own.length) / (context.count || own.length);
       result.push(group.bands.flatMap(band => rowsIn(band.items)));
       continue;
     }
-    const parts = labelledParts(columns, size);
+    // Headings can stand in the right margin as well.
+    const parts =
+      labelledParts(columns, size) ||
+      labelledParts([last(columns), ...columns.slice(0, -1)], size, true);
     if (parts) {
       for (const { label, rest } of parts) {
-        result.push(bandInOrder(label), ...readingOrder(rest, context, notes, depth + 1));
+        result.push(
+          ...(label.length ? [bandInOrder(label)] : []),
+          ...readingOrder(rest, context, notes, depth + 1)
+        );
       }
       continue;
     }
@@ -461,7 +569,8 @@ export function markOf(line) {
   if (drawn[0].form && drawn[1] && !drawn[1].form && drawn[0].u1 - drawn[0].u0 < 2.5 * line.size) {
     return { kind: 'form', mark: '', count: 1, u0: drawn[0].u0, textAt: drawn[1].u0 };
   }
-  // `- 3 -` is a number between two dashes.
+  // `- 3 -` is a number between two dashes, and `- 3.000 €` one below zero.
+  if (/^[-–—]/.test(line.text) && isNumeric(line.text)) return null;
   if (/^[-–—].*\s[-–—]$/.test(line.text)) return null;
   const end = drawn.findIndex((glyph, index) => index > 0 && glyph.isWord);
   if (end < 1 || end > 7) return null;

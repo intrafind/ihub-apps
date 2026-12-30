@@ -842,7 +842,14 @@ export function markGrounds(states) {
         groups.push(group);
       }
       group.pages.add(parts);
-      group.entries.push(...shapes.map(shape => ({ parts, shape })));
+      // A picture that lies on a larger one is no part of the ground.
+      const isOnTop = own =>
+        shapes.some(
+          other => areaOf(other.box) > 2 * areaOf(own.box) && shareInside(own.box, other.box) > 0.9
+        );
+      group.entries.push(
+        ...shapes.filter(shape => !isLarge || !isOnTop(shape)).map(shape => ({ parts, shape }))
+      );
     }
   }
   for (const { pages, entries, isLarge } of groups) {

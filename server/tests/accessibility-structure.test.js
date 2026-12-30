@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { PDFDocument, PDFName, PDFString, rgb, StandardFonts } from 'pdf-lib';
+import { degrees, PDFDocument, PDFName, PDFString, rgb, StandardFonts } from 'pdf-lib';
 import { openPdf, readDocument } from '../services/documents/accessibility/engine/readDocument.js';
 import { isTorn } from '../services/documents/accessibility/engine/structure/labels.js';
 import { planStructure } from '../services/documents/accessibility/engine/planStructure.js';
@@ -788,5 +788,231 @@ describe('signs', () => {
       write('kobilanz', 60 + plain.widthOfTextAtSize('O', 11), 700);
     });
     assert.equal(wordsOf(plan.children[0]), 'Ökobilanz');
+  });
+});
+
+describe('side headings and values at the edge', () => {
+  const inOrder = (plan, words) => {
+    const text = plan.children.map(wordsOf).join(' ');
+    const places = words.map(word => text.indexOf(word));
+    assert.ok(
+      places.every((place, at) => place >= 0 && (!at || place > places[at - 1])),
+      `${words} in: ${text}`
+    );
+  };
+
+  for (const [side, heading, body] of [
+    ['left', 50, 200],
+    ['right', 470, 60]
+  ]) {
+    it(`reads a heading in the ${side} margin with the text beside it`, async () => {
+      const { plan } = await planOf(({ page, bold }) => {
+        const { write } = page();
+        ['Opening', 'Fees', 'Contact'].forEach((name, part) => {
+          write(name, heading, 760 - part * 110, 11, bold);
+          PROSE.forEach((line, at) =>
+            write(at ? line : `Part${part} ${line}`, body, 760 - part * 110 - at * 14)
+          );
+        });
+      });
+      const own = ['Opening', 'Fees', 'Contact'];
+      const text = plan.children.map(wordsOf).join(' ');
+      own.forEach((name, part) => {
+        const next = part < 2 ? text.indexOf(`Part${part + 1}`) : Infinity;
+        assert.ok(text.indexOf(name) < next, `${name} in: ${text}`);
+      });
+      if (side === 'left') inOrder(plan, ['Opening', 'Part0', 'Fees', 'Part1', 'Contact', 'Part2']);
+    });
+  }
+
+  it('reads a price at the right edge with its line', async () => {
+    const { plan } = await planOf(({ page, plain }) => {
+      const { write } = page();
+      const prices = ['3,50 €', '12,00 €', '7,25 €'];
+      ['Swimming for one hour', 'Swimming for a day', 'Hire of a towel'].forEach((name, at) => {
+        write(name, 60, 740 - at * 40);
+        write(prices[at], 520 - plain.widthOfTextAtSize(prices[at], 11), 740 - at * 40);
+      });
+    });
+    inOrder(plan, ['for one hour', '3,50', 'for a day', '12,00', 'of a towel', '7,25']);
+  });
+
+  it('does not take the minus of an amount for the sign of an entry', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      write('- 3.000 €', 60, 740);
+      write('- 4.500 €', 60, 720);
+    });
+    assert.equal(all(plan, 'LI').length, 0);
+  });
+});
+
+describe('what a page shows without letters', () => {
+  it('has a figure and a doubt for a line of text that is a picture', async () => {
+    const { plan } = await planOf(({ page, picture }) => {
+      const { page: sheet, write } = page();
+      PROSE.forEach((line, at) => write(line, 60, 740 - at * 14));
+      sheet.drawImage(picture, { x: 60, y: 666, width: 260, height: 12 });
+      PROSE.forEach((line, at) => write(line, 60, 652 - at * 14));
+    });
+    assert.equal(all(plan, 'Figure').length, 1);
+    assert.deepEqual(reasonsOf(plan), ['unsure-order']);
+  });
+
+  it('keeps the picture over a page with hardly a word, and calls it scanned beside scans', async () => {
+    const { plan } = await planOf(({ page, picture }) => {
+      for (const stamp of [null, 'Published on 3 May']) {
+        const { page: sheet, write } = page();
+        sheet.drawImage(picture, { x: 0, y: 0, width: 595, height: 842 });
+        if (stamp) write(stamp, 60, 400);
+      }
+    });
+    assert.equal(all(plan, 'Figure').length, 2);
+    assert.deepEqual(
+      plan.pages.map(({ reasons }) => reasons),
+      [['scanned'], ['scanned']]
+    );
+  });
+
+  it('reads white words that lie below the picture of a page', async () => {
+    const { plan } = await planOf(({ page, picture, plain }) => {
+      for (let sheet = 0; sheet < 3; sheet += 1) {
+        const { page: own } = page();
+        PROSE.forEach((line, at) =>
+          own.drawText(line, {
+            x: 60,
+            y: 540 - at * 14,
+            size: 11,
+            font: plain,
+            color: rgb(1, 1, 1)
+          })
+        );
+        own.drawImage(picture, { x: 30, y: 60, width: 500, height: 740 });
+      }
+    });
+    const text = plan.children.map(wordsOf).join(' ');
+    assert.equal(text.match(/The office is open/g)?.length, 3);
+  });
+
+  it('reads upright white words on a dark ground', async () => {
+    const { plan } = await planOf(({ page, plain }) => {
+      const { page: sheet, write } = page();
+      PROSE.forEach((line, at) => write(line, 60, 740 - at * 14));
+      sheet.drawRectangle({ x: 500, y: 0, width: 95, height: 842, color: rgb(0.2, 0.3, 0.4) });
+      sheet.drawText('Yearbook', {
+        x: 550,
+        y: 300,
+        size: 30,
+        font: plain,
+        color: rgb(1, 1, 1),
+        rotate: degrees(90)
+      });
+    });
+    assert.match(plan.children.map(wordsOf).join(' '), /Yearbook/);
+  });
+
+  it('leaves in large pictures at one place of many pages', async () => {
+    const { plan } = await planOf(({ page, picture }) => {
+      for (let at = 0; at < 4; at += 1) {
+        const { page: sheet, write } = page();
+        write(`Photo ${'abcd'[at]} of the town`, 60, 780);
+        sheet.drawImage(picture, { x: 60, y: 200, width: 470, height: 500 });
+      }
+    });
+    assert.equal(all(plan, 'Figure').length, 4);
+  });
+});
+
+describe('the place of notes and sources', () => {
+  it('reads the notes of the first column after the text of the second', async () => {
+    const { plan } = await planOf(({ page }) => {
+      const { write } = page();
+      for (let at = 0; at < 12; at += 1) {
+        write(`Left ${at} runs on to the end of its column`, 50, 700 - at * 14);
+        write(`right ${at} runs on to the end of its column`, 320, 700 - at * 14);
+      }
+      write('7 See the report of the year before.', 50, 60, 8);
+    });
+    const text = plan.children.map(wordsOf).join(' ');
+    assert.ok(text.indexOf('See the report') > text.indexOf('right 11'), text);
+  });
+
+  it('keeps the source below a chart when other pages have the same one', async () => {
+    const { plan } = await planOf(({ page }) => {
+      for (let sheet = 0; sheet < 4; sheet += 1) {
+        const { write } = page();
+        for (let at = 0; at < 47; at += 1) {
+          write(`Line ${'abcd'[sheet]}${at} says something else on every page`, 60, 760 - at * 14);
+        }
+        write('Source: register of the town', 60, 101);
+        write('Statistics of the town', 60, 40);
+      }
+    });
+    const text = plan.children.map(wordsOf).join(' ');
+    assert.equal(text.match(/Source: register/g)?.length, 4);
+    assert.equal(text.match(/Statistics of the town/g)?.length, 1);
+  });
+});
+
+describe('wide tables', () => {
+  const inGrid = (rows, widths, isBold = () => false) =>
+    planOf(({ page, plain, bold }) => {
+      const { page: sheet, write } = page();
+      drawGrid(sheet, { x: 40, top: 740, widths, height: 20, rows: rows.length });
+      rows.forEach((row, at) => {
+        let x = 45;
+        row.forEach((text, column) => {
+          if (text) write(text, x, 726 - at * 20, 9, isBold(at) ? bold : plain);
+          x += widths[column];
+        });
+      });
+    });
+  const headsOf = plan =>
+    all(plan, 'TH')
+      .filter(({ scope }) => scope === 'Column')
+      .map(wordsOf);
+
+  it('takes spans of years as heads and not as values', async () => {
+    const { plan } = await inGrid(
+      [
+        ['Town', '2019/20', '2020/21', '2021/22'],
+        ['North', '12', '14', '18'],
+        ['South', '22', '24', '28'],
+        ['West', '32', '34', '38']
+      ],
+      [100, 80, 80, 80]
+    );
+    assert.deepEqual(headsOf(plan), ['Town', '2019/20', '2020/21', '2021/22']);
+    assert.deepEqual(reasonsOf(plan), []);
+  });
+
+  it('is unsure about columns of numbers without a head', async () => {
+    const { plan } = await inGrid(
+      Array.from({ length: 5 }, (_, at) => ['North', 'South', 'West', 'East', 'Hill'][at]).map(
+        (name, at) => [name, `${at + 11}`, `${at + 31}`, `${at + 51}`, `${at + 71}`]
+      ),
+      [100, 80, 80, 80, 80]
+    );
+    assert.deepEqual(reasonsOf(plan), ['unsure-table']);
+  });
+
+  it('knows the head on the next page by most of its words', async () => {
+    const head = ['Town', 'Homes', 'Flats', 'Rooms', 'People 1)'];
+    const { plan } = await planOf(({ page, bold, plain }) => {
+      for (let part = 0; part < 2; part += 1) {
+        const { page: sheet, write } = page();
+        drawGrid(sheet, { x: 40, top: 760, widths: [90, 90, 90, 90, 90], height: 20, rows: 30 });
+        for (let row = 0; row < 30; row += 1) {
+          head.forEach((name, at) => {
+            const own = part ? name.replace('1)', '2)') : name;
+            const value = at ? `${part}${row}${at}` : `Town ${part}${row}`;
+            write(row ? value : own, 45 + at * 90, 746 - row * 20, 9, row ? plain : bold);
+          });
+        }
+      }
+    });
+    assert.equal(all(plan, 'Table').length, 1);
+    assert.equal(headsOf(plan).length, 5);
+    assert.doesNotMatch(wordsOf(all(plan, 'Table')[0]), /2\)/);
   });
 });
