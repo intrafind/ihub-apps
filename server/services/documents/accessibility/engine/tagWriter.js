@@ -9,7 +9,7 @@
  */
 import { PDFDict, PDFHexString, PDFName, PDFStream } from 'pdf-lib';
 import { RepairRefusal } from '../errors.js';
-import { readDrawing, writeMarks } from './markContent.js';
+import { closeGaps, readDrawing, withoutMark, writeMarks } from './markContent.js';
 import { readMark } from './oldMarks.js';
 import { contentOf, dictAt, isName, listAt, name, pageContent } from './pdfObjects.js';
 import { splitTexts } from './splitTexts.js';
@@ -40,9 +40,12 @@ export function readTree(context, bytes, resources, run, prefix = '', depth = 0)
     dictAt(pageResources, 'XObject')?.get(PDFName.of(drawing));
   const kindOf = drawn => {
     const object = context.lookup(objectAt(drawn));
-    if (!(object instanceof PDFStream)) return null;
-    if (isName(object.dict.lookup(name('Subtype')), 'Form')) return 'form';
-    return isName(object.dict.lookup(name('Subtype')), 'Image') ? 'picture' : null;
+    if (!(object instanceof PDFStream)) return 'nothing';
+    const isA = kind => isName(object.dict.lookup(name('Subtype')), kind);
+    if (isA('Form')) return 'form';
+    if (isA('Image')) return 'picture';
+    // Instructions for a printer, which no viewer draws.
+    return isA('PS') ? 'nothing' : null;
   };
   let drawing = readDrawing(bytes, kindOf);
   const wanted = new Map();
@@ -123,6 +126,10 @@ export class TagWriter {
     this.stats = { marked: 0, artifacts: 0, missing: 0, unsplit: 0 };
     /** Pages with text that no element could be given. */
     this.incomplete = new Set();
+    /** Pages with something that was drawn without a mark at the end. */
+    this.unmarked = new Set();
+    /** Page → an element for its texts that no step before has seen. */
+    this.leftovers = new Map();
     this.formNumber = 0;
   }
 
@@ -186,12 +193,21 @@ export class TagWriter {
       } else keys.forEach(add);
       return rank;
     });
+    const seen = new Set();
     this.doc.getPages().forEach((page, index) => {
+      // A file can show the same page twice. Marked again, the first marks would be gone.
+      if (seen.has(page.node)) return;
+      seen.add(page.node);
+      this.pageIndex = index;
       if (!this._page(page, owners[index] || new Map(), cuts[index])) this.incomplete.add(index);
       this._annotations(page, annotations[index] || new Map());
     });
-    this._tree(plan);
-    return { ...this.stats, incomplete: [...this.incomplete] };
+    this._tree({ ...plan, children: [...plan.children, ...this.leftovers.values()] });
+    return {
+      ...this.stats,
+      incomplete: [...this.incomplete],
+      unmarked: [...this.unmarked]
+    };
   }
 
   /** @returns {boolean} False when something on the page has no owner although it should. */
@@ -274,8 +290,7 @@ export class TagWriter {
       context.assign(ref, copy);
       changed ??= ownDict(context, resources);
       const drawings = ownDict(context, dictAt(changed, 'XObject') || dictAt(resources, 'XObject'));
-      this.formNumber += 1;
-      const newName = `IHubTag${this.formNumber}`;
+      const newName = this._newName(drawings);
       drawings.set(name(newName), ref);
       changed.set(name('XObject'), drawings);
       renamed.set(atom.key, newName);
@@ -295,24 +310,31 @@ export class TagWriter {
       if (atom.kind === 'text') last = owner || ARTIFACT;
       return owner || ARTIFACT;
     };
-    const bytes = writeMarks(tree.bytes, drawing, ownerOf, {
+    const open = owner => {
+      if (!owner.node) {
+        this.stats.artifacts += 1;
+        return '/Artifact BMC';
+      }
+      const mcid = own.length;
+      const { node, rank } = owner;
+      own.push(node);
+      this.stats.marked += 1;
+      if (!this.contents.has(node)) this.contents.set(node, []);
+      this.contents.get(node).push({ pageRef, mcid, rank, stream: stream?.ref });
+      return `/${node.role || 'Span'} <</MCID ${mcid}>> BDC`;
+    };
+    const written = writeMarks(tree.bytes, drawing, ownerOf, {
       layerOf,
       renamed,
       wordsOf: (content, operands) => readMark(content, operands, resources).words,
-      open: owner => {
-        if (!owner.node) {
-          this.stats.artifacts += 1;
-          return '/Artifact BMC';
-        }
-        const mcid = own.length;
-        const { node, rank } = owner;
-        own.push(node);
-        this.stats.marked += 1;
-        if (!this.contents.has(node)) this.contents.set(node, []);
-        this.contents.get(node).push({ pageRef, mcid, rank, stream: stream?.ref });
-        return `/${node.role || 'Span'} <</MCID ${mcid}>> BDC`;
-      }
+      open
     });
+    const marked = new Set(
+      drawing.atoms
+        .filter(({ kind, key }) => kind === 'form' && formOwners.get(key) === null)
+        .map(({ key, drawing: drawn }) => renamed.get(key) || drawn)
+    );
+    const bytes = this._checked(written, drawn => marked.has(drawn), open);
     this.parents[number] = own;
     if (!stream) {
       const page = this.context.lookup(pageRef);
@@ -355,10 +377,10 @@ export class TagWriter {
       if (result.changed) copy.dict.set(name('Resources'), result.changed);
       changed ??= ownDict(context, form.resources);
       const drawings = ownDict(context, dictAt(changed, 'XObject'));
-      this.formNumber += 1;
-      drawings.set(name(`IHubTag${this.formNumber}`), context.register(copy));
+      const newName = this._newName(drawings);
+      drawings.set(name(newName), context.register(copy));
       changed.set(name('XObject'), drawings);
-      renamed.set(key, `IHubTag${this.formNumber}`);
+      renamed.set(key, newName);
     }
     const bytes = writeMarks(form.bytes, form.drawing, () => null, {
       layerOf,
@@ -367,6 +389,31 @@ export class TagWriter {
       open: () => ''
     });
     return { bytes, changed };
+  }
+
+  /** A file that was repaired before has such names already. */
+  _newName(drawings) {
+    do this.formNumber += 1;
+    while (drawings.has(name(`IHubTag${this.formNumber}`)));
+    return `IHubTag${this.formNumber}`;
+  }
+
+  /** The element for texts of the page being written that nobody has seen. */
+  _leftover() {
+    if (!this.leftovers.has(this.pageIndex)) {
+      this.leftovers.set(this.pageIndex, { role: 'P', content: [], children: [] });
+    }
+    return this.leftovers.get(this.pageIndex);
+  }
+
+  /** Looks at the finished instructions once more: nothing may be drawn without a mark. */
+  _checked(bytes, hasOwnMarks, open) {
+    const gaps = withoutMark(bytes, hasOwnMarks);
+    if (!gaps.length) return bytes;
+    this.unmarked.add(this.pageIndex);
+    return closeGaps(bytes, gaps, isText =>
+      open(isText ? { node: this._leftover(), rank: this.stats.marked } : ARTIFACT)
+    );
   }
 
   _number() {

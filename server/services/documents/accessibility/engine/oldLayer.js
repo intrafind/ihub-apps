@@ -382,10 +382,15 @@ async function judgeParts(layers, read, atOnce) {
   const step = (layers.length - 1) / (SAMPLE - 1);
   const sample = step > 1 ? places.slice(0, SAMPLE).map(at => Math.round(at * step)) : places;
   await readStrips(sample);
-  if (!areAllGood()) await readStrips(places.filter(at => !strips.has(at)));
+  if (!areAllGood()) {
+    // Where most of the sample is wrong, the other pages are read as a whole at once.
+    const wrong = sample.filter(at => strips.get(at)?.wrong && !strips.get(at).isRight);
+    const isBad = 2 * wrong.length > sample.length;
+    if (!isBad) await readStrips(places.filter(at => !strips.has(at)));
+  }
   const isFileGood = areAllGood();
   return places.map(at => {
-    if (!strips.has(at)) return 'like-others';
+    if (!strips.has(at)) return isFileGood ? 'like-others' : null;
     const strip = strips.get(at) ?? {};
     const { isRight: isOwnRight, wrong, compared, numbers, wrongNumbers } = strip;
     if (isFileGood) return 'good';
@@ -506,11 +511,17 @@ function mendedText(read, { page, characters, starts }) {
  * @param {(page: Object, at: number, total: number, part?: Object) => Promise<Object|null>} [read] -
  *   `readScan` for one page, of so many, or for a part of it.
  * @param {number} [atOnce] - So many pages are read side by side.
+ * @param {Set<number>} [skipped] - Pages that `read` left out because the file took too long.
  * @returns {Promise<{ scans: Object[], doubtful: number[], checked: number[] }>} `scans`: new readings
  *   that take the place of the old text. `doubtful`: pages for a person. `checked`: pages whose old
  *   text is right. Pages that were not read because all others are good are in none of them.
  */
-export async function checkOldLayers(pages, read = async () => null, atOnce = 1) {
+export async function checkOldLayers(
+  pages,
+  read = async () => null,
+  atOnce = 1,
+  skipped = new Set()
+) {
   const result = { scans: [], doubtful: [], checked: [] };
   const layers = pages.flatMap(page => {
     const layer = oldLayerOf(page);
@@ -531,7 +542,7 @@ export async function checkOldLayers(pages, read = async () => null, atOnce = 1)
     const agreement = agreementOf(found, layer);
     if (agreement.letters < FEWEST_COMPARED) {
       // Nothing says that the text is right. White letters on a photo mostly are the real text.
-      if (isUnseen) result.doubtful.push(page.index);
+      if (isUnseen || (!found && skipped.has(page.index))) result.doubtful.push(page.index);
       continue;
     }
     if (isRight(agreement, layer)) {

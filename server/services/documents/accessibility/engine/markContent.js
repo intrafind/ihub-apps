@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/markContent
  */
 import { instructionsOf } from '../../../translation/engine/pdfContent.js';
+import { joinBytes } from './pdfObjects.js';
 
 const PATH_POINTS = { m: 1, l: 1, c: 3, v: 3, y: 3, re: 5 };
 const PAINTING = new Set(['f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'S', 's']);
@@ -38,7 +39,8 @@ const isBlank = (bytes, { operands }) =>
  * local key (`4`, `p1`, `i0`, `s0`, `2/`) and its place in the bytes.
  *
  * @param {Uint8Array} bytes
- * @param {(name: string) => 'form'|'picture'|null} kindOf - What a named drawing is.
+ * @param {(name: string) => 'form'|'picture'|'nothing'|null} kindOf - What a named drawing is.
+ *   `nothing`: it is not in the file. Null: it does not say.
  * @returns {{ atoms: Object[], marks: Object[], textEdges: Object[], operators: Object[] }}
  */
 export function readDrawing(bytes, kindOf) {
@@ -56,13 +58,16 @@ export function readDrawing(bytes, kindOf) {
       continue;
     }
     if (PAINTING.has(name) || name === 'n') {
-      if (path && name !== 'n') {
-        const isDrawn = path.points > 1;
-        // A path with one point draws nothing but is still an instruction that paints.
+      if (name !== 'n') {
+        const isDrawn = path?.points > 1;
+        // Without a path, or with one point, nothing is drawn, but it is still an instruction that
+        // paints. What starts or ends inside a path must not cut the mark around it.
+        const isWhole =
+          path && ![marks, textEdges, atoms].some(list => list.at(-1)?.end > path.start);
         atoms.push({
           key: isDrawn ? `p${counts.paths}` : null,
           kind: 'path',
-          start: path.start,
+          start: isWhole ? path.start : start,
           end
         });
         if (isDrawn) counts.paths += 1;
@@ -95,6 +100,8 @@ export function readDrawing(bytes, kindOf) {
       } else if (kind === 'picture') {
         atoms.push({ key: `i${counts.pictures}`, kind: 'picture', start, end });
         counts.pictures += 1;
+      } else if (kind === 'nothing') {
+        atoms.push({ key: null, kind: 'empty', start, end, isBlank: true });
       }
     } else if (name === 'BI' || name === 'ID') {
       // An inline picture: `BI` alone or with its dictionary, up to `EI`.
@@ -114,6 +121,55 @@ export function readDrawing(bytes, kindOf) {
     }
   }
   return { atoms, marks, textEdges, counts };
+}
+
+/** Whether a mark says what is inside: an element of the structure, or that it is not read out. */
+const isClear = ({ operands }) =>
+  operands[0]?.name === 'Artifact' || operands.some(({ name }) => name === 'MCID');
+
+/**
+ * What stands in finished instructions without a mark. It looks at the instructions alone, whatever
+ * the writer thought of them.
+ *
+ * @param {Uint8Array} bytes
+ * @param {(name: string) => boolean} hasOwnMarks - Whether a named drawing has marks inside.
+ * @returns {Array<{ start: number, end: number, isText: boolean }>}
+ */
+export function withoutMark(bytes, hasOwnMarks) {
+  const open = [];
+  const found = [];
+  let clear = 0;
+  for (const instruction of instructionsOf(bytes)) {
+    const { name, start, end, operands } = instruction;
+    if (name === 'BDC' || name === 'BMC') {
+      open.push(isClear(instruction));
+      if (open.at(-1)) clear += 1;
+    } else if (name === 'EMC') {
+      if (open.pop()) clear -= 1;
+    } else if (clear) continue;
+    else if (SHOWING.has(name)) {
+      found.push({ start, end, isText: showsText(instruction) && !isBlank(bytes, instruction) });
+    } else if (PAINTING.has(name) || name === 'sh') found.push({ start, end, isText: false });
+    else if (name === 'Do' && !hasOwnMarks(operands.at(-1)?.name || '')) {
+      found.push({ start, end, isText: false });
+    } else if (name === 'BI') found.push({ start, end, isText: false });
+    else if ((name === 'ID' || name === 'EI') && found.length) found.at(-1).end = end;
+  }
+  return found;
+}
+
+/** The same instructions with a mark around each of these places. */
+export function closeGaps(bytes, gaps, open) {
+  const encoder = new TextEncoder();
+  const parts = [];
+  let copied = 0;
+  for (const { start, end, isText } of gaps) {
+    parts.push(bytes.subarray(copied, start), encoder.encode(` ${open(isText)} `));
+    parts.push(bytes.subarray(start, end), encoder.encode(' EMC '));
+    copied = end;
+  }
+  parts.push(bytes.subarray(copied));
+  return joinBytes(parts);
 }
 
 /**
@@ -257,11 +313,5 @@ export function writeMarks(
   }
   parts.push(bytes.subarray(copied));
   if (unclosed) parts.push(encoder.encode(' EMC'.repeat(unclosed)));
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
+  return joinBytes(parts);
 }

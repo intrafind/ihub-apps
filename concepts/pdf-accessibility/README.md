@@ -34,7 +34,8 @@ the page itself shows that there is no doubt.
 - **Silent text** is a line that is drawn and that nobody hears. `engine/silentText.js` compares the finished plan
   with the letters on the pages, whatever step left them out, and flags the page (`silent-text`). Only known kinds
   may be silent: page numbers, lines that come back on other pages, letters drawn twice, white on white, and what
-  lies outside of the page.
+  lies outside of the page. The writer looks at its finished instructions once more: a drawing without a mark
+  becomes decoration, a text a paragraph at the end, and the page gets the same flag.
 - **Fields** take their name from words beside, above or below them, or from the head of their column.
   Only a field without any such words is unsure.
 
@@ -640,6 +641,11 @@ the whole page. Pages with at least 200 letters, nearly all of them white on suc
    or has seen nothing. Where the page draws other text too, the old text stays in the file and is not read out.
 4. Without `readScan`, as in the browser, or when the time is over, each page with hidden text gets
    `read-from-scan`. White text does not, because it is mostly real text on a photo.
+
+5. Reading pages that have text already has a limit (`engine/extraReads.js`), which old text, wrong letters and
+   outlined text share: 45 seconds for one look, 120 seconds for all looks of a file, and no look at a place with
+   more than 20,000 drawn shapes, where recognition takes hatching for letters. A page that is not read any more
+   keeps its flag. When most of the sample is wrong, the other pages are read as a whole without a strip first.
 
 Where no second reading confirms the old text, its words are tested as well: from 30 words on, a page with at
 least 25 % impossible words gets the problem `badly-recognised`.

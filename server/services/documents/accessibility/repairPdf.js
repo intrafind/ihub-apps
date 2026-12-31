@@ -18,6 +18,7 @@ import { readFontUsage } from './engine/fontUsage.js';
 import { archiveClaim, writeMetadata } from './engine/metadata.js';
 import { gatherCharts } from './engine/gatherCharts.js';
 import { normalizePlan } from './engine/normalizePlan.js';
+import { limitedReads } from './engine/extraReads.js';
 import { checkOldLayers } from './engine/oldLayer.js';
 import { readOldStructure } from './engine/oldStructure.js';
 import { removeUnused } from './engine/pdfObjects.js';
@@ -173,10 +174,13 @@ export async function repairPdf(bytes, options = {}) {
     let scans = plan?.scans || [];
     let first = null;
     let { letters } = plan ?? {};
+    // The language is known only after the first plan. All second looks share one limit.
+    const known = { language: options.language };
+    const extra =
+      readScan && limitedReads(pageReader(known, opened.bytes, { readScan, onProgress }));
     if (!plan) {
-      const read = readScan && pageReader({ language: options.language }, opened.bytes, options);
       const looks = { atOnce: scansAtOnce, fontProgram };
-      letters = await readWrongLetters(opened.bytes, pages, read, looks);
+      letters = await readWrongLetters(opened.bytes, pages, extra?.read, looks);
     }
     if (writeLetters(doc, letters)) {
       const withLetters = await doc.save({ updateFieldAppearances: false, addDefaultPage: false });
@@ -185,14 +189,15 @@ export async function repairPdf(bytes, options = {}) {
     let layers = { scans: [], doubtful: [], checked: [] };
     if (!plan) {
       first = planStructure(pages, { doc, ...options });
+      known.language = first.language;
       const read = readScan && pageReader(first, opened.bytes, { readScan, onProgress });
       if (read) scans = await readScans(first, pages, read, scansAtOnce);
       if (first.outlined) {
         withoutSaid(first, readOldStructure(doc));
-        if (read) scans.push(...(await readOutlined(first, pages, read, scansAtOnce)));
+        if (read) scans.push(...(await readOutlined(first, pages, extra.read, scansAtOnce)));
       }
       const others = pages.filter(page => !isNotRead(first, page));
-      layers = await checkOldLayers(others, read, scansAtOnce);
+      layers = await checkOldLayers(others, extra?.read, scansAtOnce, extra?.skipped);
       // A page whose old text goes is read as a whole.
       const isWhole = new Set(layers.scans.map(({ page }) => page));
       scans = [...scans.filter(({ page }) => !isWhole.has(page)), ...layers.scans];
@@ -253,8 +258,9 @@ export async function repairPdf(bytes, options = {}) {
     for (const { page, code } of describeAnnotations(doc, pages, placed)) reasons[page].add(code);
     for (const { page } of silentLines(plan, pages)) reasons[page]?.add(SILENT);
     for (const figure of withoutWords) reasons[pagesOf(figure)[0]]?.add('picture-text');
-    const { incomplete, ...marks } = writeTags(doc, plan, pages);
+    const { incomplete, unmarked, ...marks } = writeTags(doc, plan, pages);
     for (const page of incomplete) reasons[page].add(UNREADABLE);
+    for (const page of unmarked) reasons[page].add(SILENT);
     const fonts = await repairFonts(doc, { fontProgram, usage: readFontUsage(doc) });
     writeMetadata(doc, plan, fonts.fixes);
     for (const problem of fonts.problems) {

@@ -49,6 +49,18 @@ function endOfString(bytes, start) {
   return bytes.length;
 }
 
+/** What a page mostly does after a picture. */
+const AFTER_PICTURE = /^\s*(Q|q|BT|EMC|BI|\/\S+ (BDC|BMC|gs|Do))(\s|$)/;
+
+/** `EI` without white space before it, or before text of other signs: what follows must fit. */
+function endOfOddPicture(bytes, start) {
+  for (let at = start; at < bytes.length; at += 1) {
+    if (bytes[at] !== 69 || bytes[at + 1] !== 73 || isRegular(bytes[at + 2])) continue;
+    if (AFTER_PICTURE.test(wordAt(bytes, at + 2, Math.min(at + 40, bytes.length)))) return at + 2;
+  }
+  return bytes.length;
+}
+
 /** The end of a picture that stands in the instructions: after `EI` between white space. */
 function endOfPicture(bytes, start) {
   for (let at = start; at < bytes.length; at += 1) {
@@ -63,7 +75,7 @@ function endOfPicture(bytes, start) {
       if (next.every(byte => (byte >= 32 && byte < 127) || SPACE.has(byte))) return at + 2;
     }
   }
-  return bytes.length;
+  return endOfOddPicture(bytes, start);
 }
 
 /**
