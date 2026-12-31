@@ -828,6 +828,86 @@ describe('the letters of the new file', () => {
   });
 });
 
+describe('a picture stored in many pieces', () => {
+  /** Each box is a picture and a figure of its own. */
+  const pieces = (boxes, more = {}) => {
+    const page = sheet();
+    for (const box of boxes)
+      page.figure(box, [page.draw(box, { isPicture: true })], { isPicture: true, ...more });
+    return page;
+  };
+  const figuresIn = ({ children }) => children.filter(({ role }) => role === 'Figure');
+  // The lines of a scanned page, as long as their words.
+  const lines = [400, 380, 20, 410, 120].map((width, at) => [
+    90,
+    600 - 12 * at,
+    90 + width,
+    612 - 12 * at
+  ]);
+
+  it('is one figure, also when its strips are not equally long', () => {
+    const page = pieces(lines);
+    // A strip that came into no figure, between the others.
+    const lost = page.draw([200, 576, 300, 588], { isPicture: true });
+    const { plan } = page.gather();
+    const [figure, ...others] = plan.children;
+    assert.deepEqual(others, []);
+    assert.deepEqual(figure.box, [90, 552, 500, 612]);
+    assert.equal(figure.isPicture, true);
+    assert.deepEqual(
+      figure.content.flatMap(({ keys }) => keys),
+      ['p0', 'p1', 'p2', 'p3', 'p4', lost]
+    );
+    const tiles = [0, 1].flatMap(y =>
+      [0, 1, 2].map(x => [90 + 100 * x, 500 + 80 * y, 190 + 100 * x, 580 + 80 * y])
+    );
+    assert.equal(figuresIn(pieces(tiles).gather().plan).length, 1);
+    // A photo that a program cut up around the map on it.
+    const frame = [
+      [90, 700, 230, 800],
+      [230, 725, 370, 800],
+      [370, 700, 500, 800],
+      [90, 300, 120, 700],
+      [470, 300, 500, 700],
+      [90, 260, 500, 300]
+    ];
+    assert.equal(figuresIn(pieces(frame).gather().plan).length, 1);
+  });
+
+  it('is told apart from pictures that only stand close to each other', () => {
+    const count = (boxes, more) => figuresIn(pieces(boxes, more).gather().plan).length;
+    // Room between them, two photos, photos of different sizes, and small signs in a row.
+    assert.equal(count(lines.map(([l, b, r, t], at) => [l, b - 3 * at, r, t - 3 * at])), 5);
+    assert.equal(
+      count([
+        [90, 500, 290, 640],
+        [290, 500, 490, 640]
+      ]),
+      2
+    );
+    assert.equal(
+      count([
+        [90, 500, 290, 640],
+        [290, 520, 400, 640],
+        [400, 500, 490, 600]
+      ]),
+      3
+    );
+    assert.equal(count([0, 1, 2, 3].map(at => [90 + 30 * at, 500, 120 + 30 * at, 530])), 4);
+    const photos = [0, 1].flatMap(y =>
+      [0, 1, 2].map(x => [
+        90 + 100 * x + 4 * y,
+        400 + 120 * y,
+        190 + 100 * x + 4 * y,
+        520 + 120 * y
+      ])
+    );
+    assert.equal(count(photos), 6);
+    // Each has words of its own.
+    assert.equal(count(lines, { alt: 'Wappen' }), 5);
+  });
+});
+
 describe('a page with very many shapes', () => {
   const at = (x, y, width = 2, height = 2) => ({ box: [x, y, x + width, y + height] });
 

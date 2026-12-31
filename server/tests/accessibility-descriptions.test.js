@@ -786,6 +786,14 @@ describe('an answer about a picture with text', () => {
     assert.equal(tell('S', 'en').alt, 'Lettering “S”');
     assert.equal(tell('S').confidence, 0.9);
     assert.equal(tell('Rathaus').alt, 'Rathaus');
+    // A strip of a scanned page can show one short word, also one that others follow elsewhere.
+    for (const word of ['und', 'die', '„von“', 'oder', 'an'])
+      assert.deepEqual(tell(word), {
+        alt: `Schriftzug „${word.replace(/[„“]/g, '')}“`,
+        confidence: 0.9,
+        by: 'model'
+      });
+    assert.equal(tell('–'), null);
   });
 
   it('is never taken for an ornament', () => {

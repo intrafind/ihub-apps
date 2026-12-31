@@ -29,6 +29,7 @@ import {
 } from './boxes.js';
 import { barsOf, isSolid } from './drawnBars.js';
 import { gatherMaps } from './gatherMaps.js';
+import { stripsIn } from './joinStrips.js';
 import { linesOf } from './legends.js';
 import { sortLegends } from './sortLegends.js';
 import { splitPanels } from './splitPanels.js';
@@ -933,6 +934,21 @@ function mergeAll([first, ...others]) {
 const isWholeOn = ({ role, box, children, content = [] }, { index }) =>
   role === 'Figure' && box && !children?.length && content.every(({ page }) => page === index);
 
+/** The strips and tiles one picture is stored in. */
+function joinStrips(nodes, page) {
+  const pieces = nodes.filter(
+    node => isWholeOn(node, page) && node.isPicture && !node.alt && !page.look(node)
+  );
+  const free = pieces.length > 1 ? page.free.filter(({ isPicture }) => isPicture) : [];
+  return stripsIn(pieces, free).flatMap(({ figures, added }) => {
+    const gone = mergeAll(figures);
+    const [node] = figures;
+    if (added.length)
+      node.content.push({ page: page.index, keys: added.map(shape => page.hold(shape)) });
+    return gone;
+  });
+}
+
 /** Pieces of one drawing that all got its one description from the old structure. */
 function joinTwins(nodes, page) {
   const gone = [];
@@ -1175,7 +1191,7 @@ export function gatherCharts(plan, pages) {
         list.splice(list.indexOf(before) + 1, 0, node);
       }
     };
-    for (const node of joinTwins(nodes, page)) {
+    for (const node of [...joinStrips(nodes, page), ...joinTwins(nodes, page)]) {
       gone.add(node);
       nodes.splice(nodes.indexOf(node), 1);
     }

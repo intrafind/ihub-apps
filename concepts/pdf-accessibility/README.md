@@ -270,6 +270,10 @@ or a table beside several small Figures.
   line of drawn letters that stands in a logo, and pieces close to each other that all got the one description of the old structure.
 - **A legend goes to the chart it stands closest to** (`engine/sortLegends.js`). Between two charts under each other, the
   signs of the upper legend were often taken for a part of the lower chart.
+- **A picture stored in pieces** (`engine/joinStrips.js`) becomes one Figure with one description. The pieces lie edge to
+  edge: strips of any length, such as the lines of a scanned page, tiles in rows and columns, or at least six pieces of
+  different sizes, as a program cuts a photo up around what lies on it. Two photos side by side and a row of signs stay apart.
+  In 234 files, the 34 Figures of three such pictures became three.
 - **The same small drawing several times** (`engine/splitPanels.js`), one for each place or year, becomes one Figure each.
   Three or more drawings of the same size are needed. The name is the text that stands at the same place of each
   drawing and says something else at each; in a grid it is the heading of the column and that of the row:
@@ -380,7 +384,7 @@ explain it.
 | A number at the point where one curve ends and the next begins | It may be given for both |
 | A chart whose numbers are no letters in the file | Nothing to compare with: the page always goes to a person |
 | A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names. Of a map, only its sentences are added |
-| A description of at most three letters, such as `LG` | It is said as `Schriftzug „LG“`. So short a description counts as none |
+| A description of at most three letters, such as `LG`, or of one word that others usually follow, such as `und` | It is said as `Schriftzug „LG“`. So short a description counts as none, and `und` alone is no sentence that breaks off |
 | Estimated values with another highest or lowest bar than the one measured | The values of that series are dropped, what was measured is said, and the page goes to a person |
 | A map with a text box on it, whose numbers and dates the answer leaves out | They are added from the file, each with its word: `Ende 2017; circa 9.500 Wohnungen`. The text box also stays a paragraph of its own |
 | A map with at least eight numbers at its marks, of which the answer names a few | How many there are, the highest and the lowest are added. When the answer names none, they can be numbers of houses, and nothing is added |

@@ -840,10 +840,18 @@ function contentWords(answer, { facts = {} }, words) {
   return { alt: `${said} ${words.text}: „${found.text}“`, isSure: true };
 }
 
-/** `S` or `LG` alone sounds like a mistake, and counts as no description. */
+/** What stands before the words at the end that need another one. */
+function beforeBreak(text) {
+  let kept = text;
+  while (BROKEN_OFF.test(kept)) kept = kept.replace(BROKEN_OFF, '').trim();
+  return kept;
+}
+
+/** `S`, `LG` or `und` alone sounds like a mistake, and counts as no description. */
 function spelledOut(alt, words) {
   const said = alt.replace(/^[„“”"'\s]+|[„“”"'.\s]+$/gu, '');
-  return said && said.length <= FEW_LETTERS ? words.lettering(said) : alt;
+  const isLettering = lettersOf(said) && (said.length <= FEW_LETTERS || !beforeBreak(said));
+  return isLettering ? words.lettering(said) : alt;
 }
 
 /** Without a last sentence that breaks off. Of a single one, what stands before the break is kept. */
@@ -851,9 +859,10 @@ function withoutBrokenEnd(text, words) {
   if (!BROKEN_OFF.test(text)) return text;
   const whole = sentencesOf(text).slice(0, -1);
   if (whole.length) return whole.join(' ');
-  let kept = text;
-  while (BROKEN_OFF.test(kept)) kept = kept.replace(BROKEN_OFF, '').trim();
-  return kept && `${kept}. ${words.cut}`;
+  const kept = beforeBreak(text);
+  // Nothing breaks off when there is nothing before it: the picture shows this word, and no more.
+  if (!kept) return lettersOf(text) ? text : '';
+  return `${kept}. ${words.cut}`;
 }
 
 /** A text that is too long ends with its last whole sentence, or at least between two entries. */
