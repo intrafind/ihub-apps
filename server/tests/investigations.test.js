@@ -117,7 +117,7 @@ describe('the investigation workspace', () => {
               principal: job.spec.principal,
               signal: job.abort.signal
             },
-            { llmClient: client, waits: [1, 1] }
+            { llmClient: client, waits: [1, 1], pipeline: model.pipeline }
           );
         job.ended = executor.hold ? runWithHold(executor.hold, run) : run();
       },
@@ -352,6 +352,35 @@ describe('the investigation workspace', () => {
     executor.isHeld = false;
     await run().expect(202);
     assert.equal((await executor.jobs.at(-1).ended).state, 'done');
+  });
+
+  it('asks a second model about conflicts when an admin named one, under the same rules', async () => {
+    const run = async settings => {
+      configure(settings);
+      const id = await newCase();
+      let made;
+      model.pipeline = async args => {
+        made = { asks: Boolean(args.recheck) };
+        const schema = { type: 'object', properties: { groups: {} } };
+        await args.recheck?.({ step: 'verdict', messages: [], schema, maxTokens: 10 });
+        const { buildWorkspace } = await import('../services/investigation/pipeline.js');
+        return buildWorkspace(args);
+      };
+      await ada.post(`/${id}/_run`).send({ modelId: 'own' }).expect(202);
+      const ended = await executor.jobs.at(-1).ended;
+      return { ...made, ...ended };
+    };
+    assert.deepEqual(await run({}), { asks: false, state: 'done', code: 'DONE' });
+    assert.deepEqual(await run({ conflictModelId: 'own' }), {
+      asks: false,
+      state: 'done',
+      code: 'DONE'
+    });
+    const refused = await run({ conflictModelId: 'cloud' });
+    assert.equal(refused.code, 'INVESTIGATION_CLOUD_MODEL_REFUSED');
+    const allowed = await run({ conflictModelId: 'cloud', allowCloudModels: true });
+    assert.deepEqual([allowed.asks, allowed.state], [true, 'done']);
+    assert.ok(model.asked.some(asked => asked.model.id === 'cloud'));
   });
 
   it('goes on after a restart with the answers it has, and forgets them at the end', async () => {

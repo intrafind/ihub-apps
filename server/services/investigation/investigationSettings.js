@@ -25,7 +25,9 @@ export const DEFAULT_INVESTIGATION_SETTINGS = Object.freeze({
   /** Model calls at once per run. */
   callsPerJob: 2,
   /** Whether a run may use a model outside the organisation. */
-  allowCloudModels: false
+  allowCloudModels: false,
+  /** A larger model that has the last word on each conflict; none means the model of the run. */
+  conflictModelId: null
 });
 
 /** What one person and one case can hold. */
@@ -56,5 +58,9 @@ export function investigationSettings(platform) {
         Number.isFinite(configured[key]) && configured[key] > 0 ? configured[key] : fallback
       ])
   );
-  return { ...numbers, allowCloudModels: configured.allowCloudModels === true };
+  return {
+    ...numbers,
+    allowCloudModels: configured.allowCloudModels === true,
+    conflictModelId: configured.conflictModelId || null
+  };
 }

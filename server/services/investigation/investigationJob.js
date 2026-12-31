@@ -40,9 +40,9 @@ async function defaultPipeline(args) {
   return (await import('./pipeline.js')).buildWorkspace(args);
 }
 
-/** The model of a run, checked again: an admin can change it while the run waits. */
-function modelOf(record, llmClient, { allowCloudModels }) {
-  const model = llmClient.findModel(record.modelId);
+/** A model of a run, checked again: an admin can change it while the run waits. */
+function modelOf(modelId, llmClient, { allowCloudModels }) {
+  const model = llmClient.findModel(modelId);
   if (!model) {
     throw new ServiceError('INVESTIGATION_MODEL_UNAVAILABLE', 'The model is no longer available');
   }
@@ -55,7 +55,12 @@ function modelOf(record, llmClient, { allowCloudModels }) {
 /** Work through one case and store what comes out. */
 async function investigate(record, { repository, llmClient, pipeline, principal, signal, waits }) {
   const settings = investigationSettings(configCache.getPlatform?.());
-  const model = modelOf(record, llmClient, settings);
+  const model = modelOf(record.modelId, llmClient, settings);
+  const { conflictModelId } = settings;
+  const conflictModel =
+    conflictModelId && conflictModelId !== model.id
+      ? modelOf(conflictModelId, llmClient, settings)
+      : null;
   // When one part fails the others must not go on asking the model.
   const ended = new AbortController();
   const within = AbortSignal.any([signal, ended.signal]);
@@ -102,20 +107,25 @@ async function investigate(record, { repository, llmClient, pipeline, principal,
       });
     }
     const { documents: readable, restore } = splitLongPages(documents);
-    const { complete, unusable } = createCaseCall({
-      llmClient,
-      model,
-      user: principal,
-      signal: within,
-      answers: await repository.answers(record),
-      allowCloudModels: settings.allowCloudModels,
-      ...(waits ? { waits } : {})
-    });
+    const answers = await repository.answers(record);
+    const callOf = used =>
+      createCaseCall({
+        llmClient,
+        model: used,
+        user: principal,
+        signal: within,
+        answers,
+        allowCloudModels: settings.allowCloudModels,
+        ...(waits ? { waits } : {})
+      });
+    const { complete, unusable } = callOf(model);
+    const recheck = conflictModel && callOf(conflictModel);
     const { title, reference, language } = record;
     const made = await pipeline({
       caseInfo: { caseId: record.id, title, reference, language },
       documents: readable,
       complete,
+      ...(recheck && { recheck: recheck.complete }),
       concurrency: settings.callsPerJob,
       onProgress
     });
@@ -134,9 +144,10 @@ async function investigate(record, { repository, llmClient, pipeline, principal,
       }),
       runId: record.jobRunId,
       modelId: model.id,
+      ...(conflictModel && { conflictModelId: conflictModel.id }),
       finishedAt,
       /** Answers of the model that could not be read, by step: something may be missing there. */
-      unusableAnswers: unusable()
+      unusableAnswers: { ...unusable(), ...recheck?.unusable() }
     };
     await save(async current => {
       const [before, review] = await Promise.all([

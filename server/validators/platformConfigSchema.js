@@ -1134,6 +1134,7 @@ export const platformConfigSchema = z
       .object({
         retentionDays: z.number().int().min(1).max(3650).optional(),
         allowCloudModels: z.boolean().optional(),
+        conflictModelId: z.string().max(200).nullable().optional(),
         maxJobMinutes: z.number().int().min(10).max(2880).optional(),
         maxConcurrentJobs: z.number().int().min(1).max(100).optional(),
         callsPerJob: z.number().int().min(1).max(32).optional()
