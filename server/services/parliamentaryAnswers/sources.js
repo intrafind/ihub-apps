@@ -579,12 +579,14 @@ export const hasQuote = (S, q) => {
     .map(key)
     .filter(Boolean);
   if (parts.length < 2 || !parts.some(x => x.length > 5)) return false;
-  // Every part stands in the source, in the order of the quote.
-  let from = 0;
-  return parts.every(x => {
-    const at = S.key.indexOf(x, from);
-    from = at + x.length;
-    return at >= 0;
+  // Every part stands in one text of the source, in the order of the quote.
+  return S.key.split('\u0001').some(text => {
+    let from = 0;
+    return parts.every(x => {
+      const at = text.indexOf(x, from);
+      from = at + x.length;
+      return at >= 0;
+    });
   });
 };
 

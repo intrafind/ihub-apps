@@ -89,7 +89,15 @@ test('missing data is not a zero', () => {
     false
   );
   assert.equal(passes('Im Jahr 2024 wurden keine Anträge bewilligt.', draft), true);
-  assert.equal(passes('Im Jahr 2024 wurden keine neuen Anträge bewilligt.', draft), true);
+  assert.equal(passes('Im Jahr 2024 wurden keine neuen Anträge bewilligt.', draft), false);
+  assert.equal(passes('Im Jahr 2024 wurden keine Anträge abgelehnt.', draft), false);
+  assert.equal(
+    passes(
+      'Im Jahr 2024 wurden keine neuen Anträge bewilligt.',
+      'Im Jahr 2024 wurden 0 neue Anträge bewilligt.'
+    ),
+    true
+  );
 });
 
 test('a figure of the question is no evidence, a limit of the question is', () => {
@@ -99,6 +107,12 @@ test('a figure of the question is no evidence, a limit of the question is', () =
   assert.equal(
     passes(source, 'Im Jahr 2024 wurden mehr als 317 Anträge bewilligt.', {
       question: 'Trifft es zu, dass im Jahr 2024 mehr als 317 Anträge bewilligt wurden?'
+    }),
+    false
+  );
+  assert.equal(
+    passes(source, 'Im Jahr 2024 wurden 317 bis 400 Anträge bewilligt.', {
+      question: 'Trifft es zu, dass im Jahr 2024 317 bis 400 Anträge bewilligt wurden?'
     }),
     false
   );
@@ -164,6 +178,9 @@ test('every part of a shortened quote stands in the source, in its order', () =>
   );
   assert.equal(hasQuote(read, 'Im Jahr 2024 wurden … 12 … bewilligt.'), false);
   assert.equal(hasQuote(read, 'bewilligt … Im Jahr 2024 wurden'), false);
+  const text = 'Im Jahr 2024 wurden 317 Anträge der Länder bewilligt.';
+  const twice = readSource({ ...sourceOf(text), a: text });
+  assert.equal(hasQuote(twice, 'bewilligt … Im Jahr 2024 wurden'), false);
 });
 
 test('reads German number words', () => {

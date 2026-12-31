@@ -629,16 +629,24 @@ const askedRange = (question, from, to) =>
 // A limit that describes a group: "Betriebe mit mehr als 50 Personen", not "es waren mehr als 50".
 const LIMITED_GROUP =
   /(?<!\p{L})(?:mit|ohne|von|bei|für|ab|aus|in|an)\s+(?:über|mehr als|mindestens|bis zu|weniger als|unter)\s+$/u;
+const GROUP = /(?<!\p{L})(?:mit|ohne|von|bei|für|zwischen)\s+$/u; // "mit 10 bis 50 Personen"
 const NO_DATA =
   /\b(?:Angaben?|Daten|Erkenntnisse?|Informationen|Kenntnis\w*|Statistik\w*|Zahlen|Auskunft|Übersicht\w*)\b|\bnicht\b[^.]*\b(?:erfasst|erhoben|bekannt|vor|möglich|ermittelt)\b/i;
 const NONE_OF =
-  /(?<!\p{L})(?:[Kk]ein(?:e[rnms]?)?|[Nn]ull)\s+(?:\p{Ll}[\p{L}-]*\s+){0,3}(\p{Lu}[\p{L}-]+)/gu;
+  /(?<!\p{L})(?:[Kk]ein(?:e[rnms]?)?|[Nn]ull)\s+((?:\p{Ll}[\p{L}-]*\s+){0,3})(\p{Lu}[\p{L}-]+)([^,;.]*)/gu;
+const VERB = /(?<!\p{L})\p{Ll}{4,}(?:t|en)(?!\p{L})/gu; // "bewilligt", "abgewiesen"
 /** Whether a quote states that there were none of what the figure counts, not that nothing is known. */
-function saysNone(quote, f, env) {
+function saysNone(quote, f, t, env) {
   if (NO_DATA.test(quote)) return false;
-  // "keine Anträge", "null neue Anträge"; not "nicht alle Anträge".
-  const none = [...norm(quote).matchAll(NONE_OF)].map(m => stem(m[1]));
-  if (!none.length || (f.noun && !none.includes(stem(f.noun)))) return false;
+  // "keine Anträge bewilligt"; not "nicht alle Anträge", "keine neuen Anträge", "keine Anträge abgelehnt".
+  const verbs = /^[^,;.]*/.exec(t.slice(f.b))[0].match(VERB) ?? [];
+  const none = [...norm(quote).matchAll(NONE_OF)].some(
+    ([, adjectives, noun, rest]) =>
+      (!f.noun || stem(noun) === stem(f.noun)) &&
+      adjectives.split(/\s+/).every(word => t.includes(word.replace(/e[nrms]?$/, ''))) &&
+      verbs.every(verb => (adjectives + rest).includes(verb))
+  );
+  if (!none) return false;
   const said = scan(quote, env.today).filter(x => x.kind === 'period');
   const asked = f.per?.list ?? [];
   return (
@@ -731,7 +739,7 @@ export function checkText(text, src, quotes, env, st, calc) {
         // zero may be written as a word in the source
         if (
           f.value === 0 &&
-          src.some((s, n) => quotes.some(q => saysNone(q, f, env) && hasQuote(Ss[n], q)))
+          src.some((s, n) => quotes.some(q => saysNone(q, f, t, env) && hasQuote(Ss[n], q)))
         )
           continue;
         const inQuestion = env.qFigures.some(
@@ -743,12 +751,18 @@ export function checkText(text, src, quotes, env, st, calc) {
           const head = t.slice(0, f.a);
           const to = /^\s?(?:bis|–|-)\s?(?:unter\s)?(\d+)/u.exec(t.slice(f.b));
           const from = /([\p{L}\d]+)\s?(?:bis|–|-)\s?(?:unter\s)?$/u.exec(head);
-          const limit = to
-            ? askedRange(env.qPlain, f.value, to[1])
-            : from
-              ? askedRange(env.qPlain, numberOfWord(from[1]) ?? Number(from[1]), f.value)
-              : (LIMITED_GROUP.test(head) || (/^Jahr/.test(f.noun) && LIMITED_AGE.test(head))) &&
-                env.qFigures.some(g => eq(g.value, f.value) && g.approx === f.approx);
+          const start = from ? head.slice(0, from.index) : head;
+          const group =
+            LIMITED_GROUP.test(head) ||
+            (/^Jahr/.test(f.noun) && LIMITED_AGE.test(head)) ||
+            ((to || from) && (GROUP.test(start) || /^Jahr/.test(f.noun)));
+          const limit =
+            group &&
+            (to
+              ? askedRange(env.qPlain, f.value, to[1])
+              : from
+                ? askedRange(env.qPlain, numberOfWord(from[1]) ?? Number(from[1]), f.value)
+                : env.qFigures.some(g => eq(g.value, f.value) && g.approx === f.approx));
           add(
             limit ? 'statement_no_source' : 'figure_not_in_source',
             limit ? 'warn' : 'error',

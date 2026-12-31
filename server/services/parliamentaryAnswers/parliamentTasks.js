@@ -19,6 +19,9 @@ const MAX_INQUIRY_CHARS = 600_000;
 /** The most questions of one inquiry; the workflow goes through as many. */
 export const MAX_QUESTIONS = 200;
 
+/** The longest question that is drafted; a longer one is an annex the split took along. */
+const MAX_QUESTION_CHARS = 8000;
+
 export function actionError(code, message) {
   return Object.assign(new Error(message), { code });
 }
@@ -55,17 +58,22 @@ function split({ files, text }) {
       `The inquiry has ${inquiry.questions.length} questions, at most ${MAX_QUESTIONS} can be drafted at once`
     );
   }
+  const cut = inquiry.questions.filter(({ text }) => text.length > MAX_QUESTION_CHARS);
   return {
     title: inquiry.title || '',
     intro: (inquiry.intro || '').slice(0, 1500),
-    warnings: inquiry.warnings,
+    warnings: [
+      ...inquiry.warnings,
+      ...cut.map(
+        ({ n }) =>
+          `Frage ${n} ist sehr lang. Nur die ersten ${MAX_QUESTION_CHARS} Zeichen wurden berücksichtigt.`
+      )
+    ],
     today: today(),
-    questions: inquiry.questions.map(({ n, text: question }, index) => ({
-      key: index + 1,
-      n,
-      text: question,
-      queries: queriesOf(question, inquiry.title)
-    }))
+    questions: inquiry.questions.map(({ n, text }, index) => {
+      const question = text.slice(0, MAX_QUESTION_CHARS);
+      return { key: index + 1, n, text: question, queries: queriesOf(question, inquiry.title) };
+    })
   };
 }
 
