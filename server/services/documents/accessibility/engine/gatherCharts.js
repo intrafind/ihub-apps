@@ -27,10 +27,13 @@ import {
   widthOf,
   within
 } from './boxes.js';
+import { provenCharts } from './chartEvidence.js';
 import { barsOf, isSolid } from './drawnBars.js';
+import { gatherDiagrams } from './gatherDiagrams.js';
 import { gatherMaps } from './gatherMaps.js';
 import { stripsIn } from './joinStrips.js';
 import { linesOf } from './legends.js';
+import { openTables } from './openTables.js';
 import { sortLegends } from './sortLegends.js';
 import { splitPanels } from './splitPanels.js';
 import { gathererOf } from './readingView.js';
@@ -148,6 +151,8 @@ class Page {
     this.bars = [];
     /** Figures that hold one of several drawings of the same kind. */
     this.panels = new Set();
+    /** Places that are charts for sure, from `provenCharts`. */
+    this.proven = [];
     this.owned = owned;
   }
 
@@ -450,6 +455,25 @@ const isAtDrawing = ({ box, size }, { drawn, letters, labels }) =>
   letters.some(letter => Math.max(...gapsOf(box, letter)) < 0.6 * size) ||
   labels.some(label => Math.max(...gapsOf(box, label.box)) < size);
 
+/**
+ * A text in a proven chart: on its drawing, or short names in rows right under it. A row of names
+ * can be one text.
+ */
+function isInProven({ box, size, node, lines }, { proven, labels }) {
+  if (HEADING.test(node.role)) return false;
+  return proven.some(({ box: chart, axis }) => {
+    const whole = axis ? join(chart, axis) : chart;
+    if (shareIn(box, whole) > 0.9) return true;
+    if (!lines.every(({ count }) => count <= LONGEST_LABEL)) return false;
+    const [across, up] = gapsOf(box, chart);
+    if (across > 0 || box[3] > chart[1] + size) return false;
+    const isUnderName = labels.some(
+      label => label.box[1] >= box[3] - size && Math.max(...gapsOf(label.box, box)) < 0.8 * size
+    );
+    return up < 1.5 * size || (up < 5 * size && isUnderName);
+  });
+}
+
 /** What an axis counts stands over its numbers or under the middle of the chart; an average beside its line. */
 function isAxisName({ box, size, text, kind, count, node }, chartAround) {
   const { box: chart, core, frame, labels, drawn } = chartAround;
@@ -700,6 +724,28 @@ const isAtNumbers = (label, numbers, page) =>
     })
   );
 
+/** Texts of a proven chart that no rule took. */
+function completeProven(chart, nodes, taken, page) {
+  const rest = nodes.flatMap(node => {
+    if (node.role !== 'P' || taken.has(node) || ABOUT.test(page.textOf(node))) return [];
+    if (contentOf(node).some(({ annotation }) => annotation !== undefined)) return [];
+    const seen = page.look(node);
+    if (!seen) return [];
+    const lines = linesOf(seen.letters).map(({ text }) => ({
+      count: (text.match(LETTERS) || []).length
+    }));
+    return [{ ...seen, text: page.textOf(node), kind: 'name', names: 1, reach: seen.box, lines }];
+  });
+  for (let isMore = true; isMore;) {
+    const next = rest.filter(label => !chart.labels.includes(label) && isInProven(label, chart));
+    isMore = next.length > 0;
+    for (const label of next) {
+      chart.labels.push(label);
+      chart.box = join(chart.box, label.box);
+    }
+  }
+}
+
 /** The names of slices, each over or under its number, when the numbers are labels already. */
 function nameNumbers(chart, rest, peers, page) {
   const numbers = peers.filter(isShare);
@@ -898,20 +944,47 @@ function splitCharts(figure, page, nextId) {
   return nodes.slice(1);
 }
 
-/** Charts that nobody took for one: their bars are left, and their labels are loose texts. */
+/** What is drawn in a real table belongs to the table, also beside a chart. */
+function outsideTables(charts, nodes) {
+  const tables = nodes.filter(({ role, box }) => role === 'Table' && box);
+  if (!tables.length) return charts;
+  return charts.flatMap(chart => {
+    const isBehind = (box, table) =>
+      Boolean(chart.axis) &&
+      table.box[0] > chart.axis[2] + SMALLEST_SIDE &&
+      gapsOf(table.box, chart.box)[1] === 0 &&
+      box[2] > table.box[0];
+    const shapes = chart.shapes.filter(
+      ({ box }) =>
+        !tables.some(table => shareIn(padded(box), table.box) > 0.5 || isBehind(box, table))
+    );
+    if (!shapes.length) return [];
+    // Only some pieces of a shape can belong to the chart.
+    const box = within(shapes.map(shape => shape.box).reduce(join), chart.box);
+    return tables.some(table => shareIn(table.box, box) > 0.5) ? [] : [{ ...chart, shapes, box }];
+  });
+}
+
+/** Charts that nobody took for one: their bars or curves are left, and their labels are loose texts. */
 function addCharts(nodes, page, nextId) {
   const added = [];
-  for (const shapes of barsOf(page.free, page.area)) {
+  const found = [
+    ...page.proven.map(({ shapes }) => ({ shapes, isProven: true })),
+    ...barsOf(page.free, page.area).map(shapes => ({ shapes }))
+  ];
+  for (const { shapes, isProven } of found) {
     const free = shapes.filter(shape => page.free.includes(shape));
     if (!free.length) continue;
     const box = shapes.map(shape => shape.box).reduce(join);
     const numbers = page.numbersIn([box[0] - 40, box[1] - 15, box[2] + 40, box[3] + 15]);
-    if (numbers < FEWEST_LABELS || page.hasWordsOn(shapes)) continue;
+    if (!isProven && (numbers < FEWEST_LABELS || page.hasWordsOn(shapes))) continue;
     page.bars.push(box);
-    const host = nodes.find(
-      ({ role, box: other, isPicture }) =>
-        role === 'Figure' && !isPicture && other && common(box, other) > 0
-    );
+    const [host] = [...nodes, ...added]
+      .filter(
+        ({ role, box: other, isPicture }) =>
+          role === 'Figure' && !isPicture && other && common(box, other) > 0
+      )
+      .sort((a, b) => common(box, b.box) - common(box, a.box));
     const content = { page: page.index, keys: free.map(shape => page.hold(shape)) };
     if (host) host.content = [...contentOf(host), content];
     else {
@@ -1033,7 +1106,11 @@ function chartsOf(nodes, page) {
     )
     .map(node => {
       if (!node.isPicture) page.complete(node);
-      return { node, ...page.drawnBy(node), labels: [], pieces: [] };
+      const drawing = page.drawnBy(node);
+      const proven = node.isPicture
+        ? []
+        : page.proven.filter(({ box }) => shareIn(box, drawing.core) > 0.5);
+      return { node, ...drawing, proven, labels: [], pieces: [] };
     })
     .sort((a, b) => areaOf(b.box) - areaOf(a.box));
   // The `1` on a slice at the foot of the page is no page number.
@@ -1065,17 +1142,23 @@ function chartsOf(nodes, page) {
     const over = running.filter(({ box }) => shareIn(box, figure.box) > 0.5);
     const covered = over.reduce((sum, { count, size }) => sum + 0.5 * count * size ** 2, 0);
     const isWide = areaOf(figure.box) > 0.4 * page.area;
-    if (covered > (isWide ? 0.01 : 0.12) * areaOf(figure.box)) continue;
-    if (!figure.node.isPicture && figure.signs < FEWEST_LABELS) continue;
+    if (!figure.proven.length && covered > (isWide ? 0.01 : 0.12) * areaOf(figure.box)) continue;
+    if (!figure.node.isPicture && !figure.proven.length && figure.signs < FEWEST_LABELS) continue;
+    // One pile of bars looks like the stripes of a table.
+    if (figure.proven.length && !figure.drawn.length)
+      figure.drawn = page.shapesOf(figure.node).map(({ box }) => box);
     const others = figures.filter(other => other !== figure && isFree(other));
     figure.frame = page.frameOf(
       figure.core,
       others.filter(({ core }) => areaOf(core) > SMALLEST_AREA).map(({ core }) => core)
     );
-    // A label goes to the chart it is closest to.
+    // A label goes to the chart it is closest to, and what an axis counts to the one it stands beside.
+    const isAxisOf = ({ box, isTurned }, { proven }) =>
+      isTurned && proven.some(chart => isBeside(box, chart.box, 1));
     const own = labels.filter(
       label =>
         isFree(label) &&
+        (isAxisOf(label, figure) || !others.some(other => isAxisOf(label, other))) &&
         !others.some(
           other =>
             areaOf(other.box) > SMALLEST_AREA &&
@@ -1093,10 +1176,12 @@ function chartsOf(nodes, page) {
     const isChart = figure.node.isPicture
       ? numbers + onPicture >= FEWEST_LABELS
       : inside + figure.labels.reduce((sum, label) => sum + label.names, 0) >= FEWEST_LABELS;
-    if (!isChart) continue;
+    if (!isChart && !figure.proven.length) continue;
     for (const other of others) {
       if (page.panels.has(other.node)) continue;
       if (!isPiece(other, figure)) continue;
+      // Two charts, each with an axis of its own.
+      if (figure.proven.length && other.proven.some(own => !figure.proven.includes(own))) continue;
       figure.pieces.push(other);
       figure.box = join(figure.box, other.box);
       taken.add(other.node);
@@ -1117,6 +1202,13 @@ function chartsOf(nodes, page) {
         page
       );
     }
+    if (figure.proven.length)
+      completeProven(
+        figure,
+        nodes,
+        new Set([...taken, ...figure.labels.map(({ node }) => node)]),
+        page
+      );
     for (const { node } of figure.labels) taken.add(node);
     if (figure.labels.length || figure.pieces.length) charts.push(figure);
   }
@@ -1183,14 +1275,31 @@ export function gatherCharts(plan, pages) {
     if (!pages[index] || isScan(pages[index])) continue;
     gather ??= gathererOf(pages);
     const page = new Page(pages[index], index, gather, owned.get(index) || new Set());
+    const lines = linesOf([...page.letters.values()].flat());
+    page.proven = provenCharts(lines, page.shapes, page.area);
+    for (const { table, texts } of openTables(nodes, page.proven, page, nextId)) {
+      for (const list of [nodes, plan.children]) list.splice(list.indexOf(table), 1, ...texts);
+    }
+    page.proven = outsideTables(page.proven, nodes);
     const added = addCharts(nodes, page, nextId);
-    if (!added.length && !nodes.some(({ role }) => role === 'Figure')) continue;
     const place = (node, before) => {
       for (const list of [nodes, plan.children]) {
         if (list.includes(node)) list.splice(list.indexOf(node), 1);
         list.splice(list.indexOf(before) + 1, 0, node);
       }
     };
+    for (const { node, before, parts } of gatherDiagrams(nodes, page, nextId)) {
+      node.text = gather({ content: node.content }).text;
+      node.box = node.box.map(round);
+      place(node, before);
+      for (const part of parts) {
+        gone.add(part);
+        nodes.splice(nodes.indexOf(part), 1);
+      }
+      stats.charts += 1;
+      stats.labels += parts.length;
+    }
+    if (!added.length && !nodes.some(({ role }) => role === 'Figure')) continue;
     for (const node of [...joinStrips(nodes, page), ...joinTwins(nodes, page)]) {
       gone.add(node);
       nodes.splice(nodes.indexOf(node), 1);
@@ -1263,6 +1372,8 @@ export function gatherCharts(plan, pages) {
       const pieces = parts.filter(isPiece).map(looks);
       const labels = parts.filter(part => !isPiece(part)).map(looks);
       merge({ node, box, labels, pieces }, page).forEach(part => gone.add(part));
+      // Many names and points beside an axis are a chart.
+      if (page.proven.some(({ box: chart }) => shareIn(chart, box) > 0.5)) delete node.isMap;
       stats.maps += 1;
     }
   }

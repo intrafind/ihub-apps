@@ -290,7 +290,7 @@ describe('charts', () => {
       '0 50 100 Mai Juni Juli August Erwachsene mit Karte Kinder und Jugendliche bis zum Alter von 17'
     );
     // The letters stay in the file, in the figure, and the figure covers them.
-    assert.equal(chart.content.length, 10);
+    assert.equal(chart.content.length, 11);
     assert.ok(chart.box[0] <= 84 && chart.box[1] <= 485 && chart.box[2] >= 450);
     assert.deepEqual(stats, { charts: 1, labels: 9, pieces: 0, maps: 0 });
   });
@@ -959,5 +959,159 @@ describe('a page with very many shapes', () => {
       drawings.map(({ content }) => content.flatMap(({ keys }) => keys).length),
       [130000, 130000]
     );
+  });
+});
+
+describe('a chart nobody took for a picture', () => {
+  /** Six bars in two colors on an axis from 0 to 30, as shapes that no figure holds. */
+  const bars = page => {
+    const axis = ['0', '10', '20', '30'].map((text, at) => page.write(text, 80, 496 + 40 * at));
+    [12, 24, 15, 21, 18, 9].forEach((value, at) => {
+      const left = 110 + 35 * at + 5 * (at % 2);
+      const color = at % 2 ? [200, 0, 0] : [0, 0, 200];
+      page.draw([left, 500, left + 24, 500 + 4 * value], { color });
+    });
+    return axis;
+  };
+  /** Turns texts of the page into the cells of a table, two in each row. */
+  const asTable = (page, texts, box) => {
+    const at = page.children.indexOf(texts[0]);
+    const cells = texts.map(text => {
+      page.children.splice(page.children.indexOf(text), 1);
+      return { id: 100 + text.id, role: 'TD', text: text.text, content: text.content };
+    });
+    const rows = Array.from({ length: Math.ceil(cells.length / 2) }, (_, row) => ({
+      role: 'TR',
+      children: cells.slice(2 * row, 2 * row + 2)
+    }));
+    const table = { id: 99, role: 'Table', box, children: [{ role: 'TBody', children: rows }] };
+    page.children.splice(at, 0, table);
+    return table;
+  };
+  const figuresOf = ({ plan }) => plan.children.filter(({ role }) => role === 'Figure');
+  const wordsOf = ({ text }) => text.split(' ').sort();
+
+  it('is a figure when its words came out as a small table', () => {
+    const page = sheet();
+    page.write('Die Belastung der Mieter ist in zehn Jahren gestiegen.', 80, 700);
+    const names = ['2008', '2013', '2018'].map((text, at) => page.write(text, 120 + 75 * at, 485));
+    const labels = [...bars(page), ...names];
+    asTable(page, labels, [80, 485, 320, 625]);
+    const found = page.gather();
+    const [figure, ...others] = figuresOf(found);
+    assert.equal(others.length, 0);
+    assert.deepEqual(rolesOf(found.plan).length, 2);
+    assert.deepEqual(wordsOf(figure), ['0', '10', '20', '2008', '2013', '2018', '30']);
+    const keys = figure.content.flatMap(({ keys: own }) => own);
+    assert.equal(keys.filter(key => key.startsWith('p')).length, 6);
+  });
+
+  it('stays a table when the numbers stand in no axis, also with colored cells', () => {
+    const page = sheet();
+    const texts = ['1', '12', '2', '24', '3', '15', '4', '9'].map((text, at) => {
+      const [left, bottom] = [100 + 100 * (at % 2), 600 - 30 * Math.floor(at / 2)];
+      page.draw([left - 5, bottom - 8, left + 90, bottom + 20], { color: [220, 230, 240] });
+      return page.write(text, left, bottom);
+    });
+    const table = asTable(page, texts, [95, 500, 295, 620]);
+    const { plan } = page.gather();
+    assert.deepEqual(plan.children, [table]);
+  });
+
+  it('keeps a real table beside it', () => {
+    const page = sheet();
+    bars(page);
+    const texts = ['Jahr', 'Zahl', '2008', '36', '2013', '36', '2018', '27'].map((text, at) =>
+      page.write(text, 350 + 60 * (at % 2), 600 - 25 * Math.floor(at / 2))
+    );
+    const table = asTable(page, texts, [345, 520, 450, 612]);
+    const found = page.gather();
+    assert.ok(found.plan.children.includes(table));
+    const [figure] = figuresOf(found);
+    assert.ok(figure.box[2] < 345);
+  });
+
+  it('is a figure when it is drawn from lines only', () => {
+    const page = sheet();
+    ['0', '10', '20', '30'].forEach((text, at) => {
+      page.write(text, 80, 496 + 40 * at);
+      page.draw([100, 500 + 40 * at, 400, 500 + 40 * at], { points: 2, isLine: true });
+    });
+    [500, 560, 530, 600, 580, 610].forEach((y, at, all) => {
+      if (!at) return;
+      const [low, high] = [all[at - 1], y].sort((a, b) => a - b);
+      page.draw([50 + 50 * at, low, 100 + 50 * at, high], { points: 2, isLine: true });
+    });
+    ['2008', '2013', '2018'].forEach((text, at) => page.write(text, 100 + 120 * at, 484));
+    page.write('Die Zahl der Anträge steigt seit dem Jahr 2008 fast ohne Pause.', 80, 440);
+    const found = page.gather();
+    const [figure] = figuresOf(found);
+    assert.deepEqual(wordsOf(figure), ['0', '10', '20', '2008', '2013', '2018', '30']);
+    assert.equal(found.plan.children.length, 2);
+  });
+
+  it('is a figure when pieces of one pile are as long as their numbers say', () => {
+    const pile = values => {
+      const page = sheet();
+      let bottom = 300;
+      for (const [value, height] of values) {
+        page.draw([100, bottom, 160, bottom + height], { color: [200, 200, 200] });
+        page.write(value, 118, bottom + height / 2 - 4);
+        page.write(`${bottom} fällig`, 175, bottom + height / 2 - 4);
+        bottom += height;
+      }
+      return figuresOf(page.gather()).length;
+    };
+    const sizes = [
+      ['64,1', 64.1],
+      ['49,3', 49.3],
+      ['32,6', 32.6],
+      ['89,9', 89.9]
+    ];
+    assert.equal(pile(sizes), 1);
+    // The cells of a column, one of them higher because of a second line.
+    assert.equal(pile(sizes.map(([text], at) => [text, at === 1 ? 44 : 30])), 0);
+  });
+
+  it('is no figure when rows are numbered from the top or from the bottom', () => {
+    const page = sheet();
+    [1, 2, 3, 4, 5].forEach((_, at) => {
+      page.write(`${5 - at}`, 80, 600 - 20 * at);
+      page.write('Antrag auf Wohngeld', 110, 600 - 20 * at);
+      page.draw([75, 595 - 20 * at, 400, 595 - 20 * at], { points: 2, isLine: true });
+    });
+    assert.equal(figuresOf(page.gather()).length, 0);
+  });
+
+  describe('drawn from boxes and arrows', () => {
+    const boxes = (page, { gap = 30 } = {}) =>
+      ['Antrag stellen', 'Antrag prüfen', 'Bescheid geben'].map((text, at) => {
+        const left = 80 + (120 + gap) * at;
+        page.draw([left, 500, left + 120, 560], { color: [180, 210, 240] });
+        if (at && gap) page.draw([left - gap, 526, left, 534], { points: 7 });
+        return page.write(text, left + 20, 526);
+      });
+
+    it('is one figure when a name stands at it', () => {
+      const page = sheet();
+      boxes(page);
+      const name = page.write('Abbildung 2: Der Weg eines Antrags', 80, 480);
+      const { plan } = page.gather();
+      assert.deepEqual(rolesOf(plan), [
+        'Figure Antrag stellen Antrag prüfen Bescheid geben',
+        `P ${name.text}`
+      ]);
+      assert.equal(plan.children[0].content.flatMap(({ keys }) => keys).length, 8);
+    });
+
+    it('stays text without a name, and when its boxes touch like cells', () => {
+      const named = sheet();
+      boxes(named, { gap: 0 });
+      named.write('Abbildung 2: Der Weg eines Antrags', 80, 480);
+      const page = sheet();
+      boxes(page);
+      for (const { plan } of [named.gather(), page.gather()])
+        assert.ok(plan.children.every(({ role }) => role === 'P'));
+    });
   });
 });

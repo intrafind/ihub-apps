@@ -379,6 +379,8 @@ const groupOf = entries => ({
   entries: entries.map(({ text }) => text),
   signs: entries.map(({ sign }) => sign.box),
   colors: [...new Set(entries.flatMap(({ sign }) => sign.colors || []))],
+  // A sign of several colors has none that names it.
+  colorsOfEntries: entries.map(({ sign }) => (sign.colors?.length === 1 ? sign.colors[0] : null)),
   tops: entries.map(({ box }) => box[3]),
   isTight: isTight(entries)
 });
@@ -438,7 +440,7 @@ function addCounts(group, lines) {
  * @param {{ hasKeys?: boolean, widest?: number }} [options] - `hasKeys`: also names with a letter for a
  *   sign; `widest`: points of a sign.
  * @returns {Array<{ box: number[], entries: string[], heading?: string, isKeys?: boolean,
- *   colors?: string[] }>} `colors`: of the filled signs.
+ *   colors?: string[], colorsOfEntries?: Array<string|null> }>} `colors`: of the filled signs.
  *   From the left, each from the top. A heading is only there when the file has one.
  */
 export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN } = {}) {

@@ -15,6 +15,7 @@ import { isSolid } from './drawnBars.js';
 import { isSign, signOf } from './gatherCharts.js';
 import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
+import { measuredBars } from './measuredBars.js';
 import { pyramidOf } from './pyramid.js';
 import { thinSlicesOf } from './thinSlices.js';
 
@@ -129,7 +130,7 @@ export function valueOf(text) {
  * The numbers of a line that count evenly at even distances. A value can stand among them, and an
  * axis can begin with a break: `0`, `92`, `94`, `96`.
  */
-function evenNumbers(line, axis) {
+export function evenNumbers(line, axis) {
   const points = line.map(label => ({
     label,
     at: middleOf(label.box, axis),
@@ -666,19 +667,35 @@ function factsOfOne(figure, page) {
       ).length,
       isFrame: ({ box }) => labels.filter(label => gapOf(label.box, box) === 0).length > 1
     });
-  const entries = [
-    ...new Set(legendsOf(labels, near, isMap || figure.isPicture).flatMap(own => own.entries))
-  ];
+  const colors = new Set(single.map(({ color }) => String(color)));
+  const measured =
+    !pyramid && categories && !figure.isMap
+      ? measuredBars(single, {
+          isUpright,
+          numbers: valued.filter(({ isAxis }) => isAxis),
+          categoryOf: wholeNames(single, categories, labels).categoryOf,
+          seriesOf: ({ color }) => (colors.size > 1 ? names.get(String(color)) : '')
+        })
+      : [];
+  const ownLegends = legendsOf(labels, near, isMap || figure.isPicture);
+  const entries = [...new Set(ownLegends.flatMap(own => own.entries))];
+  const signColors = new Map(
+    ownLegends.flatMap(({ entries: own, colorsOfEntries = [] }) =>
+      own.map((text, at) => [text, colorsOfEntries[at]]).filter(([, color]) => color)
+    )
+  );
   const scale = hasAxis ? undefined : scaleOf(labels);
   const title = titleInside(labels, figure.box);
   // The names of the legend can be the largest letters.
   const inside = entries.some(entry => title?.includes(entry)) ? undefined : title;
   return {
     ...(isMap ? { isMap } : {}),
+    ...(isMap && signColors.size ? { signColors } : {}),
     ...(scale ? { scale } : {}),
     ...(inside ? { inside } : {}),
     ...(extremes && !isMap ? { bars: extremes } : {}),
     ...(pyramid ? { pyramid } : {}),
+    ...(measured.length && !isMap ? { measured } : {}),
     labels: labels.map(({ text, box, isNumber, series, category, isAxis, isSum }) => ({
       text,
       place: placeIn(box, figure.box),
@@ -720,7 +737,7 @@ function figuresOf(nodes, found = []) {
  *   scale?: string, inside?: string, boxes?: string[],
  *   labels: Array<{ text: string, place: number[], isNumber: boolean, isAxis?: boolean,
  *   isSum?: boolean, series?: string, category?: string }> }>}
- *   `bars`: which bars are the highest and the lowest, from `extremesOf`. `pyramid`: from `pyramidOf`. `colors`: the legend, when it stands outside of the drawing. `inside`: the title that stands in the drawing. `boxes`: the texts of the page that
+ *   `measured`: from `measuredBars`. `signColors`: of a map, the colors of the signs by their entries. `bars`: which bars are the highest and the lowest, from `extremesOf`. `pyramid`: from `pyramidOf`. `colors`: the legend, when it stands outside of the drawing. `inside`: the title that stands in the drawing. `boxes`: the texts of the page that
  *   lie on the picture. `foreign`: nodes with a short text that belongs to another picture of the page.
  */
 export function factsOf(figures, plan, pages = []) {
@@ -801,13 +818,28 @@ const quoted = names =>
 
 /** What the file says about a drawing, or nothing when it has no letters. */
 export function labelsText(facts = {}) {
-  const { title, inside, scale, legend = [], colors, bars, pyramid, labels = [] } = facts;
+  const {
+    title,
+    inside,
+    scale,
+    legend = [],
+    colors,
+    signColors,
+    bars,
+    pyramid,
+    measured,
+    labels = []
+  } = facts;
   if (!labels.length) return '';
   return [
     ...(title ? [`Title: ${title}`] : []),
     ...(inside && inside !== title ? [`Title in the picture: ${inside}`] : []),
     ...(scale ? [`Scale: ${scale}`] : []),
-    ...(legend.length && !colors ? [`Legend: ${legend.join('; ')}`] : []),
+    ...(legend.length && !colors
+      ? [
+          `Legend: ${legend.map(name => (signColors?.has(name) ? `${name} = ${hexOf(signColors.get(name))}` : name)).join('; ')}`
+        ]
+      : []),
     ...(colors
       ? [
           `Legend, outside of the picture: ${colors.map(({ color, name }) => `${hexOf(color)} = ${name}`).join('; ')}`
@@ -825,6 +857,11 @@ export function labelsText(facts = {}) {
     ...(pyramid
       ? [
           `Age pyramid, measured in the drawing: ${pyramid.sides.map(({ name, peak, dips }) => `"${name}" longest at the age of ${peak.age}, clearly shorter at ${dips.map(({ age }) => age).join(', ') || 'no age'}`).join('; ')}. Give no values`
+        ]
+      : []),
+    ...(measured
+      ? [
+          `Bars, measured in the drawing against its axis: ${[...Map.groupBy(measured, ({ series }) => series)].map(([series, own]) => `${series ? `"${series}" ` : ''}${own.map(({ category, value }) => `at "${category}" about ${value}`).join(', ')}`).join('; ')}. Give these values as estimates. A bar that is missing here is in the picture all the same: read it off the axis`
         ]
       : []),
     ...labels.slice(0, MOST_LABELS).map(lineOf)
