@@ -4,6 +4,7 @@
 /** What the file says about a chart, the check of an answer about it, and descriptions that say nothing. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { PDFDocument, rgb } from 'pdf-lib';
 import { MAX_ALT_LENGTH } from '../../shared/pdfAccessibility/repair.js';
 import {
   factsOf,
@@ -11,12 +12,15 @@ import {
   valueOf
 } from '../services/documents/accessibility/engine/chartFacts.js';
 import { findEmptyWords } from '../services/documents/accessibility/engine/emptyWords.js';
+import { measuredBars } from '../services/documents/accessibility/engine/measuredBars.js';
 import { pyramidOf } from '../services/documents/accessibility/engine/pyramid.js';
 import { thinSlicesOf } from '../services/documents/accessibility/engine/thinSlices.js';
 import {
   requestOf,
   wordsOf
 } from '../services/documents/accessibility/service/describePictures.js';
+
+import { picturesOf } from '../services/documents/accessibility/service/pagePictures.js';
 
 const BLUE = [0, 0, 200];
 const RED = [200, 0, 0];
@@ -992,5 +996,210 @@ describe('a number beside two thin slices of a pie', () => {
     assert.equal(nameOf(slice(30, 32, 'Mitfahrer'), slice(32, 36, 'P&R')), 'P&R');
     assert.equal(nameOf(slice(30, 33, 'Mitfahrer'), slice(33, 36, 'P&R')), undefined);
     assert.equal(thinSlicesOf([half([0, 0, 100, 10]), half([0, 0, 90, 10])]), null);
+  });
+});
+
+describe('a chart with two series', () => {
+  /** The bars of `pairedBars`, without a number at them. */
+  const unnumbered = () => {
+    const page = sheet();
+    const figure = pairedBars(page);
+    // The numbers of the bars follow the four of the axis, and stand behind each bar.
+    const keys = figure.content[0].keys;
+    const isValue = (key, at) => !key.startsWith('p') && keys[at - 1]?.startsWith('p') && at < 19;
+    figure.content = [{ page: 0, keys: keys.filter((key, at) => !isValue(key, at)) }];
+    return page.facts(figure);
+  };
+  const first = ['2008', '2013', '2018'].map((year, at) =>
+    entry('Mieter', year, ['12', '15', '18'][at], 'estimate')
+  );
+
+  it('gets what its bars are worth from the drawing', () => {
+    const facts = unnumbered();
+    assert.deepEqual(
+      facts.measured.map(({ series, category, value }) => [series, category, value]),
+      [
+        ['Mieter', '2008', 12],
+        ['Eigentümer', '2008', 24],
+        ['Mieter', '2013', 15],
+        ['Eigentümer', '2013', 21],
+        ['Mieter', '2018', 18],
+        ['Eigentümer', '2018', 9]
+      ]
+    );
+    assert.match(labelsText(facts), /measured in the drawing.*"Eigentümer" at "2008" about 24/);
+    const { alt } = wordsOf(answer([...first, entry('Eigentümer', '2008', '20', 'estimate')]), {
+      facts
+    });
+    assert.match(alt, /Eigentümer: 2008 etwa 24; 2013 etwa 21; 2018 etwa 9\./);
+    assert.doesNotMatch(alt, /fehlen/);
+  });
+
+  it('leaves out a bar whose name is only the mark of a footnote', () => {
+    const at = value => ({ box: [0, value * 10 - 4, 10, value * 10 + 4], value });
+    const found = measuredBars(
+      [3, 5, 7].map((value, index) => ({ box: [20 * index, 0, 20 * index + 10, value * 10] })),
+      {
+        isUpright: true,
+        numbers: [0, 5, 10].map(at),
+        categoryOf: ({ box }) => ['Gas', 'Holz', '1)'][box[0] / 20],
+        seriesOf: () => ''
+      }
+    );
+    assert.deepEqual(
+      found.map(({ category, value }) => [category, value]),
+      [
+        ['Gas', 3],
+        ['Holz', 5]
+      ]
+    );
+  });
+
+  it('measures nothing against an axis that does not begin where the bars stand', () => {
+    const page = sheet();
+    const keys = ['50', '60', '70', '80'].map((text, at) => page.letters(text, 80, 496 + 40 * at));
+    [60, 90, 120].forEach((height, at) => {
+      keys.push(page.draw([110 + 60 * at, 500, 140 + 60 * at, 500 + height], BLUE));
+      keys.push(page.letters(`200${at}`, 115 + 60 * at, 485));
+    });
+    const chart = page.add('Figure', [80, 485, 310, 630], { content: [{ page: 0, keys }] });
+    assert.equal(page.facts(chart).measured, undefined);
+  });
+
+  it('says that values are missing when one has a single value, and a person looks at it', () => {
+    const facts = { labels: [], legend: ['Mieter', 'Eigentümer'] };
+    const one = wordsOf(answer([...first, entry('Eigentümer', '2008', '24', 'estimate')]), {
+      facts
+    });
+    assert.match(one.alt, /Zu „Eigentümer“ fehlen hier Werte\./);
+    assert.equal(isSure(one), false);
+    const none = wordsOf(answer(first), { facts, language: 'en' });
+    assert.match(none.alt, /Values of “Eigentümer” are missing here\./);
+    assert.equal(isSure(none), false);
+  });
+
+  it('says nothing of the kind when each number of the file is said', () => {
+    const labels = ['12', '15', '18', '24'].map(text => ({ text, isNumber: true, place: [0, 0] }));
+    const values = [...first.map(own => ({ ...own, from: 'label' })), entry('Ziel', '2018', '24')];
+    const { alt } = wordsOf(answer(values), { facts: { labels, legend: ['Mieter', 'Ziel'] } });
+    assert.doesNotMatch(alt, /fehlen/);
+  });
+});
+
+describe('an answer about a map', () => {
+  const texts = [
+    'Bevölkerung im Kreis',
+    'Abnahme',
+    'unter 2 %',
+    'über 2 %',
+    'Zunahme',
+    'unter 2 %',
+    'über 2 %',
+    'geplante Straße',
+    'Altdorf',
+    'Neustadt',
+    'Bergheim'
+  ];
+  const facts = {
+    isMap: true,
+    legend: ['Abnahme: unter 2 %', 'geplante Straße'],
+    labels: texts.map(text => ({ text, isNumber: false, place: [0, 0] }))
+  };
+  const map = more => ({
+    kind: 'content',
+    description: 'Karte zur Bevölkerung im Kreis.',
+    unit: '',
+    values: [],
+    legend: [
+      { group: 'Abnahme', text: 'unter 2 %', sign: 'hellrote Fläche' },
+      { group: 'Zunahme', text: 'unter 2 %', sign: 'hellblaue Fläche' },
+      { group: '', text: 'geplante Straße', sign: 'gestrichelte rote Linie' }
+    ],
+    places: [
+      { name: 'Altdorf', class: 'Abnahme: unter 2 %', sure: true },
+      { name: 'Neustadt', class: 'Zunahme: unter 2 %', sure: true }
+    ],
+    sure: true,
+    ...more
+  });
+  const say = (more, own = facts) => wordsOf(map(more), { near: '', facts: own });
+
+  it('says each entry of the legend with its sign, and the class of each place', () => {
+    const said = say();
+    assert.match(
+      said.alt,
+      /Legende: Abnahme: unter 2 % \(hellrote Fläche\)\. Zunahme: unter 2 % \(hellblaue Fläche\)\. geplante Straße \(gestrichelte rote Linie\)\./
+    );
+    assert.match(
+      said.alt,
+      /Zuordnung: Abnahme, unter 2 %: Altdorf\. Zunahme, unter 2 %: Neustadt\./
+    );
+    assert.doesNotMatch(said.alt, /Auch in der Legende/);
+    assert.equal(isSure(said), true);
+  });
+
+  it('leaves out names the page does not have, and looks at it again', () => {
+    const said = say({
+      legend: [...map().legend, { group: '', text: 'Naturschutzgebiet', sign: 'grüne Fläche' }],
+      places: [...map().places, { name: 'Talheim', class: 'geplante Straße', sure: true }]
+    });
+    assert.doesNotMatch(said.alt, /Naturschutzgebiet|Talheim/);
+    assert.equal(isSure(said), false);
+  });
+
+  it('names a place without a class when nobody can tell it for sure', () => {
+    const twice = say({
+      places: [
+        { name: 'Altdorf', class: 'Abnahme: unter 2 %', sure: true },
+        { name: 'Neustadt', class: 'unter 2 %', sure: true },
+        { name: 'Bergheim', class: 'Zunahme: unter 2 %', sure: false }
+      ]
+    });
+    assert.match(twice.alt, /Nicht sicher zuzuordnen: Neustadt, Bergheim\./);
+    assert.match(twice.alt, /Zuordnung: Abnahme, unter 2 %: Altdorf\. Nicht/);
+    assert.equal(isSure(twice), false);
+  });
+
+  it('takes the legend of a map that is only a picture as it was read', () => {
+    const said = say({}, { labels: [] });
+    assert.match(said.alt, /gestrichelte rote Linie/);
+    assert.match(said.alt, /Neustadt/);
+    for (const bad of [
+      { legend: 'x', places: null },
+      { legend: [null, 3], places: [{}] }
+    ])
+      assert.equal(say(bad, { labels: [] }).alt, 'Karte zur Bevölkerung im Kreis.');
+  });
+
+  it('shows a large map a second time in four larger parts', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([1190, 842]).drawRectangle({
+      x: 20,
+      y: 20,
+      width: 1100,
+      height: 700,
+      color: rgb(0.5, 0.8, 0.5)
+    });
+    const bytes = await doc.save();
+    const shown = async (caption, box) => {
+      const content = [{ page: 0, keys: [] }];
+      const figure = { id: 1, role: 'Figure', box, content };
+      const words = { id: 2, role: 'Caption', text: caption, box: [20, 740, 300, 752], content };
+      const plan = { children: [figure, words] };
+      return (await picturesOf(bytes, [figure], plan, []))[0];
+    };
+    const large = await shown('Karte 3: Radwege im Kreis', [20, 20, 1120, 720]);
+    assert.equal(large.details.length, 4);
+    // Width of a PNG, in its head.
+    const widthOf = png => Buffer.from(png).readUInt32BE(16);
+    assert.ok(widthOf(large.details[0]) > 0.9 * widthOf(large.png));
+    assert.match(requestOf(large), /top left, top right, bottom left, bottom right/);
+    for (const other of [
+      await shown('Foto 3: Radfahrer im Kreis', [20, 20, 1120, 720]),
+      await shown('Karte 3: Radwege im Kreis', [20, 20, 320, 220])
+    ]) {
+      assert.equal(other.details, undefined);
+      assert.doesNotMatch(requestOf(other), /top left/);
+    }
   });
 });

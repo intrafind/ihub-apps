@@ -261,6 +261,12 @@ or a table beside several small Figures.
 - **What belongs to one frame stays together.** Bars that were left out join their chart when they have its color and
   width. Two charts in one Figure become two, and each gets the texts on its own ground. Bars that no Figure
   holds become one when at least three numbers stand on them.
+- **A chart nobody took for a picture** (`engine/chartEvidence.js`). Thin lines and plain boxes can pass for a table or for
+  loose words. They are a chart when the drawing proves it: an axis whose numbers count evenly, with bars, curves or points
+  beside it, or at least three pieces that are as long as their numbers say. Such a chart becomes a Figure, and a table
+  that only holds its words is opened (`engine/openTables.js`), because a reader would hear the axis but no value.
+- **A diagram of boxes** that stands alone beside a name such as "Abbildung 2" becomes one Figure too
+  (`engine/gatherDiagrams.js`).
 - **Said once.** The name of an axis, its unit, an average and the legend are part of the Figure and no text beside it.
 - **Rows and columns are completed.** When a chart has three names or numbers in one line, the text at the next step of
   that line is its label too, however long. A title over the names is wider and stays text.
@@ -292,7 +298,8 @@ Later rules (axis names, frames, left-out bars) brought the development files fr
 pieces to 8 with 24. Most of the 24 are names on one map and titles that stay text on purpose. In 55 other files,
 7 Figures that held two charts were split and 7 charts without a Figure were found. Cards with texts that stand in a
 row like bars, and the areas of a map, had to be told apart from charts. Those files are no longer unseen.
-Curves without any bars that the structure step does not see as a Figure stay loose words.
+In 234 files, the proof from the drawing changed 53 pages: 16 more Figures and 5 fewer tables. All kinds of changed pages were
+looked at. A chart that stands on a photo is still missed.
 
 ### Maps
 
@@ -343,6 +350,9 @@ their highest and lowest bar, and 78 stay open; 54 of these have piled bars or b
   bar has the smaller number, the numbers count something else, and nothing is measured. Neither is it when more than
   half of the bars have a number.
 - **Many bars alike.** When more than three bars look equally high, the description says so, and still names the lowest one.
+- **Measured values** (`engine/measuredBars.js`). When all bars stand on zero, all have a name of their own, and the axis
+  counts evenly, the server also measures the value of each bar without a number. The model gets these values.
+  In 234 files, 53 charts are measured. In 24 of them, compared by eye, no value was wrong; some short bars were missing.
 - **Years between.** When only every fifth year is written and all bars stand at regular steps, the years between are certain.
 - **A bar is one bar**, also when its line is drawn on top of its ground. The grid or the frame around all bars is none: numbers in it once
   all got the name of the bar in its middle.
@@ -362,7 +372,12 @@ times as large as the other and as large as the number says. Otherwise it gets n
 the slices of one chart are different kinds of things, such as a sex beside parties, it says that the picture does not
 explain it.
 
-**What the server checks** (`service/pictureAnswer.js`):
+Of a map or a plan it gives two lists instead: the legend in full, each entry with its heading and the look of its sign, and
+the places, each with the entry it belongs to and whether that is sure. The file tells the model the color of each sign
+of the legend where it can. Of a large map the model gets five pictures: the whole map, and its four parts larger, as the
+small print of a legend is lost otherwise.
+
+**What the server checks** (`service/pictureAnswer.js`, and `service/mapAnswer.js` for maps):
 
 | The answer has | What happens |
 | --- | --- |
@@ -383,6 +398,9 @@ explain it.
 | A text that is too long, or breaks off after a comma or a word such as "sodass" | It ends with its last whole sentence, and the page goes to a person |
 | A sentence with a year between two years of the axis | It stays |
 | A number at the point where one curve ends and the next begins | It may be given for both |
+| Two series, one of them with one value or none, the other with three or more | The measured values are added. Without them the description says of which series values are missing, and the page goes to a person |
+| An entry of a legend, or a place, that does not stand in the file | It is left out, and the page goes to a person. A map without letters of its own cannot be compared |
+| A place whose entry the model is not sure of, or that is no entry of the legend | It is named under "Nicht sicher zuzuordnen", never with a guess. The page goes to a person |
 | A chart whose numbers are no letters in the file | Nothing to compare with: the page always goes to a person |
 | A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names. Of a map, only its sentences are added |
 | A description of at most three letters, such as `LG`, or of one word that others usually follow, such as `und` | It is said as `Schriftzug „LG“`. So short a description counts as none, and `und` alone is no sentence that breaks off |
@@ -452,6 +470,10 @@ writes them onto the page as text that is not drawn, one text per word and fitte
 document is read again. The structure is then found from the words as if they were printed; the picture
 they came from becomes an artifact.
 
+- **A scan stored in strips** (`engine/scanInStrips.js`) counts as one picture, also when a stamp or a few lines on it
+  are letters: at least six flat strips that reach over 60 % of the width and fill 45 % of the height, and fewer than 300
+  letters. A photo in strips over a page with little text is told apart by its very thin strips of one length. None of
+  5,526 pages of the development files is stored like this, so only made-up pages test it.
 - The page gets the reason `read-from-scan` instead of `scanned`: a person has to compare it.
 - `readScan` may also return `pictures`, the boxes of maps, drawings and photos on the page, and
   `unsureNumbers`, how many numbers nobody could read for sure. The picture of the scan then becomes one

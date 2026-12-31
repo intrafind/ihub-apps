@@ -170,6 +170,9 @@ iHub compares each value with the numbers in the file:
 - An age pyramid has too many bars to read each one. iHub measures them and says for both sides at which age the longest
   bar is, and at which ages the bars are clearly shorter. When it cannot measure them, the description gives no values,
   and the page is on your list.
+- Some bars have no written number. When iHub can measure all bars of the chart for sure, the description says their
+  values.
+- When a chart compares two groups and values of one group are missing, the description says so. The page is on your list.
 - When a page shows the same small chart several times, each one has its own description, with its heading as its name.
 - When the chart is a photo or a scan, there is nothing to compare with. Its page is always on your list.
 
@@ -179,6 +182,11 @@ iHub compares each value with the numbers in the file:
 of the legend. When the model leaves out an entry, the scale or the title in the picture, iHub adds it from the file. The same goes for
 the numbers and dates of a text box on the map. Of many numbers on a map, the description says how many there are, the
 highest and the lowest.
+
+- The description also says which entry of the legend a place on the map belongs to, for example a district and its color.
+- iHub compares the names with the words in the file. A name that does not stand there is left out.
+- When the color of a place is not clear, the description names the place and says that it could not be matched for
+  sure. The page is on your list.
 
 **Long descriptions** always end with a whole sentence. When something had to be left out, the page is on your list.
 

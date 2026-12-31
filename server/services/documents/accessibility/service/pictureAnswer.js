@@ -12,6 +12,7 @@
 import { MAX_ALT_LENGTH } from '../../../../../shared/pdfAccessibility/repair.js';
 import { extractJson } from '../../../loop/extractJson.js';
 import { valueOf } from '../engine/chartFacts.js';
+import { mapWords } from './mapAnswer.js';
 
 /** `repairPdf` asks a person below 0.7. */
 const SURE = 0.9;
@@ -39,6 +40,8 @@ const FEW_WORDS = 25;
 const FEW_LETTERS = 3;
 /** Share of the names of a map that are longer. More is a page of information. */
 const MOST_LONG = 0.1;
+/** A series with values at so many names shows that another one with a single value has a gap. */
+const FEWEST_IN_SERIES = 3;
 /** How far a value read from the axis may lie beyond its last number. */
 const BEYOND_AXIS = 0.1;
 
@@ -73,6 +76,9 @@ const WORDS = {
   de: {
     legend: 'Legende',
     more: 'Auch in der Legende',
+    places: 'Zuordnung',
+    openPlaces: (names, count) =>
+      `Nicht sicher zuzuordnen: ${names.join(', ')}${count > names.length ? ` und ${count - names.length} weitere` : ''}.`,
     scale: 'Maßstab',
     title: 'Titel im Bild',
     values: 'Werte',
@@ -109,12 +115,16 @@ const WORDS = {
       `Welcher Balken am ${isUpright ? 'höchsten und welcher am niedrigsten' : 'längsten und welcher am kürzesten'} ist, lässt sich hier nicht sicher sagen.`,
     estimated: 'alle geschätzt',
     cut: 'Weitere Angaben fehlen hier.',
+    gap: names => `Zu ${names} fehlen hier Werte.`,
     oneMissing: 'Ein weiterer Wert fehlt hier.',
     missing: count => `${count} weitere Werte fehlen hier.`
   },
   en: {
     legend: 'Legend',
     more: 'Also in the legend',
+    places: 'Classes',
+    openPlaces: (names, count) =>
+      `Class not certain: ${names.join(', ')}${count > names.length ? ` and ${count - names.length} more` : ''}.`,
     scale: 'Scale',
     title: 'Title in the picture',
     values: 'Values',
@@ -148,6 +158,7 @@ const WORDS = {
       `Which bar is the ${isUpright ? 'highest and which the lowest' : 'longest and which the shortest'} cannot be said for sure here.`,
     estimated: 'all estimated',
     cut: 'More details are missing here.',
+    gap: names => `Values of ${names} are missing here.`,
     oneMissing: 'One more value is missing here.',
     missing: count => `${count} more values are missing here.`
   }
@@ -378,6 +389,58 @@ function checkedValues(values, { labels = [], legend = [] }) {
     ? own.filter(label => !label.words && !used.has(label) && !YEAR.test(label.text))
     : [];
   return { values: kept, isWhole, missing, nameless, open };
+}
+
+/**
+ * The values with those of bars that were measured in the drawing: they stand in place of what
+ * somebody read off the axis, and where a bar was left out.
+ */
+function withMeasured(values, { measured = [] }, words) {
+  const isOf = (value, bar) => {
+    const said = [value.series, value.category].filter(Boolean);
+    return [bar.series, bar.category]
+      .filter(Boolean)
+      .every(name => said.some(other => isSameName(other, name)));
+  };
+  const known = value => measured.find(bar => isOf(value, bar));
+  // An answer that knows none of the bars speaks of something else.
+  if (!values.some(known)) return values;
+  const textOf = ({ value }) => String(value).replace('.', words.point);
+  const said = values.map(value => {
+    const bar = value.from === 'label' && value.value !== null ? null : known(value);
+    return bar ? { ...value, value: textOf(bar), from: 'estimate' } : value;
+  });
+  const left = measured
+    .filter(bar => !values.some(value => isOf(value, bar)))
+    .map(bar => ({
+      series: bar.series,
+      category: bar.category,
+      value: textOf(bar),
+      from: 'estimate'
+    }));
+  return [...said, ...left];
+}
+
+/**
+ * The series that have only one value while another one has many, and those of the legend that have
+ * none. Not where each number of the file is said: then the chart shows no more.
+ */
+function gapsIn(values, { legend = [] }, { open }) {
+  const rows = Map.groupBy(
+    values.filter(({ value }) => value !== null),
+    ({ series }) => series
+  );
+  const most = Math.max(0, ...[...rows.values()].map(({ length }) => length));
+  if (rows.has('') || most < FEWEST_IN_SERIES) return [];
+  const isAllWritten = !open.length && values.every(({ from }) => from === 'label');
+  const own = legend.filter(name => [...rows.keys()].some(series => isSameName(series, name)));
+  // The entries of a legend can also be the names on the axis.
+  const isKnown = name =>
+    values.some(value => [value.series, value.category].some(said => isSameName(said, name)));
+  const without = own.length ? legend.filter(name => lettersOf(name) && !isKnown(name)) : [];
+  if (isAllWritten) return [];
+  const sparse = [...rows].filter(([, { length }]) => length === 1).map(([series]) => series);
+  return [...sparse, ...without];
 }
 
 /** The sentences whose numbers stand in the file or in the values, or are said to be estimated. */
@@ -632,8 +695,10 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
   const given = (Array.isArray(answer.values) ? answer.values : []).map(entryOf);
   const checked = checkedValues(given, facts);
   const wrong = new Set(againstMeasured(checked.values, facts));
-  const trusted = checked.values.filter(value => !wrong.has(value));
-  const isWhole = checked.isWhole && !wrong.size;
+  const read = checked.values.filter(value => !wrong.has(value));
+  const trusted = withMeasured(read, facts, words);
+  const gaps = gapsIn(trusted, facts, checked);
+  const isWhole = checked.isWhole && !wrong.size && !gaps.length;
   const labels = facts.labels || [];
   const canCompare = canBeCompared(given, labels, shownNumbers(labels, facts.legend || []));
   const room = canCompare ? MAX_ALT_LENGTH : USUAL_LENGTH;
@@ -678,8 +743,9 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
   for (;;) {
     const gone = missing + values.length - list.length;
     const note = gone === 1 ? words.oneMissing : gone ? words.missing(gone) : '';
+    const gap = gaps.length ? words.gap(listOf(gaps.map(words.quoted), words)) : '';
     const spoken = list.length ? (isLong ? shortest : ways[0])(list) : '';
-    alt = [said.text, spoken || open, note].filter(Boolean).join(' ');
+    alt = [said.text, spoken || open, gap, note].filter(Boolean).join(' ');
     if (alt.length <= most || !packs.length) break;
     const left = new Set(packs.pop());
     list = list.filter(value => !left.has(value));
@@ -829,7 +895,20 @@ function textIn({ labels: all = [], legend = [], inside = '', isMap }) {
   return isText ? { words, text: labels.map(({ text }) => text).join(' ') } : null;
 }
 
-function contentWords(answer, { facts = {} }, words) {
+function contentWords(answer, { near = '', facts = {} }, words) {
+  const map = mapWords(answer, { facts, near }, words);
+  if (map) {
+    const { alt, isSure } = quotedWords(answer, facts, words);
+    return {
+      alt: [alt, map.text].filter(Boolean).join(' '),
+      isSure: isSure && map.isSure,
+      room: MAX_ALT_LENGTH
+    };
+  }
+  return quotedWords(answer, facts, words);
+}
+
+function quotedWords(answer, facts, words) {
   const said = tidy(answer.description);
   const found = textIn(facts);
   if (!said || !found?.words.length) return { alt: said, isSure: true };

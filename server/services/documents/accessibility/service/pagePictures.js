@@ -23,10 +23,21 @@ const LONGEST_MARKED_SIDE = 1400;
 /** Words around a figure that go with it. */
 const NEAR_LENGTH = 800;
 
+/** Points of the longest side from which on the small print of a map is lost in one picture. */
+const LARGE_MAP = 480;
+/** Of a part that shows a quarter of a map: how much larger it must be, and what it shares with the next. */
+const LEAST_LARGER = 1.3;
+const SHARED = 0.06;
+/** `Karte 3`, `Lageplan`, `Bebauungsplan`: what the words around a picture call a map. */
+const MAP =
+  /(?<!\p{L})(?:\p{L}*karten?|\p{L}*(?:lage|bebauungs|flächennutzungs|übersichts|stadt|orts|strecken|linien|bau)pl(?:an|äne|ans)|maps?|site plan)(?!\p{L})/iu;
+
 /** A channel that differs by less is the soft edge of a letter, not another drawing. */
 const VISIBLE = 128;
 /** Pixels of a page that may differ: thin edges of letters whose font program was replaced. */
 const DIFFERENT_SHARE = 0.0001;
+/** Of what is drawn on it: a title page with a few words has few pixels that could differ. */
+const DIFFERENT_INK = 0.05;
 
 async function withDocument(bytes, work) {
   const library = await usePdfium();
@@ -119,6 +130,37 @@ function wordsNear(figure, page, texts, { foreign }) {
     .slice(0, NEAR_LENGTH * 2);
 }
 
+/** The four quarters of a box, from the top left to the bottom right, each a bit larger. */
+function quartersOf([left, bottom, right, top]) {
+  const [x, y] = [(left + right) / 2, (bottom + top) / 2];
+  const [wide, high] = [SHARED * (right - left), SHARED * (top - bottom)];
+  return [
+    [left, y - high, x + wide, top],
+    [x - wide, y - high, right, top],
+    [left, bottom, x + wide, y + high],
+    [x - wide, bottom, right, y + high]
+  ];
+}
+
+/** The quarters of a large map, larger than in the picture of the whole: its legend is small print. */
+async function detailsOf(module, page, figure, { scale, longestPage, near, facts }) {
+  const { box } = figure;
+  const longest = Math.max(box[2] - box[0], box[3] - box[1]);
+  const isMap = facts.isMap || figure.isMap || (!facts.labels.length && MAP.test(near));
+  if (!isMap || longest < LARGE_MAP) return [];
+  const larger = Math.min(
+    3,
+    LONGEST_SIDE / ((0.5 + SHARED) * longest),
+    LONGEST_PAGE_SIDE / longestPage
+  );
+  if (larger < LEAST_LARGER * scale) return [];
+  const image = await page.render({ scale: larger, render: 'bitmap' });
+  return quartersOf(box)
+    .map(quarter => pixelsOf(module, page, image, quarter))
+    .filter(area => area.right > area.x && area.bottom > area.y)
+    .map(area => cut(image, area));
+}
+
 /**
  * The pictures of figures, each with the words around it and what the file says about it.
  *
@@ -126,8 +168,8 @@ function wordsNear(figure, page, texts, { foreign }) {
  * @param {Object[]} figures - Nodes of the plan.
  * @param {Object} plan
  * @param {Object[]} [pages] - From `readDocument`, for the labels in a drawing.
- * @returns {Promise<Array<{ id: number, page: number, png: Uint8Array, near: string, facts: Object }>>}
- *   `facts`: see `engine/chartFacts.js`.
+ * @returns {Promise<Array<{ id: number, page: number, png: Uint8Array, details?: Uint8Array[],
+ *   near: string, facts: Object }>>} `details`: the four quarters of a large map. `facts`: see `engine/chartFacts.js`.
  */
 export function picturesOf(bytes, figures, plan, pages) {
   const texts = textsOf(plan.children);
@@ -149,11 +191,15 @@ export function picturesOf(bytes, figures, plan, pages) {
       const area = pixelsOf(module, page, image, figure.box);
       if (area.right - area.x < 1 || area.bottom - area.y < 1) continue;
       const { foreign, ...facts } = known.get(figure.id);
+      const near = wordsNear(figure, index, texts, { foreign });
+      const longestPage = Math.max(originalWidth, originalHeight, 1);
+      const details = await detailsOf(module, page, figure, { scale, longestPage, near, facts });
       pictures.push({
         id: figure.id,
         page: index + 1,
         png: cut(image, area),
-        near: wordsNear(figure, index, texts, { foreign }),
+        ...(details.length ? { details } : {}),
+        near,
         facts
       });
     }
@@ -303,19 +349,22 @@ export function markedPagesOf(bytes, wanted) {
 
 function isSame(before, after) {
   if (before.width !== after.width || before.height !== after.height) return false;
-  const allowed = Math.max(8, before.width * before.height * DIFFERENT_SHARE);
+  const most = Math.max(8, before.width * before.height * DIFFERENT_SHARE);
+  const isDark = ({ data }, at) => Math.min(data[at], data[at + 1], data[at + 2]) < VISIBLE;
   let different = 0;
+  let ink = 0;
   for (let at = 0; at < before.data.length; at += 4) {
+    if (isDark(before, at) || isDark(after, at)) ink += 1;
     if (
       Math.abs(before.data[at] - after.data[at]) > VISIBLE ||
       Math.abs(before.data[at + 1] - after.data[at + 1]) > VISIBLE ||
       Math.abs(before.data[at + 2] - after.data[at + 2]) > VISIBLE
     ) {
       different += 1;
-      if (different > allowed) return false;
+      if (different > most) return false;
     }
   }
-  return true;
+  return different <= Math.max(8, ink * DIFFERENT_INK);
 }
 
 /** Closes the page: an open one keeps its pictures unpacked, and a long scan would fill the memory. */
