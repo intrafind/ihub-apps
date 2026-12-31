@@ -308,6 +308,7 @@ export function SubAgentCard({ card, position, total }) {
  */
 function InteractionStack({ cards }) {
   const { t } = useTranslation();
+  const announce = useAnnounce();
   const list = Array.isArray(cards) ? cards.filter(card => card?.interactionId) : [];
   const [currentId, setCurrentId] = useState(null);
   if (list.length === 0) return null;
@@ -315,7 +316,18 @@ function InteractionStack({ cards }) {
   const found = list.findIndex(card => card.interactionId === currentId);
   const firstWaiting = list.findIndex(card => card.status !== 'expired');
   const index = found >= 0 ? found : Math.max(0, firstWaiting);
-  const go = step => setCurrentId(list[index + step]?.interactionId ?? null);
+  const positionText = at =>
+    t('chat.subAgent.position', '{{position}} of {{total}}', {
+      position: at + 1,
+      total: list.length
+    });
+  const go = step => {
+    const next = list[index + step];
+    if (!next) return;
+    setCurrentId(next.interactionId);
+    // Said through the page's one live region, when the person moves.
+    announce(positionText(index + step));
+  };
   const pagerButton =
     'rounded px-2 py-1 font-medium text-fg hover:bg-surface-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring disabled:opacity-40';
   return (
@@ -348,12 +360,7 @@ function InteractionStack({ cards }) {
           >
             {t('chat.subAgent.previous', 'Previous')}
           </button>
-          <span aria-live="polite">
-            {t('chat.subAgent.position', '{{position}} of {{total}}', {
-              position: index + 1,
-              total: list.length
-            })}
-          </span>
+          <span>{positionText(index)}</span>
           <button
             type="button"
             className={pagerButton}
