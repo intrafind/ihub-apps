@@ -47,7 +47,7 @@ export function withoutSaid(plan, old) {
 }
 
 /** Strips of a page with all its lines, from the bottom up: `{ bottom, top }`. */
-function stripsOf(lines, [, low, , high]) {
+export function stripsOf(lines, [, low, , high]) {
   const strips = [];
   for (const { box } of [...lines].sort((a, b) => a.box[1] - b.box[1])) {
     const before = strips.at(-1);

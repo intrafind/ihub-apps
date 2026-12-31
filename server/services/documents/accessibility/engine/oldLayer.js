@@ -8,7 +8,7 @@
  *
  * @module services/documents/accessibility/engine/oldLayer
  */
-import { oddWordsOf } from './fonts/wordTest.js';
+import { isOddWord, oddWordsOf } from './fonts/wordTest.js';
 import { sideBySide } from './sideBySide.js';
 import { alongText, scanOf } from './textLayer.js';
 
@@ -25,6 +25,8 @@ const WHOLE_PAGE = 0.85;
 const EMPTY_FONT = /glyphless|hiddenhorz/i;
 /** The new reading is compared where it is sure of a word, of 100. */
 const SURE = 80;
+/** The sign of a paragraph is hardly ever seen where there is none, and never read as a sure one. */
+const SURE_SIGN = 50;
 /** So many letters must be compared for an answer. */
 const FEWEST_COMPARED = 40;
 /** The page is read well when this share of the letters agrees. A good old text has under 1 % others. */
@@ -33,9 +35,15 @@ const MOST_WRONG = 0.02;
 const MOST_WRONG_WHITE = 0.05;
 /** Letters the old text does not have at all, such as those of a logo. */
 const MOST_MISSING = 0.25;
+/** Numbers and signs of paragraphs, of 100. One wrong digit makes a number useless. */
+const MOST_WRONG_NUMBERS = 0.04;
 /** What the new reading needs to take the place of the old text. */
-const SURE_PAGE = 85;
-const LEAST_KEPT = 0.9;
+const SURE_PAGE = 80;
+const FEWEST_MENDED = 2;
+/** Two words are the same piece of a line when neither is much shorter than the other. */
+const SAME_PIECE = 0.75;
+/** With fewer odd words, also the short words of the old text are worth keeping. */
+const FEW_ODD = 0.25;
 
 /**
  * A strip of each page is read first, which mostly is enough to see that the old text is good. So
@@ -59,16 +67,20 @@ const sizeOf = ([left, bottom, right, top]) =>
  * The letters of a page whose text is mostly there only for its picture.
  *
  * @param {Object} page - From `readDocument`.
- * @returns {{ characters: Object[], isUnseen: boolean }|null} Null when most of the text is drawn.
- *   `isUnseen`: it cannot be seen for sure. Without it, white letters may stand on a photo.
+ * @returns {{ characters: Object[], starts: Set<Object>, isUnseen: boolean }|null} Null when most of
+ *   the text is drawn. `starts`: the letters behind a space. `isUnseen`: it cannot be seen for sure. Without it, white letters may stand on a photo.
  */
 export function oldLayerOf(page) {
   const pictures = page.shapes.filter(({ isPicture }) => isPicture);
   if (!pictures.length) return null;
   const area = sizeOf(page.pageBox);
   const walls = pictures.filter(({ box }) => sizeOf(box) >= WHOLE_PAGE * area);
-  const letters = page.characters.filter(({ code }) => code > 32);
+  const isLetter = ({ code }) => code > 32 && code !== 160;
+  const letters = page.characters.filter(isLetter);
   if (letters.length < LEAST_LETTERS) return null;
+  const starts = new Set(
+    page.characters.filter((own, at, all) => isLetter(own) && at && !isLetter(all[at - 1]))
+  );
   const unseen = [];
   const white = [];
   for (const character of letters) {
@@ -81,10 +93,11 @@ export function oldLayerOf(page) {
       unseen.push(character);
     else if (text.color?.every(value => value > 240) && walls.some(isOn)) white.push(character);
   }
-  if (unseen.length >= MOSTLY * letters.length) return { characters: letters, isUnseen: true };
+  if (unseen.length >= MOSTLY * letters.length)
+    return { characters: letters, starts, isUnseen: true };
   const both = unseen.length + white.length;
   const isLayer = both >= LEAST_WHITE && both >= NEARLY_ALL * letters.length;
-  return isLayer ? { characters: letters, isUnseen: false } : null;
+  return isLayer ? { characters: letters, starts, isUnseen: false } : null;
 }
 
 const middle = values => [...values].sort((a, b) => a - b)[values.length >> 1];
@@ -150,23 +163,107 @@ function differencesOf(read, old) {
   return { wrong, missing };
 }
 
+const isSureWord = ({ text, confidence = 100 }) =>
+  confidence >= (text.includes('§') ? SURE_SIGN : SURE);
+
+/** Numbers and signs without a letter are no odd words. */
+const isOdd = text => /[\p{L}\ufffd]/u.test(text) && isOddWord(text);
+
+/** The digits of a word and its signs of paragraphs. */
+const numbersIn = text => text.normalize('NFKC').replace(/[^\p{Nd}§]/gu, '');
+
+/** The words of the old text, as `{ text, box }` seen along the text. */
+function oldWordsOf({ characters, starts }, turn) {
+  const words = [];
+  let last = null;
+  for (const character of characters) {
+    const { code, box: placed, isAfterGap, text } = character;
+    const box = alongText(placed, turn);
+    const size = box[3] - box[1];
+    const isNext =
+      last &&
+      !isAfterGap &&
+      !starts.has(character) &&
+      Math.abs(box[1] + box[3] - last.box[1] - last.box[3]) < size &&
+      box[0] - last.box[2] < 0.3 * size &&
+      box[0] > last.box[0] - 0.3 * size &&
+      (last.text === text || box[0] - last.box[2] < 0.1 * size);
+    if (!isNext) words.push({ text: '', box });
+    const word = words.at(-1);
+    word.text += String.fromCodePoint(code);
+    word.box = [0, 1, 2, 3].map(at => (at < 2 ? Math.min : Math.max)(word.box[at], box[at]));
+    last = { box, text };
+  }
+  // A shadow is the same word once more.
+  const seen = new Set();
+  return words.filter(({ text, box }) => {
+    const places = [0, 1].map(
+      dx => `${text} ${Math.round(box[0] / 4) + dx} ${Math.round(box[1] / 4)}`
+    );
+    const isShadow = places.some(place => seen.has(place));
+    places.forEach(place => seen.add(place));
+    return !isShadow;
+  });
+}
+
+/** Finds the old words that stand where a word was read. */
+function finderOf(olds) {
+  const byHeight = [...olds].sort((a, b) => a.box[1] + a.box[3] - b.box[1] - b.box[3]);
+  const heightOf = ({ box }) => (box[1] + box[3]) / 2;
+  return ([from, low, to, high]) => {
+    let at = 0;
+    for (let end = byHeight.length; at < end;) {
+      const half = (at + end) >> 1;
+      if (heightOf(byHeight[half]) < low) at = half + 1;
+      else end = half;
+    }
+    const found = [];
+    for (; at < byHeight.length && heightOf(byHeight[at]) <= high; at += 1) {
+      const { box } = byHeight[at];
+      const shared = Math.min(to, box[2]) - Math.max(from, box[0]);
+      if (shared > 0.5 * Math.min(to - from, box[2] - box[0])) found.push(byHeight[at]);
+    }
+    return found.sort((a, b) => a.box[0] - b.box[0]);
+  };
+}
+
+/** Whether words of both texts are the same piece of the line, and not a part of a longer one. */
+function isSamePiece(box, olds) {
+  const old = Math.max(...olds.map(own => own.box[2])) - Math.min(...olds.map(own => own.box[0]));
+  const share = (box[2] - box[0]) / old;
+  return share > SAME_PIECE && share < 1 / SAME_PIECE;
+}
+
 /**
  * Compares the old text with a new reading, line by line.
  *
  * @param {{ lines: Array<{ words: Array<{ text: string, box: number[], confidence?: number }> }>,
  *   turn?: number }} read
  * @param {Object[]} characters - Of the old text.
- * @returns {{ letters: number, missing: number, share: number }} `letters`: how many the new reading
- *   is sure of. `share`: how many of those that both have are different.
+ * @param {Set<Object>} [starts] - Those that begin a word, as far as the file says it.
+ * @returns {{ letters: number, missing: number, share: number, numbers: number,
+ *   wrongNumbers: number }} `letters`: how many the new reading is sure of. `share`: how many of those
+ *   that both have are different. `numbers`: words with digits or signs of paragraphs that both have.
  */
-export function compareReadings(read, characters) {
+export function compareReadings(read, characters, starts = new Set()) {
   const turn = (read.turn ?? 0) % 4;
   const places = characters.map(({ code, box }) => {
     const [from, low, to, high] = alongText(box, turn);
     return { text: String.fromCodePoint(code), u: (from + to) / 2, v: (low + high) / 2 };
   });
   let [letters, wrong, missing] = [0, 0, 0];
+  let [numbers, wrongNumbers] = [0, 0];
+  const oldAt = finderOf(oldWordsOf({ characters, starts }, turn));
   for (const { words } of read.lines) {
+    for (const word of words) {
+      const { text, box } = word;
+      if (!isSureWord(word) || !numbersIn(text)) continue;
+      const place = alongText(box, turn);
+      const own = oldAt(place);
+      if (!own.length || !isSamePiece(place, own)) continue;
+      numbers += 1;
+      if (numbersIn(own.map(each => each.text).join('')) !== numbersIn(text)) wrongNumbers += 1;
+    }
     const boxes = words.map(({ box }) => alongText(box, turn));
     const from = Math.min(...boxes.map(box => box[0])) - 1;
     const low = middle(boxes.map(box => box[1]));
@@ -187,11 +284,12 @@ export function compareReadings(read, characters) {
     missing += found.missing;
   }
   const compared = letters - missing;
-  return { letters, missing, share: compared > 0 ? wrong / compared : 0 };
+  return { letters, missing, share: compared > 0 ? wrong / compared : 0, numbers, wrongNumbers };
 }
 
 /**
- * The strip in the middle of a page that holds enough of its letters, for an upright page.
+ * The strip of an upright page that holds enough of its letters, with as many numbers as possible:
+ * their errors do the most harm. Without numbers it is in the middle.
  *
  * @returns {{ low: number, high: number, bottom: number, top: number }|null} The letters between
  *   `low` and `high` are compared. What is drawn goes from `bottom` to `top`, so no line is cut.
@@ -199,9 +297,23 @@ export function compareReadings(read, characters) {
  */
 export function partOf({ rotation, pageBox }, characters) {
   if (rotation || characters.length * LARGEST_PART < PART_LETTERS) return null;
-  const heights = characters.map(({ box }) => (box[1] + box[3]) / 2).sort((a, b) => a - b);
-  const from = (heights.length - PART_LETTERS) >> 1;
-  const [low, high] = [heights[from], heights[from + PART_LETTERS - 1]];
+  const placed = characters
+    .map(({ box, code }) => ({
+      height: (box[1] + box[3]) / 2,
+      isNumber: /[\p{Nd}§]/u.test(String.fromCodePoint(code)) ? 1 : 0
+    }))
+    .sort((a, b) => a.height - b.height);
+  const last = placed.length - PART_LETTERS;
+  const half = last >> 1;
+  let count = placed.slice(0, PART_LETTERS).reduce((sum, { isNumber }) => sum + isNumber, 0);
+  let [from, most] = [0, count];
+  for (let at = 1; at <= last; at += 1) {
+    count += placed[at + PART_LETTERS - 1].isNumber - placed[at - 1].isNumber;
+    if (count > most || (count === most && Math.abs(at - half) < Math.abs(from - half))) {
+      [from, most] = [at, count];
+    }
+  }
+  const [low, high] = [placed[from].height, placed[from + PART_LETTERS - 1].height];
   const line = 3 * middle(characters.map(({ box }) => box[3] - box[1]));
   const part = {
     low,
@@ -213,19 +325,23 @@ export function partOf({ rotation, pageBox }, characters) {
 }
 
 /** How well the old text agrees with a reading of the page, or of a part of it. */
-function agreementOf(found, { page, characters }, part) {
+function agreementOf(found, { page, characters, starts }, part) {
   const lines = (found?.lines ?? []).filter(({ words }) => {
     const height = middle(words.map(({ box }) => (box[1] + box[3]) / 2));
     return !part || (height >= part.low && height <= part.high);
   });
-  if (!lines.length) return { letters: 0, missing: 0, share: 0 };
-  return compareReadings({ lines, turn: found.turn ?? page.rotation / 90 }, characters);
+  if (!lines.length) return { letters: 0, missing: 0, share: 0, numbers: 0, wrongNumbers: 0 };
+  return compareReadings({ lines, turn: found.turn ?? page.rotation / 90 }, characters, starts);
 }
 
 const limitOf = ({ isUnseen }) => (isUnseen ? MOST_WRONG : MOST_WRONG_WHITE);
 
-const isRight = ({ letters, missing, share }, layer) =>
-  share <= limitOf(layer) && missing <= MOST_MISSING * letters;
+/** One wrong number can be an error of the new reading. */
+const hasRightNumbers = ({ numbers, wrongNumbers }) =>
+  wrongNumbers <= 1 + MOST_WRONG_NUMBERS * numbers;
+
+const isRight = ({ letters, missing, share, ...numbers }, layer) =>
+  share <= limitOf(layer) && missing <= MOST_MISSING * letters && hasRightNumbers(numbers);
 
 /** Whether so few errors in so many letters are no luck: the true share is hardly above the limit. */
 const isSureOf = (wrong, compared, limit) =>
@@ -249,7 +365,7 @@ async function judgeParts(layers, read, atOnce) {
         part
       );
       const compared = own.letters - own.missing;
-      return { compared, wrong: own.share * compared, isRight: isRight(own, layers[at]) };
+      return { ...own, compared, wrong: own.share * compared, isRight: isRight(own, layers[at]) };
     });
     wanted.forEach((at, index) => strips.set(at, found[index]));
   };
@@ -258,7 +374,9 @@ async function judgeParts(layers, read, atOnce) {
     const all = [...strips.values()];
     if (!all.every(strip => strip?.isRight && strip.compared)) return false;
     const sum = key => all.reduce((total, strip) => total + strip[key], 0);
-    return isSureOf(sum('wrong'), sum('compared'), Math.min(...layers.map(limitOf)));
+    const numbers = { numbers: sum('numbers'), wrongNumbers: sum('wrongNumbers') };
+    const limit = Math.min(...layers.map(limitOf));
+    return isSureOf(sum('wrong'), sum('compared'), limit) && hasRightNumbers(numbers);
   };
   const places = layers.map((_, at) => at);
   const step = (layers.length - 1) / (SAMPLE - 1);
@@ -268,9 +386,11 @@ async function judgeParts(layers, read, atOnce) {
   const isFileGood = areAllGood();
   return places.map(at => {
     if (!strips.has(at)) return 'like-others';
-    const { isRight: isOwnRight, wrong, compared } = strips.get(at) ?? {};
+    const strip = strips.get(at) ?? {};
+    const { isRight: isOwnRight, wrong, compared, numbers, wrongNumbers } = strip;
     if (isFileGood) return 'good';
-    return isOwnRight && isSureOf(wrong, compared, limitOf(layers[at])) ? 'good' : null;
+    const isExact = wrongNumbers <= MOST_WRONG_NUMBERS * numbers;
+    return isOwnRight && isExact && isSureOf(wrong, compared, limitOf(layers[at])) ? 'good' : null;
   });
 }
 
@@ -296,12 +416,87 @@ const oldTextOf = (page, characters) => {
 const canGo = ({ texts }) =>
   texts.every(({ isInvisible, key }) => isInvisible && !key.includes('/'));
 
-/** Whether the new reading has more words that make sense, and lost no text. */
-function isBetter(read, page, characters) {
-  if (!((read.confidence ?? 0) >= SURE_PAGE)) return false;
-  const fresh = textIn(read.lines);
-  if (plain(fresh).length < LEAST_KEPT * characters.length) return false;
-  return oddWordsOf(fresh).share < oddWordsOf(oldTextOf(page, characters)).share;
+/**
+ * The best of both texts, word by word: what the new reading is sure of, and the old words where it is
+ * not or has seen nothing.
+ *
+ * @param {Object} read - As in `compareReadings`.
+ * @param {{ characters: Object[], starts: Set<Object> }} layer - From `oldLayerOf`.
+ * @param {number} turn
+ * @returns {{ lines: Object[], mended: number }} `mended`: how many words are better now.
+ */
+export function bestOfBoth(read, layer, turn) {
+  const olds = oldWordsOf(layer, turn);
+  const oldAt = finderOf(olds);
+  const used = new Set();
+  const said = new Set();
+  let mended = 0;
+  const placed = ({ text, box }) => ({ text, box: alongText(box, (4 - turn) % 4) });
+  const chosen = word => {
+    const place = alongText(word.box, turn);
+    const own = oldAt(place);
+    own.forEach(each => used.add(each));
+    const old = own.map(({ text }) => text).join('');
+    const isSure = isSureWord(word);
+    if (!old) {
+      if (isSure && plain(word.text).length > 1) mended += 1;
+      return [word];
+    }
+    const isSame = plain(old).join('') === plain(word.text).join('');
+    const isOldFine = plain(old).length > 0 && !own.some(({ text }) => isOdd(text));
+    const isWhole = !isSame && isSamePiece(place, own);
+    // Where only the signs around a word differ, those of the old text are mostly the right ones.
+    const isNewFine = isSure && !(isOldFine && (isOdd(word.text) || !isWhole));
+    if (isNewFine || !isOldFine) {
+      if (isNewFine && (!isOldFine || numbersIn(old) !== numbersIn(word.text))) mended += 1;
+      return [word];
+    }
+    const open = own.filter(each => !said.has(each));
+    open.forEach(each => said.add(each));
+    return open.map(placed);
+  };
+  const lines = read.lines
+    .map(({ words }) => ({ words: words.flatMap(chosen) }))
+    .filter(({ words }) => words.length);
+  // Words the new reading has not seen, unless they look like the grain of the picture.
+  const taken = lines.flatMap(({ words }) => words.map(({ box }) => alongText(box, turn)));
+  const isFree = ([from, low, to, high]) =>
+    !taken.some(box => isInside(box, (from + to) / 2, (low + high) / 2));
+  const isGood = oddWordsOf(olds.map(({ text }) => text).join(' ')).share < FEW_ODD;
+  let last = null;
+  for (const word of olds) {
+    const isWord = isGood || plain(word.text).length > 2 || /^\d+[.,]?\d*$/.test(word.text);
+    if (
+      used.has(word) ||
+      !isWord ||
+      (isGood ? word.text.includes('\ufffd') : isOdd(word.text)) ||
+      !isFree(word.box)
+    ) {
+      last = null;
+      continue;
+    }
+    const own = placed(word);
+    const isNext = last && Math.abs(last.box[1] - word.box[1]) < 3 && word.box[0] > last.box[0];
+    if (isNext) lines.at(-1).words.push(own);
+    else lines.push({ words: [own] });
+    taken.push(word.box);
+    last = word;
+  }
+  return { lines, mended };
+}
+
+/** The text that takes the place of the old one, or null when it would be no better. */
+function mendedText(read, { page, characters, starts }) {
+  if (!((read.confidence ?? 0) >= SURE_PAGE)) return null;
+  const { lines, mended } = bestOfBoth(
+    read,
+    { characters, starts },
+    (read.turn ?? page.rotation / 90) % 4
+  );
+  if (mended < FEWEST_MENDED) return null;
+  const isWorse =
+    oddWordsOf(textIn(lines)).share > oddWordsOf(oldTextOf(page, characters)).share + 0.01;
+  return isWorse ? null : { ...read, lines };
 }
 
 /**
@@ -344,13 +539,19 @@ export async function checkOldLayers(pages, read = async () => null, atOnce = 1)
       continue;
     }
     result.doubtful.push(page.index);
-    if (!canGo(page) || !isBetter(found, page, characters)) continue;
+    const best = mendedText(found, layer);
+    if (!best) continue;
     const old = new Set(characters);
-    const scan = scanOf(found, {
+    const scan = scanOf(best, {
       ...page,
       characters: page.characters.filter(character => !old.has(character))
     });
-    if (scan) result.scans.push({ ...scan, instead: page.texts.map(({ key }) => Number(key)) });
+    if (!scan) continue;
+    // Where the old text cannot be taken out, it stays and is not read out.
+    const gone = canGo(page)
+      ? { instead: page.texts.map(({ key }) => Number(key)) }
+      : { silent: [...new Set(characters.map(({ text }) => text.key))] };
+    result.scans.push({ ...scan, ...gone });
   }
   return result;
 }

@@ -87,7 +87,8 @@ const VOWEL = /[aeiouyäöüáàâéèêëíîóôúû]/i;
 const BROKEN =
   /\p{L}[^\p{L}\p{N}\s\-–/.'’&@_:()\u00ad\ufffe]+\p{L}|\p{Ll}\d+\p{L}|\p{Ll}\p{Lu}\p{Ll}/u;
 
-function isOddWord(token) {
+/** @returns {boolean} Whether a word has letters or signs that no word has. */
+export function isOddWord(token) {
   if (token.includes('\ufffd') || BROKEN.test(token)) return true;
   const letters = token.replace(/[^\p{L}]/gu, '');
   if (SHORT.has(letters.toLowerCase())) return false;

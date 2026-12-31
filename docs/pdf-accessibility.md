@@ -123,6 +123,10 @@ page leaves it.
 - A large map, drawing or photo on a scanned page becomes a picture that needs a description. Several on one
   page are one picture. Stamps and signatures are not described. Most words on a large map are not read.
 - Sheets that were scanned on their side are turned and read. They take about as long as upright ones.
+- Some scans already have text from an older program. When it has errors, iHub reads the page again and keeps
+  the better words of both texts.
+- Some fonts say the wrong letters. iHub reads them from the picture of the page and corrects the text. When it
+  is not sure, the page stays on the list.
 - Reading one page stops after two minutes. The page then stays a picture and is on the list.
 
 To switch the reading off, set `pdfAccessibility.readScans` to `false` in `platform.json`.

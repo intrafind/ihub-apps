@@ -381,7 +381,11 @@ export function withPicturePlace(page, { pictures }) {
  * @param {Object} scan - From `scanOf`.
  */
 export function pageOfWords(page, scan) {
-  const { lines, pictures = [] } = scan;
+  const { lines, pictures = [], silent } = scan;
+  if (silent) {
+    const gone = new Set(silent);
+    page = { ...page, characters: page.characters.filter(({ text }) => !gone.has(text.key)) };
+  }
   if (!pictures.length && lettersIn(lines) < TEXT_PAGE_LETTERS) return page;
   const boxes = lines.flatMap(({ words }) => words.map(({ box }) => box));
   const [left, bottom, right, top] = page.pageBox;

@@ -604,6 +604,20 @@ looks at each page. A page gets `unreadable-text` when the unknown character is 
 when at least 2 % of the letters of the page are in doubt. One unknown ornament or bullet is no reason. A
 broken font program that a free font could replace is only a change of the look (`looks-different`).
 
+#### Letters the file is wrong about
+
+Some fonts, mostly those of headings, have a list of texts that is wrong, or none that the outlines can replace.
+`engine/wrongLetters.js` finds them after a trial run of the font repair on a copy: fonts in doubt, and those
+whose text has too few of the usual pairs of letters. It asks `readScan` for the places where they stand.
+
+1. A word that was read with as many letters as the file has numbers there gives each number a vote for its
+   letter. Two words that agree, or one long sure word, prove a letter. One wrong word is outvoted.
+2. Proven letters are written into the font, so all its text is right, also where nothing was read.
+   `plan.letters` keeps them for a later run with the same plan.
+3. A letter that only one short word shows is used, and the page keeps `unreadable-text`. A letter nobody knows
+   gets no text when the picture proves the file wrong.
+4. Without `readScan`, a font whose text makes no sense only gets the page flagged.
+
 #### Text from an old text recognition
 
 Many scans already have hidden text from an old program. Its errors cannot be seen, but they are read out.
@@ -611,13 +625,15 @@ Many scans already have hidden text from an old program. Its errors cannot be se
 the whole page. Pages with at least 200 letters, nearly all of them white on such a picture, are tested too.
 
 1. `readScan` reads the page again, and both texts are compared letter by letter. Only words count of which the
-   new reading is sure. Words that only one side has are not errors. A strip from the middle of the page with
-   600 letters comes first. When it has so few errors that the whole page is almost surely under the limit, the
+   new reading is sure. Words that only one side has are not errors. Numbers and signs of paragraphs are also
+   counted on their own. A strip of the page with 600 letters and as many numbers as possible comes first. When it has so few errors that the whole page is almost surely under the limit, the
    rest is not read. One program made the text of all pages, so good strips of a file count together. In a file
    with more than 8 such pages, 8 are read; the others are read only when one of these is doubtful.
-2. With at most 2 % different letters (5 % for white text) the old text is right, and nobody has to look.
-3. Otherwise the page gets `read-from-scan`. The new reading replaces the old text when it is at least 85 %
-   sure, has at least 90 % as many letters and fewer impossible words, and the page draws no other text.
+2. With at most 2 % different letters (5 % for white text) and 4 % different numbers the old text is right, and
+   nobody has to look. One more wrong number can be an error of the new reading.
+3. Otherwise the page gets `read-from-scan`. When the new reading is at least 80 % sure and mends two words or
+   more, the best of both replaces the old text: sure new words, and old ones where the new reading is not sure
+   or has seen nothing. Where the page draws other text too, the old text stays in the file and is not read out.
 4. Without `readScan`, as in the browser, or when the time is over, each page with hidden text gets
    `read-from-scan`. White text does not, because it is mostly real text on a photo.
 

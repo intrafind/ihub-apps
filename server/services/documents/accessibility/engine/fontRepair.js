@@ -183,7 +183,10 @@ function placeDoubts(repair) {
  *   file only names.
  * @param {ReturnType<typeof readFontUsage>} [options.usage] - Read from the file when left out.
  * @returns {Promise<{ fixes: Array<{ code: string, count: number }>, problems: Array<{ code: string,
- *   font: string, pages: number[], count?: number }> }>} Pages count from 0.
+ *   font: string, pages: number[], count?: number }>, texts: Map<PDFDict, Map<number, string>>,
+ *   doubted: Set<PDFDict> }>}
+ *   Pages count from 0. `texts`: what each code of a font says now. `doubted`: fonts with letters that
+ *   nobody is sure of.
  */
 export async function repairFonts(doc, { fontProgram = async () => null, usage } = {}) {
   const shown = usage ?? readFontUsage(doc);
@@ -202,5 +205,8 @@ export async function repairFonts(doc, { fontProgram = async () => null, usage }
   }
   placeDoubts(repair);
   findBadRecognition(repair, shown);
-  return repair.result;
+  const doubted = new Set(
+    [...repair.found.values()].flatMap(({ doubts = [] }) => doubts.map(({ font }) => font))
+  );
+  return { ...repair.result, texts: repair.finalTexts, doubted };
 }

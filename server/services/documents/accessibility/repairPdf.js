@@ -31,11 +31,14 @@ import { sideBySide } from './engine/sideBySide.js';
 import { silentLines } from './engine/silentText.js';
 import { writeTags } from './engine/tagWriter.js';
 import { addTextLayer, pageOfWords, scanOf, withPicturePlace } from './engine/textLayer.js';
+import { readWrongLetters, writeLetters } from './engine/wrongLetters.js';
 import { RepairRefusal } from './errors.js';
 
 const DEFAULT_LANGUAGE = 'de-DE';
 /** Problems of fonts that change how letters look, not what they say. */
 const LOOKS = new Set(['font-replaced', 'font-weight', 'font-width']);
+/** The outlines of letters look like other ones than the file says. */
+const AGAINST = 'text-against-outline';
 
 const everyNode = (nodes, visit) => {
   for (const node of nodes) {
@@ -80,7 +83,7 @@ const SILENT = 'silent-text';
 
 /** `readScan` for one page of the file. */
 const pageReader =
-  (plan, bytes, { readScan, onProgress }) =>
+  (plan, bytes, { readScan, onProgress = () => {} }) =>
   (page, at, total, part) => {
     onProgress({ step: 'recognise', page: at + 1, total });
     const [left, bottom, right, top] = page.pageBox;
@@ -169,6 +172,16 @@ export async function repairPdf(bytes, options = {}) {
     // A plan that was made before knows the words: they are written again, not read again.
     let scans = plan?.scans || [];
     let first = null;
+    let { letters } = plan ?? {};
+    if (!plan) {
+      const read = readScan && pageReader({ language: options.language }, opened.bytes, options);
+      const looks = { atOnce: scansAtOnce, fontProgram };
+      letters = await readWrongLetters(opened.bytes, pages, read, looks);
+    }
+    if (writeLetters(doc, letters)) {
+      const withLetters = await doc.save({ updateFieldAppearances: false, addDefaultPage: false });
+      pages = await readDocument(withLetters, doc);
+    }
     let layers = { scans: [], doubtful: [], checked: [] };
     if (!plan) {
       first = planStructure(pages, { doc, ...options });
@@ -213,6 +226,10 @@ export async function repairPdf(bytes, options = {}) {
         gatherCharts(plan, pages);
       }
       noteScans(plan, scans, layers.doubtful);
+      if (letters) {
+        plan.letters = letters;
+        for (const page of letters.doubtful) plan.pages[page]?.reasons.push(UNREADABLE);
+      }
     }
     normalizePlan(plan, pages);
     // The order of an author who tagged with care is not ours to change.
@@ -241,6 +258,8 @@ export async function repairPdf(bytes, options = {}) {
     const fonts = await repairFonts(doc, { fontProgram, usage: readFontUsage(doc) });
     writeMetadata(doc, plan, fonts.fixes);
     for (const problem of fonts.problems) {
+      // The picture of the page says that these letters are right, whatever their outlines are like.
+      if (problem.code === AGAINST && letters?.right.includes(problem.font)) continue;
       for (const page of problem.pages || []) {
         // Odd words, such as names of parts, that a second reading found too.
         if (problem.code === 'badly-recognised' && layers.checked.includes(page)) continue;
