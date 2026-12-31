@@ -162,7 +162,7 @@ iHub compares each value with the numbers in the file:
   When it is still too long, the highest, the lowest, the first and the last value of each series stay.
 - A value the model read off the axis is called "about". One it cannot read is called "not readable".
 - When the bars have no written numbers, the description says which bar is the highest and which is the lowest. iHub
-  measures this in the drawing. When it cannot tell for sure, the page is on your list.
+  measures this in the drawing. When it cannot tell for sure, the description says so.
 - When a page shows the same small chart several times, each one has its own description, with its heading as its name.
 - When the chart is a photo or a scan, there is nothing to compare with. Its page is always on your list.
 

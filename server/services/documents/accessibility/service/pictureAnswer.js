@@ -65,6 +65,10 @@ const YEARS = /(?<!\d)(?:19|20)\d\d(?!\d)/g;
 /** A number that is no year. */
 const VALUE = /(?<![\d.,])(?!(?:19|20)\d\d(?![\d.,]*\d))\d/;
 
+/** Says of one that it is more or less than all others. */
+const EXTREME =
+  /(?<!\p{L})(?:(?:zweit|dritt)?(?:höchst|niedrigst|größt|kleinst|längst|kürzest|geringst|stärkst|schwächst|wenigst)\p{L}{0,3}|meisten|Höhepunkt|Tiefpunkt|Spitzenwert|Maximum|Minimum|highest|lowest|longest|shortest|largest|smallest|biggest|greatest|most|least|peaks?)(?!\p{L})/iu;
+
 const WORDS = {
   de: {
     legend: 'Legende',
@@ -85,6 +89,8 @@ const WORDS = {
       isUpright
         ? `am höchsten ist der Balken bei ${highest}, am niedrigsten bei ${lowest}`
         : `am längsten ist der Balken bei ${highest}, am kürzesten bei ${lowest}`,
+    open: isUpright =>
+      `Welcher Balken am ${isUpright ? 'höchsten und welcher am niedrigsten' : 'längsten und welcher am kürzesten'} ist, lässt sich hier nicht sicher sagen.`,
     estimated: 'alle geschätzt',
     cut: 'Weitere Angaben fehlen hier.',
     oneMissing: 'Ein weiterer Wert fehlt hier.',
@@ -109,6 +115,8 @@ const WORDS = {
       isUpright
         ? `the bar is highest at ${highest} and lowest at ${lowest}`
         : `the bar is longest at ${highest} and shortest at ${lowest}`,
+    open: isUpright =>
+      `Which bar is the ${isUpright ? 'highest and which the lowest' : 'longest and which the shortest'} cannot be said for sure here.`,
     estimated: 'all estimated',
     cut: 'More details are missing here.',
     oneMissing: 'One more value is missing here.',
@@ -328,6 +336,24 @@ function checkedSentences(text, allowed) {
   return { text: kept.join(' '), isWhole: kept.length === sentences.length };
 }
 
+/**
+ * Without the sentences that name a highest or lowest bar nobody could measure. One with a number of
+ * the file, other than a year, speaks of what is written.
+ */
+function withoutGuesses({ text, isWhole }, labels) {
+  const own = new Set(
+    labels
+      .filter(({ text: label, isAxis }) => !isAxis && VALUE.test(label))
+      .flatMap(({ text: label }) => numbersOf(label.replace(YEARS, '')))
+  );
+  const sentences = sentencesOf(text);
+  const kept = sentences.filter(
+    sentence =>
+      !EXTREME.test(sentence) || numbersOf(sentence.replace(YEARS, '')).some(size => own.has(size))
+  );
+  return { text: kept.join(' '), isWhole: isWhole && kept.length === sentences.length };
+}
+
 /** The years an axis goes through, also those between its numbers. */
 function yearsOf(labels) {
   const years = labels
@@ -496,9 +522,10 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
       numbersOf(`${value ?? ''} | ${category} | ${series}`)
     )
   ]);
-  const said = canCompare
+  const compared = canCompare
     ? checkedSentences(tidy(answer.description), allowed)
     : { text: tidy(answer.description), isWhole: false };
+  const said = facts.bars && !facts.bars.rows ? withoutGuesses(compared, labels) : compared;
   // Long names of many bars are said once each when that saves room.
   const unit = tidy(answer.unit);
   const ways = [
@@ -514,23 +541,25 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
   const isLong = said.text.length + ways[0](values).length + taken + 1 > USUAL_LENGTH;
   let list = values;
   let alt = '';
+  // Estimated values say themselves that they are not exact.
+  const open = facts.bars && !facts.bars.rows ? words.open(facts.bars.isUpright) : '';
   const packs = isLong ? byWeight(values) : [];
   // A list that is too long loses whole values, and the highest and the lowest last.
   for (;;) {
     const gone = missing + values.length - list.length;
     const note = gone === 1 ? words.oneMissing : gone ? words.missing(gone) : '';
     const spoken = list.length ? (isLong ? shortest : ways[0])(list) : '';
-    alt = [said.text, spoken, note].filter(Boolean).join(' ');
+    alt = [said.text, spoken || open, note].filter(Boolean).join(' ');
     if (alt.length <= most || !packs.length) break;
     const left = new Set(packs.pop());
     list = list.filter(value => !left.has(value));
   }
   const isComplete = isWhole && said.isWhole && list.length === values.length;
-  // What was measured says enough of bars nobody wrote a number at.
+  // What was measured says enough of bars nobody wrote a number at, and so does that it is open.
   return {
     alt,
     room,
-    isSure: isComplete && (Boolean(facts.bars?.rows) || !saysNoValue(alt, near))
+    isSure: isComplete && (Boolean(facts.bars) || !saysNoValue(alt, near))
   };
 }
 
@@ -746,9 +775,7 @@ export function wordsOf(content, picture = {}) {
   if (!said) return null;
   // The legend is not cut off for the last values.
   if (alt.length > room) ({ alt, isSure } = spoken(alt.length - said.length));
-  // Bars without numbers, and nobody can tell for sure which one is the highest.
-  const isOpen = Boolean(facts.bars) && !facts.bars.rows;
-  const isWhole = alt.length <= room && isUnbroken && !isOpen && answer.kind !== 'decoration';
+  const isWhole = alt.length <= room && isUnbroken && answer.kind !== 'decoration';
   return {
     alt: shortened(alt, room, words),
     confidence: answer.sure === true && isSure && isWhole ? SURE : UNSURE,

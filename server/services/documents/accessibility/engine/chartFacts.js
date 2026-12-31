@@ -9,8 +9,8 @@
  *
  * @module services/documents/accessibility/engine/chartFacts
  */
-import { extremesOf } from './barExtremes.js';
-import { heightOf, join, middleOf, widthOf } from './boxes.js';
+import { extremesOf, isCopy } from './barExtremes.js';
+import { areaOf, heightOf, join, middleOf, padded, shareIn as insideOf, widthOf } from './boxes.js';
 import { isSolid } from './drawnBars.js';
 import { isSign, signOf } from './gatherCharts.js';
 import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
@@ -20,6 +20,8 @@ import { isLegendHeading, legendsIn, linesOf } from './legends.js';
 const NUMBER =
   /^[^\p{L}\d]{0,3}\d[\d\s.,’']*\s?(?:(?:Tsd|Mio|Mill|Mrd)\.?)?\s?(?:%|‰|°|(?:€|Euro|EUR|Prozent|km|ha|m²|m³|t|kg|Mg|[kMGT]?Wh?|Kfz|Pkw)(?:\/(?:\p{L}+|m²|24\s?h))?)?[)*¹²³]{0,2}$/u;
 const YEAR = /^(?:19|20)\d\d$/;
+/** A number that is no year: `749 (10,60 EUR/m²)`, `Raps (22 %)`. The one within a name is none. */
+const VALUE = /^[^\p{L}\d]{0,3}(?!(?:19|20)\d\d(?![\d.,]*\d))\d|\p{L}.*[\s(][\d.,]+[^\p{L}\d]*$/u;
 /** Names a bar and is no value. */
 const DATE = /^\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{2}|\d{4})?$/;
 const HEADING = /^(?:H[1-6]?|Caption)$/;
@@ -41,8 +43,17 @@ const LARGEST_POINT = 14;
 /** Of the distance to the next name. Where each name has one bar of each color, less is enough. */
 const CLOSER = 0.6;
 const CLOSER_IN_ROW = 0.9;
+/** Of a bar, also one with a point or a shadow. */
+const MOST_CORNERS = 12;
+/** A drawing with more is a map. */
+const MOST_BARS = 1000;
 /** Heights of a letter between two lines of one name. */
 const NEXT_LINE = 0.6;
+/** Written years that show a regular axis. */
+const FEWEST_YEARS = 3;
+/** Of the step from year to year: how far a year or a bar may be off its place. */
+const OFF_ITS_YEAR = 0.25;
+const BESIDE_ITS_YEAR = 0.4;
 /** Numbers on one axis. More in one line are those of a map. */
 const FEWEST_ON_AXIS = 4;
 const MOST_ON_AXIS = 60;
@@ -247,6 +258,33 @@ function withoutPoints(bars) {
   );
 }
 
+/** The frame around all bars or their grid is none itself: each number in it would stand on it. */
+function withoutGrounds(bars) {
+  if (bars.length < 3 || bars.length > MOST_BARS) return bars;
+  const isGround = bar => {
+    const held = bars.filter(
+      other =>
+        other !== bar &&
+        areaOf(other.box) < 0.6 * areaOf(bar.box) &&
+        insideOf(other.box, padded(bar.box)) > 0.3
+    );
+    return held.some(one => held.some(other => !isCopy(one, other)));
+  };
+  return bars.filter(bar => !isGround(bar));
+}
+
+/** A bar can be drawn several times: its ground, and its line on top. The one with a color stays. */
+function withoutCopies(bars) {
+  if (bars.length > MOST_BARS) return bars;
+  const own = [];
+  for (const bar of bars) {
+    const at = own.findIndex(other => isCopy(bar, other));
+    if (at < 0) own.push(bar);
+    else if (isGray(own[at].color) && !isGray(bar.color)) own[at] = bar;
+  }
+  return own;
+}
+
 /** Bars are equally wide. Upright ones differ in height; those that lie, in width. */
 function isUprightIn(bars) {
   const sizes = side => new Set(bars.map(({ box }) => Math.round(side(box)))).size;
@@ -288,6 +326,9 @@ function barAt({ box, size }, bars, isUpright) {
   return { bar, isSum: isPiled };
 }
 
+/** One text on another one. */
+const isOver = (one, other) => one.text !== other.text && shareIn(one.box, other.box) > 0.35;
+
 /** Names that stand in one row below or above the bars, or in one column beside them. */
 function categoriesOf(labels, bars, isUpright) {
   if (bars.length < 3) return null;
@@ -325,7 +366,14 @@ function categoriesOf(labels, bars, isUpright) {
     middleOf(box, axis) > area[axis] &&
     middleOf(box, axis) < area[axis + 2] &&
     (isUpright ? Math.abs(box[3] - row[0].box[3]) : Math.abs(box[2] - row[0].box[2])) < 0.4 * size;
-  return { axis, row: [...new Set([...row, ...labels])].filter(isInRow) };
+  const found = [...new Set([...row, ...labels])].filter(isInRow);
+  // Two drawings on one place, of which only the upper one is seen: nobody knows whose name it is.
+  const isTwice = found.some(one =>
+    found.some(
+      other => other !== one && other.text === one.text && found.some(third => isOver(third, one))
+    )
+  );
+  return isTwice ? null : { axis, row: found };
 }
 
 function categoryAt(bar, { axis, row }, closer = CLOSER) {
@@ -350,6 +398,40 @@ const spelled = lines =>
         ? text.slice(0, -1) + line
         : `${text} ${line}`
     );
+
+/**
+ * The years of all bars, where only each fifth one or so is written. They must be regular: the same
+ * step from year to year, and each bar in the middle of its own.
+ *
+ * @returns {{ categories: string[], categoryOf: (bar: Object) => string|undefined }|null}
+ */
+function yearsBetween(bars, names) {
+  if (names.length < FEWEST_YEARS || !names.every(({ text }) => YEAR.test(text))) return null;
+  const own = names
+    .map(({ text, box }) => ({ year: Number(text), at: middleOf(box, 0) }))
+    .sort((a, b) => a.at - b.at);
+  const [first, last] = [own[0], own.at(-1)];
+  const step = (last.at - first.at) / (last.year - first.year);
+  const rows = [...Map.groupBy(bars, ({ color }) => String(color)).values()];
+  if (!(step > 0) || rows.every(({ length }) => length <= names.length)) return null;
+  const yearAt = at => first.year + (at - first.at) / step;
+  if (own.some(({ year, at }) => Math.abs(yearAt(at) - year) > OFF_ITS_YEAR)) return null;
+  // Of several series each has its own place beside the middle.
+  for (const row of rows) {
+    const offsets = row.map(({ box }) => {
+      const at = yearAt(middleOf(box, 0));
+      return at - Math.round(at);
+    });
+    const [low, high] = [Math.min(...offsets), Math.max(...offsets)];
+    if (high - low > OFF_ITS_YEAR || Math.max(-low, high) > BESIDE_ITS_YEAR) return null;
+  }
+  const categoryOf = ({ box }) => String(Math.round(yearAt(middleOf(box, 0))));
+  const all = bars.map(bar => Number(categoryOf(bar))).concat(own.map(({ year }) => year));
+  const start = Math.min(...all);
+  const count = Math.max(...all) - start + 1;
+  // A year without a bar is one of these, and then nobody knows for sure.
+  return { categories: Array.from({ length: count }, (_, at) => String(start + at)), categoryOf };
+}
 
 /**
  * The whole name each bar stands at, also one of two lines.
@@ -386,6 +468,8 @@ function wholeNames(bars, categories, labels) {
     text: spelled(lines),
     box: lines.map(({ box }) => box).reduce(join)
   }));
+  const between = axis === 0 && yearsBetween(bars, names);
+  if (between) return between;
   // A year before the first bar has one that is too small to be found.
   const isAlone = label =>
     axis === 0 &&
@@ -458,20 +542,32 @@ function factsOfOne(figure, page) {
   const near = shapes.filter(({ box }) => gapOf(box, figure.box) < 1);
   const drawnOn = shapes.filter(shape => keys.has(shape.key));
   const inner = legendOf(labels, near, yearsIn(labels, legendsOf(labels, near, false)));
-  const outer = inner.names.size ? [] : outerLegend(drawnOn, legendOfPage(page));
+  const found = inner.names.size ? [] : outerLegend(drawnOn, legendOfPage(page));
+  // Signs with other words beside this drawing are its own legend.
+  const isNamed = ({ color, name }) => {
+    const signs = near.filter(shape => isSign(shape) && String(shape.color) === color);
+    const words = signs.length ? labelsOf(characters) : [];
+    return words.every(label => !signOf(label, signs) || name.startsWith(label.text));
+  };
+  const outer = found.every(isNamed) ? found : [];
   const names = outer.length ? new Map(outer.map(({ color, name }) => [color, name])) : inner.names;
   const { used } = inner;
   const largest = 0.6 * widthOf(figure.box) * heightOf(figure.box);
   const drawn = shapes
     .filter(
       shape =>
-        keys.has(shape.key) && isSolid(shape, Infinity) && !shape.hasCurves && !used.has(shape)
+        keys.has(shape.key) &&
+        isSolid(shape, Infinity) &&
+        !shape.hasCurves &&
+        !used.has(shape) &&
+        // An area of a map has more corners than a bar.
+        (shape.rects || shape.points <= MOST_CORNERS)
     )
     .flatMap(({ box, rects, points, color }) =>
       (rects || [box]).map(own => ({ box: own, color, isRect: Boolean(rects) || points <= 5 }))
     )
     .filter(({ box }) => widthOf(box) * heightOf(box) < largest);
-  const bars = withoutPoints(drawn);
+  const bars = withoutCopies(withoutGrounds(withoutPoints(drawn)));
   const isUpright = isUprightIn(bars);
   const categories = categoriesOf(labels, bars, isUpright);
   // `1`, `2`, `3` before the names of a map are no axis.
@@ -480,14 +576,14 @@ function factsOfOne(figure, page) {
   markAxes(
     labels.filter(label => !label.isLegend && !categories?.row.includes(label) && !isKey(label))
   );
-  const numbered = new Set();
+  const written = new Map();
   for (const label of labels) {
     // A year on a bar is its name.
     if (!label.isNumber || label.isAxis || YEAR.test(label.text)) continue;
     if (categories?.row.includes(label)) continue;
     const found = barAt(label, bars, isUpright);
     if (!found) continue;
-    numbered.add(found.bar);
+    written.set(found.bar, [...(written.get(found.bar) || []), valueOf(label.text)]);
     const series = names.get(String(found.bar.color));
     if (series && !found.isSum) label.series = series;
     if (found.isSum) label.isSum = true;
@@ -495,27 +591,41 @@ function factsOfOne(figure, page) {
     if (category) label.category = category.text;
   }
   const hasAxis = labels.some(({ isAxis }) => isAxis);
+  const own = shapes.filter(({ key }) => keys.has(key));
+  const isMap = !hasAxis && (Boolean(figure.isMap) || isMapLike(own));
+  // `bis unter` in each line of the legend of a map is no name of a bar.
+  const rowNames = new Set(categories?.row.map(({ text }) => text));
+  const isLegendOnly = categories && rowNames.size < 3 && isMapLike(own);
+  for (const label of isMap || isLegendOnly ? labels : []) {
+    delete label.series;
+    delete label.category;
+    delete label.isSum;
+  }
+  const single = bars.filter(({ isRect }) => isRect);
   const extremes =
     categories &&
     !figure.isMap &&
-    extremesOf(
-      bars.filter(({ isRect }) => isRect),
-      {
-        isUpright,
-        ...wholeNames(bars, categories, labels),
-        seriesOf: ({ color }) => names.get(String(color)),
-        numbered: numbered.size
-      }
-    );
-  const own = shapes.filter(({ key }) => keys.has(key));
-  const isMap = !hasAxis && (Boolean(figure.isMap) || isMapLike(own));
+    extremesOf(single, {
+      isUpright,
+      ...wholeNames(single, categories, labels),
+      seriesOf: ({ color }) => names.get(String(color)),
+      writtenOf: bar => [...written].flatMap(([other, sizes]) => (isCopy(bar, other) ? sizes : [])),
+      numbers: labels.filter(
+        label =>
+          VALUE.test(label.text) &&
+          !label.isAxis &&
+          !label.isLegend &&
+          !categories.row.includes(label)
+      ).length,
+      isFrame: ({ box }) => labels.filter(label => gapOf(label.box, box) === 0).length > 1
+    });
   const entries = [
     ...new Set(legendsOf(labels, near, isMap || figure.isPicture).flatMap(own => own.entries))
   ];
   const scale = hasAxis ? undefined : scaleOf(labels);
-  const found = titleInside(labels, figure.box);
+  const title = titleInside(labels, figure.box);
   // The names of the legend can be the largest letters.
-  const inside = entries.some(entry => found?.includes(entry)) ? undefined : found;
+  const inside = entries.some(entry => title?.includes(entry)) ? undefined : title;
   return {
     ...(isMap ? { isMap } : {}),
     ...(scale ? { scale } : {}),
@@ -655,6 +765,11 @@ export function labelsText({ title, inside, scale, legend = [], colors, bars, la
       ({ series, highest, lowest }) =>
         `Measured in the drawing${series ? `, bars of "${series}"` : ''}: ${bars.isUpright ? 'highest' : 'longest'} at "${highest.join('" and "')}", ${bars.isUpright ? 'lowest' : 'shortest'} at "${lowest.join('" and "')}"`
     ),
+    ...(bars && !bars.rows
+      ? [
+          'Not proven by the drawing: which bar is the highest or the lowest. Do not say it, not even in other words'
+        ]
+      : []),
     ...labels.slice(0, MOST_LABELS).map(lineOf)
   ].join('\n');
 }

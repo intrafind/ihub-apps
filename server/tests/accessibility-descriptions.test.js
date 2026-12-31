@@ -446,7 +446,10 @@ describe('an answer about a chart', () => {
 describe('a chart whose bars have no written numbers', () => {
   const CITIES = ['Rom', 'Bern', 'Wien', 'Prag'];
   /** Bars over the names of cities, with an axis from 0 to 30. */
-  function cities(heights, { names = CITIES, seconds = [], isLying = false, ...more } = {}) {
+  function cities(
+    heights,
+    { names = CITIES, seconds = [], written = [], isTwice, isLying = false, ...more } = {}
+  ) {
     const page = sheet();
     const at = index => 110 + 50 * index;
     const keys = ['0', '10', '20', '30'].map((text, step) =>
@@ -465,9 +468,16 @@ describe('a chart whose bars have no written numbers', () => {
           ? page.letters(text, 96 - 4 * text.length, at(index) + 8)
           : page.letters(text, at(index) + 4, 485)
       );
+      if (written[index]) keys.push(page.letters(written[index], at(index), 503 + 4 * high));
+      if (isTwice) {
+        const bar = [at(index), 500 + 4 * low, at(index) + 24, 500 + 4 * high];
+        keys.push(page.draw(bar, { color: [0, 0, 0] }));
+      }
       if (seconds[index]) keys.push(page.letters(seconds[index], at(index) + 4, 475));
     });
-    const box = isLying ? [70, 80, 230, 290] : [80, 485, 310, 630];
+    // The grid is one shape around all bars.
+    if (isTwice) keys.push(page.draw([100, 500, 310, 620], { color: [0, 0, 0] }));
+    const box = isLying ? [70, 80, 230, 290] : [80, 485, 130 + 50 * names.length, 630];
     return page.facts(page.add('Figure', box, { content: [{ page: 0, keys }], ...more }));
   }
   const say = (facts, values, more) =>
@@ -517,7 +527,7 @@ describe('a chart whose bars have no written numbers', () => {
     assert.equal(isSure(words), false);
   });
 
-  it('goes to a person when nobody can tell which bar it is', () => {
+  it('says openly when nobody can tell which bar it is, and leaves a guess out', () => {
     // Two bars at the same name, bars that begin somewhere else, and a name without a bar.
     for (const facts of [
       cities([12, 24, 9, 20], { names: ['Rom', 'Rom', 'Wien', 'Prag'] }),
@@ -527,8 +537,69 @@ describe('a chart whose bars have no written numbers', () => {
       cities([12, 24, 0.1, 20])
     ]) {
       assert.deepEqual(facts.bars, { isUpright: true });
-      assert.equal(isSure(say(facts, read([12, 24, 9, 20]))), false);
+      assert.match(labelsText(facts), /Not proven by the drawing/);
+      const words = say(facts, []);
+      assert.match(words.alt, /welcher am niedrigsten ist, lässt sich hier nicht sicher sagen\./);
+      assert.ok(isSure(words));
+      // Estimated values say it themselves.
+      const estimated = say(facts, read([12, 24, 9, 20]));
+      assert.match(estimated.alt, /etwa 24/);
+      assert.doesNotMatch(estimated.alt, /nicht sicher/);
+      assert.ok(isSure(estimated));
+      const guess = wordsOf(
+        answer([], 'Vier Städte im Vergleich. Am höchsten liegt Bern.', { unit: '' }),
+        { facts }
+      );
+      assert.doesNotMatch(guess.alt, /Bern/);
+      assert.equal(isSure(guess), false);
     }
+  });
+
+  it('follows the written numbers where some bars have one', () => {
+    const rowsOf = (heights, written) => cities(heights, { written }).bars.rows;
+    // Nearly the same height and the same number: both.
+    assert.deepEqual(rowsOf([23, 24, 9, 20], ['101,2', '101,2']), [
+      { series: '', highest: ['Rom', 'Bern'], lowest: ['Wien'] }
+    ]);
+    // The same height, and one number is larger.
+    assert.deepEqual(rowsOf([24.1, 24, 9, 20], ['101,2', '101,3']), [
+      { series: '', highest: ['Bern'], lowest: ['Wien'] }
+    ]);
+    // The shorter bar has the larger number: that counts something else.
+    assert.equal(rowsOf([12, 24, 9, 20], ['30', '5']), undefined);
+    assert.equal(rowsOf([12, 24, 9, 20], ['30', '30']), undefined);
+    // A number at most of the bars says enough.
+    assert.equal(cities([12, 24, 9, 20], { written: ['1,2', '2,4', '0,9'] }).bars, undefined);
+  });
+
+  it('reads the years between those that are written, when they are regular', () => {
+    const years = (names, heights = [12, 14, 9, 20, 24, 18, 16, 15]) =>
+      cities(heights, { names }).bars.rows;
+    assert.deepEqual(years(['2010', '', '', '2013', '', '', '2016', '']), [
+      { series: '', highest: ['2014'], lowest: ['2012'] }
+    ]);
+    // Years at irregular places, and only two of them.
+    assert.equal(years(['1990', '', '', '2013', '', '', '2016', '']), undefined);
+    assert.equal(years(['2010', '', '', '', '2014', '', '', '']), undefined);
+  });
+
+  it('says a bar once that is drawn with its line, and ignores the grid', () => {
+    const facts = cities([12, 24, 9, 20], { isTwice: true });
+    assert.deepEqual(facts.bars.rows, [{ series: '', highest: ['Bern'], lowest: ['Wien'] }]);
+    const numbers = cities([12, 24, 9, 20], {
+      isTwice: true,
+      written: ['1,2', '2,4', '0,9', '2,0']
+    });
+    const named = numbers.labels.filter(({ category }) => category);
+    assert.deepEqual(
+      named.map(({ text, category }) => [text, category]),
+      [
+        ['1,2', 'Rom'],
+        ['2,4', 'Bern'],
+        ['0,9', 'Wien'],
+        ['2,0', 'Prag']
+      ]
+    );
   });
 
   it('says it for each series by its color, and nothing where the numbers are written', () => {

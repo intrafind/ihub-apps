@@ -327,10 +327,19 @@ When a chart has no legend of its own, but one elsewhere on the page names all o
 its colors: `#e0001a = SPD`. A color with two names on the page is not told.
 
 **Bars without written numbers** (`engine/barExtremes.js`). The file still says how long each bar is. The server measures
-them, tells the model which bar of each series is the highest and which is the lowest, and says it in the description. The page
-goes to a person when the drawing does not prove it: piled bars, bars without a name of their own, two bars with one name, bars
-that do not start on one line, a name without a bar, or a color that the legend does not name. In 194 files, 22 charts
-get their highest and lowest bar this way, and 108 are too uncertain. Most of those have piled bars, or names for some bars only.
+them, tells the model which bar of each series is the highest and which is the lowest, and says it in the description. It says
+nothing of the kind when the drawing does not prove it: piled bars, bars without a name of their own, two bars with one name,
+bars that do not start on one line, a name without a bar, or a color that the legend does not name. Then the model is told not
+to guess, and a sentence that does so all the same is dropped, which sends the page to a person. Without such a guess there is no
+warning: the values are said with "about", or the description says openly that nobody can tell. In 194 files, 31 charts get
+their highest and lowest bar, and 83 stay open; 54 of these have piled bars or bars of different kinds.
+
+- **What is written wins.** Two bars with `101,2` are both the highest, also when one is drawn a little longer. When the longer
+  bar has the smaller number, the numbers count something else, and nothing is measured. Neither is it when more than
+  half of the bars have a number.
+- **Years between.** When only every fifth year is written and all bars stand at regular steps, the years between are certain.
+- **A bar is one bar**, also when its line is drawn on top of its ground. The grid or the frame around all bars is none: numbers in it once
+  all got the name of the bar in its middle.
 
 **What it answers.** One or two sentences and a list of values: series, category, value, and where the value comes from:
 `label`, `estimate` (read off the axis) or `unreadable`. It may not guess. Of a curve it gives the first, the last, the highest and the lowest value, and clear turning points. When
