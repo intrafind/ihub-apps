@@ -19,6 +19,10 @@ const USUAL_GAP = 0.3;
 const LEAST_GAP = 0.12;
 /** The line between two cells, which a text recognition took for a letter: `9,00) 1 5,00`, `7,001 6,00`. */
 const BORDER = /(?:\d[,.]\d\d\)? [|1Il!]|\d[,.]\d\d[|1Il!])$/;
+/** Letters of heads and values that stand each in a column of their own when they are drawn far apart. */
+const SHORT = 4;
+/** More words than this are a text and no heads. */
+const MOST_WORDS = 40;
 const AMOUNT = /^\d+[,.]\d\d(?!\d)/;
 
 const around = (box, other) =>
@@ -54,6 +58,46 @@ const isSameLine = (line, { box }, turn, size) => {
   return isLevel && own[0] - before[2] < GAP * height && own[0] > before[0] - 0.5 * height;
 };
 
+/** Where the words of a line begin, and its end. */
+const startsOf = gaps => [
+  ...gaps.flatMap((gap, at) => (!at || gap > LEAST_GAP ? [at] : [])),
+  gaps.length
+];
+const isShortWords = (letters, gaps) => {
+  const starts = startsOf(gaps);
+  return starts.every((start, at) => !at || start - starts[at - 1] <= SHORT);
+};
+
+/** The letters as they stand in a plan: `{ page, keys, from, to }`. */
+function contentOf(letters) {
+  const content = [];
+  for (const { page, key, at } of letters) {
+    const item = content.at(-1);
+    if (item?.keys[0] === key && item.to <= at) item.to = at + 1;
+    else content.push({ page, keys: [key], from: at, to: at + 1 });
+  }
+  return content;
+}
+
+/**
+ * The words of a piece, each a piece of its own: heads that stand close together, such as three years,
+ * can be one line for the reader and three columns for the eye.
+ */
+function wordsOf(letters, gaps, turn) {
+  const starts = startsOf(gaps);
+  if (starts.length < 3 || starts.length > MOST_WORDS) return [];
+  return starts.slice(0, -1).map((start, at) => {
+    const own = letters.slice(start, starts[at + 1]);
+    return {
+      turn,
+      box: own.map(({ box }) => box).reduce(around, null),
+      text: own.map(({ code }) => String.fromCodePoint(code)).join(''),
+      gap: gaps[start],
+      content: contentOf(own)
+    };
+  });
+}
+
 /** A line of print cut where two columns meet closely. In a justified text all gaps are wide. */
 function cutLine({ turn, size, letters }) {
   const places = letters.map(({ box }) => turned(box, turn));
@@ -61,6 +105,9 @@ function cutLine({ turn, size, letters }) {
   const words = gaps.filter(gap => gap > LEAST_GAP).sort((a, b) => a - b);
   const usual = words.length > 2 ? words[Math.floor((words.length - 1) / 2)] : USUAL_GAP;
   const parts = [];
+  // Letters or numbers with the same wide gap between them are heads of narrow columns, no sentence.
+  const isRow = isShortWords(letters, gaps);
+  const widest = isRow ? NARROW_GAP : Math.max(NARROW_GAP, WIDER * usual);
   const textOf = (from, to) =>
     letters
       .slice(from, to)
@@ -73,15 +120,19 @@ function cutLine({ turn, size, letters }) {
     gaps[index] > LEAST_GAP &&
     BORDER.test(textOf(0, index)) &&
     AMOUNT.test(textOf(index, index + 12));
-  letters.forEach(({ box, page, key, at }, index) => {
-    if (!index || gaps[index] > Math.max(NARROW_GAP, WIDER * usual) || isBorder(index)) {
-      parts.push({ box: null, turn, content: [] });
-    }
-    const part = parts.at(-1);
-    part.box = around(part.box, box);
-    const item = part.content.at(-1);
-    if (item?.keys[0] === key && item.to <= at) item.to = at + 1;
-    else part.content.push({ page, keys: [key], from: at, to: at + 1 });
+  const starts = letters.flatMap((_, index) =>
+    !index || gaps[index] > widest || isBorder(index) ? [index] : []
+  );
+  starts.forEach((start, index) => {
+    const end = starts[index + 1];
+    const own = letters.slice(start, end);
+    const words = wordsOf(own, [0, ...gaps.slice(start + 1, end)], turn);
+    parts.push({
+      box: own.map(({ box }) => box).reduce(around, null),
+      turn,
+      content: contentOf(own),
+      ...(words.length ? { words } : {})
+    });
   });
   return parts;
 }
@@ -90,7 +141,8 @@ function cutLine({ turn, size, letters }) {
  * @param {Object[]} pages - From `readDocument`.
  * @returns {(node: Object, page: number) => Array<{ box: number[], turn?: number, kind?: string,
  *   content: Object[] }>} The pieces of a node on a page, in its own order. `kind`: `field`, or
- *   `picture` for what has no letters or must not be divided.
+ *   `picture` for what has no letters or must not be divided. `words`: pieces for each word, if more, with the
+ *   `gap` before it as a share of the size of the letters.
  */
 export function linerOf(pages) {
   const indexes = new Map();

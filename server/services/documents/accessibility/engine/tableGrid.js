@@ -22,8 +22,20 @@ const COVERS = 0.5;
 
 const middleOf = ([, bottom, , top]) => (bottom + top) / 2;
 const heightOf = ([, bottom, , top]) => Math.max(top - bottom, 1);
+const isBeside = (a, b) =>
+  Math.abs(middleOf(a.at) - middleOf(b.at)) < 0.5 * Math.min(heightOf(a.at), heightOf(b.at));
 const isNumber = Number.isInteger;
 const quote = ({ text = '' }) => JSON.stringify(text.slice(0, QUOTED));
+
+/** Of its height: heads side by side that are further apart stand in two columns. */
+const HEADS_APART = 0.7;
+/** Letters of a word that can be a head of its own also above other heads: `m`, `w`, `2024`. */
+const SHORT = 4;
+/** Of the size of the letters: a wider gap is none between the words of one head. */
+const WORDS_APART = 0.4;
+/** Of the usual width of a column: a head further from its column than this can belong to the next. */
+const MOST_OFF = 0.6;
+const DOUBTFUL_OFF = 0.15;
 
 /** Which way most of the texts run. */
 function mainTurn(pieces) {
@@ -49,9 +61,11 @@ function linesOfPrint(pieces, step) {
   return rows.map(({ top }) => top);
 }
 
-/** Where each column begins and ends: the named piece, and all values under or over it alone. */
-function bandsOf(named, pieces, refuse) {
-  const sorted = [...named].sort((a, b) => a.at[0] + a.at[2] - b.at[0] - b.at[2]);
+/**
+ * Where each column begins and ends: the named piece, and all values under or over it alone.
+ * `sorted`: the named pieces from left to right.
+ */
+function bandsOf(sorted, pieces, refuse) {
   const bands = sorted.map(({ at }) => [at[0], at[2]]);
   bands.forEach((band, at) => {
     const next = bands[at + 1];
@@ -112,6 +126,99 @@ function gapIn(lines) {
   return null;
 }
 
+/** Pieces of one row as the lines of print they stand in, each from left to right. */
+function printLines(pieces) {
+  const lines = [];
+  for (const piece of [...pieces].sort((a, b) => middleOf(b.at) - middleOf(a.at))) {
+    const line = lines.find(([first]) => isBeside(first, piece));
+    if (line) line.push(piece);
+    else lines.push([piece]);
+  }
+  return lines.map(line => line.sort((a, b) => a.at[0] - b.at[0]));
+}
+
+/** How far a head stands from a column: heads and values can have the same left, middle or right. */
+const offOf = ([left, , right], [from, to]) =>
+  Math.min(Math.abs(left - from), Math.abs(right - to), Math.abs(left + right - from - to) / 2);
+
+const pitchOf = bands => (bands.at(-1)[1] - bands[0][0]) / bands.length;
+
+/**
+ * The columns of the heads in one line of print. None shares its column with the one beside it, and
+ * they keep their order: a short head that stands a little nearer to the next column does not push
+ * all heads after it. Of all ways to do so it is the one with the shortest distances.
+ *
+ * @param {Object} known - `isTaken(column)`: a named cell stands there; `columnOf(piece)`: the column
+ *   it was named for, or -1.
+ * @returns {Array<[number, number]> | null} First and last column of each; null when there are more
+ *   heads than columns.
+ */
+function headColumnsOf(line, bands, { isTaken = () => false, columnOf = () => -1 } = {}) {
+  const width = bands.length;
+  const pitch = pitchOf(bands);
+  const choices = line.map(piece => {
+    const { at } = piece;
+    const own = columnOf(piece);
+    if (own >= 0) return [{ first: own, last: own, cost: 0 }];
+    const [first, last] = columnsOf(at, bands);
+    const single = bands.map((band, column) => ({
+      first: column,
+      last: column,
+      cost: offOf(at, band) + (column < first || column > last ? 0.25 * pitch : 0)
+    }));
+    if (first === last) return single;
+    const wide = [];
+    for (let from = first; from <= last; from += 1) {
+      for (let to = from + 1; to <= last; to += 1) {
+        wide.push({ first: from, last: to, cost: 0.5 * pitch * (last - first - to + from) });
+      }
+    }
+    return [...wide, ...single.map(one => ({ ...one, cost: one.cost + 0.5 * pitch }))];
+  });
+  // `best[column]`: the cheapest way so far that uses no column from this one on.
+  let best = Array.from({ length: width + 1 }, () => ({ cost: 0, areas: [] }));
+  for (const own of choices) {
+    const next = Array(width + 1).fill(null);
+    for (const { first, last, cost } of own) {
+      if (bands.some((_, at) => at >= first && at <= last && isTaken(at))) continue;
+      const before = best[first];
+      if (!before) continue;
+      const total = before.cost + cost;
+      if (!next[last + 1] || total < next[last + 1].cost)
+        next[last + 1] = { cost: total, areas: [...before.areas, [first, last]] };
+    }
+    for (let end = 1; end <= width; end += 1) {
+      if (next[end - 1] && (!next[end] || next[end - 1].cost < next[end].cost))
+        next[end] = next[end - 1];
+    }
+    best = next;
+  }
+  return best[width]?.areas || null;
+}
+
+/**
+ * The words of a piece when each stands in a named column of its own: the reader made one line of
+ * heads or values that stand close together.
+ */
+function wordsInColumns(piece, bands, { isHead, isLowest }) {
+  const words = piece.words || [];
+  const [first, last] = columnsOf(piece.at, bands);
+  const count = last - first + 1;
+  if (last === first || words.length < count || words.length > count + 1) return null;
+  const isValue = ({ text }) => /^[-–—]$|\d/.test(text);
+  const isShort = ({ text }) => text.length <= SHORT;
+  // The words of one head stand as close as those of a sentence.
+  const isWide = words.slice(1).every(({ gap }) => gap > WORDS_APART);
+  const isHeads = (isLowest && isWide) || (words.every(isShort) && (isWide || count > 2));
+  if (!(isHead ? isHeads : words.every(isValue))) return null;
+  const areas = headColumnsOf(words, bands);
+  const isNear = (word, at) => offOf(word.at, bands[areas[at][0]]) < MOST_OFF * pitchOf(bands);
+  if (!areas?.every(([from, to]) => from === to)) return null;
+  // One word for each of many columns: their order is enough.
+  const isRow = isHead && isLowest && count > 2 && words.length === count;
+  return isRow || words.every(isNear) ? words : null;
+}
+
 /** The columns a head stands over in the middle: of those that are free beside it. */
 function middleOver([left, , right], [first, last], bands, isFree) {
   const middle = (left + right) / 2;
@@ -127,7 +234,8 @@ function middleOver([left, , right], [first, last], bands, isFree) {
 }
 
 /**
- * @param {Object[]} pieces - From `reviewLines.js`, of everything that goes into the table.
+ * @param {Object[]} pieces - From `reviewLines.js`, of everything that goes into the table;
+ *   `isHeading`: from a heading of the page.
  * @param {Object} wanted - Pieces, not their numbers: `columns` one of each column; `rows` the
  *   highest of each row, or none when each line of print is a row; `headRows`; `headColumns`; `groupRows` numbers
  *   of rows that are one name for the rows below; `cells` `{ pieces, rows: [first, last],
@@ -137,10 +245,12 @@ function middleOver([left, , right], [first, last], bands, isFree) {
  *   for whoever wanted it.
  * @returns {{ above: Object[], below: Object[], width: number, rows: Array<Array<{ column: number,
  *   colSpan: number, rowSpan: number, pieces: Object[] }>> }} `above`, `below`: what stays outside.
+ *   A piece that became several has them in `dividedInto`; the cells have those instead.
  */
 export function layTable(pieces, wanted, refuse) {
   const turn = mainTurn(pieces);
-  for (const piece of pieces) piece.at = turned(piece.box, turn);
+  for (const piece of pieces.flatMap(own => [own, ...(own.words || [])]))
+    piece.at = turned(piece.box, turn);
   const isIn = piece => !wanted.out.has(piece);
   if (wanted.columns.length < 2 || new Set(wanted.columns).size !== wanted.columns.length) {
     refuse('wrong-count', '"columns" needs one line for each column, at least two different ones');
@@ -177,12 +287,20 @@ export function layTable(pieces, wanted, refuse) {
   const groups = new Set(wanted.groupRows.map(row => rangeOf([row], tops.length, refuse)[0]));
   // The name of a group goes over the full width anyway.
   for (const [piece, { rows: area }] of placed) if (groups.has(area[0])) placed.delete(piece);
-  const free = inside.filter(piece => !placed.has(piece));
+  let free = inside.filter(piece => !placed.has(piece));
   // A head can be wider than its column and reach into the next one.
   const values = free.filter(piece => !groups.has(rowOf(piece)) && rowOf(piece) >= wanted.headRows);
-  const bands = bandsOf(wanted.columns, values, refuse);
+  const columns = [...wanted.columns].sort((a, b) => a.at[0] + a.at[2] - b.at[0] - b.at[2]);
+  const bands = bandsOf(columns, values, refuse);
   const width = bands.length;
-
+  free = free.flatMap(piece => {
+    const row = rowOf(piece);
+    const place = { isHead: row < wanted.headRows, isLowest: row === wanted.headRows - 1 };
+    const words = !groups.has(row) && wordsInColumns(piece, bands, place);
+    if (!words) return [piece];
+    piece.dividedInto = words;
+    return words;
+  });
   /** Which cell has a place: `rows[row][column]`. */
   const taken = tops.map(() => []);
   const cells = [];
@@ -217,13 +335,83 @@ export function layTable(pieces, wanted, refuse) {
     if (!areas.has(key)) areas.set(key, open(area));
     areas.get(key).pieces.push(piece);
   }
+  /** The columns of the free pieces, found line by line. */
+  const columnsFor = new Map();
+  /** With the lowest heads, which show better than the values how wide the columns are. */
+  const wideBands = bands.map(band => [...band]);
+  const widen = (piece, [first, last]) => {
+    if (first !== last) return;
+    const [left, , right] = piece.at;
+    const [before, own, after] = [first - 1, first, first + 1].map(at => wideBands[at]);
+    own[0] = Math.max(Math.min(own[0], left), before?.[1] ?? -Infinity);
+    own[1] = Math.min(Math.max(own[1], right), after?.[0] ?? Infinity);
+  };
+  const upwards = tops.map((_, row) => row).reverse();
+  for (const row of upwards) {
+    if (groups.has(row)) continue;
+    const isLowest = row === wanted.headRows - 1;
+    const headBands = isLowest ? bands : wideBands;
+    for (const line of printLines(free.filter(piece => rowOf(piece) === row))) {
+      if (row < wanted.headRows) {
+        const heads = line.filter(({ kind }) => !kind);
+        const areas = headColumnsOf(heads, headBands, {
+          isTaken: column => taken[row][column],
+          columnOf: piece => columns.indexOf(piece)
+        });
+        // Off its column, and not much further from the one beside it.
+        const isOff = ({ at }, own) => {
+          const [column, last] = areas[own];
+          const off = offOf(at, bands[column]);
+          const beside = [column - 1, column + 1].filter(other => bands[other]);
+          return (
+            column === last &&
+            off > DOUBTFUL_OFF * pitchOf(bands) &&
+            beside.some(other => offOf(at, bands[other]) < 2 * off)
+          );
+        };
+        const count = areas?.reduce((sum, [from, to]) => sum + to - from + 1, 0);
+        // With a head for each column their order says which is which; otherwise only their place does.
+        // Above others they stand over the middle of several, see below.
+        const isOpen = isLowest && areas && count < width - taken[row].filter(Boolean).length;
+        if (isOpen && heads.length > 2 && heads.filter(isOff).length * 2 > heads.length) {
+          refuse(
+            'heads-unsure',
+            `the heads in row ${row + 1} stand between the columns, and one column has none: say in "cells" which head belongs to which column, such as ${quote(heads.find(isOff))}`
+          );
+        }
+        heads.forEach((piece, at) => {
+          const next = heads[at + 1];
+          if (!areas && next && next.at[0] - piece.at[2] > HEADS_APART * heightOf(piece.at)) {
+            refuse(
+              'column-missing',
+              `row ${row + 1} has more heads side by side than there are "columns", such as ${quote(piece)} and ${quote(next)}: name a line for each column, or say in "cells" where they stand`
+            );
+          }
+          columnsFor.set(piece, areas?.[at] || columnsOf(piece.at, headBands));
+        });
+        if (isLowest) for (const piece of heads) widen(piece, columnsFor.get(piece));
+        for (const piece of line) {
+          if (!columnsFor.has(piece)) columnsFor.set(piece, columnsOf(piece.at, bands));
+        }
+        continue;
+      }
+      // A long text runs over the empty cell beside it, but two values side by side are in two cells.
+      const used = new Set();
+      for (const piece of line) {
+        const [first, last] = columnsOf(piece.at, bands);
+        let column = first;
+        while (column < last && used.has(column)) column += 1;
+        used.add(column);
+        columnsFor.set(piece, [column, column]);
+      }
+    }
+  }
+
   const spans = [];
   for (const piece of free) {
     const row = rowOf(piece);
-    let [first, last] = columnsOf(piece.at, bands);
-    if (groups.has(row)) first = last = 0;
-    // Only heads stand over several columns; a long text runs over the empty cell beside it.
-    else if (row >= wanted.headRows) last = first;
+    // Only heads stand over several columns.
+    const [first, last] = columnsFor.get(piece) || [0, 0];
     if (last > first) spans.push({ piece, row, first, last });
     else
       (taken[row][first] || open({ rows: [row, row], columns: [first, first] })).pieces.push(piece);
@@ -244,7 +432,7 @@ export function layTable(pieces, wanted, refuse) {
     const box = own
       .map(({ at }) => at)
       .reduce((a, b) => [Math.min(a[0], b[0]), 0, Math.max(a[2], b[2]), 0]);
-    const [from, to] = middleOver(box, [column, column], bands, isFree);
+    const [from, to] = middleOver(box, [column, column], wideBands, isFree);
     for (let at = from; at <= to; at += 1) taken[row][at] = cell;
     Object.assign(cell, { column: from, colSpan: to - from + 1 });
   }
@@ -252,6 +440,24 @@ export function layTable(pieces, wanted, refuse) {
     let end = first;
     while (end < last && !taken[row][end + 1]) end += 1;
     (taken[row][first] || open({ rows: [row, row], columns: [first, end] })).pieces.push(piece);
+  }
+  // The title of the table, or of another part of the page, is no head of a column.
+  const heads = cells.filter(({ row, pieces: own }) => row < wanted.headRows && own.length);
+  const isTitle =
+    width > 2 && heads.length === 1 && heads[0].column > 0 && heads[0].colSpan < width - names;
+  const isNamed = ({ pieces: own }) => own.some(piece => placed.has(piece));
+  const title = isTitle
+    ? heads[0]
+    : heads.find(
+        head =>
+          head.pieces.every(({ isHeading }) => isHeading) &&
+          !heads.some(other => other !== head && other.row === head.row)
+      );
+  if (title && !isNamed(title)) {
+    refuse(
+      'title-as-head',
+      `${quote(title.pieces[0])} would be the only head in its row: leave a title out of "blocks", or say in "cells" which columns it names`
+    );
   }
   // The name of the first columns stands in the middle of several rows of heads: it is one of all.
   for (const cell of cells) {
@@ -301,9 +507,32 @@ export function layTable(pieces, wanted, refuse) {
         : middleOf(b.at) - middleOf(a.at)
     );
   }
+  const parted = wanted.columns.find((piece, at) =>
+    cells.some(
+      ({ pieces: found }) =>
+        found.includes(piece) &&
+        wanted.columns.some((other, own) => own > at && found.includes(other))
+    )
+  );
+  if (parted) {
+    refuse(
+      'columns-overlap',
+      `${quote(parted)} and another line of "columns" would stand in one cell`
+    );
+  }
   const [top, bottom] = [tops[0], Math.min(...inside.map(({ at }) => at[1]))];
   const outside = pieces.filter(piece => !inside.includes(piece));
   const isAbove = piece => middleOf(piece.at) > (top + bottom) / 2;
+  // A title or a note is one text; several side by side are a row that nobody named.
+  const forgotten = printLines(outside.filter(piece => isIn(piece) && isAbove(piece))).find(
+    line => new Set(line.map(({ at }) => columnsOf(at, bands)[0])).size > 1
+  );
+  if (forgotten) {
+    refuse(
+      'row-missing',
+      `${quote(forgotten[0])} and ${quote(forgotten[1])} stand side by side above the first of "rows": name that row, too, or put them in "out"`
+    );
+  }
   return {
     above: outside.filter(isAbove),
     below: outside.filter(piece => !isAbove(piece)),

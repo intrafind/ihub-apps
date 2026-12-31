@@ -21,6 +21,7 @@ import { planStructure } from '../services/documents/accessibility/engine/planSt
 import {
   blocksOf,
   describeBlocks,
+  gridOf,
   marksOf,
   needsLook
 } from '../services/documents/accessibility/engine/reviewBlocks.js';
@@ -513,7 +514,11 @@ describe('tables that are laid again', () => {
       return line.number;
     };
     const before = lettersOf(plan, pages);
-    const { notes, ...made } = applyReview(plan, pages, view, { ...NOTHING, ...wish(at, view) });
+    const { notes, hasLaid, ...made } = applyReview(plan, pages, view, {
+      ...NOTHING,
+      ...wish(at, view)
+    });
+    assert.equal(Boolean(hasLaid), made.isChanged && Boolean(wish(at, view).layTables));
     normalizePlan(plan, pages);
     assert.equal(lettersOf(plan, pages), before);
     // Whoever is asked again hears why.
@@ -687,6 +692,184 @@ describe('tables that are laid again', () => {
       lines.map(({ text }) => text),
       ['7,00 - 12,00 (9,00) 1', '5,00 - 11,00 (8,00)', '7,001', '6,00', 'Part 1 5 rooms']
     );
+  });
+
+  describe('with many narrow columns', () => {
+    const X = [150, 176, 202, 228, 254, 280];
+    const VALUES = [
+      ['North', '7', '812', '5', '64', '3', '978'],
+      ['South', '95', '4', '731', '8', '66', '2']
+    ];
+    /** Values at the right of their columns, and rows of heads: `[text, x]` each. */
+    async function narrow(...heads) {
+      const top = 700 - heads.length * 20;
+      const texts = [
+        ...heads.flatMap((row, at) => row.map(([text, x]) => [text, x, 700 - at * 20])),
+        ...VALUES.flatMap((row, at) =>
+          row.map((text, column) => [
+            text,
+            column ? X[column - 1] + 18 - 5.56 * text.length : 60,
+            top - at * 20
+          ])
+        )
+      ];
+      const pages = await drawn(texts);
+      const seen = [...new Set(pages[0].characters.map(({ text }) => text.key))];
+      const plan = planOf(
+        pages,
+        seen.map(key => ({ role: 'P', content: [{ page: 0, keys: [key] }] }))
+      );
+      const all = blocksOf(plan, pages)[0].blocks;
+      const numberAt = ([, x, y]) =>
+        all.find(({ box }) => Math.abs(box[0] - x) < 3 && Math.abs(box[1] - y) < 5).number;
+      const rows = [...heads, ...VALUES].map((_, at) =>
+        numberAt(texts.find(([, , y]) => y === 700 - at * 20))
+      );
+      const named = texts.filter(([, , y]) => y === top).map(numberAt);
+      const wish = more => () =>
+        lay({
+          blocks: all.map(({ number }) => number),
+          columns: named,
+          rows,
+          headRows: heads.length,
+          ...more
+        });
+      return { pages, plan, wish };
+    }
+    const headsOf = (plan, pages, row) =>
+      gridOf(blocksOf(plan, pages)[0].blocks.find(({ rows }) => rows).rows)[row].map(
+        ({ cell: { text } }) => text
+      );
+
+    it('gives heads of one letter or digit a column each, also between two columns', async () => {
+      for (const names of ['mwdmwd', '123456']) {
+        for (const shift of [-8, 0, 4, 12]) {
+          const letters = [...names].map((text, at) => [text, X[at] + shift]);
+          for (const above of [
+            [],
+            [
+              [
+                ['Men', 162],
+                ['Women', 210],
+                ['All', 268]
+              ]
+            ],
+            [
+              [['Total', 215]],
+              [
+                ['Men', 162],
+                ['Women', 210],
+                ['All', 268]
+              ]
+            ]
+          ]) {
+            const { pages, plan, wish } = await narrow(...above, [['Park', 60], ...letters]);
+            assert.deepEqual(change(plan, pages, 0, wish()).refused, []);
+            assert.deepEqual(headsOf(plan, pages, above.length), ['Park', ...names]);
+            assert.deepEqual(headsOf(plan, pages, above.length + 1), VALUES[0]);
+          }
+        }
+      }
+    });
+
+    it('parts heads that are one line for the reader', async () => {
+      for (const line of ['m   w   d   m   w   d', '2019 2020 2021 2022 2023 2024']) {
+        const { pages, plan, wish } = await narrow([
+          ['Park', 60],
+          [line, 152]
+        ]);
+        assert.deepEqual(change(plan, pages, 0, wish()).refused, []);
+        assert.deepEqual(headsOf(plan, pages, 0), ['Park', ...line.split(/ +/)]);
+        assert.deepEqual(headsOf(plan, pages, 2), VALUES[1]);
+      }
+    });
+
+    it('refuses more heads than columns, and heads whose column nobody can tell', async () => {
+      const seven = [...'abcdefg'].map((text, at) => [text, 150 + at * 22]);
+      const many = await narrow([['Park', 60], ...seven]);
+      assert.deepEqual(change(many.plan, many.pages, 0, many.wish()).refused, ['column-missing']);
+      // One of six is missing, and the others stand in the middle between two columns.
+      const five = [...'abcde'].map((text, at) => [text, X[at] + 22]);
+      const open = await narrow([['Park', 60], ...five]);
+      assert.deepEqual(change(open.plan, open.pages, 0, open.wish()).refused, ['heads-unsure']);
+    });
+
+    it('refuses rows without the first one, which would be read apart from the table', async () => {
+      const letters = [...'abcdef'].map((text, at) => [text, X[at]]);
+      const { pages, plan, wish } = await narrow([['Park', 60], ...letters]);
+      const rows = wish()().layTables[0].rows.slice(1);
+      const made = change(plan, pages, 0, wish({ rows, headRows: 0 }));
+      assert.deepEqual(made.refused, ['row-missing']);
+    });
+
+    it('takes no title for the head of a column, unless its place is named', async () => {
+      const heads = [[['Another part', 200]]];
+      const { pages, plan, wish } = await narrow(...heads);
+      assert.deepEqual(change(plan, pages, 0, wish()).refused, ['title-as-head']);
+      const { number } = blocksOf(plan, pages)[0].blocks.find(({ text }) => /^Another/.test(text));
+      const cells = [{ id: number, rows: [1, 1], columns: [2, 7] }];
+      assert.deepEqual(change(plan, pages, 0, wish({ cells })).refused, []);
+      assert.deepEqual(headsOf(plan, pages, 0).slice(1), Array(6).fill('Another part'));
+    });
+  });
+
+  it('goes back to the table as it was when the last look does not find it right', async () => {
+    const start = async () => {
+      const pages = await drawn(COSTS);
+      const leaf = leafOf(pages);
+      const row = (...starts) => starts.map(start => cell('TD', leaf(0, start)));
+      const plan = planOf(pages, [
+        leaf(0, 'Costs'),
+        table(row('Kind', 'Plan', 'Real'), row('Staff', '700', '690'), row('Rent', '90', '95')),
+        leaf(0, 'Without')
+      ]);
+      plan.pages[0].reasons = [];
+      return { pages, plan };
+    };
+    const first = ({ text }) => {
+      const at = words => Number(new RegExp(`#(\\d+) ${words}`).exec(text)[1]);
+      return {
+        ...NOTHING,
+        harm: 'misleads',
+        problems: ['tables'],
+        roles: [{ id: 1, role: 'H1', level: 0 }],
+        ...lay({ blocks: [2], columns: ['Rent', '700', '690'].map(at) })
+      };
+    };
+    const after = async second => {
+      const { pages, plan } = await start();
+      const before = tablesIn(plan, pages);
+      let looks = 0;
+      const review = await reviewPlan(plan, pages, async requests => {
+        looks += 1;
+        const answer = looks === 1 ? first(requests[0]) : second;
+        return new Map(answer ? [[0, answer]] : []);
+      });
+      normalizePlan(plan, pages);
+      const isBefore = JSON.stringify(tablesIn(plan, pages)) === JSON.stringify(before);
+      const { role } = readingView(plan, pages)[0];
+      return {
+        isBefore,
+        role,
+        reasons: plan.pages[0].reasons,
+        back: review.refusals['taken-back']
+      };
+    };
+    const kept = { isBefore: false, role: 'H1', reasons: [], back: undefined };
+    assert.deepEqual(await after(RIGHT), kept);
+    const taken = { isBefore: true, role: 'H1', reasons: ['unsure-table'], back: 1 };
+    const wrong = { ...NOTHING, problems: ['tables'] };
+    for (const second of [
+      { ...wrong, harm: 'misleads' },
+      { ...wrong, harm: 'small' },
+      { ...NOTHING, harm: 'misleads' },
+      { ...NOTHING, verdict: 'unsure', harm: 'small', problems: ['tables'] },
+      null
+    ])
+      assert.deepEqual(await after(second), taken);
+    // What is wrong elsewhere on the page says nothing against the table.
+    const other = await after({ ...NOTHING, problems: ['pictures'], harm: 'misleads' });
+    assert.deepEqual([other.isBefore, other.reasons], [false, ['picture-text']]);
   });
 
   it('says when the lines of a short text stand far apart', async () => {

@@ -79,6 +79,10 @@ Loose texts that look like parts of a table have such numbers, too. To lay a tab
 names the blocks that belong in it, one line of each column, and the highest line of each row. The places on the
 page say where all other lines go (`tableGrid.js`), so the answer is short also for a long table. A head over the
 middle of several columns gets them by itself; one at their left has to be named (`cells`).
+Heads side by side each get a column of their own, in their order: `m w m w` over narrow columns stands between two
+of them more often than not. Heads or numbers that the reader made one line of are parted. The table is refused when a
+row has more heads than columns, when a column has no head and nobody can tell which one, when a title would be the
+only head, and when a row above the first named one was left out.
 Below each table up to four rows stand as a listener hears them, each value after its heads: a wrong head is easier
 to notice there. It is refused when a column was forgotten (two lines far
 apart in one cell, in a quarter of the rows), when two rows are the same, or when the table also stands on other
@@ -86,8 +90,16 @@ pages with another number of columns. A table that goes on from the page before 
 this page can change. `isTableContinued` puts two tables together, after all pages are corrected: both need as many
 columns, and no heading or picture may stand between them. What does stand between them is read after the table.
 
+When the second look finds a laid table wrong, small or not, or cannot say, the page goes back to the table as it was
+before and keeps a flag (`taken-back`): a value without a head is safer than one under a wrong head. The other
+corrections of the page stay.
+
 A table that only the second look corrected keeps its flag: in two blind rounds most of these pages still misled, and
 6 of 45 pages that the model called right in the end did, too.
+
+Test of the heads, without a model: 1,800 drawn tables of 4 to 12 narrow columns, one to three rows of short heads,
+values and heads at other edges of their columns. 334 came out with a head over the wrong column before the rules
+above, 14 after, and 7 were refused. Most of the 14 have a column without a head, or heads nearer to the next column.
 
 Test of the places alone, without a model: 379 tables with two or more columns in 68 files were laid again from their
 own columns, rows and wide heads. 285 came out the same, in most of the others only the name of a group of

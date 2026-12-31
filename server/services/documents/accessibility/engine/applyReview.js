@@ -84,6 +84,7 @@ const ADVICE = {
     'the table also stands on another page: only rows of this page can change, and only with as many columns as there',
   'no-place': 'a text with an orange frame got a role, but no place in "order"',
   'no-table-before': 'no table at the end of the page before is followed by a table here',
+  'taken-back': 'the table is as it was before',
   'would-be-silent':
     'only a page number, or a head or foot that is read on another page as well, may be silent'
 };
@@ -249,6 +250,8 @@ class Correction {
     /** For blocks whose step was left out: the block they stay behind. */
     this.behind = new Map();
     this.changes = 0;
+    /** Whether a table was laid. */
+    this.hasLaid = false;
     this.refused = [];
     this.notes = [];
   }
@@ -844,7 +847,11 @@ class Correction {
         piece.places.length ? places.has(piece.places[0]) : id === piece.id
       );
       if (!piece.source) refuse('changed-twice');
-      (piece.source.lines ||= []).push(piece);
+      piece.isHeading = piece.source.id !== undefined && /^H\d$/.test(piece.source.node.role);
+      for (const word of piece.words || []) {
+        word.places = this.placesOf([{ content: word.content }]);
+        word.source = piece.source;
+      }
     }
     /** A number is a piece, or a block with all of its pieces. */
     const named = number => {
@@ -874,6 +881,7 @@ class Correction {
       },
       refuse
     );
+    for (const piece of pieces) (piece.source.lines ||= []).push(...(piece.dividedInto || [piece]));
     const { above, below } = grid;
     if (earlier.length + later.length && grid.rows.length < 1) refuse('wrong-count');
     if (!earlier.length && !later.length && grid.rows.length < 2) refuse('wrong-count');
@@ -911,7 +919,7 @@ class Correction {
       this.nodesFor(own, left).map(({ source, node, isWhole }) => ({
         node:
           isWhole && source.id !== undefined
-            ? this.textNode(node, 'P')
+            ? this.textNode(node, /^H\d$/.test(node.role) ? node.role : 'P')
             : this.node('P', { children: this.looseParts(node) })
       }));
     const [before, after] = [outside(above), outside(below)];
@@ -935,6 +943,7 @@ class Correction {
       ...after
     ]);
     for (const id of ids) if (id !== target) this.gone.add(id);
+    this.hasLaid = true;
   }
 
   /** The content of a cell that only gets another place. */
@@ -1069,10 +1078,11 @@ function withoutOwnHeads(first, part, pages) {
  *   `service/reviewPages.js`. Everything in it is checked here.
  * @param {{ isPerson?: boolean }} [options] - A person may also silence a text and call it a picture:
  *   they see the page, and ask for just that. All other checks are the same.
- * @returns {{ isChanged: boolean, refused: string[], notes?: string[] }} `refused`: codes of what was
- *   not possible; `notes`: the same in words, for a model that is asked again.
+ *   `isLaying`: false leaves out `layTables`, for a page whose laid table was not right.
+ * @returns {{ isChanged: boolean, hasLaid?: boolean, refused: string[], notes?: string[] }} `hasLaid`: a
+ *   table was laid again; `refused`: codes of what was not possible; `notes`: the same in words, for a model that is asked again.
  */
-export function applyReview(plan, pages, view, answer, { isPerson = false } = {}) {
+export function applyReview(plan, pages, view, answer, { isPerson = false, isLaying = true } = {}) {
   const [roles, splits, tables, joins, grids, laid, order] = [
     answer.roles,
     answer.split,
@@ -1124,7 +1134,8 @@ export function applyReview(plan, pages, view, answer, { isPerson = false } = {}
       correction.attempt('"newTables"', () => correction.grid(entry), ids);
     }
     for (const entry of laid.filter(Boolean)) {
-      correction.attempt('"layTables"', () => correction.layTable(entry), listOf(entry.blocks));
+      const lay = () => (isLaying ? correction.layTable(entry) : refuse('taken-back'));
+      correction.attempt('"layTables"', lay, listOf(entry.blocks));
     }
     const { refused, notes } = correction;
     const made = correction.ordered(order);
@@ -1149,7 +1160,7 @@ export function applyReview(plan, pages, view, answer, { isPerson = false } = {}
     const heard = heardIn([...nodes, ...correction.silenced, ...correction.pictured], pages);
     if (!isWithin(heardBefore, heard)) refuse('words-lost');
     plan.children.splice(first, last - first + 1, ...nodes);
-    return { isChanged: true, refused, notes };
+    return { isChanged: true, hasLaid: correction.hasLaid, refused, notes };
   } catch (error) {
     if (error instanceof Refusal) {
       const step = ['block-missing', 'block-twice', 'unknown-block', 'no-place'].includes(

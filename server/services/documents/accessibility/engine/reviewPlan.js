@@ -149,6 +149,16 @@ const reasonsOf = (view, answer) => [
   )
 ];
 
+/**
+ * Whether a table that was laid again is not right, or nobody can say so. Its heads can stand over the
+ * wrong values then, which is worse than a value without a head.
+ */
+const isLaidWrong = (view, answer) =>
+  !answer ||
+  answer.verdict === 'unsure' ||
+  (!isRight(answer) &&
+    (concernsOf(view, answer).has('tables') || (isMisleading(answer) && !answer.problems.length)));
+
 /** What a corrected structure does not settle. */
 const lasting = answer => [
   ...(answer.problems.includes('letters') ? ['unreadable-text'] : []),
@@ -162,7 +172,8 @@ const lasting = answer => [
  *   Promise<Map<number, Object>>} reviewPages - The answers by the index of the page. A page
  *   without one stays as it is.
  * @returns {Promise<Object>} How many pages were `skipped`, `confirmed`, `corrected`, `doubted`,
- *   `unfounded`, `small` and `failed`, and how many steps of corrections were `refusals`, by code.
+ *   `unfounded`, `small` and `failed`, and how many steps of corrections were `refusals`, by code;
+ *   `taken-back`: pages whose table is again as it was before it was laid.
  */
 export async function reviewPlan(plan, pages, reviewPages) {
   const stats = {
@@ -192,7 +203,12 @@ export async function reviewPlan(plan, pages, reviewPages) {
    * to be read.
    */
   const correct = (view, answer) => {
-    const { isChanged: isApplied, refused, notes = [] } = applyReview(plan, pages, view, answer);
+    const {
+      isChanged: isApplied,
+      hasLaid,
+      refused,
+      notes = []
+    } = applyReview(plan, pages, view, answer);
     let isChanged = isApplied;
     if (answer.isTableContinued === true) {
       const reason = whyApart(plan, view.index);
@@ -207,6 +223,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
     for (const code of refused) stats.refusals[code] = (stats.refusals[code] || 0) + 1;
     return {
       isChanged,
+      hasLaid,
       notes,
       isDone: refused.every(code => code === 'would-be-silent'),
       isSilenceOnly: !isChanged && refused.length > 0
@@ -249,7 +266,13 @@ export async function reviewPlan(plan, pages, reviewPages) {
   // Nobody hears that something has to be written or ticked there, and the look takes it for small.
   for (const { index } of views) if (hasDrawnBlanks(pages[index])) leave(index, ['form-label']);
   const answers = (await ask(views)) || new Map();
+  const isLaying = [...answers.values()].some(answer => answer?.layTables?.length);
+  /** The plan before any correction, to go back to when a table that was laid is not right. */
+  const start = isLaying ? structuredClone(plan.children) : null;
   const changed = new Map();
+  /** Pages with a table that was laid again, and those with one joined to the page before. */
+  const laid = new Set();
+  const joined = new Set();
   /** What was not possible, by page: said when the page is shown again. */
   const notes = new Map();
   /** Pages that are as before, because nothing of a correction was possible. */
@@ -271,6 +294,8 @@ export async function reviewPlan(plan, pages, reviewPages) {
     // What could not be done is worth another try, but not to silence something.
     if (made.isChanged || made.isDone === false) {
       changed.set(index, answer);
+      if (made.hasLaid) laid.add(index);
+      if (continued.has(index)) joined.add(index);
       notes.set(index, made.notes);
       if (!made.isChanged) unchanged.add(index);
       continue;
@@ -290,13 +315,41 @@ export async function reviewPlan(plan, pages, reviewPages) {
 
   continueTables();
   normalizePlan(plan, pages);
-  const again = blocksOf(plan, pages).filter(({ index }) => changed.has(index));
+  let again = blocksOf(plan, pages).filter(({ index }) => changed.has(index));
   const second = (await ask(again, page => notes.get(page))) || new Map();
+  const answerTo = view =>
+    second.has(view.index) ? checked(view, second.get(view.index)) : undefined;
+  const wrong = new Set(
+    again
+      .filter(view => laid.has(view.index) && isLaidWrong(view, answerTo(view)))
+      .map(({ index }) => index)
+  );
+  if (wrong.size) {
+    for (const view of again) {
+      const { index } = view;
+      if (!wrong.has(index)) continue;
+      const answer = answerTo(view);
+      const reasons = answer && !isRight(answer) ? reasonsOf(view, answer) : [];
+      doubt(index, ['unsure-table', ...reasons, ...lasting(changed.get(index))]);
+    }
+    stats.refusals['taken-back'] = wrong.size;
+    // All corrections once more, but for the tables that were laid wrongly.
+    plan.children = start;
+    for (const view of blocksOf(plan, pages)) {
+      const { index } = view;
+      if (!changed.has(index)) continue;
+      applyReview(plan, pages, view, changed.get(index), { isLaying: !wrong.has(index) });
+      if (joined.has(index) && !wrong.has(index) && !whyApart(plan, index)) continued.add(index);
+    }
+    continueTables();
+    normalizePlan(plan, pages);
+    again = blocksOf(plan, pages).filter(({ index }) => changed.has(index) && !wrong.has(index));
+  }
   let isChanged = false;
   for (const view of again) {
     const { index } = view;
     const first = changed.get(index);
-    const answer = second.has(index) && checked(view, second.get(index));
+    const answer = answerTo(view);
     // Twice the same page, once wrong and once right: a person decides.
     if (answer && isRight(answer) && !unchanged.has(index)) {
       stats.corrected += 1;
