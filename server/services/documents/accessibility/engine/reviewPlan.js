@@ -10,6 +10,7 @@
  */
 import { adviceOf, applyReview, continueTable, whyApart } from './applyReview.js';
 import { hasDrawnBlanks } from './drawnBlanks.js';
+import { isLessMelted } from './meltedCells.js';
 import { normalizePlan } from './normalizePlan.js';
 import { blocksOf, describeBlocks, marksOf, needsLook } from './reviewBlocks.js';
 
@@ -173,7 +174,8 @@ const lasting = answer => [
  *   without one stays as it is.
  * @returns {Promise<Object>} How many pages were `skipped`, `confirmed`, `corrected`, `doubted`,
  *   `unfounded`, `small` and `failed`, and how many steps of corrections were `refusals`, by code;
- *   `taken-back`: pages whose table is again as it was before it was laid.
+ *   `taken-back`: pages whose table is again as it was before it was laid; `unproven`: the same for a
+ *   table that was only laid after the second look.
  */
 export async function reviewPlan(plan, pages, reviewPages) {
   const stats = {
@@ -260,12 +262,21 @@ export async function reviewPlan(plan, pages, reviewPages) {
       plan
     );
 
+  /** A title that repeats on the next pages and is read on none is not lost without a word. */
+  const finish = () => {
+    for (const { index, hidden } of blocksOf(plan, pages)) {
+      if (hidden.some(({ isUnread }) => isUnread)) leave(index, ['silent-text']);
+    }
+    return stats;
+  };
+
   const views = blocksOf(plan, pages).filter(needsLook);
   stats.skipped = pages.length - views.length;
   if (!views.length) return stats;
   // Nobody hears that something has to be written or ticked there, and the look takes it for small.
   for (const { index } of views) if (hasDrawnBlanks(pages[index])) leave(index, ['form-label']);
   const answers = (await ask(views)) || new Map();
+  const viewOf = new Map(views.map(view => [view.index, view]));
   const isLaying = [...answers.values()].some(answer => answer?.layTables?.length);
   /** The plan before any correction, to go back to when a table that was laid is not right. */
   const start = isLaying ? structuredClone(plan.children) : null;
@@ -311,7 +322,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
     else if (isSmall(view, answer)) stats.small += 1;
     else doubt(index, reasonsOf(view, answer));
   }
-  if (!changed.size) return stats;
+  if (!changed.size) return finish();
 
   continueTables();
   normalizePlan(plan, pages);
@@ -322,6 +333,8 @@ export async function reviewPlan(plan, pages, reviewPages) {
   const wrong = new Set(
     again
       .filter(view => laid.has(view.index) && isLaidWrong(view, answerTo(view)))
+      // Not all right, but no longer several rows in one cell: that is better than before.
+      .filter(view => !isLessMelted(viewOf.get(view.index), view))
       .map(({ index }) => index)
   );
   if (wrong.size) {
@@ -346,6 +359,10 @@ export async function reviewPlan(plan, pages, reviewPages) {
     again = blocksOf(plan, pages).filter(({ index }) => changed.has(index) && !wrong.has(index));
   }
   let isChanged = false;
+  /** Nobody looks a third time: a table that is only laid now stays when code can tell that it is better. */
+  const isLayingAgain = again.some(view => answerTo(view)?.layTables?.length);
+  const middle = isLayingAgain ? structuredClone(plan.children) : null;
+  const madeNow = new Map();
   for (const view of again) {
     const { index } = view;
     const first = changed.get(index);
@@ -364,6 +381,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
     const concerns = concernsOf(view, answer);
     const made = correct(view, answer);
     isChanged ||= made.isChanged;
+    if (made.isChanged) madeNow.set(index, { view, answer, hasLaid: made.hasLaid });
     const isSettled =
       made.isDone &&
       !isForPerson(view, answer) &&
@@ -380,7 +398,26 @@ export async function reviewPlan(plan, pages, reviewPages) {
     // Better, but nobody has seen it.
     else doubt(index, [...reasonsOf(view, answer), ...lasting(first)]);
   }
+  const joinedNow = [...continued];
   continueTables();
   if (isChanged) normalizePlan(plan, pages);
-  return stats;
+  const relaid = [...madeNow].filter(([, { hasLaid }]) => hasLaid).map(([index]) => index);
+  if (!relaid.length) return finish();
+  const now = blocksOf(plan, pages);
+  const unproven = new Set(
+    relaid.filter(index => !isLessMelted(madeNow.get(index).view, now[index]))
+  );
+  if (!unproven.size) return finish();
+  stats.refusals.unproven = unproven.size;
+  plan.children = middle;
+  for (const view of blocksOf(plan, pages)) {
+    const { index } = view;
+    if (!madeNow.has(index)) continue;
+    const isLaying = !unproven.has(index);
+    applyReview(plan, pages, view, madeNow.get(index).answer, { isLaying });
+    if (joinedNow.includes(index) && isLaying && !whyApart(plan, index)) continued.add(index);
+  }
+  continueTables();
+  normalizePlan(plan, pages);
+  return finish();
 }

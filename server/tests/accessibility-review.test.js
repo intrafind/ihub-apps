@@ -872,6 +872,148 @@ describe('tables that are laid again', () => {
     assert.deepEqual([other.isBefore, other.reasons], [false, ['picture-text']]);
   });
 
+  describe('when nobody can say that the laid table is right', () => {
+    const MISLEADS = { ...NOTHING, harm: 'misleads', problems: ['tables'] };
+    const numberIn = ({ text }, words) => Number(new RegExp(`#(\\d+) ${words}`).exec(text)[1]);
+    const layIn = (request, more) => ({
+      ...MISLEADS,
+      ...lay({
+        blocks: [2],
+        columns: ['Rent', '700', '690'].map(words => numberIn(request, words)),
+        ...more
+      })
+    });
+    /** The costs with the values of two rows in one cell each, or every value in its own. */
+    const review = async (isMelted, answers) => {
+      const pages = await drawn(COSTS);
+      const leaf = leafOf(pages);
+      const row = (...cells) => cells.map(starts => cell('TD', leaf(0, ...starts)));
+      const rows = isMelted
+        ? [row(['Staff', 'helpers', 'Rent'], ['700', '90'], ['690', '95'])]
+        : [row(['Staff'], ['700'], ['690']), row(['Rent'], ['90'], ['95'])];
+      const plan = planOf(pages, [
+        leaf(0, 'Costs'),
+        table(row(['Kind'], ['Plan'], ['Real']), ...rows),
+        leaf(0, 'Without')
+      ]);
+      const letters = lettersOf(plan, pages);
+      let looks = 0;
+      const { refusals } = await reviewPlan(plan, pages, async ([request]) => {
+        looks += 1;
+        return new Map([[0, answers[looks - 1](request)]]);
+      });
+      assert.equal(looks, 2);
+      assert.equal(lettersOf(plan, pages), letters);
+      const [cells] = tablesIn(plan, pages);
+      return { refusals, melted: cells.flat().includes('D:700 90'), rows: cells.length, plan };
+    };
+    const rowsOf = request => ['Plan', 'Staff', 'Rent'].map(words => numberIn(request, words));
+
+    it('stays with a flag when the values of several rows are no longer in one cell', async () => {
+      const made = await review(true, [
+        request => layIn(request, { rows: rowsOf(request) }),
+        () => MISLEADS
+      ]);
+      assert.deepEqual([made.melted, made.rows, made.refusals], [false, 3, {}]);
+      assert.deepEqual(made.plan.pages[0].reasons, ['unsure-table']);
+    });
+
+    it('is only laid by the second look when code can tell that it is better', async () => {
+      const first = () => ({ ...MISLEADS, roles: [{ id: 1, role: 'H1', level: 0 }] });
+      const second = request => layIn(request, { rows: rowsOf(request) });
+      const better = await review(true, [first, second]);
+      assert.deepEqual([better.melted, better.rows, better.refusals], [false, 3, {}]);
+      const unproven = await review(false, [first, second]);
+      assert.deepEqual(unproven.refusals, { unproven: 1 });
+      const [heading] = unproven.plan.children;
+      assert.equal(heading.role, 'H1');
+      for (const { plan } of [better, unproven])
+        assert.deepEqual(plan.pages[0].reasons, ['unsure-table']);
+    });
+  });
+
+  it('keeps the first row of a section out of the heads when another section has the same', async () => {
+    const ROWS = [
+      ['Zone', 'Zone A', 'Zone B'],
+      ['Single', '90 min', '120 min'],
+      ['Adults', '3,50', '7,70'],
+      ['Multi', '90 min', '120 min'],
+      ['Grown-ups', '17,50', '38,50']
+    ];
+    for (const [name, headRows] of [
+      ['Multi', 1],
+      // The same row with the same name are the heads once more.
+      ['Single', 2]
+    ]) {
+      const rows = ROWS.map(row => row.map(text => (text === 'Multi' ? name : text)));
+      const pages = await drawn(
+        rows.flatMap((row, at) =>
+          row.map((text, column) => [text, 60 + column * 150, 700 - at * 20])
+        )
+      );
+      const seen = [...new Set(pages[0].characters.map(({ text }) => text.key))];
+      const plan = planOf(
+        pages,
+        seen.map(key => ({ role: 'P', content: [{ page: 0, keys: [key] }] }))
+      );
+      const made = change(plan, pages, 0, (_, { blocks }) => {
+        const at = start => blocks.find(({ text }) => text.startsWith(start)).number;
+        return lay({
+          blocks: blocks.map(({ number }) => number),
+          columns: ['Adults', '3,50', '7,70'].map(at),
+          headRows: 2
+        });
+      });
+      assert.deepEqual(made, { isChanged: true, refused: [] });
+      const view = blocksOf(plan, pages)[0].blocks.find(block => block.rows);
+      assert.equal(view.headRows, headRows);
+    }
+  });
+
+  it('does not read a value once more that is drawn twice at its place', async () => {
+    const pages = await drawn([...COSTS.slice(1), ['700', 230.3, 670], ['700', 60, 560]]);
+    const leaf = leafOf(pages);
+    const texts = COSTS.slice(1, -1).map(([text]) => text);
+    const blocks = [...new Set(texts)].map(start => leaf(0, start));
+    const plan = planOf(pages, blocks);
+    // The copy and a number elsewhere that looks the same stand loose.
+    const used = new Set(blocks.flatMap(({ content }) => content.flatMap(({ keys }) => keys)));
+    const objects = new Map();
+    for (const { text, x, y } of pages[0].characters)
+      if (!used.has(text.key) && !objects.has(text.key)) objects.set(text.key, { x, y });
+    const keysAt = isWanted =>
+      [...objects]
+        .filter(([, place]) => isWanted(place))
+        .map(([key]) => ({ page: 0, keys: [key] }));
+    const isCopy = ({ x, y }) => x > 200 && y > 630 && y < 680;
+    plan.children.push(
+      { id: 900, role: 'P', content: keysAt(isCopy) },
+      { id: 901, role: 'P', content: keysAt(({ y }) => y < 580) }
+    );
+    normalizePlan(plan, pages);
+    const view = blocksOf(plan, pages)[0];
+    const at = start => view.blocks.find(({ text }) => text.startsWith(start)).number;
+    assert.deepEqual(
+      view.blocks.slice(-2).map(({ text }) => text),
+      ['700', '700']
+    );
+    const { isChanged } = applyReview(plan, pages, view, {
+      ...NOTHING,
+      ...lay({
+        blocks: ['Kind', 'Plan', 'Real', 'Staff', '700', '690', 'helpers', 'Rent', '90', '95'].map(
+          at
+        ),
+        columns: ['Rent', '700', '690'].map(at),
+        rows: ['Plan', 'Staff', 'Rent'].map(at)
+      })
+    });
+    assert.equal(isChanged, true);
+    normalizePlan(plan, pages);
+    const loose = readingView(plan, pages).filter(({ rows, text }) => !rows && text === '700');
+    assert.equal(loose.length, 1);
+    assert.ok(loose[0].box[1] < 580);
+  });
+
   it('says when the lines of a short text stand far apart', async () => {
     const pages = await drawn([
       ['8 to 12 years', 60, 700],
@@ -1420,6 +1562,74 @@ describe('the second look in a repair', () => {
       const { reasons } = await looked(first, second);
       assert.deepEqual(reasons, [reason], second.toString());
     }
+  });
+
+  it('asks for a title that repeats and is read nowhere, and flags it when it stays silent', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (const line of [
+      'The first page tells about parks.',
+      'The second page tells about trees.'
+    ]) {
+      const page = doc.addPage([595, 842]);
+      page.drawText('Farming', { x: 60, y: 800, size: 16, font });
+      page.drawText('City of Example', { x: 400, y: 800, size: 9, font });
+      for (const at of [0, 1, 2, 3])
+        page.drawText(`${line} Everybody may read it.`, {
+          x: 60,
+          y: 700 - at * 14,
+          size: 11,
+          font
+        });
+    }
+    const opened = await openPdf(new Uint8Array(await doc.save({ useObjectStreams: false })));
+    const pages = await readDocument(opened.bytes, opened.doc);
+    const start = () => {
+      const plan = planStructure(pages, { doc: opened.doc });
+      // Whatever the rules read of the heads: here nobody hears them.
+      const keys = new Set(
+        pages.flatMap(({ index, characters }) =>
+          characters.filter(({ y }) => y > 780).map(({ text }) => `${index}:${text.key}`)
+        )
+      );
+      const isHead = ({ content = [], children = [] }) =>
+        content.some(({ page, keys: own = [] }) => own.some(key => keys.has(`${page}:${key}`))) ||
+        children.some(isHead);
+      plan.children = plan.children.filter(node => !isHead(node));
+      for (const page of plan.pages) page.reasons = [];
+      return normalizePlan(plan, pages);
+    };
+    const plan = start();
+    const lists = [];
+    await reviewPlan(plan, pages, async requests => {
+      lists.push(...requests.map(({ text }) => text));
+      return new Map(requests.map(({ page }) => [page, RIGHT]));
+    });
+    assert.match(lists[0], /text "Farming" \(also on the next pages, but read on none\)/);
+    assert.match(lists[0], /text "City of Example" \(page number, or also on other pages\)/);
+    // Its first page is enough.
+    assert.ok(!lists[1]?.includes('read on none'));
+    assert.deepEqual(
+      plan.pages.map(({ reasons }) => reasons),
+      [['silent-text'], []]
+    );
+
+    const other = start();
+    await reviewPlan(
+      other,
+      pages,
+      async requests =>
+        new Map(
+          requests.map(({ page, text }) => {
+            const number = Number(/(\d+) {2}text "Farming" \(also on the next/.exec(text)?.[1]);
+            if (!number) return [page, RIGHT];
+            const order = [number, ...Array.from({ length: number - 1 }, (_, at) => at + 1)];
+            return [page, { ...NOTHING, roles: [{ id: number, role: 'H1', level: 0 }], order }];
+          })
+        )
+    );
+    assert.equal(readingView(other, pages)[0].text, 'Farming');
+    assert.ok(!other.pages.some(({ reasons }) => reasons.includes('silent-text')));
   });
 
   it('refuses to silence a text, but does not flag the page for that alone', async () => {

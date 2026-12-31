@@ -115,6 +115,30 @@ const everyItem = (node, visit) => {
   node.children?.forEach(child => everyItem(child, visit));
 };
 
+/**
+ * Whether the lowest row of heads is the first row of a section: another section further down has the
+ * same values beside its own name. As heads they would be said for all sections.
+ *
+ * @param {Array<Array<{ column: number, pieces: Object[] }>>} rows - From `layTable`.
+ */
+function isSectionRow(rows, headRows) {
+  if (headRows < 2) return false;
+  const textsOf = row => {
+    const texts = [];
+    for (const { column, pieces } of row)
+      texts[column] = lettersIn(pieces.map(({ text = '' }) => text).join(''));
+    return texts;
+  };
+  const [, ...values] = textsOf(rows[headRows - 1]);
+  if (values.filter(Boolean).length < 2) return false;
+  // The name can stand over all rows of heads: then it is the one of the row above.
+  const name = textsOf(rows[headRows - 1])[0] || textsOf(rows[headRows - 2])[0];
+  return rows.slice(headRows).some(row => {
+    const [other, ...own] = textsOf(row);
+    return Boolean(other && name) && other !== name && values.every((text, at) => text === own[at]);
+  });
+}
+
 /** How many letters each object of a page draws. */
 function letterCounts(pages) {
   const counts = new Map();
@@ -866,21 +890,23 @@ class Correction {
     if (earlier.length && headRows) {
       refuse('goes-on', 'table 0 has its heads on the page before: "headRows" must be 0');
     }
-    const grid = layTable(
-      pieces,
-      {
-        columns: listOf(columns).map(highest),
-        rows: listOf(rows).map(highest),
-        headRows,
-        headColumns,
-        groupRows: listOf(groupRows),
-        cells: listOf(cells)
-          .filter(Boolean)
-          .map(({ id, ...place }) => ({ ...place, pieces: named(id) })),
-        out: new Set(listOf(out).flatMap(named))
-      },
-      refuse
-    );
+    const wanted = {
+      columns: listOf(columns).map(highest),
+      rows: listOf(rows).map(highest),
+      headRows,
+      headColumns,
+      groupRows: listOf(groupRows),
+      cells: listOf(cells)
+        .filter(Boolean)
+        .map(({ id, ...place }) => ({ ...place, pieces: named(id) })),
+      out: new Set(listOf(out).flatMap(named))
+    };
+    let grid = layTable(pieces, wanted, refuse);
+    if (isSectionRow(grid.rows, headRows)) {
+      headRows -= 1;
+      for (const piece of pieces) delete piece.dividedInto;
+      grid = layTable(pieces, { ...wanted, headRows }, refuse);
+    }
     for (const piece of pieces) (piece.source.lines ||= []).push(...(piece.dividedInto || [piece]));
     const { above, below } = grid;
     if (earlier.length + later.length && grid.rows.length < 1) refuse('wrong-count');
@@ -943,7 +969,43 @@ class Correction {
       ...after
     ]);
     for (const id of ids) if (id !== target) this.gone.add(id);
+    this.dropCopies(ids);
     this.hasLaid = true;
+  }
+
+  /**
+   * Texts that are drawn twice at one place: what stands in the table is not read once more beside it.
+   */
+  dropCopies(ids) {
+    const { index } = this.view;
+    const placeOf = ({ x, y, code }, dx = 0, dy = 0) =>
+      `${Math.round(x) + dx}/${Math.round(y) + dy}/${code}`;
+    const drawnIn = number => {
+      const drawn = new Map();
+      for (const { content } of this.entry(number)?.lines || []) {
+        for (const { page, keys = [], from = 0, to } of content) {
+          if (page !== index) continue;
+          for (const key of keys) {
+            const own = this.pages[page].characters.filter(({ text }) => text.key === key);
+            own.slice(from, to).forEach((letter, at) => drawn.set(`${key}:${from + at}`, letter));
+          }
+        }
+      }
+      return [...drawn.values()].filter(({ code }) => code > 32);
+    };
+    const places = new Set(ids.flatMap(drawnIn).map(letter => placeOf(letter)));
+    const isCopy = letter =>
+      [-1, 0, 1].some(dx => [-1, 0, 1].some(dy => places.has(placeOf(letter, dx, dy))));
+    for (const number of this.blocks.keys()) {
+      if (ids.includes(number) || this.gone.has(number)) continue;
+      const units = this.units.get(number);
+      if (units.length !== 1 || !TEXTS.has(units[0].node.role) || isMixed(units[0].node)) continue;
+      const letters = drawnIn(number);
+      if (!letters.length || !letters.every(isCopy)) continue;
+      this.silenced.push(units[0].node);
+      this.units.set(number, []);
+      this.gone.add(number);
+    }
   }
 
   /** The content of a cell that only gets another place. */

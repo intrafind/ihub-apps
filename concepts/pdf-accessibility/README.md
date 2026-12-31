@@ -51,7 +51,9 @@ headings.
    a table laid again, a table that goes on from the page before, a table that is none.
 3. **Check.** Each step is checked for itself. One that is not possible is left out, the others are done. In the
    end the page must have the same letters as before, or nothing is changed. Only the number of the page may fall
-   silent, and a head or foot that is still read on another page: the last one stays.
+   silent, and a head or foot that is still read on another page: the last one stays. The rules can take the title
+   of a section for a running head when it repeats on the next pages. A large one that no page reads is marked in the
+   list of its first page, so the model can give it a role. If it stays silent, the page gets `silent-text`.
 4. **Second question.** A corrected page is shown once more, and so is one of which nothing could be corrected. The
    list then says what was not possible and why. When such an unchanged page is suddenly right, a person decides. When it is then right, it needs no person. There is
    no third look. When only headings, lists or paragraphs are left and all of it can be corrected, that is done
@@ -92,7 +94,16 @@ columns, and no heading or picture may stand between them. What does stand betwe
 
 When the second look finds a laid table wrong, small or not, or cannot say, the page goes back to the table as it was
 before and keeps a flag (`taken-back`): a value without a head is safer than one under a wrong head. The other
-corrections of the page stay.
+corrections of the page stay. One case is better than before in any case, and stays with a flag: cells that held the
+values of several rows are now apart, and no value left the tables (`engine/meltedCells.js`).
+
+A table that is only laid after the second question is seen by nobody. It stays when the same check says that it is
+better, and goes back otherwise (`unproven`). A third question would cost one more request for such a page. In the
+last three blind rounds this happened on none of 120 pages, so there is none.
+
+Two rules of code for laid tables. The lowest row of heads becomes a row of its section when a later row has the same
+values beside another name, such as "90 minutes" in a list of fares. A value that is drawn twice at one place is not
+read once more beside the table.
 
 A table that only the second look corrected keeps its flag: in two blind rounds most of these pages still misled, and
 6 of 45 pages that the model called right in the end did, too.
