@@ -64,6 +64,8 @@ const BESIDE_ITS_YEAR = 0.4;
 /** Numbers on one axis. More in one line are those of a map. */
 const FEWEST_ON_AXIS = 4;
 const MOST_ON_AXIS = 60;
+/** Share of the steps between the first and the last number of an axis that have a number. */
+const LEAST_ON_AXIS = 0.5;
 /** Labels a model gets of a drawing. A map can have thousands. */
 const MOST_LABELS = 250;
 /** Between two letters of one word, in heights of a letter. */
@@ -131,6 +133,22 @@ export function valueOf(text) {
 }
 
 /**
+ * Without the numbers at an end that only happen to fit into the count: one of another axis in the
+ * same line, or values of a few bars, such as `5,2` and ten rows below `2,2`, `1,9`.
+ */
+function withoutFar(points) {
+  const found = [...points].sort((a, b) => a.at - b.at);
+  while (found.length > 1) {
+    const rooms = found.slice(1).map(({ at }, index) => at - found[index].at);
+    const span = Math.round((found.at(-1).at - found[0].at) / Math.min(...rooms));
+    if (found.length >= LEAST_ON_AXIS * (span + 1)) break;
+    if (rooms[0] > rooms.at(-1)) found.shift();
+    else found.pop();
+  }
+  return points.filter(point => found.includes(point));
+}
+
+/**
  * The numbers of a line that count evenly at even distances. A value can stand among them, and an
  * axis can begin with a break: `0`, `92`, `94`, `96`.
  */
@@ -155,6 +173,7 @@ export function evenNumbers(line, axis) {
       if (found.length > best.length) best = found;
     }
   });
+  best = withoutFar(best);
   // `2 %`, `1 %`, `0 %` on the last bars go down: an axis of three goes up from zero.
   const isRising = best.every(({ value }, at) => !at || value > best[at - 1].value);
   const isAxis =

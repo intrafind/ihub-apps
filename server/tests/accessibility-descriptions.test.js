@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { MAX_ALT_LENGTH } from '../../shared/pdfAccessibility/repair.js';
 import {
+  evenNumbers,
   factsOf,
   labelsText,
   valueOf
@@ -721,6 +722,45 @@ describe('an answer about a picture with text', () => {
     );
   });
 
+  it('is quoted in full, however long it is', () => {
+    const text = Array.from({ length: 150 }, (_, at) => `Punkt ${at} der Ordnung.`).join(' ');
+    const { alt } = wordsOf(
+      { kind: 'content', description: `Plakat: „${text}“`, sure: true },
+      { facts: { labels: [] } }
+    );
+    assert.ok(alt.length > 3000 && alt.length <= MAX_ALT_LENGTH);
+    assert.match(alt, /Punkt 149 der Ordnung/);
+  });
+
+  it('goes to a person when a size stands only in the picture', () => {
+    const say = (description, labels = []) =>
+      wordsOf({ kind: 'content', description, sure: true }, { facts: { labels } });
+    assert.equal(isSure(say('Skizze eines Schildes, rund 15 m2 groß.')), false);
+    assert.equal(isSure(say('Skizze eines Schildes mit 15 Zeilen.')), true);
+    const labels = [{ text: 'rund 15 m2', place: [0, 0], isNumber: false }];
+    assert.equal(isSure(say('Skizze eines Schildes, rund 15 m2 groß.', labels)), true);
+  });
+
+  it('says where north is only when an arrow points up', () => {
+    const description = 'Lageplan des Hofs. Der Brunnen liegt südlich der Halle.';
+    const say = (north, near = '', own = description) =>
+      wordsOf({ kind: 'content', description: own, north, sure: true }, { near, facts: {} });
+    assert.equal(say('up').alt, description);
+    assert.equal(isSure(say('up')), true);
+    for (const north of ['other', 'none']) {
+      assert.equal(say(north).alt, 'Lageplan des Hofs.');
+      assert.equal(isSure(say(north)), false);
+    }
+    // An answer without the field keeps its words, and a person looks at them.
+    assert.equal(say(undefined).alt, description);
+    assert.equal(isSure(say(undefined)), false);
+    // The document says it itself, or it is the text of the picture.
+    assert.equal(say('none', 'Der Brunnen südlich der Halle').alt, description);
+    const quoted = 'Schild mit dem Text „Eingang im Westen“.';
+    assert.equal(say('none', '', quoted).alt, quoted);
+    assert.equal(isSure(say('none', '', quoted)), true);
+  });
+
   it('ends with a whole sentence', () => {
     const tell = description =>
       wordsOf({ kind: 'content', description, sure: true }, { facts: {}, language: 'de' });
@@ -1149,6 +1189,82 @@ describe('a chart with two series', () => {
   });
 });
 
+describe('the words of a chart', () => {
+  const label = (text, more) => ({
+    text,
+    isNumber: /^[\d.,]+$/.test(text),
+    place: [0, 0],
+    ...more
+  });
+  const years = ['2021', '2022', '2023'];
+  const row = (series, values) => values.map((value, at) => entry(series, years[at], value));
+
+  it('take the one value of an average for no gap', () => {
+    const values = [...row('Regen', ['12', '15', '18']), entry('Mittel', '1951–2020', '14')];
+    const legend = ['Regen', 'Mittel'];
+    const labels = ['12', '15', '18', '14', '99'].map(text => label(text));
+    const { alt } = wordsOf(answer(values), { facts: { labels, legend } });
+    assert.match(alt, /Mittel: 1951–2020 14/);
+    assert.doesNotMatch(alt, /Zu „Mittel“ fehlen/);
+  });
+
+  it('miss no series that is only an amount', () => {
+    const labels = ['12', '15', '18', '99'].map(text => label(text));
+    const facts = { labels, legend: ['Regen', '258,8 Mio. t', 'Schnee'] };
+    const { alt } = wordsOf(answer(row('Regen', ['12', '15', '18'])), { facts });
+    assert.match(alt, /Schnee/);
+    assert.doesNotMatch(alt, /258,8/);
+  });
+
+  it('know two numbers that touch, and one whose last digit is drawn apart', () => {
+    const say = labels =>
+      wordsOf(answer([...row('Regen', ['0,5', '1,0', '2,4']), entry('Regen', 'Mai', '0,2')]), {
+        facts: { labels }
+      }).alt;
+    const labels = ['0,51,0', '2,4', '3,1', '0,7'].map(text => label(text));
+    const cut = label('0,', { category: 'Mai', isNumber: true });
+    assert.match(say([...labels, cut]), /2021 0,5; 2022 1,0; 2023 2,4; Mai 0,2/);
+    // The same beginning at another name proves nothing.
+    assert.doesNotMatch(say([...labels, { ...cut, category: 'Juni' }]), /0,2/);
+  });
+
+  it('give two equal numbers to the names the file ties them to', () => {
+    const labels = [label('14'), label('14', { category: '2022' }), label('15'), label('16')];
+    const { alt } = wordsOf(answer([entry('', '2022', '14'), entry('', 'Ziel', '14')]), {
+      facts: { labels }
+    });
+    assert.match(alt, /2022 14/);
+    assert.match(alt, /Ziel 14/);
+  });
+
+  it('say what the axis counts, and set the amount of a name apart from its value', () => {
+    const labels = [label('Unternehmen in %'), ...['12', '15', '18'].map(text => label(text))];
+    const say = (values, description) =>
+      wordsOf(answer(values, description), { facts: { labels } });
+    const values = row('', ['12', '15', '18']);
+    assert.match(
+      say(values, 'Der Anteil steigt.').alt,
+      /Werte \(Unternehmen in %\)|Unternehmen in %/
+    );
+    assert.equal(
+      say(values, 'Der Anteil der Unternehmen steigt.').alt.match(/Unternehmen/g).length,
+      1
+    );
+    const named = say([entry('', 'Strom: 205 Mio. t', '12')], 'Der Anteil der Unternehmen steigt.');
+    assert.match(named.alt, /Strom \(205 Mio\. t\) 12/);
+  });
+
+  it('take a few values far apart for no axis', () => {
+    const at = (value, y) => ({ text: `${value}`, size: 8, box: [0, y, 10, y + 8] });
+    const axis = [0, 1, 2, 3, 4].map(value => at(value, 20 * value));
+    assert.equal(evenNumbers(axis, 1).length, 5);
+    // One of another axis in the same line, that fits by chance, does not undo this one.
+    assert.deepEqual(evenNumbers([...axis, at(14, 280)], 1), axis);
+    const sparse = [at(1, 0), at(2, 20), at(9, 160), at(10, 180), at(20, 380)];
+    assert.deepEqual(evenNumbers(sparse, 1), []);
+  });
+});
+
 describe('an answer about a map', () => {
   const texts = [
     'Bevölkerung im Kreis',
@@ -1315,6 +1431,50 @@ describe('an answer about a map', () => {
     assert.equal(classesAt({ data, width }, spots, areaOf).size, 0);
   });
 
+  it('goes by the very middle of a short name, and leaves a long one on two areas open', () => {
+    const [PINK, GRAY, INK] = [
+      [230, 200, 200],
+      [130, 130, 130],
+      [0, 0, 0]
+    ];
+    const width = 200;
+    const classOf = ({ around, name = [90, 40, 110, 56] }) => {
+      const data = new Uint8Array(4 * width * 100).fill(255);
+      const paint = ([left, top, right, bottom], color) => {
+        for (let y = top; y < bottom; y += 1)
+          for (let x = left; x < right; x += 1) data.set(color, 4 * (y * width + x));
+      };
+      paint([0, 0, 20, 10], PINK);
+      paint([0, 20, 20, 30], GRAY);
+      around.forEach(([box, color]) => paint(box, color));
+      paint([98, 44, 99, 52], INK);
+      const spots = {
+        signs: [
+          { entry: 'Abnahme', box: [0, 0, 20, 10] },
+          { entry: 'Zunahme', box: [0, 20, 20, 30] }
+        ],
+        names: [{ text: 'PS', box: name, size: 16 }]
+      };
+      const areaOf = box => {
+        const [x, y, right, bottom] = box.map(Math.round);
+        return { x, y, right, bottom };
+      };
+      return classesAt({ data, width }, spots, areaOf).get('PS');
+    };
+    // The soft edges of the letters have the other color, and are no area.
+    const edges = [92, 95, 98, 101, 104, 107].map(x => [[x, 38, x + 1, 58], GRAY]);
+    const small = classOf({ around: [[[90, 38, 110, 58], PINK], ...edges] });
+    assert.equal(small.entry, 'Abnahme');
+    // A long name that lies on two areas is open, whatever is in its middle.
+    const halves = [
+      [[0, 38, 100, 58], PINK],
+      [[100, 38, 200, 58], GRAY]
+    ];
+    const long = classOf({ around: halves, name: [40, 40, 160, 56] });
+    assert.equal(long.entry, undefined);
+    assert.deepEqual(long.seen, ['Abnahme', 'Zunahme']);
+  });
+
   it('keeps an entry that stands elsewhere on the page, or in a font with wrong letters', () => {
     const labels = [
       ...facts.labels,
@@ -1335,6 +1495,34 @@ describe('an answer about a map', () => {
       own
     );
     assert.match(gone.alt, /Ein weiterer Eintrag der Legende fehlt hier\./);
+  });
+
+  it('knows an entry of two lines in such a font, whatever it has for an umlaut', () => {
+    const shifted = text =>
+      [...text].map(letter => String.fromCharCode(letter.charCodeAt(0) - 29)).join('');
+    const lines = [
+      `${shifted('Landschaftsschutz')}\u0010`,
+      `${shifted('Gr')}\u0081${shifted('nzug')}`
+    ];
+    const labels = [
+      ...facts.labels,
+      ...lines.map(text => ({ text, isNumber: false, place: [0, 0] }))
+    ];
+    const saying = text =>
+      say(
+        { legend: [...map().legend, { group: '', text, sign: 'grüne Fläche' }] },
+        { ...facts, labels }
+      ).alt;
+    assert.match(saying('Landschaftsschutz Grünzug'), /Landschaftsschutz Grünzug \(grüne Fläche\)/);
+    assert.doesNotMatch(saying('Landschaftsschutz Weinberg'), /Weinberg/);
+  });
+
+  it('says a size of the legend that is only drawn, and a person looks at it', () => {
+    const said = say({
+      legend: [...map().legend, { group: '', text: '1.000', sign: 'großer Kreis' }]
+    });
+    assert.match(said.alt, /1\.000 \(großer Kreis\)/);
+    assert.equal(isSure(said), false);
   });
 
   it('quotes sentences of a map, and no loose names, signs or numbers of its grid', () => {
@@ -1388,6 +1576,16 @@ describe('an answer about a map', () => {
     const widthOf = png => Buffer.from(png).readUInt32BE(16);
     assert.ok(widthOf(large.details[0]) > 0.9 * widthOf(large.png));
     assert.match(requestOf(large), /top left, top right, bottom left, bottom right/);
+    // A white sheet without letters of its own: nobody can compare its small print.
+    const sheetOf = async (isWhite, color) => {
+      const own = await PDFDocument.create();
+      own.addPage([595, 842]).drawRectangle({ x: 100, y: 300, width: 350, height: 60, color });
+      const content = [{ page: 0, keys: [] }];
+      const figure = { id: 1, role: 'Figure', box: [100, 300, 450, isWhite ? 700 : 360], content };
+      return (await picturesOf(await own.save(), [figure], { children: [figure] }, []))[0];
+    };
+    assert.equal((await sheetOf(true, rgb(0.3, 0.3, 0.3))).details.length, 4);
+    assert.equal((await sheetOf(false, rgb(0.3, 0.3, 0.3))).details, undefined);
     for (const other of [
       await shown('Foto 3: Radfahrer im Kreis', [20, 20, 1120, 720]),
       await shown('Karte 3: Radwege im Kreis', [20, 20, 320, 220])

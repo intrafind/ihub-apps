@@ -26,6 +26,11 @@ const NEAR_LENGTH = 800;
 
 /** Points of the longest side from which on the small print of a map is lost in one picture. */
 const LARGE_MAP = 480;
+/** The same for a drawing without letters of its own, whose print nobody can compare, and its scale. */
+const LARGE_DRAWING = 300;
+const LARGEST_PRINT = 6;
+const LIGHT = 235;
+const MOSTLY_LIGHT = 0.5;
 /** Of a part that shows a quarter of a map: how much larger it must be, and what it shares with the next. */
 const LEAST_LARGER = 1.3;
 const SHARED = 0.06;
@@ -143,14 +148,26 @@ function quartersOf([left, bottom, right, top]) {
   ];
 }
 
+/** Whether a picture is mostly white, as a drawing or a sheet is, and a photo is not. */
+function isLight({ image, x, y, right, bottom }) {
+  let light = 0;
+  for (let row = y; row < bottom; row += 1) {
+    for (let at = (row * image.width + x) * 4; at < (row * image.width + right) * 4; at += 4) {
+      if (Math.min(image.data[at], image.data[at + 1], image.data[at + 2]) > LIGHT) light += 1;
+    }
+  }
+  return light > MOSTLY_LIGHT * (right - x) * (bottom - y);
+}
+
 /** The quarters of a large map, larger than in the picture of the whole: its legend is small print. */
-async function detailsOf(module, page, figure, { scale, longestPage, near, facts }) {
+async function detailsOf(module, page, figure, { scale, longestPage, near, facts, whole }) {
   const { box } = figure;
   const longest = Math.max(box[2] - box[0], box[3] - box[1]);
   const isMap = facts.isMap || figure.isMap || (!facts.labels.length && MAP.test(near));
-  if (!isMap || longest < LARGE_MAP) return [];
+  const isPrint = !facts.labels.length && isLight(whole);
+  if (longest < (isPrint ? LARGE_DRAWING : LARGE_MAP) || (!isMap && !isPrint)) return [];
   const larger = Math.min(
-    3,
+    isPrint ? LARGEST_PRINT : 3,
     LONGEST_SIDE / ((0.5 + SHARED) * longest),
     LONGEST_PAGE_SIDE / longestPage
   );
@@ -197,7 +214,14 @@ export function picturesOf(bytes, figures, plan, pages) {
       }
       const near = wordsNear(figure, index, texts, { foreign });
       const longestPage = Math.max(originalWidth, originalHeight, 1);
-      const details = await detailsOf(module, page, figure, { scale, longestPage, near, facts });
+      const whole = { ...area, image };
+      const details = await detailsOf(module, page, figure, {
+        scale,
+        longestPage,
+        near,
+        facts,
+        whole
+      });
       pictures.push({
         id: figure.id,
         page: index + 1,

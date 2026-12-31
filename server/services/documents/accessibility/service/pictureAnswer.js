@@ -42,6 +42,11 @@ const MOST_NUMBERS = 8;
 const FEW_LETTERS = 3;
 /** Share of the names of a map that are longer. More is a page of information. */
 const MOST_LONG = 0.1;
+/** `258,8 Mio. t` is no name of a series. */
+const AMOUNT =
+  /^[-−–+]?\d[\d.,\s]*(?:(?:Tsd|Mio|Mill|Mrd)\.?\s?)?(?:€|EUR|Euro|%|t|kg|km|ha|m|mm|[kMGT]Wh)$/u;
+/** `Unternehmen in %`: what an axis counts, and in which unit. */
+const COUNTED = /^\p{Lu}[\p{L}\s/()-]{3,50}\s(?:in|je)\s\S.{0,15}$/u;
 /** A series with values at so many names shows that another one with a single value has a gap. */
 const FEWEST_IN_SERIES = 3;
 /** How far a value read from the axis may lie beyond its last number. */
@@ -214,6 +219,7 @@ const isSameName = (one, other) => lettersOf(one) === lettersOf(other);
 /** A name in a label with its value: `Gymnasien; 33,5 %`, `Raps (22 %)`. */
 const LEAST_NAME = 3;
 const UNITS = /(?<!\p{L})(?:Tsd|Mio|Mill|Mrd|EUR|Euro)(?!\p{L})/gu;
+const GLUED = /^(\d{1,3}[.,]\d)(\d{1,3}[.,]\d)$/;
 const PER_LINE = /(?<![\p{L}\d.,])[-−–]?\d[\d.,]*(?:\s\d{3}(?!\d))*/gu;
 
 /**
@@ -223,10 +229,16 @@ const PER_LINE = /(?<![\p{L}\d.,])[-−–]?\d[\d.,]*(?:\s\d{3}(?!\d))*/gu;
 function shownNumbers(labels, legend) {
   const shown = [];
   const texts = new Set(legend);
+  // `0,51,0`: two numbers that stand close, where all others have one digit behind the comma.
+  const own = labels.filter(({ isNumber, isAxis }) => isNumber && !isAxis);
+  const isPlain = own.filter(({ text }) => /\d[.,]\d$/.test(text) && !GLUED.test(text)).length;
   for (const label of labels) {
     if (label.isAxis) continue;
     const numbers = label.text.match(PER_LINE) || [];
-    if (label.isNumber && numbers.length < 2) shown.push({ ...label, size: valueOf(label.text) });
+    const glued = isPlain && label.text.match(GLUED);
+    if (glued) shown.push(...glued.slice(1).map(text => ({ text, size: valueOf(text) })));
+    else if (label.isNumber && numbers.length < 2)
+      shown.push({ ...label, size: valueOf(label.text) });
     else if (label.isNumber || !lettersOf(label.text.replace(PER_LINE, '').replace(UNITS, ''))) {
       shown.push(...numbers.map(text => ({ text, size: valueOf(text) })));
     } else texts.add(label.text);
@@ -250,6 +262,13 @@ const speaksOf = (words, { series, category }) =>
       (letters === words || letters.endsWith(words) || words.startsWith(letters))
     );
   });
+
+/** `0,` at the name of a value of `0,2`: its last digit is drawn apart. */
+const isCutOff = ({ text, category }, value) =>
+  Boolean(category) &&
+  /^[-−–]?\d+,$/.test(text) &&
+  value.value.startsWith(text) &&
+  isSameName(category, value.category);
 
 /** Whether the numbers of a chart are letters in the file, and not only in its picture. */
 function canBeCompared(values, labels, shown) {
@@ -329,9 +348,17 @@ function checkedValues(values, { labels = [], legend = [] }) {
     const size = valueOf(value.value);
     const fitting = own.filter(
       entry =>
-        entry.size === size &&
+        (entry.size === size || isCutOff(entry, value)) &&
         (entry.words ? speaksOf(entry.words, value) : !contradicts(entry, value))
     );
+    // Of two equal numbers, the one that the file ties to this name.
+    const isOwn = ({ series, category }) =>
+      [series, category].some(
+        name => name && [value.series, value.category].some(said => isSameName(said, name))
+      );
+    const rank = entry => (isOwn(entry) ? 0 : entry.series || entry.category ? 2 : 1);
+    const isCut = entry => Number(entry.size !== size);
+    fitting.sort((a, b) => rank(a) - rank(b) || isCut(a) - isCut(b));
     // Where one curve ends and the next begins, one number belongs to both.
     const isShared = kept.some(
       other =>
@@ -483,7 +510,9 @@ function gapsIn(values, { legend = [] }, { open }) {
   // The entries of a legend can also be the names on the axis.
   const isKnown = name =>
     values.some(value => [value.series, value.category].some(said => isSameName(said, name)));
-  const without = own.length ? legend.filter(name => lettersOf(name) && !isKnown(name)) : [];
+  const without = own.length
+    ? legend.filter(name => lettersOf(name) && !AMOUNT.test(name) && !isKnown(name))
+    : [];
   if (isAllWritten) return [];
   // A party that stood for the first time in the last year has one value, and no more.
   const lastYear = String(
@@ -494,8 +523,18 @@ function gapsIn(values, { legend = [] }, { open }) {
         .map(Number)
     )
   );
+  // An average stands at a name of its own, such as `1951–2023`, and has one value.
+  const isOwnName = ({ series, category, from }) =>
+    from === 'label' &&
+    category &&
+    !values.some(
+      other =>
+        other.series !== series &&
+        rows.get(other.series)?.length > 1 &&
+        isSameName(other.category, category)
+    );
   const sparse = [...rows]
-    .filter(([, own]) => own.length === 1 && own[0].category !== lastYear)
+    .filter(([, own]) => own.length === 1 && own[0].category !== lastYear && !isOwnName(own[0]))
     .map(([series]) => series);
   return [...sparse, ...without];
 }
@@ -554,6 +593,12 @@ function yearsOf(labels) {
 
 const unreadable = (count, words) => (count ? words.allUnreadable(count) : words.unreadable);
 
+/** `Strom: 205 Mio. t` as `Strom (205 Mio. t)`: the number of a name is not the value behind it. */
+function apart(name) {
+  const [, own, amount] = name.match(/^(.*\p{L}[^:]*):\s(\d.*)$/u) || [];
+  return own && AMOUNT.test(amount) ? `${own} (${amount})` : name;
+}
+
 /** `Werte in %: CDU: 2018 32,0, 2023 29,2; SPD: …`; `by`: which of the two names is said once. */
 function spokenValues(values, unit, words, by = 'series') {
   const other = by === 'series' ? 'category' : 'series';
@@ -566,7 +611,7 @@ function spokenValues(values, unit, words, by = 'series') {
   const rows = new Map();
   for (const value of values) {
     if (!rows.has(value[by])) rows.set(value[by], []);
-    rows.get(value[by]).push([value[other], say(value)].filter(Boolean).join(' '));
+    rows.get(value[by]).push([apart(value[other]), say(value)].filter(Boolean).join(' '));
   }
   const parts = [...rows].map(([name, entries]) =>
     [name, entries.join('; ')].filter(Boolean).join(': ')
@@ -756,6 +801,23 @@ function pyramidWords(answer, { facts, near }, words) {
   };
 }
 
+/** The unit of the values with what they count, when one label says it and the sentence does not. */
+function countedIn(unit, { labels = [], legend = [], bars, title = '' }, said) {
+  const own = [
+    ...new Set(
+      labels
+        .filter(({ text, isNumber }) => !isNumber && COUNTED.test(text) && !legend.includes(text))
+        .map(({ text }) => text)
+    )
+  ];
+  const isKnown = lettersOf(`${said} ${title}`).includes(lettersOf((own[0] || '').split(/\s/)[0]));
+  const isNameOfBar = (bars?.rows || []).some(({ highest, lowest }) =>
+    [...highest, ...lowest].includes(own[0])
+  );
+  if (own.length !== 1 || isKnown || isNameOfBar || !own[0].endsWith(unit)) return unit;
+  return own[0];
+}
+
 function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
   const names = [answer.description, facts.title, facts.inside].map(tidy);
   if (facts.pyramid || names.some(name => PYRAMID.test(name))) {
@@ -798,7 +860,7 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
       : sentences;
   const { values, missing } = withoutContradiction(trusted, checked, said.text);
   // Long names of many bars are said once each when that saves room.
-  const unit = tidy(answer.unit);
+  const unit = countedIn(tidy(answer.unit), facts, said.text);
   const ways = [
     list => spokenValues(list, unit, words),
     list => spokenValues(list, unit, words, 'category'),
@@ -844,6 +906,8 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
   };
 }
 
+/** A number with a unit of length, area or volume. */
+const MEASURED = /\d\s?(?:m²|m2|m³|m3|km|mm|cm|m|ha)(?![\p{L}\d])/u;
 /** Letters of a word that says something. */
 const MEANT = /\p{L}{4,}|\d[\d.,]*/gu;
 
@@ -949,7 +1013,10 @@ function withLegend(alt, facts, words) {
   const fromBox = fromBoxes(alt, facts);
   const said = lettersOf(alt);
   // `10`, `15`, `20` are the numbers of a scale.
-  const isEntry = entry => lettersOf(entry) && (YEAR.test(entry) || !/^\d+$/.test(entry));
+  const isEntry = entry =>
+    lettersOf(entry) &&
+    (YEAR.test(entry) || !/^\d+$/.test(entry)) &&
+    (facts.isMap || !AMOUNT.test(entry));
   const missing = legend.filter(entry => isEntry(entry) && !isNamed(entry, said));
   const isAll = missing.length > 0.5 * legend.length;
   const hasTitle = !inside || isNamed(inside, said) || lettersOf(title || '') === lettersOf(inside);
@@ -994,7 +1061,34 @@ function sentencesOn({ labels = [] }, said) {
     .map(({ text }) => `„${text}“`);
 }
 
-function contentWords(answer, { near = '', facts = {} }, words) {
+/** `südlich`, `im Nordwesten`, `northern`, outside of what is quoted. Names have a capital: `Nord`. */
+const COMPASS =
+  /(?<!\p{L})(?:(?:nord|süd)(?:öst|west)?lich|(?:öst|west)lich|north|south|east|west|(?:Nord|Süd)(?:en|osten|westen)|Osten|Westen)/u;
+
+/**
+ * Without the sentences that say where north is, when no arrow points up. The words around the
+ * picture can say it, and a sentence that stands alone is kept for a person to look at.
+ */
+function withoutCompass({ description, north }, { near, facts }) {
+  const known = [near, facts.title, ...(facts.labels || []).map(({ text }) => text)].join(' ');
+  const isGuess = sentence => {
+    const [word] = sentence.replace(/„[^“]*“|"[^"]*"/gu, '').match(COMPASS) || [];
+    return Boolean(word) && !known.toLowerCase().includes(word.toLowerCase());
+  };
+  const sentences = sentencesOf(tidy(description));
+  if (north === 'up' || !sentences.some(isGuess)) return { description, isSure: true };
+  const kept = north === undefined ? [] : sentences.filter(sentence => !isGuess(sentence));
+  return { description: kept.length ? kept.join(' ') : description, isSure: false };
+}
+
+function contentWords(given, { near = '', facts = {} }, words) {
+  const compass = withoutCompass(given, { near, facts });
+  const answer = { ...given, description: compass.description };
+  const said = placedWords(answer, { near, facts }, words);
+  return { ...said, isSure: said.isSure && compass.isSure };
+}
+
+function placedWords(answer, { near, facts }, words) {
   const map = mapWords(answer, { facts, near }, words);
   if (!map) return quotedWords(answer, facts, words);
   const description = tidy(answer.description);
@@ -1011,12 +1105,16 @@ function contentWords(answer, { near = '', facts = {} }, words) {
 function quotedWords(answer, facts, words) {
   const said = tidy(answer.description);
   const found = textIn(facts);
-  if (!said || !found?.words.length) return { alt: said, isSure: true };
+  // Only the words of a picture are long.
+  const room = /[„“”"].{20}/u.test(said) ? MAX_ALT_LENGTH : USUAL_LENGTH;
+  // `rund 15 m2`: small print that is only in the picture is easily misread.
+  if (said && !facts.labels?.length) return { alt: said, isSure: !MEASURED.test(said), room };
+  if (!said || !found?.words.length) return { alt: said, isSure: true, room };
   const letters = lettersOf(said);
   const missing = found.words.filter(word => !letters.includes(lettersOf(word)));
-  if (missing.length <= MOST_MISSING * found.words.length) return { alt: said, isSure: true };
+  if (missing.length <= MOST_MISSING * found.words.length) return { alt: said, isSure: true, room };
   // The file knows its own letters better than anybody who looks at them.
-  return { alt: `${said} ${words.text}: „${found.text}“`, isSure: true };
+  return { alt: `${said} ${words.text}: „${found.text}“`, isSure: true, room: MAX_ALT_LENGTH };
 }
 
 /** What stands before the words at the end that need another one. */

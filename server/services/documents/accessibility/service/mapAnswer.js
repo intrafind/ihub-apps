@@ -20,9 +20,10 @@ const MOST_NAMED = 12;
 /** Letters of a name, and of an entry of a legend with its remarks. */
 const LONGEST = 200;
 const LONGEST_ENTRY = 400;
-/** Letters of a label that can prove a shift, and its share of the letters it stands for. */
+/** Letters of a text that can prove a shift, the last one that is moved, and the first real sign. */
 const FEWEST_SHIFTED = 6;
-const MOST_SHIFTED = 0.85;
+const LAST_PLAIN = 126;
+const FIRST_SIGN = 32;
 /** Spaces, and what such a font has in place of a letter without a sign. */
 const NO_LETTER = /[\s\u0000-\u001f\u007f-\u009f]/g;
 /** A name of a class that is said again and again: its remarks are said once, in the legend. */
@@ -30,6 +31,8 @@ const SHORT_CLASS = 60;
 const REMARKS = /\s[–→]\s|[.;]\s/u;
 /** The look of a sign that is an area: the areas of a map have one class each. */
 const AREA = /fläche|schraff|\barea|hatch/iu;
+/** `1.000`, `500 km`: what a sign of the legend measures. */
+const SIZE = /^\d[\d.,\s]*(?:%|\p{L}{1,3}[²³]?)?$/u;
 /** Letters of a word that says something. */
 const MEANT = /\p{L}{3,}|\d[\d.,]*/gu;
 
@@ -41,21 +44,32 @@ const isSame = (one, other) => lettersOf(one) === lettersOf(other);
 const withoutCount = text => text.replace(/\(\s?\d[\d.\s]*\)/g, '');
 const listOf = value => (Array.isArray(value) ? value : []);
 
+/** The letters of a word as such a font has them. It can have any sign, or none, for `ä` and `ß`. */
+function shiftedWord(word, step) {
+  const signs = [...word].map(letter => {
+    const code = letter.codePointAt(0);
+    if (code > LAST_PLAIN) return '.?';
+    // What falls among the signs that are none was left out.
+    return code - step > FIRST_SIGN
+      ? String.fromCodePoint(code - step).replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')
+      : '';
+  });
+  return new RegExp(signs.join(''), 'u');
+}
+
 /**
- * Whether a label is this text in a font whose letters all stand the same step beside the right
- * ones: `6FKLHVSRUW` for `Schießsport`. Letters it has no sign for, such as `ß`, are left out.
+ * Whether the labels have this text in a font whose letters all stand the same step beside the
+ * right ones: `6FKLHVSRUW` for `Schießsport`. The lines of the text can be labels of their own.
  */
-function isShifted(label, text) {
-  const [own, meant] = [label, text].map(part => part.replace(NO_LETTER, ''));
-  if (own.length < FEWEST_SHIFTED || own.length > meant.length) return false;
-  const step = meant.codePointAt(0) - own.codePointAt(0);
-  if (!step || own.length < MOST_SHIFTED * meant.length) return false;
-  let at = 0;
-  for (const letter of own) {
-    at = meant.indexOf(String.fromCodePoint(Math.max(0, letter.codePointAt(0) + step)), at) + 1;
-    if (!at) return false;
-  }
-  return true;
+function isShifted(labels, text) {
+  const words = text.match(/\p{L}{3,}/gu) || [];
+  const plain = [...words.join('')].filter(letter => letter.codePointAt(0) <= LAST_PLAIN);
+  if (plain.length < FEWEST_SHIFTED) return false;
+  const own = labels.map(label => label.text.replace(NO_LETTER, '')).filter(Boolean);
+  const steps = new Set(own.map(label => words[0].codePointAt(0) - label.codePointAt(0)));
+  return [...steps].some(
+    step => step > 0 && words.every(word => own.some(label => shiftedWord(word, step).test(label)))
+  );
 }
 
 /**
@@ -71,7 +85,7 @@ function finderIn(facts, near) {
     if (all.includes(lettersOf(text))) return true;
     const words = text.match(MEANT) || [];
     if (words.length > 1 && words.every(word => all.includes(lettersOf(word)))) return true;
-    return labels.some(label => isShifted(label.text, text));
+    return isShifted(labels, text);
   };
 }
 
@@ -79,10 +93,14 @@ function finderIn(facts, near) {
 function entriesOf(answer, facts, isOnPage) {
   const entries = [];
   let gone = 0;
+  let unproven = 0;
   for (const given of listOf(answer.legend).slice(0, MOST_ENTRIES)) {
     const [group, text, sign] = ['group', 'text', 'sign'].map(key => tidy(given?.[key]));
     if (!lettersOf(text)) continue;
-    if (text.length > LONGEST_ENTRY || (isOnPage && !isOnPage(text))) {
+    // `500` beside a circle can be drawn, not written: it is said, and a person looks at it.
+    const isSize = Boolean(sign) && SIZE.test(text);
+    if (isSize && isOnPage && !isOnPage(text)) unproven += 1;
+    else if (text.length > LONGEST_ENTRY || (isOnPage && !isOnPage(text))) {
       gone += 1;
       continue;
     }
@@ -92,7 +110,7 @@ function entriesOf(answer, facts, isOnPage) {
     const isTwice = entries.some(other => isSame(other.text, text) && isSame(other.group, heading));
     if (!isTwice) entries.push({ group: heading, text, sign: sign.slice(0, LONGEST) });
   }
-  return { entries, gone };
+  return { entries, gone, unproven };
 }
 
 /** The entry of the answer for one of the file, which knows no heading or no count behind it. */
@@ -221,7 +239,7 @@ function spokenPlaces({ known, measured, open, partly }, classes, words) {
  */
 export function mapWords(answer, { facts = {}, near = '' }, words) {
   const isOnPage = finderIn(facts, near);
-  const { entries, gone } = entriesOf(answer, facts, isOnPage);
+  const { entries, gone, unproven } = entriesOf(answer, facts, isOnPage);
   // What the file knows of its legend counts too, also when the model left it out.
   const isSaid = text =>
     entries.some(entry =>
@@ -244,6 +262,6 @@ export function mapWords(answer, { facts = {}, near = '' }, words) {
     ]
       .filter(Boolean)
       .join(' '),
-    isSure: !gone && !places.open.length && !places.partly.length && !places.unknown
+    isSure: !gone && !unproven && !places.open.length && !places.partly.length && !places.unknown
   };
 }

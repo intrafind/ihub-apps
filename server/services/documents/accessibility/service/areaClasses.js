@@ -23,6 +23,14 @@ const PLAIN = 0.7;
  */
 const MIDDLE = 0.5;
 const AROUND = 0.1;
+/**
+ * Around the very middle of a name, in heights of a letter to each side: a small area is no wider.
+ * And of the pixels there: how many must have the color of a sign.
+ */
+const CORE = 0.5;
+/** Of a short name, in heights of a letter. A longer one that lies on several areas names them all. */
+const SHORT = 1.5;
+const FEWEST_IN_CORE = 0.03;
 /** Of the pixels there that have the color of a sign, and of all of them. */
 const CLEAR = 0.78;
 const SEEN = 0.1;
@@ -62,6 +70,42 @@ function colorOf(image, { x, y, right, bottom }) {
 }
 
 /**
+ * How many pixels of an area have the color of each sign. `isSolid`: only those with the same color
+ * around them, as the soft edges of letters and lines have the colors of light areas too.
+ */
+function countsIn(image, classes, { x, y, right, bottom }, isSolid = false) {
+  const { data, width } = image;
+  const classAt = (column, row) => {
+    const at = (row * width + column) * 4;
+    const color = [data[at], data[at + 1], data[at + 2]];
+    return classes.findIndex(own => isNear(own.color, color, SAME));
+  };
+  const counts = classes.map(() => 0);
+  for (let row = y; row < bottom; row += 1) {
+    for (let column = x; column < right; column += 1) {
+      const at = classAt(column, row);
+      if (at < 0) continue;
+      const around = [
+        [column - 1, row],
+        [column + 1, row],
+        [column, row - 1],
+        [column, row + 1]
+      ];
+      if (!isSolid || around.filter(place => classAt(...place) === at).length > 2) counts[at] += 1;
+    }
+  }
+  const sum = counts.reduce((one, other) => one + other, 0);
+  const most = Math.max(...counts);
+  const pixels = Math.max(1, (right - x) * (bottom - y));
+  return {
+    counts,
+    sum,
+    share: sum / pixels,
+    clear: most >= CLEAR * sum ? counts.indexOf(most) : -1
+  };
+}
+
+/**
  * @param {{ data: Uint8Array, width: number }} image - Of the page, four bytes for each pixel.
  * @param {{ signs: Array<{ entry: string, box: number[] }>,
  *   names: Array<{ text: string, box: number[], size: number }> }} spots - In points of the page.
@@ -86,19 +130,26 @@ export function classesAt(image, { signs, names }, areaOf) {
     const side = ((1 - MIDDLE) * (box[2] - box[0])) / 2;
     const room = AROUND * size;
     const area = areaOf([box[0] + side, box[1] - room, box[2] - side, box[3] + room]);
-    const counts = classes.map(() => 0);
-    let pixels = 0;
-    eachPixel(image, area, color => {
-      pixels += 1;
-      const at = classes.findIndex(own => isNear(own.color, color, SAME));
-      if (at >= 0) counts[at] += 1;
-    });
-    const sum = counts.reduce((one, other) => one + other, 0);
-    if (!sum || sum < FEWEST_PIXELS * pixels) continue;
-    const most = Math.max(...counts);
+    const wide = countsIn(image, classes, area);
+    if (!wide.sum || wide.share < FEWEST_PIXELS) continue;
+    const [x, y] = [0, 1].map(axis => (box[axis] + box[axis + 2]) / 2);
+    const reach = CORE * size;
+    const core = countsIn(
+      image,
+      classes,
+      areaOf([x - reach, y - reach, x + reach, y + reach]),
+      true
+    );
+    const isShort = box[2] - box[0] < SHORT * size;
+    const hasCore = isShort && core.share >= FEWEST_IN_CORE && core.clear >= 0;
+    // Both must not say two different things.
+    const isOpen = hasCore && wide.clear >= 0 && wide.clear !== core.clear;
+    const entry = isOpen ? -1 : hasCore ? core.clear : wide.clear;
     found.set(text, {
-      ...(most >= CLEAR * sum ? { entry: classes[counts.indexOf(most)].entry } : {}),
-      seen: classes.filter((_, at) => counts[at] >= SEEN * sum).map(({ entry }) => entry)
+      ...(entry >= 0 ? { entry: classes[entry].entry } : {}),
+      seen: classes
+        .filter((_, at) => at === entry || wide.counts[at] >= SEEN * wide.sum)
+        .map(own => own.entry)
     });
   }
   return found;
