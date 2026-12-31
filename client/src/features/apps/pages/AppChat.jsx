@@ -102,6 +102,7 @@ import PendingWorkStrip from '../../chat/components/PendingWorkStrip';
 import FollowUpStrip from '../../chat/components/FollowUpStrip';
 import useChatFollowUps from '../../chat/hooks/useChatFollowUps';
 import BackgroundSubAgentStrip from '../../chat/components/BackgroundSubAgentStrip';
+import ComposerWorkStrip from '../../chat/components/ComposerWorkStrip';
 import useChatBackgroundSubAgents from '../../chat/hooks/useChatBackgroundSubAgents';
 import { SubAgentWaitingChip } from '../../chat/components/InteractionStack';
 import DroppedMessageNotices from '../../chat/components/DroppedMessageNotices';
@@ -3600,9 +3601,19 @@ function AppChat({
       <>
         {goalControl}
         {subAgentChip}
-        {backgroundWork}
-        {followUpWork}
-        {steeringWork}
+        <ComposerWorkStrip
+          counts={{
+            background: backgroundSubAgents.items.length,
+            followUps: followUps.items.length,
+            messages: steeringEnabled ? steering.items.length : 0
+          }}
+          // A message that was not delivered, or a full queue, must be seen.
+          forceOpen={steeringEnabled && (steering.dropped.length > 0 || steering.full)}
+        >
+          {backgroundWork}
+          {followUpWork}
+          {steeringWork}
+        </ComposerWorkStrip>
       </>
     ) : null;
 

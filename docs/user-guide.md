@@ -442,6 +442,10 @@ it is done, its report comes back to the same chat and iHub answers with it. Tha
 line **Started because a sub-agent finished** with the name of the sub-agent. Select the name to open
 its report.
 
+When more than one kind of work goes on in a chat, one line above the message box counts it, for
+example **1 sub-agent working · 1 follow-up**. Select **Show** to see each item, stop a sub-agent or
+cancel a follow-up.
+
 **What it costs.** Each sub-agent uses tokens of its own, so an answer with sub-agents costs more
 than one without. A finished row shows its tokens. The ring below the message box lists the
 sub-agents of the whole chat on their own line under **Used in this chat**.
