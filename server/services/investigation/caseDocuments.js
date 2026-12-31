@@ -38,11 +38,27 @@ const unreadable = cause =>
   new ServiceError('INVESTIGATION_FILE_UNREADABLE', 'The file could not be read', { cause });
 const noText = () => new ServiceError('INVESTIGATION_NO_TEXT', 'The file holds no text');
 
-/** Text of a file in UTF-8, UTF-16 with a byte order mark, or the Windows western code page. */
+/** The byte order of UTF-16 without a mark: western text has a zero in every second byte. */
+function utf16Of(bytes) {
+  const start = bytes.subarray(0, 1000);
+  const zeros = [0, 0];
+  start.forEach((byte, index) => {
+    if (!byte) zeros[index % 2] += 1;
+  });
+  const most = start.length / 4;
+  if (!zeros[0] && zeros[1] > most) return 'utf-16le';
+  return !zeros[1] && zeros[0] > most ? 'utf-16be' : null;
+}
+
+/** Text of a file in UTF-8, UTF-16, or the Windows western code page. */
 export function decodeText(bytes) {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
-  if (bytes.includes(0)) throw unsupported();
+  if (bytes.includes(0)) {
+    const utf16 = utf16Of(bytes);
+    if (!utf16) throw unsupported();
+    return new TextDecoder(utf16).decode(bytes);
+  }
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
