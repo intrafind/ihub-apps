@@ -451,6 +451,20 @@ The check was too strict at first. Of 86 real answers of a model it dropped 72 v
 an axis that begins with a break (`0`, `92`, `94`), nor the year in `22.03.1998`, and took two equal numbers side by side
 for one. Later it turned out that it also did not know numbers behind a name, with a unit such as `€/ha`, and two in one line. Now it drops none of these answers' values. The 9 pages it still flags are those the model itself is not sure of.
 
+**What judges found.** Models wrote the descriptions, the server checked them, and other models compared each spoken text with
+its picture:
+
+| Round | Pictures | Values said | Wrong | No harm / small / misleads |
+| --- | --- | --- | --- | --- |
+| Charts of all kinds | 63 | 723 | 0 | 41 / 22 / 0 |
+| Maps, charts and drawings | 64 | 680 | 0 | 47 / 17 / 0 |
+| Pictures of all kinds | 64 | 532 | 0 | 52 / 12 / 0 |
+| Charts with bars without numbers, and others | 60 | 1,074 | 3 | 42 / 15 / 3 |
+| Maps, plans and charts with several series, first look | 32 | 816 | 10 | 13 / 17 / 2 |
+| The same after the causes were mended | 32 | 935 | 0 | 23 / 9 / 0 |
+
+The rules were mended on these very pictures. The numbers say what is reached there, not what new files will give.
+
 **A description in the file counts as missing** when it is a file name, was written by an office program, or only
 repeats the caption within 100 points (`engine/emptyWords.js`). The old words stay until there are better ones, and the page goes to a
 person. A logo may be called like the name beside it.
