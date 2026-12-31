@@ -29,7 +29,11 @@ const FEWEST_LETTERS = 3;
 /** Letters in a senseless order have a smaller share of the usual pairs. */
 const SENSELESS = 0.4;
 const FEWEST_PAIRS = 5;
-/** From this share on, signs between the letters say that these are no words. */
+/** `www.town.org`, `GVOBl.` */
+const NO_WORD = /\p{L}[.@/]\p{L}|^\P{L}*\p{Lu}\p{L}?\p{Lu}/u;
+/** What stands between letters and numbers in any text. */
+const PLAIN_SIGN = /[\p{L}\p{N}.,:;!?%€§&/()[\]+\-–—=·•*°²³„“"'’…]/u;
+/** From this share on, other signs between the letters say that these are no words. */
 const MOST_SIGNS = 0.35;
 
 /** Recognition is so sure of a word that counts, of 100, and of one that is enough alone. */
@@ -64,9 +68,12 @@ export function isSenseless(text) {
   const letters = [...text].filter(sign => !isSpaceText(sign));
   const unknown = letters.filter(sign => !isUseful(sign) || isPrivate(sign));
   if (unknown.length >= FEWEST_LETTERS && new Set(unknown).size > 1) return true;
-  const { pairs, share } = pairsOf(text);
+  // Addresses, units and short names of laws have odd pairs too, and a footer says them on each page.
+  const tokens = [...new Set(text.split(/\s+/))];
+  const words = tokens.filter(token => !NO_WORD.test(token) && lettersOf(token) > 3);
+  const { pairs, share } = pairsOf(words.join(' '));
   if (pairs >= FEWEST_PAIRS && share < SENSELESS) return true;
-  const signs = letters.filter(sign => !/[\p{L}\p{N}]/u.test(sign));
+  const signs = letters.filter(sign => !PLAIN_SIGN.test(sign));
   const isMixed = signs.length >= MOST_SIGNS * letters.length && new Set(signs).size > 3;
   return isMixed && oddWordsOf(text).share >= 0.5;
 }
@@ -74,7 +81,9 @@ export function isSenseless(text) {
 /** Fonts in doubt, after the font repair did what it can: tag → what is known about it. */
 async function suspectsIn(doc, fontProgram) {
   const usage = readFontUsage(doc);
-  const { texts, doubted } = await repairFonts(doc, { usage, fontProgram });
+  let [texts, doubted] = [new Map(), new Set()];
+  const onLetters = found => ({ texts, doubted } = found);
+  await repairFonts(doc, { usage, fontProgram, onLetters });
   const suspects = new Map();
   let codes = 0;
   for (const [tag, use] of usage) {

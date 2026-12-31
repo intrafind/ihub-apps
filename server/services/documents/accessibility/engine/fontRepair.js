@@ -181,14 +181,14 @@ function placeDoubts(repair) {
  * @param {(name: string, looks: { isBold: boolean, isItalic: boolean, isSerif: boolean,
  *   isFixed: boolean }) => Promise<Uint8Array|null>} [options.fontProgram] - A free font for one the
  *   file only names.
+ * @param {(letters: { texts: Map<PDFDict, Map<number, string>>, doubted: Set<PDFDict> }) => void}
+ *   [options.onLetters] - Gets what each code of a font says now, and the fonts with letters nobody is
+ *   sure of.
  * @param {ReturnType<typeof readFontUsage>} [options.usage] - Read from the file when left out.
  * @returns {Promise<{ fixes: Array<{ code: string, count: number }>, problems: Array<{ code: string,
- *   font: string, pages: number[], count?: number }>, texts: Map<PDFDict, Map<number, string>>,
- *   doubted: Set<PDFDict> }>}
- *   Pages count from 0. `texts`: what each code of a font says now. `doubted`: fonts with letters that
- *   nobody is sure of.
+ *   font: string, pages: number[], count?: number }> }>} Pages count from 0.
  */
-export async function repairFonts(doc, { fontProgram = async () => null, usage } = {}) {
+export async function repairFonts(doc, { fontProgram = async () => null, usage, onLetters } = {}) {
   const shown = usage ?? readFontUsage(doc);
   const repair = new RepairContext(doc, shown, fontProgram);
   repair.learn = () => learnShapes(repair, shown);
@@ -208,5 +208,6 @@ export async function repairFonts(doc, { fontProgram = async () => null, usage }
   const doubted = new Set(
     [...repair.found.values()].flatMap(({ doubts = [] }) => doubts.map(({ font }) => font))
   );
-  return { ...repair.result, texts: repair.finalTexts, doubted };
+  onLetters?.({ texts: repair.finalTexts, doubted });
+  return repair.result;
 }
