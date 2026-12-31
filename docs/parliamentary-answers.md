@@ -23,7 +23,7 @@ You see the workflow if your administrator has turned on workflows and iFinder, 
 5. Add filters if you want to narrow the search, for example to one ministry.
 6. Start the workflow.
 
-You can close the page. An inquiry can have up to 200 questions, and one run can take up to an hour. Split a long inquiry if it does not finish.
+You can close the page. An inquiry can have up to 200 questions, and one run can take up to an hour. Only the first 8,000 characters of a question are used, and the report says when a question was longer. Split a long inquiry if it does not finish.
 
 ## Read the report
 
