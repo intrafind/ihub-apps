@@ -1372,9 +1372,7 @@ function ChatMessage({
         {/* With the activity: the messages the person sent while the answer was
             written, each a row at the step where it was read, live and reopened. */}
         {/* An answer a follow-up started says so above it. */}
-        {!isUser && message.wake && (
-          <WakeLine wake={message.wake} live={Boolean(message.loading)} />
-        )}
+        {!isUser && message.wake && <WakeLine wake={message.wake} />}
         {!isUser && (toolActivity || message.appliedMessages?.length > 0) && (
           <ToolActivity
             activity={toolActivity}

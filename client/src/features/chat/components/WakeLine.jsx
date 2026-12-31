@@ -1,9 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import Icon from '../../../shared/components/Icon';
 import { useArtifactViewer } from '../contexts/ArtifactViewerContext';
 import { wakeTime } from '../utils/followUpFormat';
@@ -19,21 +17,12 @@ import { wakeTime } from '../utils/followUpFormat';
  *
  * @param {Object} props
  * @param {{origin?: string, type?: string, scheduledAt?: string}} props.wake
- * @param {boolean} [props.live] - the answer is being written now
  * @returns {JSX.Element|null}
  */
-export default function WakeLine({ wake, live = false }) {
+export default function WakeLine({ wake }) {
   const { t, i18n } = useTranslation();
   const viewer = useArtifactViewer();
-  const announce = useAnnounce();
-  const valid = Boolean(wake) && typeof wake === 'object';
-  // Said once when the answer starts while the person is in the chat: nothing
-  // they did started it.
-  useEffect(() => {
-    if (live && valid) announce(t('chat.wake.announce', 'The chat continues by itself.'));
-    // eslint-disable-next-line @eslint-react/exhaustive-deps
-  }, [wake?.eventId]);
-  if (!valid) return null;
+  if (!wake || typeof wake !== 'object') return null;
   const time = wakeTime(wake.scheduledAt, i18n.language);
   const reports = Number.isInteger(wake.reports) && wake.reports > 0 ? wake.reports : 1;
   const named =

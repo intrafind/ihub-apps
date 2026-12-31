@@ -628,7 +628,6 @@
       "showLess": "Weniger anzeigen"
     },
     "wake": {
-      "announce": "Der Chat macht von selbst weiter.",
       "followUp": "Wiedervorlage, um die Sie um {{time}} gebeten haben",
       "goalContinued": "In neuem Lauf fortgesetzt: Der Lauf davor hat ein Limit erreicht",
       "other": "Von selbst gestartet, ohne neue Nachricht",

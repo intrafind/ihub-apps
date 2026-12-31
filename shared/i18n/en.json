@@ -981,7 +981,6 @@
       "showLess": "Show less"
     },
     "wake": {
-      "announce": "The chat continues by itself.",
       "followUp": "Follow-up you asked for at {{time}}",
       "goalContinued": "Continued in a new run: the run before reached a limit",
       "other": "Started by itself, without a new message",
