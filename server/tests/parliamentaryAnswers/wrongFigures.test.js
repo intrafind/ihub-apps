@@ -94,6 +94,12 @@ test('a figure of the question is no evidence, a limit of the question is', () =
   const question = 'Trifft es zu, dass im Jahr 2024 317 Anträge bewilligt wurden?';
   assert.equal(passes(source, 'Im Jahr 2024 wurden 317 Anträge bewilligt.', { question }), false);
   assert.equal(
+    passes(source, 'Im Jahr 2024 wurden mehr als 317 Anträge bewilligt.', {
+      question: 'Trifft es zu, dass im Jahr 2024 mehr als 317 Anträge bewilligt wurden?'
+    }),
+    false
+  );
+  assert.equal(
     passes(
       source,
       'Im Jahr 2024 wurden 120 Anträge von Betrieben mit mehr als 50 Personen bewilligt.',

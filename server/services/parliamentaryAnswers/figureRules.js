@@ -620,12 +620,15 @@ const POINTER =
 const JOINTRX = /[Ff]ragen?\s[^.]*(?:gemeinsam|zusammen(?:gefasst)?)[^.]*beantwortet/;
 export const NEG = /\b(?:kein\w*|nicht|nie|weder|ohne|null|lediglich nicht)\b/i;
 
+const LIMITED_AGE = /\p{Lu}[\p{L}-]+\s+(?:über|ab|unter|bis)\s+$/u; // "Kinder unter 6 Jahren"
 /** Whether the question names this range, in digits or words: "von sechs bis unter 14 Jahren". */
 const askedRange = (question, from, to) =>
   [...question.matchAll(/([\p{L}\d]+)\s?(?:bis|–|-)\s?(?:unter\s)?([\p{L}\d]+)/gu)].some(
     ([, a, b]) => (numberOfWord(a) ?? Number(a)) === from && (numberOfWord(b) ?? Number(b)) === +to
   );
-const LIMITS = /^(?:über|mehr als|mindestens|bis zu|weniger als|unter)$/;
+// A limit that describes a group: "Betriebe mit mehr als 50 Personen", not "es waren mehr als 50".
+const LIMITED_GROUP =
+  /(?<!\p{L})(?:mit|ohne|von|bei|für|ab|aus|in|an)\s+(?:über|mehr als|mindestens|bis zu|weniger als|unter)\s+$/u;
 const NO_DATA =
   /\b(?:Angaben?|Daten|Erkenntnisse?|Informationen|Kenntnis\w*|Statistik\w*|Zahlen|Auskunft|Übersicht\w*)\b|\bnicht\b[^.]*\b(?:erfasst|erhoben|bekannt|vor|möglich|ermittelt)\b/i;
 const NONE_OF =
@@ -735,12 +738,17 @@ export function checkText(text, src, quotes, env, st, calc) {
           g => eq(g.value, f.value) && (g.cls === f.cls || !f.cls || !g.cls || g.cls === 'count')
         );
         if (inQuestion) {
-          // "mehr als 100 Beschäftigte" and "6 bis unter 14 Jahre" repeat what was asked about;
+          // "mit mehr als 100 Beschäftigten" and "6 bis unter 14 Jahre" repeat what was asked about;
           // "317 Anträge" states a fact.
-          const range = /^\s?(?:bis|–|-)\s?(?:unter\s)?(\d+)/u.exec(t.slice(f.b));
-          const limit = range
-            ? askedRange(env.qPlain, f.value, range[1])
-            : f.approx && LIMITS.test(f.approx);
+          const head = t.slice(0, f.a);
+          const to = /^\s?(?:bis|–|-)\s?(?:unter\s)?(\d+)/u.exec(t.slice(f.b));
+          const from = /([\p{L}\d]+)\s?(?:bis|–|-)\s?(?:unter\s)?$/u.exec(head);
+          const limit = to
+            ? askedRange(env.qPlain, f.value, to[1])
+            : from
+              ? askedRange(env.qPlain, numberOfWord(from[1]) ?? Number(from[1]), f.value)
+              : (LIMITED_GROUP.test(head) || (/^Jahr/.test(f.noun) && LIMITED_AGE.test(head))) &&
+                env.qFigures.some(g => eq(g.value, f.value) && g.approx === f.approx);
           add(
             limit ? 'statement_no_source' : 'figure_not_in_source',
             limit ? 'warn' : 'error',
