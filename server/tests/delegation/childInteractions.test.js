@@ -283,7 +283,8 @@ test('asksForSecret tells a request for a secret from a question about one', () 
     'Dein Benutzerpasswort?',
     'What is your security code?',
     'Send me the verification codes',
-    'Where are your recovery codes?'
+    'Where are your recovery codes?',
+    'Please paste your access tokens'
   ]) {
     assert.equal(asksForSecret({ question: text }), true, text);
   }
@@ -291,7 +292,9 @@ test('asksForSecret tells a request for a secret from a question about one', () 
     'Which year do you mean?',
     'How many tokens may I use?',
     'Shall I compare the passwordless options?',
-    'Which Spanish city: Tangier or Tanger?'
+    'Which Spanish city: Tangier or Tanger?',
+    'What is the token limit of the model?',
+    'Is this the standard shopping list?'
   ]) {
     assert.equal(asksForSecret({ question: text }), false, text);
   }
