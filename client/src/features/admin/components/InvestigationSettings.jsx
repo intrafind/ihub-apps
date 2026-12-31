@@ -92,10 +92,7 @@ function InvestigationSettings({ value, onChange, models }) {
           className={`${CHECKBOX_CLASS} mt-0.5`}
         />
         <div>
-          <label
-            htmlFor={cloudId}
-            className="block text-sm font-medium text-fg-secondary"
-          >
+          <label htmlFor={cloudId} className="block text-sm font-medium text-fg-secondary">
             {t('admin.features.investigations.allowCloudModels.label')}
           </label>
           <p id={`${cloudId}-help`} className={value.allowCloudModels ? WARNING_CLASS : HELP_CLASS}>
@@ -146,9 +143,7 @@ function InvestigationSettings({ value, onChange, models }) {
         )}
       </div>
 
-      <p className="text-xs text-fg-muted">
-        {t('admin.features.investigations.applies')}
-      </p>
+      <p className="text-xs text-fg-muted">{t('admin.features.investigations.applies')}</p>
     </div>
   );
 }
