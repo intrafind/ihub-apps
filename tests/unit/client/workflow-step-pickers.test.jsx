@@ -168,6 +168,11 @@ describe('the action of an Action step', () => {
     expect(latest.action).toBe('memory.read-section');
   });
 
+  it('keeps an action of the parliamentary inquiry workflow as it is', () => {
+    render(<Form initial={{ id: 'b', kind: 'action', action: 'parliament.check-draft' }} />);
+    expect(screen.getByRole('option', { name: 'parliament.check-draft' }).selected).toBe(true);
+  });
+
   it('keeps an action that is not available', () => {
     render(<Form initial={{ id: 'b', kind: 'action', action: 'old.thing' }} />);
     expect(screen.getByLabelText(/^Action/)).toHaveDisplayValue('old.thing (not available)');

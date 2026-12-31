@@ -14,8 +14,17 @@ import { getLocalizedContent } from '../../../../utils/localizeContent';
 /** The entry of an Agent step's `tools` that gives it web search. */
 export const WEB_SEARCH_TOOL = 'web-search';
 
-/** The one action no integration provides (`docs/workflow-steps.md`). */
+/** An action no integration provides (`docs/workflow-steps.md`). */
 export const READ_NOTES_ACTION = 'memory.read-section';
+
+/** The actions of the shipped workflow `parliamentary-answers` (`docs/parliamentary-answers.md`). */
+const PARLIAMENT_ACTIONS = new Set([
+  'parliament.split-inquiry',
+  'parliament.read-answers',
+  'parliament.check-draft',
+  'parliament.report'
+]);
+export const isParliamentAction = action => PARLIAMENT_ACTIONS.has(action);
 
 /** Nothing loaded: a form shows what a step holds, and says nothing about it. */
 export const EMPTY_STEP_CATALOG = Object.freeze({ models: null, tools: null });
@@ -91,7 +100,7 @@ export function integrationsOfCatalog(tools, language) {
  */
 export function normalizeActionId(action) {
   const text = String(action ?? '');
-  if (text === READ_NOTES_ACTION) return text;
+  if (text === READ_NOTES_ACTION || isParliamentAction(text)) return text;
   return text.replace(/^([^:.]+)\./, '$1:');
 }
 

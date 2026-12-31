@@ -1239,15 +1239,17 @@ https://ihub.example.com/apps/web-chat?sidebar=false&header=false&footer=false&l
 
 ## Corpus workflows
 
-Two shipped workflows read many documents from iFinder, with the rights of the person who starts
+Three shipped workflows read many documents from iFinder, with the rights of the person who starts
 them:
 
 - **Law consultation: statements in iFinder** (`law-consultation-ifinder`) finds the
   statements on a draft law and extracts every demanded change with a verbatim quote.
 - **Report from all matching iFinder documents** (`corpus-analysis`) reads every document on
   your question and writes one entry per document.
+- **[Parliamentary inquiry: draft answers](parliamentary-answers.md)** (`parliamentary-answers`)
+  drafts an answer to each question of an inquiry from up to five earlier answers.
 
-Both first collect the matching documents and then load one document at a time, so a consultation
+The first two collect the matching documents and then load one document at a time, so a consultation
 with hundreds of statements does not hit the upload limit of a chat. Start them from **Workflows**
 or in a chat with `@`, and give the focus or question. The search profile is optional.
 See [Workflows → Shipped workflows](workflows.md#shipped-workflows).

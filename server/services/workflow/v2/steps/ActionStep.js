@@ -17,9 +17,11 @@
  * trusted read, whatever its policy says: a person who tries out a workflow
  * sees the exact arguments before anything is changed in another system.
  *
- * One built-in action needs no integration: `memory.read-section` reads one
- * section of the notes of the person's memory scope and is empty text when
- * there are none.
+ * The built-in actions need no integration and only read:
+ * `memory.read-section` reads one section of the notes of the person's memory
+ * scope and is empty text when there are none; the `parliament.*` actions
+ * belong to the workflow `parliamentary-answers`
+ * (`parliamentaryAnswers/parliamentActions.js`).
  *
  * Output: `{ result, text }`; `text` is the result when that is text, else
  * its JSON. With `onError: 'empty'` a failed call gives `{ result: null,
@@ -28,11 +30,16 @@
  * @module services/workflow/v2/steps/ActionStep
  */
 import { valuesOf } from './AgentStep.js';
+import { loadDocumentText } from './FindDocumentsStep.js';
 import { stepError, stepPrincipal } from './modelStep.js';
+import {
+  PARLIAMENT_ACTIONS,
+  runParliamentAction
+} from '../../../parliamentaryAnswers/parliamentActions.js';
 import { isIntegrationAuthRequired } from '../../../integrations/auth/integrationAuthRequired.js';
 
 /** The built-in actions, which no integration provides. */
-export const BUILT_IN_ACTIONS = Object.freeze(['memory.read-section']);
+export const BUILT_IN_ACTIONS = Object.freeze(['memory.read-section', ...PARLIAMENT_ACTIONS]);
 
 /** The longest text of a result a later step reads. */
 export const MAX_ACTION_TEXT_CHARS = 200_000;
@@ -126,9 +133,14 @@ export function approves(answer) {
  * @param {Object} [deps]
  * @param {{runAction: Function}} [deps.runService]
  * @param {{resolveMemoryScope: Function, readMemory: Function}} [deps.memory]
+ * @param {Function} [deps.loadText] - Loads a document's text (`createTextLoader`).
  * @returns {Function}
  */
-export function createActionStep({ runService = null, memory = null } = {}) {
+export function createActionStep({
+  runService = null,
+  memory = null,
+  loadText = loadDocumentText
+} = {}) {
   async function readSection(user, args) {
     const service = memory ?? (await import('../../../memory/memoryService.js'));
     const scope = await service.resolveMemoryScope(user);
@@ -168,6 +180,23 @@ export function createActionStep({ runService = null, memory = null } = {}) {
         return failed(
           stepError('STEP_ACTION_FAILED', `The memory could not be read: ${error.message}`)
         );
+      }
+    }
+
+    if (PARLIAMENT_ACTIONS.includes(step.action)) {
+      const principal = stepPrincipal(user, 'An Action step');
+      try {
+        const { result, text } = await runParliamentAction(step.action, args, {
+          loadText,
+          user: principal,
+          executionId,
+          signal
+        });
+        // The result holds earlier answers: later steps read it, not a copy of it as text.
+        return { output: { result, text } };
+      } catch (error) {
+        if (error.code === 'STEP_CANCELLED') throw error;
+        return failed(stepError(error.code || 'STEP_ACTION_FAILED', error.message));
       }
     }
 

@@ -552,8 +552,8 @@ export function recoverSteps(definition, steps, isRepeatable = step => isRepeata
 function toolOfActionStep(step) {
   const [, instanceId, action] = /^([^:.]+)[:.](.+)$/.exec(step?.action || '') || [];
   if (step?.kind !== 'action' || !action) return null;
-  // The one action that belongs to no installation, and only reads.
-  if (step.action === 'memory.read-section') return { id: step.action, sideEffect: 'read' };
+  // The actions that belong to no installation only read.
+  if (BUILT_IN_ACTIONS.includes(step.action)) return { id: step.action, sideEffect: 'read' };
   const instanceLabel = localized(installedIntegrationById(instanceId)?.label) || instanceId;
   return {
     id: `${instanceId}__${action}`,
