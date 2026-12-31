@@ -270,6 +270,8 @@ describe('investigation: links', () => {
       (text, i) => ({ n: i + 1, text })
     );
     expect(formLinks(open, 'Jan Ost')).toEqual([]);
+    open[1].text = 'Name der Beschuldigten: Eva Nord';
+    expect(formLinks(open, 'Jan Ost')).toEqual([]);
     open[1].text = 'Vorname: Jan';
     expect(formLinks(open, 'Jan Ost').map(l => l.b.value)).toEqual(['Kiel, Am Deich 6']);
   });

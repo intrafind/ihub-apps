@@ -148,7 +148,7 @@ const FIELDS = [
 const FIELD_REACH = 6;
 /** Fields of the same person that give no link. Any other field ends what is said about them. */
 const OTHER_FIELD =
-  /^(?:geb|vorname|nachname|name|geschlecht|beruf|familienstand|staatsang|alter|ausweis|born|first name|last name|sex|gender|date of birth|occupation|nationality)/i;
+  /^(?:geb|(?:vor|nach)?name\s*:|geschlecht|beruf|familienstand|staatsang|alter|ausweis|born|(?:first|last) name\s*:|sex|gender|date of birth|occupation|nationality)/i;
 const ANY_FIELD = /^\p{L}[\p{L} .\/-]*(?:\([^)]*\))?\s*:/u;
 const MAIL_NAME =
   /(\p{Lu}[\p{L}'’.-]+(?:\s\p{Lu}[\p{L}'’.-]+){1,3})\s*<([^\s<>@]+@[^\s<>@]+\.[a-z]{2,})>/gu;
