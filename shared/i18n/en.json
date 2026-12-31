@@ -13767,6 +13767,7 @@
       "read-from-scan": "The text was read from a scan and may contain errors",
       "outlined-text": "Some text is drawn as shapes, so a screen reader cannot read it",
       "silent-text": "A text on the page may not be read out",
+      "unseen-text": "A text may be read out that cannot be seen on the page",
       "unsure-numbers": "Numbers in the scan could not be read reliably. Some may be missing or wrong",
       "picture-text": "A picture needs a description",
       "form-label": "A form field has no clear name",

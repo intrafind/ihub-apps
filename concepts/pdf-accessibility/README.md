@@ -36,6 +36,16 @@ the page itself shows that there is no doubt.
   may be silent: page numbers, lines that come back on other pages, letters drawn twice, white on white, and what
   lies outside of the page. The writer looks at its finished instructions once more: a drawing without a mark
   becomes decoration, a text a paragraph at the end, and the page gets the same flag.
+- **Text that nobody sees** is not read. A program that puts long pages into windows leaves the lines of the
+  neighboring pages in the file; others leave old labels under a picture or zeros in the color of their cell.
+  `engine/hiddenText.js` looks for texts that are cut away by a window, lie under a picture or an area, or have
+  the color of their ground. That is only the suspicion. The proof is the page, drawn with and without them: a
+  text is silent only when no pixel in its box changes. It stays in the file, marked as decoration.
+  Something else at the same place can show the words, such as a picture or letters drawn as shapes. Unless the
+  same letters are also there as visible text, or other text of the same window can be seen, the text is then read
+  and the page gets `unseen-text`. So does a page with a text that is hardly to be seen. Text under the picture of
+  a whole page is always read. Invisible text, the old text of scans and text at a link or a field are left as they
+  are, and so is the structure of a file that is kept.
 - **Fields** take their name from words beside, above or below them, or from the heads of their row and
   column. A box to tick after its words gets the first words of its row as well: `Yes, Alarm in the hall`.
   Fields for one letter each share one name and are numbered. Fields of a page with the same name also get
@@ -523,6 +533,23 @@ instructions: none = text object (one per instruction that shows at least one ch
 path, `i` = picture (image XObject or inline image), `s` = shading. A bare `0/` means the whole form.
 What no node names becomes an artifact. A key stands in one node only. `readPages` already gives keys to
 texts and paths; pictures and shadings get theirs in the same walk.
+
+### Text that nobody sees
+
+Measured on 68 new files and 172 others, 5,526 pages, without models: 161 pages have such text, 101 are read
+differently (54 of them in one report made of windows), and 28 get `unseen-text`. Every kind was looked at, and no
+visible word fell silent. When the lines of the neighboring pages are gone, the numbers at the foot are found as such
+too. On the 63 files that are only counted, 70 of 695 pages change and 13 get the flag. All of them are in files
+with hidden text.
+
+- Boxes are no proof. On a map of bus lines, 74 letters outside of their window lie on letters that are seen.
+- Only strips around the suspects are drawn, which takes a fifth of the time of whole pages. The repair takes about
+  6 % longer. A report of 54 pages with windows on all of them takes 26 seconds instead of 22.
+- Of a text that is drawn twice at one place, pdfium gives the letters only once, and perhaps of the hidden one. The
+  two are therefore looked at together.
+
+Known gaps: a hidden text whose box lies on another suspect that is seen is still read, without a flag. Nor is a
+flag set when hidden text belongs to a link or a field.
 
 ### Raised numbers
 

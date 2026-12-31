@@ -253,7 +253,7 @@ function hiddenOn({ index, characters, shapes, pageBox }, used) {
     const { key } = letter.text;
     const at = counts.get(key) || 0;
     counts.set(key, at + 1);
-    if (letter.code <= 32) continue;
+    if (letter.code <= 32 || letter.text.isHidden) continue;
     if (used.get(key)?.some(([from, to]) => at >= from && at < to)) {
       drawn.push(letter);
       continue;

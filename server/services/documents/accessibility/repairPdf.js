@@ -17,6 +17,7 @@ import { repairFonts } from './engine/fontRepair.js';
 import { readFontUsage } from './engine/fontUsage.js';
 import { archiveClaim, writeMetadata } from './engine/metadata.js';
 import { gatherCharts } from './engine/gatherCharts.js';
+import { pagesWithDoubt } from './engine/hiddenText.js';
 import { normalizePlan } from './engine/normalizePlan.js';
 import { limitedReads } from './engine/extraReads.js';
 import { checkOldLayers } from './engine/oldLayer.js';
@@ -84,6 +85,7 @@ const READ = 'read-from-scan';
 const UNSURE_NUMBERS = 'unsure-numbers';
 const UNREADABLE = 'unreadable-text';
 const SILENT = 'silent-text';
+const UNSEEN = 'unseen-text';
 
 /** `readScan` for one page of the file. */
 const pageReader =
@@ -261,6 +263,7 @@ export async function repairPdf(bytes, options = {}) {
     const reasons = pages.map(({ index }) => new Set(plan.pages[index]?.reasons || []));
     for (const { page, code } of describeAnnotations(doc, pages, placed)) reasons[page].add(code);
     for (const { page } of silentLines(plan, pages)) reasons[page]?.add(SILENT);
+    if (!old.isKept) for (const page of pagesWithDoubt(plan, pages)) reasons[page].add(UNSEEN);
     for (const figure of withoutWords) reasons[pagesOf(figure)[0]]?.add('picture-text');
     const { incomplete, unmarked, ...marks } = writeTags(doc, plan, pages);
     for (const page of incomplete) reasons[page].add(UNREADABLE);

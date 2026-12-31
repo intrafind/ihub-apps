@@ -2799,7 +2799,7 @@ describe('boxes with texts and key figures', () => {
         [50, 500],
         [330, 500]
       ].entries()) {
-        sheet.drawRectangle({ x, y, width: 280, height: 120, borderWidth: 0.8 });
+        sheet.drawRectangle({ x, y, width: 280, height: 120, color: rgb(0.9, 0.9, 0.9) });
         write(`Card ${at}`, x + 8, y + 100, 11, bold);
         PROSE.forEach((line, row) => write(line, x + 8, y + 82 - row * 12, 9));
       }

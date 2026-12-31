@@ -81,6 +81,7 @@ prices or wide tables. Look at a few of these pages too before you publish a fil
 | A form field has no clear name | Give the field a name in the program that made the form |
 | A link does not say where it leads | Change the words of the link in the source document |
 | A text may be read out with wrong letters | Compare the list with the page. The font of the file does not say which letters it shows |
+| A text may be read out that cannot be seen on the page | Compare the list with the page. If a text in the list is not on the page, select **Correct this page** and **Do not read** |
 | The page may look different from the original | Compare the two pictures |
 
 ### Correct a Page

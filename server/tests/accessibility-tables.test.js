@@ -7,7 +7,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
+import { PDFDocument, PDFName, StandardFonts, rgb } from 'pdf-lib';
 import { readCharacterMap } from '../services/documents/accessibility/engine/fonts/characterMaps.js';
 import { keptMetadata } from '../services/documents/accessibility/engine/oldMetadata.js';
 import { withRowsInGaps } from '../services/documents/accessibility/engine/structure/rowGaps.js';
@@ -37,7 +37,7 @@ async function drawn(draw) {
     const write = (x, y, width = 220, height = 16) => add('createTextField', x, y, width, height);
     const tick = (x, y) => add('createCheckBox', x, y, 10, 10);
     const ground = (x, y, width, height) =>
-      page.drawRectangle({ x, y, width, height, borderWidth: 0.7 });
+      page.drawRectangle({ x, y, width, height, color: rgb(0.9, 0.9, 0.9) });
     return { left, right, line, write, tick, ground };
   };
   draw(addPage);

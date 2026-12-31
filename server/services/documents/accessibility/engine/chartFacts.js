@@ -99,7 +99,7 @@ const contentOf = node => [...(node.content || []), ...(node.children || []).fla
 const pageOf = node => contentOf(node)[0]?.page;
 
 const labelsOf = letters =>
-  linesOf(letters).map(line => ({
+  linesOf(letters.filter(({ text }) => !text?.isHidden)).map(line => ({
     ...line,
     isNumber: NUMBER.test(line.text) && !DATE.test(line.text)
   }));

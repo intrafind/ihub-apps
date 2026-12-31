@@ -10,6 +10,7 @@ import { PDFiumLibrary } from '@hyzyla/pdfium';
 import { PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib';
 import { readPages } from '../../../translation/engine/pdfPages.js';
 import { RepairRefusal } from '../errors.js';
+import { markHiddenText } from './hiddenText.js';
 import { dictAt, isName, joinBytes, listAt, name, textAt } from './pdfObjects.js';
 
 const REMOVE_SECURITY = 3;
@@ -176,6 +177,9 @@ export function annotationsOf(page) {
   });
 }
 
+/** A file is read again when letters or words were added to it. Its pages are drawn once. */
+const looksAt = new WeakMap();
+
 /**
  * The pages as `planStructure` takes them.
  *
@@ -206,5 +210,7 @@ export async function readDocument(bytes, doc, { onPage } = {}) {
   if (!total || total !== sources.length) {
     throw new RepairRefusal('damaged', 'The pages of the PDF cannot be counted');
   }
+  if (!looksAt.has(doc)) looksAt.set(doc, new Map());
+  markHiddenText((await usePdfium()).module, bytes, pages, looksAt.get(doc));
   return pages;
 }

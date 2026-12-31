@@ -163,6 +163,17 @@ function lineBox(module, memory, object, matrix) {
     : [box[0], box[1] - half, box[2], box[3] + half];
 }
 
+/** What two boxes share; without one of them it is the other. */
+const shared = (one, other) =>
+  one && other
+    ? [
+        Math.max(one[0], other[0]),
+        Math.max(one[1], other[1]),
+        Math.min(one[2], other[2]),
+        Math.min(one[3], other[3])
+      ]
+    : one || other;
+
 /** What can be seen of an object at most: the box all its clip paths share. */
 function clipOf(module, memory, object, matrix) {
   const clip = module._FPDFPageObj_GetClipPath(object);
@@ -182,14 +193,7 @@ function clipOf(module, memory, object, matrix) {
     }
     if (!xs.length) continue;
     const box = boxIn(matrix, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
-    seen = seen
-      ? [
-          Math.max(seen[0], box[0]),
-          Math.max(seen[1], box[1]),
-          Math.min(seen[2], box[2]),
-          Math.min(seen[3], box[3])
-        ]
-      : box;
+    seen = shared(seen, box);
   }
   return seen;
 }
@@ -284,7 +288,7 @@ function objectsOf(module, memory, page, fonts) {
   const counts = new Map();
   // What is drawn later lies above what was drawn before.
   let order = 0;
-  const walk = (count, get, matrix, key, depth) => {
+  const walk = (count, get, matrix, key, depth, window = null) => {
     let textAt = 0;
     let formAt = 0;
     let pathAt = 0;
@@ -300,6 +304,7 @@ function objectsOf(module, memory, page, fonts) {
         const own = memory.floats(6, at => module._FPDFPageObj_GetMatrix(object, at)) || IDENTITY;
         const color = memory.numbers(4, (...at) => module._FPDFPageObj_GetFillColor(object, ...at));
         const font = fontOf(module, memory, object, fonts);
+        const clip = shared(window, clipOf(module, memory, object, matrix));
         texts.set(object, {
           key: `${key}${textAt}`,
           order,
@@ -311,7 +316,8 @@ function objectsOf(module, memory, page, fonts) {
           color: color ? color.slice(0, 3) : [0, 0, 0],
           alpha: color ? color[3] / 255 : 1,
           font,
-          isBold: font.isBold || mode === 2
+          isBold: font.isBold || mode === 2,
+          ...(clip ? { clip } : {})
         });
         textAt += 1;
         continue;
@@ -323,7 +329,8 @@ function objectsOf(module, memory, page, fonts) {
           inner => module._FPDFFormObj_GetObject(object, inner),
           multiply(own, matrix),
           `${key}${formAt}/`,
-          depth + 1
+          depth + 1,
+          shared(window, clipOf(module, memory, object, matrix))
         );
         formAt += 1;
         continue;
@@ -452,6 +459,7 @@ function charactersOf(module, memory, textPage, texts) {
  * @property {string} key - Its address: `4` is the fifth text of the page, `0/4` that of the first form.
  * @property {number[]} matrix - Of the text, on the page.
  * @property {number} fontSize - Before the matrix.
+ * @property {number[]} [clip] - The box outside of which nothing of it is drawn.
  */
 
 /**

@@ -118,7 +118,8 @@ export function glyphsOf({ characters, shapes }, pageBox) {
     place.next += 1;
     const [x, y] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
     const isRecognised = text.isInvisible && pictures.some(picture => isInside(picture, x, y));
-    if ((text.isInvisible && !isRecognised) || text.alpha < 0.02 || !isInside(pageBox, x, y, 2)) {
+    const isUnseen = text.isHidden || (text.isInvisible && !isRecognised) || text.alpha < 0.02;
+    if (isUnseen || !isInside(pageBox, x, y, 2)) {
       hidden += 1;
       return;
     }

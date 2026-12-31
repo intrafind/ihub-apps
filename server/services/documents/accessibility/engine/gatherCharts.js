@@ -466,7 +466,9 @@ function leftOut(page) {
   return [...page.letters]
     .filter(
       ([key, letters]) =>
-        !page.owned.has(key) && !known.has(`${said(letters)} ${letters[0].box.map(Math.round)}`)
+        !page.owned.has(key) &&
+        !letters[0].text.isHidden &&
+        !known.has(`${said(letters)} ${letters[0].box.map(Math.round)}`)
     )
     .map(([key, letters]) => ({
       role: 'P',

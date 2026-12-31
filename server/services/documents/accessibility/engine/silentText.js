@@ -4,7 +4,7 @@
 /**
  * Finds text that a reader sees on a page and that nobody hears, whatever step left it out. Known
  * kinds may be silent: page numbers, lines that come back on other pages, letters drawn twice, and
- * what lies outside of the page or in white on white.
+ * what lies outside of the page, in white on white or where it cannot be seen.
  *
  * @module services/documents/accessibility/engine/silentText
  */
@@ -89,7 +89,7 @@ export function silentLines(plan, pages) {
     const silent = [];
     const cells = [];
     for (const character of characters) {
-      const { key, isInvisible } = character.text;
+      const { key, isInvisible, isHidden } = character.text;
       const no = counts.get(key) || 0;
       counts.set(key, no + 1);
       if (character.code <= 32 || character.code === 160) continue;
@@ -102,7 +102,7 @@ export function silentLines(plan, pages) {
       const [l, b, r, t] = character.box;
       const [x, y] = [(l + r) / 2, (b + t) / 2];
       const isOut = x < left || x > right || y < low || y > high;
-      if (isInvisible || isOut || unseen.has(`${index}:${plainKey(key)}`)) continue;
+      if (isInvisible || isHidden || isOut || unseen.has(`${index}:${plainKey(key)}`)) continue;
       silent.push(character);
     }
     const places = new Set(silent.length ? spoken.map(own => placeOf(own)) : []);
